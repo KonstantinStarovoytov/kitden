@@ -1,6 +1,6 @@
 # Kitden roadmap
 
-Last updated: 2026-11-27
+Last updated: 2026-11-28
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
@@ -9,6 +9,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Picking a Gateway tool moves nothing:** the bar with **Turn off**, **Turn on** and **Clear**
+  takes the place of the line above the tools, so no row jumps from under the pointer.
 - **Pick several skills on Context:** Cmd/Ctrl-click, Shift-click or drag, then Turn off or Turn
   on in one Apply, as with Gateway tools (#245).
 - **Fewer marks in the Library List:** a faint dash in place of **?**, every **Unknown** says

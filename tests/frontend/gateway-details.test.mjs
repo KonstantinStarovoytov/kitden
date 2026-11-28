@@ -1651,6 +1651,31 @@ test('a tool pick made on the map shows in the server list, and goes with Clear'
   }
 });
 
+test('the bar of picked tools takes the place of the head over the list, and gives it back', async () => {
+  const { setToolPick } = await import('../../src/kitden/web/static/js/tools.js');
+  const section = held(FILES_HELD).list;
+  // The slot is always there, before the list: the head, and the bar that waits out of sight.
+  const [slot, list] = section.children;
+  const [head, bar] = slot.children;
+  assert.deepEqual([slot.className, head.className, bar.className, list.className], ['sw-pickslot', 'sw-head', 'sw-picked', 'sw-list']);
+  assert.deepEqual([bar.hidden, textOf(bar)], [true, '']);
+  // The rows are the list's only children: nothing comes in over them.
+  const rows = () => list.children.map((row) => row.className.split(' ')[0]);
+  assert.deepEqual(rows(), Array(5).fill('sw-row'));
+  const saved = globalThis.document.addEventListener;
+  globalThis.document.addEventListener = () => {};
+  try {
+    setToolPick('files', new Set(['read_file', 'write_file']));
+    assert.deepEqual([slot.className, head.className, bar.hidden], ['sw-pickslot has-pick', 'sw-head sr-only', false]);
+    assert.deepEqual(bar.children.map(textOf), ['2 selected', 'Turn off', 'Turn on', 'Clear']);
+    assert.deepEqual(rows(), Array(5).fill('sw-row'));
+    await click(bar.children[3]);
+    assert.deepEqual([slot.className, head.className, bar.hidden, textOf(bar)], ['sw-pickslot', 'sw-head', true, '']);
+  } finally {
+    globalThis.document.addEventListener = saved;
+  }
+});
+
 test('a Codex server that is off says so and turns on for its own scope; the others say why they have no switch', () => {
   const sqlite = row('sqlite', 'codex', ['s'], { off: ['codex'], stays: 'sqlite is off. Turn it on first to move it into the gateway.' });
   const card = outsideCard(sqlite, 'local', [def('s', 'codex', { actions: ['mcp.remove_direct', 'plugin.enable'] })], { view: VIEW, clients: FOUND });

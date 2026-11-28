@@ -890,10 +890,13 @@ function heldList(name, detail, picked, folder) {
   const where = picked ? folder : null;
   const [whole, ...tools] = toolRows(detail, where);
   const section = el("section", "tools");
-  section.append(el("h2", "sw-head", toolsHead(where)));
+  // The head's line also holds the bar of picked tools, in the head's place (switchList).
+  const slot = el("div", "sw-pickslot");
+  slot.append(el("h2", "sw-head", toolsHead(where)));
+  section.append(slot);
   const off = offNote(detail, where);
   if (off) section.append(off);
-  section.append(switchList([{ ...whole, differs: false }, ...tools.map((t) => ({ ...t, description: null }))], { server: name, project: picked || null }));
+  section.append(switchList([{ ...whole, differs: false }, ...tools.map((t) => ({ ...t, description: null }))], { server: name, project: picked || null, slot }));
   // A known problem already says why the list is empty (the warning above); this would repeat it.
   if (!detail.tools.length && !detail.problem) section.append(el("p", "muted", NO_TOOLS));
   return section;
