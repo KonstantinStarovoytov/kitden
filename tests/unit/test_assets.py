@@ -40,3 +40,10 @@ def test_every_icon_name_used_is_in_the_module():
         )
     )
     assert used <= set(re.findall(r"^\s*\"([a-z0-9-]+)\":", module, re.M))
+
+
+def test_an_empty_cell_with_a_reason_shows_a_faint_dash():
+    rule = re.search(r"\.s-none\.has-why::after\s*{([^}]*)}", CSS).group(1)
+    assert 'content: "—"' in rule
+    assert "color: var(--ink-4)" in rule
+    assert "border" not in rule and "border-radius" not in rule

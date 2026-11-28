@@ -39,6 +39,8 @@ SKILL_STATE_WORDS: dict[str, str] = {
 # What Kitden could not read: a whole client, or one file on its first read. An add or a change
 # into such a file is refused, in words that follow the action.
 CLIENT_UNREAD = "Could not read {}."
+# A client has it, but Kitden can't read its state and has no other reason to give.
+UNKNOWN_STATE = "Kitden can't read whether {} has it on or off."
 NOT_SHOWN = "Could not read {}; its items are not shown."
 NO_ADD_UNREAD = "Can't add while {} can't be read."
 CHANGE_UNREAD = "Can't change this while {} can't be read."

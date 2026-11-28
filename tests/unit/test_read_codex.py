@@ -1,3 +1,4 @@
+import json
 import shutil
 from pathlib import Path
 
@@ -76,6 +77,61 @@ def test_remote_plugins_say_their_state_is_in_the_account(tmp_path, no_version):
     scan = CodexAdapter(home, read_version=no_version).scan()
     gmail = next(i for i in scan.items if i.name == "gmail@openai-curated-remote")
     assert gmail.source.unknown_reason is UnknownReason.STORED_IN_ACCOUNT
+
+
+def app_plugin(home: Path, id: str = "app-6a3293e1", name: str | None = "Photo Studio") -> Path:
+    """A remote plugin cached the way Codex names one: an `app-…` id for its folder and its
+    `name`, and its own name in `interface.displayName`. Returns its plugin.json."""
+    folder = home / ".codex/plugins/cache/openai-curated-remote" / id
+    manifest = folder / "1.0.0/.codex-plugin/plugin.json"
+    manifest.parent.mkdir(parents=True)
+    record = {"schema_version": 1, "remote_plugin_id": "plugin_connector_photo_studio"}
+    (folder / ".codex-remote-plugin-install.json").write_text(json.dumps(record))
+    data: dict = {"name": id}
+    if name is not None:
+        data["interface"] = {"displayName": name}
+    manifest.write_text(json.dumps(data))
+    return manifest
+
+
+def test_a_cached_plugin_has_its_display_name(tmp_path, no_version):
+    home = make_home(tmp_path, FIXTURE)
+    app_plugin(home)
+    scan = CodexAdapter(home, read_version=no_version).scan()
+    app = next(i for i in scan.items if i.name == "app-6a3293e1@openai-curated-remote")
+    assert dict(app.summary)["display_name"] == "Photo Studio"
+
+
+def test_a_display_name_has_its_spaces_folded(tmp_path, no_version):
+    home = make_home(tmp_path, FIXTURE)
+    app_plugin(home, name="  Photo \n\t Studio ")
+    scan = CodexAdapter(home, read_version=no_version).scan()
+    app = next(i for i in scan.items if i.name == "app-6a3293e1@openai-curated-remote")
+    assert dict(app.summary)["display_name"] == "Photo Studio"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        None,
+        "not json",
+        "{}",
+        '{"interface": "x"}',
+        '{"interface": {"displayName": ""}}',
+        '{"interface": {"displayName": 5}}',
+        '{"interface": {"displayName": "' + "x" * 81 + '"}}',
+    ],
+)
+def test_a_bad_plugin_json_keeps_the_id(tmp_path, no_version, text):
+    home = make_home(tmp_path, FIXTURE)
+    manifest = app_plugin(home)
+    if text is None:
+        manifest.unlink()
+    else:
+        manifest.write_text(text)
+    scan = CodexAdapter(home, read_version=no_version).scan()
+    app = next(i for i in scan.items if i.name == "app-6a3293e1@openai-curated-remote")
+    assert "display_name" not in dict(app.summary) and scan.problems == []
 
 
 # Feature 003, FR-014: MCP servers inside an installed plugin (research R8).

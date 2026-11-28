@@ -10,18 +10,19 @@ import pytest
 from starlette.testclient import TestClient
 
 from kitden.clients.claude_code import ClaudeCodeAdapter
-from kitden.clients.codex import CodexAdapter
+from kitden.clients.codex import REMOTE_HINT, CodexAdapter
 from kitden.clients.cursor import REACTIVE_KEY, CursorAdapter
 from kitden.demo import build_demo_home
 from kitden.model import FindingType
 from kitden.views.findings import find_findings
 from kitden.views.inventory import LastGood, build_inventory, default_adapters, keep_last_good
-from kitden.views.library import KINDS, differs, library, library_list
+from kitden.views.library import KINDS, _by_cells, differs, library, library_list
 from kitden.views.library import _cell as list_cell
 from kitden.views.load_map import load_map
 from kitden.web.app import create_app
 from tests.conftest import make_home, write_cursor_fixture_state
 from tests.unit.test_local_gateway_views import POST, page_for
+from tests.unit.test_read_codex import app_plugin
 from tests.unit.test_skills_catalog import (
     PLUGIN,
     add_cursor_plugin,
@@ -1254,6 +1255,27 @@ def test_a_plugin_whose_part_has_a_warning_needs_attention():
     assert not _warns({"flags": [], "parts": [{"flags": []}]})
 
 
+def test_an_unknown_plugin_and_its_parts_say_why(home):
+    # A command inside the remote plugin: a part that follows the plugin's cells.
+    commands = home / ".codex/plugins/cache/openai-curated-remote/gmail/1.0.0/commands"
+    commands.mkdir()
+    (commands / "draft.md").write_text("Draft a reply.\n")
+    gmail = _items(_list(home))["gmail"]
+    assert gmail["cells"]["codex"]["reason"] == REMOTE_HINT
+    unknown = [p for p in gmail["parts"] if p["cells"]["codex"]["state"] == "unk"]
+    assert unknown and all(p["cells"]["codex"]["reason"] == REMOTE_HINT for p in unknown)
+
+
+def test_an_unknown_cell_with_no_table_row_says_why():
+    # An item only the map has: its note when it has one, else that Kitden can't read the state.
+    columns = ["claude_code", "codex", "cursor"]
+    cells = _by_cells({"by": {"codex": "unknown", "cursor": "on"}}, columns, columns)
+    assert cells["codex"]["reason"] == "Kitden can't read whether Codex has it on or off."
+    assert cells["cursor"]["reason"] is None
+    cells = _by_cells({"by": {"codex": "unknown"}, "note": REMOTE_HINT}, columns, columns)
+    assert cells["codex"]["reason"] == REMOTE_HINT
+
+
 def test_the_account_row_says_why_and_goes_with_its_hidden_column(tmp_path):
     home = build_demo_home(tmp_path, "medium")
     other = next(g for g in _list(home)["groups"] if g["key"] == "account")
@@ -1297,3 +1319,59 @@ def test_a_client_that_cannot_take_a_server_gets_the_reason_not_an_add(home):
     assert claude["add"] is None
     assert claude["reason"] == "Claude Code has no setting for a start folder."
     assert codex["add"] is not None
+
+
+# A marketplace's note ----------------------------------------------------------------------------
+
+
+def _remote(answer: dict) -> dict:
+    return next(g for g in answer["groups"] if g["key"] == "marketplace:openai-curated-remote")
+
+
+def test_a_marketplace_whose_plugins_are_all_unknown_says_why_once(home):
+    assert _remote(_list(home))["note"] == REMOTE_HINT
+
+
+def test_no_marketplace_note_when_the_reasons_differ(home):
+    # A cached plugin with no install record: Unknown, but for another reason.
+    plugin = home / ".codex/plugins/cache/openai-curated-remote/notes/1.0.0/.codex-plugin"
+    plugin.mkdir(parents=True)
+    (plugin / "plugin.json").write_text('{"name": "notes"}')
+    group = _remote(_list(home))
+    assert "notes" in [i["name"] for i in group["items"]]
+    assert group["note"] is None
+
+
+def test_the_marketplace_note_counts_only_shown_clients(home):
+    answer = _list(home, hidden=frozenset({"codex"}))
+    assert all(g.get("note") is None for g in answer["groups"])
+
+
+def test_an_unknown_cell_still_differs(home):
+    group = _remote(_list(home, show="diff"))
+    assert "gmail" in [i["name"] for i in group["items"]]
+    assert group["note"] == REMOTE_HINT
+
+
+def test_other_groups_have_no_note(home):
+    answer = _list(home)
+    assert {g["note"] for g in answer["groups"] if g["kind"] != "marketplace"} == {None}
+    assert all("note" in g for g in answer["groups"])
+
+
+def test_the_list_finds_a_plugin_by_its_name_or_its_id(home):
+    app_plugin(home)
+    assert "Photo Studio" in _items(_list(home, q="photo"))
+    assert "Photo Studio" in _items(_list(home, q="app-6a32"))
+    assert "Photo Studio" not in _items(_list(home, q="curated-remote"))  # not by marketplace
+
+
+def test_a_plugin_named_apart_from_its_id_still_goes_by_its_id(home):
+    """The List row, its cells and its switch name the plugin by its id, never by its name."""
+    app_plugin(home, name="<b>x</b>")
+    app = _items(_list(home))["<b>x</b>"]
+    assert app["lookup"] == "app-6a3293e1@openai-curated-remote"
+    inventory = build_inventory(home)
+    ids = {i.id: i.name for i in inventory.items}
+    held = [i for cell in app["cells"].values() for i in cell["items"]]
+    assert held and {ids[i] for i in held} == {"app-6a3293e1@openai-curated-remote"}

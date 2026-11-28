@@ -1088,6 +1088,15 @@ test('an online drag keeps the discovery identity and chooses only the drop clie
   });
 });
 
+test('a plugin that shows its own name is still added, turned off and removed by its id', async () => {
+  const { offBodies, removeBodies } = await import('../../src/kitden/web/static/js/library-rules.js');
+  const item = { kind: 'plugin', name: 'Photo Studio', plugin: 'app-6a3293e1@remote', items: { codex: ['cx-app'] }, can: { add: ['claude_code'], off: ['codex'], remove: ['codex'] } };
+  assert.deepEqual(addBody(item, 'claude_code').params, { plugin: 'app-6a3293e1@remote' });
+  assert.deepEqual(offBodies(item)[0].targets, [{ item: 'cx-app' }]);
+  assert.deepEqual(removeBodies(item)[0].body.targets, [{ item: 'cx-app' }]);
+  assert.ok(!JSON.stringify([addBody(item, 'claude_code'), offBodies(item), removeBodies(item)]).includes('Photo Studio'));
+});
+
 test('the Library map starts with every source folded; Inside does not fold', () => {
   const { box } = showMap(MEDIUM, { open: false });
   settle();

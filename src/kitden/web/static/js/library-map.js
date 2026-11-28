@@ -85,6 +85,8 @@ function itemBlock(item, group) {
   const block = { id: `item:${item.id}`, column: "plugins", parent: group, kind: item.kind, name: item.name, lamp, state: lamp, item, ports: { left: true }, drags: item.kind in INSTALLS };
   if (decidedHere(item)) block.tag = ORIGIN_WORDS.override;
   if (item.kind !== "plugin") return { ...block, h: ROW_H, label: ROW_LABELS[item.kind] };
+  // A plugin that shows its own name is still found by its id, without its marketplace.
+  block.lookup = String(item.plugin || "").split("@")[0];
   const counted = typeof item.count === "number";
   Object.assign(block, { meta: counted ? plural(item.count, "item", "items") : STATE_WORDS[lamp], stateInMeta: !counted });
   if (counted && item.count > 0) Object.assign(block, { count: item.count, unit: "item", ports: { left: true, right: true } });

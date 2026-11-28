@@ -43,6 +43,7 @@ from kitden.views.words import (
     ROUTE_WORDS,
     SKILL_STATE_WORDS,
     STATE_WORDS,
+    UNKNOWN_STATE,
 )
 
 KINDS = ("mcp_server", "plugin", "skill", "hook", "marketplace")
@@ -1019,18 +1020,23 @@ def _by_cells(item: dict, columns: list[str], found: list[str]) -> dict[str, dic
         state = BY_STATES.get(item["by"].get(client), "none")
         if client not in found and state == "none":
             out[client] = _cell("unk", reason=CLIENT_UNREAD.format(CLIENT_WORDS[client]))
+        elif state == "unk":
+            why = item.get("note") or UNKNOWN_STATE.format(CLIENT_WORDS[client])
+            out[client] = _cell(state, reason=why)
         else:
             out[client] = _cell(state, word=STATE_WORDS["via"] if state == "via" else None)
     return out
 
 
 def _following(cells: dict[str, dict]) -> dict[str, dict]:
-    """A part's cells that follow its plugin: the plugin's states, no add and no reason."""
+    """A part's cells that follow its plugin: the plugin's states and no add. An Unknown one
+    keeps the plugin's reason; others have none."""
     out = {}
     for client, cell in cells.items():
         state = cell["state"] if cell["state"] in FOLLOWS else "none"
         word = cell["word"] if state == cell["state"] else None
-        out[client] = _cell(state, cell["where"], word=word, stale_at=cell["stale_at"])
+        why = cell["reason"] if state == "unk" else None
+        out[client] = _cell(state, cell["where"], word=word, reason=why, stale_at=cell["stale_at"])
     return out
 
 
@@ -1143,9 +1149,12 @@ def _item_groups(
 
 
 def _named(item: dict, q: str) -> bool:
-    """The item's name, or one of its parts', holds the search text."""
+    """The item's name, or one of its parts', holds the search text. A plugin's id counts too,
+    without its marketplace: a plugin that shows its own name is still found by its id."""
     text = q.strip().lower()
     names = [item["name"], *(p["name"] for p in item.get("parts", []))]
+    if item["kind"] == "plugin":
+        names.append(item["lookup"].split("@")[0])
     return any(text in name.lower() for name in names)
 
 
@@ -1159,6 +1168,22 @@ def _item_differs(item: dict, visible: list[str]) -> bool:
     return differs(item["cells"], visible) or any(
         differs(p["cells"], visible) for p in item.get("parts", [])
     )
+
+
+def _group_note(group: dict, visible: list[str]) -> str | None:
+    """What a marketplace row says once: the reason, when every plugin in it is Unknown for the
+    shown clients, none is anything else there, and all the Unknown cells give the same reason."""
+    if group["kind"] != "marketplace" or not group["items"]:
+        return None
+    reasons = set()
+    for item in group["items"]:
+        states = {c["state"] for k, c in item["cells"].items() if k in visible}
+        if "unk" not in states or states & {"on", "off", "review", "gw", "via"}:
+            return None
+        reasons |= {
+            c["reason"] for k, c in item["cells"].items() if k in visible and c["state"] == "unk"
+        }
+    return next(iter(reasons)) if len(reasons) == 1 else None
 
 
 def library_list(
@@ -1191,7 +1216,7 @@ def library_list(
     warned = sum(_warns(i) for g in matched for i in g["items"])
     if attention:
         matched = [{**g, "items": [i for i in g["items"] if _warns(i)]} for g in matched]
-    shown = [g for g in matched if g["items"]]
+    shown = [{**g, "note": _group_note(g, t.visible)} for g in matched if g["items"]]
     cells = [r for g in shown for i in g["items"] for r in (i, *i.get("parts", []))]
     return {
         "columns": _columns(t),

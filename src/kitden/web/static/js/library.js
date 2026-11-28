@@ -601,7 +601,7 @@ export function listRows(answer, open = new Set(), folded = new Set()) {
     const id = groupId(group);
     const details = group.kind === "marketplace";
     const expanded = !folded.has(id);
-    rows.push({ id, key: id, parent: null, depth: 0, kind: "group", name: group.name, meta: null, flags: [], cells: null, sel: details ? { kind: "marketplace", name: group.name } : null, expanded, group: !details, icon: group.icon });
+    rows.push({ id, key: id, parent: null, depth: 0, kind: "group", name: group.name, meta: group.note || null, flags: [], cells: null, sel: details ? { kind: "marketplace", name: group.name } : null, expanded, group: !details, icon: group.icon });
     if (!expanded) continue;
     for (const item of group.items) {
       const itemId = `item:${item.id}`;
@@ -702,7 +702,11 @@ function listRow(row, columns, { current, selected }) {
   name.append(words);
   // One flag per wording: three clients with the same note make one flag, not three.
   for (const f of row.flags.filter((f, i) => row.flags.findIndex((o) => o.text === f.text) === i)) name.append(flag(f));
-  if (row.meta) name.append(el("span", "meta", row.meta));
+  if (row.meta) {
+    const meta = el("span", "meta", row.meta);
+    if (row.kind === "group") meta.title = row.meta;
+    name.append(meta);
+  }
   node.append(name);
   if (row.kind === "group") name.setAttribute("aria-colspan", String(columns.length + 1));
   else for (const column of columns) {

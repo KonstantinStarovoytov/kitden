@@ -256,6 +256,15 @@ test('under reduced motion the unfold lands at once', async () => {
   }
 });
 
+test("a plugin's id is under Technical details", () => {
+  const id = 'app-6a3293e1@openai-curated-remote';
+  const card = details.pluginCard({ ...SUPERPOWERS, name: 'Photo Studio', technical: { id } }, c());
+  const rows = walk(card.technical).filter((n) => n.classList.contains('tech-row'));
+  assert.ok(rows.some((row) => row.children[0].textContent === 'Plugin id' && row.children[1].textContent === id));
+  const plain = details.pluginCard({ ...SUPERPOWERS, technical: { path: '/home/u/p' } }, c());
+  assert.ok(!texts(plain.technical).includes('Plugin id'));
+});
+
 test('plugin Details show the facts and Add to <client>… steps to a checklist; each tick is one row', async () => {
   await reset();
   const card = details.pluginCard(SUPERPOWERS, c());

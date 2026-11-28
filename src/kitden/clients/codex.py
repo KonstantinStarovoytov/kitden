@@ -83,6 +83,7 @@ _LIST_CACHE: dict[tuple, tuple[float, dict]] = {}  # key -> (when it was asked, 
 _FILLING: set[tuple] = set()
 _FILL_LOCK = threading.Lock()
 REMOTE_INSTALL_RECORD = ".codex-remote-plugin-install.json"
+NAME_MAX = 80  # a plugin's display name longer than this is not used
 # checked 2026-11-25 (openai/codex, codex-rs/ext/skills/src/loader/mod.rs and discovery.rs, the
 # same in 0.159.2 to 0.172.0): the limits of Codex's walk of one skills folder.
 MAX_SKILL_DEPTH = 6  # levels of folders below the skills folder
@@ -116,6 +117,30 @@ def _plugin_states_only(listing: Any) -> dict | None:
             if isinstance(p, dict) and isinstance(p.get("pluginId"), str)
         ]
     }
+
+
+def _newest(plugin: Path) -> Path:
+    """A cached plugin's files: the plugin folder itself, or its newest version folder."""
+    versions = visible_folders(plugin)
+    if (plugin / ".codex-plugin").is_dir() or not versions:
+        return plugin
+    return max(versions, key=lambda v: v.stat().st_mtime)
+
+
+def _display_name(folder: Path) -> str | None:
+    """`interface.displayName` in a cached plugin's `.codex-plugin/plugin.json`, its name in
+    Codex, with its spaces folded. None when the file is missing or broken, or the name is not
+    a short text. A marketplace wrote it, so it is only ever shown as text."""
+    try:
+        data = json.loads((_newest(folder) / ".codex-plugin/plugin.json").read_text())
+    except (OSError, ValueError, RecursionError):
+        return None
+    face = data.get("interface") if isinstance(data, dict) else None
+    value = face.get("displayName") if isinstance(face, dict) else None
+    if not isinstance(value, str):
+        return None
+    name = " ".join(value.split())
+    return name if 0 < len(name) <= NAME_MAX else None
 
 
 def _on(value: Any) -> Enabled:
@@ -723,10 +748,7 @@ class CodexAdapter(ClientAdapter):
         out: dict[str, Path] = {}
         for marketplace in visible_folders(self.codex_home / "plugins/cache"):
             for plugin in visible_folders(marketplace):
-                versions = visible_folders(plugin)
-                has_files = (plugin / ".codex-plugin").is_dir() or not versions
-                newest = plugin if has_files else max(versions, key=lambda v: v.stat().st_mtime)
-                out[f"{plugin.name}@{marketplace.name}"] = newest
+                out[f"{plugin.name}@{marketplace.name}"] = _newest(plugin)
         return out
 
     def _plugin_servers(self, read: Reader, folder: Path, enabled: Enabled) -> list[Item]:
@@ -764,6 +786,7 @@ class CodexAdapter(ClientAdapter):
         items = []
         for plugin_id, plugin in folders:
             remote = (plugin / REMOTE_INSTALL_RECORD).is_file()
+            name = _display_name(plugin)
             known = plugin_id in states
             source = Source(
                 kind=SourceKind.PLUGIN,
@@ -782,6 +805,7 @@ class CodexAdapter(ClientAdapter):
                     source=source,
                     scope=Scope.USER,
                     enabled=_on(states[plugin_id]) if known else Enabled.UNKNOWN,
+                    summary=(("display_name", name),) if name else (),
                     change_hint=REMOTE_HINT if remote else None,
                 )
             )

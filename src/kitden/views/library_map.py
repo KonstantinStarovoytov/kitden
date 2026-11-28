@@ -567,6 +567,20 @@ def _marketplace_entries(inventory) -> dict[str, dict[str, str]]:
     return out
 
 
+def _show_names(items: list[dict], named: dict[str, str]) -> None:
+    """A plugin shows the name its client gives it, and its id moves to Technical details.
+    A name is used only when no other row of the group shows it (compared without case), so a
+    marketplace cannot make a plugin pass for another one: both keep their ids. Only `name`
+    changes: everything else still goes by the id."""
+    shown = {i["id"]: named.get(i["id"]) or i["name"] for i in items}
+    for item in items:
+        name = named.get(item["id"])
+        taken = {n.casefold() for id, n in shown.items() if id != item["id"]}
+        if name and name.casefold() not in taken:
+            item["name"] = name
+            item["technical"]["id"] = item["plugin"]
+
+
 def library_map(inventory, adapters, project: str | None) -> dict:
     """The clients and the source groups of the Library map, in the order the map draws them:
     marketplaces by name, then "From your Claude account", "Other plugins", "Your skills", "Your
@@ -577,7 +591,8 @@ def library_map(inventory, adapters, project: str | None) -> dict:
     a skill of "Your skills" is copied from; and `skill_rules` where a one-project skill rule
     can go. `can.local_in` names the folder whose local settings decide for Claude Code when it
     is the project's repository root, not the project itself. A marketplace group's `entries`
-    are each client's marketplace item id, which `/api/commands` takes."""
+    are each client's marketplace item id, which `/api/commands` takes. A plugin's `name` is the
+    name its client gives it, when one is known (`_show_names`); `plugin` is always its id."""
     found = found_columns(inventory)
     imports = cursor_imports(adapters, found)
     by_id = {i.id: i for i in inventory.items}
@@ -600,6 +615,7 @@ def library_map(inventory, adapters, project: str | None) -> dict:
         if i.kind is ItemKind.SKILL
     }
     groups: dict[str, dict] = {}
+    named: dict[str, str] = {}  # a plugin entry's id -> the name its client gives it
     for row in load_map(inventory, project):
         items = present.get(row.key, [])
         # A plugin's own skills and hooks are in its Inside column.
@@ -656,12 +672,20 @@ def library_map(inventory, adapters, project: str | None) -> dict:
                 for c in by
                 if by[c] in ("on", "off") and ids.get(c)
             }
-        account = next((i for i in own if is_account_plugin(i)), None)
-        if account is not None and account.change_hint:
-            entry["note"] = account.change_hint
+        # Where to change it, when Kitden can't: an account plugin, or one whose state is unknown.
+        hinted = (
+            i
+            for i in own
+            if i.change_hint and (is_account_plugin(i) or i.enabled is Enabled.UNKNOWN)
+        )
+        if note := next(hinted, None):
+            entry["note"] = note.change_hint
         technical: dict[str, str] = {}
         if row.kind is ItemKind.PLUGIN:
             entry["plugin"] = row.lookup
+            given = (dict(i.summary).get("display_name") for i in own)
+            if name := next((n for n in given if n), None):
+                named[row.key] = name
             if project is None and (off_in := _plugin_off_in(inventory, row)):
                 entry["off_folders"] = off_in
             if why := _no_switch(row, entry["can"], deciding, project):
@@ -681,6 +705,8 @@ def library_map(inventory, adapters, project: str | None) -> dict:
         groups.setdefault(group["key"], {**group, "items": []})
         groups[group["key"]]["items"].append(entry)
 
+    for group in groups.values():
+        _show_names(group["items"], named)
     markets = sorted(
         (g for g in groups.values() if g["kind"] == "marketplace"),
         key=lambda g: g["name"].lower(),
