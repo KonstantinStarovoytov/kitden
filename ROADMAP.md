@@ -9,6 +9,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Pick several skills on Context:** Cmd/Ctrl-click, Shift-click or drag, then Turn off or Turn
+  on in one Apply, as with Gateway tools.
 - **Fewer marks in the Library List:** a faint dash in place of **?**, every **Unknown** says
   why, and Codex plugins show their own names (#244).
 - **A short project list:** the Project menu shows each project once, with a git worktree inside
