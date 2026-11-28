@@ -1382,9 +1382,9 @@ test('a tick names the projects whose chain reaches it, as the gateway decides',
   // server rule of its own, api in site. The home folder claims no folder under it.
   const at = (id, path, up = [], own = false) => ({ project: { id, path, own_rules: own ? 1 : 0, exists: true }, entry: { id, server: 'on', tools: {}, own: [], own_server: own, up } });
   const list = [
-    at('home', '/Users/amanda'), at('atlas', '/Users/amanda/work/atlas'), at('web', '/Users/amanda/work/atlas/web', ['atlas']),
-    at('docs', '/Users/amanda/work/atlas/docs', ['atlas']), at('notes', '/Users/amanda/work/atlas/notes', ['atlas'], true),
-    at('site', '/Users/amanda/work/site'), at('api', '/Users/amanda/work/site/api', ['site']),
+    at('home', '/Users/alex'), at('atlas', '/Users/alex/work/atlas'), at('web', '/Users/alex/work/atlas/web', ['atlas']),
+    at('docs', '/Users/alex/work/atlas/docs', ['atlas']), at('notes', '/Users/alex/work/atlas/notes', ['atlas'], true),
+    at('site', '/Users/alex/work/site'), at('api', '/Users/alex/work/site/api', ['site']),
   ];
   const rules = { ...FILES_TOOLS, projects: list.map((p) => p.entry) };
   const projects = list.map((p) => p.project);
