@@ -1404,6 +1404,10 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-pill.back { border-color: var(--preview-line); background: var(--preview-fill); color: var(--ink); }
 .ctx-pill.lost { border-color: var(--lamp-warn); color: var(--ink); }
 .ctx-pill.sel { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); }
+/* A pill picked to turn off or on with others: the tokens of a picked row (.sw-row.picked). */
+.ctx-pill.picked { border-color: var(--route); background: var(--route-soft); color: var(--ink); }
+/* The bar over the groups (.sw-picked) is as wide as they are. */
+.ctx-picked { max-width: 900px; }
 /* The skills by where they come from: a group per source with its header and its pills. */
 .ctx-groups { display: grid; gap: 6px; max-width: 900px; }
 .ctx-group { border: 1px solid var(--wire); border-radius: 10px; background: var(--panel); }
