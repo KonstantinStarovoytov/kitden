@@ -15,12 +15,12 @@ import { headActions } from "./map-page.js";
 import { animateTo, fold, riseHead } from "./motion.js";
 import { closePanel, drawQuietly, isPanelOpen, openPanel, panelState, stepTo, whenGone } from "./panel.js";
 import { banner, CLIENT_NAMES, folderName, mark, skeleton, STATE_WORDS, WAITING, waitsAs } from "./parts.js";
-import { pickKeys } from "./pick.js";
+import { dragPick, pickKeys } from "./pick.js";
 import { ALL_PROJECTS_SCOPE, skillRuleBody, skillSwitch } from "./skill-switch.js";
 import { context as libraryContext, OFF_ALL, ON_ALL, pluginSwitches, skillDetails } from "./library-details.js";
 import { current, currentError, data, go, goTo, loadContext, projectPath, readLibraryMap, render, retry, setContextDraft, setState, state, takeArrival } from "./store.js";
 import { addRowsToTray, addToTray, CONTEXT_NOTE, inTray, keyFor, onTray, ruleState, takeOut, tray, trayRow } from "./tray.js";
-import { CONTEXT_PICK_TIP, leftOut, PICK_BAR } from "./words.js";
+import { CONTEXT_PICK_HINT, CONTEXT_PICK_TIP, leftOut, PICK_BAR } from "./words.js";
 
 const TITLE = "Do your skills fit?";
 const PILL_NUMBERS = "The number beside a skill is the length of its description, in characters.";
@@ -61,9 +61,10 @@ const SLICE = 2;
 // `pick`: the skills picked to turn off or on together, for one client and the project picked at
 // the top; `anchor` is where Shift starts, `left` how many the last press could not pick.
 // `pills`: name -> its pill in a group, the group's key and the skill. `pickBar`: the bar that says
-// how many are picked. `lineMoves()`: the limit line is being dragged, by pointer or keys.
+// how many are picked. `lineMoves()`: the limit line is being dragged, by pointer or keys. `hints`:
+// per group drawn, where the line on how to pick several would go.
 const noPick = () => ({ client: null, project: null, names: new Set(), anchor: null, left: 0 });
-const page = { windows: {}, client: null, open: null, hot: null, marks: new Map(), draft: "{}", bar: { at: "", spots: new Map() }, line: { at: "", lefts: new Map() }, how: false, groups: {}, arrive: null, heads: new Map(), pick: noPick(), pills: new Map(), pickBar: null, lineMoves: () => false };
+const page = { windows: {}, client: null, open: null, hot: null, marks: new Map(), draft: "{}", bar: { at: "", spots: new Map() }, line: { at: "", lefts: new Map() }, how: false, groups: {}, arrive: null, heads: new Map(), pick: noPick(), pills: new Map(), pickBar: null, lineMoves: () => false, hints: [] };
 
 const fmt = (n) => n.toLocaleString("en-US");
 
@@ -522,9 +523,31 @@ function groupsFor(card, view, after, heat) {
   if (link) link.focused = true;
   const list = el("div", "ctx-groups");
   page.heads = new Map();
+  page.hints = [];
   all.forEach((facts, i) => list.append(groupNode(card, facts, view, after, heat, opened, `ctx-g-${card.client}-${i}`, facts.group.key === arrive, focus)));
+  placeHint();
+  // A drag across the pills of open groups (from a pill too, not from a header or a button) picks
+  // the ones it crosses; with Cmd or Ctrl, on top of what is picked.
+  const open = () => [...page.pills].filter(([, pill]) => opened.has(pill.group)).map(([name, pill]) => [name, pill.node]);
+  dragPick(list, {
+    nodes: open,
+    skip: "button:not(.ctx-pill), a, input, summary, .ctx-ghead",
+    current: () => page.pick.names,
+    onHits: (hits, base) => setPick(new Set([...base, ...hits]), page.pick.anchor, [...hits].filter((name) => !pickable(page.pills.get(name).skill)).length),
+  });
   wrap.append(list);
   return wrap;
+}
+
+// How to pick several: one line on the page, in the first open group (as drawn) with two or more
+// pills that can be picked, after its own words; it moves when that group closes.
+let hint = null;
+function placeHint() {
+  hint ||= el("p", "ctx-gwhy ctx-ghint", CONTEXT_PICK_HINT);
+  const opened = page.groups[page.client] || new Set();
+  const at = page.hints.find((one) => one.many && opened.has(one.key));
+  if (!at) return hint.remove();
+  if (hint.parentNode !== at.cloud.parentNode || hint.nextSibling !== at.cloud) at.cloud.parentNode.insertBefore(hint, at.cloud);
 }
 
 function groupNode(card, facts, view, after, heat, opened, id, arrived, focus) {
@@ -575,6 +598,7 @@ function groupNode(card, facts, view, after, heat, opened, id, arrived, focus) {
   const whole = facts.state === "off" || facts.state === "going";
   cloud.append(...members.map((m) => pillFor(card, m.skill, view.states, after, heat, view.result, m.look, whole, group.key)));
   inner.append(cloud);
+  page.hints.push({ key: group.key, cloud, many: members.filter((m) => pickable(m.skill)).length >= 2 });
   body.append(inner);
   box.append(head, body);
   // Lights the group's pieces on the bar while the pointer or the focus is on its header.
@@ -595,6 +619,7 @@ function groupNode(card, facts, view, after, heat, opened, id, arrived, focus) {
     if (now) opened.add(group.key);
     else opened.delete(group.key);
     show(now);
+    placeHint();
     // Nothing hidden gets changed: a closed group's picked pills are let go.
     if (!now) setPick([...page.pick.names].filter((name) => page.pills.get(name).group !== group.key), page.pick.anchor);
   }

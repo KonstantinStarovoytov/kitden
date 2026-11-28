@@ -1416,7 +1416,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-pickslot.has-pick { position: sticky; top: 0; z-index: 2; background: var(--canvas); border-bottom: 1px solid var(--wire); }
 .ctx-pickslot > .ctx-picked { position: static; flex: 1; padding: 0 2px; background: none; border: 0; }
 /* The skills by where they come from: a group per source with its header and its pills. */
-.ctx-groups { display: grid; gap: 6px; max-width: 900px; }
+.ctx-groups { position: relative; display: grid; gap: 6px; max-width: 900px; }
 .ctx-group { border: 1px solid var(--wire); border-radius: 10px; background: var(--panel); }
 .ctx-group.off { background: var(--dim); }
 .ctx-group.going, .ctx-group.back { border-style: dashed; border-color: var(--preview-line); }
