@@ -309,6 +309,33 @@ def test_two_codex_skills_turn_off_in_one_tray_and_undo(tmp_path):
     assert config.read_text() == before
 
 
+def test_several_claude_code_skills_turn_off_in_one_tray_and_one_undo(tmp_path):
+    home, app, _ = _home(tmp_path)
+    _skill(home / ".claude/skills", "tidy")
+    _skill(home / ".claude/skills", "review")
+    _skill(app / ".claude/skills", "ship")
+    user = home / ".claude/settings.json"
+    local = app / ".claude/settings.local.json"
+    with _page(home) as page:
+        item = {
+            name: _item(page, "claude_code", name) for name in ("deploy", "tidy", "review", "ship")
+        }
+        rows = [
+            _row("a", _rule("claude_code", item["deploy"])),
+            _row("b", _rule("claude_code", item["tidy"])),
+            _row("c", _rule("claude_code", item["review"])),
+            _row("d", _rule("claude_code", item["ship"], "project", _project(page, app))),
+        ]
+        change, _, undo = _round_trip(page, *rows)
+        assert len(change["steps"]) == 4
+        overrides = json.loads(user.read_text())["skillOverrides"]
+        assert overrides == {"deploy": "off", "tidy": "off", "review": "off"}
+        assert json.loads(local.read_text())["skillOverrides"] == {"ship": "off"}
+        assert undo()["state"] == "undone"
+    assert user.read_text() == USER
+    assert not local.exists()
+
+
 def test_an_existing_codex_entry_is_turned_off_where_it_is(tmp_path):
     home, _, _ = _home(tmp_path)
     skill = os.path.realpath(home / ".agents/skills/lint-fix/SKILL.md")

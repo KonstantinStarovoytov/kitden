@@ -354,15 +354,34 @@ function empty() {
 // it is asked in: the one picked now, or the old row's when a row's own review asks again.
 // `goes`: what goes with the change, said on its row ("Turns off all of plug: 2 skills.").
 export async function addToTray(body, { key = keyFor(body), note = null, icon = iconFor(body), picked = state.project || null, goes = null } = {}) {
+  return joinTray([{ key, body, note, goes, icon, picked }]);
+}
+
+// Add several changes to the tray in one preview (`bodies`: one row each, by its own key and
+// icon), as addToTray adds one. A refusal puts the tray back as it was, all rows at once.
+// Nothing to add asks nothing.
+export async function addRowsToTray(bodies, { note = null, picked = state.project || null } = {}) {
+  if (!bodies.length) return true;
+  // Two bodies with the same key: the last one counts.
+  const rows = new Map(bodies.map((body) => [keyFor(body), { key: keyFor(body), body, note, goes: null, icon: iconFor(body), picked }]));
+  return joinTray([...rows.values()]);
+}
+
+// The rows (`made`: key, body, note, goes, icon, picked) join the tray in one ask: each replaces
+// a row with its key and goes last, keeping the old row's words until its answer.
+async function joinTray(made) {
   if (writing() || busy.change) return false;
   const before = tray.rows;
   const was = tray.phase;
-  const old = before.find((row) => row.key === key) || { title: "", detail: "", project: null, part: null };
-  const row = { id: `r${++rowCount}`, key, body, note, goes, icon, picked, title: old.title, detail: old.detail, project: old.project, part: old.part, status: "", waits: null, works: false };
-  tray.rows = [...before.filter((other) => other.key !== key), row];
+  const keys = new Set(made.map((each) => each.key));
+  const rows = made.map((each) => {
+    const old = before.find((row) => row.key === each.key) || { title: "", detail: "", project: null, part: null };
+    return { id: `r${++rowCount}`, ...each, title: old.title, detail: old.detail, project: old.project, part: old.part, status: "", waits: null, works: false };
+  });
+  tray.rows = [...before.filter((other) => !keys.has(other.key)), ...rows];
   // A row that needs access joins as waiting; the others are then asked for again.
   const answer = await askAll(readyRows());
-  if (answer.dropped) return tray.rows.includes(row);
+  if (answer.dropped) return rows.some((row) => tray.rows.includes(row));
   if (answer.none) {
     noChange();
     return true;
@@ -371,8 +390,8 @@ export async function addToTray(body, { key = keyFor(body), note = null, icon = 
     accept(answer.change);
     return true;
   }
-  if (row.waits) {
-    // It waits, and the rows asked with it were refused: they stay, with the reason.
+  if (rows.some((row) => row.waits)) {
+    // One waits, and the rows asked with it were refused: they stay, with the reason.
     refuseRows(answer.reason);
     return true;
   }
