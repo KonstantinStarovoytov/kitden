@@ -624,6 +624,7 @@ div.map .block.page .block-label { color: var(--ink-4); }
 .tg-row.tool { min-height: 34px; }
 .tg-row.group { min-height: 30px; color: var(--ink-2); font-size: 11px; font-weight: 600; }
 .tg-row.group .tg-name { gap: 7px; }
+.tg-row.group .meta { font-weight: 400; }
 .tg-row.group .ic { flex: none; width: 13px; height: 13px; }
 .tg-row.group > [role="gridcell"] { grid-column: 1 / -1; }
 /* The same search in the List: a matching row is lit and the others dim. A lit row's quiet words

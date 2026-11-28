@@ -1318,3 +1318,41 @@ def test_a_client_that_cannot_take_a_server_gets_the_reason_not_an_add(home):
     assert claude["add"] is None
     assert claude["reason"] == "Claude Code has no setting for a start folder."
     assert codex["add"] is not None
+
+
+# A marketplace's note ----------------------------------------------------------------------------
+
+
+def _remote(answer: dict) -> dict:
+    return next(g for g in answer["groups"] if g["key"] == "marketplace:openai-curated-remote")
+
+
+def test_a_marketplace_whose_plugins_are_all_unknown_says_why_once(home):
+    assert _remote(_list(home))["note"] == REMOTE_HINT
+
+
+def test_no_marketplace_note_when_the_reasons_differ(home):
+    # A cached plugin with no install record: Unknown, but for another reason.
+    plugin = home / ".codex/plugins/cache/openai-curated-remote/notes/1.0.0/.codex-plugin"
+    plugin.mkdir(parents=True)
+    (plugin / "plugin.json").write_text('{"name": "notes"}')
+    group = _remote(_list(home))
+    assert "notes" in [i["name"] for i in group["items"]]
+    assert group["note"] is None
+
+
+def test_the_marketplace_note_counts_only_shown_clients(home):
+    answer = _list(home, hidden=frozenset({"codex"}))
+    assert all(g.get("note") is None for g in answer["groups"])
+
+
+def test_an_unknown_cell_still_differs(home):
+    group = _remote(_list(home, show="diff"))
+    assert "gmail" in [i["name"] for i in group["items"]]
+    assert group["note"] == REMOTE_HINT
+
+
+def test_other_groups_have_no_note(home):
+    answer = _list(home)
+    assert {g["note"] for g in answer["groups"] if g["kind"] != "marketplace"} == {None}
+    assert all("note" in g for g in answer["groups"])

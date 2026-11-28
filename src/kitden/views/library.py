@@ -1167,6 +1167,22 @@ def _item_differs(item: dict, visible: list[str]) -> bool:
     )
 
 
+def _group_note(group: dict, visible: list[str]) -> str | None:
+    """What a marketplace row says once: the reason, when every plugin in it is Unknown for the
+    shown clients, none is anything else there, and all the Unknown cells give the same reason."""
+    if group["kind"] != "marketplace" or not group["items"]:
+        return None
+    reasons = set()
+    for item in group["items"]:
+        states = {c["state"] for k, c in item["cells"].items() if k in visible}
+        if "unk" not in states or states & {"on", "off", "review", "gw", "via"}:
+            return None
+        reasons |= {
+            c["reason"] for k, c in item["cells"].items() if k in visible and c["state"] == "unk"
+        }
+    return next(iter(reasons)) if len(reasons) == 1 else None
+
+
 def library_list(
     inventory,
     adapters,
@@ -1197,7 +1213,7 @@ def library_list(
     warned = sum(_warns(i) for g in matched for i in g["items"])
     if attention:
         matched = [{**g, "items": [i for i in g["items"] if _warns(i)]} for g in matched]
-    shown = [g for g in matched if g["items"]]
+    shown = [{**g, "note": _group_note(g, t.visible)} for g in matched if g["items"]]
     cells = [r for g in shown for i in g["items"] for r in (i, *i.get("parts", []))]
     return {
         "columns": _columns(t),
