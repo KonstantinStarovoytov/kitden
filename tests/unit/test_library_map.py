@@ -826,6 +826,12 @@ def test_two_plugins_with_one_display_name_keep_their_ids(tmp_path):
     assert "id" not in items["app-77aa"]["technical"]
 
 
+def test_a_display_name_that_is_another_plugins_name_keeps_the_id(tmp_path):
+    answer = _codex_map(tmp_path, ("app-6a3293e1", "Gmail"))
+    group = next(g for g in answer["groups"] if g["name"] == "openai-curated-remote")
+    assert sorted(i["name"] for i in group["items"]) == ["app-6a3293e1", "gmail"]
+
+
 def test_a_display_name_with_markup_stays_plain_text(tmp_path):
     items = _items(_codex_map(tmp_path, ("app-6a3293e1", "<b>x</b>")))
     assert items["<b>x</b>"]["plugin"] == "app-6a3293e1@openai-curated-remote"

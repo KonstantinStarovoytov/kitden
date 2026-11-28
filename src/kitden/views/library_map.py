@@ -7,7 +7,6 @@ and follow the plugin, so the map never says "N of M on". Paths are only under `
 """
 
 import os
-from collections import Counter
 from pathlib import Path
 
 from kitden.changes.actions import SKILL_SWITCHES
@@ -570,12 +569,14 @@ def _marketplace_entries(inventory) -> dict[str, dict[str, str]]:
 
 def _show_names(items: list[dict], named: dict[str, str]) -> None:
     """A plugin shows the name its client gives it, and its id moves to Technical details.
-    When two plugins of one group have the same name, both keep their ids, so the rows can be
-    told apart. Only `name` changes: everything else still goes by the id."""
-    count = Counter(named[i["id"]] for i in items if i["id"] in named)
+    A name is used only when no other row of the group shows it (compared without case), so a
+    marketplace cannot make a plugin pass for another one: both keep their ids. Only `name`
+    changes: everything else still goes by the id."""
+    shown = {i["id"]: named.get(i["id"]) or i["name"] for i in items}
     for item in items:
         name = named.get(item["id"])
-        if name and count[name] == 1:
+        taken = {n.casefold() for id, n in shown.items() if id != item["id"]}
+        if name and name.casefold() not in taken:
             item["name"] = name
             item["technical"]["id"] = item["plugin"]
 
