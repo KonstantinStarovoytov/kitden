@@ -42,7 +42,9 @@ const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 function membersOf(card, group, view) {
   const { result, estimate, planned, states } = view;
   const names = new Set(group.skills);
-  return card.skills.filter((s) => names.has(s.name)).map((skill) => {
+  // A skill the server put in a group is in that one only: two skills of one name (Claude Code's
+  // built-in dataviz and a project's own) can be in two groups.
+  return card.skills.filter((s) => (s.group ? s.group === group.key : names.has(s.name))).map((skill) => {
     const back = turnedOn(skill, states);
     const going = states[skill.name] === "off" && skill.state !== "off";
     const off = skill.state === "off" && !back;
