@@ -2280,18 +2280,26 @@ test('a card drawn as the two sides has nothing to pick: Cmd, Ctrl or Shift and 
   }
 });
 
-test('the count on the bar is a polite status, said when the pick changes', async () => {
+test('the count is a polite status in the slot, there before the bar shows, said when the pick changes', async () => {
   await onClaude();
   showPicks();
+  const slot = byClass(main, 'ctx-pickslot')[0];
+  const status = walk(slot).find((n) => n.getAttribute('role') === 'status');
+  assert.ok(status, 'the slot holds a status');
+  const hiddenBar = byClass(slot, 'ctx-picked')[0];
+  assert.equal(hiddenBar.hidden, true);
+  assert.equal(walk(hiddenBar).includes(status), false, 'the status is not inside the hidden bar');
+  assert.equal(text(status), '');
   const before = globalThis.document.activeElement;
   await press('alpha', { metaKey: true });
-  const words = pickBar().children[0];
-  assert.equal(words.getAttribute('role'), 'status');
-  assert.equal(text(words), '1 selected');
+  assert.equal(text(status), '1 selected');
+  assert.equal(pickBar().children[0].getAttribute('role'), null, 'the visible words have no role');
   await press('held', { metaKey: true });
   await press('gamma', { shiftKey: true });
-  assert.equal(text(words), "2 selected · 1 can't be picked: its Details say why");
+  assert.equal(text(status), "2 selected · 1 can't be picked: its Details say why");
   assert.ok(globalThis.document.activeElement === before, 'focus stays where it was');
+  await letGoBy('Clear');
+  assert.equal(text(status), '');
 });
 
 test("a press on a group's why line or on the hint starts no drag, so the text can be selected", async () => {

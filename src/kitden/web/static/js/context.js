@@ -1013,8 +1013,10 @@ function showPick() {
   bar.slot.classList.toggle("has-pick", shown);
   bar.node.hidden = !shown;
   if (bar.caption) bar.caption.hidden = shown;
+  const words = shown ? [names.size ? PICK_BAR.selected(names.size) : null, left ? leftOut(left) : null].filter(Boolean).join(" · ") : "";
+  bar.said.textContent = words;
   if (!shown) return;
-  bar.words.textContent = [names.size ? PICK_BAR.selected(names.size) : null, left ? leftOut(left) : null].filter(Boolean).join(" · ");
+  bar.words.textContent = words;
   for (const act of bar.acts) act.hidden = !names.size;
 }
 
@@ -1024,9 +1026,11 @@ function pickBarFor(caption) {
   const slot = el("div", "ctx-pickslot");
   const node = el("div", "sw-picked ctx-picked");
   node.hidden = true;
-  // Said to a screen reader when the pick changes, without taking focus.
   const words = el("span");
-  words.setAttribute("role", "status");
+  // Said to a screen reader when the pick changes, without taking focus. It stands in the slot, not
+  // in the bar, which is hidden until a pick: a live region that appears may not be spoken.
+  const said = el("span", "sr-only");
+  said.setAttribute("role", "status");
   const act = (label, value) => {
     const one = button(label, () => flipPick(value));
     one.dataset.tip = CONTEXT_PICK_TIP;
@@ -1035,8 +1039,8 @@ function pickBarFor(caption) {
   const acts = [act(PICK_BAR.off, "off"), act(PICK_BAR.on, "on")];
   node.append(words, ...acts, button(PICK_BAR.clear, () => letGo()));
   if (caption) slot.append(caption);
-  slot.append(node);
-  return { slot, node, words, acts, caption };
+  slot.append(node, said);
+  return { slot, node, words, said, acts, caption };
 }
 
 // The pick goes from a press on the bar, whose button then leaves: focus goes to the pill picked
