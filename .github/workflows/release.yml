@@ -8,7 +8,9 @@
 # A push to main whose version has release notes and no tag yet is tagged once the checks pass.
 # A tag v<version> builds the package, publishes it to PyPI, creates a GitHub release with the
 # built files and docs/releases/v<version>.md as its notes, then calls kitden-sdlc's publish
-# workflow for the other stores (the stores job below).
+# workflow for the other stores (the stores job below). The attest job signs a statement of
+# where the built files came from.
+# The Python tests also run on the oldest Python Kitden supports (the oldest-python job).
 name: Checks and release
 
 on:
@@ -111,8 +113,9 @@ jobs:
             exit 1
           }
       # The names and descriptions agree with listing.toml and fit each store's limits; on a
-      # tag also the version and its notes. kitden-sdlc's main is protected, like the
-      # workflows called from it.
+      # tag also the version and its notes. kitden-sdlc is taken at one commit, the same in
+      # the three places this file names it (here, autotag and the stores job), so a change
+      # there reaches a release only through a pull request here.
       # The pull request could commit .kitden-sdlc as a link; checkout would follow it.
       - name: Clear the kitden-sdlc folder (macOS)
         if: runner.os == 'macOS'
@@ -122,7 +125,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: KonstantinStarovoytov/kitden-sdlc
-          ref: main
+          ref: f6e61bb2f2555024881980b8ae01376dd9cfd859 # main, 2026-11-26
           path: .kitden-sdlc
           persist-credentials: false
       - name: The release check (macOS)
@@ -230,6 +233,33 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+  # A signed statement that the built files came from this workflow at this tag. GitHub keeps
+  # it; `gh attestation verify <file> --repo KonstantinStarovoytov/kitden` checks a file from
+  # PyPI or from the release. A job of its own: the job that can publish to PyPI runs nothing
+  # new, and no other job waits for this one.
+  attest:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write # Sigstore signs with GitHub's OIDC token
+      attestations: write # keep the statement with the repository
+    steps:
+      # Audit mode until one release shows which hosts the signing needs; then block, as in
+      # publish.
+      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+          disable-sudo-and-containers: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+
   # Auto-tag: when main's version has release notes and no tag yet, tag it. The tag is made
   # with the release app's token, so it starts this workflow on the tag, which publishes;
   # a tag made with the job's own token would start nothing. Only after the checks pass.
@@ -257,15 +287,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # The script that decides. kitden-sdlc's main is protected, like the workflows called
-      # from it. A commit could hold .kitden-sdlc as a link; checkout would follow it.
+      # The script that decides, from kitden-sdlc at the same commit as in the build job.
+      # A commit could hold .kitden-sdlc as a link; checkout would follow it.
       - name: Clear the kitden-sdlc folder
         run: rm -rf .kitden-sdlc
       - name: Check out kitden-sdlc
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: KonstantinStarovoytov/kitden-sdlc
-          ref: main
+          ref: f6e61bb2f2555024881980b8ae01376dd9cfd859 # main, 2026-11-26
           path: .kitden-sdlc
           persist-credentials: false
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
@@ -325,7 +355,7 @@ jobs:
   stores:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [release, version]
-    uses: KonstantinStarovoytov/kitden-sdlc/.github/workflows/publish.yml@main
+    uses: KonstantinStarovoytov/kitden-sdlc/.github/workflows/publish.yml@f6e61bb2f2555024881980b8ae01376dd9cfd859 # main, 2026-11-26
     permissions:
       contents: read # check out Kitden at the tag
       id-token: write # the MCP Registry trusts GitHub's OIDC token
@@ -335,3 +365,37 @@ jobs:
       # A secret of the `release` environment, passed by name: only the called jobs that name
       # that environment get its value.
       release_app_private_key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+  # The oldest Python Kitden supports (requires-python in pyproject.toml). The build job runs
+  # the newest, from .python-version; nightly.yml runs both on four systems.
+  oldest-python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UV_PYTHON: "3.13"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.10.10"
+      # Some Python tests run the page's code in Node.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "25"
+          package-manager-cache: false
+      - run: uv sync --locked
+      # UV_PYTHON wins over .python-version; stop if it did not.
+      - name: The tests use the oldest Python
+        run: |
+          got="$(uv run python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+          echo "Python $got"
+          test "$got" = "$UV_PYTHON"
+      # Linux keeps server secrets in the desktop keyring through secret-tool.
+      - name: A keyring on the session bus
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update -q -o Acquire::Retries=3
+          sudo apt-get install -yq -o Acquire::Retries=3 libsecret-tools gnome-keyring dbus
+      - run: uv run pytest -q

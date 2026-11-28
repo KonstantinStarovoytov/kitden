@@ -9,6 +9,9 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **A release you can check:** GitHub keeps a signed statement that each release's files were
+  built by this repository's release run (`gh attestation verify`), the release run takes
+  kitden-sdlc at a fixed commit, and pull requests are tested on Python 3.13 too.
 - **Fewer marks in the Library List:** a faint dash in place of **?**, every **Unknown** says
   why, and Codex plugins show their own names (#244).
 - **A short project list:** the Project menu shows each project once, with a git worktree inside
