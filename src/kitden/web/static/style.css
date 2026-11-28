@@ -1651,7 +1651,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .held-parts { display: grid; gap: 16px; }
 /* Picked tools (tools.js switchList): the rows tint like a selected row; the bar sits on top. */
 .sw-list { position: relative; }
-.sw-list.picking { user-select: none; }
+.picking { user-select: none; }
 .sw-row.picked { background: var(--route-soft); box-shadow: inset 2px 0 0 var(--route); }
 .sw-picked { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: var(--panel-raised); border-bottom: 1px solid var(--wire); }
 .sw-picked > span { margin-right: auto; font-size: 12px; }
