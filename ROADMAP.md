@@ -10,7 +10,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 ### Not yet released
 
 - **Fewer marks in the Library List:** a faint dash in place of **?**, every **Unknown** says
-  why, and Codex plugins show their own names.
+  why, and Codex plugins show their own names (#244).
 - **A short project list:** the Project menu shows each project once, with a git worktree inside
   its main checkout and projects with nothing of their own under **Other folders** (#243).
 - **The Library shows plugins and skills only:** the Instructions tab is gone and no note names
