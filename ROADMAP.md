@@ -1,6 +1,6 @@
 # Kitden roadmap
 
-Last updated: 2026-11-27
+Last updated: 2026-11-28
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
@@ -12,6 +12,10 @@ What Kitden does today and what comes next. Ideas and bugs:
 - **A release you can check:** GitHub keeps a signed statement that each release's files were
   built by this repository's release run (`gh attestation verify`), the release run takes
   kitden-sdlc at a fixed commit, and pull requests are tested on Python 3.13 too.
+- **Picking a Gateway tool moves nothing:** the bar with **Turn off**, **Turn on** and **Clear**
+  takes the place of the line above the tools, so no row jumps from under the pointer (#246).
+- **Pick several skills on Context:** Cmd/Ctrl-click, Shift-click or drag, then Turn off or Turn
+  on in one Apply, as with Gateway tools (#245).
 - **Fewer marks in the Library List:** a faint dash in place of **?**, every **Unknown** says
   why, and Codex plugins show their own names (#244).
 - **A short project list:** the Project menu shows each project once, with a git worktree inside

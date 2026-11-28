@@ -32,7 +32,7 @@ const queue = (url, ...items) => replies.set(url, [...(replies.get(url) || []), 
 const asked = (url) => calls.filter((call) => call.url === url);
 const urls = () => calls.map((call) => `${call.method} ${call.url}`);
 
-const { PENDING_TITLE, addToTray, applyTray, cancelTray, checkTrayStale, endApplied, giveAccess, iconFor, inTray, keyFor, onTray, partOf, readyRows, setTrayWords, takeOut, tray, tryAgain, waitingRows } = await import('../../src/kitden/web/static/js/tray.js');
+const { PENDING_TITLE, addRowsToTray, addToTray, applyTray, cancelTray, checkTrayStale, endApplied, giveAccess, iconFor, inTray, keyFor, onTray, partOf, readyRows, setTrayWords, takeOut, tray, tryAgain, waitingRows } = await import('../../src/kitden/web/static/js/tray.js');
 const { busy, setBusy, state } = await import('../../src/kitden/web/static/js/store.js');
 
 const PREVIEW = '/api/batch/preview';
@@ -260,6 +260,45 @@ test('a refused add that would replace a row puts the old row back', async () =>
   assert.equal(tray.rows[0].detail, 'old');
   assert.equal(tray.change.id, 'c2');
   assert.equal(tray.phase, 'ready');
+});
+
+test('addRowsToTray previews every row in one ask', async () => {
+  await fresh();
+  queue(PREVIEW, previewed('c1'), previewed('c2'));
+  await addToTray(add('github'));
+  calls.length = 0;
+  assert.equal(await addRowsToTray([add('a'), add('b'), add('c')]), true);
+  assert.equal(asked(PREVIEW).length, 1);
+  assert.equal(asked(PREVIEW)[0].body.requests.length, 4);
+  assert.equal(tray.rows.length, 4);
+  assert.equal(tray.phase, 'ready');
+});
+
+test('addRowsToTray replaces rows by key and puts them last', async () => {
+  await fresh();
+  queue(PREVIEW, previewed('c1'), previewed('c2'), previewed('c3'));
+  await addToTray(add('a'), { note: 'old' });
+  await addToTray(add('b'));
+  assert.equal(await addRowsToTray([add('a'), add('c')], { note: 'new' }), true);
+  assert.deepEqual(tray.rows.map((row) => [row.body.params.item, row.note]), [['b', null], ['a', 'new'], ['c', 'new']]);
+  // Nothing to add asks nothing.
+  calls.length = 0;
+  assert.equal(await addRowsToTray([]), true);
+  assert.deepEqual(calls, []);
+});
+
+test('a refused addRowsToTray leaves the tray as it was', async () => {
+  await fresh();
+  queue(PREVIEW, previewed('c1'), previewed('c2'), refusal('no'));
+  await addToTray(add('a'), { note: 'old' });
+  await addToTray(add('b'));
+  const rows = [...tray.rows];
+  assert.equal(await addRowsToTray([add('a'), add('c'), add('d')]), false);
+  assert.deepEqual(tray.rows, rows);
+  assert.equal(tray.rows[0].note, 'old');
+  assert.equal(tray.change.id, 'c2');
+  assert.equal(tray.phase, 'ready');
+  assert.equal(tray.refused.reason, 'no');
 });
 
 test('an older answer is dropped and its change cancelled', async () => {
