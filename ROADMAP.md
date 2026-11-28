@@ -1,6 +1,6 @@
 # Kitden roadmap
 
-Last updated: 2026-11-27
+Last updated: 2026-11-29
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
@@ -9,6 +9,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Two skills with one name on Context:** each opens its own Details, and its switch changes
+  that skill and no other.
 - **Pick several skills on Context:** Cmd/Ctrl-click, Shift-click or drag, then Turn off or Turn
   on in one Apply, as with Gateway tools (#245).
 - **Fewer marks in the Library List:** a faint dash in place of **?**, every **Unknown** says

@@ -114,6 +114,7 @@ const quietly = async (fn) => {
 };
 
 const contextJs = await import('../../src/kitden/web/static/js/context.js');
+const { skillKey } = await import('../../src/kitden/web/static/js/context-groups.js');
 const { controlOf, placesOf, renderContext, roomFor, stepAt } = contextJs;
 const { arrival, data, loadContext, reload, setRenderer, state } = await import('../../src/kitden/web/static/js/store.js');
 const { addToTray, cancelTray, CONTEXT_NOTE, tray } = await import('../../src/kitden/web/static/js/tray.js');
@@ -2076,7 +2077,7 @@ test('the pick builds the same row as the Details switch, for each kind of skill
     await fire(buttonIn(drawer, 'Off'), 'click');
     await flush();
     const drawn = data.context.clients.find((c) => c.client === client);
-    assert.deepEqual(contextJs.pickRows(drawn, [contextJs.pickKey(drawn, drawn.skills[0])], 'off'), { bodies: [tray.rows[0].body], out: [] }, name);
+    assert.deepEqual(contextJs.pickRows(drawn, [skillKey(drawn, drawn.skills[0])], 'off'), { bodies: [tray.rows[0].body], out: [] }, name);
   }
 });
 
@@ -2151,6 +2152,59 @@ test('pickRows finds a skill by its key, not by its name', async () => {
   const [request] = contextJs.pickRows(card, ['id-dataviz'], 'off').bodies;
   assert.deepEqual([request.action, request.targets, request.params], OWN_DATAVIZ);
   assert.deepEqual(contextJs.pickRows(card, ['built-in:dataviz'], 'off').bodies.map((b) => b.targets), [BUILT_IN_DATAVIZ[1]]);
+});
+
+const twinPills = () => [pillIn('mine', 'dataviz'), pillIn('built_in', 'dataviz')];
+const SIZES = { mine: /Size900 characters/, built_in: /Size1,436 characters/ };
+
+test('each of two skills with one name opens its own Details, and its switch adds its own row', async () => {
+  for (const [group, request] of [['mine', OWN_DATAVIZ], ['built_in', BUILT_IN_DATAVIZ]]) {
+    const mine = [group === 'mine', group === 'built_in'];
+    await onClaude();
+    showPicks(TWINS);
+    await fire(pillIn(group, 'dataviz'), 'click');
+    assert.match(text(drawer), SIZES[group], group);
+    // Only its own pill is marked as the one whose Details show.
+    assert.deepEqual(twinPills().map((n) => n.classList.contains('sel')), mine, group);
+    queue(PREVIEW, previewed('c1'));
+    queue(draftUrl({ dataviz: 'off' }), { status: 200, json: answer(TWINS, CODEX, CURSOR) });
+    await fire(buttonIn(drawer, 'Off'), 'click');
+    await flush();
+    assert.deepEqual(previewAsked(), [[request]], group);
+    // "In preview" shows on its own pill, and only its own group goes off.
+    assert.deepEqual(twinPills().map((n) => n.classList.contains('chg')), mine, group);
+    assert.deepEqual(['mine', 'built_in'].map((key) => headOf(key).classList.contains('going')), mine, group);
+    // Details drawn again after the press are still that skill's.
+    assert.match(text(drawer), SIZES[group], group);
+  }
+});
+
+test('each of two skills with one name has its own heat, light and focus key', async () => {
+  await onClaude();
+  // Both were sent, so both have a piece on the bar: the built-in skill's first.
+  const sent = { ...TWINS.windows[0].result.sent, dataviz: 1436 };
+  showPicks({ ...TWINS, windows: [{ ...TWINS.windows[0], result: { ...TWINS.windows[0].result, sent } }] });
+  const heat = (node) => node.style['--heat'];
+  const twinPieces = () => pieces('sent').filter((n) => n.dataset.skill === 'dataviz').reverse();
+  // Each warms with its own size against alpha, the largest.
+  assert.deepEqual(twinPills().map(heat), ['0.23', '0.36']);
+  assert.deepEqual(twinPieces().map(heat), ['0.23', '0.36']);
+  const hot = (nodes) => nodes.map((n) => n.classList.contains('hot'));
+  await fire(pillIn('mine', 'dataviz'), 'mouseenter');
+  assert.deepEqual([hot(twinPills()), hot(twinPieces())], [[true, false], [true, false]]);
+  await fire(pillIn('mine', 'dataviz'), 'mouseleave');
+  // A group's header lights its own skill, not the other of that name.
+  await fire(toggleOf('built_in'), 'mouseenter');
+  assert.deepEqual([hot(twinPills()), hot(twinPieces())], [[false, true], [false, true]]);
+  await fire(toggleOf('built_in'), 'mouseleave');
+  // Focus goes back to the pill it was on when the page is drawn again.
+  const [own, builtIn] = twinPills().map((n) => n.dataset.focus);
+  assert.notEqual(own, builtIn);
+  // A piece on the bar opens its own skill's Details.
+  await fire(twinPieces()[0], 'click');
+  assert.match(text(drawer), SIZES.mine);
+  await fire(twinPieces()[1], 'click');
+  assert.match(text(drawer), SIZES.built_in);
 });
 
 test('the bar takes the place of the pill-number line, in one slot that is always there', async () => {
