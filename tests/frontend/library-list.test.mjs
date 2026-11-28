@@ -651,3 +651,15 @@ test('a marketplace row says its note in the quiet words beside its name', async
   assert.equal(meta('group:marketplace:remote').title, REMOTE);
   assert.equal(meta('group:marketplace:demo-market'), undefined);
 });
+
+test("a plugin's name with markup is drawn as text", async () => {
+  tick(1);  // the List read before is older now
+  await showList({ list: { ...LIST, groups: [
+    { key: 'marketplace:apps', kind: 'marketplace', name: 'apps', icon: 'store', note: null, items: [
+      item('m1', 'plugin', '<b>x</b>', { claude_code: cell('none'), codex: cell('on'), cursor: cell('none') }, { lookup: 'app-6a3293e1@remote', parts: [] }),
+    ] },
+  ] } });
+  const name = walk(rowOf('item:m1')).find((n) => n.classList.contains('name'));
+  assert.equal(name.textContent, '<b>x</b>');
+  assert.ok(!walk(rowOf('item:m1')).some((n) => n.tagName === 'b' || n.tagName === 'B'));
+});

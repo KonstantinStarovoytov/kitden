@@ -1149,9 +1149,12 @@ def _item_groups(
 
 
 def _named(item: dict, q: str) -> bool:
-    """The item's name, or one of its parts', holds the search text."""
+    """The item's name, or one of its parts', holds the search text. A plugin's id counts too,
+    without its marketplace: a plugin that shows its own name is still found by its id."""
     text = q.strip().lower()
     names = [item["name"], *(p["name"] for p in item.get("parts", []))]
+    if item["kind"] == "plugin":
+        names.append(item["lookup"].split("@")[0])
     return any(text in name.lower() for name in names)
 
 

@@ -14,6 +14,8 @@ from kitden.views.inventory import build_inventory, default_adapters
 from kitden.views.library import library_list
 from kitden.views.library_map import library_map, map_clients, plugin_skill_words
 from kitden.web.app import create_app
+from tests.conftest import make_home
+from tests.unit.test_read_codex import app_plugin
 
 MARKET = "demo-market"
 ORIGIN = "http://127.0.0.1:47800"
@@ -795,3 +797,35 @@ def test_a_plugin_copy_removes_only_itself_though_plugins_share_one_settings_fil
 def test_an_unknown_plugin_says_why_in_details(tmp_path):
     items = _items(_map(build_demo_home(tmp_path, "large")))
     assert items["calendar"]["note"] == REMOTE_HINT
+
+
+def _codex_map(tmp_path: Path, *plugins: tuple[str, str]) -> dict:
+    """The map of a Codex home with these `app-…` plugins (id, display name) added."""
+    home = make_home(tmp_path, "codex/0.159.2")
+    for id, name in plugins:
+        app_plugin(home, id, name)
+    adapters = {a.id: a for a in default_adapters(home)}
+    return library_map(build_inventory(home), adapters, None)
+
+
+def test_a_codex_plugin_shows_its_display_name_and_keeps_its_id(tmp_path):
+    app = _items(_codex_map(tmp_path, ("app-6a3293e1", "Photo Studio")))["Photo Studio"]
+    assert (app["plugin"], app["technical"]["id"]) == ("app-6a3293e1@openai-curated-remote",) * 2
+
+
+def test_a_plugin_without_a_display_name_has_no_id_row(tmp_path):
+    items = _items(_codex_map(tmp_path, ("app-6a3293e1", "Photo Studio")))
+    assert "id" not in items["gmail"]["technical"]
+
+
+def test_two_plugins_with_one_display_name_keep_their_ids(tmp_path):
+    answer = _codex_map(tmp_path, ("app-6a3293e1", "Photo Studio"), ("app-77aa", "Photo Studio"))
+    items = _items(answer)
+    assert {"app-6a3293e1", "app-77aa"} <= set(items)
+    assert "Photo Studio" not in items
+    assert "id" not in items["app-77aa"]["technical"]
+
+
+def test_a_display_name_with_markup_stays_plain_text(tmp_path):
+    items = _items(_codex_map(tmp_path, ("app-6a3293e1", "<b>x</b>")))
+    assert items["<b>x</b>"]["plugin"] == "app-6a3293e1@openai-curated-remote"

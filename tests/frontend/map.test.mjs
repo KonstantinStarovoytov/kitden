@@ -297,6 +297,12 @@ test('find lights matches and opens the folded parent', () => {
   assert.deepEqual(findIn(model(3, 0), '  '), { matches: new Set(), open: new Set() });
 });
 
+test('a search finds a block by its id too', () => {
+  const blocks = [{ id: 'item:a', kind: 'plugin', name: 'Photo Studio', lookup: 'app-6a3293e1' }, { id: 'item:b', kind: 'plugin', name: 'gmail' }];
+  assert.deepEqual(findIn({ blocks }, 'app-6a32').matches, new Set(['item:a']));
+  assert.deepEqual(findIn({ blocks }, 'photo').matches, new Set(['item:a']));
+});
+
 test('the find chip says how many blocks match', () => {
   const tree = model(3, 0, { tools: true });
   assert.equal(findChip(null), null);

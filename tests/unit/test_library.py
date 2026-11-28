@@ -22,6 +22,7 @@ from kitden.views.load_map import load_map
 from kitden.web.app import create_app
 from tests.conftest import make_home, write_cursor_fixture_state
 from tests.unit.test_local_gateway_views import POST, page_for
+from tests.unit.test_read_codex import app_plugin
 from tests.unit.test_skills_catalog import (
     PLUGIN,
     add_cursor_plugin,
@@ -1356,3 +1357,21 @@ def test_other_groups_have_no_note(home):
     answer = _list(home)
     assert {g["note"] for g in answer["groups"] if g["kind"] != "marketplace"} == {None}
     assert all("note" in g for g in answer["groups"])
+
+
+def test_the_list_finds_a_plugin_by_its_name_or_its_id(home):
+    app_plugin(home)
+    assert "Photo Studio" in _items(_list(home, q="photo"))
+    assert "Photo Studio" in _items(_list(home, q="app-6a32"))
+    assert "Photo Studio" not in _items(_list(home, q="curated-remote"))  # not by marketplace
+
+
+def test_a_plugin_named_apart_from_its_id_still_goes_by_its_id(home):
+    """The List row, its cells and its switch name the plugin by its id, never by its name."""
+    app_plugin(home, name="<b>x</b>")
+    app = _items(_list(home))["<b>x</b>"]
+    assert app["lookup"] == "app-6a3293e1@openai-curated-remote"
+    inventory = build_inventory(home)
+    ids = {i.id: i.name for i in inventory.items}
+    held = [i for cell in app["cells"].values() for i in cell["items"]]
+    assert held and {ids[i] for i in held} == {"app-6a3293e1@openai-curated-remote"}
