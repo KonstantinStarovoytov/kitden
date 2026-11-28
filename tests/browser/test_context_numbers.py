@@ -103,6 +103,40 @@ def test_a_skill_of_yours_named_like_a_built_in_one_is_a_skill_of_its_own(page, 
     assert "dataviz" in pills(page, "Your skills")
 
 
+@pytest.mark.parametrize("before_start", [own_dataviz], indirect=True)
+def test_each_of_two_skills_of_one_name_opens_its_own_details(page, demo):
+    open_context(page)
+
+    def pill(group: str):
+        box = page.locator(".ctx-group").filter(has=page.locator(".ctx-gname", has_text=group))
+        return box.locator('.ctx-pill[data-skill="dataviz"]')
+
+    mine, built_in = pill("Your skills"), pill("Built into Claude Code")
+    details = page.get_by_role("complementary", name="Details")
+    # A click, Enter and Space each open the Details of the pill pressed.
+    mine.click()
+    expect(details).to_contain_text("My own charts.")
+    built_in.focus()
+    page.keyboard.press("Enter")
+    expect(details).to_contain_text("Built into Claude Code")
+    expect(details).not_to_contain_text("My own charts.")
+    expect(built_in).to_have_class(re.compile(r"\bsel\b"))
+    expect(mine).not_to_have_class(re.compile(r"\bsel\b"))
+    mine.focus()
+    page.keyboard.press("Space")
+    expect(details).to_contain_text("My own charts.")
+    # The built-in skill's switch adds a row for the built-in skill, and only its pill waits.
+    asked = []
+    page.on("request", lambda r: asked.append(r) if "/api/batch/preview" in r.url else None)
+    built_in.focus()
+    page.keyboard.press("Enter")
+    details.get_by_role("button", name="Off", exact=True).click()
+    expect(built_in).to_have_class(re.compile(r"\bchg\b"))
+    expect(mine).not_to_have_class(re.compile(r"\bchg\b"))
+    targets = [row["targets"] for r in asked for row in r.post_data_json["requests"]]
+    assert targets == [[{"client": "claude_code", "built_in": "dataviz"}]]
+
+
 @pytest.mark.parametrize("before_start", [large_setup], indirect=True)
 def test_a_large_setup_gets_the_largest_share_and_the_cause_in_view(page, demo):
     # Row 2 (02-R01): no handle, no button, the cause folded away.

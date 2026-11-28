@@ -30,8 +30,17 @@ export function sideOf(card, skill, result, estimate, back = false, planned = fa
   return (planned ? state || skill.state : skill.state) === "name-only" ? 1 : null;
 }
 
-// An off skill that the tray sets to On or Name only.
-export const turnedOn = (skill, states) => skill.state === "off" && skill.name in states && states[skill.name] !== "off";
+// What makes a skill one thing on its card: one card can list two skills with one name (Claude
+// Code's built-in dataviz and a project's own). Its item; else, built into Claude Code, its name;
+// else (an app's or an account's skill, which has no switch) its place in the card's list. The pick,
+// Details, the tray's states (`states`) and the page's marks go by it; the server's numbers go by name.
+export const skillKey = (card, skill) => skill.item || (skill.built_in ? `built-in:${skill.name}` : `at:${card.skills.indexOf(skill)}`);
+
+// An off skill that the tray sets to On or Name only. `states`: skill key -> the tray's state.
+export function turnedOn(card, skill, states) {
+  const key = skillKey(card, skill);
+  return skill.state === "off" && key in states && states[key] !== "off";
+}
 
 const sum = (part, names) => names.reduce((n, name) => n + ((part || {})[name] || 0), 0);
 const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
@@ -45,11 +54,12 @@ function membersOf(card, group, view) {
   // A skill the server put in a group is in that one only: two skills of one name (Claude Code's
   // built-in dataviz and a project's own) can be in two groups.
   return card.skills.filter((s) => (s.group ? s.group === group.key : names.has(s.name))).map((skill) => {
-    const back = turnedOn(skill, states);
-    const going = states[skill.name] === "off" && skill.state !== "off";
+    const asked = states[skillKey(card, skill)];
+    const back = turnedOn(card, skill, states);
+    const going = asked === "off" && skill.state !== "off";
     const off = skill.state === "off" && !back;
-    const side = going && planned ? null : sideOf(card, skill, result, estimate, back, planned, states[skill.name]);
-    const chosen = (planned ? states[skill.name] || skill.state : skill.state) === "name-only";
+    const side = going && planned ? null : sideOf(card, skill, result, estimate, back, planned, asked);
+    const chosen = (planned ? asked || skill.state : skill.state) === "name-only";
     const look = off ? "off" : going ? "going" : side === 0 ? "sent" : side === 1 ? "lo" : "apart";
     return { skill, side, back, going, off, chosen, look };
   });
