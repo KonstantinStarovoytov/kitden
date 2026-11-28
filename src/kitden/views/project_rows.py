@@ -8,7 +8,7 @@ setting can still be reached. The inventory keeps every entry; this only shapes 
 
 import os
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePath
 from typing import Any
 
@@ -77,7 +77,7 @@ def project_rows(inventory: Inventory, ruled: Collection[str] = ()) -> list[Proj
     # A hand-made `.git` can chain worktrees; fold only into a group that does not fold itself.
     into = {real: main for real, main in into.items() if main not in into}
     # 3. A group whose row does not exist is no row. 4. A holder is always a row of its own.
-    folded: dict[str, list[str]] = {}
+    folded: dict[str, list[Project]] = {}
     own_rows: list[Project] = []
     for real, group in groups.items():
         target = into.get(real, real)
@@ -87,9 +87,16 @@ def project_rows(inventory: Inventory, ruled: Collection[str] = ()) -> list[Proj
             elif entry.path in holders:
                 own_rows.append(entry)
             elif heads[target].exists:
-                folded.setdefault(target, []).append(entry.id)
+                folded.setdefault(target, []).append(entry)
     owned = _own_reals(inventory.items, ruled)
-    rows = [(heads[real], tuple(ids)) for real, ids in folded.items()]
+    # A row names every client that knows it or an entry folded into it, its own first.
+    rows = [
+        (
+            replace(heads[real], known_by=_clients([heads[real], *entries])),
+            tuple(e.id for e in entries),
+        )
+        for real, entries in folded.items()
+    ]
     rows += [(entry, ()) for entry in own_rows]
     rows.sort(key=lambda pair: pair[0].path)
     parents = _parents([entry.path for entry, _ in rows])
@@ -97,6 +104,10 @@ def project_rows(inventory: Inventory, ruled: Collection[str] = ()) -> list[Proj
         ProjectRow(entry, ids, _real(entry.path) in owned, parents.get(entry.path))
         for entry, ids in rows
     ]
+
+
+def _clients(entries: list[Project]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(c for entry in entries for c in entry.known_by))
 
 
 def _parents(paths: list[str]) -> dict[str, str]:

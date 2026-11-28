@@ -65,6 +65,8 @@ def _fold_a_worktree_and_a_link(home):
 
 def test_api_projects_fold_a_worktree_and_a_link(client):
     feature, link = _fold_a_worktree_and_a_link(client.home)
+    with (client.home / ".codex/config.toml").open("a") as config:
+        config.write(f'\n[projects."{link}"]\ntrust_level = "trusted"\n')
     client.post("/api/rescan", headers=POST)
     rows = client.get("/api/projects").json()
     paths = {r["path"].removeprefix(str(client.home) + "/") for r in rows}
@@ -72,6 +74,7 @@ def test_api_projects_fold_a_worktree_and_a_link(client):
     website = next(r for r in rows if r["path"].endswith("work/website"))
     assert set(website["folded"]) == {Project(str(feature), True).id, Project(str(link), True).id}
     assert website["own"] is True  # its local-db server
+    assert website["known_by"] == ["claude_code", "codex"]  # Codex knows only the link
     assert all({"folded", "own", "parent", "own_rules"} <= r.keys() for r in rows)
 
 

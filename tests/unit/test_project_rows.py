@@ -212,3 +212,28 @@ def test_row_dict_has_the_page_fields(tmp_path):
         "own": False,
         "parent": None,
     }
+
+
+def test_a_row_names_every_client_that_knows_a_folded_entry(tmp_path):
+    app = folder(tmp_path / "work/app")
+    alias = tmp_path / "work/alias"
+    alias.symlink_to(app)
+    inventory = Inventory(projects=[project(str(app), "claude_code"), project(str(alias), "codex")])
+    [row] = project_rows(inventory)
+    assert row.project.path == str(app)
+    assert row.project.known_by == ("claude_code", "codex")
+    assert row.project.id == project(str(app), "claude_code").id
+
+    main = folder(tmp_path / "main")
+    wt = worktree(main, main / ".claude/worktrees/wt", "wt")
+    inventory = Inventory(projects=[project(str(main), "claude_code"), project(str(wt), "codex")])
+    [row] = project_rows(inventory)
+    assert row.project.known_by == ("claude_code", "codex")
+
+    # A holder that stays a row of its own keeps only its own clients.
+    inventory = Inventory(projects=[project(str(app), "claude_code"), project(str(alias), "codex")])
+    rows = project_rows(inventory, ruled={str(alias)})
+    assert [(r.project.path, r.project.known_by) for r in rows] == [
+        (str(alias), ("codex",)),
+        (str(app), ("claude_code",)),
+    ]
