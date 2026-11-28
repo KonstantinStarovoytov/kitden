@@ -1404,6 +1404,8 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-pill.back { border-color: var(--preview-line); background: var(--preview-fill); color: var(--ink); }
 .ctx-pill.lost { border-color: var(--lamp-warn); color: var(--ink); }
 .ctx-pill.sel { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); }
+/* A pill reached with Tab scrolls into view below the pick's bar, which stays at the top. */
+.ctx-pill { scroll-margin-top: 40px; }
 /* A pill picked to turn off or on with others: the tokens of a picked row (.sw-row.picked), and a
    check over its top-right corner that takes no room, so nothing moves. */
 .ctx-pill.picked { position: relative; border-color: var(--route); background: var(--route-soft); color: var(--ink); }
@@ -1439,7 +1441,10 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-gshort::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--lamp-warn); vertical-align: 1px; }
 .ctx-gswitch { margin-left: auto; }
 .ctx-gswitch.pending { border-color: var(--preview-line); background: var(--preview-fill); }
-.ctx-gbody > .fold-in { margin-top: -6px; padding: 6px 10px 0 40px; visibility: hidden; transition: opacity 200ms ease, transform 280ms var(--calm), visibility 0s linear 280ms; }
+/* The fold reaches 6 px up over its head, so a check over a first-row pill is not clipped; it takes
+   no press there (its own lines and pills do), so a press or a drag there is the head's. */
+.ctx-gbody > .fold-in { margin-top: -6px; padding: 6px 10px 0 40px; pointer-events: none; visibility: hidden; transition: opacity 200ms ease, transform 280ms var(--calm), visibility 0s linear 280ms; }
+.ctx-gbody > .fold-in > * { pointer-events: auto; }
 .ctx-gbody.open > .fold-in { visibility: visible; transition-delay: 40ms, 40ms, 0s; }
 .ctx-gbody.open > .fold-in { padding-bottom: 10px; }
 .ctx-gwhy { margin: 0; font-size: 11.5px; color: var(--ink-3); }

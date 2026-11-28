@@ -2200,3 +2200,123 @@ test('an open group with two pills that can be picked says how to pick several, 
   assert.equal(hints().length, 1);
   assert.equal(hintIn(), 'own');
 });
+
+// A drag across the groups, as dragPick hears it: a press on `target`, then a move far enough to
+// draw the band. The stand-in page gives every pill the same box, so the band crosses each one in
+// an open group. `closest` matches a node's own tag and classes, and its parents'.
+function closestBy(node) {
+  return (selector) => {
+    const parts = selector.split(',').map((part) => part.trim());
+    const hits = (at) => parts.some((part) => (part.startsWith('.') ? at.classList.contains(part.slice(1)) : at.tagName === part.toUpperCase()));
+    for (let at = node; at && at.classList; at = at.parentNode) if (hits(at)) return at;
+    return null;
+  };
+}
+function dragFrom(target) {
+  const heard = {};
+  globalThis.addEventListener = (type, fn) => { (heard[type] ||= []).push(fn); };
+  globalThis.removeEventListener = (type, fn) => { heard[type] = (heard[type] || []).filter((f) => f !== fn); };
+  try {
+    const list = byClass(main, 'ctx-groups')[0];
+    for (const fn of list.listeners.pointerdown) fn({ button: 0, clientX: 0, clientY: 0, target: { closest: closestBy(target) } });
+    const started = Boolean((heard.pointermove || []).length);
+    for (const fn of heard.pointermove || []) fn({ clientX: 300, clientY: 60 });
+    for (const fn of [...(heard.pointerup || [])]) fn({});
+    return started;
+  } finally {
+    delete globalThis.addEventListener;
+    delete globalThis.removeEventListener;
+  }
+}
+const letGoBy = async (label) => {
+  globalThis.document.activeElement = buttonIn(pickBar(), label);
+  await fire(buttonIn(pickBar(), label), 'click');
+  // Where focus is, by its words: a pill's name, or a button's label.
+  const at = globalThis.document.activeElement;
+  return at ? at.dataset.skill || text(at) : null;
+};
+
+test('after a drag, Clear gives focus to the pill the drag picked last', async () => {
+  await onClaude();
+  showPicks();
+  assert.equal(dragFrom(pillOf('alpha')), true);
+  assert.deepEqual(pickedNames(), ['alpha', 'gamma', 'beta', 'delta', 'epsilon']);
+  assert.equal(await letGoBy('Clear'), 'epsilon');
+});
+
+test('a pill let go by Cmd-click is not where focus goes; the one picked before it is', async () => {
+  await onClaude();
+  showPicks();
+  await press('alpha', { metaKey: true });
+  await press('gamma', { metaKey: true });
+  await press('gamma', { metaKey: true });
+  assert.equal(await letGoBy('Clear'), 'alpha');
+  // A Shift run: the pill pressed is the one picked last, wherever the run goes.
+  await press('beta', { metaKey: true });
+  await press('alpha', { shiftKey: true });
+  assert.deepEqual(pickedNames(), ['alpha', 'gamma', 'beta']);
+  assert.equal(await letGoBy('Clear'), 'alpha');
+});
+
+test('focus never goes to a pill in a closed group', async () => {
+  await onClaude();
+  showPicks();
+  await press('alpha', { metaKey: true });
+  await press('delta', { metaKey: true });
+  await fire(toggleOf('mine'), 'click');
+  assert.equal(await letGoBy('Clear'), 'alpha');
+});
+
+test('a card drawn as the two sides has nothing to pick: Cmd, Ctrl or Shift and a press opens Details', async () => {
+  await onClaude();
+  // No window: the pills are drawn on the two sides, not in groups.
+  showPicks({ ...PICKS, windows: [] });
+  assert.equal(byClass(main, 'ctx-groups').length, 0);
+  for (const keys of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }]) {
+    await press('alpha', keys);
+    assert.equal(isPanelOpen(), true);
+    assert.deepEqual(pickedNames(), []);
+    closePanel({ instant: true });
+  }
+});
+
+test('the count on the bar is a polite status, said when the pick changes', async () => {
+  await onClaude();
+  showPicks();
+  const before = globalThis.document.activeElement;
+  await press('alpha', { metaKey: true });
+  const words = pickBar().children[0];
+  assert.equal(words.getAttribute('role'), 'status');
+  assert.equal(text(words), '1 selected');
+  await press('held', { metaKey: true });
+  await press('gamma', { shiftKey: true });
+  assert.equal(text(words), "2 selected · 1 can't be picked: its Details say why");
+  assert.ok(globalThis.document.activeElement === before, 'focus stays where it was');
+});
+
+test("a press on a group's why line or on the hint starts no drag, so the text can be selected", async () => {
+  await onClaude();
+  const why = { ...PICKS, groups: PICKS.groups.map((g) => (g.key === 'own' ? { ...g, why: 'Your own folder.' } : g)) };
+  showPicks(why);
+  const line = byClass(headOf('own'), 'ctx-gwhy').find((n) => !n.classList.contains('ctx-ghint'));
+  assert.equal(dragFrom(line), false);
+  assert.equal(dragFrom(byClass(main, 'ctx-ghint')[0]), false);
+  assert.deepEqual(pickedNames(), []);
+  // A press on a pill still starts one.
+  assert.equal(dragFrom(pillOf('alpha')), true);
+});
+
+test('Escape in a text field is the field\'s, not the pick\'s', async () => {
+  await onClaude();
+  showPicks();
+  await press('alpha', { metaKey: true });
+  const editable = Object.assign(element('DIV'), { isContentEditable: true });
+  for (const target of [element('INPUT'), element('TEXTAREA'), editable]) {
+    let stopped = false;
+    for (const fn of pageKeys) fn({ key: 'Escape', target, preventDefault() {}, stopPropagation() { stopped = true; } });
+    assert.equal(stopped, false, target.tagName);
+    assert.deepEqual(pickedNames(), ['alpha']);
+  }
+  assert.equal(pageKey('Escape'), true);
+  assert.deepEqual(pickedNames(), []);
+});

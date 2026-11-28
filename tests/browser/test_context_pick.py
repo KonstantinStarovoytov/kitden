@@ -87,7 +87,7 @@ def test_shift_space_picks_from_the_keyboard_and_escape_lets_go(page, demo):
     page.keyboard.press("Shift+Space")
     expect(pill).to_have_class(re.compile(r"\bpicked\b"))
     expect(bar(page)).to_contain_text("1 selected")
-    page.wait_for_timeout(300)
+    # The key was handled (the pill is picked), and Details did not open on it.
     assert not details_open(page)
     assert page.evaluate("document.querySelector('#content').scrollTop") == top
     page.keyboard.press("Escape")
@@ -140,3 +140,74 @@ def test_turn_off_two_skills_is_one_apply_and_one_undo(page, demo):
     wait_until(lambda: change_states(page, demo) == ["undone"], 10)
     for name in ("brandkit", "shared-style"):
         expect(page.locator(f'.ctx-pill.off[data-skill="{name}"]')).to_have_count(0)
+
+
+def test_escape_lets_the_pick_go_first_and_then_closes_details(page, demo):
+    open_context(page)
+    page.locator('.ctx-pill[data-skill="dataviz"]').click()
+    wait_until(lambda: details_open(page))
+    page.locator(f'{OWN} .ctx-pill[data-skill="brandkit"]').click(modifiers=[MOD])
+    page.locator(f'{OWN} .ctx-pill[data-skill="shared-style"]').click(modifiers=[MOD])
+    expect(bar(page)).to_contain_text("2 selected")
+    page.keyboard.press("Escape")
+    expect(bar(page)).to_be_hidden()
+    assert picked(page) == []
+    assert details_open(page)
+    page.keyboard.press("Escape")
+    wait_until(lambda: not details_open(page))
+
+
+def test_the_whole_group_head_folds_the_group_and_a_badge_is_whole(page, demo):
+    open_context(page)
+    group = page.locator(OWN)
+    head = group.locator(".ctx-ghead")
+    group.scroll_into_view_if_needed()
+    page.wait_for_timeout(300)
+    before = boxes(page)
+    pill = group.locator(".ctx-pill").first
+    pill.click(modifiers=[MOD])
+    # The check on a pill of the first row is inside the box that clips the open fold.
+    mark = pill.locator(".ctx-pickmark").bounding_box()
+    fold = group.locator(".fold-in").bounding_box()
+    assert mark and fold
+    assert mark["y"] >= fold["y"] - 0.5, (mark, fold)
+    assert same(boxes(page), before)
+    bar(page).get_by_role("button", name="Clear").click()
+    # A drag from the lowest pixels of the head draws no band, and a press there folds the group.
+    box = head.bounding_box()
+    assert box
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] - 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 40, y + 30, steps=4)
+    expect(page.locator(".sw-marquee")).to_have_count(0)
+    page.mouse.up()
+    page.mouse.click(x, y)
+    expect(group.locator(".ctx-gtoggle")).to_have_attribute("aria-expanded", "false")
+
+
+def test_a_pill_reached_by_tab_is_not_under_the_stuck_bar(page, demo):
+    open_context(page)
+    content = page.locator("#content")
+    page.locator(f'{OWN} .ctx-pill[data-skill="brandkit"]').click(modifiers=[MOD])
+    expect(bar(page)).to_contain_text("1 selected")
+    target = page.locator(f'{OWN} .ctx-pill[data-skill="release-notes"]')
+    # Room under the page, then a scroll that sticks the bar and leaves the pill in the view but
+    # under the bar, where a browser would not scroll to it.
+    content.evaluate("(n) => { n.style.paddingBottom = '1200px'; }")
+    top = target.evaluate(
+        "(n) => n.getBoundingClientRect().top - document.querySelector('#content')"
+        ".getBoundingClientRect().top + document.querySelector('#content').scrollTop"
+    )
+    content.evaluate(f"(n) => {{ n.scrollTop = {top} - 10; }}")
+    page.wait_for_timeout(100)
+    slot = page.locator(".ctx-pickslot")
+    assert slot.evaluate(
+        "(n) => Math.abs(n.getBoundingClientRect().top"
+        " - document.querySelector('#content').getBoundingClientRect().top) < 1"
+    )
+    target.focus()
+    page.wait_for_timeout(300)
+    pill, stuck = target.bounding_box(), slot.bounding_box()
+    assert pill and stuck
+    assert pill["y"] >= stuck["y"] + stuck["height"] - 0.5, (pill, stuck)
