@@ -1750,7 +1750,7 @@ const CODEX_PICKS = {
   groups: [ownGroup(['lint', 'tidy'])],
 };
 const codexDraft = (states) => `/api/context?draft=${encodeURIComponent(JSON.stringify({ codex: states }))}`;
-const pickBar = () => byClass(main, 'ctx-picked')[0];
+const pickBar = () => byClass(main, 'ctx-picked').find((n) => !n.hidden);
 const barText = () => text(pickBar().children[0]);
 const pickedNames = () => pills().filter((n) => n.classList.contains('picked')).map((n) => n.dataset.skill);
 const press = (name, keys = {}) => fire(pillOf(name), 'click', keys);
@@ -1784,9 +1784,10 @@ test('Cmd-click picks a pill without opening Details; a plain click still opens 
   const buttons = walk(pickBar()).filter((n) => n.tagName === 'BUTTON');
   assert.deepEqual(buttons.map(text), ['Turn off', 'Turn on', 'Clear']);
   assert.deepEqual(buttons.map((n) => n.dataset.tip), [CONTEXT_PICK_TIP, CONTEXT_PICK_TIP, undefined]);
-  // The bar is first in the grouped skills; a screen reader hears that the pill is picked.
-  assert.equal(byClass(main, 'ctx-grouped')[0].children[0], pickBar());
+  // A screen reader hears that the pill is picked; the eye sees a check over its corner.
   assert.deepEqual(byClass(pillOf('alpha'), 'sr-only').map(text), [', selected']);
+  assert.equal(byClass(pillOf('alpha'), 'ctx-pickmark')[0].getAttribute('aria-hidden'), 'true');
+  assert.equal(byClass(pillOf('gamma'), 'ctx-pickmark').length, 0);
   assert.deepEqual(byClass(pillOf('gamma'), 'sr-only').map(text), []);
   await press('beta');
   assert.equal(isPanelOpen(), true);
@@ -2094,4 +2095,81 @@ test('pickable and pickRows: a skill with no switch is never picked; one at the 
   } finally {
     tray.rows = [];
   }
+});
+
+test('the bar takes the place of the pill-number line, in one slot that is always there', async () => {
+  await onClaude();
+  showPicks();
+  const slot = () => byClass(main, 'ctx-pickslot')[0];
+  const caption = () => byClass(slot(), 'ctx-pillnote')[0];
+  const bar = () => byClass(slot(), 'ctx-picked')[0];
+  assert.equal(byClass(main, 'ctx-grouped')[0].children[0], slot());
+  assert.deepEqual([caption().hidden, bar().hidden, slot().classList.contains('has-pick')], [false, true, false]);
+  await press('alpha', { metaKey: true });
+  assert.deepEqual([caption().hidden, bar().hidden, slot().classList.contains('has-pick')], [true, false, true]);
+  await press('alpha', { metaKey: true });
+  assert.deepEqual([caption().hidden, bar().hidden, slot().classList.contains('has-pick')], [false, true, false]);
+  // No pill has a size, so no line: the slot is still there.
+  showPicks({ ...PICKS, skills: PICKS.skills.map((s) => ({ ...s, size: 0 })) }, { again: true });
+  assert.equal(byClass(main, 'ctx-grouped')[0].children[0], slot());
+  assert.equal(caption(), undefined);
+  await press('alpha', { metaKey: true });
+  assert.equal(bar().hidden, false);
+  assert.equal(byClass(pillOf('alpha'), 'ctx-pickmark').length, 1);
+  await press('alpha', { metaKey: true });
+  assert.equal(byClass(pillOf('alpha'), 'ctx-pickmark').length, 0);
+});
+
+test('after Clear or Turn off focus goes to the pill picked last', async () => {
+  await onClaude();
+  showPicks();
+  await press('alpha', { metaKey: true });
+  await press('gamma', { metaKey: true });
+  globalThis.document.activeElement = buttonIn(pickBar(), 'Clear');
+  await fire(buttonIn(pickBar(), 'Clear'), 'click');
+  assert.equal(globalThis.document.activeElement, pillOf('gamma'));
+  await press('beta', { metaKey: true });
+  await press('alpha', { metaKey: true });
+  queue(PREVIEW, previewed('c1'));
+  queue(draftUrl({ beta: 'off', alpha: 'off' }), { status: 200, json: answer(PICKS, CODEX, CURSOR) });
+  await fire(buttonIn(pickBar(), 'Turn off'), 'click');
+  await flush();
+  assert.equal(globalThis.document.activeElement.dataset.skill, 'alpha');
+});
+
+test('Escape during a drag of the limit line is the drag\'s, not the pick\'s', async () => {
+  await onClaude();
+  showPicks({ ...PICKS, limit: LIMIT });
+  await press('alpha', { metaKey: true });
+  await fire(grip(), 'keydown', { key: 'ArrowRight', preventDefault() {} });
+  assert.equal(pageKey('Escape'), false);
+  assert.deepEqual(pickedNames(), ['alpha']);
+  await fire(grip(), 'keydown', { key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal(readout().hidden, true);
+  // The drag is over: Escape is the pick's again.
+  assert.equal(pageKey('Escape'), true);
+  assert.deepEqual(pickedNames(), []);
+});
+
+test('on a card with nothing to pick a press with Cmd, Ctrl or Shift opens Details', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'cursor' };
+  show(answer(CLAUDE, CODEX, { ...CURSOR, skills: [skill('tidy', 100, 0, { switch: [] })] }));
+  let prevented = 0;
+  const keys = { metaKey: true, preventDefault() { prevented += 1; } };
+  await fire(pillOf('tidy'), 'mousedown', keys);
+  await press('tidy', keys);
+  assert.equal(isPanelOpen(), true);
+  assert.equal(prevented, 0);
+  await fire(pillOf('tidy'), 'keydown', { key: ' ', shiftKey: true, preventDefault() { prevented += 1; } });
+  assert.equal(prevented, 0);
+  closePanel({ instant: true });
+  await press('tidy', { shiftKey: true });
+  assert.equal(isPanelOpen(), true);
+  // Where there is something to pick, a pill that cannot be picked does nothing (a pill with no switch).
+  closePanel({ instant: true });
+  state.selected = { kind: 'client', name: 'claude_code' };
+  showPicks();
+  await press('held', { ctrlKey: true });
+  assert.equal(isPanelOpen(), false);
 });

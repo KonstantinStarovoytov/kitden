@@ -1404,10 +1404,17 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-pill.back { border-color: var(--preview-line); background: var(--preview-fill); color: var(--ink); }
 .ctx-pill.lost { border-color: var(--lamp-warn); color: var(--ink); }
 .ctx-pill.sel { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); }
-/* A pill picked to turn off or on with others: the tokens of a picked row (.sw-row.picked). */
-.ctx-pill.picked { border-color: var(--route); background: var(--route-soft); color: var(--ink); }
-/* The bar over the groups (.sw-picked) is as wide as they are. */
-.ctx-picked { max-width: 900px; }
+/* A pill picked to turn off or on with others: the tokens of a picked row (.sw-row.picked), and a
+   check over its top-right corner that takes no room, so nothing moves. */
+.ctx-pill.picked { position: relative; border-color: var(--route); background: var(--route-soft); color: var(--ink); }
+.ctx-pickmark { position: absolute; top: -6px; right: -6px; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--route); color: var(--canvas); pointer-events: none; }
+.ctx-pickmark .ic { stroke-width: 3.5; }
+/* One slot of fixed height over the groups: the pill-number line, or the pick's bar in its place.
+   The bar is a line of the page, kept in view while the list scrolls. */
+.ctx-pickslot { display: flex; align-items: center; height: 32px; max-width: 900px; margin-bottom: 2px; }
+.ctx-pickslot > .ctx-pillnote { margin: 0; }
+.ctx-pickslot.has-pick { position: sticky; top: 0; z-index: 2; background: var(--canvas); border-bottom: 1px solid var(--wire); }
+.ctx-pickslot > .ctx-picked { position: static; flex: 1; padding: 0 2px; background: none; border: 0; }
 /* The skills by where they come from: a group per source with its header and its pills. */
 .ctx-groups { display: grid; gap: 6px; max-width: 900px; }
 .ctx-group { border: 1px solid var(--wire); border-radius: 10px; background: var(--panel); }
@@ -1432,7 +1439,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-gshort::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--lamp-warn); vertical-align: 1px; }
 .ctx-gswitch { margin-left: auto; }
 .ctx-gswitch.pending { border-color: var(--preview-line); background: var(--preview-fill); }
-.ctx-gbody > .fold-in { padding: 0 10px 0 40px; visibility: hidden; transition: opacity 200ms ease, transform 280ms var(--calm), visibility 0s linear 280ms; }
+.ctx-gbody > .fold-in { margin-top: -6px; padding: 6px 10px 0 40px; visibility: hidden; transition: opacity 200ms ease, transform 280ms var(--calm), visibility 0s linear 280ms; }
 .ctx-gbody.open > .fold-in { visibility: visible; transition-delay: 40ms, 40ms, 0s; }
 .ctx-gbody.open > .fold-in { padding-bottom: 10px; }
 .ctx-gwhy { margin: 0; font-size: 11.5px; color: var(--ink-3); }

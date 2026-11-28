@@ -61,9 +61,9 @@ const SLICE = 2;
 // `pick`: the skills picked to turn off or on together, for one client and the project picked at
 // the top; `anchor` is where Shift starts, `left` how many the last press could not pick.
 // `pills`: name -> its pill in a group, the group's key and the skill. `pickBar`: the bar that says
-// how many are picked.
+// how many are picked. `lineMoves()`: the limit line is being dragged, by pointer or keys.
 const noPick = () => ({ client: null, project: null, names: new Set(), anchor: null, left: 0 });
-const page = { windows: {}, client: null, open: null, hot: null, marks: new Map(), draft: "{}", bar: { at: "", spots: new Map() }, line: { at: "", lefts: new Map() }, how: false, groups: {}, arrive: null, heads: new Map(), pick: noPick(), pills: new Map(), pickBar: null };
+const page = { windows: {}, client: null, open: null, hot: null, marks: new Map(), draft: "{}", bar: { at: "", spots: new Map() }, line: { at: "", lefts: new Map() }, how: false, groups: {}, arrive: null, heads: new Map(), pick: noPick(), pills: new Map(), pickBar: null, lineMoves: () => false };
 
 const fmt = (n) => n.toLocaleString("en-US");
 
@@ -134,6 +134,7 @@ export function renderContext(main, { again = false } = {}) {
   page.marks = new Map();
   page.pills = new Map();
   page.pickBar = null;
+  page.lineMoves = () => false;
   // The title, with "Choose clients…" at its right, as the Library's head.
   const head = el("div", "page-head");
   head.append(el("h1", null, TITLE), headActions(chooseButton()));
@@ -504,8 +505,11 @@ const GROUP = { library: "Details in the Library", show: "Show the skills of", h
 // ones a person opened stay open across a redraw.
 function groupsFor(card, view, after, heat) {
   const wrap = el("div", "ctx-grouped");
-  page.pickBar = pickBarFor(wrap);
-  if (card.skills.some((s) => s.size)) wrap.append(el("p", "ctx-pillnote", PILL_NUMBERS));
+  // One slot of fixed height over the groups: the line on what a pill's number is, or, while skills
+  // are picked, the bar in its place, so no pill moves when the pick starts or goes.
+  const caption = card.skills.some((s) => s.size) ? el("p", "ctx-pillnote", PILL_NUMBERS) : null;
+  page.pickBar = pickBarFor(caption);
+  wrap.append(page.pickBar.slot);
   const all = groupsOf(card, view);
   if (!(card.client in page.groups)) page.groups[card.client] = new Set(all.length <= FOLD_ABOVE ? all.map((f) => f.group.key) : []);
   const opened = page.groups[card.client];
@@ -685,22 +689,24 @@ export function openContextGroup(client, key) {
 // of its description was sent. A dashed line while the tray changes it; after Apply, a skill that
 // gets its description is filled, one that loses it is lit amber. In a group (`group`, its key) a
 // skill with a switch of its own can be picked: Cmd or Ctrl and a press, Shift and a press, or
-// Shift+Space. A press with one of those keys never opens Details, on any pill.
+// Shift+Space. A press with one of those keys never opens Details, except on a card with nothing to pick.
 function pillFor(card, skill, states, after, heat, result, look = null, whole = false, group = null) {
-  const node = button("", (event) => { if (!held(event)) openSkill(card.client, skill.name); }, "ctx-pill");
+  // On a card with nothing to pick (Cursor), the keys change nothing: the press opens Details.
+  const keys = (event) => held(event) && canPick(card);
+  const node = button("", (event) => { if (!keys(event)) openSkill(card.client, skill.name); }, "ctx-pill");
   if (group) page.pills.set(skill.name, { node, group, skill, said: null });
   const picks = Boolean(group) && pickable(skill);
   // The browser's own Shift-click (a text selection) and Cmd-click do not happen either.
-  node.addEventListener("mousedown", (event) => { if (held(event)) event.preventDefault(); });
+  node.addEventListener("mousedown", (event) => { if (keys(event)) event.preventDefault(); });
   node.addEventListener("click", (event) => {
-    if (!held(event)) return;
+    if (!keys(event)) return;
     event.preventDefault();
     if (picks) pressPick(skill.name, event.shiftKey);
   });
   // Shift+Space picks or lets go; its Space is not the pill's press, even if Shift is let go first.
   let spaced = false;
   node.addEventListener("keydown", (event) => {
-    if (event.key !== " " || !event.shiftKey) return;
+    if (event.key !== " " || !event.shiftKey || !canPick(card)) return;
     event.preventDefault();
     spaced = true;
     if (picks && !event.repeat) pressPick(skill.name, false);
@@ -910,6 +916,9 @@ export const pickable = (skill) => skill.switch.length > 0;
 
 const held = (event) => Boolean(event && (event.metaKey || event.ctrlKey || event.shiftKey));
 
+// A card whose groups hold a skill that can be picked; Cursor draws no groups, so it has none.
+const canPick = (card) => Boolean((card.groups || []).length) && card.skills.some(pickable);
+
 // The rows Turn off or Turn on adds for the picked skills (`names`): one per skill not already at
 // `value`, as its Details switch would; `out`, the keys of rows to take out for skills already at
 // `value` (a row waits for them), as a press on that switch's own state does.
@@ -955,24 +964,36 @@ function showPick() {
   for (const pill of page.pills.values()) {
     const on = names.has(pill.skill.name);
     pill.node.classList.toggle("picked", on);
-    if (on && !pill.said) pill.node.append((pill.said = el("span", "sr-only", ", selected")));
+    // A check over its corner, for the eye; ", selected" for a screen reader.
+    if (on && !pill.said) {
+      const check = el("i", "ctx-pickmark");
+      check.setAttribute("aria-hidden", "true");
+      check.append(icon("check", 10));
+      pill.said = [check, el("span", "sr-only", ", selected")];
+      pill.node.append(...pill.said);
+    }
     if (!on && pill.said) {
-      pill.said.remove();
+      for (const node of pill.said) node.remove();
       pill.said = null;
     }
   }
   const bar = page.pickBar;
   if (!bar) return;
-  if (!names.size && !left) return bar.node.remove();
+  const shown = Boolean(names.size || left);
+  bar.slot.classList.toggle("has-pick", shown);
+  bar.node.hidden = !shown;
+  if (bar.caption) bar.caption.hidden = shown;
+  if (!shown) return;
   bar.words.textContent = [names.size ? PICK_BAR.selected(names.size) : null, left ? leftOut(left) : null].filter(Boolean).join(" · ");
   for (const act of bar.acts) act.hidden = !names.size;
-  if (bar.node.parentNode !== bar.at) bar.at.prepend(bar.node);
 }
 
-// The bar over the groups: "2 selected", then Turn off, Turn on and Clear. It is in `at` only
-// while something is picked.
-function pickBarFor(at) {
+// The slot over the groups with `caption` (or nothing) and the bar: "2 selected", then Turn off,
+// Turn on and Clear. The bar shows only while something is picked.
+function pickBarFor(caption) {
+  const slot = el("div", "ctx-pickslot");
   const node = el("div", "sw-picked ctx-picked");
+  node.hidden = true;
   const words = el("span");
   const act = (label, value) => {
     const one = button(label, () => flipPick(value));
@@ -980,8 +1001,18 @@ function pickBarFor(at) {
     return one;
   };
   const acts = [act(PICK_BAR.off, "off"), act(PICK_BAR.on, "on")];
-  node.append(words, ...acts, button(PICK_BAR.clear, () => dropPick()));
-  return { node, words, acts, at };
+  node.append(words, ...acts, button(PICK_BAR.clear, () => letGo()));
+  if (caption) slot.append(caption);
+  slot.append(node);
+  return { slot, node, words, acts, caption };
+}
+
+// The pick goes from a press on the bar, whose button then leaves: focus goes to the pill picked
+// last, when it is still on the page.
+function letGo() {
+  const last = page.pills.get(page.pick.anchor);
+  dropPick();
+  if (last && last.node.isConnected) last.node.focus();
 }
 
 // Turn the picked skills off or on: their rows join the tray in one preview, and the pick is let
@@ -990,7 +1021,7 @@ async function flipPick(value) {
   const model = current("context");
   const card = ((model && model.clients) || []).find((c) => c.client === page.pick.client);
   const { bodies, out } = card ? pickRows(card, page.pick.names, value) : { bodies: [], out: [] };
-  dropPick();
+  letGo();
   if (out.length) await takeOut(out);
   return addRowsToTray(bodies, { note: CONTEXT_NOTE });
 }
@@ -1003,6 +1034,8 @@ function listenEscape() {
   escapeOn = true;
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || state.view !== "context" || !(page.pick.names.size || page.pick.left)) return;
+    // A drag of the limit line takes its own Escape.
+    if (page.lineMoves()) return;
     event.stopPropagation();
     dropPick();
   }, true);
@@ -1133,6 +1166,7 @@ function limitControl(card, control, { hold, pct, flag, chatLimit, chatLine, at 
   // `shown`: the place drawn now; `moving`: a drag or keys moved it since the last commit.
   let shown = control.at;
   let moving = false;
+  page.lineMoves = () => moving || Boolean(press);
   // Where each part stands, for the next time the bar is drawn; a hidden part, or the flag at the
   // bar's right end, stands nowhere and just shows then. `carried`: a carry from the last draw runs.
   const parts = { grip, next, tag, readout, ...(chatLine ? { line: chatLine } : {}), ...(flag && !flag.style.right ? { flag } : {}) };
