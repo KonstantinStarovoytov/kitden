@@ -67,9 +67,10 @@ export function offNote(answer, where) {
 //
 // Several tools can be picked and turned off or on in one row of the preview: Cmd (Mac) or Ctrl
 // and a press picks one more, Shift a run, and a drag over the rows picks the rows it covers. A
-// bar at the top then says how many, with Turn off, Turn on and Clear; Space turns them all off
-// (or on, when all are off), and Escape lets them go.
-export function switchList(rows, { server, project, back = () => null, flip = null }) {
+// bar then says how many, with Turn off, Turn on and Clear; Space turns them all off (or on, when
+// all are off), and Escape lets them go. The bar stands in `slot`, the line of fixed height over
+// the list that holds its head: the bar takes the head's place, so no row moves.
+export function switchList(rows, { server, project, back = () => null, flip = null, slot = el("div", "sw-pickslot") }) {
   const list = el("div", "sw-list");
   const tools = rows.filter((row) => row.tool !== null);
   const keys = tools.map((row) => row.tool);
@@ -78,7 +79,10 @@ export function switchList(rows, { server, project, back = () => null, flip = nu
   const mine = () => (toolPick.server === server ? toolPick.tools : new Set());
   const states = new Map(tools.map((row) => [row.tool, Boolean(row.on)]));
   const pick = (next, from) => setToolPick(server, next, from, { states, project });
+  const head = slot.children[0] || null;
   const bar = el("div", "sw-picked");
+  bar.hidden = true;
+  slot.append(bar);
   const action = (label, tip, run) => {
     const node = button(label, run);
     node.dataset.tip = tip;
@@ -94,12 +98,12 @@ export function switchList(rows, { server, project, back = () => null, flip = nu
       node.classList.toggle("picked", picked.has(key));
       node.setAttribute("aria-selected", String(picked.has(key)));
     }
-    // The bar is in the list only while tools are picked.
-    if (!picked.size) {
-      if (bar.isConnected) bar.remove();
-      return;
-    }
-    if (!bar.isConnected) list.prepend(bar);
+    // The bar shows only while tools are picked, and stays in view while the panel scrolls. The
+    // head is then out of sight, but a screen reader still finds it.
+    bar.hidden = !picked.size;
+    slot.classList.toggle("has-pick", picked.size > 0);
+    if (head) head.classList.toggle("sr-only", picked.size > 0);
+    if (!picked.size) return bar.replaceChildren();
     // Only Turn off and Turn on say what the label leaves out: one row for all of them.
     const one = "One row in the preview for all of them. Space does the same, Escape lets them go.";
     bar.replaceChildren(
