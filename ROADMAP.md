@@ -11,6 +11,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 - **Two skills with one name on Context:** each opens its own Details, and its switch changes
   that skill and no other.
+- **Picking a Gateway tool moves nothing:** the bar with **Turn off**, **Turn on** and **Clear**
+  takes the place of the line above the tools, so no row jumps from under the pointer (#246).
 - **Pick several skills on Context:** Cmd/Ctrl-click, Shift-click or drag, then Turn off or Turn
   on in one Apply, as with Gateway tools (#245).
 - **Fewer marks in the Library List:** a faint dash in place of **?**, every **Unknown** says
