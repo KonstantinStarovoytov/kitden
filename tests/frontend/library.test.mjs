@@ -40,7 +40,7 @@ globalThis.fetch = (url) => new Promise((resolve) => {
 });
 const { addChoiceButtons, addChoices, addName, scopeLine, cellHint, cellNode, emptyState, hiddenClients, hiddenLine, hideButton, loadLibrary, loadLibraryFor, noClients, noteFor, showSources, previewFor, setHidden, startAdd } = await import('../../src/kitden/web/static/js/library.js');
 const { data, freshness, hashFor, loadShared, parseHash, state } = await import('../../src/kitden/web/static/js/store.js');
-const { cancelTray, keyFor, onTray, takeOut, tray } = await import('../../src/kitden/web/static/js/tray.js');
+const { addToTray, cancelTray, keyFor, onTray, takeOut, tray } = await import('../../src/kitden/web/static/js/tray.js');
 const { syncTray } = await import('../../src/kitden/web/static/js/details.js');
 const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -557,4 +557,34 @@ test('no hide is offered when hiding would leave no client Kitden could read', (
 test('a kept cell asks its socket for the dashed dot, so a morph keeps it', () => {
   const node = cellNode(row({ codex: cell({ state: 'on', stale_at: '2026-10-22T14:02:00+00:00', reason: 'x' }) }), 'codex');
   assert.equal(node.className, 'socket s-on stale');
+});
+
+test('an Unknown cell in preview keeps its reason', async () => {
+  const REMOTE = 'On/off is stored in your ChatGPT account. Change it in Codex: Plugins.';
+  const unknown = row({ codex: cell({ state: 'unk', items: ['i1'], reason: REMOTE }) });
+  const node = cellNode(unknown, 'codex');
+  assert.equal(node.title, REMOTE);
+  assert.deepEqual(node.children.map((c) => c.textContent), ['', 'Unknown']);
+  // A stand-in server previews a change to its item; the cell drawn then says "in preview" too.
+  const page = globalThis.document;
+  globalThis.document = { createElement: element, querySelector: () => null, querySelectorAll: () => [] };
+  const asked = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    const { requests } = JSON.parse(options.body);
+    return { ok: true, status: 200, json: async () => ({
+      id: 'c1', action: 'batch', state: 'previewed', error: null, undo_note: null, steps: requests.map(() => ({ client: 'codex', name: 'x' })),
+      rows: requests.map((r, at) => ({ id: r.id, kind: r.kind, title: r.title, detail: '', project: null, steps: [at], after: [] })),
+    }) };
+  };
+  try {
+    await addToTray({ action: 'plugin.disable', targets: [{ client: 'codex', item: 'i1' }], params: {} });
+    const waiting = cellNode(unknown, 'codex');
+    assert.ok(waiting.classList.contains('pv'));
+    assert.equal(waiting.children.at(-1).textContent, 'in preview');
+    assert.equal(waiting.title, REMOTE);
+  } finally {
+    await cancelTray();
+    globalThis.document = page;
+    globalThis.fetch = asked;
+  }
 });

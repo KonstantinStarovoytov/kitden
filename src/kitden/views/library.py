@@ -43,6 +43,7 @@ from kitden.views.words import (
     ROUTE_WORDS,
     SKILL_STATE_WORDS,
     STATE_WORDS,
+    UNKNOWN_STATE,
 )
 
 KINDS = ("mcp_server", "plugin", "skill", "hook", "marketplace")
@@ -1019,18 +1020,23 @@ def _by_cells(item: dict, columns: list[str], found: list[str]) -> dict[str, dic
         state = BY_STATES.get(item["by"].get(client), "none")
         if client not in found and state == "none":
             out[client] = _cell("unk", reason=CLIENT_UNREAD.format(CLIENT_WORDS[client]))
+        elif state == "unk":
+            why = item.get("note") or UNKNOWN_STATE.format(CLIENT_WORDS[client])
+            out[client] = _cell(state, reason=why)
         else:
             out[client] = _cell(state, word=STATE_WORDS["via"] if state == "via" else None)
     return out
 
 
 def _following(cells: dict[str, dict]) -> dict[str, dict]:
-    """A part's cells that follow its plugin: the plugin's states, no add and no reason."""
+    """A part's cells that follow its plugin: the plugin's states and no add. An Unknown one
+    keeps the plugin's reason; others have none."""
     out = {}
     for client, cell in cells.items():
         state = cell["state"] if cell["state"] in FOLLOWS else "none"
         word = cell["word"] if state == cell["state"] else None
-        out[client] = _cell(state, cell["where"], word=word, stale_at=cell["stale_at"])
+        why = cell["reason"] if state == "unk" else None
+        out[client] = _cell(state, cell["where"], word=word, reason=why, stale_at=cell["stale_at"])
     return out
 
 

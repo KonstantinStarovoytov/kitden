@@ -10,13 +10,13 @@ import pytest
 from starlette.testclient import TestClient
 
 from kitden.clients.claude_code import ClaudeCodeAdapter
-from kitden.clients.codex import CodexAdapter
+from kitden.clients.codex import REMOTE_HINT, CodexAdapter
 from kitden.clients.cursor import REACTIVE_KEY, CursorAdapter
 from kitden.demo import build_demo_home
 from kitden.model import FindingType
 from kitden.views.findings import find_findings
 from kitden.views.inventory import LastGood, build_inventory, default_adapters, keep_last_good
-from kitden.views.library import KINDS, differs, library, library_list
+from kitden.views.library import KINDS, _by_cells, differs, library, library_list
 from kitden.views.library import _cell as list_cell
 from kitden.views.load_map import load_map
 from kitden.web.app import create_app
@@ -1252,6 +1252,27 @@ def test_a_plugin_whose_part_has_a_warning_needs_attention():
     assert _warns({"flags": [], "parts": [{"flags": warning}]})
     assert _warns({"flags": warning})
     assert not _warns({"flags": [], "parts": [{"flags": []}]})
+
+
+def test_an_unknown_plugin_and_its_parts_say_why(home):
+    # A command inside the remote plugin: a part that follows the plugin's cells.
+    commands = home / ".codex/plugins/cache/openai-curated-remote/gmail/1.0.0/commands"
+    commands.mkdir()
+    (commands / "draft.md").write_text("Draft a reply.\n")
+    gmail = _items(_list(home))["gmail"]
+    assert gmail["cells"]["codex"]["reason"] == REMOTE_HINT
+    unknown = [p for p in gmail["parts"] if p["cells"]["codex"]["state"] == "unk"]
+    assert unknown and all(p["cells"]["codex"]["reason"] == REMOTE_HINT for p in unknown)
+
+
+def test_an_unknown_cell_with_no_table_row_says_why():
+    # An item only the map has: its note when it has one, else that Kitden can't read the state.
+    columns = ["claude_code", "codex", "cursor"]
+    cells = _by_cells({"by": {"codex": "unknown", "cursor": "on"}}, columns, columns)
+    assert cells["codex"]["reason"] == "Kitden can't read whether Codex has it on or off."
+    assert cells["cursor"]["reason"] is None
+    cells = _by_cells({"by": {"codex": "unknown"}, "note": REMOTE_HINT}, columns, columns)
+    assert cells["codex"]["reason"] == REMOTE_HINT
 
 
 def test_the_account_row_says_why_and_goes_with_its_hidden_column(tmp_path):

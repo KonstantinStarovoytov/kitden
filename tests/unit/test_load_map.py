@@ -5,6 +5,7 @@ from dataclasses import replace
 
 import pytest
 
+from kitden.clients.codex import REMOTE_HINT
 from kitden.demo import build_demo_home
 from kitden.model import (
     CLIENT_WORDS,
@@ -19,7 +20,7 @@ from kitden.model import (
 )
 from kitden.views.explain import explain
 from kitden.views.inventory import Inventory, build_inventory
-from kitden.views.load_map import load_map, map_dict
+from kitden.views.load_map import _clock, load_map, map_dict
 from tests.conftest import make_home, write_cursor_fixture_state
 from tests.unit.test_local_gateway_move import add_claude, add_cursor
 
@@ -315,6 +316,33 @@ def test_a_kept_cell_keeps_its_route(home):
     assert cell.stale_at == "2026-10-22T14:02:00+00:00"
     assert cell.reason.startswith("From the last good read at ")
     assert row.flags[0] == {"text": cell.reason, "level": "info"}
+
+
+def test_an_unknown_cell_says_why(home):
+    gmail = rows_by(load_map(build_inventory(home), None), "plugin", "gmail").cells["codex"]
+    assert (gmail.state, gmail.reason) == ("unk", REMOTE_HINT)
+
+
+def test_an_unknown_cell_with_no_hint_says_kitden_cannot_read_it(home):
+    # A cached plugin with no install record and no config entry: not remote, no hint.
+    plugin = home / ".codex/plugins/cache/openai-curated-remote/notes/1.0.0/.codex-plugin"
+    plugin.mkdir(parents=True)
+    (plugin / "plugin.json").write_text('{"name": "notes"}')
+    cell = rows_by(load_map(build_inventory(home), None), "plugin", "notes").cells["codex"]
+    assert cell.state == "unk"
+    assert cell.reason == "Kitden can't read whether Codex has it on or off."
+
+
+def test_a_kept_unknown_cell_says_why_then_when(home):
+    inventory = build_inventory(home)
+    at = "2026-10-22T14:02:00+00:00"
+    inventory.items = [
+        replace(i, stale_at=at) if i.name == "gmail@openai-curated-remote" else i
+        for i in inventory.items
+    ]
+    cell = rows_by(load_map(inventory, None), "plugin", "gmail").cells["codex"]
+    assert cell.state == "unk"
+    assert cell.reason == f"{REMOTE_HINT} From the last good read at {_clock(at)}"
 
 
 def test_a_same_name_server_from_another_source_needs_review(home):

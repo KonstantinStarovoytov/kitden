@@ -7,6 +7,7 @@ from pathlib import Path
 from starlette.testclient import TestClient
 
 from kitden.changes.engine import writable, writable_roots
+from kitden.clients.codex import REMOTE_HINT
 from kitden.demo import build_demo_home, demo_adapters, demo_build
 from kitden.model import Project, Scope
 from kitden.views.inventory import build_inventory, default_adapters
@@ -789,3 +790,8 @@ def test_a_plugin_copy_removes_only_itself_though_plugins_share_one_settings_fil
     for copy in (first, second):
         said = _copy(inventory, copy, "claude_code", None)
         assert (said["remove"], said["also"], said["where"]) == (copy.id, [], copy.name[2:])
+
+
+def test_an_unknown_plugin_says_why_in_details(tmp_path):
+    items = _items(_map(build_demo_home(tmp_path, "large")))
+    assert items["calendar"]["note"] == REMOTE_HINT

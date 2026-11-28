@@ -39,6 +39,7 @@ from kitden.views.words import (
     ORIGIN_WORDS,
     ROUTE_WORDS,
     STALE,
+    UNKNOWN_STATE,
     join_words,
     times,
 )
@@ -54,7 +55,7 @@ class Cell:
     where: str | None = None  # in a project, ORIGIN_WORDS.get(origin); else None
     origin: str | None = None  # None (all projects), "project" or "override"
     route: str | None = None  # how the client gets it, from ROUTE_WORDS; None when plain
-    reason: str | None = None  # why the state, when the page should say it (a client not read)
+    reason: str | None = None  # why the state, when the page should say it (Unknown, kept)
     stale_at: str | None = None  # the earliest last good read its items were kept from
     items: list[str] = field(default_factory=list)
     count: int = 0
@@ -131,6 +132,13 @@ def _clock(at: str) -> str:
     return datetime.fromisoformat(at).astimezone().strftime("%H:%M")
 
 
+def _unknown_why(items: list[Item], column: str) -> str:
+    """Why a cell is Unknown: where to change the first unknown item, when it says, else that
+    Kitden can't read its state."""
+    hints = (i.change_hint for i in items if i.enabled is Enabled.UNKNOWN and i.change_hint)
+    return next(hints, None) or UNKNOWN_STATE.format(CLIENT_WORDS[column])
+
+
 def _cell(
     column: str,
     loaded: list[Item],
@@ -160,12 +168,15 @@ def _cell(
     deciding = _deciding(items, plugins)
     origin = _origin(deciding, overrides)
     stale = min((i.stale_at for i in items + deciding if i.stale_at), default=None)
+    # An Unknown cell says why, then when it was read when it was kept.
+    why = _unknown_why(items, column) if state == "unk" else None
+    when = STALE.format(_clock(stale)) if stale else None
     return Cell(
         state,
         where=ORIGIN_WORDS.get(origin) if in_project and origin else None,
         origin=origin,
         route=_route(items[0], column),
-        reason=STALE.format(_clock(stale)) if stale else None,
+        reason=" ".join(filter(None, [why, when])) or None,
         stale_at=stale,
         items=[i.id for i in items],
         count=len(loaded),

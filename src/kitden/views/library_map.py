@@ -656,9 +656,14 @@ def library_map(inventory, adapters, project: str | None) -> dict:
                 for c in by
                 if by[c] in ("on", "off") and ids.get(c)
             }
-        account = next((i for i in own if is_account_plugin(i)), None)
-        if account is not None and account.change_hint:
-            entry["note"] = account.change_hint
+        # Where to change it, when Kitden can't: an account plugin, or one whose state is unknown.
+        hinted = (
+            i
+            for i in own
+            if i.change_hint and (is_account_plugin(i) or i.enabled is Enabled.UNKNOWN)
+        )
+        if note := next(hinted, None):
+            entry["note"] = note.change_hint
         technical: dict[str, str] = {}
         if row.kind is ItemKind.PLUGIN:
             entry["plugin"] = row.lookup
