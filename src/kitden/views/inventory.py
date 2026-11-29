@@ -38,6 +38,9 @@ class Inventory:
     # (plugin id, skill folder) of each skill in a marketplace's plugins or in Cursor's plugin
     # folders: a skill copied from one is still that plugin's (match.py).
     plugin_skills: list[tuple[str, str]] = field(default_factory=list)
+    # Answers worked out once per scan (library_map.copy_choices). Not copied by `replace`: an
+    # inventory with other items starts empty.
+    worked_out: dict = field(default_factory=dict, init=False, repr=False, compare=False)
 
 
 @dataclass

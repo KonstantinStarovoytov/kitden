@@ -241,3 +241,29 @@ def test_the_add_preview_counts_the_copies_there_will_be(home):
         assert cursor["note"] == (
             "Cursor reads 3 folders that hold this skill, so it loads the skill 3 times."
         )
+
+
+def test_which_copy_can_stay_is_worked_out_once_per_scan(home, monkeypatch):
+    """The Overview and the Library both ask, on every read: one answer per scan."""
+    import kitden.views.library_map as library
+    from kitden.views.overview import overview
+
+    worked = []
+    real = library._copy_choices
+
+    def count(*args):
+        worked.append((args[2], tuple(i.id for i in args[1])))
+        return real(*args)
+
+    monkeypatch.setattr(library, "_copy_choices", count)
+    adapters = {a.id: a for a in default_adapters(home)}
+    inventory = build_inventory(home)
+    for _ in range(2):
+        library_map(inventory, adapters, None)
+        overview(inventory, None)
+    once = list(worked)
+    # Each client's copies once (duo and trio in Cursor among them), for both places.
+    assert len(once) == len(set(once)) >= 2
+    # A new scan works it out again.
+    library_map(build_inventory(home), adapters, None)
+    assert len(worked) > len(once)

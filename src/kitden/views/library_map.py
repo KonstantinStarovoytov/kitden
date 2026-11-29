@@ -314,8 +314,21 @@ def copy_choices(inventory, same: list[Item], client: str, home: Path | None = N
     or None). Keep is offered only in the plain case (`_plain`), and there only where every
     client still has the item after it, in every project. The copies are the duplicate
     finding's items, the same the Overview and the terminal count. With no copy to keep in the
-    plain case, `why` says so."""
-    rows = [_copy(inventory, i, client, home) for i in same]
+    plain case, `why` says so. Worked out once per scan: the Overview and the Library both ask."""
+    memo = getattr(inventory, "worked_out", None)
+    if memo is None:
+        answer = _copy_choices(inventory, same, client)
+    else:
+        key = ("copies", client, tuple((i.id, i.enabled) for i in same))
+        answer = memo.get(key) or memo.setdefault(key, _copy_choices(inventory, same, client))
+    if not home:
+        return answer
+    rows = [{**row, "where": home_path(row["where"], home)} for row in answer["list"]]
+    return {**answer, "list": rows}
+
+
+def _copy_choices(inventory, same: list[Item], client: str) -> dict:
+    rows = [_copy(inventory, i, client, None) for i in same]
     say = f"{CLIENT_WORDS[client]} loads it {times(len(same))}:"
     if not all(_plain(i) for i in same):
         return {"say": say, "list": [{**row, "keep": None} for row in rows]}
