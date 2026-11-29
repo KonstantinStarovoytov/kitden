@@ -466,13 +466,13 @@ test('the project menu lists All projects first, then projects by name with thei
 test('the menu puts folders with nothing of their own under Other folders, and the find box searches both', () => {
   const rows = [
     { id: 'k', path: '/u/work/kitden', exists: true, own: true, own_rules: 0, parent: null },
-    { id: 'h', path: '/u/amandawoodward', exists: true, own: false, own_rules: 0, parent: null },
+    { id: 'h', path: '/u/account', exists: true, own: false, own_rules: 0, parent: null },
     { id: 'c', path: '/u/work/chat', exists: true, own: false, own_rules: 0, parent: null },
   ];
-  assert.deepEqual(menuItems(rows, '').map((i) => [i.name, i.other]), [['All projects', false], ['kitden', false], ['amandawoodward', true], ['chat', true]]);
+  assert.deepEqual(menuItems(rows, '').map((i) => [i.name, i.other]), [['All projects', false], ['kitden', false], ['account', true], ['chat', true]]);
   assert.deepEqual(menuItems(rows, '', 'chat').map((i) => i.name), ['All projects', 'chat']);
   // A picked id that no row has stays above Other folders.
-  assert.deepEqual(menuItems(rows, 'gone').map((i) => [i.name, i.other]), [['All projects', false], ['kitden', false], ['No longer on the list', false], ['amandawoodward', true], ['chat', true]]);
+  assert.deepEqual(menuItems(rows, 'gone').map((i) => [i.name, i.other]), [['All projects', false], ['kitden', false], ['No longer on the list', false], ['account', true], ['chat', true]]);
 });
 
 test('a gone folder with something of its own is under Other folders', () => {
@@ -890,7 +890,7 @@ test('the own-rules count is a part of its own, the sub line sits under the name
 test('the drawn menu shows Other folders once and the arrows skip it', () => {
   const rows = [
     { id: 'k', path: '/u/work/kitden', exists: true, own: true, own_rules: 0, parent: null },
-    { id: 'h', path: '/u/amandawoodward', exists: true, own: false, own_rules: 0, parent: null },
+    { id: 'h', path: '/u/account', exists: true, own: false, own_rules: 0, parent: null },
     { id: 'c', path: '/u/work/chat', exists: true, own: false, own_rules: 0, parent: null },
   ];
   const m = menuOn('k', { projects: rows });
@@ -902,7 +902,7 @@ test('the drawn menu shows Other folders once and the arrows skip it', () => {
   assert.equal(groups[0].attributes.role, 'presentation');
   assert.equal(groups[0].id, undefined);
   const at = list.children.indexOf(groups[0]);
-  assert.equal(words(list.children[at + 1])[0], 'amandawoodward');
+  assert.equal(words(list.children[at + 1])[0], 'account');
   assert.deepEqual(m.options().map((o) => o.attributes.role), ['option', 'option', 'option', 'option']);
   assert.equal(words(m.options()[m.active()])[0], 'kitden');
   m.press('ArrowDown');
