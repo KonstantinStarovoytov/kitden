@@ -136,7 +136,8 @@ Open **Context**. For Claude Code and Codex it reads the last chat's log and say
 went in whole. With **All projects**, the window card names the folder of that chat. With a
 project picked that has no chat of its own, Context shows your last chat in any folder, and the
 window card names its folder ("Last chat · Nov 6 · in atlas"); each skill's state is the picked
-project's, as in the Library. Kitden keeps
+project's, as in the Library. The list is still that chat's: a skill only the picked project has
+is not on it, so the estimate can be a little short until you start a chat there. Kitden keeps
 none of the log and sends nothing. Cursor gets no verdict, because Kitden cannot see what Cursor
 sends.
 
