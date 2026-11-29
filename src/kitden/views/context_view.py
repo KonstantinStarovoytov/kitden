@@ -1734,11 +1734,13 @@ def _claude(
         if states[r.key] == "off" or (states[r.key] == "name-only" and r.sent is not None)
     }
     not_loaded = _not_loaded(inventory, client, found.folder, loaded)
+    theirs: set[str] = set()
     if folder and folder != found.folder:
         # A picked project with no chat of its own: the list and the check of it are the chat's,
         # and each skill's state is the picked project's, as the Library and Details give it
         # (round 5, N1): its user skills as its own settings leave them, its rules for the
-        # built-in skills, and off what it does not load.
+        # built-in skills, and off what it does not load. Another project's own skills are not on
+        # its page, as in its Library.
         raw = {i.id: i for i in inventory.items}
         for r in rows_now:
             if r.item is not None and r.item.id in raw:
@@ -1747,8 +1749,13 @@ def _claude(
         plugins = _claude_plugins(inventory, home, claude, folder)
         here = {_name(client, i): i for i in _skills(inventory, client, folder)}
         not_loaded = _not_loaded(inventory, client, folder, here)
+        theirs = {
+            r.key for r in rows_now if r.item is not None and r.item.project not in (None, folder)
+        }
         states = {
-            r.key: "off" if r.name in not_loaded else _row_state(r, rules, plugins)
+            r.key: "off"
+            if r.name in not_loaded or r.key in theirs
+            else _row_state(r, rules, plugins)
             for r in rows_now
         }
     off = {r.key for r in rows_now if r.name in not_loaded or states[r.key] in ASKED} | gone
@@ -2012,7 +2019,7 @@ def _claude(
         room = words.NOTE_ROOM_MORE if suggested.get("leaves") else words.NOTE_ROOM_ALL
         fix = room.format(label=suggested["label"])
     skills = []
-    on_page = [r for r in rows if r.key not in gone]
+    on_page = [r for r in rows if r.key not in gone | theirs]
     for r in on_page:
         side = 0 if r.sent is not None else 1
         size = len(r.full) if r.full is not None else len(r.sent or "")
@@ -2049,7 +2056,7 @@ def _claude(
                 r.key,
             )
         )
-    for r in [*extras, *waiting]:
+    for r in [r for r in (*extras, *waiting) if r.key not in theirs]:
         note = _claude_note(r, states[r.key], None, 0)
         offer = plugins.switch(r, rows)
         held = _held(r, rules)
@@ -2070,7 +2077,7 @@ def _claude(
             )
         )
 
-    members = [r.item for r in (*on_page, *extras, *waiting)]
+    members = [r.item for r in (*on_page, *extras, *waiting) if r.key not in theirs]
     groups = _grouped(client, skills, members, plugins.items)
     version = f" {found.version}" if found.version else ""
     surface = f" {found.surface}" if found.surface else ""

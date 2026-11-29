@@ -95,3 +95,27 @@ def test_a_picked_project_with_no_chat_shows_its_own_states(page):  # noqa: F811
     for there in (states(str(atlas)), states(None)):
         assert there["poff"] == there["loff"] == ("off", True)
         assert there["woff"][0] == "on"
+
+
+def test_a_skill_only_the_chats_project_has_is_off_in_a_picked_project(page):  # noqa: F811
+    """Round 5, Lantern: atlas's own skill was in atlas's chat; website does not load it, so with
+    website picked it is not on the page, as in its Library."""
+    home = page.home
+    atlas = _add_project(home, "work/atlas", {})
+    _skill(home, "work/atlas/.claude/skills", "atlasonly")
+    _skill(home, ".claude/skills", "shared")
+    listed = ["atlasonly", "shared"]
+    content = "\n".join(f"- {n}: The {n} skill." for n in listed)
+    entry = list_entry(listed, content, folder=str(atlas), at="2026-11-06T12:00:00Z")
+    write_chat(home, "atlas", "chat", [entry, assistant("claude-opus-5-5")], 100_000)
+    page.post("/api/rescan", headers={"Origin": "http://127.0.0.1:47800", "X-Tool-Request": "1"})
+
+    def states(project: str) -> dict:
+        query = f"?project={Project(project, True).id}"
+        cards = page.get(f"/api/context{query}").json()["clients"]
+        [claude] = [c for c in cards if c["client"] == "claude_code"]
+        return {s["name"]: s["state"] for s in claude["skills"] if s["name"] in listed}
+
+    assert states(str(atlas)) == {"atlasonly": "on", "shared": "on"}
+    # Not on website's page, as in its Library; off in its estimate.
+    assert states(str(home / "work/website")) == {"shared": "on"}
