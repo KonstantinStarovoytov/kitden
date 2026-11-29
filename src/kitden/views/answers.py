@@ -138,8 +138,10 @@ def warning_words(finding: dict, by_id: dict) -> str:
 
 
 def notes_of(findings: list[dict]) -> int:
-    """How many notes (findings that need no fix), as the Overview folds them."""
-    infos = [f for f in findings if f["severity"] != "warning"]
+    """How many notes (findings that need no fix), as the Overview folds them. The page's own
+    cards (`page_problems`) are not notes."""
+    cards = ("skill_list", "unreadable")
+    infos = [f for f in findings if f["severity"] != "warning" and f["type"] not in cards]
     return note_count(
         [SimpleNamespace(names=f["names"], type=f["type"], kinds=f.get("kinds", [])) for f in infos]
     )

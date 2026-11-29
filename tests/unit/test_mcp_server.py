@@ -349,3 +349,18 @@ async def test_explain_item_names_the_switch_the_page_offers_a_skill(tmp_path):
     assert switches["claude_code"] == ["On", "Name only", "Off"]
     assert switches.get("codex", ["On", "Off"]) == ["On", "Off"]
     assert switches.get("cursor", []) == []
+
+
+def test_a_skill_list_that_fits_now_is_not_counted_as_notes():
+    # A skill list changed since the chat is an Overview card, not notes: its cut names are not
+    # counted one note each (Lantern on #252).
+    from kitden.views.answers import notes_of
+
+    card = {"type": "skill_list", "severity": "info", "names": ["a", "b", "c"], "kinds": ["skill"]}
+    note = {
+        "type": "scope_override",
+        "severity": "info",
+        "names": ["neon"],
+        "kinds": ["mcp_server"],
+    }
+    assert notes_of([card, note]) == 1
