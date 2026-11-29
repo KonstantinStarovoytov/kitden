@@ -59,11 +59,23 @@ def test_reads_each_line_with_its_path(tmp_path):
             folder="/work/a",
             skills=(("a", "Does A."), ("b", "")),
         ),
-        paths={"a": "/s/a/SKILL.md", "b": "/s/b/SKILL.md"},
-        shown={"a": "/s/a/SKILL.md", "b": "/s/b/SKILL.md"},
+        paths=("/s/a/SKILL.md", "/s/b/SKILL.md"),
+        shown=("/s/a/SKILL.md", "/s/b/SKILL.md"),
         roots=(),
     )
-    assert got.paths["b"] == "/s/b/SKILL.md"
+
+
+def test_two_lines_of_one_name_keep_each_its_own_path(tmp_path):
+    text = (
+        "<skills_instructions>\n"
+        "- a: Does A. (file: /s/a/SKILL.md)\n"
+        "- a: Does A too. (file: /t/a/SKILL.md)\n"
+        "</skills_instructions>"
+    )
+    write_log(tmp_path, "a", [meta(), skills(text)], 100)
+    got = last_codex_list(tmp_path, None)
+    assert got.list.skills == (("a", "Does A."), ("a", "Does A too."))
+    assert got.paths == ("/s/a/SKILL.md", "/t/a/SKILL.md")
 
 
 def test_a_description_with_a_colon_keeps_it(tmp_path):
@@ -82,7 +94,7 @@ def test_a_plugin_skill_keeps_its_prefix(tmp_path):
     write_log(tmp_path, "a", [meta(), skills(text)], 100)
     got = last_codex_list(tmp_path, None)
     assert got.list.skills == (("plugin:skill", "Does B."), ("plugin:other", ""))
-    assert got.paths == {"plugin:skill": "/p/b/SKILL.md", "plugin:other": "/p/o/SKILL.md"}
+    assert got.paths == ("/p/b/SKILL.md", "/p/o/SKILL.md")
 
 
 def test_a_name_may_have_spaces(tmp_path):
@@ -99,7 +111,7 @@ def test_a_name_may_have_spaces(tmp_path):
         ("Word Word Word", "Does C: with a colon."),
         ("Name With Spaces", ""),
     )
-    assert got.paths == {"Word Word Word": "/s/c/SKILL.md", "Name With Spaces": "/s/n/SKILL.md"}
+    assert got.paths == ("/s/c/SKILL.md", "/s/n/SKILL.md")
 
 
 def test_roots_lines_are_ignored(tmp_path):
@@ -128,13 +140,13 @@ def test_a_path_under_a_root_alias_becomes_absolute(tmp_path):
         "</skills_instructions>"
     )
     write_log(tmp_path, "a", [meta(), skills(text)], 100)
-    assert last_codex_list(tmp_path, None).paths == {
-        "a": "/Users/x/.codex/skills/a/SKILL.md",  # the alias is resolved
-        "b": "/s/b/SKILL.md",  # an absolute path stays
-        "c": "r9/c/SKILL.md",  # an unknown alias is left as it is
-    }
     got = last_codex_list(tmp_path, None)
-    assert got.shown["a"] == "r2/a/SKILL.md"  # as the line shows it, for Codex's own count
+    assert got.paths == (
+        "/Users/x/.codex/skills/a/SKILL.md",  # the alias is resolved
+        "/s/b/SKILL.md",  # an absolute path stays
+        "r9/c/SKILL.md",  # an unknown alias is left as it is
+    )
+    assert got.shown[0] == "r2/a/SKILL.md"  # as the line shows it, for Codex's own count
     assert got.roots == ("- `r2` = `/Users/x/.codex/skills`",)
 
 
@@ -383,14 +395,14 @@ def test_a_window_setting_that_is_not_a_whole_number_is_ignored(tmp_path):
 def test_the_path_a_list_would_give_a_skill_it_does_not_hold(tmp_path):
     home = tmp_path.resolve()
     roots = (f"- `r0` = `{home}/skills`", f"- `r1` = `{home}/skills/.system`")
-    sent = CodexSent(None, {}, {}, roots)  # type: ignore[arg-type]
+    sent = CodexSent(None, (), (), roots)  # type: ignore[arg-type]
     assert sent.path_of(f"{home}/skills/new/SKILL.md") == "r0/new/SKILL.md"
     assert sent.path_of(f"{home}/skills/pack/deep/SKILL.md") == "r0/pack/deep/SKILL.md"
     assert sent.path_of(f"{home}/skills/.system/new/SKILL.md") == "r1/new/SKILL.md"
     # Codex would add a root for it, so Kitden cannot tell.
     assert sent.path_of(f"{home}/skills-two/new/SKILL.md") is None
     # A list with no roots writes the whole path.
-    plain = CodexSent(None, {}, {}, ())  # type: ignore[arg-type]
+    plain = CodexSent(None, (), (), ())  # type: ignore[arg-type]
     assert plain.path_of("/a/new/SKILL.md") == "/a/new/SKILL.md"
 
 
@@ -398,5 +410,5 @@ def test_a_root_is_found_through_a_link(tmp_path):
     real = tmp_path.resolve() / "real"
     real.mkdir()
     (tmp_path / "linked").symlink_to(real)
-    sent = CodexSent(None, {}, {}, (f"- `r0` = `{tmp_path.resolve()}/linked`",))  # type: ignore[arg-type]
+    sent = CodexSent(None, (), (), (f"- `r0` = `{tmp_path.resolve()}/linked`",))  # type: ignore[arg-type]
     assert sent.path_of(f"{real}/new/SKILL.md") == "r0/new/SKILL.md"

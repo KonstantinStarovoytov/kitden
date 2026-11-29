@@ -4,6 +4,7 @@ starts: its last Claude Code chat listed 20 skills, 4 with only a name at 1% of 
 import json
 import re
 import shutil
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from playwright.sync_api import expect
@@ -77,6 +78,12 @@ def pills(page, group: str) -> list[str]:
     return box.locator(".ctx-pill").evaluate_all("(n) => n.map((p) => p.dataset.skill)")
 
 
+def dataviz_pill(page, group: str):
+    """The dataviz pill in the group of that name: one card has two skills named dataviz."""
+    box = page.locator(".ctx-group").filter(has=page.locator(".ctx-gname", has_text=group))
+    return box.locator('.ctx-pill[data-skill="dataviz"]')
+
+
 def codex_tab(page) -> None:
     main = page.locator("main")
     main.get_by_role("group", name="Client").get_by_role("button", name="Codex").click()
@@ -101,6 +108,70 @@ def test_a_skill_of_yours_named_like_a_built_in_one_is_a_skill_of_its_own(page, 
     expect(page.locator("main")).to_contain_text("Your skills changed after this list was sent.")
     assert "dataviz" in pills(page, "Built into Claude Code")
     assert "dataviz" in pills(page, "Your skills")
+
+
+@pytest.mark.parametrize("before_start", [own_dataviz], indirect=True)
+def test_each_of_two_skills_of_one_name_opens_its_own_details(page, demo):
+    open_context(page)
+    mine, built_in = dataviz_pill(page, "Your skills"), dataviz_pill(page, "Built into Claude Code")
+    details = page.get_by_role("complementary", name="Details")
+    # A click, Enter and Space each open the Details of the pill pressed.
+    mine.click()
+    expect(details).to_contain_text("My own charts.")
+    built_in.focus()
+    page.keyboard.press("Enter")
+    expect(details).to_contain_text("Built into Claude Code")
+    expect(details).not_to_contain_text("My own charts.")
+    expect(built_in).to_have_class(re.compile(r"\bsel\b"))
+    expect(mine).not_to_have_class(re.compile(r"\bsel\b"))
+    mine.focus()
+    page.keyboard.press("Space")
+    expect(details).to_contain_text("My own charts.")
+    # The built-in skill's switch adds a row for the built-in skill, and only its pill waits.
+    asked = []
+    page.on("request", lambda r: asked.append(r) if "/api/batch/preview" in r.url else None)
+    built_in.focus()
+    page.keyboard.press("Enter")
+    details.get_by_role("button", name="Off", exact=True).click()
+    expect(built_in).to_have_class(re.compile(r"\bchg\b"))
+    expect(mine).not_to_have_class(re.compile(r"\bchg\b"))
+    targets = [row["targets"] for r in asked for row in r.post_data_json["requests"]]
+    assert targets == [[{"client": "claude_code", "built_in": "dataviz"}]]
+
+
+@pytest.mark.parametrize("before_start", [own_dataviz], indirect=True)
+@pytest.mark.parametrize(
+    ("off", "left", "key"),
+    [
+        ("Your skills", "Built into Claude Code", "dataviz#2"),
+        ("Built into Claude Code", "Your skills", "dataviz"),
+    ],
+)
+def test_the_estimate_turns_off_only_the_one_of_two_skills_of_one_name(page, demo, off, left, key):
+    open_context(page)
+    going, staying = dataviz_pill(page, off), dataviz_pill(page, left)
+    pieces = page.locator('.ctx-seg.sent[data-skill="dataviz"]')
+    # The estimate for the setup now has both on the list, each with a piece of its own size.
+    expect(pieces).to_have_count(2)
+    widths = pieces.evaluate_all("(n) => n.map((p) => p.style.width)")
+    assert widths[0] != widths[1], widths
+    drafts = []
+    page.on("request", lambda r: drafts.append(r.url) if "/api/context?draft=" in r.url else None)
+    going.click()
+    details = page.get_by_role("complementary", name="Details")
+    details.get_by_role("button", name="Off", exact=True).click()
+    main = page.locator("main")
+    expect(main.locator(".ctx-verdict")).to_contain_text("After Apply, estimate:")
+    # The draft names the skill turned off by its key, and only that one.
+    draft = json.loads(parse_qs(urlsplit(drafts[-1]).query)["draft"][0])
+    assert draft == {"claude_code": {key: "off"}}
+    # That one waits to go off. The other keeps its description and its piece on the bar.
+    expect(going).to_have_class(re.compile(r"\bgoing\b"))
+    expect(staying).not_to_have_class(re.compile(r"\b(going|apart|lo|off)\b"))
+    expect(pieces).to_have_count(1)
+    # The piece of a short description is a few pixels wide: pressed without the pointer.
+    pieces.dispatch_event("click")
+    expect(details).to_contain_text("My own charts." if left == "Your skills" else "Built into")
 
 
 @pytest.mark.parametrize("before_start", [large_setup], indirect=True)

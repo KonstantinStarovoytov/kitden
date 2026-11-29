@@ -144,6 +144,13 @@ many showed only a name. The groups you can turn off come first. A plugin's head
 off** switch; the bar and the estimate count it at once, before you apply it. A group without a
 switch says why when you open it.
 
+**To turn several skills off at once,** Cmd- or Ctrl-click them, Shift-click a run, drag across
+them, or press Shift+Space on one; the first open group says so once. A picked skill has a check
+mark, and a bar takes the place of the line above the groups, with how many are picked, **Turn
+off**, **Turn on** and **Clear**: each skill gets its own row in the preview, and one **Apply all**
+applies them with one backup and one Undo. A plugin's skill, or one Kitden has no switch for, cannot
+be picked; Escape lets the pick go.
+
 **A skill's Details** are the Library's own, with the same actions in the same order, and Context
 adds its facts: the size, the description, with the part the agent did not get in grey, and for
 Claude Code how often you used the skill and when you last did, so you can tell which ones you do

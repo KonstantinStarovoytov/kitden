@@ -3,9 +3,11 @@ import { postJson } from "./api.js";
 import { previewButton, switchNode } from "./details.js";
 import { button, el, icon, plural } from "./dom.js";
 import { ALL_PROJECTS, flag, folderName } from "./parts.js";
+import { dragPick, pickKeys } from "./pick.js";
 import { review } from "./review.js";
 import { data } from "./store.js";
 import { keyFor } from "./tray.js";
+import { PICK_BAR } from "./words.js";
 
 // The project's folder name, as the picker at the top shows it.
 export function projectLabel(id) {
@@ -65,9 +67,10 @@ export function offNote(answer, where) {
 //
 // Several tools can be picked and turned off or on in one row of the preview: Cmd (Mac) or Ctrl
 // and a press picks one more, Shift a run, and a drag over the rows picks the rows it covers. A
-// bar at the top then says how many, with Turn off, Turn on and Clear; Space turns them all off
-// (or on, when all are off), and Escape lets them go.
-export function switchList(rows, { server, project, back = () => null, flip = null }) {
+// bar then says how many, with Turn off, Turn on and Clear; Space turns them all off (or on, when
+// all are off), and Escape lets them go. The bar stands in `slot`, the line of fixed height over
+// the list that holds its head: the bar takes the head's place, so no row moves.
+export function switchList(rows, { server, project, back = () => null, flip = null, slot = el("div", "sw-pickslot") }) {
   const list = el("div", "sw-list");
   const tools = rows.filter((row) => row.tool !== null);
   const keys = tools.map((row) => row.tool);
@@ -76,7 +79,10 @@ export function switchList(rows, { server, project, back = () => null, flip = nu
   const mine = () => (toolPick.server === server ? toolPick.tools : new Set());
   const states = new Map(tools.map((row) => [row.tool, Boolean(row.on)]));
   const pick = (next, from) => setToolPick(server, next, from, { states, project });
+  const head = slot.children[0] || null;
   const bar = el("div", "sw-picked");
+  bar.hidden = true;
+  slot.append(bar);
   const action = (label, tip, run) => {
     const node = button(label, run);
     node.dataset.tip = tip;
@@ -92,19 +98,19 @@ export function switchList(rows, { server, project, back = () => null, flip = nu
       node.classList.toggle("picked", picked.has(key));
       node.setAttribute("aria-selected", String(picked.has(key)));
     }
-    // The bar is in the list only while tools are picked.
-    if (!picked.size) {
-      if (bar.isConnected) bar.remove();
-      return;
-    }
-    if (!bar.isConnected) list.prepend(bar);
+    // The bar shows only while tools are picked, and stays in view while the panel scrolls. The
+    // head is then out of sight, but a screen reader still finds it.
+    bar.hidden = !picked.size;
+    slot.classList.toggle("has-pick", picked.size > 0);
+    if (head) head.classList.toggle("sr-only", picked.size > 0);
+    if (!picked.size) return bar.replaceChildren();
     // Only Turn off and Turn on say what the label leaves out: one row for all of them.
     const one = "One row in the preview for all of them. Space does the same, Escape lets them go.";
     bar.replaceChildren(
-      el("span", null, `${picked.size} selected`),
-      action("Turn off", one, () => flipToolPick("off", back(null))),
-      action("Turn on", one, () => flipToolPick("on", back(null))),
-      button("Clear", () => pick(new Set(), null)),
+      el("span", null, PICK_BAR.selected(picked.size)),
+      action(PICK_BAR.off, one, () => flipToolPick("off", back(null))),
+      action(PICK_BAR.on, one, () => flipToolPick("on", back(null))),
+      button(PICK_BAR.clear, () => pick(new Set(), null)),
     );
   };
   for (const row of rows) {
@@ -113,8 +119,8 @@ export function switchList(rows, { server, project, back = () => null, flip = nu
     if (row.tool !== null) {
       nodes.set(row.tool, node);
       node.addEventListener("click", (event) => {
-        if (event.target.closest?.("button, a, input") || dragged) return;
-        const next = pickTools(mine(), keys, row.tool, { add: event.metaKey || event.ctrlKey, range: event.shiftKey, anchor: toolPick.anchor });
+        if (event.target.closest?.("button, a, input")) return;
+        const next = pickKeys(mine(), keys, row.tool, { add: event.metaKey || event.ctrlKey, range: event.shiftKey, anchor: toolPick.anchor });
         pick(next.picked, next.anchor);
       });
     }
@@ -122,45 +128,7 @@ export function switchList(rows, { server, project, back = () => null, flip = nu
   }
   // A drag over the rows (not from a switch or a button) picks the rows it covers; with Cmd or
   // Ctrl, on top of what is picked.
-  let dragged = false;
-  list.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || event.target.closest?.("button, a, input, summary")) return;
-    const start = { x: event.clientX, y: event.clientY };
-    const base = event.metaKey || event.ctrlKey ? new Set(mine()) : new Set();
-    let box = null;
-    dragged = false;
-    const move = (moved) => {
-      const [x0, x1] = [Math.min(start.x, moved.clientX), Math.max(start.x, moved.clientX)];
-      const [y0, y1] = [Math.min(start.y, moved.clientY), Math.max(start.y, moved.clientY)];
-      if (!box && Math.hypot(x1 - x0, y1 - y0) < 5) return;
-      if (!box) {
-        dragged = true;
-        box = el("div", "sw-marquee");
-        list.append(box);
-        list.classList.add("picking");
-      }
-      const frame = list.getBoundingClientRect();
-      Object.assign(box.style, { left: `${x0 - frame.left}px`, top: `${y0 - frame.top + list.scrollTop}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` });
-      const hits = new Set(base);
-      for (const [key, node] of nodes) {
-        const r = node.getBoundingClientRect();
-        if (r.bottom >= y0 && r.top <= y1 && r.right >= x0 && r.left <= x1) hits.add(key);
-      }
-      pick(hits, toolPick.anchor);
-    };
-    const end = () => {
-      removeEventListener("pointermove", move);
-      removeEventListener("pointerup", end);
-      removeEventListener("pointercancel", end);
-      box?.remove();
-      list.classList.remove("picking");
-      // The click that ends a drag picks nothing more.
-      setTimeout(() => { dragged = false; }, 0);
-    };
-    addEventListener("pointermove", move);
-    addEventListener("pointerup", end);
-    addEventListener("pointercancel", end);
-  });
+  dragPick(list, { nodes: () => nodes, skip: "button, a, input, summary", current: mine, onHits: (hits, base) => pick(new Set([...base, ...hits]), toolPick.anchor) });
   const stop = onToolPick(show);
   show();
   return list;
@@ -216,25 +184,6 @@ function listenKeys() {
 export function onToolPick(watch) {
   pickWatchers.add(watch);
   return () => pickWatchers.delete(watch);
-}
-
-// The tools picked after a press on `key` (`keys`: every tool, in order): with `add` (Cmd or
-// Ctrl) one more, or one less when it was picked; with `range` (Shift) every tool from `anchor`
-// (the last one picked, else the first) to `key`, on top of what is picked; else none.
-export function pickTools(picked, keys, key, { add = false, range = false, anchor = null } = {}) {
-  if (range) {
-    const from = keys.indexOf(anchor ?? keys[0]);
-    const to = keys.indexOf(key);
-    const run = keys.slice(Math.min(from, to), Math.max(from, to) + 1);
-    return { picked: new Set([...picked, ...run]), anchor: anchor ?? keys[0] };
-  }
-  if (add) {
-    const next = new Set(picked);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    return { picked: next, anchor: key };
-  }
-  return { picked: new Set(), anchor: null };
 }
 
 // One row of the preview that turns the picked tools off or on.

@@ -82,12 +82,14 @@ for (const id of ['#main', '#drawer', '#scrim', '.shell', '#dock', '#find-chip',
 const hintLine = element('P');
 hintLine.hidden = true;
 const content = element('DIV');
+// The keys heard on the whole page (the pick's Escape), in the order they were added.
+const pageKeys = [];
 globalThis.document = {
   hidden: false, activeElement: null, body: element('BODY'),
   createElement: (tag) => element(tag.toUpperCase()), createElementNS: (namespace, tag) => element(tag),
   querySelector: (selector) => pages[selector] ?? null, querySelectorAll: () => [],
   getElementById: (id) => (id === 'hint' ? hintLine : id === 'content' ? content : null),
-  addEventListener() {}, removeEventListener() {},
+  addEventListener(type, fn) { if (type === 'keydown') pageKeys.push(fn); }, removeEventListener() {},
   documentElement: { classList: { add() {}, remove() {} }, style: { setProperty() {}, removeProperty() {} } },
 };
 try { globalThis.history = { pushState() {}, replaceState() {} }; } catch { /* read only */ }
@@ -111,11 +113,13 @@ const quietly = async (fn) => {
   try { return await fn(); } finally { console.error = log; }
 };
 
-const { controlOf, placesOf, renderContext, roomFor, stepAt } = await import('../../src/kitden/web/static/js/context.js');
+const contextJs = await import('../../src/kitden/web/static/js/context.js');
+const { controlOf, placesOf, renderContext, roomFor, stepAt } = contextJs;
 const { arrival, data, loadContext, reload, setRenderer, state } = await import('../../src/kitden/web/static/js/store.js');
 const { addToTray, cancelTray, CONTEXT_NOTE, tray } = await import('../../src/kitden/web/static/js/tray.js');
-const { closePanel } = await import('../../src/kitden/web/static/js/panel.js');
+const { closePanel, isPanelOpen } = await import('../../src/kitden/web/static/js/panel.js');
 const { syncTray } = await import('../../src/kitden/web/static/js/details.js');
+const { barWords } = await import('../../src/kitden/web/static/js/dock.js');
 
 const STATIC = new URL('../../src/kitden/web/static/', import.meta.url);
 const LEDE = 'Every chat starts with a list of your skills. The agent reads it to choose the right skill.';
@@ -372,9 +376,10 @@ test('the chips and the window cards are real buttons, named and pressed by clic
 
 // The picture, the switches and the estimate after Apply ------------------------------------
 
-// A skill as the server gives it (views/context_view.py `_skill`).
+// A skill as the server gives it (views/context_view.py `_skill`). `key` is its name, unless the
+// card has two of that name (`_keys`).
 const skill = (name, size, side, extra = {}) => ({
-  name, shown: name, item: `id-${name}`, project: null, source: 'Your skills', size, side, state: 'on',
+  name, key: name, shown: name, item: `id-${name}`, project: null, source: 'Your skills', size, side, state: 'on',
   switch: ['on', 'name-only', 'off'], note: 'Name only frees 2 characters. The agent no longer sees when to use it.', ...extra,
 });
 // Claude Code on a 200K window: alpha and beta sent, gamma only a name.
@@ -1718,4 +1723,777 @@ test("a skill added to a folder another client reads shows under that client's A
   } finally {
     tray.rows = [];
   }
+});
+
+// Picking several skills (spec part 5): Your skills with alpha, held (no switch of its own) and
+// gamma sent, beta only a name; a project's group with delta and epsilon; and plug, whose skills
+// have no switch of their own.
+const { CONTEXT_PICK_TIP } = await import('../../src/kitden/web/static/js/words.js');
+const HELD = { switch: [], source: 'Held by a policy' };
+const PICKS = {
+  ...GROUPED,
+  windows: [{ ...GROUPED.windows[0], result: { ...GROUPED.windows[0].result, sent: { alpha: 4000, held: 500, gamma: 3000, delta: 300, epsilon: 200, 'plug:tool': 2000 }, over: { beta: 2000, 'plug:start': 800 } } }],
+  skills: [
+    skill('alpha', 3990, 0, { group: 'own' }), skill('held', 490, 0, { group: 'own', ...HELD }), skill('gamma', 2998, 0, { group: 'own' }), skill('beta', 1990, 1, { group: 'own' }),
+    skill('delta', 290, 0, { group: 'mine' }), skill('epsilon', 190, 0, { group: 'mine' }),
+    ...GROUPED.skills.filter((s) => s.group === 'plugin:plug@m'),
+  ],
+  groups: [
+    { ...GROUPED.groups[0], skills: ['alpha', 'held', 'gamma', 'beta'] },
+    { key: 'mine', kind: 'own', name: 'Project a', from: null, lookup: null, switch: null, why: null, skills: ['delta', 'epsilon'] },
+    GROUPED.groups[1],
+  ],
+};
+const ownGroup = (skills) => ({ key: 'own', kind: 'own', name: 'Your skills', from: null, lookup: null, switch: null, why: null, skills });
+const CODEX_PICKS = {
+  ...CODEX,
+  skills: [skill('lint', 300, 0, { state: 'off', switch: ['on', 'off'], group: 'own' }), skill('tidy', 200, 0, { switch: ['on', 'off'], group: 'own' })],
+  groups: [ownGroup(['lint', 'tidy'])],
+};
+const codexDraft = (states) => `/api/context?draft=${encodeURIComponent(JSON.stringify({ codex: states }))}`;
+const pickBar = () => byClass(main, 'ctx-picked').find((n) => !n.hidden);
+const barText = () => text(pickBar().children[0]);
+const pickedNames = () => pills().filter((n) => n.classList.contains('picked')).map((n) => n.dataset.skill);
+const press = (name, keys = {}) => fire(pillOf(name), 'click', keys);
+const showPicks = (card = PICKS, opts = {}) => show(answer(card, CODEX, CURSOR), opts);
+// A key heard on the whole page, as the browser hands it to each listener until one stops it.
+function pageKey(key) {
+  let stopped = false;
+  const event = { key, target: globalThis.document.body, preventDefault() {}, stopPropagation() { stopped = true; } };
+  for (const fn of pageKeys) {
+    fn(event);
+    if (stopped) break;
+  }
+  return stopped;
+}
+async function onClaude() {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+}
+
+test('Cmd-click picks a pill without opening Details; a plain click still opens them', async () => {
+  await onClaude();
+  showPicks();
+  let prevented = 0;
+  const held = { metaKey: true, preventDefault() { prevented += 1; } };
+  await fire(pillOf('alpha'), 'mousedown', held);
+  await press('alpha', held);
+  assert.deepEqual(pickedNames(), ['alpha']);
+  assert.equal(prevented, 2);
+  assert.equal(isPanelOpen(), false);
+  assert.equal(barText(), '1 selected');
+  const buttons = walk(pickBar()).filter((n) => n.tagName === 'BUTTON');
+  assert.deepEqual(buttons.map(text), ['Turn off', 'Turn on', 'Clear']);
+  assert.deepEqual(buttons.map((n) => n.dataset.tip), [CONTEXT_PICK_TIP, CONTEXT_PICK_TIP, undefined]);
+  // A screen reader hears that the pill is picked; the eye sees a check over its corner.
+  assert.deepEqual(byClass(pillOf('alpha'), 'sr-only').map(text), [', selected']);
+  assert.equal(byClass(pillOf('alpha'), 'ctx-pickmark')[0].getAttribute('aria-hidden'), 'true');
+  assert.equal(byClass(pillOf('gamma'), 'ctx-pickmark').length, 0);
+  assert.deepEqual(byClass(pillOf('gamma'), 'sr-only').map(text), []);
+  await press('beta');
+  assert.equal(isPanelOpen(), true);
+  assert.match(text(drawer), /beta/);
+  assert.deepEqual(pickedNames(), ['alpha']);
+  closePanel({ instant: true });
+  // Ctrl works the same, and a second press lets the pill go.
+  await press('gamma', { ctrlKey: true });
+  assert.deepEqual(pickedNames(), ['alpha', 'gamma']);
+  await press('alpha', { ctrlKey: true });
+  assert.deepEqual(pickedNames(), ['gamma']);
+  assert.equal(isPanelOpen(), false);
+  await fire(buttonIn(pickBar(), 'Clear'), 'click');
+  assert.deepEqual(pickedNames(), []);
+  assert.equal(pickBar(), undefined);
+  // A plain press on a pill, with nothing held, does not stop its default.
+  let plain = 0;
+  await fire(pillOf('alpha'), 'mousedown', { preventDefault() { plain += 1; } });
+  assert.equal(plain, 0);
+});
+
+test('a pill with no switch of its own cannot be picked', async () => {
+  await onClaude();
+  showPicks();
+  await press('plug:tool', { metaKey: true });
+  await press('held', { shiftKey: true });
+  assert.deepEqual(pickedNames(), []);
+  assert.equal(pickBar(), undefined);
+  assert.equal(isPanelOpen(), false);
+  await press('alpha', { metaKey: true });
+  await press('gamma', { shiftKey: true });
+  assert.deepEqual(pickedNames(), ['alpha', 'gamma']);
+  assert.equal(barText(), "2 selected · 1 can't be picked: its Details say why");
+  assert.equal(isPanelOpen(), false);
+});
+
+test('shift-click in another group picks only that pill', async () => {
+  await onClaude();
+  showPicks();
+  // With nothing picked, Shift-click picks just that pill: no run from the group's first.
+  await press('gamma', { shiftKey: true });
+  assert.deepEqual(pickedNames(), ['gamma']);
+  await press('gamma', { metaKey: true });
+  await press('alpha', { metaKey: true });
+  await press('epsilon', { shiftKey: true });
+  assert.deepEqual(pickedNames(), ['alpha', 'epsilon']);
+  // Now the anchor is in that group: a run there.
+  await press('delta', { shiftKey: true });
+  assert.deepEqual(pickedNames(), ['alpha', 'delta', 'epsilon']);
+});
+
+test('Shift+Space picks a focused pill and opens no Details; Space and Enter are left to the pill', async () => {
+  await onClaude();
+  showPicks();
+  let prevented = 0;
+  const shiftSpace = { key: ' ', shiftKey: true, preventDefault() { prevented += 1; } };
+  await fire(pillOf('alpha'), 'keydown', shiftSpace);
+  await fire(pillOf('alpha'), 'keyup', shiftSpace);
+  assert.deepEqual(pickedNames(), ['alpha']);
+  assert.equal(prevented, 2);
+  assert.equal(isPanelOpen(), false);
+  // Shift let go before Space: the press is still the pick's, not a click.
+  await fire(pillOf('gamma'), 'keydown', shiftSpace);
+  await fire(pillOf('gamma'), 'keyup', { key: ' ', shiftKey: false, preventDefault() { prevented += 1; } });
+  assert.equal(prevented, 4);
+  assert.deepEqual(pickedNames(), ['alpha', 'gamma']);
+  await fire(pillOf('alpha'), 'keydown', shiftSpace);
+  assert.deepEqual(pickedNames(), ['gamma']);
+  // A pill with no switch of its own: nothing.
+  await fire(pillOf('held'), 'keydown', shiftSpace);
+  assert.deepEqual(pickedNames(), ['gamma']);
+  let plain = 0;
+  for (const key of [' ', 'Enter']) {
+    await fire(pillOf('beta'), 'keydown', { key, preventDefault() { plain += 1; } });
+    await fire(pillOf('beta'), 'keyup', { key, preventDefault() { plain += 1; } });
+  }
+  assert.equal(plain, 0);
+  assert.deepEqual(pickedNames(), ['gamma']);
+});
+
+test('Turn off adds one skill.rule row per skill, as its Details switch would', async () => {
+  await onClaude();
+  showPicks();
+  await press('alpha', { metaKey: true });
+  await press('beta', { metaKey: true });
+  queue(PREVIEW, previewed('c1'));
+  queue(draftUrl({ alpha: 'off', beta: 'off' }), { status: 200, json: answer(PICKS, CODEX, CURSOR) });
+  await fire(buttonIn(pickBar(), 'Turn off'), 'click');
+  await flush();
+  const asks = asked.filter((a) => a.url === PREVIEW);
+  assert.equal(asks.length, 1);
+  assert.deepEqual(asks[0].body.requests.map((r) => [r.kind, r.targets, r.params]), [
+    ['skill.rule', [{ client: 'claude_code', item: 'id-alpha' }], { scope: 'all', state: 'off' }],
+    ['skill.rule', [{ client: 'claude_code', item: 'id-beta' }], { scope: 'all', state: 'off' }],
+  ]);
+  assert.equal(pickBar(), undefined);
+  assert.deepEqual(pickedNames(), []);
+  assert.ok(tray.rows.every((row) => row.note === CONTEXT_NOTE));
+  syncTray();
+  await press('alpha');
+  syncTray();
+  const off = walk(drawer).find((n) => n.dataset && n.dataset.state === 'off');
+  assert.equal(off.getAttribute('aria-pressed'), 'true');
+  assert.equal(off.classList.contains('pending'), true);
+  assert.equal(barWords(tray).apply, 'Apply all');
+});
+
+test('Turn on means On, and a skill already there adds nothing', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'codex' };
+  show(answer(CLAUDE, CODEX_PICKS, CURSOR));
+  await press('lint', { metaKey: true });
+  await press('tidy', { metaKey: true });
+  // tidy, on now, waits to go off: Turn on takes that row out.
+  await press('tidy');
+  queue(PREVIEW, previewed('c1'));
+  queue(codexDraft({ tidy: 'off' }), { status: 200, json: answer(CLAUDE, CODEX_PICKS, CURSOR) });
+  await fire(buttonIn(drawer, 'Off'), 'click');
+  await flush();
+  assert.equal(tray.rows.length, 1);
+  assert.deepEqual(pickedNames(), ['tidy', 'lint']);
+  queue('/api/context', { status: 200, json: answer(CLAUDE, CODEX_PICKS, CURSOR) });
+  queue(PREVIEW, previewed('c2'));
+  queue(codexDraft({ lint: 'on' }), { status: 200, json: answer(CLAUDE, CODEX_PICKS, CURSOR) });
+  await fire(buttonIn(pickBar(), 'Turn on'), 'click');
+  await flush();
+  const last = asked.filter((a) => a.url === PREVIEW).at(-1);
+  assert.deepEqual(last.body.requests.map((r) => [r.targets, r.params]), [[[{ client: 'codex', item: 'id-lint' }], { scope: 'all', state: 'on' }]]);
+  assert.deepEqual(tray.rows.map((row) => row.body.targets[0].item), ['id-lint']);
+});
+
+test('a row added elsewhere for a picked skill is replaced, not doubled', async () => {
+  await onClaude();
+  showPicks();
+  await press('alpha', { metaKey: true });
+  await press('beta', { metaKey: true });
+  await press('alpha');
+  queue(PREVIEW, previewed('c1'));
+  queue(draftUrl({ alpha: 'name-only' }), { status: 200, json: answer(PICKS, CODEX, CURSOR) });
+  await fire(buttonIn(drawer, 'Name only'), 'click');
+  await flush();
+  assert.equal(tray.rows.length, 1);
+  assert.deepEqual(pickedNames(), ['alpha', 'beta']);
+  // Cancel all keeps the pick.
+  queue('/api/context', { status: 200, json: answer(PICKS, CODEX, CURSOR) });
+  await cancelTray();
+  await flush();
+  assert.deepEqual(pickedNames(), ['alpha', 'beta']);
+  queue(PREVIEW, previewed('c2'));
+  queue(draftUrl({ alpha: 'name-only' }), { status: 200, json: answer(PICKS, CODEX, CURSOR) });
+  await fire(buttonIn(drawer, 'Name only'), 'click');
+  await flush();
+  queue(PREVIEW, previewed('c3'));
+  queue(draftUrl({ alpha: 'off', beta: 'off' }), { status: 200, json: answer(PICKS, CODEX, CURSOR) });
+  await fire(buttonIn(pickBar(), 'Turn off'), 'click');
+  await flush();
+  assert.deepEqual(tray.rows.map((row) => [row.body.targets[0].item, row.body.params.state]), [['id-alpha', 'off'], ['id-beta', 'off']]);
+});
+
+test('closing a group lets its picked pills go', async () => {
+  await onClaude();
+  showPicks();
+  await press('alpha', { metaKey: true });
+  await press('delta', { metaKey: true });
+  assert.equal(barText(), '2 selected');
+  await fire(toggleOf('own'), 'click');
+  assert.equal(toggleOf('own').getAttribute('aria-expanded'), 'false');
+  assert.deepEqual(pickedNames(), ['delta']);
+  assert.equal(barText(), '1 selected');
+  // The anchor (delta) is in another group: a Shift-click picks only the pill.
+  await fire(toggleOf('own'), 'click');
+  await press('gamma', { shiftKey: true });
+  assert.deepEqual(pickedNames(), ['gamma', 'delta']);
+});
+
+test("a project's own skill is turned off in its project, and another project lets the pick go", async () => {
+  await onClaude();
+  const local = { ...PICKS, skills: PICKS.skills.map((s) => (s.name === 'alpha' ? { ...s, project: 'p9' } : s)) };
+  showPicks(local);
+  await press('alpha', { metaKey: true });
+  queue(PREVIEW, previewed('c1'));
+  queue(draftUrl({ alpha: 'off' }), { status: 200, json: answer(local, CODEX, CURSOR) });
+  await fire(buttonIn(pickBar(), 'Turn off'), 'click');
+  await flush();
+  assert.deepEqual(asked.find((a) => a.url === PREVIEW).body.requests[0].params, { scope: 'project', project: 'p9', state: 'off' });
+  // With a project picked at the top, its row still names its own project.
+  const card = data.context.clients.find((c) => c.client === 'claude_code');
+  state.project = 'p1';
+  assert.deepEqual(contextJs.pickRows(card, ['alpha'], 'off').bodies[0].params, { scope: 'project', project: 'p9', state: 'off' });
+  state.project = '';
+  // The tray empties while another page shows, so the page reads nothing for it.
+  state.view = 'overview';
+  await cancelTray();
+  state.view = 'context';
+  await press('gamma', { metaKey: true });
+  assert.deepEqual(pickedNames(), ['gamma']);
+  const projects = data.projects;
+  data.projects = [{ id: 'p1', path: '/work/p1' }];
+  try {
+    state.project = 'p1';
+    show(data.context, { again: true });
+    assert.equal(pickBar(), undefined);
+    assert.deepEqual(pickedNames(), []);
+  } finally {
+    data.projects = projects;
+    state.project = '';
+  }
+});
+
+test('Escape lets the pick go before it closes Details', async () => {
+  await onClaude();
+  showPicks();
+  await press('alpha', { metaKey: true });
+  await press('beta');
+  assert.match(text(drawer), /beta/);
+  assert.equal(pageKey('Escape'), true);
+  assert.deepEqual(pickedNames(), []);
+  assert.equal(pickBar(), undefined);
+  assert.match(text(drawer), /beta/);
+  // The second Escape is the panel's.
+  assert.equal(pageKey('Escape'), false);
+  // Another key, or Escape on another page, is not the pick's.
+  await press('alpha', { metaKey: true });
+  assert.equal(pageKey('a'), false);
+  state.view = 'library';
+  assert.equal(pageKey('Escape'), false);
+  state.view = 'context';
+  assert.deepEqual(pickedNames(), ['alpha']);
+});
+
+test('the pick survives a redraw and goes on a new visit', async () => {
+  await onClaude();
+  showPicks();
+  await press('alpha', { metaKey: true });
+  await press('gamma', { metaKey: true });
+  showPicks(PICKS, { again: true });
+  assert.deepEqual(pickedNames(), ['alpha', 'gamma']);
+  assert.equal(barText(), '2 selected');
+  // A skill that can no longer be picked leaves the pick.
+  showPicks({ ...PICKS, skills: PICKS.skills.map((s) => (s.name === 'gamma' ? { ...s, switch: [] } : s)) }, { again: true });
+  assert.deepEqual(pickedNames(), ['alpha']);
+  // Another client chip lets it go.
+  await fire(chipFor('Codex'), 'click');
+  await fire(chipFor('Claude Code'), 'click');
+  assert.deepEqual(pickedNames(), []);
+  await press('alpha', { metaKey: true });
+  showPicks(PICKS, { again: false });
+  assert.deepEqual(pickedNames(), []);
+  assert.equal(pickBar(), undefined);
+});
+
+test('64 picked skills are previewed in one request', async () => {
+  await onClaude();
+  const names = Array.from({ length: 64 }, (_, i) => `s${i}`);
+  const many = { ...PICKS, skills: names.map((name) => skill(name, 100, 0, { group: 'own' })), groups: [ownGroup(names)] };
+  showPicks(many);
+  await press('s0', { metaKey: true });
+  await press('s63', { shiftKey: true });
+  assert.equal(barText(), '64 selected');
+  queue(PREVIEW, previewed('c1'));
+  queue(draftUrl(Object.fromEntries(names.map((name) => [name, 'off']))), { status: 200, json: answer(many, CODEX, CURSOR) });
+  await fire(buttonIn(pickBar(), 'Turn off'), 'click');
+  await flush();
+  const asks = asked.filter((a) => a.url === PREVIEW);
+  assert.equal(asks.length, 1);
+  assert.equal(asks[0].body.requests.length, 64);
+});
+
+test('the pick builds the same row as the Details switch, for each kind of skill', async () => {
+  const kinds = [
+    ['claude_code', 'alpha', {}],
+    ['claude_code', 'dataviz', BUILT_IN],
+    ['claude_code', 'local', { project: 'p9' }],
+    ['codex', 'tidy', { switch: ['on', 'off'] }],
+  ];
+  for (const [client, name, extra] of kinds) {
+    await fresh();
+    state.selected = { kind: 'client', name: client };
+    const own = skill(name, 300, 0, { group: 'own', ...extra });
+    const card = client === 'codex' ? { ...CODEX, skills: [own], groups: [ownGroup([name])] } : { ...PICKS, skills: [own], groups: [ownGroup([name])] };
+    show(client === 'codex' ? answer(CLAUDE, card, CURSOR) : answer(card, CODEX, CURSOR));
+    await press(name);
+    // Read nothing after the press: only the row it adds counts here.
+    state.view = 'overview';
+    queue(PREVIEW, previewed('c1'));
+    await fire(buttonIn(drawer, 'Off'), 'click');
+    await flush();
+    const drawn = data.context.clients.find((c) => c.client === client);
+    assert.deepEqual(contextJs.pickRows(drawn, [drawn.skills[0].key], 'off'), { bodies: [tray.rows[0].body], out: [] }, name);
+  }
+});
+
+test('pickable and pickRows: a skill with no switch is never picked; one at the value adds nothing', async () => {
+  await fresh();
+  assert.equal(contextJs.pickable(skill('a', 1, 0)), true);
+  assert.equal(contextJs.pickable(skill('b', 1, 0, { switch: [] })), false);
+  const card = { client: 'claude_code', skills: [skill('a', 1, 0), skill('b', 1, 0, { state: 'off' }), skill('c', 1, 0, { switch: [] })] };
+  // b is off already, and a row for it waits: the row goes out.
+  tray.rows = [{ key: 'skill:claude_code:id-b@', body: { action: 'skill.rule', targets: [{ client: 'claude_code', item: 'id-b' }], params: { scope: 'all', state: 'on' } } }];
+  try {
+    const rows = contextJs.pickRows(card, ['a', 'b', 'c'], 'off');
+    assert.deepEqual(rows.bodies.map((b) => b.targets[0].item), ['id-a']);
+    assert.deepEqual(rows.out, ['skill:claude_code:id-b@']);
+    assert.deepEqual(contextJs.pickRows(card, ['b'], 'on'), { bodies: [{ action: 'skill.rule', targets: [{ client: 'claude_code', item: 'id-b' }], params: { scope: 'all', state: 'on' } }], out: [] });
+  } finally {
+    tray.rows = [];
+  }
+});
+
+// Two skills with one name on one card: Claude Code's built-in dataviz, listed first, and a
+// project's own dataviz, in two groups. The server gives the second one a key of its own.
+const TWINS = {
+  ...PICKS,
+  skills: [
+    skill('dataviz', 1436, 0, { ...BUILT_IN, group: 'built_in' }),
+    skill('dataviz', 900, 0, { key: 'dataviz#2', group: 'mine', project: 'p9' }),
+    skill('alpha', 3990, 0, { group: 'own' }),
+  ],
+  groups: [
+    ownGroup(['alpha']),
+    { key: 'mine', kind: 'own', name: 'Project a', from: null, lookup: null, switch: null, why: null, skills: ['dataviz'] },
+    { key: 'built_in', kind: 'built_in', name: 'Built into Claude Code', from: null, lookup: null, switch: null, why: null, skills: ['dataviz'] },
+  ],
+};
+const pillIn = (group, name) => pills(headOf(group)).find((n) => n.dataset.skill === name);
+const OWN_DATAVIZ = ['skill.rule', [{ client: 'claude_code', item: 'id-dataviz' }], { scope: 'project', project: 'p9', state: 'off' }];
+const BUILT_IN_DATAVIZ = ['skill.rule', [{ client: 'claude_code', built_in: 'dataviz' }], { scope: 'all', state: 'off' }];
+const previewAsked = () => asked.filter((a) => a.url === PREVIEW).map((a) => a.body.requests.map((r) => [r.kind, r.targets, r.params]));
+
+// The draft the page asks the estimate with names each of the two by its own key.
+const TWIN_KEYS = { mine: 'dataviz#2', built_in: 'dataviz' };
+
+test('two skills with one name are picked apart', async () => {
+  for (const [group, request] of [['mine', OWN_DATAVIZ], ['built_in', BUILT_IN_DATAVIZ]]) {
+    await onClaude();
+    showPicks(TWINS);
+    await fire(pillIn(group, 'dataviz'), 'click', { metaKey: true });
+    assert.deepEqual([pillIn('mine', 'dataviz'), pillIn('built_in', 'dataviz')].map((n) => n.classList.contains('picked')), [group === 'mine', group === 'built_in'], group);
+    assert.equal(barText(), '1 selected');
+    queue(PREVIEW, previewed('c1'));
+    const draft = draftUrl({ [TWIN_KEYS[group]]: 'off' });
+    queue(draft, { status: 200, json: answer(TWINS, CODEX, CURSOR) });
+    await fire(buttonIn(pickBar(), 'Turn off'), 'click');
+    await flush();
+    assert.deepEqual(previewAsked(), [[request]], group);
+    assert.ok(asked.some((a) => a.url === draft), group);
+  }
+});
+
+test('picking both skills of one name adds two rows', async () => {
+  await onClaude();
+  showPicks(TWINS);
+  await fire(pillIn('mine', 'dataviz'), 'click', { metaKey: true });
+  await fire(pillIn('built_in', 'dataviz'), 'click', { metaKey: true });
+  assert.equal(barText(), '2 selected');
+  queue(PREVIEW, previewed('c1'));
+  queue(draftUrl({ 'dataviz#2': 'off', dataviz: 'off' }), { status: 200, json: answer(TWINS, CODEX, CURSOR) });
+  await fire(buttonIn(pickBar(), 'Turn off'), 'click');
+  await flush();
+  assert.deepEqual(previewAsked(), [[OWN_DATAVIZ, BUILT_IN_DATAVIZ]]);
+});
+
+test('pickRows finds a skill by its key, not by its name', async () => {
+  await fresh();
+  const card = { client: 'claude_code', skills: structuredClone(TWINS.skills) };
+  const [request] = contextJs.pickRows(card, ['dataviz#2'], 'off').bodies;
+  assert.deepEqual([request.action, request.targets, request.params], OWN_DATAVIZ);
+  assert.deepEqual(contextJs.pickRows(card, ['dataviz'], 'off').bodies.map((b) => b.targets), [BUILT_IN_DATAVIZ[1]]);
+});
+
+const twinPills = () => [pillIn('mine', 'dataviz'), pillIn('built_in', 'dataviz')];
+// The bar's pieces of the two, in the pills' order: the project's own, then the built-in one.
+const twinPieces = () => pieces('sent').filter((n) => n.dataset.skill === 'dataviz').reverse();
+// The last chat sent both, each with its own entry: 1,447 characters and 911.
+const TWIN_RESULT = { ...TWINS.windows[0].result, sent: { ...TWINS.windows[0].result.sent, dataviz: 1447, 'dataviz#2': 911 } };
+const TWINS_SENT = { ...TWINS, windows: [{ ...TWINS.windows[0], result: TWIN_RESULT }] };
+const SIZES = { mine: /Size900 characters/, built_in: /Size1,436 characters/ };
+
+test('each of two skills with one name opens its own Details, and its switch adds its own row', async () => {
+  for (const [group, request] of [['mine', OWN_DATAVIZ], ['built_in', BUILT_IN_DATAVIZ]]) {
+    const mine = [group === 'mine', group === 'built_in'];
+    await onClaude();
+    showPicks(TWINS);
+    await fire(pillIn(group, 'dataviz'), 'click');
+    assert.match(text(drawer), SIZES[group], group);
+    // Only its own pill is marked as the one whose Details show.
+    assert.deepEqual(twinPills().map((n) => n.classList.contains('sel')), mine, group);
+    queue(PREVIEW, previewed('c1'));
+    queue(draftUrl({ [TWIN_KEYS[group]]: 'off' }), { status: 200, json: answer(TWINS, CODEX, CURSOR) });
+    await fire(buttonIn(drawer, 'Off'), 'click');
+    await flush();
+    assert.deepEqual(previewAsked(), [[request]], group);
+    // "In preview" shows on its own pill, and only its own group goes off.
+    assert.deepEqual(twinPills().map((n) => n.classList.contains('chg')), mine, group);
+    assert.deepEqual(['mine', 'built_in'].map((key) => headOf(key).classList.contains('going')), mine, group);
+    // Details drawn again after the press are still that skill's.
+    assert.match(text(drawer), SIZES[group], group);
+  }
+});
+
+test('each of two skills with one name has its own heat, light and focus key', async () => {
+  await onClaude();
+  // Both were sent, so both have a piece on the bar: the built-in skill's first.
+  showPicks(TWINS_SENT);
+  const heat = (node) => node.style['--heat'];
+  // Each warms with its own size against alpha, the largest.
+  assert.deepEqual(twinPills().map(heat), ['0.23', '0.36']);
+  assert.deepEqual(twinPieces().map(heat), ['0.23', '0.36']);
+  const hot = (nodes) => nodes.map((n) => n.classList.contains('hot'));
+  await fire(pillIn('mine', 'dataviz'), 'mouseenter');
+  assert.deepEqual([hot(twinPills()), hot(twinPieces())], [[true, false], [true, false]]);
+  await fire(pillIn('mine', 'dataviz'), 'mouseleave');
+  // A group's header lights its own skill, not the other of that name.
+  await fire(toggleOf('built_in'), 'mouseenter');
+  assert.deepEqual([hot(twinPills()), hot(twinPieces())], [[false, true], [false, true]]);
+  await fire(toggleOf('built_in'), 'mouseleave');
+  // Focus goes back to the pill it was on when the page is drawn again.
+  const [own, builtIn] = twinPills().map((n) => n.dataset.focus);
+  assert.notEqual(own, builtIn);
+  // A piece on the bar opens its own skill's Details.
+  await fire(twinPieces()[0], 'click');
+  assert.match(text(drawer), SIZES.mine);
+  await fire(twinPieces()[1], 'click');
+  assert.match(text(drawer), SIZES.built_in);
+});
+
+test('each of two skills with one name has a piece as wide as its own entry', async () => {
+  await onClaude();
+  showPicks(TWINS_SENT);
+  const [own, builtIn] = twinPieces().map((n) => parseFloat(n.style.width));
+  assert.equal((own / builtIn).toFixed(3), (911 / 1447).toFixed(3));
+});
+
+test('the estimate after Apply leaves out only the one of two skills with one name that the tray turns off', async () => {
+  for (const [group, other] of [['mine', 'built_in'], ['built_in', 'mine']]) {
+    await onClaude();
+    showPicks(TWINS_SENT);
+    const left = TWIN_KEYS[other];
+    // What the server answers for that draft: the other dataviz keeps its entry.
+    const sent = { alpha: 4000, [left]: TWIN_RESULT.sent[left] };
+    const after = { ...AFTER, loses: [], result: { ...AFTER.result, sent, over: {}, used: 4000 + sent[left] + 1 } };
+    const draft = draftUrl({ [TWIN_KEYS[group]]: 'off' });
+    queue(PREVIEW, previewed('c1'));
+    queue(draft, { status: 200, json: answer({ ...TWINS_SENT, after }, CODEX, CURSOR) });
+    await fire(pillIn(group, 'dataviz'), 'click');
+    await fire(buttonIn(drawer, 'Off'), 'click');
+    await flush();
+    await flush();
+    assert.ok(asked.some((a) => a.url === draft), group);
+    assert.equal(text(verdict()), after.say, group);
+    // The one turned off waits as going; the other is still sent, not "in no list".
+    const looks = (node) => ['going', 'apart', 'lo', 'off'].filter((look) => node.classList.contains(look));
+    assert.deepEqual([looks(pillIn(group, 'dataviz')), looks(pillIn(other, 'dataviz'))], [['going'], []], group);
+    assert.deepEqual(['mine', 'built_in'].map((key) => headOf(key).classList.contains('going')), [group === 'mine', group === 'built_in'], group);
+    // One dataviz piece is left on the bar, and it is the other skill's.
+    const left_pieces = pieces('sent').filter((n) => n.dataset.skill === 'dataviz');
+    assert.equal(left_pieces.length, 1, group);
+    await fire(left_pieces[0], 'click');
+    assert.match(text(drawer), SIZES[other], group);
+    closePanel({ instant: true });
+  }
+});
+
+test('of two skills with one name, the one that gains or loses its description after Apply is marked', async () => {
+  await onClaude();
+  const marks = () => twinPills().map((n) => ['back', 'lost'].filter((mark) => n.classList.contains(mark)));
+  const result = { ...AFTER.result, sent: { alpha: 4000, 'dataviz#2': 911 }, over: { dataviz: 1438 } };
+  showPicks({ ...TWINS_SENT, after: { ...AFTER, gets: ['dataviz#2'], loses: ['dataviz'], result } });
+  // The pills' order: the project's own, then the built-in one.
+  assert.deepEqual(marks(), [['back'], ['lost']]);
+  // The built-in one's piece is past the limit now; the project's own is on the list.
+  assert.deepEqual(pieces('sent').filter((n) => n.dataset.skill === 'dataviz').length, 1);
+  assert.deepEqual(pieces('over').filter((n) => n.dataset.skill === 'dataviz').length, 1);
+  showPicks({ ...TWINS_SENT, after: { ...AFTER, gets: ['dataviz'], loses: [], result: TWIN_RESULT } });
+  assert.deepEqual(marks(), [[], ['back']]);
+});
+
+test('the bar takes the place of the pill-number line, in one slot that is always there', async () => {
+  await onClaude();
+  showPicks();
+  const slot = () => byClass(main, 'ctx-pickslot')[0];
+  const caption = () => byClass(slot(), 'ctx-pillnote')[0];
+  const bar = () => byClass(slot(), 'ctx-picked')[0];
+  assert.equal(byClass(main, 'ctx-grouped')[0].children[0], slot());
+  assert.deepEqual([caption().hidden, bar().hidden, slot().classList.contains('has-pick')], [false, true, false]);
+  await press('alpha', { metaKey: true });
+  assert.deepEqual([caption().hidden, bar().hidden, slot().classList.contains('has-pick')], [true, false, true]);
+  await press('alpha', { metaKey: true });
+  assert.deepEqual([caption().hidden, bar().hidden, slot().classList.contains('has-pick')], [false, true, false]);
+  // No pill has a size, so no line: the slot is still there.
+  showPicks({ ...PICKS, skills: PICKS.skills.map((s) => ({ ...s, size: 0 })) }, { again: true });
+  assert.equal(byClass(main, 'ctx-grouped')[0].children[0], slot());
+  assert.equal(caption(), undefined);
+  await press('alpha', { metaKey: true });
+  assert.equal(bar().hidden, false);
+  assert.equal(byClass(pillOf('alpha'), 'ctx-pickmark').length, 1);
+  await press('alpha', { metaKey: true });
+  assert.equal(byClass(pillOf('alpha'), 'ctx-pickmark').length, 0);
+});
+
+test('after Clear or Turn off focus goes to the pill picked last', async () => {
+  await onClaude();
+  showPicks();
+  await press('alpha', { metaKey: true });
+  await press('gamma', { metaKey: true });
+  globalThis.document.activeElement = buttonIn(pickBar(), 'Clear');
+  await fire(buttonIn(pickBar(), 'Clear'), 'click');
+  assert.equal(globalThis.document.activeElement, pillOf('gamma'));
+  await press('beta', { metaKey: true });
+  await press('alpha', { metaKey: true });
+  queue(PREVIEW, previewed('c1'));
+  queue(draftUrl({ beta: 'off', alpha: 'off' }), { status: 200, json: answer(PICKS, CODEX, CURSOR) });
+  await fire(buttonIn(pickBar(), 'Turn off'), 'click');
+  await flush();
+  assert.equal(globalThis.document.activeElement.dataset.skill, 'alpha');
+});
+
+test('Escape during a drag of the limit line is the drag\'s, not the pick\'s', async () => {
+  await onClaude();
+  showPicks({ ...PICKS, limit: LIMIT });
+  await press('alpha', { metaKey: true });
+  await fire(grip(), 'keydown', { key: 'ArrowRight', preventDefault() {} });
+  assert.equal(pageKey('Escape'), false);
+  assert.deepEqual(pickedNames(), ['alpha']);
+  await fire(grip(), 'keydown', { key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal(readout().hidden, true);
+  // The drag is over: Escape is the pick's again.
+  assert.equal(pageKey('Escape'), true);
+  assert.deepEqual(pickedNames(), []);
+});
+
+test('on a card with nothing to pick a press with Cmd, Ctrl or Shift opens Details', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'cursor' };
+  show(answer(CLAUDE, CODEX, { ...CURSOR, skills: [skill('tidy', 100, 0, { switch: [] })] }));
+  let prevented = 0;
+  const keys = { metaKey: true, preventDefault() { prevented += 1; } };
+  await fire(pillOf('tidy'), 'mousedown', keys);
+  await press('tidy', keys);
+  assert.equal(isPanelOpen(), true);
+  assert.equal(prevented, 0);
+  await fire(pillOf('tidy'), 'keydown', { key: ' ', shiftKey: true, preventDefault() { prevented += 1; } });
+  assert.equal(prevented, 0);
+  closePanel({ instant: true });
+  await press('tidy', { shiftKey: true });
+  assert.equal(isPanelOpen(), true);
+  // Where there is something to pick, a pill that cannot be picked does nothing (a pill with no switch).
+  closePanel({ instant: true });
+  state.selected = { kind: 'client', name: 'claude_code' };
+  showPicks();
+  await press('held', { ctrlKey: true });
+  assert.equal(isPanelOpen(), false);
+});
+
+test('an open group with two pills that can be picked says how to pick several, once on the page', async () => {
+  const { CONTEXT_PICK_HINT } = await import('../../src/kitden/web/static/js/words.js');
+  await onClaude();
+  showPicks();
+  const hints = () => byClass(main, 'ctx-ghint');
+  const hintIn = () => groupBoxes().find((box) => byClass(box, 'ctx-ghint').length)?.dataset.group;
+  // "own" and "mine" both have two or more; plug has none: the first open one says it.
+  assert.equal(hints().length, 1);
+  assert.equal(text(hints()[0]), CONTEXT_PICK_HINT);
+  assert.equal(hintIn(), 'own');
+  // Inside the fold, after the group's own words and before its pills.
+  const cloud = byClass(headOf('own'), 'ctx-cloud')[0];
+  assert.equal(hints()[0].parentNode, cloud.parentNode);
+  assert.equal(hints()[0].parentNode.children.indexOf(hints()[0]) + 1, hints()[0].parentNode.children.indexOf(cloud));
+  await fire(toggleOf('own'), 'click');
+  assert.equal(hints().length, 1);
+  assert.equal(hintIn(), 'mine');
+  await fire(toggleOf('mine'), 'click');
+  assert.equal(hints().length, 0);
+  await fire(toggleOf('own'), 'click');
+  assert.equal(hintIn(), 'own');
+  // It stays where it is across a redraw.
+  showPicks(PICKS, { again: true });
+  assert.equal(hints().length, 1);
+  assert.equal(hintIn(), 'own');
+});
+
+// A drag across the groups, as dragPick hears it: a press on `target`, then a move far enough to
+// draw the band. The stand-in page gives every pill the same box, so the band crosses each one in
+// an open group. `closest` matches a node's own tag and classes, and its parents'.
+function closestBy(node) {
+  return (selector) => {
+    const parts = selector.split(',').map((part) => part.trim());
+    const hits = (at) => parts.some((part) => (part.startsWith('.') ? at.classList.contains(part.slice(1)) : at.tagName === part.toUpperCase()));
+    for (let at = node; at && at.classList; at = at.parentNode) if (hits(at)) return at;
+    return null;
+  };
+}
+function dragFrom(target) {
+  const heard = {};
+  globalThis.addEventListener = (type, fn) => { (heard[type] ||= []).push(fn); };
+  globalThis.removeEventListener = (type, fn) => { heard[type] = (heard[type] || []).filter((f) => f !== fn); };
+  try {
+    const list = byClass(main, 'ctx-groups')[0];
+    for (const fn of list.listeners.pointerdown) fn({ button: 0, clientX: 0, clientY: 0, target: { closest: closestBy(target) } });
+    const started = Boolean((heard.pointermove || []).length);
+    for (const fn of heard.pointermove || []) fn({ clientX: 300, clientY: 60 });
+    for (const fn of [...(heard.pointerup || [])]) fn({});
+    return started;
+  } finally {
+    delete globalThis.addEventListener;
+    delete globalThis.removeEventListener;
+  }
+}
+const letGoBy = async (label) => {
+  globalThis.document.activeElement = buttonIn(pickBar(), label);
+  await fire(buttonIn(pickBar(), label), 'click');
+  // Where focus is, by its words: a pill's name, or a button's label.
+  const at = globalThis.document.activeElement;
+  return at ? at.dataset.skill || text(at) : null;
+};
+
+test('after a drag, Clear gives focus to the pill the drag picked last', async () => {
+  await onClaude();
+  showPicks();
+  assert.equal(dragFrom(pillOf('alpha')), true);
+  assert.deepEqual(pickedNames(), ['alpha', 'gamma', 'beta', 'delta', 'epsilon']);
+  assert.equal(await letGoBy('Clear'), 'epsilon');
+});
+
+test('a pill let go by Cmd-click is not where focus goes; the one picked before it is', async () => {
+  await onClaude();
+  showPicks();
+  await press('alpha', { metaKey: true });
+  await press('gamma', { metaKey: true });
+  await press('gamma', { metaKey: true });
+  assert.equal(await letGoBy('Clear'), 'alpha');
+  // A Shift run: the pill pressed is the one picked last, wherever the run goes.
+  await press('beta', { metaKey: true });
+  await press('alpha', { shiftKey: true });
+  assert.deepEqual(pickedNames(), ['alpha', 'gamma', 'beta']);
+  assert.equal(await letGoBy('Clear'), 'alpha');
+});
+
+test('focus never goes to a pill in a closed group', async () => {
+  await onClaude();
+  showPicks();
+  await press('alpha', { metaKey: true });
+  await press('delta', { metaKey: true });
+  await fire(toggleOf('mine'), 'click');
+  assert.equal(await letGoBy('Clear'), 'alpha');
+});
+
+test('a card drawn as the two sides has nothing to pick: Cmd, Ctrl or Shift and a press opens Details', async () => {
+  await onClaude();
+  // No window: the pills are drawn on the two sides, not in groups.
+  showPicks({ ...PICKS, windows: [] });
+  assert.equal(byClass(main, 'ctx-groups').length, 0);
+  for (const keys of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }]) {
+    await press('alpha', keys);
+    assert.equal(isPanelOpen(), true);
+    assert.deepEqual(pickedNames(), []);
+    closePanel({ instant: true });
+  }
+});
+
+test('the count is a polite status in the slot, there before the bar shows, said when the pick changes', async () => {
+  await onClaude();
+  showPicks();
+  const slot = byClass(main, 'ctx-pickslot')[0];
+  const status = walk(slot).find((n) => n.getAttribute('role') === 'status');
+  assert.ok(status, 'the slot holds a status');
+  const hiddenBar = byClass(slot, 'ctx-picked')[0];
+  assert.equal(hiddenBar.hidden, true);
+  assert.equal(walk(hiddenBar).includes(status), false, 'the status is not inside the hidden bar');
+  assert.equal(text(status), '');
+  const before = globalThis.document.activeElement;
+  await press('alpha', { metaKey: true });
+  assert.equal(text(status), '1 selected');
+  assert.equal(pickBar().children[0].getAttribute('role'), null, 'the visible words have no role');
+  await press('held', { metaKey: true });
+  await press('gamma', { shiftKey: true });
+  assert.equal(text(status), "2 selected · 1 can't be picked: its Details say why");
+  assert.ok(globalThis.document.activeElement === before, 'focus stays where it was');
+  await letGoBy('Clear');
+  assert.equal(text(status), '');
+});
+
+test("a press on a group's why line or on the hint starts no drag, so the text can be selected", async () => {
+  await onClaude();
+  const why = { ...PICKS, groups: PICKS.groups.map((g) => (g.key === 'own' ? { ...g, why: 'Your own folder.' } : g)) };
+  showPicks(why);
+  const line = byClass(headOf('own'), 'ctx-gwhy').find((n) => !n.classList.contains('ctx-ghint'));
+  assert.equal(dragFrom(line), false);
+  assert.equal(dragFrom(byClass(main, 'ctx-ghint')[0]), false);
+  assert.deepEqual(pickedNames(), []);
+  // A press on a pill still starts one.
+  assert.equal(dragFrom(pillOf('alpha')), true);
+});
+
+test('Escape in a text field is the field\'s, not the pick\'s', async () => {
+  await onClaude();
+  showPicks();
+  await press('alpha', { metaKey: true });
+  const editable = Object.assign(element('DIV'), { isContentEditable: true });
+  for (const target of [element('INPUT'), element('TEXTAREA'), editable]) {
+    let stopped = false;
+    for (const fn of pageKeys) fn({ key: 'Escape', target, preventDefault() {}, stopPropagation() { stopped = true; } });
+    assert.equal(stopped, false, target.tagName);
+    assert.deepEqual(pickedNames(), ['alpha']);
+  }
+  assert.equal(pageKey('Escape'), true);
+  assert.deepEqual(pickedNames(), []);
 });

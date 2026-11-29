@@ -7,7 +7,8 @@ import { addKind, addName, onOpenAdd, openAdd, pageRead, wasAdded } from "./gate
 import { connectAction, connectBody, followProject, heldServer, movesTo, notInstalled, OUTSIDE_ICONS, removalIcon, ruleBody, SERVER_ICONS, SETUP_NOTE, showClient, showGateway, showHeld, showLink, showOutside, showTool } from "./gateway-details.js";
 import { movingOn, placeMoved, pressGrip } from "./gateway-drag.js";
 import { clearPick, keepPickable, pick, PICK_HINT, pressBand, togglePick } from "./gateway-pick.js";
-import { flipToolPick, onToolPick, pickTools, setToolPick, toolPick } from "./tools.js";
+import { pickKeys } from "./pick.js";
+import { flipToolPick, onToolPick, setToolPick, toolPick } from "./tools.js";
 import { findIn, focusAfter, foldable, foldStep, groupsWith, isNarrow, keepFolded, keepOpen, landOwners, landStage, layoutTree, linkKey, litFor, litFrom, litPath, newCards, pagesNow, pagesWith, pressCount, pressOpen, shownFound, toggleOpen, wideWidth } from "./map.js";
 import { addHeadButton, headActions, drawChip, glidePill, modeSwitch, revealMatch, switchedNow } from "./map-page.js";
 import { mapView } from "./map-view.js";
@@ -1259,7 +1260,7 @@ function pickToolHere(id, how) {
   const server = block.server.name;
   const keys = toolBlocks(onMap.model).filter((b) => b.server.name === server).map((b) => b.name);
   const now = toolPick.server === server ? toolPick.tools : new Set();
-  const next = pickTools(now, keys, block.name, { add: how === "add", range: how === "range", anchor: toolPick.anchor });
+  const next = pickKeys(now, keys, block.name, { add: how === "add", range: how === "range", anchor: toolPick.anchor });
   setToolPick(server, next.picked, next.anchor, toolStates(server));
   return true;
 }

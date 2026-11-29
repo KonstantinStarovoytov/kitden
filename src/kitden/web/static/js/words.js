@@ -23,3 +23,9 @@ export const SKILL_STATE_WORDS = { "name-only": "Name only", "user-invocable-onl
 // The Project menu's label over the folders with nothing of their own, and gone folders: the
 // twin of views/words.py OTHER_FOLDERS.
 export const OTHER_FOLDERS = "Other folders";
+// The bar over a pick of several (Gateway tools, Context skills): how many, then what to do.
+export const PICK_BAR = { selected: (n) => `${n} selected`, off: "Turn off", on: "Turn on", clear: "Clear" };
+// On Context: the picked skills that cannot be turned off from the page.
+export const leftOut = (n) => `${n} can't be picked: ${n === 1 ? "its Details say" : "their Details say"} why`;
+export const CONTEXT_PICK_HINT = "To turn several off at once, Cmd- or Ctrl-click them, Shift-click a run, or drag across them.";
+export const CONTEXT_PICK_TIP = "One row in the preview for each skill, applied together. Escape lets them go.";

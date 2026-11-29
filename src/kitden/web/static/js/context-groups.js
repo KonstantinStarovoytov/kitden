@@ -24,16 +24,22 @@ export function sideOf(card, skill, result, estimate, back = false, planned = fa
   if (back && estimate && !planned) return null;
   if (!estimate) return skill.side;
   // Codex may send a part of a description: such a skill has a piece sent and a piece over.
-  if (card.client === "codex" && skill.name in (result.over || {})) return 1;
-  if (skill.name in (result.sent || {})) return 0;
-  if (skill.name in (result.over || {})) return 1;
+  if (card.client === "codex" && skill.key in (result.over || {})) return 1;
+  if (skill.key in (result.sent || {})) return 0;
+  if (skill.key in (result.over || {})) return 1;
   return (planned ? state || skill.state : skill.state) === "name-only" ? 1 : null;
 }
 
-// An off skill that the tray sets to On or Name only.
-export const turnedOn = (skill, states) => skill.state === "off" && skill.name in states && states[skill.name] !== "off";
+// A skill's key (`skill.key`, from the server) is what makes it one thing on its card: one card
+// can list two skills with one name (Claude Code's built-in dataviz and your own). The pick,
+// Details, the tray's states (`states`), the page's marks and a result's numbers all go by it.
 
-const sum = (part, names) => names.reduce((n, name) => n + ((part || {})[name] || 0), 0);
+// An off skill that the tray sets to On or Name only. `states`: skill key -> the tray's state.
+export function turnedOn(skill, states) {
+  return skill.state === "off" && skill.key in states && states[skill.key] !== "off";
+}
+
+const sum = (part, keys) => keys.reduce((n, key) => n + ((part || {})[key] || 0), 0);
 const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 
 // Each skill of a group as the page draws it: `look` is "sent", "lo" (only a name, or cut), "apart"
@@ -42,12 +48,15 @@ const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 function membersOf(card, group, view) {
   const { result, estimate, planned, states } = view;
   const names = new Set(group.skills);
-  return card.skills.filter((s) => names.has(s.name)).map((skill) => {
+  // A skill the server put in a group is in that one only: two skills of one name (Claude Code's
+  // built-in dataviz and a project's own) can be in two groups.
+  return card.skills.filter((s) => (s.group ? s.group === group.key : names.has(s.name))).map((skill) => {
+    const asked = states[skill.key];
     const back = turnedOn(skill, states);
-    const going = states[skill.name] === "off" && skill.state !== "off";
+    const going = asked === "off" && skill.state !== "off";
     const off = skill.state === "off" && !back;
-    const side = going && planned ? null : sideOf(card, skill, result, estimate, back, planned, states[skill.name]);
-    const chosen = (planned ? states[skill.name] || skill.state : skill.state) === "name-only";
+    const side = going && planned ? null : sideOf(card, skill, result, estimate, back, planned, asked);
+    const chosen = (planned ? asked || skill.state : skill.state) === "name-only";
     const look = off ? "off" : going ? "going" : side === 0 ? "sent" : side === 1 ? "lo" : "apart";
     return { skill, side, back, going, off, chosen, look };
   });
@@ -72,10 +81,10 @@ export function factsOf(card, group, view) {
   return {
     group, members, state, off,
     n: listed.length,
-    size: sum(view.result.sent, listed.map((m) => m.skill.name)),
+    size: sum(view.result.sent, listed.map((m) => m.skill.key)),
     short: listed.filter((m) => m.side === 1 && !m.chosen).length,
-    base: sum(view.base.sent, members.filter((m) => !m.off).map((m) => m.skill.name)),
-    was: { n: factListed.length, size: sum(view.fact.sent, factListed.map((m) => m.skill.name)) },
+    base: sum(view.base.sent, members.filter((m) => !m.off).map((m) => m.skill.key)),
+    was: { n: factListed.length, size: sum(view.fact.sent, factListed.map((m) => m.skill.key)) },
   };
 }
 

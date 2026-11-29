@@ -1623,25 +1623,7 @@ test('new access is a token, a header or a variable, as one gateway.access row',
   assert.equal(newAccess('docs', 'header', '', 'k1'), null);
 });
 
-const { pickTools, pickedBody } = await import('../../src/kitden/web/static/js/tools.js');
-
-test('Cmd or Ctrl picks one more tool, Shift picks a run, a plain press lets go', () => {
-  const keys = ['a', 'b', 'c', 'd', 'e'];
-  let now = pickTools(new Set(), keys, 'b', { add: true });
-  assert.deepEqual([[...now.picked], now.anchor], [['b'], 'b']);
-  now = pickTools(now.picked, keys, 'd', { add: true, anchor: now.anchor });
-  assert.deepEqual([...now.picked], ['b', 'd']);
-  // Cmd on a picked one lets it go.
-  assert.deepEqual([...pickTools(now.picked, keys, 'b', { add: true, anchor: 'd' }).picked], ['d']);
-  // Shift: from the last one picked to this one, added to what is picked.
-  now = pickTools(new Set(['a']), keys, 'd', { range: true, anchor: 'b' });
-  assert.deepEqual([...now.picked].sort(), ['a', 'b', 'c', 'd']);
-  assert.equal(now.anchor, 'b');
-  // Shift with nothing picked yet starts at the first tool.
-  assert.deepEqual([...pickTools(new Set(), keys, 'c', { range: true }).picked], ['a', 'b', 'c']);
-  // A plain press lets every tool go.
-  assert.deepEqual([...pickTools(new Set(['a', 'b']), keys, 'c').picked], []);
-});
+const { pickedBody } = await import('../../src/kitden/web/static/js/tools.js');
 
 test('the picked tools turn off or on in one row of the preview', () => {
   assert.deepEqual(pickedBody('files', 'p1', ['read', 'write'], 'off'), {
@@ -1664,6 +1646,31 @@ test('a tool pick made on the map shows in the server list, and goes with Clear'
     assert.deepEqual(picked(), []);
     setToolPick(null, new Set());
     assert.equal(toolPick.server, null);
+  } finally {
+    globalThis.document.addEventListener = saved;
+  }
+});
+
+test('the bar of picked tools takes the place of the head over the list, and gives it back', async () => {
+  const { setToolPick } = await import('../../src/kitden/web/static/js/tools.js');
+  const section = held(FILES_HELD).list;
+  // The slot is always there, before the list: the head, and the bar that waits out of sight.
+  const [slot, list] = section.children;
+  const [head, bar] = slot.children;
+  assert.deepEqual([slot.className, head.className, bar.className, list.className], ['sw-pickslot', 'sw-head', 'sw-picked', 'sw-list']);
+  assert.deepEqual([bar.hidden, textOf(bar)], [true, '']);
+  // The rows are the list's only children: nothing comes in over them.
+  const rows = () => list.children.map((row) => row.className.split(' ')[0]);
+  assert.deepEqual(rows(), Array(5).fill('sw-row'));
+  const saved = globalThis.document.addEventListener;
+  globalThis.document.addEventListener = () => {};
+  try {
+    setToolPick('files', new Set(['read_file', 'write_file']));
+    assert.deepEqual([slot.className, head.className, bar.hidden], ['sw-pickslot has-pick', 'sw-head sr-only', false]);
+    assert.deepEqual(bar.children.map(textOf), ['2 selected', 'Turn off', 'Turn on', 'Clear']);
+    assert.deepEqual(rows(), Array(5).fill('sw-row'));
+    await click(bar.children[3]);
+    assert.deepEqual([slot.className, head.className, bar.hidden, textOf(bar)], ['sw-pickslot', 'sw-head', true, '']);
   } finally {
     globalThis.document.addEventListener = saved;
   }

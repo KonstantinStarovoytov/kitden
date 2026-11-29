@@ -1,6 +1,6 @@
 # Kitden roadmap
 
-Last updated: 2026-11-27
+Last updated: 2026-11-29
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
@@ -9,6 +9,15 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **The estimate tells two skills with one name apart:** turn one off and Context still counts
+  the other, on the bar and in the estimate after Apply; two Codex skills of one name each have
+  their own state (#248).
+- **Two skills with one name on Context:** each opens its own Details, and its switch changes
+  that skill and no other (#247).
+- **Picking a Gateway tool moves nothing:** the bar with **Turn off**, **Turn on** and **Clear**
+  takes the place of the line above the tools, so no row jumps from under the pointer (#246).
+- **Pick several skills on Context:** Cmd/Ctrl-click, Shift-click or drag, then Turn off or Turn
+  on in one Apply, as with Gateway tools (#245).
 - **Fewer marks in the Library List:** a faint dash in place of **?**, every **Unknown** says
   why, and Codex plugins show their own names (#244).
 - **A short project list:** the Project menu shows each project once, with a git worktree inside

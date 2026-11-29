@@ -1404,8 +1404,21 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-pill.back { border-color: var(--preview-line); background: var(--preview-fill); color: var(--ink); }
 .ctx-pill.lost { border-color: var(--lamp-warn); color: var(--ink); }
 .ctx-pill.sel { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); }
+/* A pill reached with Tab scrolls into view below the pick's bar, which stays at the top. */
+.ctx-pill { scroll-margin-top: 40px; }
+/* A pill picked to turn off or on with others: the tokens of a picked row (.sw-row.picked), and a
+   check over its top-right corner that takes no room, so nothing moves. */
+.ctx-pill.picked { position: relative; border-color: var(--route); background: var(--route-soft); color: var(--ink); }
+.ctx-pickmark { position: absolute; top: -6px; right: -6px; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--route); color: var(--canvas); pointer-events: none; }
+.ctx-pickmark .ic { stroke-width: 3.5; }
+/* One slot of fixed height over the groups: the pill-number line, or the pick's bar in its place.
+   The bar is a line of the page, kept in view while the list scrolls. */
+.ctx-pickslot { display: flex; align-items: center; height: 32px; max-width: 900px; margin-bottom: 2px; }
+.ctx-pickslot > .ctx-pillnote { margin: 0; }
+.ctx-pickslot.has-pick { position: sticky; top: 0; z-index: 2; background: var(--canvas); border-bottom: 1px solid var(--wire); }
+.ctx-pickslot > .ctx-picked { position: static; flex: 1; padding: 0 2px; background: none; border: 0; }
 /* The skills by where they come from: a group per source with its header and its pills. */
-.ctx-groups { display: grid; gap: 6px; max-width: 900px; }
+.ctx-groups { position: relative; display: grid; gap: 6px; max-width: 900px; }
 .ctx-group { border: 1px solid var(--wire); border-radius: 10px; background: var(--panel); }
 .ctx-group.off { background: var(--dim); }
 .ctx-group.going, .ctx-group.back { border-style: dashed; border-color: var(--preview-line); }
@@ -1428,7 +1441,10 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-gshort::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--lamp-warn); vertical-align: 1px; }
 .ctx-gswitch { margin-left: auto; }
 .ctx-gswitch.pending { border-color: var(--preview-line); background: var(--preview-fill); }
-.ctx-gbody > .fold-in { padding: 0 10px 0 40px; visibility: hidden; transition: opacity 200ms ease, transform 280ms var(--calm), visibility 0s linear 280ms; }
+/* The fold reaches 6 px up over its head, so a check over a first-row pill is not clipped; it takes
+   no press there (its own lines and pills do), so a press or a drag there is the head's. */
+.ctx-gbody > .fold-in { margin-top: -6px; padding: 6px 10px 0 40px; pointer-events: none; visibility: hidden; transition: opacity 200ms ease, transform 280ms var(--calm), visibility 0s linear 280ms; }
+.ctx-gbody > .fold-in > * { pointer-events: auto; }
 .ctx-gbody.open > .fold-in { visibility: visible; transition-delay: 40ms, 40ms, 0s; }
 .ctx-gbody.open > .fold-in { padding-bottom: 10px; }
 .ctx-gwhy { margin: 0; font-size: 11.5px; color: var(--ink-3); }
@@ -1649,11 +1665,18 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .tip.in { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .tip { transition: opacity 160ms linear; transform: none; } }
 .held-parts { display: grid; gap: 16px; }
-/* Picked tools (tools.js switchList): the rows tint like a selected row; the bar sits on top. */
+/* Picked tools (tools.js switchList): the rows tint like a selected row. One slot of fixed height
+   over the list holds its head, or the pick's bar in the head's place, so no row moves; the bar
+   stays in view while the panel scrolls. The slot reaches 16 px up into the gap over its section
+   and sticks at the panel's top edge (`top` takes back the panel's padding), so no row shows
+   over the bar. */
+.sw-pickslot { box-sizing: border-box; display: flex; align-items: flex-end; height: 44px; margin-top: -16px; padding-top: 16px; }
+.sw-pickslot.has-pick { position: sticky; top: -16px; z-index: 2; align-items: center; background: var(--panel-raised); }
+#drawer.floating .sw-pickslot.has-pick { top: -18px; background: var(--panel); }
 .sw-list { position: relative; }
-.sw-list.picking { user-select: none; }
+.picking { user-select: none; }
 .sw-row.picked { background: var(--route-soft); box-shadow: inset 2px 0 0 var(--route); }
-.sw-picked { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: var(--panel-raised); border-bottom: 1px solid var(--wire); }
+.sw-picked { display: flex; flex: 1; align-items: center; gap: 6px; }
 .sw-picked > span { margin-right: auto; font-size: 12px; }
 .sw-marquee { position: absolute; z-index: 3; border: 1px solid var(--route); background: color-mix(in srgb, var(--route-soft) 60%, transparent); border-radius: 4px; pointer-events: none; }
 /* A count whose names wait in its hover words ("9 projects"): a dotted line says there is more. */
