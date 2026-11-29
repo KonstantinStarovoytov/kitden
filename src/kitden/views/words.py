@@ -1,5 +1,7 @@
 """The words the pages say, in one place. `STATE_WORDS` is the twin of parts.js STATE_WORDS."""
 
+from pathlib import Path
+
 
 def join_words(words: list[str]) -> str:
     """ "a", "a and b", "a, b and c"; "" for none."""
@@ -133,9 +135,21 @@ ORIGIN_WORDS: dict[str, str] = {
 READS_FOLDER = "{reader} reads {owner}'s folder"
 LOADS_PLUGINS = "Cursor loads Claude Code's plugins"
 
-# The review of a removed skill folder that holds other skills (Codex reads those too).
+# The review of a removed skill folder that holds other skills: they go with it.
 INSIDE_GOES = "This also removes {names}, which is inside this folder."
 INSIDE_GO = "This also removes {names}, which are inside this folder."
+# The review of a removal after which a client still loads the item, but not in some projects
+# (views/effective.py `left_without`): the After chip and its warning.
+NONE_IN = "None in {places}"
+BUT_NONE_IN = "{client} still loads another copy of {name}, but none in {places}."
+
+
+def places_words(places: list[str]) -> str:
+    """The projects a removal leaves without an item, by folder name: "atlas and website", or
+    "5 projects" when there are more than three."""
+    names = [Path(place).name for place in places]
+    return join_words(names) if len(names) <= 3 else f"{len(names)} projects"
+
 
 # What Undo of a removed Claude Code plugin cannot bring back: uninstall keeps the data folder
 # (--keep-data) but not the plugin's saved options. The review's lede says it once.

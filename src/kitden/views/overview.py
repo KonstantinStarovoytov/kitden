@@ -142,16 +142,15 @@ def _duplicates(inventory, findings) -> list[dict]:
             continue
         key = (str(items[0].kind), base_name(items[0]))
         group = groups.setdefault(
-            key, {"clients": set(), "copies": 0, "name": items[0].name, "why": [], "keep": False}
+            key, {"clients": set(), "copies": 0, "name": items[0].name, "why": [], "keep": True}
         )
         group["clients"].add(finding.client)
         group["copies"] = max(group["copies"], len(items))
-        # The Library's own rule (copy_choices): Keep one only where no client loses it.
-        if items[0].kind is ItemKind.MCP_SERVER:
-            group["keep"] = True
-        else:
+        # The Library's own rule (copy_choices): Keep one only where no client loses it, and
+        # only when each client the card names has a copy to keep ("keep one" is then true).
+        if items[0].kind is not ItemKind.MCP_SERVER:
             choices = copy_choices(inventory, items, finding.client)
-            group["keep"] |= any(row["keep"] for row in choices["list"])
+            group["keep"] &= any(row["keep"] for row in choices["list"])
             if "why" in choices:
                 group["why"].append(choices["why"])
     cards = []
@@ -286,6 +285,8 @@ FOLDS = {
     "duplicate": ("{n} {things} load more than once", "Open the list to keep one copy of each."),
     "unreadable": ("Could not read {n} files", "Items from them may be missing or wrong."),
 }
+# The folded row's line when not every card in it has a copy to keep.
+FOLD_SEE = {"duplicate": "Open the list to see the copies."}
 
 
 def _fold(cards: list[dict], kind: str) -> list[dict]:
@@ -294,6 +295,8 @@ def _fold(cards: list[dict], kind: str) -> list[dict]:
     if len(cards) < FOLD_FROM:
         return cards
     name, line = FOLDS[kind]
+    if kind in FOLD_SEE and not all(c["action"] for c in cards):
+        line = FOLD_SEE[kind]
     icons = {c["icon"] for c in cards}
     things = {"sparkles": "skills", "puzzle": "plugins", "server": "servers"}
     thing = things.get(next(iter(icons)), "items") if len(icons) == 1 else "items"

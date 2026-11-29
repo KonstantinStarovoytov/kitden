@@ -267,10 +267,12 @@ def test_a_copy_inside_the_removed_folder_is_not_one_that_stays(client):
     assert all("note" not in e for e in change["after"])
 
 
-def test_an_inner_skill_with_another_copy_is_not_lost(client):
-    outer = _outer_and_inner(client, "dense", "langfuse")  # Codex has langfuse on its own too
+def test_every_skill_inside_the_folder_is_named_from_disk(client):
+    # Codex has langfuse on its own too, but this copy of it goes with the folder.
+    outer = _outer_and_inner(client, "dense", "langfuse")
     change = _remove(client, _skill_item(client, "codex", "qdrant", where=str(outer))["id"]).json()
-    assert change["after"][0]["note"] == "This also removes dense, which is inside this folder."
+    note = "This also removes dense and langfuse, which are inside this folder."
+    assert change["after"][0]["note"] == note
 
 
 def test_a_skill_and_one_inside_its_folder_cannot_go_in_one_preview(client):

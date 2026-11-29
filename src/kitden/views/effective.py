@@ -149,3 +149,24 @@ def overrides(view: EffectiveView) -> set[str]:
 def project_views(inventory, project: str | None) -> list[EffectiveView]:
     """What each found client loads in one project. The page and the MCP server both use this."""
     return [effective_view(inventory, client, project) for client in found_clients(inventory)]
+
+
+def left_without(inventory, clients, is_copy, gone) -> dict[str, list[str | None]]:
+    """Client -> the places where it loads a copy of one thing now and would load none once the
+    copies `gone` picks are removed: None for outside any project, else a project's path, each
+    with its settings applied. Clients with no such place are left out. A copy whose state
+    Kitden does not know may not load, so only one that is on counts as left.
+
+    Every removal asks this one question: the removal preview, Keep this one… and the plugin's
+    remove (after.py, library_map.py)."""
+    places = [None, *(p.path for p in inventory.projects)]
+    out: dict[str, list[str | None]] = {}
+    for client in clients:
+        lost = []
+        for place in places:
+            here = [i for i in effective_view(inventory, client, place).items if is_copy(i)]
+            if here and not any(i.enabled is Enabled.ON and not gone(i) for i in here):
+                lost.append(place)
+        if lost:
+            out[client] = lost
+    return out
