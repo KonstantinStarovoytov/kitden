@@ -118,7 +118,9 @@ def create_server(
         ),
     )
     def show_setup(
-        project_path: ProjectPath = None, client: Client = None, kind: Kind = None
+        project_path: ProjectPath = None,
+        client: Client = None,  # pyright: ignore[reportInvalidTypeForm] (made per home)
+        kind: Kind = None,
     ) -> Answer:
         folder = project_path or cwd()
         return said(lambda: answers.setup_answer(build(), folder, client, kind, home))
@@ -136,7 +138,9 @@ def create_server(
         ),
     )
     def list_findings(
-        project_path: ProjectPath = None, client: Client = None, kind: Kind = None
+        project_path: ProjectPath = None,
+        client: Client = None,  # pyright: ignore[reportInvalidTypeForm] (made per home)
+        kind: Kind = None,
     ) -> Answer:
         folder = project_path or cwd()
         return said(lambda: answers.findings_answer(build(), folder, client, kind, home))
