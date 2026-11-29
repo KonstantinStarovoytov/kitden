@@ -465,7 +465,8 @@ function toolbar(answer) {
   }
   bar.append(seg);
   if (answer && (answer.attention || state.attention)) {
-    const toggle = button(`Needs attention · ${answer.attention}`, () => choose({ attention: !state.attention, selected: null }), "btn small toggle");
+    // No number: it counts rows, and the Overview's "need your attention" counts cards.
+    const toggle = button("Needs attention", () => choose({ attention: !state.attention, selected: null }), "btn small toggle");
     toggle.setAttribute("aria-pressed", String(state.attention));
     toggle.dataset.focus = "filter:attention";
     bar.append(toggle);
@@ -798,8 +799,9 @@ function accountBlock(row) {
 const BY_WORDS = { unk: "unknown" };
 
 // The row an arrival names, or null (none, a panel is open, or the List has no such row): an item
-// by its kind and full name, a skill inside a plugin by its own (its plugin opens for it), a
-// marketplace by its name. Its group unfolds for it.
+// by its kind and full name, else a skill inside a plugin by its own (its plugin opens for it), a
+// marketplace by its name. Its group unfolds for it. An item wins over a plugin's skill of the
+// same name: its Details list the copies (round 4, B5).
 export function arrivalIn(answer) {
   const arrived = takeArrival();
   if (!arrived || isPanelOpen()) return null;
@@ -810,11 +812,17 @@ export function arrivalIn(answer) {
       onList.folded.delete(fold);
       return fold;
     }
+    const item = group.items.find((one) => named(one.kind, one.lookup));
+    if (item) {
+      onList.folded.delete(fold);
+      return `item:${item.id}`;
+    }
+  }
+  for (const group of answer.groups) {
     for (const item of group.items) {
       const part = (item.parts || []).find((p) => named(p.kind, p.lookup));
-      if (!named(item.kind, item.lookup) && !part) continue;
-      onList.folded.delete(fold);
-      if (!part) return `item:${item.id}`;
+      if (!part) continue;
+      onList.folded.delete(groupId(group));
       onList.open.add(`item:${item.id}`);
       return `part:${item.id}:${part.key}:${part.name}`;
     }

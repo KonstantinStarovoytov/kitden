@@ -45,7 +45,7 @@ from kitden.redact import redact
 from kitden.system import secret_store_name
 from kitden.views.effective import effective_view
 from kitden.views.setup_server import is_own_entry, kitden_on, setup_server_state
-from kitden.views.skills import copies_left, lost_inside
+from kitden.views.skills import copies_left, lost_inside, skill_loads
 from kitden.views.words import (
     AFTER_WORDS,
     CODEX_AFTER_DEFAULT,
@@ -126,38 +126,7 @@ def _skill_words(change: Change, inventory, skills: list[dict]) -> list[dict]:
     A copy into a project also meets the copies the clients load from that project.
     """
     names = list(dict.fromkeys(step.name for step in change.steps))
-    projects = {
-        os.path.realpath(step.copy.project)
-        for step in change.steps
-        if step.copy and step.copy.project
-    }
-    loads: dict[str, dict[str, int]] = {}  # client -> skill -> how many copies it loads
-    held: dict[tuple[str, str], set[str]] = {}  # (client, skill) -> the folders it loads it from
-    for item in inventory.items:
-        here = item.scope is Scope.PROJECT and item.project is not None
-        loads_now = (
-            item.kind is ItemKind.SKILL
-            and item.name in names
-            and (
-                item.scope in (Scope.USER, Scope.PLUGIN)
-                or (here and item.project and os.path.realpath(item.project) in projects)
-            )
-        )
-        if loads_now:
-            paths = held.setdefault((item.client, item.name), set())
-            paths.add(os.path.realpath(str(item.source.path)))
-            loads.setdefault(item.client, {})[item.name] = len(paths)
-    # The review keeps each source by its real path.
-    by_path = {os.path.realpath(skill["path"]): skill for skill in skills}
-    for step in change.steps:
-        skill = by_path.get(os.path.realpath(step.copy.source)) if step.copy else None
-        for client, word in (skill["installed"] if skill else {}).items():
-            if word == "Via plugin":
-                loads.setdefault(client, {}).setdefault(step.name, 1)
-    for step in change.steps:
-        for client in step.copy.readers if step.copy else []:
-            copies = loads.setdefault(client, {})
-            copies[step.name] = copies.get(step.name, 0) + 1
+    loads = skill_loads(inventory, change.steps, skills)
     out = []
     for client in CLIENTS:
         if not loads.get(client):

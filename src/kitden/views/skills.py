@@ -465,6 +465,46 @@ def _kept_copies(inventory, name: str, gone: str, project: str | None) -> set[st
     return {i.client for i in _kept_items(inventory, name, gone, project)}
 
 
+def skill_loads(inventory, steps, skills) -> dict[str, dict[str, int]]:
+    """Client -> skill -> how many copies it will load once these steps copy the skills: those it
+    loads now, from its user folders, its plugins and a project a copy goes into, and the copies
+    made. `skills` are the skill list's rows (`skill_catalog`) of the copied skills: a client they
+    say loads one from a plugin has one copy already, as the scan has no items for the skills
+    inside Cursor's plugins. The "+" preview and Add missing count with this."""
+    names = {step.name for step in steps}
+    projects = {
+        os.path.realpath(step.copy.project) for step in steps if step.copy and step.copy.project
+    }
+    loads: dict[str, dict[str, int]] = {}
+    held: dict[tuple[str, str], set[str]] = {}  # (client, skill) -> the folders it loads it from
+    for item in inventory.items:
+        here = item.scope is Scope.PROJECT and item.project is not None
+        loads_now = (
+            item.kind is ItemKind.SKILL
+            and item.name in names
+            and (
+                item.scope in (Scope.USER, Scope.PLUGIN)
+                or (here and item.project and os.path.realpath(item.project) in projects)
+            )
+        )
+        if loads_now:
+            paths = held.setdefault((item.client, item.name), set())
+            paths.add(os.path.realpath(str(item.source.path)))
+            loads.setdefault(item.client, {})[item.name] = len(paths)
+    # The review keeps each source by its real path.
+    by_path = {os.path.realpath(skill["path"]): skill for skill in skills if skill.get("path")}
+    for step in steps:
+        skill = by_path.get(os.path.realpath(step.copy.source)) if step.copy else None
+        for client, word in (skill["installed"] if skill else {}).items():
+            if word == "Via plugin":
+                loads.setdefault(client, {}).setdefault(step.name, 1)
+    for step in steps:
+        for client in step.copy.readers if step.copy else []:
+            copies = loads.setdefault(client, {})
+            copies[step.name] = copies.get(step.name, 0) + 1
+    return loads
+
+
 def copies_left(inventory, folder: str, name: str, client: str) -> int:
     """How many copies of the skill `name` the client still loads once `folder` is gone."""
     gone = os.path.realpath(folder)

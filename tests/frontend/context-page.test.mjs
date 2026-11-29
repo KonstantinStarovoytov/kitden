@@ -1242,8 +1242,9 @@ test('a skill that is off stands under Turned off, and its Details turn it on ag
   const late = skill('beta', 1990, 0, { state: 'off' });
   show(answer({ ...TIGHT, skills: [TIGHT.skills[0], late, TIGHT.skills[2], gone] }, CODEX, CURSOR));
   const [off] = byClass(main, 'ctx-off');
-  // The last chat was in a, not the picked scope: the state is a's.
-  assert.equal(text(byClass(off, 'ctx-off-head')[0]), 'Off in a');
+  // The user's file turned them off, for all projects: plain Off, though the last chat was in a
+  // (round 4, B2; it read "Off in a", as if only there).
+  assert.equal(text(byClass(off, 'ctx-off-head')[0]), 'Off');
   // Off now goes there also where the page shows the last chat's list, which still held beta.
   assert.deepEqual(pills(off).map((p) => p.dataset.skill), ['beta', 'dataviz']);
   assert.deepEqual(sides().map((n) => pills(n).map((p) => p.dataset.skill)), [['alpha'], ['gamma']]);
@@ -1550,6 +1551,36 @@ test("a plugin skill's Details name the plugin first and say the switch is the p
   assert.doesNotMatch(text(drawer), /it has no switch of its own/);
 });
 
+test('a skill Claude Code has no record of using says "not used" on its pill, quietly', async () => {
+  // Round 4, B4 (J-02): the use was only in each skill's Details, thirteen clicks to find ten.
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  const unused = { unused: true, used: 'Claude Code has no record of its use' };
+  const off = skill('delta', 900, 0, { ...unused, state: 'off' });
+  const fixed = skill('eps', 700, 0, { ...unused, switch: [] });
+  show(answer({ ...TIGHT, skills: [TIGHT.skills[0], skill('beta', 1990, 0, unused), TIGHT.skills[2], off, fixed] }, CODEX, CURSOR));
+  const tags = (name) => byClass(pillOf(name), 'ctx-tag').map(text);
+  assert.deepEqual(tags('beta'), ['not used']);
+  assert.equal(byClass(pillOf('beta'), 'ctx-tag')[0].getAttribute('title'), 'Claude Code has no record of its use');
+  assert.deepEqual(tags('alpha'), []);
+  // Off already, or with no switch to pick: no mark.
+  assert.ok(!tags('delta').includes('not used'));
+  assert.deepEqual(tags('eps'), []);
+});
+
+test('a skill that project a\'s own settings turn off reads Off in a, with All projects picked', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  const held = skill('beta', 1990, 0, { state: 'off', held: true });
+  show(answer({ ...TIGHT, skills: [TIGHT.skills[0], held, TIGHT.skills[2]] }, CODEX, CURSOR));
+  const [off] = byClass(main, 'ctx-off');
+  assert.equal(text(byClass(off, 'ctx-off-head')[0]), 'Off in a');
+  // With one turned off for all projects beside it, the shelf says plain Off.
+  const mine = skill('delta', 900, 0, { state: 'off' });
+  show(answer({ ...TIGHT, skills: [TIGHT.skills[0], held, mine, TIGHT.skills[2]] }, CODEX, CURSOR));
+  assert.equal(text(byClass(byClass(main, 'ctx-off')[0], 'ctx-off-head')[0]), 'Off');
+});
+
 test('while the plugin\'s switch waits, all of its skills go off together, and its row says what goes', async () => {
   await fresh();
   state.selected = { kind: 'client', name: 'claude_code' };
@@ -1569,7 +1600,7 @@ test('while the plugin\'s switch waits, all of its skills go off together, and i
   syncTray();
   assert.equal(buttonIn(row, 'Turn off plug').getAttribute('aria-pressed'), 'true');
   // An off plugin waits in one place too, with one way back.
-  const off = byClass(shelf('Off in a'), 'ctx-offplug')[0];
+  const off = byClass(shelf('Off'), 'ctx-offplug')[0];
   assert.equal(text(byClass(off, 'ctx-offline')[0]), 'plug2 · 1 skill');
   assert.ok(buttonIn(off, 'Turn on plug2'));
 });

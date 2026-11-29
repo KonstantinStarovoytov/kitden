@@ -112,6 +112,7 @@ SKILL_LIST_IN = "Skill list in {client}"
 # After the card's line, before the suggested limit's cost.
 OFFER_FITS = "fits them"
 OFFER_LEAVES = "leaves {n} with only a name"
+OFFER_LEAVES_ABOUT = "leaves about {n} with only a name"
 CONTEXT_CARD_LINES = {
     "name": "{skills} showed only a name in your last {client} chat",
     "cut": "{skills} {were} cut short in your last {client} chat",
@@ -503,6 +504,8 @@ LIMIT_NOW = "{share} of the context window: {n} characters"
 LIMIT_FITS_ALL = "{share}: all {n} skills fit"
 # The largest share when none fits everything: what it still leaves with only a name.
 LIMIT_FITS_SOME = "{share}: {short} of {n} skills still show only a name"
+# The same by a count, which knows about how many and not which.
+LIMIT_FITS_ABOUT = "{share}: about {short} of {n} skills still show only a name"
 # Under the verdict, when no share fits everything and the built-in skills fill most of the list.
 LIMIT_BUILT_IN_CAUSE = (
     "Claude Code's built-in skills always keep their description: they take {used} of the "

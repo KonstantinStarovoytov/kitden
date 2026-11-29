@@ -859,16 +859,32 @@ def test_the_count_leaves_out_skills_set_to_name_only_or_off(home):
     assert limit["note"].startswith("Skills set to Name only stay as they are. ")
 
 
-def test_the_count_never_passes_four_percent(home):
+def forty_counted_chat(home):
+    """Forty skills of 1,200 characters on a 200K window; the chat sent s01 to s06, not s00, the
+    most used, so the rule does not rebuild it. Even 4% (32,000) does not fit all 48,000."""
     names = [f"s{i:02}" for i in range(40)]
     for name in names:
         skill(home / ".claude/skills", name, TEXT)
     usage(home, {name: 100 - i for i, name in enumerate(names)})
     sent = {name: TEXT if 0 < i < 7 else None for i, name in enumerate(names)}
     claude_chat(home, sent, model="claude-sonnet-4-6")
+
+
+def test_a_count_offers_four_percent_with_about_how_many_it_leaves(home):
+    # Round 4, B1 (J-01): by a count the page offered nothing and gave no number, though the
+    # same skills by the rule got 4% and its count.
+    forty_counted_chat(home)
     cc = view(home)["claude_code"]
-    assert not cc["checked"] and cc["limit"]["offer"] is None and cc["limit"]["steps"] == []
-    assert cc["limit"]["why"] == words.LIMIT_NOT_ENOUGH.format(share="4%")
+    limit = cc["limit"]
+    assert not cc["checked"] and limit["why"] is None
+    offer = limit["offer"]
+    assert offer["fraction"] == 0.04 and offer["label"] == "Set to 4%"
+    assert offer["say"] == "4%: about 14 of 40 skills still show only a name"
+    assert offer["leaves"] == 14 and offer["about"] is True
+    # The chat's list used 7,251; at 4% the count's list uses about 31,000 of 32,000.
+    assert offer["cost"] == "About 24,000 more characters in every chat (about 6,000 tokens)"
+    assert limit["steps"][-1]["value"] == 0.04
+    assert limit["steps"][-1]["say"].startswith("4% · about 14 of 40 show only a name")
 
 
 def test_a_count_that_fits_already_does_not_promise_that_a_higher_limit_helps(home):
@@ -903,7 +919,8 @@ def test_a_chat_that_sent_everything_does_not_show_that_a_longer_file_fits(home)
     claude_chat(home, dict.fromkeys(names, TEXT), model="claude-sonnet-4-6")
     skill(home / ".claude/skills", "s00", LONG)
     limit = view(home)["claude_code"]["limit"]
-    assert limit["why"] == words.LIMIT_NOT_ENOUGH.format(share="4%")
+    # The largest share, with about how many it leaves (round 4, B1), never "all fit".
+    assert limit["offer"]["say"] == "4%: about 14 of 40 skills still show only a name"
 
 
 def test_skills_added_during_the_chat_do_not_show_that_everything_fits(home):
@@ -915,7 +932,7 @@ def test_skills_added_during_the_chat_do_not_show_that_everything_fits(home):
     # Sent whole, outside the limit: the next chat's list has to hold it too.
     write_chat(home, "p", "chat", [first, late, assistant("claude-sonnet-4-6")], 100)
     limit = view(home)["claude_code"]["limit"]
-    assert limit["why"] == words.LIMIT_NOT_ENOUGH.format(share="4%")
+    assert limit["offer"]["say"] == "4%: about 15 of 41 skills still show only a name"
 
 
 def test_a_dropped_skill_of_unknown_size_does_not_place_the_chats_limit(home):
@@ -948,7 +965,8 @@ def test_a_huge_cap_does_not_make_a_huge_count(home):
     counted_chat(home, {"plug:ghost": None})
     write_json(home / ".claude/settings.json", {"skillListingMaxDescChars": 10**12})
     limit = view(home)["claude_code"]["limit"]
-    assert limit["why"] == words.LIMIT_NOT_ENOUGH.format(share="4%")
+    # ghost counts at the longest description Claude Code sends, not at the setting.
+    assert limit["offer"]["say"] == "4%: about 1 of 11 skills still show only a name"
 
 
 def test_after_apply_of_a_share_that_fits_the_count(home):

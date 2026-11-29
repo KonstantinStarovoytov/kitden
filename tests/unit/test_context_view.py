@@ -726,7 +726,20 @@ def test_a_rule_in_a_projects_file_is_not_one_this_switch_can_change(home):
     for name in ("dataviz", "beta", "loop"):
         assert rows[name]["switch"] == []
         assert rows[name]["note"] == words.NOTE_PROJECT_RULE.format("a")
+        assert rows[name]["held"] is True  # the page says "Off in a" by it (round 4, B2)
     assert rows["gamma"]["switch"] == ["on", "name-only", "off"]
+    assert rows["gamma"]["held"] is False
+
+
+def test_a_skill_the_users_file_turns_off_is_not_held_by_the_chats_project(home):
+    # Round 4, B2 (J-08): off for all projects, it read "Off in a" where the chat was in a.
+    project = home / "work/a"
+    skill(home / ".claude/skills", "beta", "Does beta.")
+    skill(home / ".claude/skills", "gamma", "Does gamma.")
+    write_json(home / ".claude/settings.json", {"skillOverrides": {"beta": "off"}})
+    claude_chat(home, {"gamma": "Does gamma."}, folder=str(project))
+    row = rows_of(home)["beta"]
+    assert row["state"] == "off" and row["held"] is False
 
 
 def test_a_command_of_a_plugin_that_is_off_is_off(home):

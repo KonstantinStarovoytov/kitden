@@ -177,7 +177,9 @@ def test_the_servers_that_can_move_in_fold_into_one_card(home):
     assert not [c for c in data["cards"] if (c["action"] or {}).get("label") == "Move in…"]
 
 
-def test_a_remote_and_a_local_server_of_one_name_count_once():
+def test_the_card_counts_the_rows_that_have_move_in():
+    # Round 4, B3 (FH-03): the card counted names, 12, where the Gateway's List had 13 rows
+    # with Move in…: a remote and a local server of one name are two rows, each with its own.
     from kitden.views.overview import _move_ins
 
     def row(name, item):
@@ -185,7 +187,7 @@ def test_a_remote_and_a_local_server_of_one_name_count_once():
 
     groups = {"move": [row("docs", "r1"), row("github", "g1")], "local": [row("docs", "l1")]}
     [card] = _move_ins(groups)
-    assert card["name"] == "2 servers can move into the gateway"
+    assert card["name"] == "3 servers can move into the gateway"
     one = {"move": [row("docs", "r1")], "local": []}
     assert _move_ins(one)[0]["name"] == "1 server can move into the gateway"
     assert _move_ins({"move": [], "local": []}) == []
@@ -208,15 +210,12 @@ def test_a_picked_project_counts_its_own_servers(tmp_path):
         shared = page.get("/api/overview").json()
         here = page.get(f"/api/overview?project={ids['website']}").json()
         view = page.get(f"/api/gateway-view?project={ids['website']}").json()
-    names = {
-        r["name"]
-        for g in ("move", "local")
-        for r in view["groups"][g]
-        if r["items"] and not r["stays"]
-    }
-    assert _gateway_card(here)["name"] == f"{len(names)} servers can move into the gateway"
+    rows = [
+        r for g in ("move", "local") for r in view["groups"][g] if r["items"] and not r["stays"]
+    ]
+    assert _gateway_card(here)["name"] == f"{len(rows)} servers can move into the gateway"
     # website has a server of its own that All projects does not count.
-    assert _gateway_card(shared)["name"] == f"{len(names) - 1} servers can move into the gateway"
+    assert _gateway_card(shared)["name"] == f"{len(rows) - 1} servers can move into the gateway"
 
 
 def test_old_kitden_entries_get_one_card(home):
@@ -486,16 +485,11 @@ def test_the_overview_reads_the_catalogs_once_however_many_projects(tmp_path, mo
     assert len(calls) == 1
 
 
-def test_the_map_counts_servers_tools_plugins_skills_and_own_rules(tmp_path):
+def test_the_map_counts_servers_tools_plugins_and_skills(tmp_path):
     from kitden.demo import demo_adapters
     from kitden.views.library_map import library_map
 
     home = build_demo_home(tmp_path, "medium")
-    atlas = home / "work/atlas"
-    atlas.joinpath(".claude").mkdir(parents=True, exist_ok=True)
-    (atlas / ".claude/settings.local.json").write_text(
-        json.dumps({"skillOverrides": {"brandkit": "off"}})
-    )
     adapters = {a.id: a for a in demo_adapters(home)}
     inventory = build_inventory(home, list(adapters.values()), [])
     held = [
@@ -506,21 +500,9 @@ def test_the_map_counts_servers_tools_plugins_skills_and_own_rules(tmp_path):
     data = overview(inventory, None, held=held, adapters=adapters)
     shared = library_map(inventory, adapters, None)
     items = [i for g in shared["groups"] for i in g["items"]]
-
-    def own(project):
-        answer = library_map(inventory, adapters, project.path)
-        return any(
-            any(i["here"].values())
-            for g in answer["groups"]
-            for i in g["items"]
-            if i["kind"] in ("plugin", "skill")
-        )
-
     # The map counts the short project list: the gone old-app is no row.
     shown = [row.project for row in project_rows(inventory)]
     assert len(shown) == len(inventory.projects) - 1
-    ruled = [p for p in shown if own(p)]
-    assert str(atlas) in [p.path for p in ruled]
     found = [c for c in inventory.clients if str(c.status) == "found"]
     assert data["map"] == {
         "clients": [
@@ -539,8 +521,9 @@ def test_the_map_counts_servers_tools_plugins_skills_and_own_rules(tmp_path):
             "skills": sum(i["kind"] == "skill" for i in items),
         },
         "links": data["map"]["links"],
+        # No "have their own rules": it counted another set than the Project menu's marks
+        # (round 4, B3).
         "projects": len(shown),
-        "own_rules": len(ruled),
     }
     # A client links to the Library when it loads a plugin or skill, and to the gateway while
     # its kitden entry is on.
@@ -555,10 +538,6 @@ def test_the_map_counts_servers_tools_plugins_skills_and_own_rules(tmp_path):
         "clients": len(found),
         "projects": len(shown),
     }
-    # A project with gateway rules of its own has its own rules too.
-    other = next(p for p in shown if p not in ruled)
-    more = overview(inventory, None, held=held, adapters=adapters, gateway_rules={other.path})
-    assert more["map"]["own_rules"] == len(ruled) + 1
 
 
 def test_the_overview_counts_only_project_rows(tmp_path):
@@ -612,28 +591,13 @@ def test_no_card_or_map_field_holds_a_path(home, monkeypatch):
         assert "\\" not in text and "/." not in text, text
 
 
-def test_the_page_answers_the_map_with_the_library_and_gateway_rules(tmp_path):
-    from pathlib import Path
-
+def test_the_page_answers_the_map_with_the_library_and_the_gateway(tmp_path):
     with demo_page(tmp_path) as page:
         data = page.get("/api/overview").json()
         projects = page.get("/api/projects").json()
         library = page.get("/api/library-map").json()
         kitden = page.get("/api/gateway-view").json()["gateways"][0]
-        ruled = set()
-        for project in projects:
-            answer = page.get(f"/api/library-map?project={project['id']}").json()
-            here = any(
-                any(i["here"].values())
-                for g in answer["groups"]
-                for i in g["items"]
-                if i["kind"] in ("plugin", "skill")
-            )
-            if here or project["own_rules"]:
-                ruled.add(Path(project["path"]).name)
-    # atlas and web have gateway rules; website turns a plugin off in its own settings.
-    assert {"atlas", "web", "website"} <= ruled
-    assert data["map"]["own_rules"] == len(ruled)
+    assert "own_rules" not in data["map"]
     assert data["map"]["projects"] == data["counts"]["projects"] == len(projects)
     items = [i for g in library["groups"] for i in g["items"]]
     assert data["map"]["library"] == {
@@ -855,7 +819,8 @@ def test_a_context_read_that_fails_leaves_the_rest_of_the_overview(tmp_path, mon
 
 def test_four_cards_of_one_kind_fold_into_one_row(home, monkeypatch):
     # 02-N06: 35 "Keep one…" cards came before the skill list cards. From four on, one row
-    # with a count holds them, and the lede still counts each.
+    # with a count holds them. The lede counts the row once, as the page shows it (round 4, B3:
+    # "21 things need your attention" stood above 3 cards).
     from kitden.views import overview as view_module
 
     def copies(inventory, findings):
@@ -873,7 +838,8 @@ def test_four_cards_of_one_kind_fold_into_one_row(home, monkeypatch):
     assert row["line"] == "Open the list to keep one copy of each."
     assert row["action"] == {"label": "Show", "fold": True}
     assert [c["name"] for c in row["cards"]] == [f"s{i}" for i in range(5)]
-    assert data["counts"]["attention"] == 5
+    assert data["counts"]["attention"] == len(_cards(data, "attention"))
+    assert data["counts"]["attention"] < 5
 
 
 def test_three_cards_of_one_kind_stay_cards():
@@ -912,6 +878,42 @@ def test_after_apply_the_skill_list_card_says_a_new_chat_shows_it_and_needs_no_a
     inventory = build_inventory(home)
     clients = context_view(inventory, home, home / ".codex", None, {})["clients"]
     assert overview(inventory, None, context_cards=clients)["counts"]["attention"] == 0
+
+
+def test_a_counted_four_percent_says_about_how_many_on_the_card(tmp_path):
+    # Round 4, B1 (J-01): by a count the card had no button and no number.
+    from tests.unit.test_skill_limit import forty_counted_chat
+
+    home = _context_home(tmp_path)
+    forty_counted_chat(home)
+    [card] = _context_cards(home)
+    assert card["action"]["label"] == "Set to 4%"
+    assert card["line"] == (
+        "34 skills showed only a name in your last Claude Code chat. Set to 4% leaves about 14 "
+        "with only a name: about 24,000 more characters in every chat (about 6,000 tokens)."
+    )
+
+
+@pytest.mark.parametrize("counted", [False, True])
+def test_after_the_largest_share_is_set_the_card_says_what_context_says(tmp_path, counted):
+    # Round 4, B1 (N6): after Set to 4% the card still said "Kitden does not offer a new skill
+    # list limit", while Context said the limit changed and what the next chat gets.
+    from tests.unit.test_skill_limit import TEXT, forty_counted_chat
+
+    home = _context_home(tmp_path)
+    forty_counted_chat(home)
+    if not counted:  # the chat as the rule sends it: s00 to s05
+        sent = {f"s{i:02}": TEXT if i < 6 else None for i in range(40)}
+        claude_chat(home, sent, model="claude-sonnet-4-6")
+    write_json(home / ".claude/settings.json", {"skillListingBudgetFraction": 0.04})
+    inventory = build_inventory(home)
+    clients = context_view(inventory, home, home / ".codex", None, {})["clients"]
+    [cc] = [c for c in clients if c["client"] == "claude_code"]
+    [card] = _context_cards(home)
+    assert card["line"] == " ".join(cc["changed"])
+    assert card["line"].startswith("The limit was changed after this chat: it is 4% now.")
+    assert "does not offer" not in card["line"]
+    assert card["action"]["label"] == "Open in Context"
 
 
 def test_a_skill_list_card_with_no_offer_gives_contexts_reason():

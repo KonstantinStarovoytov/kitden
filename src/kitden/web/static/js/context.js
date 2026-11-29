@@ -423,7 +423,7 @@ const OFF_SHELVES = { going: { head: waitsAs("off"), look: "ctx-off ctx-going" }
 // plugin, how many skills go with it and its one switch (the way back, or the row that waits); the
 // others as pills.
 function shelfFor(card, { head, look }, skills, states, after, heat, result) {
-  if (head === OFF_SHELVES.off.head) head = offWord(card);
+  if (head === OFF_SHELVES.off.head) head = offWord(card, skills);
   const shelf = el("section", `${look} ctx-apart`);
   shelf.setAttribute("aria-label", head);
   shelf.append(el("p", "ctx-off-head", head));
@@ -672,10 +672,11 @@ function librarySwitches(card, entry) {
   return pluginSwitches(entry, libraryContext(current("libraryMap")), card.client);
 }
 
-// "Off", or "Off in atlas" when the card's chat is in another folder than the picked scope: the
-// state is that project's.
-function offWord(card) {
-  return sameScope(card) ? GROUP.off : `${GROUP.off} in ${folderName(card.fact.folder)}`;
+// "Off", or "Off in atlas" when the card's chat is in another folder than the picked scope and
+// that project's own settings turned these skills off (`held`), not the user's file (round 4, B2).
+function offWord(card, skills) {
+  const theirs = !sameScope(card) && skills.length > 0 && skills.every((s) => s.held);
+  return theirs ? `${GROUP.off} in ${folderName(card.fact.folder)}` : GROUP.off;
 }
 
 // The card's chat is in the picked scope (no chat in another folder than the picked one).
@@ -776,7 +777,13 @@ function pillFor(card, skill, states, after, heat, result, look = null, whole = 
     size.setAttribute("title", `${part} characters sent`);
     node.append(size);
   } else if (skill.size) node.append(el("u", null, fmt(skill.size)));
-  if ((look === "off" || look === "going") && !whole) node.append(el("i", "ctx-tag", look === "off" ? offWord(card) : GROUP.going));
+  // Claude Code has no record of its use: a quiet mark, so the ones to turn off are seen at once.
+  if (skill.unused && pickable(skill) && (states[key] || skill.state) !== "off") {
+    const mark = el("i", "ctx-tag", NOT_USED);
+    mark.setAttribute("title", skill.used);
+    node.append(mark);
+  }
+  if ((look === "off" || look === "going") && !whole) node.append(el("i", "ctx-tag", look === "off" ? offWord(card, [skill]) : GROUP.going));
   const changed = key in states && states[key] !== skill.state;
   node.classList.toggle("chg", changed);
   node.classList.toggle("back", Boolean(after && after.gets.includes(key)));
@@ -949,6 +956,7 @@ function ruleBody(card, skill, value) {
 // Only a skill with a switch of its own can be picked: not a plugin's, an app's or an account's,
 // nor one a policy holds (the server gives those no switch).
 export const pickable = (skill) => skill.switch.length > 0;
+const NOT_USED = "not used";
 
 const held = (event) => Boolean(event && (event.metaKey || event.ctrlKey || event.shiftKey));
 

@@ -142,7 +142,7 @@ const MAP = {
   ],
   gateway: { servers: 2, tools: 7 }, library: { plugins: 4, skills: 7 },
   links: [{ client: 'claude_code', to: 'gateway' }, { client: 'claude_code', to: 'library' }, { client: 'codex', to: 'gateway' }, { client: 'cursor', to: 'library' }],
-  projects: 4, own_rules: 3,
+  projects: 4,
 };
 const MODEL = { cards: CARDS, notes: 3, map: MAP, counts: { attention: 3, clients: 3, projects: 4 } };
 const without = (id, attention) => ({ ...MODEL, cards: CARDS.filter((c) => c.id !== id), counts: { ...MODEL.counts, attention } });
@@ -518,10 +518,11 @@ test('the setup map draws clients, Kitden gateway and Library with their counts 
   assert.ok(walk(block('gateway')).some((n) => n.dataset.icon === 'arrow-up-right'));
   assert.equal(walk(setupBox()).filter((n) => n.dataset.focus && n.dataset.focus.startsWith('link:')).length, 0);
   const foot = byClass(main, 'ov-foot')[0];
-  assert.equal(text(foot.children[1]), '4 projects · 3 have their own rules');
+  // No "N have their own rules": it counted another set than the Project menu's marks (round 4, B3).
+  assert.equal(text(foot.children[1]), '4 projects');
   assert.equal(foot.children.length, 2);
   assert.equal(foot.children[0].dataset.icon, 'folder');
-  assert.equal(footWords(1, 1), '1 project · 1 has its own rules');
+  assert.equal(footWords(1), '1 project');
   // While Kitden cannot read the gateway settings, the gateway block claims no counts.
   const unread = setupTree({ ...MAP, gateway: { servers: null, tools: null, unread: true } }, null).blocks.find((b) => b.id === 'gateway');
   assert.deepEqual([unread.meta, unread.lamp], ['Could not read its settings', 'unk']);

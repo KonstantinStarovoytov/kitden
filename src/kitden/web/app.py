@@ -1218,12 +1218,7 @@ def create_app(
 
     def _overview(request, project, path):
         held, problem = _kitden(path)
-        # The known projects with gateway rules of their own, for the "Your setup" map's foot. A
-        # worktree counts when its main checkout has a rule (its chain); not the same as `_rows`.
         settings = load_settings(home) if home is not None else {}
-        ruled_in_chain = set()
-        if home is not None and not problem:
-            ruled_in_chain = {p for p, chain in _chains().items() if own_rules(settings, chain)}
         # A server a change took out that something wrote back since.
         back = came_back(engine.store.entries(), engine, state.inventory) if engine else []
         # A chat log Kitden cannot read must not break the Overview: then no context cards.
@@ -1236,7 +1231,6 @@ def create_app(
             path,
             held,
             adapters,
-            ruled_in_chain,
             problem=problem,
             came_back=back,
             context_cards=context,
