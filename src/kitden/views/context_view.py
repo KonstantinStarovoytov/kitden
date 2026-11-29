@@ -1691,6 +1691,11 @@ def _claude(
         and (app_chat or not (plugin_of(item) or "").endswith(FROM_APP))
     ]
     files = _claude_files(home, claude, found.folder)
+    # A picked project with no chat of its own shows the last chat there is; its own settings
+    # still say its limit (the lede), and where its own file sets the share, that file wins: no
+    # new limit in the user's file is offered for it.
+    picked = _claude_files(home, claude, folder) if folder and folder != found.folder else files
+    limit_files = picked if _limit_file(picked) not in (None, picked[0]) else files
     rules = _built_in_rules(files)
     # `always_full` is checked against each chat: a wrong name here and the rule no longer
     # rebuilds the list.
@@ -1938,9 +1943,9 @@ def _claude(
     # above today's share that the setup without them has, or that a new limit in the tray is on.
     keep = (_asked_share(asked) or 0) > share
     if changes and not keep:
-        today = _claude_limit(home, files, setting, fraction, share, pair, fits_now)
+        today = _claude_limit(home, limit_files, setting, fraction, share, pair, fits_now)
         keep = today["offer"] is not None
-    limit_card = _claude_limit(home, files, setting, fraction, share, pair, fits_next, keep)
+    limit_card = _claude_limit(home, limit_files, setting, fraction, share, pair, fits_next, keep)
     # A share in the tray counts only where Kitden would write it: the user file decides.
     new_share = _asked_share(asked) if limit_card["now"] is not None else None
     if new_share is not None and abs(new_share - share) < 1e-9:
@@ -2082,7 +2087,7 @@ def _claude(
         skill["unused"] = bool(usage) and listed_then and skill["used"] == words.USED_NONE
     return _card(
         client,
-        lede=_claude_lede(files),
+        lede=_claude_lede(picked),
         # Grey: Kitden cannot judge that chat (the limit may have dropped a skill set now).
         lamp="warn" if misfit else "none" if now else "ok",
         # An estimate that cannot be checked is explained under "How this is counted".

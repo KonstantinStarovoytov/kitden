@@ -42,3 +42,20 @@ def test_context_shows_the_last_chat_and_the_skills_that_were_cut(page, demo):
     window = main.get_by_role("button", name=re.compile(r" window Last chat"), pressed=True)
     expect(window).to_contain_text(f"All {len(CODEX)} sent in full")
     expect(main.locator(".ctx-group .ctx-pill.lo")).to_have_count(0)
+
+
+def test_a_project_with_no_chat_of_its_own_shows_the_last_chat_there_is(page, demo):
+    """Round 4 (02 N2): with website picked, Context said "No Claude Code chat yet" though the
+    last chat was in atlas, and the Overview dropped the skill list card."""
+    from tests.browser.conftest import origin
+
+    projects = page.request.get(f"{origin(demo)}/api/projects").json()
+    website = next(p["id"] for p in projects if p["path"].endswith("/website"))
+    page.evaluate(f"location.hash = '#context?project={website}'")
+    main = page.get_by_role("main")
+    window = main.get_by_role("button", name=re.compile(r"^200K window Last chat"))
+    expect(window).to_contain_text("in atlas")
+    expect(main.get_by_text("4 of 20 skills showed only a name")).to_be_visible()
+    expect(main).not_to_contain_text("No Claude Code chat yet")
+    page.evaluate(f"location.hash = '#overview?project={website}'")
+    expect(page.locator("[data-card]").filter(has_text="Skill list in Claude Code")).to_be_visible()

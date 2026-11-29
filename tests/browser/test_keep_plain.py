@@ -51,3 +51,36 @@ def test_a_projects_copy_offers_no_keep(page, demo):
     copies = details.get_by_role("list", name="Copies in Codex")
     expect(copies.get_by_role("listitem")).to_have_count(2)
     expect(copies.get_by_role("button", name="Keep this one…")).to_have_count(0)
+
+
+def test_remove_names_the_projects_left_without_the_skill(page, demo):
+    """Round 4 (01 N1): Remove from Claude Code… on the user copy previewed "Loads once" though
+    website, which turns superpowers off, then had none."""
+    page.evaluate("location.hash = '#library?kind=skill&view=list'")
+    row = page.get_by_role("row", name=re.compile(r"^brainstorming ")).filter(has_text="twice")
+    row.get_by_role("gridcell").first.click()
+    details = page.get_by_role("complementary", name="Details")
+    details.get_by_role("button", name="More").click()
+    label = "Remove from Claude Code…"
+    page.get_by_role("menuitem", name=label).or_(page.get_by_role("button", name=label)).click()
+    dock = page.locator("#dock")
+    expect(dock).to_contain_text("Remove brainstorming from Claude Code")
+    expect(dock).to_contain_text("Claude Code: None in website.")
+    expect(dock).not_to_contain_text("Claude Code: Loads once")
+    dock.get_by_role("button", name="Show changes").click()
+    review = page.get_by_role("complementary").filter(has_text="Review change")
+    expect(review).to_contain_text(
+        "Claude Code still loads another copy of brainstorming, but none in website."
+    )
+
+
+def test_a_projects_copy_is_named_as_that_projects_with_a_line_where_to_remove(page, demo):
+    """Round 4 (01 N7): with atlas picked, atlas's copy said "Codex's own", and nothing to press."""
+    projects = page.request.get(f"{origin(demo)}/api/projects").json()
+    atlas = next(p["id"] for p in projects if p["path"].endswith("/atlas"))
+    page.evaluate(f"location.hash = '#library?kind=skill&view=list&project={atlas}&sel=skill:px'")
+    details = page.get_by_role("complementary", name="Details")
+    copies = details.get_by_role("list", name="Copies in Codex")
+    expect(copies).to_contain_text("atlas's own")
+    expect(details).to_contain_text("To remove the copy all projects load, pick All projects.")
+    expect(details).to_contain_text("Codex loads a copy from atlas.")
