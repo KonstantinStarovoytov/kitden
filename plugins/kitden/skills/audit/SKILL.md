@@ -6,9 +6,8 @@ description: Use when the user asks what to turn off, wants less context or fewe
 Find what this project loads and does not need. You suggest; the user makes the changes.
 
 1. In the project's folder run `kitden show findings --client CLIENT`, then
-   `kitden show setup --client CLIENT`, with the client you run in (`claude_code`, `codex` or
-   `cursor`): the whole setup is too large for one answer. If an older Kitden refuses `--client`
-   for findings, run `kitden show findings`. Look at another client only if the user asks. If `kitden` is not found or the command fails as unknown, follow the kitden `install` skill.
+   `kitden show setup --client CLIENT`, for the client you run in (`claude_code`, `codex` or
+   `cursor`). If an older Kitden refuses `--client` for findings, drop it. Look at another client only if the user asks. If `kitden` is not found or the command fails as unknown, follow the kitden `install` skill.
 2. Learn what the project is: read its README and its manifest (`package.json`,
    `pyproject.toml` and the like), and use what the user asked for in this session. Read no more
    than that.
