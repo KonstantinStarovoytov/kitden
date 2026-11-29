@@ -4,18 +4,22 @@ Each answer is the same redacted model and the same project view as the page (FR
 """
 
 import os
+from collections import Counter
 from collections.abc import Collection
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from kitden.local_gateway.settings import load_settings
 from kitden.local_gateway.views import gateway_items
-from kitden.model import CLIENT_WORDS, ClientStatus, Project
+from kitden.model import CLIENT_WORDS, ClientStatus, FindingType, ItemKind, Project
+from kitden.views import words
 from kitden.views.context_view import context_view
 from kitden.views.effective import found_clients, project_views
 from kitden.views.explain import brief, explain
-from kitden.views.findings import find_bypasses, find_findings, finding_dict
+from kitden.views.findings import base_name, find_bypasses, find_findings, finding_dict
 from kitden.views.inventory import Inventory, build_inventory
+from kitden.views.overview import KIND_WORDS, note_count, skill_list_cards, unreadable_cards
 from kitden.views.project_rows import project_rows
 
 NO_EDITS = (
@@ -23,6 +27,16 @@ NO_EDITS = (
     "change on the local page (run `kitden open`), which previews, backs up and can undo it."
 )
 NO_CHANGES = "Read-only: this tool cannot change settings. " + NO_EDITS
+# A default answer (no client, no kind) is a summary that fits an agent's context: at most this
+# many characters on the large sample (tests/unit/test_mcp_server.py holds it there).
+SHORT = 4000
+# A summary names this many things at most, then "+N more".
+FEW = 10
+MORE = (
+    "This is a summary. For one client's items call show_setup with client, and with kind for "
+    "one kind. For every finding call list_findings with client or kind. For one name call "
+    "explain_item."
+)
 
 
 def read_setup(home: Path) -> Inventory:
@@ -55,37 +69,179 @@ def _where(inventory: Inventory, folder: str) -> tuple[Project | None, str | Non
     return project, project.path if project else None
 
 
-def setup_answer(inventory: Inventory, folder: str, client: str | None = None) -> dict[str, Any]:
-    """What each client loads for the project around `folder`; one client when asked."""
-    project, path = _where(inventory, folder)
+def _check(inventory: Inventory, client: str | None, kind: str | None) -> None:
+    """A client or a kind Kitden does not know is an error that names the ones it knows."""
+    known = [c.id for c in inventory.clients]
+    if client is not None and client not in known:
+        raise ValueError(f"Unknown client: {client}. Use one of: {', '.join(known)}.")
     if client is not None and client not in found_clients(inventory):
+        word = CLIENT_WORDS.get(client, client)
         if any(c.id == client and c.status is ClientStatus.OFF for c in inventory.clients):
-            raise ValueError(f"{CLIENT_WORDS[client]} is turned off in Kitden.")
-        raise ValueError(f"Unknown or missing client: {client}")
-    views = [
-        {
-            "client": view.client,
-            "items": [brief(i) for i in view.items],
-            "overridden": [
-                {"name": w.name, "winner": w.id, "loser": lo.id, "mode": mode}
-                for w, lo, mode in view.shadowed
-            ],
-        }
-        for view in project_views(inventory, path)
-        if client is None or view.client == client
-    ]
-    return {"project": _project_dict(project), "views": views, "note": NO_CHANGES}
+            raise ValueError(f"{word} is turned off in Kitden.")
+        raise ValueError(f"{word} was not found on this computer.")
+    kinds = [str(k) for k in ItemKind]
+    if kind is not None and kind not in kinds:
+        raise ValueError(f"Unknown kind: {kind}. Use one of: {', '.join(kinds)}.")
 
 
-def findings_answer(inventory: Inventory, folder: str) -> dict[str, Any]:
-    project, path = _where(inventory, folder)
+def _first(said: list[str]) -> list[str]:
+    rest = len(said) - FEW
+    return [*said[:FEW], f"+{rest} more"] if rest > 0 else said
+
+
+def page_problems(inventory: Inventory, home: Path, folder: str) -> list[dict[str, Any]]:
+    """The page's first cards, as findings: each client whose last chat did not fit its skill
+    list, with those skills, and each file Kitden could not read. In the Overview's words."""
+    contexts = context_answer(inventory, home, folder, anywhere=True)["clients"]
+    misfits = {
+        c["client"]: (c["windows"][0]["result"]["misfit"] or {}).get("names", [])
+        for c in contexts
+        if c["windows"]
+    }
+    found = []
+    for card in skill_list_cards(contexts):
+        names = misfits.get(card["clients"][0], [])
+        found.append(_card_finding("skill_list", card, names, ["skill"]))
+    for card in unreadable_cards(inventory):
+        path = (card["action"] or {}).get("copy")
+        found.append(_card_finding("unreadable", card, [], []) | {"path": path})
+    return found
+
+
+def _card_finding(kind: str, card: dict, names: list[str], kinds: list[str]) -> dict[str, Any]:
+    clients = card["clients"]
+    return {
+        "id": card["id"],
+        "type": kind,
+        "severity": "warning" if card["group"] == "attention" else "info",
+        "items": [],
+        "names": names,
+        "kinds": kinds,
+        "client": clients[0] if len(clients) == 1 else None,
+        "clients": clients,
+        "explanation": f"{card['name']}: {card['line']}",
+    }
+
+
+def warning_words(finding: dict, by_id: dict) -> str:
+    """A warning in words, without the paths its explanation lists ("Codex loads skill 'pdf'
+    twice"): the scan and the summaries say it so."""
+    item = by_id.get(finding["items"][0]) if finding["items"] else None
+    if finding["type"] != FindingType.DUPLICATE_IN_CLIENT or item is None:
+        return finding["explanation"].rstrip(".")
+    return words.SCAN_LOADS.format(
+        client=CLIENT_WORDS.get(finding["client"], finding["client"]),
+        kind=KIND_WORDS.get(str(item.kind), str(item.kind)),
+        name=base_name(item),
+        times=words.times(len(finding["items"])),
+    )
+
+
+def notes_of(findings: list[dict]) -> int:
+    """How many notes (findings that need no fix), as the Overview folds them."""
+    infos = [f for f in findings if f["severity"] != "warning"]
+    return note_count(
+        [SimpleNamespace(names=f["names"], type=f["type"], kinds=f.get("kinds", [])) for f in infos]
+    )
+
+
+def _summary(inventory: Inventory, found: list[dict]) -> dict[str, Any]:
+    """What needs attention in sentences, with the skills a list left out, and how many notes."""
+    by_id = {i.id: i for i in inventory.items}
+    attention = []
+    for f in found:
+        if f["severity"] != "warning":
+            continue
+        said = warning_words(f, by_id)
+        if f["type"] == "skill_list" and f["names"]:
+            said += ". The skills: " + ", ".join(_first(f["names"]))
+        attention.append(said)
+    return {"attention": _first(attention), "notes": notes_of(found), "more": MORE}
+
+
+def all_findings(
+    inventory: Inventory, folder: str, home: Path | None = None
+) -> list[dict[str, Any]]:
+    """Every finding for the project around `folder`. With `home`, the page's first cards come
+    first (`page_problems`)."""
+    _, path = _where(inventory, folder)
     found = find_findings(inventory, path) + find_bypasses(inventory, path)
-    return {"project": _project_dict(project), "findings": [finding_dict(f) for f in found]}
+    first = page_problems(inventory, home, folder) if home else []
+    return first + [finding_dict(f) for f in found]
+
+
+def _compact(item: dict[str, Any]) -> dict[str, Any]:
+    """An item without its empty fields, so that a long list stays as short as it can."""
+    return {k: v for k, v in item.items() if v is not None and v != []}
+
+
+def setup_answer(
+    inventory: Inventory,
+    folder: str,
+    client: str | None = None,
+    kind: str | None = None,
+    home: Path | None = None,
+) -> dict[str, Any]:
+    """What each client loads for the project around `folder`. With no client and no kind, a
+    summary: how many items of each kind each client loads, and what needs attention."""
+    _check(inventory, client, kind)
+    project, path = _where(inventory, folder)
+    views = [v for v in project_views(inventory, path) if client is None or v.client == client]
+    if client is None and kind is None:
+        found = all_findings(inventory, folder, home or Path.home())
+        loads = [
+            {"client": v.client, "loads": dict(Counter(str(i.kind) for i in v.items))}
+            for v in views
+        ]
+        summary = _summary(inventory, found)
+        return {"project": _project_dict(project), "clients": loads, **summary, "note": NO_CHANGES}
+    return {
+        "project": _project_dict(project),
+        "views": [
+            {
+                "client": view.client,
+                "items": [
+                    _compact(brief(i)) for i in view.items if kind is None or str(i.kind) == kind
+                ],
+                "overridden": [
+                    {"name": w.name, "winner": w.id, "loser": lo.id, "mode": mode}
+                    for w, lo, mode in view.shadowed
+                    if kind is None or str(w.kind) == kind
+                ],
+            }
+            for view in views
+        ],
+        "note": NO_CHANGES,
+    }
+
+
+def findings_answer(
+    inventory: Inventory,
+    folder: str,
+    client: str | None = None,
+    kind: str | None = None,
+    home: Path | None = None,
+) -> dict[str, Any]:
+    """The problems for the project around `folder`: a summary, or with a client or a kind
+    every finding about it. A skill list that did not fit, and a file Kitden could not read,
+    come first, as on the page."""
+    _check(inventory, client, kind)
+    project, _ = _where(inventory, folder)
+    found = all_findings(inventory, folder, home or Path.home())
+    if client is None and kind is None:
+        return {"project": _project_dict(project), **_summary(inventory, found)}
+    found = [
+        f
+        for f in found
+        if (client is None or client in f["clients"]) and (kind is None or kind in f["kinds"])
+    ]
+    return {"project": _project_dict(project), "findings": found}
 
 
 def item_answer(
     inventory: Inventory, folder: str, name: str, kind: str | None = None
 ) -> dict[str, Any]:
+    _check(inventory, None, kind)
     project, path = _where(inventory, folder)
     definitions = explain(inventory, name, kind, path)
     return {"project": _project_dict(project), "name": name, "definitions": definitions}

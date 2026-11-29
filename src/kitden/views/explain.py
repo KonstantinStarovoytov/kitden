@@ -3,13 +3,15 @@
 import json
 from typing import Any
 
-from kitden.changes.actions import KITDEN_GATEWAY
+from kitden.changes.actions import KITDEN_GATEWAY, SKILL_SWITCHES
+from kitden.clients.base import from_plugin
 from kitden.local_gateway.views import tool_count
 from kitden.model import Enabled, Item, ItemKind
 from kitden.views.affects import affects
 from kitden.views.effective import effective_view, in_project
 from kitden.views.findings import base_name
 from kitden.views.load_map import category as category_of
+from kitden.views.words import SKILL_STATE_WORDS, STATE_WORDS
 
 
 def summary_line(item: Item) -> str:
@@ -161,9 +163,19 @@ def explain(
                     if item.kind is ItemKind.INSTRUCTIONS
                     else why(item, view, loaded)
                 ),
+                "switch": switch(item),
             }
         )
     return definitions
+
+
+def switch(item: Item) -> list[str]:
+    """The states the page's switch offers for a skill (On, Name only, Off in Claude Code); none
+    for a plugin's skill, which follows its plugin, or in a client with no switch."""
+    if item.kind is not ItemKind.SKILL or from_plugin(item):
+        return []
+    states = SKILL_SWITCHES.get(item.client, ())
+    return [SKILL_STATE_WORDS.get(s) or STATE_WORDS[s] for s in states]
 
 
 def with_page_fields(definitions: list[dict], inventory) -> list[dict]:

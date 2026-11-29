@@ -80,7 +80,7 @@ def _card(id, group, icon, name, line, clients, action, block) -> dict:
     }
 
 
-def _unreadable(inventory) -> list[dict]:
+def unreadable_cards(inventory) -> list[dict]:
     """A card per file Kitden could not read. Its line says where the file is (a project's
     folder name, or the client's own settings), and "Copy path" gives the path: main pages show
     no path."""
@@ -224,7 +224,7 @@ def _came_back(back: list[dict]) -> list[dict]:
     return cards
 
 
-def _context(clients: list[dict]) -> list[dict]:
+def skill_list_cards(clients: list[dict]) -> list[dict]:
     """A card per client whose last chat did not fit its skill list (the Context page's lamp is
     "warn"; Cursor never is). Its button is Context's suggested limit, for the tray, with its
     cost in the line; with none, "Open in Context" opens Context on that client."""
@@ -440,10 +440,10 @@ def overview(
     # came undone, Kitden not starting in a client, and files it cannot read come next; a copy
     # that loads twice last. Many cards of one kind fold into one row (`_fold`).
     cards = (
-        _context(list(context_cards or []))
+        skill_list_cards(list(context_cards or []))
         + _came_back(came_back or [])
         + _old_entries(inventory)
-        + _fold(_unreadable(inventory), "unreadable")
+        + _fold(unreadable_cards(inventory), "unreadable")
         + ([_gateway_unreadable()] if problem else [])
         + _untested(inventory)
         + _fold(_duplicates(inventory, findings), "duplicate")

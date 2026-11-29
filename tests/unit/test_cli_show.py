@@ -33,7 +33,7 @@ def show(capsys, home, *args):
 
 
 async def tool(home, tool_name, arguments):
-    server = create_server(lambda: read_setup(home), cwd=lambda: str(home))
+    server = create_server(lambda: read_setup(home), cwd=lambda: str(home), home=home)
     async with Client(server) as client:
         result = await client.call_tool(tool_name, arguments)
     return result.structured_content
@@ -49,6 +49,16 @@ async def test_show_prints_what_the_server_tools_answer(home, capsys):
             {"project_path": project, "client": "codex"},
         ),
         (["findings", "--project", project], "list_findings", {"project_path": project}),
+        (
+            ["findings", "--project", project, "--client", "codex"],
+            "list_findings",
+            {"project_path": project, "client": "codex"},
+        ),
+        (
+            ["setup", "--project", project, "--kind", "skill"],
+            "show_setup",
+            {"project_path": project, "kind": "skill"},
+        ),
         (
             ["item", "github", "--kind", "mcp_server", "--project", project],
             "explain_item",
@@ -67,7 +77,7 @@ def test_show_setup_names_the_project_and_forbids_edits(home, capsys):
     answer = json.loads(out.out)
     assert code == 0
     assert answer["project"]["path"] == str(home / "work/website")
-    assert {v["client"] for v in answer["views"]} >= {"claude_code", "codex"}
+    assert {c["client"] for c in answer["clients"]} >= {"claude_code", "codex"}
     assert "Do not edit client settings files" in answer["note"]
 
 
@@ -92,7 +102,7 @@ def test_show_says_when_the_client_is_unknown(home, capsys):
     code, out = show(capsys, home, "setup", "--client", "nope")
     assert code == 2
     assert out.out == ""
-    assert "Unknown or missing client: nope" in out.err
+    assert "Unknown client: nope. Use one of: claude_code" in out.err
 
 
 def test_show_says_it_asks_codex_and_a_second_run_does_not(home, capsys, monkeypatch):

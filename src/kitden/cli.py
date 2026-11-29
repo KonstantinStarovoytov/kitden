@@ -456,40 +456,16 @@ def _first_few(said: list[str], few: int, joiner: str) -> str:
     return f"{shown} {_whole(words.SCAN_MORE.format(n=rest))}" if rest > 0 else shown
 
 
-def _warning(finding: dict, by_id: dict) -> str:
-    """A warning in words, without the paths its explanation lists."""
-    from kitden.model import CLIENT_WORDS, FindingType
-    from kitden.views import words
-    from kitden.views.findings import base_name
-    from kitden.views.overview import KIND_WORDS
-
-    item = by_id.get(finding["items"][0]) if finding["items"] else None
-    if finding["type"] != FindingType.DUPLICATE_IN_CLIENT or item is None:
-        return finding["explanation"].rstrip(".")
-    n = len(finding["items"])
-    return words.SCAN_LOADS.format(
-        client=CLIENT_WORDS.get(finding["client"], finding["client"]),
-        kind=KIND_WORDS.get(str(item.kind), str(item.kind)),
-        name=base_name(item),
-        times=words.times(n),
-    )
-
-
 def _findings_lines(findings: list[dict], by_id: dict) -> list[str]:
     """The first warnings in words, then how many notes (as the Overview folds them), and where to
     read them: one sentence,
     in lines of at most 80 columns. No lines when there are no findings."""
-    from types import SimpleNamespace
-
     from kitden.views import words
-    from kitden.views.overview import note_count
+    from kitden.views.answers import notes_of, warning_words
 
-    warnings = [_warning(f, by_id) for f in findings if f["severity"] == "warning"]
+    warnings = [warning_words(f, by_id) for f in findings if f["severity"] == "warning"]
     # The notes as the Overview counts them: items with the same words fold into one row.
-    infos = [f for f in findings if f["severity"] != "warning"]
-    notes = note_count(
-        [SimpleNamespace(names=f["names"], type=f["type"], kinds=f.get("kinds", [])) for f in infos]
-    )
+    notes = notes_of(findings)
     command = _whole(words.SCAN_FINDINGS)
     parts = []
     if warnings:
@@ -553,8 +529,9 @@ def _scan(args: argparse.Namespace) -> int:
         context = answers.context_answer(
             inventory, home or Path.home(), str(Path.cwd()), anywhere=True
         )
-        # The findings for the current folder, as `kitden show findings` gives them.
-        findings = answers.findings_answer(inventory, str(Path.cwd()))["findings"]
+        # The findings for the current folder; the skill list and the files Kitden could not
+        # read have lines of their own above.
+        findings = answers.all_findings(inventory, str(Path.cwd()))
         cards = {card["client"]: card for card in context["clients"]}
         here = context["project"]["path"] if context["project"] else None
         _print_summary(inventory, cards, findings, here, home or Path.home())
@@ -578,9 +555,9 @@ def _show_answer(args: argparse.Namespace) -> int:
     inventory = answers.read_setup(home)
     try:
         if args.what == "setup":
-            answer = answers.setup_answer(inventory, folder, args.client)
+            answer = answers.setup_answer(inventory, folder, args.client, args.kind, home)
         elif args.what == "findings":
-            answer = answers.findings_answer(inventory, folder)
+            answer = answers.findings_answer(inventory, folder, args.client, args.kind, home)
         elif args.what == "item":
             answer = answers.item_answer(inventory, folder, args.name, args.kind)
         elif args.what == "projects":
@@ -632,8 +609,8 @@ def main(argv: list[str] | None = None) -> int:
             "(for context: with no chat there, the last chat in any folder)"
         ),
     )
-    show.add_argument("--client", help="for setup: only this client")
-    show.add_argument("--kind", help="for item: mcp_server, skill, plugin, hook, ...")
+    show.add_argument("--client", help="for setup and findings: only this client")
+    show.add_argument("--kind", help="for setup, findings and item: mcp_server, skill, plugin, ...")
     mcp = commands.add_parser("mcp", help="run the Kitden MCP server and gateway over stdio")
     mcp.add_argument(
         "--read-only", action="store_true", help="offer only Kitden's own tools, which only read"

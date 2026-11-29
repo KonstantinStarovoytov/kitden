@@ -316,10 +316,10 @@ def test_scan_reads_the_servers_kitden_holds_as_show_does(bare, capsys):
     # kitden, github, and github through Kitden
     assert any("3 MCP servers" in line for line in lines[cursor:])
     assert main(["show", "findings", "--home", str(bare)]) == 0
-    shown = json.loads(capsys.readouterr().out)["findings"]
-    assert lines[-3] == f"{len(shown)} notes (nothing to fix): kitden show findings"
+    shown = json.loads(capsys.readouterr().out)
+    assert lines[-3] == f"{shown['notes']} notes (nothing to fix): kitden show findings"
     # The held copy replaces the direct one in Cursor's view: one server, no warning.
-    assert not [f for f in shown if f["severity"] == "warning"]
+    assert shown["attention"] == []
 
 
 def test_scan_counts_each_kind_in_one_line(home, capsys):

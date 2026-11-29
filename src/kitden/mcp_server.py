@@ -13,6 +13,7 @@ from typing import Annotated, Any
 
 from mcp.server import Server
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
 from pydantic import Field
 
@@ -41,10 +42,25 @@ ProjectPath = Annotated[
         )
     ),
 ]
+# The same words for `client` and `kind`; a value Kitden does not know is an error naming them.
+Client = Annotated[
+    str | None,
+    Field(description="Only this client: claude_code, claude_desktop_code_tab, codex or cursor."),
+]
+Kind = Annotated[
+    str | None,
+    Field(
+        description=(
+            "Only this kind: mcp_server, skill, plugin, hook, marketplace or instructions."
+        )
+    ),
+]
 ABOUT = (
     "Shows which MCP servers, skills, plugins, hooks, marketplaces and instruction files "
     "(CLAUDE.md, AGENTS.md, rules, commands, agents) Claude Code, Codex and Cursor have on this "
-    "computer, where each comes from, and problems such as duplicates. "
+    "computer, where each comes from, which skills the last chat cut, and problems such as "
+    "duplicates. Call show_setup first, with no arguments: a short summary of what each client "
+    "loads and what needs attention, which says how to ask for more. "
 )
 INSTRUCTIONS = ABOUT + NO_CHANGES
 # With servers in the Kitden gateway, the same server also offers their tools.
@@ -58,50 +74,59 @@ GATEWAY_INSTRUCTIONS = (
 )
 
 
+def _said(make: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    """The answer, or the reason it cannot be given, for the agent to read and correct."""
+    try:
+        return make()
+    except ValueError as error:
+        raise ToolError(str(error)) from error
+
+
 def create_server(
     build: Callable[[], Inventory],
     cwd: Callable[[], str] = os.getcwd,
     instructions: str = INSTRUCTIONS,
     ruled: Callable[[], Collection[str]] = frozenset,
+    home: Path | None = None,
 ) -> MCPServer:
+    """`home`: where the clients keep their chats, for the skill list of the last chat."""
     server = MCPServer(name="kitden", instructions=instructions)
 
     @server.tool(
         annotations=READ_ONLY,
         description=(
             "Show what each AI coding client loads for a project: MCP servers, skills, plugins, "
-            "hooks, marketplaces and instruction files, with source, scope and on/off state. "
-            "Start here for the full picture; use list_findings for problems only. It does not "
-            "compare the copies of one name: when the request names one item, use explain_item. "
-            "Returns one view per client with its items. " + NO_CHANGES
+            "hooks, marketplaces and instruction files. Start here: with no client and no kind "
+            "it returns a short summary, how many items of each kind each client loads and what "
+            "needs attention (a skill list the last chat cut, a file Kitden could not read, a "
+            "duplicate). With client or kind it returns those items with source, scope and "
+            "on/off state. It does not compare the copies of one name: when the request names "
+            "one item, use explain_item; list_findings lists the problems. " + NO_CHANGES
         ),
     )
     def show_setup(
-        project_path: ProjectPath = None,
-        client: Annotated[
-            str | None,
-            Field(
-                description=(
-                    "Only this client: claude_code, claude_desktop_code_tab, codex or cursor. "
-                    "All clients by default."
-                )
-            ),
-        ] = None,
+        project_path: ProjectPath = None, client: Client = None, kind: Kind = None
     ) -> dict[str, Any]:
-        return answers.setup_answer(build(), project_path or cwd(), client)
+        folder = project_path or cwd()
+        return _said(lambda: answers.setup_answer(build(), folder, client, kind, home))
 
     @server.tool(
         annotations=READ_ONLY,
         description=(
-            "List problems for a project: duplicates, items loaded from another client's folder, "
-            "the same name from another source, overrides, unknown states, untested versions, "
-            "and MCP servers that bypass the gateway. Each names its clients. Use it to check a "
-            "setup for problems; show_setup lists everything that loads, and explain_item follows "
-            "one name. " + NO_CHANGES
+            "List problems for a project. First, as on the page: the skills the last chat cut "
+            "or showed by name only, and why, with the fix the page offers; files Kitden could "
+            "not read. Then duplicates, items loaded from another client's folder, the same name "
+            "from another source, overrides, unknown states, untested versions, and MCP servers "
+            "that bypass the gateway. With no client and no kind it returns a short summary; "
+            "with client or kind every finding about it, each naming its clients. show_setup "
+            "lists everything that loads, and explain_item follows one name. " + NO_CHANGES
         ),
     )
-    def list_findings(project_path: ProjectPath = None) -> dict[str, Any]:
-        return answers.findings_answer(build(), project_path or cwd())
+    def list_findings(
+        project_path: ProjectPath = None, client: Client = None, kind: Kind = None
+    ) -> dict[str, Any]:
+        folder = project_path or cwd()
+        return _said(lambda: answers.findings_answer(build(), folder, client, kind, home))
 
     @server.tool(
         annotations=READ_ONLY,
@@ -110,25 +135,19 @@ def create_server(
             "server github) across clients and scopes, which one loads in the project, and why. "
             "Use it whenever the request names one item, even if it asks to show every "
             "definition; show_setup lists all items. Returns each definition with its client, "
-            "scope, source file and whether it loads. " + NO_CHANGES
+            "scope, source file, whether it loads, and for a skill the switch the page offers "
+            "(On, Name only, Off). " + NO_CHANGES
         ),
     )
     def explain_item(
         name: Annotated[
             str, Field(description="The item name as the clients show it, for example pdf.")
         ],
-        kind: Annotated[
-            str | None,
-            Field(
-                description=(
-                    "Only this kind: mcp_server, skill, plugin, hook, marketplace or "
-                    "instructions. Any kind by default."
-                )
-            ),
-        ] = None,
+        kind: Kind = None,
         project_path: ProjectPath = None,
     ) -> dict[str, Any]:
-        return answers.item_answer(build(), project_path or cwd(), name, kind)
+        folder = project_path or cwd()
+        return _said(lambda: answers.item_answer(build(), folder, name, kind))
 
     @server.tool(
         annotations=READ_ONLY,
@@ -149,7 +168,7 @@ def run(home: Path | None = None, read_only: bool = False) -> None:
     """Serve over stdio until the client closes the connection.
 
     With servers moved into the Kitden gateway, the same server also offers their tools. With
-    `read_only` it offers only its own tools: the kitden plugin starts it so. After an update
+    `read_only` it offers only its own tools. After an update
     from the page it moves to the new version in the same process (local_gateway.resume).
     """
     root = home or Path.home()
@@ -160,6 +179,7 @@ def run(home: Path | None = None, read_only: bool = False) -> None:
             lambda: read_setup(root),
             instructions=GATEWAY_INSTRUCTIONS if held else INSTRUCTIONS,
             ruled=lambda: own_rule_paths(load_settings(root)),
+            home=root,
         )
 
     # Only a uv tool or Homebrew install is updated in place, so only such a gateway watches
