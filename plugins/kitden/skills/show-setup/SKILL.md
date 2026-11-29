@@ -11,7 +11,8 @@ from, and what loads twice. Its command `kitden show` changes no settings and pr
      attention, such as skills your last chat cut.
    - `kitden show setup --client CLIENT`: what one client loads (`claude_code`, `codex`,
      `cursor`).
-   - `kitden show findings`: problems, such as an item that loads twice.
+   - `kitden show findings`: a summary of problems, such as an item that loads twice. Add
+     `--client CLIENT` for every finding of one client.
    - `kitden show item NAME`: every place a name is set, which one loads, and `why`.
    - `kitden show projects`: each project once (a git worktree is part of its main checkout).
 2. If `kitden` is not found or the command fails as unknown, follow the kitden `install` skill.
