@@ -7,8 +7,10 @@ Kitden shows what Claude Code, Codex and Cursor load on this computer, where eac
 from, and what loads twice. Its command `kitden show` changes no settings and prints JSON.
 
 1. Run it in the project's folder, or add `--project PATH`:
+   - `kitden show setup`: a short summary: what each client loads, by kind, and what needs
+     attention, such as skills your last chat cut.
    - `kitden show setup --client CLIENT`: what one client loads (`claude_code`, `codex`,
-     `cursor`). Without `--client` the answer is every client's and is large.
+     `cursor`).
    - `kitden show findings`: problems, such as an item that loads twice.
    - `kitden show item NAME`: every place a name is set, which one loads, and `why`.
    - `kitden show projects`: each project once (a git worktree is part of its main checkout).

@@ -397,7 +397,8 @@ def _print_summary(
 def kitden_line() -> str:
     """How to run Kitden again from this terminal: `kitden`, or under uvx, which leaves no
     `kitden` command behind, the uvx line. uv sets UV for what it runs, and puts the program's
-    own folder first on PATH, so that folder is not looked in."""
+    own folder first on PATH, so that folder is not looked in (uv 0.10.10, checked
+    2026-11-29)."""
     from kitden.views import words
 
     own = Path(sys.prefix) / "bin"

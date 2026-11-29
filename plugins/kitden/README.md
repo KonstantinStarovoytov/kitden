@@ -4,7 +4,9 @@ For Claude Code and Codex. Six skills, so an agent can tell you what your coding
 and whether your skills fit in the context.
 
 The plugin has no MCP server and nothing that runs by itself: no hooks and no commands. Its
-skills run the command `kitden show`, which changes none of your settings.
+skills run the command `kitden show`, which changes none of your settings. Kitden's MCP server
+gives the same answers as tools: use the plugin or the server in a client, not both
+([which to use](../../docs/guide.md#for-agents-the-plugin-or-the-mcp-server)).
 
 The plugin does not hold the program. It needs [Kitden](https://pypi.org/project/kitden/) 0.7.2
 or later on this computer. When Kitden is missing, the agent asks before it installs anything.
@@ -64,7 +66,7 @@ that checkout.
 It uses them to size the skill list and keeps none of it. It also reads each skill's description
 from its `SKILL.md`, and its `when_to_use` only for its size, and
 `kitden show context` prints it, together with the names of the skills that did not fit in your
-last chat. When the folder you run it in has no chat, `kitden show context` reads your last chat
+last chat; `kitden show setup` and `kitden show findings` name those skills too. When the folder you run it in has no chat, `kitden show context` reads your last chat
 in any folder and also prints that folder's path (with `--project` it stays with that folder).
 To learn versions and plugins it may run the clients' own
 commands, such as `claude --version` and `codex plugin list`. A client you turned off on the

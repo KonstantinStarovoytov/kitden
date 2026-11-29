@@ -29,9 +29,10 @@ Codex 0.171.0
   On this computer: nothing yet
 …
 
-6 notes (nothing to fix): kitden show findings
+6 notes (nothing to fix): uvx --python 3.13 kitden show findings
 Your agents' settings were not changed: scan only reads them.
-To make the skills fit, press Set to 1.1% for Claude Code: kitden open
+To make the skills fit, press Set to 1.1% for Claude Code:
+uvx --python 3.13 kitden open
 ```
 
 <p align="center">One local page for their MCP servers, plugins, skills and hooks.<br>
@@ -108,9 +109,7 @@ Add only servers and plugins you trust: they run with your permissions.
 | --- | --- |
 | **Per project** | Turn a gateway server or tool, or a Claude Code skill or plugin, on or off for one project only. |
 | **See what runs** | For tools in the gateway: how often each is called, and which only read. |
-| **Ask about instruction files** | Your agent can ask Kitden (`kitden mcp`) which CLAUDE.md, AGENTS.md, rules, commands and agents each client loads, and where they come from. `kitden scan` counts them. |
-| **MCP server** | `kitden mcp` lets any agent read your setup, so "show my setup" or "why does this load twice" gets a true answer. Its own tools only read. |
-| **Plugin** | For Claude Code and Codex. `/plugin install kitden --marketplace KonstantinStarovoytov/kitden` adds six skills and no server. `/kitden:audit` lists what to turn off in the project you are in, and `/kitden:context` says whether your skills fit. The skills only read, and offer to install Kitden when it is missing; you change things on the page. [More](https://github.com/KonstantinStarovoytov/kitden/blob/main/plugins/kitden/README.md). <!-- Checked 2026-11-05: https://code.claude.com/docs/en/discover-plugins --> |
+| **For agents** | Your agent can ask Kitden what each client loads, its CLAUDE.md, AGENTS.md and rules too, and which skills your last chat cut. Both ways only read; use one per client. The **plugin**, for Claude Code and Codex: `/plugin install kitden --marketplace KonstantinStarovoytov/kitden` adds six skills and no server, such as `/kitden:audit` and `/kitden:context`. The **MCP server** `kitden mcp`, for any client: add it on the page, **Let agents read this setup**. [Which to use, and how to remove each](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#for-agents-the-plugin-or-the-mcp-server). <!-- Checked 2026-11-05: https://code.claude.com/docs/en/discover-plugins --> |
 
 ## Get started
 

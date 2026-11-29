@@ -9,6 +9,15 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Agents get short, true answers:** the MCP server's `show_setup` and `list_findings` give a
+  short summary by default (at most 4,000 characters on the large sample, from 336,000), name
+  the skills your last chat cut and the files Kitden could not read, `explain_item` names a
+  skill's On / Name only / Off, and a wrong client or kind says which ones exist. The guide has
+  one "For agents" part: the plugin or the MCP server, how to add and remove each. **Let agents
+  read this setup** says what Add does and can remove the entry. After `uvx … kitden scan` the
+  last lines name a line that works, a late Ctrl+C prints no traceback, and `install.sh` and
+  `install.ps1`, which pinned the version so updates did nothing, are gone.
+
 - **A release you can check:** GitHub keeps a signed statement that each release's files were
   built by this repository's release run (`gh attestation verify`), the release run takes
   kitden-sdlc at a fixed commit, and pull requests are tested on Python 3.13 too (#249).
