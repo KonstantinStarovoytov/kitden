@@ -423,14 +423,12 @@ def _have_counts(inventory: Inventory) -> Counter:
     plugin. Any other item counts once, also when reached twice (a project listed by its path and
     by a symlink to it). The row that stands for the Claude account is not a plugin: "plugins"
     are the ones installed, as the Library and the Overview count them."""
-    from kitden.clients.base import from_plugin
-    from kitden.clients.claude_code import ACCOUNT_ROW
+    from kitden.views.answers import counted
 
     seen = {
         (i.client, str(i.kind), i.name if i.kind in (ItemKind.PLUGIN, ItemKind.SKILL) else i.id)
         for i in inventory.items
-        if not (i.kind is ItemKind.SKILL and from_plugin(i))
-        and not (i.kind is ItemKind.PLUGIN and i.name == ACCOUNT_ROW)
+        if counted(i)
     }
     return Counter((client, kind) for client, kind, _ in seen)
 
@@ -473,9 +471,8 @@ def _first_few(said: list[str], few: int, joiner: str) -> str:
 
 
 def _findings_lines(findings: list[dict], by_id: dict) -> list[str]:
-    """The first warnings in words, then how many notes (as the Overview folds them), and where to
-    read them: one sentence,
-    in lines of at most 80 columns. No lines when there are no findings."""
+    """The first warnings in words, then how many notes (as the page counts them), and where to
+    read them: one sentence, in lines of at most 80 columns. No lines when there are no findings."""
     from kitden.views import words
     from kitden.views.answers import notes_of, warning_words
 
@@ -487,8 +484,7 @@ def _findings_lines(findings: list[dict], by_id: dict) -> list[str]:
     parts = []
     if warnings:
         said = _first_few(warnings, FEW_WARNINGS, "; ")
-        word = "warning" if len(warnings) == 1 else "warnings"
-        parts.append(words.SCAN_WARNINGS.format(n=len(warnings), warnings=word, said=said))
+        parts.append(words.SCAN_WARNINGS.format(said=said))
     if notes:
         word = "note" if notes == 1 else "notes"
         parts.append(words.SCAN_NOTES.format(n=notes, notes=word, command=page))

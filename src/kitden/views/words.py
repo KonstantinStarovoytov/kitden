@@ -724,7 +724,8 @@ def times(n: int) -> str:
     return "twice" if n == 2 else f"{n} times"
 
 
-SCAN_WARNINGS = "{n} {warnings}: {said}."
+# The warnings, the first few in words: the page folds them into its cards, so no count here.
+SCAN_WARNINGS = "Needs attention: {said}."
 # The notes are the findings that need no fix (severity info).
 SCAN_NOTES = "{n} {notes} (nothing to fix): {command}"
 SCAN_SEE = "See: {command}"

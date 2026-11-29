@@ -11,17 +11,19 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from kitden.clients.base import from_plugin
+from kitden.clients.claude_code import ACCOUNT_ROW
 from kitden.command import kitden_line
 from kitden.local_gateway.settings import load_settings
 from kitden.local_gateway.views import gateway_items
-from kitden.model import CLIENT_WORDS, ClientStatus, FindingType, ItemKind, Project
+from kitden.model import CLIENT_WORDS, ClientStatus, FindingType, Item, ItemKind, Project
 from kitden.views import words
 from kitden.views.context_view import context_view
 from kitden.views.effective import found_clients, project_views
 from kitden.views.explain import brief, explain
 from kitden.views.findings import base_name, find_bypasses, find_findings, finding_dict
 from kitden.views.inventory import Inventory, build_inventory
-from kitden.views.overview import KIND_WORDS, note_count, skill_list_cards, unreadable_cards
+from kitden.views.overview import KIND_WORDS, notes, skill_list_cards, unreadable_cards
 from kitden.views.project_rows import project_rows
 
 NO_EDITS = (
@@ -157,13 +159,24 @@ def warning_words(finding: dict, by_id: dict) -> str:
 
 
 def notes_of(findings: list[dict]) -> int:
-    """How many notes (findings that need no fix), as the Overview folds them. The page's own
-    cards (`page_problems`) are not notes."""
-    cards = ("skill_list", "unreadable")
-    infos = [f for f in findings if f["severity"] != "warning" and f["type"] not in cards]
-    return note_count(
-        [SimpleNamespace(names=f["names"], type=f["type"], kinds=f.get("kinds", [])) for f in infos]
+    """How many notes, as the page counts them (overview.notes)."""
+    return notes(
+        [
+            SimpleNamespace(
+                severity=f["severity"], type=f["type"], names=f["names"], kinds=f.get("kinds", [])
+            )
+            for f in findings
+        ]
     )
+
+
+def counted(item: Item) -> bool:
+    """Whether an item counts by itself in a count of a client's plugins and skills, as the
+    Library and the scan count them: a plugin's skills count with their plugin, and the row that
+    stands for the Claude account is not a plugin."""
+    if item.kind is ItemKind.SKILL:
+        return not from_plugin(item)
+    return not (item.kind is ItemKind.PLUGIN and item.name == ACCOUNT_ROW)
 
 
 def _summary(inventory: Inventory, found: list[dict]) -> dict[str, Any]:
@@ -240,7 +253,7 @@ def setup_answer(
     if client is None and kind is None:
         found = all_findings(inventory, folder, home or Path.home())
         loads = [
-            {"client": v.client, "loads": dict(Counter(str(i.kind) for i in v.items))}
+            {"client": v.client, "loads": dict(Counter(str(i.kind) for i in v.items if counted(i)))}
             for v in views
         ]
         summary = _summary(inventory, found)

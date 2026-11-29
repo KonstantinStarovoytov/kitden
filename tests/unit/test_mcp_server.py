@@ -307,7 +307,7 @@ async def test_a_default_answer_is_short_on_the_large_sample(tmp_path):
         assert "call show_setup with client" in json.loads(text)["more"]
     summary = json.loads(await text_of(server, "show_setup"))
     claude = next(c for c in summary["clients"] if c["client"] == "claude_code")
-    assert claude["loads"]["skill"] > 50
+    assert claude["loads"]["skill"] > 40  # its own skills; a plugin's count with the plugin
 
 
 async def test_list_findings_names_the_skills_the_last_chat_cut(tmp_path):
@@ -452,3 +452,29 @@ def test_under_uvx_the_server_names_a_line_that_works(home, monkeypatch, tmp_pat
     assert line in server.instructions
     assert all(line in t.description for t in server._tool_manager.list_tools())
     assert line in answers.setup_answer(build_inventory(home), str(home))["note"]
+
+
+def _page_reads(home, build, folder):
+    """The page's notes and its Library's words for Claude Code, in the project `folder`."""
+    app = create_app(build, token="tok", port=47800, home=home, demo=True)
+    with TestClient(app, base_url="http://127.0.0.1:47800") as page:
+        page.get("/?token=tok")
+        project = next(p for p in page.get("/api/projects").json() if p["path"] == str(folder))
+        notes = page.get(f"/api/overview?project={project['id']}").json()["notes"]
+        clients = page.get(f"/api/library-map?project={project['id']}").json()["clients"]
+    return notes, next(c["words"] for c in clients if c["id"] == "claude_code")
+
+
+async def test_notes_and_counts_say_what_the_page_says(tmp_path):
+    # The page said "Show 4 notes", the scan and the MCP summary 5: they counted the servers
+    # outside the gateway, which the page counts in its own card. MCP loads named 2 plugins and
+    # 5 skills where the Library said "On: 1 plugin · 3 skills": the Claude account row is no
+    # plugin, and a plugin's skills count with it (round 4, R4C-7 and 02 N6).
+    home = build_demo_home(tmp_path, "medium")
+    atlas = home / "work/atlas"
+    notes, words = _page_reads(home, demo_build(home), atlas)
+    server = create_server(demo_build(home), cwd=lambda: str(atlas), home=home)
+    summary = await call(server, "show_setup")
+    assert summary["notes"] == notes
+    loads = next(c["loads"] for c in summary["clients"] if c["client"] == "claude_code")
+    assert words == f"On: {loads['plugin']} plugin · {loads['skill']} skills"
