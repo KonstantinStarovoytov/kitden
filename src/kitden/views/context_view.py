@@ -2072,10 +2072,14 @@ def _claude(
     ]
     # How often each skill was used, where the user decides what to turn off (05-P4).
     usage = _claude_usage(claude)
+    in_chat = {r.key for r in rows}
     for skill in skills:
         skill["used"] = _used(usage, skill["name"])
-        # Its pill says "not used" (round 4, B4); with no record at all, no skill is marked.
-        skill["unused"] = bool(usage) and skill["used"] == words.USED_NONE
+        # Its pill says "not used" (round 4, B4); with no record at all, no skill is marked. Nor
+        # is one the last chat did not list (it had no chance yet), nor a built-in skill: whether
+        # Claude Code records their use is not checked (docs/clients.md).
+        listed_then = skill["key"] in in_chat and not skill["built_in"]
+        skill["unused"] = bool(usage) and listed_then and skill["used"] == words.USED_NONE
     return _card(
         client,
         lede=_claude_lede(files),
