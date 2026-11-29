@@ -91,8 +91,16 @@ jobs:
           test "$(secret-tool lookup service kitden-ci account smoke)" = ci
           secret-tool clear service kitden-ci account smoke
           KITDEN_REAL_KEYRING=1 uv run pytest -q tests/unit/test_real_keyring.py -rs
-      # The page's own tests, in Node with a stand-in DOM.
-      - run: node --test tests/frontend/*.test.mjs
+      # The page's own tests, in Node with a stand-in DOM. A test that prints a caught error and
+      # still passes turns the job red too, so the log stays readable.
+      - name: The page's tests, with no error printed
+        run: |
+          set -o pipefail
+          node --test tests/frontend/*.test.mjs 2>&1 | tee "$RUNNER_TEMP/page-tests.log"
+          if grep -q -E '^[A-Za-z]*Error' "$RUNNER_TEMP/page-tests.log"; then
+            echo "::error::A page test printed an error and still passed. Give its stand-in page what it lacks."
+            exit 1
+          fi
       # The page opens within its time budgets (docs/development.md, Speed).
       - run: uv run python scripts/measure-start.py
       # The workflow files themselves have no known weak spots. The token lets zizmor ask

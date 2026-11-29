@@ -97,7 +97,8 @@ globalThis.document = {
   documentElement: { classList: { add() {}, remove() {} }, style: { setProperty() {}, removeProperty() {} } },
 };
 // The tray's server: every preview of the tray's rows comes back as one change. /api/commands
-// answers what the developer runs for an entry (views/commands.py).
+// answers what the developer runs for an entry (views/commands.py), and /api/context as the
+// server does when it finds no clients.
 const sent = [];
 const commandsAsked = [];
 const COMMANDS = {
@@ -112,6 +113,7 @@ globalThis.fetch = (url, init = {}) => {
   const json = url.startsWith('/api/commands') ? { commands: COMMANDS[new URLSearchParams(url.split('?')[1]).get('item')] || [] }
     : url === '/api/batch/preview'
     ? { id: `c${sent.length}`, action: 'batch', state: 'previewed', error: null, target: { scope: 'all' }, undo_note: null, steps: body.requests.map(() => ({ client: 'claude_code', name: 'x' })), rows: body.requests.map((request, index) => ({ id: request.id, kind: request.kind, title: request.title, detail: '', project: null, steps: [index], target: { scope: 'all' }, after: [], undo_note: null })) }
+    : url.startsWith('/api/context') ? { project: null, clients: [] }
     : {};
   return Promise.resolve({ ok: true, status: 200, json: async () => json });
 };

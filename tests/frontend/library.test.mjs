@@ -23,7 +23,7 @@ function element(tag) {
 }
 // `drawn` is what a test says is on the page: selector → node, for focus.
 const drawn = {};
-globalThis.document = { createElement: element, querySelector: (selector) => drawn[selector] || null };
+globalThis.document = { createElement: element, querySelector: (selector) => drawn[selector] || null, querySelectorAll: () => [] };
 // This browser's store: a test swaps `store.broken` on to make every read and write throw.
 const store = { broken: false, items: {} };
 Object.defineProperty(globalThis, 'localStorage', {

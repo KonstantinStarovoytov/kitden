@@ -94,14 +94,15 @@ globalThis.document = {
 };
 try { globalThis.history = { pushState() {}, replaceState() {} }; } catch { /* read only */ }
 
-// A stand-in server: each URL answers from its queue, or with {}.
+// A stand-in server: each URL answers from its queue, or with {}; a context read with nothing
+// queued answers as the server does when it finds no clients.
 const replies = new Map();
 const asked = [];
 globalThis.fetch = (url, init = {}) => {
   const body = init.body ? JSON.parse(init.body) : null;
   asked.push({ url, method: init.method || 'GET', body });
   const waiting = replies.get(url) || [];
-  const next = waiting.length ? waiting.shift() : { status: 200, json: {} };
+  const next = waiting.length ? waiting.shift() : { status: 200, json: url.startsWith('/api/context') ? { project: null, clients: [] } : {} };
   const reply = typeof next === 'function' ? next(body) : next;
   return Promise.resolve(reply).then((made) => ({ ok: made.status < 400, status: made.status, json: async () => made.json }));
 };
