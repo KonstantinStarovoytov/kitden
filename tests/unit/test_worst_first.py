@@ -71,3 +71,27 @@ def test_a_use_time_kitden_cannot_read_keeps_the_card_and_the_count():
     assert _used({"alpha": (6, 1e18)}, "alpha") == "6 times"
     assert _used({"alpha": (1, -1e300)}, "alpha") == "Once"
     assert _used({"alpha": (float("nan"), 0)}, "alpha") == words.USED_NONE
+
+
+def test_not_used_is_never_a_guess(tmp_path):
+    # Round 4 (02 N8): a built-in skill (whether Claude Code records its use is not checked) and
+    # a skill the last chat did not list (it had no chance) carry no "not used" mark.
+    from tests.unit.test_context_view import claude_chat, skill
+
+    home = tmp_path / "home"
+    for root in (".claude", ".codex", ".cursor"):
+        (home / root).mkdir(parents=True)
+    for name in ("alpha", "beta"):
+        skill(home / ".claude/skills", name, f"Does {name}.")
+    claude_chat(home, {"alpha": "Does alpha.", "beta": "Does beta.", "code-review": "Reviews."})
+    skill(home / ".claude/skills", "fresh", "Came after the chat.")
+    state = home / ".claude.json"
+    data = json.loads(state.read_text()) if state.exists() else {}
+    data["skillUsage"] = {"alpha": {"usageCount": 2, "lastUsedAt": 1_700_000_000_000}}
+    state.write_text(json.dumps(data))
+    card = _claude_card(home)
+    unused = {s["name"]: s["unused"] for s in card["skills"]}
+    assert unused["beta"] is True
+    assert unused["alpha"] is False
+    assert unused["code-review"] is False
+    assert unused["fresh"] is False

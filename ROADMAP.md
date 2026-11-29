@@ -9,6 +9,15 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Removals tell the truth; Context answers everywhere:** removing a skill's folder, or a plugin
+  installed twice, names the projects a client would have none in ("Claude Code: None in atlas and
+  website") instead of "Loads once", reads the skill folders again first, and names the skills
+  inside the folder. **Keep this one…** is offered only when no settings file sets either copy and
+  no folder it removes holds another skill, and the copies card says "keep one" only where it can.
+  Apply after a restart with a new link says nothing was changed. Codex's heavy setup gets the
+  offer of 10,000 tokens with what it leaves. A project with no chat of its own shows the last
+  chat there is. Context, the guide and the scan give the same reason when no limit is offered, and
+  "not used" marks no built-in skill and none the last chat did not list.
 - **Context and counts:** a heavy setup always gets an answer on Context: when Kitden only counts,
   it still offers 4% and says about how many skills keep only a name, and after the largest share
   is set the Overview card says what Context says. **Off in atlas** shows only where atlas's own

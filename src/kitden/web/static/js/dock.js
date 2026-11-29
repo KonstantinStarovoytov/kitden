@@ -10,7 +10,7 @@ import { afterParts, changeWords, detailsAgain, nothingChanged, reloadAll, showE
 import { busy, go, onBusy, state } from "./store.js";
 import { hideToast, makeRoom, onToastGone, say, toast } from "./toast.js";
 import { openAccess } from "./access-form.js";
-import { applyTray, cancelTray, CONTEXT_NOTE, endApplied, GONE, onTray, setTrayWords, TAKE_OUT, takeOut, tray, trayRow, tryAgain, writing } from "./tray.js";
+import { applyTray, cancelTray, CONTEXT_NOTE, endApplied, EXPIRED, EXPIRED_LINE, GONE, onTray, setTrayWords, TAKE_OUT, takeOut, tray, trayRow, tryAgain, writing } from "./tray.js";
 
 // Every client the steps write, as the bar says it while Apply runs. Not the one being written:
 // the engine's count names no step, and it does not write them in the preview's order.
@@ -56,6 +56,9 @@ function endWords({ failure, refused, rows = [] }, reason) {
   let words;
   if (ended === GONE) {
     words = { head: "Nothing was changed", line: GONE_LINE, apply: "Preview again", retry: true };
+  } else if (ended === EXPIRED) {
+    // This tab can do nothing more: the new link opens a new tab.
+    words = { head: "Nothing was changed", line: EXPIRED_LINE, apply: null };
   } else if (nothingChanged({ state: ended, error })) {
     const who = refused_by ? clientName(refused_by) : null;
     const row = rows.find((candidate) => candidate.id === failed_row);

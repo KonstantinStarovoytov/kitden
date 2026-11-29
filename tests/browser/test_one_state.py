@@ -64,13 +64,14 @@ def test_library_details_say_nothing_of_a_list_context_cannot_read(page, demo):
     details = library(page, "skill:ui-polish", kind="skill")
     expect(details).to_contain_text("ui-polish")
     expect(details).not_to_contain_text("skill list")
-    # website has no chat: Context says so, and the Library makes no claim on that list either.
+    # website has no chat of its own: Context shows the last chat, in atlas (round 5, P7), and
+    # the Library says what that list sent, as Context does.
     website = project_id(page, demo, "website")
     page.evaluate(f"location.hash = '#context?project={website}'")
-    expect(page.get_by_role("main")).to_contain_text("No Claude Code chat")
+    expect(page.get_by_role("main")).to_contain_text("Last chat · Oct 1 · in atlas")
     details = library(page, "skill:brandkit", website, kind="skill")
     expect(details).to_contain_text("brandkit")
-    expect(details).not_to_contain_text("skill list")
+    expect(details).to_contain_text("Shows only its name in Claude Code's skill list.")
 
 
 def test_a_plugins_line_in_the_library_is_its_group_line_on_context(page, demo):

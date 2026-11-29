@@ -1178,16 +1178,24 @@ def _claude_limit(
         if top is not None and left is not None and left_now is not None:
             best = (top, fit_top, left) if left < left_now else None
         if best is None:
-            # The ceiling, or today's share when that is higher still.
-            most = words.percent(max(CLAUDE_SHARES[-1], share))
             more = ups if keep else []
             steps = _claude_steps(pair, share, fits, back is not None, more) if shows else []
-            why = words.LIMIT_NOT_ENOUGH.format(share=most)
-            return limit | {
-                "why": why,
-                "steps": steps,
-                "cause": _built_in_cause(skills, budget),
-            }
+            # The real reason, as the guide gives it: the most Kitden offers is set already; or
+            # it gives no more skills a description than today's limit, and where even then no
+            # skill keeps one, the names alone fill the list (round 4, 02 N3, N5).
+            shorten = {s.id for s in skills if not s.name_only and not s.always_full}
+            fill = top is not None and left is not None and shorten and left >= len(shorten)
+            if top is None:
+                most = words.percent(CLAUDE_SHARES[-1])
+                why = words.LIMIT_AT_MOST.format(most=most, share=words.percent(share))
+            elif fill:
+                why = words.LIMIT_NAMES_FILL.format(share=words.percent(top))
+            elif left is None or left_now is None:
+                why = words.LIMIT_NOT_ESTIMATED
+            else:
+                why = words.LIMIT_NOT_MORE.format(top=words.percent(top), now=_percent(share))
+            said = {"why": why, "steps": steps, "cause": _built_in_cause(skills, budget)}
+            return limit | said | ({"names_fill": True} if fill else {})
         offered, fit_top, leaves = best
         limit["steps"] = steps
         shown = words.percent(offered)
@@ -1683,6 +1691,11 @@ def _claude(
         and (app_chat or not (plugin_of(item) or "").endswith(FROM_APP))
     ]
     files = _claude_files(home, claude, found.folder)
+    # A picked project with no chat of its own shows the last chat there is; its own settings
+    # still say its limit (the lede), and where its own file sets the share, that file wins: no
+    # new limit in the user's file is offered for it.
+    picked = _claude_files(home, claude, folder) if folder and folder != found.folder else files
+    limit_files = picked if _limit_file(picked) not in (None, picked[0]) else files
     rules = _built_in_rules(files)
     # `always_full` is checked against each chat: a wrong name here and the rule no longer
     # rebuilds the list.
@@ -1885,7 +1898,12 @@ def _claude(
     # follows it.
     changed, expected = [], None
     say = None
-    if budget is not None and (then_share is not None or other_skills or cut_now_named):
+    # By a count, the settings changed after the chat and Kitden cannot tell the limit that chat
+    # had: the estimate at today's limit, as a rebuilt chat gets after a new limit (round 4, B4).
+    unknown_then = counted and moved and then_budget is None and then_share is None
+    if budget is not None and (
+        then_share is not None or other_skills or cut_now_named or unknown_then
+    ):
         if checked and base is not None:
             expected = _claude_estimate(base[0], base[1], with_limit, words.ESTIMATE, cap)
             if expected["misfit"] is None:
@@ -1901,6 +1919,8 @@ def _claude(
             changed = [words.LIMIT_AND_SKILLS_CHANGED.format(share=shown), say]
         elif then_share is not None:
             changed = [words.LIMIT_CHANGED.format(share=shown), say]
+        elif unknown_then:
+            changed = [words.SETTINGS_CHANGED.format(share=shown), say]
         else:
             changed = [words.SKILLS_CHANGED, say] if other_skills else [say]
     elif other_skills:
@@ -1923,9 +1943,9 @@ def _claude(
     # above today's share that the setup without them has, or that a new limit in the tray is on.
     keep = (_asked_share(asked) or 0) > share
     if changes and not keep:
-        today = _claude_limit(home, files, setting, fraction, share, pair, fits_now)
+        today = _claude_limit(home, limit_files, setting, fraction, share, pair, fits_now)
         keep = today["offer"] is not None
-    limit_card = _claude_limit(home, files, setting, fraction, share, pair, fits_next, keep)
+    limit_card = _claude_limit(home, limit_files, setting, fraction, share, pair, fits_next, keep)
     # A share in the tray counts only where Kitden would write it: the user file decides.
     new_share = _asked_share(asked) if limit_card["now"] is not None else None
     if new_share is not None and abs(new_share - share) < 1e-9:
@@ -2057,13 +2077,17 @@ def _claude(
     ]
     # How often each skill was used, where the user decides what to turn off (05-P4).
     usage = _claude_usage(claude)
+    in_chat = {r.key for r in rows}
     for skill in skills:
         skill["used"] = _used(usage, skill["name"])
-        # Its pill says "not used" (round 4, B4); with no record at all, no skill is marked.
-        skill["unused"] = bool(usage) and skill["used"] == words.USED_NONE
+        # Its pill says "not used" (round 4, B4); with no record at all, no skill is marked. Nor
+        # is one the last chat did not list (it had no chance yet), nor a built-in skill: whether
+        # Claude Code records their use is not checked (docs/clients.md).
+        listed_then = skill["key"] in in_chat and not skill["built_in"]
+        skill["unused"] = bool(usage) and listed_then and skill["used"] == words.USED_NONE
     return _card(
         client,
-        lede=_claude_lede(files),
+        lede=_claude_lede(picked),
         # Grey: Kitden cannot judge that chat (the limit may have dropped a skill set now).
         lamp="warn" if misfit else "none" if now else "ok",
         # An estimate that cannot be checked is explained under "How this is counted".
@@ -2428,13 +2452,32 @@ def _codex_limit_card(
         ups.append((n, fit))
         if found is None and names <= _codex_full(fit, lengths):
             found = (n, fit)
+
+    def left_out(fit: CodexFit) -> int:
+        return sum(1 for n in fit.sent.values() if n is None)
+
+    leaves = None
     if found is None:
-        why = words.CODEX_LIMIT_NOT_ENOUGH.format(n=f"{CODEX_MAX_LIMIT:,}")
-        return card | {"why": why, "steps": steps(ups if keep else []) if shows else []}
+        # No limit fits every description: the most Codex allows, when it leaves fewer skills
+        # out than today's, with what it still leaves (as Claude Code's largest share, round 5).
+        top = ups[-1] if ups else None
+        if top is None or left_out(top[1]) >= left_out(now):
+            why = words.CODEX_LIMIT_NOT_ENOUGH.format(n=f"{CODEX_MAX_LIMIT:,}")
+            return card | {"why": why, "steps": steps(ups if keep else []) if shows else []}
+        found = top
+        out = left_out(top[1])
+        leaves = (out, len(names - _codex_full(top[1], lengths)) - out)
     offered, fit = found
     shown = words.TOKENS.format(n=f"{offered:,}")
     offer = {"tokens": offered, "label": words.LIMIT_SET.format(share=shown)}
     offer["say"] = words.CODEX_LIMIT_FITS.format(limit=shown)
+    if leaves is not None:
+        out, cut = leaves
+        some = words.CODEX_LIMIT_SOME if out else words.CODEX_LIMIT_NONE_OUT
+        offer["say"] = some.format(limit=shown, out=out, cut=cut, n=len(names))
+        offer["leaves_say"] = (
+            words.CODEX_OFFER_LEAVES.format(out=out) if out else words.CODEX_OFFER_NONE_OUT
+        )
     offer["cost"] = words.CODEX_LIMIT_COST.format(tokens=_about(fit.used - now.used))
     return card | {"offer": offer, "note": words.CODEX_LIMIT_NOTE, "steps": steps(ups)}
 

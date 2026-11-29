@@ -214,7 +214,10 @@ function rowsButton(label, bodies, look = "btn", goes = null) {
 // offers it (`keep`: the removals after which every client still has it), which adds those to the
 // tray. With none to keep, one line says why (`why`). Null with no copies.
 const KEEP_ONE = "Keep this one…";
-function copiesNode(item) {
+// With a project picked, the copy all projects load is removed only from All projects: one line
+// says so where Details offer nothing to press.
+export const PICK_ALL_TO_REMOVE = "To remove the copy all projects load, pick All projects.";
+function copiesNode(item, c = {}) {
   const copies = item.copies || {};
   const clients = Object.keys(copies).sort(byClientOrder);
   if (!clients.length) return null;
@@ -237,12 +240,16 @@ function copiesNode(item) {
     box.append(el("p", "muted", say), rows);
     if (why) box.append(el("p", "muted", why));
   }
+  const all = Object.values(copies).flatMap((one) => one.list);
+  const nothing = !all.some((copy) => copy.keep) && !((item.can || {}).remove || []).length;
+  if (c.project && nothing && all.some((copy) => !copy.project && copy.remove)) box.append(el("p", "muted", PICK_ALL_TO_REMOVE));
   return box;
 }
 // Whose a copy is: a plugin's, the client's own, a folder clients share, or another client's
 // (removing it there removes it for that client too, which the tray row says).
 function copyOwner(copy, client) {
   if (copy.owner === "plugin") return "a plugin's";
+  if (copy.project) return `${copy.project}'s own`;
   if (copy.owner === client) return `${CLIENT_NAMES[client]}'s own`;
   const also = (copy.also || []).map((one) => CLIENT_NAMES[one]);
   if (copy.owner === "shared") return also.length ? `shared with ${joinWords(also)}` : "shared";
@@ -283,7 +290,10 @@ function projectLine(item, c) {
   if (!clients.length || !c.folder) return null;
   // A rule in the repository root's local file names the root's folder (`can.local_in`).
   // Cursor has no setting for one skill or plugin (docs/clients.md): it loads what the project has.
-  const line = (client) => (client === "cursor" ? `Cursor loads this from ${c.folder}.` : (can.local || []).includes(client) ? fromLocal(client, (can.local_in || {})[client] || c.folder) : ((can.shared || []).includes(client) ? fromShared : fromProject)(client, c.folder));
+  // A skill no settings file sets there is the project's own copy (`can.project` without a rule file).
+  const set = (client) => (can.local || []).includes(client) || (can.shared || []).includes(client);
+  const copyLine = (client) => `${CLIENT_NAMES[client]} loads a copy from ${c.folder}.`;
+  const line = (client) => (client === "cursor" ? `Cursor loads this from ${c.folder}.` : item.kind === "skill" && !set(client) ? copyLine(client) : (can.local || []).includes(client) ? fromLocal(client, (can.local_in || {})[client] || c.folder) : ((can.shared || []).includes(client) ? fromShared : fromProject)(client, c.folder));
   return el("p", "muted", inOrder(clients).map(line).join(" "));
 }
 // In a project whose rule file Kitden does not write, for an item Claude Code has: one quiet line.
@@ -357,7 +367,7 @@ export function pluginCard(item, c, { addStep = () => {}, commandsStep = () => {
   const more = [...removeActions(item), ...commandsAction(pluginEntries(item), commandsStep)];
   // Cursor's own plugin has no switch or Remove here: its Details say where it is changed.
   const cursorOnly = (item.by || {}).cursor && !(item.through || {}).cursor && !Object.keys(item.by).some((client) => client !== "cursor");
-  return { kind: KIND_WORDS.plugin, title: item.name, id: item.source, tile: kindTile("plugin"), facts, list: copiesNode(item), why: [loadsSay(item, c), item.note, item.no_switch, cursorOnly ? CURSOR_REMOVES : null].filter(Boolean).join(" "), actions, more, after: afterOf(projectLine(item, c), outsideLine(item, c)), technical: techOf([{ title: "Plugin id", summary: tech.id }, { title: "Plugin folder", path: tech.path }, { title: "Marketplace", summary: tech.marketplace }]) };
+  return { kind: KIND_WORDS.plugin, title: item.name, id: item.source, tile: kindTile("plugin"), facts, list: copiesNode(item, c), why: [loadsSay(item, c), item.note, item.no_switch, cursorOnly ? CURSOR_REMOVES : null].filter(Boolean).join(" "), actions, more, after: afterOf(projectLine(item, c), outsideLine(item, c)), technical: techOf([{ title: "Plugin id", summary: tech.id }, { title: "Plugin folder", path: tech.path }, { title: "Marketplace", summary: tech.marketplace }]) };
 }
 
 // A plugin's switches, the one answer Library Details and Context's group header read (`only`: one
@@ -441,7 +451,7 @@ export function skillCard(item, c, { someStep = () => {}, addStep = () => {} } =
   if ((item.by || {}).cursor === "on") notes.push(NO_CURSOR_SWITCH);
   const why = [loadsSay(item, { folder: c.project ? c.folder : "", noun: "this skill" }), ...notes].join(" ");
   const after = afterOf(projectLine(item, c), outsideLine(item, c));
-  return { kind: KIND_WORDS.skill, title: item.name, id: item.source, tile: kindTile("skill"), facts, why, list: afterOf(copiesNode(item), switches), actions, more: removeActions(item), after, technical: techOf([{ title: "Skill file", path: (item.technical || {}).path }]) };
+  return { kind: KIND_WORDS.skill, title: item.name, id: item.source, tile: kindTile("skill"), facts, why, list: afterOf(copiesNode(item, c), switches), actions, more: removeActions(item), after, technical: techOf([{ title: "Skill file", path: (item.technical || {}).path }]) };
 }
 
 // A skill's switches for one project: "Turn off in this project…" and "Follow all projects…"

@@ -26,13 +26,17 @@ open the page where you fix it. When Context suggests a limit, the skill list ca
 that limit, and its line says what it costs. **Keep one…** on a copies card opens the item in the
 Library with its **Details**, which list each copy with its folder; **Keep this one…** beside a
 copy removes the others. It shows only in the plain case: every copy is a skill in your own
-folders that the client reads, not a plugin's or a project's copy, it is on and no project sets
-it, and every client still has the skill afterwards. Keeping Cursor's own copy would delete
-Claude Code's folder, so only Claude Code's copy has the button. Anywhere else the Details list
-the copies and where each comes from, with no button, and the card has none either. Where no copy
-can stay alone, the card says why: Cursor also reads Claude
-Code's and Codex's skill folders; turn off **Include Third-Party Plugins, Skills, and Other
-Configs** in Cursor Settings → Agents → Third-Party Imports to load each skill once. A card leaves once its change is applied, and comes back if you undo it.
+folders that the client reads, not a plugin's or a project's copy, it is on and no settings file
+sets it for any client (not Off, not Name only, no project's or local file), no folder it removes
+holds another skill, and every client still has the skill afterwards in every project. Keeping
+Cursor's own copy would delete Claude Code's folder, so only Claude Code's copy has the button.
+Anywhere else the Details list the copies and where each comes from, with no button, and the card
+has none either; it says "keep one" only when each client it names has a copy to keep. Where
+turning a Cursor setting off would leave Cursor exactly one copy, the card says so: Cursor also
+reads Claude Code's and Codex's skill folders; turn off **Include Third-Party Plugins, Skills, and
+Other Configs** in Cursor Settings → Agents → Third-Party Imports. With a project picked, a
+project's own copy is named as that project's, and where the Details have no button, one line says
+to pick **All projects** to remove the copy all projects load. A card leaves once its change is applied, and comes back if you undo it.
 The skill list card moves to **Can improve** instead: it says the limit is set and that a new chat
 shows the new list. With no limit to suggest, its line gives the reason Context gives.
 Four or more cards of one kind fold into one row ("35 skills load more than once"); **Show**
@@ -128,17 +132,22 @@ sends some skills by name only, and Codex shortens descriptions and then leaves 
 agent may never reach for those skills.
 
 Open **Context**. For Claude Code and Codex it reads the last chat's log and says how many skills
-went in whole. With **All projects**, the window card names the folder of that chat. Kitden keeps
+went in whole. With **All projects**, the window card names the folder of that chat. With a
+project picked that has no chat of its own, Context shows your last chat in any folder, and the
+window card names its folder ("Last chat · Nov 6 · in atlas"). Kitden keeps
 none of the log and sends nothing. Cursor gets no verdict, because Kitden cannot see what Cursor
 sends.
 
 **The fix is under the verdict:** the suggested limit, what it costs in every chat, and its **Set
-to …** button. When even 4% of the window would not fit every description, Kitden suggests 4% and
+to …** button. When no share up to 4% of the window fits every description, Kitden suggests 4% and
 says how many skills would still show only a name ("about" how many, when your last chat does not
 match Kitden's copy of Claude Code's rule and Kitden only counts); when Claude Code's built-in
 skills take most of the list, the line under it says how much. When Kitden offers no new limit (4% gives no more skills a
 description than your limit now, or 4% is set already), the same place says why: then set some
-skills to **Name only** or **Off**. A skill's **Details** name the same fix, and so
+skills to **Name only** or **Off**. Where even at 4% the names alone fill the list, it says so:
+then turn some skills off. Codex gets the same help: when no limit up to 10,000 tokens, the most
+Codex allows, fits every description but 10,000 leaves fewer skills out, Kitden suggests it and
+says how many it still leaves out and cuts short. A skill's **Details** name the same fix, and so
 does the last line of `kitden scan`.
 The strip at the top is the whole context window. Kitden measures only the skill list in it, not
 the system prompt, MCP tools, instruction files, hooks or the chat.
@@ -161,7 +170,8 @@ be picked; Escape lets the pick go.
 **A skill's Details** are the Library's own, with the same actions in the same order, and Context
 adds its facts: the size, the description, with the part the agent did not get in grey, and for
 Claude Code how often you used the skill and when you last did. A Claude Code skill it has no
-record of using says **not used** on its pill, so you can pick the ones you do not use and turn
+record of using says **not used** on its pill (not a built-in skill, as Kitden does not know
+whether Claude Code records their use, and not one your last chat did not list), so you can pick the ones you do not use and turn
 them off in one pass. The switch there is the Library's: **On**, **Name only** (Claude Code) or
 **Off**. A skill of a plugin follows its plugin. A skill you turned off stays in its group, struck
 through, so you can turn it on again, in Claude Code and in Codex. When the last chat was in
@@ -194,7 +204,9 @@ under it say what Kitden expects now:
 > **Estimate:** On a 1M window, 23 of 96 skills would show only a name. The agent may not use them.
 
 The bar, then named **Skill list now, estimate**, shows that estimate. When Kitden can only count
-the descriptions, not rebuild the list, it says "about 3 of 92" and cannot name them. When it
+the descriptions, not rebuild the list, it says "about 3 of 92" and cannot name them; when your
+settings changed after that chat, for example after **Set to 4%**, the first line says so ("Your
+settings changed after this chat: the limit is 4% now.") and the count is at the new limit. When it
 cannot estimate at all, it says why. **How this is counted** has the details.
 
 `kitden show context`, which the plugin's `context` skill runs, prints the same verdict and each
@@ -253,7 +265,16 @@ did not go through, and why; Kitden puts every file back. Changes also offers **
 If an app such as Pen writes a removed server back, the review warns you first and Changes
 says it is back. Reloading or closing the page drops what waits in the preview, so the browser
 asks first. A preview lives only while Kitden runs: after a restart, **Apply** says the preview
-is gone and nothing was changed, and **Preview again** makes a new one.
+is gone and nothing was changed, and **Preview again** makes a new one. When the restart gave a
+new link, this tab's link has expired: **Apply** says nothing was changed, and you open the link
+Kitden printed in the terminal.
+
+**Removing a skill's folder.** The review says, for each client that reads the folder, whether it
+still loads another copy, and names the projects where it would have none: "Claude Code: None in
+atlas and website" when those projects turn off the plugin that brings the other copy. The same
+for a plugin installed twice. It names the other skills inside the folder, which go with it.
+Before it shows, Kitden reads your skill folders again, so a folder you just moved out counts as
+gone.
 
 ## Look first, from the terminal
 

@@ -324,6 +324,8 @@ def _print_summary(
     counts = _have_counts(_listed(inventory, _rows(inventory, home)))
     misfits = False
     fixes: list[str] = []
+    some = False  # a suggested limit still leaves some skills short
+    full = False  # even the most Kitden offers is filled by the names alone
     blocks = []
     for client in inventory.clients:
         if column_of(client.id) != client.id:
@@ -347,9 +349,12 @@ def _print_summary(
                 if names:
                     misfits = True
                     # The fix Context names under the verdict: its suggested limit.
-                    offer = (card.get("limit") or {}).get("offer") if card else None
+                    limit = (card.get("limit") or {}) if card else {}
+                    offer = limit.get("offer")
                     if offer:
                         fixes.append(words.SCAN_FIX_ONE.format(label=offer["label"], client=name))
+                        some = some or bool(offer.get("leaves") or offer.get("leaves_say"))
+                    full = full or bool(limit.get("names_fill"))
                     lines += _wrap(_first_few(names, FEW_NAMES, ", "), "    ", "    ")
                 if folder and folder != here:
                     lines.append(
@@ -384,9 +389,10 @@ def _print_summary(
     print(words.SCAN_READ_ONLY)
     kitden = _whole(kitden_line())
     if fixes:
-        line = words.SCAN_FIX_LIMIT.format(fixes=" and ".join(fixes), kitden=kitden)
+        said = words.SCAN_FIX_MORE if some else words.SCAN_FIX_LIMIT
+        line = said.format(fixes=" and ".join(fixes), kitden=kitden)
     elif misfits:
-        line = words.SCAN_FIX_SKILLS.format(kitden=kitden)
+        line = (words.SCAN_FIX_OFF if full else words.SCAN_FIX_SKILLS).format(kitden=kitden)
     else:
         unread = words.SCAN_FIX_UNREAD[len(inventory.problems) > 1]
         line = words.SCAN_FIX if warned else unread if inventory.problems else words.SCAN_OPEN

@@ -536,34 +536,44 @@ def _kept_items(inventory, name: str, gone: str, project: str | None) -> list:
     ]
 
 
+def skill_left_without(inventory, folders, name: str, clients) -> dict[str, list[str | None]]:
+    """Client -> the places where it would have no copy of the skill `name` once the skill
+    folders `folders` are gone (`left_without`): a copy inside one of them goes with it."""
+    from kitden.views.effective import left_without  # effective.py reads match.py, which reads this
+
+    gone = [os.path.realpath(folder) for folder in folders]
+
+    def is_copy(i) -> bool:
+        return i.kind is ItemKind.SKILL and i.name == name and i.source.path is not None
+
+    def goes(i) -> bool:
+        path = os.path.realpath(str(i.source.path))
+        return any(path.startswith(f"{folder}/") for folder in gone)
+
+    return left_without(inventory, clients, is_copy, goes)
+
+
 def skill_keepers(inventory, item, readers: list[str]) -> list[str]:
-    """The readers that still load another copy of the skill once its folder is gone. A skill
-    inside that folder goes with it (Codex reads those too)."""
+    """The readers that still load another copy of the skill once its folder is gone, in every
+    place they load it now (`skill_left_without`). A skill inside that folder goes with it
+    (Codex reads those too)."""
     gone = os.path.dirname(os.path.realpath(item.source.path))
     project = item.project if item.scope is Scope.PROJECT else None
     keeps = _kept_copies(inventory, item.name, gone, project) & set(readers)
+    keeps -= set(skill_left_without(inventory, [gone], item.name, keeps))
     return [c for c in CLIENTS if c in keeps]
 
 
-def lost_inside(inventory, folder: str, client: str, name: str) -> list[str]:
-    """The other skills `client` loses when the skill folder of `name` goes: those inside it, on
-    or off, that it loads from nowhere else."""
-    gone = os.path.realpath(folder)
-    inside = [
-        i
-        for i in inventory.items
-        if i.client == client
-        and i.kind is ItemKind.SKILL
-        and i.name != name
-        and i.source.path is not None
-        and os.path.realpath(i.source.path).startswith(f"{gone}/")
-    ]
-    lost = set()
-    for i in inside:
-        project = i.project if i.scope is Scope.PROJECT else None
-        if client not in _kept_copies(inventory, i.name, gone, project):
-            lost.add(i.name)
-    return sorted(lost)
+def inside_skills(folder: str, name: str | None = None) -> list[str]:
+    """The other skills inside a skill's folder, read from disk: they go with it. A client may
+    list none of them (Kitden's Cursor scan does not look inside a skill's folder)."""
+    root = Path(folder)
+    names = {
+        front_matter(path).get("name") or path.parent.name
+        for path in root.rglob("SKILL.md")
+        if path.parent != root
+    }
+    return sorted(names - {name})
 
 
 def _offer_row(offer: dict, routes: dict, installed: list[str], refusal: str | None) -> dict:
