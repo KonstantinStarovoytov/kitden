@@ -202,7 +202,7 @@ def test_keep_is_not_offered_when_any_codex_skills_config_names_a_copy(page):
     trusted project's file, in an untrusted one's, and one that says `enabled = true` in the
     user's file. The Details still list both copies."""
     home = page.home
-    names = ("cxplain", "cxproj", "cxwild", "cxon")
+    names = ("cxplain", "cxproj", "cxwild", "cxon", "cxdir")
     paths = {n: _skill(home, ".agents/skills", n) for n in names}
     for name in names:
         _skill(home, ".codex/skills", name)
@@ -215,6 +215,9 @@ def test_keep_is_not_offered_when_any_codex_skills_config_names_a_copy(page):
     wild.write_text(entry.format(home / ".codex/skills/cxwild", "false"))
     user = home / ".codex/config.toml"
     user.write_text(user.read_text() + "\n" + entry.format(paths["cxon"], "true"))
+    # An entry whose path is the skill's folder, not its SKILL.md, names the copy too.
+    folder = '[[skills.config]]\npath = "{}"\nenabled = false\n'.format(paths["cxdir"])
+    user.write_text(user.read_text() + "\n" + folder)
     adapters = {a.id: a for a in default_adapters(home)}
     answer = library_map(build_inventory(home), adapters, None)
     keeps = {}
@@ -223,7 +226,13 @@ def test_keep_is_not_offered_when_any_codex_skills_config_names_a_copy(page):
         if item["name"] in names:
             assert len(rows) == 2, item["name"]
             keeps[item["name"]] = any(row["keep"] for row in rows)
-    assert keeps == {"cxplain": True, "cxproj": False, "cxwild": False, "cxon": False}
+    assert keeps == {
+        "cxplain": True,
+        "cxproj": False,
+        "cxwild": False,
+        "cxon": False,
+        "cxdir": False,
+    }
 
 
 def test_keep_is_not_offered_when_the_folder_to_remove_holds_another_skill(page):

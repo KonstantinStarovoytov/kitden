@@ -208,7 +208,7 @@ def skills_off(config: dict) -> set[str]:
 
 
 def skills_named(config: dict) -> set[str]:
-    """What any `[[skills.config]]` entry names, whatever it sets: a SKILL.md's real path, or a
+    """What any `[[skills.config]]` entry names, whatever it sets: the real path it gives, or a
     skill's name (an entry with a `name` matches every skill of that name)."""
     rules = as_dict(config.get("skills")).get("config")
     named = set()

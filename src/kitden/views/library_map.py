@@ -365,7 +365,7 @@ def _plain(inventory, item: Item) -> bool:
     """The one case where Keep this one… is offered: a skill in a user-level folder the client
     reads, not a plugin's or a project's copy, and every client's item of its file is on and set
     by no settings file (not Off, not Name only, no project's or local file, no Codex
-    `[[skills.config]]` entry in any config.toml, by its path or its name)."""
+    `[[skills.config]]` entry in any config.toml, by its SKILL.md, its folder or its name)."""
     if not (
         item.kind is ItemKind.SKILL
         and item.scope is Scope.USER
@@ -375,7 +375,8 @@ def _plain(inventory, item: Item) -> bool:
     ):
         return False
     path = item.source.path
-    if {path, item.name} & inventory.skill_rules:
+    # An entry names the copy by its SKILL.md, its folder or its name.
+    if {path, os.path.dirname(path), item.name} & inventory.skill_rules:
         return False
     holders = [i for i in inventory.items if i.kind is ItemKind.SKILL and i.source.path == path]
     ruled = any(
