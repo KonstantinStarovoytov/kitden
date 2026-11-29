@@ -743,6 +743,32 @@ def test_a_stopped_demo_exits_cleanly_and_deletes_its_folder(tmp_path, signal_na
     assert list(tmp_path.iterdir()) == []
 
 
+@pytest.mark.parametrize("later", [0.05, 0.2, 0.4])
+def test_a_second_ctrl_c_from_uv_exits_quietly(tmp_path, later):
+    # Under `uvx … kitden demo` uv passes a second Ctrl+C about 200 ms after the terminal's
+    # (cli._delete); it printed a Python traceback half the time (round 3, I5).
+    process = subprocess.Popen(
+        [sys.executable, "-m", "kitden", "demo", "--no-browser", "--size", "small"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env={**os.environ, "TMPDIR": str(tmp_path)},
+    )
+    try:
+        port = int(re.search(r"127\.0\.0\.1:(\d+)/", _first_line(process)).group(1))
+        assert _listening(port)
+        process.send_signal(signal.SIGINT)
+        time.sleep(later)
+        if process.poll() is None:
+            process.send_signal(signal.SIGINT)
+        _, err = process.communicate(timeout=15)
+    finally:
+        process.kill()
+    assert "Traceback" not in err
+    assert process.returncode in (0, -signal.SIGINT)
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_an_unsupported_system_stops_with_one_sentence(monkeypatch, capsys):
     monkeypatch.setattr(cli.system, "SYSTEM", "plan9")
     assert main(["open"]) == 5

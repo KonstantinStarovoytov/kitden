@@ -28,7 +28,7 @@ dependencies = [
 ]
 
 [project.scripts]
-kitden = "kitden.cli:main"
+kitden = "kitden.cli:run"
 
 [project.urls]
 Homepage = "https://github.com/KonstantinStarovoytov/kitden"

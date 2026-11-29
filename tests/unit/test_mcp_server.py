@@ -11,6 +11,7 @@ from kitden import mcp_server
 from kitden.clients import version_cache
 from kitden.demo import build_demo_home, demo_build
 from kitden.mcp_server import create_server
+from kitden.views.answers import SHORT
 from kitden.views.inventory import build_inventory
 from kitden.web.app import create_app
 from tests.conftest import all_text, fake_client_command, make_home, write_cursor_fixture_state
@@ -33,7 +34,20 @@ def home(tmp_path):
 
 
 def server_for(home, cwd=None):
-    return create_server(lambda: build_inventory(home), cwd=lambda: str(cwd or home))
+    return create_server(lambda: build_inventory(home), cwd=lambda: str(cwd or home), home=home)
+
+
+def demo_server(tmp_path, size="medium"):
+    home = build_demo_home(tmp_path, size)
+    return create_server(demo_build(home), cwd=lambda: str(home / "work/atlas"), home=home)
+
+
+async def text_of(server, tool, **arguments):
+    """The answer as the agent reads it: the text that goes into its context."""
+    async with Client(server) as client:
+        result = await client.call_tool(tool, arguments)
+    assert not result.is_error, result.content
+    return result.content[0].text
 
 
 async def call(server, tool, **arguments):
@@ -83,8 +97,10 @@ async def test_each_tool_says_when_to_use_it_and_what_project_path_takes(home):
 
 async def test_show_setup_matches_the_page_project_view(home):
     website = str(home / "work/website")
-    data = await call(server_for(home), "show_setup", project_path=website)
-    from_mcp = {v["client"]: {i["id"] for i in v["items"]} for v in data["views"]}
+    from_mcp = {}
+    for client in ("claude_code", "claude_desktop_code_tab", "codex", "cursor"):
+        data = await call(server_for(home), "show_setup", project_path=website, client=client)
+        from_mcp |= {v["client"]: {i["id"] for i in v["items"]} for v in data["views"]}
 
     app = create_app(lambda: build_inventory(home), token="tok", port=47800)
     with TestClient(app, base_url="http://127.0.0.1:47800") as page:
@@ -111,16 +127,24 @@ async def test_outside_any_project_shows_user_level_setup(home):
     assert "neon" in names and "api-docs" not in names
 
 
+async def every_finding(server, **arguments):
+    found = []
+    for client in ("claude_code", "codex", "cursor"):
+        data = await call(server, "list_findings", client=client, **arguments)
+        found += [f for f in data["findings"] if f not in found]
+    return found
+
+
 async def test_findings_include_gateway_bypasses(home):
-    data = await call(server_for(home), "list_findings", project_path=str(home / "work/website"))
-    types = {f["type"] for f in data["findings"]}
+    found = await every_finding(server_for(home), project_path=str(home / "work/website"))
+    types = {f["type"] for f in found}
     assert {"bypasses_gateway", "scope_override"} <= types
-    assert all(f["clients"] for f in data["findings"])
+    assert all(f["clients"] for f in found)
 
 
 async def test_list_findings_names_no_instruction_file(home):
-    data = await call(server_for(home), "list_findings")
-    assert all("instructions" not in f["kinds"] for f in data["findings"])
+    data = await call(server_for(home), "list_findings", kind="instructions")
+    assert data["findings"] == []
 
 
 async def test_explain_item_lists_every_definition_and_the_winner(home):
@@ -194,16 +218,27 @@ async def test_no_secret_values_in_any_answer_and_no_file_changes(home):
     assert _hashes(home) == before
 
 
-async def test_unknown_client_is_an_error(home):
+async def test_a_wrong_client_or_kind_is_an_error_that_names_the_right_ones(home):
+    # An agent that guessed "claude" or "skils" learns what to ask instead (round 3, A5).
+    wrong = [
+        ("show_setup", {"client": "claude"}, "Unknown client: claude. Use one of: claude_code"),
+        ("list_findings", {"client": "Claude Code"}, "Use one of: claude_code"),
+        ("show_setup", {"kind": "skils"}, "Unknown kind: skils. Use one of: mcp_server, skill"),
+        ("explain_item", {"name": "pdf", "kind": "skils"}, "Use one of: mcp_server, skill"),
+    ]
     async with Client(server_for(home)) as client:
-        result = await client.call_tool("show_setup", {"client": "vim"})
-    assert result.is_error
+        for tool, arguments, said in wrong:
+            result = await client.call_tool(tool, arguments)
+            assert result.is_error, (tool, arguments)
+            assert said in result.content[0].text, result.content[0].text
 
 
 def test_server_is_named_kitden_and_points_to_kitden_open(home):
     server = server_for(home)
     assert server.name == "kitden"
     assert "kitden open" in server.instructions
+    # The first tool to call is the short one.
+    assert "Call show_setup first, with no arguments" in server.instructions
 
 
 def test_kitden_mcp_reads_versions_from_the_cache_and_runs_no_command(home, tmp_path, monkeypatch):
@@ -239,7 +274,7 @@ async def test_a_same_name_note_names_the_client_with_another_source(home):
     from tests.unit.test_local_gateway_move import add_claude
 
     add_claude(home, "neon", {"type": "http", "url": "https://other.invalid/mcp"})
-    data = await call(server_for(home), "list_findings")
+    data = await call(server_for(home), "list_findings", client="codex")
     (note,) = [f for f in data["findings"] if f["type"] == "same_name_other_source"]
     assert note["clients"] == ["claude_code", "codex"]
     assert note["explanation"].endswith("but Codex's neon comes from another source")
@@ -256,3 +291,76 @@ async def test_explain_item_sees_a_skill_turned_off_in_one_project(tmp_path):
     claude = next(d for d in data["definitions"] if d["client"] == "claude_code")
     assert claude["enabled"] == "off"
     assert claude["why"] == "Does not load: it is turned off."
+
+
+async def test_a_default_answer_is_short_on_the_large_sample(tmp_path):
+    # Before: show_setup {} sent 336,000 characters on the large sample, list_findings 128,000
+    # (round 3, A2). A default answer is a summary that says how to ask for more.
+    server = demo_server(tmp_path, "large")
+    for tool in ("show_setup", "list_findings"):
+        text = await text_of(server, tool)
+        assert len(text) <= SHORT, (tool, len(text))
+        assert "call show_setup with client" in json.loads(text)["more"]
+    summary = json.loads(await text_of(server, "show_setup"))
+    claude = next(c for c in summary["clients"] if c["client"] == "claude_code")
+    assert claude["loads"]["skill"] > 50
+
+
+async def test_list_findings_names_the_skills_the_last_chat_cut(tmp_path):
+    # The page's first card, in its words: which skills, why, and the fix it offers (A1).
+    server = demo_server(tmp_path)
+    summary = await call(server, "list_findings")
+    first = summary["attention"][0]
+    assert first.startswith(
+        "Skill list in Claude Code: 4 skills showed only a name in your last Claude Code chat. "
+        "Set to 1.1% fits them"
+    )
+    assert "The skills: brandkit, release-notes" in first
+    data = await call(server, "list_findings", client="claude_code")
+    cut = data["findings"][0]
+    assert (cut["type"], cut["severity"], cut["clients"]) == (
+        "skill_list",
+        "warning",
+        ["claude_code"],
+    )
+    assert "brandkit" in cut["names"]
+    setup = await call(server, "show_setup")
+    assert setup["attention"][0] == first
+
+
+async def test_a_file_kitden_could_not_read_is_in_the_findings(tmp_path):
+    # The sample's website/.cursor/mcp.json has a syntax error; the page and the scan say so (A3).
+    server = demo_server(tmp_path)
+    said = (
+        "Could not read mcp.json: In project website: the file has a syntax error, so items "
+        "from Cursor may be missing or wrong"
+    )
+    assert said in (await call(server, "list_findings"))["attention"]
+    assert said in (await call(server, "show_setup"))["attention"]
+    data = await call(server, "list_findings", client="cursor")
+    (found,) = [f for f in data["findings"] if f["type"] == "unreadable"]
+    assert found["path"].endswith("work/website/.cursor/mcp.json")
+
+
+async def test_explain_item_names_the_switch_the_page_offers_a_skill(tmp_path):
+    # Context offers On / Name only / Off for a Claude Code skill, not only Remove (A4).
+    data = await call(demo_server(tmp_path), "explain_item", name="brandkit", kind="skill")
+    switches = {d["client"]: d["switch"] for d in data["definitions"]}
+    assert switches["claude_code"] == ["On", "Name only", "Off"]
+    assert switches.get("codex", ["On", "Off"]) == ["On", "Off"]
+    assert switches.get("cursor", []) == []
+
+
+def test_a_skill_list_that_fits_now_is_not_counted_as_notes():
+    # A skill list changed since the chat is an Overview card, not notes: its cut names are not
+    # counted one note each (Lantern on #252).
+    from kitden.views.answers import notes_of
+
+    card = {"type": "skill_list", "severity": "info", "names": ["a", "b", "c"], "kinds": ["skill"]}
+    note = {
+        "type": "scope_override",
+        "severity": "info",
+        "names": ["neon"],
+        "kinds": ["mcp_server"],
+    }
+    assert notes_of([card, note]) == 1

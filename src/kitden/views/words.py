@@ -728,18 +728,23 @@ SCAN_WARNINGS = "{n} {warnings}: {said}."
 # The notes are the findings that need no fix (severity info).
 SCAN_NOTES = "{n} {notes} (nothing to fix): {command}"
 SCAN_SEE = "See: {command}"
-SCAN_FINDINGS = "kitden show findings"
+SCAN_FINDINGS = "{kitden} show findings"
+# The notes are listed on the page; `kitden show findings` gives a summary of them.
+SCAN_PAGE = "{kitden} open"
 SCAN_READ_ONLY = "Your agents' settings were not changed: scan only reads them."
 # The last line: skills that did not fit; else a warning or a file that could not be read; else
 # nothing wrong.
 # The fix Context names: its suggested limit ("Set to 1.1% for Claude Code"); else what its
 # reason says.
-SCAN_FIX_LIMIT = "To make the skills fit, press {fixes}: kitden open"
+SCAN_FIX_LIMIT = "To make the skills fit, press {fixes}: {kitden} open"
 SCAN_FIX_ONE = "{label} for {client}"
-SCAN_FIX_SKILLS = "To make the skills fit, set some skills to Name only or Off: kitden open"
-SCAN_FIX = "To fix the warnings: kitden open"
+SCAN_FIX_SKILLS = "To make the skills fit, set some skills to Name only or Off: {kitden} open"
+SCAN_FIX = "To fix the warnings: {kitden} open"
 SCAN_FIX_UNREAD = (
-    "To fix the file Kitden could not read: kitden open",
-    "To fix the files Kitden could not read: kitden open",
+    "To fix the file Kitden could not read: {kitden} open",
+    "To fix the files Kitden could not read: {kitden} open",
 )
-SCAN_OPEN = "To see or change it: kitden open"
+SCAN_OPEN = "To see or change it: {kitden} open"
+# `{kitden}` above: how to run Kitden again. Under uvx no `kitden` command is left, so the line
+# that ran it (README).
+UVX_KITDEN = "uvx --python 3.13 kitden"

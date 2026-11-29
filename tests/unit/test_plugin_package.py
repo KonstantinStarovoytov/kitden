@@ -125,6 +125,8 @@ def test_the_audit_skill_suggests_and_changes_nothing():
     # The whole setup is too large for one answer; some items only their client can change.
     for field in ("--client", "kitden show item", "`actions`", "`change_hint`"):
         assert field in body
+    # `kitden show findings` alone is a summary: the notes come with a client.
+    assert "kitden show findings --client CLIENT" in body
 
 
 def test_the_install_skill_asks_first_and_names_each_way():
@@ -173,7 +175,7 @@ def test_the_readmes_say_what_the_plugin_gives():
     for name in SKILLS:
         assert f"`{name}`" in plugin, name
     readme = (ROOT / "README.md").read_text()
-    assert "| **MCP server** |" in readme and "| **Plugin** |" in readme
+    assert "| **For agents** |" in readme and "kitden mcp" in readme
     assert "/kitden:audit" in readme and "/kitden:context" in readme
 
 

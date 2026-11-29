@@ -446,9 +446,9 @@ def test_show_setup_names_an_off_client(tmp_path, capsys):
     assert main(["show", "setup", "--client", "codex", "--home", str(home)]) == 2
     out = capsys.readouterr()
     assert "Codex is turned off in Kitden." in out.err
-    assert "Unknown or missing" not in out.err
+    assert "Unknown" not in out.err
     assert main(["show", "setup", "--client", "nope", "--home", str(home)]) == 2
-    assert "Unknown or missing client: nope" in capsys.readouterr().err
+    assert "Unknown client: nope" in capsys.readouterr().err
 
 
 def test_the_first_scan_has_no_step_for_an_off_client(tmp_path):

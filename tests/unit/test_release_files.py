@@ -19,11 +19,15 @@ def test_the_version_is_the_same_everywhere():
     assert kitden.__version__ == version
     for manifest in ("plugins/kitden/plugin.json", "plugins/kitden/.claude-plugin/plugin.json"):
         assert json.loads((ROOT / manifest).read_text())["version"] == version
-    assert f'KITDEN_VERSION="{version}"' in (ROOT / "install.sh").read_text()
-    assert f'$KitdenVersion = "{version}"' in (ROOT / "install.ps1").read_text()
     registry = json.loads((ROOT / "server.json").read_text())
     assert registry["version"] == version
     assert [p["version"] for p in registry["packages"]] == [version]
+
+
+def test_no_install_script_pins_a_version():
+    # install.sh installed `kitden==<version>`, and then neither `uv tool upgrade kitden` nor the
+    # page's Update found a newer release (round 3, I2). No paper pointed to it: it is gone.
+    assert not (ROOT / "install.sh").exists() and not (ROOT / "install.ps1").exists()
 
 
 def test_the_registry_entry_matches_the_package():

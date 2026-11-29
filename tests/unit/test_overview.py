@@ -919,7 +919,7 @@ def test_after_the_largest_share_is_set_the_card_says_what_context_says(tmp_path
 def test_a_skill_list_card_with_no_offer_gives_contexts_reason():
     # Round 3, row 5 (04-C11): Codex's card said nothing of why there is no fix.
     from kitden.views import words
-    from kitden.views.overview import _context
+    from kitden.views.overview import skill_list_cards as _context
 
     why = words.CODEX_LIMIT_NOT_ENOUGH.format(n="10,000")
     card = {
@@ -936,7 +936,7 @@ def test_a_skill_list_card_with_no_offer_gives_contexts_reason():
 
 
 def test_a_largest_share_that_leaves_some_says_so_on_the_card():
-    from kitden.views.overview import _context
+    from kitden.views.overview import skill_list_cards as _context
 
     offer = {
         "fraction": 0.04,

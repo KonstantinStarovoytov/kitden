@@ -268,8 +268,10 @@ folder. It changes none of your settings.
 It prints one block for each agent, with the problem first: whether the skill list fit, and the
 skills that did not. Under it one line says what the agent has on this computer, such as `On this
 computer: 2 plugins, 4 skills`. The last lines count the warnings and notes and say what to do
-next. `kitden show findings` prints every note, and `kitden scan --json` prints everything the page
-shows.
+next, in a line you can run: after `uvx`, which installs nothing, the line starts with `uvx`.
+The page lists the notes.
+`kitden show findings --client CLIENT` prints every finding of one client, and `kitden scan
+--json` prints everything the page shows.
 
 When Kitden has to ask Codex for its plugins, `scan` says so and waits up to 15 seconds.
 
@@ -402,14 +404,34 @@ JSON of `kitden scan --json` and `kitden show`, which can get new fields; the ot
 Kitden's data folder, which it keeps for itself; and how Kitden reads a client when that client
 changes its own files ([what Kitden relies on](clients.md)).
 
-## Let your agent read your setup
+## For agents: the plugin or the MCP server
 
-In Kitden, choose **Let agents read this setup**. Then ask your agent **"show my setup"**.
-Kitden's own tools only read. Servers moved into the gateway add their tools, which do what
-those servers do.
+Your agent can ask Kitden what each client loads, where an item comes from, what loads twice,
+and which skills your last chat cut, why, and what to do. Two ways give the same answers, and
+both only read. Use one of them in each client: with both, the agent has two ways to the same
+answer.
 
-Already have the `kitden` command? [Add to Cursor](https://cursor.com/en/install-mcp?name=kitden&config=eyJjb21tYW5kIjoia2l0ZGVuIiwiYXJncyI6WyJtY3AiXX0=).
-The plain link is `cursor://anysphere.cursor-deeplink/mcp/install?name=kitden&config=eyJjb21tYW5kIjoia2l0ZGVuIiwiYXJncyI6WyJtY3AiXX0=`.
+- **The plugin**, for Claude Code and Codex: six skills that run `kitden show` in the terminal,
+  and commands such as `/kitden:audit` and `/kitden:context`. Nothing runs by itself.
+  [More](../plugins/kitden/README.md).
+- **The MCP server**, for Claude Code, Codex and Cursor: four tools the agent calls
+  (`show_setup`, `list_findings`, `explain_item`, `list_projects`). It is the `kitden` entry the
+  gateway uses too. Servers moved into the gateway add their tools, which do what those servers do.
+  Take it for Cursor, or when you use the gateway.
+
+The agent calls `show_setup` first. By default `show_setup` and `list_findings` give a short
+summary, at most 4,000 characters on the large sample: what each client loads, by kind, and
+what needs attention. The agent asks for one client, one kind or one name to get the long
+lists.
+
+| Client | Add | Remove |
+| --- | --- | --- |
+| Claude Code | Plugin: `/plugin install kitden --marketplace KonstantinStarovoytov/kitden`. MCP server: on the page, **Let agents read this setup → Add…** | Plugin: `claude plugin uninstall kitden@kitden`. MCP server: the same page, **Remove…** |
+| Codex | Plugin: `codex plugin marketplace add KonstantinStarovoytov/kitden`, then `codex plugin add kitden@kitden`. MCP server: the page, **Add…** | Plugin: `codex plugin remove kitden@kitden`. MCP server: the page, **Remove…** |
+| Cursor | MCP server: the page, **Add…**; or, with the `kitden` command installed, [Add to Cursor](https://cursor.com/en/install-mcp?name=kitden&config=eyJjb21tYW5kIjoia2l0ZGVuIiwiYXJncyI6WyJtY3AiXX0=) | The page, **Remove…** |
+
+The plain Cursor link is `cursor://anysphere.cursor-deeplink/mcp/install?name=kitden&config=eyJjb21tYW5kIjoia2l0ZGVuIiwiYXJncyI6WyJtY3AiXX0=`.
+Then ask your agent **"show my setup"**.
 
 ## Report a bug
 

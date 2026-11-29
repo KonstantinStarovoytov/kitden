@@ -23,8 +23,9 @@ nothing from it.
   plugin's newest version when the chat's version was removed by an update, and whether a skill's
   `agents/openai.yaml` keeps it off the list. For a skill built into
   Claude Code, which has no file, the description an earlier chat sent, from the newest chat files.
-  Kitden uses them to size the skill list and keeps none of it. The page, `kitden show context`
-  and `kitden scan` all do this check. `kitden scan` prints in your terminal one line about each
+  Kitden uses them to size the skill list and keeps none of it. The page, `kitden show context`,
+  `kitden show setup` and `findings`, the MCP server's `show_setup` and `list_findings`, and
+  `kitden scan` all do this check. `kitden scan` prints in your terminal one line about each
   skill list, the names of the first five skills that did not fit, and nothing else from the chats. When the folder you run
   it in has no chat, it reads the client's last chat in any folder and also prints that folder's
   path. `kitden show context` does the same, unless you give `--project`.
@@ -83,10 +84,13 @@ nothing from it.
   as with any web request, PyPI or GitHub also see your IP address.
   This also happens when Kitden cannot update itself, and then the page shows the command to run.
 
-## The plugin and your agent
+## The plugin, the MCP server and your agent
 
-The plugin's skills ask your agent to run `kitden show`. The answer goes into the chat, so your
-agent and the company behind it see it, under their own privacy terms. Secret values, such as
+The plugin's skills ask your agent to run `kitden show`, and the MCP server (`kitden mcp`) gives
+the same answers to an agent's tool calls. The answer goes into the chat, so your agent and the
+company behind it see it, under their own privacy terms. It holds the full paths of the files
+it names, and those paths often hold your user name. `show_setup` and `list_findings` (and
+`kitden show setup` and `findings`) also name the skills that did not fit in your last chat. Secret values, such as
 tokens in a server's settings, are replaced with `[secret]` first. The one exception is
 `kitden show context`: it prints each skill's description as written in its `SKILL.md`, and
 Kitden does not replace anything in it. Keep secrets out of a skill's description. It also prints

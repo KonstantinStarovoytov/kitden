@@ -75,6 +75,13 @@ def run_server(
                 return True
             return bool(stop_when and stop_when())
 
+        def handle_exit(self, sig, frame) -> None:
+            # `uv run` and `uvx` pass a second Ctrl+C about 200 ms after the terminal's
+            # (_delete): the stop is under way, so it does not force one with a traceback.
+            if self.should_exit and sig == signal.SIGINT:
+                return
+            super().handle_exit(sig, frame)
+
         async def shutdown(self, sockets=None) -> None:
             # End the open pages' event streams first, so the stop needs no forced cancel.
             events = getattr(getattr(app, "state", None), "events", None)
@@ -375,14 +382,32 @@ def _print_summary(
         print(line)
     warned = any(f["severity"] == "warning" for f in findings)
     print(words.SCAN_READ_ONLY)
+    kitden = _whole(kitden_line())
     if fixes:
-        line = words.SCAN_FIX_LIMIT.format(fixes=" and ".join(fixes))
-        print("\n".join(_wrap(line, "", "")))
+        line = words.SCAN_FIX_LIMIT.format(fixes=" and ".join(fixes), kitden=kitden)
     elif misfits:
-        print(words.SCAN_FIX_SKILLS)
+        line = words.SCAN_FIX_SKILLS.format(kitden=kitden)
     else:
         unread = words.SCAN_FIX_UNREAD[len(inventory.problems) > 1]
-        print(words.SCAN_FIX if warned else unread if inventory.problems else words.SCAN_OPEN)
+        line = words.SCAN_FIX if warned else unread if inventory.problems else words.SCAN_OPEN
+        line = line.format(kitden=kitden)
+    print("\n".join(_wrap(line, "", "")))
+
+
+def kitden_line() -> str:
+    """How to run Kitden again from this terminal: `kitden`, or under uvx, which leaves no
+    `kitden` command behind, the uvx line. uv sets UV for what it runs, and puts the program's
+    own folder first on PATH, so that folder is not looked in (uv 0.10.10, checked
+    2026-11-29)."""
+    from kitden.views import words
+
+    own = Path(sys.prefix) / "bin"
+    path = os.pathsep.join(
+        p for p in os.environ.get("PATH", "").split(os.pathsep) if Path(p) != own
+    )
+    if "UV" in os.environ and shutil.which("kitden", path=path) is None:
+        return words.UVX_KITDEN
+    return "kitden"
 
 
 def _rows(inventory: Inventory, home: Path) -> "list[ProjectRow]":
@@ -456,41 +481,18 @@ def _first_few(said: list[str], few: int, joiner: str) -> str:
     return f"{shown} {_whole(words.SCAN_MORE.format(n=rest))}" if rest > 0 else shown
 
 
-def _warning(finding: dict, by_id: dict) -> str:
-    """A warning in words, without the paths its explanation lists."""
-    from kitden.model import CLIENT_WORDS, FindingType
-    from kitden.views import words
-    from kitden.views.findings import base_name
-    from kitden.views.overview import KIND_WORDS
-
-    item = by_id.get(finding["items"][0]) if finding["items"] else None
-    if finding["type"] != FindingType.DUPLICATE_IN_CLIENT or item is None:
-        return finding["explanation"].rstrip(".")
-    n = len(finding["items"])
-    return words.SCAN_LOADS.format(
-        client=CLIENT_WORDS.get(finding["client"], finding["client"]),
-        kind=KIND_WORDS.get(str(item.kind), str(item.kind)),
-        name=base_name(item),
-        times=words.times(n),
-    )
-
-
 def _findings_lines(findings: list[dict], by_id: dict) -> list[str]:
     """The first warnings in words, then how many notes (as the Overview folds them), and where to
     read them: one sentence,
     in lines of at most 80 columns. No lines when there are no findings."""
-    from types import SimpleNamespace
-
     from kitden.views import words
-    from kitden.views.overview import note_count
+    from kitden.views.answers import notes_of, warning_words
 
-    warnings = [_warning(f, by_id) for f in findings if f["severity"] == "warning"]
+    warnings = [warning_words(f, by_id) for f in findings if f["severity"] == "warning"]
     # The notes as the Overview counts them: items with the same words fold into one row.
-    infos = [f for f in findings if f["severity"] != "warning"]
-    notes = note_count(
-        [SimpleNamespace(names=f["names"], type=f["type"], kinds=f.get("kinds", [])) for f in infos]
-    )
-    command = _whole(words.SCAN_FINDINGS)
+    notes = notes_of(findings)
+    command = _whole(words.SCAN_FINDINGS.format(kitden=kitden_line()))
+    page = _whole(words.SCAN_PAGE.format(kitden=kitden_line()))
     parts = []
     if warnings:
         said = _first_few(warnings, FEW_WARNINGS, "; ")
@@ -498,7 +500,7 @@ def _findings_lines(findings: list[dict], by_id: dict) -> list[str]:
         parts.append(words.SCAN_WARNINGS.format(n=len(warnings), warnings=word, said=said))
     if notes:
         word = "note" if notes == 1 else "notes"
-        parts.append(words.SCAN_NOTES.format(n=notes, notes=word, command=command))
+        parts.append(words.SCAN_NOTES.format(n=notes, notes=word, command=page))
     elif warnings:
         parts.append(words.SCAN_SEE.format(command=command))
     return _wrap(" ".join(parts), "", "  ")
@@ -553,8 +555,9 @@ def _scan(args: argparse.Namespace) -> int:
         context = answers.context_answer(
             inventory, home or Path.home(), str(Path.cwd()), anywhere=True
         )
-        # The findings for the current folder, as `kitden show findings` gives them.
-        findings = answers.findings_answer(inventory, str(Path.cwd()))["findings"]
+        # The findings for the current folder; the skill list and the files Kitden could not
+        # read have lines of their own above.
+        findings = answers.all_findings(inventory, str(Path.cwd()))
         cards = {card["client"]: card for card in context["clients"]}
         here = context["project"]["path"] if context["project"] else None
         _print_summary(inventory, cards, findings, here, home or Path.home())
@@ -578,9 +581,9 @@ def _show_answer(args: argparse.Namespace) -> int:
     inventory = answers.read_setup(home)
     try:
         if args.what == "setup":
-            answer = answers.setup_answer(inventory, folder, args.client)
+            answer = answers.setup_answer(inventory, folder, args.client, args.kind, home)
         elif args.what == "findings":
-            answer = answers.findings_answer(inventory, folder)
+            answer = answers.findings_answer(inventory, folder, args.client, args.kind, home)
         elif args.what == "item":
             answer = answers.item_answer(inventory, folder, args.name, args.kind)
         elif args.what == "projects":
@@ -598,6 +601,15 @@ def _show_answer(args: argparse.Namespace) -> int:
     json.dump(answer, sys.stdout, indent=2)
     print()
     return 0
+
+
+def run() -> None:
+    """The `kitden` command. Once Kitden is done, a late Ctrl+C (uv passes a second one, see
+    _delete) does nothing: Python would print a traceback while it exits."""
+    code = main()
+    with contextlib.suppress(ValueError):
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+    sys.exit(code)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -632,8 +644,8 @@ def main(argv: list[str] | None = None) -> int:
             "(for context: with no chat there, the last chat in any folder)"
         ),
     )
-    show.add_argument("--client", help="for setup: only this client")
-    show.add_argument("--kind", help="for item: mcp_server, skill, plugin, hook, ...")
+    show.add_argument("--client", help="for setup and findings: only this client")
+    show.add_argument("--kind", help="for setup, findings and item: mcp_server, skill, plugin, ...")
     mcp = commands.add_parser("mcp", help="run the Kitden MCP server and gateway over stdio")
     mcp.add_argument(
         "--read-only", action="store_true", help="offer only Kitden's own tools, which only read"
