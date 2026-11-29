@@ -182,6 +182,7 @@ def test_read_only_keeps_the_plain_instructions_and_starts_no_gateway(home, monk
     assert (
         made.pop("ruled")() == frozenset()
     )  # read-only mode still reads the rules; this home has none
+    assert made.pop("home") == home
     assert made == {"ran": True}
 
 
@@ -232,7 +233,8 @@ async def test_kitdens_own_tools_see_the_servers_in_the_gateway(home, monkeypatc
     mcp_server.run(home)
     here = {"project_path": str(website)}
     setup = await served["own"].call_tool("show_setup", {"client": "claude_code", **here})
-    found = await served["own"].call_tool("list_findings", here)
+    # Every finding of Claude Code, the one client this home has.
+    found = await served["own"].call_tool("list_findings", {"client": "claude_code", **here})
 
     views = setup.structured_content["views"]
     items = [i for view in views for i in view["items"] if i["name"] == "files"]
@@ -244,7 +246,9 @@ async def test_kitdens_own_tools_see_the_servers_in_the_gateway(home, monkeypatc
         shown = page.get("/api/findings", params={"project": str(website)}).json()
     # The page's notes leave out a server outside the gateway; an agent still hears of it.
     every = found.structured_content["findings"]
-    assert [f["id"] for f in every if f["type"] != "bypasses_gateway"] == [f["id"] for f in shown]
+    # The skill list and unreadable files are the page's cards, not its notes.
+    cards = ("bypasses_gateway", "skill_list", "unreadable")
+    assert {f["id"] for f in every if f["type"] not in cards} == {f["id"] for f in shown}
 
 
 async def test_a_server_with_a_start_folder_starts_there(home):
