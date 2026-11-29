@@ -29,13 +29,13 @@ from kitden.clients.claude_code import LIMIT_KEY, SKILL_STATES, ClaudeCodeAdapte
 from kitden.clients.claude_folder import ClaudeFolder, claude_folder
 from kitden.clients.codex import CodexAdapter, skills_off
 from kitden.clients.versions import highest_version
+from kitden.context.chats import default_chat
 from kitden.context.claude_log import (
     INTERACTIVE,
     Unreadable,
     earlier_descriptions,
-    last_claude_list,
 )
-from kitden.context.codex_log import CodexSent, codex_window, codex_windows, last_codex_list
+from kitden.context.codex_log import CodexSent, codex_window, codex_windows
 from kitden.context.rules import (
     ClaudeFit,
     ClaudeSkill,
@@ -1651,15 +1651,14 @@ def _claude(
 ) -> dict:
     """`asked`: the skill list's share a tray row asks for (a number or "default")."""
     client = "claude_code"
-    found = last_claude_list(claude.config, folder)
-    if found is None and anywhere and folder is not None:
-        found = last_claude_list(claude.config, None)
+    found = default_chat("claude_code", claude.config, folder, anywhere)
     if found is None or isinstance(found, Unreadable):
         lede = _claude_lede(_claude_files(home, claude, folder))
         return _no_list(client, _skills(inventory, client, folder), found, lede)
     if not found.skills:
         return _disk_card(client, [], words.NOTHING_TO_FIT, [])
-    date, at_ms = _when(found.at)
+    # The day the user last typed in the chat names it; the list's own time is what is compared.
+    date, at_ms = _when(found.typed or found.at)[0], _when(found.at)[1]
     # The chat's own folder: its project's skills were in its list.
     items = _skills(inventory, client, found.folder)
     loaded = {_name(client, i): i for i in items}
@@ -2520,9 +2519,7 @@ def _codex(
 ) -> dict:
     """`asked`: the skill list's limit a tray row asks for (tokens, or "default")."""
     client = "codex"
-    found = last_codex_list(codex_home, folder)
-    if found is None and anywhere and folder is not None:
-        found = last_codex_list(codex_home, None)
+    found = default_chat("codex", codex_home, folder, anywhere)
     if found is None or isinstance(found, Unreadable):
         return _no_list(client, _skills(inventory, client, folder), found)
     sent_list = found.list
