@@ -23,6 +23,12 @@ class ClaudeSkill:
     name_only: bool
     weight: float
     shown: str = ""  # the name as the list shows it, where that is more than the name
+    key: str = ""  # what tells it from another skill of its name in one list
+
+    @property
+    def id(self) -> str:
+        """What a fit names the skill by: its key, else its name."""
+        return self.key or self.name
 
     @property
     def label(self) -> str:
@@ -32,7 +38,7 @@ class ClaudeSkill:
 
 @dataclass(frozen=True)
 class ClaudeFit:
-    full: frozenset[str]
+    full: frozenset[str]  # the skills that keep their description, each by its `id`
     name_only: frozenset[str]
     used: int  # characters sent
     size: int  # characters with every description
@@ -95,23 +101,23 @@ def claude_rule(
     separators = max(0, len(skills) - 1)
     size = sum(entry(s) for s in skills) + separators
     if size <= budget:
-        full = {s.name for s in skills if not s.name_only}
+        full = {s.id for s in skills if not s.name_only}
         return ClaudeFit(
-            frozenset(full), frozenset(s.name for s in skills if s.name_only), size, size
+            frozenset(full), frozenset(s.id for s in skills if s.name_only), size, size
         )
 
     def fixed(s: ClaudeSkill) -> bool:
         return s.always_full or s.name_only
 
     used = sum(entry(s) if fixed(s) else len(s.label) + 2 for s in skills) + separators
-    full = {s.name for s in skills if s.always_full and not s.name_only}
+    full = {s.id for s in skills if s.always_full and not s.name_only}
     # sorted is stable: the order of the skills breaks ties
     for s in sorted((s for s in skills if not fixed(s)), key=lambda s: -s.weight):
         extra = _description_size(s, cap) + 2
         if used + extra <= budget:
             used += extra
-            full.add(s.name)
-    return ClaudeFit(frozenset(full), frozenset(s.name for s in skills) - full, used, size)
+            full.add(s.id)
+    return ClaudeFit(frozenset(full), frozenset(s.id for s in skills) - full, used, size)
 
 
 @dataclass(frozen=True)
@@ -119,11 +125,18 @@ class CodexSkill:
     name: str
     description: str
     path: str
+    key: str = ""  # what tells it from another skill of its name in one list
+
+    @property
+    def id(self) -> str:
+        """What a fit names the skill by: its key, else its name."""
+        return self.key or self.name
 
 
 @dataclass(frozen=True)
 class CodexFit:
-    sent: dict[str, int | None]  # characters of description sent; None = left out of the list
+    # Characters of description sent, per skill by its `id`; None = left out of the list.
+    sent: dict[str, int | None]
     used: int  # tokens sent
     size: int  # tokens with every description (cut at the cap)
     cap: int | None  # the one length long descriptions are cut to; None = names only
@@ -178,16 +191,16 @@ def codex_rule(skills: list[CodexSkill], budget: int, roots: tuple[str, ...] = (
     fit and the rest are left out. A skill's `path` is the path as the list shows it."""
     table = codex_table(roots)
     limit = budget - table
-    texts = {s.name: codex_catalog(s.description) for s in skills}
+    texts = {s.id: codex_catalog(s.description) for s in skills}
 
     def cost(s: CodexSkill, chars: int) -> int:
-        return codex_tokens(codex_line(s, texts[s.name][:chars]))
+        return codex_tokens(codex_line(s, texts[s.id][:chars]))
 
-    size = table + sum(cost(s, len(texts[s.name])) for s in skills)
+    size = table + sum(cost(s, len(texts[s.id])) for s in skills)
     least = [cost(s, 0) for s in skills]
     sent: dict[str, int | None] = {}
     if size - table <= limit:
-        sent = {s.name: len(texts[s.name]) for s in skills}
+        sent = {s.id: len(texts[s.id]) for s in skills}
     elif sum(least) <= limit:
         chars = [0] * len(skills)
         spent = least[:]  # tokens of each line as it stands
@@ -196,7 +209,7 @@ def codex_rule(skills: list[CodexSkill], budget: int, roots: tuple[str, ...] = (
         while changed:
             changed = False
             for i, s in enumerate(skills):
-                if chars[i] >= len(texts[s.name]):
+                if chars[i] >= len(texts[s.id]):
                     continue
                 more = cost(s, chars[i] + 1) - spent[i]
                 if more <= room:
@@ -204,14 +217,14 @@ def codex_rule(skills: list[CodexSkill], budget: int, roots: tuple[str, ...] = (
                     spent[i] += more
                     room -= more
                     changed = True
-        sent = {s.name: n for s, n in zip(skills, chars, strict=True)}
+        sent = {s.id: n for s, n in zip(skills, chars, strict=True)}
     else:
         used = 0
         for s, line in zip(skills, least, strict=True):
             fits = used + line <= limit  # a later, shorter name may still fit
             used += line if fits else 0
-            sent[s.name] = 0 if fits else None
+            sent[s.id] = 0 if fits else None
         return CodexFit(sent, table + used, size, None)
-    used = table + sum(cost(s, n) for s in skills if (n := sent[s.name]) is not None)
-    cut = [n for s in skills if (n := sent[s.name]) is not None and n < len(texts[s.name])]
+    used = table + sum(cost(s, n) for s in skills if (n := sent[s.id]) is not None)
+    cut = [n for s in skills if (n := sent[s.id]) is not None and n < len(texts[s.id])]
     return CodexFit(sent, used, size, max(cut) if cut else CODEX_DESCRIPTION_CAP)

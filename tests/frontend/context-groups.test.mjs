@@ -3,9 +3,10 @@ import { test } from 'node:test';
 
 // Context's groups as numbers and words (context-groups.js): what each group takes of the list the
 // page draws, in which order, and what its header says; and the Library's line for a plugin.
-const { FOLD_ABOVE, factsOf, groupLine, groupsOf, skillKey, takesLine } = await import('../../src/kitden/web/static/js/context-groups.js');
+const { FOLD_ABOVE, factsOf, groupLine, groupsOf, sideOf, takesLine } = await import('../../src/kitden/web/static/js/context-groups.js');
 
-const skill = (name, group, side, extra = {}) => ({ name, shown: name.split(':').at(-1), plugin: name.includes(':') ? name.split(':')[0] : null, group, side, size: 100, state: 'on', item: `i-${name}`, ...extra });
+// A skill as the server gives it: `key` is its name, unless the card has two of that name.
+const skill = (name, group, side, extra = {}) => ({ name, key: name, shown: name.split(':').at(-1), plugin: name.includes(':') ? name.split(':')[0] : null, group, side, size: 100, state: 'on', item: `i-${name}`, ...extra });
 // The last chat: a and b sent, c only a name, p:x sent and p:y only a name; q:z (off now) was sent.
 const FACT = { sent: { a: 300, b: 200, 'p:x': 600, 'q:z': 400 }, over: { c: 120, 'p:y': 90 }, used: 1500 };
 const CARD = {
@@ -18,7 +19,7 @@ const CARD = {
     { key: 'plugin:q@m', kind: 'plugin', name: 'q', from: 'm', skills: ['q:z'], lookup: 'q@m', switch: { item: 'qq', action: 'plugin.enable', label: 'Turn on q' } },
   ],
 };
-// `states`: a skill's key (its item here) -> the tray's state for it.
+// `states`: a skill's key -> the tray's state for it.
 const factView = (states = {}) => ({ result: FACT, base: FACT, fact: FACT, estimate: false, planned: false, states });
 const keys = (all) => all.map((f) => f.group.key);
 
@@ -38,7 +39,7 @@ test('the groups go largest first, those off now last; the size without the tray
   assert.deepEqual(keys(groupsOf(CARD, factView())), ['plugin:p@m', 'own', 'plugin:q@m']);
   // The plugin's switch waits: the group keeps its place and says what Apply frees.
   const after = { sent: { a: 300, b: 200, c: 130 }, over: {}, used: 700 };
-  const view = { result: after, base: FACT, fact: FACT, estimate: true, planned: true, states: { 'i-p:x': 'off', 'i-p:y': 'off' } };
+  const view = { result: after, base: FACT, fact: FACT, estimate: true, planned: true, states: { 'p:x': 'off', 'p:y': 'off' } };
   const all = groupsOf(CARD, view);
   assert.deepEqual(keys(all), ['plugin:p@m', 'own', 'plugin:q@m']);
   assert.equal(all[0].state, 'going');
@@ -49,7 +50,7 @@ test('the groups go largest first, those off now last; the size without the tray
 
 test('a group the tray turns on again says so and counts in the estimate after Apply', () => {
   const after = { sent: { a: 300, b: 200, 'p:x': 500, 'q:z': 400 }, over: { c: 120, 'p:y': 90 }, used: 1900 };
-  const view = { result: after, base: FACT, fact: FACT, estimate: true, planned: true, states: { 'i-q:z': 'on' } };
+  const view = { result: after, base: FACT, fact: FACT, estimate: true, planned: true, states: { 'q:z': 'on' } };
   const q = factsOf(CARD, CARD.groups[2], view);
   assert.equal(q.state, 'back');
   assert.deepEqual(groupLine(CARD, q, true), ['On · in preview', '1 skill', '400 characters']);
@@ -115,15 +116,42 @@ test('a Codex plugin that is off and in no list is an off group with no skills',
   assert.deepEqual(groupLine(card, r, false), ['Off']);
 });
 
+// Two skills with one name on one card, each in its own group: the server gives the second
+// one a key of its own.
+const TWINS = [skill('dataviz', 'built_in', 0, { item: null, built_in: true }), skill('dataviz', 'mine', 0, { key: 'dataviz#2' })];
+const TWIN_CARD = {
+  ...CARD, skills: TWINS,
+  groups: [{ key: 'built_in', kind: 'built_in', name: 'Built in', skills: ['dataviz'], lookup: null }, { key: 'mine', kind: 'own', name: 'Project a', skills: ['dataviz'], lookup: null }],
+};
+const TWIN_FACT = { sent: { dataviz: 300, 'dataviz#2': 200 }, over: {}, used: 501 };
+const twinFacts = (view) => TWIN_CARD.groups.map((group) => factsOf(TWIN_CARD, group, view));
+
 test('of two skills with one name in two groups, the tray turns off only the one it names', () => {
-  const twins = [skill('dataviz', 'built_in', 0, { item: null, built_in: true }), skill('dataviz', 'mine', 0)];
-  const card = {
-    ...CARD, skills: twins,
-    groups: [{ key: 'built_in', kind: 'built_in', name: 'Built in', skills: ['dataviz'], lookup: null }, { key: 'mine', kind: 'own', name: 'Project a', skills: ['dataviz'], lookup: null }],
-  };
-  const fact = { sent: { dataviz: 300 }, over: {}, used: 600 };
-  const view = (states) => ({ result: fact, base: fact, fact, estimate: false, planned: false, states });
-  const looks = (states) => card.groups.map((group) => factsOf(card, group, view(states)).members.map((m) => m.look));
-  assert.deepEqual(looks({ [skillKey(card, twins[1])]: 'off' }), [['sent'], ['going']]);
-  assert.deepEqual(looks({ [skillKey(card, twins[0])]: 'off' }), [['going'], ['sent']]);
+  const view = (states) => ({ result: TWIN_FACT, base: TWIN_FACT, fact: TWIN_FACT, estimate: false, planned: false, states });
+  const looks = (states) => twinFacts(view(states)).map((facts) => facts.members.map((m) => m.look));
+  assert.deepEqual(looks({ 'dataviz#2': 'off' }), [['sent'], ['going']]);
+  assert.deepEqual(looks({ dataviz: 'off' }), [['going'], ['sent']]);
+});
+
+test('each of two skills with one name takes its own size, by its key', () => {
+  const view = { result: TWIN_FACT, base: TWIN_FACT, fact: TWIN_FACT, estimate: false, planned: false, states: {} };
+  assert.deepEqual(twinFacts(view).map((facts) => [facts.n, facts.size]), [[1, 300], [1, 200]]);
+});
+
+test('the estimate after Apply leaves out only the one of two skills with one name that the tray turns off', () => {
+  for (const [off, left, sizes] of [['dataviz#2', 'dataviz', [300, 0]], ['dataviz', 'dataviz#2', [0, 200]]]) {
+    const after = { sent: { [left]: TWIN_FACT.sent[left] }, over: {}, used: TWIN_FACT.sent[left] };
+    const view = { result: after, base: TWIN_FACT, fact: TWIN_FACT, estimate: true, planned: true, states: { [off]: 'off' } };
+    const facts = twinFacts(view);
+    // The one left keeps its description; it is not "in no list".
+    assert.deepEqual(facts.map((f) => f.members[0].look).sort(), ['going', 'sent'], off);
+    assert.deepEqual(facts.map((f) => f.size), sizes, off);
+    assert.equal(facts.find((f) => f.members[0].skill.key === left).state, 'on', off);
+  }
+});
+
+test("a skill's side on an estimate is read by its key", () => {
+  const [builtIn, mine] = TWINS;
+  const estimate = { sent: { dataviz: 300 }, over: { 'dataviz#2': 202 } };
+  assert.deepEqual([sideOf(TWIN_CARD, builtIn, estimate, true), sideOf(TWIN_CARD, mine, estimate, true)], [0, 1]);
 });

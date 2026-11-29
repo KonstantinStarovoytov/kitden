@@ -114,7 +114,6 @@ const quietly = async (fn) => {
 };
 
 const contextJs = await import('../../src/kitden/web/static/js/context.js');
-const { skillKey } = await import('../../src/kitden/web/static/js/context-groups.js');
 const { controlOf, placesOf, renderContext, roomFor, stepAt } = contextJs;
 const { arrival, data, loadContext, reload, setRenderer, state } = await import('../../src/kitden/web/static/js/store.js');
 const { addToTray, cancelTray, CONTEXT_NOTE, tray } = await import('../../src/kitden/web/static/js/tray.js');
@@ -377,9 +376,10 @@ test('the chips and the window cards are real buttons, named and pressed by clic
 
 // The picture, the switches and the estimate after Apply ------------------------------------
 
-// A skill as the server gives it (views/context_view.py `_skill`).
+// A skill as the server gives it (views/context_view.py `_skill`). `key` is its name, unless the
+// card has two of that name (`_keys`).
 const skill = (name, size, side, extra = {}) => ({
-  name, shown: name, item: `id-${name}`, project: null, source: 'Your skills', size, side, state: 'on',
+  name, key: name, shown: name, item: `id-${name}`, project: null, source: 'Your skills', size, side, state: 'on',
   switch: ['on', 'name-only', 'off'], note: 'Name only frees 2 characters. The agent no longer sees when to use it.', ...extra,
 });
 // Claude Code on a 200K window: alpha and beta sent, gamma only a name.
@@ -1977,7 +1977,7 @@ test("a project's own skill is turned off in its project, and another project le
   // With a project picked at the top, its row still names its own project.
   const card = data.context.clients.find((c) => c.client === 'claude_code');
   state.project = 'p1';
-  assert.deepEqual(contextJs.pickRows(card, ['id-alpha'], 'off').bodies[0].params, { scope: 'project', project: 'p9', state: 'off' });
+  assert.deepEqual(contextJs.pickRows(card, ['alpha'], 'off').bodies[0].params, { scope: 'project', project: 'p9', state: 'off' });
   state.project = '';
   // The tray empties while another page shows, so the page reads nothing for it.
   state.view = 'overview';
@@ -2077,7 +2077,7 @@ test('the pick builds the same row as the Details switch, for each kind of skill
     await fire(buttonIn(drawer, 'Off'), 'click');
     await flush();
     const drawn = data.context.clients.find((c) => c.client === client);
-    assert.deepEqual(contextJs.pickRows(drawn, [skillKey(drawn, drawn.skills[0])], 'off'), { bodies: [tray.rows[0].body], out: [] }, name);
+    assert.deepEqual(contextJs.pickRows(drawn, [drawn.skills[0].key], 'off'), { bodies: [tray.rows[0].body], out: [] }, name);
   }
 });
 
@@ -2089,22 +2089,22 @@ test('pickable and pickRows: a skill with no switch is never picked; one at the 
   // b is off already, and a row for it waits: the row goes out.
   tray.rows = [{ key: 'skill:claude_code:id-b@', body: { action: 'skill.rule', targets: [{ client: 'claude_code', item: 'id-b' }], params: { scope: 'all', state: 'on' } } }];
   try {
-    const rows = contextJs.pickRows(card, ['id-a', 'id-b', 'id-c'], 'off');
+    const rows = contextJs.pickRows(card, ['a', 'b', 'c'], 'off');
     assert.deepEqual(rows.bodies.map((b) => b.targets[0].item), ['id-a']);
     assert.deepEqual(rows.out, ['skill:claude_code:id-b@']);
-    assert.deepEqual(contextJs.pickRows(card, ['id-b'], 'on'), { bodies: [{ action: 'skill.rule', targets: [{ client: 'claude_code', item: 'id-b' }], params: { scope: 'all', state: 'on' } }], out: [] });
+    assert.deepEqual(contextJs.pickRows(card, ['b'], 'on'), { bodies: [{ action: 'skill.rule', targets: [{ client: 'claude_code', item: 'id-b' }], params: { scope: 'all', state: 'on' } }], out: [] });
   } finally {
     tray.rows = [];
   }
 });
 
 // Two skills with one name on one card: Claude Code's built-in dataviz, listed first, and a
-// project's own dataviz, in two groups.
+// project's own dataviz, in two groups. The server gives the second one a key of its own.
 const TWINS = {
   ...PICKS,
   skills: [
     skill('dataviz', 1436, 0, { ...BUILT_IN, group: 'built_in' }),
-    skill('dataviz', 900, 0, { group: 'mine', project: 'p9' }),
+    skill('dataviz', 900, 0, { key: 'dataviz#2', group: 'mine', project: 'p9' }),
     skill('alpha', 3990, 0, { group: 'own' }),
   ],
   groups: [
@@ -2118,6 +2118,9 @@ const OWN_DATAVIZ = ['skill.rule', [{ client: 'claude_code', item: 'id-dataviz' 
 const BUILT_IN_DATAVIZ = ['skill.rule', [{ client: 'claude_code', built_in: 'dataviz' }], { scope: 'all', state: 'off' }];
 const previewAsked = () => asked.filter((a) => a.url === PREVIEW).map((a) => a.body.requests.map((r) => [r.kind, r.targets, r.params]));
 
+// The draft the page asks the estimate with names each of the two by its own key.
+const TWIN_KEYS = { mine: 'dataviz#2', built_in: 'dataviz' };
+
 test('two skills with one name are picked apart', async () => {
   for (const [group, request] of [['mine', OWN_DATAVIZ], ['built_in', BUILT_IN_DATAVIZ]]) {
     await onClaude();
@@ -2126,10 +2129,12 @@ test('two skills with one name are picked apart', async () => {
     assert.deepEqual([pillIn('mine', 'dataviz'), pillIn('built_in', 'dataviz')].map((n) => n.classList.contains('picked')), [group === 'mine', group === 'built_in'], group);
     assert.equal(barText(), '1 selected');
     queue(PREVIEW, previewed('c1'));
-    queue(draftUrl({ dataviz: 'off' }), { status: 200, json: answer(TWINS, CODEX, CURSOR) });
+    const draft = draftUrl({ [TWIN_KEYS[group]]: 'off' });
+    queue(draft, { status: 200, json: answer(TWINS, CODEX, CURSOR) });
     await fire(buttonIn(pickBar(), 'Turn off'), 'click');
     await flush();
     assert.deepEqual(previewAsked(), [[request]], group);
+    assert.ok(asked.some((a) => a.url === draft), group);
   }
 });
 
@@ -2140,7 +2145,7 @@ test('picking both skills of one name adds two rows', async () => {
   await fire(pillIn('built_in', 'dataviz'), 'click', { metaKey: true });
   assert.equal(barText(), '2 selected');
   queue(PREVIEW, previewed('c1'));
-  queue(draftUrl({ dataviz: 'off' }), { status: 200, json: answer(TWINS, CODEX, CURSOR) });
+  queue(draftUrl({ 'dataviz#2': 'off', dataviz: 'off' }), { status: 200, json: answer(TWINS, CODEX, CURSOR) });
   await fire(buttonIn(pickBar(), 'Turn off'), 'click');
   await flush();
   assert.deepEqual(previewAsked(), [[OWN_DATAVIZ, BUILT_IN_DATAVIZ]]);
@@ -2149,12 +2154,17 @@ test('picking both skills of one name adds two rows', async () => {
 test('pickRows finds a skill by its key, not by its name', async () => {
   await fresh();
   const card = { client: 'claude_code', skills: structuredClone(TWINS.skills) };
-  const [request] = contextJs.pickRows(card, ['id-dataviz'], 'off').bodies;
+  const [request] = contextJs.pickRows(card, ['dataviz#2'], 'off').bodies;
   assert.deepEqual([request.action, request.targets, request.params], OWN_DATAVIZ);
-  assert.deepEqual(contextJs.pickRows(card, ['built-in:dataviz'], 'off').bodies.map((b) => b.targets), [BUILT_IN_DATAVIZ[1]]);
+  assert.deepEqual(contextJs.pickRows(card, ['dataviz'], 'off').bodies.map((b) => b.targets), [BUILT_IN_DATAVIZ[1]]);
 });
 
 const twinPills = () => [pillIn('mine', 'dataviz'), pillIn('built_in', 'dataviz')];
+// The bar's pieces of the two, in the pills' order: the project's own, then the built-in one.
+const twinPieces = () => pieces('sent').filter((n) => n.dataset.skill === 'dataviz').reverse();
+// The last chat sent both, each with its own entry: 1,447 characters and 911.
+const TWIN_RESULT = { ...TWINS.windows[0].result, sent: { ...TWINS.windows[0].result.sent, dataviz: 1447, 'dataviz#2': 911 } };
+const TWINS_SENT = { ...TWINS, windows: [{ ...TWINS.windows[0], result: TWIN_RESULT }] };
 const SIZES = { mine: /Size900 characters/, built_in: /Size1,436 characters/ };
 
 test('each of two skills with one name opens its own Details, and its switch adds its own row', async () => {
@@ -2167,7 +2177,7 @@ test('each of two skills with one name opens its own Details, and its switch add
     // Only its own pill is marked as the one whose Details show.
     assert.deepEqual(twinPills().map((n) => n.classList.contains('sel')), mine, group);
     queue(PREVIEW, previewed('c1'));
-    queue(draftUrl({ dataviz: 'off' }), { status: 200, json: answer(TWINS, CODEX, CURSOR) });
+    queue(draftUrl({ [TWIN_KEYS[group]]: 'off' }), { status: 200, json: answer(TWINS, CODEX, CURSOR) });
     await fire(buttonIn(drawer, 'Off'), 'click');
     await flush();
     assert.deepEqual(previewAsked(), [[request]], group);
@@ -2182,10 +2192,8 @@ test('each of two skills with one name opens its own Details, and its switch add
 test('each of two skills with one name has its own heat, light and focus key', async () => {
   await onClaude();
   // Both were sent, so both have a piece on the bar: the built-in skill's first.
-  const sent = { ...TWINS.windows[0].result.sent, dataviz: 1436 };
-  showPicks({ ...TWINS, windows: [{ ...TWINS.windows[0], result: { ...TWINS.windows[0].result, sent } }] });
+  showPicks(TWINS_SENT);
   const heat = (node) => node.style['--heat'];
-  const twinPieces = () => pieces('sent').filter((n) => n.dataset.skill === 'dataviz').reverse();
   // Each warms with its own size against alpha, the largest.
   assert.deepEqual(twinPills().map(heat), ['0.23', '0.36']);
   assert.deepEqual(twinPieces().map(heat), ['0.23', '0.36']);
@@ -2205,6 +2213,57 @@ test('each of two skills with one name has its own heat, light and focus key', a
   assert.match(text(drawer), SIZES.mine);
   await fire(twinPieces()[1], 'click');
   assert.match(text(drawer), SIZES.built_in);
+});
+
+test('each of two skills with one name has a piece as wide as its own entry', async () => {
+  await onClaude();
+  showPicks(TWINS_SENT);
+  const [own, builtIn] = twinPieces().map((n) => parseFloat(n.style.width));
+  assert.equal((own / builtIn).toFixed(3), (911 / 1447).toFixed(3));
+});
+
+test('the estimate after Apply leaves out only the one of two skills with one name that the tray turns off', async () => {
+  for (const [group, other] of [['mine', 'built_in'], ['built_in', 'mine']]) {
+    await onClaude();
+    showPicks(TWINS_SENT);
+    const left = TWIN_KEYS[other];
+    // What the server answers for that draft: the other dataviz keeps its entry.
+    const sent = { alpha: 4000, [left]: TWIN_RESULT.sent[left] };
+    const after = { ...AFTER, loses: [], result: { ...AFTER.result, sent, over: {}, used: 4000 + sent[left] + 1 } };
+    const draft = draftUrl({ [TWIN_KEYS[group]]: 'off' });
+    queue(PREVIEW, previewed('c1'));
+    queue(draft, { status: 200, json: answer({ ...TWINS_SENT, after }, CODEX, CURSOR) });
+    await fire(pillIn(group, 'dataviz'), 'click');
+    await fire(buttonIn(drawer, 'Off'), 'click');
+    await flush();
+    await flush();
+    assert.ok(asked.some((a) => a.url === draft), group);
+    assert.equal(text(verdict()), after.say, group);
+    // The one turned off waits as going; the other is still sent, not "in no list".
+    const looks = (node) => ['going', 'apart', 'lo', 'off'].filter((look) => node.classList.contains(look));
+    assert.deepEqual([looks(pillIn(group, 'dataviz')), looks(pillIn(other, 'dataviz'))], [['going'], []], group);
+    assert.deepEqual(['mine', 'built_in'].map((key) => headOf(key).classList.contains('going')), [group === 'mine', group === 'built_in'], group);
+    // One dataviz piece is left on the bar, and it is the other skill's.
+    const left_pieces = pieces('sent').filter((n) => n.dataset.skill === 'dataviz');
+    assert.equal(left_pieces.length, 1, group);
+    await fire(left_pieces[0], 'click');
+    assert.match(text(drawer), SIZES[other], group);
+    closePanel({ instant: true });
+  }
+});
+
+test('of two skills with one name, the one that gains or loses its description after Apply is marked', async () => {
+  await onClaude();
+  const marks = () => twinPills().map((n) => ['back', 'lost'].filter((mark) => n.classList.contains(mark)));
+  const result = { ...AFTER.result, sent: { alpha: 4000, 'dataviz#2': 911 }, over: { dataviz: 1438 } };
+  showPicks({ ...TWINS_SENT, after: { ...AFTER, gets: ['dataviz#2'], loses: ['dataviz'], result } });
+  // The pills' order: the project's own, then the built-in one.
+  assert.deepEqual(marks(), [['back'], ['lost']]);
+  // The built-in one's piece is past the limit now; the project's own is on the list.
+  assert.deepEqual(pieces('sent').filter((n) => n.dataset.skill === 'dataviz').length, 1);
+  assert.deepEqual(pieces('over').filter((n) => n.dataset.skill === 'dataviz').length, 1);
+  showPicks({ ...TWINS_SENT, after: { ...AFTER, gets: ['dataviz'], loses: [], result: TWIN_RESULT } });
+  assert.deepEqual(marks(), [[], ['back']]);
 });
 
 test('the bar takes the place of the pill-number line, in one slot that is always there', async () => {
