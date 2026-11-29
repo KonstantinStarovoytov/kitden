@@ -1655,5 +1655,6 @@ def test_a_client_that_keeps_its_own_server_of_that_name_is_told(home):
         assert answer.status_code == 200, answer.json()
         [after] = answer.json()["after"]
         assert after["note"] == (
+            "Cursor gets the Kitden gateway's server and Kitden's own read of your setup. "
             "Cursor keeps its own files too, so it will have two servers named files."
         )
