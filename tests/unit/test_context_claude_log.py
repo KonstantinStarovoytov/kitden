@@ -6,6 +6,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import pytest
+
 from kitden.context import claude_log
 from kitden.context.claude_log import (
     SentList,
@@ -46,6 +48,18 @@ def list_entry(
 
 def assistant(model="claude-opus-5-5"):
     return {"type": "assistant", "message": {"model": model}}
+
+
+def turn(origin, *, folder="/work/a", at="2026-11-09T10:00:00Z", entrypoint="claude-desktop"):
+    """A `user` entry that starts a turn, marked with who started it (no mark when None)."""
+    entry = {
+        "type": "user",
+        "message": {"role": "user", "content": "Do it."},
+        "timestamp": at,
+        "cwd": folder,
+        "entrypoint": entrypoint,
+    }
+    return entry | ({} if origin is None else {"turnOrigin": origin})
 
 
 def write_chat(home: Path, slug, name, entries, mtime, raw_tail=""):
@@ -139,7 +153,7 @@ def test_an_added_skill_keeps_its_command_in_brackets(tmp_path):
     assert last_claude_list(tmp_path / ".claude", None).shown == {"c-local": "c-local (c)"}
 
 
-def test_skips_subagent_logs_sidechains_and_runs_that_are_not_a_chat(tmp_path):
+def test_skips_subagent_logs_and_sidechains_and_reads_sdk_runs(tmp_path):
     plain = list_entry(["a"], "- a: Plain.")
     write_chat(tmp_path, "p", "chat", [plain], 100)
     sub = list_entry(["a"], "- a: Subagent.")
@@ -148,7 +162,95 @@ def test_skips_subagent_logs_sidechains_and_runs_that_are_not_a_chat(tmp_path):
     write_chat(tmp_path, "p", "side", [side], 300)
     sdk = list_entry(["a"], "- a: Run.", entrypoint="sdk-cli")
     write_chat(tmp_path, "p", "run", [sdk], 400)
-    assert last_claude_list(tmp_path / ".claude", None).skills == (("a", "Plain."),)
+    got = last_claude_list(tmp_path / ".claude", None)
+    assert (got.skills, got.kind) == ((("a", "Run."),), "sdk")
+    assert last_claude_list(tmp_path / ".claude", None, mine=True).skills == (("a", "Plain."),)
+
+
+def test_a_chat_with_a_human_turn_is_yours_and_typed_is_its_last_one(tmp_path):
+    entries = [
+        turn("human", at="2026-11-09T09:00:00Z"),
+        list_entry(["a"], "- a: A."),
+        turn("human", at="2026-11-09T11:00:00Z"),
+        turn("peer", at="2026-11-09T12:00:00Z"),
+    ]
+    write_chat(tmp_path, "p", "chat", entries, 100)
+    got = last_claude_list(tmp_path / ".claude", None)
+    assert (got.kind, got.typed) == ("you", "2026-11-09T11:00:00Z")
+
+
+@pytest.mark.parametrize(
+    ("origins", "entrypoint", "kind"),
+    [
+        (["peer"], "claude-desktop", "agent"),
+        (["host_synthetic", "task_notification"], "claude-desktop", "agent"),
+        (["auto_continuation"], "claude-desktop", "agent"),
+        (["scheduled", "peer"], "claude-desktop", "scheduled"),
+        (["sdk"], "claude-desktop", "sdk"),
+        ([], "sdk-cli", "sdk"),
+        (["human"], "sdk-ts", "sdk"),
+        (["peer", None], "claude-desktop", "agent"),
+    ],
+)
+def test_the_kind_of_a_chat_nobody_typed_in(tmp_path, origins, entrypoint, kind):
+    turns = [turn(origin, entrypoint=entrypoint) for origin in origins]
+    listed = list_entry(["a"], "- a: A.", entrypoint=entrypoint)
+    write_chat(tmp_path, "p", "chat", [listed, *turns], 100)
+    assert last_claude_list(tmp_path / ".claude", None).kind == kind
+    assert last_claude_list(tmp_path / ".claude", None, mine=True) is None
+
+
+def test_a_log_with_no_marks_is_yours_and_ranked_by_its_list(tmp_path):
+    listed = list_entry(["a"], "- a: A.", at="2026-11-09T10:00:00Z")
+    write_chat(tmp_path, "p", "old", [listed], 100)
+    got = last_claude_list(tmp_path / ".claude", None, mine=True)
+    assert (got.kind, got.typed) == ("you", "")
+    assert claude_log.chat_rank(got) == stamp("2026-11-09T10:00:00Z")
+
+
+def test_an_sdk_run_with_no_marks_is_read_as_sdk_and_is_not_yours(tmp_path):
+    write_chat(tmp_path, "p", "run", [list_entry(["a"], "- a: Run.", entrypoint="sdk-cli")], 100)
+    assert last_claude_list(tmp_path / ".claude", None).kind == "sdk"
+    assert last_claude_list(tmp_path / ".claude", None, mine=True) is None
+
+
+def test_a_human_turn_counts_only_in_the_folder_it_was_typed_in(tmp_path):
+    entries = [
+        list_entry(["a"], "- a: In A.", folder="/work/a", at="2026-11-09T09:00:00Z"),
+        turn("human", folder="/work/a", at="2026-11-09T09:30:00Z"),
+        list_entry(["a"], "- a: In B.", folder="/work/b", at="2026-11-09T10:00:00Z"),
+        turn("human", folder="/work/b", at="2026-11-09T10:30:00Z"),
+    ]
+    write_chat(tmp_path, "p", "moved", entries, 100)
+    a = last_claude_list(tmp_path / ".claude", "/work/a", mine=True)
+    assert (a.skills, a.typed) == ((("a", "In A."),), "2026-11-09T09:30:00Z")
+    b = last_claude_list(tmp_path / ".claude", "/work/b", mine=True)
+    assert b.typed == "2026-11-09T10:30:00Z"
+    write_chat(tmp_path, "p", "moved", entries[:3], 100)  # no human turn in /work/b
+    assert last_claude_list(tmp_path / ".claude", "/work/b", mine=True) is None
+    assert last_claude_list(tmp_path / ".claude", "/work/b").kind == "you"
+
+
+def test_a_half_written_human_turn_is_skipped_and_the_one_before_counts(tmp_path):
+    whole = [list_entry(["a"], "- a: A."), turn("human", at="2026-11-09T11:00:00Z")]
+    tail = json.dumps(turn("human", at="2026-11-09T12:00:00Z"))[:-5]  # no newline, cut
+    assert '"turnOrigin"' in tail
+    write_chat(tmp_path, "p", "live", whole, 100, raw_tail=tail)
+    got = last_claude_list(tmp_path / ".claude", None, mine=True)
+    assert (got.kind, got.typed) == ("you", "2026-11-09T11:00:00Z")
+
+
+def test_a_tool_result_entry_is_no_turn(tmp_path):
+    result = {
+        "type": "user",
+        "timestamp": "2026-11-09T11:00:00Z",
+        "cwd": "/work/a",
+        "message": {"role": "user", "content": [{"type": "tool_result", "content": "ok"}]},
+    }
+    entries = [turn("peer"), list_entry(["a"], "- a: A."), result]
+    write_chat(tmp_path, "p", "chat", entries, 100)
+    got = last_claude_list(tmp_path / ".claude", None)
+    assert (got.kind, got.typed) == ("agent", "")
 
 
 def test_an_unknown_entrypoint_is_read_without_a_surface(tmp_path):
@@ -226,7 +328,9 @@ def test_a_chat_from_another_folder_is_not_read_line_by_line(tmp_path, monkeypat
     write_chat(tmp_path, "mine", "chat", [list_entry(["a"], "- a: Mine.", folder="/work/a")], 100)
     read = []
     whole = claude_log._read_chat
-    monkeypatch.setattr(claude_log, "_read_chat", lambda p, f: read.append(p.stem) or whole(p, f))
+    monkeypatch.setattr(
+        claude_log, "_read_chat", lambda p, f, *m: read.append(p.stem) or whole(p, f, *m)
+    )
     assert last_claude_list(tmp_path / ".claude", "/work/a").skills == (("a", "Mine."),)
     assert read == ["chat"]  # only the picked folder's
 

@@ -12,6 +12,9 @@ from typing import Protocol
 
 CLIENT = "claude_code"
 
+# Who a chat is: the user's, or one nobody typed in (an agent's, a scheduled task, a script).
+YOU, AGENT, SCHEDULED, SDK = "you", "agent", "scheduled", "sdk"
+
 # checked 2026-11-09 (real logs): `claude-desktop`. `cli` is not confirmed yet; one terminal chat
 # will confirm it. An entrypoint not here is still read, without a surface.
 INTERACTIVE = {"claude-desktop": "in the Claude app", "cli": "in the terminal"}
@@ -38,6 +41,10 @@ class SentList:
     # and the app can add skills to a chat nobody is in; a full list comes when a chat starts
     # or is resumed, so it says which chat is the last one.
     full: str = field(default="", compare=False)
+    kind: str = field(default=YOU, compare=False)  # YOU, AGENT, SCHEDULED or SDK
+    # When the user last typed in the chat, in the folder read; "" when they never did there
+    # or the log has no marks.
+    typed: str = field(default="", compare=False)
 
 
 @dataclass(frozen=True)
@@ -45,6 +52,8 @@ class Unreadable:
     client: str
     version: str
     at: str = field(default="", compare=False)  # when the list Kitden could not read was sent
+    kind: str = field(default=YOU, compare=False)
+    typed: str = field(default="", compare=False)
 
 
 def _find_entry(content: str, name: str, at: int) -> re.Match[str] | None:
@@ -110,18 +119,29 @@ def _known_shape(attachment: dict) -> bool:
     )
 
 
-def _not_a_person(entry: dict) -> bool:
-    """A sidechain, claude -p or the Agent SDK: not a person's chat."""
+def _sdk(entry: dict) -> bool:
+    """Sent by claude -p or the Agent SDK."""
     entrypoint = entry.get("entrypoint")
-    return bool(entry.get("isSidechain")) or (
-        isinstance(entrypoint, str) and entrypoint.startswith("sdk")
-    )
+    return isinstance(entrypoint, str) and entrypoint.startswith("sdk")
 
 
-def _read_chat(path: Path, folder: str | None) -> SentList | Unreadable | None:
+def _kind(origins: set[str], sdk_entry: bool, marked: bool) -> str:
+    """Who the chat is: an SDK app's end user is `human` too, so its entrypoint goes first; a
+    log with no marks is the user's (an older client, perhaps the terminal)."""
+    if sdk_entry:
+        return SDK
+    if "human" in origins or not marked:
+        return YOU
+    if "scheduled" in origins:
+        return SCHEDULED
+    return SDK if "sdk" in origins else AGENT
+
+
+def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList | Unreadable | None:
     """The last list this chat sent, or None when it sent none. A chat whose list has a shape
-    Kitden does not know is Unreadable, on any version of the client. Only lines with a list or a
-    model are parsed.
+    Kitden does not know is Unreadable, on any version of the client. Only lines with a list, a
+    model or a turn's mark are parsed. With `mine`, None unless the chat is the user's: a turn
+    they typed in the folder (any folder when None), or no marks at all.
 
     # checked 2026-11-09 (real logs, Claude Code 2.1.309): entry fields timestamp, version,
     # entrypoint, cwd, isSidechain; attachment fields type, isInitial, skillCount, names, content;
@@ -130,12 +150,35 @@ def _read_chat(path: Path, folder: str | None) -> SentList | Unreadable | None:
     # holds only the skills added since the last list, each with its description whatever the
     # limit. A chat sends its full list again when it is resumed, not when the model changes, so
     # the list's model is the first one to answer after it.
+    # checked 2026-11-29 (real logs, Claude app 2.1.295-2.1.330): a `user` entry that starts a
+    # turn has `turnOrigin`, with timestamp, cwd and entrypoint; `human` is the user typing. A
+    # tool's result has none. Whether the terminal writes it: not checked.
     """
     result: SentList | Unreadable | None = None
+    origins: set[str] = set()
+    marked = False  # a line holds a turn's mark
+    sdk_entry = False
+    typed = ""
     model = None  # the last model so far
     answered = True  # a model has answered the last full list
     with path.open(encoding="utf-8", errors="replace") as lines:
         for line in lines:
+            if '"turnOrigin"' in line:
+                marked = True  # as the raw search of `_latest_mine` sees it
+                try:
+                    entry = json.loads(line)
+                except ValueError:  # a line still being written
+                    continue
+                if isinstance(entry, dict) and entry.get("type") == "user":
+                    origin = entry.get("turnOrigin")
+                    if isinstance(origin, str):
+                        origins.add(origin)
+                    sdk_entry = sdk_entry or _sdk(entry)
+                    at = str(entry.get("timestamp", ""))
+                    here = folder is None or entry.get("cwd") == folder
+                    if origin == "human" and here and (not typed or _time(at) > _time(typed)):
+                        typed = at
+                    continue
             if '"skill_listing"' in line:
                 try:
                     entry = json.loads(line)
@@ -144,8 +187,9 @@ def _read_chat(path: Path, folder: str | None) -> SentList | Unreadable | None:
                 attachment = entry.get("attachment") if isinstance(entry, dict) else None
                 if not isinstance(attachment, dict) or attachment.get("type") != "skill_listing":
                     continue
-                if _not_a_person(entry):
+                if entry.get("isSidechain"):  # part of a chat, not a chat
                     return None
+                sdk_entry = sdk_entry or _sdk(entry)
                 # checked 2026-11-22 (real logs, Claude app 2.1.325): one chat can send lists
                 # from more than one folder when its folder changes. Keep the picked folder's.
                 if folder is not None and entry.get("cwd") != folder:
@@ -190,7 +234,12 @@ def _read_chat(path: Path, folder: str | None) -> SentList | Unreadable | None:
                     if not answered and isinstance(result, SentList):
                         result = replace(result, model=model)
                         answered = True
-    return result
+    if result is None:
+        return None
+    kind = _kind(origins, sdk_entry, marked)
+    if mine and (kind != YOU or (marked and not typed)):
+        return None
+    return replace(result, kind=kind, typed=typed)
 
 
 def _time(at: str) -> float:
@@ -345,16 +394,27 @@ def earlier_descriptions(config: Path, names: Iterable[str]) -> dict[str, str]:
     return found
 
 
-def last_claude_list(config: Path, folder: str | None) -> SentList | Unreadable | None:
+def last_claude_list(
+    config: Path, folder: str | None, mine: bool = False
+) -> SentList | Unreadable | None:
     """The newest list sent in a chat. With a folder, only that folder's chats. `config` is
-    Claude Code's own folder, which keeps them."""
+    Claude Code's own folder, which keeps them. With `mine`, only the user's chats, ranked by
+    when they last typed there (`chat_rank`)."""
     chats = (config / "projects").glob("*/*.jsonl")  # not */*/subagents/*
+    if mine:
+        return newest(chats, lambda path: _read_chat(path, folder, True), None, chat_rank)
     return newest(
         chats,
         lambda path: _read_chat(path, folder),
         lambda path: _latest_list(path, folder),
         _ranked,
     )
+
+
+def chat_rank(found: SentList | Unreadable) -> float:
+    """The time a chat of the user's is ranked by: when they last typed in it, or for a log
+    with no marks, its last full list."""
+    return _time(found.typed) if found.typed else _ranked(found)
 
 
 def _ranked(found: SentList | Unreadable) -> float:
