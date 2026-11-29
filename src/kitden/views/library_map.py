@@ -364,7 +364,8 @@ def _copy_choices(inventory, same: list[Item], client: str) -> dict:
 def _plain(inventory, item: Item) -> bool:
     """The one case where Keep this one… is offered: a skill in a user-level folder the client
     reads, not a plugin's or a project's copy, and every client's item of its file is on and set
-    by no settings file (not Off, not Name only, no project's or local file)."""
+    by no settings file (not Off, not Name only, no project's or local file, no Codex
+    `[[skills.config]]` entry in any config.toml, by its path or its name)."""
     if not (
         item.kind is ItemKind.SKILL
         and item.scope is Scope.USER
@@ -374,6 +375,8 @@ def _plain(inventory, item: Item) -> bool:
     ):
         return False
     path = item.source.path
+    if {path, item.name} & inventory.skill_rules:
+        return False
     holders = [i for i in inventory.items if i.kind is ItemKind.SKILL and i.source.path == path]
     ruled = any(
         i.enabled is not Enabled.ON or i.project_rules or i.state_scope or i.skill_state

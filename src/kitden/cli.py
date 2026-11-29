@@ -353,7 +353,7 @@ def _print_summary(
                     offer = limit.get("offer")
                     if offer:
                         fixes.append(words.SCAN_FIX_ONE.format(label=offer["label"], client=name))
-                        some = some or bool(offer.get("leaves") or offer.get("leaves_say"))
+                        some = some or bool(offer.get("leaves") or offer.get("top"))
                     full = full or bool(limit.get("names_fill"))
                     lines += _wrap(_first_few(names, FEW_NAMES, ", "), "    ", "    ")
                 if folder and folder != here:

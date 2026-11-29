@@ -1381,18 +1381,13 @@ def test_codex_limit_from_config_toml(home):
         ],
     )
     cx = view(home)["codex"]
-    fact, default = cx["windows"]
+    # One card, by the limit that is set: no estimate at a default limit that is not (round 5, N3).
+    [fact] = cx["windows"]
     assert (fact["title"], fact["models"], fact["tag"], fact["budget"]) == (
         "900 tokens",
         "Set in config.toml",
         "Last chat · Oct 30 · in a",
         900,
-    )
-    assert (default["title"], default["models"], default["tag"], default["budget"]) == (
-        "272K window",
-        "Default limit",
-        "Estimate",
-        5_440,
     )
     assert cx["lede"].endswith("Your Codex settings limit this list to 900 tokens.")
 
@@ -1960,3 +1955,25 @@ def test_a_codex_copy_only_one_project_has_names_its_folder(tmp_path):
     assert api["copy_in"] == "atlas"
     review = next(s for s in codex["skills"] if s["name"] == "code-review")
     assert review["copy_in"] is None
+
+
+def test_codex_shows_no_other_window_beside_an_estimate_for_now(home):
+    """Round 5, N3: the skills changed after the chat, so the page says an estimate on the chat's
+    window. A card for another window beside it would be a second estimate: there is none."""
+    paths = codex_home(home, window=1)
+    budget = a_budget(paths, lambda fit: fit.cap is not None and fit.cap >= 30)
+    cap = codex_rule(rule_skills(paths), budget).cap
+    codex_home(home, window=window_for(budget))
+    codex_chat(
+        home,
+        [
+            f"- alpha: {CODEX_A[:cap]} (file: {paths['alpha']})",
+            f"- beta: {CODEX_B[: cap - 1]} (file: {paths['beta']})",
+            f"- gamma: {CODEX_C} (file: {paths['gamma']})",
+        ],
+    )
+    skill(home / ".agents/skills", "delta", CODEX_C)  # new since the chat
+    cx = view(home)["codex"]
+    assert cx["checked"] is True
+    assert cx["now"] is not None
+    assert [w["tag"] for w in cx["windows"]] == ["Last chat · Oct 30 · in a"]

@@ -170,7 +170,7 @@ def test_the_most_codex_allows_is_offered_when_it_leaves_fewer_skills_out():
     assert offer is not None
     assert (offer["tokens"], offer["label"]) == (10_000, "Set to 10,000 tokens")
     assert offer["say"] == "10,000 tokens: no skill is left out, 300 of 300 cut short"
-    assert offer["leaves_say"] == "leaves none out"
+    assert offer["top"] is True
     assert card["why"] is None
 
 

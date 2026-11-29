@@ -672,10 +672,11 @@ function librarySwitches(card, entry) {
   return pluginSwitches(entry, libraryContext(current("libraryMap")), card.client);
 }
 
-// "Off", or "Off in atlas" when the card's chat is in another folder than the picked scope and
-// that project's own settings turned these skills off (`held`), not the user's file (round 4, B2).
+// "Off", or "Off in atlas" when All projects is picked, the card's chat is in atlas and atlas's
+// own settings turned these skills off (`held`), not the user's file (round 4, B2). With a project
+// picked, the states are that project's own, as in the Library: plain "Off" (round 5, N1).
 function offWord(card, skills) {
-  const theirs = !sameScope(card) && skills.length > 0 && skills.every((s) => s.held);
+  const theirs = !state.project && !sameScope(card) && skills.length > 0 && skills.every((s) => s.held);
   return theirs ? `${GROUP.off} in ${folderName(card.fact.folder)}` : GROUP.off;
 }
 

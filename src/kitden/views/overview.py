@@ -274,9 +274,12 @@ def skill_list_cards(clients: list[dict]) -> list[dict]:
             leaves = offer.get("leaves")
             some = OFFER_LEAVES_ABOUT if offer.get("about") else OFFER_LEAVES
             fits = some.format(n=leaves) if leaves else OFFER_FITS
-            # Codex's top limit says what it leaves in its own words (left out, cut short).
-            fits = offer.get("leaves_say") or fits
-            line = f"{line}. {offer['label']} {fits}: {cost}."
+            # Codex's top limit, which still cuts descriptions short: Context's own sentence
+            # (round 5, N2).
+            if offer.get("top"):
+                line = f"{line}. {offer['say']}. {offer['cost']}."
+            else:
+                line = f"{line}. {offer['label']} {fits}: {cost}."
         cards.append(_card(card_id, "attention", "gauge", title, line, [client], action, "library"))
     return cards
 

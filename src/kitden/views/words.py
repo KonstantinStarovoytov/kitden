@@ -352,7 +352,6 @@ LIMIT_TITLE = "{n} {unit}"
 CLAUDE_SETTING = "Set in Claude Code settings"
 CODEX_SETTING = "Set in config.toml"
 CODEX_ABOVE_MOST = "config.toml says {said}; Codex allows {most} at most"
-DEFAULT_LIMIT = "Default limit"
 # The two sides of the picture, and the first side's name when there is no list to read.
 CONTEXT_SIDES = {
     "claude_code": ("Description sent", "Name only"),
@@ -635,9 +634,6 @@ CODEX_LIMIT_FITS = "{limit}: no description is cut and no skill is left out"
 # The most Codex allows, when no limit fits every description but it leaves fewer skills out.
 CODEX_LIMIT_SOME = "{limit}: {out} of {n} skills left out and {cut} cut short"
 CODEX_LIMIT_NONE_OUT = "{limit}: no skill is left out, {cut} of {n} cut short"
-# The same on the Overview's card, after the button's label.
-CODEX_OFFER_LEAVES = "leaves {out} out"
-CODEX_OFFER_NONE_OUT = "leaves none out"
 CODEX_LIMIT_COST = "About {tokens} more tokens in every chat"
 CODEX_LIMIT_NOTE = (
     "Kitden writes it in your Codex settings, for all projects. Start a new chat to see the new "

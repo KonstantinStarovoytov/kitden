@@ -1581,6 +1581,24 @@ test('a skill that project a\'s own settings turn off reads Off in a, with All p
   assert.equal(text(byClass(byClass(main, 'ctx-off')[0], 'ctx-off-head')[0]), 'Off');
 });
 
+test('with a project picked that has no chat of its own, its own settings read plain Off', async () => {
+  // The chat was in a; b is picked, so each state is b's (round 5, N1): not "Off in a".
+  await fresh();
+  const projects = data.projects;
+  data.projects = [{ id: 'p2', path: '/work/b' }];
+  try {
+    state.project = 'p2';
+    state.selected = { kind: 'client', name: 'claude_code' };
+    const held = skill('beta', 1990, 0, { state: 'off', held: true });
+    show(answer({ ...TIGHT, skills: [TIGHT.skills[0], held, TIGHT.skills[2]] }, CODEX, CURSOR));
+    const [off] = byClass(main, 'ctx-off');
+    assert.equal(text(byClass(off, 'ctx-off-head')[0]), 'Off');
+  } finally {
+    data.projects = projects;
+    state.project = '';
+  }
+});
+
 test('while the plugin\'s switch waits, all of its skills go off together, and its row says what goes', async () => {
   await fresh();
   state.selected = { kind: 'client', name: 'claude_code' };

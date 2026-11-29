@@ -207,6 +207,20 @@ def skills_off(config: dict) -> set[str]:
     return {path for path, enabled in last.items() if not enabled}
 
 
+def skills_named(config: dict) -> set[str]:
+    """What any `[[skills.config]]` entry names, whatever it sets: a SKILL.md's real path, or a
+    skill's name (an entry with a `name` matches every skill of that name)."""
+    rules = as_dict(config.get("skills")).get("config")
+    named = set()
+    for rule in rules if isinstance(rules, list) else []:
+        rule = as_dict(rule)
+        if isinstance(rule.get("path"), str):
+            named.add(os.path.realpath(rule["path"]))
+        if isinstance(rule.get("name"), str):
+            named.add(rule["name"])
+    return named
+
+
 def _agents_md(folder: Path) -> list[tuple[Path, str]]:
     """The instruction files Codex looks for in one folder.
 
@@ -643,6 +657,7 @@ class CodexAdapter(ClientAdapter):
             )
 
         disabled_skills = skills_off(config)
+        scan.skill_rules = skills_named(config)
         for item in self._user_skills():
             off = item.source.path in disabled_skills
             scan.items.append(replace(item, enabled=Enabled.OFF if off else Enabled.ON))
@@ -652,7 +667,9 @@ class CodexAdapter(ClientAdapter):
         for path, settings in as_dict(config.get("projects")).items():
             scan.projects.append(project(path, CLIENT))
             trusted = as_dict(settings).get("trust_level") == "trusted"
-            scan.items += self._project(read, Path(path), trusted, disabled_skills, installed)
+            scan.items += self._project(
+                read, Path(path), trusted, disabled_skills, installed, scan.skill_rules
+            )
             # The user's file lives in codex_home, so a home-folder project's files are its own.
             if as_dict(settings).get("trust_level") != "untrusted":
                 files = _agents_md(Path(path))
@@ -674,11 +691,20 @@ class CodexAdapter(ClientAdapter):
         return list(by_path.values())
 
     def _project(
-        self, read: Reader, root: Path, trusted: bool, off: set[str], installed: set[str]
+        self,
+        read: Reader,
+        root: Path,
+        trusted: bool,
+        off: set[str],
+        installed: set[str],
+        named: set[str],
     ) -> list[Item]:
+        """The project's own items. `named` gets what its `[[skills.config]]` entries name: whether
+        Codex reads them there is not checked (docs/clients.md), so Kitden only notes them."""
         items = []
         layer_path = root / ".codex/config.toml"
         layer = as_dict(read.toml(layer_path))
+        named |= skills_named(layer)
         for name, entry in as_dict(layer.get("mcp_servers")).items():
             state = _on(as_dict(entry).get("enabled")) if trusted else Enabled.OFF
             item = mcp_item(

@@ -38,6 +38,8 @@ class Inventory:
     # (plugin id, skill folder) of each skill in a marketplace's plugins or in Cursor's plugin
     # folders: a skill copied from one is still that plugin's (match.py).
     plugin_skills: list[tuple[str, str]] = field(default_factory=list)
+    # What any Codex `[[skills.config]]` entry names (`Scan.skill_rules`).
+    skill_rules: set[str] = field(default_factory=set)
     # Answers worked out once per scan (library_map.copy_choices). Not copied by `replace`: an
     # inventory with other items starts empty.
     worked_out: dict = field(default_factory=dict, init=False, repr=False, compare=False)
@@ -185,6 +187,7 @@ def build_inventory(
         inventory.clients += adapter.extra_clients()
         inventory.items += [replace(i, actions=adapter.item_actions(i)) for i in scan.items]
         inventory.problems += scan.problems
+        inventory.skill_rules |= scan.skill_rules
         for found in scan.projects:
             known = projects.get(found.path)
             projects[found.path] = (

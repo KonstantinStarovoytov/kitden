@@ -1734,6 +1734,23 @@ def _claude(
         if states[r.key] == "off" or (states[r.key] == "name-only" and r.sent is not None)
     }
     not_loaded = _not_loaded(inventory, client, found.folder, loaded)
+    if folder and folder != found.folder:
+        # A picked project with no chat of its own: the list and the check of it are the chat's,
+        # and each skill's state is the picked project's, as the Library and Details give it
+        # (round 5, N1): its user skills as its own settings leave them, its rules for the
+        # built-in skills, and off what it does not load.
+        raw = {i.id: i for i in inventory.items}
+        for r in rows_now:
+            if r.item is not None and r.item.id in raw:
+                r.item = in_project(raw[r.item.id], folder)
+        rules = _built_in_rules(picked)
+        plugins = _claude_plugins(inventory, home, claude, folder)
+        here = {_name(client, i): i for i in _skills(inventory, client, folder)}
+        not_loaded = _not_loaded(inventory, client, folder, here)
+        states = {
+            r.key: "off" if r.name in not_loaded else _row_state(r, rules, plugins)
+            for r in rows_now
+        }
     off = {r.key for r in rows_now if r.name in not_loaded or states[r.key] in ASKED} | gone
     # What the next chats list: today's skills, in today's states (`rows_now`); and what they list
     # once the preview's changes are applied.
@@ -1988,7 +2005,7 @@ def _claude(
         and (_ruled(r) or (r.item is not None and not from_plugin(r.item)))
         for r in rows
     )
-    project_rule = words.NOTE_PROJECT_RULE.format(Path(found.folder or "").name)
+    project_rule = words.NOTE_PROJECT_RULE.format(Path(folder or found.folder or "").name)
     suggested = limit_card["offer"]
     fix = None
     if suggested is not None:
@@ -2475,9 +2492,8 @@ def _codex_limit_card(
         out, cut = leaves
         some = words.CODEX_LIMIT_SOME if out else words.CODEX_LIMIT_NONE_OUT
         offer["say"] = some.format(limit=shown, out=out, cut=cut, n=len(names))
-        offer["leaves_say"] = (
-            words.CODEX_OFFER_LEAVES.format(out=out) if out else words.CODEX_OFFER_NONE_OUT
-        )
+        # Not every description fits: the Overview's card says this same sentence (round 5, N2).
+        offer["top"] = True
     offer["cost"] = words.CODEX_LIMIT_COST.format(tokens=_about(fit.used - now.used))
     return card | {"offer": offer, "note": words.CODEX_LIMIT_NOTE, "steps": steps(ups)}
 
@@ -2728,14 +2744,11 @@ def _codex(
         line = _many(len(not_counted), words.CODEX_NOT_COUNTED_ONE, words.CODEX_NOT_COUNTED_MANY)
         uncounted = [line.format(names=_names(not_counted))]
         changed += uncounted
-    if base is not None and checked:
-        other = None
-        if limit is not None and window:
-            other = (window, words.DEFAULT_LIMIT)
-        elif limit is None:
-            other = next(
-                ((w, ", ".join(n)) for w, n in codex_windows(codex_home) if w != window), None
-            )
+    # Another model's window, only where the page says no estimate of its own: one estimate, on
+    # one window (round 5, N3). A limit set in config.toml is the same on every window, so then
+    # there is none, as for Claude Code's own limit.
+    if base is not None and checked and limit is None and expect is None:
+        other = next(((w, ", ".join(n)) for w, n in codex_windows(codex_home) if w != window), None)
         if other:
             size, shown = other
             limit_there = codex_budget(size, None)

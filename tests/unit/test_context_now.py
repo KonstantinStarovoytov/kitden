@@ -642,8 +642,8 @@ def test_codex_skills_added_after_the_chat_are_said_at_rest(home):
     assert cx["now"]["misfit"] == {"kind": "cut", "n": 4} and cx["now"]["room"] is None
     assert cx["windows"][0] == before["windows"][0] and cx["lamp"] == "ok"
     assert places(cx)[budget] == f"{budget} tokens now · 4 of 5 cut short or left out"
-    # The other window's estimate holds them too.
-    assert len(cx["windows"][1]["result"]["sent"]) == 5
+    # One estimate, on the chat's window: no card for another window beside it (round 5, N3).
+    assert len(cx["windows"]) == 1
     rows = {s["name"]: s for s in cx["skills"]}
     assert rows["later1"]["side"] is None and rows["later1"]["switch"] == ["on", "off"]
 
@@ -753,7 +753,7 @@ def test_a_listed_codex_skill_kept_for_when_it_is_asked_for_leaves_the_estimate(
     assert "every skill would keep its full description" in cx["changed"][1]
     assert set(cx["now"]["sent"]) == {"alpha", "beta"} and cx["now"]["budget"] == budget
     assert cx["windows"][0] == before["windows"][0]
-    assert set(cx["windows"][1]["result"]["sent"]) == {"alpha", "beta"}
+    assert len(cx["windows"]) == 1  # one estimate, the one above (round 5, N3)
     assert set(codex(home, {"alpha": "off"})["after"]["result"]["sent"]) == {"beta"}
     # It is not off: its switch says On, and its note says why it is on no side.
     gamma = {s["name"]: s for s in cx["skills"]}["gamma"]

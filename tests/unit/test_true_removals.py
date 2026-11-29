@@ -195,6 +195,37 @@ def test_keep_is_not_offered_when_a_settings_file_sets_the_file_for_any_client(p
     }
 
 
+def test_keep_is_not_offered_when_any_codex_skills_config_names_a_copy(page):
+    """Round 5, N4: a copy in ~/.agents/skills and one in ~/.codex/skills; Codex loads both.
+    Whether Codex reads a project's own `[[skills.config]]` is not checked (docs/clients.md), so
+    an entry that names either copy, in any config.toml Kitden reads, takes Keep away: in a
+    trusted project's file, in an untrusted one's, and one that says `enabled = true` in the
+    user's file. The Details still list both copies."""
+    home = page.home
+    names = ("cxplain", "cxproj", "cxwild", "cxon")
+    paths = {n: _skill(home, ".agents/skills", n) for n in names}
+    for name in names:
+        _skill(home, ".codex/skills", name)
+    api = home / "work/api/.codex/config.toml"
+    api.parent.mkdir(parents=True, exist_ok=True)
+    entry = '[[skills.config]]\npath = "{}/SKILL.md"\nenabled = {}\n'
+    api.write_text(entry.format(paths["cxproj"], "false"))
+    wild = home / "work/untrusted/.codex/config.toml"
+    wild.parent.mkdir(parents=True, exist_ok=True)
+    wild.write_text(entry.format(home / ".codex/skills/cxwild", "false"))
+    user = home / ".codex/config.toml"
+    user.write_text(user.read_text() + "\n" + entry.format(paths["cxon"], "true"))
+    adapters = {a.id: a for a in default_adapters(home)}
+    answer = library_map(build_inventory(home), adapters, None)
+    keeps = {}
+    for item in (i for g in answer["groups"] for i in g["items"]):
+        rows = ((item.get("copies") or {}).get("codex") or {}).get("list") or []
+        if item["name"] in names:
+            assert len(rows) == 2, item["name"]
+            keeps[item["name"]] = any(row["keep"] for row in rows)
+    assert keeps == {"cxplain": True, "cxproj": False, "cxwild": False, "cxon": False}
+
+
 def test_keep_is_not_offered_when_the_folder_to_remove_holds_another_skill(page):
     """inner in Claude Code's and Cursor's folders; Cursor's folder holds innerkid, which
     Kitden's Cursor scan does not list. Keeping Claude Code's copy would remove innerkid too:
