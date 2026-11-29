@@ -522,7 +522,7 @@ test('opening Details no longer makes the map narrow', () => {
 test('a map block under floating Details, selected or focused, scrolls beside them', () => {
   // Details float from 741 px (a 1100 px window); the map takes room and scrolls by what they cover.
   const drawer = { offsetLeft: 741, classList: { contains: (name) => ['open', 'floating'].includes(name) } };
-  globalThis.document = { querySelector: (selector) => (selector === '#drawer' ? drawer : null) };
+  globalThis.document = { querySelector: (selector) => (selector === '#drawer' ? drawer : null), querySelectorAll: () => [] };
   const scrolled = [];
   const looks = new Set();
   const box = { classList: { add: (name) => looks.add(name) }, scrollBy: (options) => scrolled.push(options) };
@@ -546,7 +546,7 @@ test('a map block under floating Details, selected or focused, scrolls beside th
 
 test('focus scrolls a block or link beside floating Details only when it comes from the keyboard', () => {
   const drawer = { offsetLeft: 741, classList: { contains: (name) => ['open', 'floating'].includes(name) } };
-  globalThis.document = { querySelector: (selector) => (selector === '#drawer' ? drawer : null) };
+  globalThis.document = { querySelector: (selector) => (selector === '#drawer' ? drawer : null), querySelectorAll: () => [] };
   const scrolled = [];
   const box = { classList: { add() {} }, scrollBy: (options) => scrolled.push(options) };
   const block = { getBoundingClientRect: () => ({ right: 1023 }) };
@@ -829,7 +829,7 @@ test('a move left with no answer, and nothing asked, draws nothing and its block
   await freshTray();
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const heard = {};
-  globalThis.document = { addEventListener: (type, fn) => { (heard[type] ||= []).push(fn); }, removeEventListener() {}, documentElement: { classList: { add() {}, remove() {} } }, querySelector: () => null, createElement: (tag) => ({ tag }) };
+  globalThis.document = { addEventListener: (type, fn) => { (heard[type] ||= []).push(fn); }, removeEventListener() {}, documentElement: { classList: { add() {}, remove() {} } }, querySelector: () => null, createElement: (tag) => ({ tag }), querySelectorAll: () => [] };
   Object.assign(data, { gateway: MEDIUM_VIEW });
   data.scope.gateway = '';
   try {
@@ -881,7 +881,7 @@ test('while the tray is written every link keeps its hit, its × waits, and a pr
   const tips = ['Take it out of the preview', 'Take it out of the preview', 'Turn off read_file'];
   let verify;
   queue('/api/changes/c2/apply', () => new Promise((resolve) => { verify = () => resolve({ status: 200, json: { id: 'c2', state: 'verified', steps: [] } }); }));
-  globalThis.document = { activeElement: null, body: {}, querySelector: () => ({ querySelectorAll: () => [] }), addEventListener() {}, removeEventListener() {} };
+  globalThis.document = { activeElement: null, body: {}, querySelector: () => ({ querySelectorAll: () => [] }), addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [] };
   try {
     assert.equal(linksWait(), false);
     const applying = applyTray();
@@ -1221,7 +1221,7 @@ test('a drop adds a move to the tray', async (t) => {
   await freshTray();
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const heard = {};
-  globalThis.document = { addEventListener: (type, fn) => { (heard[type] ||= []).push(fn); }, removeEventListener() {}, documentElement: { classList: { add() {}, remove() {} } }, querySelector: () => null, createElement: (tag) => ({ tag }) };
+  globalThis.document = { addEventListener: (type, fn) => { (heard[type] ||= []).push(fn); }, removeEventListener() {}, documentElement: { classList: { add() {}, remove() {} } }, querySelector: () => null, createElement: (tag) => ({ tag }), querySelectorAll: () => [] };
   Object.assign(data, { gateway: MEDIUM_VIEW });
   data.scope.gateway = '';
   try {
@@ -1278,7 +1278,7 @@ function focusPage() {
   const main = { dataset: {}, querySelectorAll: () => [gateway, client], contains: (other) => [gateway, client].includes(other), focus() { globalThis.document.activeElement = this; } };
   const dock = { contains: (other) => other === apply };
   const body = {};
-  globalThis.document = { activeElement: body, body, querySelector: (selector) => ({ '#main': main, '#dock': dock })[selector] ?? null, addEventListener() {}, removeEventListener() {} };
+  globalThis.document = { activeElement: body, body, querySelector: (selector) => ({ '#main': main, '#dock': dock })[selector] ?? null, addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [] };
   return { gateway, client, apply, main, body };
 }
 
@@ -1339,6 +1339,7 @@ function dragMap({ covers = {}, id = 'outside:move:github', view: shown = MEDIUM
     removeEventListener: (type, fn) => { heard[type] = (heard[type] || []).filter((f) => f !== fn); },
     documentElement: { classList: { add() {}, remove() {} } },
     querySelector: (selector) => (covers[selector] ? { getBoundingClientRect: () => covers[selector] } : null),
+    querySelectorAll: () => [],
     // An element can hold others (a pick's ghost rides in one, gateway-drag.js).
     createElement: (tag) => {
       const made = { tag, kids: [], setAttribute() {}, isConnected: true };
@@ -2524,7 +2525,7 @@ test('a selected server or gateway also lights what it holds on; a tool lights o
 test('a drag lets go of the selection when the block first follows the pointer, before the map holds it', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const heard = {};
-  globalThis.document = { addEventListener: (type, fn) => { (heard[type] ||= []).push(fn); }, removeEventListener() {}, documentElement: { classList: { add() {}, remove() {} } }, querySelector: () => null };
+  globalThis.document = { addEventListener: (type, fn) => { (heard[type] ||= []).push(fn); }, removeEventListener() {}, documentElement: { classList: { add() {}, remove() {} } }, querySelector: () => null, querySelectorAll: () => [] };
   try {
     const tree = gatewayTree(MEDIUM_VIEW, OPTS);
     const layout = layoutTree(tree, { open: new Set(), narrow: false });
@@ -2575,7 +2576,7 @@ test("a press on a server's count drags the server once it moves 5 px, and holds
 test('a drag keeps the pointer inside the block when the layout changes its size under the drag', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const heard = {};
-  globalThis.document = { addEventListener: (type, fn) => { (heard[type] ||= []).push(fn); }, removeEventListener() {}, documentElement: { classList: { add() {}, remove() {} } }, querySelector: () => null };
+  globalThis.document = { addEventListener: (type, fn) => { (heard[type] ||= []).push(fn); }, removeEventListener() {}, documentElement: { classList: { add() {}, remove() {} } }, querySelector: () => null, querySelectorAll: () => [] };
   try {
     const tree = gatewayTree(MEDIUM_VIEW, OPTS);
     const narrow = layoutTree(tree, { open: new Set(), narrow: true });

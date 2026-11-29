@@ -1603,6 +1603,7 @@ function markServer(name) {
   if (!waits && tag) tag.remove();
 }
 onTray(() => {
+  if (typeof document === "undefined") return;
   for (const name of document.querySelectorAll("#main .tg-row [data-server], #main .tg-row [data-items]")) markServer(name);
 });
 

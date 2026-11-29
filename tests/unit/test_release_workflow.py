@@ -190,6 +190,10 @@ def test_the_build_runs_every_check_the_project_has():
     text = "\n".join(steps)
     assert "actions/setup-node@" in text and 'node-version: "25"' in text
     assert "node --test tests/frontend/*.test.mjs" in text
+    # A page test that prints an error and still passes fails the step, as a failed test does.
+    pages = next(s for s in steps if "node --test" in s)
+    assert "set -o pipefail" in pages and "exit 1" in pages
+    assert "grep -q -E '^[A-Za-z]*Error'" in pages
     assert "uv run pytest -q --cov=kitden --cov-fail-under=" in text
     assert "uv run python scripts/measure-start.py" in text
     assert "pip-audit==" in text

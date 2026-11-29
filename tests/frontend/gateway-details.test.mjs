@@ -31,7 +31,7 @@ function fakeNode(tag) {
   };
   return node;
 }
-globalThis.document = { createElement: fakeNode, createElementNS: (namespace, tag) => fakeNode(tag) };
+globalThis.document = { createElement: fakeNode, createElementNS: (namespace, tag) => fakeNode(tag), querySelectorAll: () => [] };
 // Every URL asked for: the cards are built from what the page has, and never read the map.
 const asked = [];
 globalThis.fetch = async (url) => { asked.push(url); return { ok: true, status: 200, json: async () => ({}) }; };

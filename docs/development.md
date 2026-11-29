@@ -426,10 +426,11 @@ and author), "## Upgrade and limits", a `<details>` block with every other commi
 
 On every push and pull request the workflow runs ruff, the type check (`pyright`), the
 Python tests with a 94% coverage floor, the page's tests (`node --test
-tests/frontend/*.test.mjs`), the start-time budget (`scripts/measure-start.py`), a dependency
-audit (`pip-audit`), a check of the workflow files (`zizmor`), the release check and the
-package build. On a tag it also stops if the version differs from the tag or the notes file is
-missing. The Python tests run on the newest Python (`.python-version`) and, in the
+tests/frontend/*.test.mjs`; an error printed by a test that passes fails them too), the
+start-time budget (`scripts/measure-start.py`), a dependency audit (`pip-audit`), a check of
+the workflow files (`zizmor`), the release check and the package build. On a tag it also stops
+if the version differs from the tag or the notes file is missing.
+The Python tests run on the newest Python (`.python-version`) and, in the
 `oldest-python` job, on the oldest one Kitden supports. The release check and the stores job
 take kitden-sdlc at one commit, written in three places in `release.yml`; to use a newer
 kitden-sdlc, change all three in one pull request (a test keeps them the same).

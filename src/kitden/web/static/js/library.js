@@ -182,6 +182,7 @@ function markWaiting(node) {
   }
 }
 onTray(() => {
+  if (typeof document === "undefined") return;
   for (const node of document.querySelectorAll("#main [data-waits]")) markWaiting(node);
 });
 
