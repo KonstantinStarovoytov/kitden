@@ -1289,13 +1289,17 @@ def create_app(
         )
 
     def _context_clients(path, draft=None):
-        """The Context page's client cards; none without a home folder."""
+        """The Context page's client cards; none without a home folder. A client with no chat in
+        the picked project shows its last chat in any folder, as the terminal does; the card's
+        tag names that chat's project."""
         if home is None:
             return []
         codex_home = getattr(adapters.get("codex"), "codex_home", None) or home / ".codex"
-        return context_view(
-            state.inventory, home, codex_home, path, draft or {}, claude=user_folder(adapters, home)
-        )["clients"]
+        claude = user_folder(adapters, home)
+        view = context_view(
+            state.inventory, home, codex_home, path, draft or {}, anywhere=True, claude=claude
+        )
+        return view["clients"]
 
     def _gateway_view(request, project, path):
         held, problem = _kitden(path)

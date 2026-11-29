@@ -618,6 +618,12 @@ LIMIT_STEP_LESS = "about {n} fewer {unit} per chat"
 CODEX_LIMIT_NOW_DEFAULT = "2% of the context window: {n} tokens"
 CODEX_LIMIT_NOW_SET = "Set in config.toml: {n} tokens"
 CODEX_LIMIT_FITS = "{limit}: no description is cut and no skill is left out"
+# The most Codex allows, when no limit fits every description but it leaves fewer skills out.
+CODEX_LIMIT_SOME = "{limit}: {out} of {n} skills left out and {cut} cut short"
+CODEX_LIMIT_NONE_OUT = "{limit}: no skill is left out, {cut} of {n} cut short"
+# The same on the Overview's card, after the button's label.
+CODEX_OFFER_LEAVES = "leaves {out} out"
+CODEX_OFFER_NONE_OUT = "leaves none out"
 CODEX_LIMIT_COST = "About {tokens} more tokens in every chat"
 CODEX_LIMIT_NOTE = (
     "Kitden writes it in your Codex settings, for all projects. Start a new chat to see the new "

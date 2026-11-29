@@ -2428,13 +2428,32 @@ def _codex_limit_card(
         ups.append((n, fit))
         if found is None and names <= _codex_full(fit, lengths):
             found = (n, fit)
+
+    def left_out(fit: CodexFit) -> int:
+        return sum(1 for n in fit.sent.values() if n is None)
+
+    leaves = None
     if found is None:
-        why = words.CODEX_LIMIT_NOT_ENOUGH.format(n=f"{CODEX_MAX_LIMIT:,}")
-        return card | {"why": why, "steps": steps(ups if keep else []) if shows else []}
+        # No limit fits every description: the most Codex allows, when it leaves fewer skills
+        # out than today's, with what it still leaves (as Claude Code's largest share, round 5).
+        top = ups[-1] if ups else None
+        if top is None or left_out(top[1]) >= left_out(now):
+            why = words.CODEX_LIMIT_NOT_ENOUGH.format(n=f"{CODEX_MAX_LIMIT:,}")
+            return card | {"why": why, "steps": steps(ups if keep else []) if shows else []}
+        found = top
+        out = left_out(top[1])
+        leaves = (out, len(names - _codex_full(top[1], lengths)) - out)
     offered, fit = found
     shown = words.TOKENS.format(n=f"{offered:,}")
     offer = {"tokens": offered, "label": words.LIMIT_SET.format(share=shown)}
     offer["say"] = words.CODEX_LIMIT_FITS.format(limit=shown)
+    if leaves is not None:
+        out, cut = leaves
+        some = words.CODEX_LIMIT_SOME if out else words.CODEX_LIMIT_NONE_OUT
+        offer["say"] = some.format(limit=shown, out=out, cut=cut, n=len(names))
+        offer["leaves_say"] = (
+            words.CODEX_OFFER_LEAVES.format(out=out) if out else words.CODEX_OFFER_NONE_OUT
+        )
     offer["cost"] = words.CODEX_LIMIT_COST.format(tokens=_about(fit.used - now.used))
     return card | {"offer": offer, "note": words.CODEX_LIMIT_NOTE, "steps": steps(ups)}
 
