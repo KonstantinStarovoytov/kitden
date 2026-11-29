@@ -174,8 +174,11 @@ def _skill_words(change: Change, inventory, skills: list[dict]) -> list[dict]:
                     f"{who} reads {folders} folders that hold this skill, so it loads the skill "
                     f"{times(most)}."
                 )
-            else:
+            elif most == 2:
                 entry["note"] = f"{who} would load {', '.join(twice)} twice, from two folders."
+            else:
+                each = [f"{name} {times(loads[client][name])}" for name in twice]
+                entry["note"] = f"{who} would load {join_words(each)}."
         out.append(entry)
     return out
 
