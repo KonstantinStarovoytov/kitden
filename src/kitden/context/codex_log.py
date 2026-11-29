@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeGuard
 
-from kitden.context.claude_log import SentList, Unreadable, newest
+from kitden.context.claude_log import YOU, SentList, Unreadable, newest
 
 CLIENT = "codex"
 
@@ -21,9 +21,11 @@ ENTRY = re.compile(r"^- (?P<name>.+?): (?P<desc>.*?) ?\(file: (?P<path>[^)]*)\)$
 # alias (`r2/<skill>/SKILL.md`). checked 2026-11-09 (real Codex list, cli 0.163.0-alpha.11)
 ROOT = re.compile(r"^- `(?P<alias>[^`]+)` = `(?P<folder>[^`]+)`$")
 # A person's chat: `user`, or `chatgpt_handoff` for a chat handed over from ChatGPT.
-# `codex exec` runs are marked `user` too, but their `source` is `exec`: scripts, not a chat.
+# `codex exec` runs are marked `user` too, but their `source` is `exec`: scripts, read as not
+# the user's chat (SCRIPT).
 # checked 2026-11-17 (real logs, Codex work desktop, cli 0.169.0-alpha.11.1)
 CHAT = {"user", "chatgpt_handoff"}
+SCRIPT = "script"
 
 
 @dataclass(frozen=True)
@@ -37,6 +39,10 @@ class CodexSent:
     @property
     def at(self) -> str:
         return self.list.at
+
+    @property
+    def kind(self) -> str:
+        return self.list.kind
 
     def path_of(self, skill_md: str) -> str | None:
         """The `file:` path this list would give a SKILL.md it does not hold: the path as it is in
@@ -93,10 +99,11 @@ def _resolve(path: str, roots: dict[str, str]) -> str:
     return f"{roots[alias].rstrip('/')}/{rest}"
 
 
-def _read_log(path: Path, folder: str | None) -> CodexSent | Unreadable | None:
+def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent | Unreadable | None:
     """The last list this log sent, or None when it sent none. A log whose list has a shape
     Kitden does not know is Unreadable, on any version of the client. Only the first
-    `session_meta`, `turn_context` lines and lines with a list are parsed.
+    `session_meta`, `turn_context` lines and lines with a list are parsed. A `codex exec` run
+    is kind SCRIPT; with `mine`, it is None.
 
     # checked 2026-11-09 (real logs, Codex app, cli 0.163.0-alpha.11): session_meta payload
     # fields timestamp, cwd, thread_source (see CHAT), source, cli_version;
@@ -104,6 +111,7 @@ def _read_log(path: Path, folder: str | None) -> CodexSent | Unreadable | None:
     # response_item message with role `developer`; a line has a top-level timestamp.
     """
     meta: dict | None = None
+    kind = YOU
     model = None
     found: tuple[str, _Listed] | None = None  # list entry's date, its lines
     odd: str | None = None  # when the last list was sent, if its shape is one Kitden does not know
@@ -119,7 +127,10 @@ def _read_log(path: Path, folder: str | None) -> CodexSent | Unreadable | None:
                 payload = entry.get("payload") if isinstance(entry, dict) else None
                 if not isinstance(payload, dict) or entry.get("type") != "session_meta":
                     continue
-                if payload.get("thread_source") not in CHAT or payload.get("source") == "exec":
+                if payload.get("thread_source") not in CHAT:
+                    return None
+                kind = SCRIPT if payload.get("source") == "exec" else YOU
+                if mine and kind != YOU:
                     return None
                 if folder is not None and payload.get("cwd") != folder:
                     return None
@@ -147,7 +158,7 @@ def _read_log(path: Path, folder: str | None) -> CodexSent | Unreadable | None:
     version = meta.get("cli_version")
     version = version if isinstance(version, str) else ""
     if found is None:
-        return None if odd is None else Unreadable(CLIENT, version, odd)
+        return None if odd is None else Unreadable(CLIENT, version, odd, kind=kind)
     at, listed = found
     sent = SentList(
         CLIENT,
@@ -157,14 +168,17 @@ def _read_log(path: Path, folder: str | None) -> CodexSent | Unreadable | None:
         model,
         meta.get("cwd"),
         tuple((name, desc) for name, desc, _, _ in listed.lines),
+        kind=kind,
     )
     paths = tuple(file for _, _, file, _ in listed.lines)
     return CodexSent(sent, paths, tuple(shown for _, _, _, shown in listed.lines), listed.roots)
 
 
-def last_codex_list(codex_home: Path, folder: str | None) -> CodexSent | Unreadable | None:
-    """The newest list sent in a person's chat. With a folder, only that folder's logs.
-    Compressed `.zst` logs are not opened.
+def last_codex_list(
+    codex_home: Path, folder: str | None, mine: bool = False
+) -> CodexSent | Unreadable | None:
+    """The newest list sent in a chat or a `codex exec` run; with `mine`, in a person's chat
+    only. With a folder, only that folder's logs. Compressed `.zst` logs are not opened.
 
     # checked 2026-11-09 (real Codex list, cli 0.163.0-alpha.11): logs are at
     # sessions/<year>/<month>/<day>/rollout-*.jsonl under the codex home.
@@ -172,7 +186,7 @@ def last_codex_list(codex_home: Path, folder: str | None) -> CodexSent | Unreada
     # file when it opens, with no new list, so that file is the newest one on disk.
     """
     logs = (codex_home / "sessions").rglob("rollout-*.jsonl")
-    return newest(logs, lambda path: _read_log(path, folder))
+    return newest(logs, lambda path: _read_log(path, folder, mine))
 
 
 def _whole(value: object) -> TypeGuard[int]:
