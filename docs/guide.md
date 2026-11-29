@@ -8,7 +8,7 @@ they can run code with your permissions. Undo does not reverse actions a tool al
 
 ## Start on the Overview
 
-The page opens on **Overview**. Its first line says how many things need your attention, and in
+The page opens on **Overview**. Its first line says how many cards need your attention, and in
 which clients. Under it stand cards in two groups:
 
 - **Needs attention:** something that costs you now. The most costly comes first: a skill list
@@ -16,7 +16,8 @@ which clients. Under it stand cards in two groups:
   a file Kitden could not read (its **Copy path** gives the file's path), and last a plugin or
   skill a client loads more than once.
 - **Can improve:** something you may want. One card says how many servers can move into the
-  gateway, and its **Open in Gateway** opens the Gateway's List; a server outside the gateway is
+  gateway, as many as the **Move in…** buttons on the Gateway's List, and its **Open in Gateway**
+  opens that List; a server outside the gateway is
   a normal setup, not a fault. A client the gateway does not reach yet has a card with
   **Connect**, which adds that change to the preview.
 
@@ -87,7 +88,8 @@ off there, and its hover says which.
 
 When a client loads one plugin or skill more than once, its row counts the copies ("Cursor loads
 it 3 times"), the same number as the Overview's card. Removing one copy says how many stay ("Cursor:
-Loads twice"), and **+** says how many there will be ("Cursor: Loads 3 times").
+Loads twice"), and **+** and **Add missing plugins and skills…** say how many there will be
+("Cursor: Loads 3 times").
 
 **From your Claude account** holds the plugins you or your organization turned on for your Claude
 account, which the Claude app gives to Claude Code. **Turn off** changes Claude Code's own
@@ -132,9 +134,11 @@ sends.
 
 **The fix is under the verdict:** the suggested limit, what it costs in every chat, and its **Set
 to …** button. When even 4% of the window would not fit every description, Kitden suggests 4% and
-says how many skills would still show only a name; when Claude Code's built-in skills take most of
-the list, the line under it says how much. When Kitden offers no new limit, the same place says why:
-then set some skills to **Name only** or **Off**. A skill's **Details** name the same fix, and so
+says how many skills would still show only a name ("about" how many, when your last chat does not
+match Kitden's copy of Claude Code's rule and Kitden only counts); when Claude Code's built-in
+skills take most of the list, the line under it says how much. When Kitden offers no new limit (4% gives no more skills a
+description than your limit now, or 4% is set already), the same place says why: then set some
+skills to **Name only** or **Off**. A skill's **Details** name the same fix, and so
 does the last line of `kitden scan`.
 The strip at the top is the whole context window. Kitden measures only the skill list in it, not
 the system prompt, MCP tools, instruction files, hooks or the chat.
@@ -156,11 +160,13 @@ be picked; Escape lets the pick go.
 
 **A skill's Details** are the Library's own, with the same actions in the same order, and Context
 adds its facts: the size, the description, with the part the agent did not get in grey, and for
-Claude Code how often you used the skill and when you last did, so you can tell which ones you do
-not use. The switch there is the Library's: **On**, **Name only** (Claude Code) or
+Claude Code how often you used the skill and when you last did. A Claude Code skill it has no
+record of using says **not used** on its pill, so you can pick the ones you do not use and turn
+them off in one pass. The switch there is the Library's: **On**, **Name only** (Claude Code) or
 **Off**. A skill of a plugin follows its plugin. A skill you turned off stays in its group, struck
 through, so you can turn it on again, in Claude Code and in Codex. When the last chat was in
-another project than the one picked, its pill says where: **Off in atlas**.
+another project than the one picked and that project's own settings turned the skill off, its pill
+says where: **Off in atlas**. Off for all projects is plain **Off**.
 
 **The limit line.** When skills showed only a name, the line on the bar has a handle. Drag it to
 the right, from 1% up to 4% of the window; a note says what each step gives ("1.1% · all 20 fit ·

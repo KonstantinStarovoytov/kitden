@@ -117,7 +117,7 @@ Overview (`overview.js`, the mockup's Overview; checked 2026-10-27):
   - the Kitden gateway (`house`, "2 servers · 7 tools") and the Library (`library`, "4 plugins · 7 skills") at x 250 (220 x 60, with a faint `arrow-up-right`).
 - **Map links.** A client links to the Kitden gateway while its kitden entry is on, and to the Library while it loads a plugin or skill.
 - **Map presses.** The gateway and Library blocks open their pages. A client block focuses its links. Enter and Space do the same.
-- **Map foot.** "4 projects · 3 have their own rules" ("1 has its own rules"). It has no button. The "No clients found" box keeps its own button beside Details.
+- **Map foot.** "4 projects" ("1 project"); the Project menu marks the ones with rules of their own. It has no button. The "No clients found" box keeps its own button beside Details.
 - **A client that is off** has no block on the map, is not named in the lede and has no card; a client that is only not installed keeps its block and its "not on this computer" look (`status` "off" and "not_found" in `/api/clients`).
 - **Reduced motion.** Everything lands at once.
 - **Details.** Overview opens no Details of its own, except Choose clients (next), from the rail's "Clients".

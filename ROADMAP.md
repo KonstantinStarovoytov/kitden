@@ -9,6 +9,14 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Context and counts:** a heavy setup always gets an answer on Context: when Kitden only counts,
+  it still offers 4% and says about how many skills keep only a name, and after the largest share
+  is set the Overview card says what Context says. **Off in atlas** shows only where atlas's own
+  settings turned a skill off. A Claude Code skill with no record of use says **not used** on its
+  pill. The Overview's lede counts the cards it shows, the gateway card counts the **Move in…**
+  rows, and the numbers that counted another set are gone (the Library's **Needs attention**, the
+  map foot's "have their own rules"). **Add missing** counts a third copy as the **+** does, and a
+  copies card opens the skill's own Details, not a plugin's skill of the same name.
 - **Previews and copies tell the truth:** **Keep this one…** shows only when every copy is an On
   skill in your own folders that no project sets; a plugin's or a project's copy, and a plugin
   installed twice, list their copies with no button, and so does the Overview's card. The **+**
