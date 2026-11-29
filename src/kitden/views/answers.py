@@ -85,14 +85,9 @@ def _where(inventory: Inventory, folder: str) -> tuple[Project | None, str | Non
     return project, project.path if project else None
 
 
-def client_ids(inventory: Inventory) -> list[str]:
-    """The clients this home has, by the id a `client` argument takes."""
-    return [c.id for c in inventory.clients]
-
-
 def _check(inventory: Inventory, client: str | None, kind: str | None) -> None:
     """A client or a kind Kitden does not know is an error that names the ones it knows."""
-    known = client_ids(inventory)
+    known = [c.id for c in inventory.clients]
     if client is not None and client not in known:
         raise ValueError(f"Unknown client: {client}. Use one of: {', '.join(known)}.")
     if client is not None and client not in found_clients(inventory):

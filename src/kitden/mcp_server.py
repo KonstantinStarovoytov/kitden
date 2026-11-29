@@ -18,6 +18,7 @@ from mcp_types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import Field
 
 from kitden import __version__
+from kitden.clients.base import found_clients
 from kitden.clients.claude_code import ClaudeCodeAdapter
 from kitden.clients.codex import CodexAdapter
 from kitden.clients.cursor import CursorAdapter
@@ -44,7 +45,7 @@ ProjectPath = Annotated[
     ),
 ]
 # The same words for `client` and `kind`; a value Kitden does not know is an error naming them.
-# `client` names the clients this home has (answers.client_ids), when the server starts.
+# `client` names the clients found on this computer, read when the server starts.
 Kind = Annotated[
     str | None,
     Field(
@@ -86,13 +87,16 @@ def create_server(
     instructions: str | None = None,
     ruled: Callable[[], Collection[str]] = frozenset,
     home: Path | None = None,
+    found: Callable[[], list[str]] | None = None,
 ) -> MCPServer:
-    """`home`: where the clients keep their chats, for the skill list of the last chat."""
+    """`home`: where the clients keep their chats, for the skill list of the last chat. `found`:
+    the clients found on this computer, for the `client` argument's words; by default those of
+    `build`."""
     server = MCPServer(
         name="kitden", instructions=instructions or server_instructions(), version=__version__
     )
     root = home or Path.home()
-    known = ", ".join(answers.client_ids(build()))
+    known = ", ".join(found() if found else found_clients(build()))
     Client = Annotated[str | None, Field(description=f"Only this client: {known}.")]
 
     def said(make: Callable[[], dict[str, Any]]) -> CallToolResult:
@@ -200,6 +204,8 @@ def run(home: Path | None = None, read_only: bool = False) -> None:
             instructions=server_instructions(bool(held)),
             ruled=lambda: own_rule_paths(load_settings(root)),
             home=root,
+            # A quick read: the start does not wait for a slow client answer (codex plugin list).
+            found=lambda: found_clients(build_inventory(root, quick=True)),
         )
 
     # Only a uv tool or Homebrew install is updated in place, so only such a gateway watches

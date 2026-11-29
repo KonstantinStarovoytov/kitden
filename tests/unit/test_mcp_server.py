@@ -10,6 +10,7 @@ from starlette.testclient import TestClient
 
 from kitden import mcp_server
 from kitden.clients import version_cache
+from kitden.clients.base import found_clients
 from kitden.demo import build_demo_home, demo_build
 from kitden.mcp_server import create_server
 from kitden.views import answers
@@ -414,7 +415,7 @@ async def test_the_server_says_its_version_and_only_the_clients_this_home_has(ho
         assert client.server_info and client.server_info.version == __version__
         tools = {t.name: t for t in (await client.list_tools()).tools}
     said = tools["show_setup"].input_schema["properties"]["client"]["description"]
-    known = [c.id for c in build_inventory(home).clients]
+    known = found_clients(build_inventory(home))
     assert said == f"Only this client: {', '.join(known)}."
 
 
@@ -478,3 +479,28 @@ async def test_notes_and_counts_say_what_the_page_says(tmp_path):
     assert summary["notes"] == notes
     loads = next(c["loads"] for c in summary["clients"] if c["client"] == "claude_code")
     assert words == f"On: {loads['plugin']} plugin · {loads['skill']} skills"
+
+
+async def test_client_names_only_the_clients_found_and_the_start_does_not_wait(
+    tmp_path, monkeypatch
+):
+    # Cursor not on this computer is not offered: show_setup would answer "was not found". The
+    # start reads quickly: a full read may wait 15 s for `codex plugin list` (Lantern on #256).
+    home = make_home(tmp_path, "claude_code/2.1.283", "codex/0.159.2")
+    async with Client(server_for(home)) as client:
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+    said = tools["show_setup"].input_schema["properties"]["client"]["description"]
+    assert "cursor" not in said and "claude_code" in said
+    reads = []
+
+    def read(root, *args, **options):
+        reads.append(options.get("quick", False))
+        return build_inventory(root, *args, **options)
+
+    monkeypatch.setattr(mcp_server, "build_inventory", read)
+    monkeypatch.setattr(mcp_server, "create_server", lambda *a, **o: o["found"]())
+    monkeypatch.setattr(mcp_server.install, "detect", lambda: None)
+    monkeypatch.setattr(mcp_server.resume, "stdin_can_wait", lambda: False)
+    with pytest.raises(AttributeError):  # the stand-in server cannot run
+        mcp_server.run(home, read_only=True)
+    assert reads == [True]

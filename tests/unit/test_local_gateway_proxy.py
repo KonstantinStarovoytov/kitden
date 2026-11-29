@@ -186,6 +186,7 @@ def test_read_only_keeps_the_plain_instructions_and_starts_no_gateway(home, monk
         made.pop("ruled")() == frozenset()
     )  # read-only mode still reads the rules; this home has none
     assert made.pop("home") == home
+    assert "claude_code" in made.pop("found")()
     assert made == {"ran": True}
 
 
