@@ -226,6 +226,12 @@ test('an Apply refusal the server explains is a failure, not a lost answer', asy
   assert.deepEqual(calls, [apply]);
 });
 
+test('an Apply on a preview the server does not have says it is gone', async () => {
+  const calls = server(() => Response.json({ detail: 'Unknown change.' }, { status: 404 }), () => Response.json(verified));
+  assert.deepEqual(await changeOutcome('c1', 'apply'), { after: { id: 'c1', state: 'gone' }, failure: null });
+  assert.deepEqual(calls, [apply]);
+});
+
 test('Apply again after a lost answer reads the change back, never shows the server words', async () => {
   // The first Apply ran, but its answer and the read-back were both lost. A second Apply is
   // refused, because the change is no longer previewed.
