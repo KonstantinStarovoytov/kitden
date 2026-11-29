@@ -278,6 +278,11 @@ test('barWords says Nothing was changed only when true', () => {
   assert.deepEqual(failed({ state: 'stale', error: 'Settings changed.' }), {
     head: 'Nothing was changed', line: STALE, cancel: 'Cancel', apply: 'Try again', applyWaits: false, retry: true, changes: false,
   });
+  // The server no longer has the preview (it restarted): nothing was written; preview again.
+  assert.deepEqual(failed({ state: 'gone', error: null }), {
+    head: 'Nothing was changed', line: 'Kitden restarted, so this preview is gone.', cancel: 'Cancel',
+    apply: 'Preview again', applyWaits: false, retry: true, changes: false,
+  });
   // The engine put every file back: its words end with the sentence that says so.
   const back = failed({ state: 'restored', error: 'It did not check out. The original settings were restored.' }, [row('a'), row('b')]);
   assert.deepEqual(back, {

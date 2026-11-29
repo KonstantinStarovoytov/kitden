@@ -55,8 +55,8 @@ def _cards(data, group=None):
 
 def test_attention_cards_and_the_notes_count(home):
     data = overview(build_inventory(home), None)
-    assert [c["name"] for c in _cards(data, "attention")] == ["docker-expert", "superpowers"]
-    assert data["counts"]["attention"] == 2
+    assert [c["name"] for c in _cards(data, "attention")] == ["docker-expert"]
+    assert data["counts"]["attention"] == 1
     # The items with notes; those with the same words fold into one row each (FOLD_FROM or more).
     # Servers outside the gateway are not notes.
     assert data["notes"] == 3
@@ -141,7 +141,7 @@ def test_servers_outside_the_gateway_can_improve_and_need_no_attention(home):
     data = overview(build_inventory(home), None, held=held)
     assert _cards(data, "improve")
     assert all(c["action"]["label"] != "Move in…" for c in _cards(data, "attention"))
-    assert data["counts"]["attention"] == 2  # the two duplicates only
+    assert data["counts"]["attention"] == 1  # the duplicate with a copy to keep only
 
 
 def _gateway_card(data):
@@ -228,7 +228,7 @@ def test_old_kitden_entries_get_one_card(home):
     data = overview(build_inventory(home), None)
     [card] = [c for c in data["cards"] if c["name"].startswith("Old Kitden")]
     assert card["name"] == "Old Kitden entry in Codex"
-    assert data["counts"]["attention"] == 3
+    assert data["counts"]["attention"] == 2
 
 
 def test_kitden_entries_whose_program_is_gone_say_so(home, real_programs):
@@ -250,9 +250,9 @@ def test_overview_duplicate_points_at_a_row_the_map_has(home):
     twice = next(
         f
         for f in find_findings(inventory, None)
-        if f.type is FindingType.DUPLICATE_IN_CLIENT and by_id[f.items[0]].name.startswith("superp")
+        if f.type is FindingType.DUPLICATE_IN_CLIENT and by_id[f.items[0]].name == "docker-expert"
     )
-    card = next(c for c in overview(inventory, None)["cards"] if c["name"] == "superpowers")
+    card = next(c for c in overview(inventory, None)["cards"] if c["name"] == "docker-expert")
     first = by_id[twice.items[0]]
     assert card["action"]["go"] == {"view": "library", "sel": f"{first.kind}:{first.name}"}
     assert first.name in {r.lookup for r in load_map(inventory, None)}
@@ -277,8 +277,10 @@ def test_duplicate_cards_are_in_name_order_then_client_order():
     from kitden.views.overview import _duplicates
 
     def item(id, kind, name):
-        source = SimpleNamespace(path=None, owner_client=None)
-        return SimpleNamespace(id=id, kind=kind, name=name, source=source, actions=(), client="")
+        source = SimpleNamespace(path=None, owner_client=None, kind=None)
+        return SimpleNamespace(
+            id=id, kind=kind, name=name, source=source, actions=(), client="", scope=None
+        )
 
     items = [
         item("z", ItemKind.SKILL, "zeta"),
@@ -432,16 +434,18 @@ def test_old_kitden_entries_card_adds_the_update_row(connected):
 
 def test_a_duplicate_card_opens_the_item(home):
     data = overview(build_inventory(home), None)
+    # A plugin's copies: Keep this one… is only for skills in user folders, so nothing to press.
     card = next(c for c in data["cards"] if c["name"] == "superpowers")
-    assert card["group"] == "attention"
+    assert card["group"] == "improve"
     assert card["icon"] == "puzzle"
-    assert card["line"] == "Two copies of one plugin load; keep one."
+    assert card["line"] == "Two copies load in Cursor."
     assert card["clients"] == ["cursor"]
-    assert card["action"]["label"] == "Keep one…"
-    assert card["action"]["go"]["view"] == "library"
-    assert card["action"]["go"]["sel"].startswith("plugin:superpowers")
+    assert card["action"] is None
     assert card["focus"] == {"clients": ["cursor"], "block": "library"}
     skill = next(c for c in data["cards"] if c["name"] == "docker-expert")
+    assert skill["group"] == "attention"
+    assert skill["action"]["label"] == "Keep one…"
+    assert skill["action"]["go"] == {"view": "library", "sel": "skill:docker-expert"}
     assert skill["icon"] == "sparkles"
     assert skill["clients"] == ["codex", "cursor"]
     assert skill["line"] == "Two copies of one skill load; keep one."

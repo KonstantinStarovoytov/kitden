@@ -132,6 +132,7 @@ def _skill_words(change: Change, inventory, skills: list[dict]) -> list[dict]:
         if step.copy and step.copy.project
     }
     loads: dict[str, dict[str, int]] = {}  # client -> skill -> how many copies it loads
+    held: dict[tuple[str, str], set[str]] = {}  # (client, skill) -> the folders it loads it from
     for item in inventory.items:
         here = item.scope is Scope.PROJECT and item.project is not None
         loads_now = (
@@ -143,14 +144,16 @@ def _skill_words(change: Change, inventory, skills: list[dict]) -> list[dict]:
             )
         )
         if loads_now:
-            loads.setdefault(item.client, {})[item.name] = 1
+            paths = held.setdefault((item.client, item.name), set())
+            paths.add(os.path.realpath(str(item.source.path)))
+            loads.setdefault(item.client, {})[item.name] = len(paths)
     # The review keeps each source by its real path.
     by_path = {os.path.realpath(skill["path"]): skill for skill in skills}
     for step in change.steps:
         skill = by_path.get(os.path.realpath(step.copy.source)) if step.copy else None
         for client, word in (skill["installed"] if skill else {}).items():
             if word == "Via plugin":
-                loads.setdefault(client, {})[step.name] = 1
+                loads.setdefault(client, {}).setdefault(step.name, 1)
     for step in change.steps:
         for client in step.copy.readers if step.copy else []:
             copies = loads.setdefault(client, {})
@@ -162,14 +165,20 @@ def _skill_words(change: Change, inventory, skills: list[dict]) -> list[dict]:
         entry = {"client": client, "state": "on", "word": STATE_WORDS["on"]}
         twice = [name for name in names if loads[client].get(name, 0) > 1]
         if twice:
-            entry["word"] = "Loads twice"
+            most = max(loads[client].get(name, 0) for name in names)
+            entry["word"] = f"Loads {times(most)}"
             who = CLIENT_WORDS[client]
             if len(names) == 1:
+                folders = "two" if most == 2 else most
                 entry["note"] = (
-                    f"{who} reads two folders that hold this skill, so it loads the skill twice."
+                    f"{who} reads {folders} folders that hold this skill, so it loads the skill "
+                    f"{times(most)}."
                 )
-            else:
+            elif most == 2:
                 entry["note"] = f"{who} would load {', '.join(twice)} twice, from two folders."
+            else:
+                each = [f"{name} {times(loads[client][name])}" for name in twice]
+                entry["note"] = f"{who} would load {join_words(each)}."
         out.append(entry)
     return out
 

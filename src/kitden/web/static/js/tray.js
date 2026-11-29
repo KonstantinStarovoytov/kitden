@@ -13,6 +13,8 @@ const ENDED = {
   undo: ["undone", "undo_blocked"],
 };
 export const LOST = "Could not confirm the result. Check Changes before trying again.";
+// The end of an Apply whose preview the server no longer has.
+export const GONE = "gone";
 
 // The change as the server holds it now, or null when it cannot be read.
 async function readChange(id) {
@@ -43,6 +45,9 @@ export async function changeOutcome(id, verb, body) {
     return readOutcome(id, verb);
   }
   if (result.data.id) return { after: result.data, failure: null };
+  // 404: the server does not have the preview (it lives in memory, and Kitden restarted), so
+  // nothing was written.
+  if (result.status === 404 && verb === "apply") return { after: { id, state: GONE }, failure: null };
   // 409 with no change: it had moved on already, for example by an Apply whose answer was lost.
   if (result.status === 409) return readOutcome(id, verb);
   return { after: null, failure: result.data.detail || `${name} failed (${result.status}).` };

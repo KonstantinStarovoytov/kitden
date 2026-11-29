@@ -359,3 +359,18 @@ def test_a_folder_that_appears_just_before_the_copy_is_left_alone(client, monkey
     # The copy Kitden made is taken back; the folder it did not make stays as it was.
     assert not (home / ".agents/skills/brainstorming").exists()
     assert (home / ".agents/skills/tidy/notes.md").read_text() == "mine\n"
+
+
+def test_add_skills_counts_each_skills_copies_in_the_note(client):
+    """Cursor has a in its own folder and ~/.agents/skills, b in its own: copying both into
+    Claude Code's folder makes a load 3 times and b twice. The word and the note agree."""
+    add_cursor_plugin(client.home)
+    for folder, name in ((".cursor/skills", "a"), (".agents/skills", "a"), (".cursor/skills", "b")):
+        skill = client.home / folder / name / "SKILL.md"
+        skill.parent.mkdir(parents=True, exist_ok=True)
+        skill.write_text(f"---\nname: {name}\ndescription: The {name} skill.\n---\n")
+    client.post("/api/rescan", headers=POST)
+    change = _add_skills(client, ["claude_code"], GLEAN).json()
+    cursor = next(e for e in change["after"] if e["client"] == "cursor")
+    assert cursor["word"] == "Loads 3 times"
+    assert cursor["note"] == "Cursor would load a 3 times and b twice."

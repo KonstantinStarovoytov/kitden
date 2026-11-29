@@ -10,7 +10,7 @@ import { afterParts, changeWords, detailsAgain, nothingChanged, reloadAll, showE
 import { busy, go, onBusy, state } from "./store.js";
 import { hideToast, makeRoom, onToastGone, say, toast } from "./toast.js";
 import { openAccess } from "./access-form.js";
-import { applyTray, cancelTray, CONTEXT_NOTE, endApplied, onTray, setTrayWords, TAKE_OUT, takeOut, tray, trayRow, tryAgain, writing } from "./tray.js";
+import { applyTray, cancelTray, CONTEXT_NOTE, endApplied, GONE, onTray, setTrayWords, TAKE_OUT, takeOut, tray, trayRow, tryAgain, writing } from "./tray.js";
 
 // Every client the steps write, as the bar says it while Apply runs. Not the one being written:
 // the engine's count names no step, and it does not write them in the preview's order.
@@ -40,6 +40,7 @@ export function rowWords(part, body, note, goes = null) {
 
 const STALE = "Settings changed since this preview.";
 const CHECK_CHANGES = "Check Changes before trying again.";
+const GONE_LINE = "Kitden restarted, so this preview is gone.";
 const IN_PREVIEW = " changes in preview";
 const PUT_BACK = "The original settings were restored."; // engine.py PUT_BACK
 
@@ -53,7 +54,9 @@ function endWords({ failure, refused, rows = [] }, reason) {
   if (refused && !failure) return { head: "Could not prepare the preview", line: reason, apply: "Try again", retry: true };
   const { state: ended = null, error = null, refused_by = null, failed_row = null } = failure || {};
   let words;
-  if (nothingChanged({ state: ended, error })) {
+  if (ended === GONE) {
+    words = { head: "Nothing was changed", line: GONE_LINE, apply: "Preview again", retry: true };
+  } else if (nothingChanged({ state: ended, error })) {
     const who = refused_by ? clientName(refused_by) : null;
     const row = rows.find((candidate) => candidate.id === failed_row);
     const why = baseNames((error || "").replace(PUT_BACK, "").trim());
