@@ -389,6 +389,9 @@ Then, with no step from you:
 - The tag's run checks everything again, publishes to PyPI with trusted publishing and
   creates the GitHub release, named by the first heading of the notes file (without its `# `;
   "Kitden" and the version if it has none), with the notes file as its text.
+- The same run signs a statement that the built files came from it, and GitHub keeps the
+  statement. `gh attestation verify <file> --repo KonstantinStarovoytov/kitden` checks a wheel
+  or sdist downloaded from PyPI or from the release. PyPI itself shows no provenance yet.
 - kitden-sdlc's publish workflow then publishes `server.json` to the
   [MCP Registry](https://registry.modelcontextprotocol.io), moves the `release` branch to the
   tag, and opens the formula pull request in the
@@ -426,7 +429,11 @@ Python tests with a 94% coverage floor, the page's tests (`node --test
 tests/frontend/*.test.mjs`), the start-time budget (`scripts/measure-start.py`), a dependency
 audit (`pip-audit`), a check of the workflow files (`zizmor`), the release check and the
 package build. On a tag it also stops if the version differs from the tag or the notes file is
-missing. A pull request that changes the page or the recorder also runs the scenes check
+missing. The Python tests run on the newest Python (`.python-version`) and, in the
+`oldest-python` job, on the oldest one Kitden supports. The release check and the stores job
+take kitden-sdlc at one commit, written in three places in `release.yml`; to use a newer
+kitden-sdlc, change all three in one pull request (a test keeps them the same).
+A pull request that changes the page or the recorder also runs the scenes check
 (`.github/workflows/scenes.yml`): it records every README picture and uploads them as the
 artifact `scenes`.
 Once a day the tests also run on the newest versions of the dependencies

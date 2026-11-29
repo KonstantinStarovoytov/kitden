@@ -47,11 +47,50 @@ def test_one_secret_only_where_the_release_app_signs_in_and_least_privilege():
     # Only the GitHub release job writes with the job's own token.
     writes = {name for name, job in jobs.items() if re.search(r"^ +contents: write", job, re.M)}
     assert writes == {"release"}
-    # Only PyPI's publish job and the MCP Registry (in the stores job) mint an OIDC token.
+    # Only PyPI's publish job, the MCP Registry (in the stores job) and the job that signs the
+    # built files mint an OIDC token.
     assert {name for name, job in jobs.items() if "id-token: write" in job} == {
         "publish",
         "stores",
+        "attest",
     }
+
+
+def test_kitden_sdlc_is_taken_at_one_commit():
+    """The two checkouts and the called workflow name the same full commit, never a branch:
+    a change in kitden-sdlc reaches a release only through a pull request here."""
+    text = WORKFLOW.read_text()
+    checkouts = re.findall(r"repository: KonstantinStarovoytov/kitden-sdlc\n +ref: (\S+)", text)
+    called = re.findall(r"uses: KonstantinStarovoytov/kitden-sdlc/\S+@(\S+)", text)
+    assert len(checkouts) == 2 and len(called) == 1
+    (commit,) = set(checkouts + called)
+    assert re.fullmatch(r"[0-9a-f]{40}", commit)
+
+
+def test_the_built_files_get_a_signed_statement_in_a_job_of_their_own():
+    """The attest job signs what the build job built. It runs on a tag only, holds no secret,
+    is not the job PyPI trusts, and no other job waits for it."""
+    jobs = _jobs()
+    attest = jobs["attest"]
+    assert "startsWith(github.ref, 'refs/tags/')" in attest and "needs: build" in attest
+    assert "attestations: write" in attest and "environment:" not in attest
+    assert "name: dist" in attest and "subject-path: dist/*" in attest
+    action = re.search(r"actions/attest@(\S+)", attest)
+    assert action and len(action[1]) == 40
+    for name, job in jobs.items():
+        needs = re.search(r"^    needs: (.+)$", job, re.M)
+        assert name == "attest" or not needs or "attest" not in needs[1]
+
+
+def test_the_tests_also_run_on_the_oldest_python():
+    """The build job runs the newest Python (.python-version). requires-python names the
+    oldest, and its job runs on every pull request, push and tag, as build does."""
+    oldest = re.search(r'requires-python = ">=([\d.]+)"', (ROOT / "pyproject.toml").read_text())
+    assert oldest
+    job = _jobs()["oldest-python"]
+    assert f'UV_PYTHON: "{oldest[1]}"' in job
+    assert "uv sync --locked" in job and "uv run pytest -q" in job
+    assert "\n    if:" not in job and "needs:" not in job
 
 
 def test_the_release_check_runs_on_every_pull_request_push_and_tag():
