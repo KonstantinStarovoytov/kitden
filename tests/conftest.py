@@ -64,6 +64,8 @@ def _never_the_real_home(tmp_path_factory, monkeypatch):
     """Tests never read or write the developer's real home folder, even by accident. The XDG
     folders would point Linux paths outside the sandbox home, so they go too."""
     monkeypatch.setenv("HOME", str(tmp_path_factory.mktemp("real-home")))
+    # `uv run pytest` sets UV; the scan would then name its uvx lines (cli.kitden_line).
+    monkeypatch.delenv("UV", raising=False)
     monkeypatch.delenv("XDG_DATA_HOME", raising=False)
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
 

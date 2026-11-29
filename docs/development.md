@@ -483,4 +483,4 @@ test there and one real keyring round trip (`tests/unit/test_real_keyring.py`). 
 about macOS words or `security` command lines say so with `pytestmark =
 pytest.mark.usefixtures("as_mac")`.
 
-Windows is not supported yet: `install.ps1` stops with a message.
+Windows is not supported yet.

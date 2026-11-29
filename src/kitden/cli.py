@@ -75,6 +75,13 @@ def run_server(
                 return True
             return bool(stop_when and stop_when())
 
+        def handle_exit(self, sig, frame) -> None:
+            # `uv run` and `uvx` pass a second Ctrl+C about 200 ms after the terminal's
+            # (_delete): the stop is under way, so it does not force one with a traceback.
+            if self.should_exit and sig == signal.SIGINT:
+                return
+            super().handle_exit(sig, frame)
+
         async def shutdown(self, sockets=None) -> None:
             # End the open pages' event streams first, so the stop needs no forced cancel.
             events = getattr(getattr(app, "state", None), "events", None)
@@ -375,14 +382,31 @@ def _print_summary(
         print(line)
     warned = any(f["severity"] == "warning" for f in findings)
     print(words.SCAN_READ_ONLY)
+    kitden = _whole(kitden_line())
     if fixes:
-        line = words.SCAN_FIX_LIMIT.format(fixes=" and ".join(fixes))
-        print("\n".join(_wrap(line, "", "")))
+        line = words.SCAN_FIX_LIMIT.format(fixes=" and ".join(fixes), kitden=kitden)
     elif misfits:
-        print(words.SCAN_FIX_SKILLS)
+        line = words.SCAN_FIX_SKILLS.format(kitden=kitden)
     else:
         unread = words.SCAN_FIX_UNREAD[len(inventory.problems) > 1]
-        print(words.SCAN_FIX if warned else unread if inventory.problems else words.SCAN_OPEN)
+        line = words.SCAN_FIX if warned else unread if inventory.problems else words.SCAN_OPEN
+        line = line.format(kitden=kitden)
+    print("\n".join(_wrap(line, "", "")))
+
+
+def kitden_line() -> str:
+    """How to run Kitden again from this terminal: `kitden`, or under uvx, which leaves no
+    `kitden` command behind, the uvx line. uv sets UV for what it runs, and puts the program's
+    own folder first on PATH, so that folder is not looked in."""
+    from kitden.views import words
+
+    own = Path(sys.prefix) / "bin"
+    path = os.pathsep.join(
+        p for p in os.environ.get("PATH", "").split(os.pathsep) if Path(p) != own
+    )
+    if "UV" in os.environ and shutil.which("kitden", path=path) is None:
+        return words.UVX_KITDEN
+    return "kitden"
 
 
 def _rows(inventory: Inventory, home: Path) -> "list[ProjectRow]":
@@ -466,7 +490,7 @@ def _findings_lines(findings: list[dict], by_id: dict) -> list[str]:
     warnings = [warning_words(f, by_id) for f in findings if f["severity"] == "warning"]
     # The notes as the Overview counts them: items with the same words fold into one row.
     notes = notes_of(findings)
-    command = _whole(words.SCAN_FINDINGS)
+    command = _whole(words.SCAN_FINDINGS.format(kitden=kitden_line()))
     parts = []
     if warnings:
         said = _first_few(warnings, FEW_WARNINGS, "; ")
@@ -575,6 +599,15 @@ def _show_answer(args: argparse.Namespace) -> int:
     json.dump(answer, sys.stdout, indent=2)
     print()
     return 0
+
+
+def run() -> None:
+    """The `kitden` command. Once Kitden is done, a late Ctrl+C (uv passes a second one, see
+    _delete) does nothing: Python would print a traceback while it exits."""
+    code = main()
+    with contextlib.suppress(ValueError):
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+    sys.exit(code)
 
 
 def main(argv: list[str] | None = None) -> int:

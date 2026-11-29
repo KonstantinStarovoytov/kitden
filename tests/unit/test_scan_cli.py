@@ -583,3 +583,18 @@ def test_the_scan_counts_a_skill_and_a_server_of_one_name_as_two_notes():
     server = {**_finding("info", items=("m",), kind="same_in_other_clients"), "names": ["sentry"]}
     skill["kinds"], server["kinds"] = ["skill"], ["mcp_server"]
     assert cli._findings_lines([skill, server], {})[-1].startswith("2 notes")
+
+
+def test_under_uvx_the_scan_names_lines_that_work(bare, capsys, monkeypatch, tmp_path):
+    # `uvx … kitden scan` leaves no `kitden` command behind, so "kitden open" would fail
+    # (round 3, I1). uv sets UV for what it runs; uvx puts its own folder first on PATH.
+    import sys
+
+    monkeypatch.setenv("UV", "/usr/local/bin/uv")
+    monkeypatch.setenv("PATH", f"{Path(sys.prefix) / 'bin'}:{tmp_path / 'empty'}")
+    lines = _summary(bare, capsys)
+    assert lines[-1] == "To see or change it: uvx --python 3.13 kitden open"
+    # With Kitden installed (a `kitden` elsewhere on PATH) the short line works.
+    bin_dir = fake_client_command(tmp_path, "kitden", "true").parent
+    monkeypatch.setenv("PATH", f"{Path(sys.prefix) / 'bin'}:{bin_dir}")
+    assert _summary(bare, capsys)[-1] == "To see or change it: kitden open"
