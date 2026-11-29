@@ -235,7 +235,7 @@ def test_the_guide_cursor_link_adds_the_same_server():
 
 
 def test_the_skills_and_the_server_forbid_edits_in_the_same_words():
-    assert NO_EDITS in mcp_server.NO_EDITS
+    assert NO_EDITS in mcp_server.server_instructions(True)
 
 
 def test_the_plugin_has_an_icon_the_directory_accepts():

@@ -9,6 +9,17 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **The agent side says what it does:** **Add…** and **Remove…** on "Let agents read this setup"
+  keep one name in the tray, the review, the toast and Changes ("Connect Cursor to the
+  gateway"), and the tray row names what comes or goes with the entry: the gateway's servers,
+  with their number, and Kitden's read. Under `uvx` the MCP server names the `uvx` line, and Add
+  writes nothing and gives the install line. `show_setup` with a client names each skill's
+  switch, and the `audit` skill reads it. Answers are compact JSON with `~/` paths and no empty
+  fields: one client's on the large sample went from 109,813 to under 50,000 characters.
+  `explain_item` with nothing found names the files Kitden could not read; `serverInfo` has the
+  version; errors have no pydantic link; `client` lists the clients this home has. The page, the
+  scan and the MCP answers count notes one way, and `loads` counts plugins and skills as the
+  Library does.
 - **Context and counts:** a heavy setup always gets an answer on Context: when Kitden only counts,
   it still offers 4% and says about how many skills keep only a name, and after the largest share
   is set the Overview card says what Context says. **Off in atlas** shows only where atlas's own
