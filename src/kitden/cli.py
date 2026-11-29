@@ -395,19 +395,10 @@ def _print_summary(
 
 
 def kitden_line() -> str:
-    """How to run Kitden again from this terminal: `kitden`, or under uvx, which leaves no
-    `kitden` command behind, the uvx line. uv sets UV for what it runs, and puts the program's
-    own folder first on PATH, so that folder is not looked in (uv 0.10.10, checked
-    2026-11-29)."""
-    from kitden.views import words
+    """How to run Kitden again from this terminal (command.kitden_line)."""
+    from kitden.command import kitden_line as line
 
-    own = Path(sys.prefix) / "bin"
-    path = os.pathsep.join(
-        p for p in os.environ.get("PATH", "").split(os.pathsep) if Path(p) != own
-    )
-    if "UV" in os.environ and shutil.which("kitden", path=path) is None:
-        return words.UVX_KITDEN
-    return "kitden"
+    return line()
 
 
 def _rows(inventory: Inventory, home: Path) -> "list[ProjectRow]":

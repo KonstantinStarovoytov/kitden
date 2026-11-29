@@ -40,6 +40,7 @@ from kitden.local_gateway.settings import (
 from kitden.sign_in import SignIn
 from kitden.views.inventory import build_inventory, default_adapters
 from kitden.views.setup_server import setup_server_state, with_entry
+from kitden.views.words import INSTALL_FIRST
 from kitden.web.app import create_app
 from tests.conftest import make_home, write_cursor_fixture_state
 
@@ -1111,7 +1112,7 @@ def test_without_the_kitden_command_the_page_says_to_install_it(home):
     with page_for(home, command=None) as page:
         answer = preview(page, home, ("cursor", "n8n-mcp"))
     assert answer.status_code == 422
-    assert answer.json()["detail"] == "Install the tool first: uv tool install <this folder>"
+    assert answer.json()["detail"] == INSTALL_FIRST
 
 
 def test_a_codex_allowlist_turns_strict_on(home):

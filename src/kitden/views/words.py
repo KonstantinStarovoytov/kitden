@@ -748,3 +748,9 @@ SCAN_OPEN = "To see or change it: {kitden} open"
 # `{kitden}` above: how to run Kitden again. Under uvx no `kitden` command is left, so the line
 # that ran it (README).
 UVX_KITDEN = "uvx --python 3.13 kitden"
+# Add on "Let agents read this setup" with no installed `kitden` (after uvx alone): a client
+# could not start a copy in uv's cache once uv cleans it, so nothing is written.
+INSTALL_FIRST = (
+    "A client needs an installed kitden command. Install Kitden first: "
+    "uv tool install --python 3.13 kitden"
+)

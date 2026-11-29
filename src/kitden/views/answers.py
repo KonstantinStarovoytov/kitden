@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from kitden.command import kitden_line
 from kitden.local_gateway.settings import load_settings
 from kitden.local_gateway.views import gateway_items
 from kitden.model import CLIENT_WORDS, ClientStatus, FindingType, ItemKind, Project
@@ -25,9 +26,21 @@ from kitden.views.project_rows import project_rows
 
 NO_EDITS = (
     "Do not edit client settings files to work around this; tell the developer to make the "
-    "change on the local page (run `kitden open`), which previews, backs up and can undo it."
+    "change on the local page (run `{kitden} open`), which previews, backs up and can undo it."
 )
 NO_CHANGES = "Read-only: this tool cannot change settings. " + NO_EDITS
+
+
+def no_edits() -> str:
+    """NO_EDITS with a line that runs here: under uvx, which leaves no `kitden` command, the
+    uvx line (command.kitden_line), as the scan says it."""
+    return NO_EDITS.format(kitden=kitden_line())
+
+
+def no_changes() -> str:
+    return NO_CHANGES.format(kitden=kitden_line())
+
+
 # A default answer (no client, no kind) is a summary that fits an agent's context: at most this
 # many characters on the large sample (tests/unit/test_mcp_server.py holds it there).
 SHORT = 4000
@@ -231,7 +244,12 @@ def setup_answer(
             for v in views
         ]
         summary = _summary(inventory, found)
-        return {"project": _project_dict(project), "clients": loads, **summary, "note": NO_CHANGES}
+        return {
+            "project": _project_dict(project),
+            "clients": loads,
+            **summary,
+            "note": no_changes(),
+        }
     return {
         "project": _project_dict(project),
         "views": [
@@ -248,7 +266,7 @@ def setup_answer(
             }
             for view in views
         ],
-        "note": NO_CHANGES,
+        "note": no_changes(),
     }
 
 

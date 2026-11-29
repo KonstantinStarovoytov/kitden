@@ -25,7 +25,7 @@ from kitden.local_gateway import proxy, resume
 from kitden.local_gateway.settings import load_settings
 from kitden.update import install
 from kitden.views import answers
-from kitden.views.answers import NO_CHANGES, NO_EDITS, read_setup, resolve_project
+from kitden.views.answers import no_changes, no_edits, read_setup, resolve_project
 from kitden.views.inventory import Inventory, build_inventory
 from kitden.views.project_rows import own_rule_paths
 
@@ -60,16 +60,20 @@ ABOUT = (
     "duplicates. Call show_setup first, with no arguments: a short summary of what each client "
     "loads and what needs attention, which says how to ask for more. "
 )
-INSTRUCTIONS = ABOUT + NO_CHANGES
-# With servers in the Kitden gateway, the same server also offers their tools.
-GATEWAY_INSTRUCTIONS = (
-    ABOUT
-    + "Kitden's own tools (show_setup, list_findings, explain_item, list_projects) only read: "
-    "they cannot change settings. "
-    + NO_EDITS
-    + " The other tools come from MCP servers moved into the Kitden gateway and do what those "
-    "servers do."
-)
+
+
+def server_instructions(gateway: bool = False) -> str:
+    """The server's instructions. With servers in the Kitden gateway, the same server also
+    offers their tools."""
+    if not gateway:
+        return ABOUT + no_changes()
+    return (
+        ABOUT + "Kitden's own tools (show_setup, list_findings, explain_item, list_projects) only "
+        "read: they cannot change settings. "
+        + no_edits()
+        + " The other tools come from MCP servers moved into the Kitden gateway and do what "
+        "those servers do."
+    )
 
 
 # Each tool answers with an object (its output schema), sent as compact JSON text.
@@ -79,12 +83,14 @@ Answer = Annotated[CallToolResult, dict[str, Any]]
 def create_server(
     build: Callable[[], Inventory],
     cwd: Callable[[], str] = os.getcwd,
-    instructions: str = INSTRUCTIONS,
+    instructions: str | None = None,
     ruled: Callable[[], Collection[str]] = frozenset,
     home: Path | None = None,
 ) -> MCPServer:
     """`home`: where the clients keep their chats, for the skill list of the last chat."""
-    server = MCPServer(name="kitden", instructions=instructions, version=__version__)
+    server = MCPServer(
+        name="kitden", instructions=instructions or server_instructions(), version=__version__
+    )
     root = home or Path.home()
     known = ", ".join(answers.client_ids(build()))
     Client = Annotated[str | None, Field(description=f"Only this client: {known}.")]
@@ -108,7 +114,7 @@ def create_server(
             "needs attention (a skill list the last chat cut, a file Kitden could not read, a "
             "duplicate). With client or kind it returns those items with source, scope and "
             "on/off state. It does not compare the copies of one name: when the request names "
-            "one item, use explain_item; list_findings lists the problems. " + NO_CHANGES
+            "one item, use explain_item; list_findings lists the problems. " + no_changes()
         ),
     )
     def show_setup(
@@ -126,7 +132,7 @@ def create_server(
             "from another source, overrides, unknown states, untested versions, and MCP servers "
             "that bypass the gateway. With no client and no kind it returns a short summary; "
             "with client or kind every finding about it, each naming its clients. show_setup "
-            "lists everything that loads, and explain_item follows one name. " + NO_CHANGES
+            "lists everything that loads, and explain_item follows one name. " + no_changes()
         ),
     )
     def list_findings(
@@ -143,7 +149,7 @@ def create_server(
             "Use it whenever the request names one item, even if it asks to show every "
             "definition; show_setup lists all items. Returns each definition with its client, "
             "scope, source file, whether it loads, and for a skill the switch the page offers "
-            "(On, Name only, Off). " + NO_CHANGES
+            "(On, Name only, Off). " + no_changes()
         ),
     )
     def explain_item(
@@ -162,7 +168,7 @@ def create_server(
             "List each project once, with the clients that know it and whether its folder "
             "exists: a git worktree is part of its main checkout, and a folder that is gone is "
             "left out unless it still holds a setting. Use it to find a project_path for "
-            "show_setup, list_findings and explain_item. " + NO_CHANGES
+            "show_setup, list_findings and explain_item. " + no_changes()
         ),
     )
     def list_projects() -> Answer:
@@ -187,7 +193,7 @@ def run(home: Path | None = None, read_only: bool = False) -> None:
     def make() -> MCPServer:
         return create_server(
             lambda: read_setup(root),
-            instructions=GATEWAY_INSTRUCTIONS if held else INSTRUCTIONS,
+            instructions=server_instructions(bool(held)),
             ruled=lambda: own_rule_paths(load_settings(root)),
             home=root,
         )
@@ -226,4 +232,4 @@ def known_projects(home: Path) -> list[str]:
     return [p.path for p in build_inventory(home, adapters, apps=[]).projects]
 
 
-__all__ = ["NO_CHANGES", "NO_EDITS", "create_server", "resolve_project", "run"]
+__all__ = ["create_server", "resolve_project", "run", "server_instructions"]

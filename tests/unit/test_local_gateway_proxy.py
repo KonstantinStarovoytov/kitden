@@ -178,7 +178,10 @@ def test_read_only_keeps_the_plain_instructions_and_starts_no_gateway(home, monk
     monkeypatch.setattr(mcp_server, "create_server", create)
     monkeypatch.setattr(proxy, "run", lambda *args: made.update(gateway=True))
     mcp_server.run(home, read_only=True)
-    assert made.pop("instructions", mcp_server.INSTRUCTIONS) == mcp_server.INSTRUCTIONS
+    assert (
+        made.pop("instructions", mcp_server.server_instructions())
+        == mcp_server.server_instructions()
+    )
     assert (
         made.pop("ruled")() == frozenset()
     )  # read-only mode still reads the rules; this home has none
@@ -653,7 +656,7 @@ async def test_the_instructions_say_which_tools_only_read(home):
     save_tools(home, "echo", [tool("echo")])
     async with gateway(home) as client:
         held = client.instructions
-    assert plain == mcp_server.INSTRUCTIONS
+    assert plain == mcp_server.server_instructions()
     assert "Read-only: this tool cannot change settings." in plain
     assert "Read-only" not in held
     assert (

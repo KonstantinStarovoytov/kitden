@@ -191,7 +191,7 @@ def test_update_needs_the_kitden_command_installed(home):
         body = {"action": "setup_server.update", "targets": [{"item": states["codex"]["item"]}]}
         response = client.post("/api/changes/preview", json=body, headers=POST)
     assert response.status_code == 422
-    assert "Install the tool first" in response.json()["detail"]
+    assert "Install Kitden first" in response.json()["detail"]
 
 
 # A kitden entry whose program is gone (Kitden moved from uv to Homebrew, or was removed) ------

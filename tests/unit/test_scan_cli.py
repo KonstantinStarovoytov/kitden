@@ -240,8 +240,8 @@ def test_show_context_without_a_project_finds_the_last_chat_in_another_folder(
     monkeypatch.chdir(here)
     assert main(["show", "context", "--home", str(bare)]) == 0
     cards = {c["client"]: c for c in json.loads(capsys.readouterr().out)["clients"]}
-    assert cards["claude_code"]["fact"]["folder"] == str(there)
-    assert cards["claude_code"]["message"] is None
+    assert cards["claude_code"]["fact"]["folder"] == "~/work/there"
+    assert "message" not in cards["claude_code"]
     # With --project the answer stays with that folder, as before.
     assert main(["show", "context", "--home", str(bare), "--project", str(here)]) == 0
     cards = {c["client"]: c for c in json.loads(capsys.readouterr().out)["clients"]}

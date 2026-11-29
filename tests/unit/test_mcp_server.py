@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from pathlib import Path
 
 import pytest
 from mcp import Client
@@ -11,6 +12,7 @@ from kitden import mcp_server
 from kitden.clients import version_cache
 from kitden.demo import build_demo_home, demo_build
 from kitden.mcp_server import create_server
+from kitden.views import answers
 from kitden.views.answers import SHORT
 from kitden.views.inventory import build_inventory
 from kitden.web.app import create_app
@@ -432,3 +434,21 @@ async def test_a_wrong_argument_type_is_said_without_a_pydantic_address(home):
     text = result.content[0].text
     assert result.is_error and "Input should be a valid string" in text
     assert "pydantic.dev" not in text
+
+
+def test_under_uvx_the_server_names_a_line_that_works(home, monkeypatch, tmp_path):
+    # The instructions and every answer's note said "run `kitden open`" also under uvx, which
+    # leaves no `kitden` command (round 4, R4C-4).
+    import sys
+
+    from kitden import command
+
+    monkeypatch.setattr(command, "detect", lambda: None)
+    monkeypatch.setenv("UV", "/usr/local/bin/uv")
+    monkeypatch.setenv("PATH", f"{Path(sys.prefix) / 'bin'}:{tmp_path / 'empty'}")
+    line = "run `uvx --python 3.13 kitden open`"
+    assert line in mcp_server.server_instructions() and line in mcp_server.server_instructions(True)
+    server = server_for(home)
+    assert line in server.instructions
+    assert all(line in t.description for t in server._tool_manager.list_tools())
+    assert line in answers.setup_answer(build_inventory(home), str(home))["note"]
