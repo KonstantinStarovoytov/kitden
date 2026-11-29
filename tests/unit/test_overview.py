@@ -914,6 +914,42 @@ def test_after_apply_the_skill_list_card_says_a_new_chat_shows_it_and_needs_no_a
     assert overview(inventory, None, context_cards=clients)["counts"]["attention"] == 0
 
 
+def test_a_counted_four_percent_says_about_how_many_on_the_card(tmp_path):
+    # Round 4, B1 (J-01): by a count the card had no button and no number.
+    from tests.unit.test_skill_limit import forty_counted_chat
+
+    home = _context_home(tmp_path)
+    forty_counted_chat(home)
+    [card] = _context_cards(home)
+    assert card["action"]["label"] == "Set to 4%"
+    assert card["line"] == (
+        "34 skills showed only a name in your last Claude Code chat. Set to 4% leaves about 14 "
+        "with only a name: about 24,000 more characters in every chat (about 6,000 tokens)."
+    )
+
+
+@pytest.mark.parametrize("counted", [False, True])
+def test_after_the_largest_share_is_set_the_card_says_what_context_says(tmp_path, counted):
+    # Round 4, B1 (N6): after Set to 4% the card still said "Kitden does not offer a new skill
+    # list limit", while Context said the limit changed and what the next chat gets.
+    from tests.unit.test_skill_limit import TEXT, forty_counted_chat
+
+    home = _context_home(tmp_path)
+    forty_counted_chat(home)
+    if not counted:  # the chat as the rule sends it: s00 to s05
+        sent = {f"s{i:02}": TEXT if i < 6 else None for i in range(40)}
+        claude_chat(home, sent, model="claude-sonnet-4-6")
+    write_json(home / ".claude/settings.json", {"skillListingBudgetFraction": 0.04})
+    inventory = build_inventory(home)
+    clients = context_view(inventory, home, home / ".codex", None, {})["clients"]
+    [cc] = [c for c in clients if c["client"] == "claude_code"]
+    [card] = _context_cards(home)
+    assert card["line"] == " ".join(cc["changed"])
+    assert card["line"].startswith("The limit was changed after this chat: it is 4% now.")
+    assert "does not offer" not in card["line"]
+    assert card["action"]["label"] == "Open in Context"
+
+
 def test_a_skill_list_card_with_no_offer_gives_contexts_reason():
     # Round 3, row 5 (04-C11): Codex's card said nothing of why there is no fix.
     from kitden.views import words

@@ -41,6 +41,7 @@ from kitden.views.words import (
     CONTEXT_CARD_LINES,
     OFFER_FITS,
     OFFER_LEAVES,
+    OFFER_LEAVES_ABOUT,
     SKILL_LIST_IN,
     join_words,
 )
@@ -242,6 +243,8 @@ def _context(clients: list[dict]) -> list[dict]:
         action = {"label": "Open in Context", "go": {"view": "context", "sel": f"client:{client}"}}
         title = SKILL_LIST_IN.format(client=word)
         card_id = _hash("context", client)
+        limit = card.get("limit") or {}
+        offer = limit.get("offer")
         # Changed since that chat, and by Kitden's estimate everything fits now (a new limit was
         # applied, or skills turned off): Context's words, and nothing more to do but a new chat.
         now = card.get("now")
@@ -251,10 +254,16 @@ def _context(clients: list[dict]) -> list[dict]:
                 _card(card_id, "improve", "gauge", title, line, [client], action, "library")
             )
             continue
+        # Changed since, with no new limit to offer (the largest share was set): Context's words,
+        # what the next chat gets (round 4, B1).
+        if card.get("changed") and not offer:
+            line = " ".join(card["changed"])
+            cards.append(
+                _card(card_id, "attention", "gauge", title, line, [client], action, "library")
+            )
+            continue
         # The cheapest fix, when Context offers one: its new limit, one press away, at its cost.
         # With none, the reason Context gives.
-        limit = card.get("limit") or {}
-        offer = limit.get("offer")
         if not offer and limit.get("why"):
             line = f"{line}. {limit['why']}"
         if offer:
@@ -265,7 +274,8 @@ def _context(clients: list[dict]) -> list[dict]:
             cost = offer["cost"][0].lower() + offer["cost"][1:]
             # The largest share, when none fits them all, says what it still leaves.
             leaves = offer.get("leaves")
-            fits = OFFER_LEAVES.format(n=leaves) if leaves else OFFER_FITS
+            some = OFFER_LEAVES_ABOUT if offer.get("about") else OFFER_LEAVES
+            fits = some.format(n=leaves) if leaves else OFFER_FITS
             line = f"{line}. {offer['label']} {fits}: {cost}."
         cards.append(_card(card_id, "attention", "gauge", title, line, [client], action, "library"))
     return cards

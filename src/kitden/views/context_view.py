@@ -410,6 +410,8 @@ def _skill(
         "note": note,
         "description": description,
         "seen": seen,
+        # A project's own settings set its state: the page names that project by Off.
+        "held": held,
     }
 
 
@@ -1019,8 +1021,9 @@ class _Fits:
     # many of its skills showed only a name, and are not Name only or Off now. The place of today
     # says it where the count cannot.
     short_now: int | None = None
-    # By a count: about how many skills a limit leaves with only a name, where not all fit.
-    about: Callable[[int], int] | None = None
+    # By a count: about how many skills a limit leaves with only a name, where not all fit, and
+    # what the list then uses.
+    about: Callable[[int], tuple[int, int]] | None = None
 
 
 def _left(fits: _Fits, fit: ClaudeFit | None, limit: int, here: bool = False) -> tuple:
@@ -1030,8 +1033,20 @@ def _left(fits: _Fits, fit: ClaudeFit | None, limit: int, here: bool = False) ->
     short = len(wanted - fit.full) if fit is not None else None
     if here and fit is None:
         short = fits.short_now
-    about = fits.about(limit) if short is None and fits.about else None
+    about = fits.about(limit)[0] if short is None and fits.about else None
     return short, about
+
+
+def _short(fits: _Fits, fit: ClaudeFit | None, limit: int, here: bool = False) -> int | None:
+    """`_left` in one number: exact, else about."""
+    short, about = _left(fits, fit, limit, here)
+    return short if short is not None else about
+
+
+def _about_used(fits: _Fits, pair: tuple[int, int], share: float) -> int:
+    """By a count: about what the list uses at this share, where not all fit."""
+    assert fits.about is not None
+    return fits.about(claude_budget(*pair, share))[1]
 
 
 def _count(point: tuple) -> int | None:
@@ -1155,12 +1170,12 @@ def _claude_limit(
         steps = _claude_steps(pair, share, fits, back is not None, ups)
         top = next((at for at, _ in reversed(ups) if any(s["value"] == at for s in steps)), None)
         fit_top = dict(ups).get(top) if top is not None else None
-        # Only where the rule rebuilds the chat: a count cannot say which descriptions a share
-        # keeps, so it does not offer one that leaves some out.
-        left_now = len(wanted - now.full) if now is not None and not fits.counted else None
-        left = len(wanted - fit_top.full) if fit_top is not None else None
+        # How many each leaves with only a name: by the rule, else about how many by a count,
+        # which cannot say which (round 4, B1).
+        left_now = _short(fits, now, budget, True)
+        left = _short(fits, fit_top, claude_budget(*pair, top)) if top is not None else None
         best = None
-        if top is not None and fit_top is not None and left is not None and left_now is not None:
+        if top is not None and left is not None and left_now is not None:
             best = (top, fit_top, left) if left < left_now else None
         if best is None:
             # The ceiling, or today's share when that is higher still.
@@ -1176,15 +1191,18 @@ def _claude_limit(
         offered, fit_top, leaves = best
         limit["steps"] = steps
         shown = words.percent(offered)
-        say = words.LIMIT_FITS_SOME.format(share=shown, short=leaves, n=n)
-        used = fit_top.used
+        about = fit_top is None
+        some = words.LIMIT_FITS_ABOUT if about else words.LIMIT_FITS_SOME
+        say = some.format(share=shown, short=leaves, n=n)
+        # By a count, the list at a limit it does not fit fills it to within one description.
+        used = fit_top.used if fit_top is not None else _about_used(fits, pair, offered)
         limit["cause"] = _built_in_cause(skills, budget)
     else:
         offered, fit = found
         limit["steps"] = _claude_steps(pair, share, fits, back is not None, ups)
         shown = words.percent(offered)
         say = (words.LIMIT_FITS_ALL if n > 1 else words.LIMIT_FITS_ONE).format(share=shown, n=n)
-        leaves = 0
+        leaves, about = 0, False
         used = fit.used
     extra = used - fits.used
     cost = words.LIMIT_COST.format(chars=_about(extra), tokens=_about(extra / pair[1]))
@@ -1194,6 +1212,8 @@ def _claude_limit(
     offer = {"fraction": offered, "label": words.LIMIT_SET.format(share=shown), "say": say}
     if leaves:
         offer["leaves"] = leaves
+    if about:
+        offer["about"] = True
     return limit | {"offer": offer | {"cost": cost}, "note": note}
 
 
@@ -1348,21 +1368,23 @@ def _claude_counted(
         names = sum(r.sent is None and states[r.key] not in ("off", "name-only") for r in chat)
         short_now = names or None
 
-    def about(limit: int) -> int:
-        return _claude_about(rows, states, weights or {}, limit, cap)[0]
+    def about(limit: int) -> tuple[int, int]:
+        bad, _, used = _claude_about(rows, states, weights or {}, limit, cap)
+        return bad, used
 
     return _Fits(skills, now_used, at, why, lines, True, short_now, about)
 
 
-def _claude_about(rows, states, weights, budget: int, cap: int) -> tuple[int, int]:
+def _claude_about(rows, states, weights, budget: int, cap: int) -> tuple[int, int, int]:
     """About how many of the skills listed show only a name at this limit, by a count: the rule,
     with each description as `_claude_count` takes it and each skill's use. Which ones is not
-    known, as the rule does not rebuild the chat; how many is close. And how many are listed."""
+    known, as the rule does not rebuild the chat; how many is close. And how many are listed, and
+    what the list uses."""
     rows = [_as_counted(r, cap) for r in rows]
     run = _claude_run(rows, states, weights, budget, "x" * min(cap, budget + 1), cap=cap)
     assert run is not None  # every size is given
     skills, fit = run
-    return len(skills) - len(fit.full) - sum(s.name_only for s in skills), len(skills)
+    return len(skills) - len(fit.full) - sum(s.name_only for s in skills), len(skills), fit.used
 
 
 def _added_lines(extras, states) -> list[str]:
@@ -1842,7 +1864,7 @@ def _claude(
         skills, fit = _claude_count(rows_now, states, limit, cap)
         if fit is None:
             # Which descriptions fit is not known; about how many do is.
-            bad, n = _claude_about(rows_now, states, weights, limit, cap)
+            bad, n, _ = _claude_about(rows_now, states, weights, limit, cap)
             some = _many(n, "skill", "skills")
             body = words.CLAUDE_WOULD_DROP_ABOUT.format(on=_on(window), bad=bad, n=n, skills=some)
             return {"say": frame.format(body), "result": None, "full": frozenset()}
