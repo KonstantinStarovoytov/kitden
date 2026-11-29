@@ -70,9 +70,14 @@ def _where(inventory: Inventory, folder: str) -> tuple[Project | None, str | Non
     return project, project.path if project else None
 
 
+def client_ids(inventory: Inventory) -> list[str]:
+    """The clients this home has, by the id a `client` argument takes."""
+    return [c.id for c in inventory.clients]
+
+
 def _check(inventory: Inventory, client: str | None, kind: str | None) -> None:
     """A client or a kind Kitden does not know is an error that names the ones it knows."""
-    known = [c.id for c in inventory.clients]
+    known = client_ids(inventory)
     if client is not None and client not in known:
         raise ValueError(f"Unknown client: {client}. Use one of: {', '.join(known)}.")
     if client is not None and client not in found_clients(inventory):
@@ -276,7 +281,13 @@ def item_answer(
     _check(inventory, None, kind)
     project, path = _where(inventory, folder)
     definitions = explain(inventory, name, kind, path)
-    return {"project": _project_dict(project), "name": name, "definitions": definitions}
+    answer = {"project": _project_dict(project), "name": name, "definitions": definitions}
+    # Nothing found may mean a file Kitden could not read holds it: say which, in the Overview's
+    # words, as the summary does.
+    not_read = [f"{c['name']}: {c['line']}" for c in unreadable_cards(inventory)]
+    if not definitions and not_read:
+        answer["not_read"] = not_read
+    return answer
 
 
 def projects_answer(inventory: Inventory, ruled: Collection[str] = ()) -> dict[str, Any]:

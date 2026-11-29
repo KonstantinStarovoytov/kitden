@@ -17,6 +17,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import Field
 
+from kitden import __version__
 from kitden.clients.claude_code import ClaudeCodeAdapter
 from kitden.clients.codex import CodexAdapter
 from kitden.clients.cursor import CursorAdapter
@@ -43,10 +44,7 @@ ProjectPath = Annotated[
     ),
 ]
 # The same words for `client` and `kind`; a value Kitden does not know is an error naming them.
-Client = Annotated[
-    str | None,
-    Field(description="Only this client: claude_code, claude_desktop_code_tab, codex or cursor."),
-]
+# `client` names the clients this home has (answers.client_ids), when the server starts.
 Kind = Annotated[
     str | None,
     Field(
@@ -86,8 +84,10 @@ def create_server(
     home: Path | None = None,
 ) -> MCPServer:
     """`home`: where the clients keep their chats, for the skill list of the last chat."""
-    server = MCPServer(name="kitden", instructions=instructions)
+    server = MCPServer(name="kitden", instructions=instructions, version=__version__)
     root = home or Path.home()
+    known = ", ".join(answers.client_ids(build()))
+    Client = Annotated[str | None, Field(description=f"Only this client: {known}.")]
 
     def said(make: Callable[[], dict[str, Any]]) -> CallToolResult:
         """The answer as short as it can be, or the reason it cannot be given, for the agent
@@ -178,6 +178,9 @@ def run(home: Path | None = None, read_only: bool = False) -> None:
     `read_only` it offers only its own tools. After an update
     from the page it moves to the new version in the same process (local_gateway.resume).
     """
+    # A wrong argument's error, without the link to pydantic's pages that ends it. Pydantic reads
+    # this once, before its first validation error.
+    os.environ.setdefault("PYDANTIC_ERRORS_INCLUDE_URL", "0")
     root = home or Path.home()
     held = {} if read_only else load_settings(root)["servers"]
 

@@ -37,7 +37,7 @@ from kitden.local_gateway.settings import (
     save_tools,
 )
 from kitden.mcp_server import create_server
-from kitden.views.inventory import build_inventory
+from kitden.views.inventory import Inventory, build_inventory
 from kitden.web.app import create_app
 from tests.conftest import make_home, write_cursor_fixture_state
 from tests.unit.fake_oauth import FakeOAuth
@@ -496,7 +496,7 @@ async def test_a_slow_server_does_not_hold_up_the_list_or_other_servers(
     )
     save_tools(home, "alpha", [tool("echo"), tool("slow")])
     save_tools(home, "stuck", [tool("wait")])
-    server = proxy.gateway_server(home, create_server(lambda: None), known=list)
+    server = proxy.gateway_server(home, create_server(Inventory), known=list)
     results = {}
 
     async def until(path):
@@ -568,7 +568,7 @@ async def test_a_tool_turned_off_in_a_project_does_not_rename_another(home, monk
 
     async def offered(folder):
         monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(folder))
-        own = create_server(lambda: None)
+        own = create_server(Inventory)
         server = proxy.gateway_server(home, own, known=lambda: [str(website)])
         async with Client(server, mode="legacy") as client:
             return await names_offered(client) - READ_ONLY
@@ -582,7 +582,7 @@ async def test_tools_keep_their_title_and_hints(home):
     hints = {"readOnlyHint": True, "destructiveHint": False}
     write_settings(home, {"docs": echo("docs")})
     save_tools(home, "docs", [{**tool("search"), "title": "Search docs", "annotations": hints}])
-    server = proxy.gateway_server(home, create_server(lambda: None), known=list)
+    server = proxy.gateway_server(home, create_server(Inventory), known=list)
     async with Client(server, mode="legacy") as client:
         listed = {t.name: t for t in (await client.list_tools()).tools}
     assert listed["search"].title == "Search docs"
@@ -814,7 +814,7 @@ async def test_unreadable_projects_give_the_global_set(home, capsys):
     def unreadable():
         raise OSError("unreadable")
 
-    server = proxy.gateway_server(home, create_server(lambda: None), known=unreadable)
+    server = proxy.gateway_server(home, create_server(Inventory), known=unreadable)
     async with Client(server, mode="legacy") as client:
         assert await names_offered(client) - READ_ONLY == {"echo"}
     line = "Kitden could not read the known projects; this session gets the global set of tools."

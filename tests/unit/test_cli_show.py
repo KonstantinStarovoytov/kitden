@@ -138,7 +138,5 @@ def test_show_projects_lists_the_short_list(home, capsys):
     (home / ".claude.json").write_text(json.dumps(config))
     code, out = show(capsys, home, "projects")
     assert code == 0
-    paths = {
-        p["path"].removeprefix("~/") for p in json.loads(out.out)["projects"]
-    }
+    paths = {p["path"].removeprefix("~/") for p in json.loads(out.out)["projects"]}
     assert paths == {"work/api", "work/site", "work/untrusted", "work/website"}

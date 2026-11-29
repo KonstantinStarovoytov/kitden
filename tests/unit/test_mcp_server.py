@@ -12,15 +12,14 @@ from kitden.clients import version_cache
 from kitden.demo import build_demo_home, demo_build
 from kitden.mcp_server import create_server
 from kitden.views.answers import SHORT
-
-# What one client's whole answer may take on the large sample.
-LONG = 50_000
 from kitden.views.inventory import build_inventory
 from kitden.web.app import create_app
 from tests.conftest import all_text, fake_client_command, make_home, write_cursor_fixture_state
 from tests.unit.test_project_rows import worktree
 
 TOOLS = {"show_setup", "list_findings", "explain_item", "list_projects"}
+# What one client's whole answer may take on the large sample.
+LONG = 50_000
 pytestmark = pytest.mark.anyio
 
 
@@ -390,3 +389,70 @@ async def test_one_clients_answer_is_compact_on_the_large_sample(tmp_path):
     assert "\n" not in text and str(tmp_path) not in text
     item = json.loads(text)["views"][0]["items"][0]
     assert item["source"].startswith("~/") and None not in item.values()
+
+
+async def test_an_empty_answer_names_the_files_kitden_could_not_read(home):
+    # explain_item github said "definitions": [] when ~/.claude.json, where github is, could not
+    # be read: an agent then says github is nowhere (round 4, R4C-6).
+    (home / ".claude.json").write_text("{not json")
+    data = await call(server_for(home), "explain_item", name="github")
+    assert data["definitions"] == []
+    assert any(said.startswith("Could not read .claude.json") for said in data["not_read"])
+    found = await call(server_for(home), "explain_item", name="neon")
+    assert "not_read" not in found
+
+
+async def test_the_server_says_its_version_and_only_the_clients_this_home_has(home):
+    # serverInfo.version was "" and `client` named claude_desktop_code_tab on a home without it,
+    # which then answered "Unknown client" (round 4, R4C-8).
+    from kitden import __version__
+
+    server = server_for(home)
+    async with Client(server) as client:
+        assert client.server_info and client.server_info.version == __version__
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+    said = tools["show_setup"].input_schema["properties"]["client"]["description"]
+    known = [c.id for c in build_inventory(home).clients]
+    assert said == f"Only this client: {', '.join(known)}."
+
+
+def test_a_wrong_argument_type_is_said_without_a_pydantic_address(home, tmp_path):
+    # A validation error ended with "For further information visit https://errors.pydantic.dev"
+    # (round 4, R4C-8). Pydantic reads its switch once per process: a real `kitden mcp` here.
+    import subprocess
+    import sys
+
+    calls = [
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "test", "version": "1"},
+            },
+        },
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": "show_setup", "arguments": {"client": 5}},
+        },
+    ]
+    sent = "".join(json.dumps(c) + "\n" for c in calls)
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
+    run = subprocess.run(
+        [sys.executable, "-m", "kitden", "mcp", "--read-only"],
+        input=sent,
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=home,
+        timeout=60,
+    )
+    answer = next(json.loads(line) for line in run.stdout.splitlines() if '"id":2' in line)
+    text = answer["result"]["content"][0]["text"]
+    assert "Input should be a valid string" in text
+    assert "pydantic.dev" not in text
