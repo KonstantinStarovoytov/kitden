@@ -1551,6 +1551,23 @@ test("a plugin skill's Details name the plugin first and say the switch is the p
   assert.doesNotMatch(text(drawer), /it has no switch of its own/);
 });
 
+test('a skill Claude Code has no record of using says "not used" on its pill, quietly', async () => {
+  // Round 4, B4 (J-02): the use was only in each skill's Details, thirteen clicks to find ten.
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  const unused = { unused: true, used: 'Claude Code has no record of its use' };
+  const off = skill('delta', 900, 0, { ...unused, state: 'off' });
+  const fixed = skill('eps', 700, 0, { ...unused, switch: [] });
+  show(answer({ ...TIGHT, skills: [TIGHT.skills[0], skill('beta', 1990, 0, unused), TIGHT.skills[2], off, fixed] }, CODEX, CURSOR));
+  const tags = (name) => byClass(pillOf(name), 'ctx-tag').map(text);
+  assert.deepEqual(tags('beta'), ['not used']);
+  assert.equal(byClass(pillOf('beta'), 'ctx-tag')[0].getAttribute('title'), 'Claude Code has no record of its use');
+  assert.deepEqual(tags('alpha'), []);
+  // Off already, or with no switch to pick: no mark.
+  assert.ok(!tags('delta').includes('not used'));
+  assert.deepEqual(tags('eps'), []);
+});
+
 test('a skill that project a\'s own settings turn off reads Off in a, with All projects picked', async () => {
   await fresh();
   state.selected = { kind: 'client', name: 'claude_code' };

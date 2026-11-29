@@ -2059,6 +2059,8 @@ def _claude(
     usage = _claude_usage(claude)
     for skill in skills:
         skill["used"] = _used(usage, skill["name"])
+        # Its pill says "not used" (round 4, B4); with no record at all, no skill is marked.
+        skill["unused"] = bool(usage) and skill["used"] == words.USED_NONE
     return _card(
         client,
         lede=_claude_lede(files),

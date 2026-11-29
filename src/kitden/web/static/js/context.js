@@ -777,6 +777,12 @@ function pillFor(card, skill, states, after, heat, result, look = null, whole = 
     size.setAttribute("title", `${part} characters sent`);
     node.append(size);
   } else if (skill.size) node.append(el("u", null, fmt(skill.size)));
+  // Claude Code has no record of its use: a quiet mark, so the ones to turn off are seen at once.
+  if (skill.unused && pickable(skill) && (states[key] || skill.state) !== "off") {
+    const mark = el("i", "ctx-tag", NOT_USED);
+    mark.setAttribute("title", skill.used);
+    node.append(mark);
+  }
   if ((look === "off" || look === "going") && !whole) node.append(el("i", "ctx-tag", look === "off" ? offWord(card, [skill]) : GROUP.going));
   const changed = key in states && states[key] !== skill.state;
   node.classList.toggle("chg", changed);
@@ -950,6 +956,7 @@ function ruleBody(card, skill, value) {
 // Only a skill with a switch of its own can be picked: not a plugin's, an app's or an account's,
 // nor one a policy holds (the server gives those no switch).
 export const pickable = (skill) => skill.switch.length > 0;
+const NOT_USED = "not used";
 
 const held = (event) => Boolean(event && (event.metaKey || event.ctrlKey || event.shiftKey));
 

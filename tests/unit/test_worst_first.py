@@ -35,6 +35,16 @@ def test_a_skill_says_how_often_claude_code_used_it(tmp_path):
     used = {s["name"]: s["used"] for s in _claude_card(home)["skills"]}
     assert used["alpha"] == "6 times, last on Oct 1"
     assert used["beta"] == "Claude Code has no record of its use"
+    # Round 4, B4 (J-02): the pills carry it, so picking the unused ones is one pass.
+    unused = {s["name"]: s["unused"] for s in _claude_card(home)["skills"]}
+    assert unused["beta"] is True and unused["alpha"] is False
+
+
+def test_with_no_use_record_at_all_no_skill_is_marked_unused(tmp_path):
+    # Claude Code keeps no skillUsage yet: "not used" on every pill would say nothing.
+    home = _context_home(tmp_path)
+    _claude_chat_with_names_only(home)
+    assert not any(s["unused"] for s in _claude_card(home)["skills"])
 
 
 def test_how_this_is_counted_does_not_repeat_the_unmeasured_rest(tmp_path):
