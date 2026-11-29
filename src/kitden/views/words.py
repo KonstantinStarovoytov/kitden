@@ -758,6 +758,8 @@ def times(n: int) -> str:
 SCAN_WARNINGS = "Needs attention: {said}."
 # The notes are the findings that need no fix (severity info).
 SCAN_NOTES = "{n} {notes} (nothing to fix): {command}"
+# After a line that names a fix for the skills: "4 other notes (nothing to fix)".
+SCAN_OTHER = "other {notes}"
 SCAN_SEE = "See: {command}"
 SCAN_FINDINGS = "{kitden} show findings"
 # The notes are listed on the page; `kitden show findings` gives a summary of them.

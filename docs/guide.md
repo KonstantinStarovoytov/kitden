@@ -150,7 +150,7 @@ skills to **Name only** or **Off**. Where even at 4% the names alone fill the li
 then turn some skills off. Codex gets the same help: when no limit up to 10,000 tokens, the most
 Codex allows, fits every description but 10,000 leaves fewer skills out, Kitden suggests it and
 says how many it still leaves out and cuts short; the Overview's card says the same. A skill's
-**Details** name the same fix, and so does the last line of `kitden scan`.
+**Details** name the same fix, and so does `kitden scan`.
 The strip at the top is the whole context window. Kitden measures only the skill list in it, not
 the system prompt, MCP tools, instruction files, hooks or the chat.
 
@@ -294,7 +294,9 @@ It prints one block for each agent, with the problem first: whether the skill li
 skills that did not. Under it one line says what the agent has on this computer, such as `On this
 computer: 2 plugins, 4 skills`. The last lines name the first warnings, count the notes as the
 page does and say what to do next, in a line you can run: after `uvx`, which installs nothing,
-the line starts with `uvx`. The page lists the notes.
+the line starts with `uvx`. When skills did not fit, the line with their fix comes before the
+notes, which it then calls the other notes ("4 other notes (nothing to fix)"). The page lists
+the notes.
 `kitden show findings --client CLIENT` prints every finding of one client, and `kitden scan
 --json` prints everything the page shows.
 
