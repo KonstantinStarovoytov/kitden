@@ -215,11 +215,8 @@ class TestCodexAdded:
             pill = page.locator(".ctx-pill.lo").filter(has_text=name)
             expect(pill).to_have_text(re.compile(rf"^{name}\d+ of \d+$"))
         expect(handle).to_have_attribute("aria-valuetext", re.compile(r"now · 4 of 5 cut short"))
-        # Another window's estimate holds them too, and says nothing of the last chat.
-        main.get_by_role("button", name=re.compile(r"^500K window Estimate")).click()
-        expect(main).not_to_contain_text(CHANGED)
-        wait_until(lambda: boxes(page) == [5, 0])
-        window.click()
+        # One estimate, on the chat's window: no card for another window beside it (round 5, N3).
+        expect(main.locator(".ctx-win")).to_have_count(1)
         # Off in the preview, they leave the estimate again.
         for name in ("later1", "later2"):
             switch(pick(page, name), "Off")
