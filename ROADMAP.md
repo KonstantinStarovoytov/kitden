@@ -11,7 +11,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 - **A release you can check:** GitHub keeps a signed statement that each release's files were
   built by this repository's release run (`gh attestation verify`), the release run takes
-  kitden-sdlc at a fixed commit, and pull requests are tested on Python 3.13 too.
+  kitden-sdlc at a fixed commit, and pull requests are tested on Python 3.13 too (#249).
 - **The estimate tells two skills with one name apart:** turn one off and Context still counts
   the other, on the bar and in the estimate after Apply; two Codex skills of one name each have
   their own state (#248).
