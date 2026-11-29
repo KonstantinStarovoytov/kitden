@@ -36,6 +36,8 @@ const RULES = [
   [/^Put back in (.+)…$/, (m) => `${m[1]} gets its own entry for this server again. The gateway keeps it too.`],
   [/^Remove from the Kitden gateway…$/, () => "Every client loses this server's tools. Its secrets stay in the safe store, so Undo brings it back."],
   [/^Remove from (.+)…$/, (m) => `Only ${m[1]}'s entry goes. A backup is kept, and Undo puts it back.`],
+  // Let agents read this setup: the client's kitden entry.
+  [/^Remove…$/, () => "Takes the kitden entry out of this client, so its agent no longer reads this setup. Undo puts it back."],
   [/^Remove (direct|old) entry…$/, () => "The client loads this server through the gateway already, so its own entry is a second copy."],
   [/^Keep one…$/, () => "More than one copy loads. You pick the one to keep; the others are taken out."],
   [/^Keep this one…$/, () => "The other copies are taken out; this one stays."],
