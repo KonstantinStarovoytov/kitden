@@ -416,43 +416,19 @@ async def test_the_server_says_its_version_and_only_the_clients_this_home_has(ho
     assert said == f"Only this client: {', '.join(known)}."
 
 
-def test_a_wrong_argument_type_is_said_without_a_pydantic_address(home, tmp_path):
+async def test_a_wrong_argument_type_is_said_without_a_pydantic_address(home):
     # A validation error ended with "For further information visit https://errors.pydantic.dev"
     # (round 4, R4C-8). Pydantic reads its switch once per process: a real `kitden mcp` here.
-    import subprocess
     import sys
 
-    calls = [
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "initialize",
-            "params": {
-                "protocolVersion": "2025-06-18",
-                "capabilities": {},
-                "clientInfo": {"name": "test", "version": "1"},
-            },
-        },
-        {"jsonrpc": "2.0", "method": "notifications/initialized"},
-        {
-            "jsonrpc": "2.0",
-            "id": 2,
-            "method": "tools/call",
-            "params": {"name": "show_setup", "arguments": {"client": 5}},
-        },
-    ]
-    sent = "".join(json.dumps(c) + "\n" for c in calls)
+    from mcp import StdioServerParameters
+
     env = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
-    run = subprocess.run(
-        [sys.executable, "-m", "kitden", "mcp", "--read-only"],
-        input=sent,
-        capture_output=True,
-        text=True,
-        env=env,
-        cwd=home,
-        timeout=60,
+    params = StdioServerParameters(
+        command=sys.executable, args=["-m", "kitden", "mcp", "--read-only"], env=env, cwd=home
     )
-    answer = next(json.loads(line) for line in run.stdout.splitlines() if '"id":2' in line)
-    text = answer["result"]["content"][0]["text"]
-    assert "Input should be a valid string" in text
+    async with Client(params, read_timeout_seconds=60) as client:
+        result = await client.call_tool("show_setup", {"client": 5})
+    text = result.content[0].text
+    assert result.is_error and "Input should be a valid string" in text
     assert "pydantic.dev" not in text
