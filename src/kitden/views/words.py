@@ -726,6 +726,8 @@ SCAN_WARNINGS = "{n} {warnings}: {said}."
 SCAN_NOTES = "{n} {notes} (nothing to fix): {command}"
 SCAN_SEE = "See: {command}"
 SCAN_FINDINGS = "{kitden} show findings"
+# The notes are listed on the page; `kitden show findings` gives a summary of them.
+SCAN_PAGE = "{kitden} open"
 SCAN_READ_ONLY = "Your agents' settings were not changed: scan only reads them."
 # The last line: skills that did not fit; else a warning or a file that could not be read; else
 # nothing wrong.

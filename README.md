@@ -29,7 +29,7 @@ Codex 0.171.0
   On this computer: nothing yet
 …
 
-6 notes (nothing to fix): uvx --python 3.13 kitden show findings
+6 notes (nothing to fix): uvx --python 3.13 kitden open
 Your agents' settings were not changed: scan only reads them.
 To make the skills fit, press Set to 1.1% for Claude Code:
 uvx --python 3.13 kitden open

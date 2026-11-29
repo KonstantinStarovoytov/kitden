@@ -259,6 +259,7 @@ It prints one block for each agent, with the problem first: whether the skill li
 skills that did not. Under it one line says what the agent has on this computer, such as `On this
 computer: 2 plugins, 4 skills`. The last lines count the warnings and notes and say what to do
 next, in a line you can run: after `uvx`, which installs nothing, the line starts with `uvx`.
+The page lists the notes.
 `kitden show findings --client CLIENT` prints every finding of one client, and `kitden scan
 --json` prints everything the page shows.
 

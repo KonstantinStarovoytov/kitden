@@ -492,6 +492,7 @@ def _findings_lines(findings: list[dict], by_id: dict) -> list[str]:
     # The notes as the Overview counts them: items with the same words fold into one row.
     notes = notes_of(findings)
     command = _whole(words.SCAN_FINDINGS.format(kitden=kitden_line()))
+    page = _whole(words.SCAN_PAGE.format(kitden=kitden_line()))
     parts = []
     if warnings:
         said = _first_few(warnings, FEW_WARNINGS, "; ")
@@ -499,7 +500,7 @@ def _findings_lines(findings: list[dict], by_id: dict) -> list[str]:
         parts.append(words.SCAN_WARNINGS.format(n=len(warnings), warnings=word, said=said))
     if notes:
         word = "note" if notes == 1 else "notes"
-        parts.append(words.SCAN_NOTES.format(n=notes, notes=word, command=command))
+        parts.append(words.SCAN_NOTES.format(n=notes, notes=word, command=page))
     elif warnings:
         parts.append(words.SCAN_SEE.format(command=command))
     return _wrap(" ".join(parts), "", "  ")

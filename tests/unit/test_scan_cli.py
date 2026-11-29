@@ -299,7 +299,7 @@ def test_scan_names_the_warnings_and_points_to_the_findings(bare, capsys):
     # Cursor reads both folders too.
     assert lines[-4:] == [
         "2 warnings: Codex loads skill 'docker-expert' twice; Cursor loads skill",
-        "  'docker-expert' twice. 2 notes (nothing to fix): kitden show findings",
+        "  'docker-expert' twice. 2 notes (nothing to fix): kitden open",
         "Your agents' settings were not changed: scan only reads them.",
         "To fix the warnings: kitden open",
     ]
@@ -317,7 +317,7 @@ def test_scan_reads_the_servers_kitden_holds_as_show_does(bare, capsys):
     assert any("3 MCP servers" in line for line in lines[cursor:])
     assert main(["show", "findings", "--home", str(bare)]) == 0
     shown = json.loads(capsys.readouterr().out)
-    assert lines[-3] == f"{shown['notes']} notes (nothing to fix): kitden show findings"
+    assert lines[-3] == f"{shown['notes']} notes (nothing to fix): kitden open"
     # The held copy replaces the direct one in Cursor's view: one server, no warning.
     assert shown["attention"] == []
 
@@ -387,7 +387,7 @@ def test_scan_puts_the_desktop_code_tab_under_claude_code(home, capsys):
 def test_scan_ends_by_saying_the_settings_were_not_changed(bare, capsys):
     before = _snapshot(bare)
     assert _summary(bare, capsys)[-3:] == [
-        "1 note (nothing to fix): kitden show findings",
+        "1 note (nothing to fix): kitden open",
         "Your agents' settings were not changed: scan only reads them.",
         "To see or change it: kitden open",
     ]
@@ -400,7 +400,7 @@ def test_scan_separates_the_blocks_and_the_closing_lines_by_one_blank_line(bare,
     assert [i for i, line in enumerate(out) if not line] == [
         out.index("Codex (version unknown)") - 1,
         out.index("Cursor (version unknown)") - 1,
-        out.index("1 note (nothing to fix): kitden show findings") - 1,
+        out.index("1 note (nothing to fix): kitden open") - 1,
     ]
 
 
@@ -478,11 +478,9 @@ def _notes(n):
 
 
 def test_findings_lines_count_the_notes():
-    assert cli._findings_lines([_finding("info")], {}) == [
-        "1 note (nothing to fix): kitden show findings"
-    ]
+    assert cli._findings_lines([_finding("info")], {}) == ["1 note (nothing to fix): kitden open"]
     notes = _notes(61)
-    assert cli._findings_lines(notes, {}) == ["61 notes (nothing to fix): kitden show findings"]
+    assert cli._findings_lines(notes, {}) == ["61 notes (nothing to fix): kitden open"]
     assert cli._findings_lines([], {}) == []
 
 
@@ -495,7 +493,7 @@ def test_findings_lines_name_the_first_few_warnings_and_fit_80_columns():
     warnings = [_finding("warning", text=f"Warning number {n} is here") for n in range(1, 6)]
     assert cli._findings_lines(warnings + _notes(2), {}) == [
         "5 warnings: Warning number 1 is here; Warning number 2 is here; Warning number 3",
-        "  is here +2 more. 2 notes (nothing to fix): kitden show findings",
+        "  is here +2 more. 2 notes (nothing to fix): kitden open",
     ]
 
 
@@ -506,7 +504,7 @@ def test_findings_lines_keep_the_command_whole():
     warning = _finding("warning", text="Cursor loads plugin 'superpowers' twice.")
     assert cli._findings_lines([warning, *_notes(61)], {}) == [
         "1 warning: Cursor loads plugin 'superpowers' twice. 61 notes (nothing to fix):",
-        "  kitden show findings",
+        "  kitden open",
     ]
 
 
@@ -562,9 +560,7 @@ def test_scan_counts_notes_as_the_overview_folds_them():
         return {"type": kind, "severity": "info", "items": [], "names": [name], "client": None}
 
     findings = [note(n) for n in ("a", "b", "c", "d")] + [note("e", "scope_override")]
-    assert cli._findings_lines(findings, {}) == [
-        "2 notes (nothing to fix): kitden show findings".replace(" ", " ")
-    ]
+    assert cli._findings_lines(findings, {}) == ["2 notes (nothing to fix): kitden open"]
 
 
 def test_scan_last_line_names_the_fix_context_names(bare, capsys):
