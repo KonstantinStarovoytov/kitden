@@ -465,7 +465,8 @@ function toolbar(answer) {
   }
   bar.append(seg);
   if (answer && (answer.attention || state.attention)) {
-    const toggle = button(`Needs attention · ${answer.attention}`, () => choose({ attention: !state.attention, selected: null }), "btn small toggle");
+    // No number: it counts rows, and the Overview's "need your attention" counts cards.
+    const toggle = button("Needs attention", () => choose({ attention: !state.attention, selected: null }), "btn small toggle");
     toggle.setAttribute("aria-pressed", String(state.attention));
     toggle.dataset.focus = "filter:attention";
     bar.append(toggle);

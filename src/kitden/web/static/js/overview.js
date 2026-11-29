@@ -653,7 +653,7 @@ function setupColumn(map, fresh) {
   const caption = el("h2", "ov-cap", "Your setup");
   const box = drawSetup(map, { fresh });
   const foot = el("p", "ov-foot");
-  foot.append(icon("folder", 13), el("span", null, footWords(map.projects, map.own_rules)));
+  foot.append(icon("folder", 13), el("span", null, footWords(map.projects)));
   column.append(caption, box, foot);
   return column;
 }
@@ -666,9 +666,9 @@ function drawSetup(map, { fresh }) {
   return page.setup.view.box;
 }
 
-// "4 projects · 1 has its own rules".
-export function footWords(projects, own) {
-  return `${plural(projects, "project", "projects")} · ${own} ${own === 1 ? "has its own rules" : "have their own rules"}`;
+// "4 projects". The Project menu marks the ones with rules of their own (round 4, B3).
+export function footWords(projects) {
+  return plural(projects, "project", "projects");
 }
 
 // The clients' versions came in the background: the map's client blocks take them in place.

@@ -31,7 +31,7 @@ from kitden.model import (
 from kitden.views.effective import client_order
 from kitden.views.findings import base_name, find_findings
 from kitden.views.gateway_view import gateway_view
-from kitden.views.library_map import copy_choices, has_own_rules, library_map
+from kitden.views.library_map import copy_choices, library_map
 from kitden.views.project_rows import ProjectRow, project_rows
 from kitden.views.setup_server import ENABLE_KEYS, kitden_on, setup_server_state
 from kitden.views.words import (
@@ -310,20 +310,14 @@ def _fold(cards: list[dict], kind: str) -> list[dict]:
 def _move_ins(groups: dict) -> list[dict]:
     """One card for the servers outside the Kitden gateway that a move can take, as the
     Gateway's "Move in…" offers them (gateway-details.js `movesTo`): rows with entries Kitden
-    can remove and nothing that makes the move refuse them. A server is its name: a remote and
-    a local server of one name count once. Its line says what the gateway is; its button opens
-    the Gateway's List at the outside group, where each server has its Move in…"""
-    names = {
-        row["name"]
-        for group in ("move", "local")
-        for row in groups[group]
-        if row["items"] and not row["stays"]
-    }
-    if not names:
+    can remove and nothing that makes the move refuse them. It counts those rows, as many as the
+    List's Move in… buttons (a remote and a local server of one name are two). Its line says
+    what the gateway is; its button opens the Gateway's List at the outside group."""
+    rows = [r for g in ("move", "local") for r in groups[g] if r["items"] and not r["stays"]]
+    if not rows:
         return []
-    rows = [r for g in ("move", "local") for r in groups[g] if r["name"] in names]
     clients = sorted({c for row in rows for c in row["columns"]}, key=client_order)
-    n = len(names)
+    n = len(rows)
     name = f"{n} {'server' if n == 1 else 'servers'} can move into the gateway"
     go = {"view": "gateway", "sel": "group:outside", "mode": "list"}
     action = {"label": "Open in Gateway", "go": go}
@@ -352,22 +346,11 @@ def _connects(inventory) -> list[dict]:
     return cards
 
 
-def _ruled_projects(inventory) -> set[str]:
-    """The known projects whose own settings decide a plugin or skill. Only a project that has
-    an item of its own, or a rule for a user skill, can."""
-    kinds = (ItemKind.PLUGIN, ItemKind.SKILL)
-    maybe = {i.project for i in inventory.items if i.kind in kinds and i.project}
-    maybe |= {p for i in inventory.items if i.kind in kinds for p, *_ in i.project_rules}
-    known = [p.path for p in inventory.projects if p.path in maybe]
-    return {p for p in known if has_own_rules(inventory, p)}
-
-
-def _setup_map(inventory, adapters, project, held, gateway_rules, rows, unread=False) -> dict:
+def _setup_map(inventory, adapters, project, held, rows, unread=False) -> dict:
     """The small "Your setup" map: the clients (`on`: found on this Mac), the Kitden gateway's
-    servers and tools, the Library's plugins and skills, which client reaches which, and how
-    many projects have rules of their own (for the gateway, or for a plugin or skill). Only the
-    project `rows` count. While the gateway settings cannot be read (`unread`) its counts are not
-    known (None)."""
+    servers and tools, the Library's plugins and skills, which client reaches which, and how many
+    projects (the project `rows`). While the gateway settings cannot be read (`unread`) its counts
+    are not known (None)."""
     clients = [c for c in inventory.clients if c.id in CLIENTS and c.status is not ClientStatus.OFF]
     found = found_clients(inventory)
     shown = library_map(inventory, adapters, project)
@@ -379,8 +362,6 @@ def _setup_map(inventory, adapters, project, held, gateway_rules, rows, unread=F
             links.append({"client": client, "to": "gateway"})
         if any(i["by"].get(client) == "on" for i in items):
             links.append({"client": client, "to": "library"})
-    shown_paths = {row.project.path for row in rows}
-    ruled = (_ruled_projects(inventory) | set(gateway_rules)) & shown_paths
     return {
         "clients": [
             {
@@ -403,7 +384,6 @@ def _setup_map(inventory, adapters, project, held, gateway_rules, rows, unread=F
         },
         "links": links,
         "projects": len(rows),
-        "own_rules": len(ruled),
     }
 
 
@@ -430,7 +410,6 @@ def overview(
     project: str | None,
     held: list[dict] | None = None,
     adapters: dict | None = None,
-    gateway_rules: set[str] | frozenset[str] = frozenset(),
     problem: str | None = None,
     came_back: list[dict] | None = None,
     context_cards: list[dict] | None = None,
@@ -440,7 +419,7 @@ def overview(
     """The Overview page's `cards`, `notes` (how many rows the folded notes draw), `map` (the
     "Your setup" map) and `counts` (for the lede). `held` are the servers the Kitden gateway
     holds (None: no Kitden gateway here), `adapters` the clients' adapters, for the Library's
-    counts, `gateway_rules` the known projects with gateway rules of their own, `problem`
+    counts, `problem`
     why the Kitden gateway settings could not be read (None: they could), and `came_back` the
     servers a change took out of a client that are back there now (changes_view.py), and
     `context_cards` the Context page's client cards (context_view.py), and `setups` which
@@ -473,16 +452,14 @@ def overview(
     info = [f for f in findings if f.severity is Severity.INFO]
     if rows is None:
         rows = project_rows(inventory)
-    setup = _setup_map(inventory, adapters or {}, project, held, gateway_rules, rows, bool(problem))
+    setup = _setup_map(inventory, adapters or {}, project, held, rows, bool(problem))
     return {
         "cards": cards,
         "notes": note_count(info),
         "map": setup,
         "counts": {
-            # A folded row counts each card it holds.
-            "attention": sum(
-                len(c.get("cards") or [c]) for c in cards if c["group"] == "attention"
-            ),
+            # The cards the page shows under Needs attention: a folded row is one (round 4, B3).
+            "attention": sum(c["group"] == "attention" for c in cards),
             # The map's clients: the Desktop Code tab counts as Claude Code.
             "clients": sum(c["on"] for c in setup["clients"]),
             "projects": len(rows),

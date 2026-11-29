@@ -388,7 +388,8 @@ test('Installed | Differences reads show=diff, and an empty Differences says so'
 test('Needs attention still filters', async () => {
   await showList();
   const toggle = node(main, 'filter:attention');
-  assert.equal(toggle.textContent, 'Needs attention · 1');
+  // No number: it counted rows, the Overview's lede counts cards (round 4, B3).
+  assert.equal(toggle.textContent, 'Needs attention');
   assert.equal(toggle.getAttribute('aria-pressed'), 'false');
   asked.length = 0;
   toggle.listeners.click[0]();

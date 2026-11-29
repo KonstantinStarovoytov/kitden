@@ -118,7 +118,6 @@ def test_overview_says_your_setup_connected():
         "STATE_WORDS.missing",
         '"Could not read its settings"',
         "scopeBar(folderName(projectPath()))",
-        '"has its own rules" : "have their own rules"',
     ):
         assert words in overview, words
     # The setup map's places, as decided (Phase 7).
@@ -1375,7 +1374,7 @@ def test_library_says_why_when_there_is_nothing_to_do():
     assert 'const NO_DIFFERENCES = "No differences between your clients";' in text
     # A morph into a dash keeps its reason for a screen reader.
     assert "label: cell.reason" in text and 'label || "Not set up"' in script("parts.js")
-    assert "`Needs attention · ${answer.attention}`" in text
+    assert 'button("Needs attention", ' in text
     # Marketplace notes stay above the table, once each, never in the cells.
     assert 'el("p", "note", note)' in text
 
