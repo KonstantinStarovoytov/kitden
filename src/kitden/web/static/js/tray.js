@@ -295,7 +295,7 @@ function accept(change, refused = null) {
     if (!found) continue;
     row.part = partOf(change, found);
     const { title, detail } = wordsFor(row.part, row.body, row.note, row.goes);
-    Object.assign(row, { title: row.named || title, detail, project: found.project || null, status: "" });
+    Object.assign(row, { title, detail, project: found.project || null, status: "" });
   }
   Object.assign(tray, { change, phase: "ready", refused, failure: null, done: 0, total: 0, stale: false });
   notify();
@@ -358,9 +358,8 @@ function empty() {
 // cannot join now: a change is being written, or has just been applied. `picked` is the project
 // it is asked in: the one picked now, or the old row's when a row's own review asks again.
 // `goes`: what goes with the change, said on its row ("Turns off all of plug: 2 skills.").
-// `named`: the row's title, when the page that asks knows better what the change is for.
-export async function addToTray(body, { key = keyFor(body), note = null, icon = iconFor(body), picked = state.project || null, goes = null, named = null } = {}) {
-  return joinTray([{ key, body, note, goes, icon, picked, named }]);
+export async function addToTray(body, { key = keyFor(body), note = null, icon = iconFor(body), picked = state.project || null, goes = null } = {}) {
+  return joinTray([{ key, body, note, goes, icon, picked }]);
 }
 
 // Add several changes to the tray in one preview (`bodies`: one row each, by its own key and
@@ -382,7 +381,7 @@ async function joinTray(made) {
   const keys = new Set(made.map((each) => each.key));
   const rows = made.map((each) => {
     const old = before.find((row) => row.key === each.key) || { title: "", detail: "", project: null, part: null };
-    return { id: `r${++rowCount}`, ...each, title: each.named || old.title, detail: old.detail, project: old.project, part: old.part, status: "", waits: null, works: false };
+    return { id: `r${++rowCount}`, ...each, title: old.title, detail: old.detail, project: old.project, part: old.part, status: "", waits: null, works: false };
   });
   tray.rows = [...before.filter((other) => !keys.has(other.key)), ...rows];
   // A row that needs access joins as waiting; the others are then asked for again.

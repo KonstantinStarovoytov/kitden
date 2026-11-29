@@ -35,7 +35,17 @@ export function outcomeLine(change) {
 // `goes`: what goes with the change, before its outcome ("Turns off all of plug: 2 skills."). A
 // plugin's switch says it whether Context or the Library added the row (`addToTray`'s `goes`).
 export function rowWords(part, body, note, goes = null) {
-  return { title: changeWords(part, body).title, detail: [goes, outcomeLine(part) || note].filter(Boolean).join(" ") };
+  const said = ENTRY.includes(part.action) ? entryLine(part) : outcomeLine(part);
+  return { title: changeWords(part, body).title, detail: [goes, said || note].filter(Boolean).join(" ") };
+}
+
+// The kitden entry's Add and Remove: the row says what comes or goes with it, the gateway's
+// servers and Kitden's read of the setup, in the first sentence of each client's note
+// (after.py GETS_NOTE, DISCONNECT_NOTE). "Cursor: Added." alone would read smaller.
+const ENTRY = ["setup_server.register", "client.disconnect"];
+function entryLine(part) {
+  const firsts = afterParts(part.after || []).notes.map((note) => (note.match(/^.*?[.!?](?=\s|$)/) || [note])[0]);
+  return [...new Set(firsts)].join(" ") || outcomeLine(part);
 }
 
 const STALE = "Settings changed since this preview.";
