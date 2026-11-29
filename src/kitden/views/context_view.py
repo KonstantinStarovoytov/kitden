@@ -106,6 +106,8 @@ class _Row:
     item: Item | None
     full: str | None
     path: str = ""  # Codex: the `file:` path of its line
+    line: str = ""  # Codex: that path as the line shows it, where a root's alias stands in it
+    key: str = ""  # what makes it one skill on its card (`_keyed`)
     shown: str = ""  # Claude Code: the name as the list shows it, where that is more than the name
     added: bool = False  # Claude Code: added during the chat, sent whole outside the limit
     built_in: bool = False  # Claude Code: built in, so no file
@@ -150,7 +152,7 @@ def context_view(
     claude: ClaudeFolder | None = None,
 ) -> dict:
     """One card per found client. `folder` is the picked project (None: all projects); `draft`
-    maps client -> skill name -> state, the tray's changes not applied yet, and `limits` to
+    maps client -> skill key -> state, the tray's changes not applied yet, and `limits` to
     client -> the skill list's share of the window in the tray ("default": the key taken out).
     With `anywhere`, a client with no chat in `folder` shows its last chat in any folder; the
     card's fact names it. `claude` is where Claude Code keeps the user's files; by default the one
@@ -220,6 +222,31 @@ def _not_loaded(inventory, client: str, folder: str | None, loaded: dict[str, It
     }
 
 
+def _keys(names: list[str]) -> list[str]:
+    """A key for each skill of a card, in the card's order: what makes it one skill there. One
+    card can hold two skills of one name (Claude Code's built-in dataviz and your own; two Codex
+    skills in two folders). The key is the name; a later skill of that name gets `name#2`, then
+    `name#3`. The draft names a skill by its key, and so do a result's `sent`, `over` and `kept`
+    and an estimate's `gets` and `loses`; the page reads the key from the skill and makes none."""
+    keys: list[str] = []
+    used: set[str] = set()
+    for name in names:
+        key, n = name, 1
+        while key in used:
+            n += 1
+            key = f"{name}#{n}"
+        used.add(key)
+        keys.append(key)
+    return keys
+
+
+def _keyed(rows: list[_Row]) -> dict[str, str]:
+    """Give each row its key (`_keys`). Returns each key's name, for the sentences."""
+    for row, key in zip(rows, _keys([r.name for r in rows]), strict=True):
+        row.key = key
+    return {r.key: r.name for r in rows}
+
+
 def _name(client: str, item: Item) -> str:
     """The skill's name as Claude Code's list writes it: a plugin's skill has its prefix."""
     plugin = plugin_of(item) if client == "claude_code" else None
@@ -233,15 +260,23 @@ def _state(item: Item | None) -> str:
     return (item.skill_state if item else None) or "on"
 
 
-def _off_skills(inventory, client: str, folder: str | None) -> dict[str, Item]:
-    """The skills that are off there, by name: the effective view leaves them out."""
-    found: dict[str, Item] = {}
+def _off_items(inventory, client: str, folder: str | None) -> list[Item]:
+    """The skills that are off there: the effective view leaves them out."""
+    found = []
     for item in inventory.items:
         here = item.client == client and item.project in (None, folder)
         if here and item.kind is ItemKind.SKILL:
             item = in_project(item, folder)
             if item.enabled is Enabled.OFF:
-                found.setdefault(_name(client, item), item)
+                found.append(item)
+    return found
+
+
+def _off_skills(inventory, client: str, folder: str | None) -> dict[str, Item]:
+    """The skills that are off there (`_off_items`), one per name."""
+    found: dict[str, Item] = {}
+    for item in _off_items(inventory, client, folder):
+        found.setdefault(_name(client, item), item)
     return found
 
 
@@ -340,9 +375,10 @@ def _skill(
     plugin_switch: dict | None = None,
     source: str | None = None,
     held: bool = False,
+    key: str = "",
 ) -> dict:
     """`state` and `source`: of a skill with no item to say them. `held`: a project's own settings
-    set it, so the user's file cannot change it there."""
+    set it, so the user's file cannot change it there. `key`: see `_keys`; the name by default."""
     # Claude Code's skillOverrides does not touch a plugin's skills (spec "Switches per client").
     plugin = client == "claude_code" and item is not None and from_plugin(item)
     ruled = item is not None or (client == "claude_code" and built_in and name in CLAUDE_RULED)
@@ -351,6 +387,7 @@ def _skill(
     project = item.project if client == "claude_code" and item and not plugin else None
     return {
         "name": name,
+        "key": key or name,
         "shown": name.split(":")[-1],
         # The plugin part of "venture:review" (None for a skill with no plugin), as the client and
         # `kitden scan` write it.
@@ -499,15 +536,18 @@ _ALL_KEEP = tuple(
 )
 
 
-def _swap(client: str, gets: list[str], loses: list[str], verdict: str = "") -> str:
+def _swap(
+    client: str, names: dict[str, str], gets: list[str], loses: list[str], verdict: str = ""
+) -> str:
     """ "xlsx gets a description. skill-creator loses its description." Nothing on who gains
-    after a `verdict` that every skill keeps its description."""
+    after a `verdict` that every skill keeps its description. `gets` and `loses` hold keys;
+    `names` gives each key's name."""
     if not loses and verdict.endswith(_ALL_KEEP):
         gets = []
     said = []
-    for names, (one, many) in ((gets, words.GAINS[client]), (loses, words.LOSES[client])):
-        if names:
-            said.append((one if len(names) == 1 else many).format(_names(names)))
+    for keys, (one, many) in ((gets, words.GAINS[client]), (loses, words.LOSES[client])):
+        if keys:
+            said.append((one if len(keys) == 1 else many).format(_names([names[k] for k in keys])))
     return " ".join(said)
 
 
@@ -516,11 +556,11 @@ def _whole(value) -> TypeGuard[float]:
 
 
 def _changes(draft: dict, states: dict[str, str], allowed: list[str]) -> dict[str, str]:
-    """The draft's states that differ from today's, for skills of the last list."""
+    """The draft's states that differ from today's, for skills of the last list, by their keys."""
     return {
-        name: state
-        for name, state in draft.items()
-        if name in states and state in allowed and state != states[name]
+        key: state
+        for key, state in draft.items()
+        if key in states and state in allowed and state != states[key]
     }
 
 
@@ -986,7 +1026,7 @@ class _Fits:
 def _left(fits: _Fits, fit: ClaudeFit | None, limit: int, here: bool = False) -> tuple:
     """How many skills a limit leaves with only a name: exactly (`short`), else about how many by
     a count (`about`); both None when neither is known. `here`: the limit now."""
-    wanted = {s.name for s in fits.skills if not s.name_only}
+    wanted = {s.id for s in fits.skills if not s.name_only}
     short = len(wanted - fit.full) if fit is not None else None
     if here and fit is None:
         short = fits.short_now
@@ -1091,7 +1131,7 @@ def _claude_limit(
     if fits.lines:
         limit["counted"] = fits.lines
     skills, now = fits.skills, fits.at(budget)
-    wanted = {s.name for s in skills if not s.name_only}
+    wanted = {s.id for s in skills if not s.name_only}
     shows = back is not None or keep
     if now is not None and wanted <= now.full:
         all_fit: list[tuple[float, ClaudeFit | None]] = []
@@ -1188,7 +1228,7 @@ def _list_ends_at(rows, states, budget: int, cap: int) -> bool:
         min(len(text), cap, CLAUDE_DESCRIPTION_CAP)
         for r in listed
         if r.sent is None
-        and states[r.name] != "name-only"
+        and states[r.key] != "name-only"
         and (text := r.full if r.full is not None else r.earlier)
     ]
     return bool(dropped) and -(budget // 500) <= budget - used < min(dropped) + 2
@@ -1265,13 +1305,13 @@ def _claude_counted(
     `weights`: each skill's use, for about how many a limit leaves with only a name."""
     # A skill the chat sent, off or Name only now, leaves room: the chat's numbers say less then.
     same_limit = same_limit and not any(
-        r.sent is not None and states[r.name] in ("off", "name-only") for r in rows
+        r.sent is not None and states[r.key] in ("off", "name-only") for r in rows
     )
-    listed = {r.name for r in rows}
+    listed = {r.key for r in rows}
     chat = rows
     rows = [*rows, *extras]
     skills, run = _claude_count_run(rows, states, budget, cap)
-    wanted = frozenset(s.name for s in skills if not s.name_only)
+    wanted = frozenset(s.id for s in skills if not s.name_only)
     # What the list uses at today's limit: the chat's own number when it was sent under it (the
     # limit does not count the skills added during the chat, so the list may have used more).
     # Else the count's estimate: which descriptions the limit keeps is not known, but what the
@@ -1281,13 +1321,13 @@ def _claude_counted(
     def at(limit: int) -> ClaudeFit | None:
         fit = _claude_count(rows, states, limit, cap)[1]
         if fit is None and wanted <= sent and limit >= budget:
-            return ClaudeFit(wanted, frozenset(s.name for s in skills) - wanted, used, used)
+            return ClaudeFit(wanted, frozenset(s.id for s in skills) - wanted, used, used)
         return fit
 
     bare = [
         r
         for r in rows
-        if r.sent is None and r.full is None and states[r.name] not in ("off", "name-only")
+        if r.sent is None and r.full is None and states[r.key] not in ("off", "name-only")
     ]
     unknown = sum(r.earlier is None for r in bare)
     earlier = len(bare) - unknown
@@ -1299,13 +1339,13 @@ def _claude_counted(
         line = _many(earlier, words.LIMIT_EARLIER_ONE, words.LIMIT_EARLIER_MANY)
         lines.append(line.format(n=earlier))
     lines += _added_lines(extras, states)
-    all_sent = wanted & listed <= {r.name for r in rows if r.sent is not None}
+    all_sent = wanted & listed <= {r.key for r in rows if r.sent is not None}
     # Everything fits: nothing to say (no "no new limit" line).
     why = None if changed or all_sent else words.LIMIT_NOT_WHY
     # The chat's own list says how many show only a name at today's limit, while no skill joins.
     short_now = None
-    if same_limit and not any(states[r.name] != "off" for r in extras):
-        names = sum(r.sent is None and states[r.name] not in ("off", "name-only") for r in chat)
+    if same_limit and not any(states[r.key] != "off" for r in extras):
+        names = sum(r.sent is None and states[r.key] not in ("off", "name-only") for r in chat)
         short_now = names or None
 
     def about(limit: int) -> int:
@@ -1327,7 +1367,7 @@ def _claude_about(rows, states, weights, budget: int, cap: int) -> tuple[int, in
 
 def _added_lines(extras, states) -> list[str]:
     """Details' line on the skills the next chat lists and the last chat did not."""
-    n = sum(states[r.name] != "off" for r in extras)
+    n = sum(states[r.key] != "off" for r in extras)
     return [_many(n, words.LIMIT_ADDED_ONE, words.LIMIT_ADDED_MANY).format(n=n)] if n else []
 
 
@@ -1389,19 +1429,20 @@ def _claude_run(
             r.name,
             r.sent if r.sent is not None else r.full if r.full is not None else unknown,
             r.always_full,
-            states[r.name] == "name-only",
+            states[r.key] == "name-only",
             weights.get(r.name, 0.0),
             r.shown,
+            r.key,
         )
         for r in rows
-        if states[r.name] != "off" and not (as_sent and r.added)
+        if states[r.key] != "off" and not (as_sent and r.added)
     ]
     try:
         fit = claude_rule(skills, budget, cap)
     except ValueError:
         return None
     if as_sent:
-        late = {r.name for r in rows if r.added and states[r.name] != "off"}
+        late = {r.key for r in rows if r.added and states[r.key] != "off"}
         fit = replace(fit, full=fit.full | late)
     return skills, fit
 
@@ -1443,17 +1484,17 @@ def _chosen(
     file changed since (`settled`), or when the rule, with that skill on, would not rebuild the
     list: only its setting explains it. When the limit alone explains it, it stays a misfit.
     Without a check Kitden says only that it is set to Name only now."""
-    named = {r.name for r in rows if r.sent is None and states[r.name] == "name-only"}
+    named = {r.key for r in rows if r.sent is None and states[r.key] == "name-only"}
     if not named or settled:
         return named, False
     if not checked:
         return named, True
-    sent_full = frozenset(r.name for r in rows if r.sent is not None)
+    sent_full = frozenset(r.key for r in rows if r.sent is not None)
     needed = set()
-    for name in named:
-        run = _claude_run(rows, states | {name: "on"}, weights, budget, as_sent=True, cap=cap)
+    for key in named:
+        run = _claude_run(rows, states | {key: "on"}, weights, budget, as_sent=True, cap=cap)
         if run is not None and run[1].full != sent_full:
-            needed.add(name)
+            needed.add(key)
     return needed, False
 
 
@@ -1467,11 +1508,11 @@ def _claude_fact(rows: list[_Row], when: str, chosen: set[str], now: bool, cap: 
     for r in rows:
         if r.sent is not None:
             # The log's own length: the cap may have been another one when the chat was sent.
-            sent[r.name] = len(r.shown or r.name) + 4 + len(r.sent)
+            sent[r.key] = len(r.shown or r.name) + 4 + len(r.sent)
             continue
         names += len(r.shown or r.name) + 2
-        if r.full is not None and r.name not in chosen:
-            over[r.name] = min(len(r.full), cap) + 2
+        if r.full is not None and r.key not in chosen:
+            over[r.key] = min(len(r.full), cap) + 2
     used = sum(sent.values()) + names + max(0, len(rows) - 1)
     n, picked = len(rows), len(chosen)
     bad = n - len(sent) - picked
@@ -1480,7 +1521,7 @@ def _claude_fact(rows: list[_Row], when: str, chosen: set[str], now: bool, cap: 
         short = words.CLAUDE_SHORT_NAMES.format(bad=bad, n=n)
         skills, them = _many(n, "skill", "skills"), _many(bad, "it", "them")
         say = words.CLAUDE_NAMES_ONLY.format(when=when, bad=bad, n=n, skills=skills, them=them)
-        missed = [r.name for r in rows if r.sent is None and r.name not in chosen]
+        missed = [r.name for r in rows if r.sent is None and r.key not in chosen]
         misfit = {"kind": "name", "n": bad, "names": missed}
     else:
         short = words.CLAUDE_SHORT_ALL.format(n=n)
@@ -1505,10 +1546,10 @@ def _claude_estimate(
     sent = {}
     over = {}
     for s in skills:
-        if s.name in fit.full:
-            sent[s.name] = len(s.label) + 4 + min(len(s.description or ""), cap)
+        if s.id in fit.full:
+            sent[s.id] = len(s.label) + 4 + min(len(s.description or ""), cap)
         elif not s.name_only:
-            over[s.name] = min(len(s.description or ""), cap) + 2
+            over[s.id] = min(len(s.description or ""), cap) + 2
     n = len(skills)
     chosen = sum(s.name_only for s in skills)
     bad = n - len(fit.full) - chosen
@@ -1624,13 +1665,6 @@ def _claude(
     # `always_full` is checked against each chat: a wrong name here and the rule no longer
     # rebuilds the list.
     rows = [_tagged(r) for r in rows]
-    # A skill of the chat's list that is gone since: not built in, not the app's, not a plugin's,
-    # and no file now. The next chats do not list it, as if it were off; the page leaves it out.
-    gone = {
-        r.name
-        for r in rows
-        if r.item is None and r.full is None and not r.built_in and ":" not in r.name
-    }
     # Off before the chat, so in no list: they wait on the page, and count once the tray turns one
     # on. Your own skills, the built-in ones a setting keeps out, and those of a plugin that is off
     # when Kitden has its switch: the switch brings them back together.
@@ -1647,19 +1681,28 @@ def _claude(
         if state in ("off", *ASKED) and name not in listed and name not in by_name
     ]
     rows_now = [*rows, *extras, *waiting]
+    # From here a skill goes by its key, not its name: two rows may have one name.
+    names = _keyed(rows_now)
+    # A skill of the chat's list that is gone since: not built in, not the app's, not a plugin's,
+    # and no file now. The next chats do not list it, as if it were off; the page leaves it out.
+    gone = {
+        r.key
+        for r in rows
+        if r.item is None and r.full is None and not r.built_in and ":" not in r.name
+    }
     # Today's states; and those of the chat as far as its list tells: what it lists was not off,
     # and what it sent with a description was not Name only.
-    states = {r.name: _row_state(r, rules, plugins) for r in rows_now}
+    states = {r.key: _row_state(r, rules, plugins) for r in rows_now}
     then = states | {
-        r.name: "on"
+        r.key: "on"
         for r in rows
-        if states[r.name] == "off" or (states[r.name] == "name-only" and r.sent is not None)
+        if states[r.key] == "off" or (states[r.key] == "name-only" and r.sent is not None)
     }
-    off = _not_loaded(inventory, client, found.folder, loaded)
-    off |= {name for name, state in states.items() if state in ASKED} | gone
+    not_loaded = _not_loaded(inventory, client, found.folder, loaded)
+    off = {r.key for r in rows_now if r.name in not_loaded or states[r.key] in ASKED} | gone
     # What the next chats list: today's skills, in today's states (`rows_now`); and what they list
     # once the preview's changes are applied.
-    states_now = states | {name: "off" for name in states if name in off}
+    states_now = states | dict.fromkeys(off, "off")
     changes = _changes(draft, states, SWITCHES[client])
     states_next = states_now | changes
     weights = _claude_weights(claude, at_ms)
@@ -1675,10 +1718,10 @@ def _claude(
     window = model[0] if model else None
     budget = setting if setting is not None else (claude_budget(*model, share) if model else None)
     base = _claude_run(rows_now, states_now, weights, budget, cap=cap) if budget else None
-    sent_full = frozenset(r.name for r in rows if r.sent is not None)
+    sent_full = frozenset(r.key for r in rows if r.sent is not None)
     # A gone skill that showed only a name has no size now. The rule gives the others the same
     # whether its description was dropped or it was Name only: its entry is the name either way.
-    then_known = then | {r.name: "name-only" for r in rows if r.name in gone and r.sent is None}
+    then_known = then | {r.key: "name-only" for r in rows if r.key in gone and r.sent is None}
     as_sent = (
         _claude_run(rows, then_known, weights, budget, as_sent=True, cap=cap) if budget else None
     )
@@ -1774,7 +1817,7 @@ def _claude(
                 False,
             )
         # What the chat sent inside its limit, when no setting changed since.
-        late = {r.name for r in rows if r.added or _longer_now(r, cap)}
+        late = {r.key for r in rows if r.added or _longer_now(r, cap)}
         known = frozenset() if moved else sent_full - late
         is_new = then_share is not None
         same = then_budget == budget and not waits
@@ -1790,7 +1833,7 @@ def _claude(
     holds = then_budget is None
     if counted and then_budget is not None:
         first = [r for r in rows if not r.added]
-        whole = all(r.sent is not None or then[r.name] == "name-only" for r in first)
+        whole = all(r.sent is not None or then[r.key] == "name-only" for r in first)
         holds = whole == (_claude_count(first, then, then_budget, cap)[1] is not None)
     with_limit = words.WITH_LIMIT if setting is not None else _on(window)
 
@@ -1808,15 +1851,13 @@ def _claude(
 
     # The next chats list other skills than this list, or in other states: some came or went, or
     # were added during the chat (sent whole, outside the limit).
-    listed_then = {r.name: then[r.name] == "name-only" for r in rows}
-    listed_now = {name: s == "name-only" for name, s in states_now.items() if s != "off"}
-    other_skills = listed_now != listed_then or any(r.added and r.name in listed_now for r in rows)
-    # A skill of yours named like a built-in one the chat listed: one name, two skills now.
-    other_skills = other_skills or any(r.name in listed for r in extras)
+    listed_then = {r.key: then[r.key] == "name-only" for r in rows}
+    listed_now = {key: s == "name-only" for key, s in states_now.items() if s != "off"}
+    other_skills = listed_now != listed_then or any(r.added and r.key in listed_now for r in rows)
     # A skill the fact counts as cut by the limit is Name only now. Whether it was so in the chat
     # Kitden cannot tell (`_chosen`): it gives the estimate and does not say that a skill changed.
     cut_now_named = any(
-        r.sent is None and listed_now.get(r.name) and r.name not in chosen for r in rows
+        r.sent is None and listed_now.get(r.key) and r.key not in chosen for r in rows
     )
     # What Kitden expects from the setup as it is now, said under the chat's verdict; the picture
     # follows it.
@@ -1876,12 +1917,10 @@ def _claude(
         if checked and run is not None and base is not None:
             skills, fit = run
             full = base[1].full
-            gets = [r.name for r in rows_now if r.name not in changes and r.name in fit.full - full]
-            loses = [
-                r.name for r in rows_now if r.name not in changes and r.name in full - fit.full
-            ]
+            gets = [r.key for r in rows_now if r.key not in changes and r.key in fit.full - full]
+            loses = [r.key for r in rows_now if r.key not in changes and r.key in full - fit.full]
             result = _claude_estimate(skills, fit, with_limit, words.AFTER_APPLY, cap)
-            say = f"{result['say']} {_swap(client, gets, loses, result['say'])}".strip()
+            say = f"{result['say']} {_swap(client, names, gets, loses, result['say'])}".strip()
             after = {"say": say, "gets": gets, "loses": loses, "result": result}
             after["budget"] = budget_after
             before = _claude_estimate(base[0], base[1], with_limit, words.BEFORE_APPLY, cap)
@@ -1891,9 +1930,9 @@ def _claude(
             expect = count_says(states_next, budget_after, words.AFTER_APPLY)
             full = expect["full"]
             gets = [
-                r.name for r in rows if r.name not in changes and r.sent is None and r.name in full
+                r.key for r in rows if r.key not in changes and r.sent is None and r.key in full
             ]
-            say = f"{expect['say']} {_swap(client, gets, [], expect['say'])}".strip()
+            say = f"{expect['say']} {_swap(client, names, gets, [], expect['say'])}".strip()
             after = {"say": say, "gets": gets, "loses": [], "result": expect["result"]}
             after["budget"] = budget_after
 
@@ -1901,8 +1940,8 @@ def _claude(
     # A skill's note goes by the side it has now: the estimate's, or else the chat's.
     sent_now = sent_full if expected is None else frozenset(expected["sent"])
     can_free = any(
-        r.name in sent_now
-        and states[r.name] == "on"
+        r.key in sent_now
+        and states[r.key] == "on"
         and not _held(r, rules)
         and (_ruled(r) or (r.item is not None and not from_plugin(r.item)))
         for r in rows
@@ -1914,12 +1953,12 @@ def _claude(
         room = words.NOTE_ROOM_MORE if suggested.get("leaves") else words.NOTE_ROOM_ALL
         fix = room.format(label=suggested["label"])
     skills = []
-    on_page = [r for r in rows if r.name not in gone]
+    on_page = [r for r in rows if r.key not in gone]
     for r in on_page:
         side = 0 if r.sent is not None else 1
         size = len(r.full) if r.full is not None else len(r.sent or "")
-        side_now = 0 if r.name in sent_now else 1
-        note = _claude_note(r, states[r.name], side_now, size, explained, can_free, cap, fix)
+        side_now = 0 if r.key in sent_now else 1
+        note = _claude_note(r, states[r.key], side_now, size, explained, can_free, cap, fix)
         text, seen = (
             r.page_text if r.full is not None else r.sent,
             _seen(r.full, r.sent, side, None if r.added else _cap_then(cap, r.sent)),
@@ -1930,7 +1969,7 @@ def _claude(
         held = _held(r, rules)
         if held:
             note = project_rule
-        elif states[r.name] == "off":
+        elif states[r.key] == "off":
             outside = None  # off says more than where it comes from
         offer = plugins.switch(r, rows)
         skills.append(
@@ -1944,14 +1983,15 @@ def _claude(
                 r.built_in,
                 text,
                 seen,
-                states[r.name],
+                states[r.key],
                 offer,
                 source,
                 held,
+                r.key,
             )
         )
     for r in [*extras, *waiting]:
-        note = _claude_note(r, states[r.name], None, 0)
+        note = _claude_note(r, states[r.key], None, 0)
         offer = plugins.switch(r, rows)
         held = _held(r, rules)
         skills.append(
@@ -1964,9 +2004,10 @@ def _claude(
                 project_rule if held else _plugin_note(note, offer, plugins.of(r)),
                 r.built_in,
                 description=r.page_text,
-                state=states[r.name],
+                state=states[r.key],
                 plugin_switch=offer,
                 held=held,
+                key=r.key,
             )
         )
 
@@ -2114,13 +2155,13 @@ def _codex_hidden(path: str) -> bool:
 
 def _codex_new(
     extras: list[Item], found: CodexSent, names_only: bool, at_ms: int
-) -> tuple[list[_Row], dict[str, str], list[str]]:
+) -> tuple[list[_Row], list[str]]:
     """The skills there that the last chat's list does not hold and the next one will: their rows,
-    the path each has on the list, and the names of those whose line Kitden cannot tell (a skill
-    that is a link, or under a root that the list does not have). Codex skips a SKILL.md with no
-    description. When the list had names only, skills may have been left out of it: then only one
-    whose file, or policy file, was written after the chat counts."""
-    rows, shown, unknown = [], {}, []
+    each with the path it has on the list (`line`), and the names of those whose line Kitden
+    cannot tell (a skill that is a link, or under a root that the list does not have). Codex skips
+    a SKILL.md with no description. When the list had names only, skills may have been left out of
+    it: then only one whose file, or policy file, was written after the chat counts."""
+    rows, unknown = [], []
     for item in extras:
         path = item.source.path or ""
         text = _description(path)
@@ -2132,9 +2173,8 @@ def _codex_new(
         if line is None:
             unknown.append(item.name)
         else:
-            rows.append(_Row(item.name, None, item, text, path))
-            shown[item.name] = line
-    return rows, shown, unknown
+            rows.append(_Row(item.name, None, item, text, path, line))
+    return rows, unknown
 
 
 def _codex_order(rows: list[_Row], new: list[_Row]) -> list[_Row]:
@@ -2162,7 +2202,7 @@ def _codex_same(rows: list[_Row], fit: CodexFit, names_only: bool) -> bool:
             continue
         logged = None if r.sent is None else len(r.sent)
         full = len(r.full or "")
-        if _codex_kind(logged, full) != _codex_kind(fit.sent.get(r.name), full):
+        if _codex_kind(logged, full) != _codex_kind(fit.sent.get(r.key), full):
             return False
     if names_only:
         return True
@@ -2170,22 +2210,20 @@ def _codex_same(rows: list[_Row], fit: CodexFit, names_only: bool) -> bool:
     return not cuts or (fit.cap is not None and min(cuts) <= fit.cap <= max(cuts))
 
 
-def _codex_fact(
-    rows: list[_Row], names_only: bool, when: str, shown: dict[str, str], table: int
-) -> dict:
-    """What the last chat sent: tokens per line sent, and those of the parts not sent. `shown`:
-    each skill's path as the list shows it; `table`: tokens of the list's roots table. The
-    misfit names the skills left out, or else those whose description was cut."""
+def _codex_fact(rows: list[_Row], names_only: bool, when: str, table: int) -> dict:
+    """What the last chat sent: tokens per line sent, and those of the parts not sent. `table`:
+    tokens of the list's roots table. The misfit names the skills left out, or else those whose
+    description was cut."""
     sent: dict[str, int] = {}
     over: dict[str, int] = {}
     for r in rows:
-        skill = CodexSkill(r.name, r.full or "", shown.get(r.name, r.path))
+        skill = CodexSkill(r.name, r.full or "", r.line or r.path)
         if r.sent is not None:
-            sent[r.name] = codex_tokens(codex_line(skill, r.sent))
+            sent[r.key] = codex_tokens(codex_line(skill, r.sent))
         if r.then is not None:
             whole = codex_tokens(codex_line(skill, codex_catalog(r.then)))
-            if whole > sent.get(r.name, 0):
-                over[r.name] = whole - sent.get(r.name, 0)
+            if whole > sent.get(r.key, 0):
+                over[r.key] = whole - sent.get(r.key, 0)
     used = table + sum(sent.values())
     n = len(rows)
     out = sum(r.sent is None for r in rows)
@@ -2225,7 +2263,7 @@ def _codex_fact(
         short = words.CODEX_SHORT_ALL.format(n=n)
         say = _many(n, words.CODEX_ONE_SENT, words.CODEX_ALL_SENT).format(when=when, n=n)
     kept = {
-        r.name: len(r.sent)
+        r.key: len(r.sent)
         for r in rows
         if r.sent is not None
         and r.then is not None
@@ -2235,7 +2273,7 @@ def _codex_fact(
     if out:
         misfit = {"kind": "out", "n": out, "names": [r.name for r in rows if r.sent is None]}
     elif cuts:
-        misfit = {"kind": "cut", "n": len(cuts), "names": list(kept)}
+        misfit = {"kind": "cut", "n": len(cuts), "names": [r.name for r in rows if r.key in kept]}
     result = {"short": short, "say": say, "sent": sent, "over": over, "used": used, "kept": kept}
     return result | {
         "size": used + sum(over.values()),
@@ -2250,15 +2288,15 @@ def _codex_estimate(skills: list[CodexSkill], fit: CodexFit, on: str, frame: str
     sent = {}
     over = {}
     for s in skills:
-        kept = fit.sent.get(s.name)
+        kept = fit.sent.get(s.id)
         if kept is not None:
-            sent[s.name] = codex_tokens(codex_line(s, codex_catalog(s.description)[:kept]))
+            sent[s.id] = codex_tokens(codex_line(s, codex_catalog(s.description)[:kept]))
         whole = codex_tokens(codex_line(s, codex_catalog(s.description)))
-        if whole > sent.get(s.name, 0):
-            over[s.name] = whole - sent.get(s.name, 0)
+        if whole > sent.get(s.id, 0):
+            over[s.id] = whole - sent.get(s.id, 0)
     n = len(skills)
-    out = sum(fit.sent.get(s.name) is None for s in skills)
-    bad = sum(_codex_kind(fit.sent.get(s.name), len(s.description)) != "full" for s in skills)
+    out = sum(fit.sent.get(s.id) is None for s in skills)
+    bad = sum(_codex_kind(fit.sent.get(s.id), len(s.description)) != "full" for s in skills)
     # The rule removes every description only when the names alone do not fit, so then at least
     # one skill is left out: `fit.cap` is a number in the branches below.
     cap = fit.cap or 0
@@ -2283,9 +2321,9 @@ def _codex_estimate(skills: list[CodexSkill], fit: CodexFit, on: str, frame: str
         body = words.CODEX_WOULD_KEEP.format(on=on)
     short = words.CODEX_WOULD_SHORT.format(bad=bad, n=n) if bad else words.WOULD_FIT.format(n=n)
     kept = {
-        s.name: n
+        s.id: n
         for s in skills
-        if (n := fit.sent.get(s.name)) is not None and _codex_kind(n, len(s.description)) == "cut"
+        if (n := fit.sent.get(s.id)) is not None and _codex_kind(n, len(s.description)) == "cut"
     }
     result = {"short": short, "say": frame.format(body), "sent": sent, "over": over, "kept": kept}
     misfit = {"kind": "out", "n": out} if out else {"kind": "cut", "n": bad} if bad else None
@@ -2318,7 +2356,7 @@ def _codex_limit_card(
     card |= {"param": "tokens", "steps": []}
     default = codex_budget(window, None) if window else None
     skills, now = base if base is not None else ([], None)
-    names = {s.name for s in skills}
+    names = {s.id for s in skills}
 
     def point(value, at: int, fit: CodexFit | None, head: str, here: bool = False) -> tuple:
         short = len(names - _codex_full(fit, lengths)) if fit is not None else None
@@ -2398,18 +2436,31 @@ def _codex(
     if found is None or isinstance(found, Unreadable):
         return _no_list(client, _skills(inventory, client, folder), found)
     sent_list = found.list
-    as_shown, roots = found.shown, found.roots
+    roots = found.roots
     if not sent_list.skills:
         return _disk_card(client, [], words.NOTHING_TO_FIT, [])
     date, at_ms = _when(sent_list.at)
     when = _on_date(date)
-    items = _skills(inventory, client, sent_list.folder)
+    # Every skill Codex loads there: two of one name both load, each from its own file.
+    # checked 2026-11-29 (learn.chatgpt.com/docs/build-skills, "Where Codex loads local skills")
+    loaded = effective_view(inventory, client, sent_list.folder).items
+    items = [i for i in loaded if i.kind is ItemKind.SKILL]
     by_path = {os.path.realpath(i.source.path): i for i in items if i.source.path}
-    by_name = {i.name: i for i in items}
+    by_name: dict[str, Item] = {}
+    for i in items:
+        by_name.setdefault(i.name, i)
+    # A line's skill is the one at its path. A line whose file is no skill Kitden loads (moved
+    # since, or a plugin's older version) takes the loaded skill of its name, unless that one is
+    # another line's.
+    at_path = [by_path.get(os.path.realpath(path)) if path else None for path in found.paths]
+    taken = {i.id for i in at_path if i is not None}
     rows = []
-    for name, text in sent_list.skills:
-        path = found.paths.get(name, "")
-        item = (by_path.get(os.path.realpath(path)) if path else None) or by_name.get(name)
+    lines = zip(sent_list.skills, found.paths, found.shown, at_path, strict=True)
+    for (name, text), path, line, item in lines:
+        named = by_name.get(name)
+        if item is None and named is not None and named.id not in taken:
+            item = named
+            taken.add(named.id)
         whole, newer = _description(path), None
         if whole is None and path and (newer := _newer_copy(path)):
             whole = _description(newer)
@@ -2421,7 +2472,7 @@ def _codex(
             and text is not None
             and not codex_catalog(whole).startswith(text)
         )
-        rows.append(_Row(name, text, item, whole, path, newer=newer or "", changed=changed))
+        rows.append(_Row(name, text, item, whole, path, line, newer=newer or "", changed=changed))
     rows = _codex_added(rows)
     matched = {r.item.id for r in rows if r.item}
     extras = [i for i in items if i.id not in matched]
@@ -2439,9 +2490,10 @@ def _codex(
     # Your own skills that are off and not in the list: they stay on the page with their switch,
     # and count once the preview turns one on (as for Claude Code). A plugin's go with its plugin.
     listed_files = {os.path.realpath(r.file) for r in rows if r.file}
+    turned_off = _off_items(inventory, client, sent_list.folder)
     off_now = [
         i
-        for i in _off_skills(inventory, client, sent_list.folder).values()
+        for i in turned_off
         if i.source.path
         and not from_plugin(i)
         and os.path.realpath(i.source.path) not in listed_files
@@ -2449,19 +2501,36 @@ def _codex(
     ]
     extras += off_now
     # What the next chats list: the chat's skills in today's states, and those new since.
-    new, new_shown, not_counted = _codex_new(extras, found, names_only, at_ms)
-    as_shown = as_shown | new_shown
+    new, not_counted = _codex_new(extras, found, names_only, at_ms)
+    # From here a skill goes by its key, not its name: two of them may have one name. The skills
+    # of the page are the list's and then the others (`extras`), which `new` is some of.
+    extra_keys = dict(
+        zip(
+            (i.id for i in extras),
+            _keys([*(r.name for r in rows), *(i.name for i in extras)])[len(rows) :],
+            strict=True,
+        )
+    )
+    names = _keyed(rows)
+    for r in new:
+        r.key = extra_keys[r.item.id] if r.item else r.name
+        names[r.key] = r.name
     rows_now = _codex_order(rows, new)
     is_off = _codex_off(inventory, codex_home, sent_list.folder)
-    # By name, as the list is read: with another skill of its name on, it is on.
+    # A skill is off by its own file: a `path` rule matches one SKILL.md, whatever another skill
+    # of its name is (checked 2026-11-29, learn.chatgpt.com/docs/build-skills, "Enable or disable
+    # local Codex skills"). A line whose file is off, but whose skill is loaded from another place
+    # now (its item, found by name), is on.
     states = {
-        r.name: "off" if is_off(r.file) and r.name not in by_name else _state(r.item)
+        r.key: "off"
+        if is_off(r.file) and (r.item is None or r.name not in by_name)
+        else _state(r.item)
         for r in rows_now
     }
     # A skill kept for when it is asked for is on, and not on the list.
-    asked_for = {r.name for r in rows if _codex_hidden(r.file)}
+    asked_for = {r.key for r in rows if _codex_hidden(r.file)}
     states_now = states | dict.fromkeys(asked_for, "off")
-    then = {r.name: "on" for r in rows}  # the chat listed them
+    then = {r.key: "on" for r in rows}  # the chat listed them
 
     limit = _codex_limit(codex_home)
     window = codex_window(codex_home, sent_list.model)
@@ -2472,9 +2541,9 @@ def _codex(
         states: dict[str, str], budget: int, listed: list[_Row] = rows_now
     ) -> tuple[list[CodexSkill], CodexFit]:
         skills = [
-            CodexSkill(r.name, r.full or "", as_shown.get(r.name) or r.path)
+            CodexSkill(r.name, r.full or "", r.line or r.path, r.key)
             for r in listed
-            if states[r.name] != "off"
+            if states[r.key] != "off"
         ]
         return skills, codex_rule(skills, budget, roots)
 
@@ -2511,7 +2580,7 @@ def _codex(
 
     est = base if checked else run_est(states_now, budget) if counted and budget else None
 
-    fact = _codex_fact(rows, names_only, when, as_shown, codex_table(roots))
+    fact = _codex_fact(rows, names_only, when, codex_table(roots))
     bad = fact.pop("bad")
     unknown = fact.pop("unknown")
     if checked and not bad and then_budget is not None:
@@ -2535,7 +2604,7 @@ def _codex(
         models = sent_list.model or ""
     tag = _tag(date, sent_list.folder, folder)
     windows = [_window_card(title, models, tag, then_budget, fact)]
-    lengths = {r.name: len(r.full or "") for r in rows_est}
+    lengths = {r.key: len(r.full or "") for r in rows_est}
     # The limit line counts what the preview's changes leave (as for Claude Code).
     changes = _changes(draft, states, SWITCHES[client])
 
@@ -2559,7 +2628,7 @@ def _codex(
     limit_card = limit_with(states_now | changes, keep)
     # What Kitden expects from the setup as it is now, as for Claude Code.
     changed, expect = [], None
-    other_skills = bool(new) or any(states_now[r.name] == "off" for r in rows)
+    other_skills = bool(new) or any(states_now[r.key] == "off" for r in rows)
     if checked and base is not None and budget and (then_found or other_skills):
         on = words.WITH_LIMIT if limit is not None and not then_found else _on(window)
         expect = _codex_estimate(base[0], base[1], on, words.ESTIMATE)
@@ -2618,11 +2687,11 @@ def _codex(
         budget_after = new_budget if new_budget is not None else budget
         skills, fit = run_est(states_now | changes, budget_after)
         was, now = _codex_full(est[1], lengths), _codex_full(fit, lengths)
-        gets = [r.name for r in rows_now if r.name not in changes and r.name in now - was]
-        loses = [r.name for r in rows_now if r.name not in changes and r.name in was - now]
+        gets = [r.key for r in rows_now if r.key not in changes and r.key in now - was]
+        loses = [r.key for r in rows_now if r.key not in changes and r.key in was - now]
         on = words.WITH_LIMIT if limit is not None or new_budget is not None else _on(window)
         result = _codex_estimate(skills, fit, on, words.AFTER_APPLY)
-        say = f"{result['say']} {_swap(client, gets, loses, result['say'])}".strip()
+        say = f"{result['say']} {_swap(client, names, gets, loses, result['say'])}".strip()
         after = {"say": say, "gets": gets, "loses": loses, "result": result}
         after["budget"] = budget_after
         after["before"] = _before(_codex_estimate(est[0], est[1], on, words.BEFORE_APPLY), windows)
@@ -2639,8 +2708,7 @@ def _codex(
 
     # A skill that is off is in no loaded item: its switch and its group go by the item that is
     # off, so it can be turned on again here.
-    turned_off = _off_skills(inventory, client, sent_list.folder)
-    off_items = {os.path.realpath(i.source.path): i for i in turned_off.values() if i.source.path}
+    off_items = {os.path.realpath(i.source.path): i for i in turned_off if i.source.path}
     members = [
         r.item or off_items.get(os.path.realpath(r.file)) if r.file else r.item for r in rows
     ]
@@ -2663,9 +2731,9 @@ def _codex(
             note = words.NOTE_CHANGED
         elif r.moved:  # first, whatever the other note: the size read may not be the chat's
             note = f"{words.NOTE_NEWER} {note}" if note else words.NOTE_NEWER
-        if states[r.name] == "off":
+        if states[r.key] == "off":
             note = words.NOTE_OFF
-        elif r.name in asked_for:
+        elif r.key in asked_for:
             note = words.NOTE_ONLY_ASKED
         size = len(r.full) if r.full is not None else len(r.sent or "")
         text, seen = (
@@ -2683,9 +2751,10 @@ def _codex(
                 system,
                 description=text,
                 seen=seen,
-                state=states[r.name],
+                state=states[r.key],
                 plugin_switch=switch_of(r.item),
                 source=words.SOURCE_BUILT_IN_CODEX if system else None,
+                key=r.key,
             )
         )
     for item in extras:
@@ -2703,6 +2772,7 @@ def _codex(
                 description=text,
                 state="off" if item in off_now else None,
                 plugin_switch=offer,
+                key=extra_keys[item.id],
             )
         )
     # A listed skill's plugin by its file, which names its marketplace.

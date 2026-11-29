@@ -1271,7 +1271,7 @@ def create_app(
 
     def _context(request, project, path):
         """Context: what each client's last chat sent, and whether its skill list fit. `draft`
-        is the tray's changes not applied yet, as JSON: client -> skill name -> state, and
+        is the tray's changes not applied yet, as JSON: client -> skill key -> state, and
         `limits`: client -> the skill list's share of the window, a number or "default"."""
         try:
             draft = json.loads(request.query_params.get("draft") or "{}")
