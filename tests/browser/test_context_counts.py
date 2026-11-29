@@ -53,14 +53,19 @@ def test_the_lede_counts_the_cards_it_shows(page, demo):
     expect(page.locator(".ov-card").filter(has_text="load more than once")).to_have_count(1)
 
 
-def test_the_copies_card_of_a_skill_a_plugin_also_has_opens_its_own_details(page, demo):
-    card = page.locator("[data-card]").filter(has_text=re.compile(r"^\s*brainstorming"))
-    # The copies cards fold into one row; Show opens it.
+def test_the_copies_card_of_a_skill_a_plugin_also_has_says_keep_one_only_where_it_can(page, demo):
+    # Round 5, P4: brainstorming loads twice in Claude Code (a plugin's copy and the user's) and in
+    # Cursor. Only Cursor has a copy to keep, so the card neither says "keep one" nor has a
+    # button; dup-a, a plain pair, keeps its Keep one… and opens the skill's own Details.
     page.locator(".ov-card").filter(has_text="load more than once").get_by_role(
         "button", name="Show"
     ).click()
-    card.get_by_role("button", name="Keep one…").click()
+    card = page.locator("[data-card]").filter(has_text=re.compile(r"^\s*brainstorming"))
+    expect(card).to_contain_text("Two copies load in Claude Code and Cursor.")
+    expect(card).not_to_contain_text("keep one")
+    expect(card.get_by_role("button", name="Keep one…")).to_have_count(0)
+    plain = page.locator("[data-card]").filter(has_text=re.compile(r"^\s*dup-a"))
+    plain.get_by_role("button", name="Keep one…").click()
     details = page.get_by_role("complementary", name="Details")
     copies = details.get_by_role("list", name="Copies in Cursor")
     expect(copies.get_by_role("listitem")).to_have_count(2)
-    expect(details).not_to_contain_text("superpowers:brainstorming")

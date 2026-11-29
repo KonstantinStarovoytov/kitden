@@ -1,5 +1,7 @@
 """The words the pages say, in one place. `STATE_WORDS` is the twin of parts.js STATE_WORDS."""
 
+from pathlib import Path
+
 
 def join_words(words: list[str]) -> str:
     """ "a", "a and b", "a, b and c"; "" for none."""
@@ -133,9 +135,21 @@ ORIGIN_WORDS: dict[str, str] = {
 READS_FOLDER = "{reader} reads {owner}'s folder"
 LOADS_PLUGINS = "Cursor loads Claude Code's plugins"
 
-# The review of a removed skill folder that holds other skills (Codex reads those too).
+# The review of a removed skill folder that holds other skills: they go with it.
 INSIDE_GOES = "This also removes {names}, which is inside this folder."
 INSIDE_GO = "This also removes {names}, which are inside this folder."
+# The review of a removal after which a client still loads the item, but not in some projects
+# (views/effective.py `left_without`): the After chip and its warning.
+NONE_IN = "None in {places}"
+BUT_NONE_IN = "{client} still loads another copy of {name}, but none in {places}."
+
+
+def places_words(places: list[str]) -> str:
+    """The projects a removal leaves without an item, by folder name: "atlas and website", or
+    "5 projects" when there are more than three."""
+    names = [Path(place).name for place in places]
+    return join_words(names) if len(names) <= 3 else f"{len(names)} projects"
+
 
 # What Undo of a removed Claude Code plugin cannot bring back: uninstall keeps the data folder
 # (--keep-data) but not the plugin's saved options. The review's lede says it once.
@@ -546,6 +560,11 @@ LIMIT_CHANGED = (
     "list."
 )
 # The same when the skills now are not the ones that list was sent with; an estimate follows.
+# By a count, when a settings file changed after the chat and the chat's own limit is not known.
+SETTINGS_CHANGED = (
+    "Your settings changed after this chat: the limit is {share} now. Start a new chat to see the "
+    "new list."
+)
 SKILLS_CHANGED = (
     "Your skills changed after this list was sent. Start a new chat to see the new list."
 )
@@ -584,9 +603,18 @@ LIMIT_NOT_WHY = (
     "Kitden does not offer a new skill list limit: by its count every description fits, so a "
     "higher limit may not help."
 )
-LIMIT_NOT_ENOUGH = (
-    "Kitden does not offer a new skill list limit: even {share} of the window would not fit "
-    "every description. Set some skills to Name only or Off."
+# The guide's reasons (docs/guide.md, "Check that your skills fit").
+LIMIT_NOT_MORE = (
+    "Kitden does not offer a new skill list limit: {top} gives no more skills a description than "
+    "{now}. Set some skills to Name only or Off."
+)
+LIMIT_AT_MOST = (
+    "Kitden does not offer a new skill list limit: it offers up to {most}, and {share} is set "
+    "already. Set some skills to Name only or Off."
+)
+LIMIT_NAMES_FILL = (
+    "Kitden does not offer a new skill list limit: even at {share} the names alone fill the "
+    "list. Turn some skills off."
 )
 # The readout by the limit line while it is dragged: one place, its parts joined by " · "
 # (spec limit-line-control), for example "1.5% · all 20 fit · about 650 more characters per chat".
@@ -604,6 +632,12 @@ LIMIT_STEP_LESS = "about {n} fewer {unit} per chat"
 CODEX_LIMIT_NOW_DEFAULT = "2% of the context window: {n} tokens"
 CODEX_LIMIT_NOW_SET = "Set in config.toml: {n} tokens"
 CODEX_LIMIT_FITS = "{limit}: no description is cut and no skill is left out"
+# The most Codex allows, when no limit fits every description but it leaves fewer skills out.
+CODEX_LIMIT_SOME = "{limit}: {out} of {n} skills left out and {cut} cut short"
+CODEX_LIMIT_NONE_OUT = "{limit}: no skill is left out, {cut} of {n} cut short"
+# The same on the Overview's card, after the button's label.
+CODEX_OFFER_LEAVES = "leaves {out} out"
+CODEX_OFFER_NONE_OUT = "leaves none out"
 CODEX_LIMIT_COST = "About {tokens} more tokens in every chat"
 CODEX_LIMIT_NOTE = (
     "Kitden writes it in your Codex settings, for all projects. Start a new chat to see the new "
@@ -740,6 +774,9 @@ SCAN_READ_ONLY = "Your agents' settings were not changed: scan only reads them."
 SCAN_FIX_LIMIT = "To make the skills fit, press {fixes}: {kitden} open"
 SCAN_FIX_ONE = "{label} for {client}"
 SCAN_FIX_SKILLS = "To make the skills fit, set some skills to Name only or Off: {kitden} open"
+# A limit that leaves some skills with only a name, or no room even for more: no promise of "fit".
+SCAN_FIX_MORE = "To give more skills a description, press {fixes}: {kitden} open"
+SCAN_FIX_OFF = "To make room in the skill list, turn some skills off: {kitden} open"
 SCAN_FIX = "To fix the warnings: {kitden} open"
 SCAN_FIX_UNREAD = (
     "To fix the file Kitden could not read: {kitden} open",

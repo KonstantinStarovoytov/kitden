@@ -650,7 +650,8 @@ test("where a project's own settings decide, Details say so and offer no Turn on
   assert.deepEqual(card.more.map((a) => a.label), ['Commands…']);
   // A skill too; with All projects there is no such line.
   const skill = own('s9', 'api-style', 'skill', { by: { codex: 'on', cursor: 'on' }, items: { codex: ['cx'], cursor: ['cu'] }, can: { add: [], off: [], remove: [], project: ['codex', 'cursor'] } });
-  assert.equal(details.skillCard(skill, details.context(MEDIUM, 'a', 'atlas')).after.textContent, "Codex's setting for this comes from atlas's own settings. Cursor loads this from atlas.");
+  // No settings file sets the skill there: it is atlas's own copy (round 5, P4).
+  assert.equal(details.skillCard(skill, details.context(MEDIUM, 'a', 'atlas')).after.textContent, "Codex loads a copy from atlas. Cursor loads this from atlas.");
   assert.equal(details.pluginCard({ ...decided, can: { ...decided.can, project: [] } }, c()).after, null);
 });
 
@@ -780,7 +781,7 @@ test("a project whose rule file Kitden does not write says so and offers no rule
   assert.equal(skill.after.textContent, words);
   // Another client whose setting the project decides keeps its own line.
   const both = { ...mine, by: { claude_code: 'on', codex: 'on' }, items: { claude_code: ['cc-sn'], codex: ['cx-sn'] }, can: { ...mine.can, project: ['claude_code', 'codex'] } };
-  assert.deepEqual(details.skillCard(both, atlas).after.children.map((n) => n.textContent), ["Codex's setting for this comes from atlas's own settings.", words]);
+  assert.deepEqual(details.skillCard(both, atlas).after.children.map((n) => n.textContent), ["Codex loads a copy from atlas.", words]);
   // Not in another project.
   assert.equal(details.pluginCard(SUPERPOWERS, details.context(answer, 'web', 'web')).after, null);
   // The checklist row cannot be ticked and says why.
@@ -913,4 +914,20 @@ test('Keep this one… shows only where the server offers it, and a copy with no
   assert.equal(walk(plain).filter((n) => /^keep:/.test(n.dataset.focus || '')).length, 0);
   assert.ok(texts(plain).includes("~/.claude/plugins/cache/m/superpowers/7.0.0/skills · a plugin's"));
   assert.ok(texts(plain).includes("~/.claude/skills · Claude Code's own"));
+});
+
+test("with a project picked, a project's copy is named as that project's, and one line says where to remove the shared copy", () => {
+  // px: Codex loads ~/.agents/skills and atlas's own copy; atlas picked offers no Remove (round 4, N7).
+  const list = [
+    { where: '~/.agents/skills', owner: 'codex', project: null, remove: 'cx-user', also: ['cursor'], keep: null },
+    { where: '~/work/atlas/.agents/skills', owner: 'codex', project: 'atlas', remove: 'cx-atlas', also: ['cursor'], keep: null },
+  ];
+  const px = own('s10', 'px', 'skill', { by: { codex: 'on' }, items: { codex: ['cx-user', 'cx-atlas'] }, can: { off: [], remove: [], project: ['codex'] }, copies: { codex: { say: 'Codex loads it twice:', list } } });
+  const box = details.skillCard(px, details.context(MEDIUM, 'a', 'atlas')).list;
+  assert.ok(texts(box).includes("~/work/atlas/.agents/skills · atlas's own"));
+  assert.ok(texts(box).includes(details.PICK_ALL_TO_REMOVE));
+  // With All projects, or where Details offer a Remove, the line is not said.
+  assert.ok(!texts(details.skillCard(px, c()).list).includes(details.PICK_ALL_TO_REMOVE));
+  const removable = { ...px, can: { ...px.can, remove: ['codex'] } };
+  assert.ok(!texts(details.skillCard(removable, details.context(MEDIUM, 'a', 'atlas')).list).includes(details.PICK_ALL_TO_REMOVE));
 });

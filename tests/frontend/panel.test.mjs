@@ -232,6 +232,15 @@ test('an Apply on a preview the server does not have says it is gone', async () 
   assert.deepEqual(calls, [apply]);
 });
 
+test('an Apply or Undo refused for an expired link says nothing was changed', async () => {
+  // Kitden restarted with a new link: the old tab's requests get a 401 with plain text.
+  const calls = server(() => new Response('Wrong or expired link.', { status: 401 }), () => Response.json(verified));
+  assert.deepEqual(await changeOutcome('c1', 'apply'), { after: { id: 'c1', state: 'expired' }, failure: null });
+  assert.deepEqual(calls, [apply]);
+  const undone = await changeOutcome('c1', 'undo');
+  assert.deepEqual(undone, { after: null, failure: "Nothing was changed. This tab's link expired. Open the link Kitden printed in the terminal." });
+});
+
 test('Apply again after a lost answer reads the change back, never shows the server words', async () => {
   // The first Apply ran, but its answer and the read-back were both lost. A second Apply is
   // refused, because the change is no longer previewed.

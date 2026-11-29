@@ -152,6 +152,28 @@ def test_not_offered_when_even_10000_tokens_do_not_fit():
     )
 
 
+def test_the_most_codex_allows_is_offered_when_it_leaves_fewer_skills_out():
+    """Round 4 (02 N1): 300 long skills leave some out at 5,440 tokens and none at 10,000,
+    though every description is still cut short. Codex gets the offer with what it leaves, as
+    Claude Code's largest share does."""
+    folder = "/Users/someone/.agents/skills/a-skill-with-a-long-name"
+    skills = [CodexSkill(f"s{i:03}", "x" * 1000, f"{folder}-{i:03}/SKILL.md") for i in range(300)]
+    now = codex_rule(skills, 5_440)
+    assert any(n is None for n in now.sent.values())
+    top = codex_rule(skills, 10_000)
+    assert not any(n is None for n in top.sent.values())
+    lengths = {s.name: 1000 for s in skills}
+    card = _codex_limit_card(
+        272_000, None, 5_440, (skills, now), True, lengths, lambda b: codex_rule(skills, b)
+    )
+    offer = card["offer"]
+    assert offer is not None
+    assert (offer["tokens"], offer["label"]) == (10_000, "Set to 10,000 tokens")
+    assert offer["say"] == "10,000 tokens: no skill is left out, 300 of 300 cut short"
+    assert offer["leaves_say"] == "leaves none out"
+    assert card["why"] is None
+
+
 # The change itself
 
 

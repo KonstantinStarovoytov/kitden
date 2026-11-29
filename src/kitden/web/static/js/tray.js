@@ -15,6 +15,10 @@ const ENDED = {
 export const LOST = "Could not confirm the result. Check Changes before trying again.";
 // The end of an Apply whose preview the server no longer has.
 export const GONE = "gone";
+// The end of an Apply the server refused for this tab's link (401: Kitden restarted with a new
+// link, security.py), so nothing was written; and what an Undo then says.
+export const EXPIRED = "expired";
+export const EXPIRED_LINE = "This tab's link expired. Open the link Kitden printed in the terminal.";
 
 // The change as the server holds it now, or null when it cannot be read.
 async function readChange(id) {
@@ -38,6 +42,7 @@ export async function changeOutcome(id, verb, body) {
   let result;
   try {
     result = await postJson(`/api/changes/${encodeURIComponent(id)}/${verb}`, body);
+    if (result.status === 401) return verb === "apply" ? { after: { id, state: EXPIRED }, failure: null } : { after: null, failure: `Nothing was changed. ${EXPIRED_LINE}` };
     if (!result.data) throw new Error(`The ${name} answer had no body (${result.status}).`);
   } catch (error) {
     // No answer, or one with no body, yet the change may have run: ask the server how it ended.

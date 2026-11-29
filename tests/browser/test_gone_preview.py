@@ -42,7 +42,7 @@ def restartable(tmp_path, monkeypatch):
             switch.target = new
             await asyncio.Event().wait()
 
-    def restart() -> None:
+    def restart(new_session: str = session) -> None:
         # The port is still served: its check would refuse it (as the sample fixture does).
         monkeypatch.setattr(cli, "pick_port", lambda start, tries=20: port)
         new = cli._page(
@@ -52,7 +52,7 @@ def restartable(tmp_path, monkeypatch):
             START,
             port=port,
             token=token,
-            session=session,
+            session=new_session,
             demo=True,
         )
         assert new is not None
@@ -103,3 +103,34 @@ def test_apply_on_a_gone_preview_changes_nothing_and_offers_preview_again(browse
     assert errors == [
         "Failed to load resource: the server responded with a status of 404 (Not Found)"
     ]
+
+
+def test_apply_after_a_restart_with_a_new_link_says_the_link_expired(browser, restartable):
+    """Round 4 (01 N6): a normal re-run of kitden open gives a new session, so the old tab's
+    Apply gets a 401. Nothing is written; the dock says the link expired, not "Could not
+    confirm the result"."""
+    demo, restart = restartable
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    page, errors = new_tab(context, demo.url)
+    try:
+        card = page.locator("[data-card]").filter(has_text="dup-skill")
+        card.get_by_role("button", name="Keep one…").click()
+        details = page.get_by_role("complementary", name="Details")
+        copies = details.get_by_role("list", name="Copies in Cursor")
+        claudes = copies.get_by_role("listitem").filter(has_text="~/.claude/skills")
+        claudes.get_by_role("button", name="Keep this one…").click()
+        dock = page.locator("#dock")
+        apply = dock.get_by_role("button", name="Apply")
+        expect(apply).to_be_visible()
+        restart("session-new")
+        apply.click()
+        expect(dock).to_contain_text("Nothing was changed")
+        expect(dock).to_contain_text(
+            "This tab's link expired. Open the link Kitden printed in the terminal."
+        )
+        expect(dock).not_to_contain_text("Could not confirm the result")
+        expect(dock.get_by_role("button", name="Open Changes")).to_have_count(0)
+        assert all((demo.home / f / "dup-skill").exists() for f in FOLDERS)
+    finally:
+        context.close()
+    assert all("401" in error for error in errors), errors

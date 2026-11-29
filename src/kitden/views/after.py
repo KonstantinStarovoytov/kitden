@@ -43,11 +43,17 @@ from kitden.local_gateway.settings import (
 from kitden.model import CLIENT_WORDS, CLIENTS, Change, ItemKind, Scope, SourceKind
 from kitden.redact import redact
 from kitden.system import secret_store_name
-from kitden.views.effective import effective_view
+from kitden.views.effective import effective_view, left_without
 from kitden.views.setup_server import is_own_entry, kitden_on, setup_server_state
-from kitden.views.skills import copies_left, lost_inside, skill_loads
+from kitden.views.skills import (
+    copies_left,
+    inside_skills,
+    skill_left_without,
+    skill_loads,
+)
 from kitden.views.words import (
     AFTER_WORDS,
+    BUT_NONE_IN,
     CODEX_AFTER_DEFAULT,
     FOLLOWS_SHARED,
     INSIDE_GO,
@@ -59,6 +65,7 @@ from kitden.views.words import (
     LOADS_PLUGINS,
     NEW_LOCAL_FILE,
     NO_GATEWAY_CLIENT,
+    NONE_IN,
     REPO_RULE,
     REPO_RULE_OUT,
     SKILL_STATE_WORDS,
@@ -66,6 +73,7 @@ from kitden.views.words import (
     TOKENS,
     join_words,
     percent,
+    places_words,
     times,
 )
 
@@ -117,6 +125,26 @@ def _other_copy_loads(inventory, client: str, name: str) -> bool:
     return len(copies) > 1
 
 
+def _plugin_none_in(inventory, entry: dict, name: str) -> dict:
+    """A client that keeps another copy of the plugin, but has none in some projects once this
+    one goes (`left_without`, the question every removal asks): the After chip names them, and
+    its warning says so."""
+    short = name.split("@", 1)[0]
+    lost = left_without(
+        inventory,
+        [entry["client"]],
+        lambda i: i.kind is ItemKind.PLUGIN and i.name.split("@", 1)[0] == short,
+        lambda i: i.name == name,
+    ).get(entry["client"], [])
+    places = [p for p in lost if p]
+    if not places or None in lost:
+        return entry
+    words = places_words(places)
+    who = CLIENT_WORDS[entry["client"]]
+    note = BUT_NONE_IN.format(client=who, name=short, places=words)
+    return {**entry, "state": "off", "word": NONE_IN.format(places=words), "note": note}
+
+
 def _skill_words(change: Change, inventory, skills: list[dict]) -> list[dict]:
     """Every client that will load the skills, and twice when it reads two folders that hold
     one of them: a copy made here or one it already has.
@@ -154,30 +182,38 @@ def _skill_words(change: Change, inventory, skills: list[dict]) -> list[dict]:
 
 def _skill_remove_words(change: Change, inventory) -> list[dict]:
     """Every client that reads the removed folder. One that still loads another copy of the
-    skill, from another folder or a plugin, says so: it does not lose the skill. One that loads
-    skills inside the folder (Codex) names those it loses with it."""
+    skill in every place it loads it now, from another folder or a plugin, says so: it does not
+    lose the skill. One that keeps a copy but has none in some projects names them as its
+    warning (`skill_left_without`, the question Keep this one… asks too). The other skills inside
+    the folder, read from disk, are named once: they go with it."""
     step = change.steps[0]
     removal = step.removal
     assert removal is not None
+    lost = skill_left_without(inventory, [removal.path], step.name, removal.readers)
+    copy = (inventory, removal.path, step.name)
     out = []
     for client in CLIENTS:
         if client not in removal.readers:
             continue
+        who = CLIENT_WORDS[client]
         entry = {"client": client, "state": "off", "word": "Removed"}
-        notes = []
         if client in removal.keeps:
-            left = max(1, copies_left(inventory, removal.path, step.name, client))
+            left = max(1, copies_left(*copy, client))
             word = "Loads once" if left == 1 else f"Loads {times(left)}"
-            entry = {"client": client, "state": "on", "word": word}
             other = "another copy" if left == 1 else f"{left} other copies"
-            notes.append(f"{CLIENT_WORDS[client]} still loads {other} of {step.name}.")
-        inside = lost_inside(inventory, removal.path, client, step.name)
-        if inside:
-            words = INSIDE_GOES if len(inside) == 1 else INSIDE_GO
-            notes.append(words.format(names=join_words(inside)))
-        if notes:
-            entry["note"] = " ".join(notes)
+            entry = {"client": client, "state": "on", "word": word}
+            entry["note"] = f"{who} still loads {other} of {step.name}."
+        elif None not in lost.get(client, [None]) and copies_left(*copy, client):
+            places = places_words([p for p in lost[client] if p])
+            entry["word"] = NONE_IN.format(places=places)
+            entry["note"] = BUT_NONE_IN.format(client=who, name=step.name, places=places)
         out.append(entry)
+    inside = inside_skills(removal.path, step.name)
+    if inside and out:
+        words = INSIDE_GOES if len(inside) == 1 else INSIDE_GO
+        note = words.format(names=join_words(inside))
+        first = out[0]
+        first["note"] = f"{first['note']} {note}" if "note" in first else note
     return out
 
 
@@ -936,11 +972,14 @@ def after_words(
         if any(e["client"] == step.client for e in out):
             continue
         state, word = AFTER_WORDS.get(change.action, ("on", "Changed"))
+        entry = {"client": step.client, "state": state, "word": word}
         if change.action in ("plugin.disable", "plugin.remove") and _other_copy_loads(
             inventory, step.client, step.name
         ):
-            state, word = "on", "Loads once"
-        out.append({"client": step.client, "state": state, "word": word})
+            entry = _plugin_none_in(
+                inventory, {**entry, "state": "on", "word": "Loads once"}, step.name
+            )
+        out.append(entry)
     if change.action == SETUP_SERVER and home is not None:
         held = load_settings(home)["servers"]
         for entry in out:
@@ -957,7 +996,8 @@ def after_words(
         keeps = cursor_keeps(inventory, removal.name)
         if keeps:
             note = CURSOR_KEEPS.format(keeps)
-            out.append({"client": "cursor", "state": "on", "word": "Loads once", "note": note})
+            entry = {"client": "cursor", "state": "on", "word": "Loads once", "note": note}
+            out.append(_plugin_none_in(inventory, entry, removal.name))
         else:
             out.append(dict(CURSOR_REMOVE))
     return out

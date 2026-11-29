@@ -82,7 +82,7 @@ def test_each_other_reader_is_named_in_the_note(tmp_path):
     # Made up: no real folder has three readers today, but each one still gets its words.
     path = tmp_path / "skills/tidy/SKILL.md"
     items = [_skill(path, c, "claude_code") for c in ("cursor", "codex", "claude_code")]
-    assert affects(SimpleNamespace(items=items), items[2]) == {
+    assert affects(SimpleNamespace(items=items, projects=[]), items[2]) == {
         "clients": ["claude_code", "codex", "cursor"],
         "scope": "all",
         "note": "Codex reads Claude Code's folder; Cursor reads Claude Code's folder",
@@ -92,7 +92,7 @@ def test_each_other_reader_is_named_in_the_note(tmp_path):
 def test_a_folder_no_client_owns_reaches_its_readers_without_a_note(tmp_path):
     path = tmp_path / ".agents/skills/tidy/SKILL.md"
     items = [_skill(path, "codex", "shared"), _skill(path, "cursor", "shared")]
-    assert affects(SimpleNamespace(items=items), items[0]) == {
+    assert affects(SimpleNamespace(items=items, projects=[]), items[0]) == {
         "clients": ["codex", "cursor"],
         "scope": "all",
         "note": None,
@@ -105,7 +105,7 @@ def test_a_reader_that_keeps_its_own_copy_is_not_named(tmp_path):
     own = tmp_path / ".cursor/skills/tidy/SKILL.md"
     items = [_skill(shared, "codex", "codex"), _skill(shared, "cursor", "codex")]
     items.append(_skill(own, "cursor", "cursor"))
-    assert affects(SimpleNamespace(items=items), items[0]) == {
+    assert affects(SimpleNamespace(items=items, projects=[]), items[0]) == {
         "clients": ["codex"],
         "scope": "all",
         "note": None,

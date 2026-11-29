@@ -1290,13 +1290,17 @@ def create_app(
         )
 
     def _context_clients(path, draft=None):
-        """The Context page's client cards; none without a home folder."""
+        """The Context page's client cards; none without a home folder. A client with no chat in
+        the picked project shows its last chat in any folder, as the terminal does; the card's
+        tag names that chat's project."""
         if home is None:
             return []
         codex_home = getattr(adapters.get("codex"), "codex_home", None) or home / ".codex"
-        return context_view(
-            state.inventory, home, codex_home, path, draft or {}, claude=user_folder(adapters, home)
-        )["clients"]
+        claude = user_folder(adapters, home)
+        view = context_view(
+            state.inventory, home, codex_home, path, draft or {}, anywhere=True, claude=claude
+        )
+        return view["clients"]
 
     def _gateway_view(request, project, path):
         held, problem = _kitden(path)
@@ -1773,6 +1777,7 @@ def create_app(
         if not isinstance(params, dict):
             params = {}
         try:
+            await _fresh([action])
             built = await _steps_for(action, targets, params)
             if action == PROJECT_ALIGN and not built.steps:
                 # Every add would make a duplicate, so none is chosen: the list only, with no
@@ -1789,6 +1794,13 @@ def create_app(
         events.publish("change_state")
         words = _review(change, built, _picked(body))
         return JSONResponse({**change_dict(change), **words})
+
+    async def _fresh(kinds: list) -> None:
+        """A change that removes a skill's folder reads the disk again first: a folder moved out
+        (as Finder's Move to Trash does) is not a change the watcher sees, so the last scan may
+        still list it, and the preview would count a copy that is gone."""
+        if SKILL_REMOVE in kinds:
+            await state.rescan()
 
     def _needs(request: dict, made: Built) -> frozenset[str]:
         """The Kitden gateway servers a tray row needs held after Apply: the ones a move into
@@ -1888,6 +1900,7 @@ def create_app(
         except ValueError as error:
             return _error(str(error), 422)
         try:
+            await _fresh([r["kind"] for r in requests])
             change, built, maps = await _batch(requests)
         except _RowRefused as refused:
             answer = {"detail": refused.reason, "row": refused.row, **refused.needed()}

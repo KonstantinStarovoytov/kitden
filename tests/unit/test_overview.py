@@ -835,11 +835,30 @@ def test_four_cards_of_one_kind_fold_into_one_row(home, monkeypatch):
     data = overview(build_inventory(home), None)
     [row] = [c for c in data["cards"] if c.get("cards")]
     assert row["name"] == "5 skills load more than once"
-    assert row["line"] == "Open the list to keep one copy of each."
+    # None of these cards has a copy to keep, so the row does not say "keep one" (round 5, P4).
+    assert row["line"] == "Open the list to see the copies."
     assert row["action"] == {"label": "Show", "fold": True}
     assert [c["name"] for c in row["cards"]] == [f"s{i}" for i in range(5)]
     assert data["counts"]["attention"] == len(_cards(data, "attention"))
     assert data["counts"]["attention"] < 5
+
+
+def test_a_folded_row_says_keep_one_only_when_every_card_has_a_keep(home, monkeypatch):
+    from kitden.views import overview as view_module
+
+    keep = {"label": "Keep one…", "go": {"view": "library", "sel": "skill:s"}}
+
+    def copies(inventory, findings):
+        return [
+            view_module._card(
+                f"d{i}", "attention", "sparkles", f"s{i}", "x", ["codex"], keep, "library"
+            )
+            for i in range(5)
+        ]
+
+    monkeypatch.setattr(view_module, "_duplicates", copies)
+    [row] = [c for c in overview(build_inventory(home), None)["cards"] if c.get("cards")]
+    assert row["line"] == "Open the list to keep one copy of each."
 
 
 def test_three_cards_of_one_kind_stay_cards():

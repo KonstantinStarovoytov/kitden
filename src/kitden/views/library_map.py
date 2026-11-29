@@ -28,7 +28,7 @@ from kitden.views.catalog import catalog, installed_inside, plugin_folders
 from kitden.views.effective import effective_view, in_project
 from kitden.views.findings import duplicate_copies
 from kitden.views.load_map import Row, load_map, row_key
-from kitden.views.skills import lost_inside, skill_catalog
+from kitden.views.skills import inside_skills, skill_catalog, skill_left_without
 from kitden.views.words import (
     CURSOR_READS_OTHERS,
     GROUP_WORDS,
@@ -330,7 +330,7 @@ def copy_choices(inventory, same: list[Item], client: str, home: Path | None = N
 def _copy_choices(inventory, same: list[Item], client: str) -> dict:
     rows = [_copy(inventory, i, client, None) for i in same]
     say = f"{CLIENT_WORDS[client]} loads it {times(len(same))}:"
-    if not all(_plain(i) for i in same):
+    if not all(_plain(inventory, i) for i in same):
         return {"say": say, "list": [{**row, "keep": None} for row in rows]}
     lost: set[str] = set()
     for index, row in enumerate(rows):
@@ -339,12 +339,10 @@ def _copy_choices(inventory, same: list[Item], client: str) -> dict:
             for at, (item, other) in enumerate(zip(same, rows, strict=True))
             if at != index
         ]
-        if all(other["remove"] for _, other in others):
-            gone = [item for item, _ in others]
+        gone = [item for item, _ in others]
+        # A folder to remove that holds another skill takes it along: no Keep.
+        if all(other["remove"] for _, other in others) and not any(map(_holds_skills, gone)):
             costs = _costs(inventory, gone, [o for _, o in others])
-            # A copy inside a removed folder (a nested skill of the same name) would go with it.
-            if _inside(same[index], gone):
-                costs.add(client)
             lost |= costs
             row["keep"] = None if costs else [other["remove"] for _, other in others]
         else:
@@ -352,7 +350,10 @@ def _copy_choices(inventory, same: list[Item], client: str) -> dict:
     out = {"say": say, "list": rows}
     if lost and not any(row["keep"] for row in rows):
         others = {row["owner"] for row in rows} - {client, "shared"}
-        if client == "cursor" and others & {"claude_code", "codex"}:
+        # With Include Third-Party … off, Cursor reads only its own and the shared folders: the
+        # setting is the way only when that leaves it exactly one copy.
+        alone = sum(row["owner"] in (client, "shared") for row in rows) == 1
+        if client == "cursor" and others & {"claude_code", "codex"} and alone:
             out["why"] = CURSOR_READS_OTHERS
         else:
             names = join_words([CLIENT_WORDS[c] for c in sorted(lost, key=CLIENTS.index)])
@@ -360,60 +361,39 @@ def _copy_choices(inventory, same: list[Item], client: str) -> dict:
     return out
 
 
-def _plain(item: Item) -> bool:
+def _plain(inventory, item: Item) -> bool:
     """The one case where Keep this one… is offered: a skill in a user-level folder the client
-    reads, not a plugin's or a project's copy, on, and set by no project."""
-    return (
+    reads, not a plugin's or a project's copy, and every client's item of its file is on and set
+    by no settings file (not Off, not Name only, no project's or local file)."""
+    if not (
         item.kind is ItemKind.SKILL
         and item.scope is Scope.USER
         and item.project is None
         and not from_plugin(item)
-        and item.enabled is Enabled.ON
-        and not item.project_rules
+        and item.source.path
+    ):
+        return False
+    path = item.source.path
+    holders = [i for i in inventory.items if i.kind is ItemKind.SKILL and i.source.path == path]
+    ruled = any(
+        i.enabled is not Enabled.ON or i.project_rules or i.state_scope or i.skill_state
+        for i in holders
     )
+    return not ruled
+
+
+def _holds_skills(item: Item) -> bool:
+    """The skill's folder holds another skill, read from disk: it goes with the folder."""
+    return bool(inside_skills(os.path.dirname(str(item.source.path))))
 
 
 def _costs(inventory, gone: list[Item], rows: list[dict]) -> set[str]:
     """The clients that would have none of the item once the user-level copies `gone` are
-    removed: they lose a copy (`also`) and load no other one in some project, its settings
-    applied, or lose another skill that sits inside a removed folder."""
+    removed: they lose a copy (`also`) and load no other one in some place they load it now,
+    their settings applied (`skill_left_without`, the question the removal preview asks too)."""
     lose = {c for row in rows for c in row["also"]}
-    name = gone[0].name
-    # What each client loads, its settings applied, at user level and in each project: the
-    # removal reaches every project, so a client must keep a copy in each. A copy whose state
-    # Kitden does not know may not load.
-    scopes = [None, *(p.path for p in inventory.projects)]
-    kept = {
-        c
-        for c in lose
-        if all(
-            any(
-                i.kind is ItemKind.SKILL
-                and i.name == name
-                and i.enabled is Enabled.ON
-                and i.source.path is not None
-                # A copy inside a removed folder (a nested skill of the same name) goes too.
-                and not _inside(i, gone)
-                for i in effective_view(inventory, c, scope).items
-            )
-            for scope in scopes
-        )
-    }
-    # A skill folder can hold other skills (Codex and Cursor read sub-folders): they go with it.
-    inside = {
-        c
-        for item in gone
-        for c in CLIENTS
-        if lost_inside(inventory, os.path.dirname(str(item.source.path)), c, item.name)
-    }
-    return (lose - kept) | inside
-
-
-def _inside(item: Item, gone: list[Item]) -> bool:
-    """The skill's file sits inside the folder of one of the skills `gone`."""
-    path = os.path.realpath(str(item.source.path))
-    folders = {os.path.dirname(os.path.realpath(str(i.source.path))) for i in gone}
-    return any(path.startswith(f"{folder}/") for folder in folders)
+    folders = [os.path.dirname(str(item.source.path)) for item in gone]
+    return set(skill_left_without(inventory, folders, gone[0].name, lose))
 
 
 def _copy(inventory, item: Item, client: str, home: Path | None) -> dict:
@@ -435,6 +415,10 @@ def _copy(inventory, item: Item, client: str, home: Path | None) -> dict:
     return {
         "where": where,
         "owner": "plugin" if from_plugin(item) else item.source.owner_client,
+        # A project's own copy: the project's folder name, which Details name it by.
+        "project": Path(item.project).name
+        if item.scope is Scope.PROJECT and item.project
+        else None,
         "remove": remove.id if remove else None,
         "also": sorted({i.client for i in holders if i.client != client and i.client in CLIENTS}),
     }
