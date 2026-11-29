@@ -904,4 +904,13 @@ test('Keep this one… shows only where the server offers it, and a copy with no
   const box = details.skillCard(trio, c()).list;
   assert.equal(walk(box).filter((n) => /^keep:/.test(n.dataset.focus || '')).length, 0);
   assert.ok(texts(box).includes('Cursor also reads them.'));
+  // A plugin's copy says so; with no keep, no button and no reason line.
+  const bs = own('s8', 'brainstorming', 'skill', { by: { claude_code: 'on' }, items: { claude_code: ['cc-bs'] }, copies: { claude_code: { say: 'Claude Code loads it twice:', list: [
+    { where: '~/.claude/plugins/cache/m/superpowers/7.0.0/skills', owner: 'plugin', remove: null, also: [], keep: null },
+    { where: '~/.claude/skills', owner: 'claude_code', remove: 'cc-bs', also: ['cursor'], keep: null },
+  ] } } });
+  const plain = details.skillCard(bs, c()).list;
+  assert.equal(walk(plain).filter((n) => /^keep:/.test(n.dataset.focus || '')).length, 0);
+  assert.ok(texts(plain).includes("~/.claude/plugins/cache/m/superpowers/7.0.0/skills · a plugin's"));
+  assert.ok(texts(plain).includes("~/.claude/skills · Claude Code's own"));
 });

@@ -248,7 +248,8 @@ def test_an_add_that_makes_a_duplicate_starts_unchecked(home):
         # Checked by hand, the review warns as before.
         again = _align(page, project_id(page, api), [*chosen, twice["key"]]).json()
         cursor = next(a for a in again["after"] if a["client"] == "cursor")
-        assert cursor["word"] == "Loads twice"
+        # Cursor reads ~/.agents/skills and ~/.codex/skills already: a third copy.
+        assert cursor["word"] == "Loads 3 times"
 
 
 def test_when_every_add_makes_a_duplicate_the_review_still_lists_them(tmp_path):

@@ -1,0 +1,105 @@
+"""Apply on a preview the page server no longer has. Previews live in the server's memory: after
+a restart (here a new page on the same port, token and session, as an update starts one) Apply
+says the preview is gone and nothing was changed, and Preview again makes a new one that
+applies. The medium sample, with dup-skill in Claude Code's and Cursor's folders."""
+
+import asyncio
+
+import pytest
+from playwright.sync_api import expect
+
+from kitden import cli
+from kitden.demo import build_demo_home, demo_build
+from kitden.web.app import create_app
+from tests.browser.conftest import START, Demo, Switch, change_states, new_tab, serving, wait_until
+
+pytestmark = pytest.mark.browser
+
+FOLDERS = (".claude/skills", ".cursor/skills")
+
+
+@pytest.fixture
+def restartable(tmp_path, monkeypatch):
+    """The sample served through a Switch, and `restart()`: a new page with the same port, token
+    and session takes every later request, its first scan done."""
+    home = build_demo_home(tmp_path / "demo", "medium")
+    for folder in FOLDERS:
+        skill = home / folder / "dup-skill/SKILL.md"
+        skill.parent.mkdir(parents=True, exist_ok=True)
+        skill.write_text("---\nname: dup-skill\ndescription: Use when copied.\n---\n")
+    token, session = "tok-gone", "session-gone"
+    made = cli._page(
+        create_app, demo_build(home), home, START, token=token, session=session, demo=True
+    )
+    assert made is not None, f"no free port from {START}"
+    app, port, _, url = made
+    switch = Switch(app)
+    holders: list[asyncio.Task] = []
+
+    async def take_over(new) -> None:
+        async with new.router.lifespan_context(new):
+            switch.target.state.events.close()
+            switch.target = new
+            await asyncio.Event().wait()
+
+    def restart() -> None:
+        # The port is still served: its check would refuse it (as the sample fixture does).
+        monkeypatch.setattr(cli, "pick_port", lambda start, tries=20: port)
+        new = cli._page(
+            create_app,
+            demo_build(home),
+            home,
+            START,
+            port=port,
+            token=token,
+            session=session,
+            demo=True,
+        )
+        assert new is not None
+        loop = app.state.inventory.loop
+        started = asyncio.run_coroutine_threadsafe(_start(take_over, new[0], holders), loop)
+        started.result(10)
+        wait_until(lambda: switch.target is new[0], 10)
+        wait_until(lambda: new[0].state.inventory.ready.is_set(), 15)
+
+    with serving(switch, port):
+        yield Demo(home=home, url=url), restart
+        for task in holders:
+            task.get_loop().call_soon_threadsafe(task.cancel)
+
+
+async def _start(take_over, new, holders) -> None:
+    holders.append(asyncio.ensure_future(take_over(new)))
+
+
+def test_apply_on_a_gone_preview_changes_nothing_and_offers_preview_again(browser, restartable):
+    demo, restart = restartable
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    page, errors = new_tab(context, demo.url)
+    try:
+        card = page.locator("[data-card]").filter(has_text="dup-skill")
+        card.get_by_role("button", name="Keep one…").click()
+        details = page.get_by_role("complementary", name="Details")
+        copies = details.get_by_role("list", name="Copies in Cursor")
+        claudes = copies.get_by_role("listitem").filter(has_text="~/.claude/skills")
+        claudes.get_by_role("button", name="Keep this one…").click()
+        dock = page.locator("#dock")
+        apply = dock.get_by_role("button", name="Apply")
+        expect(apply).to_be_visible()
+        restart()
+        apply.click()
+        expect(dock).to_contain_text("Nothing was changed")
+        expect(dock).to_contain_text("Kitden restarted, so this preview is gone.")
+        expect(dock.get_by_role("button", name="Open Changes")).to_have_count(0)
+        assert all((demo.home / f / "dup-skill").exists() for f in FOLDERS)
+        dock.get_by_role("button", name="Preview again").click()
+        dock.get_by_role("button", name="Apply").click()
+        expect(page.get_by_role("button", name="Undo")).to_be_visible()
+        wait_until(lambda: change_states(page, demo) == ["verified"], 15)
+        assert not (demo.home / ".cursor/skills/dup-skill").exists()
+    finally:
+        context.close()
+    # The browser itself logs the server's 404 for the gone preview; nothing else.
+    assert errors == [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ]

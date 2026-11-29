@@ -24,9 +24,12 @@ Each card has one button. Most add a change to the preview, which you review and
 open the page where you fix it. When Context suggests a limit, the skill list card's button adds
 that limit, and its line says what it costs. **Keep one…** on a copies card opens the item in the
 Library with its **Details**, which list each copy with its folder; **Keep this one…** beside a
-copy removes the others. It shows only where every client still has the item afterwards: keeping
-Cursor's own copy would delete Claude Code's folder, so only Claude Code's copy has the button.
-Where no copy can stay alone, the card has no button and says why: Cursor also reads Claude
+copy removes the others. It shows only in the plain case: every copy is a skill in your own
+folders that the client reads, not a plugin's or a project's copy, it is on and no project sets
+it, and every client still has the skill afterwards. Keeping Cursor's own copy would delete
+Claude Code's folder, so only Claude Code's copy has the button. Anywhere else the Details list
+the copies and where each comes from, with no button, and the card has none either. Where no copy
+can stay alone, the card says why: Cursor also reads Claude
 Code's and Codex's skill folders; turn off **Include Third-Party Plugins, Skills, and Other
 Configs** in Cursor Settings → Agents → Third-Party Imports to load each skill once. A card leaves once its change is applied, and comes back if you undo it.
 The skill list card moves to **Can improve** instead: it says the limit is set and that a new chat
@@ -84,7 +87,7 @@ off there, and its hover says which.
 
 When a client loads one plugin or skill more than once, its row counts the copies ("Cursor loads
 it 3 times"), the same number as the Overview's card. Removing one copy says how many stay ("Cursor:
-Loads twice").
+Loads twice"), and **+** says how many there will be ("Cursor: Loads 3 times").
 
 **From your Claude account** holds the plugins you or your organization turned on for your Claude
 account, which the Claude app gives to Claude Code. **Turn off** changes Claude Code's own
@@ -243,7 +246,8 @@ did not go through, and why; Kitden puts every file back. Changes also offers **
 **See it on the map**.
 If an app such as Pen writes a removed server back, the review warns you first and Changes
 says it is back. Reloading or closing the page drops what waits in the preview, so the browser
-asks first.
+asks first. A preview lives only while Kitden runs: after a restart, **Apply** says the preview
+is gone and nothing was changed, and **Preview again** makes a new one.
 
 ## Look first, from the terminal
 

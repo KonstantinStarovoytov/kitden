@@ -9,6 +9,13 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Previews and copies tell the truth:** **Keep this one…** shows only when every copy is an On
+  skill in your own folders that no project sets; a plugin's or a project's copy, and a plugin
+  installed twice, list their copies with no button, and so does the Overview's card. The **+**
+  in the Library List counts the copies there will be ("Loads 3 times"). Apply on a preview that
+  a restart lost says nothing was changed and offers **Preview again**. The browser's Back to the
+  first page opens the Overview. Which copy can stay is worked out once per scan, so a home with
+  copies opens as fast as one without.
 - **Agents get short, true answers:** the MCP server's `show_setup` and `list_findings` give a
   short summary by default (at most 4,000 characters on the large sample, from 336,000), name
   the skills your last chat cut and the files Kitden could not read, `explain_item` names a
@@ -16,8 +23,7 @@ What Kitden does today and what comes next. Ideas and bugs:
   one "For agents" part: the plugin or the MCP server, how to add and remove each. **Let agents
   read this setup** says what Add does and can remove the entry. After `uvx … kitden scan` the
   last lines name a line that works, a late Ctrl+C prints no traceback, and `install.sh` and
-  `install.ps1`, which pinned the version so updates did nothing, are gone.
-
+  `install.ps1`, which pinned the version so updates did nothing, are gone (#252).
 - **A release you can check:** GitHub keeps a signed statement that each release's files were
   built by this repository's release run (`gh attestation verify`), the release run takes
   kitden-sdlc at a fixed commit, and pull requests are tested on Python 3.13 too (#249).

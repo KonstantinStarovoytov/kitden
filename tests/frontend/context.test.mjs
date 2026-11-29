@@ -80,6 +80,9 @@ test('one project and one selection go from Overview to Library to Gateway, and 
   assert.equal(followHash(entries[at]).same, true);
   assert.equal(arrivalIn(answer), null);
   assert.equal(followHash('#main'), null);
+  // Back to the first page, whose address has no place: the Overview.
+  assert.equal(followHash('').same, false);
+  assert.equal(state.view, 'overview');
 });
 
 test("the person's own pick wins over an arrival that comes late", async () => {

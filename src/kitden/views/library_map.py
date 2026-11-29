@@ -295,30 +295,43 @@ def _can(
     return {}
 
 
-def _copies(
-    inventory, copies: dict[str, list[Item]], ids: dict, home: Path | None, project: str | None
-) -> dict:
+def _copies(inventory, copies: dict[str, list[Item]], ids: dict, home: Path | None) -> dict:
     """Per client that loads the item more than once, `say` ("Cursor loads it 3 times:") and in
     `list` each copy it loads (`copy_choices`); `why` when no copy can be kept."""
     out = {}
     for client, held in ids.items():
         same = next((copies[i] for i in held if i in copies), None)
         if same:
-            out[client] = copy_choices(inventory, same, client, home, project)
+            out[client] = copy_choices(inventory, same, client, home)
     return out
 
 
-def copy_choices(
-    inventory, same: list[Item], client: str, home: Path | None = None, project: str | None = None
-) -> dict:
+def copy_choices(inventory, same: list[Item], client: str, home: Path | None = None) -> dict:
     """The copies `client` loads of one item: `where` (a skill's folder, a plugin's marketplace),
-    `owner` (the client whose folder or entry it is: "shared" for ~/.agents/skills), `remove`
-    (the item whose removal takes this copy away, or None), `also` (the other clients that lose
-    it with it) and `keep` (the removals that keep only this copy, or None). Keep is offered
-    only where every client still has the item after it, in the picked `project` or in every
-    project. The copies are the duplicate finding's
-    items, the same the Overview and the terminal count. With no copy to keep, `why` says so."""
-    rows = [_copy(inventory, i, client, home) for i in same]
+    `owner` (the client whose folder or entry it is: "shared" for ~/.agents/skills, "plugin" for
+    a plugin's skill), `remove` (the item whose removal takes this copy away, or None), `also`
+    (the other clients that lose it with it) and `keep` (the removals that keep only this copy,
+    or None). Keep is offered only in the plain case (`_plain`), and there only where every
+    client still has the item after it, in every project. The copies are the duplicate
+    finding's items, the same the Overview and the terminal count. With no copy to keep in the
+    plain case, `why` says so. Worked out once per scan: the Overview and the Library both ask."""
+    memo = getattr(inventory, "worked_out", None)
+    if memo is None:
+        answer = _copy_choices(inventory, same, client)
+    else:
+        key = ("copies", client, tuple((i.id, i.enabled) for i in same))
+        answer = memo.get(key) or memo.setdefault(key, _copy_choices(inventory, same, client))
+    if not home:
+        return answer
+    rows = [{**row, "where": home_path(row["where"], home)} for row in answer["list"]]
+    return {**answer, "list": rows}
+
+
+def _copy_choices(inventory, same: list[Item], client: str) -> dict:
+    rows = [_copy(inventory, i, client, None) for i in same]
+    say = f"{CLIENT_WORDS[client]} loads it {times(len(same))}:"
+    if not all(_plain(i) for i in same):
+        return {"say": say, "list": [{**row, "keep": None} for row in rows]}
     lost: set[str] = set()
     for index, row in enumerate(rows):
         others = [
@@ -328,15 +341,15 @@ def copy_choices(
         ]
         if all(other["remove"] for _, other in others):
             gone = [item for item, _ in others]
-            costs = _costs(inventory, gone, [o for _, o in others], project)
+            costs = _costs(inventory, gone, [o for _, o in others])
             # A copy inside a removed folder (a nested skill of the same name) would go with it.
-            if same[index].kind is ItemKind.SKILL and _inside(same[index], gone):
+            if _inside(same[index], gone):
                 costs.add(client)
             lost |= costs
             row["keep"] = None if costs else [other["remove"] for _, other in others]
         else:
             row["keep"] = None
-    out = {"say": f"{CLIENT_WORDS[client]} loads it {times(len(same))}:", "list": rows}
+    out = {"say": say, "list": rows}
     if lost and not any(row["keep"] for row in rows):
         others = {row["owner"] for row in rows} - {client, "shared"}
         if client == "cursor" and others & {"claude_code", "codex"}:
@@ -347,19 +360,29 @@ def copy_choices(
     return out
 
 
-def _costs(inventory, gone: list[Item], rows: list[dict], project: str | None) -> set[str]:
-    """The clients that would have none of the item once the copies `gone` are removed: they
-    lose a copy (`also`) and load no other one in the picked project (with All projects, in some
-    project), its settings applied, or
-    lose another skill that sits inside a removed folder."""
+def _plain(item: Item) -> bool:
+    """The one case where Keep this one… is offered: a skill in a user-level folder the client
+    reads, not a plugin's or a project's copy, on, and set by no project."""
+    return (
+        item.kind is ItemKind.SKILL
+        and item.scope is Scope.USER
+        and item.project is None
+        and not from_plugin(item)
+        and item.enabled is Enabled.ON
+        and not item.project_rules
+    )
+
+
+def _costs(inventory, gone: list[Item], rows: list[dict]) -> set[str]:
+    """The clients that would have none of the item once the user-level copies `gone` are
+    removed: they lose a copy (`also`) and load no other one in some project, its settings
+    applied, or lose another skill that sits inside a removed folder."""
     lose = {c for row in rows for c in row["also"]}
-    if not gone or gone[0].kind is not ItemKind.SKILL:
-        return lose
     name = gone[0].name
-    # What each client loads in the picked project, its settings there applied. With All
-    # projects picked the removal reaches every project, so a client must keep a copy in each.
-    # A copy whose state Kitden does not know may not load.
-    scopes = [project] if project else [None, *(p.path for p in inventory.projects)]
+    # What each client loads, its settings applied, at user level and in each project: the
+    # removal reaches every project, so a client must keep a copy in each. A copy whose state
+    # Kitden does not know may not load.
+    scopes = [None, *(p.path for p in inventory.projects)]
     kept = {
         c
         for c in lose
@@ -411,7 +434,7 @@ def _copy(inventory, item: Item, client: str, home: Path | None) -> dict:
         where = home_path(folder, home) if home and folder else folder
     return {
         "where": where,
-        "owner": item.source.owner_client,
+        "owner": "plugin" if from_plugin(item) else item.source.owner_client,
         "remove": remove.id if remove else None,
         "also": sorted({i.client for i in holders if i.client != client and i.client in CLIENTS}),
     }
@@ -654,7 +677,7 @@ def library_map(inventory, adapters, project: str | None) -> dict:
                 entry["can"]["local_in"] = {"claude_code": folder}
         if skill:
             entry["skill"] = skill["id"]
-        if loads_twice := _copies(inventory, copies, ids, home, project):
+        if loads_twice := _copies(inventory, copies, ids, home):
             entry["copies"] = loads_twice
         if row.kind is ItemKind.SKILL:
             entry["off_in"] = _off_in(inventory, own)

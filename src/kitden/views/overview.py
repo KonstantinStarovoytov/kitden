@@ -162,10 +162,11 @@ def _duplicates(inventory, findings) -> list[dict]:
         block = "gateway" if server else "library"
         icon = KIND_ICONS.get(kind, "puzzle")
         card_id = _hash("duplicate", kind, name)
-        if not group["keep"] and group["why"]:
-            # No copy can go without another client losing it: the reason, nothing to press.
+        if not group["keep"]:
+            # No copy to keep (not the plain case, or a client would lose it): nothing to press,
+            # and the reason when there is one.
             where = join_words([CLIENT_WORDS[c] for c in clients])
-            text = f"{many} copies load in {where}. {group['why'][0]}"
+            text = " ".join([f"{many} copies load in {where}.", *group["why"][:1]])
             cards.append(_card(card_id, "improve", icon, name, text, clients, None, block))
             continue
         text = f"{many} copies of one {KIND_WORDS.get(kind, kind)} load; keep one."
