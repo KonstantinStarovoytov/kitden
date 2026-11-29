@@ -26,8 +26,9 @@ def test_context_shows_the_last_chat_and_the_skills_that_were_cut(page, demo):
     # Only a name: these four, by name and size, and no other, each in the group of its source.
     pills = main.locator(".ctx-group .ctx-pill.lo")
     expect(pills).to_have_count(len(NAME_ONLY))
+    # A skill Claude Code has no record of using says so after its size (round 4, B4).
     for name in NAME_ONLY:
-        expect(pills.filter(has_text=re.compile(rf"^{name}[\d,]+$"))).to_be_visible()
+        expect(pills.filter(has_text=re.compile(rf"^{name}[\d,]+(not used)?$"))).to_be_visible()
     expect(main.locator(".ctx-group")).to_have_count(3)
     # Codex: every skill fits, all four of its own under "Full description".
     codex = main.get_by_role("group", name="Client").get_by_role("button", name="Codex")
