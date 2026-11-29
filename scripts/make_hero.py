@@ -20,7 +20,6 @@ TRACKING = -0.055 * EM
 HOUSE = 1.25 * EM  # 150
 GAP = 13 / 48 * EM  # 32.5
 WORD = "Kitden"
-SLOGAN = "Your AI coding tools, under one roof."
 
 COLOURS = {
     "light": {"word": "#161A21", "smoke": "#626977", "warm": "#E6B46D"},
@@ -215,7 +214,7 @@ def make_hero(theme: str) -> str:
     warm = colours["warm"]
     opening = (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" '
-        f'width="{WIDTH}" height="{HEIGHT}" role="img" aria-label="Kitden: {SLOGAN}">'
+        f'width="{WIDTH}" height="{HEIGHT}" role="img" aria-label="Kitden">'
     )
     door_gradient = (
         '<radialGradient id="door-light" cx=".5" cy="1" r=".8" '

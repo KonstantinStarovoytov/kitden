@@ -77,7 +77,7 @@ def test_the_hero_loads_nothing_and_draws_its_words_as_paths():
         assert svg.get("viewBox") == "0 0 880 260"
         assert svg.find(f"{NS}title").text == "Kitden"
         assert svg.get("role") == "img"
-        assert svg.get("aria-label") == "Kitden: Your AI coding tools, under one roof."
+        assert svg.get("aria-label") == "Kitden"
         assert by_id(svg, "word").tag == f"{NS}path"
 
 
@@ -177,12 +177,11 @@ def test_the_hero_colours_follow_the_theme():
 def test_the_readme_shows_the_hero_and_says_what_kitden_shows():
     readme = (ROOT / "README.md").read_text()
     top = readme[: readme.index("One local page for")]
-    slogan = "Your AI coding tools, under one roof."
-    size = f'width="640" alt="Kitden: {slogan}">'
+    size = 'width="640" alt="Kitden">'
     light = f'<img src="docs/images/hero.svg#gh-light-mode-only" {size}'
     dark = f'<img src="docs/images/hero-dark.svg#gh-dark-mode-only" {size}'
     assert top.index("<h1") < top.index(light) < top.index(dark) < top.index("</h1>"), "hero first"
-    # The slogan stays in the picture; the line under it says what Kitden shows (2026-11-14).
+    # No slogan: the line under the picture says what Kitden shows (2026-11-29).
     says = "See what Claude Code, Codex and Cursor actually load, and which skills got cut."
     assert f'<p align="center"><strong>{says}</strong></p>' in top
     assert top.count("<h1") == 1 and "logo.svg" not in top
