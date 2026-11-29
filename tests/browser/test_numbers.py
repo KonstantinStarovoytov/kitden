@@ -52,6 +52,7 @@ def test_keep_one_copy_goes_through_preview_apply_and_undo(page, demo):
     mine = copies.get_by_role("listitem").filter(has_text="~/.cursor/skills")
     expect(mine.get_by_role("button")).to_have_count(0)
     claudes = copies.get_by_role("listitem").filter(has_text="~/.claude/skills")
+    before = {f: (demo.home / f / "dup-skill/SKILL.md").read_bytes() for f in FOLDERS}
     claudes.get_by_role("button", name="Keep this one…").click()
     # Nothing is written before Apply.
     assert all((demo.home / f / "dup-skill").exists() for f in FOLDERS)
@@ -63,7 +64,9 @@ def test_keep_one_copy_goes_through_preview_apply_and_undo(page, demo):
     assert not (demo.home / ".cursor/skills/dup-skill").exists()
     undo.click()
     wait_until(lambda: change_states(page, demo) == ["undone"], 15)
-    assert all((demo.home / f / "dup-skill").exists() for f in FOLDERS)
+    # Undo puts the folder back byte for byte, and only that file is in it.
+    assert {f: (demo.home / f / "dup-skill/SKILL.md").read_bytes() for f in FOLDERS} == before
+    assert [p.name for p in (demo.home / ".cursor/skills/dup-skill").iterdir()] == ["SKILL.md"]
 
 
 def test_the_library_counts_the_copies_the_overview_counts(page, demo):

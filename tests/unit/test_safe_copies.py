@@ -158,8 +158,8 @@ def test_a_copy_whose_state_kitden_does_not_know_does_not_count_as_kept():
 
 def test_a_copy_a_project_turns_off_does_not_count_as_kept_there(tmp_path):
     """Claude Code also has brainstorming from superpowers, which website's settings turn off:
-    in website, keeping Cursor's own copy would leave Claude Code with none there. With All
-    projects picked the removal reaches website too, so it is not offered there either."""
+    in website, keeping Cursor's own copy would leave Claude Code with none there. The removal
+    reaches every project whichever is picked, so it is offered in none."""
     from kitden.demo import build_demo_home, demo_adapters, demo_build
 
     home = build_demo_home(tmp_path, "medium")
@@ -175,4 +175,69 @@ def test_a_copy_a_project_turns_off_does_not_count_as_kept_there(tmp_path):
 
     assert own_keep(None) is None
     assert own_keep(str(home / "work/website")) is None
-    assert own_keep(str(home / "work/atlas")) is not None
+    assert own_keep(str(home / "work/atlas")) is None
+
+
+def _demo_copies(home, name, client, project=None):
+    from kitden.demo import demo_adapters, demo_build
+
+    adapters = {a.id: a for a in demo_adapters(home)}
+    answer = library_map(demo_build(home)(), adapters, project)
+    items = [i for g in answer["groups"] for i in g["items"] if i["name"] == name]
+    return next(i["copies"][client] for i in items if client in i.get("copies", {}))
+
+
+def test_keep_is_not_offered_on_a_plugins_copy(tmp_path):
+    """brainstorming in Claude Code's and Cursor's folders, and from superpowers, which atlas and
+    website turn off. Keeping the plugin's copy would delete ~/.claude/skills/brainstorming and
+    leave Claude Code with none there: no button, and the row says the copy is a plugin's."""
+    from kitden.demo import build_demo_home
+
+    home = build_demo_home(tmp_path, "medium")
+    for folder in (".cursor/skills", ".claude/skills"):
+        _skill(home, folder, "brainstorming")
+    claude = _demo_copies(home, "brainstorming", "claude_code")
+    assert [copy["keep"] for copy in claude["list"]] == [None, None]
+    assert {copy["owner"] for copy in claude["list"]} == {"claude_code", "plugin"}
+    assert "why" not in claude
+
+
+def test_keep_is_not_offered_on_a_projects_copy(tmp_path):
+    """px in ~/.agents/skills and in atlas's own .agents/skills: keeping atlas's copy would delete
+    the shared folder's and leave Codex and Cursor without px in every other project. Atlas
+    picked (with All projects Codex loads it once): no button."""
+    from kitden.demo import build_demo_home
+
+    home = build_demo_home(tmp_path, "medium")
+    for folder in (".agents/skills", "work/atlas/.agents/skills"):
+        _skill(home, folder, "px")
+    codex = _demo_copies(home, "px", "codex", str(home / "work/atlas"))
+    assert [copy["keep"] for copy in codex["list"]] == [None, None]
+    assert "why" not in codex
+
+
+def test_the_overview_card_has_no_keep_one_where_the_library_has_no_button(tmp_path):
+    from kitden.demo import build_demo_home, demo_build
+
+    home = build_demo_home(tmp_path, "medium")
+    _skill(home, ".claude/skills", "brainstorming")
+    inventory = demo_build(home)()
+    cards = {c["name"]: c for c in _duplicates(inventory, find_findings(inventory))}
+    assert cards["brainstorming"]["action"] is None
+    assert cards["brainstorming"]["line"] == "Two copies load in Claude Code."
+
+
+def test_the_add_preview_counts_the_copies_there_will_be(home):
+    """duo is in Claude Code's and Cursor's folders: Cursor loads it twice. "+" for Codex writes
+    ~/.agents/skills/duo, which Cursor reads too: it will load it 3 times, not twice."""
+    app = create_app(lambda: build_inventory(home), token="tok", port=47800, home=home)
+    with TestClient(app, base_url=ORIGIN, follow_redirects=False) as c:
+        c.get("/?token=tok")
+        body = {"action": "skill.install", "targets": [{"client": "codex"}]}
+        body["params"] = {"skill": "duo@skills"}
+        change = c.post("/api/changes/preview", json=body, headers=POST).json()
+        cursor = next(e for e in change["after"] if e["client"] == "cursor")
+        assert cursor["word"] == "Loads 3 times"
+        assert cursor["note"] == (
+            "Cursor reads 3 folders that hold this skill, so it loads the skill 3 times."
+        )

@@ -239,9 +239,10 @@ function copiesNode(item) {
   }
   return box;
 }
-// Whose a copy is: the client's own, a folder clients share, or another client's (removing it there
-// removes it for that client too, which the tray row says).
+// Whose a copy is: a plugin's, the client's own, a folder clients share, or another client's
+// (removing it there removes it for that client too, which the tray row says).
 function copyOwner(copy, client) {
+  if (copy.owner === "plugin") return "a plugin's";
   if (copy.owner === client) return `${CLIENT_NAMES[client]}'s own`;
   const also = (copy.also || []).map((one) => CLIENT_NAMES[one]);
   if (copy.owner === "shared") return also.length ? `shared with ${joinWords(also)}` : "shared";
