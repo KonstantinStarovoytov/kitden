@@ -1178,16 +1178,24 @@ def _claude_limit(
         if top is not None and left is not None and left_now is not None:
             best = (top, fit_top, left) if left < left_now else None
         if best is None:
-            # The ceiling, or today's share when that is higher still.
-            most = words.percent(max(CLAUDE_SHARES[-1], share))
             more = ups if keep else []
             steps = _claude_steps(pair, share, fits, back is not None, more) if shows else []
-            why = words.LIMIT_NOT_ENOUGH.format(share=most)
-            return limit | {
-                "why": why,
-                "steps": steps,
-                "cause": _built_in_cause(skills, budget),
-            }
+            # The real reason, as the guide gives it: the most Kitden offers is set already; or
+            # it gives no more skills a description than today's limit, and where even then no
+            # skill keeps one, the names alone fill the list (round 4, 02 N3, N5).
+            shorten = {s.id for s in skills if not s.name_only and not s.always_full}
+            fill = top is not None and left is not None and shorten and left >= len(shorten)
+            if top is None:
+                most = words.percent(CLAUDE_SHARES[-1])
+                why = words.LIMIT_AT_MOST.format(most=most, share=words.percent(share))
+            elif fill:
+                why = words.LIMIT_NAMES_FILL.format(share=words.percent(top))
+            elif left is None or left_now is None:
+                why = words.LIMIT_NOT_ESTIMATED
+            else:
+                why = words.LIMIT_NOT_MORE.format(top=words.percent(top), now=_percent(share))
+            said = {"why": why, "steps": steps, "cause": _built_in_cause(skills, budget)}
+            return limit | said | ({"names_fill": True} if fill else {})
         offered, fit_top, leaves = best
         limit["steps"] = steps
         shown = words.percent(offered)
@@ -1885,7 +1893,12 @@ def _claude(
     # follows it.
     changed, expected = [], None
     say = None
-    if budget is not None and (then_share is not None or other_skills or cut_now_named):
+    # By a count, the settings changed after the chat and Kitden cannot tell the limit that chat
+    # had: the estimate at today's limit, as a rebuilt chat gets after a new limit (round 4, B4).
+    unknown_then = counted and moved and then_budget is None and then_share is None
+    if budget is not None and (
+        then_share is not None or other_skills or cut_now_named or unknown_then
+    ):
         if checked and base is not None:
             expected = _claude_estimate(base[0], base[1], with_limit, words.ESTIMATE, cap)
             if expected["misfit"] is None:
@@ -1901,6 +1914,8 @@ def _claude(
             changed = [words.LIMIT_AND_SKILLS_CHANGED.format(share=shown), say]
         elif then_share is not None:
             changed = [words.LIMIT_CHANGED.format(share=shown), say]
+        elif unknown_then:
+            changed = [words.SETTINGS_CHANGED.format(share=shown), say]
         else:
             changed = [words.SKILLS_CHANGED, say] if other_skills else [say]
     elif other_skills:

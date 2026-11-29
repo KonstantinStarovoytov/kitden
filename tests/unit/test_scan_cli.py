@@ -573,6 +573,28 @@ def test_scan_last_line_names_the_fix_context_names(bare, capsys):
     )
 
 
+def test_scan_last_line_does_not_promise_fit_where_the_limit_leaves_some(bare, capsys):
+    # Round 4 (02 N7): "To make the skills fit, press Set to 4%" while 4% still left 44 of 80
+    # with only a name.
+    from tests.unit.test_skill_limit import manifold_chat
+
+    manifold_chat(bare, [f"s{i:02}" for i in range(40)])
+    assert _summary(bare, capsys)[-1] == (
+        "To give more skills a description, press Set to 4% for Claude Code: kitden open"
+    )
+
+
+def test_scan_last_line_where_the_names_fill_four_percent_says_turn_some_off(bare, capsys):
+    # Round 4 (02 N5): it advised Name only, which does nothing for a skill that shows only a name.
+    names = [f"{'n' * 57}{i:03}" for i in range(520)]
+    for name in names:
+        skill(bare / ".claude/skills", name, "Use this. " * 20)
+    claude_chat(bare, dict.fromkeys(names), model="claude-sonnet-4-6")
+    assert _summary(bare, capsys)[-1] == (
+        "To make room in the skill list, turn some skills off: kitden open"
+    )
+
+
 def test_the_scan_counts_a_skill_and_a_server_of_one_name_as_two_notes():
     # As the Overview does (Lantern on #239).
     skill = {**_finding("info", items=("s",), kind="cross_loaded"), "names": ["sentry"]}

@@ -134,7 +134,7 @@ def test_a_share_of_four_and_a_half_percent_is_read_and_offers_only_back(home):
     assert limit["offer"] is None
     assert limit["back"] == {"fraction": "default", "label": "Back to 1%"}
     assert [s["value"] for s in limit["steps"]] == ["default", *CLAUDE_SHARES[1:], 0.045]
-    assert limit["why"] == words.LIMIT_NOT_ENOUGH.format(share="4.5%")
+    assert limit["why"] == words.LIMIT_AT_MOST.format(most="4%", share="4.5%")
 
 
 def test_a_share_of_five_percent_is_above_the_ceiling_with_nothing_to_raise(home):
@@ -145,7 +145,7 @@ def test_a_share_of_five_percent_is_above_the_ceiling_with_nothing_to_raise(home
     assert limit["offer"] is None
     assert limit["back"] == {"fraction": "default", "label": "Back to 1%"}
     assert [s["value"] for s in limit["steps"]] == ["default", *CLAUDE_SHARES[1:], 0.05]
-    assert limit["why"] == words.LIMIT_NOT_ENOUGH.format(share="5%")
+    assert limit["why"] == words.LIMIT_AT_MOST.format(most="4%", share="5%")
 
 
 def test_a_share_above_the_ceiling_that_fits_everything_offers_only_back(home):
@@ -500,8 +500,14 @@ def test_a_chat_that_ends_at_no_limit_kitden_knows_draws_no_limit(home):
     claude_chat(home, sent, model="claude-sonnet-4-6")
     write_json(home / ".claude/settings.json", {"skillListingBudgetFraction": 0.015})
     cc = view(home)["claude_code"]
-    assert not cc["checked"] and cc["changed"] == []
+    assert not cc["checked"]
     assert cc["windows"][0]["budget"] is None
+    # The settings changed since: the count at today's limit, said as such (round 5, P8).
+    assert cc["changed"][0] == (
+        "Your settings changed after this chat: the limit is 1.5% now. Start a new chat to see "
+        "the new list."
+    )
+    assert cc["changed"][1].startswith("Estimate:")
 
 
 def test_the_fixed_budget_lede_is_unchanged(home):
@@ -945,7 +951,8 @@ def test_a_dropped_skill_of_unknown_size_does_not_place_the_chats_limit(home):
     settings = {"skillListingBudgetFraction": 0.02, "skillListingMaxDescChars": 100_000}
     write_json(home / ".claude/settings.json", settings)
     cc = view(home)["claude_code"]
-    assert not cc["checked"] and cc["windows"][0]["budget"] is None and cc["changed"] == []
+    assert not cc["checked"] and cc["windows"][0]["budget"] is None
+    assert cc["changed"][0].startswith("Your settings changed after this chat: the limit is 2%")
 
 
 def test_a_dropped_description_longer_than_a_step_does_not_place_the_chats_limit(home):
@@ -1317,3 +1324,47 @@ def test_the_line_skips_a_share_that_leaves_more_skills_with_only_a_name(home):
     assert steps[0.01].startswith("1% now · 4 of 14 show only a name")
     assert steps[0.012].startswith("1.2% · 1 of 14 show only a name")
     assert cc["limit"]["offer"]["fraction"] == 0.014
+
+
+# Round 5, P8: the reason Kitden gives for no offer is the real one, as the guide says.
+
+
+def test_where_the_names_alone_fill_four_percent_it_says_so_and_not_name_only(home):
+    # 520 skills with names of 60 characters: the names alone take more than 4% (32,000).
+    names = [f"{'n' * 57}{i:03}" for i in range(520)]
+    for name in names:
+        skill(home / ".claude/skills", name, "Use this. " * 20)
+    claude_chat(home, dict.fromkeys(names), model="claude-sonnet-4-6")
+    limit = view(home)["claude_code"]["limit"]
+    assert limit["offer"] is None and limit["names_fill"] is True
+    assert limit["why"] == (
+        "Kitden does not offer a new skill list limit: even at 4% the names alone fill the list. "
+        "Turn some skills off."
+    )
+    assert "Name only" not in limit["why"]
+
+
+def test_where_four_percent_is_set_already_it_says_so(home):
+    write_json(home / ".claude/settings.json", {"skillListingBudgetFraction": 0.04})
+    manifold_chat(home, [f"s{i:02}" for i in range(40)])
+    limit = view(home)["claude_code"]["limit"]
+    assert limit["offer"] is None
+    assert limit["why"] == words.LIMIT_AT_MOST.format(most="4%", share="4%")
+
+
+def test_where_four_percent_gives_no_more_descriptions_it_says_so(home):
+    # Five descriptions of 20,000 characters, none cut: one fits at 3.5% (28,000) and still only
+    # one at 4% (32,000).
+    settings = {"skillListingBudgetFraction": 0.035, "skillListingMaxDescChars": 100_000}
+    write_json(home / ".claude/settings.json", settings)
+    names = [f"s{i}" for i in range(5)]
+    for name in names:
+        skill(home / ".claude/skills", name, "y" * 20_000)
+    usage(home, {name: 10 - i for i, name in enumerate(names)})
+    claude_chat(home, {"s0": "y" * 20_000} | dict.fromkeys(names[1:]), model="claude-sonnet-4-6")
+    limit = view(home)["claude_code"]["limit"]
+    assert limit["offer"] is None
+    assert limit["why"] == (
+        "Kitden does not offer a new skill list limit: 4% gives no more skills a description than "
+        "3.5%. Set some skills to Name only or Off."
+    )

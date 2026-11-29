@@ -560,6 +560,11 @@ LIMIT_CHANGED = (
     "list."
 )
 # The same when the skills now are not the ones that list was sent with; an estimate follows.
+# By a count, when a settings file changed after the chat and the chat's own limit is not known.
+SETTINGS_CHANGED = (
+    "Your settings changed after this chat: the limit is {share} now. Start a new chat to see the "
+    "new list."
+)
 SKILLS_CHANGED = (
     "Your skills changed after this list was sent. Start a new chat to see the new list."
 )
@@ -598,9 +603,18 @@ LIMIT_NOT_WHY = (
     "Kitden does not offer a new skill list limit: by its count every description fits, so a "
     "higher limit may not help."
 )
-LIMIT_NOT_ENOUGH = (
-    "Kitden does not offer a new skill list limit: even {share} of the window would not fit "
-    "every description. Set some skills to Name only or Off."
+# The guide's reasons (docs/guide.md, "Check that your skills fit").
+LIMIT_NOT_MORE = (
+    "Kitden does not offer a new skill list limit: {top} gives no more skills a description than "
+    "{now}. Set some skills to Name only or Off."
+)
+LIMIT_AT_MOST = (
+    "Kitden does not offer a new skill list limit: it offers up to {most}, and {share} is set "
+    "already. Set some skills to Name only or Off."
+)
+LIMIT_NAMES_FILL = (
+    "Kitden does not offer a new skill list limit: even at {share} the names alone fill the "
+    "list. Turn some skills off."
 )
 # The readout by the limit line while it is dragged: one place, its parts joined by " · "
 # (spec limit-line-control), for example "1.5% · all 20 fit · about 650 more characters per chat".
@@ -759,6 +773,9 @@ SCAN_READ_ONLY = "Your agents' settings were not changed: scan only reads them."
 SCAN_FIX_LIMIT = "To make the skills fit, press {fixes}: {kitden} open"
 SCAN_FIX_ONE = "{label} for {client}"
 SCAN_FIX_SKILLS = "To make the skills fit, set some skills to Name only or Off: {kitden} open"
+# A limit that leaves some skills with only a name, or no room even for more: no promise of "fit".
+SCAN_FIX_MORE = "To give more skills a description, press {fixes}: {kitden} open"
+SCAN_FIX_OFF = "To make room in the skill list, turn some skills off: {kitden} open"
 SCAN_FIX = "To fix the warnings: {kitden} open"
 SCAN_FIX_UNREAD = (
     "To fix the file Kitden could not read: {kitden} open",
