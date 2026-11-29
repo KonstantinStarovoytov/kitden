@@ -200,6 +200,7 @@ from kitden.views.skills import (
 )
 from kitden.views.words import (
     CHANGE_UNREAD,
+    INSTALL_FIRST,
     KEPT_UNREAD,
     NO_ADD_UNREAD,
     ONLY_IN_PROJECT,
@@ -1406,7 +1407,7 @@ def create_app(
         """The installed kitden command; refused when it is needed and not installed."""
         command = (setup_command or installed_command)()
         if command is None and needed:
-            raise ValueError("Install the tool first: uv tool install <this folder>")
+            raise ValueError(INSTALL_FIRST)
         return command
 
     def remember_catalog(row: dict) -> bool:

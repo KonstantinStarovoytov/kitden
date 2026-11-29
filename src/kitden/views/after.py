@@ -770,12 +770,22 @@ def _align_words(
     return out
 
 
-# What Disconnect takes from a client: the kitden entry gives both the gateway's servers and
-# Kitden's own read of the setup. The twin of gateway-details.js disconnectNote.
-DISCONNECT_NOTE = (
-    "{client} loses the Kitden gateway's servers and Kitden's own read of your setup. "
-    "Servers it sets up on its own stay."
-)
+# What the kitden entry brings to a client, or takes with it: the gateway's servers, with their
+# number, and Kitden's own read of the setup. A tray row says it (dock.js rowWords).
+# gateway-details.js disconnectNote says it before the preview, without the number.
+GETS_NOTE = "{client} gets {servers}Kitden's own read of your setup."
+DISCONNECT_NOTE = "{client} loses {servers}Kitden's own read of your setup."
+OWN_STAY = " Servers it sets up on its own stay."
+
+
+def _entry_note(words: str, client: str, home: Path | None) -> str:
+    """GETS_NOTE or DISCONNECT_NOTE for `client`, with the number of servers the Kitden gateway
+    holds in `home`; none named when it holds none."""
+    n = len(load_settings(home)["servers"]) if home is not None else 0
+    servers = "the Kitden gateway's server and " if n == 1 else ""
+    servers = f"the Kitden gateway's {n} servers and " if n > 1 else servers
+    said = words.format(client=CLIENT_WORDS.get(client, client), servers=servers)
+    return said + (OWN_STAY if n and words == DISCONNECT_NOTE else "")
 
 
 def _gateway_add_words(inventory) -> list[dict]:
@@ -788,14 +798,14 @@ def _gateway_add_words(inventory) -> list[dict]:
     return [{"client": c, "state": state, "word": word} for c in clients]
 
 
-def _disconnect_words(change: Change) -> list[dict]:
+def _disconnect_words(change: Change, home: Path | None) -> list[dict]:
     """Each client loses its kitden entry, and the note says what that takes."""
     out = []
     for step in change.steps:
         if any(e["client"] == step.client for e in out):
             continue
         state, word = AFTER_WORDS[CLIENT_DISCONNECT]
-        note = DISCONNECT_NOTE.format(client=CLIENT_WORDS.get(step.client, step.client))
+        note = _entry_note(DISCONNECT_NOTE, step.client, home)
         out.append({"client": step.client, "state": state, "word": word, "note": note})
     return out
 
@@ -944,7 +954,7 @@ def after_words(
     if change.action == GATEWAY_MOVE_OUT and change.steps and home is not None:
         return _move_out_words(change, inventory, home)
     if change.action == CLIENT_DISCONNECT:
-        return _disconnect_words(change)
+        return _disconnect_words(change, home)
     if change.action == GATEWAY_ADD:
         return _gateway_add_words(inventory)
     if change.action == SKILL_RULE and home is not None and claude is not None:
@@ -973,9 +983,9 @@ def after_words(
     if change.action == SETUP_SERVER and home is not None:
         held = load_settings(home)["servers"]
         for entry in out:
-            note = _two_of_a_name(inventory, entry["client"], held, set())
-            if note:
-                entry["note"] = note
+            gets = _entry_note(GETS_NOTE, entry["client"], home)
+            twice = _two_of_a_name(inventory, entry["client"], held, set())
+            entry["note"] = f"{gets} {twice}" if twice else gets
     to_claude = any(s.client == "claude_code" for s in change.steps)
     # Cursor imports only Claude Code's user plugins; with a copy of its own it still loads one.
     user_install = any(s.client == "claude_code" and s.scope is Scope.USER for s in change.steps)

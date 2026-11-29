@@ -1004,10 +1004,3 @@ test('leaving the page with changes in preview asks first; an empty or applied t
   assert.equal(leaveWarns({ phase: 'applied', rows: [{ key: 'k', part: {} }] }), false);
 });
 
-test('a row named by the page that asked keeps that title, also in Changes', async () => {
-  await fresh();
-  queue(PREVIEW, previewed('c9'));
-  await addToTray(add('github'), { named: "Let Cursor's agent read this setup" });
-  assert.deepEqual(asked(PREVIEW).at(-1).body.requests.map((r) => r.title), ["Let Cursor's agent read this setup"]);
-  assert.deepEqual(tray.rows.map((row) => row.title), ["Let Cursor's agent read this setup"]);
-});

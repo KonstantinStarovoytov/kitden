@@ -3,6 +3,7 @@
 Each answer is the same redacted model and the same project view as the page (FR-030, FR-031).
 """
 
+import json
 import os
 from collections import Counter
 from collections.abc import Collection
@@ -10,23 +11,38 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from kitden.clients.base import from_plugin
+from kitden.clients.claude_code import ACCOUNT_ROW
+from kitden.command import kitden_line
 from kitden.local_gateway.settings import load_settings
 from kitden.local_gateway.views import gateway_items
-from kitden.model import CLIENT_WORDS, ClientStatus, FindingType, ItemKind, Project
+from kitden.model import CLIENT_WORDS, ClientStatus, FindingType, Item, ItemKind, Project
 from kitden.views import words
 from kitden.views.context_view import context_view
 from kitden.views.effective import found_clients, project_views
 from kitden.views.explain import brief, explain
 from kitden.views.findings import base_name, find_bypasses, find_findings, finding_dict
 from kitden.views.inventory import Inventory, build_inventory
-from kitden.views.overview import KIND_WORDS, note_count, skill_list_cards, unreadable_cards
+from kitden.views.overview import KIND_WORDS, notes, skill_list_cards, unreadable_cards
 from kitden.views.project_rows import project_rows
 
 NO_EDITS = (
     "Do not edit client settings files to work around this; tell the developer to make the "
-    "change on the local page (run `kitden open`), which previews, backs up and can undo it."
+    "change on the local page (run `{kitden} open`), which previews, backs up and can undo it."
 )
 NO_CHANGES = "Read-only: this tool cannot change settings. " + NO_EDITS
+
+
+def no_edits() -> str:
+    """NO_EDITS with a line that runs here: under uvx, which leaves no `kitden` command, the
+    uvx line (command.kitden_line), as the scan says it."""
+    return NO_EDITS.format(kitden=kitden_line())
+
+
+def no_changes() -> str:
+    return NO_CHANGES.format(kitden=kitden_line())
+
+
 # A default answer (no client, no kind) is a summary that fits an agent's context: at most this
 # many characters on the large sample (tests/unit/test_mcp_server.py holds it there).
 SHORT = 4000
@@ -54,7 +70,7 @@ def _project_dict(project: Project | None) -> dict[str, Any] | None:
 
 def resolve_project(inventory: Inventory, path: str) -> Project | None:
     """The known project that is `path` or contains it; the deepest one wins."""
-    real = os.path.realpath(path)
+    real = os.path.realpath(os.path.expanduser(path))
     found = [
         p
         for p in inventory.projects
@@ -138,13 +154,24 @@ def warning_words(finding: dict, by_id: dict) -> str:
 
 
 def notes_of(findings: list[dict]) -> int:
-    """How many notes (findings that need no fix), as the Overview folds them. The page's own
-    cards (`page_problems`) are not notes."""
-    cards = ("skill_list", "unreadable")
-    infos = [f for f in findings if f["severity"] != "warning" and f["type"] not in cards]
-    return note_count(
-        [SimpleNamespace(names=f["names"], type=f["type"], kinds=f.get("kinds", [])) for f in infos]
+    """How many notes, as the page counts them (overview.notes)."""
+    return notes(
+        [
+            SimpleNamespace(
+                severity=f["severity"], type=f["type"], names=f["names"], kinds=f.get("kinds", [])
+            )
+            for f in findings
+        ]
     )
+
+
+def counted(item: Item) -> bool:
+    """Whether an item counts by itself in a count of a client's plugins and skills, as the
+    Library and the scan count them: a plugin's skills count with their plugin, and the row that
+    stands for the Claude account is not a plugin."""
+    if item.kind is ItemKind.SKILL:
+        return not from_plugin(item)
+    return not (item.kind is ItemKind.PLUGIN and item.name == ACCOUNT_ROW)
 
 
 def _summary(inventory: Inventory, found: list[dict]) -> dict[str, Any]:
@@ -172,9 +199,38 @@ def all_findings(
     return first + [finding_dict(f) for f in found]
 
 
-def _compact(item: dict[str, Any]) -> dict[str, Any]:
-    """An item without its empty fields, so that a long list stays as short as it can."""
-    return {k: v for k, v in item.items() if v is not None and v != []}
+def _in_view(item: dict[str, Any]) -> dict[str, Any]:
+    """An item in its client's view, without what the view says already: its client, and its
+    owner when that is the same client."""
+    same = item.get("owner_client") == item["client"]
+    return {k: v for k, v in item.items() if k != "client" and not (same and k == "owner_client")}
+
+
+EMPTY = (None, [], {}, "")
+
+
+def small(answer: dict[str, Any], home: Path) -> dict[str, Any]:
+    """An answer as short as it can be: below the top level no empty field, and a path in the
+    home folder as `~/…`. The MCP tools and `kitden show` both send it as compact JSON."""
+    # The home as given and as its real path (/var and /private/var on macOS), longest first.
+    prefixes = sorted({str(home).rstrip("/") + "/", os.path.realpath(home) + "/"}, key=len)[::-1]
+
+    def cut(value: Any) -> Any:
+        if isinstance(value, str):
+            for prefix in prefixes:
+                value = value.replace(prefix, "~/")
+            return value
+        if isinstance(value, list):
+            return [cut(v) for v in value]
+        if isinstance(value, dict):
+            return {k: cut(v) for k, v in value.items() if not any(v == e for e in EMPTY)}
+        return value
+
+    return {k: cut(v) for k, v in answer.items()}
+
+
+def compact_json(answer: dict[str, Any]) -> str:
+    return json.dumps(answer, separators=(",", ":"), ensure_ascii=False)
 
 
 def setup_answer(
@@ -192,18 +248,23 @@ def setup_answer(
     if client is None and kind is None:
         found = all_findings(inventory, folder, home or Path.home())
         loads = [
-            {"client": v.client, "loads": dict(Counter(str(i.kind) for i in v.items))}
+            {"client": v.client, "loads": dict(Counter(str(i.kind) for i in v.items if counted(i)))}
             for v in views
         ]
         summary = _summary(inventory, found)
-        return {"project": _project_dict(project), "clients": loads, **summary, "note": NO_CHANGES}
+        return {
+            "project": _project_dict(project),
+            "clients": loads,
+            **summary,
+            "note": no_changes(),
+        }
     return {
         "project": _project_dict(project),
         "views": [
             {
                 "client": view.client,
                 "items": [
-                    _compact(brief(i)) for i in view.items if kind is None or str(i.kind) == kind
+                    _in_view(brief(i)) for i in view.items if kind is None or str(i.kind) == kind
                 ],
                 "overridden": [
                     {"name": w.name, "winner": w.id, "loser": lo.id, "mode": mode}
@@ -213,7 +274,7 @@ def setup_answer(
             }
             for view in views
         ],
-        "note": NO_CHANGES,
+        "note": no_changes(),
     }
 
 
@@ -246,7 +307,13 @@ def item_answer(
     _check(inventory, None, kind)
     project, path = _where(inventory, folder)
     definitions = explain(inventory, name, kind, path)
-    return {"project": _project_dict(project), "name": name, "definitions": definitions}
+    answer = {"project": _project_dict(project), "name": name, "definitions": definitions}
+    # Nothing found may mean a file Kitden could not read holds it: say which, in the Overview's
+    # words, as the summary does.
+    not_read = [f"{c['name']}: {c['line']}" for c in unreadable_cards(inventory)]
+    if not definitions and not_read:
+        answer["not_read"] = not_read
+    return answer
 
 
 def projects_answer(inventory: Inventory, ruled: Collection[str] = ()) -> dict[str, Any]:

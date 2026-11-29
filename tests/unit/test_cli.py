@@ -18,6 +18,7 @@ import kitden.demo
 from kitden import page
 from kitden.cli import main, pick_port
 from kitden.demo import VERSIONS
+from tests.conftest import fake_client_command
 
 
 def test_version_prints_name_and_version_and_exits_zero(capsys):
@@ -159,6 +160,26 @@ def test_installed_command_is_the_stable_launcher_of_an_install(monkeypatch, tmp
     brew = Install("brew", opt, ("brew", "upgrade", "kitden"))
     monkeypatch.setattr(command, "detect", lambda: brew)
     assert command.installed_command() == str(opt)
+
+
+def test_under_uvx_there_is_no_installed_command(monkeypatch, tmp_path):
+    # Add on a page started by `uvx … kitden open` wrote a path inside uv's cache into the
+    # client's file; `uv cache clean` breaks it (round 4, R4C-4). uv sets UV for what it runs
+    # and puts the program's own folder first on PATH.
+    import sys
+
+    from kitden import command
+
+    monkeypatch.setattr(command, "detect", lambda: None)
+    monkeypatch.setenv("UV", "/usr/local/bin/uv")
+    monkeypatch.setenv("PATH", f"{Path(sys.prefix) / 'bin'}:{tmp_path / 'empty'}")
+    assert command.installed_command() is None
+    assert command.kitden_line() == "uvx --python 3.13 kitden"
+    # With Kitden installed elsewhere on PATH, that one, not the copy in uv's cache.
+    other = fake_client_command(tmp_path, "kitden", "true")
+    monkeypatch.setenv("PATH", f"{Path(sys.prefix) / 'bin'}:{other.parent}")
+    assert command.installed_command() == str(other)
+    assert command.kitden_line() == "kitden"
 
 
 def test_server_stops_quickly_even_with_an_open_page(monkeypatch):

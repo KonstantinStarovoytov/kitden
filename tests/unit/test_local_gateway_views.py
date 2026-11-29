@@ -43,7 +43,7 @@ from kitden.local_gateway.views import (
 )
 from kitden.model import Project
 from kitden.views.gateway_view import gateway_view
-from kitden.views.inventory import build_inventory
+from kitden.views.inventory import Inventory, build_inventory
 from kitden.web.app import create_app
 from tests.conftest import aged, make_home, write_cursor_fixture_state
 from tests.unit.test_local_gateway_project import worktree
@@ -853,7 +853,7 @@ def offered_in(home, folder, monkeypatch):
     known = mcp_server.known_projects(home)
 
     async def session():
-        own = mcp_server.create_server(lambda: None)
+        own = mcp_server.create_server(Inventory)
         server = proxy.gateway_server(home, own, known=lambda: known)
         async with Client(server, mode="legacy") as client:
             return {t.name for t in (await client.list_tools()).tools}

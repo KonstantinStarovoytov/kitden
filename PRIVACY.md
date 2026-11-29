@@ -88,8 +88,10 @@ nothing from it.
 
 The plugin's skills ask your agent to run `kitden show`, and the MCP server (`kitden mcp`) gives
 the same answers to an agent's tool calls. The answer goes into the chat, so your agent and the
-company behind it see it, under their own privacy terms. It holds the full paths of the files
-it names, and those paths often hold your user name. `show_setup` and `list_findings` (and
+company behind it see it, under their own privacy terms. It holds the paths of the files it
+names: a path in your home folder starts with `~/`, so it leaves out the home folder's own path
+and your user name in it; a path outside it is given whole. When `explain_item` finds nothing, it
+names the files Kitden could not read. `show_setup` and `list_findings` (and
 `kitden show setup` and `findings`) also name the skills that did not fit in your last chat. Secret values, such as
 tokens in a server's settings, are replaced with `[secret]` first. The one exception is
 `kitden show context`: it prints each skill's description as written in its `SKILL.md`, and

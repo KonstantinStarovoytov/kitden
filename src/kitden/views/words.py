@@ -758,7 +758,8 @@ def times(n: int) -> str:
     return "twice" if n == 2 else f"{n} times"
 
 
-SCAN_WARNINGS = "{n} {warnings}: {said}."
+# The warnings, the first few in words: the page folds them into its cards, so no count here.
+SCAN_WARNINGS = "Needs attention: {said}."
 # The notes are the findings that need no fix (severity info).
 SCAN_NOTES = "{n} {notes} (nothing to fix): {command}"
 SCAN_SEE = "See: {command}"
@@ -785,3 +786,9 @@ SCAN_OPEN = "To see or change it: {kitden} open"
 # `{kitden}` above: how to run Kitden again. Under uvx no `kitden` command is left, so the line
 # that ran it (README).
 UVX_KITDEN = "uvx --python 3.13 kitden"
+# Add on "Let agents read this setup" with no installed `kitden` (after uvx alone): a client
+# could not start a copy in uv's cache once uv cleans it, so nothing is written.
+INSTALL_FIRST = (
+    "A client needs an installed kitden command. Install Kitden first: "
+    "uv tool install --python 3.13 kitden"
+)

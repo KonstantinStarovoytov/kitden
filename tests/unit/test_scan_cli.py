@@ -240,8 +240,8 @@ def test_show_context_without_a_project_finds_the_last_chat_in_another_folder(
     monkeypatch.chdir(here)
     assert main(["show", "context", "--home", str(bare)]) == 0
     cards = {c["client"]: c for c in json.loads(capsys.readouterr().out)["clients"]}
-    assert cards["claude_code"]["fact"]["folder"] == str(there)
-    assert cards["claude_code"]["message"] is None
+    assert cards["claude_code"]["fact"]["folder"] == "~/work/there"
+    assert "message" not in cards["claude_code"]
     # With --project the answer stays with that folder, as before.
     assert main(["show", "context", "--home", str(bare), "--project", str(here)]) == 0
     cards = {c["client"]: c for c in json.loads(capsys.readouterr().out)["clients"]}
@@ -298,7 +298,7 @@ def test_scan_names_the_warnings_and_points_to_the_findings(bare, capsys):
     lines = _summary(bare, capsys)
     # Cursor reads both folders too.
     assert lines[-4:] == [
-        "2 warnings: Codex loads skill 'docker-expert' twice; Cursor loads skill",
+        "Needs attention: Codex loads skill 'docker-expert' twice; Cursor loads skill",
         "  'docker-expert' twice. 2 notes (nothing to fix): kitden open",
         "Your agents' settings were not changed: scan only reads them.",
         "To fix the warnings: kitden open",
@@ -317,7 +317,8 @@ def test_scan_reads_the_servers_kitden_holds_as_show_does(bare, capsys):
     assert any("3 MCP servers" in line for line in lines[cursor:])
     assert main(["show", "findings", "--home", str(bare)]) == 0
     shown = json.loads(capsys.readouterr().out)
-    assert lines[-3] == f"{shown['notes']} notes (nothing to fix): kitden open"
+    word = "note" if shown["notes"] == 1 else "notes"
+    assert lines[-3] == f"{shown['notes']} {word} (nothing to fix): kitden open"
     # The held copy replaces the direct one in Cursor's view: one server, no warning.
     assert shown["attention"] == []
 
@@ -486,14 +487,14 @@ def test_findings_lines_count_the_notes():
 
 def test_findings_lines_with_warnings_only_still_say_where_to_look():
     lines = cli._findings_lines([_finding("warning")], {})
-    assert lines == ["1 warning: It is so. See: kitden show findings"]
+    assert lines == ["Needs attention: It is so. See: kitden show findings"]
 
 
 def test_findings_lines_name_the_first_few_warnings_and_fit_80_columns():
     warnings = [_finding("warning", text=f"Warning number {n} is here") for n in range(1, 6)]
     assert cli._findings_lines(warnings + _notes(2), {}) == [
-        "5 warnings: Warning number 1 is here; Warning number 2 is here; Warning number 3",
-        "  is here +2 more. 2 notes (nothing to fix): kitden open",
+        "Needs attention: Warning number 1 is here; Warning number 2 is here; Warning",
+        "  number 3 is here +2 more. 2 notes (nothing to fix): kitden open",
     ]
 
 
@@ -503,8 +504,8 @@ def test_findings_lines_name_the_first_few_warnings_and_fit_80_columns():
 def test_findings_lines_keep_the_command_whole():
     warning = _finding("warning", text="Cursor loads plugin 'superpowers' twice.")
     assert cli._findings_lines([warning, *_notes(61)], {}) == [
-        "1 warning: Cursor loads plugin 'superpowers' twice. 61 notes (nothing to fix):",
-        "  kitden open",
+        "Needs attention: Cursor loads plugin 'superpowers' twice. 61 notes (nothing to",
+        "  fix): kitden open",
     ]
 
 
@@ -518,7 +519,7 @@ def test_the_count_of_more_stays_on_one_line():
     texts = ("Warning one is here", "Warning two is here too", "Warning three is")
     warnings = [_finding("warning", text=text) for text in texts]
     assert cli._findings_lines(warnings * 2, {}) == [
-        "6 warnings: Warning one is here; Warning two is here too; Warning three is",
+        "Needs attention: Warning one is here; Warning two is here too; Warning three is",
         "  +3 more. See: kitden show findings",
     ]
 
@@ -556,11 +557,13 @@ def test_scan_counts_a_plugin_once_however_many_projects_set_it(tmp_path):
 def test_scan_counts_notes_as_the_overview_folds_them():
     """Four items with the same note are one row on the Overview; the scan says the same."""
 
-    def note(name, kind="bypasses_gateway"):
+    def note(name, kind="cross_loaded"):
         return {"type": kind, "severity": "info", "items": [], "names": [name], "client": None}
 
     findings = [note(n) for n in ("a", "b", "c", "d")] + [note("e", "scope_override")]
     assert cli._findings_lines(findings, {}) == ["2 notes (nothing to fix): kitden open"]
+    # A server outside the gateway is no note: the page's "can move" card counts it.
+    assert cli._findings_lines([note("f", "bypasses_gateway")], {}) == []
 
 
 def test_scan_last_line_names_the_fix_context_names(bare, capsys):

@@ -408,6 +408,18 @@ test('rowWords is the title of the change and its outcome, else the note', () =>
   assert.equal(rowWords({ ...remove, after }, {}, 'A note.', 'Turns off all of plug: 2 skills.').detail, 'Turns off all of plug: 2 skills. Claude Code: Off.');
 });
 
+test("the kitden entry's row says what comes or goes with it, in the preview's words", () => {
+  // "Claude Code: Removed." read smaller than what Apply does (round 4, R4C-2).
+  const note = "Claude Code loses the Kitden gateway's 2 servers and Kitden's own read of your setup. Servers it sets up on its own stay.";
+  const disconnect = { action: 'client.disconnect', steps: [{ client: 'claude_code', name: 'kitden' }], after: [{ client: 'claude_code', state: 'off', word: 'Removed', note }] };
+  const words = rowWords(disconnect, { action: 'client.disconnect' }, null);
+  assert.equal(words.title, 'Disconnect Claude Code from the gateway');
+  assert.equal(words.detail, "Claude Code loses the Kitden gateway's 2 servers and Kitden's own read of your setup.");
+  const gets = (client, name) => ({ client, state: 'on', word: 'Added', note: `${name} gets the Kitden gateway's 2 servers and Kitden's own read of your setup. ${name} keeps its own files too.` });
+  const register = { action: 'setup_server.register', steps: [{ client: 'codex', name: 'kitden' }, { client: 'cursor', name: 'kitden' }], after: [gets('codex', 'Codex'), gets('cursor', 'Cursor')] };
+  assert.equal(rowWords(register, { action: 'setup_server.register' }, null).detail, "Codex gets the Kitden gateway's 2 servers and Kitden's own read of your setup. Cursor gets the Kitden gateway's 2 servers and Kitden's own read of your setup.");
+});
+
 test("the outcome line groups the After chips by word, else the first note's first sentence", () => {
   const after = [{ client: 'claude_code', state: 'gw', word: 'Via gateway' }, { client: 'codex', state: 'gw', word: 'Via gateway' }, { client: 'cursor', state: 'off', word: 'Removed' }];
   assert.equal(outcomeLine({ after }), 'Claude Code and Codex: Via gateway. Cursor: Removed.');

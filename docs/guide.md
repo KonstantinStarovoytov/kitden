@@ -288,9 +288,9 @@ folder. It changes none of your settings.
 
 It prints one block for each agent, with the problem first: whether the skill list fit, and the
 skills that did not. Under it one line says what the agent has on this computer, such as `On this
-computer: 2 plugins, 4 skills`. The last lines count the warnings and notes and say what to do
-next, in a line you can run: after `uvx`, which installs nothing, the line starts with `uvx`.
-The page lists the notes.
+computer: 2 plugins, 4 skills`. The last lines name the first warnings, count the notes as the
+page does and say what to do next, in a line you can run: after `uvx`, which installs nothing,
+the line starts with `uvx`. The page lists the notes.
 `kitden show findings --client CLIENT` prints every finding of one client, and `kitden scan
 --json` prints everything the page shows.
 
@@ -441,9 +441,20 @@ answer.
   Take it for Cursor, or when you use the gateway.
 
 The agent calls `show_setup` first. By default `show_setup` and `list_findings` give a short
-summary, at most 4,000 characters on the large sample: what each client loads, by kind, and
-what needs attention. The agent asks for one client, one kind or one name to get the long
-lists.
+summary, at most 4,000 characters on the large sample: what each client loads, by kind, as the
+Library counts it (a plugin's skills count with the plugin), what needs attention, and the
+notes, as many as the page shows. The agent asks for one client, one kind or one name to get
+the long lists; one client's whole answer is at most 50,000 characters on the large sample.
+Answers are compact JSON, with paths in your home folder written `~/…`. Each skill names the
+switch the page offers it (`switch`: On, Name only, Off). When `explain_item` finds nothing and
+Kitden could not read a file, it names that file. The tools tell an agent to send you to the
+page for a change, by a line that works: after `uvx`, the `uvx` line.
+
+On the page, **Add…** and **Remove…** are the gateway's Connect and Disconnect: the review says
+"Connect Cursor to the gateway", and its line says what comes or goes with the entry, such as
+"Cursor gets the Kitden gateway's 2 servers and Kitden's own read of your setup." A page started
+with `uvx` writes nothing: a client cannot start a copy in uv's cache once uv cleans it, so the
+review gives the install line.
 
 | Client | Add | Remove |
 | --- | --- | --- |

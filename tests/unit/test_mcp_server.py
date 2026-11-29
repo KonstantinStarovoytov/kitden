@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from pathlib import Path
 
 import pytest
 from mcp import Client
@@ -9,8 +10,10 @@ from starlette.testclient import TestClient
 
 from kitden import mcp_server
 from kitden.clients import version_cache
+from kitden.clients.base import found_clients
 from kitden.demo import build_demo_home, demo_build
 from kitden.mcp_server import create_server
+from kitden.views import answers
 from kitden.views.answers import SHORT
 from kitden.views.inventory import build_inventory
 from kitden.web.app import create_app
@@ -18,6 +21,8 @@ from tests.conftest import all_text, fake_client_command, make_home, write_curso
 from tests.unit.test_project_rows import worktree
 
 TOOLS = {"show_setup", "list_findings", "explain_item", "list_projects"}
+# What one client's whole answer may take on the large sample.
+LONG = 50_000
 pytestmark = pytest.mark.anyio
 
 
@@ -109,14 +114,14 @@ async def test_show_setup_matches_the_page_project_view(home):
         views = page.get(f"/api/projects/{project['id']}/effective").json()["views"]
     from_page = {v["client"]: {i["id"] for i in v["items"]} for v in views}
     assert from_mcp == from_page
-    assert data["project"]["path"] == website
+    assert data["project"]["path"] == "~/work/website"
 
 
 async def test_default_project_is_the_known_project_around_the_current_folder(home):
     inside = home / "work/website/src"
     inside.mkdir(parents=True)
     data = await call(server_for(home, cwd=inside), "show_setup", client="claude_code")
-    assert data["project"]["path"] == str(home / "work/website")
+    assert data["project"]["path"] == "~/work/website"
     assert [v["client"] for v in data["views"]] == ["claude_code"]
 
 
@@ -178,7 +183,7 @@ async def test_explain_item_has_no_page_fields(home):
 async def test_list_projects(home):
     data = await call(server_for(home), "list_projects")
     paths = {p["path"] for p in data["projects"]}
-    assert str(home / "work/website") in paths
+    assert "~/work/website" in paths
     # The page's count of each project's own rules is for the project menu only.
     assert all("own_rules" not in p for p in data["projects"])
 
@@ -192,7 +197,7 @@ async def test_list_projects_gives_the_short_list(home):
     gone = str(home / "work/deleted-project")
     data = await call(server_for(home), "list_projects")
     paths = {p["path"] for p in data["projects"]}
-    assert {p.removeprefix(str(home.resolve()) + "/") for p in paths} == {
+    assert {p.removeprefix("~/") for p in paths} == {
         "work/api",
         "work/site",
         "work/untrusted",
@@ -303,7 +308,7 @@ async def test_a_default_answer_is_short_on_the_large_sample(tmp_path):
         assert "call show_setup with client" in json.loads(text)["more"]
     summary = json.loads(await text_of(server, "show_setup"))
     claude = next(c for c in summary["clients"] if c["client"] == "claude_code")
-    assert claude["loads"]["skill"] > 50
+    assert claude["loads"]["skill"] > 40  # its own skills; a plugin's count with the plugin
 
 
 async def test_list_findings_names_the_skills_the_last_chat_cut(tmp_path):
@@ -345,7 +350,7 @@ async def test_a_file_kitden_could_not_read_is_in_the_findings(tmp_path):
 async def test_explain_item_names_the_switch_the_page_offers_a_skill(tmp_path):
     # Context offers On / Name only / Off for a Claude Code skill, not only Remove (A4).
     data = await call(demo_server(tmp_path), "explain_item", name="brandkit", kind="skill")
-    switches = {d["client"]: d["switch"] for d in data["definitions"]}
+    switches = {d["client"]: d.get("switch", []) for d in data["definitions"]}
     assert switches["claude_code"] == ["On", "Name only", "Off"]
     assert switches.get("codex", ["On", "Off"]) == ["On", "Off"]
     assert switches.get("cursor", []) == []
@@ -364,3 +369,138 @@ def test_a_skill_list_that_fits_now_is_not_counted_as_notes():
         "kinds": ["mcp_server"],
     }
     assert notes_of([card, note]) == 1
+
+
+async def test_every_skill_item_of_show_setup_names_its_switch(tmp_path):
+    # show_setup {client} gave a skill only "skill.remove", so the plugin's audit skill said it
+    # "can only be removed" while the page offers On / Name only / Off (round 4, R4C-3).
+    server = demo_server(tmp_path)
+    for client, said in (("claude_code", ["On", "Name only", "Off"]), ("codex", ["On", "Off"])):
+        data = await call(server, "show_setup", client=client, kind="skill")
+        own = [i for i in data["views"][0]["items"] if i["scope"] != "plugin"]
+        assert own and all(i["switch"] == said for i in own), (client, own[0])
+    data = await call(server, "show_setup", client="cursor", kind="skill")
+    assert all("switch" not in i for i in data["views"][0]["items"])
+
+
+async def test_one_clients_answer_is_compact_on_the_large_sample(tmp_path):
+    # Indented JSON with whole home paths sent 109,813 characters for show_setup {claude_code}
+    # on the large sample (round 4, R4C-5). Compact JSON, `~/` paths and no empty fields.
+    server = demo_server(tmp_path, "large")
+    text = await text_of(server, "show_setup", client="claude_code")
+    assert len(text) <= LONG, len(text)
+    assert "\n" not in text and str(tmp_path) not in text
+    item = json.loads(text)["views"][0]["items"][0]
+    assert item["source"].startswith("~/") and None not in item.values()
+
+
+async def test_an_empty_answer_names_the_files_kitden_could_not_read(home):
+    # explain_item github said "definitions": [] when ~/.claude.json, where github is, could not
+    # be read: an agent then says github is nowhere (round 4, R4C-6).
+    (home / ".claude.json").write_text("{not json")
+    data = await call(server_for(home), "explain_item", name="github")
+    assert data["definitions"] == []
+    assert any(said.startswith("Could not read .claude.json") for said in data["not_read"])
+    found = await call(server_for(home), "explain_item", name="neon")
+    assert "not_read" not in found
+
+
+async def test_the_server_says_its_version_and_only_the_clients_this_home_has(home):
+    # serverInfo.version was "" and `client` named claude_desktop_code_tab on a home without it,
+    # which then answered "Unknown client" (round 4, R4C-8).
+    from kitden import __version__
+
+    server = server_for(home)
+    async with Client(server) as client:
+        assert client.server_info and client.server_info.version == __version__
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+    said = tools["show_setup"].input_schema["properties"]["client"]["description"]
+    known = found_clients(build_inventory(home))
+    assert said == f"Only this client: {', '.join(known)}."
+
+
+async def test_a_wrong_argument_type_is_said_without_a_pydantic_address(home):
+    # A validation error ended with "For further information visit https://errors.pydantic.dev"
+    # (round 4, R4C-8). Pydantic reads its switch once per process: a real `kitden mcp` here.
+    import sys
+
+    from mcp import StdioServerParameters
+
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
+    params = StdioServerParameters(
+        command=sys.executable, args=["-m", "kitden", "mcp", "--read-only"], env=env, cwd=home
+    )
+    async with Client(params, read_timeout_seconds=60) as client:
+        result = await client.call_tool("show_setup", {"client": 5})
+    text = result.content[0].text
+    assert result.is_error and "Input should be a valid string" in text
+    assert "pydantic.dev" not in text
+
+
+def test_under_uvx_the_server_names_a_line_that_works(home, monkeypatch, tmp_path):
+    # The instructions and every answer's note said "run `kitden open`" also under uvx, which
+    # leaves no `kitden` command (round 4, R4C-4).
+    import sys
+
+    from kitden import command
+
+    monkeypatch.setattr(command, "detect", lambda: None)
+    monkeypatch.setenv("UV", "/usr/local/bin/uv")
+    monkeypatch.setenv("PATH", f"{Path(sys.prefix) / 'bin'}:{tmp_path / 'empty'}")
+    line = "run `uvx --python 3.13 kitden open`"
+    assert line in mcp_server.server_instructions() and line in mcp_server.server_instructions(True)
+    server = server_for(home)
+    assert line in server.instructions
+    assert all(line in t.description for t in server._tool_manager.list_tools())
+    assert line in answers.setup_answer(build_inventory(home), str(home))["note"]
+
+
+def _page_reads(home, build, folder):
+    """The page's notes and its Library's words for Claude Code, in the project `folder`."""
+    app = create_app(build, token="tok", port=47800, home=home, demo=True)
+    with TestClient(app, base_url="http://127.0.0.1:47800") as page:
+        page.get("/?token=tok")
+        project = next(p for p in page.get("/api/projects").json() if p["path"] == str(folder))
+        notes = page.get(f"/api/overview?project={project['id']}").json()["notes"]
+        clients = page.get(f"/api/library-map?project={project['id']}").json()["clients"]
+    return notes, next(c["words"] for c in clients if c["id"] == "claude_code")
+
+
+async def test_notes_and_counts_say_what_the_page_says(tmp_path):
+    # The page said "Show 4 notes", the scan and the MCP summary 5: they counted the servers
+    # outside the gateway, which the page counts in its own card. MCP loads named 2 plugins and
+    # 5 skills where the Library said "On: 1 plugin · 3 skills": the Claude account row is no
+    # plugin, and a plugin's skills count with it (round 4, R4C-7 and 02 N6).
+    home = build_demo_home(tmp_path, "medium")
+    atlas = home / "work/atlas"
+    notes, words = _page_reads(home, demo_build(home), atlas)
+    server = create_server(demo_build(home), cwd=lambda: str(atlas), home=home)
+    summary = await call(server, "show_setup")
+    assert summary["notes"] == notes
+    loads = next(c["loads"] for c in summary["clients"] if c["client"] == "claude_code")
+    assert words == f"On: {loads['plugin']} plugin · {loads['skill']} skills"
+
+
+async def test_client_names_only_the_clients_found_and_the_start_does_not_wait(
+    tmp_path, monkeypatch
+):
+    # Cursor not on this computer is not offered: show_setup would answer "was not found". The
+    # start reads quickly: a full read may wait 15 s for `codex plugin list` (Lantern on #256).
+    home = make_home(tmp_path, "claude_code/2.1.283", "codex/0.159.2")
+    async with Client(server_for(home)) as client:
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+    said = tools["show_setup"].input_schema["properties"]["client"]["description"]
+    assert "cursor" not in said and "claude_code" in said
+    reads = []
+
+    def read(root, *args, **options):
+        reads.append(options.get("quick", False))
+        return build_inventory(root, *args, **options)
+
+    monkeypatch.setattr(mcp_server, "build_inventory", read)
+    monkeypatch.setattr(mcp_server, "create_server", lambda *a, **o: o["found"]())
+    monkeypatch.setattr(mcp_server.install, "detect", lambda: None)
+    monkeypatch.setattr(mcp_server.resume, "stdin_can_wait", lambda: False)
+    with pytest.raises(AttributeError):  # the stand-in server cannot run
+        mcp_server.run(home, read_only=True)
+    assert reads == [True]

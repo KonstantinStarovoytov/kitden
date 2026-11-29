@@ -8,7 +8,7 @@ import pytest
 
 from tests.conftest import make_home, write_cursor_fixture_state
 from tests.unit.test_api_changes import FakeClaude, _files
-from tests.unit.test_local_gateway_views import POST, add_kitden, page_for
+from tests.unit.test_local_gateway_views import POST, add_kitden, echo, hold, page_for
 
 CLIENTS = ["claude_code", "codex", "cursor"]
 FILE = {"claude_code": ".claude.json", "codex": ".codex/config.toml", "cursor": ".cursor/mcp.json"}
@@ -18,11 +18,8 @@ NAMES = {"claude_code": "Claude Code", "codex": "Codex", "cursor": "Cursor"}
 
 
 def lost(client):
-    """What Disconnect says the client loses, and what stays."""
-    return (
-        f"{NAMES[client]} loses the Kitden gateway's servers and Kitden's own read of your "
-        "setup. Servers it sets up on its own stay."
-    )
+    """What Disconnect says the client loses: here the gateway holds no server."""
+    return f"{NAMES[client]} loses Kitden's own read of your setup."
 
 
 @pytest.fixture
@@ -160,3 +157,22 @@ def test_disconnect_and_connect_of_one_client_clash_in_the_tray(home):
         assert "Connect Claude Code to Kitden" in found["reason"]
         alone = page.post("/api/batch/check", json={"requests": [disconnect_row]}, headers=POST)
         assert alone.json() == {"ok": True}
+
+
+def test_add_and_remove_say_how_many_gateway_servers_come_or_go(home):
+    # "Stop Claude Code's agent reading this setup" read smaller than what Apply did: the client
+    # also loses the gateway's servers (round 4, R4C-2). The preview says it with their number,
+    # and the tray row shows that line.
+    hold(home, {"echo": echo(), "other": echo("other")})
+    connect(home, "claude_code")
+    with page_for(home, run=FakeClaude(home)) as page:
+        gone = disconnect(page, "claude_code").json()
+        body = {"action": "setup_server.register", "targets": [{"client": "cursor"}], "params": {}}
+        added = page.post("/api/changes/preview", json=body, headers=POST).json()
+    assert gone["after"][0]["note"] == (
+        "Claude Code loses the Kitden gateway's 2 servers and Kitden's own read of your setup. "
+        "Servers it sets up on its own stay."
+    )
+    assert added["after"][0]["note"].startswith(
+        "Cursor gets the Kitden gateway's 2 servers and Kitden's own read of your setup."
+    )

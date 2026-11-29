@@ -2,7 +2,7 @@
 import { button, el } from "./dom.js";
 import { entrance } from "./motion.js";
 import { review } from "./panel.js";
-import { banner, CLIENT_NAMES, mark, possessive, skeleton, socket } from "./parts.js";
+import { banner, CLIENT_NAMES, mark, skeleton, socket } from "./parts.js";
 import { data, retry } from "./store.js";
 
 // The old entry was made by the working version, called agentsetup (feature 002).
@@ -10,13 +10,13 @@ function update(item) {
   return review({ action: "setup_server.update", targets: [{ item }], params: {} });
 }
 
-// Add and Remove, titled for what they do here: the same entry is the gateway's, whose page calls
-// them Connect and Disconnect.
+// Add and Remove of the client's kitden entry. The entry is the gateway's too, so the change keeps
+// the one name the tray, the review, the toast and Changes give it ("Connect Cursor to the
+// gateway"); its row says what comes or goes with it (dock.js rowWords).
 export function readAction(entry) {
-  const name = possessive(CLIENT_NAMES[entry.client]);
   const targets = [{ client: entry.client }];
-  if (entry.state === "added") return { label: "Remove…", body: { action: "client.disconnect", targets, params: {} }, named: `Stop ${name} agent reading this setup` };
-  return { label: "Add…", body: { action: "setup_server.register", targets, params: {} }, named: `Let ${name} agent read this setup` };
+  if (entry.state === "added") return { label: "Remove…", body: { action: "client.disconnect", targets, params: {} } };
+  return { label: "Add…", body: { action: "setup_server.register", targets, params: {} } };
 }
 
 function cell(entry) {
@@ -31,7 +31,7 @@ function cell(entry) {
     if (entry.item) box.append(el("span", "muted", "An old entry is still there."), button("Remove old entry…", () => update(entry.item)));
     else {
       const remove = readAction(entry);
-      box.append(button(remove.label, () => review(remove.body, { named: remove.named })));
+      box.append(button(remove.label, () => review(remove.body)));
     }
   } else if (entry.state === "old") {
     box.append(socket({ state: "unk", word: "Old entry" }));
@@ -41,7 +41,7 @@ function cell(entry) {
     box.append(el("span", "muted", note), button("Update to Kitden…", () => update(entry.item)));
   } else {
     const add = readAction(entry);
-    box.append(el("span", "muted", "Not added"), button(add.label, () => review(add.body, { named: add.named })));
+    box.append(el("span", "muted", "Not added"), button(add.label, () => review(add.body)));
   }
   return box;
 }

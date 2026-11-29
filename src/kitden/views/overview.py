@@ -24,7 +24,6 @@ from kitden.model import (
     ClientStatus,
     FindingType,
     ItemKind,
-    Severity,
     UnknownReason,
     _hash,
 )
@@ -410,6 +409,19 @@ def note_count(findings: Sequence[Any]) -> int:
     return sum(1 if n >= FOLD_FROM else n for n in same.values())
 
 
+# Findings that are not notes: the page's own cards (a skill list that did not fit, a file Kitden
+# could not read), and a server outside the gateway, which the "can move" card counts.
+NOT_NOTES = ("skill_list", "unreadable", "bypasses_gateway")
+
+
+def notes(findings: Sequence[Any]) -> int:
+    """How many notes the page lists ("Show 4 notes"): the info findings that are notes, folded
+    (`note_count`). The page, the scan and the MCP answers all count them here."""
+    return note_count(
+        [f for f in findings if str(f.severity) == "info" and str(f.type) not in NOT_NOTES]
+    )
+
+
 def overview(
     inventory,
     project: str | None,
@@ -452,15 +464,12 @@ def overview(
     if held and not problem:
         cards += _connects(inventory)
 
-    # The notes the page lists: the info findings of /api/findings. A server outside the gateway
-    # is not a note: the card above counts the ones that can move in.
-    info = [f for f in findings if f.severity is Severity.INFO]
     if rows is None:
         rows = project_rows(inventory)
     setup = _setup_map(inventory, adapters or {}, project, held, rows, bool(problem))
     return {
         "cards": cards,
-        "notes": note_count(info),
+        "notes": notes(findings),
         "map": setup,
         "counts": {
             # The cards the page shows under Needs attention: a folded row is one (round 4, B3).
