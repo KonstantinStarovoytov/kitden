@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from kitden.context.rules import CodexSkill, codex_rule
+from kitden.context.rules import CodexSkill, codex_rule, codex_tokens
 from kitden.views import words
 from kitden.views.context_view import _size
 from tests.unit.test_codex_limit import cut_chat as codex_cut_chat
@@ -24,6 +24,7 @@ from tests.unit.test_context_view import (
     codex_home,
     rule_skills,
     skill,
+    usage,
     view,
     window_for,
     write_json,
@@ -557,8 +558,9 @@ def test_a_codex_skill_kitden_has_no_item_for_can_be_off_too(home):
     assert cx["changed"][0] == CHANGED and set(cx["now"]["sent"]) == {"alpha", "beta", "gamma"}
 
 
-def test_a_codex_skill_with_another_copy_on_is_not_off(home):
-    # The list is read by name, so two skills of one name share a state: on while one of them is.
+def two_alphas(home):
+    """Codex lists two skills named alpha, one in ~/.agents/skills and one in ~/.codex/skills.
+    Returns the three skills' paths, and the second alpha's."""
     paths = codex_home(home, window=20_000)
     other = str(skill(own(home, folder=".codex/skills"), "alpha", CODEX_A).resolve())
     codex_chat(
@@ -570,16 +572,48 @@ def test_a_codex_skill_with_another_copy_on_is_not_off(home):
             f"- gamma: {CODEX_C} (file: {paths['gamma']})",
         ],
     )
+    return paths, other
+
+
+def test_a_codex_skill_is_off_by_its_own_file_whatever_another_of_its_name_is(home):
+    # Codex does not merge two skills of one name, and a `path` rule matches one SKILL.md
+    # (docs/clients.md): each has its own state.
+    paths, other = two_alphas(home)
     codex_off(home, other)
     cx = codex(home)
-    assert [s["state"] for s in cx["skills"] if s["name"] == "alpha"] == ["on", "on"]
-    assert cx["changed"] == []
+    alphas = [s for s in cx["skills"] if s["name"] == "alpha"]
+    assert [(s["key"], s["state"]) for s in alphas] == [("alpha", "on"), ("alpha#2", "off")]
+    # Each is a skill of its own, with its own switch.
+    assert alphas[0]["item"] and alphas[1]["item"] and alphas[0]["item"] != alphas[1]["item"]
+    # The next chats list one alpha, not two.
+    assert cx["changed"][0] == CHANGED and set(cx["now"]["sent"]) == {"alpha", "beta", "gamma"}
     assert "alpha" in codex(home, {"beta": "off"})["after"]["result"]["sent"]
-    # With both off, it is off.
+    # The first one off and the second on: the other way round.
+    codex_off(home, paths["alpha"])
+    cx = codex(home)
+    assert [s["state"] for s in cx["skills"] if s["name"] == "alpha"] == ["off", "on"]
+    assert set(cx["now"]["sent"]) == {"alpha#2", "beta", "gamma"}
+    # With both off, none is listed.
     codex_off(home, paths["alpha"], other)
     cx = codex(home)
     assert {s["state"] for s in cx["skills"] if s["name"] == "alpha"} == {"off"}
     assert cx["changed"][0] == CHANGED and set(cx["now"]["sent"]) == {"beta", "gamma"}
+
+
+def test_two_codex_skills_of_one_name_are_counted_apart(home):
+    paths, other = two_alphas(home)
+    cx = codex(home)
+    assert [s["key"] for s in cx["skills"]] == ["alpha", "alpha#2", "beta", "gamma"]
+    # Each line has its own size: the two files' paths differ.
+    sent = cx["windows"][0]["result"]["sent"]
+    assert set(sent) == {"alpha", "alpha#2", "beta", "gamma"}
+    assert sent["alpha"] == codex_tokens(f"- alpha: {CODEX_A} (file: {paths['alpha']})")
+    assert sent["alpha#2"] == codex_tokens(f"- alpha: {CODEX_A} (file: {other})")
+    # The preview turns off the one it names, and the estimate keeps the other.
+    for off, left in (("alpha", "alpha#2"), ("alpha#2", "alpha")):
+        after = codex(home, {off: "off"})["after"]["result"]
+        assert set(after["sent"]) == {left, "beta", "gamma"}
+        assert after["sent"][left] == sent[left]
 
 
 def test_the_preview_counts_without_a_codex_skill_that_is_off(home):
@@ -919,6 +953,98 @@ def test_a_skill_of_yours_named_like_a_built_in_one_does_not_take_its_entry(home
     groups = {g["key"]: g["skills"] for g in cc["groups"]}
     assert groups["built_in"] == ["dataviz"] and groups["own"] == ["alpha", "dataviz"]
     assert cc["changed"][0] == CHANGED
+
+
+def twin_chat(home):
+    """Claude Code's built-in dataviz and alpha in the chat's list; a dataviz of the user's own is
+    added after it."""
+    skill(home / ".claude/skills", "alpha", "Does alpha.")
+    claude_chat(home, {"dataviz": "Charts for the built-in.", "alpha": "Does alpha."})
+    skill(home / ".claude/skills", "dataviz", "My own charts.")
+
+
+# What each dataviz takes on the list: its name, four characters around it, its description.
+TWIN_SIZES = {
+    "dataviz": len("dataviz") + 4 + len("Charts for the built-in."),
+    "dataviz#2": len("dataviz") + 4 + len("My own charts."),
+}
+
+
+def test_two_skills_of_one_name_have_a_key_each(home):
+    twin_chat(home)
+    cc = claude(home)
+    assert [(s["key"], s["built_in"]) for s in cc["skills"]] == [
+        ("dataviz", True),
+        ("alpha", False),
+        ("dataviz#2", False),
+    ]
+    # The estimate has an entry for each, with its own size.
+    sent = cc["now"]["sent"]
+    assert set(sent) == {"dataviz", "alpha", "dataviz#2"}
+    assert {key: sent[key] for key in TWIN_SIZES} == TWIN_SIZES
+    # The chat's own list held one of them.
+    assert set(cc["windows"][0]["result"]["sent"]) == {"dataviz", "alpha"}
+
+
+@pytest.mark.parametrize(("off", "left"), [("dataviz", "dataviz#2"), ("dataviz#2", "dataviz")])
+def test_the_preview_turns_off_one_of_two_skills_of_one_name(home, off, left):
+    twin_chat(home)
+    after = claude(home, {off: "off"})["after"]
+    assert set(after["result"]["sent"]) == {left, "alpha"}
+    assert after["result"]["sent"][left] == TWIN_SIZES[left]
+    assert after["gets"] == [] and after["loses"] == []
+
+
+def test_two_skills_of_one_name_in_the_chats_list_are_counted_apart(home):
+    skill(home / ".claude/skills", "dataviz", "My own charts.")
+    lines = "- dataviz: Charts for the built-in.\n- dataviz: My own charts."
+    entry = list_entry(["dataviz", "dataviz"], lines)
+    write_chat(home, "p", "chat", [entry, assistant()], 100)
+    cc = claude(home)
+    assert [(s["key"], s["built_in"]) for s in cc["skills"]] == [
+        ("dataviz", True),
+        ("dataviz#2", False),
+    ]
+    assert cc["windows"][0]["result"]["sent"] == TWIN_SIZES
+    assert cc["changed"] == [] and cc["checked"] is True
+    after = claude(home, {"dataviz#2": "off"})["after"]["result"]
+    assert after["sent"] == {"dataviz": TWIN_SIZES["dataviz"]}
+
+
+def test_turning_off_one_of_two_skills_of_one_name_frees_only_its_room(home):
+    # The built-in dataviz and a to e keep their descriptions; f, the least used, has no room.
+    for name in "abcdef":
+        skill(home / ".claude/skills", name, TEXT)
+    usage(home, {name: 10 - i for i, name in enumerate("abcdef")} | {"dataviz": 20})
+    sent = {"dataviz": TEXT} | dict.fromkeys("abcde", TEXT) | {"f": None}
+    claude_chat(home, sent, model="claude-sonnet-4-6")
+    skill(home / ".claude/skills", "dataviz", "My own charts.")
+    cc = claude(home)
+    assert cc["checked"] is True and set(cc["now"]["over"]) == {"f"}
+    # Without the user's own dataviz, f still has no room; without the built-in one, it has.
+    own = claude(home, {"dataviz#2": "off"})["after"]
+    assert own["gets"] == [] and "dataviz" in own["result"]["sent"]
+    built_in = claude(home, {"dataviz": "off"})["after"]
+    assert built_in["gets"] == ["f"]
+    assert set(built_in["result"]["sent"]) == {"dataviz#2", *"abcdef"}
+
+
+def test_one_of_two_skills_of_one_name_gains_by_its_key_and_is_said_by_its_name(home):
+    # The chat sent all six. A long dataviz of the user's own (another text than the built-in
+    # one's) and z come after: neither has room.
+    for name in "abcde":
+        skill(home / ".claude/skills", name, TEXT)
+    usage(home, {name: 10 - i for i, name in enumerate("abcde")} | {"dataviz": 5})
+    claude_chat(home, {"dataviz": TEXT} | dict.fromkeys("abcde", TEXT), model="claude-sonnet-4-6")
+    skill(home / ".claude/skills", "dataviz", "y" * 1200)
+    skill(home / ".claude/skills", "z", TEXT)
+    cc = claude(home)
+    assert cc["checked"] is True and set(cc["now"]["over"]) == {"dataviz#2", "z"}
+    # With a off, the user's dataviz has room, and z still has none.
+    after = claude(home, {"a": "off"})["after"]
+    assert after["gets"] == ["dataviz#2"] and after["loses"] == []
+    assert after["say"].endswith("dataviz gets a description.")
+    assert set(after["result"]["over"]) == {"z"}
 
 
 def test_a_codex_skill_turned_off_that_was_not_in_the_chat_stays_with_its_switch(home):

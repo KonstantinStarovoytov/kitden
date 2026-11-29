@@ -51,17 +51,18 @@ const SLICE = 2;
 
 // The window each client shows, by client id; a client starts on its first window. `client`: the
 // client drawn last, kept while the page draws again with no client in the address (Details
-// closed). `open`: the skill whose Details show ({ client, name }). `hot`: the skill lit by the
-// pointer. `marks`: name -> its pill and pieces. `draft`: the tray's skill states the last read
+// closed). `open`: the skill whose Details show ({ client, key }). `hot`: the skill lit by the
+// pointer. `marks`: a skill's key (`skill.key`) -> its pill and pieces. A skill goes by its key, not its
+// name, wherever two of one name must stay apart. `draft`: the tray's skill states the last read
 // asked with, as JSON. `bar`: where each piece of the picture was, to move it from there. `how`:
 // "How this is counted" is open. `line`: where the limit line's parts stood last, to move them from
 // there as the bar's pieces move.
 // `groups`: per client, the keys of the groups opened (a group opens to its pills); `arrive`: the
 // group a link from the Library opens, glows and focuses once ({ client, key }).
-// `pick`: the skills picked (`keys`, see pickKey) to turn off or on together, for one client and
+// `pick`: the skills picked (`keys`, each a `skill.key`) to turn off or on together, for one client and
 // the project picked at the top, in the order they were picked (the last one picked last); `anchor`
 // is where Shift starts, `left` how many the last press could not pick.
-// `pills`: a skill's key (pickKey) -> its pill in a group, the group's key and the skill.
+// `pills`: a skill's key -> its pill in a group, the group's key and the skill.
 // `pickBar`: the bar that says how many are picked. `lineMoves()`: the limit line is being dragged,
 // by pointer or keys. `hints`: per group drawn, where the line on how to pick several would go.
 const noPick = () => ({ client: null, project: null, keys: new Set(), anchor: null, left: 0 });
@@ -216,7 +217,7 @@ export function renderContext(main, { again = false } = {}) {
   // read): the two sides.
   const grouped = shown && (card.groups || []).length;
   if (grouped) {
-    const states = draftFrom(current("context"))[card.client] || {};
+    const states = statesOf(card);
     const view = { result, base: now || shown.result, fact: card.windows[0].result, estimate, planned: Boolean(planned), states };
     main.append(groupsFor(card, view, after, heat));
   } else if (card.skills.length) main.append(sidesFor(card, result, after, estimate, heat));
@@ -270,18 +271,19 @@ function zoom(card, w, r, at, heat, control = null, { name = PICTURE.list, room 
   let used = 0;
   let past = top;
   for (const skill of card.skills) {
+    const key = skill.key;
     for (const [kind, part] of [["sent", sent], ["over", over]]) {
-      const size = part[skill.name];
+      const size = part[key];
       if (!size) continue;
       const piece = el("div", `ctx-seg ${kind}`);
       piece.dataset.skill = skill.name;
-      place(piece, `${kind}:${skill.name}`, kind === "sent" ? used : past, size);
+      place(piece, `${kind}:${key}`, kind === "sent" ? used : past, size);
       if (kind === "sent") used += size;
       else past += size;
-      if (kind === "sent" && heat.has(skill.name)) piece.style.setProperty("--heat", heat.get(skill.name));
+      if (kind === "sent" && heat.has(key)) piece.style.setProperty("--heat", heat.get(key));
       if (fact && skill.state === "off") piece.classList.add("gone");
-      lights(piece, skill.name);
-      piece.addEventListener("click", () => openSkill(card.client, skill.name));
+      lights(piece, key);
+      piece.addEventListener("click", () => openSkill(card.client, key));
       bar.append(piece);
     }
   }
@@ -360,16 +362,19 @@ function moveFrom(at, spots) {
 // A skill's side: sideOf (context-groups.js).
 
 // How warm each skill on the first side is, grey to orange: its size against the largest there,
-// "0.00" to "1.00". The sizes to weigh at a glance; the other side stays grey.
+// "0.00" to "1.00", by the skill's key. The sizes to weigh at a glance; the other side stays grey.
 function heatOf(card, result, estimate, planned) {
-  const states = draftFrom(current("context"))[card.client] || {};
-  const first = card.skills.filter((s) => states[s.name] !== "off" && sideOf(card, s, result, estimate, turnedOn(s, states), planned, states[s.name]) === 0);
+  const states = statesOf(card);
+  const first = card.skills.filter((s) => {
+    const asked = states[s.key];
+    return asked !== "off" && sideOf(card, s, result, estimate, turnedOn(s, states), planned, asked) === 0;
+  });
   const top = Math.max(0, ...first.map((s) => s.size));
-  return new Map(first.map((s) => [s.name, (top ? s.size / top : 0).toFixed(2)]));
+  return new Map(first.map((s) => [s.key, (top ? s.size / top : 0).toFixed(2)]));
 }
 
 function sidesFor(card, result, after, estimate, heat) {
-  const states = draftFrom(current("context"))[card.client] || {};
+  const states = statesOf(card);
   const box = el("div", "ctx-sides");
   const clouds = card.sides.map((name, i) => {
     const side = el("section", i ? "ctx-side lo" : "ctx-side");
@@ -387,12 +392,13 @@ function sidesFor(card, result, after, estimate, heat) {
   for (const skill of card.skills) {
     // A skill the tray turns off leaves the list: it waits under "Off · in preview", with the rest of
     // its plugin when its plugin's switch turns it off.
-    if (states[skill.name] === "off") {
+    const asked = states[skill.key];
+    if (asked === "off") {
       if (skill.state !== "off") going.push(skill);
       continue;
     }
     const back = turnedOn(skill, states);
-    const side = sideOf(card, skill, result, estimate, back, Boolean(after && after.result), states[skill.name]);
+    const side = sideOf(card, skill, result, estimate, back, Boolean(after && after.result), asked);
     // Off now: it waits under Turned off, so it can come back, also where the page shows the last
     // chat's list, which still held it. The verdict and the bar keep that chat's fact.
     const out = skill.state === "off" && !back;
@@ -604,11 +610,12 @@ function groupNode(card, facts, view, after, heat, opened, id, arrived, focus) {
   body.append(inner);
   box.append(head, body);
   // Lights the group's pieces on the bar while the pointer or the focus is on its header.
+  const mine = facts.members.map((m) => m.skill.key);
   for (const node of [toggle, head]) {
-    node.addEventListener("mouseenter", () => light(group.skills));
+    node.addEventListener("mouseenter", () => light(mine));
     node.addEventListener("mouseleave", () => light(null));
   }
-  toggle.addEventListener("focus", () => light(group.skills));
+  toggle.addEventListener("focus", () => light(mine));
   toggle.addEventListener("blur", () => light(null));
   const show = (now) => {
     toggle.setAttribute("aria-expanded", String(now));
@@ -720,8 +727,8 @@ export function openContextGroup(client, key) {
 function pillFor(card, skill, states, after, heat, result, look = null, whole = false, group = null) {
   // On a card with nothing to pick (Cursor), the keys change nothing: the press opens Details.
   const keys = (event) => held(event) && canPick(card);
-  const node = button("", (event) => { if (!keys(event)) openSkill(card.client, skill.name); }, "ctx-pill");
-  const key = pickKey(card, skill);
+  const key = skill.key;
+  const node = button("", (event) => { if (!keys(event)) openSkill(card.client, key); }, "ctx-pill");
   if (group) page.pills.set(key, { node, group, skill, said: null });
   const picks = Boolean(group) && pickable(skill);
   // The browser's own Shift-click (a text selection) and Cmd-click do not happen either.
@@ -747,8 +754,8 @@ function pillFor(card, skill, states, after, heat, result, look = null, whole = 
   // In a group (`look`): only a name (or cut), in no list, off now, or going off after Apply.
   if (look && look !== "sent") node.classList.add(look);
   node.dataset.skill = skill.name;
-  if (heat.has(skill.name)) node.style.setProperty("--heat", heat.get(skill.name));
-  node.dataset.focus = `skill:${card.client}:${skill.name}`;
+  if (heat.has(key)) node.style.setProperty("--heat", heat.get(key));
+  node.dataset.focus = `skill:${card.client}:${key}`;
   // A plugin's skill shows its plugin before its name, quieter ("venture:" and "review"), unless
   // its group says it; the hover words and the name a screen reader hears carry both.
   if (skill.plugin) {
@@ -762,7 +769,7 @@ function pillFor(card, skill, states, after, heat, result, look = null, whole = 
     node.setAttribute("title", skill.source || "Built into Claude Code");
     node.append(el("i", "ctx-tag", "built-in"));
   }
-  const kept = result && result.kept ? result.kept[skill.name] : undefined;
+  const kept = result && result.kept ? result.kept[key] : undefined;
   if (skill.size && kept !== undefined) {
     const part = `${fmt(kept)} of ${fmt(skill.size)}`;
     const size = el("u", null, part);
@@ -770,19 +777,19 @@ function pillFor(card, skill, states, after, heat, result, look = null, whole = 
     node.append(size);
   } else if (skill.size) node.append(el("u", null, fmt(skill.size)));
   if ((look === "off" || look === "going") && !whole) node.append(el("i", "ctx-tag", look === "off" ? offWord(card) : GROUP.going));
-  const changed = skill.name in states && states[skill.name] !== skill.state;
+  const changed = key in states && states[key] !== skill.state;
   node.classList.toggle("chg", changed);
-  node.classList.toggle("back", Boolean(after && after.gets.includes(skill.name)));
-  node.classList.toggle("lost", Boolean(after && after.loses.includes(skill.name)));
-  lights(node, skill.name);
+  node.classList.toggle("back", Boolean(after && after.gets.includes(key)));
+  node.classList.toggle("lost", Boolean(after && after.loses.includes(key)));
+  lights(node, key);
   return node;
 }
 
 // One skill lit at a time: its pill and its pieces, by the pointer or the keyboard; the one whose
-// Details show is marked too.
-function lights(node, name) {
-  page.marks.set(name, [...(page.marks.get(name) || []), node]);
-  const on = () => light(name);
+// Details show is marked too. `key`: the skill's key.
+function lights(node, key) {
+  page.marks.set(key, [...(page.marks.get(key) || []), node]);
+  const on = () => light(key);
   const off = () => light(null);
   node.addEventListener("mouseenter", on);
   node.addEventListener("mouseleave", off);
@@ -790,18 +797,18 @@ function lights(node, name) {
   node.addEventListener("blur", off);
 }
 
-// `name`: one skill's name, a group's names, or null.
-function light(name) {
-  page.hot = name;
+// `key`: one skill's key, the keys of a group's skills, or null.
+function light(key) {
+  page.hot = key;
   markAll();
 }
 
 function markAll() {
-  const open = page.open && page.open.client === page.client ? page.open.name : null;
-  for (const [name, nodes] of page.marks) {
+  const open = page.open && page.open.client === page.client ? page.open.key : null;
+  for (const [key, nodes] of page.marks) {
     for (const node of nodes) {
-      node.classList.toggle("hot", Array.isArray(page.hot) ? page.hot.includes(name) : name === page.hot);
-      node.classList.toggle("sel", name === open);
+      node.classList.toggle("hot", Array.isArray(page.hot) ? page.hot.includes(key) : key === page.hot);
+      node.classList.toggle("sel", key === open);
     }
   }
 }
@@ -813,10 +820,11 @@ function markAll() {
 // its use and its description. A built-in skill or a plugin's: its facts, its switch (or its
 // plugin's) and the server's sentence on it. Drawn from the page's latest read, so they follow an
 // Apply; the Library's map is read when it is out of date, and the Details drawn again once.
-function openSkill(client, name, { step = null, again = false } = {}) {
+// `key`: the skill's key (`skill.key`), so of two skills with one name each opens its own.
+function openSkill(client, key, { step = null, again = false } = {}) {
   const model = current("context");
   const card = ((model && model.clients) || []).find((c) => c.client === client);
-  const skill = card && (card.skills || []).find((s) => s.name === name);
+  const skill = card && (card.skills || []).find((s) => s.key === key);
   if (!skill) return;
   // A skill of its own: not built in, not a plugin's.
   const own = Boolean(skill.item && !skill.plugin && !skill.plugin_switch);
@@ -825,8 +833,8 @@ function openSkill(client, name, { step = null, again = false } = {}) {
   if (skill.size) ours.push({ label: "Size", value: `${fmt(skill.size)} characters` });
   // Claude Code's own count of its use: what to turn off.
   if (skill.used) ours.push({ label: "Used", value: skill.used });
-  const shown = { type: "context-skill", client, name };
-  const where = { shown, find: () => ownEntry(skill), show: (opts) => openSkill(client, name, opts) };
+  const shown = { type: "context-skill", client, name: skill.name, key };
+  const where = { shown, find: () => ownEntry(skill), show: (opts) => openSkill(client, key, opts) };
   const content = (own && skillDetails(where, (one) => {
     one.facts.push(...ours);
     one.text = describe(skill);
@@ -837,8 +845,8 @@ function openSkill(client, name, { step = null, again = false } = {}) {
   if (step) stepTo(content, step);
   else openPanel(content);
   panelState.current = shown;
-  keepFrom(() => openSkill(client, name), content);
-  page.open = { client, name };
+  keepFrom(() => openSkill(client, key), content);
+  page.open = { client, key };
   whenGone(content[0], () => {
     page.open = null;
     markAll();
@@ -848,7 +856,7 @@ function openSkill(client, name, { step = null, again = false } = {}) {
   if (read) {
     read.then(() => {
       const now = panelState.current;
-      if (isPanelOpen() && now && now.type === shown.type && now.client === client && now.name === name && !now.step) drawQuietly(() => openSkill(client, name, { again: true }));
+      if (isPanelOpen() && now && now.type === shown.type && now.client === client && now.key === key && !now.step) drawQuietly(() => openSkill(client, key, { again: true }));
     }).catch(() => {});
   }
 }
@@ -948,19 +956,14 @@ const held = (event) => Boolean(event && (event.metaKey || event.ctrlKey || even
 // skill that can be picked. Cursor draws no groups, so it has none.
 const canPick = (card) => Boolean(card.windows.length && (card.groups || []).length) && card.skills.some(pickable);
 
-// What makes a skill one thing on its card, for the pick: one card can list two skills with one
-// name (Claude Code's built-in dataviz and a project's own). Its item; else, built into Claude
-// Code, its name; else (an app's or an account's skill, never picked) its place in the card's list.
-export const pickKey = (card, skill) => skill.item || (skill.built_in ? `built-in:${skill.name}` : `at:${card.skills.indexOf(skill)}`);
-
-// The rows Turn off or Turn on adds for the picked skills (`keys`, see pickKey): one per skill not
+// The rows Turn off or Turn on adds for the picked skills (`keys`, each a `skill.key`): one per skill not
 // already at `value`, as its Details switch would; `out`, the keys of rows to take out for skills
 // already at `value` (a row waits for them), as a press on that switch's own state does.
 export function pickRows(card, keys, value) {
   const bodies = [];
   const out = [];
   for (const key of keys) {
-    const skill = card.skills.find((s) => pickKey(card, s) === key);
+    const skill = card.skills.find((s) => s.key === key);
     if (!skill || !pickable(skill)) continue;
     const body = ruleBody(card, skill, value);
     if (skill.state !== value) bodies.push(body);
@@ -1405,10 +1408,11 @@ function howFor(lines) {
 
 // The estimate after Apply ---------------------------------------------------------------------
 
-// The tray's skill rules for the clients of `model`: client -> skill name -> state; and its
+// The tray's skill rules for the clients of `model`: client -> skill key -> state; and its
 // skill list limits under `limits`: client -> Claude Code's share or Codex's tokens (or "default").
 // A plugin's own switch, from Context or the Library (one row, `switch:<item>`), sets each skill
-// that follows that plugin.
+// that follows that plugin. A skill goes by its key (`skill.key`), for the server and for the
+// page's own marks: a row for one of two skills with one name names only that one.
 function draftFrom(model) {
   const draft = {};
   for (const { body } of tray.rows) {
@@ -1416,7 +1420,7 @@ function draftFrom(model) {
       const item = (body.targets || [])[0]?.item;
       const value = body.action === "plugin.disable" ? "off" : "on";
       for (const card of (model && model.clients) || []) {
-        for (const skill of card.skills) if (skill.plugin_switch && skill.plugin_switch.item === item) (draft[card.client] ||= {})[skill.name] = value;
+        for (const skill of card.skills) if (skill.plugin_switch && skill.plugin_switch.item === item) (draft[card.client] ||= {})[skill.key] = value;
       }
       continue;
     }
@@ -1430,11 +1434,15 @@ function draftFrom(model) {
     for (const target of body.targets || []) {
       const card = model && model.clients.find((c) => c.client === target.client);
       const skill = card && card.skills.find((s) => (target.built_in ? s.built_in && s.name === target.built_in : s.item && s.item === target.item));
-      if (skill) (draft[target.client] ||= {})[skill.name] = ruleState(body.params);
+      if (skill) (draft[target.client] ||= {})[skill.key] = ruleState(body.params);
     }
   }
   return draft;
 }
+
+// The tray's states for a card of the page's latest read, skill key -> state: what the pills, the
+// groups and the heat go by.
+const statesOf = (card) => draftFrom(current("context"))[card.client] || {};
 
 // Each read of the page sends the tray's skill states, so the server answers with the estimate
 // after Apply.

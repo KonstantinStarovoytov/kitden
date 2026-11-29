@@ -29,8 +29,9 @@ CHAT = {"user", "chatgpt_handoff"}
 @dataclass(frozen=True)
 class CodexSent:
     list: SentList
-    paths: dict[str, str]  # name -> the `file:` path of its line, its root alias resolved
-    shown: dict[str, str]  # name -> the `file:` path as the line shows it
+    # One per line of the list, in its order: two lines may have one name.
+    paths: tuple[str, ...]  # the `file:` path of the line, its root alias resolved
+    shown: tuple[str, ...]  # the `file:` path as the line shows it
     roots: tuple[str, ...]  # the list's roots lines, as sent
 
     @property
@@ -157,8 +158,8 @@ def _read_log(path: Path, folder: str | None) -> CodexSent | Unreadable | None:
         meta.get("cwd"),
         tuple((name, desc) for name, desc, _, _ in listed.lines),
     )
-    paths = {name: file for name, _, file, _ in listed.lines}
-    return CodexSent(sent, paths, {name: shown for name, _, _, shown in listed.lines}, listed.roots)
+    paths = tuple(file for _, _, file, _ in listed.lines)
+    return CodexSent(sent, paths, tuple(shown for _, _, _, shown in listed.lines), listed.roots)
 
 
 def last_codex_list(codex_home: Path, folder: str | None) -> CodexSent | Unreadable | None:
