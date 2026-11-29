@@ -353,7 +353,7 @@ def _print_summary(
                     offer = limit.get("offer")
                     if offer:
                         fixes.append(words.SCAN_FIX_ONE.format(label=offer["label"], client=name))
-                        some = some or bool(offer.get("leaves") or offer.get("leaves_say"))
+                        some = some or bool(offer.get("leaves") or offer.get("top"))
                     full = full or bool(limit.get("names_fill"))
                     lines += _wrap(_first_few(names, FEW_NAMES, ", "), "    ", "    ")
                 if folder and folder != here:
@@ -383,10 +383,7 @@ def _print_summary(
         why = READ_PROBLEMS.get(reason) if reason else None
         said = why[0].lower() + why[1:] if why else reason  # a reason without words: its id
         print(f"Could not read {problem.path or problem.owner_client}: {said}")
-    for line in _findings_lines(findings, {i.id: i for i in inventory.items}):
-        print(line)
     warned = any(f["severity"] == "warning" for f in findings)
-    print(words.SCAN_READ_ONLY)
     kitden = _whole(kitden_line())
     if fixes:
         said = words.SCAN_FIX_MORE if some else words.SCAN_FIX_LIMIT
@@ -397,7 +394,17 @@ def _print_summary(
         unread = words.SCAN_FIX_UNREAD[len(inventory.problems) > 1]
         line = words.SCAN_FIX if warned else unread if inventory.problems else words.SCAN_OPEN
         line = line.format(kitden=kitden)
-    print("\n".join(_wrap(line, "", "")))
+    fix = "\n".join(_wrap(line, "", ""))
+    # Skills to fix: their fix comes first, and the notes are the other ones, so "nothing to fix"
+    # never reads as the answer to them (round 5, row 5).
+    skills = bool(fixes or misfits)
+    if skills:
+        print(fix)
+    for said in _findings_lines(findings, {i.id: i for i in inventory.items}, other=skills):
+        print(said)
+    print(words.SCAN_READ_ONLY)
+    if not skills:
+        print(fix)
 
 
 def kitden_line() -> str:
@@ -476,9 +483,10 @@ def _first_few(said: list[str], few: int, joiner: str) -> str:
     return f"{shown} {_whole(words.SCAN_MORE.format(n=rest))}" if rest > 0 else shown
 
 
-def _findings_lines(findings: list[dict], by_id: dict) -> list[str]:
+def _findings_lines(findings: list[dict], by_id: dict, other: bool = False) -> list[str]:
     """The first warnings in words, then how many notes (as the page counts them), and where to
-    read them: one sentence, in lines of at most 80 columns. No lines when there are no findings."""
+    read them: one sentence, in lines of at most 80 columns. No lines when there are no findings.
+    `other`: the lines above named a fix, so these are the other notes."""
     from kitden.views import words
     from kitden.views.answers import notes_of, warning_words
 
@@ -493,6 +501,7 @@ def _findings_lines(findings: list[dict], by_id: dict) -> list[str]:
         parts.append(words.SCAN_WARNINGS.format(said=said))
     if notes:
         word = "note" if notes == 1 else "notes"
+        word = words.SCAN_OTHER.format(notes=word) if other else word
         parts.append(words.SCAN_NOTES.format(n=notes, notes=word, command=page))
     elif warnings:
         parts.append(words.SCAN_SEE.format(command=command))

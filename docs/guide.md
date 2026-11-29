@@ -27,7 +27,8 @@ that limit, and its line says what it costs. **Keep one…** on a copies card op
 Library with its **Details**, which list each copy with its folder; **Keep this one…** beside a
 copy removes the others. It shows only in the plain case: every copy is a skill in your own
 folders that the client reads, not a plugin's or a project's copy, it is on and no settings file
-sets it for any client (not Off, not Name only, no project's or local file), no folder it removes
+sets it for any client (not Off, not Name only, no project's or local file, no Codex
+`[[skills.config]]` entry in any `config.toml`), no folder it removes
 holds another skill, and every client still has the skill afterwards in every project. Keeping
 Cursor's own copy would delete Claude Code's folder, so only Claude Code's copy has the button.
 Anywhere else the Details list the copies and where each comes from, with no button, and the card
@@ -134,7 +135,9 @@ agent may never reach for those skills.
 Open **Context**. For Claude Code and Codex it reads the last chat's log and says how many skills
 went in whole. With **All projects**, the window card names the folder of that chat. With a
 project picked that has no chat of its own, Context shows your last chat in any folder, and the
-window card names its folder ("Last chat · Nov 6 · in atlas"). Kitden keeps
+window card names its folder ("Last chat · Nov 6 · in atlas"); each skill's state is the picked
+project's, as in the Library. The list is still that chat's: a skill only the picked project has
+is not on it, so the estimate can be a little short until you start a chat there. Kitden keeps
 none of the log and sends nothing. Cursor gets no verdict, because Kitden cannot see what Cursor
 sends.
 
@@ -147,8 +150,8 @@ description than your limit now, or 4% is set already), the same place says why:
 skills to **Name only** or **Off**. Where even at 4% the names alone fill the list, it says so:
 then turn some skills off. Codex gets the same help: when no limit up to 10,000 tokens, the most
 Codex allows, fits every description but 10,000 leaves fewer skills out, Kitden suggests it and
-says how many it still leaves out and cuts short. A skill's **Details** name the same fix, and so
-does the last line of `kitden scan`.
+says how many it still leaves out and cuts short; the Overview's card says the same. A skill's
+**Details** name the same fix, and so does `kitden scan`.
 The strip at the top is the whole context window. Kitden measures only the skill list in it, not
 the system prompt, MCP tools, instruction files, hooks or the chat.
 
@@ -174,9 +177,9 @@ record of using says **not used** on its pill (not a built-in skill, as Kitden d
 whether Claude Code records their use, and not one your last chat did not list), so you can pick the ones you do not use and turn
 them off in one pass. The switch there is the Library's: **On**, **Name only** (Claude Code) or
 **Off**. A skill of a plugin follows its plugin. A skill you turned off stays in its group, struck
-through, so you can turn it on again, in Claude Code and in Codex. When the last chat was in
-another project than the one picked and that project's own settings turned the skill off, its pill
-says where: **Off in atlas**. Off for all projects is plain **Off**.
+through, so you can turn it on again, in Claude Code and in Codex. With **All projects** picked and
+the last chat in atlas, a skill that atlas's own settings turned off says where: **Off in atlas**.
+Off for all projects, or in the project picked, is plain **Off**.
 
 **The limit line.** When skills showed only a name, the line on the bar has a handle. Drag it to
 the right, from 1% up to 4% of the window; a note says what each step gives ("1.1% · all 20 fit ·
@@ -207,7 +210,9 @@ The bar, then named **Skill list now, estimate**, shows that estimate. When Kitd
 the descriptions, not rebuild the list, it says "about 3 of 92" and cannot name them; when your
 settings changed after that chat, for example after **Set to 4%**, the first line says so ("Your
 settings changed after this chat: the limit is 4% now.") and the count is at the new limit. When it
-cannot estimate at all, it says why. **How this is counted** has the details.
+cannot estimate at all, it says why. On Codex there is then no card for another model's window,
+and none once `config.toml` sets a limit: one estimate, on the last chat's window. **How this is
+counted** has the details.
 
 `kitden show context`, which the plugin's `context` skill runs, prints the same verdict and each
 skill's description, so your agent sees it too.
@@ -290,7 +295,9 @@ It prints one block for each agent, with the problem first: whether the skill li
 skills that did not. Under it one line says what the agent has on this computer, such as `On this
 computer: 2 plugins, 4 skills`. The last lines name the first warnings, count the notes as the
 page does and say what to do next, in a line you can run: after `uvx`, which installs nothing,
-the line starts with `uvx`. The page lists the notes.
+the line starts with `uvx`. When skills did not fit, the line with their fix comes before the
+notes, which it then calls the other notes ("4 other notes (nothing to fix)"). The page lists
+the notes.
 `kitden show findings --client CLIENT` prints every finding of one client, and `kitden scan
 --json` prints everything the page shows.
 

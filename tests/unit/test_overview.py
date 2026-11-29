@@ -734,6 +734,38 @@ def test_a_codex_list_that_was_cut_gets_a_card(tmp_path):
     }
 
 
+def test_codexs_top_limit_says_on_the_overview_what_context_says(tmp_path):
+    """Round 5, N2: the most Codex allows leaves no skill out, but every description stays cut
+    short. The card says Context's own sentence, not that the cut ones are fixed."""
+    from kitden.context.rules import CodexSkill
+    from kitden.views.context_view import _codex_limit_card
+
+    folder = "/Users/someone/.agents/skills/a-skill-with-a-long-name"
+    skills = [CodexSkill(f"s{i:03}", "x" * 1000, f"{folder}-{i:03}/SKILL.md") for i in range(300)]
+    now = codex_rule(skills, 5_440)
+    lengths = {s.name: 1000 for s in skills}
+    limit = _codex_limit_card(
+        272_000, None, 5_440, (skills, now), True, lengths, lambda b: codex_rule(skills, b)
+    )
+    card = {
+        "client": "codex",
+        "lamp": "warn",
+        "windows": [{"result": {"misfit": {"kind": "cut", "n": 104}}}],
+        "limit": limit,
+        "now": None,
+        "changed": [],
+    }
+    home = _context_home(tmp_path)
+    data = overview(build_inventory(home), None, context_cards=[card])
+    [gauge] = [c for c in data["cards"] if c["icon"] == "gauge"]
+    say = limit["offer"]["say"]
+    assert say == "10,000 tokens: no skill is left out, 300 of 300 cut short"
+    assert gauge["line"] == (
+        f"104 skills were cut short in your last Codex chat. {say}. {limit['offer']['cost']}."
+    )
+    assert gauge["action"]["label"] == "Set to 10,000 tokens"
+
+
 def test_a_codex_list_that_left_a_skill_out_says_so(tmp_path):
     home = _context_home(tmp_path)
     _codex_chat(home, "out")

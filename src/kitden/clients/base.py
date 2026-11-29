@@ -50,6 +50,9 @@ class Scan:
     items: list[Item] = field(default_factory=list)
     projects: list[Project] = field(default_factory=list)
     problems: list[Source] = field(default_factory=list)
+    # Codex: the SKILL.md paths (real paths) and skill names that a `[[skills.config]]` entry
+    # names, in any config.toml read, whatever the entry sets (library_map `_plain`).
+    skill_rules: set[str] = field(default_factory=set)
 
 
 class Reader:

@@ -9,6 +9,14 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Last tails before 1.0:** with a project picked that has no chat of its own, Context marks each
+  skill on or off by that project's settings, as the Library does. Codex's Context shows one
+  estimate on one window, with no card for another model's window or for a default limit that
+  is not set, and its Overview card says what Context says of 10,000 tokens (no skill left out,
+  every one still cut short). **Keep this one…** is not offered where a Codex `[[skills.config]]`
+  entry in any `config.toml` names either copy.
+  `kitden scan` names the fix for skills that did not fit before the notes, which it then calls
+  "other notes", so "nothing to fix" no longer follows the cut skills.
 - **Removals tell the truth; Context answers everywhere:** removing a skill's folder, or a plugin
   installed twice, names the projects a client would have none in ("Claude Code: None in atlas and
   website") instead of "Loads once", reads the skill folders again first, and names the skills

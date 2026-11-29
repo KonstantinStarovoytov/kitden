@@ -135,7 +135,8 @@ def test_scan_says_which_skills_the_last_chat_cut(bare, capsys):
         "  A chat lists only one project's skills, and Claude Code's own too.",
         "",
     ]
-    assert lines[-1] == "To make the skills fit, set some skills to Name only or Off: kitden open"
+    # The fix, then the other notes and the read-only line (round 5, row 5).
+    assert lines[-3] == "To make the skills fit, set some skills to Name only or Off: kitden open"
     assert all(len(line) <= 80 for line in lines)
 
 
@@ -424,7 +425,7 @@ def test_scan_last_line_says_what_to_do(bare, capsys):
         skill(bare / ".claude/skills", name, "Does it.")
     claude_chat(bare, names)
     fits = "To make the skills fit, set some skills to Name only or Off: kitden open"
-    assert _summary(bare, capsys)[-1] == fits
+    assert _summary(bare, capsys)[-3] == fits  # before the other notes (round 5, row 5)
 
 
 def test_scan_last_line_for_a_warning_or_a_file_that_cannot_be_read(bare, capsys):
@@ -571,7 +572,7 @@ def test_scan_last_line_names_the_fix_context_names(bare, capsys):
     from tests.unit.test_skill_limit import cut_chat
 
     cut_chat(bare)
-    assert _summary(bare, capsys)[-1] == (
+    assert _summary(bare, capsys)[-3] == (
         "To make the skills fit, press Set to 1.1% for Claude Code: kitden open"
     )
 
@@ -582,7 +583,7 @@ def test_scan_last_line_does_not_promise_fit_where_the_limit_leaves_some(bare, c
     from tests.unit.test_skill_limit import manifold_chat
 
     manifold_chat(bare, [f"s{i:02}" for i in range(40)])
-    assert _summary(bare, capsys)[-1] == (
+    assert _summary(bare, capsys)[-3] == (
         "To give more skills a description, press Set to 4% for Claude Code: kitden open"
     )
 
@@ -593,7 +594,7 @@ def test_scan_last_line_where_the_names_fill_four_percent_says_turn_some_off(bar
     for name in names:
         skill(bare / ".claude/skills", name, "Use this. " * 20)
     claude_chat(bare, dict.fromkeys(names), model="claude-sonnet-4-6")
-    assert _summary(bare, capsys)[-1] == (
+    assert _summary(bare, capsys)[-3] == (
         "To make room in the skill list, turn some skills off: kitden open"
     )
 
@@ -619,3 +620,16 @@ def test_under_uvx_the_scan_names_lines_that_work(bare, capsys, monkeypatch, tmp
     bin_dir = fake_client_command(tmp_path, "kitden", "true").parent
     monkeypatch.setenv("PATH", f"{Path(sys.prefix) / 'bin'}:{bin_dir}")
     assert _summary(bare, capsys)[-1] == "To see or change it: kitden open"
+
+
+def test_with_skills_to_fix_the_fix_comes_before_the_other_notes(bare, capsys):
+    """Round 5, row 5: "1 note (nothing to fix)" right after "showed only a name" read as the
+    answer to the cut skills. The fix comes first, and the notes are the other ones."""
+    from tests.unit.test_skill_limit import cut_chat
+
+    cut_chat(bare)
+    assert _summary(bare, capsys)[-3:] == [
+        "To make the skills fit, press Set to 1.1% for Claude Code: kitden open",
+        "2 other notes (nothing to fix): kitden open",
+        "Your agents' settings were not changed: scan only reads them.",
+    ]
