@@ -286,7 +286,7 @@ async def test_a_call_reaches_the_upstream_server(home):
     assert refused.is_error and text(refused) == "Give the text to look for."
     # Kitden's read-only tools answer as they do without servers.
     assert not projects.is_error
-    assert str(website) in {p["path"] for p in projects.structured_content["projects"]}
+    assert "~/work/website" in {p["path"] for p in projects.structured_content["projects"]}
     # The server runs in the project, with the project in its arguments.
     assert Path(where["cwd"]).resolve() == website.resolve()
     assert where["args"][1:] == [str(website)] * 3

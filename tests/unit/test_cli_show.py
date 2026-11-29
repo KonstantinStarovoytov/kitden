@@ -76,7 +76,7 @@ def test_show_setup_names_the_project_and_forbids_edits(home, capsys):
     code, out = show(capsys, home, "setup", "--project", str(home / "work/website"))
     answer = json.loads(out.out)
     assert code == 0
-    assert answer["project"]["path"] == str(home / "work/website")
+    assert answer["project"]["path"] == "~/work/website"
     assert {c["client"] for c in answer["clients"]} >= {"claude_code", "codex"}
     assert "Do not edit client settings files" in answer["note"]
 
@@ -139,6 +139,6 @@ def test_show_projects_lists_the_short_list(home, capsys):
     code, out = show(capsys, home, "projects")
     assert code == 0
     paths = {
-        p["path"].removeprefix(str(home.resolve()) + "/") for p in json.loads(out.out)["projects"]
+        p["path"].removeprefix("~/") for p in json.loads(out.out)["projects"]
     }
     assert paths == {"work/api", "work/site", "work/untrusted", "work/website"}

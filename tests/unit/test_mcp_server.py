@@ -12,6 +12,9 @@ from kitden.clients import version_cache
 from kitden.demo import build_demo_home, demo_build
 from kitden.mcp_server import create_server
 from kitden.views.answers import SHORT
+
+# What one client's whole answer may take on the large sample.
+LONG = 50_000
 from kitden.views.inventory import build_inventory
 from kitden.web.app import create_app
 from tests.conftest import all_text, fake_client_command, make_home, write_cursor_fixture_state
@@ -109,14 +112,14 @@ async def test_show_setup_matches_the_page_project_view(home):
         views = page.get(f"/api/projects/{project['id']}/effective").json()["views"]
     from_page = {v["client"]: {i["id"] for i in v["items"]} for v in views}
     assert from_mcp == from_page
-    assert data["project"]["path"] == website
+    assert data["project"]["path"] == "~/work/website"
 
 
 async def test_default_project_is_the_known_project_around_the_current_folder(home):
     inside = home / "work/website/src"
     inside.mkdir(parents=True)
     data = await call(server_for(home, cwd=inside), "show_setup", client="claude_code")
-    assert data["project"]["path"] == str(home / "work/website")
+    assert data["project"]["path"] == "~/work/website"
     assert [v["client"] for v in data["views"]] == ["claude_code"]
 
 
@@ -178,7 +181,7 @@ async def test_explain_item_has_no_page_fields(home):
 async def test_list_projects(home):
     data = await call(server_for(home), "list_projects")
     paths = {p["path"] for p in data["projects"]}
-    assert str(home / "work/website") in paths
+    assert "~/work/website" in paths
     # The page's count of each project's own rules is for the project menu only.
     assert all("own_rules" not in p for p in data["projects"])
 
@@ -192,7 +195,7 @@ async def test_list_projects_gives_the_short_list(home):
     gone = str(home / "work/deleted-project")
     data = await call(server_for(home), "list_projects")
     paths = {p["path"] for p in data["projects"]}
-    assert {p.removeprefix(str(home.resolve()) + "/") for p in paths} == {
+    assert {p.removeprefix("~/") for p in paths} == {
         "work/api",
         "work/site",
         "work/untrusted",
@@ -345,7 +348,7 @@ async def test_a_file_kitden_could_not_read_is_in_the_findings(tmp_path):
 async def test_explain_item_names_the_switch_the_page_offers_a_skill(tmp_path):
     # Context offers On / Name only / Off for a Claude Code skill, not only Remove (A4).
     data = await call(demo_server(tmp_path), "explain_item", name="brandkit", kind="skill")
-    switches = {d["client"]: d["switch"] for d in data["definitions"]}
+    switches = {d["client"]: d.get("switch", []) for d in data["definitions"]}
     assert switches["claude_code"] == ["On", "Name only", "Off"]
     assert switches.get("codex", ["On", "Off"]) == ["On", "Off"]
     assert switches.get("cursor", []) == []
@@ -364,3 +367,26 @@ def test_a_skill_list_that_fits_now_is_not_counted_as_notes():
         "kinds": ["mcp_server"],
     }
     assert notes_of([card, note]) == 1
+
+
+async def test_every_skill_item_of_show_setup_names_its_switch(tmp_path):
+    # show_setup {client} gave a skill only "skill.remove", so the plugin's audit skill said it
+    # "can only be removed" while the page offers On / Name only / Off (round 4, R4C-3).
+    server = demo_server(tmp_path)
+    for client, said in (("claude_code", ["On", "Name only", "Off"]), ("codex", ["On", "Off"])):
+        data = await call(server, "show_setup", client=client, kind="skill")
+        own = [i for i in data["views"][0]["items"] if i["scope"] != "plugin"]
+        assert own and all(i["switch"] == said for i in own), (client, own[0])
+    data = await call(server, "show_setup", client="cursor", kind="skill")
+    assert all("switch" not in i for i in data["views"][0]["items"])
+
+
+async def test_one_clients_answer_is_compact_on_the_large_sample(tmp_path):
+    # Indented JSON with whole home paths sent 109,813 characters for show_setup {claude_code}
+    # on the large sample (round 4, R4C-5). Compact JSON, `~/` paths and no empty fields.
+    server = demo_server(tmp_path, "large")
+    text = await text_of(server, "show_setup", client="claude_code")
+    assert len(text) <= LONG, len(text)
+    assert "\n" not in text and str(tmp_path) not in text
+    item = json.loads(text)["views"][0]["items"][0]
+    assert item["source"].startswith("~/") and None not in item.values()

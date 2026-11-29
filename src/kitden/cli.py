@@ -598,8 +598,7 @@ def _show_answer(args: argparse.Namespace) -> int:
     except ValueError as error:
         print(error, file=sys.stderr)
         return EXIT_USAGE
-    json.dump(answer, sys.stdout, indent=2)
-    print()
+    print(answers.compact_json(answers.small(answer, home)))
     return 0
 
 

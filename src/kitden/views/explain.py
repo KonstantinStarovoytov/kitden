@@ -52,6 +52,8 @@ def brief(item: Item) -> dict[str, Any]:
     }
     if item.skill_state:
         out["skill_state"] = item.skill_state
+    if item.kind is ItemKind.SKILL:
+        out["switch"] = switch(item)
     return out
 
 

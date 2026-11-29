@@ -14,7 +14,7 @@ from typing import Annotated, Any
 from mcp.server import Server
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_types import ToolAnnotations
+from mcp_types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import Field
 
 from kitden.clients.claude_code import ClaudeCodeAdapter
@@ -74,12 +74,8 @@ GATEWAY_INSTRUCTIONS = (
 )
 
 
-def _said(make: Callable[[], dict[str, Any]]) -> dict[str, Any]:
-    """The answer, or the reason it cannot be given, for the agent to read and correct."""
-    try:
-        return make()
-    except ValueError as error:
-        raise ToolError(str(error)) from error
+# Each tool answers with an object (its output schema), sent as compact JSON text.
+Answer = Annotated[CallToolResult, dict[str, Any]]
 
 
 def create_server(
@@ -91,6 +87,17 @@ def create_server(
 ) -> MCPServer:
     """`home`: where the clients keep their chats, for the skill list of the last chat."""
     server = MCPServer(name="kitden", instructions=instructions)
+    root = home or Path.home()
+
+    def said(make: Callable[[], dict[str, Any]]) -> CallToolResult:
+        """The answer as short as it can be, or the reason it cannot be given, for the agent
+        to read and correct."""
+        try:
+            data = answers.small(make(), root)
+        except ValueError as error:
+            raise ToolError(str(error)) from error
+        text = TextContent(type="text", text=answers.compact_json(data))
+        return CallToolResult(content=[text], structured_content=data)
 
     @server.tool(
         annotations=READ_ONLY,
@@ -106,9 +113,9 @@ def create_server(
     )
     def show_setup(
         project_path: ProjectPath = None, client: Client = None, kind: Kind = None
-    ) -> dict[str, Any]:
+    ) -> Answer:
         folder = project_path or cwd()
-        return _said(lambda: answers.setup_answer(build(), folder, client, kind, home))
+        return said(lambda: answers.setup_answer(build(), folder, client, kind, home))
 
     @server.tool(
         annotations=READ_ONLY,
@@ -124,9 +131,9 @@ def create_server(
     )
     def list_findings(
         project_path: ProjectPath = None, client: Client = None, kind: Kind = None
-    ) -> dict[str, Any]:
+    ) -> Answer:
         folder = project_path or cwd()
-        return _said(lambda: answers.findings_answer(build(), folder, client, kind, home))
+        return said(lambda: answers.findings_answer(build(), folder, client, kind, home))
 
     @server.tool(
         annotations=READ_ONLY,
@@ -145,9 +152,9 @@ def create_server(
         ],
         kind: Kind = None,
         project_path: ProjectPath = None,
-    ) -> dict[str, Any]:
+    ) -> Answer:
         folder = project_path or cwd()
-        return _said(lambda: answers.item_answer(build(), folder, name, kind))
+        return said(lambda: answers.item_answer(build(), folder, name, kind))
 
     @server.tool(
         annotations=READ_ONLY,
@@ -158,8 +165,8 @@ def create_server(
             "show_setup, list_findings and explain_item. " + NO_CHANGES
         ),
     )
-    def list_projects() -> dict[str, Any]:
-        return answers.projects_answer(build(), ruled())
+    def list_projects() -> Answer:
+        return said(lambda: answers.projects_answer(build(), ruled()))
 
     return server
 

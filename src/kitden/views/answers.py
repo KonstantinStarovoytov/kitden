@@ -3,6 +3,7 @@
 Each answer is the same redacted model and the same project view as the page (FR-030, FR-031).
 """
 
+import json
 import os
 from collections import Counter
 from collections.abc import Collection
@@ -54,7 +55,7 @@ def _project_dict(project: Project | None) -> dict[str, Any] | None:
 
 def resolve_project(inventory: Inventory, path: str) -> Project | None:
     """The known project that is `path` or contains it; the deepest one wins."""
-    real = os.path.realpath(path)
+    real = os.path.realpath(os.path.expanduser(path))
     found = [
         p
         for p in inventory.projects
@@ -172,9 +173,38 @@ def all_findings(
     return first + [finding_dict(f) for f in found]
 
 
-def _compact(item: dict[str, Any]) -> dict[str, Any]:
-    """An item without its empty fields, so that a long list stays as short as it can."""
-    return {k: v for k, v in item.items() if v is not None and v != []}
+def _in_view(item: dict[str, Any]) -> dict[str, Any]:
+    """An item in its client's view, without what the view says already: its client, and its
+    owner when that is the same client."""
+    same = item.get("owner_client") == item["client"]
+    return {k: v for k, v in item.items() if k != "client" and not (same and k == "owner_client")}
+
+
+EMPTY = (None, [], {}, "")
+
+
+def small(answer: dict[str, Any], home: Path) -> dict[str, Any]:
+    """An answer as short as it can be: below the top level no empty field, and a path in the
+    home folder as `~/…`. The MCP tools and `kitden show` both send it as compact JSON."""
+    # The home as given and as its real path (/var and /private/var on macOS), longest first.
+    prefixes = sorted({str(home).rstrip("/") + "/", os.path.realpath(home) + "/"}, key=len)[::-1]
+
+    def cut(value: Any) -> Any:
+        if isinstance(value, str):
+            for prefix in prefixes:
+                value = value.replace(prefix, "~/")
+            return value
+        if isinstance(value, list):
+            return [cut(v) for v in value]
+        if isinstance(value, dict):
+            return {k: cut(v) for k, v in value.items() if not any(v == e for e in EMPTY)}
+        return value
+
+    return {k: cut(v) for k, v in answer.items()}
+
+
+def compact_json(answer: dict[str, Any]) -> str:
+    return json.dumps(answer, separators=(",", ":"), ensure_ascii=False)
 
 
 def setup_answer(
@@ -203,7 +233,7 @@ def setup_answer(
             {
                 "client": view.client,
                 "items": [
-                    _compact(brief(i)) for i in view.items if kind is None or str(i.kind) == kind
+                    _in_view(brief(i)) for i in view.items if kind is None or str(i.kind) == kind
                 ],
                 "overridden": [
                     {"name": w.name, "winner": w.id, "loser": lo.id, "mode": mode}
