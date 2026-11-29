@@ -1,9 +1,10 @@
 # README media
 
-The README shows the logo, the slogan and five parts: the map, whether skills fit, find and
-add, the gateway, and why it is safe. Then come the other features and how to start. Steps,
-privacy and limits live in the [guide](guide.md). Each part has a heading and a few plain
-sentences; the first four have a picture of the real page, with no caption.
+The README shows the logo, one bold line on what Kitden shows, and five parts: the map,
+whether skills fit, find and add, the gateway, and why it is safe. Then come the other
+features and how to start. Steps, privacy and limits live in the [guide](guide.md). Each part
+has a heading and a few plain sentences; the first four have a picture of the real page, with
+no caption.
 
 ## Scenes
 

@@ -1,6 +1,6 @@
 <h1 align="center">
-  <img src="docs/images/hero.svg#gh-light-mode-only" width="640" alt="Kitden: Your AI coding tools, under one roof.">
-  <img src="docs/images/hero-dark.svg#gh-dark-mode-only" width="640" alt="Kitden: Your AI coding tools, under one roof.">
+  <img src="docs/images/hero.svg#gh-light-mode-only" width="640" alt="Kitden">
+  <img src="docs/images/hero-dark.svg#gh-dark-mode-only" width="640" alt="Kitden">
 </h1>
 
 <p align="center"><strong>See what Claude Code, Codex and Cursor actually load, and which skills got cut.</strong></p>
