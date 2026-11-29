@@ -273,14 +273,15 @@ function followAddress(next, { draw = true } = {}) {
 }
 
 // The same from the address itself. Null for one that is not a page (like the skip link's
-// #main); else whether it is the state shown already, whether the project changed, and whether
+// #main); an address with no place is the Overview. Else whether it is the state shown already, whether the project changed, and whether
 // that is a project switch in place: on the Gateway, staying there, the page is drawn once the
 // project is read (app.js refreshForProject), not before. An old #map or #discover address opens
 // the Library and the address says so.
 export function followHash(hash) {
   const view = String(hash || "").replace(/^#/, "").split("?")[0];
   const old = isOldAddress(hash);
-  if (!VIEWS.includes(view) && !OLD_VIEWS.includes(view)) return null;
+  // The first page's address has no place: it is the Overview (parseHash).
+  if (view && !VIEWS.includes(view) && !OLD_VIEWS.includes(view)) return null;
   const next = parseHash(hash);
   const same = ["view", "project", "kind", "show", "category", "attention", "mode", "q"].every((key) => next[key] === state[key])
     && sameSel(next.selected, state.selected);
