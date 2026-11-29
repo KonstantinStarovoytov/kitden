@@ -85,6 +85,19 @@ test('one project and one selection go from Overview to Library to Gateway, and 
   assert.equal(state.view, 'overview');
 });
 
+test('a skill of its own wins over a plugin\'s skill of the same name', async () => {
+  // Round 4, B5 (#253 left it): the Overview's copies card for brainstorming opened superpowers'
+  // skill, whose Details do not list the copies; the plugin's group comes first.
+  const plugin = { id: 'p-sp', kind: 'plugin', name: 'superpowers', lookup: 'superpowers', cells: {}, parts: [{ key: 'skill', kind: 'skill', name: 'brainstorming', lookup: 'brainstorming' }] };
+  const own = { id: 'k-bs', kind: 'skill', name: 'brainstorming', lookup: 'brainstorming', cells: {} };
+  const both = { groups: [{ key: 'marketplace:m', name: 'm', kind: 'marketplace', items: [plugin] }, { key: 'skills', name: 'Your skills', kind: 'skills', items: [own] }] };
+  goTo('library', { kind: 'skill', name: 'brainstorming' });
+  assert.equal(arrivalIn(both), 'item:k-bs');
+  // With no skill of its own, the plugin opens for its skill, as before.
+  goTo('library', { kind: 'skill', name: 'brainstorming' });
+  assert.equal(arrivalIn({ groups: [both.groups[0]] }), 'part:p-sp:skill:brainstorming');
+});
+
 test("the person's own pick wins over an arrival that comes late", async () => {
   // The rows come after the person opened another row: nothing opens again.
   goTo('library', tidy);

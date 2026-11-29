@@ -54,6 +54,22 @@ def _align(page, project, chosen=None):
     return page.post("/api/changes/preview", json=body, headers=POST)
 
 
+def test_a_third_copy_is_counted_as_the_plus_preview_counts_it(home):
+    # Round 4, B5 (#253 left it): Cursor already loads vacc twice (~/.cursor and ~/.claude); the
+    # Codex copy in ~/.agents makes a third, and the note said "twice".
+    for root in (".claude/skills", ".cursor/skills"):
+        folder = home / root / "vacc"
+        folder.mkdir(parents=True)
+        (folder / "SKILL.md").write_text("---\nname: vacc\ndescription: Checks access.\n---\n")
+    with page_for(home, run=runner(home)) as page:
+        change = _align(page, None).json()
+        keys = {c["key"]: c for c in change["align"]["candidates"]}
+        assert keys["skill:vacc:codex"]["note"] == "Cursor would load it 3 times."
+        chosen = _align(page, None, ["skill:vacc:codex"]).json()
+        cursor = next(a for a in chosen["after"] if a["client"] == "cursor")
+        assert cursor["word"] == "Loads 3 times"
+
+
 def test_add_missing_lists_what_each_client_lacks(home):
     api = str(home / "work/api")  # Codex trusts it
     with page_for(home, run=runner(home)) as page:
@@ -234,9 +250,10 @@ def test_an_add_that_makes_a_duplicate_starts_unchecked(home):
             False,
             "Codex already has neon; this adds Neon beside it.",
         )
-        # A Claude Code copy reaches Cursor, which has the skill already.
+        # A Claude Code copy reaches Cursor, which loads the skill from ~/.agents and ~/.codex
+        # already: a third copy.
         twice = keys["skill:docker-expert:claude_code"]
-        assert (twice["chosen"], twice["note"]) == (False, "Cursor would load it twice.")
+        assert (twice["chosen"], twice["note"]) == (False, "Cursor would load it 3 times.")
         assert keys["skill:brandkit:codex"]["chosen"] is False
         # The others start checked.
         assert keys["mcp_server:github:codex"]["chosen"] is True

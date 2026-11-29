@@ -13,8 +13,8 @@ from kitden.views.catalog import catalog
 from kitden.views.effective import effective_view
 from kitden.views.findings import base_name
 from kitden.views.match import Copies, is_compared, odd_sources, plugin_copies
-from kitden.views.skills import read_skill, skill_catalog
-from kitden.views.words import join_words
+from kitden.views.skills import read_skill, skill_catalog, skill_loads
+from kitden.views.words import join_words, times
 
 KINDS = (ItemKind.MCP_SERVER, ItemKind.PLUGIN, ItemKind.SKILL)
 # Under All projects MCP servers are left to the Gateway.
@@ -144,7 +144,8 @@ def align_steps(
             if item.client in elsewhere and item.project is not None and item.kind in kinds:
                 elsewhere[item.client].setdefault((item.kind, base_name(item)), item.project)
     # Skills a client loads from a plugin the scan does not list (Codex and Cursor plugins).
-    for skill in skill_catalog(inventory, adapters):
+    rows = skill_catalog(inventory, adapters)
+    for skill in rows:
         for client in skill["installed"]:
             if client in has:
                 has[client].add((ItemKind.SKILL, skill["name"]))
@@ -195,9 +196,15 @@ def align_steps(
                         if k is kind and n != key[1] and n.lower() == key[1].lower()
                     )
                     # A skill copy reaches every client that reads its folder (folder_readers);
-                    # one that already has the skill would load it twice.
+                    # one that already has the skill would load it more than once, counted as
+                    # the "+" preview counts (round 4, B5).
                     readers = [r for s in steps if s.copy is not None for r in s.copy.readers]
-                    twice = [r for r in readers if r != client and key[:2] in has[r]]
+                    loads = skill_loads(inventory, steps, rows)
+                    more: dict[int, list[str]] = {}
+                    for r in dict.fromkeys(readers):
+                        if r != client and key[:2] in has[r]:
+                            n = max(2, loads.get(r, {}).get(item.name, 0))
+                            more.setdefault(n, []).append(CLIENT_WORDS[r])
                     notes = []
                     if alike:
                         who = CLIENT_WORDS[client]
@@ -206,10 +213,8 @@ def align_steps(
                     first = firsts.setdefault((kind, client, key[1].lower()), key[1])
                     if first != key[1] and not alike:
                         notes.append(f"This list also adds {first}; this adds {key[1]} beside it.")
-                    if twice:
-                        notes.append(
-                            f"{join_words([CLIENT_WORDS[c] for c in twice])} would load it twice."
-                        )
+                    for n, who in more.items():
+                        notes.append(f"{join_words(who)} would load it {times(n)}.")
                     if key[:2] in elsewhere[client]:
                         folder = Path(elsewhere[client][key[:2]]).name
                         who = CLIENT_WORDS[client]
