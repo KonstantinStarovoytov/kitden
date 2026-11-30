@@ -22,6 +22,7 @@ import {
   setSwitcher, state, switchProject,
 } from "./store.js";
 import { refreshRestarts, startRestarts } from "./restarts.js";
+import { detailsAgain } from "./review.js";
 import { checkTrayStale, leaveWarns, tray } from "./tray.js";
 import { startUpdate } from "./update.js";
 
@@ -211,22 +212,26 @@ async function rescan() {
   })());
 }
 
-// A live rescan redraws the page, except while a change runs or someone types in a form:
-// then it waits, and runs once they are done if nothing newer was loaded meanwhile.
+// A live rescan redraws the page and open Details (review.js detailsAgain), except while a change
+// runs, someone types in a form (on the page or in Details), or Details show a step (a redraw
+// would take them back from it): then it waits, and runs once they are done if nothing newer
+// was loaded meanwhile.
 let missedAt = 0;
 
-function typing() {
+function holding() {
   const active = document.activeElement;
-  return Boolean(active && $("#main").contains(active) && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName));
+  const field = active && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName);
+  const typing = field && ($("#main").contains(active) || $("#drawer").contains(active));
+  return Boolean(typing || (isPanelOpen() && $("#drawer .step-back")));
 }
 
 function liveRefresh() {
-  if (busy.change || typing()) {
+  if (busy.change || holding()) {
     missedAt = performance.now();
     return;
   }
   missedAt = 0;
-  refresh().catch(reportError);
+  refresh().then(detailsAgain).catch(reportError);
 }
 
 function catchUp() {
@@ -356,7 +361,10 @@ function listen() {
     liveRefresh();
   });
   onIdle(() => setTimeout(catchUp, 800));
-  $("#main").addEventListener("focusout", () => setTimeout(() => { if (!typing()) catchUp(); }, 0));
+  const letGo = () => setTimeout(() => { if (!holding()) catchUp(); }, 0);
+  for (const node of [$("#main"), $("#drawer")]) node.addEventListener("focusout", letGo);
+  // A step's Back puts the card in the panel (once the step has slid out), and Close closes it.
+  new MutationObserver(letGo).observe($("#drawer"), { childList: true, attributeFilter: ["class"] });
 }
 
 // Back, Forward or an edited address (store.js followHash). Unknown places (like the skip link's

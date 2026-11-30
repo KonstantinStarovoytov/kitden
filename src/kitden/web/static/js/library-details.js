@@ -657,7 +657,10 @@ function showLibrary(id, { step = null } = {}) {
     const part = { kind: "part", plugin: block.plugin.plugin, skill: block.name, items: block.plugin.items };
     card.after = afterOf(card.after, takesNode(part, id));
   }
-  const nodes = openCard(card, { type: "library", id }, () => showLibrary(id), () => showLibrary(id), step);
+  // Read again (review.js detailsAgain), the card waits for Context's read, so it is drawn once,
+  // with what it takes, and does not grow under the person's scroll place.
+  const read = () => (current("context") ? Promise.resolve() : loadContext().catch(() => {})).then(() => showLibrary(id));
+  const nodes = openCard(card, { type: "library", id }, () => showLibrary(id), read, step);
   return Promise.resolve(nodes);
 }
 

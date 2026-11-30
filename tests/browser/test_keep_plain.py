@@ -84,3 +84,22 @@ def test_a_projects_copy_is_named_as_that_projects_with_a_line_where_to_remove(p
     expect(copies).to_contain_text("atlas's own")
     expect(details).to_contain_text("To remove the copy all projects load, pick All projects.")
     expect(details).to_contain_text("Codex loads a copy from atlas.")
+
+
+def test_remove_names_the_project_that_keeps_its_own_copy(page, demo):
+    """Round 5 (N6): Remove from Codex… on ~/.agents/skills/px said "Codex and Cursor: Removed."
+    though both still load atlas's own copy in atlas."""
+    page.evaluate("location.hash = '#library?kind=skill&view=list&sel=skill:px'")
+    details = page.get_by_role("complementary", name="Details")
+    details.get_by_role("button", name="Remove from Codex…").click()
+    dock = page.locator("#dock")
+    expect(dock).to_contain_text("Remove px from Codex and Cursor for all projects")
+    expect(dock).to_contain_text("Codex and Cursor: Removed, except in atlas.")
+    dock.get_by_role("button", name="Show changes").click()
+    review = page.get_by_role("complementary").filter(has_text="Review change")
+    expect(review).to_contain_text("Codex still loads another copy of px in atlas.")
+    expect(review).to_contain_text("Cursor still loads another copy of px in atlas.")
+    dock.get_by_role("button", name="Apply").click()
+    expect(dock).to_contain_text("Removed px from Codex and Cursor for all projects")
+    assert not (demo.home / ".agents/skills/px").exists()
+    assert (demo.home / "work/atlas/.agents/skills/px/SKILL.md").is_file()

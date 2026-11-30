@@ -4,6 +4,8 @@ says the preview is gone and nothing was changed, and Preview again makes a new 
 applies. The medium sample, with dup-skill in Claude Code's and Cursor's folders."""
 
 import asyncio
+import re
+from urllib.parse import urlsplit
 
 import pytest
 from playwright.sync_api import expect
@@ -72,10 +74,33 @@ async def _start(take_over, new, holders) -> None:
     holders.append(asyncio.ensure_future(take_over(new)))
 
 
+APPLY = re.compile(r"/api/changes/[^/]+/apply")
+
+
+def refusals(page) -> list[tuple[str, int]]:
+    """Every request of the page the server refused, as (path, status), collected from now on.
+    The same in every engine: Chromium and WebKit also log a refused request in the console,
+    Firefox does not (2026-11-30, Playwright 1.64.1)."""
+    refused: list[tuple[str, int]] = []
+    page.on(
+        "response",
+        lambda answer: (
+            answer.status >= 400 and refused.append((urlsplit(answer.url).path, answer.status))
+        ),
+    )
+    return refused
+
+
+def own_errors(errors: list[str]) -> list[str]:
+    """The page's console errors without the line some engines add for a refused request."""
+    return [error for error in errors if not error.startswith("Failed to load resource:")]
+
+
 def test_apply_on_a_gone_preview_changes_nothing_and_offers_preview_again(browser, restartable):
     demo, restart = restartable
     context = browser.new_context(viewport={"width": 1280, "height": 800})
     page, errors = new_tab(context, demo.url)
+    refused = refusals(page)
     try:
         card = page.locator("[data-card]").filter(has_text="dup-skill")
         card.get_by_role("button", name="Keep one…").click()
@@ -91,6 +116,9 @@ def test_apply_on_a_gone_preview_changes_nothing_and_offers_preview_again(browse
         expect(dock).to_contain_text("Nothing was changed")
         expect(dock).to_contain_text("Kitden restarted, so this preview is gone.")
         expect(dock.get_by_role("button", name="Open Changes")).to_have_count(0)
+        # The server refused the Apply as a preview it does not have, and recorded no change.
+        assert [(bool(APPLY.fullmatch(path)), status) for path, status in refused] == [(True, 404)]
+        assert change_states(page, demo) == []
         assert all((demo.home / f / "dup-skill").exists() for f in FOLDERS)
         dock.get_by_role("button", name="Preview again").click()
         dock.get_by_role("button", name="Apply").click()
@@ -99,10 +127,8 @@ def test_apply_on_a_gone_preview_changes_nothing_and_offers_preview_again(browse
         assert not (demo.home / ".cursor/skills/dup-skill").exists()
     finally:
         context.close()
-    # The browser itself logs the server's 404 for the gone preview; nothing else.
-    assert errors == [
-        "Failed to load resource: the server responded with a status of 404 (Not Found)"
-    ]
+    assert len(refused) == 1, refused  # the new preview's Apply went through
+    assert own_errors(errors) == []
 
 
 def test_apply_after_a_restart_with_a_new_link_says_the_link_expired(browser, restartable):
@@ -112,16 +138,22 @@ def test_apply_after_a_restart_with_a_new_link_says_the_link_expired(browser, re
     demo, restart = restartable
     context = browser.new_context(viewport={"width": 1280, "height": 800})
     page, errors = new_tab(context, demo.url)
+    refused = refusals(page)
     try:
         card = page.locator("[data-card]").filter(has_text="dup-skill")
         card.get_by_role("button", name="Keep one…").click()
         details = page.get_by_role("complementary", name="Details")
         copies = details.get_by_role("list", name="Copies in Cursor")
         claudes = copies.get_by_role("listitem").filter(has_text="~/.claude/skills")
+        expect(claudes).to_be_visible()
+        page.evaluate("window.__drawn = document.querySelector('#drawer header')")
         claudes.get_by_role("button", name="Keep this one…").click()
         dock = page.locator("#dock")
         apply = dock.get_by_role("button", name="Apply")
         expect(apply).to_be_visible()
+        # The preview's rescan draws the open Details again (they read Context): the restart
+        # comes after it, so the Apply is the first request the new session refuses.
+        wait_until(lambda: page.evaluate("!window.__drawn.isConnected"), 15)
         restart("session-new")
         apply.click()
         expect(dock).to_contain_text("Nothing was changed")
@@ -131,6 +163,9 @@ def test_apply_after_a_restart_with_a_new_link_says_the_link_expired(browser, re
         expect(dock).not_to_contain_text("Could not confirm the result")
         expect(dock.get_by_role("button", name="Open Changes")).to_have_count(0)
         assert all((demo.home / f / "dup-skill").exists() for f in FOLDERS)
+        # The server refused the Apply first, then the tab's later reads, all as the old link.
+        assert APPLY.fullmatch(refused[0][0]), refused
+        assert {status for _, status in refused} == {401}, refused
     finally:
         context.close()
-    assert all("401" in error for error in errors), errors
+    assert own_errors(errors) == []

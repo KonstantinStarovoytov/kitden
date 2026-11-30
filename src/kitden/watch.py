@@ -56,6 +56,9 @@ def is_relevant(path: str) -> bool:
         return True
     if any(name == parts[-1] and folder in parts[:-1] for folder, name in APP_LISTS):
         return True
+    # A skill's own folder, moved in or out: its SKILL.md moves with it and gets no event.
+    if Path(path).parent.name == "skills" and not parts[-1].startswith("."):
+        return True
     return parts[-1].endswith((".md", ".mdc")) and bool(INSTRUCTION_FOLDERS.intersection(parts))
 
 
