@@ -9,6 +9,7 @@ from contextlib import closing
 import pytest
 
 from kitden.clients.cursor import REACTIVE_KEY
+from kitden.clients.entries import OWN_SIGN_IN
 from tests.conftest import cursor_db, make_home, write_cursor_fixture_state
 from tests.unit.test_api_changes import FakeClaude
 from tests.unit.test_api_plugin_install import FakeCli
@@ -116,6 +117,16 @@ def test_add_missing_lists_what_each_client_lacks(home):
     assert browser == [
         {"name": "browser@openai-bundled", "why": "not in a marketplace on this computer"}
     ]
+
+
+def test_a_server_with_its_own_sign_in_is_left_out_for_that_reason(home):
+    add_claude(
+        home, "signs", {"type": "http", "url": "https://s.invalid/mcp", "oauth": {"clientId": "x"}}
+    )
+    with page_for(home, run=runner(home)) as page:
+        listing = _align(page, project_id(page, str(home / "work/api"))).json()["align"]
+    assert {"name": "signs", "why": OWN_SIGN_IN.format("signs")} in listing["left_out"]
+    assert not any(c["name"] == "signs" for c in listing["candidates"])
 
 
 def test_add_missing_is_one_change_and_undo_takes_it_all_back(home):
