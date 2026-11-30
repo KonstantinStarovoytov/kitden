@@ -640,6 +640,12 @@ def _this_chat(text: str | None, picked: bool) -> str | None:
     return words.THIS_CHAT.get(text, text) if picked and text is not None else text
 
 
+def _link(said: str, keys: list[str]) -> dict:
+    """Counting words of a verdict and the skills they count, by their keys: the page makes the
+    words a link that opens those skills' groups."""
+    return {"words": said, "skills": keys}
+
+
 def _window_card(title: str, models: str, tag: str, budget: int | None, result: dict) -> dict:
     return {"title": title, "models": models, "tag": tag, "budget": budget, "result": result}
 
@@ -1628,30 +1634,33 @@ def _claude_fact(
     n, picked = len(rows), len(chosen)
     bad = n - len(sent) - picked
     misfit = None
+    links = []
     if bad:
         short = words.CLAUDE_SHORT_NAMES.format(bad=bad, n=n)
         skills, them = _many(n, "skill", "skills"), _many(bad, "it", "them")
-        say = words.CLAUDE_NAMES_ONLY.format(
-            lead=lead, when=when, bad=bad, n=n, skills=skills, them=them
-        )
-        missed = [r.name for r in rows if r.sent is None and r.key not in chosen]
-        misfit = {"kind": "name", "n": bad, "names": missed}
+        count = words.CLAUDE_NAMES_COUNT.format(bad=bad, n=n, skills=skills)
+        say = words.CLAUDE_NAMES_ONLY.format(lead=lead, when=when, count=count, them=them)
+        missed = [r for r in rows if r.sent is None and r.key not in chosen]
+        misfit = {"kind": "name", "n": bad, "names": [r.name for r in missed]}
+        links.append(_link(count, [r.key for r in missed]))
     else:
         short = words.CLAUDE_SHORT_ALL.format(n=n)
         say = _many(n, words.CLAUDE_ONE_SENT, words.CLAUDE_ALL_SENT).format(
             lead=lead, when=when, n=n
         )
     if picked:
-        count = words.CLAUDE_MORE.format(n=picked) if bad else str(picked)
+        more = words.CLAUDE_MORE.format(n=picked) if bad else str(picked)
+        count = words.CLAUDE_CHOSEN_COUNT.format(chosen=more)
         rest = (words.CLAUDE_SET_NOW if now else words.CLAUDE_CHOSEN).format(
-            chosen=count, are=_many(picked, "is", "are")
+            count=count, are=_many(picked, "is", "are")
         )
+        links.append(_link(count, [r.key for r in rows if r.key in chosen]))
         if bad:
             say = f"{say} {rest}"
         else:
             but = _many(n, words.CLAUDE_ONE_SENT_BUT, words.CLAUDE_ALL_SENT_BUT)
             say = but.format(lead=lead, when=when, n=n, rest=rest)
-    result = {"short": short, "say": say, "sent": sent, "over": over, "used": used}
+    result = {"short": short, "say": say, "sent": sent, "over": over, "used": used, "links": links}
     return result | {"size": used + sum(over.values()), "room": None, "misfit": misfit}
 
 
@@ -1668,16 +1677,23 @@ def _claude_estimate(
     n = len(skills)
     chosen = sum(s.name_only for s in skills)
     bad = n - len(fit.full) - chosen
+    links = []
     if bad:
         skills_word, them = _many(n, "skill", "skills"), _many(bad, "it", "them")
-        body = words.CLAUDE_WOULD_DROP.format(on=on, bad=bad, n=n, skills=skills_word, them=them)
+        count = words.CLAUDE_WOULD_DROP_COUNT.format(bad=bad, n=n, skills=skills_word)
+        body = words.CLAUDE_WOULD_DROP.format(on=on, count=count, them=them)
+        missed = [s.id for s in skills if s.id not in fit.full and not s.name_only]
+        links.append(_link(count, missed))
     elif chosen:
         them = "1 skill shows" if chosen == 1 else f"{chosen} skills show"
-        body = words.CLAUDE_WOULD_KEEP_CHOSEN.format(on=on, chosen=them)
+        count = words.CLAUDE_WOULD_CHOSEN_COUNT.format(chosen=them)
+        body = words.CLAUDE_WOULD_KEEP_CHOSEN.format(on=on, count=count)
+        links.append(_link(count, [s.id for s in skills if s.name_only]))
     else:
         body = words.CLAUDE_WOULD_KEEP.format(on=on)
     short = words.CLAUDE_WOULD_SHORT.format(bad=bad, n=n) if bad else words.WOULD_FIT.format(n=n)
-    result = {"short": short, "say": frame.format(body), "sent": sent, "over": over}
+    say = frame.format(body)
+    result = {"short": short, "say": say, "sent": sent, "over": over, "links": links}
     misfit = {"kind": "name", "n": bad} if bad else None
     return result | {"used": fit.used, "size": fit.size, "room": None, "misfit": misfit}
 
@@ -2401,12 +2417,20 @@ def _codex_fact(
     # Full or cut only for skills whose full size is known; else only what the log shows.
     unknown = sum(r.sent is not None and r.then is None for r in rows)
     skills = _many(n, "skill", "skills")
+    kept = {
+        r.key: len(r.sent)
+        for r in rows
+        if r.sent is not None
+        and r.then is not None
+        and _codex_kind(len(r.sent), len(r.then)) == "cut"
+    }
+    links = []
     if out:
         short = words.CODEX_SHORT_OUT.format(out=out)
         them = _many(out, "it", "them")
-        say = words.CODEX_LEFT_OUT.format(
-            lead=lead, when=when, out=out, n=n, skills=skills, them=them
-        )
+        count = words.CODEX_LEFT_OUT_COUNT.format(out=out, n=n, skills=skills)
+        say = words.CODEX_LEFT_OUT.format(lead=lead, when=when, count=count, them=them)
+        links.append(_link(count, [r.key for r in rows if r.sent is None]))
     elif cuts and names_only:
         short = words.CODEX_SHORT_CUT.format(bad=len(cuts), n=n)
         say = words.CODEX_NAMES.format(lead=lead, when=when)
@@ -2415,16 +2439,17 @@ def _codex_fact(
         cut = f"{low:,}" if low == high else f"{low:,}–{high:,}"
         bad = len(cuts)
         short = words.CODEX_SHORT_CUT.format(bad=bad, n=n)
-        say = words.CODEX_CUT.format(
-            lead=lead,
-            when=when,
+        count = words.CODEX_CUT_COUNT.format(
             bad=bad,
             n=n,
             cut=cut,
             descriptions=_many(n, "description", "descriptions"),
             were=_many(bad, "was", "were"),
-            their=_many(bad, "its", "their"),
         )
+        say = words.CODEX_CUT.format(
+            lead=lead, when=when, count=count, their=_many(bad, "its", "their")
+        )
+        links.append(_link(count, [r.key for r in rows if r.key in kept]))
         if unknown:
             more = _many(unknown, words.CODEX_ONE_UNKNOWN, words.CODEX_MORE_UNKNOWN)
             say = f"{say} {more.format(n=unknown)}"
@@ -2435,19 +2460,13 @@ def _codex_fact(
     else:
         short = words.CODEX_SHORT_ALL.format(n=n)
         say = _many(n, words.CODEX_ONE_SENT, words.CODEX_ALL_SENT).format(lead=lead, when=when, n=n)
-    kept = {
-        r.key: len(r.sent)
-        for r in rows
-        if r.sent is not None
-        and r.then is not None
-        and _codex_kind(len(r.sent), len(r.then)) == "cut"
-    }
     misfit = None
     if out:
         misfit = {"kind": "out", "n": out, "names": [r.name for r in rows if r.sent is None]}
     elif cuts:
         misfit = {"kind": "cut", "n": len(cuts), "names": [r.name for r in rows if r.key in kept]}
     result = {"short": short, "say": say, "sent": sent, "over": over, "used": used, "kept": kept}
+    result["links"] = links
     return result | {
         "size": used + sum(over.values()),
         "room": None,
@@ -2473,23 +2492,28 @@ def _codex_estimate(skills: list[CodexSkill], fit: CodexFit, on: str, frame: str
     # The rule removes every description only when the names alone do not fit, so then at least
     # one skill is left out: `fit.cap` is a number in the branches below.
     cap = fit.cap or 0
+    links = []
     if out:
-        body = words.CODEX_WOULD_LEAVE_OUT.format(
-            on=on, out=out, n=n, skills=_many(n, "skill", "skills")
+        count = words.CODEX_WOULD_LEAVE_OUT_COUNT.format(
+            out=out, n=n, skills=_many(n, "skill", "skills")
         )
+        body = words.CODEX_WOULD_LEAVE_OUT.format(on=on, count=count)
+        links.append(_link(count, [s.id for s in skills if fit.sent.get(s.id) is None]))
     elif bad and cap == 0:
         body = words.CODEX_WOULD_NAMES.format(on=on)
     elif bad:
         # A cap of a few characters would round to 0.
         cap = cap if cap < 10 else round(cap / 10) * 10
-        body = words.CODEX_WOULD_CUT.format(
-            on=on,
+        count = words.CODEX_WOULD_CUT_COUNT.format(
             bad=bad,
             n=n,
             descriptions=_many(n, "description", "descriptions"),
             cap=f"{cap:,}",
             characters=_many(cap, "character", "characters"),
         )
+        body = words.CODEX_WOULD_CUT.format(on=on, count=count)
+        cut = [s for s in skills if _codex_kind(fit.sent.get(s.id), len(s.description)) != "full"]
+        links.append(_link(count, [s.id for s in cut]))
     else:
         body = words.CODEX_WOULD_KEEP.format(on=on)
     short = words.CODEX_WOULD_SHORT.format(bad=bad, n=n) if bad else words.WOULD_FIT.format(n=n)
@@ -2499,6 +2523,7 @@ def _codex_estimate(skills: list[CodexSkill], fit: CodexFit, on: str, frame: str
         if (n := fit.sent.get(s.id)) is not None and _codex_kind(n, len(s.description)) == "cut"
     }
     result = {"short": short, "say": frame.format(body), "sent": sent, "over": over, "kept": kept}
+    result["links"] = links
     misfit = {"kind": "out", "n": out} if out else {"kind": "cut", "n": bad} if bad else None
     return result | {"used": fit.used, "size": fit.size, "room": None, "misfit": misfit}
 

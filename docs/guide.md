@@ -170,7 +170,8 @@ the system prompt, MCP tools, instruction files, hooks or the chat.
 **Your skills**, a project's skills, the plugins from your Claude account, and **Built into Claude
 Code** or **Built into Codex**. A skill removed since the last chat is not on the page and no longer
 counts. Each header says how many skills the group has, how much of the list they take, and how
-many showed only a name. The groups you can turn off come first. A plugin's header has its **Turn
+many showed only a name; press the count in the verdict to open the groups of the skills it counts.
+The groups you can turn off come first. A plugin's header has its **Turn
 off** switch; the bar and the estimate count it at once, before you apply it. A group without a
 switch says why when you open it.
 

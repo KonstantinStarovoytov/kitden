@@ -163,3 +163,22 @@ const LOOK_WORDS = {
   lo: (client, card) => (card.client === "codex" ? `Cut short in ${client}'s skill list.` : `Shows only its name in ${client}'s skill list.`),
   off: (client) => `Off now: not in ${client}'s next skill list.`,
 };
+
+// The verdict in parts: plain words ({ text }), and the counting words the server marks (`links`:
+// { words, skills }) with the keys of the skills they count that a group on the page shows
+// ({ text, keys }). A count of skills in no group stays plain words: there is nothing to show.
+export function verdictParts(say, links = [], skills = []) {
+  const grouped = new Set(skills.filter((s) => s.group).map((s) => s.key));
+  const parts = [];
+  let at = 0;
+  for (const link of links || []) {
+    const found = say.indexOf(link.words, at);
+    const keys = link.skills.filter((key) => grouped.has(key));
+    if (found < 0 || !keys.length) continue;
+    if (found > at) parts.push({ text: say.slice(at, found) });
+    parts.push({ text: link.words, keys });
+    at = found + link.words.length;
+  }
+  if (at < say.length || !parts.length) parts.push({ text: say.slice(at) });
+  return parts;
+}
