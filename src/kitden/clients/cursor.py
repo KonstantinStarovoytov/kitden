@@ -50,7 +50,7 @@ from kitden.model import (
 from kitden.system import cursor_state_dir
 
 CLIENT = "cursor"
-RESTART = "Restart Cursor for this to take effect."
+RESTART = "Restart Cursor."
 # checked 2026-10-22 (cursor.com/docs/plugins): installed plugins are managed in Customize, and
 # an install is for the user or a project. The menu words come from spike S1 (Cursor 3.21).
 CURSOR_HINT = (

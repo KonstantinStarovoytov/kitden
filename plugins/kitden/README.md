@@ -60,9 +60,10 @@ the skill files of a plugin's newest version, when an update removed the version
 and whether a skill's `agents/openai.yaml` keeps it off the list.
 For a skill built into Claude Code, which has no file, it reads the description an earlier chat
 sent, from the newest chat files. To find the chat you wrote in last, it reads which turns of a chat a person typed (the mark, its time and folder), not what was typed. On Context, the chat list shows the date, the model and the folder's name of up to ten recent chats per client, read from the same chat files; the page's address holds only the picked chat's log file name, never a path, and nothing is kept.
-In a project that is a git worktree, it reads the `.git` file in the project's folder, which
-names the main checkout, and runs no git command. It uses it to show the worktree as part of
-that checkout.
+In a project or a chat's folder that is a git worktree, it reads the `.git` file there, which
+names the main checkout, and for a picked project git's list of its worktrees
+(`.git/worktrees/*/gitdir`); it runs no git command. It uses them to show the worktree as part of
+that checkout, and its chats as the project's.
 It uses them to size the skill list and keeps none of it. It also reads each skill's description
 from its `SKILL.md`, and its `when_to_use` only for its size, and
 `kitden show context` prints it, together with the names of the skills that did not fit in your

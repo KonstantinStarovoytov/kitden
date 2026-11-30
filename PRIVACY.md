@@ -37,9 +37,10 @@ nothing from it.
   the app gives it. When you turn one off on the page and press Apply, Kitden writes its key in
   `enabledPlugins` of Claude Code's settings, with a backup you can undo. Nothing goes to your
   account.
-- In a project that is a git worktree, the `.git` file in its folder, which names the main
-  checkout. Kitden uses it to tell which plugins and servers serve that project and to show the
-  worktree as part of its main checkout, and runs no git command.
+- In a project or a chat's folder that is a git worktree, the `.git` file there, which names the main
+  checkout; in a project picked on Context, git's list of its worktrees (`.git/worktrees/*/gitdir`).
+  Kitden uses them to tell which plugins and servers serve that project, to show the worktree as
+  part of its main checkout and to count its chats as the project's, and runs no git command.
 - Versions and plugin lists, from the clients' own commands.
 - A client you turned off in Kitden is not read, and none of its commands are run.
 

@@ -638,3 +638,10 @@ test('with Details open, Nothing is missing. is still the calm answer', async ()
   assert.equal(drawn, 1);
   closePanel({ instant: true, focus: false });
 });
+
+test('a short restart note joins the done words once, with no stop of its own', () => {
+  const step = (note) => ({ ...remove, steps: [{ client: 'codex', name: 'neon', restart_note: note }] });
+  assert.equal(changeWords(step('Restart Codex.')).done, 'Removed neon from Codex · Restart Codex');
+  // A change logged with the old words says them the same way.
+  assert.equal(changeWords(step('Restart Codex (the app and any open CLI sessions) for this to take effect.')).done, 'Removed neon from Codex · Restart Codex (the app and any open CLI sessions)');
+});

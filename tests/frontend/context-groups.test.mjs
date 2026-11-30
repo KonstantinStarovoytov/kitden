@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 // Context's groups as numbers and words (context-groups.js): what each group takes of the list the
 // page draws, in which order, and what its header says; and the Library's line for a plugin.
-const { FOLD_ABOVE, factsOf, groupLine, groupsOf, sideOf, takesLine } = await import('../../src/kitden/web/static/js/context-groups.js');
+const { FOLD_ABOVE, factsOf, groupLine, groupsOf, sideOf, takesLine, verdictParts } = await import('../../src/kitden/web/static/js/context-groups.js');
 
 // A skill as the server gives it: `key` is its name, unless the card has two of that name.
 const skill = (name, group, side, extra = {}) => ({ name, key: name, shown: name.split(':').at(-1), plugin: name.includes(':') ? name.split(':')[0] : null, group, side, size: 100, state: 'on', item: `i-${name}`, ...extra });
@@ -157,4 +157,30 @@ test("a skill's side on an estimate is read by its key", () => {
   const [builtIn, mine] = TWINS;
   const estimate = { sent: { dataviz: 300 }, over: { 'dataviz#2': 202 } };
   assert.deepEqual([sideOf(TWIN_CARD, builtIn, estimate, true), sideOf(TWIN_CARD, mine, estimate, true)], [0, 1]);
+});
+
+// The verdict in parts: counting words become a link to the skills they count that are in a group.
+test('counting words become a link to the skills they count', () => {
+  const say = 'In your last chat, 1 of 6 skills showed only a name. The agent may not have used it. 1 more showed only a name, as you chose.';
+  const links = [{ words: '1 of 6 skills showed only a name', skills: ['c'] }, { words: '1 more showed only a name', skills: ['p:y'] }];
+  assert.deepEqual(verdictParts(say, links, CARD.skills), [
+    { text: 'In your last chat, ' },
+    { text: '1 of 6 skills showed only a name', keys: ['c'] },
+    { text: '. The agent may not have used it. ' },
+    { text: '1 more showed only a name', keys: ['p:y'] },
+    { text: ', as you chose.' },
+  ]);
+});
+
+test('a count of skills in no group is plain words, and a link keeps only the skills in a group', () => {
+  const say = 'In your last chat, 2 of 6 skills showed only a name.';
+  const nowhere = [{ words: '2 of 6 skills showed only a name', skills: ['gone', 'lost'] }];
+  assert.deepEqual(verdictParts(say, nowhere, CARD.skills), [{ text: say }]);
+  const some = [{ words: '2 of 6 skills showed only a name', skills: ['gone', 'c'] }];
+  assert.deepEqual(verdictParts(say, some, CARD.skills)[1], { text: '2 of 6 skills showed only a name', keys: ['c'] });
+});
+
+test('a verdict without links, or with words it does not hold, is one plain part', () => {
+  assert.deepEqual(verdictParts('All sent.', undefined, CARD.skills), [{ text: 'All sent.' }]);
+  assert.deepEqual(verdictParts('All sent.', [{ words: 'nope', skills: ['a'] }], CARD.skills), [{ text: 'All sent.' }]);
 });

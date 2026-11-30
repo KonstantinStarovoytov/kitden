@@ -9,7 +9,7 @@
 // and turned off or on together: that too only adds their rows to the tray, one per skill.
 import { detailsCard, followTray, keepFrom } from "./details.js";
 import { chooseButton, offLine } from "./clients-choice.js";
-import { FOLD_ABOVE, groupLine, groupsOf, sideOf, turnedOn } from "./context-groups.js";
+import { FOLD_ABOVE, groupLine, groupsOf, sideOf, turnedOn, verdictParts } from "./context-groups.js";
 import { button, el, icon, reportError, withFocusKey } from "./dom.js";
 import { headActions } from "./map-page.js";
 import { animateTo, fold, riseHead } from "./motion.js";
@@ -58,7 +58,8 @@ const SLICE = 2;
 // "How this is counted" is open. `line`: where the limit line's parts stood last, to move them from
 // there as the bar's pieces move.
 // `groups`: per client, the keys of the groups opened (a group opens to its pills); `arrive`: the
-// group a link from the Library opens, glows and focuses once ({ client, key }).
+// group a link from the Library opens, glows and focuses once ({ client, key }); `shown`: the skills
+// a count in the verdict names, which glow and the first of which gets focus once ({ client, keys }).
 // `pick`: the skills picked (`keys`, each a `skill.key`) to turn off or on together, for one client and
 // the project picked at the top, in the order they were picked (the last one picked last); `anchor`
 // is where Shift starts, `left` how many the last press could not pick.
@@ -66,7 +67,7 @@ const SLICE = 2;
 // `pickBar`: the bar that says how many are picked. `lineMoves()`: the limit line is being dragged,
 // by pointer or keys. `hints`: per group drawn, where the line on how to pick several would go.
 const noPick = () => ({ client: null, project: null, keys: new Set(), anchor: null, left: 0 });
-const page = { windows: {}, client: null, open: null, hot: null, marks: new Map(), draft: "{}", bar: { at: "", spots: new Map() }, line: { at: "", lefts: new Map() }, how: false, groups: {}, arrive: null, heads: new Map(), pick: noPick(), pills: new Map(), pickBar: null, lineMoves: () => false, hints: [] };
+const page = { windows: {}, client: null, open: null, hot: null, marks: new Map(), draft: "{}", bar: { at: "", spots: new Map() }, line: { at: "", lefts: new Map() }, how: false, groups: {}, arrive: null, shown: null, heads: new Map(), pick: noPick(), pills: new Map(), pickBar: null, lineMoves: () => false, hints: [] };
 
 const fmt = (n) => n.toLocaleString("en-US");
 
@@ -157,13 +158,30 @@ function otherLine(card) {
   return line;
 }
 
-// A sentence of the verdict, its "Estimate:" start marked.
-function sentence(say, className) {
+// A sentence of the verdict, its "Estimate:" start marked. Its counting words (`links`, the
+// server's) are a link to the skills they count, on the card's groups.
+function sentence(say, className, links = null, card = null) {
   const node = el("p", className);
   const lead = say.match(ESTIMATE);
-  if (lead) node.append(el("span", "ctx-est", lead[0]), say.slice(lead[0].length));
-  else node.append(say);
+  if (lead) node.append(el("span", "ctx-est", lead[0]));
+  const parts = verdictParts(lead ? say.slice(lead[0].length) : say, links, card ? card.skills : []);
+  parts.forEach((part, i) => node.append(part.keys ? countLink(card, part, i) : part.text));
   return node;
+}
+
+function countLink(card, part, i) {
+  const link = button(part.text, () => showSkills(card, part.keys), "ctx-count");
+  link.dataset.focus = `count:${card.client}:${i}`;
+  return link;
+}
+
+// The skills a count names: their groups open, the skills glow for a moment, as a link's group
+// does, and the first gets focus, scrolled into view at once.
+function showSkills(card, keys) {
+  const opened = (page.groups[card.client] ||= new Set());
+  for (const skill of card.skills) if (keys.includes(skill.key) && skill.group) opened.add(skill.group);
+  page.shown = { client: card.client, keys, until: performance.now() + ARRIVE_MS, focused: false };
+  render();
 }
 
 export function renderContext(main, { again = false } = {}) {
@@ -226,7 +244,8 @@ export function renderContext(main, { again = false } = {}) {
   const after = (card.checked || counted) && index === 0 && shown ? card.after : null;
   // The verdict: the shown window's sentence (after Apply, the estimate), or the client's message
   // when it has no window. The room left (an estimate on the last chat's window) comes under it.
-  main.append(sentence(shown ? (after ? after.say : shown.result.say) : card.message || "", "ctx-verdict"));
+  const verdict = shown ? (after || shown.result) : null;
+  main.append(sentence(verdict ? verdict.say : card.message || "", "ctx-verdict", verdict && verdict.links, card));
   // The limit or the skills changed after the last chat: said under its verdict, with what Kitden
   // expects now. The picture and the sides show that estimate; the verdict and the card stay the
   // chat's fact.
@@ -574,6 +593,7 @@ function groupsFor(card, view, after, heat) {
   page.hints = [];
   all.forEach((facts, i) => list.append(groupNode(card, facts, view, after, heat, opened, `ctx-g-${card.client}-${i}`, facts.group.key === arrive, focus)));
   placeHint();
+  focusShown(card);
   // A drag across the pills of open groups (from a pill too, not from a header, a button or a line
   // of words, whose text stays for the mouse to select) picks the ones it crosses; with Cmd or Ctrl,
   // on top of what is picked.
@@ -754,6 +774,20 @@ function openInLibrary(group) {
   goTo("library", { kind: "plugin", name: group.lookup });
 }
 
+// The first skill a count names gets focus once, its group scrolled into view.
+function focusShown(card) {
+  const shown = page.shown;
+  if (!shown || shown.focused || shown.client !== card.client) return;
+  shown.focused = true;
+  requestAnimationFrame(() => {
+    const first = [...page.pills].find(([key, pill]) => shown.keys.includes(key) && pill.node.isConnected);
+    if (!first) return;
+    const box = first[1].node.closest(".ctx-group");
+    if (box && box.scrollIntoView) box.scrollIntoView({ block: "nearest" });
+    first[1].node.focus();
+  });
+}
+
 // Context on a client's group, opened, lit and focused: the Library's link to it.
 // The time it stays lit, as the Library's own arrival glows.
 const ARRIVE_MS = 1200;
@@ -773,6 +807,8 @@ function pillFor(card, skill, states, after, heat, result, look = null, whole = 
   const key = skill.key;
   const node = button("", (event) => { if (!keys(event)) openSkill(card.client, key); }, "ctx-pill");
   if (group) page.pills.set(key, { node, group, skill, said: null });
+  const named = page.shown && page.shown.client === card.client && performance.now() < page.shown.until;
+  if (group && named && page.shown.keys.includes(key)) node.classList.add("arrive");
   const picks = Boolean(group) && pickable(skill);
   // The browser's own Shift-click (a text selection) and Cmd-click do not happen either.
   node.addEventListener("mousedown", (event) => { if (keys(event)) event.preventDefault(); });

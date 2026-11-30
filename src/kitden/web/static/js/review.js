@@ -210,7 +210,7 @@ export function changeWords(change, previewBody) {
     what = `${what}${scope}`;
   }
   const notes = [...new Set(change.steps.map((s) => s.restart_note).filter(Boolean))]
-    .map((note) => note.replace(/,? for this to take effect\.?$/, ""));
+    .map((note) => note.replace(/(,? for this to take effect)?\.?$/, ""));
   const after = notes.length > 1 ? [`Restart or reload ${clients}`] : notes;
   return { title, done: [what, ...after].join(" · ") };
 }

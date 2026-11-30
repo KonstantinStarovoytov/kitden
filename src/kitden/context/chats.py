@@ -16,6 +16,7 @@ from kitden.context.claude_log import (
     prune,
 )
 from kitden.context.codex_log import CodexSent, _read_log, find_codex_log, last_codex_list
+from kitden.local_gateway.project import Place, place_of
 
 RECENT = 10  # the other chats the menu lists, at most
 
@@ -53,9 +54,10 @@ class Recent:
     sent: SentList  # its last list in the folder read; for Codex, CodexSent.list
 
 
-# Each log's row while Kitden runs, per client: (log, folder) -> (size, st_mtime_ns, row). A log
+# Each log's row while Kitden runs, per client: (log, place) -> (size, st_mtime_ns, row). A log
 # whose file has not changed is not read again; the client's logs no longer listed are dropped.
-_rows: dict[str, dict[tuple[Path, str | None], tuple[int, int, Recent | None]]] = {}
+# A worktree added or removed makes another place, so the logs are read again.
+_rows: dict[str, dict[tuple[Path, Place | None], tuple[int, int, Recent | None]]] = {}
 
 
 def _logs(client: str, root: Path) -> list[Path]:
@@ -91,6 +93,7 @@ def recent_chats(
     paths = _logs(client, root)
     memo = _rows.setdefault(client, {})
     prune(memo, set(paths))
+    place = place_of(folder) if folder is not None else None
     for path in paths:
         try:
             seen = path.stat()
@@ -101,7 +104,7 @@ def recent_chats(
     for changed, size, changed_ns, path in sorted(files, key=lambda f: f[0], reverse=True):
         if len(rows) >= RECENT and changed < rows[RECENT - 1].active:
             break
-        key = (path, folder)
+        key = (path, place)
         kept = memo.get(key)
         if kept is not None and kept[:2] == (size, changed_ns):
             row = kept[2]

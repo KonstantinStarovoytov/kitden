@@ -147,6 +147,7 @@ sends.
 **To look at another chat,** press the window card's label ("Last chat · Nov 29 · in kitden"). It
 opens a list of your recent chats for that client: the chat you wrote in last first, then up to ten
 others, newest first, each with its date, model and folder, and who started it when it was not you.
+A chat in a git worktree of a project is that project's chat, named by it with All projects.
 Pick one to see it on Context: the label then starts "Chat", and a line under the cards says it is
 another chat, with a button back to your last chat. The pick stays in the page's address, so Back
 and a reload keep it; another client or project goes back to its own last chat. The Overview,
@@ -170,7 +171,8 @@ the system prompt, MCP tools, instruction files, hooks or the chat.
 **Your skills**, a project's skills, the plugins from your Claude account, and **Built into Claude
 Code** or **Built into Codex**. A skill removed since the last chat is not on the page and no longer
 counts. Each header says how many skills the group has, how much of the list they take, and how
-many showed only a name. The groups you can turn off come first. A plugin's header has its **Turn
+many showed only a name; press the count in the verdict to open the groups of the skills it counts.
+The groups you can turn off come first. A plugin's header has its **Turn
 off** switch; the bar and the estimate count it at once, before you apply it. A group without a
 switch says why when you open it.
 
@@ -275,6 +277,7 @@ still has one in plain text, its **Details** offer **Move secrets to the Keychai
 
 Look at each change first. Apply keeps a backup for Undo. **Show changes** shows the exact
 edit; Apply writes it and checks the result. Open **Changes → Undo** to restore it.
+Kitden cannot see a `/reload-plugins`, so after one, press **Done** on the strip at the top.
 If Undo would overwrite newer edits, Kitden stops. When a newer change to the same setting is
 still applied, undo the newer one first. When **Apply all** fails, the tray names the change that
 did not go through, and why; Kitden puts every file back. Changes also offers **Redo…** and

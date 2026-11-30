@@ -14,6 +14,7 @@ from kitden.views.inventory import build_inventory
 from tests.unit.test_context_claude_log import assistant, list_entry, stamp, turn, write_chat
 from tests.unit.test_mcp_server import call
 from tests.unit.test_true_removals import _add_project, _skill, page  # noqa: F401 - fixture
+from tests.unit.test_worktree_chats import make_worktree
 
 POST = {"Origin": "http://127.0.0.1:47800", "X-Tool-Request": "1"}
 YOURS, AGENTS = "2026-11-26T12:00:00Z", "2026-11-29T12:00:00Z"
@@ -21,18 +22,24 @@ YOURS, AGENTS = "2026-11-26T12:00:00Z", "2026-11-29T12:00:00Z"
 
 def answers(page, monkeypatch, capsys, homes: str) -> dict:  # noqa: F811
     """Every answer about atlas's chat, for a home with (a) a chat of yours and a newer agent's
-    chat, or (b) the agent's chat alone. In both, beta showed only a name."""
+    chat, (b) the agent's chat alone, or (c) as (a) with your chat in a git worktree of atlas.
+    In all, beta showed only a name."""
     home = page.home
     atlas = _add_project(home, "work/atlas", {})
     for name in ("alpha", "beta"):
         _skill(home, ".claude/skills", name)
-    listed = list_entry(["alpha", "beta"], "- alpha: The alpha skill.\n- beta", folder=str(atlas))
-    chats = [("agents", AGENTS, "peer")] + ([("yours", YOURS, "human")] if homes == "a" else [])
-    for name, at, origin in chats:
+    (atlas / ".git").mkdir(exist_ok=True)
+    tree = make_worktree(atlas, atlas / ".claude/worktrees/w") if homes == "c" else atlas
+    chats = [("agents", AGENTS, "peer", atlas)]
+    chats += [("yours", YOURS, "human", tree)] if homes in "ac" else []
+    for name, at, origin, folder in chats:
+        listed = list_entry(
+            ["alpha", "beta"], "- alpha: The alpha skill.\n- beta", folder=str(folder)
+        )
         entries = [
             listed | {"timestamp": at},
             assistant("claude-opus-5-5"),
-            turn(origin, folder=str(atlas), at=at),
+            turn(origin, folder=str(folder), at=at),
         ]
         write_chat(home, "atlas", name, entries, stamp(at))
     page.post("/api/rescan", headers=POST)
@@ -62,6 +69,7 @@ def answers(page, monkeypatch, capsys, homes: str) -> dict:  # noqa: F811
     [
         ("a", "you", "Nov 26", "In your last chat"),
         ("b", "agent", "Nov 29", "In the last chat here"),
+        ("c", "you", "Nov 26", "In your last chat"),
     ],
 )
 def test_page_overview_scan_show_and_mcp_agree_on_one_chat(
@@ -92,8 +100,9 @@ def test_an_agents_chat_says_so_in_every_answer(page, monkeypatch, capsys):  # n
     assert got["finding"][0]["explanation"].endswith(f". {said}")
 
 
-def test_your_chat_changes_no_word(page, monkeypatch, capsys):  # noqa: F811
-    got = answers(page, monkeypatch, capsys, "a")
+@pytest.mark.parametrize("homes", ["a", "c"])
+def test_your_chat_changes_no_word(page, monkeypatch, capsys, homes):  # noqa: F811
+    got = answers(page, monkeypatch, capsys, homes)
     assert got["card"]["windows"][0]["tag"] == "Last chat · Nov 26"
     everything = json.dumps(got)
     for words in ("started by an agent", "scheduled task", "run by a script", "That chat was"):

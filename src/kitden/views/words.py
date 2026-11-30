@@ -260,28 +260,28 @@ LEAD_THIS = "In this chat"
 LEAD_LAST_HERE = "In the last chat here"
 CLAUDE_ALL_SENT = "{lead}{when}, all {n} skills were sent with their descriptions."
 CLAUDE_ONE_SENT = "{lead}{when}, your one skill was sent with its description."
-CLAUDE_NAMES_ONLY = (
-    "{lead}{when}, {bad} of {n} {skills} showed only a name. The agent may not have used {them}."
-)
+# A "{count}" is the counting words, which the page makes a link to the skills they count.
+CLAUDE_NAMES_ONLY = "{lead}{when}, {count}. The agent may not have used {them}."
+CLAUDE_NAMES_COUNT = "{bad} of {n} {skills} showed only a name"
 # Skills that showed only a name because they were set to Name only: a choice, not a misfit.
 # "{rest}" is CLAUDE_CHOSEN or CLAUDE_SET_NOW.
 CLAUDE_ALL_SENT_BUT = "{lead}{when}, all {n} skills were sent; {rest}"
 CLAUDE_ONE_SENT_BUT = "{lead}{when}, your one skill was sent; {rest}"
 CLAUDE_MORE = "{n} more"
 # Kitden can tell it was the setting at that chat (see context_view._chosen).
-CLAUDE_CHOSEN = "{chosen} showed only a name, as you chose."
+CLAUDE_CHOSEN = "{count}, as you chose."
+CLAUDE_CHOSEN_COUNT = "{chosen} showed only a name"
 # Kitden cannot tell: it says only what the setting is today.
-CLAUDE_SET_NOW = "{chosen} showed only a name and {are} set to Name only now."
+CLAUDE_SET_NOW = "{count} and {are} set to Name only now."
 CODEX_ALL_SENT = "{lead}{when}, all {n} skills were sent with full descriptions."
 CODEX_ONE_SENT = "{lead}{when}, your one skill was sent with its full description."
-CODEX_CUT = (
-    "{lead}{when}, {bad} of {n} {descriptions} {were} cut to {cut} characters. "
-    "The agent saw only {their} start."
-)
+CODEX_CUT = "{lead}{when}, {count}. The agent saw only {their} start."
+CODEX_CUT_COUNT = "{bad} of {n} {descriptions} {were} cut to {cut} characters"
 CODEX_LEFT_OUT = (
-    "{lead}{when}, Codex removed every description and left {out} of {n} {skills} "
-    "out of the list. The agent did not see {them} at all."
+    "{lead}{when}, Codex removed every description and {count}. "
+    "The agent did not see {them} at all."
 )
+CODEX_LEFT_OUT_COUNT = "left {out} of {n} {skills} out of the list"
 CODEX_NAMES = "{lead}{when}, Codex removed every description. The agent saw only the names."
 # A Codex list whose skill files Kitden cannot all find: no full or cut verdict.
 CODEX_SENT_UNKNOWN = (
@@ -320,18 +320,20 @@ AFTER_APPLY = "After Apply, estimate: {}"
 BEFORE_APPLY = "Without the change, estimate: {}"
 ON_WINDOW = "On a {size} window"
 WITH_LIMIT = "With this limit"
-CLAUDE_WOULD_DROP = (
-    "{on}, {bad} of {n} {skills} would show only a name. The agent may not use {them}."
-)
+CLAUDE_WOULD_DROP = "{on}, {count}. The agent may not use {them}."
+CLAUDE_WOULD_DROP_COUNT = "{bad} of {n} {skills} would show only a name"
 CLAUDE_WOULD_KEEP = "{on}, every skill would keep its description."
 # By a count, when the rule cannot say which descriptions a limit keeps: only about how many.
 CLAUDE_WOULD_DROP_ABOUT = (
     "{on}, about {bad} of {n} {skills} would show only a name. Kitden counted them and cannot "
     "tell which."
 )
-CLAUDE_WOULD_KEEP_CHOSEN = "{on}, everything would fit. {chosen} only a name, as you chose."
-CODEX_WOULD_LEAVE_OUT = "{on}, {out} of {n} {skills} would be left out and no description sent."
-CODEX_WOULD_CUT = "{on}, {bad} of {n} {descriptions} would be cut to about {cap} {characters}."
+CLAUDE_WOULD_KEEP_CHOSEN = "{on}, everything would fit. {count}, as you chose."
+CLAUDE_WOULD_CHOSEN_COUNT = "{chosen} only a name"
+CODEX_WOULD_LEAVE_OUT = "{on}, {count} and no description sent."
+CODEX_WOULD_LEAVE_OUT_COUNT = "{out} of {n} {skills} would be left out"
+CODEX_WOULD_CUT = "{on}, {count}."
+CODEX_WOULD_CUT_COUNT = "{bad} of {n} {descriptions} would be cut to about {cap} {characters}"
 CODEX_WOULD_NAMES = (
     "{on}, Codex would remove every description. The agent would see only the names."
 )

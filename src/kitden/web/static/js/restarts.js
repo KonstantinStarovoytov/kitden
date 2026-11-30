@@ -1,8 +1,9 @@
 // The amber strips at the top of every page: a client that must be restarted so it sees an Apply
 // (spec 2026-11-11, "Restart needed after an Apply"). One strip for each client, with the
-// client's own note and "Got it". There is no Restart button: the person restarts the client.
+// client's own note and "Done". There is no Restart button: the person restarts the client, and
+// Kitden cannot see a /reload-plugins (the process stays the same), so the person says Done.
 // GET /api/restarts says which clients still run from before the Apply. The page asks on load,
-// when a change ends, after Rescan and when the person comes back to the page, not on a timer. "Got it" hides that client's strip for
+// when a change ends, after Rescan and when the person comes back to the page, not on a timer. "Done" hides that client's strip for
 // that change in localStorage; without storage it hides it until the page loads again.
 import { getJson } from "./api.js";
 import { $, button, el, icon } from "./dom.js";
@@ -49,14 +50,14 @@ function stripNode(strip) {
   node.dataset.key = stripKey(strip);
   const mark = icon("triangle-alert", 16);
   mark.setAttribute("aria-hidden", "true");
-  const got = button("Got it", () => {
+  const got = button("Done", () => {
     gotIt(stripKey(strip));
     hiddenNow.add(stripKey(strip));
     const focused = node.contains(document.activeElement);
     draw();
     if (focused) $("#main").focus({ preventScroll: true });
   }, "btn ghost small");
-  got.setAttribute("aria-label", `Got it: ${strip.note}`);
+  got.setAttribute("aria-label", `Done: ${strip.note}`);
   node.append(mark, el("span", "restart-note", strip.note), got);
   return node;
 }

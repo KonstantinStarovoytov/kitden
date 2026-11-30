@@ -70,7 +70,7 @@ NEW_SESSION = "Start a new Claude Code session (or a new Code tab chat) for this
 # checked 2026-11-23 (/en/settings-reference): a top-level key of any settings file, the share
 # of the context window the skill list may use (default 0.01).
 LIMIT_KEY = "skillListingBudgetFraction"
-RELOAD = "Run /reload-plugins in Claude Code, or start a new session, for this to take effect."
+RELOAD = "Run /reload-plugins in Claude Code."
 ACCOUNT_HINT = "Stored in your Claude account. Change it in the Claude app or on claude.ai."
 # The row that stands for what the account keeps; not a plugin of its own.
 ACCOUNT_ROW = "Claude account plugins and connectors"
