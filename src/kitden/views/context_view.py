@@ -2120,6 +2120,7 @@ def _claude(
             "surface": found.surface,
             "folder": found.folder,
             "version": found.version,
+            "chat_kind": found.kind,  # whose chat it was: you, agent, scheduled, sdk
         },
         checked=checked,
         windows=windows,
@@ -2924,6 +2925,7 @@ def _codex(
             "surface": None,
             "folder": sent_list.folder,
             "version": sent_list.version,
+            "chat_kind": found.kind,  # you, or script for a `codex exec` run
         },
         checked=checked,
         windows=windows,

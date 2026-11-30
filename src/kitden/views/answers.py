@@ -114,10 +114,13 @@ def page_problems(inventory: Inventory, home: Path, folder: str) -> list[dict[st
         for c in contexts
         if c["windows"]
     }
+    # Whose chat each verdict is about, so an agent can tell.
+    kinds = {c["client"]: (c.get("fact") or {}).get("chat_kind") for c in contexts}
     found = []
     for card in skill_list_cards(contexts):
         names = misfits.get(card["clients"][0], [])
-        found.append(_card_finding("skill_list", card, names, ["skill"]))
+        finding = _card_finding("skill_list", card, names, ["skill"])
+        found.append(finding | {"chat_kind": kinds.get(card["clients"][0])})
     for card in unreadable_cards(inventory):
         path = (card["action"] or {}).get("copy")
         found.append(_card_finding("unreadable", card, [], []) | {"path": path})
