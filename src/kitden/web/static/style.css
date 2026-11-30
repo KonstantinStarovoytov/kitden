@@ -1319,7 +1319,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-client:hover { color: var(--ink); }
 .ctx-client.on { background: var(--route-soft); border-color: var(--route); color: var(--ink); }
 .ctx-wins { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 900px; margin: 0 0 18px; }
-.ctx-win { position: relative; display: grid; grid-template-columns: auto auto minmax(0, 1fr); column-gap: 9px; align-items: center; text-align: left; padding: 12px 14px; background: var(--panel); border: 1px solid var(--wire); border-radius: 10px; color: var(--ink); font: inherit; cursor: pointer; transition: background-color var(--t-fast) ease, border-color var(--t-fast) ease; }
+.ctx-win { position: relative; display: grid; grid-template-columns: auto 1fr minmax(0, auto); column-gap: 9px; align-items: center; text-align: left; padding: 12px 14px; background: var(--panel); border: 1px solid var(--wire); border-radius: 10px; color: var(--ink); font: inherit; cursor: pointer; transition: background-color var(--t-fast) ease, border-color var(--t-fast) ease; }
 /* The card's one click target, over the whole card; it paints above the card's own parts. The
    ring of a key's focus is drawn on the card. */
 .ctx-win-hit { position: absolute; inset: 0; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
@@ -1335,7 +1335,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
    On a phone it wraps instead. */
 .ctx-tagbox { position: relative; z-index: 1; justify-self: end; min-width: 0; max-width: 100%; font-size: 11px; color: var(--ink-3); text-align: right; }
 .chat-tag { position: relative; display: inline-flex; align-items: center; gap: 4px; margin: -3px -6px; padding: 3px 6px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-3); font: inherit; font-size: 11px; text-align: right; cursor: pointer; transition: background-color var(--t-fast) ease; }
-.chat-tag { max-width: 100%; }
+.chat-tag { max-width: calc(100% + 12px); } /* its margins are -6px a side */
 .chat-tag > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-tag:hover, .chat-tag[aria-expanded="true"] { background: var(--dim); color: var(--ink-2); }
 /* While a slow read of the chats runs (parts.js busyWhile): a spinner where the chevron is. */

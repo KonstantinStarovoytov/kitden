@@ -63,7 +63,10 @@ def label_on_context(page):
 
 @pytest.mark.parametrize("before_start", [in_a_gone_worktree], indirect=True)
 def test_a_chat_in_a_worktree_is_in_its_project(page, demo):
-    expect(label_on_context(page)).to_have_text("Last chat · Oct 1 · in atlas")
+    label = label_on_context(page)
+    expect(label).to_have_text("Last chat · Oct 1 · in atlas")
+    # A label that fits is not cut.
+    assert label.locator("span").first.evaluate("node => node.scrollWidth <= node.clientWidth")
 
 
 @pytest.mark.parametrize("before_start", [in_a_worktree], indirect=True)
