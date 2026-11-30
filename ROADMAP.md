@@ -9,6 +9,10 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Small fixes before 1.0:** removing a skill's folder says "Removed, except in atlas" when a
+  project keeps its own copy, not just "Removed". The page reads skills again when a skill's
+  folder is moved in or out. A `kitden show` or MCP item names `secret_present` only when it has
+  a secret, so one client's answer stays under 50,000 characters on the large sample (#PR).
 - **Context reads the chat you wrote in:** Context, the Overview, `kitden scan`, `kitden show` and
   the MCP answers read the last chat you typed in, not the last one an agent started; another chat
   is shown only when you have none, and says whose it is (#261).
