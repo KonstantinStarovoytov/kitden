@@ -103,7 +103,9 @@ def test_the_library_line_follows_an_apply(page, demo):
 def test_all_projects_on_context_names_the_last_chats_folder(page, demo):
     open_codex(page)
     main = page.get_by_role("main")
-    expect(main.locator(".ctx-win em").first).to_have_text(re.compile(r"Last chat · .* · in atlas"))
+    # The first card's label is the chat menu's button.
+    label = main.locator(".ctx-win .chat-tag")
+    expect(label).to_have_text(re.compile(r"Last chat · .* · in atlas"))
     group = page.locator('.ctx-group[data-group="plugin:browser@openai-bundled"]')
     expect(group).to_contain_text("atlas's own settings set this plugin")
     # The Library says the same for all projects: on, and off in atlas by its own settings.
