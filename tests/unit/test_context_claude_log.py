@@ -1,6 +1,7 @@
 """Claude Code's last skill list, read from chat logs written into a sandbox home."""
 
 import json
+import math
 import os
 import time
 from datetime import datetime
@@ -627,3 +628,53 @@ def test_no_names_reads_nothing(tmp_path, monkeypatch):
     write_chat(tmp_path, "p", "chat", [list_entry(["init"], "- init: Sets up.")], 100)
     read = spy_reads(monkeypatch)
     assert earlier_descriptions(tmp_path / ".claude", []) == {} and read == []
+
+
+def test_newer_agents_logs_are_not_read_line_by_line_when_looking_for_yours(tmp_path, monkeypatch):
+    yours = [list_entry(["a"], "- a: Mine."), turn("human", at="2026-11-09T10:00:00Z")]
+    write_chat(tmp_path, "p", "yours", yours, stamp("2026-11-09T10:00:00Z"))
+    for n in range(20):
+        at = f"2026-11-{10 + n}T10:00:00Z"
+        agents = [list_entry(["a"], "- a: Agent.", at=at), turn("peer", at=at)]
+        write_chat(tmp_path, "p", f"agent{n}", agents, stamp(at))
+    read = []
+    whole = claude_log._read_chat
+    monkeypatch.setattr(
+        claude_log, "_read_chat", lambda p, f, *m: read.append(p.stem) or whole(p, f, *m)
+    )
+    assert last_claude_list(tmp_path / ".claude", None, mine=True).skills == (("a", "Mine."),)
+    assert read == ["yours"]
+
+
+def test_the_quick_look_never_skips_an_unmarked_log(tmp_path):
+    # The unmarked log's file is older, but its list is newer than the marked log's last turn.
+    unmarked = [list_entry(["a"], "- a: Unmarked.", at="2026-11-09T12:00:00Z")]
+    write_chat(tmp_path, "p", "unmarked", unmarked, stamp("2026-11-09T12:30:00Z"))
+    marked = [
+        list_entry(["a"], "- a: Marked.", at="2026-11-09T09:00:00Z"),
+        turn("human", at="2026-11-09T11:00:00Z"),
+        assistant(),
+    ]
+    write_chat(tmp_path, "p", "marked", marked, stamp("2026-11-09T13:00:00Z"))
+    assert last_claude_list(tmp_path / ".claude", None, mine=True).skills == (("a", "Unmarked."),)
+
+
+def test_the_quick_look_reads_a_log_whose_last_human_line_is_cut(tmp_path):
+    whole = [list_entry(["a"], "- a: Live."), turn("human", at="2026-11-09T11:00:00Z")]
+    cut = '{"type": "user", "turnOrigin": "human", "message": {"content": "Do'
+    path = write_chat(tmp_path, "p", "live", whole, stamp("2026-11-09T12:00:00Z"), raw_tail=cut)
+    assert claude_log._latest_mine(path, None) == math.inf
+    got = last_claude_list(tmp_path / ".claude", None, mine=True)
+    assert (got.skills, got.typed) == ((("a", "Live."),), "2026-11-09T11:00:00Z")
+
+
+def test_the_quick_look_finds_a_folder_however_the_log_spells_it(tmp_path):
+    folder = '/work/проект "один"'
+    entries = [list_entry(["a"], "- a: Mine.", folder=folder), turn("human", folder=folder)]
+    for n, plain in enumerate((True, False)):
+        path = write_chat(tmp_path, f"p{n}", "chat", [], 100)
+        path.write_text("".join(json.dumps(e, ensure_ascii=plain) + "\n" for e in entries))
+        os.utime(path, (stamp("2026-11-09T10:00:00Z"),) * 2)
+        assert claude_log._latest_mine(path, folder) == stamp("2026-11-09T10:00:00Z")
+        assert claude_log._latest_mine(path, "/work/other") is None
+    assert last_claude_list(tmp_path / ".claude", folder, mine=True).skills == (("a", "Mine."),)

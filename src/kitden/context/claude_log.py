@@ -20,6 +20,8 @@ YOU, AGENT, SCHEDULED, SDK = "you", "agent", "scheduled", "sdk"
 INTERACTIVE = {"claude-desktop": "in the Claude app", "cli": "in the terminal"}
 
 LISTING = b'"skill_listing"'  # in the line of every list
+MARK = b'"turnOrigin"'  # in the line of every turn's mark
+HUMAN = re.compile(rb'"turnOrigin"\s*:\s*"human"')
 STAMP = re.compile(rb'"timestamp"\s*:\s*"([^"]*)"')
 ASSISTANT = re.compile(r'"type"\s*:\s*"assistant"')
 MODEL = re.compile(r'"model"\s*:\s*"([^"]*)"')
@@ -301,8 +303,7 @@ def _latest_list(path: Path, folder: str | None) -> float | None:
     # a picked project, 402 of them with an older list of that project, so the file's time ruled
     # none of them out and reading them took 4 s on every read of the page; this takes 0.4 s.
     """
-    # The folder as a JSON string, with other letters as they are and as \u escapes.
-    spellings = {json.dumps(folder, ensure_ascii=plain).encode() for plain in (True, False)}
+    spellings = _spellings(folder)
     latest = None
     with path.open("rb") as file:
         try:
@@ -316,6 +317,43 @@ def _latest_list(path: Path, folder: str | None) -> float | None:
                 end = data.find(b"\n", at)
                 end = len(data) if end == -1 else end
                 at = data.find(LISTING, end)
+                if folder is not None and all(data.find(s, start, end) == -1 for s in spellings):
+                    continue
+                times = [_time(t.decode(errors="replace")) for t in STAMP.findall(data, start, end)]
+                # A line with no time Kitden can read rules nothing out.
+                top = max(times) if times and all(times) else math.inf
+                latest = top if latest is None else max(latest, top)
+    return latest
+
+
+def _spellings(folder: str | None) -> set[bytes]:
+    """The folder as a JSON string, with other letters as they are and as escapes."""
+    return {json.dumps(folder, ensure_ascii=plain).encode() for plain in (True, False)}
+
+
+def _latest_mine(path: Path, folder: str | None) -> float | None:
+    """The latest time the user can have typed in this log (in the folder, when one is picked):
+    the latest time on a line marked `human`, or for a log with no marks at all, `_latest_list`.
+    None when the log has marks and no such line: it is not the user's. Found by a search of the
+    raw file, as `_latest_list` is, and never earlier than `chat_rank` of a full read."""
+    spellings = _spellings(folder)
+    latest = None
+    with path.open("rb") as file:
+        try:
+            data = mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ)
+        except ValueError:  # an empty file cannot be mapped
+            return None
+        with data:
+            at = data.find(MARK)
+            if at == -1:  # no marks: an older client, perhaps the terminal
+                return _latest_list(path, folder)
+            while at != -1:
+                start = data.rfind(b"\n", 0, at) + 1
+                end = data.find(b"\n", at)
+                end = len(data) if end == -1 else end
+                at = data.find(MARK, end)
+                if HUMAN.search(data, start, end) is None:
+                    continue
                 if folder is not None and all(data.find(s, start, end) == -1 for s in spellings):
                     continue
                 times = [_time(t.decode(errors="replace")) for t in STAMP.findall(data, start, end)]
@@ -402,7 +440,12 @@ def last_claude_list(
     when they last typed there (`chat_rank`)."""
     chats = (config / "projects").glob("*/*.jsonl")  # not */*/subagents/*
     if mine:
-        return newest(chats, lambda path: _read_chat(path, folder, True), None, chat_rank)
+        return newest(
+            chats,
+            lambda path: _read_chat(path, folder, True),
+            lambda path: _latest_mine(path, folder),
+            chat_rank,
+        )
     return newest(
         chats,
         lambda path: _read_chat(path, folder),
