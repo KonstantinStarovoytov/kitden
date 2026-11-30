@@ -15,8 +15,8 @@ CLIENT = "claude_code"
 # Who a chat is: the user's, or one nobody typed in (an agent's, a scheduled task, a script).
 YOU, AGENT, SCHEDULED, SDK = "you", "agent", "scheduled", "sdk"
 
-# checked 2026-11-09 (real logs): `claude-desktop`. `cli` is not confirmed yet; one terminal chat
-# will confirm it. An entrypoint not here is still read, without a surface.
+# checked 2026-11-09 (real logs): `claude-desktop`; 2026-11-30 (a terminal chat, Claude Code
+# 2.1.311): `cli`. An entrypoint not here is still read, without a surface.
 INTERACTIVE = {"claude-desktop": "in the Claude app", "cli": "in the terminal"}
 
 LISTING = b'"skill_listing"'  # in the line of every list
@@ -154,7 +154,8 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
     # the list's model is the first one to answer after it.
     # checked 2026-11-29 (real logs, Claude app 2.1.295-2.1.330): a `user` entry that starts a
     # turn has `turnOrigin`, with timestamp, cwd and entrypoint; `human` is the user typing. A
-    # tool's result has none. Whether the terminal writes it: not checked.
+    # tool's result has none. checked 2026-11-30 (a terminal chat, Claude Code 2.1.311): the
+    # terminal writes it too. From which version on: not checked.
     """
     result: SentList | Unreadable | None = None
     origins: set[str] = set()

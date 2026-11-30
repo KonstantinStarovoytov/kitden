@@ -678,3 +678,15 @@ def test_the_quick_look_finds_a_folder_however_the_log_spells_it(tmp_path):
         assert claude_log._latest_mine(path, folder) == stamp("2026-11-09T10:00:00Z")
         assert claude_log._latest_mine(path, "/work/other") is None
     assert last_claude_list(tmp_path / ".claude", folder, mine=True).skills == (("a", "Mine."),)
+
+
+def test_a_terminal_chat_with_human_turns_is_yours(tmp_path):
+    # Seen 2026-11-30 (Claude Code 2.1.311): a terminal chat marks its typed turns `human`.
+    entries = [
+        turn("human", at="2026-11-09T09:00:00Z", entrypoint="cli"),
+        list_entry(["a"], "- a: A.", entrypoint="cli"),
+        turn("human", at="2026-11-09T11:00:00Z", entrypoint="cli"),
+    ]
+    write_chat(tmp_path, "p", "term", entries, stamp("2026-11-09T11:00:00Z"))
+    got = last_claude_list(tmp_path / ".claude", None, mine=True)
+    assert (got.kind, got.typed, got.surface) == ("you", "2026-11-09T11:00:00Z", "in the terminal")
