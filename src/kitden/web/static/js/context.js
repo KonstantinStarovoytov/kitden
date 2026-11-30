@@ -109,15 +109,20 @@ function chipFor(card, shown) {
   return chip;
 }
 
-function windowCard(w, index, shown, card) {
-  const node = button("", () => {
+// A window card. The card is no button: a button cannot hold the chat menu's button (`tag`, put
+// where the tag is). Its one click target is an empty button over the whole card; only the tag
+// sits above it.
+function windowCard(w, index, shown, card, tag = null) {
+  const node = el("div", "ctx-win");
+  node.classList.toggle("on", index === shown);
+  const hit = button("", () => {
     page.windows[card.client] = index;
     render();
-  }, "ctx-win");
-  node.setAttribute("aria-pressed", String(index === shown));
-  node.classList.toggle("on", index === shown);
-  node.dataset.focus = `window:${card.client}:${index}`;
-  node.append(lampNode(windowLamp(w, index, card)), el("b", null, w.title), el("em", null, w.tag), el("small", null, w.models), el("span", "ctx-short", w.result.short));
+  }, "ctx-win-hit");
+  hit.setAttribute("aria-pressed", String(index === shown));
+  hit.setAttribute("aria-label", `${w.title}, ${w.tag}`);
+  hit.dataset.focus = `window:${card.client}:${index}`;
+  node.append(hit, lampNode(windowLamp(w, index, card)), el("b", null, w.title), tag || el("em", null, w.tag), el("small", null, w.models), el("span", "ctx-short", w.result.short));
   return node;
 }
 

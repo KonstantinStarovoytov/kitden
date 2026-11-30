@@ -9,6 +9,7 @@ import pytest
 from playwright.sync_api import expect
 
 from kitden.demo.sample import CHAT_AT
+from tests.browser.conftest import window_card
 from tests.browser.test_one_state import project_id
 
 pytestmark = pytest.mark.browser
@@ -45,7 +46,7 @@ def before_start():
 
 def window(page):
     main = page.get_by_role("main")
-    return main.get_by_role("button", name=re.compile(r"window Last chat")).first
+    return window_card(main, re.compile(r"window, Last chat")).first
 
 
 def test_an_agents_chat_says_so_on_context_and_the_overview(page, demo):

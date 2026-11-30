@@ -282,6 +282,12 @@ def origin(demo) -> str:
     return f"{parts.scheme}://{parts.netloc}"
 
 
+def window_card(main, name: "str | re.Pattern[str]"):
+    """A window card on Context, by its click target's name, as "200K window, Last chat · Oct 1".
+    The card holds the words; `.ctx-win-hit` in it is the button, pressed when it is picked."""
+    return main.locator(".ctx-win").filter(has=main.page.get_by_role("button", name=name))
+
+
 def change_states(page, demo) -> list[str]:
     """The state of each change Kitden recorded, as /api/changes gives them."""
     return [change["state"] for change in page.request.get(f"{origin(demo)}/api/changes").json()]

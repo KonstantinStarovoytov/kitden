@@ -6,6 +6,8 @@ import re
 import pytest
 from playwright.sync_api import expect
 
+from tests.browser.conftest import window_card
+
 pytestmark = pytest.mark.browser
 
 # The medium sample's last Claude Code chat (tests/unit/test_demo_home.py): 4 of 20 skills
@@ -19,8 +21,8 @@ def test_context_shows_the_last_chat_and_the_skills_that_were_cut(page, demo):
     page.get_by_role("link", name="Context", exact=True).click()
     main = page.get_by_role("main")
     expect(main.get_by_role("heading", name="Do your skills fit?")).to_be_visible()
-    window = main.get_by_role("button", name=re.compile(r"^200K window Last chat"))
-    expect(window).to_have_attribute("aria-pressed", "true")
+    window = window_card(main, re.compile(r"^200K window, Last chat"))
+    expect(window.locator(".ctx-win-hit")).to_have_attribute("aria-pressed", "true")
     expect(window).to_contain_text("4 of 20 showed only a name")
     expect(main.get_by_text("4 of 20 skills showed only a name")).to_be_visible()
     # Only a name: these four, by name and size, and no other, each in the group of its source.
@@ -39,7 +41,9 @@ def test_context_shows_the_last_chat_and_the_skills_that_were_cut(page, demo):
     for name in CODEX:
         expect(full.filter(has_text=re.compile(rf"^{name}[\d,]+$"))).to_be_visible()
     # Codex's own words: its last chat's window says all four were sent in full, none cut short.
-    window = main.get_by_role("button", name=re.compile(r" window Last chat"), pressed=True)
+    window = main.locator(".ctx-win.on")
+    hit = window.locator(".ctx-win-hit")
+    expect(hit).to_have_accessible_name(re.compile(r" window, Last chat"))
     expect(window).to_contain_text(f"All {len(CODEX)} sent in full")
     expect(main.locator(".ctx-group .ctx-pill.lo")).to_have_count(0)
 
@@ -53,7 +57,7 @@ def test_a_project_with_no_chat_of_its_own_shows_the_last_chat_there_is(page, de
     website = next(p["id"] for p in projects if p["path"].endswith("/website"))
     page.evaluate(f"location.hash = '#context?project={website}'")
     main = page.get_by_role("main")
-    window = main.get_by_role("button", name=re.compile(r"^200K window Last chat"))
+    window = window_card(main, re.compile(r"^200K window, Last chat"))
     expect(window).to_contain_text("in atlas")
     expect(main.get_by_text("4 of 20 skills showed only a name")).to_be_visible()
     expect(main).not_to_contain_text("No Claude Code chat yet")

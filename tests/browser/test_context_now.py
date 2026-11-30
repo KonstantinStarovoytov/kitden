@@ -11,7 +11,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from tests.browser.conftest import SETTINGS, wait_until
+from tests.browser.conftest import SETTINGS, wait_until, window_card
 from tests.browser.test_limit_line import (
     bar_box,
     codex_chat_alone,
@@ -71,7 +71,7 @@ class TestAdded:
         main = page.get_by_role("main")
         # The fact: the verdict and the window card.
         expect(main).to_contain_text(FACT)
-        window = main.get_by_role("button", name=re.compile(r"^200K window Last chat"))
+        window = window_card(main, re.compile(r"^200K window, Last chat"))
         expect(window).to_contain_text("4 of 20 showed only a name")
         # The estimate, under it; the bar, the boxes and the limit line count the same.
         expect(main).to_contain_text(CHANGED)
@@ -86,7 +86,7 @@ class TestAdded:
             expect(names.filter(has_text=name)).to_have_count(1)
         expect(handle).to_have_attribute("aria-valuetext", "1% now · 6 of 22 show only a name")
         # Another window's estimate holds them too, and says nothing of the last chat.
-        main.get_by_role("button", name=re.compile(r"^1M window Estimate")).click()
+        main.get_by_role("button", name=re.compile(r"^1M window, Estimate")).click()
         expect(main).not_to_contain_text(CHANGED)
         expect(page.locator(".ctx-pill")).to_have_count(22)
         assert boxes(page) == [22, 0]
@@ -204,7 +204,7 @@ class TestCodexAdded:
         main = page.get_by_role("main")
         fact = "all 3 skills were sent with full descriptions."
         expect(main).to_contain_text(fact)
-        window = main.get_by_role("button", name=re.compile(r"Last chat · Nov 20"))
+        window = window_card(main, re.compile(r"Last chat · Nov 20"))
         expect(window).to_contain_text("All 3 sent in full")
         expect(main).to_contain_text(CHANGED)
         expect(main).to_contain_text(re.compile(r"Estimate: On a \d+K window, .*4 of 5 desc"))

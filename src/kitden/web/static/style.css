@@ -1315,7 +1315,12 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-client:hover { color: var(--ink); }
 .ctx-client.on { background: var(--route-soft); border-color: var(--route); color: var(--ink); }
 .ctx-wins { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 900px; margin: 0 0 18px; }
-.ctx-win { display: grid; grid-template-columns: auto 1fr auto; column-gap: 9px; align-items: center; text-align: left; padding: 12px 14px; background: var(--panel); border: 1px solid var(--wire); border-radius: 10px; color: var(--ink); font: inherit; cursor: pointer; transition: background-color var(--t-fast) ease, border-color var(--t-fast) ease; }
+.ctx-win { position: relative; display: grid; grid-template-columns: auto 1fr auto; column-gap: 9px; align-items: center; text-align: left; padding: 12px 14px; background: var(--panel); border: 1px solid var(--wire); border-radius: 10px; color: var(--ink); font: inherit; cursor: pointer; transition: background-color var(--t-fast) ease, border-color var(--t-fast) ease; }
+/* The card's one click target, over the whole card; it paints above the card's own parts. The
+   ring of a key's focus is drawn on the card. */
+.ctx-win-hit { position: absolute; inset: 0; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
+.ctx-win-hit:focus-visible { outline: none; }
+.ctx-win:has(> .ctx-win-hit:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .ctx-win:hover { border-color: var(--lamp-off); }
 .ctx-win.on { background: var(--route-soft); border-color: var(--route); }
 .ctx-win b { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
