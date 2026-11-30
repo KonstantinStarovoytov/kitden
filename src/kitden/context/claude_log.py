@@ -10,6 +10,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
+from kitden.local_gateway.project import Place, place_of
+
 CLIENT = "claude_code"
 
 # Who a chat is: the user's, or one nobody typed in (an agent's, a scheduled task, a script).
@@ -145,7 +147,8 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
     """The last list this chat sent, or None when it sent none. A chat whose list has a shape
     Kitden does not know is Unreadable, on any version of the client. Only lines with a list, a
     model or a turn's mark are parsed. With `mine`, None unless the chat is the user's: a turn
-    they typed in the folder (any folder when None), or no marks at all.
+    they typed in the folder (any folder when None), or no marks at all. The folder's chats are
+    those in it or in one of its worktrees (`Place`).
 
     # checked 2026-11-09 (real logs, Claude Code 2.1.309): entry fields timestamp, version,
     # entrypoint, cwd, isSidechain; attachment fields type, isInitial, skillCount, names, content;
@@ -159,6 +162,7 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
     # tool's result has none. checked 2026-11-30 (a terminal chat, Claude Code 2.1.311): the
     # terminal writes it too. From which version on: not checked.
     """
+    place = place_of(folder) if folder is not None else None
     result: SentList | Unreadable | None = None
     origins: set[str] = set()
     marked = False  # a line holds a turn's mark
@@ -180,7 +184,7 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
                         origins.add(origin)
                     sdk_entry = sdk_entry or _sdk(entry)
                     at = str(entry.get("timestamp", ""))
-                    here = folder is None or entry.get("cwd") == folder
+                    here = place is None or place.holds(entry.get("cwd"))
                     if origin == "human" and here and (not typed or _time(at) > _time(typed)):
                         typed = at
                     continue
@@ -197,7 +201,7 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
                 sdk_entry = sdk_entry or _sdk(entry)
                 # checked 2026-11-22 (real logs, Claude app 2.1.325): one chat can send lists
                 # from more than one folder when its folder changes. Keep the picked folder's.
-                if folder is not None and entry.get("cwd") != folder:
+                if place is not None and not place.holds(entry.get("cwd")):
                     continue
                 entrypoint = entry.get("entrypoint")
                 version = entry.get("version")
@@ -354,7 +358,7 @@ def _latest_list(path: Path, folder: str | None) -> float | None:
     # a picked project, 402 of them with an older list of that project, so the file's time ruled
     # none of them out and reading them took 4 s on every read of the page; this takes 0.4 s.
     """
-    spellings = _spellings(folder)
+    spellings = _spellings(place_of(folder) if folder is not None else None)
     latest = None
     with path.open("rb") as file:
         try:
@@ -377,14 +381,23 @@ def _latest_list(path: Path, folder: str | None) -> float | None:
     return latest
 
 
-def _spellings(folder: str | None) -> set[bytes]:
-    """The folder as a JSON string, with other letters as they are and as escapes."""
-    return {json.dumps(folder, ensure_ascii=plain).encode() for plain in (True, False)}
+def _spellings(place: Place | None) -> set[bytes]:
+    """The place's folders as JSON strings, with other letters as they are and as escapes; a
+    folder that is only a start has no closing quote. None: nothing to look for."""
+    if place is None:
+        return set()
+    found = set()
+    for folder, whole in place.searched():
+        for plain in (True, False):
+            text = json.dumps(folder, ensure_ascii=plain)
+            found.add((text if whole else text[:-1]).encode())
+    return found
 
 
-# The quick look's answers while Kitden runs: (log, folder) -> (size, st_mtime_ns, answer). A
-# log whose file has not changed is not searched again; logs no longer listed are dropped.
-_looked: dict[tuple[Path, str | None], tuple[int, int, float | None]] = {}
+# The quick look's answers while Kitden runs: (log, place) -> (size, st_mtime_ns, answer). A
+# log whose file has not changed is not searched again; logs no longer listed are dropped. A
+# worktree added or removed makes another place, so it is searched again.
+_looked: dict[tuple[Path, Place | None], tuple[int, int, float | None]] = {}
 
 
 def _latest_mine(path: Path, folder: str | None) -> float | None:
@@ -395,7 +408,7 @@ def _latest_mine(path: Path, folder: str | None) -> float | None:
     # logs of 5 MB newer than it, the page's read of Context went from 51 to 143 ms.
     """
     seen = path.stat()
-    key = (path, folder)
+    key = (path, place_of(folder) if folder is not None else None)
     kept = _looked.get(key)
     if kept is not None and kept[:2] == (seen.st_size, seen.st_mtime_ns):
         return kept[2]
@@ -409,7 +422,7 @@ def _search_mine(path: Path, folder: str | None) -> float | None:
     the latest time on a line marked `human`, or for a log with no marks at all, `_latest_list`.
     None when the log has marks and no such line: it is not the user's. Found by a search of the
     raw file, as `_latest_list` is, and never earlier than `chat_rank` of a full read."""
-    spellings = _spellings(folder)
+    spellings = _spellings(place_of(folder) if folder is not None else None)
     latest = None
     with path.open("rb") as file:
         try:

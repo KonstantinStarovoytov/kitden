@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TypeGuard
 
 from kitden.context.claude_log import YOU, SentList, Unreadable, _changed_last, chat_id_ok, newest
+from kitden.local_gateway.project import belongs_to
 
 CLIENT = "codex"
 
@@ -136,7 +137,7 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
                 kind = SCRIPT if payload.get("source") == "exec" else YOU
                 if mine and kind != YOU:
                     return None
-                if folder is not None and payload.get("cwd") != folder:
+                if folder is not None and not belongs_to(payload.get("cwd"), folder):
                     return None
                 meta = payload
             elif "<skills_instructions>" in line or '"turn_context"' in line:

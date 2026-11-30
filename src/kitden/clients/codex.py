@@ -62,7 +62,7 @@ from kitden.model import (
 from kitden.views.words import CHANGE_UNREAD, CODEX_SKILLS_NOT_TABLES, UNTRUSTED
 
 CLIENT = "codex"
-RESTART = "Restart Codex (the app and any open CLI sessions) for this to take effect."
+RESTART = "Restart Codex."
 # checked 2026-11-15 (learn.chatgpt.com/docs/build-skills): `[skills] max_context_tokens`, the
 # skill list's limit in tokens, at most 10,000; unset, 2% of the window.
 LIMIT_KEY = ("skills", "max_context_tokens")

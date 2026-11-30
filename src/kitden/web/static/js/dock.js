@@ -141,7 +141,7 @@ export function appliedToast({ change, rows }) {
   const count = `Applied ${rows.length} ${many ? "changes" : "change"}`;
   const context = rows.every((row) => row.note === CONTEXT_NOTE);
   const restarts = [...new Set(rows.flatMap((row) => ((row.part && row.part.steps) || []).map((s) => s.restart_note)).filter(Boolean))]
-    .map((note) => `${note.replace(/,? for this to take effect\.?$/, "")}.`);
+    .map((note) => `${note.replace(/(,? for this to take effect)?\.?$/, "")}.`);
   const next = restarts.length ? restarts.join(" ") : CONTEXT_NOTE;
   const text = context ? `${count}. The backup is in Changes. ${next}` : many ? count : changeWords(rows[0].part, rows[0].body).done;
   toast(text, () => undoChange(change), { ok: true, label: many ? "Undo all" : "Undo" });

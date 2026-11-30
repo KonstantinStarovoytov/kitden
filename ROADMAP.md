@@ -9,6 +9,11 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **A project's chats include its worktrees, and three small fixes:** on Context a chat in a git
+  worktree of the picked project is that project's chat, named by its project with All projects.
+  The restart strip says less ("Restart Codex.") and goes with Done, since Kitden cannot see a
+  `/reload-plugins`. The count in Context's verdict opens the groups of the skills it counts. A
+  long chat label ends in "…" so the card's title stays on one line (#265).
 - **Look at another chat on Context:** the window card's label opens your recent chats; pick one
   to check its skill list, and go back to your last chat in one press (#263).
 - **Small fixes before 1.0:** removing a skill's folder says "Removed, except in atlas" when a

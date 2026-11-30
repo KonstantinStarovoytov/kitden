@@ -70,6 +70,7 @@ from kitden.context.tables import (
     CODEX_LIMIT_STEP,
     CODEX_MAX_LIMIT,
 )
+from kitden.local_gateway.project import belongs_to, chat_project
 from kitden.local_gateway.settings import as_dict
 from kitden.model import CLIENT_WORDS, Enabled, Item, ItemKind, Project, Scope
 from kitden.system import claude_desktop_dir
@@ -192,7 +193,7 @@ def chat_menu(
     default = found.list if isinstance(found, CodexSent) else found
     if not isinstance(default, SentList) or not default.skills:
         return []
-    scope = folder if default.folder == folder else None
+    scope = folder if folder is not None and belongs_to(default.folder, folder) else None
     others = recent_chats(client, root, scope, default.chat)
     return [_menu_row(default, True)] + [_menu_row(r.sent, False) for r in others]
 
@@ -200,7 +201,7 @@ def chat_menu(
 def _menu_row(sent: SentList, default: bool) -> dict:
     """ "Nov 29 · Opus 5.5 · kitden", and the line under it."""
     model = _model_name(sent.model) if sent.client == "claude_code" else sent.model
-    folder = Path(sent.folder).name if sent.folder else None
+    folder = Path(chat_project(sent.folder)).name if sent.folder else None
     label = " · ".join(p for p in (_when(sent.typed or sent.at)[0], model, folder) if p)
     kind = words.CHAT_KIND_SUB.get(sent.kind)
     if default:
@@ -547,10 +548,12 @@ def _tag(
 ) -> str:
     """ "Last chat · Nov 6" ("Chat · Nov 6" for a chat picked from the menu), and " · in atlas"
     when the chat was in another folder than the one picked (with All projects, any folder),
-    and " · started by an agent" when the chat is not the user's."""
+    and " · started by an agent" when the chat is not the user's. A worktree is its project's:
+    named by it, and nothing said with that project picked."""
     tag = _date_tag(date, picked)
-    if chat_folder and chat_folder != folder:
-        tag += words.IN_FOLDER.format(folder=Path(chat_folder).name or chat_folder)
+    if chat_folder and not (folder and belongs_to(chat_folder, folder)):
+        project = chat_project(chat_folder)
+        tag += words.IN_FOLDER.format(folder=Path(project).name or project)
     return tag + words.CHAT_KIND_TAG.get(kind, "")
 
 
@@ -626,7 +629,8 @@ def _pick(
     with no word about it. With the default from the picked folder, the picked chat's list is the
     one it sent there; else the last it sent anywhere, as the menu lists it."""
     own = default.list.folder if isinstance(default, CodexSent) else default.folder
-    found = picked_chat(client, root, chat, folder if own == folder else None) if chat else None
+    here = folder is not None and belongs_to(own, folder)
+    found = picked_chat(client, root, chat, folder if here else None) if chat else None
     yours = default.kind == YOU
     if found is None or found.chat == default.chat:
         lead = words.LEAD_YOURS if yours else words.LEAD_LAST_HERE
@@ -638,6 +642,12 @@ def _pick(
 def _this_chat(text: str | None, picked: bool) -> str | None:
     """A note in the words for a chat picked from the menu."""
     return words.THIS_CHAT.get(text, text) if picked and text is not None else text
+
+
+def _link(said: str, keys: list[str]) -> dict:
+    """Counting words of a verdict and the skills they count, by their keys: the page makes the
+    words a link that opens those skills' groups."""
+    return {"words": said, "skills": keys}
 
 
 def _window_card(title: str, models: str, tag: str, budget: int | None, result: dict) -> dict:
@@ -1628,30 +1638,33 @@ def _claude_fact(
     n, picked = len(rows), len(chosen)
     bad = n - len(sent) - picked
     misfit = None
+    links = []
     if bad:
         short = words.CLAUDE_SHORT_NAMES.format(bad=bad, n=n)
         skills, them = _many(n, "skill", "skills"), _many(bad, "it", "them")
-        say = words.CLAUDE_NAMES_ONLY.format(
-            lead=lead, when=when, bad=bad, n=n, skills=skills, them=them
-        )
-        missed = [r.name for r in rows if r.sent is None and r.key not in chosen]
-        misfit = {"kind": "name", "n": bad, "names": missed}
+        count = words.CLAUDE_NAMES_COUNT.format(bad=bad, n=n, skills=skills)
+        say = words.CLAUDE_NAMES_ONLY.format(lead=lead, when=when, count=count, them=them)
+        missed = [r for r in rows if r.sent is None and r.key not in chosen]
+        misfit = {"kind": "name", "n": bad, "names": [r.name for r in missed]}
+        links.append(_link(count, [r.key for r in missed]))
     else:
         short = words.CLAUDE_SHORT_ALL.format(n=n)
         say = _many(n, words.CLAUDE_ONE_SENT, words.CLAUDE_ALL_SENT).format(
             lead=lead, when=when, n=n
         )
     if picked:
-        count = words.CLAUDE_MORE.format(n=picked) if bad else str(picked)
+        more = words.CLAUDE_MORE.format(n=picked) if bad else str(picked)
+        count = words.CLAUDE_CHOSEN_COUNT.format(chosen=more)
         rest = (words.CLAUDE_SET_NOW if now else words.CLAUDE_CHOSEN).format(
-            chosen=count, are=_many(picked, "is", "are")
+            count=count, are=_many(picked, "is", "are")
         )
+        links.append(_link(count, [r.key for r in rows if r.key in chosen]))
         if bad:
             say = f"{say} {rest}"
         else:
             but = _many(n, words.CLAUDE_ONE_SENT_BUT, words.CLAUDE_ALL_SENT_BUT)
             say = but.format(lead=lead, when=when, n=n, rest=rest)
-    result = {"short": short, "say": say, "sent": sent, "over": over, "used": used}
+    result = {"short": short, "say": say, "sent": sent, "over": over, "used": used, "links": links}
     return result | {"size": used + sum(over.values()), "room": None, "misfit": misfit}
 
 
@@ -1668,16 +1681,23 @@ def _claude_estimate(
     n = len(skills)
     chosen = sum(s.name_only for s in skills)
     bad = n - len(fit.full) - chosen
+    links = []
     if bad:
         skills_word, them = _many(n, "skill", "skills"), _many(bad, "it", "them")
-        body = words.CLAUDE_WOULD_DROP.format(on=on, bad=bad, n=n, skills=skills_word, them=them)
+        count = words.CLAUDE_WOULD_DROP_COUNT.format(bad=bad, n=n, skills=skills_word)
+        body = words.CLAUDE_WOULD_DROP.format(on=on, count=count, them=them)
+        missed = [s.id for s in skills if s.id not in fit.full and not s.name_only]
+        links.append(_link(count, missed))
     elif chosen:
         them = "1 skill shows" if chosen == 1 else f"{chosen} skills show"
-        body = words.CLAUDE_WOULD_KEEP_CHOSEN.format(on=on, chosen=them)
+        count = words.CLAUDE_WOULD_CHOSEN_COUNT.format(chosen=them)
+        body = words.CLAUDE_WOULD_KEEP_CHOSEN.format(on=on, count=count)
+        links.append(_link(count, [s.id for s in skills if s.name_only]))
     else:
         body = words.CLAUDE_WOULD_KEEP.format(on=on)
     short = words.CLAUDE_WOULD_SHORT.format(bad=bad, n=n) if bad else words.WOULD_FIT.format(n=n)
-    result = {"short": short, "say": frame.format(body), "sent": sent, "over": over}
+    say = frame.format(body)
+    result = {"short": short, "say": say, "sent": sent, "over": over, "links": links}
     misfit = {"kind": "name", "n": bad} if bad else None
     return result | {"used": fit.used, "size": fit.size, "room": None, "misfit": misfit}
 
@@ -2401,12 +2421,20 @@ def _codex_fact(
     # Full or cut only for skills whose full size is known; else only what the log shows.
     unknown = sum(r.sent is not None and r.then is None for r in rows)
     skills = _many(n, "skill", "skills")
+    kept = {
+        r.key: len(r.sent)
+        for r in rows
+        if r.sent is not None
+        and r.then is not None
+        and _codex_kind(len(r.sent), len(r.then)) == "cut"
+    }
+    links = []
     if out:
         short = words.CODEX_SHORT_OUT.format(out=out)
         them = _many(out, "it", "them")
-        say = words.CODEX_LEFT_OUT.format(
-            lead=lead, when=when, out=out, n=n, skills=skills, them=them
-        )
+        count = words.CODEX_LEFT_OUT_COUNT.format(out=out, n=n, skills=skills)
+        say = words.CODEX_LEFT_OUT.format(lead=lead, when=when, count=count, them=them)
+        links.append(_link(count, [r.key for r in rows if r.sent is None]))
     elif cuts and names_only:
         short = words.CODEX_SHORT_CUT.format(bad=len(cuts), n=n)
         say = words.CODEX_NAMES.format(lead=lead, when=when)
@@ -2415,16 +2443,17 @@ def _codex_fact(
         cut = f"{low:,}" if low == high else f"{low:,}–{high:,}"
         bad = len(cuts)
         short = words.CODEX_SHORT_CUT.format(bad=bad, n=n)
-        say = words.CODEX_CUT.format(
-            lead=lead,
-            when=when,
+        count = words.CODEX_CUT_COUNT.format(
             bad=bad,
             n=n,
             cut=cut,
             descriptions=_many(n, "description", "descriptions"),
             were=_many(bad, "was", "were"),
-            their=_many(bad, "its", "their"),
         )
+        say = words.CODEX_CUT.format(
+            lead=lead, when=when, count=count, their=_many(bad, "its", "their")
+        )
+        links.append(_link(count, [r.key for r in rows if r.key in kept]))
         if unknown:
             more = _many(unknown, words.CODEX_ONE_UNKNOWN, words.CODEX_MORE_UNKNOWN)
             say = f"{say} {more.format(n=unknown)}"
@@ -2435,19 +2464,13 @@ def _codex_fact(
     else:
         short = words.CODEX_SHORT_ALL.format(n=n)
         say = _many(n, words.CODEX_ONE_SENT, words.CODEX_ALL_SENT).format(lead=lead, when=when, n=n)
-    kept = {
-        r.key: len(r.sent)
-        for r in rows
-        if r.sent is not None
-        and r.then is not None
-        and _codex_kind(len(r.sent), len(r.then)) == "cut"
-    }
     misfit = None
     if out:
         misfit = {"kind": "out", "n": out, "names": [r.name for r in rows if r.sent is None]}
     elif cuts:
         misfit = {"kind": "cut", "n": len(cuts), "names": [r.name for r in rows if r.key in kept]}
     result = {"short": short, "say": say, "sent": sent, "over": over, "used": used, "kept": kept}
+    result["links"] = links
     return result | {
         "size": used + sum(over.values()),
         "room": None,
@@ -2473,23 +2496,28 @@ def _codex_estimate(skills: list[CodexSkill], fit: CodexFit, on: str, frame: str
     # The rule removes every description only when the names alone do not fit, so then at least
     # one skill is left out: `fit.cap` is a number in the branches below.
     cap = fit.cap or 0
+    links = []
     if out:
-        body = words.CODEX_WOULD_LEAVE_OUT.format(
-            on=on, out=out, n=n, skills=_many(n, "skill", "skills")
+        count = words.CODEX_WOULD_LEAVE_OUT_COUNT.format(
+            out=out, n=n, skills=_many(n, "skill", "skills")
         )
+        body = words.CODEX_WOULD_LEAVE_OUT.format(on=on, count=count)
+        links.append(_link(count, [s.id for s in skills if fit.sent.get(s.id) is None]))
     elif bad and cap == 0:
         body = words.CODEX_WOULD_NAMES.format(on=on)
     elif bad:
         # A cap of a few characters would round to 0.
         cap = cap if cap < 10 else round(cap / 10) * 10
-        body = words.CODEX_WOULD_CUT.format(
-            on=on,
+        count = words.CODEX_WOULD_CUT_COUNT.format(
             bad=bad,
             n=n,
             descriptions=_many(n, "description", "descriptions"),
             cap=f"{cap:,}",
             characters=_many(cap, "character", "characters"),
         )
+        body = words.CODEX_WOULD_CUT.format(on=on, count=count)
+        cut = [s for s in skills if _codex_kind(fit.sent.get(s.id), len(s.description)) != "full"]
+        links.append(_link(count, [s.id for s in cut]))
     else:
         body = words.CODEX_WOULD_KEEP.format(on=on)
     short = words.CODEX_WOULD_SHORT.format(bad=bad, n=n) if bad else words.WOULD_FIT.format(n=n)
@@ -2499,6 +2527,7 @@ def _codex_estimate(skills: list[CodexSkill], fit: CodexFit, on: str, frame: str
         if (n := fit.sent.get(s.id)) is not None and _codex_kind(n, len(s.description)) == "cut"
     }
     result = {"short": short, "say": frame.format(body), "sent": sent, "over": over, "kept": kept}
+    result["links"] = links
     misfit = {"kind": "out", "n": out} if out else {"kind": "cut", "n": bad} if bad else None
     return result | {"used": fit.used, "size": fit.size, "room": None, "misfit": misfit}
 

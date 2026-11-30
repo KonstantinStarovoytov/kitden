@@ -13,7 +13,7 @@ from pathlib import Path, PurePath
 from typing import Any
 
 from kitden.changes.actions import KITDEN_GATEWAY
-from kitden.local_gateway.project import main_checkout
+from kitden.local_gateway.project import chat_project
 from kitden.model import Item, ItemKind, Project, Scope
 from kitden.views.inventory import Inventory
 
@@ -70,8 +70,8 @@ def project_rows(inventory: Inventory, ruled: Collection[str] = ()) -> list[Proj
     # 2. A worktree group folds into its main checkout's group, when that one's row exists.
     into = {}
     for real, head in heads.items():
-        # main_checkout never raises: an unreadable `.git` gives the folder itself.
-        main = _real(str(main_checkout(Path(real)))) if head.exists else real
+        # chat_project never raises: an unreadable `.git` gives the folder itself.
+        main = _real(chat_project(real)) if head.exists else real
         if main != real and main in heads and heads[main].exists:
             into[real] = main
     # A hand-made `.git` can chain worktrees; fold only into a group that does not fold itself.
