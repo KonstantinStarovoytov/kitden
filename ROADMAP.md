@@ -9,6 +9,9 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Claude Code's AGENTS.md:** a project's `AGENTS.md` and `.claude/AGENTS.md` are listed for
+  Claude Code when it reads them: with no `CLAUDE.md` in the project or above, or when its
+  setting says always (#269).
 - **Read more shows the text once:** a long description found in a catalog opens in place of its
   short copy, not as a second copy under it (#268).
 - **A server with its own sign-in client stays direct:** an entry with a client ID made in
