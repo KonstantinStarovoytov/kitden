@@ -633,3 +633,21 @@ def test_with_skills_to_fix_the_fix_comes_before_the_other_notes(bare, capsys):
         "2 other notes (nothing to fix): kitden open",
         "Your agents' settings were not changed: scan only reads them.",
     ]
+
+
+def test_scan_names_the_project_of_a_chat_in_a_worktree(bare, capsys, monkeypatch):
+    here, there = bare / "work/here", bare / "work/there"
+    here.mkdir(parents=True)
+    there.mkdir(parents=True)
+    write_json(bare / ".claude.json", {"projects": {str(here): {}, str(there): {}}})
+    skill(bare / ".claude/skills", "alpha", "Does alpha.")
+    # A worktree Claude Code made in `there` and removed since.
+    claude_chat(bare, {"alpha": "Does alpha."}, folder=str(there / ".claude/worktrees/x"))
+    monkeypatch.chdir(here)
+    lines = _summary(bare, capsys)
+    said = next(line for line in lines if line.startswith("  In your last chat"))
+    assert _after(lines, said)[-1:] == ["    That chat was in ~/work/there."]
+    monkeypatch.chdir(there)
+    lines = _summary(bare, capsys)
+    said = next(line for line in lines if line.startswith("  In your last chat"))
+    assert _after(lines, said)[-1:] == ["    That chat was in a worktree of this project."]

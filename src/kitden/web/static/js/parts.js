@@ -280,7 +280,13 @@ export function chatMenu(label, load, picked, onPick, focus = null) {
   trigger.setAttribute("aria-haspopup", "listbox");
   trigger.setAttribute("aria-expanded", "false");
   if (focus) trigger.dataset.focus = focus;
-  trigger.append(el("span", null, label), icon("chevron-down", 12));
+  const words = el("span", null, label);
+  trigger.append(words, icon("chevron-down", 12));
+  // A label cut to "…" says the whole of it on hover.
+  trigger.addEventListener("mouseenter", () => {
+    if (words.scrollWidth > words.clientWidth) trigger.title = label;
+    else trigger.removeAttribute("title");
+  });
   const menu = el("div", "where-menu no-find");
   menu.hidden = true;
   const list = el("div", "where-list");

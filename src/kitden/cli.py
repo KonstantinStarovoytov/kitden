@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 from kitden import __version__, page, system
 from kitden.clients.choice import clients_on
 from kitden.clients.version_cache import refresh_versions
+from kitden.local_gateway.project import chat_project
 from kitden.model import Client, ClientStatus, ItemKind
 from kitden.views.inventory import Inventory, build_inventory, inventory_dict
 
@@ -357,9 +358,10 @@ def _print_summary(
                     full = full or bool(limit.get("names_fill"))
                     lines += _wrap(_first_few(names, FEW_NAMES, ", "), "    ", "    ")
                 if folder and folder != here:
-                    lines.append(
-                        f"    {words.SCAN_CHAT_FOLDER.format(folder=_short(folder, home))}"
-                    )
+                    # As the page's label: a worktree is named by its project.
+                    project = chat_project(folder)
+                    said = words.SCAN_CHAT_FOLDER.format(folder=_short(project, home))
+                    lines.append(f"    {words.SCAN_CHAT_WORKTREE if project == here else said}")
                 # Whose chat it was, when it was not the user's.
                 kind = ((card or {}).get("fact") or {}).get("chat_kind")
                 if kind in words.CHAT_KIND_LINE:

@@ -70,6 +70,7 @@ from kitden.context.tables import (
     CODEX_LIMIT_STEP,
     CODEX_MAX_LIMIT,
 )
+from kitden.local_gateway.project import chat_project
 from kitden.local_gateway.settings import as_dict
 from kitden.model import CLIENT_WORDS, Enabled, Item, ItemKind, Project, Scope
 from kitden.system import claude_desktop_dir
@@ -200,7 +201,7 @@ def chat_menu(
 def _menu_row(sent: SentList, default: bool) -> dict:
     """ "Nov 29 · Opus 5.5 · kitden", and the line under it."""
     model = _model_name(sent.model) if sent.client == "claude_code" else sent.model
-    folder = Path(sent.folder).name if sent.folder else None
+    folder = Path(chat_project(sent.folder)).name if sent.folder else None
     label = " · ".join(p for p in (_when(sent.typed or sent.at)[0], model, folder) if p)
     kind = words.CHAT_KIND_SUB.get(sent.kind)
     if default:
@@ -547,10 +548,13 @@ def _tag(
 ) -> str:
     """ "Last chat · Nov 6" ("Chat · Nov 6" for a chat picked from the menu), and " · in atlas"
     when the chat was in another folder than the one picked (with All projects, any folder),
-    and " · started by an agent" when the chat is not the user's."""
+    and " · started by an agent" when the chat is not the user's. A worktree is named by its
+    project; one of the picked project is " · in a worktree"."""
     tag = _date_tag(date, picked)
     if chat_folder and chat_folder != folder:
-        tag += words.IN_FOLDER.format(folder=Path(chat_folder).name or chat_folder)
+        project = chat_project(chat_folder)
+        name = Path(project).name or project
+        tag += words.IN_WORKTREE if project == folder else words.IN_FOLDER.format(folder=name)
     return tag + words.CHAT_KIND_TAG.get(kind, "")
 
 

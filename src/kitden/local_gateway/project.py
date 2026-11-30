@@ -5,6 +5,7 @@ start there. The folder is then matched to the projects Kitden knows, which give
 projects whose rules apply, deepest first. An empty chain means the global set.
 """
 
+import functools
 import os
 from collections.abc import Iterator, Mapping
 from pathlib import Path
@@ -27,6 +28,27 @@ def main_checkout(path: Path) -> Path:
     if gitdir.parent.name == "worktrees" and gitdir.parent.parent.name == ".git":
         return gitdir.parent.parent.parent
     return path
+
+
+# Where Claude Code makes its own worktrees: `<project>/.claude/worktrees/<name>`
+# (checked 2026-11-30, https://code.claude.com/docs/en/worktrees).
+CLAUDE_WORKTREES = (".claude", "worktrees")
+
+
+@functools.cache
+def chat_project(folder: str) -> str:
+    """The project a chat's folder belongs to: a git worktree's main checkout, else the folder.
+    A worktree whose folder is gone cannot be read: one in Claude Code's own place belongs to the
+    project that holds it. Kept per folder while Kitden runs, so `.git` is read once."""
+    path = Path(folder)
+    main = main_checkout(path)
+    if main != path or path.exists():
+        return str(main)
+    parts = path.parts
+    for i in range(1, len(parts) - 2):
+        if parts[i : i + 2] == CLAUDE_WORKTREES:
+            return str(Path(*parts[:i]))
+    return folder
 
 
 def _real(path: str | Path) -> Path:
