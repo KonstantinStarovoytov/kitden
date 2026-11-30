@@ -1,5 +1,5 @@
 // Small parts shared by every place: sockets, client marks, flags, loading and error states.
-import { $, button, byKeys, el, icon, joinWords, plural, secretsWord, shortPath } from "./dom.js";
+import { $, busyWhile, button, byKeys, el, icon, joinWords, plural, reportError, secretsWord, shortPath } from "./dom.js";
 import { animateTo, D, reducedMotion, rise, rollTo } from "./motion.js";
 import { gatewayWords, OTHER_FOLDERS, possessive, SKILL_STATE_WORDS, STATE_WORDS, WAITING, waitsAs } from "./words.js";
 
@@ -258,14 +258,19 @@ export function projectMenu(projects, picked, onPick, from = null) {
 
 // The chat menu -------------------------------------------------------------------------------
 
+// How long the chat menu's read may take before its button shows it is busy: a quick read (a
+// chat Kitden read before) never blinks; a first read on a home with many logs can take seconds.
+const CHATS_BUSY = 300;
+
 // A chat's icon in the menu, by who started it.
 const CHAT_ICONS = { you: "message-square", agent: "bot", scheduled: "clock", sdk: "terminal", script: "terminal" };
 
 // Context's chat menu, on the first window card: the card's tag ("Last chat · Nov 29 · in kitden")
 // is its button, and the list of the client's recent chats opens under it, with the look of the
 // project menu and no find box. Its name is the words it shows. `load()` gives the rows
-// (/api/chats) and runs on each open: the menu opens once they are in, and stays shut when the
-// read fails. Focus sits on the list; the arrows, Home and End move the active row, which
+// (/api/chats) and runs on each open: the menu opens once they are in. A read slow enough to
+// notice (CHATS_BUSY) shows the button busy meanwhile; a read that fails leaves the menu shut and
+// is reported as the page's other reads are. Focus sits on the list; the arrows, Home and End move the active row, which
 // `aria-activedescendant` names; Enter or Space picks it. `onPick(id, isDefault)` hears the choice.
 // `focus`: the button's `data-focus`, so the page can put focus back on it after a redraw.
 export function chatMenu(label, load, picked, onPick, focus = null) {
@@ -318,9 +323,9 @@ export function chatMenu(label, load, picked, onPick, focus = null) {
     if (isOpen || loading) return;
     loading = true;
     try {
-      rows = await load();
+      rows = await busyWhile(trigger, load(), CHATS_BUSY);
     } catch (error) {
-      console.error(error);
+      reportError(error);
       return;
     } finally {
       loading = false;

@@ -221,7 +221,7 @@ function typing() {
 }
 
 function liveRefresh() {
-  if (busy.change || typing()) {
+  if (busy.change || typing() || menuOpen()) {
     missedAt = performance.now();
     return;
   }
@@ -232,6 +232,13 @@ function liveRefresh() {
 function catchUp() {
   if (missedAt && missedAt > freshness.reloadStartedAt) liveRefresh();
   else missedAt = 0;
+}
+
+// A menu open on the page (Context's chat menu): a redraw would replace it, its active row and the
+// focus. The live rescan waits as it does while someone types; closing the menu moves focus,
+// which catches up.
+function menuOpen() {
+  return Boolean($('#main [aria-haspopup="listbox"][aria-expanded="true"]'));
 }
 
 // The first scan says what it still reads, and a bar under the top bar fills as each step ends.

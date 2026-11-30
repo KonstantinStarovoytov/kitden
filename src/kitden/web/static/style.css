@@ -1332,8 +1332,12 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 /* The chat menu on the first card: its tag is the button (parts.js chatMenu), the list opens under
    it with the project menu's look. Only the tag is above the card's click target. */
 .ctx-tagbox { position: relative; z-index: 1; justify-self: end; font-size: 11px; color: var(--ink-3); text-align: right; }
-.chat-tag { display: inline-flex; align-items: center; gap: 4px; margin: -3px -6px; padding: 3px 6px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-3); font: inherit; font-size: 11px; text-align: right; cursor: pointer; transition: background-color var(--t-fast) ease; }
+.chat-tag { position: relative; display: inline-flex; align-items: center; gap: 4px; margin: -3px -6px; padding: 3px 6px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-3); font: inherit; font-size: 11px; text-align: right; cursor: pointer; transition: background-color var(--t-fast) ease; }
 .chat-tag:hover, .chat-tag[aria-expanded="true"] { background: var(--dim); color: var(--ink-2); }
+/* While a slow read of the chats runs (parts.js busyWhile): a spinner where the chevron is. */
+.chat-tag.busy:disabled { cursor: progress; }
+.chat-tag.busy > .ic { visibility: hidden; }
+.chat-tag.busy::after { content: ""; position: absolute; right: 6px; top: 0; bottom: 0; margin: auto 0; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent; animation: spin 600ms linear infinite, fade-in 180ms var(--ease-out); }
 .ctx-tagbox > .where-menu { left: auto; right: -6px; transform-origin: top right; text-align: left; }
 /* The line on a chat picked from the menu, with the way back. */
 .ctx-other { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 900px; margin: -8px 0 18px; font-size: 13px; color: var(--ink-2); }

@@ -2,6 +2,7 @@
 client's recent chats; a pick shows that chat on Context only, keeps it in the address, and the
 line under the cards goes back to the default."""
 
+import json
 import re
 import time
 
@@ -30,6 +31,15 @@ def context(page):
     main = page.get_by_role("main")
     label = main.locator(".chat-tag")
     expect(label).to_have_text(DEFAULT)
+    # The page draws again once its opening reads are in (Context and the Library's map): the
+    # test goes on when the label has stayed the same node for a moment.
+    deadline = time.monotonic() + 15
+    while True:
+        page.evaluate("document.querySelector('.chat-tag').dataset.seen = '1'")
+        page.wait_for_timeout(700)
+        if page.evaluate("document.querySelector('.chat-tag').dataset.seen === '1'"):
+            break
+        assert time.monotonic() < deadline, "the page kept drawing"
     return main, label
 
 
@@ -43,17 +53,9 @@ def test_pick_a_chat_and_go_back(page, demo):
     main, label = context(page)
     # By keys: ArrowDown on the label opens the menu, the arrows move, Enter picks. (WebKit does
     # not Tab to a button by default, so the test puts focus on the label itself.)
-    # A draw the page makes once its opening reads are in replaces the label, and with it an open
-    # menu: the keys are pressed again on the new label until the menu stays open.
     listbox = main.get_by_role("listbox", name="Chats")
-    for _ in range(5):
-        label.focus()
-        page.keyboard.press("ArrowDown")
-        try:
-            expect(listbox).to_be_focused(timeout=2000)
-            break
-        except AssertionError:
-            continue
+    label.focus()
+    page.keyboard.press("ArrowDown")
     expect(listbox).to_be_focused()
     expect(listbox.get_by_role("option")).to_have_count(11)
     expect(listbox.get_by_role("option").first).to_contain_text("you wrote here last")
@@ -156,3 +158,38 @@ def test_a_long_label_wraps_on_a_phone(browser, demo):
     finally:
         phone.close()
     assert not errors
+
+
+def test_a_live_rescan_keeps_the_menu_open(page, demo):
+    """A setup file changes while the menu is open: the page's redraw waits until it closes, as
+    it waits while someone types, so the menu, its active row and the focus stay."""
+    main, label = context(page)
+    listbox = main.get_by_role("listbox", name="Chats")
+    label.click()
+    expect(listbox).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowDown")
+    active = listbox.locator(".where-option.active")
+    expect(active).to_contain_text("Sep 28")
+    # The test hears the page's own events too, to know when the rescan has ended.
+    page.evaluate(
+        "window.__scans = 0;"
+        "new EventSource('/api/events').addEventListener('rescan_finished', () => window.__scans++)"
+    )
+    page.wait_for_timeout(300)
+    settings = demo.home / ".claude/settings.json"
+    data = json.loads(settings.read_text())
+    data["cleanupPeriodDays"] = 41
+    settings.write_text(json.dumps(data, indent=2))
+    deadline = time.monotonic() + 15
+    while not page.evaluate("window.__scans"):
+        assert time.monotonic() < deadline, "the watcher did not rescan"
+        page.wait_for_timeout(100)
+    page.wait_for_timeout(1000)
+    expect(listbox).to_be_visible()
+    expect(listbox).to_be_focused()
+    expect(listbox.locator(".where-option.active")).to_contain_text("Sep 28")
+    # Closed, the page catches up with the rescan.
+    with page.expect_response(lambda answer: "/api/context" in answer.url):
+        page.keyboard.press("Escape")
+    expect(label).to_have_text(DEFAULT)

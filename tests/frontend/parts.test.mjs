@@ -1241,15 +1241,46 @@ test('Escape closes and puts focus back on the button; Tab and a press outside c
   assert.deepEqual(m.picks, []);
 });
 
-test('a failed load leaves the menu shut', async () => {
+test('a failed load leaves the menu shut and says so as the page does', async () => {
   const errors = mock.method(console, 'error', () => {});
+  const status = { textContent: 'scanned' };
+  globalThis.document.getElementById = (id) => (id === 'scanned' ? status : null);
   try {
     const m = chatMenuOn('d', async () => { throw new Error('offline'); });
     await m.trigger.listeners.click();
     assert.equal(m.menu.hidden, true);
     assert.equal(m.trigger.attributes['aria-expanded'], 'false');
     assert.equal(errors.mock.callCount(), 1);
+    // reportError: the rail's status line says "error".
+    assert.equal(status.textContent, 'error');
+    assert.equal(m.trigger.classList.contains('busy'), false);
   } finally {
     errors.mock.restore();
+    delete globalThis.document.getElementById;
   }
+});
+
+test('a slow load shows the button busy; a quick one never does', async () => {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  let answer;
+  const slow = chatMenuOn('d', () => new Promise((resolve) => { answer = resolve; }));
+  const opening = slow.trigger.listeners.click();
+  await wait(100);
+  assert.equal(slow.trigger.classList.contains('busy'), false);
+  await wait(300);
+  assert.equal(slow.trigger.classList.contains('busy'), true);
+  assert.equal(slow.trigger.attributes['aria-busy'], 'true');
+  answer(CHATS);
+  await opening;
+  await wait(0);
+  assert.equal(slow.trigger.classList.contains('busy'), false);
+  assert.equal(slow.trigger.attributes['aria-busy'], undefined);
+  assert.equal(slow.menu.hidden, false);
+  assert.equal(globalThis.document.activeElement, slow.list);
+  // A quick read: no sign at all.
+  const quick = chatMenuOn('d');
+  await quick.trigger.listeners.click();
+  await wait(400);
+  assert.equal(quick.trigger.classList.contains('busy'), false);
+  assert.equal(quick.menu.hidden, false);
 });
