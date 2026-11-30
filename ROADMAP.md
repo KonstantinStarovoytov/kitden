@@ -9,6 +9,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Read more shows the text once:** a long description found in a catalog opens in place of its
+  short copy, not as a second copy under it.
 - **A project's chats include its worktrees, and three small fixes:** on Context a chat in a git
   worktree of the picked project is that project's chat, named by its project with All projects.
   The restart strip says less ("Restart Codex.") and goes with Done, since Kitden cannot see a

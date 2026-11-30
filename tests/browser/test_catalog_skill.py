@@ -13,6 +13,24 @@ pytestmark = pytest.mark.browser
 SKILL = "mcp-builder"
 
 
+def test_read_more_shows_a_long_description_once(sample_page):
+    page = sample_page
+    page.get_by_role("link", name="Library", exact=True).click()
+    page.get_by_role("button", name="Add plugins, skills or servers from the catalogs").click()
+    panel = page.get_by_role("complementary", name="Details")
+    panel.get_by_role("searchbox", name="Search catalogs").fill("mcp")
+    panel.get_by_role("button", name="Search").click()
+    panel.get_by_role("button", name=f"{SKILL} anthropics/skills 137.3K installs").click()
+    item = page.get_by_role("region", name="Item details")
+    about = item.locator("p", has_text="Guide for creating high-quality MCP")
+    expect(about).to_have_text(re.compile(r"…$"))
+    item.get_by_text("Read more").click()
+    expect(about).to_have_count(1)
+    expect(about).to_have_text(re.compile(r"\(MCP SDK\)\.$"))
+    item.get_by_text("Read more").click()
+    expect(about).to_have_text(re.compile(r"…$"))
+
+
 def test_a_skill_from_the_catalog_is_added_to_claude_code_and_removed(sample_page, sample):
     page = sample_page
     skill_file = sample.home / f".claude/skills/{SKILL}/SKILL.md"

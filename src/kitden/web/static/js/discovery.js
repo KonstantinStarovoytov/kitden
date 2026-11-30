@@ -306,10 +306,14 @@ async function itemDetails(row, clients, kind, options, inspector = null, onReso
   if (!inspector) body.append(button("Back to search", () => openDiscovery(kind, options), "btn ghost small"));
   else body.append(el("h2", null, row.kind === "mcp" ? row.short || row.name.split("/").pop() : row.name));
   const description = row.description || LABELS[row.kind];
-  body.append(el("p", "muted", description.length > 240 ? description.slice(0, 237).trimEnd() + "…" : description));
-  if (description.length > 240) {
+  const short = description.length > 240 ? description.slice(0, 237).trimEnd() + "…" : description;
+  const about = el("p", "muted", short);
+  body.append(about);
+  if (short !== description) {
+    // One paragraph: Read more swaps the cut text for the full text in place.
     const more = el("details");
-    more.append(el("summary", null, "Read more"), el("p", "muted", description));
+    more.append(el("summary", null, "Read more"));
+    more.addEventListener("toggle", () => { about.textContent = more.open ? description : short; });
     body.append(more);
   }
   const details = el("details");

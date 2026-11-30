@@ -639,6 +639,48 @@ test('catalog folder choices stay inline and a failed read stops progress', asyn
   }
 });
 
+test('Read more shows a long description once, and a short one has no Read more', async () => {
+  const original = globalThis.fetch;
+  const { openDiscovery } = await import('../../src/kitden/web/static/js/discovery.js');
+  const long = `Draws a spread ${'and reads the next card '.repeat(12)}to the end.`;
+  const about = { wordy: long, brief: 'Draws a spread.' };
+  globalThis.fetch = async (url, init = {}) => {
+    const request = init.body ? JSON.parse(init.body) : {};
+    if (url === '/api/discovery/search') return { ok: true, json: async () => ({ clients: ['codex'], results: Object.keys(about).map((id) => ({ id, name: id, kind: 'skill', repo: 'acme/skills', installed: [] })) }) };
+    if (url === '/api/discovery/details') return { ok: true, json: async () => ({ id: request.id, name: request.id, kind: 'skill', description: about[request.id], refusal: 'Read only fixture.' }) };
+    return original(url, init);
+  };
+  const copies = () => find((n) => n.tagName === 'P' && n.textContent.startsWith('Draws a spread'));
+  const toggle = () => find((n) => n.tagName === 'DETAILS' && text(n.children[0]) === 'Read more');
+  const open = async (name) => {
+    await press(find((n) => n.classList.contains('res') && text(n).includes(name))[0]);
+    await flush();
+  };
+  try {
+    await openDiscovery('all');
+    await flush();
+    for (const listener of find((n) => n.tagName === 'FORM')[0].listeners.submit) listener({ preventDefault() {} });
+    await flush();
+    await open('wordy');
+    assert.equal(toggle().length, 1);
+    assert.equal(copies().length, 1);
+    assert.ok(copies()[0].textContent.endsWith('…'), 'closed, the text is cut');
+    toggle()[0].open = true;
+    fire(toggle()[0], 'toggle');
+    assert.deepEqual(copies().map((n) => n.textContent), [long], 'open, the full text is there once');
+    toggle()[0].open = false;
+    fire(toggle()[0], 'toggle');
+    assert.equal(copies().length, 1);
+    assert.ok(copies()[0].textContent.endsWith('…'), 'closed again, the text is cut');
+    await open('brief');
+    assert.deepEqual(copies().map((n) => n.textContent), ['Draws a spread.']);
+    assert.equal(toggle().length, 0);
+  } finally {
+    globalThis.fetch = original;
+    await done();
+  }
+});
+
 test('catalog search says when results are cut and shows the next page', async () => {
   const original = globalThis.fetch;
   const { openDiscovery } = await import('../../src/kitden/web/static/js/discovery.js');
