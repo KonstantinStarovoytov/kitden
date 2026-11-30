@@ -112,6 +112,19 @@ for a new preview when the settings changed under one (`test_preview_drift.py`).
 pull request, a new flow passes 10 runs in a row in every engine you have, then the whole
 browser set passes once in each engine.
 
+## Pull request screenshots
+
+A visible change has before/after pictures in light and dark. Name them in table order
+(`01-before-light.png`, `02-after-light.png`, `03-before-dark.png`, `04-after-dark.png`), drop
+them into the pull request's description, then run:
+
+```bash
+uv run python scripts/pr_screenshots.py
+```
+
+It puts the pictures in a Before/After table above the checklist and ticks the screenshot box.
+A number after the command names another pull request than the current branch's.
+
 ## Commands
 
 | Command | What it does |

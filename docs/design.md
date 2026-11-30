@@ -442,7 +442,8 @@ Catalog loading gently changes the existing surface opacity. Do not add loading 
 inside each block or use a sweeping highlight. Accessible progress labels remain available;
 reduced motion keeps the fill still. A single skill folder opens directly. Multiple choices
 stay in the inspector, and dragging the result uses the chosen folder. Long descriptions
-show a short excerpt with Read more so the client controls remain easy to reach.
+show a short excerpt with Read more so the client controls remain easy to reach; Read more
+shows the full text in the excerpt's place.
 
 Secondary actions remain collapsible: More toggles them open and closed; longer lists
 split into project rules, move/remove and maintenance. Avoid exposing every operation as
