@@ -5,9 +5,9 @@ start there. The folder is then matched to the projects Kitden knows, which give
 projects whose rules apply, deepest first. An empty chain means the global set.
 """
 
-import functools
 import os
 from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
@@ -35,20 +35,87 @@ def main_checkout(path: Path) -> Path:
 CLAUDE_WORKTREES = (".claude", "worktrees")
 
 
-@functools.cache
+# Answers kept while Kitden runs, each with the `stat` of the file it came from, so a file is
+# read again only when it changed: folder -> (its `.git`, its project); project -> (its
+# `.git/worktrees`, its Place).
+_projects: dict[str, tuple[tuple[int, int] | None, str]] = {}
+_places: dict[str, tuple[tuple[int, int] | None, "Place"]] = {}
+
+
+def _seen(path: Path) -> tuple[int, int] | None:
+    try:
+        found = path.stat()
+    except OSError:
+        return None
+    return found.st_mtime_ns, found.st_size
+
+
 def chat_project(folder: str) -> str:
-    """The project a chat's folder belongs to: a git worktree's main checkout, else the folder.
-    A worktree whose folder is gone cannot be read: one in Claude Code's own place belongs to the
-    project that holds it. Kept per folder while Kitden runs, so `.git` is read once."""
+    """The project a folder belongs to: a git worktree's main checkout, else the folder itself.
+    The project picker folds a worktree by it, and Context counts a chat in it as the project's.
+    A worktree whose folder is gone cannot be read: one in Claude Code's own place,
+    `<project>/.claude/worktrees/<name>`, belongs to that project. A subfolder belongs to no one
+    else. Kept per folder while its `.git` stays the same, so `.git` is read once."""
+    seen = _seen(Path(folder) / ".git")
+    kept = _projects.get(folder)
+    if kept is not None and kept[0] == seen:
+        return kept[1]
     path = Path(folder)
     main = main_checkout(path)
     if main != path or path.exists():
-        return str(main)
-    parts = path.parts
-    for i in range(1, len(parts) - 2):
-        if parts[i : i + 2] == CLAUDE_WORKTREES:
-            return str(Path(*parts[:i]))
-    return folder
+        answer = str(main)
+    elif len(path.parts) > 3 and path.parts[-3:-1] == CLAUDE_WORKTREES:
+        answer = str(path.parent.parent.parent)
+    else:
+        answer = folder
+    _projects[folder] = (seen, answer)
+    return answer
+
+
+def belongs_to(folder: object, project: str) -> bool:
+    """The folder is the project's own or one of its worktrees (`chat_project`)."""
+    return isinstance(folder, str) and (folder == project or chat_project(folder) == project)
+
+
+@dataclass(frozen=True)
+class Place:
+    """Where a project's chats can be: its folder and its worktrees, as git lists them in its
+    `.git/worktrees`. A raw search of a log looks for these folders, and for the start of one in
+    Claude Code's place; which folder belongs is `belongs_to`'s answer."""
+
+    project: str
+    worktrees: frozenset[str] = frozenset()
+
+    def holds(self, folder: object) -> bool:
+        return belongs_to(folder, self.project)
+
+    def searched(self) -> tuple[tuple[str, bool], ...]:
+        """Each folder to look for and whether it is whole (False: the start of a folder)."""
+        whole = [(f, True) for f in (self.project, *sorted(self.worktrees))]
+        return (*whole, (f"{self.project}/{'/'.join(CLAUDE_WORKTREES)}/", False))
+
+
+def place_of(project: str) -> Place:
+    """The project's Place; git's list is read again only when its folder changed."""
+    listed = Path(project) / ".git" / "worktrees"
+    seen = _seen(listed)
+    kept = _places.get(project)
+    if kept is not None and kept[0] == seen:
+        return kept[1]
+    trees = set()
+    try:
+        names = os.listdir(listed)
+    except OSError:
+        names = []
+    for name in names:
+        try:
+            text = (listed / name / "gitdir").read_text().strip()
+        except (OSError, ValueError):
+            continue
+        trees.add(os.path.dirname(os.path.normpath(text)))
+    place = Place(project, frozenset(trees))
+    _places[project] = (seen, place)
+    return place
 
 
 def _real(path: str | Path) -> Path:

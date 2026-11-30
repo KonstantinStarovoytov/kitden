@@ -1,11 +1,15 @@
-"""The window card's label names the project of a chat in a worktree, and a long label never
-breaks the card: the title stays on one line and the label ends in "…" on a desktop width."""
+"""The window card's label names the project of a chat in a worktree, a project's chats include
+its worktrees', and a long label never breaks the card: the title stays on one line and the label
+ends in "…" on a desktop width."""
 
 import json
 import time
 
 import pytest
 from playwright.sync_api import expect
+
+from tests.browser.test_one_state import project_id
+from tests.unit.test_worktree_chats import make_worktree
 
 pytestmark = pytest.mark.browser
 
@@ -32,6 +36,12 @@ def in_a_gone_worktree(home):
     move_default_chat(home, home / "work/atlas/.claude/worktrees/app-ux-consistency-testing-a37d02")
 
 
+def in_a_worktree(home):
+    atlas = home / "work/atlas"
+    (atlas / ".git").mkdir()
+    move_default_chat(home, make_worktree(atlas, atlas / ".claude/worktrees/fix-it"))
+
+
 def in_a_long_folder(home):
     (home / "work" / LONG).mkdir(parents=True)
     move_default_chat(home, home / "work" / LONG)
@@ -54,6 +64,20 @@ def label_on_context(page):
 @pytest.mark.parametrize("before_start", [in_a_gone_worktree], indirect=True)
 def test_a_chat_in_a_worktree_is_in_its_project(page, demo):
     expect(label_on_context(page)).to_have_text("Last chat · Oct 1 · in atlas")
+
+
+@pytest.mark.parametrize("before_start", [in_a_worktree], indirect=True)
+def test_a_projects_chats_include_its_worktrees(page, demo):
+    label = label_on_context(page)
+    expect(label).to_have_text("Last chat · Oct 1 · in atlas")
+    atlas = project_id(page, demo, "atlas")
+    page.evaluate(f"location.hash = '#context?project={atlas}'")
+    # atlas's own chat, not its older one in atlas itself (Sep 30), and no place named.
+    expect(label).to_have_text("Last chat · Oct 1")
+    page.locator(".chat-tag").click()
+    rows = page.get_by_role("listbox", name="Chats").get_by_role("option")
+    expect(rows.first).to_contain_text("Oct 1")
+    expect(rows.first).to_contain_text("atlas")
 
 
 @pytest.mark.parametrize("before_start", [in_a_long_folder], indirect=True)

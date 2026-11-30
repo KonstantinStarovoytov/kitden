@@ -147,7 +147,7 @@ sends.
 **To look at another chat,** press the window card's label ("Last chat · Nov 29 · in kitden"). It
 opens a list of your recent chats for that client: the chat you wrote in last first, then up to ten
 others, newest first, each with its date, model and folder, and who started it when it was not you.
-A chat in a git worktree is named by its project.
+A chat in a git worktree of a project is that project's chat, named by it with All projects.
 Pick one to see it on Context: the label then starts "Chat", and a line under the cards says it is
 another chat, with a button back to your last chat. The pick stays in the page's address, so Back
 and a reload keep it; another client or project goes back to its own last chat. The Overview,

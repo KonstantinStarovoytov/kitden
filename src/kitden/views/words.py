@@ -366,8 +366,6 @@ OTHER_CHAT = {
 }
 # With All projects picked, the last chat's folder: its list holds that project's skills.
 IN_FOLDER = " · in {folder}"
-# A chat in a worktree of the project picked.
-IN_WORKTREE = " · in a worktree"
 # A chat nobody typed in: how its window tag ends, and the line the Overview's card and the scan
 # add. A chat of the user's gets neither.
 CHAT_KIND_TAG = {
@@ -790,7 +788,6 @@ SCAN_MORE = "+{n} more"
 # Under the names of the skills that did not fit, when the last chat was in another folder than
 # the one scanned.
 SCAN_CHAT_FOLDER = "That chat was in {folder}."
-SCAN_CHAT_WORKTREE = "That chat was in a worktree of this project."
 SCAN_LOADS = "{client} loads {kind} '{name}' {times}"
 
 

@@ -650,4 +650,4 @@ def test_scan_names_the_project_of_a_chat_in_a_worktree(bare, capsys, monkeypatc
     monkeypatch.chdir(there)
     lines = _summary(bare, capsys)
     said = next(line for line in lines if line.startswith("  In your last chat"))
-    assert _after(lines, said)[-1:] == ["    That chat was in a worktree of this project."]
+    assert not [line for line in lines if "That chat was in" in line]

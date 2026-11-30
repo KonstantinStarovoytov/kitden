@@ -70,7 +70,7 @@ from kitden.context.tables import (
     CODEX_LIMIT_STEP,
     CODEX_MAX_LIMIT,
 )
-from kitden.local_gateway.project import chat_project
+from kitden.local_gateway.project import belongs_to, chat_project
 from kitden.local_gateway.settings import as_dict
 from kitden.model import CLIENT_WORDS, Enabled, Item, ItemKind, Project, Scope
 from kitden.system import claude_desktop_dir
@@ -193,7 +193,7 @@ def chat_menu(
     default = found.list if isinstance(found, CodexSent) else found
     if not isinstance(default, SentList) or not default.skills:
         return []
-    scope = folder if default.folder == folder else None
+    scope = folder if folder is not None and belongs_to(default.folder, folder) else None
     others = recent_chats(client, root, scope, default.chat)
     return [_menu_row(default, True)] + [_menu_row(r.sent, False) for r in others]
 
@@ -548,13 +548,12 @@ def _tag(
 ) -> str:
     """ "Last chat · Nov 6" ("Chat · Nov 6" for a chat picked from the menu), and " · in atlas"
     when the chat was in another folder than the one picked (with All projects, any folder),
-    and " · started by an agent" when the chat is not the user's. A worktree is named by its
-    project; one of the picked project is " · in a worktree"."""
+    and " · started by an agent" when the chat is not the user's. A worktree is its project's:
+    named by it, and nothing said with that project picked."""
     tag = _date_tag(date, picked)
-    if chat_folder and chat_folder != folder:
+    if chat_folder and not (folder and belongs_to(chat_folder, folder)):
         project = chat_project(chat_folder)
-        name = Path(project).name or project
-        tag += words.IN_WORKTREE if project == folder else words.IN_FOLDER.format(folder=name)
+        tag += words.IN_FOLDER.format(folder=Path(project).name or project)
     return tag + words.CHAT_KIND_TAG.get(kind, "")
 
 
@@ -630,7 +629,8 @@ def _pick(
     with no word about it. With the default from the picked folder, the picked chat's list is the
     one it sent there; else the last it sent anywhere, as the menu lists it."""
     own = default.list.folder if isinstance(default, CodexSent) else default.folder
-    found = picked_chat(client, root, chat, folder if own == folder else None) if chat else None
+    here = folder is not None and belongs_to(own, folder)
+    found = picked_chat(client, root, chat, folder if here else None) if chat else None
     yours = default.kind == YOU
     if found is None or found.chat == default.chat:
         lead = words.LEAD_YOURS if yours else words.LEAD_LAST_HERE

@@ -2,6 +2,7 @@
 `kitden/.claude/worktrees/x` is "in kitden" on the window card, in the chat menu and in the scan."""
 
 from kitden.context.claude_log import SentList
+from kitden.local_gateway import project
 from kitden.local_gateway.project import chat_project
 from kitden.views.context_view import _menu_row, _tag, context_view
 from kitden.views.inventory import build_inventory
@@ -36,11 +37,17 @@ def test_a_gone_claude_code_worktree_names_its_project_by_its_place():
     assert chat_project(WORKTREE_FOLDER) == "/work/kitden"
 
 
-def test_the_answer_is_kept_per_folder(tmp_path):
+def test_the_answer_is_kept_while_the_git_file_stays_the_same(tmp_path, monkeypatch):
     main, tree = worktree(tmp_path, "kept")
+    reads = []
+    real = project.main_checkout
+    monkeypatch.setattr(project, "main_checkout", lambda path: reads.append(path) or real(path))
     assert chat_project(str(tree)) == str(main)
-    (tree / ".git").write_text("gitdir: /elsewhere/.git/worktrees/kept\n")
-    assert chat_project(str(tree)) == str(main)  # .git is not read again
+    assert chat_project(str(tree)) == str(main)
+    assert len(reads) == 1  # .git is not read again
+    (tree / ".git").write_text("gitdir: /elsewhere/.git/worktrees/kept-too\n")
+    assert chat_project(str(tree)) == "/elsewhere"
+    assert len(reads) == 2
 
 
 def test_the_label_names_the_project_of_a_worktree():
@@ -48,9 +55,10 @@ def test_the_label_names_the_project_of_a_worktree():
     assert _tag("Nov 30", WORKTREE_FOLDER, "/work/atlas") == "Last chat · Nov 30 · in kitden"
 
 
-def test_with_its_project_picked_a_worktree_chat_is_in_a_worktree():
-    # Not "in kitden" while kitden is picked, as if it were another place.
-    assert _tag("Nov 30", WORKTREE_FOLDER, "/work/kitden") == "Last chat · Nov 30 · in a worktree"
+def test_with_its_project_picked_a_worktree_chat_names_no_place():
+    # It is this project's chat (fix 4), not "in kitden" as if it were another place.
+    assert _tag("Nov 30", WORKTREE_FOLDER, "/work/kitden") == "Last chat · Nov 30"
+    assert _tag("Nov 30", f"{WORKTREE_FOLDER}/src", "/work/kitden") == "Last chat · Nov 30 · in src"
 
 
 def test_a_menu_row_names_the_project_of_a_worktree():
@@ -67,7 +75,7 @@ def test_a_menu_row_names_the_project_of_a_worktree():
     assert _menu_row(sent, False)["label"] == "Nov 30 · Opus 5.5 · kitden"
 
 
-def test_a_project_with_no_chat_of_its_own_shows_its_worktree_chat_as_in_a_worktree(tmp_path):
+def test_a_projects_worktree_chat_names_no_place_and_all_projects_names_it(tmp_path):
     home = tmp_path / "home"
     for root in (".claude", ".codex", ".cursor"):
         (home / root).mkdir(parents=True)
@@ -80,4 +88,4 @@ def test_a_project_with_no_chat_of_its_own_shows_its_worktree_chat_as_in_a_workt
         next(c for c in answer["clients"] if c["client"] == "claude_code")["windows"][0]["tag"]
         for answer in (picked, everywhere)
     ]
-    assert tags == ["Last chat · Nov 30 · in a worktree", "Last chat · Nov 30 · in kitden"]
+    assert tags == ["Last chat · Nov 30", "Last chat · Nov 30 · in kitden"]
