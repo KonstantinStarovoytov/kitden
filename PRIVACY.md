@@ -37,6 +37,10 @@ nothing from it.
   the app gives it. When you turn one off on the page and press Apply, Kitden writes its key in
   `enabledPlugins` of Claude Code's settings, with a backup you can undo. Nothing goes to your
   account.
+- For Claude Code, whether a `CLAUDE.md`, `CLAUDE.local.md` or `.claude/CLAUDE.md` is in each
+  folder above a project (only that the file is there, not what it holds), and the
+  `instructionFiles` setting under `pluginConfigs` in its user settings. Kitden uses them to tell
+  whether Claude Code reads the project's `AGENTS.md`, and keeps none of it.
 - In a project or a chat's folder that is a git worktree, the `.git` file there, which names the main
   checkout; in a project picked on Context, git's list of its worktrees (`.git/worktrees/*/gitdir`).
   Kitden uses them to tell which plugins and servers serve that project, to show the worktree as
