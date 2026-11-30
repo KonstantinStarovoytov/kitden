@@ -45,11 +45,12 @@ def brief(item: Item) -> dict[str, Any]:
         "unknown_reason": str(item.source.unknown_reason) if item.source.unknown_reason else None,
         "via_gateway": item.via_gateway,
         "change_hint": item.change_hint,
-        "secret_present": item.secret_present,
         "actions": list(item.actions),
         "summary": summary_line(item) or None,
         "category": category_of(item),
     }
+    if item.secret_present:  # only then: false on every other item made answers long (N5)
+        out["secret_present"] = True
     if item.skill_state:
         out["skill_state"] = item.skill_state
     if item.kind is ItemKind.SKILL:

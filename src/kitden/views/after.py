@@ -50,6 +50,7 @@ from kitden.views.skills import (
     inside_skills,
     skill_left_without,
     skill_loads,
+    skill_still_in,
 )
 from kitden.views.words import (
     AFTER_WORDS,
@@ -66,10 +67,12 @@ from kitden.views.words import (
     NEW_LOCAL_FILE,
     NO_GATEWAY_CLIENT,
     NONE_IN,
+    REMOVED_EXCEPT,
     REPO_RULE,
     REPO_RULE_OUT,
     SKILL_STATE_WORDS,
     STATE_WORDS,
+    STILL_IN,
     TOKENS,
     join_words,
     percent,
@@ -207,6 +210,13 @@ def _skill_remove_words(change: Change, inventory) -> list[dict]:
             places = places_words([p for p in lost[client] if p])
             entry["word"] = NONE_IN.format(places=places)
             entry["note"] = BUT_NONE_IN.format(client=who, name=step.name, places=places)
+        elif (
+            kept := skill_still_in(inventory, [removal.path], step.name, [client]).get(client)
+        ) and (None not in kept):
+            # Gone outside projects (None), but a project's own copy stays: it names that project.
+            places = places_words([p for p in kept if p])
+            entry["word"] = REMOVED_EXCEPT.format(places=places)
+            entry["note"] = STILL_IN.format(client=who, name=step.name, places=places)
         out.append(entry)
     inside = inside_skills(removal.path, step.name)
     if inside and out:

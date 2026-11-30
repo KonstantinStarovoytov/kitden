@@ -288,9 +288,11 @@ Kitden printed in the terminal.
 **Removing a skill's folder.** The review says, for each client that reads the folder, whether it
 still loads another copy, and names the projects where it would have none: "Claude Code: None in
 atlas and website" when those projects turn off the plugin that brings the other copy. The same
-for a plugin installed twice. It names the other skills inside the folder, which go with it.
+for a plugin installed twice. When only a project's own copy is left, it names that project:
+"Codex: Removed, except in atlas". It names the other skills inside the folder, which go with it.
 Before it shows, Kitden reads your skill folders again, so a folder you just moved out counts as
-gone.
+gone; the page also reads them again when you move a skill's folder in or out, and open
+Details show it.
 
 ## Look first, from the terminal
 

@@ -142,6 +142,10 @@ INSIDE_GO = "This also removes {names}, which are inside this folder."
 # (views/effective.py `left_without`): the After chip and its warning.
 NONE_IN = "None in {places}"
 BUT_NONE_IN = "{client} still loads another copy of {name}, but none in {places}."
+# A removal after which a client loads the item only where a project keeps its own copy
+# (views/effective.py `still_in`).
+REMOVED_EXCEPT = "Removed, except in {places}"
+STILL_IN = "{client} still loads another copy of {name} in {places}."
 
 
 def places_words(places: list[str]) -> str:

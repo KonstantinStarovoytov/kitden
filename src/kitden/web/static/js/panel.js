@@ -64,9 +64,10 @@ export function isPanelOpen() {
   return $("#drawer").classList.contains("open");
 }
 
-// New content for an open panel; focus stays inside it (the old buttons are gone). Beside the
-// page focus may be on the page, and a redraw does not take it from there. It also takes the
-// place of content a loading panel waits for.
+// New content for an open panel; focus stays inside it (the old buttons are gone), and does not
+// scroll it (WebKit would, after a redraw kept its scroll place). Beside the page focus may be on
+// the page, and a redraw does not take it from there. It also takes the place of content a
+// loading panel waits for.
 export function swapContent(content) {
   stopLoading();
   put(content);
@@ -79,7 +80,7 @@ function put(content) {
   drawn += 1;
   openedIn = state.project;
   drawer.replaceChildren(...content);
-  if (isPanelOpen() && (had || (!floating && !isQuiet())) && !drawer.contains(document.activeElement)) drawer.focus();
+  if (isPanelOpen() && (had || (!floating && !isQuiet())) && !drawer.contains(document.activeElement)) drawer.focus({ preventScroll: true });
   heard();
 }
 

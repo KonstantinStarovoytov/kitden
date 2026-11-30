@@ -11,6 +11,11 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 - **Look at another chat on Context:** the window card's label opens your recent chats; pick one
   to check its skill list, and go back to your last chat in one press (#263).
+- **Small fixes before 1.0:** removing a skill's folder says "Removed, except in atlas" when a
+  project keeps its own copy, not just "Removed". The page reads skills again when a skill's
+  folder is moved in or out, and open Details show it. A `kitden show` or MCP item names
+  `secret_present` only when it has a secret, so one client's answer stays under 50,000
+  characters on the large sample (#262).
 - **Context reads the chat you wrote in:** Context, the Overview, `kitden scan`, `kitden show` and
   the MCP answers read the last chat you typed in, not the last one an agent started; another chat
   is shown only when you have none, and says whose it is (#261).
