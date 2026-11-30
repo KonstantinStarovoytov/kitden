@@ -344,6 +344,11 @@ LOSES = {
 # Window cards.
 LAST_CHAT_TAG = "Last chat · {date}"
 LAST_CHAT = "Last chat"
+# The chat menu's rows: the line under a row's date, model and folder. The default chat says
+# so; another chat says who started it when that was not the user.
+CHAT_SUB_YOURS = "you wrote here last"
+CHAT_SUB_LAST_HERE = "last chat here · {kind}"
+CHATS_ONLY = "Kitden lists chats of Claude Code and Codex only."
 # A chat picked from the chat menu, not the default one.
 CHAT_TAG = "Chat · {date}"
 CHAT = "Chat"
@@ -369,6 +374,7 @@ CHAT_KIND_LINE = {
     "sdk": "That chat was run by a script.",
     "script": "That chat was run by a script.",
 }
+CHAT_KIND_SUB = {kind: tag.removeprefix(" · ") for kind, tag in CHAT_KIND_TAG.items()}
 ESTIMATE_TAG = "Estimate"
 WINDOW_TITLE = "{size} window"
 UNKNOWN_WINDOW = "Unknown window"

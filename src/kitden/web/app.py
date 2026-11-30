@@ -164,7 +164,7 @@ from kitden.views.after import after_words
 from kitden.views.catalog import catalog, market_servers
 from kitden.views.changes_view import came_back, change_entries
 from kitden.views.commands import commands_for
-from kitden.views.context_view import context_view
+from kitden.views.context_view import chat_menu, context_view
 from kitden.views.effective import project_views
 from kitden.views.explain import explain, with_page_fields
 from kitden.views.findings import find_findings, finding_dict
@@ -200,6 +200,7 @@ from kitden.views.skills import (
 )
 from kitden.views.words import (
     CHANGE_UNREAD,
+    CHATS_ONLY,
     INSTALL_FIRST,
     KEPT_UNREAD,
     NO_ADD_UNREAD,
@@ -1312,6 +1313,17 @@ def create_app(
         )
         return view["clients"]
 
+    def _chats(request, project, path):
+        """The chat menu's rows for one client, read only when the menu opens."""
+        client = request.query_params.get("client")
+        if client not in ("claude_code", "codex"):
+            return _error(CHATS_ONLY, 422)
+        rows = []
+        if home is not None:
+            codex_home = getattr(adapters.get("codex"), "codex_home", None) or home / ".codex"
+            rows = chat_menu(home, codex_home, user_folder(adapters, home), client, path)
+        return JSONResponse({"project": project, "client": client, "chats": rows})
+
     def _gateway_view(request, project, path):
         held, problem = _kitden(path)
         setups = held_setups(load_settings(home)) if home is not None else None
@@ -2263,6 +2275,7 @@ def create_app(
             Route("/api/overview", _read_model(_overview)),
             Route("/api/gateway-view", _read_model(_gateway_view)),
             Route("/api/context", _read_model(_context)),
+            Route("/api/chats", _read_model(_chats)),
             Route("/api/events", stream),
             Route("/api/progress", progress),
             Route("/api/about", about),

@@ -9,6 +9,7 @@ path, and the same size always writes the same files.
 
 import json
 import sqlite3
+import uuid
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
@@ -167,6 +168,7 @@ def build_demo_home(root: Path, size: str) -> Path:
         _unmarked_chat(home)
     if medium:
         write_codex_chat(home)
+        _recent_chats(home)
     return home
 
 
@@ -218,6 +220,14 @@ def write_claude_chat(home: Path, model: str) -> None:
 
     Claude Code names a chat's folder after the folder it ran in; the sample's has one fixed
     name, so the same size writes the same files (Kitden reads the folder from the log)."""
+    _lines(
+        home / ".claude/projects/-sample-work-atlas/3f6c2a1e-5b7d-4c8e-9a0b-1d2e3f4a5b6c.jsonl",
+        _claude_lines(_claude_listing(home, model), CHAT_AT, str(home / "work/atlas"), model),
+    )
+
+
+def _claude_listing(home: Path, model: str) -> dict:
+    """The skill list a chat on this model sends (see `write_claude_chat`)."""
     state = json.loads((home / ".claude.json").read_text())
     used = state.get("skillUsage", {})
     weights = {
@@ -237,7 +247,7 @@ def write_claude_chat(home: Path, model: str) -> None:
     ]
     skills += [ClaudeSkill(name, text, False, False, weights.get(name, 0.0)) for name, text in own]
     full = claude_rule(skills, claude_budget(*CLAUDE_WINDOWS[model])).full
-    listing = {
+    return {
         "type": "skill_listing",
         "isInitial": True,
         "skillCount": len(skills),
@@ -246,29 +256,38 @@ def write_claude_chat(home: Path, model: str) -> None:
             f"- {s.name}: {s.description}" if s.name in full else f"- {s.name}" for s in skills
         ),
     }
-    _lines(
-        home / ".claude/projects/-sample-work-atlas/3f6c2a1e-5b7d-4c8e-9a0b-1d2e3f4a5b6c.jsonl",
-        [
-            {
-                "type": "user",
-                "timestamp": CHAT_AT,
-                "cwd": str(home / "work/atlas"),
-                "entrypoint": "claude-desktop",
-                "turnOrigin": "human",  # the user typed it
-                "message": {"role": "user", "content": "Plan the release."},
-            },
-            {
-                "type": "attachment",
-                "timestamp": CHAT_AT,
-                "version": VERSIONS["claude_code"],
-                "entrypoint": "claude-desktop",
-                "cwd": str(home / "work/atlas"),
-                "isSidechain": False,
-                "attachment": listing,
-            },
-            {"type": "assistant", "timestamp": CHAT_AT, "message": {"model": model}},
-        ],
-    )
+
+
+def _claude_lines(
+    listing: dict,
+    at: str,
+    folder: str,
+    model: str,
+    origin: str = "human",
+    entrypoint: str = "claude-desktop",
+    sidechain: bool = False,
+) -> list[dict]:
+    """A chat's log: a turn marked `origin` (`human`: the user typed it), the list, the answer."""
+    return [
+        {
+            "type": "user",
+            "timestamp": at,
+            "cwd": folder,
+            "entrypoint": entrypoint,
+            "turnOrigin": origin,
+            "message": {"role": "user", "content": "Plan the release."},
+        },
+        {
+            "type": "attachment",
+            "timestamp": at,
+            "version": VERSIONS["claude_code"],
+            "entrypoint": entrypoint,
+            "cwd": folder,
+            "isSidechain": sidechain,
+            "attachment": listing,
+        },
+        {"type": "assistant", "timestamp": at, "message": {"model": model}},
+    ]
 
 
 def _unmarked_chat(home: Path) -> None:
@@ -288,13 +307,21 @@ def _unmarked_chat(home: Path) -> None:
 def write_codex_chat(home: Path) -> None:
     """The sample's last Codex chat, in work/atlas, and Codex's list of models. Kitden's copy
     of Codex's rule decides how much of each description the list holds."""
-    atlas = home / "work/atlas"
     slug, _, window = CODEX_MODELS[0]
     models = [
         {"slug": slug, "display_name": shown, "context_window": size}
         for slug, shown, size in CODEX_MODELS
     ]
     _json(home / ".codex/models_cache.json", {"models": models})
+    _lines(
+        home / ".codex/sessions/2026/10/01/rollout-2026-10-01T12-00-00-sample.jsonl",
+        _codex_lines(home, CHAT_AT, slug, window),
+    )
+
+
+def _codex_lines(home: Path, at: str, slug: str, window: int, run: str | None = None) -> list:
+    """A Codex chat's log in work/atlas on this model; `run` "exec" for a `codex exec` run."""
+    atlas = home / "work/atlas"
     folders = (home / ".agents/skills", home / ".codex/skills", atlas / ".agents/skills")
     skills = [
         CodexSkill(name, text, str(folder / name / "SKILL.md"))
@@ -309,24 +336,80 @@ def write_codex_chat(home: Path) -> None:
     ]
     text = "<skills_instructions>\n" + "\n".join(listed) + "\n</skills_instructions>"
     meta = {
-        "timestamp": CHAT_AT,
+        "timestamp": at,
         "cwd": str(atlas),
         "thread_source": "user",
         "cli_version": VERSIONS["codex"],
-    }
+    } | ({"source": run} if run else {})
     message = {
         "type": "message",
         "role": "developer",
         "content": [{"type": "input_text", "text": text}],
     }
-    _lines(
-        home / ".codex/sessions/2026/10/01/rollout-2026-10-01T12-00-00-sample.jsonl",
-        [
-            {"timestamp": CHAT_AT, "type": "session_meta", "payload": meta},
-            {"timestamp": CHAT_AT, "type": "turn_context", "payload": {"model": slug}},
-            {"timestamp": CHAT_AT, "type": "response_item", "payload": message},
-        ],
+    return [
+        {"timestamp": at, "type": "session_meta", "payload": meta},
+        {"timestamp": at, "type": "turn_context", "payload": {"model": slug}},
+        {"timestamp": at, "type": "response_item", "payload": message},
+    ]
+
+
+# The older chats of the medium and large samples, for Context's chat menu, all before CHAT_AT:
+# (day in September, who started it, model). Every third one ran in work/sandbox.
+OLDER_CHATS = (
+    (18, "human", "claude-opus-5-5"),
+    (19, "peer", "claude-haiku-5-5"),
+    (20, "human", "claude-sonnet-4-6"),
+    (21, "scheduled", "claude-haiku-5-5"),
+    (22, "sdk", "claude-opus-5-5"),
+    (23, "human", "claude-opus-5-5"),
+    (24, "peer", "claude-haiku-5-5"),
+    (25, "human", "claude-sonnet-4-6"),
+    (26, "scheduled", "claude-haiku-5-5"),
+    (27, "sdk", "claude-sonnet-4-6"),
+    (28, "peer", "claude-opus-5-5"),
+    (29, "human", "claude-opus-5-5"),
+)
+# Codex: (day in September, a person's chat or a `codex exec` run, model).
+OLDER_CODEX = (
+    (25, None, 0),
+    (26, "exec", 1),
+    (27, None, 1),
+    (28, "exec", 0),
+    (29, None, 0),
+)
+
+
+def _chat_id(name: str) -> str:
+    """A fixed id, so the same size writes the same files."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"kitden-sample/{name}"))
+
+
+def _recent_chats(home: Path) -> None:
+    """Older chats of Claude Code and Codex: the user's, agents', scheduled tasks and scripts,
+    and one sidechain, newer than them all, that no list shows. Not in work/website, which keeps
+    no chat of its own."""
+    for n, (day, origin, model) in enumerate(OLDER_CHATS):
+        folder = home / "work" / ("sandbox" if n % 3 == 2 else "atlas")
+        at = f"2026-09-{day}T10:00:00Z"
+        entrypoint = "sdk-cli" if origin == "sdk" else "claude-desktop"
+        lines = _claude_lines(
+            _claude_listing(home, model), at, str(folder), model, origin, entrypoint
+        )
+        _lines(home / f".claude/projects/-sample-work-{folder.name}/{_chat_id(at)}.jsonl", lines)
+    at = "2026-09-30T20:00:00Z"
+    model = "claude-haiku-5-5"
+    lines = _claude_lines(
+        _claude_listing(home, model), at, str(home / "work/atlas"), model, "peer", sidechain=True
     )
+    _lines(home / f".claude/projects/-sample-work-atlas/{_chat_id(at)}.jsonl", lines)
+    for day, run, which in OLDER_CODEX:
+        slug, _, window = CODEX_MODELS[which]
+        at = f"2026-09-{day}T10:00:00Z"
+        name = f"rollout-2026-09-{day}T10-00-00-{_chat_id(at)}.jsonl"
+        _lines(
+            home / f".codex/sessions/2026/09/{day}/{name}",
+            _codex_lines(home, at, slug, window, run),
+        )
 
 
 def _claude_code(home: Path, medium: bool) -> None:

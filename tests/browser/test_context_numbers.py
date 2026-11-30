@@ -60,7 +60,7 @@ def codex_system_skill(home):
     folder.mkdir(parents=True)
     path = folder / "SKILL.md"
     path.write_text("---\nname: imagegen\ndescription: Makes images.\n---\n")
-    log = next((home / ".codex/sessions").rglob("*.jsonl"))
+    log = home / ".codex/sessions/2026/10/01/rollout-2026-10-01T12-00-00-sample.jsonl"
     entries = [json.loads(line) for line in log.read_text().splitlines()]
     for entry in entries:
         for part in entry.get("payload", {}).get("content", []) or []:

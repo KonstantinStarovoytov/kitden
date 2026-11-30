@@ -19,7 +19,7 @@ AGENTS_AT = "2026-10-02T12:00:00Z"
 def agents_chat(home):
     """A copy of the sample's atlas list, sent in website a day after it, in a chat an agent
     started (a `peer` turn)."""
-    atlas = next((home / ".claude/projects/-sample-work-atlas").glob("*.jsonl"))
+    atlas = home / ".claude/projects/-sample-work-atlas/3f6c2a1e-5b7d-4c8e-9a0b-1d2e3f4a5b6c.jsonl"
     listed = next(e for e in map(json.loads, atlas.read_text().splitlines()) if "attachment" in e)
     website = str(home / "work/website")
     peer = {

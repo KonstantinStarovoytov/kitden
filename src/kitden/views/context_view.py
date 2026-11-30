@@ -29,7 +29,7 @@ from kitden.clients.claude_code import LIMIT_KEY, SKILL_STATES, ClaudeCodeAdapte
 from kitden.clients.claude_folder import ClaudeFolder, claude_folder
 from kitden.clients.codex import CodexAdapter, skills_off
 from kitden.clients.versions import highest_version
-from kitden.context.chats import default_chat, picked_chat
+from kitden.context.chats import default_chat, picked_chat, recent_chats
 from kitden.context.claude_log import (
     INTERACTIVE,
     YOU,
@@ -175,6 +175,39 @@ def context_view(
         else:
             clients.append(_cursor(inventory, folder))
     return {"clients": clients}
+
+
+def chat_menu(
+    home: Path,
+    codex_home: Path,
+    claude: ClaudeFolder,
+    client: Literal["claude_code", "codex"],
+    folder: str | None,
+) -> list[dict]:
+    """The chat menu's rows for a client: its default chat, as Context reads it, then up to ten
+    other recent chats, newest first. With the default from the picked folder, only that
+    folder's chats; else every folder's, as for the default. A row holds no path."""
+    root = claude.config if client == "claude_code" else codex_home
+    found = default_chat(client, root, folder, True)
+    default = found.list if isinstance(found, CodexSent) else found
+    if not isinstance(default, SentList) or not default.skills:
+        return []
+    scope = folder if default.folder == folder else None
+    others = recent_chats(client, root, scope, default.chat)
+    return [_menu_row(default, True)] + [_menu_row(r.sent, False) for r in others]
+
+
+def _menu_row(sent: SentList, default: bool) -> dict:
+    """ "Nov 29 · Opus 5.5 · kitden", and the line under it."""
+    model = _model_name(sent.model) if sent.client == "claude_code" else sent.model
+    folder = Path(sent.folder).name if sent.folder else None
+    label = " · ".join(p for p in (_when(sent.typed or sent.at)[0], model, folder) if p)
+    kind = words.CHAT_KIND_SUB.get(sent.kind)
+    if default:
+        sub = words.CHAT_SUB_LAST_HERE.format(kind=kind) if kind else words.CHAT_SUB_YOURS
+    else:
+        sub = kind
+    return {"id": sent.chat, "label": label, "sub": sub, "kind": sent.kind, "default": default}
 
 
 # Shared parts
