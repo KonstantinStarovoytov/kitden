@@ -29,7 +29,13 @@ from kitden.clients.base import (
 from kitden.clients.claude_account import is_account_plugin
 from kitden.clients.claude_code import holds, user_folder
 from kitden.clients.claude_folder import ClaudeFolder
-from kitden.clients.entries import IN_PROJECT_FILES, entry_refusal, gateway_entry, setup_key
+from kitden.clients.entries import (
+    IN_PROJECT_FILES,
+    OWN_SIGN_IN,
+    entry_refusal,
+    gateway_entry,
+    setup_key,
+)
 from kitden.context.rules import listed_share
 from kitden.context.tables import (
     CLAUDE_RULED,
@@ -1340,6 +1346,10 @@ def add_refusals(adapters: dict[str, ClientAdapter], item: Item) -> dict[str, st
         return {}
     if REMOVE_DIRECT not in item.actions:
         return {}
+    # Its own sign-in cannot be copied to another client either; the row already says why.
+    own_sign_in = OWN_SIGN_IN.format(item.name)
+    if item.stays_direct == own_sign_in:
+        return {client: own_sign_in for client in adapters if client != item.client}
     try:
         entry = _raw_entry(remove_steps(adapters, item)[0])
     except (ValueError, OSError):

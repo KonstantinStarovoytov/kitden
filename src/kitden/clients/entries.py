@@ -25,6 +25,10 @@ FROM_ELSEWHERE = (
     "http_headers_helper",
     "headersHelper",
 )
+# Keys for a sign-in client ID made in advance (checked 2026-11-30): Claude Code and Codex
+# `oauth`; Cursor `auth`. The gateway can only register itself, so such a server stays direct.
+SIGN_IN_KEYS = ("oauth", "auth")
+OWN_SIGN_IN = "{} signs in with its own client ID; it stays direct for now."
 # Why an entry in a project's own file (or a project layer) stays where it is.
 IN_PROJECT_FILES = "{} is in the project's own files, so it cannot move into the Kitden gateway."
 # A command inside a Mac app: "/Applications/Pen.app/Contents/...".
@@ -94,6 +98,8 @@ def entry_refusal(name: str, entry: dict) -> str | None:
         why = _folder_refusal(name, entry["cwd"])
         if why is not None:
             return why
+    if any(key in entry for key in SIGN_IN_KEYS):
+        return OWN_SIGN_IN.format(name)
     if reads_elsewhere(entry, server):
         # A variable, an env file or a helper command the client reads as it starts the server.
         return f"{name} needs values its client fills in when it starts; it stays direct for now."
