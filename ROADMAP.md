@@ -10,7 +10,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 ### Not yet released
 
 - **Look at another chat on Context:** the window card's label opens your recent chats; pick one
-  to check its skill list, and go back to your last chat in one press (#N).
+  to check its skill list, and go back to your last chat in one press (#263).
 - **Context reads the chat you wrote in:** Context, the Overview, `kitden scan`, `kitden show` and
   the MCP answers read the last chat you typed in, not the last one an agent started; another chat
   is shown only when you have none, and says whose it is (#261).
