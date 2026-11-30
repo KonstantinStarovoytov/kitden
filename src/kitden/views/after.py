@@ -210,8 +210,10 @@ def _skill_remove_words(change: Change, inventory) -> list[dict]:
             places = places_words([p for p in lost[client] if p])
             entry["word"] = NONE_IN.format(places=places)
             entry["note"] = BUT_NONE_IN.format(client=who, name=step.name, places=places)
-        elif kept := skill_still_in(inventory, [removal.path], step.name, [client]).get(client):
-            # Gone outside projects, but a project's own copy stays: it names that project.
+        elif (
+            kept := skill_still_in(inventory, [removal.path], step.name, [client]).get(client)
+        ) and (None not in kept):
+            # Gone outside projects (None), but a project's own copy stays: it names that project.
             places = places_words([p for p in kept if p])
             entry["word"] = REMOVED_EXCEPT.format(places=places)
             entry["note"] = STILL_IN.format(client=who, name=step.name, places=places)
