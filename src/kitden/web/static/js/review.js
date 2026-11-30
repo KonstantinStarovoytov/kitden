@@ -556,22 +556,33 @@ function drawsInPlace(view = state.view, mode = gatewayShows.mode) {
   return view === "library" || view === "overview" || view === "context" || view === "changes" || (view === "gateway" && mode === "map");
 }
 
-// After Apply all or an Undo, the Details open now are drawn again from what the files say, by
-// reading again. Focus in the dock or on the page stays there; focus in Details stays on its
-// control, found again by its key (a control that is gone gives way, as backToDetails says).
-// Anything else in the panel (a row's review, Add missing's list) is left alone: a row's review
-// closes with its row.
+// After Apply all, an Undo or a rescan the page did by itself (app.js liveRefresh), the Details
+// open now are drawn again from what the files say, by reading again. Focus in the dock or on the
+// page stays there; focus in Details stays on its control, found again by its key (a control that
+// is gone gives way, as backToDetails says). More and the folds open stay open, by their words,
+// and the panel keeps its scroll place. Anything else in the panel (a row's review, Add missing's
+// list) is left alone: a row's review closes with its row.
 export async function detailsAgain() {
   const from = panelState.from;
   if (!isPanelOpen() || !from || !from.shown()) return;
+  const drawer = $("#drawer");
   const active = document.activeElement;
-  const inside = $("#drawer").contains(active);
+  const inside = drawer.contains(active);
   const held = inside && active.dataset ? active.dataset.focus || null : null;
+  const more = Boolean($('.more[aria-expanded="true"]', drawer));
+  const folds = $$("details[open] > summary", drawer).map((node) => node.textContent);
+  const scrolled = drawer.scrollTop;
+  const shows = JSON.stringify(panelState.current);
   await drawQuietly(async () => {
     if (held) from.focus = held;
     from.stale = true;
     await backToDetails({ refocus: inside });
   });
+  // Closed (what they showed is gone), or other Details opened meanwhile: nothing to keep.
+  if (!isPanelOpen() || JSON.stringify(panelState.current) !== shows) return;
+  if (more) $('.more[aria-expanded="false"]', drawer)?.click();
+  for (const node of $$("details > summary", drawer)) if (folds.includes(node.textContent)) node.parentElement.open = true;
+  drawer.scrollTop = scrolled;
 }
 
 // Redo… (Changes, and the toast after an Undo): the change's request goes back into the tray as

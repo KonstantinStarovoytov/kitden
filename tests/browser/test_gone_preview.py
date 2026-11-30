@@ -145,10 +145,15 @@ def test_apply_after_a_restart_with_a_new_link_says_the_link_expired(browser, re
         details = page.get_by_role("complementary", name="Details")
         copies = details.get_by_role("list", name="Copies in Cursor")
         claudes = copies.get_by_role("listitem").filter(has_text="~/.claude/skills")
+        expect(claudes).to_be_visible()
+        page.evaluate("window.__drawn = document.querySelector('#drawer header')")
         claudes.get_by_role("button", name="Keep this one…").click()
         dock = page.locator("#dock")
         apply = dock.get_by_role("button", name="Apply")
         expect(apply).to_be_visible()
+        # The preview's rescan draws the open Details again (they read Context): the restart
+        # comes after it, so the Apply is the first request the new session refuses.
+        wait_until(lambda: page.evaluate("!window.__drawn.isConnected"), 15)
         restart("session-new")
         apply.click()
         expect(dock).to_contain_text("Nothing was changed")

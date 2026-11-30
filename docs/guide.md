@@ -283,7 +283,8 @@ atlas and website" when those projects turn off the plugin that brings the other
 for a plugin installed twice. When only a project's own copy is left, it names that project:
 "Codex: Removed, except in atlas". It names the other skills inside the folder, which go with it.
 Before it shows, Kitden reads your skill folders again, so a folder you just moved out counts as
-gone; the page also reads them again when you move a skill's folder in or out.
+gone; the page also reads them again when you move a skill's folder in or out, and open
+Details show it.
 
 ## Look first, from the terminal
 
