@@ -7,7 +7,13 @@ from datetime import datetime
 from pathlib import Path
 
 from kitden.context.claude_log import SentList, Unreadable
-from kitden.context.codex_log import CodexSent, codex_window, codex_windows, last_codex_list
+from kitden.context.codex_log import (
+    CodexSent,
+    codex_window,
+    codex_windows,
+    find_codex_log,
+    last_codex_list,
+)
 
 LIST = (
     "<skills_instructions>\n"
@@ -423,3 +429,21 @@ def test_a_root_is_found_through_a_link(tmp_path):
     (tmp_path / "linked").symlink_to(real)
     sent = CodexSent(None, (), (), (f"- `r0` = `{tmp_path.resolve()}/linked`",))  # type: ignore[arg-type]
     assert sent.path_of(f"{real}/new/SKILL.md") == "r0/new/SKILL.md"
+
+
+def test_a_codex_log_is_named_by_its_file(tmp_path):
+    write_log(tmp_path, "a", [meta(), turn(), skills()], 100)
+    assert last_codex_list(tmp_path, None).chat == "rollout-a"
+    write_log(tmp_path, "odd", [meta(), skills("<skills_instructions>\n- odd\n")], 200)
+    got = last_codex_list(tmp_path, None)
+    assert (type(got), got.chat) == (Unreadable, "rollout-odd")
+
+
+def test_find_codex_log(tmp_path):
+    old = write_log(tmp_path, "a", [meta(), skills()], 100)
+    assert find_codex_log(tmp_path, "rollout-a") == old
+    newer = write_log(tmp_path, "a", [meta(), skills()], 200, day="2026/11/09")
+    assert find_codex_log(tmp_path, "rollout-a") == newer
+    assert find_codex_log(tmp_path, "rollout-b") is None
+    assert find_codex_log(tmp_path, "../rollout-a") is None
+    assert find_codex_log(tmp_path, "rollout-*") is None

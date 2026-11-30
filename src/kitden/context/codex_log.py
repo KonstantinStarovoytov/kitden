@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeGuard
 
-from kitden.context.claude_log import YOU, SentList, Unreadable, newest
+from kitden.context.claude_log import YOU, SentList, Unreadable, _changed_last, chat_id_ok, newest
 
 CLIENT = "codex"
 
@@ -43,6 +43,10 @@ class CodexSent:
     @property
     def kind(self) -> str:
         return self.list.kind
+
+    @property
+    def chat(self) -> str:
+        return self.list.chat
 
     def path_of(self, skill_md: str) -> str | None:
         """The `file:` path this list would give a SKILL.md it does not hold: the path as it is in
@@ -158,7 +162,7 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
     version = meta.get("cli_version")
     version = version if isinstance(version, str) else ""
     if found is None:
-        return None if odd is None else Unreadable(CLIENT, version, odd, kind=kind)
+        return None if odd is None else Unreadable(CLIENT, version, odd, kind=kind, chat=path.stem)
     at, listed = found
     sent = SentList(
         CLIENT,
@@ -169,6 +173,7 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
         meta.get("cwd"),
         tuple((name, desc) for name, desc, _, _ in listed.lines),
         kind=kind,
+        chat=path.stem,
     )
     paths = tuple(file for _, _, file, _ in listed.lines)
     return CodexSent(sent, paths, tuple(shown for _, _, _, shown in listed.lines), listed.roots)
@@ -187,6 +192,14 @@ def last_codex_list(
     """
     logs = (codex_home / "sessions").rglob("rollout-*.jsonl")
     return newest(logs, lambda path: _read_log(path, folder, mine))
+
+
+def find_codex_log(codex_home: Path, chat: str) -> Path | None:
+    """The log with this id (its file name without `.jsonl`); the one changed last when two
+    days have one. None for an id that is not one (`chat_id_ok`) or no such log."""
+    if not chat_id_ok(chat):
+        return None
+    return _changed_last((codex_home / "sessions").glob(f"*/*/*/{chat}.jsonl"))
 
 
 def _whole(value: object) -> TypeGuard[int]:

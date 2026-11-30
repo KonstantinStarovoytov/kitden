@@ -11,6 +11,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
+from tests.browser.conftest import window_card
 from tests.browser.test_one_state import project_id
 
 pytestmark = pytest.mark.browser
@@ -52,7 +53,7 @@ def test_a_picked_project_with_no_chat_shows_its_own_states(page, demo):
     website = project_id(page, demo, "website")
     page.evaluate(f"location.hash = '#context?project={website}'")
     main = page.get_by_role("main")
-    window = main.get_by_role("button", name=re.compile(r"^200K window Last chat"))
+    window = window_card(main, re.compile(r"^200K window, Last chat"))
     expect(window).to_contain_text("in atlas")
     # website's own settings turn woff off: plain Off, as the Library says for website.
     expect(pill(page, "woff").locator(".ctx-tag")).to_have_text("Off")

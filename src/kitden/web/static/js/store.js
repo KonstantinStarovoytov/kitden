@@ -24,9 +24,10 @@ const OLD_KINDS = { mcp_server: { view: "gateway", mode: "list" }, hook: { mode:
 // server of the same name (an Overview card about entries an app wrote back).
 const SEL_KINDS = ["mcp_server", "direct", "plugin", "skill", "hook", "marketplace", "tool", "client", "group"];
 // `selected` is the item picked on any page, { kind, name }, or null. `mode`: "map", "list" or
-// "" (no choice).
+// "" (no choice). `chat`: on Context, the id of a chat picked from the chat menu ("" for the
+// default chat); a look, kept only in the address.
 export const state = {
-  view: "overview", kind: "plugin", show: "mine", category: "", attention: false, mode: "", project: "", q: "", selected: null,
+  view: "overview", kind: "plugin", show: "mine", category: "", attention: false, mode: "", project: "", q: "", selected: null, chat: "",
 };
 
 // What a page shows: the choice in the address, else its map, at any size: big groups fold into
@@ -65,8 +66,9 @@ export const freshness = { reloadStartedAt: 0, lastGoodRead: null, lastReadFaile
 // scope: the project each read was for. readAt: when the last read that worked began (an answer
 // that began before a change was applied may not show it yet).
 // errorScope: the project each failed read was for.
+// contextChat: the chat (`state.chat`) the Context answer shown was read for.
 export const data = {
-  clients: null, projects: null, overview: null, map: null, gateway: null, changes: null, context: null, setupServer: null, libraryMap: null,
+  clients: null, projects: null, overview: null, map: null, gateway: null, changes: null, context: null, contextChat: "", setupServer: null, libraryMap: null,
   progress: null, // where the first scan is, from /api/progress and its events
   errors: {}, scope: {}, readAt: {}, errorScope: {},
 };
@@ -108,7 +110,7 @@ export function setSwitcher(fn) { readProject = fn; }
 // Back returns, and the page reads the new project. It is done when that read is.
 export async function switchProject(id) {
   if (id === state.project) return;
-  setState({ project: id, selected: null });
+  setState({ project: id, selected: null, chat: "" });
   await readProject();
 }
 
@@ -156,6 +158,7 @@ export function parseHash(hash) {
     project: params.get("project") || "",
     q: params.get("q") || "",
     selected: parseSel(params.get("sel")),
+    chat: view === "context" ? params.get("chat") || "" : "",
   };
 }
 
@@ -176,7 +179,8 @@ export function isOldAddress(hash) {
 export function hashFor(s) {
   const library = s.view === "library" ? libraryWords(s) : {};
   const mode = MODE_PLACES.includes(s.view) ? s.mode || "" : "";
-  return `#${s.view}${query({ ...library, view: mode, project: s.project, q: s.q, sel: selFor(s.selected) })}`;
+  const chat = s.view === "context" ? s.chat || "" : "";
+  return `#${s.view}${query({ ...library, view: mode, project: s.project, chat, q: s.q, sel: selFor(s.selected) })}`;
 }
 
 function libraryWords(s) {
@@ -244,7 +248,7 @@ function place(view, params) {
   const moving = view !== state.view;
   const newProject = params.project !== undefined && params.project !== state.project;
   const newMode = params.mode !== undefined && params.mode !== state.mode;
-  Object.assign(state, { view }, moving ? { mode: "" } : {}, params);
+  Object.assign(state, { view }, moving ? { mode: "", chat: "" } : {}, params);
   writeHash(moving || newProject || newMode);
   show(moving);
 }
@@ -257,10 +261,19 @@ function newPlace(view, params) {
   return { view, params: { ...params, kind: "plugin" } };
 }
 
+// A new project, or another chat picked on Context, gets its own history entry.
 export function setState(params) {
   const newProject = params.project !== undefined && params.project !== state.project;
+  const newChat = params.chat !== undefined && params.chat !== state.chat;
   Object.assign(state, params);
-  writeHash(newProject);
+  writeHash(newProject || newChat);
+}
+
+// The chat in the address is not one Context can show (deleted, or never one): the address loses
+// it, with no new history entry.
+export function dropChat() {
+  state.chat = "";
+  writeHash(false);
 }
 
 // Back, Forward or an edited address: take the state from the address without a new entry. Its
@@ -283,13 +296,15 @@ export function followHash(hash) {
   // The first page's address has no place: it is the Overview (parseHash).
   if (view && !VIEWS.includes(view) && !OLD_VIEWS.includes(view)) return null;
   const next = parseHash(hash);
-  const same = ["view", "project", "kind", "show", "category", "attention", "mode", "q"].every((key) => next[key] === state[key])
+  const same = ["view", "project", "kind", "show", "category", "attention", "mode", "q", "chat"].every((key) => next[key] === state[key])
     && sameSel(next.selected, state.selected);
   const newProject = next.project !== state.project;
+  // Another chat on Context: the page reads it again (app.js).
+  const newChat = next.chat !== state.chat;
   const inPlace = !same && newProject && next.view === "gateway" && state.view === "gateway";
   if (!same) followAddress(next, { draw: !inPlace });
   if (old) setState({});
-  return { same, newProject, inPlace };
+  return { same, newProject, inPlace, newChat };
 }
 
 export function projectPath() {
@@ -407,11 +422,17 @@ let contextReads = 0;
 // What each client's last chat sent, read from the chat logs: only while Context shows (reload)
 // and when it opens (openContext). An answer to an older read is dropped.
 export async function loadContext() {
-  const { project } = state;
+  const { project, chat } = state;
   const found = contextDraft();
   const draft = found && Object.keys(found).length ? JSON.stringify(found) : "";
   const read = ++contextReads;
-  await guarded("context", `/api/context${query({ project, draft })}`, (v) => { data.context = v; }, project, () => read !== contextReads);
+  await guarded("context", `/api/context${query({ project, chat, draft })}`, (v) => { data.context = v; data.contextChat = chat; }, project, () => read !== contextReads);
+}
+
+// The chat menu's rows for a client: read only when the menu opens, so opening the page costs
+// nothing more.
+export function loadChats(client) {
+  return getJson(`/api/chats${query({ project: state.project, client })}`);
 }
 
 async function loadGateway() {

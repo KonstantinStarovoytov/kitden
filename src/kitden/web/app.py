@@ -164,7 +164,7 @@ from kitden.views.after import after_words
 from kitden.views.catalog import catalog, market_servers
 from kitden.views.changes_view import came_back, change_entries
 from kitden.views.commands import commands_for
-from kitden.views.context_view import context_view
+from kitden.views.context_view import chat_menu, context_view
 from kitden.views.effective import project_views
 from kitden.views.explain import explain, with_page_fields
 from kitden.views.findings import find_findings, finding_dict
@@ -200,6 +200,7 @@ from kitden.views.skills import (
 )
 from kitden.views.words import (
     CHANGE_UNREAD,
+    CHATS_ONLY,
     INSTALL_FIRST,
     KEPT_UNREAD,
     NO_ADD_UNREAD,
@@ -1280,7 +1281,10 @@ def create_app(
         )
         if not good:
             return _error("Kitden cannot read the draft.", 422)
-        return JSONResponse({"project": project, "clients": _context_clients(path, draft)})
+        # A chat picked from the chat menu, by its id; an id Kitden cannot find shows the default.
+        chat = request.query_params.get("chat", "")
+        clients = _context_clients(path, draft, chat)
+        return JSONResponse({"project": project, "clients": clients})
 
     def _draft_limits(limits) -> bool:
         """Each limit is a number (not true or false) or "default"; the view checks the rest."""
@@ -1289,7 +1293,7 @@ def create_app(
             for v in limits.values()
         )
 
-    def _context_clients(path, draft=None):
+    def _context_clients(path, draft=None, chat=""):
         """The Context page's client cards; none without a home folder. A client with no chat in
         the picked project shows its last chat in any folder, as the terminal does; the card's
         tag names that chat's project."""
@@ -1298,9 +1302,27 @@ def create_app(
         codex_home = getattr(adapters.get("codex"), "codex_home", None) or home / ".codex"
         claude = user_folder(adapters, home)
         view = context_view(
-            state.inventory, home, codex_home, path, draft or {}, anywhere=True, claude=claude
+            state.inventory,
+            home,
+            codex_home,
+            path,
+            draft or {},
+            anywhere=True,
+            claude=claude,
+            chat=chat,
         )
         return view["clients"]
+
+    def _chats(request, project, path):
+        """The chat menu's rows for one client, read only when the menu opens."""
+        client = request.query_params.get("client")
+        if client not in ("claude_code", "codex"):
+            return _error(CHATS_ONLY, 422)
+        rows = []
+        if home is not None:
+            codex_home = getattr(adapters.get("codex"), "codex_home", None) or home / ".codex"
+            rows = chat_menu(home, codex_home, user_folder(adapters, home), client, path)
+        return JSONResponse({"project": project, "client": client, "chats": rows})
 
     def _gateway_view(request, project, path):
         held, problem = _kitden(path)
@@ -2253,6 +2275,7 @@ def create_app(
             Route("/api/overview", _read_model(_overview)),
             Route("/api/gateway-view", _read_model(_gateway_view)),
             Route("/api/context", _read_model(_context)),
+            Route("/api/chats", _read_model(_chats)),
             Route("/api/events", stream),
             Route("/api/progress", progress),
             Route("/api/about", about),

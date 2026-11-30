@@ -33,6 +33,9 @@ test('a group takes what its pieces take on the bar, and says how many showed on
   // Off now, also on the last chat's list, which still held it: said as off, with what it took.
   assert.equal(q.state, 'off');
   assert.deepEqual(groupLine(CARD, q, false), ['Off', 'was 1 skill, 400 characters in your last chat']);
+  // On a chat picked from the chat menu: "this chat".
+  const picked = { ...CARD, chat: { id: 'c', picked: true, say: 'x', back: 'y' } };
+  assert.deepEqual(groupLine(picked, q, false), ['Off', 'was 1 skill, 400 characters in this chat']);
 });
 
 test('the groups go largest first, those off now last; the size without the tray orders them', () => {

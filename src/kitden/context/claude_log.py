@@ -47,6 +47,7 @@ class SentList:
     # When the user last typed in the chat, in the folder read; "" when they never did there
     # or the log has no marks.
     typed: str = field(default="", compare=False)
+    chat: str = field(default="", compare=False)  # the log's file name without `.jsonl`
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,7 @@ class Unreadable:
     at: str = field(default="", compare=False)  # when the list Kitden could not read was sent
     kind: str = field(default=YOU, compare=False)
     typed: str = field(default="", compare=False)
+    chat: str = field(default="", compare=False)
 
 
 def _find_entry(content: str, name: str, at: int) -> re.Match[str] | None:
@@ -242,7 +244,7 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
     kind = _kind(origins, sdk_entry, marked)
     if mine and (kind != YOU or (marked and not typed)):
         return None
-    return replace(result, kind=kind, typed=typed)
+    return replace(result, kind=kind, typed=typed, chat=path.stem)
 
 
 def _time(at: str) -> float:
@@ -251,6 +253,54 @@ def _time(at: str) -> float:
         return datetime.fromisoformat(at).timestamp()
     except ValueError:
         return 0.0
+
+
+# A chat's id, as the page's address holds it: a log's file name, never a path.
+CHAT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+TAIL = 64 * 1024  # how much of a log's end `last_entry` searches at a time
+
+
+def chat_id_ok(text: str) -> bool:
+    """The text can be a chat's id: a file name with no folder, no `..` and no pattern."""
+    return CHAT_ID.fullmatch(text) is not None and ".." not in text
+
+
+def last_entry(path: Path) -> float:
+    """When a chat was last active: the latest time in the end of its log, searched 64 KB at a
+    time from the end until a time is found; 0.0 when the log has none. A line still being
+    written has no closing quote yet, so it does not count."""
+    with path.open("rb") as file:
+        try:
+            data = mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ)
+        except ValueError:  # an empty file cannot be mapped
+            return 0.0
+        with data:
+            start = len(data)
+            while start > 0:
+                start = max(0, start - TAIL)
+                times = [_time(t.decode(errors="replace")) for t in STAMP.findall(data, start)]
+                if any(times):
+                    return max(times)
+    return 0.0
+
+
+def _changed_last(paths: Iterable[Path]) -> Path | None:
+    """Of these files, the one changed last; None when there is none."""
+    found = []
+    for path in paths:
+        try:
+            found.append((path.stat().st_mtime, path))
+        except OSError:  # gone since the folder was listed
+            continue
+    return max(found)[1] if found else None
+
+
+def find_claude_chat(config: Path, chat: str) -> Path | None:
+    """The log of the chat with this id, in any project folder; the one changed last when two
+    folders have one. None for an id that is not one (`chat_id_ok`) or no such log."""
+    if not chat_id_ok(chat):
+        return None
+    return _changed_last((config / "projects").glob(f"*/{chat}.jsonl"))
 
 
 class _Dated(Protocol):
@@ -464,10 +514,7 @@ def last_claude_list(
     chats = (config / "projects").glob("*/*.jsonl")  # not */*/subagents/*
     if mine:
         chats = list(chats)
-        listed = set(chats)
-        for key in list(_looked):  # a copy: the page may read on two threads
-            if key[0] not in listed:
-                _looked.pop(key, None)
+        prune(_looked, set(chats))
         return newest(
             chats,
             lambda path: _read_chat(path, folder, True),
@@ -480,6 +527,13 @@ def last_claude_list(
         lambda path: _latest_list(path, folder),
         _ranked,
     )
+
+
+def prune(memo: dict, listed: set[Path]) -> None:
+    """Drops from a memo kept by (log, folder) the logs no longer listed."""
+    for key in list(memo):  # a copy: the page may read on two threads
+        if key[0] not in listed:
+            memo.pop(key, None)
 
 
 def chat_rank(found: SentList | Unreadable) -> float:

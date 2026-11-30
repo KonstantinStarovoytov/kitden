@@ -242,7 +242,33 @@ def test_the_samples_chat_is_yours(tmp_path):
     large = build_demo_home(tmp_path / "large", "large")
     logs = sorted((large / ".claude/projects").glob("*/*.jsonl"))
     unmarked = [p for p in logs if '"turnOrigin"' not in p.read_text()]
-    assert len(logs) == 2
+    assert len(logs) == 15  # and the older chats for the chat menu (see the test below)
     assert len(unmarked) == 1
     entry = json.loads(unmarked[0].read_text().splitlines()[0])
     assert entry["timestamp"] < CHAT_AT
+
+
+def test_the_samples_other_chats_leave_the_default_as_it_was(tmp_path, monkeypatch, capsys):
+    """The medium sample holds older chats for the chat menu; the default chat, and what
+    `kitden show context` says, are the same as with the last chats alone."""
+    from kitden.cli import main
+
+    home = build_demo_home(tmp_path, "medium")
+    got = last_claude_list(home / ".claude", None, mine=True)
+    assert (got.kind, got.typed) == ("you", CHAT_AT)
+    assert got.chat == "3f6c2a1e-5b7d-4c8e-9a0b-1d2e3f4a5b6c"
+    claude = sorted((home / ".claude/projects").glob("*/*.jsonl"))
+    codex = sorted((home / ".codex/sessions").glob("*/*/*/*.jsonl"))
+    assert (len(claude), len(codex)) == (14, 6)
+    monkeypatch.chdir(home / "work/atlas")
+
+    def show() -> str:
+        capsys.readouterr()
+        assert main(["show", "context", "--home", str(home)]) == 0
+        return capsys.readouterr().out
+
+    with_all = show()
+    for log in [*claude, *codex]:
+        if not log.name.startswith(("3f6c2a1e-", "rollout-2026-10-01T12-00-00-sample")):
+            log.unlink()
+    assert show() == with_all

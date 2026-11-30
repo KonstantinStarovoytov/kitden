@@ -55,6 +55,7 @@ function element(tagName) {
     contains(other) { for (let at = other; at; at = at.parentNode) if (at === node) return true; return false; },
     focus() { globalThis.document.activeElement = node; },
     getBoundingClientRect: () => ({ top: 0, right: 1200, bottom: 66, left: 0 }),
+    scrollIntoView() {},
     matches: () => false,
     closest: () => null,
     get childNodes() { return node.children; },
@@ -176,6 +177,8 @@ setRenderer(() => { if (state.view === 'context') show(data.context, { again: sh
 const byClass = (root, name) => walk(root).filter((n) => n.classList.contains(name));
 const chips = () => byClass(main, 'ctx-client');
 const cards = () => byClass(main, 'ctx-win');
+// Each card's one click target, which says whether it is picked.
+const hits = () => byClass(main, 'ctx-win-hit');
 const verdict = () => byClass(main, 'ctx-verdict')[0];
 const chipFor = (name) => chips().find((n) => text(n).startsWith(name));
 const lampOf = (node) => byClass(node, 'lamp')[0];
@@ -191,6 +194,7 @@ async function fresh() {
   state.view = 'context';
   state.project = '';
   state.selected = null;
+  state.chat = '';
   arrival.pending = false;
   data.context = null;
   data.errors = {};
@@ -271,16 +275,152 @@ test('a window card shows its own result and keeps the choice across a redraw', 
   await fresh();
   state.selected = { kind: 'client', name: 'claude_code' };
   show();
-  assert.deepEqual(cards().map((n) => n.getAttribute('aria-pressed')), ['true', 'false']);
-  await fire(cards()[1], 'click');
-  assert.deepEqual(cards().map((n) => n.getAttribute('aria-pressed')), ['false', 'true']);
+  assert.deepEqual(hits().map((n) => n.getAttribute('aria-pressed')), ['true', 'false']);
+  await fire(hits()[1], 'click');
+  assert.deepEqual(hits().map((n) => n.getAttribute('aria-pressed')), ['false', 'true']);
   assert.equal(text(verdict()), 'Estimate: On a 200K window, every skill would keep its description.');
   assert.equal(text(byClass(verdict(), 'ctx-est')[0]), 'Estimate:');
   show(data.context, { again: true });
-  assert.equal(cards()[1].getAttribute('aria-pressed'), 'true');
+  assert.equal(hits()[1].getAttribute('aria-pressed'), 'true');
   // Another client starts on its first window.
   await fire(chipFor('Codex'), 'click');
-  assert.equal(cards()[0].getAttribute('aria-pressed'), 'true');
+  assert.equal(hits()[0].getAttribute('aria-pressed'), 'true');
+});
+
+test('no button holds a button', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  show();
+  const buttons = walk(main).filter((n) => n.tagName === 'BUTTON');
+  assert.ok(buttons.length);
+  for (const node of buttons) assert.equal(walk(node).filter((n) => n.tagName === 'BUTTON').length, 0);
+  // The card is no button: its one click target is, and it is empty, named by the card's title and tag.
+  assert.ok(cards().every((n) => n.tagName === 'DIV'));
+  assert.deepEqual(hits().map((n) => [n.children.length, n.getAttribute('aria-label')]), [
+    [0, `${CLAUDE.windows[0].title}, ${CLAUDE.windows[0].tag}`],
+    [0, `${CLAUDE.windows[1].title}, ${CLAUDE.windows[1].tag}`],
+  ]);
+  assert.equal(hits()[0].dataset.focus, 'window:claude_code:0');
+});
+
+// The chat menu (chat-choice step 2): the first card's tag is its button; on a picked chat a line
+// says so, with the way back.
+const DEFAULT_CHAT = { id: 'd', picked: false, say: null, back: null };
+const PICKED_CHAT = { id: 'p', picked: true, say: 'Another chat, not your last one.', back: 'Back to your last chat' };
+const tagButtons = () => byClass(main, 'chat-tag');
+const otherLine = () => byClass(main, 'ctx-other')[0];
+
+test('the label is the chat button on the first card', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  show(answer({ ...CLAUDE, chat: DEFAULT_CHAT }, CODEX, CURSOR));
+  assert.equal(tagButtons().length, 1);
+  const [box] = byClass(cards()[0], 'ctx-tagbox');
+  assert.ok(box);
+  assert.equal(text(tagButtons()[0]), 'Last chat · Nov 6');
+  assert.equal(tagButtons()[0].dataset.focus, 'chat:claude_code');
+  assert.equal(walk(cards()[0]).filter((n) => n.tagName === 'EM').length, 0);
+  // The estimate's card keeps its plain tag.
+  assert.equal(text(walk(cards()[1]).find((n) => n.tagName === 'EM')), 'Estimate');
+  assert.equal(otherLine(), undefined);
+  // The menu reads its rows only when it opens.
+  assert.equal(asked.filter((a) => a.url.startsWith('/api/chats')).length, 0);
+});
+
+test('the line and its button show only on a picked chat; the button goes back', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  state.chat = 'p';
+  const picked = { ...CLAUDE, chat: PICKED_CHAT, windows: [{ ...CLAUDE.windows[0], tag: 'Chat · Nov 5 · started by an agent' }, CLAUDE.windows[1]] };
+  show(answer(picked, CODEX, CURSOR));
+  assert.equal(text(tagButtons()[0]), 'Chat · Nov 5 · started by an agent');
+  const line = otherLine();
+  assert.equal(text(line), 'Another chat, not your last one.Back to your last chat');
+  // The line comes right under the cards, before the verdict.
+  const at = (node) => main.children.indexOf(node);
+  assert.equal(at(line), at(byClass(main, 'ctx-wins')[0]) + 1);
+  assert.ok(at(line) < at(verdict()));
+  asked.length = 0;
+  queue('/api/context', { status: 200, json: answer({ ...CLAUDE, chat: DEFAULT_CHAT }, CODEX, CURSOR) });
+  await fire(walk(line).find((n) => n.tagName === 'BUTTON'), 'click');
+  await flush();
+  assert.equal(state.chat, '');
+  assert.deepEqual(asked.map((a) => a.url), ['/api/context']);
+  assert.equal(otherLine(), undefined);
+  assert.equal(globalThis.document.activeElement, tagButtons()[0]);
+});
+
+test('a chat in the address that the server did not show leaves the address', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  // Back or Forward to a pick draws at once from the answer for the chat before it: the pick
+  // stays while its own read runs.
+  state.chat = 'gone';
+  data.contextChat = '';
+  show(answer({ ...CLAUDE, chat: DEFAULT_CHAT }, CODEX, CURSOR));
+  assert.equal(state.chat, 'gone');
+  // The answer for that chat shows the default: the address lets the chat go.
+  data.contextChat = 'gone';
+  show(answer({ ...CLAUDE, chat: DEFAULT_CHAT }, CODEX, CURSOR));
+  assert.equal(state.chat, '');
+  assert.equal(otherLine(), undefined);
+});
+
+test('Codex has the button and Cursor does not', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'codex' };
+  show(answer(CLAUDE, { ...CODEX, chat: { ...DEFAULT_CHAT, id: 'rollout-x' } }, CURSOR));
+  assert.equal(text(tagButtons()[0]), 'Last chat · Oct 30');
+  assert.equal(tagButtons()[0].dataset.focus, 'chat:codex');
+  await fire(chipFor('Cursor'), 'click');
+  assert.equal(tagButtons().length, 0);
+  // A card the server gives no chat (no list to read) has the plain tag.
+  await fire(chipFor('Claude Code'), 'click');
+  assert.equal(tagButtons().length, 0);
+});
+
+test('a pick from the menu writes its client in the address too', async () => {
+  // Codex shows because its lamp is amber, with no client in the address: after a reload with
+  // the pick, the page must still show Codex, whose chat it is.
+  await fresh();
+  reduced = true;
+  show(answer({ ...CLAUDE, chat: DEFAULT_CHAT }, { ...CODEX, chat: { ...DEFAULT_CHAT, id: 'rollout-x' } }, CURSOR));
+  assert.equal(state.selected, null);
+  queue('/api/chats?client=codex', { status: 200, json: { chats: [
+    { id: 'rollout-x', label: 'Oct 30 · gpt-6-astra · a', sub: 'you wrote here last', kind: 'you', default: true },
+    { id: 'rollout-y', label: 'Oct 29 · gpt-6-astra · a', sub: 'run by a script', kind: 'script', default: false },
+  ] } });
+  await fire(tagButtons()[0], 'click');
+  await flush();
+  const options = byClass(main, 'where-option');
+  assert.equal(options.length, 2);
+  await fire(options[1], 'click');
+  await flush();
+  assert.equal(state.chat, 'rollout-y');
+  assert.deepEqual(state.selected, { kind: 'client', name: 'codex' });
+});
+
+test('another client drops a picked chat and reads the page again', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  state.chat = 'p';
+  show(answer({ ...CLAUDE, chat: PICKED_CHAT }, { ...CODEX, chat: { ...DEFAULT_CHAT, id: 'rollout-x' } }, CURSOR));
+  asked.length = 0;
+  await fire(chipFor('Codex'), 'click');
+  await flush();
+  assert.equal(state.chat, '');
+  assert.deepEqual(asked.map((a) => a.url), ['/api/context']);
+});
+
+test('a press on a window card picks it', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  show();
+  await fire(hits()[1], 'click');
+  assert.deepEqual(hits().map((n) => n.getAttribute('aria-pressed')), ['false', 'true']);
+  assert.deepEqual(cards().map((n) => n.classList.contains('on')), [false, true]);
+  await fire(hits()[0], 'click');
+  assert.deepEqual(hits().map((n) => n.getAttribute('aria-pressed')), ['true', 'false']);
 });
 
 test('a message beside windows is a quiet note under the verdict', async () => {
@@ -348,14 +488,14 @@ test('the room left shows under the verdict with the Estimate start marked', asy
   await fresh();
   state.selected = { kind: 'client', name: 'claude_code' };
   show();
-  await fire(cards()[0], 'click'); // the page keeps the window picked in an earlier test
+  await fire(hits()[0], 'click'); // the page keeps the window picked in an earlier test
   const room = byClass(main, 'ctx-room')[0];
   assert.equal(text(room), 'Estimate: about 3,116 characters left before the limit.');
   assert.equal(text(byClass(room, 'ctx-est')[0]), 'Estimate:');
   const order = main.children.filter((n) => n.classList.contains('ctx-verdict') || n.classList.contains('ctx-room'));
   assert.deepEqual(order.map((n) => n.className), ['ctx-verdict', 'ctx-room']);
   // The other window has no room sentence.
-  await fire(cards()[1], 'click');
+  await fire(hits()[1], 'click');
   assert.equal(byClass(main, 'ctx-room').length, 0);
 });
 
@@ -363,7 +503,8 @@ test('the chips and the window cards are real buttons, named and pressed by clic
   await fresh();
   state.selected = { kind: 'client', name: 'claude_code' };
   show();
-  for (const node of [...chips(), ...cards()]) {
+  // A window card's button is its click target (see 'no button holds a button').
+  for (const node of [...chips(), ...hits()]) {
     assert.equal(node.tagName, 'BUTTON');
     assert.equal(node.type, 'button');
   }
@@ -508,10 +649,10 @@ test('a skill on the first side warms with its size against the largest there, p
   // On a window where gamma is sent too, it warms against alpha.
   const wide = { ...TIGHT.windows[0], tag: 'Estimate', result: { ...TIGHT.windows[0].result, sent: { alpha: 4000, beta: 2000, gamma: 3000 }, over: {}, misfit: null } };
   show(answer({ ...TIGHT, windows: [TIGHT.windows[0], wide] }, CODEX, CURSOR));
-  await fire(cards()[1], 'click');
+  await fire(hits()[1], 'click');
   assert.equal(heat(pillOf('gamma')), '0.75');
   assert.equal(heat(pieceOf('gamma')), '0.75');
-  await fire(cards()[0], 'click');
+  await fire(hits()[0], 'click');
 });
 
 test('Details shows no size for a skill whose description Kitden could not read', async () => {
@@ -1123,11 +1264,11 @@ test('on an estimate window the pills follow that estimate, not the last chat', 
     result: { short: 'All 3 would fit', say: 'Estimate: On a 1M window, every skill would keep its description.', sent: { alpha: 4000, beta: 2000, gamma: 3000 }, over: {}, used: 9100, size: 9100, room: null, misfit: null },
   };
   show(answer({ ...TIGHT, windows: [TIGHT.windows[0], other] }, CODEX, CURSOR));
-  await fire(cards()[0], 'click');
+  await fire(hits()[0], 'click');
   assert.deepEqual(sides().map((n) => pills(n).map((p) => p.dataset.skill)), [['alpha', 'beta'], ['gamma']]);
-  await fire(cards()[1], 'click');
+  await fire(hits()[1], 'click');
   assert.deepEqual(sides().map((n) => pills(n).map((p) => p.dataset.skill)), [['alpha', 'beta', 'gamma'], []]);
-  await fire(cards()[0], 'click');
+  await fire(hits()[0], 'click');
 });
 
 test('a Codex skill that is off shows Off and offers On, and says it has no Name only', async () => {
@@ -1325,10 +1466,10 @@ test('on an estimate a skill turned off since the chat stands under Turned off',
   show(answer({ ...TIGHT, windows: [...TIGHT.windows, other], skills }, CODEX, CURSOR));
   // On the last chat's window too: off now is off, whatever the page can estimate.
   assert.deepEqual(pills(byClass(main, 'ctx-off')[0]).map((p) => p.dataset.skill), ['beta']);
-  await fire(cards()[1], 'click');
+  await fire(hits()[1], 'click');
   assert.deepEqual(sides().map((n) => pills(n).map((p) => p.dataset.skill)), [['alpha', 'gamma'], []]);
   assert.deepEqual(pills(byClass(main, 'ctx-off')[0]).map((p) => p.dataset.skill), ['beta']);
-  await fire(cards()[0], 'click');
+  await fire(hits()[0], 'click');
 });
 
 // dataviz is off and in no list; the tray turns it on (`to`), and the server answers with `after`.
@@ -1377,11 +1518,11 @@ test("another window's estimate knows nothing of the tray: the skill stands apar
   const other = window('1M window', '', 'Estimate', 'All 3 would be sent', 'Estimate: On a 1M window, every skill would keep its description.', { budget: 30000 });
   other.result.sent = { alpha: 4000, beta: 2000, gamma: 3000 };
   await turnOn('on', BACK, { windows: [...TIGHT.windows, other] });
-  await fire(cards()[1], 'click');
+  await fire(hits()[1], 'click');
   assert.deepEqual(placed(), [['alpha', 'beta', 'gamma'], []]);
   assert.deepEqual(apart(), ['dataviz']);
   assert.equal(byClass(main, 'ctx-off').length, 0);
-  await fire(cards()[0], 'click');
+  await fire(hits()[0], 'click');
 });
 
 // The setup changed after the chat: delta was added, so the server expects beta to lose its place and
@@ -1487,11 +1628,11 @@ test("another window's estimate places a skill the last list did not hold", asyn
   const other = window('1M window', '', 'Estimate', 'All 4 would fit', 'Estimate: On a 1M window, every skill would keep its description.', { budget: 30000 });
   other.result.sent = { alpha: 4000, beta: 2000, gamma: 3000, delta: 2500 };
   show(answer({ ...CHANGED, windows: [...TIGHT.windows, other] }, CODEX, CURSOR));
-  await fire(cards()[1], 'click');
+  await fire(hits()[1], 'click');
   assert.deepEqual(placed(), [['alpha', 'beta', 'gamma', 'delta'], []]);
   assert.deepEqual(byClass(main, 'ctx-room'), []);
   assert.deepEqual(zoomNames(), ['Context window', 'Skill list']);
-  await fire(cards()[0], 'click');
+  await fire(hits()[0], 'click');
 });
 
 test('what does not fit a lower limit starts past that limit, not past the chat\'s', async () => {

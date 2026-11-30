@@ -18,7 +18,7 @@ import { renderOverview } from "./overview.js";
 import { closeForProject, closePanel, holdPanel, initPanel, isPanelOpen } from "./panel.js";
 import { callout, demoTag, foldShownHints, GONE_PROJECT, projectButton, projectMenu, scanLine, setHint, versionsOpened } from "./parts.js";
 import {
-  arrival, busy, current, data, followHash, freshness, go, isOldAddress, loadShared, onIdle, parseHash, projectGone, readForSearch, readLibraryMap, reload, searchPlace, setRenderer, setState,
+  arrival, busy, current, data, followHash, freshness, go, isOldAddress, loadContext, loadShared, onIdle, parseHash, projectGone, readForSearch, readLibraryMap, reload, searchPlace, setRenderer, setState,
   setSwitcher, state, switchProject,
 } from "./store.js";
 import { refreshRestarts, startRestarts } from "./restarts.js";
@@ -213,16 +213,18 @@ async function rescan() {
 }
 
 // A live rescan redraws the page and open Details (review.js detailsAgain), except while a change
-// runs, someone types in a form (on the page or in Details), or Details show a step (a redraw
-// would take them back from it): then it waits, and runs once they are done if nothing newer
-// was loaded meanwhile.
+// runs, someone types in a form (on the page or in Details), Details show a step (a redraw
+// would take them back from it), or a menu on the page is open (Context's chat menu: a redraw
+// would replace it, its active row and the focus): then it waits, and runs once they are done
+// if nothing newer was loaded meanwhile. Closing the menu moves focus, which catches up.
 let missedAt = 0;
 
 function holding() {
   const active = document.activeElement;
   const field = active && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName);
   const typing = field && ($("#main").contains(active) || $("#drawer").contains(active));
-  return Boolean(typing || (isPanelOpen() && $("#drawer .step-back")));
+  const menu = $('#main [aria-haspopup="listbox"][aria-expanded="true"]');
+  return Boolean(typing || (isPanelOpen() && $("#drawer .step-back")) || menu);
 }
 
 function liveRefresh() {
@@ -379,6 +381,8 @@ function fromAddress() {
   }
   closeForProject();
   if (!change.same && change.newProject) refresh().catch(reportError);
+  // Back or Forward to another chat on Context: that chat is read, then drawn.
+  else if (change.newChat && state.view === "context") loadContext().then(renderPlace).catch(reportError);
 }
 
 function start() {

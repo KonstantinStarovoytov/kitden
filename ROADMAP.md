@@ -9,6 +9,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Look at another chat on Context:** the window card's label opens your recent chats; pick one
+  to check its skill list, and go back to your last chat in one press (#263).
 - **Small fixes before 1.0:** removing a skill's folder says "Removed, except in atlas" when a
   project keeps its own copy, not just "Removed". The page reads skills again when a skill's
   folder is moved in or out, and open Details show it. A `kitden show` or MCP item names

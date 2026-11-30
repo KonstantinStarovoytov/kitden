@@ -9,6 +9,7 @@ import pytest
 from playwright.sync_api import expect
 
 from kitden.demo.sample import CHAT_AT
+from tests.browser.conftest import window_card
 from tests.browser.test_one_state import project_id
 
 pytestmark = pytest.mark.browser
@@ -19,7 +20,7 @@ AGENTS_AT = "2026-10-02T12:00:00Z"
 def agents_chat(home):
     """A copy of the sample's atlas list, sent in website a day after it, in a chat an agent
     started (a `peer` turn)."""
-    atlas = next((home / ".claude/projects/-sample-work-atlas").glob("*.jsonl"))
+    atlas = home / ".claude/projects/-sample-work-atlas/3f6c2a1e-5b7d-4c8e-9a0b-1d2e3f4a5b6c.jsonl"
     listed = next(e for e in map(json.loads, atlas.read_text().splitlines()) if "attachment" in e)
     website = str(home / "work/website")
     peer = {
@@ -45,7 +46,7 @@ def before_start():
 
 def window(page):
     main = page.get_by_role("main")
-    return main.get_by_role("button", name=re.compile(r"window Last chat")).first
+    return window_card(main, re.compile(r"window, Last chat")).first
 
 
 def test_an_agents_chat_says_so_on_context_and_the_overview(page, demo):

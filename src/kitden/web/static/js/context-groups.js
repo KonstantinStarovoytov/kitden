@@ -100,14 +100,16 @@ export function groupsOf(card, view) {
 }
 
 // The header's line after the name: "12 skills · 6,450 characters · 3 showed only a name · 1 off";
-// "Off · was 9 skills, 3,435 characters in your last chat"; "Off · in preview · frees about 2,291
-// characters"; "On · in preview · …". In an estimate, "would show only a name".
+// "Off · was 9 skills, 3,435 characters in your last chat" ("in this chat" on a chat picked from
+// the chat menu); "Off · in preview · frees about 2,291 characters"; "On · in preview · …". In an
+// estimate, "would show only a name".
 export function groupLine(card, facts, estimate) {
   const unit = card.unit || "characters";
   if (facts.state === "off") {
     if (!facts.members.length) return ["Off"];
     const { n, size } = facts.was;
-    const was = n ? `was ${many(n, "skill", "skills")}, ${fmt(size)} ${unit} in your last chat` : many(facts.members.length, "skill", "skills");
+    const chat = card.chat && card.chat.picked ? "this chat" : "your last chat";
+    const was = n ? `was ${many(n, "skill", "skills")}, ${fmt(size)} ${unit} in ${chat}` : many(facts.members.length, "skill", "skills");
     return ["Off", was];
   }
   // A Codex plugin that is on and that the last list did not hold: no skills to count yet.

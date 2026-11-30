@@ -144,6 +144,14 @@ is not on it, so the estimate can be a little short until you start a chat there
 none of the log and sends nothing. Cursor gets no verdict, because Kitden cannot see what Cursor
 sends.
 
+**To look at another chat,** press the window card's label ("Last chat · Nov 29 · in kitden"). It
+opens a list of your recent chats for that client: the chat you wrote in last first, then up to ten
+others, newest first, each with its date, model and folder, and who started it when it was not you.
+Pick one to see it on Context: the label then starts "Chat", and a line under the cards says it is
+another chat, with a button back to your last chat. The pick stays in the page's address, so Back
+and a reload keep it; another client or project goes back to its own last chat. The Overview,
+`kitden scan`, `kitden show` and the MCP answers still read your last chat.
+
 **The fix is under the verdict:** the suggested limit, what it costs in every chat, and its **Set
 to …** button. When no share up to 4% of the window fits every description, Kitden suggests 4% and
 says how many skills would still show only a name ("about" how many, when your last chat does not
