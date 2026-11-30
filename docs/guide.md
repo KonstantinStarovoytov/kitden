@@ -265,7 +265,8 @@ Claude Code (its `/mcp` panel turns one on or off per project) or Cursor, and th
 so. In the gateway every server gets a switch.
 
 If the gateway already has a server of that name, moving another one in works only when it is
-the same server. A different server of that name is refused until you keep one. A server's
+the same server. A different server of that name is refused until you keep one. A server that
+signs in with its own client ID stays direct, because the gateway cannot use that ID. A server's
 secrets, in its env, headers or arguments such as `--api-key=…`, go to the macOS Keychain or the
 Linux keyring; the gateway's settings keep a reference. If a server moved in by an earlier Kitden
 still has one in plain text, its **Details** offer **Move secrets to the Keychain…**.

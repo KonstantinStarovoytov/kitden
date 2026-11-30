@@ -9,6 +9,9 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **A server with its own sign-in client stays direct:** an entry with a client ID made in
+  advance (`oauth` in Claude Code and Codex, `auth` in Cursor) no longer moves into the gateway,
+  which would drop that ID; its row says why.
 - **Look at another chat on Context:** the window card's label opens your recent chats; pick one
   to check its skill list, and go back to your last chat in one press (#263).
 - **Small fixes before 1.0:** removing a skill's folder says "Removed, except in atlas" when a

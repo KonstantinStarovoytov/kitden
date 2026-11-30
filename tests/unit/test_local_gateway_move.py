@@ -28,6 +28,7 @@ from kitden.changes.actions import (
 from kitden.changes.backup import ChangeStore
 from kitden.changes.client_cli import CommandResult
 from kitden.changes.engine import ChangeRefusedError, Engine
+from kitden.clients.entries import OWN_SIGN_IN
 from kitden.gateways import data_dir
 from kitden.local_gateway import keychain
 from kitden.local_gateway.settings import (
@@ -413,6 +414,16 @@ def test_a_server_with_a_start_folder_on_this_computer_moves_with_it(home):
     add_cursor(home, "agents", entry)
     steps = move(home, ("cursor", "agents"))
     assert steps[0].edit.after == entry
+
+
+def test_an_entry_with_its_own_sign_in_client_stays_direct(home):
+    signs = {"type": "http", "url": "https://s.invalid/mcp", "oauth": {"clientId": "x"}}
+    add_claude(home, "signs", signs)
+    table = 'url = "https://t.invalid/mcp"\n[mcp_servers.table.oauth]\nclient_id = "x"'
+    add_codex(home, "table", table)
+    add_cursor(home, "static", {"url": "https://c.invalid/mcp", "auth": {"CLIENT_ID": "x"}})
+    for client, name in (("claude_code", "signs"), ("codex", "table"), ("cursor", "static")):
+        refused(home, (client, name), OWN_SIGN_IN.format(name))
 
 
 def test_two_different_entries_with_one_name_are_refused(home):
