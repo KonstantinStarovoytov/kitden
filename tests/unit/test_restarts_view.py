@@ -6,15 +6,21 @@ from datetime import datetime
 
 from starlette.testclient import TestClient
 
+from kitden.clients import claude_code, codex, cursor
 from kitden.gateways import data_dir
 from kitden.system import process_starts
 from kitden.views.inventory import Inventory
-from kitden.views.restarts_view import pending_restarts
+from kitden.views.restarts_view import _belongs, pending_restarts
 from kitden.web.app import create_app
 
 ORIGIN = "http://127.0.0.1:47800"
-CURSOR_NOTE = "Restart Cursor for this to take effect."
-CODEX_NOTE = "Restart Codex (the app and any open CLI sessions) for this to take effect."
+CURSOR_NOTE = "Restart Cursor."
+CODEX_NOTE = "Restart Codex."
+# The notes of log lines written before the short words.
+OLD_RELOAD = "Run /reload-plugins in Claude Code, or start a new session, for this to take effect."
+OLD_CODEX = "Restart Codex (the app and any open CLI sessions) for this to take effect."
+OLD_CURSOR = "Restart Cursor for this to take effect."
+RELOAD_STRIP = "Run /reload-plugins in open Claude Code sessions."
 CURSOR_APP = "/Applications/Cursor.app/Contents/MacOS/Cursor"
 
 
@@ -270,3 +276,45 @@ def test_the_sample_page_never_reads_processes(tmp_path):
     with TestClient(app, base_url=ORIGIN, follow_redirects=False) as client:
         client.get("/?token=tok")
         assert client.get("/api/restarts").json() == []
+
+
+# The strip's words ---------------------------------------------------------------------------
+
+
+def test_the_notes_before_an_apply_are_short():
+    assert claude_code.RELOAD == "Run /reload-plugins in Claude Code."
+    assert codex.RESTART == CODEX_NOTE
+    assert cursor.RESTART == CURSOR_NOTE
+
+
+def strip_note(client, note, args):
+    log = [line("c1", applied_at(10), client=client, note=note)]
+    found = pending_restarts(log, [(at(9), args)])
+    return [strip["note"] for strip in found]
+
+
+def test_a_reload_strip_says_to_reload_the_open_sessions():
+    for note in (claude_code.RELOAD, OLD_RELOAD):
+        assert strip_note("claude_code", note, "claude") == [RELOAD_STRIP], note
+
+
+def test_old_log_lines_get_the_short_words():
+    assert strip_note("codex", OLD_CODEX, "codex") == [CODEX_NOTE]
+    assert strip_note("cursor", OLD_CURSOR, CURSOR_APP) == [CURSOR_NOTE]
+
+
+def test_a_new_session_note_stays_as_it_is():
+    note = claude_code.NEW_SESSION
+    assert strip_note("claude_code", note, "claude") == [note]
+
+
+def test_one_session_of_the_claude_app_is_two_processes():
+    """Why the strip gives no number of sessions: the Claude app runs each Code tab session as
+    a wrapper and Claude Code under it, and both are Claude Code's (seen on 2026-11-30)."""
+    app = "/Users/me/Library/Application Support/Claude/claude-code/2.1.330/x/claude.app"
+    binary = f"{app}/Contents/MacOS/claude"
+    wrapper = f"/Applications/Claude.app/Contents/Helpers/disclaimer --pgroup -- {binary} --verbose"
+    session = f"{binary} --output-format stream-json --verbose"
+    log = [line("c1", applied_at(10), client="claude_code", note=claude_code.RELOAD)]
+    assert _belongs("claude_code", wrapper) and _belongs("claude_code", session)
+    assert len(pending_restarts(log, [(at(9), wrapper), (at(9), session)])) == 1

@@ -274,6 +274,7 @@ still has one in plain text, its **Details** offer **Move secrets to the Keychai
 
 Look at each change first. Apply keeps a backup for Undo. **Show changes** shows the exact
 edit; Apply writes it and checks the result. Open **Changes → Undo** to restore it.
+Kitden cannot see a `/reload-plugins`, so after one, press **Done** on the strip at the top.
 If Undo would overwrite newer edits, Kitden stops. When a newer change to the same setting is
 still applied, undo the newer one first. When **Apply all** fails, the tray names the change that
 did not go through, and why; Kitden puts every file back. Changes also offers **Redo…** and

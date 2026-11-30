@@ -477,6 +477,10 @@ test('rows added on the Context page get its own toast; any other row keeps the 
     const codex = { action: 'skill.rule', steps: [{ client: 'codex', name: 'gamma', restart_note: 'Restart Codex (the app and any open CLI sessions) for this to take effect.' }], target: { scope: 'all' } };
     appliedToast({ change: { id: 'c4' }, rows: [{ part: codex, body: {}, key: 'k4', note: CONTEXT_NOTE }] });
     assert.deepEqual(toastParts(), [['span', ''], ['span', 'Applied 1 change. The backup is in Changes. Restart Codex (the app and any open CLI sessions).'], ['button', 'Undo']]);
+    // The short note ends in one stop.
+    const short = { ...codex, steps: [{ ...codex.steps[0], restart_note: 'Restart Codex.' }] };
+    appliedToast({ change: { id: 'c5' }, rows: [{ part: short, body: {}, key: 'k5', note: CONTEXT_NOTE }] });
+    assert.deepEqual(toastParts(), [['span', ''], ['span', 'Applied 1 change. The backup is in Changes. Restart Codex.'], ['button', 'Undo']]);
   } finally {
     hideToast();
   }
