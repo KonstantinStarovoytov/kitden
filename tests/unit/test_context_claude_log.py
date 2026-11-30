@@ -13,8 +13,11 @@ from kitden.context import claude_log
 from kitden.context.claude_log import (
     SentList,
     Unreadable,
+    chat_id_ok,
     earlier_descriptions,
+    find_claude_chat,
     last_claude_list,
+    last_entry,
 )
 
 
@@ -745,3 +748,55 @@ def test_logs_no_longer_listed_leave_the_memo(tmp_path):
     path.unlink()
     assert last_claude_list(tmp_path / ".claude", None, mine=True) is None
     assert not any(key[0] == path for key in claude_log._looked)
+
+
+def test_a_chat_is_named_by_its_file(tmp_path):
+    name = "3f6c2a10-5b7e-4c1d-9f00-aa11bb22cc33"
+    write_chat(tmp_path, "p", name, [list_entry(["a"], "- a: A.")], 100)
+    assert last_claude_list(tmp_path / ".claude", None).chat == name
+    odd = list_entry(["a"], "- a: A.", isInitial="no")
+    write_chat(tmp_path, "p", "odd", [odd], 200)
+    got = last_claude_list(tmp_path / ".claude", None)
+    assert (type(got), got.chat) == (Unreadable, "odd")
+
+
+def test_last_entry_is_the_newest_time_at_the_end_of_the_log(tmp_path):
+    entries = [list_entry(["a"], "- a: A.", at="2026-11-09T10:00:00Z")]
+    entries.append(turn("peer", at="2026-11-09T12:00:00Z"))
+    path = write_chat(tmp_path, "p", "chat", entries, 100)
+    assert last_entry(path) == stamp("2026-11-09T12:00:00Z")
+    # Lines with no time after it, more than one part of the file long.
+    result = {"type": "user", "message": {"content": [{"type": "tool_result", "x": "y" * 1000}]}}
+    tail = "".join(json.dumps(result) + "\n" for _ in range(200))
+    path = write_chat(tmp_path, "p", "long", entries, 100, raw_tail=tail)
+    assert path.stat().st_size > 200_000
+    assert last_entry(path) == stamp("2026-11-09T12:00:00Z")
+    # A last line still being written.
+    cut = '{"type":"user","timestamp":"2026-11-09T13:0'
+    path = write_chat(tmp_path, "p", "cut", entries, 100, raw_tail=cut)
+    assert last_entry(path) == stamp("2026-11-09T12:00:00Z")
+    empty = write_chat(tmp_path, "p", "empty", [], 100)
+    assert last_entry(empty) == 0.0
+
+
+@pytest.mark.parametrize("chat", ["../p/x", "*", "x[1]", "..", "", "a" * 129, "a..b", "/x"])
+def test_a_chat_is_found_by_its_id_and_never_by_a_path(tmp_path, monkeypatch, chat):
+    write_chat(tmp_path, "p", "x", [list_entry(["a"], "- a: A.")], 100)
+    globbed = []
+    real = Path.glob
+    monkeypatch.setattr(Path, "glob", lambda self, *a, **kw: globbed.append(a) or real(self, *a))
+    assert not chat_id_ok(chat)
+    assert find_claude_chat(tmp_path / ".claude", chat) is None
+    assert globbed == []
+
+
+def test_a_chat_id_finds_its_file_the_one_changed_last(tmp_path):
+    name = "3f6c2a10-5b7e-4c1d-9f00-aa11bb22cc33"
+    write_chat(tmp_path, "p", name, [list_entry(["a"], "- a: A.")], 100)
+    assert chat_id_ok(name)
+    assert find_claude_chat(tmp_path / ".claude", name) == (
+        tmp_path / ".claude/projects/p" / f"{name}.jsonl"
+    )
+    newer = write_chat(tmp_path, "q", name, [list_entry(["a"], "- a: A.")], 200)
+    assert find_claude_chat(tmp_path / ".claude", name) == newer
+    assert find_claude_chat(tmp_path / ".claude", "nothing-here") is None
