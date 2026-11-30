@@ -29,13 +29,14 @@ from kitden.clients.claude_code import LIMIT_KEY, SKILL_STATES, ClaudeCodeAdapte
 from kitden.clients.claude_folder import ClaudeFolder, claude_folder
 from kitden.clients.codex import CodexAdapter, skills_off
 from kitden.clients.versions import highest_version
+from kitden.context.chats import default_chat
 from kitden.context.claude_log import (
     INTERACTIVE,
+    YOU,
     Unreadable,
     earlier_descriptions,
-    last_claude_list,
 )
-from kitden.context.codex_log import CodexSent, codex_window, codex_windows, last_codex_list
+from kitden.context.codex_log import CodexSent, codex_window, codex_windows
 from kitden.context.rules import (
     ClaudeFit,
     ClaudeSkill,
@@ -499,13 +500,16 @@ def _on_date(date: str) -> str:
     return words.ON_DATE.format(date=date) if date else ""
 
 
-def _tag(date: str, chat_folder: str | None = None, folder: str | None = None) -> str:
+def _tag(
+    date: str, chat_folder: str | None = None, folder: str | None = None, kind: str = YOU
+) -> str:
     """ "Last chat · Nov 6", and " · in atlas" when the chat was in another folder than the one
-    picked (with All projects, any folder)."""
+    picked (with All projects, any folder), and " · started by an agent" when the chat is not
+    the user's."""
     tag = _date_tag(date)
     if chat_folder and chat_folder != folder:
         tag += words.IN_FOLDER.format(folder=Path(chat_folder).name or chat_folder)
-    return tag
+    return tag + words.CHAT_KIND_TAG.get(kind, "")
 
 
 def _date_tag(date: str) -> str:
@@ -1651,15 +1655,14 @@ def _claude(
 ) -> dict:
     """`asked`: the skill list's share a tray row asks for (a number or "default")."""
     client = "claude_code"
-    found = last_claude_list(claude.config, folder)
-    if found is None and anywhere and folder is not None:
-        found = last_claude_list(claude.config, None)
+    found = default_chat("claude_code", claude.config, folder, anywhere)
     if found is None or isinstance(found, Unreadable):
         lede = _claude_lede(_claude_files(home, claude, folder))
         return _no_list(client, _skills(inventory, client, folder), found, lede)
     if not found.skills:
         return _disk_card(client, [], words.NOTHING_TO_FIT, [])
-    date, at_ms = _when(found.at)
+    # The day the user last typed in the chat names it; the list's own time is what is compared.
+    date, at_ms = _when(found.typed or found.at)[0], _when(found.at)[1]
     # The chat's own folder: its project's skills were in its list.
     items = _skills(inventory, client, found.folder)
     loaded = {_name(client, i): i for i in items}
@@ -1858,7 +1861,9 @@ def _claude(
         title = words.WINDOW_TITLE.format(size=_size(window)) if window else words.UNKNOWN_WINDOW
         source = words.WORKED_OUT if worked_out else None
         models = " · ".join(p for p in (_model_name(found.model), found.surface, source) if p)
-    windows = [_window_card(title, models, _tag(date, found.folder, folder), then_budget, fact)]
+    windows = [
+        _window_card(title, models, _tag(date, found.folder, folder, found.kind), then_budget, fact)
+    ]
 
     # What the next chats get at each limit, in these states: by the rule, or by a count when the
     # rule does not rebuild the chat (or cannot run) but its limit is known.
@@ -2121,6 +2126,7 @@ def _claude(
             "surface": found.surface,
             "folder": found.folder,
             "version": found.version,
+            "chat_kind": found.kind,  # whose chat it was: you, agent, scheduled, sdk
         },
         checked=checked,
         windows=windows,
@@ -2520,9 +2526,7 @@ def _codex(
 ) -> dict:
     """`asked`: the skill list's limit a tray row asks for (tokens, or "default")."""
     client = "codex"
-    found = last_codex_list(codex_home, folder)
-    if found is None and anywhere and folder is not None:
-        found = last_codex_list(codex_home, None)
+    found = default_chat("codex", codex_home, folder, anywhere)
     if found is None or isinstance(found, Unreadable):
         return _no_list(client, _skills(inventory, client, folder), found)
     sent_list = found.list
@@ -2692,7 +2696,7 @@ def _codex(
     if then_found:  # the chat was sent under another limit than today's
         title = words.WINDOW_TITLE.format(size=_size(window or 0))
         models = sent_list.model or ""
-    tag = _tag(date, sent_list.folder, folder)
+    tag = _tag(date, sent_list.folder, folder, found.kind)
     windows = [_window_card(title, models, tag, then_budget, fact)]
     lengths = {r.key: len(r.full or "") for r in rows_est}
     # The limit line counts what the preview's changes leave (as for Claude Code).
@@ -2927,6 +2931,7 @@ def _codex(
             "surface": None,
             "folder": sent_list.folder,
             "version": sent_list.version,
+            "chat_kind": found.kind,  # you, or script for a `codex exec` run
         },
         checked=checked,
         windows=windows,

@@ -188,10 +188,21 @@ def test_a_chat_handed_over_from_chatgpt_counts(tmp_path):
     assert last_codex_list(tmp_path, None).list.skills[0] == ("a", "New.")
 
 
-def test_a_codex_exec_run_is_not_a_chat(tmp_path):
+def test_a_codex_exec_run_is_read_as_a_script(tmp_path):
     write_log(tmp_path, "chat", [meta(), skills(at="2026-11-01T09:00:00Z")], 100)
     write_log(tmp_path, "exec", [meta(run="exec"), skills(LIST.replace("Does A.", "Run."))], 200)
-    assert last_codex_list(tmp_path, None).list.skills[0] == ("a", "Does A.")
+    got = last_codex_list(tmp_path, None)
+    assert (got.list.skills[0], got.kind) == (("a", "Run."), "script")
+    mine = last_codex_list(tmp_path, None, mine=True)
+    assert (mine.list.skills[0], mine.kind) == (("a", "Does A."), "you")
+
+
+def test_an_unreadable_exec_list_is_a_script(tmp_path):
+    odd = "<skills_instructions>\n- a | Does A. | /s/a/SKILL.md\n</skills_instructions>"
+    write_log(tmp_path, "exec", [meta(run="exec"), skills(odd)], 200)
+    got = last_codex_list(tmp_path, None)
+    assert (isinstance(got, Unreadable), got.kind) == (True, "script")
+    assert last_codex_list(tmp_path, None, mine=True) is None
 
 
 def test_the_date_is_the_list_entry_not_the_file(tmp_path):

@@ -360,6 +360,10 @@ def _print_summary(
                     lines.append(
                         f"    {words.SCAN_CHAT_FOLDER.format(folder=_short(folder, home))}"
                     )
+                # Whose chat it was, when it was not the user's.
+                kind = ((card or {}).get("fact") or {}).get("chat_kind")
+                if kind in words.CHAT_KIND_LINE:
+                    lines.append(f"    {words.CHAT_KIND_LINE[kind]}")
         have = [
             f"{n}{TIED}{one if n == 1 else many}"
             for kind, (one, many) in words.SCAN_KINDS.items()

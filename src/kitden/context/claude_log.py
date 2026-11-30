@@ -12,11 +12,16 @@ from typing import Protocol
 
 CLIENT = "claude_code"
 
-# checked 2026-11-09 (real logs): `claude-desktop`. `cli` is not confirmed yet; one terminal chat
-# will confirm it. An entrypoint not here is still read, without a surface.
+# Who a chat is: the user's, or one nobody typed in (an agent's, a scheduled task, a script).
+YOU, AGENT, SCHEDULED, SDK = "you", "agent", "scheduled", "sdk"
+
+# checked 2026-11-09 (real logs): `claude-desktop`; 2026-11-30 (a terminal chat, Claude Code
+# 2.1.311): `cli`. An entrypoint not here is still read, without a surface.
 INTERACTIVE = {"claude-desktop": "in the Claude app", "cli": "in the terminal"}
 
 LISTING = b'"skill_listing"'  # in the line of every list
+MARK = b'"turnOrigin"'  # in the line of every turn's mark
+HUMAN = re.compile(rb'"turnOrigin"\s*:\s*"human"')
 STAMP = re.compile(rb'"timestamp"\s*:\s*"([^"]*)"')
 ASSISTANT = re.compile(r'"type"\s*:\s*"assistant"')
 MODEL = re.compile(r'"model"\s*:\s*"([^"]*)"')
@@ -38,6 +43,10 @@ class SentList:
     # and the app can add skills to a chat nobody is in; a full list comes when a chat starts
     # or is resumed, so it says which chat is the last one.
     full: str = field(default="", compare=False)
+    kind: str = field(default=YOU, compare=False)  # YOU, AGENT, SCHEDULED or SDK
+    # When the user last typed in the chat, in the folder read; "" when they never did there
+    # or the log has no marks.
+    typed: str = field(default="", compare=False)
 
 
 @dataclass(frozen=True)
@@ -45,6 +54,8 @@ class Unreadable:
     client: str
     version: str
     at: str = field(default="", compare=False)  # when the list Kitden could not read was sent
+    kind: str = field(default=YOU, compare=False)
+    typed: str = field(default="", compare=False)
 
 
 def _find_entry(content: str, name: str, at: int) -> re.Match[str] | None:
@@ -110,18 +121,29 @@ def _known_shape(attachment: dict) -> bool:
     )
 
 
-def _not_a_person(entry: dict) -> bool:
-    """A sidechain, claude -p or the Agent SDK: not a person's chat."""
+def _sdk(entry: dict) -> bool:
+    """Sent by claude -p or the Agent SDK."""
     entrypoint = entry.get("entrypoint")
-    return bool(entry.get("isSidechain")) or (
-        isinstance(entrypoint, str) and entrypoint.startswith("sdk")
-    )
+    return isinstance(entrypoint, str) and entrypoint.startswith("sdk")
 
 
-def _read_chat(path: Path, folder: str | None) -> SentList | Unreadable | None:
+def _kind(origins: set[str], sdk_entry: bool, marked: bool) -> str:
+    """Who the chat is: an SDK app's end user is `human` too, so its entrypoint goes first; a
+    log with no marks is the user's (an older client, perhaps the terminal)."""
+    if sdk_entry:
+        return SDK
+    if "human" in origins or not marked:
+        return YOU
+    if "scheduled" in origins:
+        return SCHEDULED
+    return SDK if "sdk" in origins else AGENT
+
+
+def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList | Unreadable | None:
     """The last list this chat sent, or None when it sent none. A chat whose list has a shape
-    Kitden does not know is Unreadable, on any version of the client. Only lines with a list or a
-    model are parsed.
+    Kitden does not know is Unreadable, on any version of the client. Only lines with a list, a
+    model or a turn's mark are parsed. With `mine`, None unless the chat is the user's: a turn
+    they typed in the folder (any folder when None), or no marks at all.
 
     # checked 2026-11-09 (real logs, Claude Code 2.1.309): entry fields timestamp, version,
     # entrypoint, cwd, isSidechain; attachment fields type, isInitial, skillCount, names, content;
@@ -130,12 +152,36 @@ def _read_chat(path: Path, folder: str | None) -> SentList | Unreadable | None:
     # holds only the skills added since the last list, each with its description whatever the
     # limit. A chat sends its full list again when it is resumed, not when the model changes, so
     # the list's model is the first one to answer after it.
+    # checked 2026-11-29 (real logs, Claude app 2.1.295-2.1.330): a `user` entry that starts a
+    # turn has `turnOrigin`, with timestamp, cwd and entrypoint; `human` is the user typing. A
+    # tool's result has none. checked 2026-11-30 (a terminal chat, Claude Code 2.1.311): the
+    # terminal writes it too. From which version on: not checked.
     """
     result: SentList | Unreadable | None = None
+    origins: set[str] = set()
+    marked = False  # a line holds a turn's mark
+    sdk_entry = False
+    typed = ""
     model = None  # the last model so far
     answered = True  # a model has answered the last full list
     with path.open(encoding="utf-8", errors="replace") as lines:
         for line in lines:
+            if '"turnOrigin"' in line:
+                marked = True  # as the raw search of `_latest_mine` sees it
+                try:
+                    entry = json.loads(line)
+                except ValueError:  # a line still being written
+                    continue
+                if isinstance(entry, dict) and entry.get("type") == "user":
+                    origin = entry.get("turnOrigin")
+                    if isinstance(origin, str):
+                        origins.add(origin)
+                    sdk_entry = sdk_entry or _sdk(entry)
+                    at = str(entry.get("timestamp", ""))
+                    here = folder is None or entry.get("cwd") == folder
+                    if origin == "human" and here and (not typed or _time(at) > _time(typed)):
+                        typed = at
+                    continue
             if '"skill_listing"' in line:
                 try:
                     entry = json.loads(line)
@@ -144,8 +190,9 @@ def _read_chat(path: Path, folder: str | None) -> SentList | Unreadable | None:
                 attachment = entry.get("attachment") if isinstance(entry, dict) else None
                 if not isinstance(attachment, dict) or attachment.get("type") != "skill_listing":
                     continue
-                if _not_a_person(entry):
+                if entry.get("isSidechain"):  # part of a chat, not a chat
                     return None
+                sdk_entry = sdk_entry or _sdk(entry)
                 # checked 2026-11-22 (real logs, Claude app 2.1.325): one chat can send lists
                 # from more than one folder when its folder changes. Keep the picked folder's.
                 if folder is not None and entry.get("cwd") != folder:
@@ -190,7 +237,12 @@ def _read_chat(path: Path, folder: str | None) -> SentList | Unreadable | None:
                     if not answered and isinstance(result, SentList):
                         result = replace(result, model=model)
                         answered = True
-    return result
+    if result is None:
+        return None
+    kind = _kind(origins, sdk_entry, marked)
+    if mine and (kind != YOU or (marked and not typed)):
+        return None
+    return replace(result, kind=kind, typed=typed)
 
 
 def _time(at: str) -> float:
@@ -252,8 +304,7 @@ def _latest_list(path: Path, folder: str | None) -> float | None:
     # a picked project, 402 of them with an older list of that project, so the file's time ruled
     # none of them out and reading them took 4 s on every read of the page; this takes 0.4 s.
     """
-    # The folder as a JSON string, with other letters as they are and as \u escapes.
-    spellings = {json.dumps(folder, ensure_ascii=plain).encode() for plain in (True, False)}
+    spellings = _spellings(folder)
     latest = None
     with path.open("rb") as file:
         try:
@@ -267,6 +318,65 @@ def _latest_list(path: Path, folder: str | None) -> float | None:
                 end = data.find(b"\n", at)
                 end = len(data) if end == -1 else end
                 at = data.find(LISTING, end)
+                if folder is not None and all(data.find(s, start, end) == -1 for s in spellings):
+                    continue
+                times = [_time(t.decode(errors="replace")) for t in STAMP.findall(data, start, end)]
+                # A line with no time Kitden can read rules nothing out.
+                top = max(times) if times and all(times) else math.inf
+                latest = top if latest is None else max(latest, top)
+    return latest
+
+
+def _spellings(folder: str | None) -> set[bytes]:
+    """The folder as a JSON string, with other letters as they are and as escapes."""
+    return {json.dumps(folder, ensure_ascii=plain).encode() for plain in (True, False)}
+
+
+# The quick look's answers while Kitden runs: (log, folder) -> (size, st_mtime_ns, answer). A
+# log whose file has not changed is not searched again; logs no longer listed are dropped.
+_looked: dict[tuple[Path, str | None], tuple[int, int, float | None]] = {}
+
+
+def _latest_mine(path: Path, folder: str | None) -> float | None:
+    """`_search_mine`, kept for a log whose file has not changed since it was searched.
+
+    # measured 2026-11-30 (Apple M4 Max): searching costs about 2 ms per 5 MB, and every log
+    # newer than the user's last typed turn is searched to its end; on a home with 50 agents'
+    # logs of 5 MB newer than it, the page's read of Context went from 51 to 143 ms.
+    """
+    seen = path.stat()
+    key = (path, folder)
+    kept = _looked.get(key)
+    if kept is not None and kept[:2] == (seen.st_size, seen.st_mtime_ns):
+        return kept[2]
+    answer = _search_mine(path, folder)
+    _looked[key] = (seen.st_size, seen.st_mtime_ns, answer)
+    return answer
+
+
+def _search_mine(path: Path, folder: str | None) -> float | None:
+    """The latest time the user can have typed in this log (in the folder, when one is picked):
+    the latest time on a line marked `human`, or for a log with no marks at all, `_latest_list`.
+    None when the log has marks and no such line: it is not the user's. Found by a search of the
+    raw file, as `_latest_list` is, and never earlier than `chat_rank` of a full read."""
+    spellings = _spellings(folder)
+    latest = None
+    with path.open("rb") as file:
+        try:
+            data = mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ)
+        except ValueError:  # an empty file cannot be mapped
+            return None
+        with data:
+            at = data.find(MARK)
+            if at == -1:  # no marks: an older client, perhaps the terminal
+                return _latest_list(path, folder)
+            while at != -1:
+                start = data.rfind(b"\n", 0, at) + 1
+                end = data.find(b"\n", at)
+                end = len(data) if end == -1 else end
+                at = data.find(MARK, end)
+                if HUMAN.search(data, start, end) is None:
+                    continue
                 if folder is not None and all(data.find(s, start, end) == -1 for s in spellings):
                     continue
                 times = [_time(t.decode(errors="replace")) for t in STAMP.findall(data, start, end)]
@@ -345,16 +455,37 @@ def earlier_descriptions(config: Path, names: Iterable[str]) -> dict[str, str]:
     return found
 
 
-def last_claude_list(config: Path, folder: str | None) -> SentList | Unreadable | None:
+def last_claude_list(
+    config: Path, folder: str | None, mine: bool = False
+) -> SentList | Unreadable | None:
     """The newest list sent in a chat. With a folder, only that folder's chats. `config` is
-    Claude Code's own folder, which keeps them."""
+    Claude Code's own folder, which keeps them. With `mine`, only the user's chats, ranked by
+    when they last typed there (`chat_rank`)."""
     chats = (config / "projects").glob("*/*.jsonl")  # not */*/subagents/*
+    if mine:
+        chats = list(chats)
+        listed = set(chats)
+        for key in list(_looked):  # a copy: the page may read on two threads
+            if key[0] not in listed:
+                _looked.pop(key, None)
+        return newest(
+            chats,
+            lambda path: _read_chat(path, folder, True),
+            lambda path: _latest_mine(path, folder),
+            chat_rank,
+        )
     return newest(
         chats,
         lambda path: _read_chat(path, folder),
         lambda path: _latest_list(path, folder),
         _ranked,
     )
+
+
+def chat_rank(found: SentList | Unreadable) -> float:
+    """The time a chat of the user's is ranked by: when they last typed in it, or for a log
+    with no marks, its last full list."""
+    return _time(found.typed) if found.typed else _ranked(found)
 
 
 def _ranked(found: SentList | Unreadable) -> float:

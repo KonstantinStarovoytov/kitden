@@ -163,6 +163,8 @@ def build_demo_home(root: Path, size: str) -> Path:
     # window even with names alone, so its chat ran a model with a 1M window. The others run
     # Sonnet 4.6: checked 2026-11-13 (Claude Code 2.1.321), every newer model has 1M by default.
     write_claude_chat(home, "claude-opus-5-5" if size == "large" else "claude-sonnet-4-6")
+    if size == "large":
+        _unmarked_chat(home)
     if medium:
         write_codex_chat(home)
     return home
@@ -248,6 +250,14 @@ def write_claude_chat(home: Path, model: str) -> None:
         home / ".claude/projects/-sample-work-atlas/3f6c2a1e-5b7d-4c8e-9a0b-1d2e3f4a5b6c.jsonl",
         [
             {
+                "type": "user",
+                "timestamp": CHAT_AT,
+                "cwd": str(home / "work/atlas"),
+                "entrypoint": "claude-desktop",
+                "turnOrigin": "human",  # the user typed it
+                "message": {"role": "user", "content": "Plan the release."},
+            },
+            {
                 "type": "attachment",
                 "timestamp": CHAT_AT,
                 "version": VERSIONS["claude_code"],
@@ -258,6 +268,20 @@ def write_claude_chat(home: Path, model: str) -> None:
             },
             {"type": "assistant", "timestamp": CHAT_AT, "message": {"model": model}},
         ],
+    )
+
+
+def _unmarked_chat(home: Path) -> None:
+    """An older chat of the large sample, a day before the last one, in its first bench project:
+    the atlas list again, in a log with no `turnOrigin`, as an older client writes it."""
+    atlas = home / ".claude/projects/-sample-work-atlas/3f6c2a1e-5b7d-4c8e-9a0b-1d2e3f4a5b6c.jsonl"
+    entry = next(e for e in map(json.loads, atlas.read_text().splitlines()) if "attachment" in e)
+    folder = next(p for p in sorted((home / "work").iterdir()) if p.name.startswith("bench-"))
+    earlier = "2026-09-30T12:00:00Z"
+    model = {"type": "assistant", "timestamp": earlier, "message": {"model": "claude-opus-5-5"}}
+    _lines(
+        home / ".claude/projects/-sample-work-bench/0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.jsonl",
+        [entry | {"timestamp": earlier, "cwd": str(folder)}, model],
     )
 
 

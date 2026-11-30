@@ -13,6 +13,7 @@ from starlette.testclient import TestClient
 import kitden
 from kitden.changes.actions import KITDEN_GATEWAY
 from kitden.clients import version_cache
+from kitden.context.claude_log import last_claude_list
 from kitden.demo import (
     CANNED_TOOLS,
     NOT_IN_DEMO,
@@ -21,6 +22,7 @@ from kitden.demo import (
     demo_build,
     keychain_file,
 )
+from kitden.demo.sample import CHAT_AT
 from kitden.gateways import data_dir
 from kitden.local_gateway.settings import load_settings
 from kitden.system import secret_store_name
@@ -230,3 +232,17 @@ def test_about_names_the_keyring_on_linux(tmp_path, system):
     system("linux")
     with demo_page(tmp_path / "demo") as page:
         assert page.get("/api/about").json()["secrets"] == "keyring"
+
+
+def test_the_samples_chat_is_yours(tmp_path):
+    small = build_demo_home(tmp_path / "small", "small")
+    got = last_claude_list(small / ".claude", None, mine=True)
+    assert (got.kind, got.typed) == ("you", CHAT_AT)
+    # The large sample also holds one older log with no marks at all.
+    large = build_demo_home(tmp_path / "large", "large")
+    logs = sorted((large / ".claude/projects").glob("*/*.jsonl"))
+    unmarked = [p for p in logs if '"turnOrigin"' not in p.read_text()]
+    assert len(logs) == 2
+    assert len(unmarked) == 1
+    entry = json.loads(unmarked[0].read_text().splitlines()[0])
+    assert entry["timestamp"] < CHAT_AT

@@ -345,6 +345,20 @@ LAST_CHAT_TAG = "Last chat · {date}"
 LAST_CHAT = "Last chat"
 # With All projects picked, the last chat's folder: its list holds that project's skills.
 IN_FOLDER = " · in {folder}"
+# A chat nobody typed in: how its window tag ends, and the line the Overview's card and the scan
+# add. A chat of the user's gets neither.
+CHAT_KIND_TAG = {
+    "agent": " · started by an agent",
+    "scheduled": " · a scheduled task",
+    "sdk": " · run by a script",
+    "script": " · run by a script",
+}
+CHAT_KIND_LINE = {
+    "agent": "That chat was started by an agent.",
+    "scheduled": "That chat was a scheduled task.",
+    "sdk": "That chat was run by a script.",
+    "script": "That chat was run by a script.",
+}
 ESTIMATE_TAG = "Estimate"
 WINDOW_TITLE = "{size} window"
 UNKNOWN_WINDOW = "Unknown window"

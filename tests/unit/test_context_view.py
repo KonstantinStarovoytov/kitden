@@ -84,6 +84,7 @@ def test_claude_everything_fits_is_a_fact_and_the_room_is_an_estimate(home):
         "surface": "in the Claude app",
         "folder": "/work/a",
         "version": "2.1.311",
+        "chat_kind": "you",
     }
     fact, other = cc["windows"]
     assert (fact["title"], fact["models"], fact["tag"], fact["budget"]) == (
