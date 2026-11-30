@@ -11,7 +11,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 - **Context reads the chat you wrote in:** Context, the Overview, `kitden scan`, `kitden show` and
   the MCP answers read the last chat you typed in, not the last one an agent started; another chat
-  is shown only when you have none, and says whose it is (#N).
+  is shown only when you have none, and says whose it is (#261).
 - **Last tails before 1.0:** with a project picked that has no chat of its own, Context marks each
   skill on or off by that project's settings, as the Library does. Codex's Context shows one
   estimate on one window, with no card for another model's window or for a default limit that
