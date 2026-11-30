@@ -386,12 +386,24 @@ async def test_every_skill_item_of_show_setup_names_its_switch(tmp_path):
 async def test_one_clients_answer_is_compact_on_the_large_sample(tmp_path):
     # Indented JSON with whole home paths sent 109,813 characters for show_setup {claude_code}
     # on the large sample (round 4, R4C-5). Compact JSON, `~/` paths and no empty fields.
+    # Round 5 (N5): Cursor's answer was 50,298, each item carrying "secret_present":false.
     server = demo_server(tmp_path, "large")
-    text = await text_of(server, "show_setup", client="claude_code")
-    assert len(text) <= LONG, len(text)
-    assert "\n" not in text and str(tmp_path) not in text
-    item = json.loads(text)["views"][0]["items"][0]
-    assert item["source"].startswith("~/") and None not in item.values()
+    for client in ("claude_code", "codex", "cursor"):
+        text = await text_of(server, "show_setup", client=client)
+        assert len(text) <= LONG, (client, len(text))
+        assert "\n" not in text and str(tmp_path) not in text
+        items = json.loads(text)["views"][0]["items"]
+        assert items[0]["source"].startswith("~/") and None not in items[0].values()
+        assert all(i.get("secret_present", True) for i in items), client
+
+
+async def test_an_item_says_secret_present_only_when_it_has_one(tmp_path):
+    server = demo_server(tmp_path)
+    data = await call(server, "show_setup", client="cursor", kind="mcp_server")
+    said = {i["name"]: i.get("secret_present") for i in data["views"][0]["items"]}
+    assert True in said.values() and set(said.values()) == {True, None}
+    data = await call(server, "explain_item", name="n8n")
+    assert any(d.get("secret_present") for d in data["definitions"])
 
 
 async def test_an_empty_answer_names_the_files_kitden_could_not_read(home):
