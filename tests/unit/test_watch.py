@@ -19,6 +19,11 @@ from tests.conftest import aged
         ("/h/.codex/shell_snapshots/snap.sh", False),
         ("/h/.claude/projects/-Users-x/abc.jsonl", False),
         ("/h/.claude/skills/brandkit/notes.txt", False),
+        # A skill's folder moved in or out: macOS and Linux report only the folder (round 5, N7;
+        # the tests poll, which also sees SKILL.md go).
+        ("/h/.claude/skills/brandkit", True),
+        ("/h/p/.agents/skills/brandkit", True),
+        ("/h/.claude/skills/.DS_Store", False),
         ("/h/.claude/CLAUDE.md", True),
         ("/h/CLAUDE.local.md", True),
         ("/h/.codex/AGENTS.md", True),
