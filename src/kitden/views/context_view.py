@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from itertools import pairwise
 from pathlib import Path
-from typing import TypeGuard
+from typing import Literal, TypeGuard
 
 from kitden.clients.base import (
     PLUGIN_DISABLE,
@@ -29,10 +29,11 @@ from kitden.clients.claude_code import LIMIT_KEY, SKILL_STATES, ClaudeCodeAdapte
 from kitden.clients.claude_folder import ClaudeFolder, claude_folder
 from kitden.clients.codex import CodexAdapter, skills_off
 from kitden.clients.versions import highest_version
-from kitden.context.chats import default_chat
+from kitden.context.chats import default_chat, picked_chat
 from kitden.context.claude_log import (
     INTERACTIVE,
     YOU,
+    SentList,
     Unreadable,
     earlier_descriptions,
 )
@@ -151,13 +152,15 @@ def context_view(
     draft: dict,
     anywhere: bool = False,
     claude: ClaudeFolder | None = None,
+    chat: str = "",
 ) -> dict:
     """One card per found client. `folder` is the picked project (None: all projects); `draft`
     maps client -> skill key -> state, the tray's changes not applied yet, and `limits` to
     client -> the skill list's share of the window in the tray ("default": the key taken out).
     With `anywhere`, a client with no chat in `folder` shows its last chat in any folder; the
     card's fact names it. `claude` is where Claude Code keeps the user's files; by default the one
-    the environment says."""
+    the environment says. `chat` is the id of a chat picked from Context's chat menu: the
+    Claude Code or Codex card shows it in place of the default chat when it can."""
     claude = claude or claude_folder(home)
     clients = []
     limits = as_dict(draft.get("limits"))
@@ -165,10 +168,10 @@ def context_view(
         changes = as_dict(draft.get(client))
         if client == "claude_code":
             asked = limits.get(client)
-            clients.append(_claude(inventory, home, claude, folder, changes, anywhere, asked))
+            clients.append(_claude(inventory, home, claude, folder, changes, anywhere, asked, chat))
         elif client == "codex":
             asked = limits.get(client)
-            clients.append(_codex(inventory, codex_home, folder, changes, anywhere, asked))
+            clients.append(_codex(inventory, codex_home, folder, changes, anywhere, asked, chat))
         else:
             clients.append(_cursor(inventory, folder))
     return {"clients": clients}
@@ -197,6 +200,8 @@ def _card(client: str, **parts) -> dict:
         "changed": [],
         # Claude Code and Codex: the skills by where they come from (`_grouped`).
         "groups": [],
+        # Claude Code and Codex with a list: the chat shown, for the chat menu (`_pick`).
+        "chat": None,
     }
     return card | parts
 
@@ -501,18 +506,24 @@ def _on_date(date: str) -> str:
 
 
 def _tag(
-    date: str, chat_folder: str | None = None, folder: str | None = None, kind: str = YOU
+    date: str,
+    chat_folder: str | None = None,
+    folder: str | None = None,
+    kind: str = YOU,
+    picked: bool = False,
 ) -> str:
-    """ "Last chat · Nov 6", and " · in atlas" when the chat was in another folder than the one
-    picked (with All projects, any folder), and " · started by an agent" when the chat is not
-    the user's."""
-    tag = _date_tag(date)
+    """ "Last chat · Nov 6" ("Chat · Nov 6" for a chat picked from the menu), and " · in atlas"
+    when the chat was in another folder than the one picked (with All projects, any folder),
+    and " · started by an agent" when the chat is not the user's."""
+    tag = _date_tag(date, picked)
     if chat_folder and chat_folder != folder:
         tag += words.IN_FOLDER.format(folder=Path(chat_folder).name or chat_folder)
     return tag + words.CHAT_KIND_TAG.get(kind, "")
 
 
-def _date_tag(date: str) -> str:
+def _date_tag(date: str, picked: bool = False) -> str:
+    if picked:
+        return words.CHAT_TAG.format(date=date) if date else words.CHAT
     return words.LAST_CHAT_TAG.format(date=date) if date else words.LAST_CHAT
 
 
@@ -568,6 +579,32 @@ def _changes(draft: dict, states: dict[str, str], allowed: list[str]) -> dict[st
         for key, state in draft.items()
         if key in states and state in allowed and state != states[key]
     }
+
+
+def _pick(
+    client: Literal["claude_code", "codex"],
+    root: Path,
+    default: SentList | CodexSent,
+    folder: str | None,
+    chat: str,
+) -> tuple[SentList | CodexSent, dict, str]:
+    """The chat Context shows, the card's `chat` and the verdict's first words. A chat picked from
+    the menu (`chat`, its id) is shown when it is another chat Kitden can read; else the default,
+    with no word about it. With the default from the picked folder, the picked chat's list is the
+    one it sent there; else the last it sent anywhere, as the menu lists it."""
+    own = default.list.folder if isinstance(default, CodexSent) else default.folder
+    found = picked_chat(client, root, chat, folder if own == folder else None) if chat else None
+    yours = default.kind == YOU
+    if found is None or found.chat == default.chat:
+        lead = words.LEAD_YOURS if yours else words.LEAD_LAST_HERE
+        return default, {"id": default.chat, "picked": False, "say": None, "back": None}, lead
+    say, back = words.OTHER_CHAT["you" if yours else "other"]
+    return found, {"id": found.chat, "picked": True, "say": say, "back": back}, words.LEAD_THIS
+
+
+def _this_chat(text: str | None, picked: bool) -> str | None:
+    """A note in the words for a chat picked from the menu."""
+    return words.THIS_CHAT.get(text, text) if picked and text is not None else text
 
 
 def _window_card(title: str, models: str, tag: str, budget: int | None, result: dict) -> dict:
@@ -1532,7 +1569,14 @@ def _chosen(
     return needed, False
 
 
-def _claude_fact(rows: list[_Row], when: str, chosen: set[str], now: bool, cap: int) -> dict:
+def _claude_fact(
+    rows: list[_Row],
+    when: str,
+    chosen: set[str],
+    now: bool,
+    cap: int,
+    lead: str = words.LEAD_YOURS,
+) -> dict:
     """What the last chat sent: characters per skill sent, and those of descriptions not sent.
     Only the log counts. `chosen` showed only a name by their setting (see `_chosen`): they are
     told apart and are no misfit. The misfit names the other skills that showed only a name."""
@@ -1554,12 +1598,16 @@ def _claude_fact(rows: list[_Row], when: str, chosen: set[str], now: bool, cap: 
     if bad:
         short = words.CLAUDE_SHORT_NAMES.format(bad=bad, n=n)
         skills, them = _many(n, "skill", "skills"), _many(bad, "it", "them")
-        say = words.CLAUDE_NAMES_ONLY.format(when=when, bad=bad, n=n, skills=skills, them=them)
+        say = words.CLAUDE_NAMES_ONLY.format(
+            lead=lead, when=when, bad=bad, n=n, skills=skills, them=them
+        )
         missed = [r.name for r in rows if r.sent is None and r.key not in chosen]
         misfit = {"kind": "name", "n": bad, "names": missed}
     else:
         short = words.CLAUDE_SHORT_ALL.format(n=n)
-        say = _many(n, words.CLAUDE_ONE_SENT, words.CLAUDE_ALL_SENT).format(when=when, n=n)
+        say = _many(n, words.CLAUDE_ONE_SENT, words.CLAUDE_ALL_SENT).format(
+            lead=lead, when=when, n=n
+        )
     if picked:
         count = words.CLAUDE_MORE.format(n=picked) if bad else str(picked)
         rest = (words.CLAUDE_SET_NOW if now else words.CLAUDE_CHOSEN).format(
@@ -1569,7 +1617,7 @@ def _claude_fact(rows: list[_Row], when: str, chosen: set[str], now: bool, cap: 
             say = f"{say} {rest}"
         else:
             but = _many(n, words.CLAUDE_ONE_SENT_BUT, words.CLAUDE_ALL_SENT_BUT)
-            say = but.format(when=when, n=n, rest=rest)
+            say = but.format(lead=lead, when=when, n=n, rest=rest)
     result = {"short": short, "say": say, "sent": sent, "over": over, "used": used}
     return result | {"size": used + sum(over.values()), "room": None, "misfit": misfit}
 
@@ -1652,13 +1700,18 @@ def _claude(
     draft: dict,
     anywhere: bool,
     asked=None,
+    chat: str = "",
 ) -> dict:
-    """`asked`: the skill list's share a tray row asks for (a number or "default")."""
+    """`asked`: the skill list's share a tray row asks for (a number or "default"). `chat`: the
+    id of a chat picked from the menu (`_pick`)."""
     client = "claude_code"
     found = default_chat("claude_code", claude.config, folder, anywhere)
     if found is None or isinstance(found, Unreadable):
         lede = _claude_lede(_claude_files(home, claude, folder))
         return _no_list(client, _skills(inventory, client, folder), found, lede)
+    shown, chat_card, lead = _pick(client, claude.config, found, folder, chat)
+    found = shown if isinstance(shown, SentList) else found
+    on_pick = chat_card["picked"]
     if not found.skills:
         return _disk_card(client, [], words.NOTHING_TO_FIT, [])
     # The day the user last typed in the chat names it; the list's own time is what is compared.
@@ -1849,7 +1902,7 @@ def _claude(
     when = _on_date(date)
     settled = bool(date) and not moved
     chosen, now = _chosen(rows, then, weights, then_budget, checked, settled, cap)
-    fact = _claude_fact(rows, when, chosen, now, cap)
+    fact = _claude_fact(rows, when, chosen, now, cap, lead)
     misfit = fact["misfit"] is not None
     if checked and not misfit and then_budget is not None:
         left = f"{then_budget - fact['used']:,}"
@@ -1862,7 +1915,9 @@ def _claude(
         source = words.WORKED_OUT if worked_out else None
         models = " · ".join(p for p in (_model_name(found.model), found.surface, source) if p)
     windows = [
-        _window_card(title, models, _tag(date, found.folder, folder, found.kind), then_budget, fact)
+        _window_card(
+            title, models, _tag(date, found.folder, folder, found.kind, on_pick), then_budget, fact
+        )
     ]
 
     # What the next chats get at each limit, in these states: by the rule, or by a count when the
@@ -2030,6 +2085,7 @@ def _claude(
         size = len(r.full) if r.full is not None else len(r.sent or "")
         side_now = 0 if r.key in sent_now else 1
         note = _claude_note(r, states[r.key], side_now, size, explained, can_free, cap, fix)
+        note = _this_chat(note, on_pick)
         text, seen = (
             r.page_text if r.full is not None else r.sent,
             _seen(r.full, r.sent, side, None if r.added else _cap_then(cap, r.sent)),
@@ -2062,7 +2118,7 @@ def _claude(
             )
         )
     for r in [r for r in (*extras, *waiting) if r.key not in theirs]:
-        note = _claude_note(r, states[r.key], None, 0)
+        note = _this_chat(_claude_note(r, states[r.key], None, 0), on_pick)
         offer = plugins.switch(r, rows)
         held = _held(r, rules)
         skills.append(
@@ -2120,7 +2176,7 @@ def _claude(
         # Grey: Kitden cannot judge that chat (the limit may have dropped a skill set now).
         lamp="warn" if misfit else "none" if now else "ok",
         # An estimate that cannot be checked is explained under "How this is counted".
-        message=words.TWO_LIMITS if two_limits and not checked else None,
+        message=_this_chat(words.TWO_LIMITS, on_pick) if two_limits and not checked else None,
         fact={
             "date": date,
             "surface": found.surface,
@@ -2128,6 +2184,7 @@ def _claude(
             "version": found.version,
             "chat_kind": found.kind,  # whose chat it was: you, agent, scheduled, sdk
         },
+        chat=chat_card,
         checked=checked,
         windows=windows,
         skills=skills,
@@ -2288,7 +2345,9 @@ def _codex_same(rows: list[_Row], fit: CodexFit, names_only: bool) -> bool:
     return not cuts or (fit.cap is not None and min(cuts) <= fit.cap <= max(cuts))
 
 
-def _codex_fact(rows: list[_Row], names_only: bool, when: str, table: int) -> dict:
+def _codex_fact(
+    rows: list[_Row], names_only: bool, when: str, table: int, lead: str = words.LEAD_YOURS
+) -> dict:
     """What the last chat sent: tokens per line sent, and those of the parts not sent. `table`:
     tokens of the list's roots table. The misfit names the skills left out, or else those whose
     description was cut."""
@@ -2312,16 +2371,19 @@ def _codex_fact(rows: list[_Row], names_only: bool, when: str, table: int) -> di
     if out:
         short = words.CODEX_SHORT_OUT.format(out=out)
         them = _many(out, "it", "them")
-        say = words.CODEX_LEFT_OUT.format(when=when, out=out, n=n, skills=skills, them=them)
+        say = words.CODEX_LEFT_OUT.format(
+            lead=lead, when=when, out=out, n=n, skills=skills, them=them
+        )
     elif cuts and names_only:
         short = words.CODEX_SHORT_CUT.format(bad=len(cuts), n=n)
-        say = words.CODEX_NAMES.format(when=when)
+        say = words.CODEX_NAMES.format(lead=lead, when=when)
     elif cuts:
         low, high = min(cuts), max(cuts)
         cut = f"{low:,}" if low == high else f"{low:,}–{high:,}"
         bad = len(cuts)
         short = words.CODEX_SHORT_CUT.format(bad=bad, n=n)
         say = words.CODEX_CUT.format(
+            lead=lead,
             when=when,
             bad=bad,
             n=n,
@@ -2336,10 +2398,10 @@ def _codex_fact(rows: list[_Row], names_only: bool, when: str, table: int) -> di
     elif unknown:
         short = words.CODEX_SHORT_SENT.format(n=n)
         their = _many(n, "its", "their")
-        say = words.CODEX_SENT_UNKNOWN.format(when=when, n=n, skills=skills, their=their)
+        say = words.CODEX_SENT_UNKNOWN.format(lead=lead, when=when, n=n, skills=skills, their=their)
     else:
         short = words.CODEX_SHORT_ALL.format(n=n)
-        say = _many(n, words.CODEX_ONE_SENT, words.CODEX_ALL_SENT).format(when=when, n=n)
+        say = _many(n, words.CODEX_ONE_SENT, words.CODEX_ALL_SENT).format(lead=lead, when=when, n=n)
     kept = {
         r.key: len(r.sent)
         for r in rows
@@ -2522,13 +2584,23 @@ def _asked_tokens(value, window: int | None) -> int | None:
 
 
 def _codex(
-    inventory, codex_home: Path, folder: str | None, draft: dict, anywhere: bool, asked=None
+    inventory,
+    codex_home: Path,
+    folder: str | None,
+    draft: dict,
+    anywhere: bool,
+    asked=None,
+    chat: str = "",
 ) -> dict:
-    """`asked`: the skill list's limit a tray row asks for (tokens, or "default")."""
+    """`asked`: the skill list's limit a tray row asks for (tokens, or "default"). `chat`: the
+    id of a chat picked from the menu (`_pick`)."""
     client = "codex"
     found = default_chat("codex", codex_home, folder, anywhere)
     if found is None or isinstance(found, Unreadable):
         return _no_list(client, _skills(inventory, client, folder), found)
+    shown, chat_card, lead = _pick(client, codex_home, found, folder, chat)
+    found = shown if isinstance(shown, CodexSent) else found
+    on_pick = chat_card["picked"]
     sent_list = found.list
     roots = found.roots
     if not sent_list.skills:
@@ -2674,7 +2746,7 @@ def _codex(
 
     est = base if checked else run_est(states_now, budget) if counted and budget else None
 
-    fact = _codex_fact(rows, names_only, when, codex_table(roots))
+    fact = _codex_fact(rows, names_only, when, codex_table(roots), lead)
     bad = fact.pop("bad")
     unknown = fact.pop("unknown")
     if checked and not bad and then_budget is not None:
@@ -2696,7 +2768,7 @@ def _codex(
     if then_found:  # the chat was sent under another limit than today's
         title = words.WINDOW_TITLE.format(size=_size(window or 0))
         models = sent_list.model or ""
-    tag = _tag(date, sent_list.folder, folder, found.kind)
+    tag = _tag(date, sent_list.folder, folder, found.kind, on_pick)
     windows = [_window_card(title, models, tag, then_budget, fact)]
     lengths = {r.key: len(r.full or "") for r in rows_est}
     # The limit line counts what the preview's changes leave (as for Claude Code).
@@ -2850,7 +2922,7 @@ def _codex(
         )
     for item in extras:
         text = _description(item.source.path)
-        note = words.NOTE_OFF if item in off_now else words.NOTE_NOT_LISTED
+        note = words.NOTE_OFF if item in off_now else _this_chat(words.NOTE_NOT_LISTED, on_pick)
         offer = switch_of(item)
         skills.append(
             _skill(
@@ -2933,6 +3005,7 @@ def _codex(
             "version": sent_list.version,
             "chat_kind": found.kind,  # you, or script for a `codex exec` run
         },
+        chat=chat_card,
         checked=checked,
         windows=windows,
         skills=skills,

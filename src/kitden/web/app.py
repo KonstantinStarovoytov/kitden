@@ -1280,7 +1280,10 @@ def create_app(
         )
         if not good:
             return _error("Kitden cannot read the draft.", 422)
-        return JSONResponse({"project": project, "clients": _context_clients(path, draft)})
+        # A chat picked from the chat menu, by its id; an id Kitden cannot find shows the default.
+        chat = request.query_params.get("chat", "")
+        clients = _context_clients(path, draft, chat)
+        return JSONResponse({"project": project, "clients": clients})
 
     def _draft_limits(limits) -> bool:
         """Each limit is a number (not true or false) or "default"; the view checks the rest."""
@@ -1289,7 +1292,7 @@ def create_app(
             for v in limits.values()
         )
 
-    def _context_clients(path, draft=None):
+    def _context_clients(path, draft=None, chat=""):
         """The Context page's client cards; none without a home folder. A client with no chat in
         the picked project shows its last chat in any folder, as the terminal does; the card's
         tag names that chat's project."""
@@ -1298,7 +1301,14 @@ def create_app(
         codex_home = getattr(adapters.get("codex"), "codex_home", None) or home / ".codex"
         claude = user_folder(adapters, home)
         view = context_view(
-            state.inventory, home, codex_home, path, draft or {}, anywhere=True, claude=claude
+            state.inventory,
+            home,
+            codex_home,
+            path,
+            draft or {},
+            anywhere=True,
+            claude=claude,
+            chat=chat,
         )
         return view["clients"]
 

@@ -247,40 +247,41 @@ CURSOR_CANNOT_SEE = "Kitden cannot see what Cursor sends, so it cannot tell if y
 TWO_LIMITS = "Two limits give the list of your last chat, so Kitden shows no estimate."
 # After the model's name, when the window comes from the list and not from the model.
 WORKED_OUT = "worked out from the list"
-# The fact of the last chat, on its window card. "{when}" is " on Nov 6", or "" when the log's
-# time does not parse; the words in () are the forms for one.
+# The fact of the last chat, on its window card. "{lead}" is one of the three below; "{when}" is
+# " on Nov 6", or "" when the log's time does not parse; the words in () are the forms for one.
 ON_DATE = " on {date}"
-CLAUDE_ALL_SENT = "In your last chat{when}, all {n} skills were sent with their descriptions."
-CLAUDE_ONE_SENT = "In your last chat{when}, your one skill was sent with its description."
+# Your last chat; a chat picked from the chat menu; a last chat nobody typed in.
+LEAD_YOURS = "In your last chat"
+LEAD_THIS = "In this chat"
+LEAD_LAST_HERE = "In the last chat here"
+CLAUDE_ALL_SENT = "{lead}{when}, all {n} skills were sent with their descriptions."
+CLAUDE_ONE_SENT = "{lead}{when}, your one skill was sent with its description."
 CLAUDE_NAMES_ONLY = (
-    "In your last chat{when}, {bad} of {n} {skills} showed only a name. "
-    "The agent may not have used {them}."
+    "{lead}{when}, {bad} of {n} {skills} showed only a name. The agent may not have used {them}."
 )
 # Skills that showed only a name because they were set to Name only: a choice, not a misfit.
 # "{rest}" is CLAUDE_CHOSEN or CLAUDE_SET_NOW.
-CLAUDE_ALL_SENT_BUT = "In your last chat{when}, all {n} skills were sent; {rest}"
-CLAUDE_ONE_SENT_BUT = "In your last chat{when}, your one skill was sent; {rest}"
+CLAUDE_ALL_SENT_BUT = "{lead}{when}, all {n} skills were sent; {rest}"
+CLAUDE_ONE_SENT_BUT = "{lead}{when}, your one skill was sent; {rest}"
 CLAUDE_MORE = "{n} more"
 # Kitden can tell it was the setting at that chat (see context_view._chosen).
 CLAUDE_CHOSEN = "{chosen} showed only a name, as you chose."
 # Kitden cannot tell: it says only what the setting is today.
 CLAUDE_SET_NOW = "{chosen} showed only a name and {are} set to Name only now."
-CODEX_ALL_SENT = "In your last chat{when}, all {n} skills were sent with full descriptions."
-CODEX_ONE_SENT = "In your last chat{when}, your one skill was sent with its full description."
+CODEX_ALL_SENT = "{lead}{when}, all {n} skills were sent with full descriptions."
+CODEX_ONE_SENT = "{lead}{when}, your one skill was sent with its full description."
 CODEX_CUT = (
-    "In your last chat{when}, {bad} of {n} {descriptions} {were} cut to {cut} characters. "
+    "{lead}{when}, {bad} of {n} {descriptions} {were} cut to {cut} characters. "
     "The agent saw only {their} start."
 )
 CODEX_LEFT_OUT = (
-    "In your last chat{when}, Codex removed every description and left {out} of {n} {skills} "
+    "{lead}{when}, Codex removed every description and left {out} of {n} {skills} "
     "out of the list. The agent did not see {them} at all."
 )
-CODEX_NAMES = (
-    "In your last chat{when}, Codex removed every description. The agent saw only the names."
-)
+CODEX_NAMES = "{lead}{when}, Codex removed every description. The agent saw only the names."
 # A Codex list whose skill files Kitden cannot all find: no full or cut verdict.
 CODEX_SENT_UNKNOWN = (
-    "In your last chat{when}, Codex sent {n} {skills}. A file is gone or was changed after the "
+    "{lead}{when}, Codex sent {n} {skills}. A file is gone or was changed after the "
     "chat, so Kitden cannot tell if any were cut."
 )
 # After CODEX_CUT, when Kitden cannot find the files of some other skills in the list.
@@ -343,6 +344,15 @@ LOSES = {
 # Window cards.
 LAST_CHAT_TAG = "Last chat · {date}"
 LAST_CHAT = "Last chat"
+# A chat picked from the chat menu, not the default one.
+CHAT_TAG = "Chat · {date}"
+CHAT = "Chat"
+# The line under the window cards on a picked chat, and its button back to the default: where
+# the default is the user's chat, and where it is not.
+OTHER_CHAT = {
+    "you": ("Another chat, not your last one.", "Back to your last chat"),
+    "other": ("Another chat, not the last one here.", "Back to the last chat"),
+}
 # With All projects picked, the last chat's folder: its list holds that project's skills.
 IN_FOLDER = " · in {folder}"
 # A chat nobody typed in: how its window tag ends, and the line the Overview's card and the scan
@@ -480,6 +490,12 @@ NOTE_ONLY_ASKED = "The agent uses it only when you type its name."
 NOTE_CODEX_OFF = "Off frees room, so long descriptions get cut less."
 NOTE_CODEX_LONG = "Codex sends only the first 1,024 characters of a description."
 NOTE_NOT_LISTED = "It was not in the list of your last chat."
+# On a chat picked from the chat menu, these say "this chat".
+THIS_CHAT = {
+    NOTE_NOT_SENT: "Its description was not sent in this chat.",
+    NOTE_NOT_LISTED: "It was not in the list of this chat.",
+    TWO_LIMITS: "Two limits give the list of this chat, so Kitden shows no estimate.",
+}
 NOTE_NO_FILE = "Kitden cannot find its file, so it cannot tell if it was cut."
 NOTE_NEWER = "Its plugin was updated after the chat; Kitden reads the new version."
 NOTE_CHANGED = (
