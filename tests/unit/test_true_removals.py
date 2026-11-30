@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from kitden.model import Enabled, ItemKind
+from kitden.model import CLIENT_WORDS, Enabled, ItemKind
 from kitden.views.effective import effective_view
 from kitden.views.inventory import build_inventory, default_adapters
 from kitden.views.library_map import library_map
@@ -338,3 +338,72 @@ def test_cursors_setting_is_named_only_where_it_leaves_one_copy(page):
     cards = {c["name"]: c for c in _duplicates(inventory, find_findings(inventory))}
     # quad: Codex has a copy to keep, Cursor none: the card does not say "keep one".
     assert "keep one" not in cards["quad"]["line"] and cards["quad"]["action"] is None
+
+
+@pytest.fixture
+def demo_page(tmp_path):
+    """The medium sample served as `kitden demo` serves it, its first scan done."""
+    import time
+
+    from starlette.testclient import TestClient
+
+    from kitden.demo import build_demo_home, demo_build
+    from kitden.web.app import create_app
+    from tests.unit.test_api_skill_install import ORIGIN
+
+    home = build_demo_home(tmp_path, "medium")
+    _skill(home, ".agents/skills", "px")
+    _skill(home, "work/atlas/.agents/skills", "px")
+    _skill(home, ".cursor/skills", "cx")
+    _skill(home, "work/atlas/.cursor/skills", "cx")
+    app = create_app(demo_build(home), token="tok", port=47800, home=home, demo=True)
+    with TestClient(app, base_url=ORIGIN, follow_redirects=False) as c:
+        c.get("/?token=tok")
+        deadline = time.monotonic() + 30
+        while not c.get("/api/progress").json()["ready"]:
+            assert time.monotonic() < deadline
+            time.sleep(0.05)
+        c.home = home
+        c.build = demo_build(home)
+        yield c
+
+
+@pytest.mark.parametrize(
+    ("name", "folder", "client", "readers"),
+    [
+        ("px", ".agents/skills", "codex", ["codex", "cursor"]),
+        ("cx", ".cursor/skills", "cursor", ["cursor"]),
+    ],
+)
+def test_a_removal_names_the_project_that_keeps_its_own_copy(
+    demo_page, name, folder, client, readers
+):
+    """Round 5, N6: a skill in a user folder and in atlas's own folder. Removing the user copy
+    for all projects leaves each reader without it everywhere but atlas, where it still loads
+    atlas's copy: the preview says so, not just "Removed", and a fresh scan after Apply agrees."""
+    home = demo_page.home
+    user = home / folder / name
+    item = _item(demo_page, client, "skill", name, str(user.resolve()))
+    change = _preview(demo_page, "skill.remove", item["id"])
+    assert change["after"] == [
+        {
+            "client": reader,
+            "state": "off",
+            "word": "Removed, except in atlas",
+            "note": f"{CLIENT_WORDS[reader]} still loads another copy of {name} in atlas.",
+        }
+        for reader in readers
+    ]
+    applied = demo_page.post(f"/api/changes/{change['id']}/apply", headers=POST).json()
+    assert applied["state"] == "verified", applied.get("error")
+    inventory = demo_page.build()
+    for reader in readers:
+        loads = {
+            Path(place).name if place else "-"
+            for place in [None, *(p.path for p in inventory.projects)]
+            if any(
+                i.name == name and i.enabled is Enabled.ON
+                for i in effective_view(inventory, reader, place).items
+            )
+        }
+        assert loads == {"atlas"}, reader

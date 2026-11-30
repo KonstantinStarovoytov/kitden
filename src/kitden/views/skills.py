@@ -541,6 +541,19 @@ def skill_left_without(inventory, folders, name: str, clients) -> dict[str, list
     folders `folders` are gone (`left_without`): a copy inside one of them goes with it."""
     from kitden.views.effective import left_without  # effective.py reads match.py, which reads this
 
+    return left_without(inventory, clients, *_skill_copies(folders, name))
+
+
+def skill_still_in(inventory, folders, name: str, clients) -> dict[str, list[str | None]]:
+    """Client -> the places where it still loads a copy of the skill `name` once the skill
+    folders `folders` are gone (`still_in`, the other half of `skill_left_without`)."""
+    from kitden.views.effective import still_in
+
+    return still_in(inventory, clients, *_skill_copies(folders, name))
+
+
+def _skill_copies(folders, name: str):
+    """What is a copy of the skill `name`, and which copies go with the folders `folders`."""
     gone = [os.path.realpath(folder) for folder in folders]
 
     def is_copy(i) -> bool:
@@ -550,7 +563,7 @@ def skill_left_without(inventory, folders, name: str, clients) -> dict[str, list
         path = os.path.realpath(str(i.source.path))
         return any(path.startswith(f"{folder}/") for folder in gone)
 
-    return left_without(inventory, clients, is_copy, goes)
+    return is_copy, goes
 
 
 def skill_keepers(inventory, item, readers: list[str]) -> list[str]:

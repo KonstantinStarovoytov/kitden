@@ -159,14 +159,24 @@ def left_without(inventory, clients, is_copy, gone) -> dict[str, list[str | None
 
     Every removal asks this one question: the removal preview, Keep this one… and the plugin's
     remove (after.py, library_map.py)."""
+    return _after_removal(inventory, clients, is_copy, gone, keeps=False)
+
+
+def still_in(inventory, clients, is_copy, gone) -> dict[str, list[str | None]]:
+    """The other half of `left_without`: client -> the places where it loads a copy now and
+    still loads one once the copies `gone` picks are removed."""
+    return _after_removal(inventory, clients, is_copy, gone, keeps=True)
+
+
+def _after_removal(inventory, clients, is_copy, gone, keeps: bool) -> dict[str, list[str | None]]:
     places = [None, *(p.path for p in inventory.projects)]
     out: dict[str, list[str | None]] = {}
     for client in clients:
-        lost = []
+        found = []
         for place in places:
             here = [i for i in effective_view(inventory, client, place).items if is_copy(i)]
-            if here and not any(i.enabled is Enabled.ON and not gone(i) for i in here):
-                lost.append(place)
-        if lost:
-            out[client] = lost
+            if here and any(i.enabled is Enabled.ON and not gone(i) for i in here) is keeps:
+                found.append(place)
+        if found:
+            out[client] = found
     return out
