@@ -690,3 +690,58 @@ def test_a_terminal_chat_with_human_turns_is_yours(tmp_path):
     write_chat(tmp_path, "p", "term", entries, stamp("2026-11-09T11:00:00Z"))
     got = last_claude_list(tmp_path / ".claude", None, mine=True)
     assert (got.kind, got.typed, got.surface) == ("you", "2026-11-09T11:00:00Z", "in the terminal")
+
+
+def spy_looks(monkeypatch) -> list[str]:
+    """The logs the quick look searches, by name."""
+    looked = []
+    search = claude_log._search_mine
+    monkeypatch.setattr(
+        claude_log, "_search_mine", lambda p, f: looked.append(p.stem) or search(p, f)
+    )
+    return looked
+
+
+def test_an_unchanged_log_is_not_searched_again(tmp_path, monkeypatch):
+    yours = [list_entry(["a"], "- a: Mine."), turn("human", at="2026-11-09T10:00:00Z")]
+    write_chat(tmp_path, "p", "yours", yours, stamp("2026-11-09T10:00:00Z"))
+    for n in range(20):
+        at = f"2026-11-{10 + n}T10:00:00Z"
+        agents = [list_entry(["a"], "- a: Agent.", at=at), turn("peer", at=at)]
+        write_chat(tmp_path, "p", f"agent{n}", agents, stamp(at))
+    looked = spy_looks(monkeypatch)
+    first = last_claude_list(tmp_path / ".claude", None, mine=True)
+    assert len(looked) == 21
+    looked.clear()
+    assert last_claude_list(tmp_path / ".claude", None, mine=True) == first
+    assert looked == []
+    # A log that grew is searched again: here the user typed in an agent's chat.
+    path = tmp_path / ".claude/projects/p/agent19.jsonl"
+    typed = turn("human", at="2026-11-30T10:00:00Z")
+    with path.open("a") as log:
+        log.write(json.dumps(typed) + "\n")
+    os.utime(path, (stamp("2026-11-30T10:00:00Z"),) * 2)
+    got = last_claude_list(tmp_path / ".claude", None, mine=True)
+    assert looked == ["agent19"]
+    assert (got.skills, got.typed) == ((("a", "Agent."),), "2026-11-30T10:00:00Z")
+
+
+def test_the_quick_look_of_one_log_is_kept_apart_for_each_folder(tmp_path, monkeypatch):
+    entries = [
+        list_entry(["a"], "- a: In A.", folder="/work/a"),
+        turn("human", folder="/work/a", at="2026-11-09T10:00:00Z"),
+    ]
+    path = write_chat(tmp_path, "p", "chat", entries, stamp("2026-11-09T10:00:00Z"))
+    assert claude_log._latest_mine(path, "/work/a") == stamp("2026-11-09T10:00:00Z")
+    assert claude_log._latest_mine(path, "/work/b") is None
+    assert claude_log._latest_mine(path, None) == stamp("2026-11-09T10:00:00Z")
+
+
+def test_logs_no_longer_listed_leave_the_memo(tmp_path):
+    entries = [list_entry(["a"], "- a: A."), turn("human", at="2026-11-09T10:00:00Z")]
+    path = write_chat(tmp_path, "p", "gone", entries, stamp("2026-11-09T10:00:00Z"))
+    last_claude_list(tmp_path / ".claude", None, mine=True)
+    assert any(key[0] == path for key in claude_log._looked)
+    path.unlink()
+    assert last_claude_list(tmp_path / ".claude", None, mine=True) is None
+    assert not any(key[0] == path for key in claude_log._looked)

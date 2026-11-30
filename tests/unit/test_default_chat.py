@@ -1,6 +1,7 @@
 """The default chat: the one the user typed in last, else the latest chat of any kind, by the
 four steps in `default_chat` (chat-choice step 1)."""
 
+from kitden.context import claude_log
 from kitden.context.chats import default_chat
 from kitden.model import Project
 from tests.unit.test_context_claude_log import assistant, list_entry, stamp, turn, write_chat
@@ -20,7 +21,13 @@ def chat(home, name, folder, said, at, origin=None, typed=None):
 
 
 def claude(home, folder, anywhere=True):
-    return default_chat("claude_code", home / ".claude", folder, anywhere)
+    """The default chat, read with no quick look kept, then again with them all kept: the two
+    answers are the same."""
+    claude_log._looked.clear()
+    found = default_chat("claude_code", home / ".claude", folder, anywhere)
+    assert repr(default_chat("claude_code", home / ".claude", folder, anywhere)) == repr(found)
+    assert claude_log._looked or found is None
+    return found
 
 
 def test_a_chat_you_typed_in_days_ago_wins_over_an_agents_chat_from_a_minute_ago(tmp_path):
