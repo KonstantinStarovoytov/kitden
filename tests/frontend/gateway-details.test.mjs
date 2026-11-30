@@ -91,6 +91,15 @@ test('a client that cannot take the server gets no Add, only the reason', () => 
   assert.equal(textOf(card.after), 'Codex cannot use an SSE connection from here, so it cannot be added there. Kitden has no switch to turn it off in Claude Code; Claude Code has one per project in its /mcp panel.');
 });
 
+test('a server that stays direct for its sign-in says so once, with no Add', () => {
+  const S = 'github signs in with its own client ID; it stays direct for now.';
+  const card = outsideCard({ ...GITHUB, stays: S }, 'move', [def('g', 'claude_code', { cannot_add: { codex: S, cursor: S } })], { view: VIEW, clients: FOUND, linked: ['claude_code', 'codex'] });
+  assert.ok(!moreLabels(card).some((l) => l.startsWith('Add to')));
+  const note = textOf(card.after);
+  assert.equal(note.split(S).length - 1, 1);
+  assert.ok(!note.includes('cannot be added there'));
+});
+
 test('the outside panel keeps every action, the rest under More', () => {
   asked.length = 0;
   const card = outsideCard(GITHUB, 'move', [def('g', 'claude_code', { summary: 'https://api.github.example.test/mcp' })], { view: VIEW, clients: FOUND, linked: ['claude_code', 'codex'] });

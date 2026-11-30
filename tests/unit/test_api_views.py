@@ -5,6 +5,7 @@ import json
 import pytest
 from starlette.testclient import TestClient
 
+from kitden.clients.entries import OWN_SIGN_IN
 from kitden.views.inventory import build_inventory
 from kitden.web.app import create_app
 from tests.conftest import make_home, write_cursor_fixture_state
@@ -141,3 +142,18 @@ def test_explain_says_which_clients_cannot_take_a_direct_server(home):
     [cursor] = [d for d in found if d["client"] == "cursor"]
     # Codex has a start folder setting; Claude Code has none, so Add is not offered there.
     assert cursor["cannot_add"] == {"claude_code": "Claude Code has no setting for a start folder."}
+
+
+def test_a_server_with_its_own_sign_in_cannot_be_added_for_that_reason(home):
+    path = home / ".claude.json"
+    data = json.loads(path.read_text())
+    server = {"type": "http", "url": "https://s.invalid/mcp", "oauth": {"clientId": "x"}}
+    data.setdefault("mcpServers", {})["signs"] = server
+    path.write_text(json.dumps(data))
+    with TestClient(_app(home), base_url=ORIGIN, follow_redirects=False) as client:
+        client.get("/?token=tok")
+        found = client.get("/api/explain?kind=mcp_server&name=signs").json()["definitions"]
+    [claude] = [d for d in found if d["client"] == "claude_code"]
+    # The row already says why it stays direct; an Add elsewhere says the same, not a setting.
+    reason = OWN_SIGN_IN.format("signs")
+    assert claude["cannot_add"] == {"codex": reason, "cursor": reason}

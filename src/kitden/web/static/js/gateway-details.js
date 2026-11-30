@@ -435,7 +435,8 @@ export function outsideCard(row, group, definitions, { view, clients = foundClie
     for (const client of WRITABLE.filter((c) => clients.includes(c) && !definitions.some((d) => d.client === c))) {
       const reason = source.cannot_add?.[client];
       if (reason) {
-        cannot.push(`${reason.replace(/\.$/, "")}, so it cannot be added there.`);
+        // The row's own stays line already says it (its own sign-in): no Add, and no repeat.
+        if (reason !== row.stays) cannot.push(`${reason.replace(/\.$/, "")}, so it cannot be added there.`);
         continue;
       }
       const body = { action: "mcp.add", targets: [{ client }], params: { item: source.id } };
