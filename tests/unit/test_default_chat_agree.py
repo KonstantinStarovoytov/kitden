@@ -75,3 +75,20 @@ def test_page_overview_scan_show_and_mcp_agree_on_one_chat(
     assert verdict in got["scan"]
     [finding] = got["finding"]
     assert finding["chat_kind"] == kind
+
+
+def test_an_agents_chat_says_so_in_every_answer(page, monkeypatch, capsys):  # noqa: F811
+    got = answers(page, monkeypatch, capsys, "b")
+    said = "That chat was started by an agent."
+    assert got["card"]["windows"][0]["tag"] == "Last chat · Nov 29 · started by an agent"
+    assert got["overview"][0]["line"].endswith(f". {said}")
+    assert f"    {said}" in got["scan"]
+    assert got["finding"][0]["explanation"].endswith(f". {said}")
+
+
+def test_your_chat_changes_no_word(page, monkeypatch, capsys):  # noqa: F811
+    got = answers(page, monkeypatch, capsys, "a")
+    assert got["card"]["windows"][0]["tag"] == "Last chat · Nov 26"
+    everything = json.dumps(got)
+    for words in ("started by an agent", "scheduled task", "run by a script", "That chat was"):
+        assert words not in everything

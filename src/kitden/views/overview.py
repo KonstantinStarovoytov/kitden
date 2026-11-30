@@ -37,6 +37,7 @@ from kitden.views.words import (
     BACK_BY_APP,
     BACK_BY_OTHER,
     BACK_IN,
+    CHAT_KIND_LINE,
     CONTEXT_CARD_LINES,
     OFFER_FITS,
     OFFER_LEAVES,
@@ -241,6 +242,7 @@ def skill_list_cards(clients: list[dict]) -> list[dict]:
         action = {"label": "Open in Context", "go": {"view": "context", "sel": f"client:{client}"}}
         title = SKILL_LIST_IN.format(client=word)
         card_id = _hash("context", client)
+        kind = (card.get("fact") or {}).get("chat_kind")
         limit = card.get("limit") or {}
         offer = limit.get("offer")
         # Changed since that chat, and by Kitden's estimate everything fits now (a new limit was
@@ -249,7 +251,16 @@ def skill_list_cards(clients: list[dict]) -> list[dict]:
         if now is not None and now.get("misfit") is None and card.get("changed"):
             line = card["changed"][0]
             cards.append(
-                _card(card_id, "improve", "gauge", title, line, [client], action, "library")
+                _card(
+                    card_id,
+                    "improve",
+                    "gauge",
+                    title,
+                    _whose(line, kind),
+                    [client],
+                    action,
+                    "library",
+                )
             )
             continue
         # Changed since, with no new limit to offer (the largest share was set): Context's words,
@@ -257,7 +268,16 @@ def skill_list_cards(clients: list[dict]) -> list[dict]:
         if card.get("changed") and not offer:
             line = " ".join(card["changed"])
             cards.append(
-                _card(card_id, "attention", "gauge", title, line, [client], action, "library")
+                _card(
+                    card_id,
+                    "attention",
+                    "gauge",
+                    title,
+                    _whose(line, kind),
+                    [client],
+                    action,
+                    "library",
+                )
             )
             continue
         # The cheapest fix, when Context offers one: its new limit, one press away, at its cost.
@@ -280,8 +300,27 @@ def skill_list_cards(clients: list[dict]) -> list[dict]:
                 line = f"{line}. {offer['say']}. {offer['cost']}."
             else:
                 line = f"{line}. {offer['label']} {fits}: {cost}."
-        cards.append(_card(card_id, "attention", "gauge", title, line, [client], action, "library"))
+        cards.append(
+            _card(
+                card_id,
+                "attention",
+                "gauge",
+                title,
+                _whose(line, kind),
+                [client],
+                action,
+                "library",
+            )
+        )
     return cards
+
+
+def _whose(line: str, kind: str | None) -> str:
+    """The card's line, and whose chat it was when it was not the user's."""
+    said = CHAT_KIND_LINE.get(kind or "")
+    if said is None:
+        return line
+    return f"{line} {said}" if line.endswith(".") else f"{line}. {said}"
 
 
 # Cards of one kind fold into one row from this many on, as the notes do (FOLD_FROM below).

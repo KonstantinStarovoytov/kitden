@@ -132,8 +132,11 @@ context window in Claude Code (or the share your settings set), 2% in Codex. Pas
 sends some skills by name only, and Codex shortens descriptions and then leaves skills out. The
 agent may never reach for those skills.
 
-Open **Context**. For Claude Code and Codex it reads the last chat's log and says how many skills
-went in whole. With **All projects**, the window card names the folder of that chat. With a
+Open **Context**. For Claude Code and Codex it reads the log of the last chat you wrote in, in
+the picked project and else in any folder, and says how many skills went in whole. With no chat
+of yours, it shows the latest chat an agent, a scheduled task or a script started, and the window
+card says so ("Last chat · Nov 29 · in atlas · started by an agent"). With **All projects**, the
+window card names the folder of that chat. With a
 project picked that has no chat of its own, Context shows your last chat in any folder, and the
 window card names its folder ("Last chat · Nov 6 · in atlas"); each skill's state is the picked
 project's, as in the Library. The list is still that chat's: a skill only the picked project has
@@ -288,8 +291,9 @@ uvx --python 3.13 kitden scan
 ```
 
 Nothing is installed and no page opens. `scan` reads your agents' settings and, for the folder you
-run it in, your last chat; with no chat there, your last chat in any folder, and it names that
-folder. It changes none of your settings.
+run it in, the last chat you wrote in; with no chat there, your last chat in any folder, and it
+names that folder. With no chat of yours at all, it reads an agent's or a script's chat and says
+so. It changes none of your settings.
 
 It prints one block for each agent, with the problem first: whether the skill list fit, and the
 skills that did not. Under it one line says what the agent has on this computer, such as `On this

@@ -32,6 +32,7 @@ from kitden.clients.versions import highest_version
 from kitden.context.chats import default_chat
 from kitden.context.claude_log import (
     INTERACTIVE,
+    YOU,
     Unreadable,
     earlier_descriptions,
 )
@@ -499,13 +500,16 @@ def _on_date(date: str) -> str:
     return words.ON_DATE.format(date=date) if date else ""
 
 
-def _tag(date: str, chat_folder: str | None = None, folder: str | None = None) -> str:
+def _tag(
+    date: str, chat_folder: str | None = None, folder: str | None = None, kind: str = YOU
+) -> str:
     """ "Last chat · Nov 6", and " · in atlas" when the chat was in another folder than the one
-    picked (with All projects, any folder)."""
+    picked (with All projects, any folder), and " · started by an agent" when the chat is not
+    the user's."""
     tag = _date_tag(date)
     if chat_folder and chat_folder != folder:
         tag += words.IN_FOLDER.format(folder=Path(chat_folder).name or chat_folder)
-    return tag
+    return tag + words.CHAT_KIND_TAG.get(kind, "")
 
 
 def _date_tag(date: str) -> str:
@@ -1857,7 +1861,9 @@ def _claude(
         title = words.WINDOW_TITLE.format(size=_size(window)) if window else words.UNKNOWN_WINDOW
         source = words.WORKED_OUT if worked_out else None
         models = " · ".join(p for p in (_model_name(found.model), found.surface, source) if p)
-    windows = [_window_card(title, models, _tag(date, found.folder, folder), then_budget, fact)]
+    windows = [
+        _window_card(title, models, _tag(date, found.folder, folder, found.kind), then_budget, fact)
+    ]
 
     # What the next chats get at each limit, in these states: by the rule, or by a count when the
     # rule does not rebuild the chat (or cannot run) but its limit is known.
@@ -2690,7 +2696,7 @@ def _codex(
     if then_found:  # the chat was sent under another limit than today's
         title = words.WINDOW_TITLE.format(size=_size(window or 0))
         models = sent_list.model or ""
-    tag = _tag(date, sent_list.folder, folder)
+    tag = _tag(date, sent_list.folder, folder, found.kind)
     windows = [_window_card(title, models, tag, then_budget, fact)]
     lengths = {r.key: len(r.full or "") for r in rows_est}
     # The limit line counts what the preview's changes leave (as for Claude Code).
