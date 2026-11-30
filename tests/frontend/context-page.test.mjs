@@ -193,6 +193,7 @@ async function fresh() {
   state.view = 'context';
   state.project = '';
   state.selected = null;
+  state.chat = '';
   arrival.pending = false;
   data.context = null;
   data.errors = {};
@@ -299,6 +300,94 @@ test('no button holds a button', async () => {
     [0, `${CLAUDE.windows[1].title}, ${CLAUDE.windows[1].tag}`],
   ]);
   assert.equal(hits()[0].dataset.focus, 'window:claude_code:0');
+});
+
+// The chat menu (chat-choice step 2): the first card's tag is its button; on a picked chat a line
+// says so, with the way back.
+const DEFAULT_CHAT = { id: 'd', picked: false, say: null, back: null };
+const PICKED_CHAT = { id: 'p', picked: true, say: 'Another chat, not your last one.', back: 'Back to your last chat' };
+const tagButtons = () => byClass(main, 'chat-tag');
+const otherLine = () => byClass(main, 'ctx-other')[0];
+
+test('the label is the chat button on the first card', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  show(answer({ ...CLAUDE, chat: DEFAULT_CHAT }, CODEX, CURSOR));
+  assert.equal(tagButtons().length, 1);
+  const [box] = byClass(cards()[0], 'ctx-tagbox');
+  assert.ok(box);
+  assert.equal(text(tagButtons()[0]), 'Last chat · Nov 6');
+  assert.equal(tagButtons()[0].dataset.focus, 'chat:claude_code');
+  assert.equal(walk(cards()[0]).filter((n) => n.tagName === 'EM').length, 0);
+  // The estimate's card keeps its plain tag.
+  assert.equal(text(walk(cards()[1]).find((n) => n.tagName === 'EM')), 'Estimate');
+  assert.equal(otherLine(), undefined);
+  // The menu reads its rows only when it opens.
+  assert.equal(asked.filter((a) => a.url.startsWith('/api/chats')).length, 0);
+});
+
+test('the line and its button show only on a picked chat; the button goes back', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  state.chat = 'p';
+  const picked = { ...CLAUDE, chat: PICKED_CHAT, windows: [{ ...CLAUDE.windows[0], tag: 'Chat · Nov 5 · started by an agent' }, CLAUDE.windows[1]] };
+  show(answer(picked, CODEX, CURSOR));
+  assert.equal(text(tagButtons()[0]), 'Chat · Nov 5 · started by an agent');
+  const line = otherLine();
+  assert.equal(text(line), 'Another chat, not your last one.Back to your last chat');
+  // The line comes right under the cards, before the verdict.
+  const at = (node) => main.children.indexOf(node);
+  assert.equal(at(line), at(byClass(main, 'ctx-wins')[0]) + 1);
+  assert.ok(at(line) < at(verdict()));
+  asked.length = 0;
+  queue('/api/context', { status: 200, json: answer({ ...CLAUDE, chat: DEFAULT_CHAT }, CODEX, CURSOR) });
+  await fire(walk(line).find((n) => n.tagName === 'BUTTON'), 'click');
+  await flush();
+  assert.equal(state.chat, '');
+  assert.deepEqual(asked.map((a) => a.url), ['/api/context']);
+  assert.equal(otherLine(), undefined);
+  assert.equal(globalThis.document.activeElement, tagButtons()[0]);
+});
+
+test('a chat in the address that the server did not show leaves the address', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  // Back or Forward to a pick draws at once from the answer for the chat before it: the pick
+  // stays while its own read runs.
+  state.chat = 'gone';
+  data.contextChat = '';
+  show(answer({ ...CLAUDE, chat: DEFAULT_CHAT }, CODEX, CURSOR));
+  assert.equal(state.chat, 'gone');
+  // The answer for that chat shows the default: the address lets the chat go.
+  data.contextChat = 'gone';
+  show(answer({ ...CLAUDE, chat: DEFAULT_CHAT }, CODEX, CURSOR));
+  assert.equal(state.chat, '');
+  assert.equal(otherLine(), undefined);
+});
+
+test('Codex has the button and Cursor does not', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'codex' };
+  show(answer(CLAUDE, { ...CODEX, chat: { ...DEFAULT_CHAT, id: 'rollout-x' } }, CURSOR));
+  assert.equal(text(tagButtons()[0]), 'Last chat · Oct 30');
+  assert.equal(tagButtons()[0].dataset.focus, 'chat:codex');
+  await fire(chipFor('Cursor'), 'click');
+  assert.equal(tagButtons().length, 0);
+  // A card the server gives no chat (no list to read) has the plain tag.
+  await fire(chipFor('Claude Code'), 'click');
+  assert.equal(tagButtons().length, 0);
+});
+
+test('another client drops a picked chat and reads the page again', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  state.chat = 'p';
+  show(answer({ ...CLAUDE, chat: PICKED_CHAT }, { ...CODEX, chat: { ...DEFAULT_CHAT, id: 'rollout-x' } }, CURSOR));
+  asked.length = 0;
+  await fire(chipFor('Codex'), 'click');
+  await flush();
+  assert.equal(state.chat, '');
+  assert.deepEqual(asked.map((a) => a.url), ['/api/context']);
 });
 
 test('a press on a window card picks it', async () => {

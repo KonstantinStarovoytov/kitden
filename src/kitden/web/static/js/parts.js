@@ -256,6 +256,139 @@ export function projectMenu(projects, picked, onPick, from = null) {
   return root;
 }
 
+// The chat menu -------------------------------------------------------------------------------
+
+// A chat's icon in the menu, by who started it.
+const CHAT_ICONS = { you: "message-square", agent: "bot", scheduled: "clock", sdk: "terminal", script: "terminal" };
+
+// Context's chat menu, on the first window card: the card's tag ("Last chat · Nov 29 · in kitden")
+// is its button, and the list of the client's recent chats opens under it, with the look of the
+// project menu and no find box. Its name is the words it shows. `load()` gives the rows
+// (/api/chats) and runs on each open: the menu opens once they are in, and stays shut when the
+// read fails. Focus sits on the list; the arrows, Home and End move the active row, which
+// `aria-activedescendant` names; Enter or Space picks it. `onPick(id, isDefault)` hears the choice.
+// `focus`: the button's `data-focus`, so the page can put focus back on it after a redraw.
+export function chatMenu(label, load, picked, onPick, focus = null) {
+  const root = el("span", "ctx-tagbox");
+  const trigger = el("button", "chat-tag");
+  trigger.type = "button";
+  trigger.setAttribute("aria-haspopup", "listbox");
+  trigger.setAttribute("aria-expanded", "false");
+  if (focus) trigger.dataset.focus = focus;
+  trigger.append(el("span", null, label), icon("chevron-down", 12));
+  const menu = el("div", "where-menu no-find");
+  menu.hidden = true;
+  const list = el("div", "where-list");
+  list.id = "chat-list";
+  for (const [key, value] of Object.entries({ role: "listbox", "aria-label": "Chats", tabindex: "-1" })) list.setAttribute(key, value);
+  menu.append(list);
+  root.append(trigger, menu);
+
+  let rows = [];
+  let options = [];
+  let active = -1;
+  let isOpen = false;
+  let loading = false;
+  const row = (item, at) => {
+    const node = el("div", "where-option");
+    node.id = `chat-option-${at}`;
+    node.setAttribute("role", "option");
+    node.setAttribute("aria-selected", String(item.id === picked));
+    const text = el("span", "where-tx");
+    text.append(el("span", "where-label", item.label));
+    if (item.sub) text.append(el("span", "where-sub", item.sub));
+    node.append(icon(CHAT_ICONS[item.kind] || "message-square", 14), text);
+    if (item.id === picked) node.append(icon("check", 14, "ic where-check"));
+    node.addEventListener("click", () => pick(item));
+    return node;
+  };
+  function mark(at) {
+    active = at;
+    options.forEach((node, i) => node.classList.toggle("active", i === at));
+    const node = options[at];
+    if (node) {
+      list.setAttribute("aria-activedescendant", node.id);
+      node.scrollIntoView({ block: "nearest" });
+    } else {
+      list.removeAttribute("aria-activedescendant");
+    }
+  }
+  // The rows are read first; a press while they are read does nothing more.
+  async function open(keyed) {
+    if (isOpen || loading) return;
+    loading = true;
+    try {
+      rows = await load();
+    } catch (error) {
+      console.error(error);
+      return;
+    } finally {
+      loading = false;
+    }
+    isOpen = true;
+    menu.hidden = false;
+    menu.classList.toggle("keys", keyed);
+    for (const move of menu.getAnimations()) move.cancel();
+    options = rows.map(row);
+    list.replaceChildren(...options);
+    trigger.setAttribute("aria-expanded", "true");
+    document.addEventListener("pointerdown", outside);
+    animateTo(menu, [{ opacity: 0, transform: "translateY(-8px) scale(.96)" }, { opacity: 1, transform: "none" }], { dur: 180 });
+    rise([...list.children]);
+    list.focus();
+    mark(rows.findIndex((item) => item.id === picked));
+  }
+  function close(back) {
+    if (!isOpen) return;
+    isOpen = false;
+    trigger.setAttribute("aria-expanded", "false");
+    document.removeEventListener("pointerdown", outside);
+    if (back) trigger.focus();
+    if (!D(140)) {
+      menu.hidden = true;
+      return;
+    }
+    animateTo(menu, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-4px) scale(.98)" }], { dur: 140, ease: "ease-in", fill: "forwards" });
+    setTimeout(() => { if (!isOpen) menu.hidden = true; }, D(140));
+  }
+  function outside(event) {
+    if (!root.contains(event.target)) close(false);
+  }
+  function pick(item) {
+    if (!isOpen) return;
+    close(true);
+    onPick(item.id, Boolean(item.default));
+  }
+  // Enter or Space on the button is a click after a key (`byKeys`).
+  trigger.addEventListener("click", () => (isOpen ? close(true) : open(byKeys())));
+  trigger.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowDown") return;
+    event.preventDefault();
+    open(true);
+  });
+  list.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      // Only the menu closes: Escape does not reach the page's own handler for Details.
+      event.preventDefault();
+      event.stopPropagation();
+      close(true);
+    } else if (event.key === "Tab") {
+      close(false);
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (rows[active]) pick(rows[active]);
+    } else {
+      const to = optionAfter(event.key, active, rows.length);
+      if (to === null) return;
+      event.preventDefault();
+      menu.classList.add("keys");
+      mark(to);
+    }
+  });
+  return root;
+}
+
 // The scope line under a page head: the shared setup, or a project and how many of its rules
 // differ from it. `folder` is the project's folder name, "" with All projects. `count` is the
 // project's own rules on this page, null when Kitden could not read them. Kitden counts only

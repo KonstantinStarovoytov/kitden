@@ -18,7 +18,7 @@ import { renderOverview } from "./overview.js";
 import { closeForProject, closePanel, holdPanel, initPanel, isPanelOpen } from "./panel.js";
 import { callout, demoTag, foldShownHints, GONE_PROJECT, projectButton, projectMenu, scanLine, setHint, versionsOpened } from "./parts.js";
 import {
-  arrival, busy, current, data, followHash, freshness, go, isOldAddress, loadShared, onIdle, parseHash, projectGone, readForSearch, readLibraryMap, reload, searchPlace, setRenderer, setState,
+  arrival, busy, current, data, followHash, freshness, go, isOldAddress, loadContext, loadShared, onIdle, parseHash, projectGone, readForSearch, readLibraryMap, reload, searchPlace, setRenderer, setState,
   setSwitcher, state, switchProject,
 } from "./store.js";
 import { refreshRestarts, startRestarts } from "./restarts.js";
@@ -371,6 +371,8 @@ function fromAddress() {
   }
   closeForProject();
   if (!change.same && change.newProject) refresh().catch(reportError);
+  // Back or Forward to another chat on Context: that chat is read, then drawn.
+  else if (change.newChat && state.view === "context") loadContext().then(renderPlace).catch(reportError);
 }
 
 function start() {

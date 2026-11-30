@@ -147,7 +147,7 @@ test('the review note warns about a twin and says a project add is for every pro
 });
 
 test('old map and discover addresses open the Library', () => {
-  const library = (fields) => ({ view: 'library', kind: 'plugin', show: 'mine', category: '', attention: false, mode: '', project: '', q: '', selected: null, ...fields });
+  const library = (fields) => ({ view: 'library', kind: 'plugin', show: 'mine', category: '', attention: false, mode: '', project: '', q: '', selected: null, chat: '', ...fields });
   assert.deepEqual(parseHash('#map'), library({}));
   // The Load map's "Needs attention" filter carries over.
   assert.deepEqual(parseHash('#map?kind=plugin&only=problems&project=p1&q=git'), library({ kind: 'plugin', attention: true, project: 'p1', q: 'git' }));

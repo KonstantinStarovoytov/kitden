@@ -18,7 +18,7 @@ function fetchAnswers(map) { answers = map; failing = null; }
 function fetchFails(url) { failing = url; }
 const ALL_OK = {};
 
-const { current, currentError, data, foldedInto, followHash, freshness, go, goTo, hashFor, isOldAddress, loadLibraryMap, loadMap, parseHash, parseSel, projectGone, readForSearch, readLibraryMap, reload, retry, searchPlace, selFor, setRenderer, setSwitcher, state, switchProject, takeArrival, toolSel, viewMode } = await import('../../src/kitden/web/static/js/store.js');
+const { current, currentError, data, dropChat, foldedInto, followHash, freshness, go, goTo, hashFor, isOldAddress, loadChats, loadContext, loadLibraryMap, loadMap, parseHash, parseSel, projectGone, readForSearch, readLibraryMap, reload, retry, searchPlace, selFor, setRenderer, setState, setSwitcher, state, switchProject, takeArrival, toolSel, viewMode } = await import('../../src/kitden/web/static/js/store.js');
 
 beforeEach(() => { state.project = ''; });
 
@@ -445,5 +445,87 @@ test('a search reads what it looks in, and joins the Library map read that runs'
   } finally {
     state.view = was.view;
     Object.assign(data, { libraryMap: was.libraryMap, gateway: was.gateway });
+  }
+});
+
+// The chat menu's pick (chat-choice step 2): a look, kept only in the address, on Context only.
+test('parseHash and hashFor keep chat on Context only', () => {
+  const s = parseHash('#context?project=a&chat=3f6c-1&sel=client%3Acodex');
+  assert.equal(s.chat, '3f6c-1');
+  assert.equal(hashFor(s), '#context?project=a&chat=3f6c-1&sel=client%3Acodex');
+  assert.equal(parseHash('#overview?chat=3f6c-1').chat, '');
+  assert.equal(hashFor({ ...s, view: 'overview' }), '#overview?project=a&sel=client%3Acodex');
+  assert.equal(parseHash('#context').chat, '');
+});
+
+test('a project switch drops the chat, and so does another place', async () => {
+  const entries = [];
+  globalThis.history = { pushState: (_, __, hash) => entries.push(['push', hash]), replaceState: (_, __, hash) => entries.push(['replace', hash]) };
+  setSwitcher(async () => {});
+  try {
+    go('context');
+    setState({ chat: 'c1' });
+    await switchProject('a');
+    assert.equal(state.chat, '');
+    assert.deepEqual(entries.at(-1), ['push', '#context?project=a']);
+    setState({ chat: 'c1' });
+    go('overview');
+    assert.equal(state.chat, '');
+    go('context');
+    assert.equal(hashFor(state), '#context?project=a');
+  } finally {
+    delete globalThis.history;
+    go('overview', { project: '', selected: null });
+  }
+});
+
+test('a new pick gets its own address entry; dropChat replaces the entry', () => {
+  const entries = [];
+  globalThis.history = { pushState: (_, __, hash) => entries.push(['push', hash]), replaceState: (_, __, hash) => entries.push(['replace', hash]) };
+  try {
+    go('context');
+    entries.length = 0;
+    setState({ chat: 'c1' });
+    assert.deepEqual(entries, [['push', '#context?chat=c1']]);
+    setState({ chat: 'c1' });
+    assert.deepEqual(entries.at(-1), ['replace', '#context?chat=c1']);
+    entries.length = 0;
+    dropChat();
+    assert.equal(state.chat, '');
+    assert.deepEqual(entries, [['replace', '#context']]);
+  } finally {
+    delete globalThis.history;
+    go('overview', { project: '', selected: null });
+  }
+});
+
+test('followHash says newChat', () => {
+  go('context');
+  try {
+    const picked = followHash('#context?chat=c1');
+    assert.deepEqual([picked.same, picked.newChat, picked.newProject], [false, true, false]);
+    assert.equal(state.chat, 'c1');
+    assert.equal(followHash('#context?chat=c1').same, true);
+    const back = followHash('#context');
+    assert.deepEqual([back.same, back.newChat], [false, true]);
+    assert.equal(state.chat, '');
+  } finally {
+    go('overview', { project: '', selected: null });
+  }
+});
+
+test('Context sends the pick, and the menu reads its rows for the project and the client', async () => {
+  fetchAnswers({ '/api/chats?project=a&client=codex': { chats: [{ id: 'x' }] } });
+  go('context', { project: 'a' });
+  try {
+    setState({ chat: 'c1' });
+    asked.length = 0;
+    await loadContext();
+    assert.deepEqual(asked, ['/api/context?project=a&chat=c1']);
+    // The page knows which chat its answer is for.
+    assert.equal(data.contextChat, 'c1');
+    assert.deepEqual(await loadChats('codex'), { chats: [{ id: 'x' }] });
+  } finally {
+    go('overview', { project: '', selected: null });
   }
 });

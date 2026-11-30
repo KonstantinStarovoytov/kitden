@@ -10,15 +10,15 @@
 import { detailsCard, followTray, keepFrom } from "./details.js";
 import { chooseButton, offLine } from "./clients-choice.js";
 import { FOLD_ABOVE, groupLine, groupsOf, sideOf, turnedOn } from "./context-groups.js";
-import { button, el, icon, reportError } from "./dom.js";
+import { button, el, icon, reportError, withFocusKey } from "./dom.js";
 import { headActions } from "./map-page.js";
 import { animateTo, fold, riseHead } from "./motion.js";
 import { closePanel, drawQuietly, isPanelOpen, openPanel, panelState, stepTo, whenGone } from "./panel.js";
-import { banner, CLIENT_NAMES, folderName, mark, skeleton, STATE_WORDS, WAITING, waitsAs } from "./parts.js";
+import { banner, chatMenu, CLIENT_NAMES, folderName, mark, skeleton, STATE_WORDS, WAITING, waitsAs } from "./parts.js";
 import { dragPick, pickKeys } from "./pick.js";
 import { ALL_PROJECTS_SCOPE, skillRuleBody, skillSwitch } from "./skill-switch.js";
 import { context as libraryContext, OFF_ALL, ON_ALL, pluginSwitches, skillDetails } from "./library-details.js";
-import { current, currentError, data, go, goTo, loadContext, projectPath, readLibraryMap, render, retry, setContextDraft, setState, state, takeArrival } from "./store.js";
+import { current, currentError, data, dropChat, go, goTo, loadChats, loadContext, projectPath, readLibraryMap, render, retry, setContextDraft, setState, state, takeArrival } from "./store.js";
 import { addRowsToTray, addToTray, CONTEXT_NOTE, inTray, keyFor, onTray, ruleState, takeOut, tray, trayRow } from "./tray.js";
 import { CONTEXT_PICK_HINT, CONTEXT_PICK_TIP, leftOut, PICK_BAR } from "./words.js";
 
@@ -96,10 +96,13 @@ function lampNode(lamp) {
 
 function chipFor(card, shown) {
   const chip = button("", () => {
-    setState({ selected: { kind: "client", name: card.client } });
+    // A chat picked from the menu is the shown client's: another client shows its own default.
+    const picked = Boolean(state.chat) && card !== shown;
+    setState({ selected: { kind: "client", name: card.client }, ...(picked ? { chat: "" } : {}) });
     // Details of another client's skill go with it.
     if (page.open && page.open.client !== card.client) closePanel({ keepSelection: true, focus: false });
     render();
+    if (picked) loadContext().then(render).catch(reportError);
   }, "ctx-client");
   chip.setAttribute("aria-label", CLIENT_NAMES[card.client] || card.client);
   chip.setAttribute("aria-pressed", String(card === shown));
@@ -124,6 +127,32 @@ function windowCard(w, index, shown, card, tag = null) {
   hit.dataset.focus = `window:${card.client}:${index}`;
   node.append(hit, lampNode(windowLamp(w, index, card)), el("b", null, w.title), tag || el("em", null, w.tag), el("small", null, w.models), el("span", "ctx-short", w.result.short));
   return node;
+}
+
+// The chat menu on the first card, in place of its tag: the client's recent chats, read when it
+// opens. A pick shows that chat on Context only, and keeps it in the address.
+function chatButton(card, w) {
+  const load = () => loadChats(card.client).then((answer) => answer.chats);
+  return chatMenu(w.tag, load, card.chat.id, (id, isDefault) => pickChat(card, isDefault ? "" : id), `chat:${card.client}`);
+}
+
+// Show this chat ("" is the default) and read the page again; focus goes back to the chat menu.
+function pickChat(card, id) {
+  setState({ chat: id });
+  loadContext()
+    .then(() => {
+      render();
+      const again = withFocusKey(document.querySelector("#main"), `chat:${card.client}`);
+      if (again) again.focus();
+    })
+    .catch(reportError);
+}
+
+// Under the cards on a chat picked from the menu: it is not the default, and the way back.
+function otherLine(card) {
+  const line = el("p", "ctx-other");
+  line.append(el("span", null, card.chat.say), button(card.chat.back, () => pickChat(card, ""), "btn small"));
+  return line;
 }
 
 // A sentence of the verdict, its "Estimate:" start marked.
@@ -163,6 +192,10 @@ export function renderContext(main, { again = false } = {}) {
   }
   const card = pickClient(cards);
   page.client = card.client;
+  // A chat in the address that the server did not show (deleted, or no chat): the address lets it
+  // go, with no new history entry. An answer read for another chat says nothing of it: Back or
+  // Forward draws at once, and the chat's own read follows (app.js).
+  if (state.chat && data.contextChat === state.chat && card.chat && !card.chat.picked) dropChat();
   // Another client, or another project picked at the top, lets the pick go.
   if (page.pick.client !== card.client || page.pick.project !== state.project) page.pick = noPick();
   const lede = el("p", "lede", card.lede);
@@ -180,8 +213,9 @@ export function renderContext(main, { again = false } = {}) {
   const index = Math.min(page.windows[card.client] || 0, Math.max(0, windows.length - 1));
   if (windows.length) {
     const wins = el("div", "ctx-wins");
-    wins.append(...windows.map((w, i) => windowCard(w, i, index, card)));
+    wins.append(...windows.map((w, i) => windowCard(w, i, index, card, i === 0 && card.chat ? chatButton(card, w) : null)));
     main.append(wins);
+    if (card.chat && card.chat.picked) main.append(otherLine(card));
   }
   const shown = windows[index];
   // The estimate after Apply is for the last chat's window, the first. With the check failed the

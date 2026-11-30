@@ -44,7 +44,7 @@ globalThis.window = { addEventListener: (type, fn) => { heard[type] = fn; } };
 // or a key sets it itself.
 beforeEach(() => { media.matches = false; heard.pointerdown?.({}); });
 globalThis.document = { createElement: element, createElementNS: (namespace, tag) => element(tag) };
-const { backupNote, banner, baseNames, changeTitle, checkBox, clientCheck, demoTag, folderName, foldShownHints, menuItems, morphSocket, opens, optionAfter, originText, pastTitle, PLACE_IN_TITLE, projectButton, projectMenu, scopeBar, scopeText, setHint, socket, strictText, TOOL_ORIGIN_WORDS } = await import('../../src/kitden/web/static/js/parts.js');
+const { backupNote, banner, baseNames, changeTitle, chatMenu, checkBox, clientCheck, demoTag, folderName, foldShownHints, menuItems, morphSocket, opens, optionAfter, originText, pastTitle, PLACE_IN_TITLE, projectButton, projectMenu, scopeBar, scopeText, setHint, socket, strictText, TOOL_ORIGIN_WORDS } = await import('../../src/kitden/web/static/js/parts.js');
 const { CALM } = await import('../../src/kitden/web/static/js/motion.js');
 // details.js builds the switch and loads with the same stand-in.
 const { switchNode } = await import('../../src/kitden/web/static/js/details.js');
@@ -1126,4 +1126,130 @@ test('the Kitden gateway tile holds its house, never "GW"', async () => {
   assert.equal(tile.dataset.icon, 'kitden');
   assert.equal(tile.childNodes[0].src, '/static/brand/kitden.svg');
   assert.deepEqual(tile.childNodes.map((n) => n.tag), ['img']);
+});
+
+// The chat menu on Context's window card (chat-choice step 2): the card's tag is its button, the
+// list opens under it with the rows `/api/chats` gives, read on each open.
+const CHATS = [
+  { id: 'd', label: 'Oct 1 · Sonnet 4.6 · atlas', sub: 'you wrote here last', kind: 'you', default: true },
+  { id: 'a', label: 'Sep 29 · Opus 5.5 · atlas', sub: null, kind: 'you', default: false },
+  { id: 'b', label: 'Sep 28 · Opus 5.5 · atlas', sub: 'started by an agent', kind: 'agent', default: false },
+  { id: 'c', label: 'Sep 26 · Haiku 5.5 · atlas', sub: 'a scheduled task', kind: 'scheduled', default: false },
+  { id: 'e', label: 'Sep 22 · Opus 5.5 · sandbox', sub: 'run by a script', kind: 'sdk', default: false },
+];
+
+function chatMenuOn(picked = 'd', load = async () => CHATS) {
+  media.matches = true;
+  const document = globalThis.document;
+  const outside = {};
+  document.activeElement = null;
+  document.addEventListener = (type, listener) => { outside[type] = listener; };
+  document.removeEventListener = (type) => { delete outside[type]; };
+  const picks = [];
+  const loads = [];
+  const root = chatMenu('Last chat · Oct 1 · in atlas', () => { loads.push(1); return load(); }, picked, (id, isDefault) => picks.push([id, isDefault]), 'chat:claude_code');
+  const [trigger, menu] = root.children;
+  const list = menu.querySelector('.where-list');
+  const options = () => list.querySelectorAll('.where-option');
+  const active = () => options().findIndex((o) => o.classList.contains('active'));
+  menu.animate = () => ({ finished: Promise.resolve(), cancel() {} });
+  menu.getAnimations = () => [];
+  const key = (node, k) => { let stopped = false; node.listeners.keydown({ key: k, preventDefault() { stopped = true; }, stopPropagation() {} }); return stopped; };
+  return { root, trigger, menu, list, options, active, picks, loads, outside, key, press: (k) => key(list, k) };
+}
+
+test('chatMenu: the tag is the button, with its own words as its name and a chevron', () => {
+  const m = chatMenuOn();
+  assert.equal(m.root.className, 'ctx-tagbox');
+  assert.equal(m.trigger.tag, 'button');
+  assert.equal(m.trigger.className, 'chat-tag');
+  assert.equal(m.trigger.attributes['aria-label'], undefined);
+  assert.equal(m.trigger.attributes['aria-haspopup'], 'listbox');
+  assert.equal(m.trigger.attributes['aria-expanded'], 'false');
+  assert.equal(m.trigger.dataset.focus, 'chat:claude_code');
+  assert.equal(m.trigger.children[0].textContent, 'Last chat · Oct 1 · in atlas');
+  assert.deepEqual(iconsOf(m.trigger), ['chevron-down']);
+  assert.equal(Number(m.trigger.querySelector('svg').attributes.width), 12);
+  assert.equal(m.menu.className, 'where-menu no-find');
+  assert.equal(m.menu.hidden, true);
+  assert.deepEqual([m.list.attributes.role, m.list.attributes['aria-label'], m.list.attributes.tabindex], ['listbox', 'Chats', '-1']);
+});
+
+test('chatMenu opens on ArrowDown and focuses the list', async () => {
+  const m = chatMenuOn('b');
+  assert.equal(m.key(m.trigger, 'ArrowDown'), true);
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.equal(m.loads.length, 1);
+  assert.equal(m.menu.hidden, false);
+  assert.equal(m.trigger.attributes['aria-expanded'], 'true');
+  assert.equal(globalThis.document.activeElement, m.list);
+  assert.equal(m.options().length, 5);
+  // The picked row is active and checked; each row has its kind's icon.
+  assert.equal(m.active(), 2);
+  assert.equal(m.list.attributes['aria-activedescendant'], m.options()[2].id);
+  assert.deepEqual(m.options().map((o) => o.attributes['aria-selected']), ['false', 'false', 'true', 'false', 'false']);
+  assert.deepEqual(m.options().map((o) => iconsOf(o)), [['message-square'], ['message-square'], ['bot', 'check'], ['clock'], ['terminal']]);
+  assert.deepEqual(words(m.options()[0]), ['Oct 1 · Sonnet 4.6 · atlas', 'you wrote here last']);
+  assert.deepEqual(words(m.options()[1]), ['Sep 29 · Opus 5.5 · atlas']);
+});
+
+test('arrows, Home and End move the active row; Enter picks it', async () => {
+  const m = chatMenuOn('d');
+  await m.trigger.listeners.click();
+  assert.equal(m.active(), 0);
+  m.press('ArrowDown');
+  m.press('ArrowDown');
+  assert.equal(m.active(), 2);
+  m.press('End');
+  assert.equal(m.active(), 4);
+  m.press('Home');
+  assert.equal(m.active(), 0);
+  m.press('ArrowUp');
+  assert.equal(m.active(), 0);
+  m.press('ArrowDown');
+  assert.equal(m.press('Enter'), true);
+  assert.deepEqual(m.picks, [['a', false]]);
+  assert.equal(m.menu.hidden, true);
+  assert.equal(globalThis.document.activeElement, m.trigger);
+  // Space picks too, and the default says it is the default.
+  await m.trigger.listeners.click();
+  m.press('Home');
+  m.press(' ');
+  assert.deepEqual(m.picks, [['a', false], ['d', true]]);
+  // A press on a row picks it; each open reads the rows again.
+  await m.trigger.listeners.click();
+  m.options()[3].listeners.click();
+  assert.deepEqual(m.picks.at(-1), ['c', false]);
+  assert.equal(m.loads.length, 3);
+});
+
+test('Escape closes and puts focus back on the button; Tab and a press outside close', async () => {
+  const m = chatMenuOn();
+  await m.trigger.listeners.click();
+  m.press('Escape');
+  assert.equal(m.menu.hidden, true);
+  assert.equal(m.trigger.attributes['aria-expanded'], 'false');
+  assert.equal(globalThis.document.activeElement, m.trigger);
+  await m.trigger.listeners.click();
+  globalThis.document.activeElement = null;
+  m.press('Tab');
+  assert.equal(m.menu.hidden, true);
+  assert.equal(globalThis.document.activeElement, null);
+  await m.trigger.listeners.click();
+  m.outside.pointerdown({ target: {} });
+  assert.equal(m.menu.hidden, true);
+  assert.deepEqual(m.picks, []);
+});
+
+test('a failed load leaves the menu shut', async () => {
+  const errors = mock.method(console, 'error', () => {});
+  try {
+    const m = chatMenuOn('d', async () => { throw new Error('offline'); });
+    await m.trigger.listeners.click();
+    assert.equal(m.menu.hidden, true);
+    assert.equal(m.trigger.attributes['aria-expanded'], 'false');
+    assert.equal(errors.mock.callCount(), 1);
+  } finally {
+    errors.mock.restore();
+  }
 });
