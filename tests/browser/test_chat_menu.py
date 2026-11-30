@@ -3,6 +3,7 @@ client's recent chats; a pick shows that chat on Context only, keeps it in the a
 line under the cards goes back to the default."""
 
 import re
+import time
 
 import pytest
 from playwright.sync_api import expect
@@ -16,7 +17,16 @@ DEFAULT = "Last chat · Oct 1 · in atlas"
 
 
 def context(page):
-    page.evaluate("location.hash = '#context'")
+    """Context, once the read it starts on opening is in: the page draws again with it, and a
+    slow engine could press a key on the label that draw replaced. Every step of the first scan
+    is done first, for the same reason."""
+    progress = page.url.split("#")[0].split("?")[0] + "api/progress"
+    deadline = time.monotonic() + 30
+    while not all(step["done"] for step in page.request.get(progress).json()["steps"]):
+        assert time.monotonic() < deadline, "the first scan did not finish"
+        time.sleep(0.1)
+    with page.expect_response(lambda answer: "/api/context" in answer.url):
+        page.evaluate("location.hash = '#context'")
     main = page.get_by_role("main")
     label = main.locator(".chat-tag")
     expect(label).to_have_text(DEFAULT)
@@ -33,10 +43,17 @@ def test_pick_a_chat_and_go_back(page, demo):
     main, label = context(page)
     # By keys: ArrowDown on the label opens the menu, the arrows move, Enter picks. (WebKit does
     # not Tab to a button by default, so the test puts focus on the label itself.)
-    label.focus()
-    expect(label).to_be_focused()
-    page.keyboard.press("ArrowDown")
+    # A draw the page makes once its opening reads are in replaces the label, and with it an open
+    # menu: the keys are pressed again on the new label until the menu stays open.
     listbox = main.get_by_role("listbox", name="Chats")
+    for _ in range(5):
+        label.focus()
+        page.keyboard.press("ArrowDown")
+        try:
+            expect(listbox).to_be_focused(timeout=2000)
+            break
+        except AssertionError:
+            continue
     expect(listbox).to_be_focused()
     expect(listbox.get_by_role("option")).to_have_count(11)
     expect(listbox.get_by_role("option").first).to_contain_text("you wrote here last")

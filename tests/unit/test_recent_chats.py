@@ -155,7 +155,7 @@ def test_unchanged_logs_are_not_read_again(tmp_path, monkeypatch):
     (tmp_path / ".claude/projects/p/c1.jsonl").unlink()
     assert [c for c, _ in recent(tmp_path)] == ["c4", "c3", "c2"]
     assert len(reads) == 1
-    assert all(key[0].name != "c1.jsonl" for key in chats._rows)
+    assert all(key[0].name != "c1.jsonl" for key in chats._rows["claude_code"])
 
 
 def test_picked_chat(tmp_path):
@@ -179,3 +179,17 @@ def test_picked_chat(tmp_path):
     assert found is not None and found.chat == "rollout-chat"
     assert picked_chat("codex", tmp_path / "codex", "agents", None) is None
     assert picked_chat("claude_code", root, "rollout-chat", None) is None
+
+
+def test_each_clients_rows_are_kept_apart(tmp_path, monkeypatch):
+    """Reading one client's menu keeps the other's rows: no log is read again."""
+    for n in range(1, 4):
+        chat(tmp_path, f"c{n}", f"C{n}.", day(n))
+    write_log(tmp_path / "codex", "x", [meta(), skills(at=day(10))], stamp(day(10)))
+    recent(tmp_path)
+    recent_chats("codex", tmp_path / "codex", None, "")
+    reads = []
+    real = claude_log._read_chat
+    monkeypatch.setattr(chats, "_read_chat", lambda *a, **kw: reads.append(a) or real(*a))
+    assert [c for c, _ in recent(tmp_path)] == ["c3", "c2", "c1"]
+    assert reads == []

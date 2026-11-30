@@ -137,8 +137,10 @@ function chatButton(card, w) {
 }
 
 // Show this chat ("" is the default) and read the page again; focus goes back to the chat menu.
+// The client goes in the address too: the chat is that client's, also when the page picked the
+// client by itself (an amber lamp), so a reload shows the same client.
 function pickChat(card, id) {
-  setState({ chat: id });
+  setState({ chat: id, selected: { kind: "client", name: card.client } });
   loadContext()
     .then(() => {
       render();

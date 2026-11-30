@@ -53,9 +53,9 @@ class Recent:
     sent: SentList  # its last list in the folder read; for Codex, CodexSent.list
 
 
-# Each log's row while Kitden runs: (log, folder) -> (size, st_mtime_ns, row). A log whose file
-# has not changed is not read again; logs no longer listed are dropped.
-_rows: dict[tuple[Path, str | None], tuple[int, int, Recent | None]] = {}
+# Each log's row while Kitden runs, per client: (log, folder) -> (size, st_mtime_ns, row). A log
+# whose file has not changed is not read again; the client's logs no longer listed are dropped.
+_rows: dict[str, dict[tuple[Path, str | None], tuple[int, int, Recent | None]]] = {}
 
 
 def _logs(client: str, root: Path) -> list[Path]:
@@ -89,7 +89,8 @@ def recent_chats(
     file, so a newer file does not mean a newer chat."""
     files = []
     paths = _logs(client, root)
-    prune(_rows, set(paths))
+    memo = _rows.setdefault(client, {})
+    prune(memo, set(paths))
     for path in paths:
         try:
             seen = path.stat()
@@ -101,7 +102,7 @@ def recent_chats(
         if len(rows) >= RECENT and changed < rows[RECENT - 1].active:
             break
         key = (path, folder)
-        kept = _rows.get(key)
+        kept = memo.get(key)
         if kept is not None and kept[:2] == (size, changed_ns):
             row = kept[2]
         else:
@@ -109,7 +110,7 @@ def recent_chats(
                 row = _row(client, path, folder)
             except OSError:  # removed or unreadable: this log only
                 continue
-            _rows[key] = (size, changed_ns, row)
+            memo[key] = (size, changed_ns, row)
         if row is None or row.sent.chat == skip:
             continue
         rows.append(row)

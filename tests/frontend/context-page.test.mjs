@@ -55,6 +55,7 @@ function element(tagName) {
     contains(other) { for (let at = other; at; at = at.parentNode) if (at === node) return true; return false; },
     focus() { globalThis.document.activeElement = node; },
     getBoundingClientRect: () => ({ top: 0, right: 1200, bottom: 66, left: 0 }),
+    scrollIntoView() {},
     matches: () => false,
     closest: () => null,
     get childNodes() { return node.children; },
@@ -376,6 +377,27 @@ test('Codex has the button and Cursor does not', async () => {
   // A card the server gives no chat (no list to read) has the plain tag.
   await fire(chipFor('Claude Code'), 'click');
   assert.equal(tagButtons().length, 0);
+});
+
+test('a pick from the menu writes its client in the address too', async () => {
+  // Codex shows because its lamp is amber, with no client in the address: after a reload with
+  // the pick, the page must still show Codex, whose chat it is.
+  await fresh();
+  reduced = true;
+  show(answer({ ...CLAUDE, chat: DEFAULT_CHAT }, { ...CODEX, chat: { ...DEFAULT_CHAT, id: 'rollout-x' } }, CURSOR));
+  assert.equal(state.selected, null);
+  queue('/api/chats?client=codex', { status: 200, json: { chats: [
+    { id: 'rollout-x', label: 'Oct 30 · gpt-6-astra · a', sub: 'you wrote here last', kind: 'you', default: true },
+    { id: 'rollout-y', label: 'Oct 29 · gpt-6-astra · a', sub: 'run by a script', kind: 'script', default: false },
+  ] } });
+  await fire(tagButtons()[0], 'click');
+  await flush();
+  const options = byClass(main, 'where-option');
+  assert.equal(options.length, 2);
+  await fire(options[1], 'click');
+  await flush();
+  assert.equal(state.chat, 'rollout-y');
+  assert.deepEqual(state.selected, { kind: 'client', name: 'codex' });
 });
 
 test('another client drops a picked chat and reads the page again', async () => {
