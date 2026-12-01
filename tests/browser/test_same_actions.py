@@ -81,8 +81,11 @@ def test_with_a_project_picked_a_plugin_has_the_librarys_switches_on_context(pag
     atlas = project_id(page, demo, "atlas")
     details = library(page, "plugin:superpowers@demo-market", atlas)
     expect(details.get_by_role("button", name="Follow all projects…")).to_be_visible()
-    in_library = details.get_by_role("button", name=re.compile(r"^Turn (off|on) |^Use the shared"))
+    in_library = details.get_by_role(
+        "button", name=re.compile(r"^Turn (off|on) |^Follow all projects")
+    )
     names = in_library.all_inner_texts()
+    assert "Follow all projects…" in names, names
     page.evaluate(f"location.hash = '#context?project={atlas}'")
     group = page.locator('.ctx-group[data-group="plugin:superpowers@demo-market"]')
     expect(group.locator(".ctx-gswitch")).to_have_text(names)
