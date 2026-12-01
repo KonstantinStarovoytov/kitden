@@ -59,7 +59,7 @@ model list (`models_cache.json`), for the size of its context window. For Codex 
 the skill files of a plugin's newest version, when an update removed the version the chat used,
 and whether a skill's `agents/openai.yaml` keeps it off the list.
 For a skill built into Claude Code, which has no file, it reads the description an earlier chat
-sent, from the newest chat files. To find the chat you wrote in last, it reads which turns of a chat a person typed (the mark, its time and folder), not what was typed. On Context, the chat list shows the date, the model and the folder's name of up to ten recent chats per client, read from the same chat files; the page's address holds only the picked chat's log file name, never a path, and nothing is kept.
+sent, from the newest chat files. To find the chat you wrote in last, it reads which turns of a chat a person typed (the mark, its time and folder), not what was typed. While it runs, it remembers in memory only which chats you typed in, so it need not search a chat file twice. On Context, the chat list shows the date, the model and the folder's name of up to ten recent chats per client, read from the same chat files; the page's address holds only the picked chat's log file name, never a path, and nothing is kept.
 For Claude Code it checks whether a `CLAUDE.md`, `CLAUDE.local.md` or `.claude/CLAUDE.md` is in
 each folder above a project (only that the file is there), and reads the `instructionFiles`
 setting under `pluginConfigs` in its user settings, to tell whether Claude Code reads the
@@ -68,11 +68,13 @@ In a project or a chat's folder that is a git worktree, it reads the `.git` file
 names the main checkout, and for a picked project git's list of its worktrees
 (`.git/worktrees/*/gitdir`); it runs no git command. It uses them to show the worktree as part of
 that checkout, and its chats as the project's.
-It uses them to size the skill list and keeps none of it. It also reads each skill's description
+It uses them to size the skill list and keeps none of it on disk. It also reads each skill's description
 from its `SKILL.md`, and its `when_to_use` only for its size, and
 `kitden show context` prints it, together with the names of the skills that did not fit in your
 last chat; `kitden show setup` and `kitden show findings` name those skills too. When the folder you run it in has no chat, `kitden show context` reads your last chat
 in any folder and also prints that folder's path (with `--project` it stays with that folder).
+To tell whether Kitden runs from `uvx` and which `kitden` command to name in what it prints, it
+looks at the `UV` environment variable and your `PATH`.
 To learn versions and plugins it may run the clients' own
 commands, such as `claude --version` and `codex plugin list`. A client you turned off on the
 Kitden page is not read, and its commands are not run. The first run can wait up to
@@ -85,7 +87,10 @@ A skill's description is printed as written, so keep secrets out of it. There is
 no telemetry.
 
 What `kitden show` prints goes into the chat, so your agent and the company behind it see it,
-under their own privacy terms. This includes the folder path above.
+under their own privacy terms. This includes the folder path above. A path in your home folder
+starts with `~/`, so it leaves out the home folder's own path and your user name in it; a path
+outside it is given whole. When `kitden show item` finds nothing, it names the files Kitden could
+not read.
 
 The install is the one step that goes online, and only after your yes. The agent uses uv or
 Homebrew. With neither, it gives you a link to Kitden's install steps.
