@@ -9,6 +9,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### 1.0.0
 
+- **The review stays open after a removal:** "Show changes" pressed right after a skill's removal
+  is previewed is no longer covered a moment later by that skill's Details (#270).
 - **Claude Code's AGENTS.md:** a project's `AGENTS.md` and `.claude/AGENTS.md` are listed for
   Claude Code when it reads them: with no `CLAUDE.md` in the project or above, or when its
   setting says always (#269).

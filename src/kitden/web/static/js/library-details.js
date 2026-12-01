@@ -658,8 +658,14 @@ function showLibrary(id, { step = null } = {}) {
     card.after = afterOf(card.after, takesNode(part, id));
   }
   // Read again (review.js detailsAgain), the card waits for Context's read, so it is drawn once,
-  // with what it takes, and does not grow under the person's scroll place.
-  const read = () => (current("context") ? Promise.resolve() : loadContext().catch(() => {})).then(() => showLibrary(id));
+  // with what it takes, and does not grow under the person's scroll place. Something else opened
+  // during the read (a review from the tray) stays: the card is not drawn over it.
+  const read = () => {
+    const before = panelState.current;
+    return (current("context") ? Promise.resolve() : loadContext().catch(() => {})).then(() => {
+      if (panelState.current === before) return showLibrary(id);
+    });
+  };
   const nodes = openCard(card, { type: "library", id }, () => showLibrary(id), read, step);
   return Promise.resolve(nodes);
 }
