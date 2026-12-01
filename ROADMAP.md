@@ -1,13 +1,13 @@
 # Kitden roadmap
 
-Last updated: 2026-11-29
+Last updated: 2026-12-01
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
 
 ## Done
 
-### Not yet released
+### 1.0.0
 
 - **Claude Code's AGENTS.md:** a project's `AGENTS.md` and `.claude/AGENTS.md` are listed for
   Claude Code when it reads them: with no `CLAUDE.md` in the project or above, or when its
