@@ -23,10 +23,15 @@ def before_start():
 
     def write(home):
         text = ("Use this when the task needs it. " * 60)[:1000]
+        # Each line of Codex's list holds the skill's name twice (name and path) and the home
+        # path once. Longer names on a shorter home keep the lines as long as on a 120-character
+        # home, so names alone overflow the default limit on any machine.
+        pad = "x" * max(0, (120 - len(str(home))) // 2)
         for n in range(150):
-            path = home / f".agents/skills/cx-{n:03d}/SKILL.md"
+            name = f"cx-{n:03d}{pad}"
+            path = home / f".agents/skills/{name}/SKILL.md"
             path.parent.mkdir(parents=True)
-            path.write_text(f"---\nname: cx-{n:03d}\ndescription: {text}\n---\n")
+            path.write_text(f"---\nname: {name}\ndescription: {text}\n---\n")
         write_codex_chat(home)
 
     return write

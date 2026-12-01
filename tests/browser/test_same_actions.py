@@ -37,8 +37,12 @@ def state_switch(details, where: str):
 
 
 def apply(page, demo, done: int) -> None:
-    page.locator("#dock").get_by_role("button", name="Apply").click()
+    """Apply, then wait until the page has landed it: until then a press on a switch is dropped.
+    The toast's Undo comes after the tray empties, when a press joins and shows its bar again."""
+    dock = page.locator("#dock")
+    dock.get_by_role("button", name="Apply").click()
     wait_until(lambda: len(change_states(page, demo)) == done, 15)
+    expect(dock.get_by_role("button", name="Undo")).to_be_visible(timeout=15_000)
 
 
 def test_a_skill_turned_off_in_the_library_turns_on_and_takes_name_only_there(page, demo):
@@ -81,8 +85,11 @@ def test_with_a_project_picked_a_plugin_has_the_librarys_switches_on_context(pag
     atlas = project_id(page, demo, "atlas")
     details = library(page, "plugin:superpowers@demo-market", atlas)
     expect(details.get_by_role("button", name="Follow all projects…")).to_be_visible()
-    in_library = details.get_by_role("button", name=re.compile(r"^Turn (off|on) |^Use the shared"))
+    in_library = details.get_by_role(
+        "button", name=re.compile(r"^Turn (off|on) |^Follow all projects")
+    )
     names = in_library.all_inner_texts()
+    assert "Follow all projects…" in names, names
     page.evaluate(f"location.hash = '#context?project={atlas}'")
     group = page.locator('.ctx-group[data-group="plugin:superpowers@demo-market"]')
     expect(group.locator(".ctx-gswitch")).to_have_text(names)

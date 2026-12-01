@@ -22,8 +22,8 @@ nothing from it.
   its model list (`models_cache.json`), for the size of its context window, and the skill files of a
   plugin's newest version when the chat's version was removed by an update, and whether a skill's
   `agents/openai.yaml` keeps it off the list. For a skill built into
-  Claude Code, which has no file, the description an earlier chat sent, from the newest chat files. To find the chat you wrote in last, it reads which turns of a chat a person typed (the mark, its time and folder), not what was typed. On Context, the chat list shows the date, the model and the folder's name of up to ten recent chats per client, read from the same chat files; the page's address holds only the picked chat's log file name, never a path, and nothing is kept.
-  Kitden uses them to size the skill list and keeps none of it. The page, `kitden show context`,
+  Claude Code, which has no file, the description an earlier chat sent, from the newest chat files. To find the chat you wrote in last, it reads which turns of a chat a person typed (the mark, its time and folder), not what was typed. While Kitden runs it remembers, in memory only, which chats you typed in, so it need not search a chat file twice. On Context, the chat list shows the date, the model and the folder's name of up to ten recent chats per client, read from the same chat files; the page's address holds only the picked chat's log file name, never a path, and nothing is kept.
+  Kitden uses them to size the skill list and keeps none of it on disk. The page, `kitden show context`,
   `kitden show setup` and `findings`, the MCP server's `show_setup` and `list_findings`, and
   `kitden scan` all do this check. `kitden scan` prints in your terminal one line about each
   skill list, the names of the first five skills that did not fit, and nothing else from the chats. When the folder you run
@@ -46,6 +46,8 @@ nothing from it.
   Kitden uses them to tell which plugins and servers serve that project, to show the worktree as
   part of its main checkout and to count its chats as the project's, and runs no git command.
 - Versions and plugin lists, from the clients' own commands.
+- The `UV` environment variable and your `PATH`, to tell whether Kitden runs from `uvx` and which
+  `kitden` command to name in the lines it prints and in the entry it adds to a client.
 - A client you turned off in Kitden is not read, and none of its commands are run.
 
 ## What stays on your computer
@@ -58,7 +60,12 @@ nothing from it.
 - Kitden does not look for tokens that already sit in plain text in a client's own settings
   files, and does not move them unless you move that server into the gateway.
 - Backups of changed files stay in Kitden's own data folder, readable only by you. A backup keeps
-  the file as it was, with any secrets it held.
+  the file as it was, with any secrets it held. Backups stay for 30 days, and the newest 100
+  changes always keep theirs.
+- The servers in the Kitden gateway and their rules are kept in `gateway.json` in the same
+  folder; their secrets are in the Keychain or keyring, not in that file. Each change and its
+  backups are kept in the `changes` folder, with `changes.log`. `gateway.json`, `clients.json` and
+  each change record say their format (`"version": 1`).
 - What each server in the Kitden gateway says it does, in its own words (its description, else
   its instructions), is kept in `gateway-about.json` in the same folder. What a catalog or the
   Official MCP Registry says of a gateway server (its description and the keys it requires) is
@@ -74,6 +81,9 @@ nothing from it.
   on, and it is used again only for one hour and only while Codex's `config.toml` is unchanged (a plugin
   switched in Codex on another computer does not change that file). Kitden writes it when the
   page, `kitden scan` or `kitden show` asks Codex, and only when Codex answered.
+- The page keeps a few small choices in your browser's own storage for `127.0.0.1`: the theme,
+  the columns you hid in the Library, which hints you have seen and which restart notes you
+  dismissed, and, while an update runs, the old version number. They never leave your browser.
 
 ## When Kitden goes online
 

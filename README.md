@@ -49,10 +49,11 @@ It changes nothing until you press Apply, and every change can be undone.</p>
 
 Every chat starts with the list of your skills, and that list has a small budget: 1% of the
 context window in Claude Code (or the share you set), 2% in Codex. Past it, some skills go by
-name only or are left out, so the agent may never reach for them. Kitden reads the last chat's
-log and shows which skills went in whole. Under the verdict stands the simplest fix: a larger
-limit, with what it costs. Or turn off skills you do not use; a skill's Details say how often you
-used it (Claude Code). Cursor gets no verdict: Kitden cannot see what it sends.
+name only or are left out, so the agent may never reach for them. Kitden reads your last chat's
+log, or another you pick, and shows which skills went in whole. Under the verdict stands the
+simplest fix: a larger limit, with what it costs. Or turn off skills you do not use, several at
+once; a skill's Details say how often you used it (Claude Code). Cursor gets no verdict: Kitden
+cannot see what it sends.
 
 <img src="docs/images/readme/context-light.png#gh-light-mode-only" width="860" alt="Context for Claude Code on the sample. In the last chat, in a 200K window, 4 of 20 skills showed only a name; in a 1M window all 20 would fit. A bar shows the skill list against its limit of 8,000 characters. Under it the skills stand in groups by source: Built into Claude Code, 15 skills, 7,604 characters; the plugin superpowers, 2 skills, 1 showed only a name, with its Turn off switch; Your skills, 3 skills, all 3 showed only a name.">
 <img src="docs/images/readme/context-dark.png#gh-dark-mode-only" width="860" alt="Context for Claude Code on the sample. In the last chat, in a 200K window, 4 of 20 skills showed only a name; in a 1M window all 20 would fit. A bar shows the skill list against its limit of 8,000 characters. Under it the skills stand in groups by source: Built into Claude Code, 15 skills, 7,604 characters; the plugin superpowers, 2 skills, 1 showed only a name, with its Turn off switch; Your skills, 3 skills, all 3 showed only a name.">
@@ -92,8 +93,8 @@ refused, not just hidden. A token or sign-in is given once and checked before Ap
 - **Apply keeps a backup, and Undo puts it back.** Changes keeps the history of what you
   did. If a file changed since, Kitden stops instead of overwriting it.
 - **Everything stays on your computer.** No account, no telemetry. Kitden goes online only for
-  the catalogs you open, the remote servers you add, and a check for a newer Kitden, at most once
-  a day. [Privacy](https://github.com/KonstantinStarovoytov/kitden/blob/main/PRIVACY.md).
+  the catalogs you open, the remote servers you add, an update you accept, and a check for a newer
+  Kitden, at most once a day. [Privacy](https://github.com/KonstantinStarovoytov/kitden/blob/main/PRIVACY.md).
 - **Secrets Kitden keeps go to the macOS Keychain or your Linux keyring:** tokens you type,
   sign-ins, and the secrets of a server you move into the gateway. Kitden does not look for
   tokens already in plain text in a client's own settings, and moving a server out of the

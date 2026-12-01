@@ -103,3 +103,34 @@ def test_remove_names_the_project_that_keeps_its_own_copy(page, demo):
     expect(dock).to_contain_text("Removed px from Codex and Cursor for all projects")
     assert not (demo.home / ".agents/skills/px").exists()
     assert (demo.home / "work/atlas/.agents/skills/px/SKILL.md").is_file()
+
+
+def test_a_review_opened_while_details_read_again_stays(page, demo):
+    """A skill removal's preview rescans, and the page reads Context again before it draws the open
+    Details again. "Show changes" pressed during that read opened the review, then Details covered
+    it (WebKit on CI). Here Context's read waits until the review is open."""
+    page.evaluate("location.hash = '#library?kind=skill&view=list&sel=skill:px'")
+    details = page.get_by_role("complementary", name="Details")
+    remove = details.get_by_role("button", name="Remove from Codex…")
+    expect(remove).to_be_visible()
+    held = []
+    page.route("**/api/context*", lambda route: held.append(route))
+    try:
+        with page.expect_request(re.compile(r"/api/context")):
+            remove.click()
+        dock = page.locator("#dock")
+        expect(dock).to_contain_text("Codex and Cursor: Removed, except in atlas.")
+        dock.get_by_role("button", name="Show changes").click()
+        review = page.get_by_role("complementary").filter(has_text="Review change")
+        expect(review).to_contain_text("Codex still loads another copy of px in atlas.")
+        with page.expect_response(re.compile(r"/api/context")) as read:
+            while held:
+                held.pop().continue_()
+        read.value.finished()
+    finally:
+        page.unroute("**/api/context*")
+        while held:
+            held.pop().continue_()
+    # The page draws after it has read the answer: two frames later it has.
+    page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    expect(review).to_contain_text("Codex still loads another copy of px in atlas.")

@@ -425,8 +425,7 @@ What Kitden reads, keeps and sends is in [Privacy](../PRIVACY.md). In short:
 
 ## What stays the same from 1.0
 
-Kitden is 0.x today, so any of this may still change; the release notes say when. From 1.0,
-these change only in a new major version:
+From 1.0, these change only in a new major version:
 
 - **The commands:** `kitden` (the same as `kitden open`), `kitden serve`, `kitden demo`,
   `kitden scan`, `kitden show` with `setup`, `findings`, `item`, `projects` and `context`, and

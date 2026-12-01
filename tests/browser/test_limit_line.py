@@ -266,8 +266,12 @@ def test_keys_only_tab_to_the_handle_move_commit_take_back_and_open_details(page
     dock = page.locator("#dock")
     expect(dock).to_contain_text("Set the skill list limit of Claude Code to 1.2%")
     # Focus stays on the handle as the page draws the row's estimate.
+    expect(page.get_by_role("main")).to_contain_text("After Apply, estimate")
     expect(handle).to_be_focused()
+    # Each key waits for the one before: a key pressed while the row is drawn goes with the old
+    # handle.
     page.keyboard.press("ArrowLeft")
+    expect(handle).to_have_attribute("aria-valuetext", re.compile(r"^1\.1% "))
     page.keyboard.press("ArrowLeft")
     expect(handle).to_have_attribute("aria-valuetext", TODAY)
     page.keyboard.press("Enter")
