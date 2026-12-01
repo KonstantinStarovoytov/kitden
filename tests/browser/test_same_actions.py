@@ -37,8 +37,12 @@ def state_switch(details, where: str):
 
 
 def apply(page, demo, done: int) -> None:
-    page.locator("#dock").get_by_role("button", name="Apply").click()
+    """Apply, then wait until the page has landed it: until then a press on a switch is dropped.
+    The toast's Undo comes after the tray empties, when a press joins and shows its bar again."""
+    dock = page.locator("#dock")
+    dock.get_by_role("button", name="Apply").click()
     wait_until(lambda: len(change_states(page, demo)) == done, 15)
+    expect(dock.get_by_role("button", name="Undo")).to_be_visible(timeout=15_000)
 
 
 def test_a_skill_turned_off_in_the_library_turns_on_and_takes_name_only_there(page, demo):
