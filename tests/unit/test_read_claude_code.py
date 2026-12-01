@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 
 from kitden.clients.base import PLUGIN_DISABLE, PLUGIN_REMOVE
-from kitden.clients.claude_code import ClaudeCodeAdapter
+from kitden.clients.claude_code import AGENTS_IDS, ClaudeCodeAdapter
 from kitden.model import ClientStatus, Enabled, ItemKind, Scope, UnknownReason
 from kitden.system import claude_desktop_dir
 from kitden.views.inventory import build_inventory
@@ -223,6 +223,82 @@ def test_the_home_folder_as_a_project_keeps_only_its_root_files(tmp_path, no_ver
     (home / ".claude.json").write_text(json.dumps(state))
     in_home = {(i[1], i[2]) for i in _instructions(home, no_version) if i[3] == str(home)}
     assert in_home == {("CLAUDE.md", "instructions"), ("CLAUDE.local.md", "instructions")}
+
+
+def _agents_site(tmp_path):
+    """work/website with AGENTS files instead of its CLAUDE.md; ~/.claude/CLAUDE.md stays."""
+    home = make_home(tmp_path, FIXTURE)
+    site = home / "work/website"
+    (site / "CLAUDE.md").unlink()
+    for name in ["AGENTS.md", ".claude/AGENTS.md", "AGENTS.local.md", "AGENTS.override.md"]:
+        (site / name).write_text("x")
+    (site / ".agents").mkdir()
+    (site / ".agents/x.md").write_text("x")
+    return home, site
+
+
+def _agents_paths(home, no_version):
+    return {
+        i.source.path
+        for i in ClaudeCodeAdapter(home, read_version=no_version).scan().items
+        if i.kind is ItemKind.INSTRUCTIONS and "AGENTS" in (i.source.path or "")
+    }
+
+
+def _set_mode(path, plugin, mode):
+    settings = json.loads(path.read_text()) if path.exists() else {}
+    if mode is not None:
+        settings["pluginConfigs"] = {plugin: {"options": {"instructionFiles": mode}}}
+    path.write_text(json.dumps(settings))
+
+
+def test_agents_md_is_shown_when_no_claude_md_counts(tmp_path, no_version):
+    home, site = _agents_site(tmp_path)
+    agents_paths = _agents_paths(home, no_version)
+    assert agents_paths == {str(site / "AGENTS.md"), str(site / ".claude/AGENTS.md")}
+
+
+@pytest.mark.parametrize("where", [".claude/CLAUDE.md", "CLAUDE.local.md", "../CLAUDE.md"])
+def test_a_claude_md_here_or_above_hides_agents_md(tmp_path, no_version, where):
+    home, site = _agents_site(tmp_path)
+    (site / where).write_text("x")
+    agents_paths = _agents_paths(home, no_version)
+    assert agents_paths == set()
+
+
+@pytest.mark.parametrize("plugin", AGENTS_IDS)
+@pytest.mark.parametrize(
+    "mode, shown",
+    [
+        (None, False),
+        ("claude-md-or-agents-md", False),
+        ("claude-md-and-agents-md", True),
+        ("claude-md", False),
+        ("managed-only", False),
+    ],
+)
+def test_the_mode_decides_when_a_claude_md_is_there(tmp_path, no_version, plugin, mode, shown):
+    home, site = _agents_site(tmp_path)
+    (site / "CLAUDE.md").write_text("x")
+    _set_mode(home / ".claude/settings.json", plugin, mode)
+    agents_paths = _agents_paths(home, no_version)
+    assert bool(agents_paths) is shown
+
+
+def test_claude_md_mode_hides_agents_md_without_a_claude_md(tmp_path, no_version):
+    home, _ = _agents_site(tmp_path)
+    _set_mode(home / ".claude/settings.json", AGENTS_IDS[0], "claude-md")
+    assert _agents_paths(home, no_version) == set()
+
+
+def test_the_mode_in_project_or_local_settings_is_ignored(tmp_path, no_version):
+    home, site = _agents_site(tmp_path)
+    for name in ["settings.json", "settings.local.json"]:
+        _set_mode(site / ".claude" / name, AGENTS_IDS[0], "claude-md")
+    assert _agents_paths(home, no_version) == {
+        str(site / "AGENTS.md"),
+        str(site / ".claude/AGENTS.md"),
+    }
 
 
 def test_claude_desktop_config_is_read_from_the_linux_config_folder(system, tmp_path, no_version):

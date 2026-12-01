@@ -94,6 +94,9 @@ NOT_INSTALLED = ("@synced", "@inline", "@skills-dir")
 PROJECT_NOT_INSTALLED = (
     "Turned on by this project, but not installed here, so Claude Code may not load it."
 )
+# checked 2026-12-01 (code.claude.com/docs/en/memory, "AGENTS.md"; sandbox, Claude Code 2.1.332):
+# the plugin that reads AGENTS.md; its id was `agents-md@builtin` before 2.1.285, and both work.
+AGENTS_IDS = ("cc-plugin-agents-md@builtin", "agents-md@builtin")
 
 
 def _instruction_files(folder: Path) -> list:
@@ -111,6 +114,17 @@ def _instruction_files(folder: Path) -> list:
         *expand(folder / "commands", "command"),
         *expand(folder / "agents", "agent"),
     ]
+
+
+def agents_mode(user_settings: dict) -> str:
+    """When Claude Code reads AGENTS.md, from the user's settings only (checked 2026-12-01,
+    code.claude.com/docs/en/memory: project and local settings are ignored for it)."""
+    configs = as_dict(user_settings.get("pluginConfigs"))
+    for plugin in AGENTS_IDS:
+        mode = as_dict(as_dict(configs.get(plugin)).get("options")).get("instructionFiles")
+        if isinstance(mode, str):
+            return mode
+    return "claude-md-or-agents-md"
 
 
 def _names(value: Any) -> set[str]:
@@ -979,8 +993,31 @@ class ClaudeCodeAdapter(ClientAdapter):
         files = [(root / "CLAUDE.md", "instructions"), (root / "CLAUDE.local.md", "instructions")]
         if not at_home:
             files += _instruction_files(root / ".claude")
+        # checked 2026-12-01 (code.claude.com/docs/en/memory, "AGENTS.md"; sandbox, Claude Code
+        # 2.1.332): by default AGENTS.md and .claude/AGENTS.md are read only when no CLAUDE.md
+        # counts; `claude-md-and-agents-md` reads them always; any other value never. Not shown:
+        # the AGENTS.md of the folders above.
+        mode = agents_mode(user_settings)
+        if mode == "claude-md-and-agents-md" or (
+            mode == "claude-md-or-agents-md" and not self._claude_md_counts(root)
+        ):
+            files.append((root / "AGENTS.md", "instructions"))
+            if not at_home:
+                files.append((root / ".claude/AGENTS.md", "instructions"))
         items += instruction_items(CLIENT, files, Scope.PROJECT, CLIENT, project=path)
         return items, (rules if known else None), hooks_rule
+
+    def _claude_md_counts(self, root: Path) -> bool:
+        """A CLAUDE.md, CLAUDE.local.md or .claude/CLAUDE.md in `root` or a folder above it,
+        which stops Claude Code reading AGENTS.md by default. The user's own
+        `~/.claude/CLAUDE.md` does not count."""
+        for place in [root, *root.parents]:
+            names = ["CLAUDE.md", "CLAUDE.local.md"]
+            if not self.folder.is_own(place):
+                names.append(".claude/CLAUDE.md")
+            if any((place / name).is_file() for name in names):
+                return True
+        return False
 
     def _account_plugin(
         self, read: Reader, plugin: AccountPlugin, enabled: dict, known: bool

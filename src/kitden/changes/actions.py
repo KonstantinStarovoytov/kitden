@@ -32,6 +32,7 @@ from kitden.clients.claude_folder import ClaudeFolder
 from kitden.clients.entries import (
     IN_PROJECT_FILES,
     OWN_SIGN_IN,
+    SIGN_IN_KEYS,
     entry_refusal,
     gateway_entry,
     setup_key,
@@ -1338,6 +1339,11 @@ def put_back_steps(
     return steps
 
 
+def _own_sign_in(entry: dict, name: str) -> str | None:
+    """Its own sign-in cannot be copied to another client; the row already says why."""
+    return OWN_SIGN_IN.format(name) if any(key in entry for key in SIGN_IN_KEYS) else None
+
+
 def add_refusals(adapters: dict[str, ClientAdapter], item: Item) -> dict[str, str]:
     """Why each other client cannot take this direct server (`add_server_steps`), by client:
     a start folder Claude Code has no setting for, a connection Codex cannot use. Empty when
@@ -1346,16 +1352,15 @@ def add_refusals(adapters: dict[str, ClientAdapter], item: Item) -> dict[str, st
         return {}
     if REMOVE_DIRECT not in item.actions:
         return {}
-    # Its own sign-in cannot be copied to another client either; the row already says why.
-    own_sign_in = OWN_SIGN_IN.format(item.name)
-    if item.stays_direct == own_sign_in:
-        return {client: own_sign_in for client in adapters if client != item.client}
     try:
         entry = _raw_entry(remove_steps(adapters, item)[0])
     except (ValueError, OSError):
         return {}
     if entry is None:
         return {}
+    own_sign_in = _own_sign_in(entry, item.name)
+    if own_sign_in is not None:
+        return {client: own_sign_in for client in adapters if client != item.client}
     refusals = {}
     for client in adapters:
         if client == item.client:
@@ -1381,6 +1386,9 @@ def add_server_steps(
     entry = _raw_entry(remove_steps(adapters, item)[0])
     if entry is None:
         raise ValueError(f"{item.name} could not be read from its file.")
+    own_sign_in = _own_sign_in(entry, item.name)
+    if own_sign_in is not None:
+        raise ValueError(own_sign_in)
     if not clients:
         raise ValueError("Choose at least one client")
     steps = []
