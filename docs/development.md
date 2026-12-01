@@ -19,7 +19,7 @@ vendors' own installers. Tests marked `signed_in` need a signed-in client. Tests
 sample home with `kitden.demo.build_demo_home(root, size)`.
 
 Browser tests (`tests/browser/`) open the page on the demo sample in a real browser and do
-its main features as a user does ([Browser flows](#browser-flows)). An error in the browser
+its main features as a user does ([what they cover](test-cases.md)). An error in the browser
 console fails them, so they catch a break of the page's Content-Security-Policy. Playwright is
 not a project dependency, so these tests are not in the default run. Run them with:
 
@@ -69,48 +69,21 @@ Open an issue to bring it back when you set one aside.
 Contract tests are never listed there: fix them, or mark them `signed_in` when they need an
 account.
 
-## Browser flows
+## Browser tests
 
 Each main feature of the page gets a browser test (or a few) that does it as a user does, on
 a sandbox sample, with no network and no real client. Each starts from a fresh page and
-needs no other test. The table lists those written so far, in product order:
+needs no other test. [Test cases](test-cases.md) says what each test covers; give a new test
+file its row there (a unit test checks that every file is named).
 
-| # | Flow | Test in `tests/browser/` |
-| --- | --- | --- |
-| 1 | The page opens; Overview shows the setup | `test_flows.py` |
-| 2 | Context: what the last chat loaded and what was cut | `test_context.py` |
-| 3 | Search the catalogs, "Show N more", open an item's details | `test_catalog_search.py` |
-| 4 | Add a GitHub source; it is listed | `test_add_source.py` |
-| 5 | Add a skill from the catalog to Claude Code; remove it | `test_catalog_skill.py` |
-| 6 | Add a plugin (Apply, then Undo); remove a plugin Claude Code has | `test_plugins.py` |
-| 7 | Set up the gateway on a home that has none | `test_gateway_setup.py` |
-| 8 | Move servers into the gateway: drag one, "Move all N…" | `test_map_drag.py`, `test_move_all.py` |
-| 9 | Remove a server's direct entry: preview, Apply, gone on disk | `test_remove_server.py` |
-| 10 | Add a server to another client; a `${VAR}` header stays a variable | `test_add_server.py` |
-| 11 | Two changes in the tray, "Apply all" | `test_apply_all.py` |
-| 12 | Undo, then "Redo…" from Changes | `test_redo.py` |
-| 13 | Update to a new version | `test_update.py` |
-| 14 | Context: set the skill list limit by its line (drag, keys, Details), Apply, Undo; Claude Code (also with a chat Kitden cannot replay, and down to a share below today's) and Codex | `test_limit_line.py` |
-| 15 | Context: skills or the limit changed after the last chat, in Claude Code and Codex (the estimate for now, in words, bar and boxes), and the limit line with changes waiting in the preview | `test_context_now.py` |
-| 16 | A Codex skill inside another skill's folder: its switch on Context, and the review of the outer skill's removal, Apply and Undo | `test_codex_nested.py` |
-| 17 | A plugin of the Claude account: its group in the Library, its Details and switch (Apply and Undo), and its skill on Context naming it and offering its switch | `test_account_plugins.py` |
-| 18 | A stack under a selection: a client selected or pointed at lights only its own cards on a stack that mixes two clients (Library and Gateway), with the stacks either side of a page, and nothing moves | `test_map_stacks.py` |
-| 19 | A plugin turned off from Context: its switch waiting in the preview counts in the verdict and on the limit line; after Apply its skills stand under Turned off at once, also where Kitden can only count, and Undo puts them back; Codex's limit line where Kitden can only count | `test_context_off.py` |
-| 20 | Context's groups by source: a plugin turned off from its group's header counts in the estimate at once and is one tray row with its skill's Details; a header opens its group with the mouse and the keyboard; a plugin's Details in the Library say what it takes and open its group | `test_context_groups.py` |
-| 21 | The Overview's **Keep one…**: the item opens in view with its copies in Details; **Keep this one…** removes the others (Apply, Undo); the Library counts the copies as the Overview does | `test_numbers.py` |
+`test_catalog_search.py`, `test_add_source.py`, `test_catalog_skill.py` and `test_update.py`
+use the `sample` fixture: the demo's sample, not in demo mode, with the stand-ins of
+`tests/offline.py` and the network guard on, so a test that tries to go online from the test
+process fails. The guard cannot see an MCP server's own program, so the sample starts none and
+refuses a move into the gateway.
 
-Flows 3 to 5 and 13 use the `sample` fixture: the demo's sample, not in demo mode, with the
-stand-ins of `tests/offline.py` and the network guard on, so a test that tries to go online
-from the test process fails. The guard cannot see an MCP server's own program, so the sample
-starts none and refuses a move into the gateway.
-
-Flow 13 starts the new version's page in the same process; the real hand-over to a new
-process is left to the unit tests.
-
-Also: a preview writes nothing, Apply and Undo (`test_flows.py`), and the bar that asks
-for a new preview when the settings changed under one (`test_preview_drift.py`). Before its
-pull request, a new flow passes 10 runs in a row in every engine you have, then the whole
-browser set passes once in each engine.
+Before its pull request, a new browser test passes 10 runs in a row in every engine you have,
+then the whole browser set passes once in each engine.
 
 ## Pull request screenshots
 
@@ -278,103 +251,24 @@ A second run on the same UTC date (by hand, or a rerun) replaces that date's nig
 
 ## Check before a release
 
-Tests now do most of these checks; the table says which test does each. The ones against the
-real clients are contract tests (`uv run pytest -m contract`) and browser tests
-(`pytest -m browser`), run as [Develop](#develop) says. The nightly run
-(`.github/workflows/nightly.yml`) runs them every night: the contract tests in its job
-`clients`, the browser tests in `browser`, and the real Keychain and keyring tests in `systems`.
-"The tester" below is a planned nightly run with a signed-in client; until it exists, the checks
-that need one are done by hand.
+Tests do most of the checks. [Test cases](test-cases.md) says what each test proves, what runs
+where, what is left unproven, and the hand cases with their steps. Do the hand cases a release
+needs, once, on a test project. Release prep in kitden-sdlc reads the lines below and puts the
+ones a release touches into its pull request.
 
-### What became of the 24 checks
+Before a release that touches the Kitden gateway, do hand cases H1, H2, H3 and H4 in
+`docs/test-cases.md`: a tool turned off, strict mode and an open session, in Cursor, Claude Code
+and Codex.
 
-"Test" means tests do the check; where they prove only part of it, the last column says what
-is left unproven, and the paragraph after the hand checks for adding and removing names what no
-test and no hand check covers yet. "Signed-in client" means it needs a client that is signed
-in, which no runner has, so it is still done by hand (see below). A stand-in session is
-`kitden mcp` started as the client starts it, with the client's signal, but not the client's
-own session.
+Before a release that adds, removes or puts back items, also do hand cases H5 and H6 in
+`docs/test-cases.md`: a server with a `${VAR}` header and **Add missing plugins and skills…** in
+Cursor, and the server in Codex.
 
-| # | Check | Done by | Run by |
-|---|---|---|---|
-| 1 | Move a server into the gateway; set up the `kitden` entry | test | `tests/contract/test_gateway_session.py::test_a_moved_server_is_what_each_client_lists_and_its_tools_come_through`, with the real `claude` and `codex` |
-| 2 | Turn one tool off for the test project | test | `tests/contract/test_gateway_session.py::test_a_tool_off_for_the_project_is_gone_there_and_stays_elsewhere` |
-| 3 | A new session there: the tool is gone, the others stay | signed-in client | By hand until the tester runs it. Kitden's side: `tests/contract/test_gateway_session.py::test_a_tool_off_for_the_project_is_gone_there_and_stays_elsewhere`, with a stand-in session for each client |
-| 4 | Undo the switch and the move; the server is direct again | test | `tests/contract/test_gateway_session.py::test_undo_puts_every_file_back_and_the_clients_list_the_server_again` undoes the move; `tests/unit/test_local_gateway_views.py::test_a_rule_change_previews_applies_and_undoes` undoes a tool turned off for one project and checks `gateway.json` is as before |
-| 5 | Strict mode ("Turn strict mode on…"): a new session offers only the tools that are on | signed-in client | By hand until the tester runs it. Kitden's side: `tests/contract/test_gateway_session.py::test_strict_mode_offers_only_the_tools_set_on`, with a stand-in session for each client |
-| 6 | An open session is refused a tool turned off, and gets it back | signed-in client | By hand until the tester runs it. Kitden's side: `tests/contract/test_gateway_session.py::test_an_open_session_is_refused_a_tool_turned_off_and_gets_it_back`, with a stand-in session for Claude Code |
-| 7 | Undo the switches and the move | test | `tests/contract/test_gateway_session.py::test_undo_puts_every_file_back_and_the_clients_list_the_server_again` (the move); `tests/contract/test_gateway_session.py::test_an_open_session_is_refused_a_tool_turned_off_and_gets_it_back` (a tool turned off for all projects); `tests/unit/test_api_changes.py::test_gateway_strict_previews_applies_and_undoes` (strict mode) |
-| 8 | Remove a plugin in Claude Code, then in Codex; Undo | test | `tests/contract/test_manage_items.py::test_a_removed_plugin_leaves_the_clients_list_and_undo_brings_it_back`, in both; it reads the client's plugin list, not a new session |
-| 9 | Remove a skill; Undo: its folder is back | test | `tests/unit/test_remove_skill.py::test_removing_a_skill_backs_it_up_and_undo_copies_it_back`; a client loads a skill only from its folder |
-| 10 | "Put back in <client>…" a held server, remove it from the gateway | test | `tests/contract/test_gateway_session.py::test_a_server_put_back_and_removed_from_the_gateway`; it reads `claude mcp get` and an open session's refused call, not a new session reaching the server directly |
-| 11 | "+ Add" a server with a `${VAR}` header into Cursor and Codex; a new session reaches it | signed-in client | By hand until the tester runs it. Tested: Codex lists the added entry with the variable, not its value: `tests/contract/test_manage_items.py::test_a_server_with_a_variable_header_is_listed_by_codex_with_the_variable`. The page's "+ Add to Codex…" writes the variable, not a value: `tests/browser/test_add_server.py::test_a_server_added_to_codex_keeps_its_variable`. Cursor: the Cursor row under the numbered rows. Not tested: a session reaching the server |
-| 12 | "Add to this project…" a skill and a plugin; only that folder has them | test | `tests/contract/test_manage_items.py::test_add_to_this_project_shows_in_that_folder_only` (a Claude Code plugin; it reads the client's plugin list, not a new session); `tests/unit/test_project_add.py::test_a_skill_goes_into_the_project_folder` (the skill goes into that project's folder, shows for that project only, and Undo removes it; a client loads a skill only from its folder) |
-| 13 | "Add missing plugins and skills…", Apply, Undo | test | `tests/contract/test_manage_items.py::test_add_missing_adds_a_plugin_and_a_server_together_and_undo_removes_both` (a plugin and a server into Codex); `tests/unit/test_align.py::test_add_missing_is_one_change_and_undo_takes_it_all_back` (a skill into Codex's project folder and a server into Claude Code, and Undo puts every file back). Not tested: a plugin or a skill added into Claude Code |
-| 14 | Remove a plugin that is off; Undo: back and still off | test | `tests/contract/test_manage_items.py::test_a_removed_off_plugin_comes_back_off`, in Claude Code and Codex; it reads the client's plugin list, not a new session |
-| 15 | Remove a plugin that is on for one project only | test | `tests/contract/test_manage_items.py::test_a_project_only_plugin_is_uninstalled_in_its_project`; it reads the client's plugin list, not a new session |
-| 16 | Codex: remove a plugin, Undo; add a plugin and a server together, Undo | test | `tests/contract/test_manage_items.py::test_codex_remove_deletes_the_plugins_table_and_add_writes_it_back`; `tests/contract/test_manage_items.py::test_add_missing_adds_a_plugin_and_a_server_together_and_undo_removes_both` |
-| 17 | A token moved in becomes a Keychain item; `gateway.json` holds a reference | test | `tests/unit/test_real_secrets.py::test_a_move_stores_the_token_and_leaves_a_reference`, real Keychain and real keyring |
-| 18 | A new session: the server's tools work | test | `tests/unit/test_real_secrets.py::test_a_session_gets_the_secret_from_the_real_store`, a stand-in session with the real Keychain and keyring |
-| 19 | Undo the move: the Keychain item is gone | test | `tests/unit/test_real_secrets.py::test_undo_of_the_move_removes_the_item` |
-| 20 | "Move secrets to the Keychain…" moves a plain token | test | `tests/unit/test_real_secrets.py::test_a_plain_token_in_gateway_json_moves_to_the_keychain` |
-| 21 | `security` facts: any value comes back whole, a long one is refused | test | On macOS runners: `tests/unit/test_real_secrets.py::test_a_missing_item_ends_with_44`, `tests/unit/test_real_secrets.py::test_a_value_with_quotes_and_spaces_comes_back_unchanged`, `tests/unit/test_real_secrets.py::test_a_value_with_a_quote_comes_back_unchanged` (`a"b`), `tests/unit/test_real_secrets.py::test_a_value_with_a_backslash_comes_back_unchanged` (`a\b`), `tests/unit/test_real_secrets.py::test_an_account_with_a_space_is_quoted_on_the_security_line`, `tests/unit/test_real_secrets.py::test_a_value_in_other_alphabets_comes_back_unchanged`, `tests/unit/test_real_secrets.py::test_a_value_with_no_ascii_letter_comes_back_unchanged`, `tests/unit/test_real_secrets.py::test_a_4_kb_value_comes_back_unchanged`. A secret in any characters comes back whole: Kitden reads `find-generic-password -g`, whose `0x` form tells a value's hex from the value. `security` cuts a `-i` line longer than 4,095 bytes, so on macOS Kitden refuses a secret longer than about 1,970 bytes before it writes anything, with "The secret <server>/<key> is too long for the Keychain: …", and the item that was there stays as it was; the 4 KB test checks that refusal (`tests/unit/test_real_secrets.py::test_the_longest_value_that_fits_comes_back_whole` and `tests/unit/test_real_secrets.py::test_one_byte_more_is_refused_and_nothing_is_stored` check the edge; seen 2026-11-15 on a GitHub macOS runner). With a stand-in `security`, the move is refused at preview and the files are unchanged: `tests/unit/test_local_gateway_move.py::test_a_secret_too_long_for_the_keychain_is_refused_at_preview`. On Linux the same values, 4 KB too, come back whole |
-| 22 | With Claude Code open, put back a server with a token; the entry stays | signed-in client | By hand until the tester runs it. Part of it: `tests/contract/test_manage_items.py::test_an_entry_kitden_wrote_itself_survives_the_clients_own_write`: "+ Add" (`mcp.add`) of a server with a token into Claude Code writes `~/.claude.json` with no command, the entry outlives `claude mcp add-json` rewriting the file, and Undo keeps the rest. Not tested: "Put back" with Claude Code open |
-| 23 | Settings change under an open preview: "Preview again", Cancel | test | `tests/browser/test_preview_drift.py::test_settings_changed_under_a_preview_ask_for_a_new_one_and_cancel_writes_nothing`; it writes the settings file as Claude Code would, and does not run Claude Code |
-| 24 | Drag a server onto the gateway on the map, Apply, Undo from the toast | test | `tests/browser/test_map_drag.py::test_a_server_dragged_onto_the_gateway_is_moved_and_undo_from_the_toast_moves_it_back`: drag, Apply and Undo. Not tested here: a new session reaching the server through the gateway, which is part of check 3 |
-| — | Linux: 17 to 19 on an Ubuntu desktop | test | The tests of 17 to 19 on Ubuntu x64 and ARM, nightly job `systems`; a keyring that is down: `tests/unit/test_local_gateway_move.py::test_on_linux_a_keyring_that_is_down_refuses_the_review`, a unit test with a stand-in `secret-tool`, not run against Ubuntu's keyring: the move is refused at preview with "Kitden could not reach the keyring." and the files are unchanged |
-| — | Cursor, part of the first hand check for adding: "+ Add to Cursor…" a server with a `${VAR}` header from Claude Code | test | `tests/browser/test_add_server.py::test_a_server_added_to_cursor_keeps_its_variable`: Cursor's entry keeps the variable, as `${env:KITDEN_TEST_TOKEN}`. Not tested: a new chat in Cursor reaching the server, "Add missing plugins and skills…" into Cursor, and Undo |
+Before a release that touches secrets, also do hand case H7 in `docs/test-cases.md`: with Claude
+Code open, **Put back in Claude Code…** a server that has a token.
 
-Two checks stay by hand for good: they are in the Cursor IDE, and Cursor needs its window and
-an account, which no runner has (checked 2026-11-14). Five more, the checks for a signed-in
-client, are by hand until the tester runs them. Do them all on a test project (a
-throwaway folder; never your own project). Kitden must know the project: open it once in the
-client, so that it shows in the page's project list. For Cursor, check the IDE, which names the
-project to the gateway; Cursor's command line does not (checked 2026-10-21).
-
-Before a release that touches the Kitden gateway, check these once by hand, on a test project
-(the tester is a planned nightly run with a signed-in client):
-1. In the Cursor IDE: move a server in, turn one tool off for the project, see in a new chat
-   that the tool is gone, undo.
-2. Check 3, in Claude Code and in Codex: move a server with a few tools into the gateway and
-   turn one tool off for the project. A new session there does not have that tool and has the
-   others (until the tester runs it)
-3. Check 5, in each: turn strict mode on in the server's Details ("Turn strict mode on…") and
-   turn one tool off. A new session offers only the tools that are on (until the tester runs it)
-4. Check 6, in each: in a session that is already open, call a tool you turn off. It is refused
-   with "<name> is turned off in Kitden."; turn it on again and the call works in the same
-   session. Undo the switches and the move (until the tester runs it)
-
-Before a release that adds, removes or puts back items, also check these once by hand (the
-tester is a planned nightly run with a signed-in client):
-1. In the Cursor IDE: a server added from Claude Code with a `${VAR}` header answers in a new
-   chat; "Add missing plugins and skills…" shows in a new chat; undo.
-2. Check 11, in Codex: "+ Add" a server whose header reads a `${VAR}` from Claude Code into
-   Codex. A new session reaches it (until the tester runs it)
-
-No test or hand check covers yet: a new session after a plugin is removed, brought back or
-added to a project (checks 8, 12, 14 and 15; the tests read the client's plugin list), a new
-session after a server is put back (check 10; the test reads `claude mcp get`), and a plugin
-or a skill that "Add missing plugins and skills…" adds into Claude Code (check 13; the tests
-add into Codex, and a server into Claude Code).
-
-Before a release that touches secrets, also check this once by hand (the tester is a planned
-nightly run with a signed-in client):
-1. Check 22: with Claude Code open, "Put back in Claude Code…" a held server that has a token.
-   Use Claude Code for a minute, then check the entry is still in `~/.claude.json` and a new
-   session has the server. Undo; the entry is gone and the rest of the file is kept
-   (until the tester runs it)
-
-The Keychain is not fully proven. Its tests (checks 17 to 21) run every night against the real
-Keychain on macOS and the real keyring on Linux. A secret in any characters comes back whole on
-both. On macOS a secret longer than about 1,970 bytes cannot be stored, because `security` cuts a
-longer line (seen 2026-11-15 on a GitHub macOS runner): Kitden refuses it before it writes
-anything, says "The secret <server>/<key> is too long for the Keychain: …", and the item that
-was there stays as it was. That holds for an OAuth sign-in too, which keeps its tokens and its
-client in one item: one that long cannot be kept on macOS, and a token in a header is the way
-out where the server takes one. Linux has no such limit. Check 18 runs with a stand-in
-session and a keychain made for the run, which never asks for a password; a gateway started by
-a real client and reading the login Keychain is not tested. A Linux keyring that is down is
-tested only in a unit test with a stand-in `secret-tool`.
+Before a release that touches the skill list limit, also do hand case H8 in
+`docs/test-cases.md`: a limit Kitden writes, checked on a real chat. It was never done.
 
 ## Release
 

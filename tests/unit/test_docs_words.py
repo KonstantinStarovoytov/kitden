@@ -42,7 +42,7 @@ def test_readme_is_short_and_the_guide_names_the_page_words():
 
 
 def test_the_check_before_a_release_names_the_management_actions():
-    check = (ROOT / "docs/development.md").read_text()
+    check = (ROOT / "docs/test-cases.md").read_text()
     for words in ("Remove", "Put back", "Add missing", "Add to this project"):
         assert words in check, words
 
@@ -62,9 +62,9 @@ def test_docs_name_the_demo_and_the_write_boundary():
 
 
 def test_the_check_before_a_release_turns_strict_mode_on_in_the_servers_details():
-    development = " ".join((ROOT / "docs/development.md").read_text().split())
-    assert "Turn strict mode on…" in development
-    assert "Strict: only tools you turned on" not in development
+    cases = " ".join((ROOT / "docs/test-cases.md").read_text().split())
+    assert "Turn strict mode on…" in cases
+    assert "Strict: only tools you turned on" not in cases
 
 
 IMAGES = "https://raw.githubusercontent.com/KonstantinStarovoytov/kitden/main/docs/images/"
