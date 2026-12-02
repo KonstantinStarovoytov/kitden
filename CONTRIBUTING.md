@@ -33,7 +33,8 @@ uv run kitden demo
 uv installs Python 3.13 or later if needed. The demo opens a temporary sample setup in your
 browser. It does not read or change your real client settings. Press Ctrl+C to stop it.
 
-See [Development](docs/development.md) for the code layout, commands and release process.
+See [Development](docs/development.md) for the code layout, commands and release process, and
+[Test cases](docs/test-cases.md) for what the tests cover and what to check by hand.
 
 ## Make a change
 
