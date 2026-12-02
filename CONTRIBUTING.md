@@ -12,8 +12,9 @@ The issue forms ask for what helps most. Please follow the [Code of Conduct](COD
 
 Browse the [open good first issues](https://github.com/KonstantinStarovoytov/kitden/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22).
 For a code change, check the assignee, comments and linked pull requests. If the issue is
-free, comment “I’ll take this” and start. If it asks for a test report or steps to reproduce
-a bug, post your results directly. Several people can help with the same report.
+free, comment “I’ll take this” before you start. The first comment has it, so two people do
+not fix the same thing. If it asks for a test report or steps to reproduce a bug, post your
+results directly. Several people can help with the same report.
 
 ## Set up
 
@@ -62,6 +63,12 @@ In the same pull request:
   You can fill in the pull request number after you open it.
 
 - If what the user sees changes, update [the guide](docs/guide.md).
+
+- If how Kitden reads or writes a client's files changes, update
+  [docs/clients.md](docs/clients.md).
+
+[AGENTS.md](AGENTS.md) names more files to keep in step: the listing, the policy files, the
+README scenes and the release notes. You can leave those to the maintainer.
 
 ## Check your work
 
