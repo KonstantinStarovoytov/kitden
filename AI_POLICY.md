@@ -25,5 +25,6 @@ where they come from: `client-change`, `release`, `desk` or `ci-failure` (a nigh
 is red; it closes itself when the job is green). An issue without `automated` is
 from a person; the bot never edits, labels or closes it. The maintainer marks a bot issue
 that reports a problem `confirmed` (real, open until fixed) or `false-alarm`; wait for
-`confirmed` before you work on it. The pinned issue "Kitden desk" shows what the automation
-did and what waits for the maintainer. A script writes it, not an AI model.
+`confirmed` before you work on it. The
+[Kitden desk](https://konstantinstarovoytov.github.io/kitden-sdlc/desk/) page shows what the
+automation did and what waits for the maintainer. A script writes it, not an AI model.
