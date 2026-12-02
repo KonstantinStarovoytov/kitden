@@ -946,9 +946,18 @@ def codex_home(home, *, window=None, limit=None):
     return paths
 
 
-def codex_chat(home, lines, at="2026-10-30T12:00:00Z"):
+def codex_chat(home, lines, at="2026-10-30T12:00:00Z", windows=()):
+    """`windows`: the model's window each turn's start in the log records."""
     text = "<skills_instructions>\n" + "\n".join(lines) + "\n</skills_instructions>"
-    write_log(home / ".codex", "a", [meta(), turn(), codex_list_entry(text, at=at)], 100)
+    started = [turn_started(w) for w in windows]
+    write_log(home / ".codex", "a", [meta(), *started, turn(), codex_list_entry(text, at=at)], 100)
+
+
+def turn_started(window):
+    return {
+        "type": "event_msg",
+        "payload": {"type": "task_started", "model_context_window": window},
+    }
 
 
 def rule_skills(paths):
@@ -1088,8 +1097,9 @@ def test_codex_with_no_files_found_gives_no_full_or_cut_verdict(home):
     codex_chat(
         home,
         [
-            f"- alpha: {CODEX_A[:30]} (file: /gone/alpha/SKILL.md)",
-            f"- beta: {CODEX_B} (file: /gone/beta/SKILL.md)",
+            # Both about as long: either may be cut (see the tests below).
+            f"- north: {CODEX_B[:-2]} (file: /gone/north/SKILL.md)",
+            f"- south: {CODEX_B} (file: /gone/south/SKILL.md)",
         ],
         at="2026-10-29T12:00:00Z",
     )
@@ -1097,15 +1107,153 @@ def test_codex_with_no_files_found_gives_no_full_or_cut_verdict(home):
     assert (cx["lamp"], cx["checked"], cx["message"]) == ("none", False, None)
     fact = cx["windows"][0]["result"]
     assert fact["say"] == (
-        "In your last chat on Oct 29, Codex sent 2 skills. A file is gone or was changed "
-        "after the chat, so Kitden cannot tell if any were cut."
+        "In your last chat on Oct 29, Codex sent 2 skills. Kitden cannot tell if they were cut: "
+        "their files are gone or changed."
     )
+    assert fact["links"] == [{"words": "2 skills", "skills": ["north", "south"]}]
     assert fact["room"] is None
     assert fact["over"] == {}
     # No pill on the full or the cut side either.
-    rows = {s["name"]: s for s in cx["skills"] if s["name"] in ("alpha", "beta")}
-    assert {n: r["side"] for n, r in rows.items()} == {"alpha": None, "beta": None}
-    assert rows["alpha"]["note"] == "Kitden cannot find its file, so it cannot tell if it was cut."
+    rows = {s["name"]: s for s in cx["skills"] if s["name"] in ("north", "south")}
+    assert {n: r["side"] for n, r in rows.items()} == {"north": None, "south": None}
+    assert rows["north"]["note"] == "Kitden cannot find its file, so it cannot tell if it was cut."
+
+
+NO_FILE_WHOLE = "Kitden cannot find its file, but it was sent in full."
+
+
+def gone_lines(sent: dict[str, str]) -> list[str]:
+    """Chat lines whose files are gone, each with the text sent."""
+    return [f"- {name}: {text} (file: /gone/{name}/SKILL.md)" for name, text in sent.items()]
+
+
+def sides(cx) -> dict:
+    return {s["name"]: (s["side"], s["note"]) for s in cx["skills"]}
+
+
+def test_a_gone_skill_sent_clearly_shorter_than_another_was_not_cut(home):
+    # Codex cuts by adding one character to each description in turn while a token is left:
+    # every cut one ends within 4 characters of the longest sent. north is 56 shorter than
+    # south, so it went whole; south is the longest, so it may be cut.
+    codex_home(home, window=272_000)
+    codex_chat(home, gone_lines({"north": CODEX_A[:30], "south": CODEX_B}))
+    cx = view(home)["codex"]
+    got = sides(cx)
+    assert got["north"] == (0, NO_FILE_WHOLE)
+    assert got["south"] == (None, "Kitden cannot find its file, so it cannot tell if it was cut.")
+    # The verdict leads with what is known, and names the rest.
+    fact = cx["windows"][0]["result"]
+    assert fact["say"] == (
+        "In your last chat on Oct 30, 1 of 2 skills was sent in full. "
+        "Kitden cannot tell for the other one: its file is gone or changed."
+    )
+    assert fact["links"] == [{"words": "the other one", "skills": ["south"]}]
+    assert cx["lamp"] == "none"
+
+
+def test_the_verdict_counts_the_skills_it_cannot_tell(home):
+    codex_home(home, window=272_000)
+    sent = {"north": CODEX_A[:30], "south": CODEX_B, "east": CODEX_B[:-1], "west": CODEX_B[:-3]}
+    codex_chat(home, gone_lines(sent))
+    fact = view(home)["codex"]["windows"][0]["result"]
+    assert fact["say"] == (
+        "In your last chat on Oct 30, 1 of 4 skills was sent in full. "
+        "Kitden cannot tell for the other 3: their files are gone or changed."
+    )
+    assert fact["links"] == [{"words": "the other 3", "skills": ["south", "east", "west"]}]
+
+
+def test_a_gone_skill_within_4_characters_of_the_longest_stays_unknown(home):
+    codex_home(home, window=272_000)
+    codex_chat(home, gone_lines({"north": CODEX_B[:-4], "south": CODEX_B}))
+    got = sides(view(home)["codex"])
+    assert (got["north"][0], got["south"][0]) == (None, None)
+    codex_chat(home, gone_lines({"north": CODEX_B[:-5], "south": CODEX_B}))
+    assert sides(view(home)["codex"])["north"][0] == 0
+
+
+def test_a_gone_skill_sent_at_the_1024_cap_was_not_cut(home):
+    codex_home(home, window=272_000)
+    codex_chat(home, gone_lines({"delta": LONG[:1021] + "..."}))
+    assert sides(view(home)["codex"])["delta"] == (0, NO_FILE_WHOLE)
+
+
+def settled_before_the_chat(home) -> None:
+    """Codex's settings last changed before the chat (Oct 30)."""
+    when = datetime(2026, 10, 1, tzinfo=UTC).timestamp()
+    if not (home / ".codex/config.toml").exists():
+        (home / ".codex/config.toml").write_text('model = "gpt-6-astra"\n')
+    os.utime(home / ".codex/config.toml", (when, when))
+
+
+# The window the log records for a 272K model: what is left after Codex's headroom (95%).
+USABLE = 258_400
+
+
+def test_a_list_that_used_less_than_its_limit_had_nothing_cut(home):
+    # A cut uses up the room. The chat's limit is at least 2% of the window its log records, so
+    # a list under it (5,168 tokens) cut nothing, the longest description too.
+    codex_home(home, window=272_000)
+    codex_chat(home, gone_lines({"north": CODEX_A[:30], "south": CODEX_B}), windows=[USABLE])
+    settled_before_the_chat(home)
+    cx = view(home)["codex"]
+    assert cx["windows"][0]["result"]["say"] == (
+        "In your last chat on Oct 30, all 2 skills were sent with full descriptions."
+    )
+    assert sides(cx)["south"] == (0, NO_FILE_WHOLE)
+    assert cx["lamp"] == "ok"
+
+
+def test_a_limit_in_the_settings_is_the_chats_limit(home):
+    codex_home(home, window=272_000, limit=4_000)
+    codex_chat(home, gone_lines({"north": CODEX_A[:30], "south": CODEX_B}))
+    settled_before_the_chat(home)
+    assert sides(view(home)["codex"])["south"][0] == 0
+
+
+def test_the_limit_says_nothing_when_the_log_has_no_window(home):
+    codex_home(home, window=272_000)
+    codex_chat(home, gone_lines({"north": CODEX_A[:30], "south": CODEX_B}))
+    settled_before_the_chat(home)
+    # The model cache has a window, but it may be another than the chat's.
+    assert sides(view(home)["codex"])["south"][0] is None
+
+
+def test_the_limit_says_nothing_when_the_settings_changed_since(home):
+    # They may have held a lower limit in the chat.
+    codex_home(home, window=272_000)
+    codex_chat(home, gone_lines({"north": CODEX_A[:30], "south": CODEX_B}), windows=[USABLE])
+    (home / ".codex/config.toml").write_text('model = "gpt-6-astra"\n')
+    assert sides(view(home)["codex"])["south"][0] is None
+
+
+def test_the_limit_says_nothing_when_the_settings_file_is_gone(home):
+    codex_home(home, window=272_000)
+    codex_chat(home, gone_lines({"north": CODEX_A[:30], "south": CODEX_B}), windows=[USABLE])
+    settled_before_the_chat(home)
+    (home / ".codex/config.toml").unlink()
+    assert sides(view(home)["codex"])["south"][0] is None
+
+
+def test_the_limit_says_nothing_when_a_cut_is_seen(home):
+    # A cut means the list was at its limit: a list under Kitden's limit then had another one
+    # (a profile, a project's settings, `-c`), and the limit proves nothing.
+    paths = codex_home(home, window=272_000)
+    lines = [f"- alpha: {CODEX_A[:20]} (file: {paths['alpha']})", *gone_lines({"delta": "x" * 18})]
+    codex_chat(home, lines, windows=[USABLE])
+    settled_before_the_chat(home)
+    when = (home / ".codex/config.toml").stat().st_mtime
+    os.utime(home / ".codex/models_cache.json", (when, when))  # every other way, it is known
+    assert sides(view(home)["codex"])["delta"][0] is None
+
+
+def test_the_limit_says_nothing_of_a_names_only_list(home):
+    # Codex removes every description when the names alone barely fit; the list may then use
+    # less than its limit.
+    codex_home(home, window=272_000)
+    codex_chat(home, gone_lines({"north": "", "south": ""}))
+    settled_before_the_chat(home)
+    assert {s["side"] for s in view(home)["codex"]["skills"]} == {None}
 
 
 def test_codex_sends_at_most_1024_characters_and_that_is_not_a_cut(home):
@@ -1135,7 +1283,7 @@ def test_codex_a_known_cut_is_told_when_another_file_is_gone(home):
         home,
         [
             f"- alpha: {CODEX_A[:29]} (file: {paths['alpha']})",
-            f"- beta: {CODEX_B} (file: /gone/beta/SKILL.md)",
+            f"- delta: {CODEX_B[:27]} (file: /gone/delta/SKILL.md)",
         ],
         at="2026-10-29T12:00:00Z",
     )
@@ -1144,10 +1292,9 @@ def test_codex_a_known_cut_is_told_when_another_file_is_gone(home):
     fact = cx["windows"][0]["result"]
     assert fact["say"] == (
         "In your last chat on Oct 29, 1 of 2 descriptions was cut to 29 characters. "
-        "The agent saw only its start. "
-        "For 1 more, the file is gone or was changed after the chat, so Kitden cannot tell if "
-        "it was cut."
+        "The agent saw only its start. Kitden cannot tell for 1 more: its file is gone or changed."
     )
+    assert fact["links"][1] == {"words": "1 more", "skills": ["delta"]}
     assert fact["misfit"] == {"kind": "cut", "n": 1, "names": ["alpha"]}
     assert {s["name"]: s["side"] for s in cx["skills"]}["alpha"] == 1
 
@@ -1212,7 +1359,9 @@ def test_a_plugin_skill_whose_version_folder_is_gone_is_read_from_the_newer_one(
     codex_home(home, window=272_000)
     plugin = home / ".codex/plugins/cache/market/tools"
     skill(plugin / "2.2.2/skills", "helper", "Helps with things.")
-    skill(plugin / "2.10.0-old/skills", "helper", "Not a version folder.")
+    # Codex takes no folder with other characters for a version, nor a file.
+    skill(plugin / "2.10 old/skills", "helper", "Not a version folder.")
+    (plugin / ".codex-remote-plugin-install.json").write_text("{}")
     gone = plugin / "2.2.1/skills/helper/SKILL.md"
     codex_chat(home, [f"- tools:helper: Helps with things. (file: {gone})"])
     cx = view(home)["codex"]
@@ -1220,6 +1369,68 @@ def test_a_plugin_skill_whose_version_folder_is_gone_is_read_from_the_newer_one(
     assert (row["side"], row["size"]) == (0, len("Helps with things."))
     assert row["note"] == "Its plugin was updated after the chat; Kitden reads the new version."
     assert cx["checked"] is True
+
+
+def newer_helper(home, *versions: str) -> str:
+    """A plugin skill in these version folders; the chat's line names a version that is gone."""
+    plugin = home / ".codex/plugins/cache/market/tools"
+    for version in versions:
+        skill(plugin / version / "skills", "helper", f"Helps from {version}.")
+    return f"- tools:helper: Helps. (file: {plugin / '2.2.1/skills/helper/SKILL.md'})"
+
+
+def helper_text(home, *versions: str) -> str | None:
+    codex_home(home, window=272_000)
+    codex_chat(home, [newer_helper(home, *versions)])
+    cx = view(home)["codex"]
+    return next(s for s in cx["skills"] if s["name"] == "tools:helper")["description"]
+
+
+def test_a_version_folder_of_any_name_is_found(home):
+    # checked 2026-12-03 (codex-rs core-plugins store.rs): the folder is the version in
+    # plugin.json, `local` when it has none, and an install replaces the plugin's whole folder.
+    assert helper_text(home, "0f3a9c1") == "Helps from 0f3a9c1."
+
+
+def test_codex_takes_the_local_version_folder_first(home):
+    # checked 2026-12-03 (codex-rs core-plugin-common installed.rs active_plugin_version)
+    assert helper_text(home, "3.0.0", "local") == "Helps from local."
+
+
+def test_of_two_version_folders_the_higher_number_is_taken(home):
+    assert helper_text(home, "2.2.2", "2.10.0") == "Helps from 2.10.0."
+
+
+def test_two_version_folders_codex_may_order_otherwise_are_not_guessed(home):
+    # Codex orders by semantic version, else by text: "1.10" comes before "1.9" for it.
+    assert helper_text(home, "1.9", "1.10") == "Helps."
+
+
+def test_a_skill_whose_file_moved_is_read_from_its_new_place(home):
+    # The chat's file is gone; the skill Codex loads by that name now is elsewhere.
+    codex_home(home, window=272_000)
+    codex_chat(home, [f"- alpha: {CODEX_A} (file: /old/skills/alpha/SKILL.md)"])
+    cx = view(home)["codex"]
+    row = next(s for s in cx["skills"] if s["name"] == "alpha")
+    assert (row["side"], row["size"]) == (0, len(CODEX_A))
+    assert row["note"] == (
+        "Its file moved after the chat; Kitden reads the new one. "
+        "Off frees room, so long descriptions get cut less."
+    )
+    assert cx["windows"][0]["result"]["say"] == (
+        "In your last chat on Oct 30, your one skill was sent with its full description."
+    )
+
+
+def test_a_moved_skill_whose_description_changed_is_not_read_as_then(home):
+    codex_home(home, window=272_000)
+    codex_chat(home, ["- alpha: Plans the week. (file: /old/skills/alpha/SKILL.md)"])
+    row = next(s for s in view(home)["codex"]["skills"] if s["name"] == "alpha")
+    assert (row["side"], row["note"]) == (
+        None,
+        "Its file moved after the chat and its description changed, so Kitden cannot tell if "
+        "it was cut.",
+    )
 
 
 def test_the_newer_version_note_stays_beside_the_skills_own_note(home):
@@ -1245,7 +1456,7 @@ def _changed_helper(home):
     return f"- tools:helper: Helps with things. (file: {gone})"
 
 
-CHANGED = "A file is gone or was changed after the chat, so Kitden cannot tell if any were cut."
+CHANGED = "Kitden cannot tell if it was cut: its file is gone or changed."
 
 
 def test_a_description_the_update_changed_is_not_counted_as_cut(home):
@@ -1309,18 +1520,24 @@ def test_a_changed_description_does_not_fail_the_check_of_the_others(home):
     cx = view(home)["codex"]
     assert cx["checked"] is True
     fact = cx["windows"][0]["result"]
-    assert fact["say"] == f"In your last chat on Oct 30, Codex sent 4 skills. {CHANGED}"
+    # helper's old text is far shorter than beta's: Codex's rule shows it was not cut.
+    assert (
+        fact["say"] == "In your last chat on Oct 30, all 4 skills were sent with full descriptions."
+    )
+    assert sides(cx)["tools:helper"] == (
+        0,
+        "Its description changed after the chat; it was sent in full.",
+    )
 
 
 def test_a_known_cut_is_told_beside_a_changed_description(home):
     paths = codex_home(home, window=272_000)
-    codex_chat(home, [f"- alpha: {CODEX_A[:29]} (file: {paths['alpha']})", _changed_helper(home)])
+    # helper sent 18 characters, within 4 of the cut: it may have been cut too.
+    codex_chat(home, [f"- alpha: {CODEX_A[:20]} (file: {paths['alpha']})", _changed_helper(home)])
     fact = view(home)["codex"]["windows"][0]["result"]
     assert fact["say"] == (
-        "In your last chat on Oct 30, 1 of 2 descriptions was cut to 29 characters. "
-        "The agent saw only its start. "
-        "For 1 more, the file is gone or was changed after the chat, so Kitden cannot tell if "
-        "it was cut."
+        "In your last chat on Oct 30, 1 of 2 descriptions was cut to 20 characters. "
+        "The agent saw only its start. Kitden cannot tell for 1 more: its file is gone or changed."
     )
     assert fact["misfit"] == {"kind": "cut", "n": 1, "names": ["alpha"]}
 

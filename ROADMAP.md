@@ -9,6 +9,9 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Codex's verdict when a skill file is gone:** Kitden works out from Codex's own rule which
+  skills went whole, finds a moved skill or a plugin's new version folder, and names only the
+  skills it still cannot tell for (#277).
 - **Your organization's Claude Code settings:** what your organization turns off in Claude Code
   shows Off with its reason and no switch; the organization's MCP servers are listed (#275).
 

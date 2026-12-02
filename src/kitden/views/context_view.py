@@ -116,6 +116,9 @@ class _Row:
     built_in: bool = False  # Claude Code: built in, so no file
     always_full: bool = False  # Claude Code: built in, keeps its description whatever the limit
     newer: str = ""  # Codex: its file in its plugin's newer version, when the chat's one is gone
+    # Codex: `newer` is the file of the skill of its name that Codex loads now, not a newer
+    # version of its plugin.
+    elsewhere: bool = False
     # Codex: the newer version's description is another text than the chat sent, so the size it
     # had in the chat is not known.
     changed: bool = False
@@ -380,25 +383,49 @@ def _app_path(home: Path, claude: ClaudeFolder, name: str) -> str | None:
     return str(max(found)[1]) if found else None
 
 
+# A name Codex takes for a plugin's version folder.
+CODEX_VERSION = re.compile(r"[A-Za-z0-9._+-]+")
+PLAIN_VERSION = re.compile(r"\d+\.\d+\.\d+")
+
+
+def _same_file(a: str, b: str) -> bool:
+    return os.path.realpath(a) == os.path.realpath(b)
+
+
 def _newer_copy(path: str) -> str | None:
-    """The same file in the newest version folder beside the one `path` names, when that one is
-    gone; None when there is no such file.
+    """The same file in the version folder Codex uses now for the plugin of `path`, when the
+    chat's one is gone; None when there is no such file, or Kitden cannot tell which folder.
 
     # checked 2026-11-13 (real files, Codex 0.167.0): plugins are kept at
     # ~/.codex/plugins/cache/<market>/<plugin>/<version>/, and an update removes the old version.
+    # checked 2026-12-03 (codex-rs core-plugins/src/store.rs, core-plugin-common/src/
+    # installed.rs): the version folder is the plugin.json version, else `local`; any name of
+    # letters, digits and `._+-` (not `.` or `..`). An install replaces the plugin's folder, so
+    # one stays. Of several, Codex takes `local`, else the highest by semantic version, else by
+    # text: Kitden picks only where plain numbers (1.2.3) make that clear.
     """
     parts = Path(path).parts
-    for i in range(len(parts) - 1, 0, -1):
-        if highest_version([parts[i]]) is None:  # not a version folder
-            continue
-        try:
-            names = [p.name for p in Path(*parts[:i]).iterdir() if p.is_dir()]
-        except OSError:
-            return None
-        newest = highest_version(names)
-        found = Path(*parts[:i], newest, *parts[i + 1 :]) if newest else None
-        return str(found) if found and found.is_file() else None
-    return None
+    at = next(
+        (i + 4 for i in range(len(parts) - 1) if parts[i : i + 2] == ("plugins", "cache")), None
+    )
+    if at is None or at >= len(parts) - 1:
+        return None
+    try:
+        names = [
+            p.name
+            for p in Path(*parts[:at]).iterdir()
+            if p.is_dir() and CODEX_VERSION.fullmatch(p.name) and p.name not in (".", "..")
+        ]
+    except OSError:
+        return None
+    if "local" in names:
+        names = ["local"]
+    elif len(names) > 1 and all(PLAIN_VERSION.fullmatch(n) for n in names):
+        names = [highest_version(names) or ""]
+    if len(names) != 1:
+        return None
+    found = Path(*parts[:at], names[0], *parts[at + 1 :])
+    return str(found) if found.is_file() else None
 
 
 def _skill(
@@ -2287,6 +2314,34 @@ def _codex_cuts(rows: list[_Row]) -> list[int]:
     return [kept for kept, full in sent if _codex_kind(kept, full) == "cut"]
 
 
+# How far apart the cut descriptions of one Codex list can end, in characters (`codex_rule`):
+# while a token is left, every description not yet whole gets its next character; once none is
+# left, each takes at most 3 more that cost no token (a token is 4 bytes).
+CODEX_CUT_SPREAD = 4
+
+
+def _codex_proved(rows: list[_Row], used: int, budget: int | None, names_only: bool) -> set[str]:
+    """The skills whose description as the chat had it is not known, that Codex's rule shows
+    were sent whole: one sent at the 1,024 cap; one sent more than `CODEX_CUT_SPREAD` characters
+    shorter than another one sent, as a cut one ends near the longest; and every one when the
+    list used less than `budget`, the least the chat's limit can have been, as a cut uses up
+    the room. A list of names only may use less: there the limit says nothing. So does a cut
+    Kitden sees: the list was at its limit, so a limit it did not reach was not the chat's.
+    (Kitden's count of the roots table may be a token off, hence the one token spare.)"""
+    longest = max((len(r.sent or "") for r in rows), default=0)
+    room = budget is not None and not names_only and not _codex_cuts(rows)
+    room = room and used + 1 < (budget or 0)
+    return {
+        r.key
+        for r in rows
+        if r.sent is not None
+        and r.then is None
+        and (
+            room or len(r.sent) >= CODEX_DESCRIPTION_CAP or len(r.sent) + CODEX_CUT_SPREAD < longest
+        )
+    }
+
+
 def _codex_added(rows: list[_Row]) -> list[_Row]:
     """Mark the skills read from a newer version whose shorter text in the chat may be the
     whole old description, with the rest added by the update. Codex cuts every long description
@@ -2401,11 +2456,16 @@ def _codex_same(rows: list[_Row], fit: CodexFit, names_only: bool) -> bool:
 
 
 def _codex_fact(
-    rows: list[_Row], names_only: bool, when: str, table: int, lead: str = words.LEAD_YOURS
+    rows: list[_Row],
+    names_only: bool,
+    when: str,
+    table: int,
+    lead: str = words.LEAD_YOURS,
+    budget: int | None = None,
 ) -> dict:
     """What the last chat sent: tokens per line sent, and those of the parts not sent. `table`:
-    tokens of the list's roots table. The misfit names the skills left out, or else those whose
-    description was cut."""
+    tokens of the list's roots table. `budget`: the chat's limit, when it is known for sure.
+    The misfit names the skills left out, or else those whose description was cut."""
     sent: dict[str, int] = {}
     over: dict[str, int] = {}
     for r in rows:
@@ -2420,8 +2480,12 @@ def _codex_fact(
     n = len(rows)
     out = sum(r.sent is None for r in rows)
     cuts = _codex_cuts(rows)
-    # Full or cut only for skills whose full size is known; else only what the log shows.
-    unknown = sum(r.sent is not None and r.then is None for r in rows)
+    # Full or cut only for skills whose full size is known, or that the rule shows went whole.
+    proved = _codex_proved(rows, used, budget, names_only)
+    not_told = [
+        r.key for r in rows if r.sent is not None and r.then is None and r.key not in proved
+    ]
+    unknown = len(not_told)
     skills = _many(n, "skill", "skills")
     kept = {
         r.key: len(r.sent)
@@ -2457,12 +2521,34 @@ def _codex_fact(
         )
         links.append(_link(count, [r.key for r in rows if r.key in kept]))
         if unknown:
-            more = _many(unknown, words.CODEX_ONE_UNKNOWN, words.CODEX_MORE_UNKNOWN)
-            say = f"{say} {more.format(n=unknown)}"
+            more = words.CODEX_UNKNOWN_MORE.format(n=unknown)
+            say = f"{say} {_codex_unknown(more, unknown)}"
+            links.append(_link(more, not_told))
+    elif unknown < n and unknown:
+        short = words.CODEX_SHORT_SENT.format(n=n)
+        other = words.CODEX_UNKNOWN_OTHER[unknown > 1].format(n=unknown)
+        whole = n - unknown
+        say = words.CODEX_SOME_SENT.format(
+            lead=lead,
+            when=when,
+            whole=whole,
+            n=n,
+            were=_many(whole, "was", "were"),
+            unknown=_codex_unknown(other, unknown),
+        )
+        links.append(_link(other, not_told))
     elif unknown:
         short = words.CODEX_SHORT_SENT.format(n=n)
-        their = _many(n, "its", "their")
-        say = words.CODEX_SENT_UNKNOWN.format(lead=lead, when=when, n=n, skills=skills, their=their)
+        count = f"{n} {skills}"
+        say = words.CODEX_SENT_UNKNOWN.format(
+            lead=lead,
+            when=when,
+            count=count,
+            they=_many(n, "it was", "they were"),
+            their=_many(n, "its", "their"),
+            files=_many(n, "file is", "files are"),
+        )
+        links.append(_link(count, not_told))
     else:
         short = words.CODEX_SHORT_ALL.format(n=n)
         say = _many(n, words.CODEX_ONE_SENT, words.CODEX_ALL_SENT).format(lead=lead, when=when, n=n)
@@ -2479,7 +2565,32 @@ def _codex_fact(
         "misfit": misfit,
         "bad": out + len(cuts),
         "unknown": bool(unknown),
+        "proved": proved,
     }
+
+
+def _codex_least(codex_home: Path, found: CodexSent, at_ms: int) -> int | None:
+    """The least the chat's limit can have been: the limit in config.toml, else 2% of the window
+    the chat's log records. That window is less Codex's headroom, and the limit is 2% of the
+    whole window, so it is at least this. None when config.toml is not there or changed after
+    the chat (it may have held another limit), or the log has no window. Kitden reads only the
+    user's config.toml: a profile, a project's settings or `-c` it does not see.
+
+    # checked 2026-12-03 (codex-rs ext/skills/src/extension.rs and world_state_catalogs.rs:
+    # the limit takes `resolved_context_window`; protocol/src/openai_models.rs)
+    """
+    config = codex_home / "config.toml"
+    if not config.is_file() or not _unchanged([config], at_ms):
+        return None
+    limit = _codex_limit(codex_home)
+    return codex_budget(found.window or 0, limit) if limit or found.window else None
+
+
+def _codex_unknown(count: str, n: int) -> str:
+    """What Kitden cannot tell, for `n` skills that `count` names."""
+    return words.CODEX_UNKNOWN.format(
+        count=count, their=_many(n, "its", "their"), files=_many(n, "file is", "files are")
+    )
 
 
 def _codex_estimate(skills: list[CodexSkill], fit: CodexFit, on: str, frame: str) -> dict:
@@ -2694,6 +2805,11 @@ def _codex(
         whole, newer = _description(path), None
         if whole is None and path and (newer := _newer_copy(path)):
             whole = _description(newer)
+        # Moved since: the skill of its name that Codex loads now, read as a newer copy.
+        moved_to = item.source.path if item is not None else None
+        elsewhere = bool(whole is None and path and moved_to and not _same_file(moved_to, path))
+        if elsewhere:
+            newer, whole = moved_to, _description(moved_to)
         # checked 2026-11-22 (real log, Codex 0.169.0): an update can change a description. The
         # chat's text is then not the start of the new one, and the new size says nothing of it.
         changed = bool(
@@ -2702,7 +2818,8 @@ def _codex(
             and text is not None
             and not codex_catalog(whole).startswith(text)
         )
-        rows.append(_Row(name, text, item, whole, path, line, newer=newer or "", changed=changed))
+        row = _Row(name, text, item, whole, path, line, newer=newer or "", changed=changed)
+        rows.append(replace(row, elsewhere=elsewhere))
     rows = _codex_added(rows)
     matched = {r.item.id for r in rows if r.item}
     extras = [i for i in items if i.id not in matched]
@@ -2810,9 +2927,12 @@ def _codex(
 
     est = base if checked else run_est(states_now, budget) if counted and budget else None
 
-    fact = _codex_fact(rows, names_only, when, codex_table(roots), lead)
+    fact = _codex_fact(
+        rows, names_only, when, codex_table(roots), lead, _codex_least(codex_home, found, at_ms)
+    )
     bad = fact.pop("bad")
     unknown = fact.pop("unknown")
+    proved = fact.pop("proved")
     if checked and not bad and then_budget is not None:
         left = f"{then_budget - fact['used']:,}"
         fact["room"] = words.ROOM_LEFT.format(left=left, unit="tokens")
@@ -2943,6 +3063,7 @@ def _codex(
     for r, member in zip(rows, members, strict=True):
         logged = None if r.sent is None else len(r.sent)
         side = None if r.then is None else int(_codex_kind(logged, len(r.then)) != "full")
+        side = 0 if r.key in proved else side
         note = words.NOTE_NO_FILE if r.full is None else None
         if r.item is not None and r.full is not None:
             note = words.NOTE_CODEX_OFF
@@ -2954,10 +3075,13 @@ def _codex(
         system = member is None and "/.system/" in r.file
         if system:
             note = words.NOTE_BUILT_IN_CODEX
-        if r.changed:
-            note = words.NOTE_CHANGED
+        if r.key in proved:
+            note = words.NOTE_NO_FILE_WHOLE if r.full is None else words.NOTE_CHANGED_WHOLE
+        elif r.changed:
+            note = words.NOTE_MOVED_CHANGED if r.elsewhere else words.NOTE_CHANGED
         elif r.moved:  # first, whatever the other note: the size read may not be the chat's
-            note = f"{words.NOTE_NEWER} {note}" if note else words.NOTE_NEWER
+            newer = words.NOTE_MOVED if r.elsewhere else words.NOTE_NEWER
+            note = f"{newer} {note}" if note else newer
         if states[r.key] == "off":
             note = words.NOTE_OFF
         elif r.key in asked_for:

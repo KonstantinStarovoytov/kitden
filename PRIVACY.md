@@ -22,8 +22,9 @@ nothing from it.
   lists the organization's MCP servers from them and never writes them.
 - For the context check, what the client sent in your last chats, from the client's own chat
   files, and the skills the Claude app gives Claude Code, from the app's own folder. For Codex, also
-  its model list (`models_cache.json`), for the size of its context window, and the skill files of a
-  plugin's newest version when the chat's version was removed by an update, and whether a skill's
+  its model list (`models_cache.json`) and the window each turn of the chat started with, for the
+  size of its context window, and, when a skill file of the chat is gone, the same file in the
+  plugin version Codex uses now or the skill of that name it loads now, and whether a skill's
   `agents/openai.yaml` keeps it off the list. For a skill built into
   Claude Code, which has no file, the description an earlier chat sent, from the newest chat files. To find the chat you wrote in last, it reads which turns of a chat a person typed (the mark, its time and folder), not what was typed. While Kitden runs it remembers, in memory only, which chats you typed in, so it need not search a chat file twice. On Context, the chat list shows the date, the model and the folder's name of up to ten recent chats per client, read from the same chat files; the page's address holds only the picked chat's log file name, never a path, and nothing is kept.
   Kitden uses them to size the skill list and keeps none of it on disk. The page, `kitden show context`,

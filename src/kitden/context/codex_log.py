@@ -27,6 +27,7 @@ ROOT = re.compile(r"^- `(?P<alias>[^`]+)` = `(?P<folder>[^`]+)`$")
 # checked 2026-11-17 (real logs, Codex work desktop, cli 0.169.0-alpha.11.1)
 CHAT = {"user", "chatgpt_handoff"}
 SCRIPT = "script"
+START = '"task_started"'
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,9 @@ class CodexSent:
     paths: tuple[str, ...]  # the `file:` path of the line, its root alias resolved
     shown: tuple[str, ...]  # the `file:` path as the line shows it
     roots: tuple[str, ...]  # the list's roots lines, as sent
+    # The model's window as the chat's turns started with it, less Codex's headroom; None when
+    # the log has none, or two.
+    window: int | None = None
 
     @property
     def at(self) -> str:
@@ -118,6 +122,11 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
     meta: dict | None = None
     kind = YOU
     model = None
+    # checked 2026-12-03 (codex-rs protocol.rs TurnStartedEvent, core session/turn_context.rs,
+    # rollout/src/policy.rs): each turn's start is kept as an event_msg `task_started` with
+    # `model_context_window`, the model's usable window (its window less a headroom, 95% for
+    # most models).
+    windows: set[int] = set()
     found: tuple[str, _Listed] | None = None  # list entry's date, its lines
     odd: str | None = None  # when the last list was sent, if its shape is one Kitden does not know
     with path.open(encoding="utf-8", errors="replace") as lines:
@@ -140,15 +149,19 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
                 if folder is not None and not belongs_to(payload.get("cwd"), folder):
                     return None
                 meta = payload
-            elif "<skills_instructions>" in line or '"turn_context"' in line:
+            elif any(mark in line for mark in ("<skills_instructions>", '"turn_context"', START)):
                 try:
                     entry = json.loads(line)
                 except ValueError:  # a line still being written
                     continue
                 if not isinstance(entry, dict):
                     continue
-                if entry.get("type") == "turn_context":
-                    payload = entry.get("payload")
+                payload = entry.get("payload")
+                if entry.get("type") == "event_msg" and isinstance(payload, dict):
+                    window = payload.get("model_context_window")
+                    if payload.get("type") == "task_started" and _whole(window):
+                        windows.add(window)
+                elif entry.get("type") == "turn_context":
                     value = payload.get("model") if isinstance(payload, dict) else None
                     model = value if isinstance(value, str) else model
                 elif entry.get("type") == "response_item":
@@ -177,7 +190,9 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
         chat=path.stem,
     )
     paths = tuple(file for _, _, file, _ in listed.lines)
-    return CodexSent(sent, paths, tuple(shown for _, _, _, shown in listed.lines), listed.roots)
+    shown = tuple(shown for _, _, _, shown in listed.lines)
+    window = next(iter(windows)) if len(windows) == 1 else None
+    return CodexSent(sent, paths, shown, listed.roots, window)
 
 
 def last_codex_list(
