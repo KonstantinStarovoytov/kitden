@@ -148,6 +148,11 @@ is not on it, so the estimate can be a little short until you start a chat there
 none of the log and sends nothing. Cursor gets no verdict, because Kitden cannot see what Cursor
 sends.
 
+When a Codex skill's file is gone or changed since the chat, Kitden reads the skill of that name
+Codex loads now, or works out from Codex's own rule that the skill went whole: one sent clearly
+shorter than the longest, or in a list under its limit, was not cut. For the rest, the verdict
+counts them ("Kitden cannot tell for the other 2"), and the count opens them.
+
 **To look at another chat,** press the window card's label ("Last chat · Nov 29 · in kitden"). It
 opens a list of your recent chats for that client: the chat you wrote in last first, then up to ten
 others, newest first, each with its date, model and folder, and who started it when it was not you.
