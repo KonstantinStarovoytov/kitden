@@ -1172,9 +1172,10 @@ def test_a_gone_skill_sent_at_the_1024_cap_was_not_cut(home):
 def settled_before_the_chat(home) -> None:
     """Codex's settings and model cache last changed before the chat (Oct 30)."""
     when = datetime(2026, 10, 1, tzinfo=UTC).timestamp()
+    if not (home / ".codex/config.toml").exists():
+        (home / ".codex/config.toml").write_text('model = "gpt-6-astra"\n')
     for name in ("config.toml", "models_cache.json"):
-        if (home / ".codex" / name).exists():
-            os.utime(home / ".codex" / name, (when, when))
+        os.utime(home / ".codex" / name, (when, when))
 
 
 def test_a_list_that_used_less_than_its_limit_had_nothing_cut(home):
@@ -1195,6 +1196,15 @@ def test_the_limit_says_nothing_when_the_window_may_have_changed_since(home):
     codex_home(home, window=272_000)
     codex_chat(home, gone_lines({"north": CODEX_A[:30], "south": CODEX_B}))
     # The model cache was written after the chat: the window then is not known.
+    assert sides(view(home)["codex"])["south"][0] is None
+
+
+def test_the_limit_says_nothing_when_the_settings_file_is_gone(home):
+    # It may have held a lower limit in the chat, and been removed since.
+    codex_home(home, window=272_000)
+    codex_chat(home, gone_lines({"north": CODEX_A[:30], "south": CODEX_B}))
+    settled_before_the_chat(home)
+    (home / ".codex/config.toml").unlink()
     assert sides(view(home)["codex"])["south"][0] is None
 
 

@@ -2908,10 +2908,12 @@ def _codex(
 
     est = base if checked else run_est(states_now, budget) if counted and budget else None
 
-    # The chat's limit is known for sure only when neither the settings nor the model cache,
-    # which holds the window, changed after the chat. A rebuild of a list with no cut does not
-    # tell it: any larger limit rebuilds it too.
-    sure = not moved and _unchanged([codex_home / "models_cache.json"], at_ms)
+    # The chat's limit is known for sure only when the settings and the model cache, which holds
+    # the window, are there and did not change after the chat (one removed since may have held
+    # another limit). A rebuild of a list with no cut does not tell it: any larger limit
+    # rebuilds it too.
+    deciding = [codex_home / "config.toml", codex_home / "models_cache.json"]
+    sure = all(f.is_file() for f in deciding) and _unchanged(deciding, at_ms)
     fact = _codex_fact(rows, names_only, when, codex_table(roots), lead, budget if sure else None)
     bad = fact.pop("bad")
     unknown = fact.pop("unknown")
