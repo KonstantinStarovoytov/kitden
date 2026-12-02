@@ -116,6 +116,9 @@ class _Row:
     built_in: bool = False  # Claude Code: built in, so no file
     always_full: bool = False  # Claude Code: built in, keeps its description whatever the limit
     newer: str = ""  # Codex: its file in its plugin's newer version, when the chat's one is gone
+    # Codex: `newer` is the file of the skill of its name that Codex loads now, not a newer
+    # version of its plugin.
+    elsewhere: bool = False
     # Codex: the newer version's description is another text than the chat sent, so the size it
     # had in the chat is not known.
     changed: bool = False
@@ -380,25 +383,49 @@ def _app_path(home: Path, claude: ClaudeFolder, name: str) -> str | None:
     return str(max(found)[1]) if found else None
 
 
+# A name Codex takes for a plugin's version folder.
+CODEX_VERSION = re.compile(r"[A-Za-z0-9._+-]+")
+PLAIN_VERSION = re.compile(r"\d+\.\d+\.\d+")
+
+
+def _same_file(a: str, b: str) -> bool:
+    return os.path.realpath(a) == os.path.realpath(b)
+
+
 def _newer_copy(path: str) -> str | None:
-    """The same file in the newest version folder beside the one `path` names, when that one is
-    gone; None when there is no such file.
+    """The same file in the version folder Codex uses now for the plugin of `path`, when the
+    chat's one is gone; None when there is no such file, or Kitden cannot tell which folder.
 
     # checked 2026-11-13 (real files, Codex 0.167.0): plugins are kept at
     # ~/.codex/plugins/cache/<market>/<plugin>/<version>/, and an update removes the old version.
+    # checked 2026-12-03 (codex-rs core-plugins/src/store.rs, core-plugin-common/src/
+    # installed.rs): the version folder is the plugin.json version, else `local`; any name of
+    # letters, digits and `._+-` (not `.` or `..`). An install replaces the plugin's folder, so
+    # one stays. Of several, Codex takes `local`, else the highest by semantic version, else by
+    # text: Kitden picks only where plain numbers (1.2.3) make that clear.
     """
     parts = Path(path).parts
-    for i in range(len(parts) - 1, 0, -1):
-        if highest_version([parts[i]]) is None:  # not a version folder
-            continue
-        try:
-            names = [p.name for p in Path(*parts[:i]).iterdir() if p.is_dir()]
-        except OSError:
-            return None
-        newest = highest_version(names)
-        found = Path(*parts[:i], newest, *parts[i + 1 :]) if newest else None
-        return str(found) if found and found.is_file() else None
-    return None
+    at = next(
+        (i + 4 for i in range(len(parts) - 1) if parts[i : i + 2] == ("plugins", "cache")), None
+    )
+    if at is None or at >= len(parts) - 1:
+        return None
+    try:
+        names = [
+            p.name
+            for p in Path(*parts[:at]).iterdir()
+            if p.is_dir() and CODEX_VERSION.fullmatch(p.name) and p.name not in (".", "..")
+        ]
+    except OSError:
+        return None
+    if "local" in names:
+        names = ["local"]
+    elif len(names) > 1 and all(PLAIN_VERSION.fullmatch(n) for n in names):
+        names = [highest_version(names) or ""]
+    if len(names) != 1:
+        return None
+    found = Path(*parts[:at], names[0], *parts[at + 1 :])
+    return str(found) if found.is_file() else None
 
 
 def _skill(
@@ -2308,9 +2335,7 @@ def _codex_proved(rows: list[_Row], used: int, budget: int | None, names_only: b
         if r.sent is not None
         and r.then is None
         and (
-            room
-            or len(r.sent) >= CODEX_DESCRIPTION_CAP
-            or len(r.sent) + CODEX_CUT_SPREAD < longest
+            room or len(r.sent) >= CODEX_DESCRIPTION_CAP or len(r.sent) + CODEX_CUT_SPREAD < longest
         )
     }
 
@@ -2729,6 +2754,11 @@ def _codex(
         whole, newer = _description(path), None
         if whole is None and path and (newer := _newer_copy(path)):
             whole = _description(newer)
+        # Moved since: the skill of its name that Codex loads now, read as a newer copy.
+        moved_to = item.source.path if item is not None else None
+        elsewhere = bool(whole is None and path and moved_to and not _same_file(moved_to, path))
+        if elsewhere:
+            newer, whole = moved_to, _description(moved_to)
         # checked 2026-11-22 (real log, Codex 0.169.0): an update can change a description. The
         # chat's text is then not the start of the new one, and the new size says nothing of it.
         changed = bool(
@@ -2737,7 +2767,8 @@ def _codex(
             and text is not None
             and not codex_catalog(whole).startswith(text)
         )
-        rows.append(_Row(name, text, item, whole, path, line, newer=newer or "", changed=changed))
+        row = _Row(name, text, item, whole, path, line, newer=newer or "", changed=changed)
+        rows.append(replace(row, elsewhere=elsewhere))
     rows = _codex_added(rows)
     matched = {r.item.id for r in rows if r.item}
     extras = [i for i in items if i.id not in matched]
@@ -2998,9 +3029,10 @@ def _codex(
         if r.key in proved:
             note = words.NOTE_NO_FILE_WHOLE if r.full is None else words.NOTE_CHANGED_WHOLE
         elif r.changed:
-            note = words.NOTE_CHANGED
+            note = words.NOTE_MOVED_CHANGED if r.elsewhere else words.NOTE_CHANGED
         elif r.moved:  # first, whatever the other note: the size read may not be the chat's
-            note = f"{words.NOTE_NEWER} {note}" if note else words.NOTE_NEWER
+            newer = words.NOTE_MOVED if r.elsewhere else words.NOTE_NEWER
+            note = f"{newer} {note}" if note else newer
         if states[r.key] == "off":
             note = words.NOTE_OFF
         elif r.key in asked_for:

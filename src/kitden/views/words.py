@@ -514,6 +514,12 @@ NOTE_CHANGED = (
     "Its plugin was updated after the chat and its description changed, so Kitden cannot tell "
     "if it was cut."
 )
+# A Codex skill whose file in the chat is gone, read from the skill of its name Codex loads now.
+NOTE_MOVED = "Its file moved after the chat; Kitden reads the new one."
+NOTE_MOVED_CHANGED = (
+    "Its file moved after the chat and its description changed, so Kitden cannot tell if it was "
+    "cut."
+)
 # Codex's rule shows that a skill Kitden has no description of from the chat went whole.
 NOTE_NO_FILE_WHOLE = "Kitden cannot find its file, but it was sent whole."
 NOTE_CHANGED_WHOLE = "Its description changed after the chat; it was sent whole."
