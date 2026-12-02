@@ -151,7 +151,7 @@ const CODEX = {
 // Codex when the files of the skills it sent cannot be found: the server cannot tell.
 const UNKNOWN = {
   ...CODEX, lamp: 'none', checked: false,
-  windows: [window('272K window', 'gpt-6-astra', 'Last chat · Oct 29', '58 sent', 'In your last chat on Oct 29, Codex sent 58 skills. A file is gone or was changed after the chat, so Kitden cannot tell if any were cut.', { budget: 5440 })],
+  windows: [window('272K window', 'gpt-6-astra', 'Last chat · Oct 29', '58 sent', 'In your last chat on Oct 29, 56 of 58 skills were sent in full. Kitden cannot tell for the other 2: their files are gone or changed.', { budget: 5440 })],
 };
 const CURSOR = {
   client: 'cursor', lamp: 'none', lede: `${LEDE} Cursor does not publish a limit for this list.`,
@@ -482,6 +482,19 @@ test('the last chat\'s window takes the client\'s lamp, so "cannot tell" is neve
   state.selected = { kind: 'client', name: 'claude_code' };
   show(answer({ ...CLAUDE, lamp: 'warn' }, UNKNOWN, CURSOR));
   assert.deepEqual(cards().map((n) => lampOf(n).className), ['lamp warn', 'lamp on']);
+});
+
+test('the skills Kitden cannot tell for are a link in the verdict', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'codex' };
+  const said = UNKNOWN.windows[0].result.say;
+  const result = { ...UNKNOWN.windows[0].result, links: [{ words: 'the other 2', skills: ['east', 'west'] }] };
+  const skills = ['north', 'east', 'west'].map((name) => ({ name, key: name, shown: name, item: `id-${name}`, group: 'own', side: null, size: 80, state: 'on', switch: ['on', 'off'] }));
+  const groups = [{ key: 'own', kind: 'own', name: 'Your skills', skills: ['north', 'east', 'west'], lookup: null }];
+  show(answer(CLAUDE, { ...UNKNOWN, windows: [{ ...UNKNOWN.windows[0], result }], skills, groups }, CURSOR));
+  const verdict = byClass(main, 'ctx-verdict')[0];
+  assert.equal(text(verdict), said);
+  assert.deepEqual(byClass(verdict, 'ctx-count').map(text), ['the other 2']);
 });
 
 test('the room left shows under the verdict with the Estimate start marked', async () => {

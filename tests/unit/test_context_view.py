@@ -1098,9 +1098,10 @@ def test_codex_with_no_files_found_gives_no_full_or_cut_verdict(home):
     assert (cx["lamp"], cx["checked"], cx["message"]) == ("none", False, None)
     fact = cx["windows"][0]["result"]
     assert fact["say"] == (
-        "In your last chat on Oct 29, Codex sent 2 skills. A file is gone or was changed "
-        "after the chat, so Kitden cannot tell if any were cut."
+        "In your last chat on Oct 29, Codex sent 2 skills. Kitden cannot tell if they were cut: "
+        "their files are gone or changed."
     )
+    assert fact["links"] == [{"words": "2 skills", "skills": ["north", "south"]}]
     assert fact["room"] is None
     assert fact["over"] == {}
     # No pill on the full or the cut side either.
@@ -1131,6 +1132,26 @@ def test_a_gone_skill_sent_clearly_shorter_than_another_was_not_cut(home):
     got = sides(cx)
     assert got["north"] == (0, NO_FILE_WHOLE)
     assert got["south"] == (None, "Kitden cannot find its file, so it cannot tell if it was cut.")
+    # The verdict leads with what is known, and names the rest.
+    fact = cx["windows"][0]["result"]
+    assert fact["say"] == (
+        "In your last chat on Oct 30, 1 of 2 skills was sent in full. "
+        "Kitden cannot tell for the other one: its file is gone or changed."
+    )
+    assert fact["links"] == [{"words": "the other one", "skills": ["south"]}]
+    assert cx["lamp"] == "none"
+
+
+def test_the_verdict_counts_the_skills_it_cannot_tell(home):
+    codex_home(home, window=272_000)
+    sent = {"north": CODEX_A[:30], "south": CODEX_B, "east": CODEX_B[:-1], "west": CODEX_B[:-3]}
+    codex_chat(home, gone_lines(sent))
+    fact = view(home)["codex"]["windows"][0]["result"]
+    assert fact["say"] == (
+        "In your last chat on Oct 30, 1 of 4 skills was sent in full. "
+        "Kitden cannot tell for the other 3: their files are gone or changed."
+    )
+    assert fact["links"] == [{"words": "the other 3", "skills": ["south", "east", "west"]}]
 
 
 def test_a_gone_skill_within_4_characters_of_the_longest_stays_unknown(home):
@@ -1222,10 +1243,9 @@ def test_codex_a_known_cut_is_told_when_another_file_is_gone(home):
     fact = cx["windows"][0]["result"]
     assert fact["say"] == (
         "In your last chat on Oct 29, 1 of 2 descriptions was cut to 29 characters. "
-        "The agent saw only its start. "
-        "For 1 more, the file is gone or was changed after the chat, so Kitden cannot tell if "
-        "it was cut."
+        "The agent saw only its start. Kitden cannot tell for 1 more: its file is gone or changed."
     )
+    assert fact["links"][1] == {"words": "1 more", "skills": ["delta"]}
     assert fact["misfit"] == {"kind": "cut", "n": 1, "names": ["alpha"]}
     assert {s["name"]: s["side"] for s in cx["skills"]}["alpha"] == 1
 
@@ -1387,7 +1407,7 @@ def _changed_helper(home):
     return f"- tools:helper: Helps with things. (file: {gone})"
 
 
-CHANGED = "A file is gone or was changed after the chat, so Kitden cannot tell if any were cut."
+CHANGED = "Kitden cannot tell if it was cut: its file is gone or changed."
 
 
 def test_a_description_the_update_changed_is_not_counted_as_cut(home):
@@ -1468,9 +1488,7 @@ def test_a_known_cut_is_told_beside_a_changed_description(home):
     fact = view(home)["codex"]["windows"][0]["result"]
     assert fact["say"] == (
         "In your last chat on Oct 30, 1 of 2 descriptions was cut to 20 characters. "
-        "The agent saw only its start. "
-        "For 1 more, the file is gone or was changed after the chat, so Kitden cannot tell if "
-        "it was cut."
+        "The agent saw only its start. Kitden cannot tell for 1 more: its file is gone or changed."
     )
     assert fact["misfit"] == {"kind": "cut", "n": 1, "names": ["alpha"]}
 

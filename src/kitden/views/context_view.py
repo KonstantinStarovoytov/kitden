@@ -2480,7 +2480,10 @@ def _codex_fact(
     cuts = _codex_cuts(rows)
     # Full or cut only for skills whose full size is known, or that the rule shows went whole.
     proved = _codex_proved(rows, used, budget, names_only)
-    unknown = sum(r.sent is not None and r.then is None and r.key not in proved for r in rows)
+    not_told = [
+        r.key for r in rows if r.sent is not None and r.then is None and r.key not in proved
+    ]
+    unknown = len(not_told)
     skills = _many(n, "skill", "skills")
     kept = {
         r.key: len(r.sent)
@@ -2516,12 +2519,34 @@ def _codex_fact(
         )
         links.append(_link(count, [r.key for r in rows if r.key in kept]))
         if unknown:
-            more = _many(unknown, words.CODEX_ONE_UNKNOWN, words.CODEX_MORE_UNKNOWN)
-            say = f"{say} {more.format(n=unknown)}"
+            more = words.CODEX_UNKNOWN_MORE.format(n=unknown)
+            say = f"{say} {_codex_unknown(more, unknown)}"
+            links.append(_link(more, not_told))
+    elif unknown < n and unknown:
+        short = words.CODEX_SHORT_SENT.format(n=n)
+        other = words.CODEX_UNKNOWN_OTHER[unknown > 1].format(n=unknown)
+        whole = n - unknown
+        say = words.CODEX_SOME_SENT.format(
+            lead=lead,
+            when=when,
+            whole=whole,
+            n=n,
+            were=_many(whole, "was", "were"),
+            unknown=_codex_unknown(other, unknown),
+        )
+        links.append(_link(other, not_told))
     elif unknown:
         short = words.CODEX_SHORT_SENT.format(n=n)
-        their = _many(n, "its", "their")
-        say = words.CODEX_SENT_UNKNOWN.format(lead=lead, when=when, n=n, skills=skills, their=their)
+        count = f"{n} {skills}"
+        say = words.CODEX_SENT_UNKNOWN.format(
+            lead=lead,
+            when=when,
+            count=count,
+            they=_many(n, "it was", "they were"),
+            their=_many(n, "its", "their"),
+            files=_many(n, "file is", "files are"),
+        )
+        links.append(_link(count, not_told))
     else:
         short = words.CODEX_SHORT_ALL.format(n=n)
         say = _many(n, words.CODEX_ONE_SENT, words.CODEX_ALL_SENT).format(lead=lead, when=when, n=n)
@@ -2540,6 +2565,13 @@ def _codex_fact(
         "unknown": bool(unknown),
         "proved": proved,
     }
+
+
+def _codex_unknown(count: str, n: int) -> str:
+    """What Kitden cannot tell, for `n` skills that `count` names."""
+    return words.CODEX_UNKNOWN.format(
+        count=count, their=_many(n, "its", "their"), files=_many(n, "file is", "files are")
+    )
 
 
 def _codex_estimate(skills: list[CodexSkill], fit: CodexFit, on: str, frame: str) -> dict:

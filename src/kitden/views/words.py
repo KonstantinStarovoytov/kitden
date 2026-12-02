@@ -283,20 +283,18 @@ CODEX_LEFT_OUT = (
 )
 CODEX_LEFT_OUT_COUNT = "left {out} of {n} {skills} out of the list"
 CODEX_NAMES = "{lead}{when}, Codex removed every description. The agent saw only the names."
-# A Codex list whose skill files Kitden cannot all find: no full or cut verdict.
+# A Codex list where Kitden cannot tell for any skill if it was cut: their files are gone or
+# changed, and Codex's rule does not show it. "{count}" is "2 skills".
 CODEX_SENT_UNKNOWN = (
-    "{lead}{when}, Codex sent {n} {skills}. A file is gone or was changed after the "
-    "chat, so Kitden cannot tell if any were cut."
+    "{lead}{when}, Codex sent {count}. Kitden cannot tell if {they} cut: {their} {files} gone "
+    "or changed."
 )
-# After CODEX_CUT, when Kitden cannot find the files of some other skills in the list.
-CODEX_ONE_UNKNOWN = (
-    "For 1 more, the file is gone or was changed after the chat, so Kitden cannot tell if it "
-    "was cut."
-)
-CODEX_MORE_UNKNOWN = (
-    "For {n} more, the files are gone or were changed after the chat, so Kitden cannot tell if "
-    "they were cut."
-)
+# Some skills went whole, and Kitden cannot tell for the rest.
+CODEX_SOME_SENT = "{lead}{when}, {whole} of {n} skills {were} sent in full. {unknown}"
+# After CODEX_SOME_SENT ("the other one", "the other 3") and CODEX_CUT ("1 more", "2 more").
+CODEX_UNKNOWN = "Kitden cannot tell for {count}: {their} {files} gone or changed."
+CODEX_UNKNOWN_OTHER = ("the other one", "the other {n}")
+CODEX_UNKNOWN_MORE = "{n} more"
 ROOM_LEFT = "Estimate: about {left} {unit} left before the limit."
 # The short result on a card's face.
 CLAUDE_SHORT_ALL = "All {n} sent"
