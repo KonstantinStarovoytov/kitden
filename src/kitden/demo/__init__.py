@@ -55,7 +55,12 @@ def demo_adapters(home: Path) -> list[ClientAdapter]:
     CLAUDE_CONFIG_DIR and CLAUDE_CODE_PLUGIN_CACHE_DIR are not read, and Codex's plugin list
     answers at once with no plugins. A client that is off in the sample is left out."""
     adapters = [
-        ClaudeCodeAdapter(home, _version(home, ClaudeCodeAdapter), folder=claude_folder(home, {})),
+        ClaudeCodeAdapter(
+            home,
+            _version(home, ClaudeCodeAdapter),
+            folder=claude_folder(home, {}),
+            managed=home / ".no-org-settings",
+        ),
         CodexAdapter(
             home,
             _version(home, CodexAdapter),

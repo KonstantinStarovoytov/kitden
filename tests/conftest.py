@@ -71,6 +71,13 @@ def _never_the_real_home(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _never_the_real_org_folder(tmp_path_factory, monkeypatch):
+    """Tests never read the organization's real Claude Code folder: an adapter built without
+    `managed`, here or in a child process, gets a new empty folder."""
+    monkeypatch.setenv("KITDEN_ORG_DIR", str(tmp_path_factory.mktemp("org-settings")))
+
+
+@pytest.fixture(autouse=True)
 def _watch_by_polling(monkeypatch):
     """The file watcher checks the folders itself in tests instead of asking macOS. On a busy
     Mac, macOS can report a change 10 to 40 seconds late, and a write made before watching
@@ -338,6 +345,7 @@ def _never_the_real_keychain(tmp_path_factory, monkeypatch):
         "KITDEN_SECURITY",
         "KITDEN_SECRET_TOOL",
         "KITDEN_SYSTEM",
+        "KITDEN_ORG_DIR",
     ]
     monkeypatch.setattr(stdio, "DEFAULT_INHERITED_ENV_VARS", inherited)
 

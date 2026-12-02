@@ -64,6 +64,7 @@ Each row says what covers it:
 | **+ Add → On this computer → Add a marketplace…** | No test |
 | The map link's **×** | No test |
 | Unknown cells and the faint **—** say why | No test |
+| What your organization turns off in Claude Code shows **Off** with its reason and no switch | No test |
 
 ## Context
 

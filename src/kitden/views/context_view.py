@@ -422,7 +422,9 @@ def _skill(
     # Claude Code's skillOverrides does not touch a plugin's skills (spec "Switches per client").
     plugin = client == "claude_code" and item is not None and from_plugin(item)
     ruled = item is not None or (client == "claude_code" and built_in and name in CLAUDE_RULED)
-    switch = SWITCHES.get(client, []) if ruled and not plugin and not held else []
+    # The organization holds it: no rule of the user's changes it.
+    org = item is not None and item.state_scope is Scope.MANAGED
+    switch = SWITCHES.get(client, []) if ruled and not plugin and not held and not org else []
     # Claude Code takes a rule for a project's own skill only in that project (changes/actions.py).
     project = item.project if client == "claude_code" and item and not plugin else None
     return {

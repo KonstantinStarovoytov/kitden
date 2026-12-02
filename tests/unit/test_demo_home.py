@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from kitden import system
 from kitden.demo import (
     DEMO_SECRET,
     VERSIONS,
@@ -273,3 +274,9 @@ def test_each_sample_has_a_chat_that_lists_every_skill_it_holds(tmp_path, size):
         # Each skill on disk is in the list, and each listed skill that is not built in is on disk.
         assert all(s["side"] is not None for s in card["skills"])
         assert all(s["item"] or s["source"] for s in card["skills"])
+
+
+def test_the_demo_never_reads_the_real_org_folder(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    claude = next(a for a in demo_adapters(home) if a.id == "claude_code")
+    assert claude.managed != system.claude_managed_dir() and not claude.managed.exists()

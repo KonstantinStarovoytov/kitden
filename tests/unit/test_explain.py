@@ -6,8 +6,10 @@ from pathlib import Path
 import pytest
 
 from kitden.clients.base import file_source
+from kitden.clients.claude_code import ORG_OFF
 from kitden.model import Item, ItemKind, Scope
-from kitden.views.explain import brief, explain, reads
+from kitden.views.effective import effective_view
+from kitden.views.explain import brief, explain, reads, why
 from kitden.views.inventory import build_inventory
 from tests.conftest import make_home, write_cursor_fixture_state
 
@@ -133,3 +135,15 @@ def test_brief_names_the_skill_state():
     item = Item("claude_code", ItemKind.SKILL, "deploy", source, Scope.USER)
     assert "skill_state" not in brief(item)
     assert brief(replace(item, skill_state="name-only"))["skill_state"] == "name-only"
+
+
+def test_why_names_the_reason_of_an_off_item(home, tmp_path, monkeypatch):
+    # The organization locks the user's skills: brandkit is Off with its reason.
+    org = tmp_path / "org"
+    org.mkdir()
+    (org / "managed-settings.json").write_text('{"strictPluginOnlyCustomization": ["skills"]}')
+    monkeypatch.setenv("KITDEN_ORG_DIR", str(org))
+    inventory = build_inventory(home)
+    (item,) = [i for i in inventory.items if (i.client, i.name) == ("claude_code", "brandkit")]
+    view = effective_view(inventory, "claude_code", None)
+    assert why(item, view, set()) == ORG_OFF

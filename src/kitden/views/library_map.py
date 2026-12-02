@@ -27,7 +27,7 @@ from kitden.views.after import home_path
 from kitden.views.catalog import catalog, installed_inside, plugin_folders
 from kitden.views.effective import effective_view, in_project
 from kitden.views.findings import duplicate_copies
-from kitden.views.load_map import Row, load_map, row_key
+from kitden.views.load_map import Row, load_map, off_reason, row_key
 from kitden.views.skills import inside_skills, skill_catalog, skill_left_without
 from kitden.views.words import (
     CURSOR_READS_OTHERS,
@@ -429,8 +429,13 @@ def _copy(inventory, item: Item, client: str, home: Path | None) -> dict:
 
 
 def _ruled(item: Item) -> bool:
-    """A skill rule reaches it: a client's own skill, not one of a plugin's."""
-    return item.kind is ItemKind.SKILL and not from_plugin(item)
+    """A skill rule reaches it: a client's own skill, not one of a plugin's or one the
+    organization holds."""
+    return (
+        item.kind is ItemKind.SKILL
+        and not from_plugin(item)
+        and item.state_scope is not Scope.MANAGED
+    )
 
 
 def _off_in(inventory, own: list[Item]) -> list[str]:
@@ -664,11 +669,13 @@ def library_map(inventory, adapters, project: str | None) -> dict:
                 for c in by
                 if by[c] in ("on", "off") and ids.get(c)
             }
-        # Where to change it, when Kitden can't: an account plugin, or one whose state is unknown.
+        # Where to change it, when Kitden can't: an account plugin, or one whose state is unknown;
+        # and why an Off one is off, when Kitden knows.
         hinted = (
             i
             for i in own
-            if i.change_hint and (is_account_plugin(i) or i.enabled is Enabled.UNKNOWN)
+            if i.change_hint
+            and (is_account_plugin(i) or i.enabled is Enabled.UNKNOWN or off_reason(i))
         )
         if note := next(hinted, None):
             entry["note"] = note.change_hint

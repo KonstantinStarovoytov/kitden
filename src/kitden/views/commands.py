@@ -120,6 +120,8 @@ def commands_for(item: Item, adapters: dict[str, ClientAdapter]) -> list[Command
         return _marketplace(item, adapters)
     if item.kind is not ItemKind.PLUGIN:
         return []
+    if Scope.MANAGED in (item.scope, item.state_scope):
+        return []  # the organization holds it; its Off reason says why
     if item.scope is Scope.ACCOUNT or "@" not in item.name or is_account_plugin(item):
         return [Command("Change it", note=item.change_hint)] if item.change_hint else []
     if item.client == CLAUDE:

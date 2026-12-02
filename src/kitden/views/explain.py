@@ -6,11 +6,12 @@ from typing import Any
 from kitden.changes.actions import KITDEN_GATEWAY, SKILL_SWITCHES
 from kitden.clients.base import from_plugin
 from kitden.local_gateway.views import tool_count
-from kitden.model import Enabled, Item, ItemKind
+from kitden.model import Enabled, Item, ItemKind, Scope
 from kitden.views.affects import affects
 from kitden.views.effective import effective_view, in_project
 from kitden.views.findings import base_name
 from kitden.views.load_map import category as category_of
+from kitden.views.load_map import off_reason
 from kitden.views.words import SKILL_STATE_WORDS, STATE_WORDS
 
 
@@ -113,7 +114,7 @@ def why(item: Item, view, loaded: set[str]) -> str:
             return f"Merged with the {winner.scope} definition; its fields win."
         return f"Does not load: the {winner.scope} definition overrides it."
     if item.enabled is Enabled.OFF:
-        return "Does not load: it is turned off."
+        return off_reason(item) or "Does not load: it is turned off."
     if item.project and item.project != view.project:
         return "Does not load here: it belongs to another project."
     return "Does not load here: its plugin is not loaded."
@@ -174,8 +175,9 @@ def explain(
 
 def switch(item: Item) -> list[str]:
     """The states the page's switch offers for a skill (On, Name only, Off in Claude Code); none
-    for a plugin's skill, which follows its plugin, or in a client with no switch."""
-    if item.kind is not ItemKind.SKILL or from_plugin(item):
+    for a plugin's skill, which follows its plugin, one the organization holds, or in a client
+    with no switch."""
+    if item.kind is not ItemKind.SKILL or from_plugin(item) or item.state_scope is Scope.MANAGED:
         return []
     states = SKILL_SWITCHES.get(item.client, ())
     return [SKILL_STATE_WORDS.get(s) or STATE_WORDS[s] for s in states]

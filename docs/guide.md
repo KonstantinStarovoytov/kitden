@@ -80,8 +80,8 @@ it would be says why: Codex has no **Name only**, Cursor has no switch for one s
 `disable-model-invocation: true` to its `SKILL.md` to keep its description out), and hooks are
 only shown. In the Library's List, an empty cell with a reason shows a faint **—**; point at it.
 An **Unknown** cell says why when you point at it, and a marketplace whose plugins are all Unknown
-for one reason says it beside its name. A Codex plugin shows its own name; its id is in
-**Details**.
+for one reason says it beside its name. An **Off** cell says why too, when Kitden knows. A Codex
+plugin shows its own name; its id is in **Details**.
 A skill set to **Name only** says **Name only** in the List and in its **Details**, not **On**.
 With **All projects** picked, a state that a project's own settings change names that project:
 **On · Off in atlas**, and "Claude Code loads this skill in every project except atlas". A Codex
@@ -101,6 +101,10 @@ account, which the Claude app gives to Claude Code. **Turn off** changes Claude 
 setting, so the plugin stays in your account; to remove it from your account, use the Claude app
 or claude.ai. A plugin your organization requires has no switch. Plugins the terminal gets from
 your account are not read yet.
+
+Your organization can set Claude Code for you, in files on this computer. What it turns off shows
+**Off** with the reason "Off: your organization's settings." and has no switch. A plugin it turns
+on has no switch either. Its MCP servers are listed too.
 
 A Codex server with `enabled = false` shows on the **Gateway** as **Off in Codex**, with **Turn on
 in Codex for all projects…** in its **Details**.
