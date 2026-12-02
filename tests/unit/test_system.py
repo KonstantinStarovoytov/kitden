@@ -1,10 +1,13 @@
 """Where each system keeps things: one module, kitden.system (Linux spec, part 1)."""
 
 import importlib
+import os
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+from mcp.client import stdio
 
 import kitden.system
 from kitden.system import (
@@ -49,11 +52,33 @@ def test_cursor_and_claude_desktop_folders(system, tmp_path, monkeypatch):
     assert claude_desktop_dir(tmp_path) == tmp_path / ".config/Claude"
 
 
-def test_the_managed_folder_on_each_system(system):
+def test_the_managed_folder_on_each_system(system, monkeypatch):
+    monkeypatch.delenv("KITDEN_ORG_DIR")
     system("mac")
     assert claude_managed_dir() == Path("/Library/Application Support/ClaudeCode")
     system("linux")
     assert claude_managed_dir() == Path("/etc/claude-code")
+
+
+def test_kitden_org_dir_moves_the_managed_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("KITDEN_ORG_DIR", str(tmp_path))
+    assert claude_managed_dir() == tmp_path
+    monkeypatch.setenv("KITDEN_ORG_DIR", "")
+    assert claude_managed_dir() in (
+        Path("/Library/Application Support/ClaudeCode"),
+        Path("/etc/claude-code"),
+    )
+
+
+def test_a_child_process_gets_the_sandbox_org_folder():
+    sandbox = os.environ["KITDEN_ORG_DIR"]
+    script = "from kitden import system; print(system.claude_managed_dir())"
+    done = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True, timeout=60, check=True
+    )
+    assert done.stdout.strip() == sandbox
+    # A child started as an MCP stdio server (`kitden mcp`, the gateway) gets it too.
+    assert stdio.get_default_environment()["KITDEN_ORG_DIR"] == sandbox
 
 
 def test_app_roots_and_commands_are_empty_on_linux(system, tmp_path):

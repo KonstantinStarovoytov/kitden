@@ -13,6 +13,7 @@ XDG_CONFIG_HOME: a gateway that a client starts may not get those variables (Cod
 short list), and a sample or test home must never reach the person's own folders.
 
 `KITDEN_SYSTEM` (`mac` or `linux`) overrides the detected system, for tests and the demo only.
+`KITDEN_ORG_DIR` replaces Claude Code's organization folder, for tests and the demo only.
 """
 
 import os
@@ -63,6 +64,8 @@ def claude_managed_dir() -> Path:
     """Where an organization puts Claude Code's managed-settings.json and managed-mcp.json
     (checked 2026-12-02, code.claude.com/docs/en/managed-settings). The system's folder, not
     the home folder's."""
+    if os.environ.get("KITDEN_ORG_DIR"):
+        return Path(os.environ["KITDEN_ORG_DIR"])
     if SYSTEM == "mac":
         return Path("/Library/Application Support/ClaudeCode")
     return Path("/etc/claude-code")
