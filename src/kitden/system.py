@@ -5,6 +5,7 @@
 | Kitden's data | kitden | ~/.local/share/kitden |
 | Cursor's state | Cursor/User | ~/.config/Cursor/User |
 | Claude Desktop | Claude | ~/.config/Claude |
+| Claude Code, organization | /Library/Application Support/ClaudeCode, not ~ | /etc/claude-code |
 | Secrets | the Keychain (`security`) | the keyring (`secret-tool`) |
 
 Every Linux folder hangs off the home folder Kitden is given, never off XDG_DATA_HOME or
@@ -56,6 +57,15 @@ def claude_desktop_dir(home: Path) -> Path:
     if SYSTEM == "mac":
         return Path(home) / MAC_SUPPORT / "Claude"
     return Path(home) / ".config/Claude"
+
+
+def claude_managed_dir() -> Path:
+    """Where an organization puts Claude Code's managed-settings.json and managed-mcp.json
+    (checked 2026-12-02, code.claude.com/docs/en/managed-settings). The system's folder, not
+    the home folder's."""
+    if SYSTEM == "mac":
+        return Path("/Library/Application Support/ClaudeCode")
+    return Path("/etc/claude-code")
 
 
 def watched(home: Path, env: Mapping[str, str] | None = None) -> list[Path]:

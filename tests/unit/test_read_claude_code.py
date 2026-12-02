@@ -671,3 +671,43 @@ def test_the_home_folder_needs_no_trust_for_its_local_approvals(tmp_path, no_ver
     scan = ClaudeCodeAdapter(home, read_version=no_version).scan()
     found = [i for i in scan.items if i.name == "homesrv"]
     assert [i.enabled for i in found] == [Enabled.ON]
+
+
+# The organization's files (managed settings), from a folder the test gives.
+
+
+def _write_org_servers(path):
+    path.write_text(json.dumps({"mcpServers": {"corp": {"command": "corp-mcp"}}}))
+
+
+def test_managed_servers_are_listed_read_only(tmp_path, no_version):
+    home = make_home(tmp_path, FIXTURE)
+    org = tmp_path / "org"
+    org.mkdir()
+    _write_org_servers(org / "managed-mcp.json")
+    adapter = ClaudeCodeAdapter(home, read_version=no_version, managed=org)
+    scan = adapter.scan()
+    (corp,) = [i for i in scan.items if i.name == "corp"]
+    assert (corp.scope, corp.enabled, adapter.item_actions(corp)) == (Scope.MANAGED, Enabled.ON, ())
+    assert corp.source.path == str(org / "managed-mcp.json")
+    assert scan.problems == []
+
+
+@pytest.mark.parametrize("name", ["managed-settings.json", "managed-mcp.json"])
+@pytest.mark.parametrize("bad", ["broken json", "chmod 000"])
+def test_an_unreadable_org_file_is_a_problem_and_changes_nothing(tmp_path, no_version, name, bad):
+    home = make_home(tmp_path, FIXTURE)
+    org = tmp_path / "org"
+    org.mkdir()
+    plain = ClaudeCodeAdapter(home, read_version=no_version, managed=org).scan()
+    if bad == "broken json":
+        (org / name).write_text("{ not json")
+    else:
+        _write_org_servers(org / name)
+        (org / name).chmod(0)
+    try:
+        scan = ClaudeCodeAdapter(home, read_version=no_version, managed=org).scan()
+    finally:
+        (org / name).chmod(0o644)
+    assert rows(scan.items, home) == rows(plain.items, home)
+    assert [p.path for p in scan.problems] == [str(org / name)]

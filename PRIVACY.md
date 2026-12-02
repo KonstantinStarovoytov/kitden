@@ -17,6 +17,9 @@ nothing from it.
   Codex skill, plugin or MCP server on or off and press Apply, Kitden writes its `enabled` key in
   `config.toml`, or in a trusted project's `.codex/config.toml`, with a backup you can undo.
   For Codex it also reads each cached plugin's `plugin.json`, for the plugin's name.
+- Claude Code's organization files, `managed-settings.json` and `managed-mcp.json`, from
+  `/Library/Application Support/ClaudeCode` on macOS or `/etc/claude-code` on Linux. Kitden
+  lists the organization's MCP servers from them and never writes them.
 - For the context check, what the client sent in your last chats, from the client's own chat
   files, and the skills the Claude app gives Claude Code, from the app's own folder. For Codex, also
   its model list (`models_cache.json`), for the size of its context window, and the skill files of a

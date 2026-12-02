@@ -14,6 +14,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from kitden import system
 from kitden.changes.json_splice import ABSENT, PRESENT
 from kitden.clients.base import (
     PLUGIN_DISABLE,
@@ -97,6 +98,10 @@ PROJECT_NOT_INSTALLED = (
 # checked 2026-12-01 (code.claude.com/docs/en/memory, "AGENTS.md"; sandbox, Claude Code 2.1.332):
 # the plugin that reads AGENTS.md; its id was `agents-md@builtin` before 2.1.285, and both work.
 AGENTS_IDS = ("cc-plugin-agents-md@builtin", "agents-md@builtin")
+# checked 2026-12-02 (code.claude.com/docs/en/managed-settings, /en/managed-mcp): the
+# organization's files, in kitden.system's claude_managed_dir.
+MANAGED_SETTINGS = "managed-settings.json"
+MANAGED_MCP = "managed-mcp.json"
 
 
 def _instruction_files(folder: Path) -> list:
@@ -360,11 +365,14 @@ class ClaudeCodeAdapter(ClientAdapter):
         home: Path,
         read_version: Callable[[], str | None] | None = None,
         folder: ClaudeFolder | None = None,
+        managed: Path | None = None,
     ) -> None:
         """`folder` is where Claude Code keeps the user's files; by default the one the
-        environment says (claude_folder)."""
+        environment says (claude_folder). `managed` is the folder of the organization's files;
+        by default the system's (claude_managed_dir)."""
         super().__init__(home, read_version)
         self.folder = folder or claude_folder(home)
+        self.managed = managed or system.claude_managed_dir()
 
     def user_root(self) -> Path:
         return self.folder.config
@@ -722,6 +730,13 @@ class ClaudeCodeAdapter(ClientAdapter):
         state = as_dict(read.json(state_path))
         settings = as_dict(read.json(settings_path))
         settings_known = not read.failed(settings_path)
+
+        # The organization's files. One that cannot be read is a problem and counts as absent.
+        read.json(self.managed / MANAGED_SETTINGS)
+        managed_mcp = as_dict(read.json(self.managed / MANAGED_MCP))
+        scan.items += mcp_items(
+            CLIENT, managed_mcp.get("mcpServers"), self.managed / MANAGED_MCP, Scope.MANAGED
+        )
 
         # MCP servers: user scope, then per-project local scope and project .mcp.json files.
         scan.items += mcp_items(CLIENT, state.get("mcpServers"), state_path, Scope.USER)

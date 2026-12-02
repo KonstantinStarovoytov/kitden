@@ -11,6 +11,7 @@ from kitden.system import (
     app_commands,
     app_roots,
     claude_desktop_dir,
+    claude_managed_dir,
     cursor_state_dir,
     data_dir,
     secret_store_name,
@@ -46,6 +47,13 @@ def test_cursor_and_claude_desktop_folders(system, tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "conf"))
     assert cursor_state_dir(tmp_path) == tmp_path / ".config/Cursor/User"
     assert claude_desktop_dir(tmp_path) == tmp_path / ".config/Claude"
+
+
+def test_the_managed_folder_on_each_system(system):
+    system("mac")
+    assert claude_managed_dir() == Path("/Library/Application Support/ClaudeCode")
+    system("linux")
+    assert claude_managed_dir() == Path("/etc/claude-code")
 
 
 def test_app_roots_and_commands_are_empty_on_linux(system, tmp_path):
