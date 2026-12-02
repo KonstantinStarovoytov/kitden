@@ -514,6 +514,9 @@ NOTE_CHANGED = (
     "Its plugin was updated after the chat and its description changed, so Kitden cannot tell "
     "if it was cut."
 )
+# Codex's rule shows that a skill Kitden has no description of from the chat went whole.
+NOTE_NO_FILE_WHOLE = "Kitden cannot find its file, but it was sent whole."
+NOTE_CHANGED_WHOLE = "Its description changed after the chat; it was sent whole."
 # "How this is counted".
 # "{version}", "{when}" and "{surface}" each start with a space, or are "" when the log does not
 # say.

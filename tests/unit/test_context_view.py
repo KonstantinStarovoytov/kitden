@@ -1088,7 +1088,8 @@ def test_codex_with_no_files_found_gives_no_full_or_cut_verdict(home):
     codex_chat(
         home,
         [
-            f"- alpha: {CODEX_A[:30]} (file: /gone/alpha/SKILL.md)",
+            # Both about as long: either may be cut (see the tests below).
+            f"- alpha: {CODEX_B[:-2]} (file: /gone/alpha/SKILL.md)",
             f"- beta: {CODEX_B} (file: /gone/beta/SKILL.md)",
         ],
         at="2026-10-29T12:00:00Z",
@@ -1106,6 +1107,83 @@ def test_codex_with_no_files_found_gives_no_full_or_cut_verdict(home):
     rows = {s["name"]: s for s in cx["skills"] if s["name"] in ("alpha", "beta")}
     assert {n: r["side"] for n, r in rows.items()} == {"alpha": None, "beta": None}
     assert rows["alpha"]["note"] == "Kitden cannot find its file, so it cannot tell if it was cut."
+
+
+NO_FILE_WHOLE = "Kitden cannot find its file, but it was sent whole."
+
+
+def gone_lines(sent: dict[str, str]) -> list[str]:
+    """Chat lines whose files are gone, each with the text sent."""
+    return [f"- {name}: {text} (file: /gone/{name}/SKILL.md)" for name, text in sent.items()]
+
+
+def sides(cx) -> dict:
+    return {s["name"]: (s["side"], s["note"]) for s in cx["skills"]}
+
+
+def test_a_gone_skill_sent_clearly_shorter_than_another_was_not_cut(home):
+    # Codex cuts by adding one character to each description in turn while a token is left:
+    # every cut one ends within 4 characters of the longest sent. alpha is 56 shorter than
+    # beta, so it went whole; beta is the longest, so it may be cut.
+    codex_home(home, window=272_000)
+    codex_chat(home, gone_lines({"alpha": CODEX_A[:30], "beta": CODEX_B}))
+    cx = view(home)["codex"]
+    got = sides(cx)
+    assert got["alpha"] == (0, NO_FILE_WHOLE)
+    assert got["beta"] == (None, "Kitden cannot find its file, so it cannot tell if it was cut.")
+
+
+def test_a_gone_skill_within_4_characters_of_the_longest_stays_unknown(home):
+    codex_home(home, window=272_000)
+    codex_chat(home, gone_lines({"alpha": CODEX_B[:-4], "beta": CODEX_B}))
+    got = sides(view(home)["codex"])
+    assert (got["alpha"][0], got["beta"][0]) == (None, None)
+    codex_chat(home, gone_lines({"alpha": CODEX_B[:-5], "beta": CODEX_B}))
+    assert sides(view(home)["codex"])["alpha"][0] == 0
+
+
+def test_a_gone_skill_sent_at_the_1024_cap_was_not_cut(home):
+    codex_home(home, window=272_000)
+    codex_chat(home, gone_lines({"delta": LONG[:1021] + "..."}))
+    assert sides(view(home)["codex"])["delta"] == (0, NO_FILE_WHOLE)
+
+
+def settled_before_the_chat(home) -> None:
+    """Codex's settings and model cache last changed before the chat (Oct 30)."""
+    when = datetime(2026, 10, 1, tzinfo=UTC).timestamp()
+    for name in ("config.toml", "models_cache.json"):
+        if (home / ".codex" / name).exists():
+            os.utime(home / ".codex" / name, (when, when))
+
+
+def test_a_list_that_used_less_than_its_limit_had_nothing_cut(home):
+    # A cut uses up the room. With the window and the settings as they were in the chat, a
+    # list under its limit (5,440 tokens) cut nothing, the longest description too.
+    codex_home(home, window=272_000)
+    codex_chat(home, gone_lines({"alpha": CODEX_A[:30], "beta": CODEX_B}))
+    settled_before_the_chat(home)
+    cx = view(home)["codex"]
+    assert cx["windows"][0]["result"]["say"] == (
+        "In your last chat on Oct 30, all 2 skills were sent with full descriptions."
+    )
+    assert sides(cx)["beta"] == (0, NO_FILE_WHOLE)
+    assert cx["lamp"] == "ok"
+
+
+def test_the_limit_says_nothing_when_the_window_may_have_changed_since(home):
+    codex_home(home, window=272_000)
+    codex_chat(home, gone_lines({"alpha": CODEX_A[:30], "beta": CODEX_B}))
+    # The model cache was written after the chat: the window then is not known.
+    assert sides(view(home)["codex"])["beta"][0] is None
+
+
+def test_the_limit_says_nothing_of_a_names_only_list(home):
+    # Codex removes every description when the names alone barely fit; the list may then use
+    # less than its limit.
+    codex_home(home, window=272_000)
+    codex_chat(home, gone_lines({"alpha": "", "beta": ""}))
+    settled_before_the_chat(home)
+    assert {s["side"] for s in view(home)["codex"]["skills"]} == {None}
 
 
 def test_codex_sends_at_most_1024_characters_and_that_is_not_a_cut(home):
@@ -1309,15 +1387,23 @@ def test_a_changed_description_does_not_fail_the_check_of_the_others(home):
     cx = view(home)["codex"]
     assert cx["checked"] is True
     fact = cx["windows"][0]["result"]
-    assert fact["say"] == f"In your last chat on Oct 30, Codex sent 4 skills. {CHANGED}"
+    # helper's old text is far shorter than beta's: Codex's rule shows it was not cut.
+    assert (
+        fact["say"] == "In your last chat on Oct 30, all 4 skills were sent with full descriptions."
+    )
+    assert sides(cx)["tools:helper"] == (
+        0,
+        "Its description changed after the chat; it was sent whole.",
+    )
 
 
 def test_a_known_cut_is_told_beside_a_changed_description(home):
     paths = codex_home(home, window=272_000)
-    codex_chat(home, [f"- alpha: {CODEX_A[:29]} (file: {paths['alpha']})", _changed_helper(home)])
+    # helper sent 18 characters, within 4 of the cut: it may have been cut too.
+    codex_chat(home, [f"- alpha: {CODEX_A[:20]} (file: {paths['alpha']})", _changed_helper(home)])
     fact = view(home)["codex"]["windows"][0]["result"]
     assert fact["say"] == (
-        "In your last chat on Oct 30, 1 of 2 descriptions was cut to 29 characters. "
+        "In your last chat on Oct 30, 1 of 2 descriptions was cut to 20 characters. "
         "The agent saw only its start. "
         "For 1 more, the file is gone or was changed after the chat, so Kitden cannot tell if "
         "it was cut."

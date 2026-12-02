@@ -2287,6 +2287,34 @@ def _codex_cuts(rows: list[_Row]) -> list[int]:
     return [kept for kept, full in sent if _codex_kind(kept, full) == "cut"]
 
 
+# How far apart the cut descriptions of one Codex list can end, in characters (`codex_rule`):
+# while a token is left, every description not yet whole gets its next character; once none is
+# left, each takes at most 3 more that cost no token (a token is 4 bytes).
+CODEX_CUT_SPREAD = 4
+
+
+def _codex_proved(rows: list[_Row], used: int, budget: int | None, names_only: bool) -> set[str]:
+    """The skills whose description as the chat had it is not known, that Codex's rule shows
+    were sent whole: one sent at the 1,024 cap; one sent more than `CODEX_CUT_SPREAD` characters
+    shorter than another one sent, as a cut one ends near the longest; and every one when the
+    list used less than `budget`, the chat's limit when it is known for sure, as a cut uses up
+    the room. A list of names only may use less: there the limit says nothing.
+    (Kitden's count of the roots table may be a token off, hence the one token spare.)"""
+    longest = max((len(r.sent or "") for r in rows), default=0)
+    room = budget is not None and not names_only and used + 1 < budget
+    return {
+        r.key
+        for r in rows
+        if r.sent is not None
+        and r.then is None
+        and (
+            room
+            or len(r.sent) >= CODEX_DESCRIPTION_CAP
+            or len(r.sent) + CODEX_CUT_SPREAD < longest
+        )
+    }
+
+
 def _codex_added(rows: list[_Row]) -> list[_Row]:
     """Mark the skills read from a newer version whose shorter text in the chat may be the
     whole old description, with the rest added by the update. Codex cuts every long description
@@ -2401,11 +2429,16 @@ def _codex_same(rows: list[_Row], fit: CodexFit, names_only: bool) -> bool:
 
 
 def _codex_fact(
-    rows: list[_Row], names_only: bool, when: str, table: int, lead: str = words.LEAD_YOURS
+    rows: list[_Row],
+    names_only: bool,
+    when: str,
+    table: int,
+    lead: str = words.LEAD_YOURS,
+    budget: int | None = None,
 ) -> dict:
     """What the last chat sent: tokens per line sent, and those of the parts not sent. `table`:
-    tokens of the list's roots table. The misfit names the skills left out, or else those whose
-    description was cut."""
+    tokens of the list's roots table. `budget`: the chat's limit, when it is known for sure.
+    The misfit names the skills left out, or else those whose description was cut."""
     sent: dict[str, int] = {}
     over: dict[str, int] = {}
     for r in rows:
@@ -2420,8 +2453,9 @@ def _codex_fact(
     n = len(rows)
     out = sum(r.sent is None for r in rows)
     cuts = _codex_cuts(rows)
-    # Full or cut only for skills whose full size is known; else only what the log shows.
-    unknown = sum(r.sent is not None and r.then is None for r in rows)
+    # Full or cut only for skills whose full size is known, or that the rule shows went whole.
+    proved = _codex_proved(rows, used, budget, names_only)
+    unknown = sum(r.sent is not None and r.then is None and r.key not in proved for r in rows)
     skills = _many(n, "skill", "skills")
     kept = {
         r.key: len(r.sent)
@@ -2479,6 +2513,7 @@ def _codex_fact(
         "misfit": misfit,
         "bad": out + len(cuts),
         "unknown": bool(unknown),
+        "proved": proved,
     }
 
 
@@ -2810,9 +2845,14 @@ def _codex(
 
     est = base if checked else run_est(states_now, budget) if counted and budget else None
 
-    fact = _codex_fact(rows, names_only, when, codex_table(roots), lead)
+    # The chat's limit is known for sure only when neither the settings nor the model cache,
+    # which holds the window, changed after the chat. A rebuild of a list with no cut does not
+    # tell it: any larger limit rebuilds it too.
+    sure = not moved and _unchanged([codex_home / "models_cache.json"], at_ms)
+    fact = _codex_fact(rows, names_only, when, codex_table(roots), lead, budget if sure else None)
     bad = fact.pop("bad")
     unknown = fact.pop("unknown")
+    proved = fact.pop("proved")
     if checked and not bad and then_budget is not None:
         left = f"{then_budget - fact['used']:,}"
         fact["room"] = words.ROOM_LEFT.format(left=left, unit="tokens")
@@ -2943,6 +2983,7 @@ def _codex(
     for r, member in zip(rows, members, strict=True):
         logged = None if r.sent is None else len(r.sent)
         side = None if r.then is None else int(_codex_kind(logged, len(r.then)) != "full")
+        side = 0 if r.key in proved else side
         note = words.NOTE_NO_FILE if r.full is None else None
         if r.item is not None and r.full is not None:
             note = words.NOTE_CODEX_OFF
@@ -2954,7 +2995,9 @@ def _codex(
         system = member is None and "/.system/" in r.file
         if system:
             note = words.NOTE_BUILT_IN_CODEX
-        if r.changed:
+        if r.key in proved:
+            note = words.NOTE_NO_FILE_WHOLE if r.full is None else words.NOTE_CHANGED_WHOLE
+        elif r.changed:
             note = words.NOTE_CHANGED
         elif r.moved:  # first, whatever the other note: the size read may not be the chat's
             note = f"{words.NOTE_NEWER} {note}" if note else words.NOTE_NEWER
