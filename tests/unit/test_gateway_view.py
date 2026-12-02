@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import pytest
 
+from kitden.clients.claude_code import ORG_OFF
 from kitden.model import Client, ClientStatus, Item, ItemKind, Scope, Source, SourceKind
 from kitden.views.effective import DESKTOP
 from kitden.views.gateway_view import gateway_view
@@ -109,3 +110,15 @@ def test_a_plugins_server_stays_with_the_plugin():
     inventory = Inventory(clients=found("codex"), items=[item])
     row = gateway_view(inventory, None)["groups"]["plugin"][0]
     assert row["stays"] == "github comes with a plugin; it stays with the plugin."
+
+
+def test_an_off_server_on_the_gateway_says_why(home, tmp_path, monkeypatch):
+    # The organization locks the user's servers: github is Off in Claude Code with its reason.
+    org = tmp_path / "org"
+    org.mkdir()
+    (org / "managed-settings.json").write_text('{"strictPluginOnlyCustomization": ["mcp"]}')
+    monkeypatch.setenv("KITDEN_ORG_DIR", str(org))
+    groups = gateway_view(build_inventory(home), None)["groups"]
+    row = next(r for g in groups.values() for r in g if r["name"] == "github")
+    assert "claude_code" in row["off"]
+    assert row["off_why"] == ORG_OFF

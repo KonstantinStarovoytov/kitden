@@ -669,11 +669,13 @@ def library_map(inventory, adapters, project: str | None) -> dict:
                 for c in by
                 if by[c] in ("on", "off") and ids.get(c)
             }
-        # Where to change it, when Kitden can't: an account plugin, or one whose state is unknown.
+        # Where to change it, when Kitden can't: an account plugin, or one whose state is unknown;
+        # and why an Off one is off, when Kitden knows.
         hinted = (
             i
             for i in own
-            if i.change_hint and (is_account_plugin(i) or i.enabled is Enabled.UNKNOWN)
+            if i.change_hint
+            and (is_account_plugin(i) or i.enabled in (Enabled.UNKNOWN, Enabled.OFF))
         )
         if note := next(hinted, None):
             entry["note"] = note.change_hint

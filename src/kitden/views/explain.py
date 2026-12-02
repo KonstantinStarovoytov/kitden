@@ -113,7 +113,7 @@ def why(item: Item, view, loaded: set[str]) -> str:
             return f"Merged with the {winner.scope} definition; its fields win."
         return f"Does not load: the {winner.scope} definition overrides it."
     if item.enabled is Enabled.OFF:
-        return "Does not load: it is turned off."
+        return item.change_hint or "Does not load: it is turned off."
     if item.project and item.project != view.project:
         return "Does not load here: it belongs to another project."
     return "Does not load here: its plugin is not loaded."

@@ -591,6 +591,12 @@ test('the no-switch notes say only what applies', () => {
   assert.doesNotMatch(details.skillCard(codexOff, c()).why, /no switch/);
 });
 
+test("an Off skill's Details say why it is off, as a plugin's do", () => {
+  const reason = "Off: your organization's settings.";
+  const locked = { ...MEDIUM.groups[1].items[0], by: { claude_code: 'off' }, through: {}, note: reason };
+  assert.ok(details.skillCard(locked, c()).why.includes(reason));
+});
+
 test('where the project decides, only Turn off in this project… is offered', async () => {
   await reset();
   const atlas = details.context(MEDIUM, 'atlas', 'atlas');

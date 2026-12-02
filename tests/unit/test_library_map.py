@@ -873,3 +873,10 @@ def test_every_view_shows_a_locked_home(tmp_path):
         assert library_map(inventory, adapters, project)["groups"]
         assert map_dict(inventory, load_map(inventory, project))
         assert context_view(inventory, home, home / ".codex", project, {})["clients"]
+
+
+def test_an_off_items_note_is_its_reason(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    _lock(home, ["skills"])
+    entry = _items(_map(home))["brandkit"]
+    assert entry["note"] == ORG_OFF

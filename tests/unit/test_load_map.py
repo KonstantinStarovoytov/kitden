@@ -5,6 +5,7 @@ from dataclasses import replace
 
 import pytest
 
+from kitden.clients.claude_code import ORG_OFF
 from kitden.clients.codex import REMOTE_HINT
 from kitden.demo import build_demo_home
 from kitden.model import (
@@ -427,3 +428,13 @@ def test_three_copies_of_a_skill_say_three_and_name_every_other_source():
         "3 copies load in Cursor: its own, the one shared with Codex and Claude Code's. Keep "
         "one; removing another client's copy also removes it for Codex and Claude Code."
     )
+
+
+def test_an_off_cell_says_why_when_its_item_does(home, tmp_path, monkeypatch):
+    # The organization locks the user's skills: brandkit is Off with its reason.
+    org = tmp_path / "org"
+    org.mkdir()
+    (org / "managed-settings.json").write_text('{"strictPluginOnlyCustomization": ["skills"]}')
+    monkeypatch.setenv("KITDEN_ORG_DIR", str(org))
+    cell = rows_by(load_map(build_inventory(home), None), "skill", "brandkit").cells["claude_code"]
+    assert (cell.state, cell.reason) == ("off", ORG_OFF)

@@ -168,8 +168,15 @@ def _cell(
     deciding = _deciding(items, plugins)
     origin = _origin(deciding, overrides)
     stale = min((i.stale_at for i in items + deciding if i.stale_at), default=None)
-    # An Unknown cell says why, then when it was read when it was kept.
-    why = _unknown_why(items, column) if state == "unk" else None
+    # An Unknown cell says why, and an Off one when Kitden knows; then when it was read when
+    # it was kept.
+    if state == "unk":
+        why = _unknown_why(items, column)
+    elif state == "off":
+        hints = (i.change_hint for i in items if i.enabled is Enabled.OFF and i.change_hint)
+        why = next(hints, None)
+    else:
+        why = None
     when = STALE.format(_clock(stale)) if stale else None
     return Cell(
         state,

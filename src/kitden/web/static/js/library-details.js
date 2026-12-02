@@ -449,7 +449,7 @@ export function skillCard(item, c, { someStep = () => {}, addStep = () => {} } =
   const notes = [];
   if (shared(item) && (item.by || {}).codex === "on") notes.push(NO_PROJECT_SWITCH);
   if ((item.by || {}).cursor === "on") notes.push(NO_CURSOR_SWITCH);
-  const why = [loadsSay(item, { folder: c.project ? c.folder : "", noun: "this skill" }), ...notes].join(" ");
+  const why = [loadsSay(item, { folder: c.project ? c.folder : "", noun: "this skill" }), item.note, ...notes].filter(Boolean).join(" ");
   const after = afterOf(projectLine(item, c), outsideLine(item, c));
   return { kind: KIND_WORDS.skill, title: item.name, id: item.source, tile: kindTile("skill"), facts, why, list: afterOf(copiesNode(item, c), switches), actions, more: removeActions(item), after, technical: techOf([{ title: "Skill file", path: (item.technical || {}).path }]) };
 }
