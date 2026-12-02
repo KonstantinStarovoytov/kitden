@@ -296,6 +296,59 @@ def _apply_hooks_rule(items: list[Item], rule: tuple[bool, Scope] | None) -> lis
     ]
 
 
+# checked 2026-12-02 (code.claude.com/docs/en/settings-reference, strictPluginOnlyCustomization;
+# /en/managed-mcp; /en/plugins/loading; Claude Code 2.1.334 in a container): in the
+# organization's settings, `strictPluginOnlyCustomization` stops the user's and projects' own
+# skills and commands (`skills`), agents (`agents`), hooks of the user, project and local
+# settings (`hooks`) and servers (`mcp`); marketplace plugins' parts still load. `true` locks all
+# four, a list the names in it; `false` or `[]` none; Claude Code reads any other value as
+# `true`. Any lock skips a skills-folder plugin (`<name>@skills-dir`) whole. With
+# `managed-mcp.json` only its servers load: plugin servers are off too.
+ORG_OFF = "Off: your organization's settings."
+LOCKS = ("skills", "agents", "hooks", "mcp")
+OWN_SCOPES = (Scope.USER, Scope.LOCAL, Scope.PROJECT)
+
+
+def _org_off(item: Item) -> Item:
+    return replace(
+        item,
+        enabled=Enabled.OFF,
+        change_hint=ORG_OFF,
+        state_scope=Scope.MANAGED,
+        project_rules=(),
+        skill_state=None,
+    )
+
+
+def _locks(managed: dict) -> set[str]:
+    """The kinds `strictPluginOnlyCustomization` locks."""
+    value = managed.get("strictPluginOnlyCustomization")
+    if value is None or value is False or value == []:
+        return set()
+    if isinstance(value, list):
+        return {v for v in value if v in LOCKS}
+    return set(LOCKS)
+
+
+def _apply_org(items: list[Item], locks: set[str], managed_mcp: bool) -> list[Item]:
+    """The items as the organization's lock leaves them."""
+    out = []
+    for i in items:
+        category = dict(i.summary).get("category")
+        server = i.kind is ItemKind.MCP_SERVER
+        locked = i.scope in OWN_SCOPES and (
+            (i.kind is ItemKind.SKILL and "skills" in locks)
+            or (category == "command" and "skills" in locks)
+            or (category == "agent" and "agents" in locks)
+            or (i.kind is ItemKind.HOOK and "hooks" in locks)
+            or (server and "mcp" in locks)
+            or (i.kind is ItemKind.PLUGIN and i.name.endswith("@skills-dir") and bool(locks))
+        )
+        cut = managed_mcp and server and i.scope in (*OWN_SCOPES, Scope.PLUGIN)
+        out.append(_org_off(i) if i.client == CLIENT and (locked or cut) else i)
+    return out
+
+
 # checked 2026-10-27 (code.claude.com/docs/en/settings, "Where Claude Code keeps the local file
 # in a git repository"): since v2.1.211, Claude Code started in a subfolder of a git repository
 # reads and writes `.claude/settings.local.json` at the repository root. It still reads a file an
@@ -419,7 +472,7 @@ class ClaudeCodeAdapter(ClientAdapter):
             and item.scope in (Scope.USER, Scope.PROJECT)
         ):
             if item.name.endswith(NOT_INSTALLED):
-                return toggle_action(item)
+                return () if item.state_scope is Scope.MANAGED else toggle_action(item)
             if item.scope is Scope.PROJECT and item.enabled is Enabled.UNKNOWN:
                 return (PLUGIN_DISABLE, PLUGIN_REMOVE)  # on in the file, so it can go off
             return (*toggle_action(item), PLUGIN_REMOVE)
@@ -732,8 +785,9 @@ class ClaudeCodeAdapter(ClientAdapter):
         settings_known = not read.failed(settings_path)
 
         # The organization's files. One that cannot be read is a problem and counts as absent.
-        read.json(self.managed / MANAGED_SETTINGS)
-        managed_mcp = as_dict(read.json(self.managed / MANAGED_MCP))
+        locks = _locks(as_dict(read.json(self.managed / MANAGED_SETTINGS)))
+        mcp_file = read.json(self.managed / MANAGED_MCP)
+        managed_mcp = as_dict(mcp_file)
         scan.items += mcp_items(
             CLIENT, managed_mcp.get("mcpServers"), self.managed / MANAGED_MCP, Scope.MANAGED
         )
@@ -899,6 +953,8 @@ class ClaudeCodeAdapter(ClientAdapter):
         servers = as_dict(read.json(desktop_path)).get("mcpServers")
         scan.items += mcp_items(DESKTOP, servers, desktop_path, Scope.USER)
 
+        # Last, once every item and its rules are known: the organization's lock wins over them.
+        scan.items = _apply_org(scan.items, locks, isinstance(mcp_file, dict))
         scan.problems = read.problems
         return scan
 

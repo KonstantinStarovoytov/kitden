@@ -7,12 +7,16 @@ from pathlib import Path
 from starlette.testclient import TestClient
 
 from kitden.changes.engine import writable, writable_roots
+from kitden.clients.claude_code import ORG_OFF
 from kitden.clients.codex import REMOTE_HINT
 from kitden.demo import build_demo_home, demo_adapters, demo_build
 from kitden.model import Project, Scope
+from kitden.views.context_view import context_view
+from kitden.views.explain import brief
 from kitden.views.inventory import build_inventory, default_adapters
 from kitden.views.library import library_list
 from kitden.views.library_map import library_map, map_clients, plugin_skill_words
+from kitden.views.load_map import load_map, map_dict
 from kitden.web.app import create_app
 from tests.conftest import make_home
 from tests.unit.test_read_codex import app_plugin
@@ -835,3 +839,37 @@ def test_a_display_name_that_is_another_plugins_name_keeps_the_id(tmp_path):
 def test_a_display_name_with_markup_stays_plain_text(tmp_path):
     items = _items(_codex_map(tmp_path, ("app-6a3293e1", "<b>x</b>")))
     assert items["<b>x</b>"]["plugin"] == "app-6a3293e1@openai-curated-remote"
+
+
+# The organization's lock (claude_code.ORG_OFF): a locked skill has no switch.
+
+
+def _lock(home: Path, lock) -> None:
+    """The organization's lock, in the folder demo_adapters gives the sample."""
+    _write(home / ".no-org-settings/managed-settings.json", {"strictPluginOnlyCustomization": lock})
+
+
+def test_a_locked_skill_has_no_switch(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    assert "claude_code" in _items(_map(home))["brandkit"]["can"]["rule"]
+    _lock(home, ["skills"])
+    inventory, adapters = _read(home)
+    entry = _items(library_map(inventory, adapters, None))["brandkit"]
+    (item,) = [i for i in inventory.items if i.name == "brandkit" and i.client == "claude_code"]
+    assert item.change_hint == ORG_OFF
+    assert entry["can"]["rule"] == {} and brief(item)["switch"] == []
+    context = context_view(inventory, home, home / ".codex", None, {})["clients"]
+    (claude,) = [c for c in context if c["client"] == "claude_code"]
+    assert [s["switch"] for s in claude["skills"] if s["name"] == "brandkit"] == [[]]
+
+
+def test_every_view_shows_a_locked_home(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    _lock(home, True)
+    inventory, adapters = _read(home)
+    assert any(i.state_scope is Scope.MANAGED for i in inventory.items)
+    atlas = str(home / "work/atlas")
+    for project in (None, atlas):
+        assert library_map(inventory, adapters, project)["groups"]
+        assert map_dict(inventory, load_map(inventory, project))
+        assert context_view(inventory, home, home / ".codex", project, {})["clients"]

@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 
 from kitden.clients.base import PLUGIN_DISABLE, PLUGIN_REMOVE
-from kitden.clients.claude_code import AGENTS_IDS, ClaudeCodeAdapter
+from kitden.clients.claude_code import AGENTS_IDS, ORG_OFF, ClaudeCodeAdapter
 from kitden.model import ClientStatus, Enabled, ItemKind, Scope, UnknownReason
 from kitden.system import claude_desktop_dir
 from kitden.views.inventory import build_inventory
@@ -711,3 +711,102 @@ def test_an_unreadable_org_file_is_a_problem_and_changes_nothing(tmp_path, no_ve
         (org / name).chmod(0o644)
     assert rows(scan.items, home) == rows(plain.items, home)
     assert [p.path for p in scan.problems] == [str(org / name)]
+
+
+# The organization's lock (`strictPluginOnlyCustomization`, `managed-mcp.json`).
+
+
+def _what(item):
+    """The category for instructions (command, agent, ...), else the kind."""
+    return dict(item.summary).get("category") or str(item.kind)
+
+
+def _locked_home(tmp_path, project: dict | None = None):
+    """The fixture home with a hook in the project's settings and one in its local file, and an
+    empty organization folder."""
+    home = make_home(tmp_path, FIXTURE)
+    site = home / "work/website/.claude"
+    hooks = {"hooks": {"Stop": _group({"type": "command", "command": "echo done"})}}
+    settings = json.loads((site / "settings.json").read_text())
+    (site / "settings.json").write_text(json.dumps({**settings, **hooks, **(project or {})}))
+    (site / "settings.local.json").write_text(json.dumps(hooks))
+    org = tmp_path / "org"
+    org.mkdir()
+    return home, org
+
+
+def _org_scan(home, org, no_version, lock=None, servers=False):
+    if lock is not None:
+        (org / "managed-settings.json").write_text(
+            json.dumps({"strictPluginOnlyCustomization": lock})
+        )
+    if servers:
+        _write_org_servers(org / "managed-mcp.json")
+    return ClaudeCodeAdapter(home, read_version=no_version, managed=org).scan()
+
+
+EVERY_LOCK = {"skill", "command", "agent", "hook", "mcp_server"}
+
+
+@pytest.mark.parametrize(
+    "lock, off",
+    [
+        (True, EVERY_LOCK),
+        (["skills"], {"skill", "command"}),
+        (["agents"], {"agent"}),
+        (["hooks"], {"hook"}),
+        (["mcp"], {"mcp_server"}),
+        (["other"], set()),
+        (["mcp", "bogus"], {"mcp_server"}),
+        # Claude Code reads a value of another shape as `true`.
+        ({"mcp": True}, EVERY_LOCK),
+        ("mcp", EVERY_LOCK),
+        (False, set()),
+        ([], set()),
+    ],
+)
+def test_the_lock_turns_off_the_users_and_projects_own_items(tmp_path, no_version, lock, off):
+    home, org = _locked_home(tmp_path)
+    before = {i.id: i.enabled for i in _org_scan(home, org, no_version).items}
+    scan = _org_scan(home, org, no_version, lock)
+    locked = [i for i in scan.items if i.change_hint == ORG_OFF]
+    assert {_what(i) for i in locked} == off
+    assert {(i.enabled, i.state_scope) for i in locked} <= {(Enabled.OFF, Scope.MANAGED)}
+    assert {i.scope for i in locked} <= {Scope.USER, Scope.LOCAL, Scope.PROJECT}
+    if "hook" in off:  # Kitden lists no hook of a local file (settings.local.json)
+        assert {str(i.scope) for i in locked if i.kind is ItemKind.HOOK} == {"user", "project"}
+    # Marketplace plugins' own skills and servers stay as they were.
+    plugin_parts = [i for i in scan.items if i.scope is Scope.PLUGIN]
+    assert plugin_parts and all(i.enabled is before[i.id] for i in plugin_parts)
+
+
+def test_a_project_rule_does_not_turn_a_locked_skill_back_on(tmp_path, no_version):
+    home, org = _locked_home(tmp_path, {"skillOverrides": {"brandkit": "on"}})
+    plain = _org_scan(home, org, no_version)
+    (free,) = [i for i in plain.items if i.name == "brandkit"]
+    assert free.project_rules  # the project's rule is there without a lock
+    scan = _org_scan(home, org, no_version, ["skills"])
+    (skill,) = [i for i in scan.items if i.name == "brandkit"]
+    assert (skill.enabled, skill.project_rules) == (Enabled.OFF, ())
+
+
+def test_managed_mcp_turns_off_every_other_server(tmp_path, no_version):
+    home, org = _locked_home(tmp_path)
+    scan = _org_scan(home, org, no_version, servers=True)
+    servers = [i for i in scan.items if i.kind is ItemKind.MCP_SERVER and i.client == "claude_code"]
+    assert {(str(i.scope), i.change_hint) for i in servers} == {
+        ("managed", None),
+        ("user", ORG_OFF),
+        ("local", ORG_OFF),
+        ("project", ORG_OFF),
+        ("plugin", ORG_OFF),
+    }
+    assert all(i.enabled is Enabled.OFF for i in servers if i.scope is not Scope.MANAGED)
+
+
+def test_any_lock_turns_a_skills_folder_plugin_off(tmp_path, no_version):
+    home, org = _locked_home(tmp_path, {"enabledPlugins": {"kit@skills-dir": True}})
+    scan = _org_scan(home, org, no_version, ["agents"])
+    (kit,) = [i for i in scan.items if i.name == "kit@skills-dir"]
+    adapter = ClaudeCodeAdapter(home, read_version=no_version, managed=org)
+    assert (kit.enabled, kit.change_hint, adapter.item_actions(kit)) == (Enabled.OFF, ORG_OFF, ())

@@ -429,8 +429,13 @@ def _copy(inventory, item: Item, client: str, home: Path | None) -> dict:
 
 
 def _ruled(item: Item) -> bool:
-    """A skill rule reaches it: a client's own skill, not one of a plugin's."""
-    return item.kind is ItemKind.SKILL and not from_plugin(item)
+    """A skill rule reaches it: a client's own skill, not one of a plugin's or one the
+    organization holds."""
+    return (
+        item.kind is ItemKind.SKILL
+        and not from_plugin(item)
+        and item.state_scope is not Scope.MANAGED
+    )
 
 
 def _off_in(inventory, own: list[Item]) -> list[str]:
