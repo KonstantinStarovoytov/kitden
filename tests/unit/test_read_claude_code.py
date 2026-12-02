@@ -822,8 +822,11 @@ PLUGIN = "superpowers@claude-plugins-official"
 
 @pytest.mark.parametrize("value", [False, True])
 def test_a_managed_plugin_key_gives_its_own_item_and_wins(tmp_path, no_version, value):
-    # The user's file turns the plugin on, the website project's file turns it off.
+    # The user's file turns the plugin on, the website project's file turns it off, and its local
+    # file turns it on.
     home, org = _locked_home(tmp_path)
+    local = home / "work/website/.claude/settings.local.json"
+    local.write_text(json.dumps({"enabledPlugins": {PLUGIN: True}}))
     (org / "managed-settings.json").write_text(json.dumps({"enabledPlugins": {PLUGIN: value}}))
     adapter = ClaudeCodeAdapter(home, read_version=no_version, managed=org)
     scan = adapter.scan()
@@ -832,7 +835,7 @@ def test_a_managed_plugin_key_gives_its_own_item_and_wins(tmp_path, no_version, 
     (managed,) = [i for i in scan.items if i.name == PLUGIN and i.scope is Scope.MANAGED]
     assert managed.source.path == str(org / "managed-settings.json")
     same_id = [i for i in scan.items if i.name == PLUGIN and i.client == "claude_code"]
-    assert {str(i.scope) for i in same_id} == {"managed", "user", "project"}
+    assert {str(i.scope) for i in same_id} == {"managed", "user", "project", "local"}
     assert {(i.enabled, i.state_scope) for i in same_id} == {(_on(value), Scope.MANAGED)}
     assert {i.change_hint for i in same_id} == {None if value else ORG_OFF}
     assert all(adapter.item_actions(i) == () for i in same_id)

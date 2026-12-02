@@ -894,6 +894,21 @@ test('a skill offers Add to the clients that lack it, Cursor too, as a drag and 
   assert.deepEqual(walk(nodes[1]).filter((n) => n.dataset && n.dataset.focus && n.dataset.focus.startsWith('tick:')).map((n) => n.dataset.focus), ['tick:claude_code', 'tick:codex', 'tick:cursor']);
 });
 
+test('a skill the organization locks offers no Turn off in some projects…, an unlocked one still does', () => {
+  // The lock leaves no Claude Code rule that reaches it: no `can.rule` (library_map.py `_ruled`).
+  const locked = own('s8', 'brandkit', 'skill', { skill: 'brandkit@skills', by: { claude_code: 'off' }, items: { claude_code: ['cc-bk'] }, note: "Off: your organization's settings.", can: { add: ['codex'], off: [], on: [], rule: {}, remove: [], now: { claude_code: 'off' } } });
+  const offered = (item, ctx) => labels(details.skillCard(item, ctx)).map(([label]) => label);
+  assert.deepEqual(offered(locked, c()), ['Add to Codex…']);
+  assert.equal(details.offersSome(locked, c()), false);
+  // A project picked: still nothing for Claude Code.
+  assert.deepEqual(offered(locked, details.context(MEDIUM, 'atlas', 'atlas')), ['Add to Codex…']);
+  const unlocked = { ...locked, by: { claude_code: 'on' }, note: undefined, can: { ...locked.can, off: ['claude_code'], rule: { claude_code: ['on', 'name-only', 'off'] }, now: { claude_code: 'on' } } };
+  assert.ok(offered(unlocked, c()).includes('Turn off in some projects…'));
+  // One the picked project's own settings decide keeps it too (no `can.rule` there).
+  const decided = { ...unlocked, here: { claude_code: true }, can: { ...unlocked.can, off: [], rule: {}, project: ['claude_code'] } };
+  assert.ok(offered(decided, details.context(MEDIUM, 'atlas', 'atlas')).includes('Turn off in some projects…'));
+});
+
 test("Cursor's own plugin says where it is turned off or removed, on its own Details", () => {
   const ui = plugin('p9', 'ui-kit', { by: { cursor: 'on' }, items: { cursor: ['cu-ui'] }, can: { add: [], off: [], remove: [] } });
   assert.match(details.pluginCard(ui, c()).why, /Remove it in Cursor: Customize → Plugins\.$/);

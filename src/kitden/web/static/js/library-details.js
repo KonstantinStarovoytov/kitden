@@ -185,9 +185,11 @@ export function sharedBody(item, c) {
 }
 
 // "Turn off in some projects…" for a skill of all projects that Claude Code has, while some
-// project can take the rule.
+// project can take the rule, and a rule reaches it: it has Claude Code's switch for all projects
+// (`can.rule`), or the picked project decides it. One the organization locks has neither.
 export function offersSome(item, c) {
-  return Boolean(shared(item) && (item.items || {}).claude_code && Object.values(c.rules.projects).includes("ok"));
+  const ruled = ((item.can || {}).rule || {}).claude_code || decidedHere(item, "claude_code");
+  return Boolean(shared(item) && (item.items || {}).claude_code && ruled && Object.values(c.rules.projects).includes("ok"));
 }
 
 // A button that adds every row of `bodies` to the tray, one after the other. While they all wait
