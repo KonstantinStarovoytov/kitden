@@ -1,5 +1,9 @@
 """Show-only commands (T054, FR-029): the tool shows them and never runs them."""
 
+import json
+import os
+from pathlib import Path
+
 import pytest
 
 from kitden.views.commands import commands_for
@@ -59,6 +63,19 @@ def test_marketplace_commands_add_it_to_the_other_clients(setup):
     assert commands["Add to Codex"].command == (
         "codex plugin marketplace add anthropics/claude-plugins-official"
     )
+
+
+def test_a_managed_plugin_shows_no_terminal_commands(tmp_path):
+    home = make_home(tmp_path, "claude_code/2.1.283")
+    plugin = "superpowers@claude-plugins-official"
+    org = Path(os.environ["KITDEN_ORG_DIR"])
+    (org / "managed-settings.json").write_text(json.dumps({"enabledPlugins": {plugin: False}}))
+    inventory = build_inventory(home)
+    adapters = {a.id: a for a in default_adapters(home)}
+    managed = find(inventory, "claude_code", "plugin", plugin, "managed")
+    user = find(inventory, "claude_code", "plugin", plugin)
+    assert commands_for(managed, adapters) == []
+    assert commands_for(user, adapters) == []
 
 
 def test_cursor_plugins_point_to_the_cursor_interface(setup):

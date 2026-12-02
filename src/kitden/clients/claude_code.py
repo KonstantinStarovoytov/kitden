@@ -303,7 +303,9 @@ def _apply_hooks_rule(items: list[Item], rule: tuple[bool, Scope] | None) -> lis
 # settings (`hooks`) and servers (`mcp`); marketplace plugins' parts still load. `true` locks all
 # four, a list the names in it; `false` or `[]` none; Claude Code reads any other value as
 # `true`. Any lock skips a skills-folder plugin (`<name>@skills-dir`) whole. With
-# `managed-mcp.json` only its servers load: plugin servers are off too.
+# `managed-mcp.json` only its servers load: plugin servers are off too. In the organization's
+# `enabledPlugins` (/en/plugins/org; seen in the container), `true` turns a plugin on and `false`
+# off at every scope; no user, project or local value changes it.
 ORG_OFF = "Off: your organization's settings."
 LOCKS = ("skills", "agents", "hooks", "mcp")
 OWN_SCOPES = (Scope.USER, Scope.LOCAL, Scope.PROJECT)
@@ -330,10 +332,20 @@ def _locks(managed: dict) -> set[str]:
     return set(LOCKS)
 
 
-def _apply_org(items: list[Item], locks: set[str], managed_mcp: bool) -> list[Item]:
-    """The items as the organization's lock leaves them."""
+def _apply_org(
+    items: list[Item], locks: set[str], managed_mcp: bool, plugins: dict[str, bool]
+) -> list[Item]:
+    """The items as the organization's lock and its `enabledPlugins` leave them."""
     out = []
     for i in items:
+        if i.client == CLIENT and i.kind is ItemKind.PLUGIN and i.name in plugins:
+            value = plugins[i.name]
+            i = replace(
+                i,
+                enabled=_on(value),
+                state_scope=Scope.MANAGED,
+                change_hint=None if value else ORG_OFF,
+            )
         category = dict(i.summary).get("category")
         server = i.kind is ItemKind.MCP_SERVER
         locked = i.scope in OWN_SCOPES and (
@@ -462,6 +474,8 @@ class ClaudeCodeAdapter(ClientAdapter):
         ]
 
     def item_actions(self, item: Item) -> tuple[str, ...]:
+        if item.state_scope is Scope.MANAGED:
+            return ()  # the organization holds it
         if is_direct_entry(item, CLIENT, WRITABLE_SCOPES):
             return (REMOVE_DIRECT,)
         if (
@@ -472,7 +486,7 @@ class ClaudeCodeAdapter(ClientAdapter):
             and item.scope in (Scope.USER, Scope.PROJECT)
         ):
             if item.name.endswith(NOT_INSTALLED):
-                return () if item.state_scope is Scope.MANAGED else toggle_action(item)
+                return toggle_action(item)
             if item.scope is Scope.PROJECT and item.enabled is Enabled.UNKNOWN:
                 return (PLUGIN_DISABLE, PLUGIN_REMOVE)  # on in the file, so it can go off
             return (*toggle_action(item), PLUGIN_REMOVE)
@@ -785,7 +799,28 @@ class ClaudeCodeAdapter(ClientAdapter):
         settings_known = not read.failed(settings_path)
 
         # The organization's files. One that cannot be read is a problem and counts as absent.
-        locks = _locks(as_dict(read.json(self.managed / MANAGED_SETTINGS)))
+        managed_settings = as_dict(read.json(self.managed / MANAGED_SETTINGS))
+        locks = _locks(managed_settings)
+        org_plugins = {
+            k: v
+            for k, v in as_dict(managed_settings.get("enabledPlugins")).items()
+            if isinstance(v, bool)
+        }
+        for plugin_id, value in org_plugins.items():
+            scan.items.append(
+                Item(
+                    client=CLIENT,
+                    kind=ItemKind.PLUGIN,
+                    name=plugin_id,
+                    source=file_source(
+                        self.managed / MANAGED_SETTINGS, CLIENT, f"enabledPlugins.{plugin_id}"
+                    ),
+                    scope=Scope.MANAGED,
+                    enabled=_on(value),
+                    state_scope=Scope.MANAGED,
+                    change_hint=None if value else ORG_OFF,
+                )
+            )
         mcp_file = read.json(self.managed / MANAGED_MCP)
         managed_mcp = as_dict(mcp_file)
         scan.items += mcp_items(
@@ -861,6 +896,8 @@ class ClaudeCodeAdapter(ClientAdapter):
             state_on = _on(enabled.get(plugin_id)) if settings_known else Enabled.UNKNOWN
             if settings_known and plugin_id not in enabled:
                 state_on = Enabled.ON  # installed plugins are on unless turned off
+            if plugin_id in org_plugins:
+                state_on = _on(org_plugins[plugin_id])  # its parts follow the organization
             ruled = settings_known and plugin_id in enabled
             source = file_source(settings_path, CLIENT, f"enabledPlugins.{plugin_id}")
             scan.items.append(
@@ -954,7 +991,7 @@ class ClaudeCodeAdapter(ClientAdapter):
         scan.items += mcp_items(DESKTOP, servers, desktop_path, Scope.USER)
 
         # Last, once every item and its rules are known: the organization's lock wins over them.
-        scan.items = _apply_org(scan.items, locks, isinstance(mcp_file, dict))
+        scan.items = _apply_org(scan.items, locks, isinstance(mcp_file, dict), org_plugins)
         scan.problems = read.problems
         return scan
 

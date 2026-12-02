@@ -806,7 +806,39 @@ def test_managed_mcp_turns_off_every_other_server(tmp_path, no_version):
 
 def test_any_lock_turns_a_skills_folder_plugin_off(tmp_path, no_version):
     home, org = _locked_home(tmp_path, {"enabledPlugins": {"kit@skills-dir": True}})
+    adapter = ClaudeCodeAdapter(home, read_version=no_version, managed=org)
+    # No lock, and only managed-mcp.json without a lock: the plugin stays as it was.
+    for scan in (_org_scan(home, org, no_version), _org_scan(home, org, no_version, servers=True)):
+        (kit,) = [i for i in scan.items if i.name == "kit@skills-dir"]
+        assert (kit.enabled, kit.change_hint, kit.state_scope) == (Enabled.ON, None, Scope.PROJECT)
+        assert adapter.item_actions(kit) != ()
     scan = _org_scan(home, org, no_version, ["agents"])
     (kit,) = [i for i in scan.items if i.name == "kit@skills-dir"]
-    adapter = ClaudeCodeAdapter(home, read_version=no_version, managed=org)
     assert (kit.enabled, kit.change_hint, adapter.item_actions(kit)) == (Enabled.OFF, ORG_OFF, ())
+
+
+PLUGIN = "superpowers@claude-plugins-official"
+
+
+@pytest.mark.parametrize("value", [False, True])
+def test_a_managed_plugin_key_gives_its_own_item_and_wins(tmp_path, no_version, value):
+    # The user's file turns the plugin on, the website project's file turns it off.
+    home, org = _locked_home(tmp_path)
+    (org / "managed-settings.json").write_text(json.dumps({"enabledPlugins": {PLUGIN: value}}))
+    adapter = ClaudeCodeAdapter(home, read_version=no_version, managed=org)
+    scan = adapter.scan()
+    state = "on" if value else "off"
+    assert ("claude_code", "plugin", PLUGIN, "managed", state, None) in rows(scan.items, home)
+    (managed,) = [i for i in scan.items if i.name == PLUGIN and i.scope is Scope.MANAGED]
+    assert managed.source.path == str(org / "managed-settings.json")
+    same_id = [i for i in scan.items if i.name == PLUGIN and i.client == "claude_code"]
+    assert {str(i.scope) for i in same_id} == {"managed", "user", "project"}
+    assert {(i.enabled, i.state_scope) for i in same_id} == {(_on(value), Scope.MANAGED)}
+    assert {i.change_hint for i in same_id} == {None if value else ORG_OFF}
+    assert all(adapter.item_actions(i) == () for i in same_id)
+    parts = [i for i in scan.items if i.scope is Scope.PLUGIN and "/superpowers/" in i.source.path]
+    assert parts and {i.enabled for i in parts} == {_on(value)}
+
+
+def _on(value: bool) -> Enabled:
+    return Enabled.ON if value else Enabled.OFF
