@@ -1,11 +1,16 @@
 # Kitden roadmap
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
 
 ## Done
+
+### Not yet released
+
+- **Your organization's Claude Code settings:** what your organization turns off in Claude Code
+  shows Off with its reason and no switch; the organization's MCP servers are listed (#275).
 
 ### 1.0.0
 
