@@ -519,8 +519,8 @@ NOTE_MOVED_CHANGED = (
     "cut."
 )
 # Codex's rule shows that a skill Kitden has no description of from the chat went whole.
-NOTE_NO_FILE_WHOLE = "Kitden cannot find its file, but it was sent whole."
-NOTE_CHANGED_WHOLE = "Its description changed after the chat; it was sent whole."
+NOTE_NO_FILE_WHOLE = "Kitden cannot find its file, but it was sent in full."
+NOTE_CHANGED_WHOLE = "Its description changed after the chat; it was sent in full."
 # "How this is counted".
 # "{version}", "{when}" and "{surface}" each start with a space, or are "" when the log does not
 # say.

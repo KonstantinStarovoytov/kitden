@@ -2324,11 +2324,13 @@ def _codex_proved(rows: list[_Row], used: int, budget: int | None, names_only: b
     """The skills whose description as the chat had it is not known, that Codex's rule shows
     were sent whole: one sent at the 1,024 cap; one sent more than `CODEX_CUT_SPREAD` characters
     shorter than another one sent, as a cut one ends near the longest; and every one when the
-    list used less than `budget`, the chat's limit when it is known for sure, as a cut uses up
-    the room. A list of names only may use less: there the limit says nothing.
+    list used less than `budget`, the least the chat's limit can have been, as a cut uses up
+    the room. A list of names only may use less: there the limit says nothing. So does a cut
+    Kitden sees: the list was at its limit, so a limit it did not reach was not the chat's.
     (Kitden's count of the roots table may be a token off, hence the one token spare.)"""
     longest = max((len(r.sent or "") for r in rows), default=0)
-    room = budget is not None and not names_only and used + 1 < budget
+    room = budget is not None and not names_only and not _codex_cuts(rows)
+    room = room and used + 1 < (budget or 0)
     return {
         r.key
         for r in rows
@@ -2565,6 +2567,23 @@ def _codex_fact(
         "unknown": bool(unknown),
         "proved": proved,
     }
+
+
+def _codex_least(codex_home: Path, found: CodexSent, at_ms: int) -> int | None:
+    """The least the chat's limit can have been: the limit in config.toml, else 2% of the window
+    the chat's log records. That window is less Codex's headroom, and the limit is 2% of the
+    whole window, so it is at least this. None when config.toml is not there or changed after
+    the chat (it may have held another limit), or the log has no window. Kitden reads only the
+    user's config.toml: a profile, a project's settings or `-c` it does not see.
+
+    # checked 2026-12-03 (codex-rs ext/skills/src/extension.rs and world_state_catalogs.rs:
+    # the limit takes `resolved_context_window`; protocol/src/openai_models.rs)
+    """
+    config = codex_home / "config.toml"
+    if not config.is_file() or not _unchanged([config], at_ms):
+        return None
+    limit = _codex_limit(codex_home)
+    return codex_budget(found.window or 0, limit) if limit or found.window else None
 
 
 def _codex_unknown(count: str, n: int) -> str:
@@ -2908,13 +2927,9 @@ def _codex(
 
     est = base if checked else run_est(states_now, budget) if counted and budget else None
 
-    # The chat's limit is known for sure only when the settings and the model cache, which holds
-    # the window, are there and did not change after the chat (one removed since may have held
-    # another limit). A rebuild of a list with no cut does not tell it: any larger limit
-    # rebuilds it too.
-    deciding = [codex_home / "config.toml", codex_home / "models_cache.json"]
-    sure = all(f.is_file() for f in deciding) and _unchanged(deciding, at_ms)
-    fact = _codex_fact(rows, names_only, when, codex_table(roots), lead, budget if sure else None)
+    fact = _codex_fact(
+        rows, names_only, when, codex_table(roots), lead, _codex_least(codex_home, found, at_ms)
+    )
     bad = fact.pop("bad")
     unknown = fact.pop("unknown")
     proved = fact.pop("proved")

@@ -71,6 +71,27 @@ def test_reads_each_line_with_its_path(tmp_path):
     )
 
 
+def started(window):
+    payload = {"type": "task_started", "model_context_window": window}
+    return {"type": "event_msg", "payload": payload}
+
+
+def test_reads_the_window_each_turn_start_records(tmp_path):
+    # checked 2026-12-03 (codex-rs protocol.rs TurnStartedEvent, rollout/src/policy.rs): a
+    # turn's start is kept in the log as `task_started` with the model's usable window.
+    write_log(tmp_path, "a", [meta(), started(258_400), turn(), skills(), started(258_400)], 100)
+    got = last_codex_list(tmp_path, None)
+    assert got is not None and not isinstance(got, Unreadable)
+    assert got.window == 258_400
+
+
+def test_a_chat_whose_turns_had_two_windows_has_none(tmp_path):
+    write_log(tmp_path, "a", [meta(), started(258_400), turn(), skills(), started(950_000)], 100)
+    got = last_codex_list(tmp_path, None)
+    assert got is not None and not isinstance(got, Unreadable)
+    assert got.window is None
+
+
 def test_two_lines_of_one_name_keep_each_its_own_path(tmp_path):
     text = (
         "<skills_instructions>\n"

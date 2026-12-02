@@ -946,9 +946,18 @@ def codex_home(home, *, window=None, limit=None):
     return paths
 
 
-def codex_chat(home, lines, at="2026-10-30T12:00:00Z"):
+def codex_chat(home, lines, at="2026-10-30T12:00:00Z", windows=()):
+    """`windows`: the model's window each turn's start in the log records."""
     text = "<skills_instructions>\n" + "\n".join(lines) + "\n</skills_instructions>"
-    write_log(home / ".codex", "a", [meta(), turn(), codex_list_entry(text, at=at)], 100)
+    started = [turn_started(w) for w in windows]
+    write_log(home / ".codex", "a", [meta(), *started, turn(), codex_list_entry(text, at=at)], 100)
+
+
+def turn_started(window):
+    return {
+        "type": "event_msg",
+        "payload": {"type": "task_started", "model_context_window": window},
+    }
 
 
 def rule_skills(paths):
@@ -1110,7 +1119,7 @@ def test_codex_with_no_files_found_gives_no_full_or_cut_verdict(home):
     assert rows["north"]["note"] == "Kitden cannot find its file, so it cannot tell if it was cut."
 
 
-NO_FILE_WHOLE = "Kitden cannot find its file, but it was sent whole."
+NO_FILE_WHOLE = "Kitden cannot find its file, but it was sent in full."
 
 
 def gone_lines(sent: dict[str, str]) -> list[str]:
@@ -1170,19 +1179,22 @@ def test_a_gone_skill_sent_at_the_1024_cap_was_not_cut(home):
 
 
 def settled_before_the_chat(home) -> None:
-    """Codex's settings and model cache last changed before the chat (Oct 30)."""
+    """Codex's settings last changed before the chat (Oct 30)."""
     when = datetime(2026, 10, 1, tzinfo=UTC).timestamp()
     if not (home / ".codex/config.toml").exists():
         (home / ".codex/config.toml").write_text('model = "gpt-6-astra"\n')
-    for name in ("config.toml", "models_cache.json"):
-        os.utime(home / ".codex" / name, (when, when))
+    os.utime(home / ".codex/config.toml", (when, when))
+
+
+# The window the log records for a 272K model: what is left after Codex's headroom (95%).
+USABLE = 258_400
 
 
 def test_a_list_that_used_less_than_its_limit_had_nothing_cut(home):
-    # A cut uses up the room. With the window and the settings as they were in the chat, a
-    # list under its limit (5,440 tokens) cut nothing, the longest description too.
+    # A cut uses up the room. The chat's limit is at least 2% of the window its log records, so
+    # a list under it (5,168 tokens) cut nothing, the longest description too.
     codex_home(home, window=272_000)
-    codex_chat(home, gone_lines({"north": CODEX_A[:30], "south": CODEX_B}))
+    codex_chat(home, gone_lines({"north": CODEX_A[:30], "south": CODEX_B}), windows=[USABLE])
     settled_before_the_chat(home)
     cx = view(home)["codex"]
     assert cx["windows"][0]["result"]["say"] == (
@@ -1192,20 +1204,47 @@ def test_a_list_that_used_less_than_its_limit_had_nothing_cut(home):
     assert cx["lamp"] == "ok"
 
 
-def test_the_limit_says_nothing_when_the_window_may_have_changed_since(home):
+def test_a_limit_in_the_settings_is_the_chats_limit(home):
+    codex_home(home, window=272_000, limit=4_000)
+    codex_chat(home, gone_lines({"north": CODEX_A[:30], "south": CODEX_B}))
+    settled_before_the_chat(home)
+    assert sides(view(home)["codex"])["south"][0] == 0
+
+
+def test_the_limit_says_nothing_when_the_log_has_no_window(home):
     codex_home(home, window=272_000)
     codex_chat(home, gone_lines({"north": CODEX_A[:30], "south": CODEX_B}))
-    # The model cache was written after the chat: the window then is not known.
+    settled_before_the_chat(home)
+    # The model cache has a window, but it may be another than the chat's.
+    assert sides(view(home)["codex"])["south"][0] is None
+
+
+def test_the_limit_says_nothing_when_the_settings_changed_since(home):
+    # They may have held a lower limit in the chat.
+    codex_home(home, window=272_000)
+    codex_chat(home, gone_lines({"north": CODEX_A[:30], "south": CODEX_B}), windows=[USABLE])
+    (home / ".codex/config.toml").write_text('model = "gpt-6-astra"\n')
     assert sides(view(home)["codex"])["south"][0] is None
 
 
 def test_the_limit_says_nothing_when_the_settings_file_is_gone(home):
-    # It may have held a lower limit in the chat, and been removed since.
     codex_home(home, window=272_000)
-    codex_chat(home, gone_lines({"north": CODEX_A[:30], "south": CODEX_B}))
+    codex_chat(home, gone_lines({"north": CODEX_A[:30], "south": CODEX_B}), windows=[USABLE])
     settled_before_the_chat(home)
     (home / ".codex/config.toml").unlink()
     assert sides(view(home)["codex"])["south"][0] is None
+
+
+def test_the_limit_says_nothing_when_a_cut_is_seen(home):
+    # A cut means the list was at its limit: a list under Kitden's limit then had another one
+    # (a profile, a project's settings, `-c`), and the limit proves nothing.
+    paths = codex_home(home, window=272_000)
+    lines = [f"- alpha: {CODEX_A[:20]} (file: {paths['alpha']})", *gone_lines({"delta": "x" * 18})]
+    codex_chat(home, lines, windows=[USABLE])
+    settled_before_the_chat(home)
+    when = (home / ".codex/config.toml").stat().st_mtime
+    os.utime(home / ".codex/models_cache.json", (when, when))  # every other way, it is known
+    assert sides(view(home)["codex"])["delta"][0] is None
 
 
 def test_the_limit_says_nothing_of_a_names_only_list(home):
@@ -1487,7 +1526,7 @@ def test_a_changed_description_does_not_fail_the_check_of_the_others(home):
     )
     assert sides(cx)["tools:helper"] == (
         0,
-        "Its description changed after the chat; it was sent whole.",
+        "Its description changed after the chat; it was sent in full.",
     )
 
 
