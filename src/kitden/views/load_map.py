@@ -18,6 +18,7 @@ from datetime import datetime
 from kitden.changes.actions import KITDEN_GATEWAY
 from kitden.clients.base import PLUGIN_REMOVE, REMOVE_DIRECT, SKILL_REMOVE, listed_columns
 from kitden.clients.claude_account import is_account_plugin
+from kitden.clients.cursor import IMPORT_HINT
 from kitden.model import (
     CLIENT_WORDS,
     CLIENTS,
@@ -139,6 +140,14 @@ def _unknown_why(items: list[Item], column: str) -> str:
     return next(hints, None) or UNKNOWN_STATE.format(CLIENT_WORDS[column])
 
 
+def off_reason(item: Item) -> str | None:
+    """Why an Off item is off, when its hint says: none for Cursor's import of a Claude Code
+    plugin, whose hint says how to change it, not why."""
+    if item.enabled is not Enabled.OFF or item.change_hint == IMPORT_HINT:
+        return None
+    return item.change_hint
+
+
 def _cell(
     column: str,
     loaded: list[Item],
@@ -173,8 +182,7 @@ def _cell(
     if state == "unk":
         why = _unknown_why(items, column)
     elif state == "off":
-        hints = (i.change_hint for i in items if i.enabled is Enabled.OFF and i.change_hint)
-        why = next(hints, None)
+        why = next(filter(None, map(off_reason, items)), None)
     else:
         why = None
     when = STALE.format(_clock(stale)) if stale else None

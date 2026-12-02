@@ -27,7 +27,7 @@ from kitden.views.after import home_path
 from kitden.views.catalog import catalog, installed_inside, plugin_folders
 from kitden.views.effective import effective_view, in_project
 from kitden.views.findings import duplicate_copies
-from kitden.views.load_map import Row, load_map, row_key
+from kitden.views.load_map import Row, load_map, off_reason, row_key
 from kitden.views.skills import inside_skills, skill_catalog, skill_left_without
 from kitden.views.words import (
     CURSOR_READS_OTHERS,
@@ -675,7 +675,7 @@ def library_map(inventory, adapters, project: str | None) -> dict:
             i
             for i in own
             if i.change_hint
-            and (is_account_plugin(i) or i.enabled in (Enabled.UNKNOWN, Enabled.OFF))
+            and (is_account_plugin(i) or i.enabled is Enabled.UNKNOWN or off_reason(i))
         )
         if note := next(hinted, None):
             entry["note"] = note.change_hint

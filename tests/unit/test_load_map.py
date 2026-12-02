@@ -1,5 +1,6 @@
 """Load map: items in rows, the three clients in columns (redesign plan, Task 1)."""
 
+import json
 import shutil
 from dataclasses import replace
 
@@ -7,20 +8,24 @@ import pytest
 
 from kitden.clients.claude_code import ORG_OFF
 from kitden.clients.codex import REMOTE_HINT
+from kitden.clients.cursor import IMPORT_HINT
 from kitden.demo import build_demo_home
 from kitden.model import (
     CLIENT_WORDS,
     CLIENTS,
     Client,
     ClientStatus,
+    Enabled,
     Item,
     ItemKind,
     Scope,
     Source,
     SourceKind,
 )
+from kitden.views.commands import commands_for
 from kitden.views.explain import explain
-from kitden.views.inventory import Inventory, build_inventory
+from kitden.views.inventory import Inventory, build_inventory, default_adapters
+from kitden.views.library_map import library_map
 from kitden.views.load_map import _clock, load_map, map_dict
 from tests.conftest import make_home, write_cursor_fixture_state
 from tests.unit.test_local_gateway_move import add_claude, add_cursor
@@ -438,3 +443,35 @@ def test_an_off_cell_says_why_when_its_item_does(home, tmp_path, monkeypatch):
     monkeypatch.setenv("KITDEN_ORG_DIR", str(org))
     cell = rows_by(load_map(build_inventory(home), None), "skill", "brandkit").cells["claude_code"]
     assert (cell.state, cell.reason) == ("off", ORG_OFF)
+
+
+def test_an_off_plugin_cursor_imports_shows_no_reason(home):
+    # Its hint says how to change it, not why it is off: the Off cell, the map note and `why`
+    # stay as before. Its Commands… note keeps the hint, as does an On import.
+    settings = home / ".claude/settings.json"
+    data = json.loads(settings.read_text())
+    data["enabledPlugins"]["superpowers@claude-plugins-official"] = False
+    settings.write_text(json.dumps(data))
+    inventory = build_inventory(home)
+    adapters = {a.id: a for a in default_adapters(home)}
+    imports = {i.name: i for i in inventory.items if i.change_hint == IMPORT_HINT}
+    off = imports["superpowers@claude-plugins-official"]
+    assert off.enabled is Enabled.OFF
+    cell = plugin_row(load_map(inventory, None), off.name).cells["cursor"]
+    assert (cell.state, cell.reason) == ("off", None)
+    (found,) = [d for d in explain(inventory, off.name, "plugin", None) if d["id"] == off.id]
+    assert found["why"] == "Does not load: it is turned off."
+    entry = next(
+        e
+        for g in library_map(inventory, adapters, None)["groups"]
+        for e in g["items"]
+        if off.id in e["items"].get("cursor", [])
+    )
+    assert "note" not in entry
+    assert [c.note for c in commands_for(off, adapters)] == [IMPORT_HINT]
+    # An On import keeps its hint.
+    data["enabledPlugins"]["superpowers@claude-plugins-official"] = True
+    settings.write_text(json.dumps(data))
+    on = next(i for i in build_inventory(home).items if i.id == off.id)
+    assert (on.enabled, on.change_hint) == (Enabled.ON, IMPORT_HINT)
+    assert [c.note for c in commands_for(on, adapters)] == [IMPORT_HINT]

@@ -11,6 +11,7 @@ from kitden.views.affects import affects
 from kitden.views.effective import effective_view, in_project
 from kitden.views.findings import base_name
 from kitden.views.load_map import category as category_of
+from kitden.views.load_map import off_reason
 from kitden.views.words import SKILL_STATE_WORDS, STATE_WORDS
 
 
@@ -113,7 +114,7 @@ def why(item: Item, view, loaded: set[str]) -> str:
             return f"Merged with the {winner.scope} definition; its fields win."
         return f"Does not load: the {winner.scope} definition overrides it."
     if item.enabled is Enabled.OFF:
-        return item.change_hint or "Does not load: it is turned off."
+        return off_reason(item) or "Does not load: it is turned off."
     if item.project and item.project != view.project:
         return "Does not load here: it belongs to another project."
     return "Does not load here: its plugin is not loaded."
