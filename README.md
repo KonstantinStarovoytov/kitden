@@ -27,6 +27,7 @@ A backfill installs each release with the dependencies of its release day; a nig
 | 0.11.1 | 46.576 (46.404–46.78) | 0.25 (0.24–0.26) | 0.03 (0.02–0.04) | 0.0 (0.0–0.0) | 548, 348445 | AMD EPYC 9V45 96-Core Processor | night 2026-11-24 |
 | 0.12.0 | 47.018 (46.952–47.112) | 0.44 (0.44–0.45) | 0.06 (0.04–0.07) | 0.0 (0.0–0.0) | 548, 348445 | AMD EPYC 7763 64-Core Processor | night 2026-11-25 |
 | 0.13.0 | 47.239 (47.063–47.415) | 0.4 (0.38–0.4) | 0.08 (0.08–0.09) | 0.0 (0.0–0.008) | 549, 356777 | INTEL(R) XEON(R) PLATINUM 8573C | night 2026-11-26 |
+| 1.0.0 | 47.231 (47.084–47.362) | 0.39 (0.38–0.4) | 0.05 (0.04–0.06) | 0.008 (0.008–0.012) | 549, 357760 | AMD EPYC 9V45 96-Core Processor | night 2026-12-03 |
 
 Charts of peak memory and CPU to ready by release: https://konstantinstarovoytov.github.io/kitden-sdlc/desk/#use
 
@@ -36,6 +37,7 @@ A is the newest release, B is `main` that night, measured in turn in the same jo
 
 | Night | A | B | Peak A | Peak B | CPU to ready A | CPU to ready B | Idle CPU B | Growth B | Gateway idle CPU B | Gateway growth B | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-03 | 1.0.0 | main@54ac561 | 47.231 (47.084–47.362) | 47.268 (47.149–47.383) | 0.39 (0.38–0.4) | 0.38 (0.38–0.41) | 0.06 (0.04–0.06) | 0.016 (0.008–0.017) | 0.0 (0.0–0.0) | 0.012 (0.008–0.013) | — |
 | 2026-12-01 | 0.13.0 | main@794760f | 47.043 (46.895–47.153) | 47.616 (47.497–47.698) | 0.45 (0.45–0.45) | 0.64 (0.63–0.68) | 0.07 (0.07–0.08) | 0.008 (0.0–0.008) | 0.0 (0.0–0.0) | 0.008 (0.005–0.009) | Not compared: the samples differ (0.13.0: 549 items, 356777 bytes; main@794760f: 549 items, 357760 bytes). |
 | 2026-11-30 | 0.13.0 | main@7e2d0c1 | 47.809 (47.661–47.874) | 47.952 (47.849–48.095) | 0.28 (0.28–0.29) | 0.29 (0.28–0.3) | 0.08 (0.08–0.1) | 0.017 (0.016–0.021) | 0.0 (0.0–0.0) | 0.004 (0.004–0.008) | Not compared: the samples differ (0.13.0: 549 items, 356777 bytes; main@7e2d0c1: 549 items, 357760 bytes). |
 | 2026-11-29 | 0.13.0 | main@49ccbaa | 47.514 (47.301–47.546) | 47.669 (47.485–47.874) | 0.4 (0.39–0.41) | 0.41 (0.39–0.42) | 0.09 (0.08–0.1) | 0.02 (0.016–0.021) | 0.0 (0.0–0.0) | 0.004 (0.0–0.005) | Not compared: the samples differ (0.13.0: 549 items, 356777 bytes; main@49ccbaa: 549 items, 357760 bytes). |
