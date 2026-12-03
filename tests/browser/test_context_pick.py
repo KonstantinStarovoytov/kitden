@@ -182,6 +182,11 @@ def test_the_whole_group_head_folds_the_group_and_a_badge_is_whole(page, demo):
     page.mouse.move(x + 40, y + 30, steps=4)
     expect(page.locator(".sw-marquee")).to_have_count(0)
     page.mouse.up()
+    # The drag may have scrolled the page (a text selection near the window's edge): where the
+    # head is now.
+    box = head.bounding_box()
+    assert box
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] - 2
     page.mouse.click(x, y)
     expect(group.locator(".ctx-gtoggle")).to_have_attribute("aria-expanded", "false")
 

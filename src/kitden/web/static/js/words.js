@@ -27,5 +27,4 @@ export const OTHER_FOLDERS = "Other folders";
 export const PICK_BAR = { selected: (n) => `${n} selected`, off: "Turn off", on: "Turn on", clear: "Clear" };
 // On Context: the picked skills that cannot be turned off from the page.
 export const leftOut = (n) => `${n} can't be picked: ${n === 1 ? "its Details say" : "their Details say"} why`;
-export const CONTEXT_PICK_HINT = "To turn several off at once, Cmd- or Ctrl-click them, Shift-click a run, or drag across them.";
 export const CONTEXT_PICK_TIP = "One row in the preview for each skill, applied together. Escape lets them go.";

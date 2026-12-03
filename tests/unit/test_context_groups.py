@@ -76,9 +76,9 @@ def test_each_skill_is_in_the_group_of_its_source(home):
     assert plug["switch"] == card["skills"][1]["plugin_switch"]
     assert plug["switch"]["label"] == "Turn off plug" and plug["why"] is None
     assert groups["own"]["name"] == "Your skills" and groups["own"]["switch"] is None
-    # No switch: each says why, and where to go.
+    # No switch: a fact of the setup says why; built-in skills need none (their own switches).
     assert groups["built_in"]["name"] == "Built into Claude Code"
-    assert groups["built_in"]["why"] == words.GROUP_WHY_BUILT_IN
+    assert groups["built_in"]["why"] is None
     assert (groups["app"]["name"], groups["app"]["why"]) == (words.SOURCE_APP, words.NOTE_APP)
     assert groups["other:venture"]["why"] == words.NOTE_OTHER_PLUGIN.format("venture")
     assert all(g["lookup"] is None for k, g in groups.items() if k != f"plugin:{key}")

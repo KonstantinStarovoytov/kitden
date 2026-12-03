@@ -2550,31 +2550,12 @@ test('on a card with nothing to pick a press with Cmd, Ctrl or Shift opens Detai
   assert.equal(isPanelOpen(), false);
 });
 
-test('an open group with two pills that can be picked says how to pick several, once on the page', async () => {
-  const { CONTEXT_PICK_HINT } = await import('../../src/kitden/web/static/js/words.js');
+test('no group says how to pick several: the page carries no lines on how to use it', async () => {
   await onClaude();
   showPicks();
-  const hints = () => byClass(main, 'ctx-ghint');
-  const hintIn = () => groupBoxes().find((box) => byClass(box, 'ctx-ghint').length)?.dataset.group;
-  // "own" and "mine" both have two or more; plug has none: the first open one says it.
-  assert.equal(hints().length, 1);
-  assert.equal(text(hints()[0]), CONTEXT_PICK_HINT);
-  assert.equal(hintIn(), 'own');
-  // Inside the fold, after the group's own words and before its pills.
-  const cloud = byClass(headOf('own'), 'ctx-cloud')[0];
-  assert.equal(hints()[0].parentNode, cloud.parentNode);
-  assert.equal(hints()[0].parentNode.children.indexOf(hints()[0]) + 1, hints()[0].parentNode.children.indexOf(cloud));
-  await fire(toggleOf('own'), 'click');
-  assert.equal(hints().length, 1);
-  assert.equal(hintIn(), 'mine');
-  await fire(toggleOf('mine'), 'click');
-  assert.equal(hints().length, 0);
-  await fire(toggleOf('own'), 'click');
-  assert.equal(hintIn(), 'own');
-  // It stays where it is across a redraw.
-  showPicks(PICKS, { again: true });
-  assert.equal(hints().length, 1);
-  assert.equal(hintIn(), 'own');
+  // The owner, 2026-12-03: how to pick is the guide's, not a line in a card.
+  assert.ok(groupBoxes().length > 1);
+  assert.doesNotMatch(text(main), /Cmd|Ctrl|Shift-click|drag across|in its Details/);
 });
 
 // A drag across the groups, as dragPick hears it: a press on `target`, then a move far enough to
@@ -2678,13 +2659,12 @@ test('the count is a polite status in the slot, there before the bar shows, said
   assert.equal(text(status), '');
 });
 
-test("a press on a group's why line or on the hint starts no drag, so the text can be selected", async () => {
+test("a press on a group's why line starts no drag, so the text can be selected", async () => {
   await onClaude();
   const why = { ...PICKS, groups: PICKS.groups.map((g) => (g.key === 'own' ? { ...g, why: 'Your own folder.' } : g)) };
   showPicks(why);
-  const line = byClass(headOf('own'), 'ctx-gwhy').find((n) => !n.classList.contains('ctx-ghint'));
+  const line = byClass(headOf('own'), 'ctx-gwhy')[0];
   assert.equal(dragFrom(line), false);
-  assert.equal(dragFrom(byClass(main, 'ctx-ghint')[0]), false);
   assert.deepEqual(pickedNames(), []);
   // A press on a pill still starts one.
   assert.equal(dragFrom(pillOf('alpha')), true);
