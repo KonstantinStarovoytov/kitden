@@ -278,19 +278,26 @@ def test_add_offers_follow_the_choice_at_once(page):
         if (i["client"], i["name"], i["scope"]) == ("claude_code", "github", "user")
     )
 
-    def offers():
-        rows = {r["name"]: r for r in page.get("/api/library?kind=mcp_server").json()["rows"]}
-        return {c: cell["add"] for c, cell in rows["github"]["cells"].items()}
+    def columns():
+        answer = page.get("/api/map").json()
+        return {c["id"] for c in answer["columns"]}, answer["rows"]
 
-    assert offers()["codex"] is not None
+    cols, rows = columns()
+    github_row = next(r for r in rows if r["kind"] == "mcp_server" and r["name"] == "github")
+    assert "codex" in cols
+    assert "codex" in github_row["cells"]
     _post(page, "codex", False)
-    assert "codex" not in offers()
+    clients = {c["id"]: c for c in page.get("/api/clients").json()}
+    assert clients["codex"]["status"] == "off"
+    cols, _ = columns()
+    assert "codex" not in cols
     answer = _add(page, github["id"], "codex")
     assert answer.status_code == 422
     assert answer.json()["detail"] == "Codex is turned off in Kitden."
     assert "github" not in (page.home / ".codex/config.toml").read_text()
     _post(page, "codex", True)
-    assert offers()["codex"] is not None
+    cols, _ = columns()
+    assert "codex" in cols
     assert _add(page, github["id"], "codex").status_code == 200
 
 

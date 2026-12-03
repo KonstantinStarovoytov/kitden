@@ -11,6 +11,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 - **No how-to lines in Context's groups:** a group no longer says how to pick several skills or
   that each skill's switch is in its Details; the guide says it.
+- **The menu highlight stays on its icon in a narrow window:** in the top row the Overview count
+  sits on its icon's corner and takes no room, so the icons are spaced evenly (#283).
 
 ### 1.1.0
 
