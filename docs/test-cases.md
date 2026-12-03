@@ -37,6 +37,7 @@ Each row says what covers it:
 | What the page does | Covered by |
 | --- | --- |
 | The top bar: search box and project switch keep their room, also at 800 px | `test_top_bar.py` |
+| The menu as a row at 800 px: the mark stays on its link when the Overview count changes; the icons are spaced evenly | `test_rail_row.py` |
 | One search box finds a server from the Overview and opens the Gateway | `test_worst_first.py` |
 | A page change fades the old page at its own size; with reduced motion it draws at once | `test_page_change.py` |
 | Open Details survive a rescan the page did by itself: a moved copy, a gone item, focus and scroll, a waiting change, open folds | `test_live_details.py` |

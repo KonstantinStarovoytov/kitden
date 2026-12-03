@@ -7,6 +7,11 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ## Done
 
+### Not yet released
+
+- **The menu highlight stays on its icon in a narrow window:** in the top row the Overview count
+  sits on its icon's corner and takes no room, so the icons are spaced evenly (#283).
+
 ### 1.1.0
 
 - **Context says the limit once, and tells chats of one day apart:** the share stands beside the
