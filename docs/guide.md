@@ -185,8 +185,8 @@ many showed only a name; press the count in the verdict to open the groups of th
 The groups you can turn off come first. A plugin's header has its **Turn
 off** switch; the bar and the estimate count it at once, before you apply it. Your skills,
 a project's and the built-in ones have no switch for the whole group. Each of your skills has its
-own, in its Details, and so do most built-in ones. Where something else decides, such as a project's own settings, the open group says
-so.
+own, in its Details, and so do most built-in ones. Where something else decides, such as a
+project's own settings, the open group says so.
 
 **To turn several skills off at once,** Cmd- or Ctrl-click them, Shift-click a run, drag across
 them, or press Shift+Space on one. A picked skill has a check
