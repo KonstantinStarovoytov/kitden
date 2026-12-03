@@ -9,6 +9,9 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Context says the limit once, and tells chats of one day apart:** the share stands beside the
+  limit on the bar ("Limit: 8,000 characters · 1%") and leaves the top paragraph; each row of the
+  chat menu has the time of day ("Oct 1, 14:00") (#PR).
 - **Codex's verdict when a skill file is gone:** Kitden works out from Codex's own rule which
   skills went whole, finds a moved skill or a plugin's new version folder, and names only the
   skills it still cannot tell for (#277).

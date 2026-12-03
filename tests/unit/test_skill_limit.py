@@ -51,7 +51,7 @@ def test_the_page_offers_the_first_share_on_the_list_that_fits_every_description
     steps = cc["limit"].pop("steps")
     assert cc["limit"].pop("param") == "fraction"
     assert cc["limit"] == {
-        "now": "1% of the context window: 8,000 characters",
+        "now": "The default",
         "offer": {
             "fraction": 0.011,
             "label": "Set to 1.1%",
@@ -94,7 +94,11 @@ def test_a_share_above_the_default_offers_the_next_step_and_back(home):
     # list, and 1.1% (8,800) is the first share above it.
     assert cc["checked"]
     limit = cc["limit"]
-    assert limit["now"] == "1.05% of the context window: 8,400 characters"
+    assert limit["now"] == "Set in Claude Code settings"
+    assert [s["limit"] for s in limit["steps"] if s.get("now")] == [8_400]
+    # The bar says the share; the lede does not.
+    assert cc["windows"][0]["share"] == "1.05%"
+    assert cc["lede"].endswith("to choose the right skill.")
     assert limit["offer"]["fraction"] == 0.011
     assert limit["back"] == {"fraction": "default", "label": "Back to 1%"}
     assert [s["value"] for s in limit["steps"]] == ["default", 0.0105, *CLAUDE_SHARES[1:]]
@@ -116,7 +120,8 @@ def test_a_share_off_the_list_still_works_and_offers_the_list_values_above_it(ho
     # 0.0375 is not on the list (an older build or a hand wrote it): it is the limit now.
     write_json(home / ".claude/settings.json", {"skillListingBudgetFraction": 0.0375})
     limit = view(home)["claude_code"]["limit"]
-    assert limit["now"] == "3.75% of the context window: 30,000 characters"
+    assert limit["now"] == "Set in Claude Code settings"
+    assert [s["limit"] for s in limit["steps"] if s.get("now")] == [30_000]
     assert limit["offer"]["fraction"] == 0.04
     assert limit["back"] == {"fraction": "default", "label": "Back to 1%"}
     values = [s["value"] for s in limit["steps"]]
@@ -130,7 +135,8 @@ def test_a_share_of_four_and_a_half_percent_is_read_and_offers_only_back(home):
     manifold_chat(home, [f"s{i:02}" for i in range(40)])
     write_json(home / ".claude/settings.json", {"skillListingBudgetFraction": 0.045})
     limit = view(home)["claude_code"]["limit"]
-    assert limit["now"] == "4.5% of the context window: 36,000 characters"
+    assert limit["now"] == "Set in Claude Code settings"
+    assert [s["limit"] for s in limit["steps"] if s.get("now")] == [36_000]
     assert limit["offer"] is None
     assert limit["back"] == {"fraction": "default", "label": "Back to 1%"}
     assert [s["value"] for s in limit["steps"]] == ["default", *CLAUDE_SHARES[1:], 0.045]
@@ -141,7 +147,7 @@ def test_a_share_of_five_percent_is_above_the_ceiling_with_nothing_to_raise(home
     manifold_chat(home, [f"s{i:02}" for i in range(40)])
     write_json(home / ".claude/settings.json", {"skillListingBudgetFraction": 0.05})
     limit = view(home)["claude_code"]["limit"]
-    assert limit["now"] == "5% of the context window: 40,000 characters"
+    assert limit["now"] == "Set in Claude Code settings"
     assert limit["offer"] is None
     assert limit["back"] == {"fraction": "default", "label": "Back to 1%"}
     assert [s["value"] for s in limit["steps"]] == ["default", *CLAUDE_SHARES[1:], 0.05]
@@ -150,10 +156,11 @@ def test_a_share_of_five_percent_is_above_the_ceiling_with_nothing_to_raise(home
 
 def test_a_share_above_the_ceiling_that_fits_everything_offers_only_back(home):
     cut_chat(home)
-    for share, now in ((0.045, "4.5%"), (0.05, "5%")):
+    for share in (0.045, 0.05):
         write_json(home / ".claude/settings.json", {"skillListingBudgetFraction": share})
         limit = view(home)["claude_code"]["limit"]
-        assert limit["now"].startswith(f"{now} of the context window")
+        assert limit["now"] == "Set in Claude Code settings"
+        assert [s["value"] for s in limit["steps"] if s.get("now")] == [share]
         assert limit["offer"] is None and limit["why"] is None
         assert limit["back"] == {"fraction": "default", "label": "Back to 1%"}
         assert [s["value"] for s in limit["steps"]] == ["default", *CLAUDE_SHARES[1:], share]
@@ -299,7 +306,7 @@ def test_the_suggestion_is_the_first_share_that_holds_the_whole_list(home, lengt
     usage(home, {name: 100 - i for i, name in enumerate(names)})
     claude_chat(home, {name: text if i < sent else None for i, name in enumerate(names)})
     limit = view(home)["claude_code"]["limit"]
-    assert limit["now"] == "1% of the context window: 30,000 characters"
+    assert limit["now"] == "The default"
     assert limit["offer"]["fraction"] == share
     assert limit["offer"]["say"] == f"{words.percent(share)}: all 30 skills fit"
     fits = {step["value"]: step["short"] for step in limit["steps"]}
@@ -464,12 +471,12 @@ def test_after_a_raise_the_chat_keeps_its_own_limit_and_the_page_says_it_changed
     cut_chat(home)
     write_json(home / ".claude/settings.json", {"skillListingBudgetFraction": 0.015})
     cc = view(home)["claude_code"]
-    assert cc["lede"].endswith(
-        "Your Claude Code settings let this list use 1.5% of the context window."
-    )
+    # The line under the verdict says the share now, so the lede does not.
+    assert cc["lede"].endswith("to choose the right skill.")
     # The chat was sent under 1%: its card keeps that limit and its own verdict.
     fact = cc["windows"][0]
-    assert fact["budget"] == 8_000
+    assert (fact["budget"], fact["share"]) == (8_000, "1%")
+    assert cc["windows"][1]["share"] == "1.5%"
     assert fact["result"]["misfit"]["n"] == 1
     assert cc["checked"] and len(cc["windows"]) == 2
     assert cc["changed"] == [
@@ -480,7 +487,7 @@ def test_after_a_raise_the_chat_keeps_its_own_limit_and_the_page_says_it_changed
     # Nothing to raise; Back to 1% stays reachable.
     limit = cc["limit"]
     assert limit["offer"] is None and limit["why"] is None
-    assert limit["now"] == "1.5% of the context window: 12,000 characters"
+    assert limit["now"] == "Set in Claude Code settings"
     assert limit["back"] == {"fraction": "default", "label": "Back to 1%"}
 
 
@@ -488,7 +495,8 @@ def test_with_the_chat_at_todays_share_nothing_is_said_to_have_changed(home):
     cut_chat(home)
     cc = view(home)["claude_code"]
     assert cc["changed"] == [] and cc["windows"][0]["budget"] == 8_000
-    assert cc["lede"].endswith("Claude Code lets this list use 1% of the context window.")
+    assert cc["windows"][0]["share"] == "1%"
+    assert cc["lede"].endswith("to choose the right skill.")
 
 
 def test_a_chat_that_ends_at_no_limit_kitden_knows_draws_no_limit(home):
@@ -508,13 +516,17 @@ def test_a_chat_that_ends_at_no_limit_kitden_knows_draws_no_limit(home):
         "the new list."
     )
     assert cc["changed"][1].startswith("Estimate:")
+    # That line says the share now: the lede does not say it again.
+    assert cc["lede"].endswith("to choose the right skill.")
 
 
-def test_the_fixed_budget_lede_is_unchanged(home):
+def test_the_fixed_budget_is_said_on_the_card_not_in_the_lede(home):
     cut_chat(home)
     write_json(home / ".claude/settings.json", {"env": {"SLASH_COMMAND_TOOL_CHAR_BUDGET": "8000"}})
-    lede = view(home)["claude_code"]["lede"]
-    assert lede.endswith("Your Claude Code settings limit this list to 8,000 characters.")
+    cc = view(home)["claude_code"]
+    assert cc["windows"][0]["title"] == "8,000 characters"
+    assert cc["windows"][0]["share"] is None
+    assert cc["lede"].endswith("to choose the right skill.")
 
 
 def test_a_hand_written_true_is_replaced_and_undo_puts_it_back(home):
@@ -633,7 +645,7 @@ def test_a_chat_the_rule_does_not_rebuild_gets_the_first_share_that_fits_the_cou
     cc = view(home)["claude_code"]
     assert not cc["checked"] and cc["windows"][0]["budget"] == 8_000
     limit = cc["limit"]
-    assert limit["now"] == "1% of the context window: 8,000 characters"
+    assert limit["now"] == "The default"
     assert limit["why"] is None
     assert limit["offer"] == {
         "fraction": 0.017,  # 13,600; 1.5% is 12,000, under 12,059
@@ -1027,7 +1039,7 @@ def test_after_the_limit_was_set_the_counted_chat_keeps_its_own_limit(home):
     ]
     limit = cc["limit"]
     assert limit["offer"] is None and limit["why"] is None
-    assert limit["now"] == "2% of the context window: 16,000 characters"
+    assert limit["now"] == "Set in Claude Code settings"
     assert limit["back"] == {"fraction": "default", "label": "Back to 1%"}
     # A count says which fit only where everything fits: from 1.7% (13,600 of the 12,059
     # needed). Below, about how many show only a name.

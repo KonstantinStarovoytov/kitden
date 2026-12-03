@@ -113,7 +113,8 @@ def test_the_menu_and_a_picked_chat_read_the_worktrees(home):
     claude(home, "atlas", home / "work/atlas", OLDER)
     rows = chat_menu(home, home / ".codex", _claude_folder(home), "claude_code", str(kitden))
     assert [r["id"] for r in rows] == ["yours", "older"]
-    assert rows[0]["label"] == "Nov 30 · Opus 5.5 · kitden"
+    assert rows[0]["label"].startswith("Nov 30, ")
+    assert rows[0]["label"].endswith(" · Opus 5.5 · kitden")
     assert picked_chat("claude_code", home / ".claude", "older", str(kitden)).chat == "older"
 
 

@@ -358,7 +358,8 @@ function zoom(card, w, r, at, heat, control = null, { name = PICTURE.list, room 
   if (w.budget) {
     const line = el("i", "ctx-limit");
     line.style.left = `${pct(limit)}%`;
-    const flag = el("span", "ctx-flag", `Limit: ${fmt(w.budget)} ${card.unit}`);
+    // The limit and its share of the window, said here only (the lede leaves them out).
+    const flag = el("span", "ctx-flag", `Limit: ${fmt(w.budget)} ${card.unit}${w.share ? ` · ${w.share}` : ""}`);
     if (pct(limit) > 70) flag.style.right = "0";
     else flag.style.left = `calc(${pct(limit)}% + 8px)`;
     const chip = (word, middle) => {

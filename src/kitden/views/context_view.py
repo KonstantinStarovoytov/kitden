@@ -69,6 +69,7 @@ from kitden.context.tables import (
     CODEX_DESCRIPTION_CAP,
     CODEX_LIMIT_STEP,
     CODEX_MAX_LIMIT,
+    CODEX_SHARE,
 )
 from kitden.local_gateway.project import belongs_to, chat_project
 from kitden.local_gateway.settings import as_dict
@@ -202,10 +203,11 @@ def chat_menu(
 
 
 def _menu_row(sent: SentList, default: bool) -> dict:
-    """ "Nov 29 · Opus 5.5 · kitden", and the line under it."""
+    """ "Nov 29, 14:05 · Opus 5.5 · kitden", and the line under it. The time of day tells the
+    chats of one day apart."""
     model = _model_name(sent.model) if sent.client == "claude_code" else sent.model
     folder = Path(chat_project(sent.folder)).name if sent.folder else None
-    label = " · ".join(p for p in (_when(sent.typed or sent.at)[0], model, folder) if p)
+    label = " · ".join(p for p in (_when(sent.typed or sent.at, clock=True)[0], model, folder) if p)
     kind = words.CHAT_KIND_SUB.get(sent.kind)
     if default:
         sub = words.CHAT_SUB_LAST_HERE.format(kind=kind) if kind else words.CHAT_SUB_YOURS
@@ -221,7 +223,7 @@ def _card(client: str, **parts) -> dict:
     card = {
         "client": client,
         "lamp": "none",
-        "lede": words.CONTEXT_LEDE + words.CONTEXT_LIMITS[client],
+        "lede": f"{words.CONTEXT_LEDE} {words.CONTEXT_LIMITS[client]}",
         "message": None,
         "unit": "tokens" if client == "codex" else "characters",
         "fact": None,
@@ -554,13 +556,17 @@ def _no_list_card(client: str, items: list[Item], found: Unreadable | None, name
     )
 
 
-def _when(at: str) -> tuple[str, int]:
-    """ "Nov 6" on this computer's clock, and the time in ms; ("", now) when it does not parse."""
+def _when(at: str, clock: bool = False) -> tuple[str, int]:
+    """ "Nov 6" on this computer's clock ("Nov 6, 14:05" with `clock`), and the time in ms;
+    ("", now) when it does not parse."""
     try:
         moment = datetime.fromisoformat(at.replace("Z", "+00:00")).astimezone()
     except ValueError:
         return "", int(datetime.now().timestamp() * 1000)
-    return f"{MONTHS[moment.month - 1]} {moment.day}", int(moment.timestamp() * 1000)
+    date = f"{MONTHS[moment.month - 1]} {moment.day}"
+    if clock:
+        date += f", {moment:%H:%M}"
+    return date, int(moment.timestamp() * 1000)
 
 
 def _on_date(date: str) -> str:
@@ -679,8 +685,19 @@ def _link(said: str, keys: list[str]) -> dict:
     return {"words": said, "skills": keys}
 
 
-def _window_card(title: str, models: str, tag: str, budget: int | None, result: dict) -> dict:
-    return {"title": title, "models": models, "tag": tag, "budget": budget, "result": result}
+def _window_card(
+    title: str, models: str, tag: str, budget: int | None, result: dict, share: str | None
+) -> dict:
+    """A window card. `share`: the share of the window its limit is ("1%"), shown beside the limit
+    at the bar; None for a limit set in characters or tokens."""
+    return {
+        "title": title,
+        "models": models,
+        "tag": tag,
+        "budget": budget,
+        "share": share,
+        "result": result,
+    }
 
 
 # Claude Code
@@ -700,11 +717,12 @@ def _claude_lede(files: list[Path]) -> str:
     default share. One for a card with a chat and one without."""
     setting = _claude_setting(files)
     if setting is not None:
-        return words.CONTEXT_LEDE + words.CONTEXT_LIMIT_SET["claude_code"].format(n=f"{setting:,}")
-    fraction = _claude_fraction(files)
-    if fraction is not None:
-        return words.CONTEXT_LEDE + words.CLAUDE_SHARE_SET.format(share=_percent(fraction))
-    return words.CONTEXT_LEDE + words.CONTEXT_LIMITS["claude_code"]
+        limit = words.CONTEXT_LIMIT_SET["claude_code"].format(n=f"{setting:,}")
+    elif (fraction := _claude_fraction(files)) is not None:
+        limit = words.CLAUDE_SHARE_SET.format(share=_percent(fraction))
+    else:
+        limit = words.CONTEXT_LIMITS["claude_code"]
+    return f"{words.CONTEXT_LEDE} {limit}"
 
 
 def _claude_setting(files: list[Path]) -> int | None:
@@ -1255,7 +1273,7 @@ def _claude_limit(
     if pair is None or fits is None:
         return limit | {"why": words.LIMIT_NOT_ESTIMATED}
     budget = claude_budget(*pair, share)
-    limit["now"] = words.LIMIT_NOW.format(share=_percent(share), n=f"{budget:,}")
+    limit["now"] = words.LIMIT_NOW_DEFAULT if holder is None else words.CLAUDE_SETTING
     if fits.lines:
         limit["counted"] = fits.lines
     skills, now = fits.skills, fits.at(budget)
@@ -1996,11 +2014,9 @@ def _claude(
         title = words.WINDOW_TITLE.format(size=_size(window)) if window else words.UNKNOWN_WINDOW
         source = words.WORKED_OUT if worked_out else None
         models = " · ".join(p for p in (_model_name(found.model), found.surface, source) if p)
-    windows = [
-        _window_card(
-            title, models, _tag(date, found.folder, folder, found.kind, on_pick), then_budget, fact
-        )
-    ]
+    tag = _tag(date, found.folder, folder, found.kind, on_pick)
+    then_shown = None if setting is not None else _percent(then_share or share)
+    windows = [_window_card(title, models, tag, then_budget, fact, then_shown)]
 
     # What the next chats get at each limit, in these states: by the rule, or by a count when the
     # rule does not rebuild the chat (or cannot run) but its limit is known.
@@ -2079,6 +2095,7 @@ def _claude(
         elif counted and (then_share is not None or holds):
             count = count_says(states_now, budget, words.ESTIMATE)
             expected, say = count["result"], count["say"]
+    limit_said = say is not None and (then_share is not None or unknown_then)
     if say is not None:
         shown = _percent(share)
         if then_share is not None and other_skills:
@@ -2103,7 +2120,9 @@ def _claude(
         fit = claude_rule(skills, limit, cap)
         result = _claude_estimate(skills, fit, _on(other), words.ESTIMATE, cap)
         title = words.WINDOW_TITLE.format(size=_size(other))
-        windows.append(_window_card(title, shown, words.ESTIMATE_TAG, limit, result))
+        windows.append(
+            _window_card(title, shown, words.ESTIMATE_TAG, limit, result, _percent(share))
+        )
 
     # The limit line counts what the preview's changes leave. While they wait it keeps the places
     # above today's share that the setup without them has, or that a new limit in the tray is on.
@@ -2252,9 +2271,15 @@ def _claude(
         # Claude Code records their use is not checked (docs/clients.md).
         listed_then = skill["key"] in in_chat and not skill["built_in"]
         skill["unused"] = bool(usage) and listed_then and skill["used"] == words.USED_NONE
+    # The limit is said once: at the bar when it shows today's limit, or in the line that says it
+    # changed. The lede says it only where neither does, or for a picked project of its own limit.
+    today = then_budget is not None and then_budget == budget
+    lede = _claude_lede(picked)
+    if lede == _claude_lede(files) and (today or limit_said):
+        lede = words.CONTEXT_LEDE
     return _card(
         client,
-        lede=_claude_lede(picked),
+        lede=lede,
         # Grey: Kitden cannot judge that chat (the limit may have dropped a skill set now).
         lamp="warn" if misfit else "none" if now else "ok",
         # An estimate that cannot be checked is explained under "How this is counted".
@@ -2702,8 +2727,7 @@ def _codex_limit_card(
     if base is None or not checked or budget is None:
         return card | {"why": words.LIMIT_NOT_ESTIMATED, "steps": steps([]) if back else []}
     shown = words.TOKENS.format(n=f"{budget:,}")
-    said = words.CODEX_LIMIT_NOW_SET if limit is not None else words.CODEX_LIMIT_NOW_DEFAULT
-    card["now"] = said.format(n=f"{budget:,}")
+    card["now"] = words.CODEX_SETTING if limit is not None else words.LIMIT_NOW_DEFAULT
     assert now is not None
     above = range(
         (budget // CODEX_LIMIT_STEP + 1) * CODEX_LIMIT_STEP, CODEX_MAX_LIMIT + 1, CODEX_LIMIT_STEP
@@ -2953,7 +2977,12 @@ def _codex(
         title = words.WINDOW_TITLE.format(size=_size(window or 0))
         models = sent_list.model or ""
     tag = _tag(date, sent_list.folder, folder, found.kind, on_pick)
-    windows = [_window_card(title, models, tag, then_budget, fact)]
+    default = window and codex_budget(window, None)
+    # The share beside the limit, where the chat's limit was the default 2% of its window.
+    then_shown = words.percent(CODEX_SHARE) if then_budget and then_budget == default else None
+    if limit is not None and not then_found:
+        then_shown = None
+    windows = [_window_card(title, models, tag, then_budget, fact, then_shown)]
     lengths = {r.key: len(r.full or "") for r in rows_est}
     # The limit line counts what the preview's changes leave (as for Claude Code).
     changes = _changes(draft, states, SWITCHES[client])
@@ -2993,6 +3022,7 @@ def _codex(
             expect["room"] = words.ROOM_LEFT.format(left=left, unit="tokens")
         changed = [words.SKILLS_CHANGED] if new or other_skills else []
         changed += [words.CODEX_COUNTED, expect["say"]]
+    limit_said = checked and bool(expect or not_counted) and then_found
     if checked and (expect or not_counted):
         shown = words.TOKENS.format(n=f"{budget:,}")
         if not then_found:
@@ -3023,7 +3053,8 @@ def _codex(
             fit = codex_rule(skills, limit_there, roots)
             result = _codex_estimate(skills, fit, _on(size), words.ESTIMATE)
             title = words.WINDOW_TITLE.format(size=_size(size))
-            windows.append(_window_card(title, shown, words.ESTIMATE_TAG, limit_there, result))
+            two = words.percent(CODEX_SHARE)
+            windows.append(_window_card(title, shown, words.ESTIMATE_TAG, limit_there, result, two))
 
     after = None
     # A limit in the tray counts only where Kitden could estimate today's.
@@ -3182,7 +3213,10 @@ def _codex(
     ]
     return _card(
         client,
-        lede=words.CONTEXT_LEDE + lede,
+        # Said once, as for Claude Code: at the bar for today's limit, or in the changed line.
+        lede=words.CONTEXT_LEDE
+        if (then_budget is not None and not then_found) or limit_said
+        else f"{words.CONTEXT_LEDE} {lede}",
         lamp="warn" if bad else "none" if unknown else "ok",
         # No window and no limit: the page says why there is no limit line, and what brings it.
         message=words.CODEX_NO_WINDOW if budget is None else None,

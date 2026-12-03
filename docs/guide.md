@@ -155,7 +155,8 @@ counts them ("Kitden cannot tell for the other 2"), and the count opens them.
 
 **To look at another chat,** press the window card's label ("Last chat · Nov 29 · in kitden"). It
 opens a list of your recent chats for that client: the chat you wrote in last first, then up to ten
-others, newest first, each with its date, model and folder, and who started it when it was not you.
+others, newest first, each with its date and time, model and folder ("Oct 1, 14:00 · Sonnet 4.6 ·
+atlas"), and who started it when it was not you.
 A chat in a git worktree of a project is that project's chat, named by it with All projects.
 Pick one to see it on Context: the label then starts "Chat", and a line under the cards says it is
 another chat, with a button back to your last chat. The pick stays in the page's address, so Back
@@ -203,13 +204,17 @@ through, so you can turn it on again, in Claude Code and in Codex. With **All pr
 the last chat in atlas, a skill that atlas's own settings turned off says where: **Off in atlas**.
 Off for all projects, or in the project picked, is plain **Off**.
 
-**The limit line.** When skills showed only a name, the line on the bar has a handle. Drag it to
+**The limit line** marks the limit of your last chat and its share of the window ("Limit: 8,000
+characters · 1%"); a limit your settings set in characters or tokens has no share. The line says
+it, so the top paragraph does not, except where there is no line: no chat, or Cursor. When skills
+showed only a name, the line on the bar has a handle. Drag it to
 the right, from 1% up to 4% of the window; a note says what each step gives ("1.1% · all 20 fit ·
 about 650 more characters per chat"), and it snaps to the step where every description fits.
 Claude Code's rule can leave more skills with only a name at a larger share (long descriptions in,
 short ones out); the line skips such a step. Let
 go to add the change to the preview, or press Esc. With the keyboard: Tab to the handle, then the
-arrow keys, Home or End, and Enter. Click the line's label for the details and **Set to …**;
+arrow keys, Home or End, and Enter. Click the line's label for the details: where the limit now
+comes from (the default, or your settings), and **Set to …**;
 **Back to 1%** takes a higher share out again. For Codex the line moves in steps of 500 tokens, up
 to 10,000, and **Back to the default** takes it out.
 

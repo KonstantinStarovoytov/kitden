@@ -61,7 +61,7 @@ model list (`models_cache.json`) and the window each turn of a Codex chat starte
 size of its context window. For Codex it also reads, when a skill file of the chat is gone, the
 same file in the plugin version Codex uses now or the skill of that name it loads now, and whether a skill's `agents/openai.yaml` keeps it off the list.
 For a skill built into Claude Code, which has no file, it reads the description an earlier chat
-sent, from the newest chat files. To find the chat you wrote in last, it reads which turns of a chat a person typed (the mark, its time and folder), not what was typed. While it runs, it remembers in memory only which chats you typed in, so it need not search a chat file twice. On Context, the chat list shows the date, the model and the folder's name of up to ten recent chats per client, read from the same chat files; the page's address holds only the picked chat's log file name, never a path, and nothing is kept.
+sent, from the newest chat files. To find the chat you wrote in last, it reads which turns of a chat a person typed (the mark, its time and folder), not what was typed. While it runs, it remembers in memory only which chats you typed in, so it need not search a chat file twice. On Context, the chat list shows the date and time, the model and the folder's name of up to ten recent chats per client, read from the same chat files; the page's address holds only the picked chat's log file name, never a path, and nothing is kept.
 For Claude Code it checks whether a `CLAUDE.md`, `CLAUDE.local.md` or `.claude/CLAUDE.md` is in
 each folder above a project (only that the file is there), and reads the `instructionFiles`
 setting under `pluginConfigs` in its user settings, to tell whether Claude Code reads the

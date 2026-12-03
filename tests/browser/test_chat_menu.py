@@ -59,6 +59,10 @@ def test_pick_a_chat_and_go_back(page, demo):
     expect(listbox).to_be_focused()
     expect(listbox.get_by_role("option")).to_have_count(11)
     expect(listbox.get_by_role("option").first).to_contain_text("you wrote here last")
+    # The time of day tells the chats of one day apart.
+    expect(listbox.get_by_role("option").first).to_contain_text(
+        re.compile(r"^Oct 1, \d\d:\d\d · Sonnet 4.6 · atlas")
+    )
     page.keyboard.press("ArrowDown")
     page.keyboard.press("Enter")
     expect(label).to_have_text("Chat · Sep 29 · in sandbox")
