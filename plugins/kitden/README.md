@@ -54,7 +54,9 @@ and `skillListingMaxDescChars`); only the Kitden page, after your Apply, can rai
 and Codex's `[skills] max_context_tokens`, and for Codex each cached plugin's `plugin.json`,
 for the plugin's name. It also reads Claude Code's organization files, `managed-settings.json`
 and `managed-mcp.json`, from `/Library/Application Support/ClaudeCode` on macOS or
-`/etc/claude-code` on Linux. For
+`/etc/claude-code` on Linux. From them it lists the organization's MCP servers and plugin
+settings, and reads `strictPluginOnlyCustomization` and the organization's `enabledPlugins`, to
+tell what the organization turns off and why. It keeps none of it and never writes these files. For
 the context check it also reads what the client sent in your last chats, from the client's own
 chat files, the skills and plugins the Claude app gives Claude Code, from the app's own folder, and Codex's
 model list (`models_cache.json`) and the window each turn of a Codex chat started with, for the
