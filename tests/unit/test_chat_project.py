@@ -72,7 +72,8 @@ def test_a_menu_row_names_the_project_of_a_worktree():
         skills=(("a", None),),
         chat="c1",
     )
-    assert _menu_row(sent, False)["label"] == "Nov 30 · Opus 5.5 · kitden"
+    label = _menu_row(sent, False)["label"]
+    assert label.startswith("Nov 30, ") and label.endswith(" · Opus 5.5 · kitden")
 
 
 def test_a_projects_worktree_chat_names_no_place_and_all_projects_names_it(tmp_path):

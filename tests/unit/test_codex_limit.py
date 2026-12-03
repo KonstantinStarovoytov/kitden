@@ -71,7 +71,7 @@ def test_the_codex_card_offers_the_smallest_500_tokens_that_fit_and_every_place(
     steps = limit.pop("steps")
     cost = limit["offer"].pop("cost")
     assert limit == {
-        "now": f"2% of the context window: {budget} tokens",
+        "now": "The default",
         "offer": {
             "tokens": 500,
             "label": "Set to 500 tokens",
@@ -112,6 +112,9 @@ def test_after_a_raise_the_codex_chat_keeps_its_own_limit_and_says_it_changed(ho
     cx = view(home)["codex"]
     assert cx["checked"] is True
     assert cx["windows"][0]["budget"] == budget
+    # The chat was sent under the default, 2%; the line under the verdict says the limit now.
+    assert cx["windows"][0]["share"] == "2%"
+    assert cx["lede"].endswith("to choose the right skill.")
     assert cx["windows"][0]["result"]["misfit"]["n"] == 2
     window = cx["windows"][0]["title"].split(" ")[0]
     assert cx["changed"] == [
@@ -122,7 +125,7 @@ def test_after_a_raise_the_codex_chat_keeps_its_own_limit_and_says_it_changed(ho
     limit = cx["limit"]
     assert limit["offer"] is None and limit["why"] is None
     assert limit["back"] == {"tokens": "default", "label": "Back to the default"}
-    assert limit["now"] == "Set in config.toml: 500 tokens"
+    assert limit["now"] == "Set in config.toml"
     assert [s["value"] for s in limit["steps"]] == ["default", 500]
     assert limit["steps"][0]["say"].startswith(f"{budget} tokens, the default · 2 of 3 cut short")
 
@@ -321,7 +324,7 @@ def test_with_a_file_gone_the_codex_line_counts_with_todays_skills(home):
     assert words.CODEX_COUNTED in cx["changed"]
     assert cx["now"]["budget"] == budget
     limit = cx["limit"]
-    assert limit["now"] == f"2% of the context window: {budget} tokens"
+    assert limit["now"] == "The default"
     assert limit["counted"] == [words.CODEX_LIMIT_COUNTED]
     assert limit["steps"] and any(step.get("now") for step in limit["steps"])
     assert limit["offer"]["label"].startswith("Set to ")

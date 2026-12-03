@@ -101,7 +101,7 @@ def test_the_flag_opens_details_and_set_to_applies_then_undo_brings_the_first_st
     before = settings(demo.home)
     handle = open_context(page)
     flag = page.locator(".ctx-flag")
-    expect(flag).to_have_text("Limit: 8,000 characters")
+    expect(flag).to_have_text("Limit: 8,000 characters · 1%")
     # It shows it can be acted on: the grab cursor, and words on hover.
     assert handle.evaluate("node => getComputedStyle(node).cursor") == "grab"
     handle.hover()
@@ -109,7 +109,7 @@ def test_the_flag_opens_details_and_set_to_applies_then_undo_brings_the_first_st
     flag.click()
     details = page.get_by_role("complementary", name="Details")
     expect(details).to_contain_text("Skill list limit")
-    expect(details).to_contain_text("Now1% of the context window: 8,000 characters")
+    expect(details).to_contain_text("NowThe default")
     expect(details).to_contain_text("Suggested1.1%: all 20 skills fit")
     expect(details).to_contain_text("CostAbout 650 more characters in every chat")
     details.get_by_role("button", name="Set to 1.1%").click()
@@ -123,7 +123,7 @@ def test_the_flag_opens_details_and_set_to_applies_then_undo_brings_the_first_st
     expect(main).to_contain_text("The limit was changed after this chat: it is 1.1% now.")
     expect(main).to_contain_text("Estimate: On a 200K window, every skill would keep")
     # The chat's own limit line stays at 8,000; the next chats' line is at 8,800.
-    expect(flag).to_have_text("Limit: 8,000 characters")
+    expect(flag).to_have_text("Limit: 8,000 characters · 1%")
     expect(page.locator(".ctx-next-tag")).to_have_text("Next chats: 8,800 characters")
     undo.click()
     wait_until(lambda: settings(demo.home) == before, seconds=10)
@@ -477,7 +477,7 @@ class TestCounted:
         expect(main).to_contain_text("The limit was changed after this chat: it is 1.1% now.")
         expect(main).to_contain_text("Estimate: On a 200K window, every skill would keep")
         # The chat's own limit line stays at 8,000; the next chats' line is at 8,800.
-        expect(page.locator(".ctx-flag")).to_have_text("Limit: 8,000 characters")
+        expect(page.locator(".ctx-flag")).to_have_text("Limit: 8,000 characters · 1%")
         expect(page.locator(".ctx-next-tag")).to_have_text("Next chats: 8,800 characters")
         expect(handle).to_have_attribute("aria-valuetext", "1.1% now · all 20 fit")
         undo.click()
@@ -530,7 +530,7 @@ class TestCodex:
         expect(handle).to_have_attribute("aria-valuetext", re.compile(r"tokens now · 2 of 3 cut"))
         page.locator(".ctx-flag").click()
         details = page.get_by_role("complementary", name="Details")
-        expect(details).to_contain_text("2% of the context window:")
+        expect(details).to_contain_text("NowThe default")
         expect(details).to_contain_text(
             "Suggested500 tokens: no description is cut and no skill is left out"
         )

@@ -69,10 +69,13 @@ def test_claude_everything_fits_is_a_fact_and_the_room_is_an_estimate(home):
         skill(own, name, f"Does {name}.")
     claude_chat(home, {"alpha": "Does alpha.", "beta": "Does beta.", "gamma": "Does gamma."})
     cc = view(home)["claude_code"]
+    # The limit's share is said at the bar (the window card's `share`), so the lede does not
+    # say it again.
     assert cc["lede"] == (
         "Every chat starts with a list of your skills. The agent reads it to choose the right "
-        "skill. Claude Code lets this list use 1% of the context window."
+        "skill."
     )
+    assert [w["share"] for w in cc["windows"]] == ["1%", "1%"]
     assert (cc["lamp"], cc["checked"], cc["message"], cc["unit"]) == (
         "ok",
         True,
@@ -993,9 +996,10 @@ def test_codex_cut_short(home):
         ],
     )
     cx = view(home)["codex"]
-    assert cx["lede"].endswith("Codex lets this list use 2% of the context window.")
+    assert cx["lede"].endswith("to choose the right skill.")
     assert (cx["lamp"], cx["unit"], cx["checked"], cx["message"]) == ("warn", "tokens", True, None)
     fact = cx["windows"][0]
+    assert fact["share"] == "2%"
     assert fact["tag"] == "Last chat · Oct 30 · in a"
     assert fact["result"]["say"] == (
         f"In your last chat on Oct 30, 2 of 3 descriptions were cut to {cap - 1}–{cap} "
@@ -1607,7 +1611,9 @@ def test_codex_limit_from_config_toml(home):
         "Last chat · Oct 30 · in a",
         900,
     )
-    assert cx["lede"].endswith("Your Codex settings limit this list to 900 tokens.")
+    # The card says the limit and where it is set: the lede does not, and there is no share.
+    assert fact["share"] is None
+    assert cx["lede"].endswith("to choose the right skill.")
 
 
 def test_codex_draft_off_shows_after_apply(home):
@@ -1881,13 +1887,31 @@ def test_no_room_names_the_suggested_limit_else_keeps_the_advice(home):
     )
 
 
-def test_a_claude_limit_from_settings_is_named_in_the_lede(home):
+def test_a_claude_limit_from_settings_is_named_on_the_card_not_in_the_lede(home):
     skill(home / ".claude/skills", "alpha", "Does alpha.")
     write_json(home / ".claude/settings.json", {"env": {"SLASH_COMMAND_TOOL_CHAR_BUDGET": 9000}})
     claude_chat(home, {"alpha": "Does alpha."})
-    assert view(home)["claude_code"]["lede"] == (
+    cc = view(home)["claude_code"]
+    [fact] = cc["windows"]
+    assert (fact["title"], fact["models"], fact["budget"], fact["share"]) == (
+        "9,000 characters",
+        "Set in Claude Code settings",
+        9_000,
+        None,
+    )
+    assert cc["lede"] == (
         "Every chat starts with a list of your skills. The agent reads it to choose the right "
-        "skill. Your Claude Code settings limit this list to 9,000 characters."
+        "skill."
+    )
+
+
+def test_with_no_chat_the_lede_keeps_the_limit(home):
+    skill(home / ".claude/skills", "alpha", "Does alpha.")
+    write_json(home / ".claude/settings.json", {"skillListingBudgetFraction": 0.015})
+    cc = view(home)["claude_code"]
+    assert cc["windows"] == []
+    assert cc["lede"].endswith(
+        "Your Claude Code settings let this list use 1.5% of the context window."
     )
 
 
@@ -1906,7 +1930,8 @@ def test_a_codex_limit_above_the_most_codex_allows_says_so(home):
         "config.toml says 50,000; Codex allows 10,000 at most",
         10_000,
     )
-    assert view(home)["codex"]["lede"].endswith("Codex lets this list use 10,000 tokens at most.")
+    assert fact["share"] is None
+    assert view(home)["codex"]["lede"].endswith("to choose the right skill.")
 
 
 def test_codex_estimate_says_one_description_for_one_skill():

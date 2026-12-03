@@ -26,7 +26,7 @@ nothing from it.
   size of its context window, and, when a skill file of the chat is gone, the same file in the
   plugin version Codex uses now or the skill of that name it loads now, and whether a skill's
   `agents/openai.yaml` keeps it off the list. For a skill built into
-  Claude Code, which has no file, the description an earlier chat sent, from the newest chat files. To find the chat you wrote in last, it reads which turns of a chat a person typed (the mark, its time and folder), not what was typed. While Kitden runs it remembers, in memory only, which chats you typed in, so it need not search a chat file twice. On Context, the chat list shows the date, the model and the folder's name of up to ten recent chats per client, read from the same chat files; the page's address holds only the picked chat's log file name, never a path, and nothing is kept.
+  Claude Code, which has no file, the description an earlier chat sent, from the newest chat files. To find the chat you wrote in last, it reads which turns of a chat a person typed (the mark, its time and folder), not what was typed. While Kitden runs it remembers, in memory only, which chats you typed in, so it need not search a chat file twice. On Context, the chat list shows the date and time, the model and the folder's name of up to ten recent chats per client, read from the same chat files; the page's address holds only the picked chat's log file name, never a path, and nothing is kept.
   Kitden uses them to size the skill list and keeps none of it on disk. The page, `kitden show context`,
   `kitden show setup` and `findings`, the MCP server's `show_setup` and `list_findings`, and
   `kitden scan` all do this check. `kitden scan` prints in your terminal one line about each

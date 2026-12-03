@@ -1600,7 +1600,7 @@ def test_a_skill_limit_says_the_share_everywhere_it_shows():
     assert "addToTray(body, { note: CONTEXT_NOTE })" in context
     assert "Skill list limit$/" in tips
     assert "Drag the line to set the limit for your next chats, or click it for details." in tips
-    assert said.LIMIT_NOW == "{share} of the context window: {n} characters"
+    assert said.LIMIT_NOW_DEFAULT == "The default"
     assert said.LIMIT_FITS_ALL == "{share}: all {n} skills fit"
     assert said.LIMIT_FITS_ONE == "{share}: the skill gets its description"
     assert said.LIMIT_COST == "About {chars} more characters in every chat (about {tokens} tokens)"
@@ -1618,6 +1618,7 @@ def test_a_skill_limit_says_the_share_everywhere_it_shows():
         "Start a new chat to see the new list."
     )
     assert 'now: "Skill list now, estimate"' in context
+    assert '${w.share ? ` · ${w.share}` : ""}' in context
     assert said.CLAUDE_SHARE_SET == (
         "Your Claude Code settings let this list use {share} of the context window."
     )
@@ -1635,8 +1636,6 @@ def test_a_skill_limit_says_the_share_everywhere_it_shows():
     assert said.CODEX_LIMIT_BAD == (
         "Codex's skill list limit must be in steps of 500 tokens, up to 10,000."
     )
-    assert said.CODEX_LIMIT_NOW_DEFAULT == "2% of the context window: {n} tokens"
-    assert said.CODEX_LIMIT_NOW_SET == "Set in config.toml: {n} tokens"
     assert said.CODEX_LIMIT_FITS == "{limit}: no description is cut and no skill is left out"
     assert said.CODEX_LIMIT_COST == "About {tokens} more tokens in every chat"
     assert said.CODEX_LIMIT_BACK == "Back to the default"

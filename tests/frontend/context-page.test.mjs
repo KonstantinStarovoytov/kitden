@@ -132,7 +132,7 @@ function window(title, models, tag, short, say, { budget = 30000, misfit = null,
   return { title, models, tag, budget, result: { short, say, sent: {}, over: {}, used: 100, size: 100, room, misfit } };
 }
 const CLAUDE = {
-  client: 'claude_code', lamp: 'ok', lede: `${LEDE} Claude Code lets this list use 1% of the context window.`, message: null, unit: 'characters', checked: true,
+  client: 'claude_code', lamp: 'ok', lede: LEDE, message: null, unit: 'characters', checked: true,
   fact: { date: 'Nov 6', surface: 'in the Claude app', folder: '/work/a', version: '2.1.311' },
   windows: [
     window('1M window', 'Opus 5.5 · in the Claude app', 'Last chat · Nov 6', 'All 3 sent', 'In your last chat on Nov 6, all 3 skills were sent with their descriptions.', { room: 'Estimate: about 3,116 characters left before the limit.' }),
@@ -141,7 +141,7 @@ const CLAUDE = {
   sides: ['Description sent', 'Name only'], skills: [], after: null, how: [],
 };
 const CODEX = {
-  client: 'codex', lamp: 'warn', lede: `${LEDE} Codex lets this list use 2% of the context window.`, message: null, unit: 'tokens', checked: true,
+  client: 'codex', lamp: 'warn', lede: LEDE, message: null, unit: 'tokens', checked: true,
   fact: { date: 'Oct 30', surface: null, folder: '/work/a', version: '0.163.0' },
   windows: [
     window('272K window', 'gpt-6-astra', 'Last chat · Oct 30', '3 cut short', 'In your last chat on Oct 30, Codex cut 3 of 9 descriptions short.', { budget: 5440, misfit: { kind: 'cut', n: 3 } }),
@@ -588,6 +588,9 @@ test('the zoom bar has a piece per skill as wide as what was sent, the limit and
   assert.equal(parseFloat(limit.style.left).toFixed(3), (8000 / 11000 * 100).toFixed(3));
   assert.equal(text(byClass(main, 'ctx-flag')[0]), 'Limit: 8,000 characters');
   assert.deepEqual(byClass(main, 'ctx-chip').map(text), ['Sent', 'Over the limit: not sent']);
+  // The share the limit is of the window stands beside it, where the person looks at the limit.
+  show(answer({ ...TIGHT, windows: [{ ...TIGHT.windows[0], share: '1%' }] }, CODEX, CURSOR));
+  assert.equal(text(byClass(main, 'ctx-flag')[0]), 'Limit: 8,000 characters · 1%');
   // Codex cuts the rest off; a list that fits has room left.
   state.selected = { kind: 'client', name: 'codex' };
   show(answer(TIGHT, { ...CODEX, windows: [{ ...CODEX.windows[0], result: { ...CODEX.windows[0].result, sent: { a: 100 }, over: { a: 40 }, used: 300 } }] }, CURSOR));
@@ -725,7 +728,7 @@ const STEPS = steps(
   { value: 0.025, limit: 20000, short: 0, say: '2.5% · all 3 fit · about 3,000 more characters per chat' },
 );
 const LIMIT = {
-  now: '1% of the context window: 8,000 characters',
+  now: 'The default',
   offer: { fraction: 0.015, label: 'Set to 1.5%', say: '1.5%: all 3 skills fit', cost: 'About 3,000 more characters in every chat (about 750 tokens)' },
   back: null,
   note: 'Kitden writes it in your Claude Code user settings, for all projects. Start a new chat to see the new list.',
@@ -778,7 +781,7 @@ test('the limit line is the control: a handle, a flag that opens Details, no but
   const flag = byClass(main, 'ctx-flag')[0];
   assert.equal(flag.classList.contains('act'), true);
   await fire(flag, 'click');
-  assert.match(text(drawer), /Now1% of the context window: 8,000 characters/);
+  assert.match(text(drawer), /NowThe default/);
 });
 
 test('a drag moves a next-chats line place by place with the server words, snaps, and a release adds the row', async () => {
@@ -965,7 +968,7 @@ test('with a share above the default, the line drags back to 1% and adds the Bac
   state.selected = { kind: 'client', name: 'claude_code' };
   const changed = ['The limit was changed after this chat: it is 1.5% now. Start a new chat to see the new list.', 'Estimate: On a 200K window, every skill would keep its description.'];
   const backOnly = {
-    ...LIMIT, now: '1.5% of the context window: 12,000 characters', offer: null, back: { fraction: 'default', label: 'Back to 1%' }, note: null,
+    ...LIMIT, now: 'Set in Claude Code settings', offer: null, back: { fraction: 'default', label: 'Back to 1%' }, note: null,
     why: null,
     steps: [
       { value: 'default', limit: 8000, short: 1, say: '1%, the default · 1 of 3 show only a name · about 3,000 fewer characters per chat' },
@@ -982,7 +985,7 @@ test('with a share above the default, the line drags back to 1% and adds the Bac
   assert.equal(grip().style.left, `${spotOf(12000)}%`);
   // Details, from the flag, show only Now and Back to 1%.
   await fire(byClass(main, 'ctx-flag')[0], 'click');
-  assert.match(text(drawer), /Now1\.5% of the context window: 12,000 characters/);
+  assert.match(text(drawer), /NowSet in Claude Code settings/);
   assert.doesNotMatch(text(drawer), /Suggested|Cost/);
   assert.notEqual(buttonIn(drawer, 'Back to 1%'), undefined);
   closePanel({ instant: true });
@@ -1001,7 +1004,7 @@ test('with a share above the default, the line drags back to 1% and adds the Bac
 // Today 1.3% of the 200K window (10,400 characters), as the chat had it; the line also goes down to
 // 1.2%, 1.1% and the default. Nothing is suggested: only Back.
 const LOWER = {
-  ...LIMIT, now: '1.3% of the context window: 10,400 characters', offer: null, back: { fraction: 'default', label: 'Back to 1%' }, note: null,
+  ...LIMIT, now: 'Set in Claude Code settings', offer: null, back: { fraction: 'default', label: 'Back to 1%' }, note: null,
   why: null,
   steps: [
     { value: 'default', limit: 8000, short: 1, say: '1%, the default · 1 of 3 show only a name · about 3,000 fewer characters per chat' },
@@ -1159,7 +1162,7 @@ test('After Apply by a count: where all fit the picture follows it, else only it
 
 // Codex's limit, in tokens: today's 5,440 (2% of a 272K window), 5,500 fits all, 6,000 more.
 const CODEX_LIMIT = {
-  now: '2% of the context window: 5,440 tokens',
+  now: 'The default',
   offer: { tokens: 5500, label: 'Set to 5,500 tokens', say: '5,500 tokens: no description is cut and no skill is left out', cost: 'About 60 more tokens in every chat' },
   back: null,
   note: 'Kitden writes it in your Codex settings, for all projects. Start a new chat to see the new list.',
@@ -1202,7 +1205,7 @@ test("Codex's limit line works the same, in tokens: drag, snap, release adds a t
   assert.equal(asked.some((a) => a.url === url), true);
   // Details from the flag: in tokens, with Set to 5,500 tokens.
   await fire(byClass(main, 'ctx-flag')[0], 'click');
-  assert.match(text(drawer), /Now2% of the context window: 5,440 tokens/);
+  assert.match(text(drawer), /NowThe default/);
   assert.notEqual(buttonIn(drawer, 'Set to 5,500 tokens'), undefined);
 });
 
@@ -1677,7 +1680,7 @@ test('while changes wait the handle stays with nothing to suggest', async () => 
   show(answer({ ...TIGHT, limit: { ...LIMIT, offer: null, steps: waiting } }, CODEX, CURSOR));
   assert.equal(grip().getAttribute('aria-valuetext'), '1% now · all 2 fit');
   await fire(byClass(main, 'ctx-flag')[0], 'click');
-  assert.match(text(drawer), /Now1% of the context window: 8,000 characters/);
+  assert.match(text(drawer), /NowThe default/);
   assert.doesNotMatch(text(drawer), /Suggested|Cost|Set to/);
   closePanel({ instant: true });
 });

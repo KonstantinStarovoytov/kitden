@@ -224,8 +224,10 @@ FOLLOWS_SHARED = "Follows all projects"
 # The Context screen (spec 2026-11-09 "Do your skills fit?", "States"). Facts say "was";
 # estimates say "would" and start with "Estimate:".
 CONTEXT_LEDE = (
-    "Every chat starts with a list of your skills. The agent reads it to choose the right skill. "
+    "Every chat starts with a list of your skills. The agent reads it to choose the right skill."
 )
+# After CONTEXT_LEDE, only where the page draws no limit line for the last chat: the line says
+# the limit and its share (a window card's `share`), and the card where it is set.
 CONTEXT_LIMITS = {
     "claude_code": "Claude Code lets this list use 1% of the context window.",
     "codex": "Codex lets this list use 2% of the context window.",
@@ -561,8 +563,9 @@ HOW_CLAUDE_SHELL = "Kitden cannot see a limit set in the shell (SLASH_COMMAND_TO
 HOW_CLAUDE_SURFACE = "The list in the terminal can differ from the Claude app."
 
 # Details' "Skill list limit" on the Context page (spec skill-list-limit, 2026-11-23): Claude
-# Code's skillListingBudgetFraction, written in the user settings only.
-LIMIT_NOW = "{share} of the context window: {n} characters"
+# Code's skillListingBudgetFraction, written in the user settings only. "Now" says where today's
+# limit comes from: the default, or CLAUDE_SETTING / CODEX_SETTING. The bar says its size and share.
+LIMIT_NOW_DEFAULT = "The default"
 LIMIT_FITS_ALL = "{share}: all {n} skills fit"
 # The largest share when none fits everything: what it still leaves with only a name.
 LIMIT_FITS_SOME = "{share}: {short} of {n} skills still show only a name"
@@ -677,8 +680,6 @@ LIMIT_STEP_ABOUT = "about {short} of {n} show only a name"
 LIMIT_STEP_MORE = "about {n} more {unit} per chat"
 LIMIT_STEP_LESS = "about {n} fewer {unit} per chat"
 # The same for Codex (`[skills] max_context_tokens` in config.toml), in tokens, its own unit.
-CODEX_LIMIT_NOW_DEFAULT = "2% of the context window: {n} tokens"
-CODEX_LIMIT_NOW_SET = "Set in config.toml: {n} tokens"
 CODEX_LIMIT_FITS = "{limit}: no description is cut and no skill is left out"
 # The most Codex allows, when no limit fits every description but it leaves fewer skills out.
 CODEX_LIMIT_SOME = "{limit}: {out} of {n} skills left out and {cut} cut short"
