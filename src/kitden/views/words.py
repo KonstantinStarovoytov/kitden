@@ -415,16 +415,8 @@ GROUP_WORDS = {
     "app": "The Claude app or your Claude account",
     "unknown": "Skills Kitden cannot place",
 }
-# Why a group on the Context page has no switch of its own, and where to go instead.
-GROUP_WHY_BUILT_IN = (
-    "Built into Claude Code: there is no switch for all of them. Most have a switch of their "
-    "own, in their Details."
-)
-# Your own skills, or a project's: no switch for the group, one for each skill.
-GROUP_WHY_OWN = (
-    "There is no switch for all of these skills. Each has a switch of its own, in its Details."
-)
-GROUP_WHY_PLUGIN = "Kitden has no switch for this plugin here. Turn it off in the Library."
+# Why a group on the Context page has no switch: a fact of the setup only, never how to use the
+# page (no "its switch is in Details"; the owner, 2026-12-03).
 # A Codex plugin that is off and that the last list did not hold.
 CODEX_OFF_PLUGIN = (
     "Codex does not list the skills of a plugin that is off, so they are not counted here. They "

@@ -14,13 +14,13 @@ def _claude_card(home):
     return next(c for c in clients if c["client"] == "claude_code")
 
 
-def test_your_skills_say_why_they_have_no_group_switch(tmp_path):
-    # 05-P3, 02-N03: the group with most cut skills had no switch and no reason.
+def test_your_skills_have_no_group_switch_and_no_line_on_how_to_use_the_page(tmp_path):
+    # The owner, 2026-12-03: no "each has a switch in its Details" in the card.
     home = _context_home(tmp_path)
     _claude_chat_with_names_only(home)
     [own] = [g for g in _claude_card(home)["groups"] if g["kind"] == "own"]
     assert own["switch"] is None
-    assert own["why"] == words.GROUP_WHY_OWN
+    assert own["why"] is None
 
 
 def test_a_skill_says_how_often_claude_code_used_it(tmp_path):

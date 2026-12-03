@@ -922,7 +922,7 @@ def _group(
                 (p for p in plugins if p.name == plugin_id and p.scope is not Scope.USER), None
             )
             mine = words.why_project(here.project) if here and here.project else None
-            why = why or mine or words.GROUP_WHY_PLUGIN
+            why = why or mine
         return {
             "key": f"plugin:{plugin_id}",
             "kind": "account" if account else "plugin",
@@ -932,7 +932,7 @@ def _group(
             "why": why,
         }
     if skill["built_in"]:
-        kind, name, why = "built_in", words.GROUP_WORDS["built_in"], words.GROUP_WHY_BUILT_IN
+        kind, name, why = "built_in", words.GROUP_WORDS["built_in"], None
         if client == "codex":
             name, why = words.SOURCE_BUILT_IN_CODEX, words.GROUP_WHY_BUILT_IN_CODEX
         return {"key": kind, "kind": kind, "name": name, "from": None, "lookup": None, "why": why}
@@ -942,7 +942,6 @@ def _group(
     if item is None and prefix:
         # Claude Code's words name its own plugins and the Claude app's.
         why = words.NOTE_OTHER_PLUGIN.format(prefix) if client == "claude_code" else None
-        why = why or words.GROUP_WHY_PLUGIN
         key, kind = f"other:{prefix}", "other"
         return {"key": key, "kind": kind, "name": prefix, "from": None, "lookup": None, "why": why}
     if item is None:
@@ -953,17 +952,16 @@ def _group(
         folder = Path(item.project).name
         name = words.SOURCE_PROJECT.format(folder)
         key = f"project:{item.project}"
-        why = words.GROUP_WHY_OWN
         return {
             "key": key,
             "kind": "project",
             "name": name,
             "from": None,
             "lookup": None,
-            "why": why,
+            "why": None,
         }
-    name, why = words.GROUP_WORDS["own"], words.GROUP_WHY_OWN
-    return {"key": "own", "kind": "own", "name": name, "from": None, "lookup": None, "why": why}
+    name = words.GROUP_WORDS["own"]
+    return {"key": "own", "kind": "own", "name": name, "from": None, "lookup": None, "why": None}
 
 
 def _grouped(

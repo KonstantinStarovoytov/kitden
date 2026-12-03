@@ -7,6 +7,11 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ## Done
 
+### Not yet released
+
+- **No how-to lines in Context's groups:** a group no longer says how to pick several skills or
+  that each skill's switch is in its Details; the guide says it.
+
 ### 1.1.0
 
 - **Context says the limit once, and tells chats of one day apart:** the share stands beside the
