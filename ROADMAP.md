@@ -7,7 +7,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ## Done
 
-### Not yet released
+### 1.1.1
 
 - **No how-to lines in Context's groups:** a group no longer says how to pick several skills or
   that each skill's switch is in its Details; the guide says it.
