@@ -183,11 +183,13 @@ Code** or **Built into Codex**. A skill removed since the last chat is not on th
 counts. Each header says how many skills the group has, how much of the list they take, and how
 many showed only a name; press the count in the verdict to open the groups of the skills it counts.
 The groups you can turn off come first. A plugin's header has its **Turn
-off** switch; the bar and the estimate count it at once, before you apply it. A group without a
-switch says why when you open it.
+off** switch; the bar and the estimate count it at once, before you apply it. Your skills,
+a project's and the built-in ones have no switch for the whole group: each skill has its own, in
+its Details. Where something else decides, such as a project's own settings, the open group says
+so.
 
 **To turn several skills off at once,** Cmd- or Ctrl-click them, Shift-click a run, drag across
-them, or press Shift+Space on one; the first open group says so once. A picked skill has a check
+them, or press Shift+Space on one. A picked skill has a check
 mark, and a bar takes the place of the line above the groups, with how many are picked, **Turn
 off**, **Turn on** and **Clear**: each skill gets its own row in the preview, and one **Apply all**
 applies them with one backup and one Undo. A plugin's skill, or one Kitden has no switch for, cannot
