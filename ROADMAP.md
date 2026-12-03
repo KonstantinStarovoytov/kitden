@@ -1,13 +1,13 @@
 # Kitden roadmap
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
 
 ## Done
 
-### Not yet released
+### 1.1.0
 
 - **Context says the limit once, and tells chats of one day apart:** the share stands beside the
   limit on the bar ("Limit: 8,000 characters · 1%") and leaves the top paragraph; each row of the
