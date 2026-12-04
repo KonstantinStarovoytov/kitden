@@ -1,4 +1,4 @@
-"""The 24 checks against the real clients in docs/test-cases.md, and the shape kitden-sdlc's
+"""The 24 checks against the real clients in docs/development.md, and the shape kitden-sdlc's
 release prep reads in docs/development.md, "Check before a release"
 (scripts/release_apply.py, `hand_checks`)."""
 
@@ -9,7 +9,7 @@ ROOT = Path(__file__).parents[2]
 DEVELOPMENT = (ROOT / "docs/development.md").read_text()
 SECTION = DEVELOPMENT.split("\n## Check before a release\n")[1].split("\n## ")[0]
 CASES = (ROOT / "docs/test-cases.md").read_text()
-CHECKS = CASES.split("\n## Checks against the real clients\n")[1].split("\n## ")[0]
+CHECKS = DEVELOPMENT.split("\n## Checks against the real clients\n")[1].split("\n## ")[0]
 ROWS = re.findall(r"^\| (\d+) \| .+? \| (test|signed-in client|by hand) \| (.+?) \|$", CHECKS, re.M)
 AREAS = ("the Kitden gateway", "puts back items", "secrets")  # words release prep knows
 

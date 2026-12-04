@@ -1,336 +1,2850 @@
 # Test cases
 
-What on the page tests cover, what runs where, and what to check by hand before a release.
-How to write and run tests: [Developing Kitden](development.md).
+What each browser test does on the page, step by step; what the page does that no test checks yet;
+and what to check by hand before a release. How the tests run, and what they prove against the
+real clients: [Developing Kitden](development.md#what-runs-where).
 
-Each row says what covers it:
+How to read it:
 
-- **A test file** (`test_flows.py`): a browser test in `tests/browser/` that does it as a user
-  does, on a sandbox sample, with no network and no real client. Browser tests run every night,
-  not on pull requests. A path such as `tests/unit/…` or `tests/contract/…` is a unit or contract
-  test where that is the real proof.
-- **Check N**: one of the [checks against the real clients](#checks-against-the-real-clients).
-- **By hand: H\<n\>**: no runner can do it; the [hand case](#by-hand) gives the steps.
-- **No test**: no browser test found. Unit tests or the page's Node tests may cover a part of it.
+- A section is a tab of the page. Open a feature, then a case. One case is one browser test.
+- Each row is a step and what the test checks right after it ("—": nothing yet).
+- **Browsers:** "all four" is Chromium, Chrome, Firefox and WebKit. Browser tests run every
+  night on the demo sample, with no network and no real client; they do not run on pull requests.
+- **No test yet:** no browser test does it. Unit or the page's Node tests may cover a part.
+- **By hand: H\<n\>:** a [hand case](#by-hand), for what needs a signed-in client.
 
 ## Overview
 
-| What the page does | Covered by |
-| --- | --- |
-| The page opens on the sample and shows the setup | `test_flows.py` |
-| The most costly card comes first: the skill list card with its fix; four or more copy cards fold into one row; the unreadable-file card names its project and has **Copy path** | `test_worst_first.py` |
-| The first line counts the cards it shows | `test_context_counts.py` |
-| **Keep one…** opens the skill with its copies named; **Keep this one…** goes through preview, Apply and Undo; the Library counts the copies as the Overview does | `test_numbers.py` |
-| **Keep this one…** shows only in the plain case: not for a plugin's or a project's copy, nor where a Codex `[[skills.config]]` names a copy; the review names projects left without the skill | `test_keep_plain.py`, `test_last_tails.py` |
-| A copies card for a skill a plugin also has opens the skill's own Details | `test_context_counts.py` |
-| After Apply, the skill list card says a new chat shows the new list | `test_context_numbers.py` |
-| Codex at its top limit: the card says Context's own sentence | `test_codex_top_limit.py` |
-| An agent's chat is said on the Overview too; picking another chat on Context leaves the Overview on the default | `test_chat_choice.py`, `test_chat_menu.py` |
-| The browser's Back to the first page opens the Overview | `test_back.py` |
-| **Can improve**: the "servers can move" card and **Open in Gateway** | No test |
-| **Connect** on a card for a client the gateway does not reach | No test |
-| **Show N notes (nothing to fix)** | No test |
-| **Your setup** map: pointing at a card shows it there | No test |
+10 cases with a test · 4 with no test yet.
+
+<details>
+<summary><b>Cards, worst first</b> · 5</summary>
+
+<details>
+<summary>O1. After Apply the skill list card says the new limit and leaves Needs attention</summary>
+
+**Why:** A fixed limit would still be shown as a problem to a person.<br>
+**Test:** `test_context_numbers.py::test_after_apply_the_overview_card_says_a_new_chat_shows_it`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Kitden; on the "Skill list in Claude Code" card click **Set to 1.1%**. | — |
+| 2 | Click **Apply**. | **Undo** shows |
+| 3 | Go to Overview. | The "Skill list in Claude Code" card says "The limit was changed after this chat: it is 1.1% now."; the **Needs attention** group does not hold that card |
+
+</details>
+<details>
+<summary>O2. The lede's number matches the attention cards shown</summary>
+
+**Why:** The Overview would promise a number of problems that does not match what a person sees.<br>
+**Test:** `test_context_counts.py::test_the_lede_counts_the_cards_it_shows`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: brandkit turned off in the user's Claude Code settings; brainstorming and dup-a to dup-d copied into Claude Code's and Cursor's skill folders | — |
+| 2 | Open the Overview | The lede says "need your attention"; the first attention card shows; the number in the lede equals the number of attention cards; there is one "load more than once" card |
+
+</details>
+<details>
+<summary>O3. The first card is the skill list, and its button sets the suggested limit</summary>
+
+**Why:** the biggest problem would hide below smaller ones and its fix would be a page away<br>
+**Test:** `test_worst_first.py::test_the_first_card_is_the_skill_list_with_its_fix`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with dup-a, dup-b, dup-c and dup-d in ~/.claude/skills and ~/.cursor/skills | — |
+| 2 | Open the Overview | The first card under Needs attention says "Skill list in Claude Code" and "Set to 1.1% fits them: about" |
+| 3 | Press **Set to 1.1%** on that card | The card shows **In preview** |
+
+</details>
+<details>
+<summary>O4. Four copy cards fold into one row that opens and closes</summary>
+
+**Why:** many cards of one kind would push every other problem off the screen<br>
+**Test:** `test_worst_first.py::test_many_copy_cards_fold_into_one_row`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with dup-a, dup-b, dup-c and dup-d in ~/.claude/skills and ~/.cursor/skills | — |
+| 2 | Open the Overview | A row says "4 skills load more than once"; its cards are hidden |
+| 3 | Press **Show** on the row | 4 cards show, each with **Keep one…**; none of the buttons inside is a primary button |
+| 4 | Press **Hide** | The cards are hidden |
+
+</details>
+<details>
+<summary>O5. The unreadable file card names its project and offers Copy path</summary>
+
+**Why:** the person would not know which file is broken or where to find it<br>
+**Test:** `test_worst_first.py::test_the_unreadable_file_card_names_its_project_and_copies_its_path`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with dup-a, dup-b, dup-c and dup-d in ~/.claude/skills and ~/.cursor/skills | — |
+| 2 | Open the Overview | The "Could not read mcp.json" card says "In project website" and has a **Copy path** button |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Copies of a skill</b> · 4</summary>
+
+<details>
+<summary>O6. A copies card offers Keep one only where a copy can be kept</summary>
+
+**Why:** A person would be offered to keep one copy where that would remove a plugin's copy they still need.<br>
+**Test:** `test_context_counts.py::test_the_copies_card_of_a_skill_a_plugin_also_has_says_keep_one_only_where_it_can`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: brandkit turned off in the user's Claude Code settings; brainstorming and dup-a to dup-d copied into Claude Code's and Cursor's skill folders; open the Overview | — |
+| 2 | Press **Show** on the "load more than once" card | The brainstorming card says "Two copies load in Claude Code and Cursor."; it does not say "keep one"; it has no **Keep one…** button |
+| 3 | Press **Keep one…** on the dup-a card | Details show the list **Copies in Cursor** with 2 copies |
+
+</details>
+<details>
+<summary>O7. Keep one… opens the skill with both copies named</summary>
+
+**Why:** the person would not see which copies load or where they are<br>
+**Test:** `test_numbers.py::test_keep_one_lands_on_the_skill_with_its_copies_named`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with dup-skill in ~/.claude/skills and ~/.cursor/skills | — |
+| 2 | Open the Overview | The dup-skill card says "Two copies" |
+| 3 | Press **Keep one…** on that card | Details mention dup-skill; the dup-skill row is on screen; **Copies in Cursor** has 2 items, naming ~/.claude/skills and ~/.cursor/skills |
+
+</details>
+<details>
+<summary>O8. Keeping one copy goes through preview, Apply and Undo, and Undo restores it byte for byte</summary>
+
+**Why:** removing a copy could take a skill from another client, or Undo could not bring the folder back<br>
+**Test:** `test_numbers.py::test_keep_one_copy_goes_through_preview_apply_and_undo`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with dup-skill in ~/.claude/skills and ~/.cursor/skills | — |
+| 2 | Open the Overview; press **Keep one…** on the dup-skill card | The card says "Two copies"; the ~/.cursor/skills copy in **Copies in Cursor** has no button |
+| 3 | Press **Keep this one…** on the ~/.claude/skills copy | Both dup-skill folders are still on disk |
+| 4 | Press **Apply** in the tray | **Undo** shows; the change is recorded as verified; the ~/.claude/skills copy is still there; the ~/.cursor/skills copy is gone |
+| 5 | Press **Undo** | The change is recorded as undone; both SKILL.md files are byte for byte as before; the restored folder holds only SKILL.md |
+
+</details>
+<details>
+<summary>O9. The Library row counts the same copies the Overview card counts</summary>
+
+**Why:** two pages would give different numbers for the same skill<br>
+**Test:** `test_numbers.py::test_the_library_counts_the_copies_the_overview_counts`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with dup-skill in ~/.claude/skills and ~/.cursor/skills | — |
+| 2 | Open the Overview; press **Keep one…** on the dup-skill card | The card says "Two copies"; the dup-skill row in the Library says "Cursor loads it twice" |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Opening the page</b> · 1</summary>
+
+<details>
+<summary>O10. The page opens on the sample with all three clients</summary>
+
+**Why:** the page would not open, or would not show the clients<br>
+**Test:** `test_flows.py::test_the_page_opens_on_the_sample`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the page | The title is "Overview · Kitden"; Claude Code, Codex and Cursor are shown; the server says it runs the demo |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>No test yet</b> · 4</summary>
+
+- **Can improve**: the "servers can move" card and **Open in Gateway**
+- **Connect** on a card for a client the gateway does not reach
+- **Show N notes (nothing to fix)**
+- **Your setup** map: pointing at a card shows it there
+
+</details>
 
 ## Every page
 
-| What the page does | Covered by |
-| --- | --- |
-| The top bar: search box and project switch keep their room, also at 800 px | `test_top_bar.py` |
-| The menu as a row at 800 px: the mark stays on its link when the Overview count changes; the icons are spaced evenly | `test_rail_row.py` |
-| One search box finds a server from the Overview and opens the Gateway | `test_worst_first.py` |
-| A page change fades the old page at its own size; with reduced motion it draws at once | `test_page_change.py` |
-| Open Details survive a rescan the page did by itself: a moved copy, a gone item, focus and scroll, a waiting change, open folds | `test_live_details.py` |
-| Escape gives focus back to the right row in the Library List | `test_lighter_page.py` |
-| One state on every tab: Library, Gateway and Context say the same of one thing; a waiting change is marked **in preview** wherever it shows | `test_one_state.py` |
-| The Project menu: worktrees under their checkout, gone folders left out, **Other folders** | No test |
-| **Clients**: turn a client off and on | No test |
+13 cases with a test · 2 with no test yet.
+
+<details>
+<summary><b>One state on every tab</b> · 3</summary>
+
+<details>
+<summary>E1. A change waiting in the tray is marked on every list row and map card</summary>
+
+**Why:** A person would not see which items a pending change touches when they switch between list and map or tabs.<br>
+**Test:** `test_one_state.py::test_a_waiting_change_is_marked_on_every_row_and_card`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: same sample changes as the cases above | — |
+| 2 | In the Library, open **demo-market**, superpowers' Details, click **Turn off for all projects…** | The tray mentions "superpowers" |
+| 3 | Show the Library plugins as a list, then as a map | The superpowers row says "in preview"; the superpowers card on the map says "in preview" |
+| 4 | Click **Cancel** in the tray; on the Gateway list open files' Details and click the delete_file tool switch | The tray mentions "delete_file" |
+| 5 | Press Escape; then show the Gateway as a map | The files row says "in preview"; the files card on the map says "in preview" |
+
+</details>
+<details>
+<summary>E2. Adds, moves and every client a change reaches are marked as in preview</summary>
+
+**Why:** A person would not see that a pending change also reaches Cursor, or that an add or move is still waiting.<br>
+**Test:** `test_one_state.py::test_adds_moves_and_every_client_a_change_reaches_are_marked`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: same sample changes as the cases above | — |
+| 2 | In the Library, open **demo-market**, superpowers' Details, click **Turn off for all projects…** | The tray mentions "superpowers" |
+| 3 | Show the Library plugins list, then the skills list | In both, the superpowers row has 2 waiting marks (Claude Code and Cursor cells) |
+| 4 | Click **Cancel**; click **Add brandkit to Codex** | The tray mentions "brandkit"; the brandkit row says "in preview" |
+| 5 | Open **Context** and click the **Codex** card | **Codex** is pressed; the page says "Added · in preview" |
+| 6 | Click **Cancel**; on the Gateway list click **Move in…** on the analytics row, then press Escape | The tray mentions "analytics"; the analytics row says "in preview" |
+
+</details>
+<details>
+<summary>E3. Where a client has no switch, the page says so there</summary>
+
+**Why:** A person would look for a switch that does not exist and not learn why.<br>
+**Test:** `test_same_actions.py::test_where_a_client_has_no_switch_the_page_says_so_there`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: Codex's code-review skill is off; atlas's local settings turn superpowers off | — |
+| 2 | Open **Context**, click the **Cursor** card, then the ui-polish pill | Details say "Cursor has no switch to turn off one skill." and "disable-model-invocation: true" |
+| 3 | Press Escape; in the Library plugins list open the PreToolUse hook row | Details say "Kitden only shows hooks" |
+| 4 | Press Escape; on the Gateway list click the github row | Details say "Kitden has no switch to turn it off in Claude Code" |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Page change motion</b> · 3</summary>
+
+<details>
+<summary>E4. Going from Gateway to Context fades the old page at its own width</summary>
+
+**Why:** the old page would stretch or squeeze while it fades, which looks broken<br>
+**Test:** `test_page_change.py::test_gateway_to_context_keeps_the_old_page_at_its_own_width`<br>
+**Browsers:** skipped where the browser has no view transitions
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a window 1600 by 900, motion on | — |
+| 2 | Open the Gateway | — |
+| 3 | Go to Context | The old page fades out as a picture; the Gateway is more than 100 px wider than Context; the fading picture is as wide as the Gateway was, within 1 px |
+
+</details>
+<details>
+<summary>E5. Going from Context to Gateway fades the old page at its own width</summary>
+
+**Why:** the old page would stretch or squeeze while it fades, which looks broken<br>
+**Test:** `test_page_change.py::test_context_to_gateway_keeps_the_old_page_at_its_own_width`<br>
+**Browsers:** skipped where the browser has no view transitions
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a window 1600 by 900, motion on | — |
+| 2 | Open Context | — |
+| 3 | Go to the Gateway | The old page fades out as a picture; Context is more than 100 px narrower than the Gateway; the fading picture is as wide as Context was, within 1 px |
+
+</details>
+<details>
+<summary>E6. With reduced motion a page change shows the new page at once</summary>
+
+**Why:** a person who asked for less motion would still get fading pages<br>
+**Test:** `test_page_change.py::test_with_reduced_motion_a_page_change_draws_the_new_page_at_once`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a window 1600 by 900, reduced motion | — |
+| 2 | Open the Gateway, then go to Context | No fading picture of the old page; the heading reads "Do your skills fit?" |
+| 3 | Close the tab | The page had no errors |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>The search box</b> · 4</summary>
+
+<details>
+<summary>E7. Typing a server name in the search box on the Overview goes to the Gateway</summary>
+
+**Why:** a search for a server from the Overview would land on a page that has no servers<br>
+**Test:** `test_worst_first.py::test_one_search_box_finds_a_server_from_the_overview`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with dup-a, dup-b, dup-c and dup-d in ~/.claude/skills and ~/.cursor/skills | — |
+| 2 | Open the Overview | The search box **Search skills, plugins, servers and tools** is shown |
+| 3 | Type github in the search box | The page goes to the Gateway; the search box keeps focus |
+
+</details>
+<details>
+<summary>E8. The magnifier and the "/" sit 10 px inside the search box</summary>
+
+**Why:** the top bar would look crooked<br>
+**Test:** `test_top_bar.py::test_the_magnifier_and_slash_sit_ten_pixels_inside_the_box`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the page | The magnifier is 10 px from the box's left edge and "/" 10 px from its right edge, within 0.5 px; the project switch lines up with the box, within 1 px |
+
+</details>
+<details>
+<summary>E9. While a search shows its count, the "/" keeps its room</summary>
+
+**Why:** the count would push the "/" against the box's edge<br>
+**Test:** `test_top_bar.py::test_the_chip_and_slash_keep_their_room_while_a_search_counts`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Gateway; type docs in the search box | The count chip shows a count; "/" is still 10 px from the box's right edge, within 0.5 px |
+
+</details>
+<details>
+<summary>E10. At 800 px the search box keeps its room and the page does not scroll sideways</summary>
+
+**Why:** in a narrow window the top bar would crowd and the page would scroll sideways<br>
+**Test:** `test_top_bar.py::test_at_800_px_the_search_box_keeps_its_room_and_the_page_does_not_scroll_sideways`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a window 800 by 900, reduced motion | — |
+| 2 | Open the page | The magnifier and "/" are 10 px inside the box, within 0.5 px; the page does not scroll sideways |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>The menu in a narrow window</b> · 2</summary>
+
+<details>
+<summary>E11. The highlight stays on the active link when the Overview count changes</summary>
+
+**Why:** in a narrow window the highlight would point at the wrong page after the count changes<br>
+**Test:** `test_rail_row.py::test_the_mark_stays_on_its_link_when_the_count_changes`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a window 800 by 700, so the menu is a row of icons; open the Library; wait until the Overview count shows | — |
+| 2 | Change the Overview count through a run of values (run three times: 3 then none; none, 9, 10; 10 then 9) | After each value the highlight sits on the Library link, within 0.5 px |
+
+</details>
+<details>
+<summary>E12. With no count the menu icons are evenly spaced</summary>
+
+**Why:** the icon row would look uneven in a narrow window<br>
+**Test:** `test_rail_row.py::test_the_icons_are_spaced_evenly_with_no_count`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a window 800 by 700, so the menu is a row of icons; open the Library; wait until the Overview count shows | — |
+| 2 | Clear the Overview count | All menu links are the same width and the gaps between them are equal, within 0.5 px |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Browser Back</b> · 1</summary>
+
+<details>
+<summary>E13. Back to the first page opens the Overview</summary>
+
+**Why:** the browser's Back would leave the person on a blank or wrong page<br>
+**Test:** `test_back.py::test_back_to_the_first_page_opens_the_overview`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the page | The heading is "Overview" |
+| 2 | Click **Library** in the menu | The heading is "Library" |
+| 3 | Press the browser's Back | The heading is "Overview"; the Overview link is marked as the current page |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>No test yet</b> · 2</summary>
+
+- The Project menu: worktrees under their checkout, gone folders left out, **Other folders**
+- **Clients**: turn a client off and on
+
+</details>
 
 ## Library
 
-| What the page does | Covered by |
-| --- | --- |
-| A skill has one Details panel, the same on Context and in the Library | `test_one_panel.py` |
-| The same switch for a skill, a plugin and a server in the Library, on Context and on the Gateway; where a client has no switch, the page says so; hooks are only shown | `test_same_actions.py` |
-| **Name only** set in a project's local file says so in the Library | `test_one_state.py` |
-| Plugins of the Claude account: their group, Details, switch with Apply and Undo | `test_account_plugins.py` |
-| A Codex skill inside another skill's folder has a row of its own | `test_codex_nested.py` |
-| Map stacks: a selected or pointed client lights only its own cards; stacks beside a page stay apart | `test_map_stacks.py` |
-| Add a skill from a catalog to Claude Code, then remove it | `test_catalog_skill.py` |
-| Add a plugin (Apply, Undo); remove one Claude Code has | `test_plugins.py` |
-| A plugin's Details say what it takes of the skill list and open its group on Context | `test_context_groups.py` |
-| **List → Differences** | No test |
-| **+** in a client's column, and **Add missing plugins and skills…** | Page: No test. The change: check 13 |
-| **Add to this project…** | Page: No test. The change: check 12 |
-| **+ Add → On this computer → Add a marketplace…** | No test |
-| The map link's **×** | No test |
-| Unknown cells and the faint **—** say why | No test |
-| What your organization turns off in Claude Code shows **Off** with its reason and no switch | No test |
+31 cases with a test · 8 with no test yet.
+
+<details>
+<summary><b>Skills and groups</b> · 3</summary>
+
+<details>
+<summary>L1. A plugin's Details say what it takes and open its group on Context</summary>
+
+**Why:** A person would not know how much of the skill list a plugin takes, or could not jump between the Library and Context.<br>
+**Test:** `test_context_groups.py::test_the_library_says_what_a_plugin_takes_and_opens_its_group`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context; then the Library's plugin list with superpowers picked | Details show "superpowers" and "In Claude Code's skill list: 2 skills · " |
+| 2 | Press **Show in Context** | Context opens; the superpowers group is open and its toggle has focus |
+| 3 | Press the group's name (**superpowers: Details in the Library**) | The Library opens; Details show "superpowers" |
+
+</details>
+<details>
+<summary>L2. A plugin's skill in the Library says what it sends and opens its group on Context</summary>
+
+**Why:** A person would not see a plugin skill's share of the skill list, or could not find it on Context.<br>
+**Test:** `test_context_groups.py::test_a_plugins_skill_in_the_library_says_what_it_takes_and_opens_its_group`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context; then the Library with brainstorming picked | Details show "brainstorming" and "Sends its description (N characters) in Claude Code's skill list." |
+| 2 | Press **Show in Context** | Context opens; the superpowers group's toggle has focus |
+
+</details>
+<details>
+<summary>L3. Removing the outer skill names the inner one, and Undo brings both back</summary>
+
+**Why:** A person would delete a nested skill without being told, or Undo would not bring it back.<br>
+**Test:** `test_codex_nested.py::test_removing_the_outer_skill_names_the_inner_one_and_undo_brings_both_back`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a newer Codex chat only; skill qdrant with hybrid-search inside its folder | — |
+| 2 | Open the Library and press **List** | hybrid-search has a row of its own |
+| 3 | Click the qdrant row; press **Remove from Codex** in Details | The Changes tray says "Remove qdrant from" |
+| 4 | Press **Show changes** | Details say "This also removes hybrid-search, which is inside this folder." |
+| 5 | Press **Apply** | The qdrant folder is gone; the qdrant and hybrid-search rows are gone |
+| 6 | Press **Undo** | The change is "undone"; hybrid-search's file is back; its row is back |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Copies of a skill</b> · 7</summary>
+
+<details>
+<summary>L4. Keep this one is not offered where Codex's config names a copy</summary>
+
+**Why:** Keeping one copy would break a project's Codex setting that points at the other copy.<br>
+**Test:** `test_last_tails.py::test_keep_is_not_offered_where_a_codex_skills_config_names_a_copy`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: cxproj and cxplain in both Codex skill folders; atlas's Codex config names cxproj's first copy | — |
+| 2 | Press Escape; open the Library's skill list with cxproj picked | Details show "cxproj"; **Copies in Codex** lists 2 copies; no **Keep this one…** button |
+| 3 | Press Escape; open the Library's skill list with cxplain picked | Details show "cxplain"; **Copies in Codex** lists 2 copies; 2 **Keep this one…** buttons |
+
+</details>
+<details>
+<summary>L5. A plugin's copy offers no Keep this one</summary>
+
+**Why:** Keeping the plugin's copy would delete the user's folder that other projects still need.<br>
+**Test:** `test_keep_plain.py::test_a_plugins_copy_offers_no_keep`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: brainstorming in Claude Code's and Cursor's skill folders beside superpowers' copy; px in ~/.agents/skills and in atlas's own skills | — |
+| 2 | Open the Library's skill list; click the brainstorming row that says "twice" | **Copies in Cursor** has one **Keep this one…**; **Copies in Claude Code** lists 2 copies, says "a plugin's" and has no **Keep this one…** |
+
+</details>
+<details>
+<summary>L6. A project's copy offers no Keep this one</summary>
+
+**Why:** Keeping atlas's copy would delete the user's copy that other projects still need.<br>
+**Test:** `test_keep_plain.py::test_a_projects_copy_offers_no_keep`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: brainstorming in Claude Code's and Cursor's skill folders beside superpowers' copy; px in ~/.agents/skills and in atlas's own skills | — |
+| 2 | Open the Library's skill list with atlas and px picked | **Copies in Codex** lists 2 copies; no **Keep this one…** |
+
+</details>
+<details>
+<summary>L7. Remove names the projects left without the skill</summary>
+
+**Why:** The preview would say the skill still loads, while a project is left with none.<br>
+**Test:** `test_keep_plain.py::test_remove_names_the_projects_left_without_the_skill`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: brainstorming in Claude Code's and Cursor's skill folders beside superpowers' copy; px in ~/.agents/skills and in atlas's own skills | — |
+| 2 | Open the Library's skill list; click the brainstorming row that says "twice" | — |
+| 3 | Press **More** in Details, then **Remove from Claude Code…** | The Changes tray says "Remove brainstorming from Claude Code" and "Claude Code: None in website."; it does not say "Claude Code: Loads once" |
+| 4 | Press **Show changes** | The **Review change** panel says "Claude Code still loads another copy of brainstorming, but none in website." |
+
+</details>
+<details>
+<summary>L8. A project's copy is named as that project's, with a line on where to remove it</summary>
+
+**Why:** A person would see a project's copy called Codex's own, with no hint how to remove the shared copy.<br>
+**Test:** `test_keep_plain.py::test_a_projects_copy_is_named_as_that_projects_with_a_line_where_to_remove`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: brainstorming in Claude Code's and Cursor's skill folders beside superpowers' copy; px in ~/.agents/skills and in atlas's own skills | — |
+| 2 | Open the Library's skill list with atlas and px picked | **Copies in Codex** says "atlas's own"; Details say "To remove the copy all projects load, pick All projects." and "Codex loads a copy from atlas." |
+
+</details>
+<details>
+<summary>L9. Remove names the project that keeps its own copy</summary>
+
+**Why:** The preview would say the skill is removed everywhere, while a project still loads its own copy.<br>
+**Test:** `test_keep_plain.py::test_remove_names_the_project_that_keeps_its_own_copy`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: brainstorming in Claude Code's and Cursor's skill folders beside superpowers' copy; px in ~/.agents/skills and in atlas's own skills | — |
+| 2 | Open the Library's skill list with px picked; press **Remove from Codex…** | The Changes tray says "Remove px from Codex and Cursor for all projects" and "Codex and Cursor: Removed, except in atlas." |
+| 3 | Press **Show changes** | The **Review change** panel says "Codex still loads another copy of px in atlas." and "Cursor still loads another copy of px in atlas." |
+| 4 | Press **Apply** | The tray says "Removed px from Codex and Cursor for all projects"; ~/.agents/skills/px is gone; atlas's own px is still there |
+
+</details>
+<details>
+<summary>L10. A review opened while Kitden reads Context again stays open</summary>
+
+**Why:** The review a person just opened would be covered by Details a moment later.<br>
+**Test:** `test_keep_plain.py::test_a_review_opened_while_details_read_again_stays`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: brainstorming in Claude Code's and Cursor's skill folders beside superpowers' copy; px in ~/.agents/skills and in atlas's own skills | — |
+| 2 | Open the Library's skill list with px picked | **Remove from Codex…** shows in Details |
+| 3 | Setup: hold back the page's Context reads; press **Remove from Codex…** | The page starts a Context read; the Changes tray says "Codex and Cursor: Removed, except in atlas." |
+| 4 | Press **Show changes** | The **Review change** panel says "Codex still loads another copy of px in atlas." |
+| 5 | Setup: let the held reads go and wait until the page has drawn | The **Review change** panel still says "Codex still loads another copy of px in atlas." |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>The map's stacks</b> · 4</summary>
+
+<details>
+<summary>L11. Selecting a client lights only its own skills on a stack that mixes two clients</summary>
+
+**Why:** A person who picks a client on the map would see the wrong skills lit, or the stack would jump, and could not tell which skills that client loads.<br>
+**Test:** `test_map_stacks.py::test_a_selected_client_lights_only_its_own_skills_on_a_stack_that_mixes_two`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: add 7 Codex skills (aa-codex, ab-codex, ac-codex, ba-codex, bb-codex, mn-codex, yy-codex) and 4 Claude Code skills (ad-claude, bc-claude, mm-claude, zz-claude) beside the sample's own | — |
+| 2 | Open **Library** on the map and wait until the **Your skills** stack stands still | The **Your skills** stack shows; Claude Code and Codex each load some skills the other does not |
+| 3 | Look at the stack with nothing selected | No card is dim; every card has the same edge colour |
+| 4 | Click the **Claude Code** block, then **Codex**, then **Claude Code** again | After each click: that client is selected; the stack is lit; its badge says "N of M" (the client's skills of all in the group); the front three cards are the client's first skills and are lit, the cards behind are other skills and dim; only lit cards have the accent edge; the stack keeps its place and size; its label says "N of M linked: <client's first skill>, " |
+| 5 | Move the pointer to empty map and press Escape | Claude Code is no longer selected; the badge is back to what it was; the stack looks as before (no dim card, one edge colour, same label) |
+
+</details>
+<details>
+<summary>L12. Pointing at a client lights its skills on the stack until the pointer leaves</summary>
+
+**Why:** Hovering a client would not preview which skills it loads, or the stack would stay lit after the pointer leaves.<br>
+**Test:** `test_map_stacks.py::test_pointing_at_a_client_does_the_same_until_the_pointer_leaves_it`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: add 7 Codex skills and 4 Claude Code skills beside the sample's own (as in the case above) | — |
+| 2 | Open **Library** on the map and wait until the **Your skills** stack stands still | The **Your skills** stack shows; Claude Code and Codex each load some skills the other does not |
+| 3 | Look at the stack with nothing pointed at | No card is dim; every card has the same edge colour |
+| 4 | Point at the **Codex** block, then at the **Claude Code** block | After each: the stack is lit; badge "N of M" counts the client's skills; the client's first three skills are in front and lit, others behind and dim; only lit cards have the accent edge; the stack keeps its place and size |
+| 5 | Point at the **Library** heading | The badge is back to what it was; the stack looks as before (no dim card, one edge colour, same label) |
+
+</details>
+<details>
+<summary>L13. A selection on the second page keeps the page and lights both side stacks apart</summary>
+
+**Why:** Picking a client while paging through skills would turn the page back or mark the wrong cards on either side.<br>
+**Test:** `test_map_stacks.py::test_a_selection_keeps_the_page_and_tells_the_stacks_beside_it_apart`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: add 7 Codex skills and 4 Claude Code skills beside the sample's own | — |
+| 2 | Open **Library** on the map and wait until the **Your skills** stack stands still | The **Your skills** stack shows; Claude Code and Codex each load some skills the other does not |
+| 3 | Click the **Your skills** stack to open it, then click the stack after the shown cards to turn to the second page | The stack before the shown cards is visible; the stack after them stands still |
+| 4 | Click the **Claude Code** block, then the **Codex** block | For each: the group has more than 12 skills; of the five cards shown (6th to 10th), only the client's own are lit; the stack before (first five) and the stack after (11th on) each hold some of the client's skills and some not; each of the two stacks is lit, its badge counts the client's skills in it, the client's cards are in front and lit, others behind and dim, accent edge on lit cards only; both stacks keep their place (the page did not turn) |
+
+</details>
+<details>
+<summary>L14. A stack with none of the selected client's items dims as a whole and keeps its cards</summary>
+
+**Why:** A group that a client does not use at all would look as if the client uses it, or would shuffle its cards for nothing.<br>
+**Test:** `test_map_stacks.py::test_a_stack_with_none_of_the_clients_cards_dims_whole_and_keeps_its_front`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: add 7 Codex skills and 4 Claude Code skills beside the sample's own | — |
+| 2 | Open **Library** on the map and wait until the **Your skills** stack stands still | The **Your skills** stack shows; Claude Code and Codex each load some skills the other does not |
+| 3 | Look at the **demo-market** marketplace stack (plugins of Claude Code only) | No card is dim; every card has the same edge colour |
+| 4 | Click the **Codex** block | The **Your skills** stack is lit; the demo-market stack is not lit; the whole demo-market stack is dimmed (opacity 0.4, saturate 0.6); its cards are the same as before, none dim one by one, one edge colour |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Details and switches</b> · 6</summary>
+
+<details>
+<summary>L15. Library Details say nothing of a skill list Kitden cannot read, and say what the last chat sent</summary>
+
+**Why:** The Library would claim facts about Cursor's skill list that Kitden cannot see, or disagree with Context about a project's list.<br>
+**Test:** `test_one_state.py::test_library_details_say_nothing_of_a_list_context_cannot_read`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: Codex's browser plugin is off in atlas's config; website's settings set the skill list share to 1.5%; atlas's local settings set release-notes to Name only | — |
+| 2 | Open **Context** | The **Skill list limit** handle shows |
+| 3 | In the Library skills list, open the Details of ui-polish (a Cursor skill) | Details show "ui-polish"; they do not mention a "skill list" |
+| 4 | Open **Context** for the project website (no chat of its own) | The page says "Last chat · Oct 1 · in atlas" |
+| 5 | In the Library skills list for website, open brandkit's Details | Details show "brandkit" and "Shows only its name in Claude Code's skill list." |
+
+</details>
+<details>
+<summary>L16. A plugin's skill list line in the Library is the same as its group line on Context</summary>
+
+**Why:** The Library and Context would give different sizes for the same plugin or skill, and a person would not know which to trust.<br>
+**Test:** `test_one_state.py::test_a_plugins_line_in_the_library_is_its_group_line_on_context`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: same sample changes as the case above | — |
+| 2 | Open **Context** and read the superpowers group's line | The **Skill list limit** handle shows; the line starts with "2 skills" |
+| 3 | Open superpowers' Details in the Library plugins list | Details say "In Claude Code's skill list: <the same line>." |
+| 4 | Open brainstorming's Details in the Library | Details say "Sends its description (186 characters)" |
+
+</details>
+<details>
+<summary>L17. The Library's skill list line follows an Apply and an Undo</summary>
+
+**Why:** After turning a plugin off or undoing it, the Library would still show the old state.<br>
+**Test:** `test_one_state.py::test_the_library_line_follows_an_apply`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: same sample changes as the case above | — |
+| 2 | Open **Context** | The **Skill list limit** handle shows |
+| 3 | In the Library, open **demo-market**, superpowers' Details, click **Turn off for all projects…**, then **Apply** in the tray | **Undo** shows |
+| 4 | Open superpowers' Details in the Library plugins list | Details say "In Claude Code's skill list: Off" |
+| 5 | Click **Undo**, then open superpowers' Details again | The change is recorded as undone; Details say "In Claude Code's skill list: 2 skills"; no "Off" |
+
+</details>
+<details>
+<summary>L18. In a project view a plugin set by that project's Codex settings gets Codex's own switch</summary>
+
+**Why:** A person could not turn a plugin back on in the project whose own settings turned it off.<br>
+**Test:** `test_one_state.py::test_a_project_view_offers_codexs_own_switch_for_a_plugin_its_settings_set`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: Codex's browser plugin is off in atlas's config (and the other sample changes as above) | — |
+| 2 | In the Library plugins list for project atlas, open browser's Details | **Turn on in this project…** shows; Details say "Codex's setting for this comes from atlas's shared settings."; no "None yet" |
+
+</details>
+<details>
+<summary>L19. A skill set to Name only in a project's local file shows Name only in the Library</summary>
+
+**Why:** The Library would show a skill as On in a project where it only sends its name.<br>
+**Test:** `test_one_state.py::test_a_skill_set_to_name_only_in_a_projects_local_file_says_so_in_the_library`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: atlas's local settings set release-notes to Name only (and the other sample changes as above) | — |
+| 2 | In the Library skills list for project atlas, open release-notes' Details | Details say "Name only in Claude Code"; the row's Claude Code cell says "Name only" |
+
+</details>
+<details>
+<summary>L20. A skill turned off in the Library can be turned back on there</summary>
+
+**Why:** After turning a skill off, a person could not turn it on again from the same place, or the settings file would keep a leftover entry.<br>
+**Test:** `test_same_actions.py::test_a_skill_turned_off_in_the_library_turns_on_and_takes_name_only_there`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: Codex's code-review skill is off in config.toml; atlas's local settings turn superpowers off | — |
+| 2 | Open **Context**, then brandkit's Details in the Library skills list | The **Skill list limit** handle shows; the "Claude Code · all projects" switch has **On**, **Name only**, **Off** |
+| 3 | Click **Off**, then **Apply** | 1 change is recorded; **Undo** shows in the tray |
+| 4 | Open brandkit's Details again | **Off** is pressed; Details say "Off in Claude Code" |
+| 5 | Click **On**, then **Apply** | 2 changes are recorded; **Undo** shows; Claude Code's settings.json no longer mentions brandkit |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Plugins</b> · 2</summary>
+
+<details>
+<summary>L21. The Library groups Claude account plugins and turns one off with Apply and Undo</summary>
+
+**Why:** A person could not see or turn off plugins that the Claude app adds from their account.<br>
+**Test:** `test_account_plugins.py::test_the_library_groups_them_and_turns_one_off_with_undo`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: copy a made-up Claude app folder (with the garden plugin) into the sample, and a newest chat where the Claude app listed garden:rivals | Claude Code's settings have no garden@inline entry |
+| 2 | Open **Library**, open **From your Claude account**, click garden | Details say "From your Claude account", "The Claude app adds it from your Claude account." and "2 skills · 1 agent · 1 MCP server" |
+| 3 | Click **Turn off for all projects…**, then **Apply** | **Undo** shows; settings set garden@inline to false |
+| 4 | Click **Undo** | The change is recorded as undone; settings have no garden@inline entry |
+
+</details>
+<details>
+<summary>L22. A plugin removed from Claude Code is gone from its settings</summary>
+
+**Why:** Removing a plugin would leave its entry in Claude Code's settings.<br>
+**Test:** `test_plugins.py::test_a_sample_plugin_removed_from_claude_code_is_gone_from_its_settings`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Check Claude Code's settings | pr-review@demo-market is there and off |
+| 2 | In the Library open **demo-market**, pr-review's Details, click **More**, **Remove from Claude Code…**, then **Apply** | **Undo** shows; pr-review@demo-market is gone from enabledPlugins |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Details after a rescan</b> · 6</summary>
+
+<details>
+<summary>L23. A copy moved out on disk drops from the open Details, which stay on the skill</summary>
+
+**Why:** open Details would show a copy that no longer exists and offer to keep it<br>
+**Test:** `test_live_details.py::test_a_copy_moved_out_leaves_open_details`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with the skill duo in ~/.claude/skills and ~/.cursor/skills | — |
+| 2 | Open the Library skill list with duo picked | **Copies in Cursor** lists .claude/skills; there is at least one **Keep this one…** button |
+| 3 | Setup: duo's folder is moved out of ~/.claude/skills | The Details no longer mention .claude/skills; no **Keep this one…** button; the heading duo is still shown |
+
+</details>
+<details>
+<summary>L24. Details of a skill that is gone from every folder close</summary>
+
+**Why:** the page would keep showing Details of a skill that no longer exists<br>
+**Test:** `test_live_details.py::test_details_of_a_thing_that_is_gone_close`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with the skill duo in ~/.claude/skills and ~/.cursor/skills | — |
+| 2 | Open the Library skill list with duo picked | **Copies in Cursor** lists .claude/skills |
+| 3 | Setup: duo's folder is moved out of both skill folders | The Details panel closes |
+
+</details>
+<details>
+<summary>L25. A redraw of open Details keeps the focused button and the scroll place</summary>
+
+**Why:** a keyboard user would lose their place each time the page rescans in the background<br>
+**Test:** `test_live_details.py::test_a_redraw_keeps_focus_and_scroll`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with the skill duo in ~/.claude/skills and ~/.cursor/skills; a window 1280 by 420 | — |
+| 2 | Open the Library skill list with duo picked | **Copies in Cursor** lists .claude/skills |
+| 3 | Focus the first **Keep this one…** button; scroll the Details panel to its bottom | The panel has scrolled down |
+| 4 | Setup: a new skill "other" is written to ~/.claude/skills; wait until the page rescans and draws the Details again | The panel is at the same scroll place; the same button has focus |
+
+</details>
+<details>
+<summary>L26. A change waiting in preview stays in preview after a redraw</summary>
+
+**Why:** a background rescan could drop or double a change the person already put in the tray<br>
+**Test:** `test_live_details.py::test_a_change_in_preview_stays`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with the skill duo in ~/.claude/skills and ~/.cursor/skills | — |
+| 2 | Open the Library skill list with duo picked | **Copies in Cursor** lists .claude/skills |
+| 3 | Press **Keep this one…** | The tray mentions duo |
+| 4 | Setup: a new skill "other" is written to ~/.claude/skills; wait until the page draws the Details again | **Copies in Cursor** has exactly one **In preview** button; the tray text is the same as before |
+
+</details>
+<details>
+<summary>L27. An open More and an open Technical details stay open after a redraw</summary>
+
+**Why:** what the person opened would snap shut on every background rescan<br>
+**Test:** `test_live_details.py::test_more_and_a_fold_stay_open`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with the skill duo in ~/.claude/skills and ~/.cursor/skills | — |
+| 2 | Open the Library skill list with duo picked | **Copies in Cursor** lists .claude/skills |
+| 3 | Press **More**; open **Technical details** | — |
+| 4 | Setup: a new skill "other" is written to ~/.claude/skills; wait until the page draws the Details again | **More** is still open; **Technical details** is still open |
+
+</details>
+<details>
+<summary>L28. A step in Details is not redrawn by a rescan, and Back shows the new state</summary>
+
+**Why:** a rescan would throw the person out of a step they are filling in, or Back would show old facts<br>
+**Test:** `test_live_details.py::test_a_step_waits_and_the_card_is_drawn_again_after_back`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with the skill duo in ~/.claude/skills and ~/.cursor/skills | — |
+| 2 | Open the Library skill list with duo picked | **Copies in Cursor** lists .claude/skills |
+| 3 | Press **Turn off in some projects…** | **Back** shows |
+| 4 | Setup: duo's folder is moved out of ~/.claude/skills; wait 5 seconds | The step is not drawn again |
+| 5 | Press **Back** | The Details no longer mention .claude/skills; no **Keep this one…** button |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Keyboard focus</b> · 3</summary>
+
+<details>
+<summary>L29. Esc gives focus back to the row, not to its add cell</summary>
+
+**Why:** a keyboard user pressing Enter after Esc would add a plugin by mistake<br>
+**Test:** `test_lighter_page.py::test_escape_gives_focus_back_to_the_row_not_to_its_add_cell`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library plugin list | A plugin row with an add cell is shown |
+| 2 | Focus that row and press Enter | Details open |
+| 3 | Press Esc | Focus is on the same row |
+
+</details>
+<details>
+<summary>L30. Esc after Details opened by a link gives focus to the picked row</summary>
+
+**Why:** after arriving from a link and closing Details, a keyboard user would lose their place<br>
+**Test:** `test_lighter_page.py::test_escape_after_an_arrival_gives_focus_to_the_selected_row`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library plugin list by an address with superpowers picked | Details open; one row is picked |
+| 2 | Focus the Details and press Esc | Details close; focus is on the picked row |
+
+</details>
+<details>
+<summary>L31. Esc after a click on a row gives focus to that row</summary>
+
+**Why:** after closing Details a keyboard user would start again from the top<br>
+**Test:** `test_lighter_page.py::test_escape_after_a_click_on_a_row_gives_focus_to_that_row`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library plugin list; click the name in the second plugin row | Details open |
+| 2 | Press Esc | Details close; focus is on that row |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>No test yet</b> · 8</summary>
+
+- **List → Differences**
+- **+** in a client's column, and **Add missing plugins and skills…** (what it writes: [check 13](development.md#checks-against-the-real-clients); in Cursor: by hand H5)
+- **Add to this project…** (what it writes: [check 12](development.md#checks-against-the-real-clients))
+- **+ Add → On this computer → Add a marketplace…**
+- A server with a `${VAR}` header added into Codex reaches it in a new session: by hand H6
+- The map link's **×**
+- Unknown cells and the faint **—** say why
+- What your organization turns off in Claude Code shows **Off** with its reason and no switch
+
+</details>
 
 ## Context
 
-| What the page does | Covered by |
-| --- | --- |
-| The last chat: what it loaded on a 200K window and which skills were cut; Codex had room | `test_context.py` |
-| A project with no chat of its own shows the last chat there is, with that project's states | `test_context.py`, `test_last_tails.py` |
-| An agent's chat is said so; **All projects** still shows yours | `test_chat_choice.py` |
-| The chat menu: pick a chat, go back; Escape, Back and reload keep the pick; client or project change drops it; a stale id shows the default | `test_chat_menu.py` |
-| The window card's label: a worktree's chat is its project's; a long label ends in "…" | `test_chat_label.py` |
-| The right numbers: removed skills leave the count, two skills of one name stay apart, a large setup gets the largest share, Codex reasons | `test_context_numbers.py` |
-| **Off** names a project only when that project set it; a skill with no record of use says **not used** | `test_context_counts.py` |
-| Groups by source: a plugin turned off from its header counts at once; headers open with mouse and keyboard | `test_context_groups.py` |
-| The verdict's count opens the groups of its skills and focuses the first | `test_verdict_link.py` |
-| Pick several skills (Cmd/Ctrl-click, Shift-click, drag, Shift+Space); **Turn off** is one Apply and one Undo | `test_context_pick.py` |
-| A plugin turned off from Context counts in the verdict and on the limit line; after Apply its skills are off at once | `test_context_off.py` |
-| Skills changed after the chat: the estimate in words, bar and boxes, in Claude Code and Codex | `test_context_now.py` |
-| The limit line: flag, Details, **Set to …**, drag, keys, reduced motion, 800 px, Apply and Undo; Codex by 500 tokens | `test_limit_line.py` |
-| The limit line counts the changes waiting in the preview | `test_context_now.py`, `test_context_off.py` |
-| Codex's top limit (10,000 tokens): one window, one sentence | `test_codex_top_limit.py` |
-| A Codex skill inside another skill's folder has a switch | `test_codex_nested.py` |
-| Cursor says why its plugins' skills are not listed | `test_one_state.py` |
-| Claude Code and Codex follow the limit Kitden writes | By hand: H8 |
-| **How this is counted** | No test |
+76 cases with a test · 2 with no test yet.
+
+<details>
+<summary><b>The limit line</b> · 15</summary>
+
+<details>
+<summary>C1. The limit flag opens Details, Set to 1.1% applies, and Undo brings the first state back</summary>
+
+**Why:** A person could not raise the skill list limit from its Details, or could not take the change back.<br>
+**Test:** `test_limit_line.py::test_the_flag_opens_details_and_set_to_applies_then_undo_brings_the_first_state_back`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code (medium sample). | The **Skill list limit** handle shows; the limit flag reads "Limit: 8,000 characters · 1%"; the handle has a grab cursor |
+| 2 | Hover the handle. | Hover words say "Drag the line to set the limit" |
+| 3 | Click the limit flag. | Details show "Skill list limit", Now "The default", Suggested "1.1%: all 20 skills fit", Cost "About 650 more characters in every chat" |
+| 4 | Click **Set to 1.1%** in Details. | The Changes tray says "Set the skill list limit of Claude Code to 1.1%" |
+| 5 | Click **Apply**. | **Undo** shows; Claude Code's settings file holds skillListingBudgetFraction 0.011; the page says "The limit was changed after this chat: it is 1.1% now." and "Estimate: On a 200K window, every skill would keep"; the limit flag still reads "Limit: 8,000 characters · 1%"; the next-chats tag reads "Next chats: 8,800 characters" |
+| 6 | Click **Undo**. | The settings file is as before; "The limit was changed after this chat" is gone; the next-chats tag is gone |
+
+</details>
+<details>
+<summary>C2. A drag goes place by place, snaps to the suggested place, and dragging back removes the change</summary>
+
+**Why:** A person dragging the limit would skip places, miss the suggested one, or be left with a change they took back.<br>
+**Test:** `test_limit_line.py::test_a_drag_moves_place_by_place_snaps_and_a_release_adds_the_row_with_no_read`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code. | The **Skill list limit** handle shows |
+| 2 | Press the handle and drag slowly to the right end of the bar. | The readout starts at "1% now · 4 of 20 show only a name" or "1.1% · all 20 fit · about 650 more characters per chat"; it shows "1.1% · all 20 fit · about 650 more characters per chat" on the way; past 1% the places come in this order: 1.1%, 1.2%, 1.3%, 1.4%, 1.5%, 1.7%, 2%, 2.5%, 3%, 3.5%, 4%; the page asks the server for nothing during the drag |
+| 3 | Still holding, move back to a little past the suggested-place mark. | The readout snaps to "1.1% · all 20 fit · about 650 more characters per chat" |
+| 4 | Let go. | The Changes tray says "Set the skill list limit of Claude Code to 1.1%" |
+| 5 | Drag the handle back onto the chat's limit line. | The readout says "1% now · 4 of 20 show only a name" |
+| 6 | Let go. | **Apply** is gone from the Changes tray |
+
+</details>
+<details>
+<summary>C3. A short drag passes 1%, 1.1%, 1.2% and lets go on 1.2%, which applies</summary>
+
+**Why:** A person could not set a limit just above the suggested one by dragging.<br>
+**Test:** `test_limit_line.py::test_a_drag_through_the_first_three_places_releases_on_the_third`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code. | The **Skill list limit** handle shows |
+| 2 | Press the handle and move it a little to the right. | — |
+| 3 | Keep dragging to 3% of the bar past the suggested-place mark. | The readout goes through "1% now", "1.1%", "1.2%" and no other place; the last reads "1.2% · all 20 fit · about 650 more characters per chat"; the page asks the server for nothing during the drag |
+| 4 | Let go. | The Changes tray says "Set the skill list limit of Claude Code to 1.2%"; the next-chats tag reads "Next chats: 9,600 characters" |
+| 5 | Click **Apply**. | **Undo** shows; Claude Code's settings file holds skillListingBudgetFraction 0.012 |
+
+</details>
+<details>
+<summary>C4. After a drag the hover words stay away until the pointer leaves and comes back</summary>
+
+**Why:** Hover words would cover the new next-chats tag right after a drag.<br>
+**Test:** `test_limit_line.py::test_the_hover_words_stay_off_the_tag_after_a_drag_until_the_pointer_comes_back`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code. | The **Skill list limit** handle shows |
+| 2 | Drag the handle right, then back onto the suggested-place mark, pointer still on the handle. | The readout says "1.1% · all 20 fit · about 650 more characters per chat" |
+| 3 | Let go and keep the pointer still for a second. | The next-chats tag reads "Next chats: 8,800 characters"; no hover words show |
+| 4 | Move the pointer away and back onto the handle. | Hover words say "Drag the line to set the limit" |
+
+</details>
+<details>
+<summary>C5. After a key move the hover words stay away until the pointer leaves and comes back</summary>
+
+**Why:** Hover words would cover the new next-chats tag after a person sets the limit with keys.<br>
+**Test:** `test_limit_line.py::test_the_hover_words_stay_off_the_tag_after_a_key_move_until_the_pointer_comes_back`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code and hover the handle. | The **Skill list limit** handle shows; hover words say "Drag the line to set the limit" |
+| 2 | With the pointer resting there, focus the handle, press Right arrow, then Enter; wait a second. | The next-chats tag reads "Next chats: 8,800 characters"; no hover words show |
+| 3 | Move the pointer away and back onto the handle. | Hover words say "Drag the line to set the limit" |
+
+</details>
+<details>
+<summary>C6. Escape during a drag changes nothing</summary>
+
+**Why:** A person who wants to call off a drag would still get a limit change.<br>
+**Test:** `test_limit_line.py::test_escape_during_a_drag_changes_nothing`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code. | The **Skill list limit** handle shows |
+| 2 | Drag the handle near the right end of the bar, button still down. | The readout shows |
+| 3 | Press Escape. | The readout is gone |
+| 4 | Let go. | No **Apply** in the Changes tray; the handle reads "1% now · 4 of 20 show only a name" |
+
+</details>
+<details>
+<summary>C7. With keys only, a person reaches the handle, moves it, sets it, takes it back and opens Details</summary>
+
+**Why:** A keyboard user could not set the skill list limit.<br>
+**Test:** `test_limit_line.py::test_keys_only_tab_to_the_handle_move_commit_take_back_and_open_details`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code, click an empty corner, and press Tab until the handle has focus. | Tab reaches the **Skill list limit** handle (within 80 presses) |
+| 2 | Press Right arrow, then Right arrow again. | After the first: the handle reads "1.1% · all 20 fit · about 650 more characters per chat"; after the second: it reads "1.2% · all 20 fit…" |
+| 3 | Press Enter. | The Changes tray says "Set the skill list limit of Claude Code to 1.2%"; the page says "After Apply, estimate"; the handle keeps focus |
+| 4 | Press Left arrow twice. | After the first: the handle reads "1.1% …"; after the second: "1% now · 4 of 20 show only a name" |
+| 5 | Press Enter. | **Apply** is gone from the Changes tray; the handle keeps focus |
+| 6 | Press Enter again, with no move. | Details open with "Skill list limit" |
+| 7 | Click **Close** in Details. | Focus is back on the handle |
+
+</details>
+<details>
+<summary>C8. A limit of 1.5% drags back to 1%, and Apply takes the setting out</summary>
+
+**Why:** A person could not go back to Claude Code's default limit.<br>
+**Test:** `test_limit_line.py::TestBackToTheDefault::test_the_line_drags_back_to_one_percent_and_apply_takes_the_key_out`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: Claude Code's settings file sets the limit to 1.5%. Open Context on Claude Code. | The **Skill list limit** handle shows; the page says "The limit was changed after this chat: it is 1.5% now."; the handle reads "1.5% now · all 20 fit" |
+| 2 | Drag the handle onto the chat's limit line. | The readout starts "1%, the default · 4 of 20 show only a name" |
+| 3 | Let go. | The Changes tray says "Set the skill list limit of Claude Code back to 1%" |
+| 4 | Click **Apply**. | **Undo** shows; skillListingBudgetFraction is gone from the settings file |
+
+</details>
+<details>
+<summary>C9. When Kitden cannot rebuild the chat's list, it counts all descriptions and the suggested 1.1% still applies</summary>
+
+**Why:** A person whose chat Kitden cannot rebuild would get no working fix for cut skills.<br>
+**Test:** `test_limit_line.py::TestCounted::test_the_line_drags_to_the_share_that_fits_the_count_and_the_page_after_apply`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the sample's skill use counts are turned round, so the chat's list cannot be rebuilt. Open Context on Claude Code. | The **Skill list limit** handle shows and reads "1% now · 4 of 20 show only a name"; the page says "4 of 20 skills showed only a name" |
+| 2 | Click the limit flag. | Details say Suggested "1.1%: all 20 skills fit" and "Kitden could not rebuild this chat's list exactly, so it counts what all descriptions need." |
+| 3 | Click **Close**, then drag the handle to the right end of the bar. | The page asks the server for nothing during the drag; a place reading "1.1% · all 20 fit · about …" came on the way |
+| 4 | Still holding, move onto the suggested-place mark. | The readout shows that same 1.1% text |
+| 5 | Let go. | The Changes tray says "Set the skill list limit of Claude Code to 1.1%"; the page says "After Apply, estimate: On a 200K window, every skill would keep its description." |
+| 6 | Click **Apply**. | **Undo** shows; the settings file holds skillListingBudgetFraction 0.011; the page says "The limit was changed after this chat: it is 1.1% now." and "Estimate: On a 200K window, every skill would keep"; the limit flag reads "Limit: 8,000 characters · 1%"; the next-chats tag reads "Next chats: 8,800 characters"; the handle reads "1.1% now · all 20 fit" |
+| 7 | Click **Undo**. | The settings file is as before; "The limit was changed after this chat" is gone |
+
+</details>
+<details>
+<summary>C10. From 1.3% the line drags down to 1.2%, stays put while waiting, applies, and Undo puts 1.3% back</summary>
+
+**Why:** A person with a raised limit could not lower it, or the bar would jump while the change waits.<br>
+**Test:** `test_limit_line.py::TestLowerPlace::test_a_drag_down_to_1_2_percent_applies_and_undo_puts_1_3_back`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: Claude Code's settings file sets the limit to 1.3%. Open Context on Claude Code. | The **Skill list limit** handle shows and reads "1.3% now · all 20 fit" |
+| 2 | Drag the handle from its place down to the chat's limit line. | The page asks the server for nothing during the drag; the places come in this order: "1.3% now", "1.2%", "1.1%", "1%, the default" |
+| 3 | Still holding, move back a third of the way toward 1.3%. | The readout says "1.2% · all 20 fit" |
+| 4 | Let go. | The Changes tray says "Set the skill list limit of Claude Code to 1.2%"; the next-chats tag reads "Next chats: 9,600 characters"; the handle stays where it was let go and the chat's limit line where it was (within 1 px) |
+| 5 | Click **Apply**. | **Undo** shows; the settings file holds skillListingBudgetFraction 0.012 |
+| 6 | Click **Undo**. | The settings file is as before, with 0.013 |
+
+</details>
+<details>
+<summary>C11. From 1.3% two Left arrows and Enter set 1.1%, which applies and undoes</summary>
+
+**Why:** A keyboard user could not lower a raised limit.<br>
+**Test:** `test_limit_line.py::TestLowerPlace::test_keys_down_to_1_1_percent_apply_and_undo`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: Claude Code's settings file sets the limit to 1.3%. Open Context on Claude Code and focus the handle. | The **Skill list limit** handle shows |
+| 2 | Press Left arrow, then Left arrow again. | After the first: the handle reads "1.2% · all 20 fit"; after the second: "1.1% · all 20 fit" |
+| 3 | Press Enter. | The Changes tray says "Set the skill list limit of Claude Code to 1.1%"; the handle keeps focus |
+| 4 | Click **Apply**. | **Undo** shows; the settings file holds skillListingBudgetFraction 0.011 |
+| 5 | Click **Undo**. | The settings file holds 0.013 again |
+
+</details>
+<details>
+<summary>C12. The limit line counts the skill changes waiting in the preview</summary>
+
+**Why:** The handle would tell a person a different count than the verdict while changes wait.<br>
+**Test:** `test_context_now.py::test_the_limit_line_counts_the_changes_waiting_in_the_preview`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code. | The **Skill list limit** handle reads "1% now · 4 of 20 show only a name" |
+| 2 | Click release-notes and choose **Off** in Details. | Details show release-notes; the verdict says "3 of 19 skills would show only a name"; the handle reads "1% now · 3 of 19 show only a name"; 16 skills show a description and 3 only a name |
+| 3 | Choose **Name only**. | The verdict says "3 of 20 skills would show only a name"; the handle reads "1% now · 3 of 20 show only a name" |
+| 4 | Choose **On**. | The page says "4 of 20 skills showed only a name."; the handle reads "1% now · 4 of 20 show only a name"; **Apply** is gone from the Changes tray |
+
+</details>
+<details>
+<summary>C13. With a skill off in the preview, a new limit and the skill switch both count together</summary>
+
+**Why:** With several changes waiting, the limit line would tell a person the wrong count.<br>
+**Test:** `test_context_now.py::test_the_handle_stays_when_the_preview_makes_everything_fit_and_the_limit_waits_too`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code; click dataviz and choose **Off** in Details. | Details show dataviz; the verdict says "every skill would keep its description"; the handle reads "1% now · all 19 fit" |
+| 2 | Drag the handle to the right end of the bar. | Every place on the way says "all 19 fit"; the readout ends on "4% · all 19 fit" |
+| 3 | Let go. | The Changes tray says "Set the skill list limit of Claude Code to 4%"; the handle reads "4% · all 19 fit" |
+| 4 | Choose **On** for dataviz. | The handle reads "4% · all 20 fit…"; the verdict says "every skill would keep its description" |
+
+</details>
+<details>
+<summary>C14. On Codex, a chat Kitden cannot rebuild still has the limit line, said as a count</summary>
+
+**Why:** A Codex user would lose the limit line, or think the numbers are from their real chat when Kitden only counted.<br>
+**Test:** `test_context_off.py::TestCodexCounted::test_the_codex_line_is_there_and_said_as_a_count`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: only a newer, cut-short Codex chat; one of its skill files (gamma) deleted since | — |
+| 2 | Open Context and press **Codex** | The page says "Kitden could not rebuild your last Codex list"; the limit handle shows; the last label on the line reads "Skill list now, estimate" |
+| 3 | Click the **Limit** label on the line | Details say "Kitden could not rebuild this chat's list" |
+
+</details>
+<details>
+<summary>C15. A project's own skill list share is in the opening line</summary>
+
+**Why:** A person would see the global share instead of the share their project sets for itself.<br>
+**Test:** `test_one_state.py::test_a_projects_own_share_is_in_the_lede`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: website's settings set the skill list share to 1.5% (and the other sample changes as above) | — |
+| 2 | Open **Context** for the project website | The page says "use 1.5% of the context window" |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>The limit line's motion</b> · 5</summary>
+
+<details>
+<summary>C16. Each drag step is timed and takes under 50 ms on average</summary>
+
+**Why:** Dragging the limit would feel slow and jumpy.<br>
+**Test:** `test_limit_line.py::test_drag_steps_are_measured_and_fast`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code; Setup: clear the page's timings of drag steps. | The **Skill list limit** handle shows |
+| 2 | Drag the handle to the right end in 60 moves, press Escape, let go. | At least 9 drag steps were timed; they average under 50 ms |
+
+</details>
+<details>
+<summary>C17. The handle glides to the next place and stops exactly on it</summary>
+
+**Why:** The handle would jump roughly or stop off its place, so the line shows the wrong limit.<br>
+**Test:** `test_limit_line.py::test_the_handle_glides_to_the_next_place_and_ends_there`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code. | The **Skill list limit** handle shows; its position is set to glide |
+| 2 | Focus the handle and press Right arrow. | At once the handle reads "1.1% · all 20 fit · about 650 more characters per chat" and the readout says the same |
+| 3 | Wait until the handle stands still. | Its middle is within 1 px of its place on the bar; no motion is left running on it |
+
+</details>
+<details>
+<summary>C18. At 800 px with reduced motion a drag gives the same places and the readout stays in the window</summary>
+
+**Why:** On a narrow window a person could miss places or lose the readout off the screen.<br>
+**Test:** `test_limit_line.py::test_at_800_px_with_reduced_motion_the_drag_gives_the_same_places`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a tab 800 px wide with reduced motion. Open Context on Claude Code. | The **Skill list limit** handle shows |
+| 2 | Drag the handle to the right end of the bar. | The readout showed "1.1% · all 20 fit · about 650 more characters per chat" on the way and ends on "4% …"; the readout is inside the 800 px window |
+
+</details>
+<details>
+<summary>C19. With reduced motion the line moves to each place at once</summary>
+
+**Why:** A person who asked for reduced motion would still see the line glide.<br>
+**Test:** `test_limit_line.py::test_with_reduced_motion_the_line_lands_on_each_place_at_once`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a tab 800 px wide with reduced motion. Open Context on Claude Code. | The **Skill list limit** handle shows; the line's grip, the next-chats line, its tag and the readout have no glide |
+| 2 | Focus the handle and press Right arrow. | The handle reads "1.1% · all 20 fit · about 650 more characters per chat"; nothing on those parts is moving |
+
+</details>
+<details>
+<summary>C20. At 800 px the twelve places stand apart and each one can be reached with the pointer</summary>
+
+**Why:** On a narrow window some limit places would be too close to pick with the mouse.<br>
+**Test:** `test_limit_line.py::test_at_800_px_the_twelve_places_are_apart_and_each_can_be_had_with_the_pointer`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a tab 800 px wide with reduced motion. Open Context on Claude Code. | The **Skill list limit** handle shows |
+| 2 | Press the handle and walk the right half of the bar in 200 small moves, noting where the handle stands at each place; press Escape and let go. | 12 places were found; they stand left to right in order; each is at least 12 px (the handle's width) from the next |
+| 3 | For each place: press the handle, move to that place's spot, read the readout, press Escape and let go. | The readout names that place, for all 12 |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Codex's limit</b> · 2</summary>
+
+<details>
+<summary>C21. The Codex limit line drags to 500 tokens, applies, and Undo puts the config back</summary>
+
+**Why:** A person could not fix cut Codex skill descriptions from Context.<br>
+**Test:** `test_limit_line.py::TestCodex::test_the_codex_line_drags_to_500_tokens_applies_and_undo`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the sample's Codex skills are removed and a newer Codex chat is written with three skills (alpha, beta, gamma) on a tiny window, two cut short. Open Context and click **Codex**. | **Codex** is pressed; the **Skill list limit** handle reads "… tokens now · 2 of 3 cut…" |
+| 2 | Click the limit flag. | Details say Now "The default" and Suggested "500 tokens: no description is cut and no skill is left out" |
+| 3 | Click **Close**, then drag the handle to the right end of the bar. | The page asks the server for nothing during the drag; a place "500 tokens · all 3 fit…" came on the way; the last place starts "10,000 tokens · all 3 fit" |
+| 4 | Still holding, move just past the suggested-place mark. | The readout starts "500 tokens · all 3 fit" |
+| 5 | Let go. | The Changes tray says "Set the skill list limit of Codex to 500 tokens" |
+| 6 | Click **Apply**. | **Undo** shows; Codex's config.toml holds skills.max_context_tokens 500; the page says "The limit was changed after this chat: it is 500 tokens now." |
+| 7 | Click **Undo**. | config.toml is as before |
+
+</details>
+<details>
+<summary>C22. At Codex's top limit there is one window, one sentence on Context and Overview, and only the set limit after Apply</summary>
+
+**Why:** A Codex user with many skills would be told the top limit fixes everything, or see two limits.<br>
+**Test:** `test_codex_top_limit.py::test_one_window_one_sentence_and_the_label_of_the_limit_set`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: 150 long Codex skills, and a Codex chat that sent only names. Open Context and click **Codex**. | **Codex** is pressed; the page says "Estimate: On a 272K window"; only one window card shows; the page says "10,000 tokens: no skill is left out, N of N cut short" |
+| 2 | Go to Overview. | The "Skill list in Codex" card says the same "10,000 tokens: no skill is left out, N of N cut short" and not "leaves none out" |
+| 3 | Go back to Context on Codex and click **Set to 10,000 tokens**. | **Codex** is pressed; the Changes tray says "Set the skill list limit of Codex to 10,000 tokens" |
+| 4 | Click **Apply**. | **Undo** shows; config.toml holds skills.max_context_tokens 10000; the page says "the limit is 10,000 tokens now"; still one window card; no "Default limit" |
+| 5 | Click **Undo**. | config.toml is as before |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>The estimate after changes</b> · 5</summary>
+
+<details>
+<summary>C23. Skills added after the chat keep the chat's fact and show an estimate for now</summary>
+
+**Why:** A person would not learn that new skills push more descriptions out of the list.<br>
+**Test:** `test_context_now.py::TestAdded::test_skills_added_after_the_chat_are_said_and_drawn_as_an_estimate`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: two new skills, changelog and api-review, are written after the last chat. Open Context on Claude Code. | The **Skill list limit** handle shows; the page says "4 of 20 skills showed only a name."; the "200K window, Last chat" card says "4 of 20 showed only a name" |
+| 2 | Look at the estimate under the fact, the bar and the skill groups. | The page says "Your skills changed after this list was sent. Start a new chat to see the new list." and "Estimate: On a 200K window, 6 of 22 skills would show only a name."; the picture is labelled "Skill list now, estimate"; 16 skills show a description and 6 only a name; 6 bar pieces are over the limit; changelog and api-review each show once among the name-only skills; the handle reads "1% now · 6 of 22 show only a name" |
+| 3 | Click the **1M window, Estimate** card. | "Your skills changed after this list was sent…" is gone; 22 skills show, all 22 with a description and none name-only |
+
+</details>
+<details>
+<summary>C24. A skill turned off and applied shows as an estimate until Undo</summary>
+
+**Why:** After turning a skill off, a person would not see what the next chat will get.<br>
+**Test:** `test_context_now.py::test_a_skill_turned_off_after_the_chat_is_said_at_rest_until_undo`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code. | The **Skill list limit** handle shows; the page says "4 of 20 skills showed only a name." and not "Your skills changed after this list was sent…"; the picture is labelled "Skill list"; 16 skills show a description and 4 only a name |
+| 2 | Click the dataviz skill and choose **Off** in Details. | Details show dataviz; the page says "After Apply, estimate: On a 200K window, every skill would keep" |
+| 3 | Click **Apply**. | **Undo** shows; Claude Code's settings file has skillOverrides dataviz "off"; the page still says "4 of 20 skills showed only a name." and now "Your skills changed after this list was sent…", "Estimate: On a 200K window, every skill would keep its", "Estimate: about N characters left before"; the picture is labelled "Skill list now, estimate"; 19 skills show a description and 0 only a name; no bar piece is over the limit; dataviz shows as off |
+| 4 | Click **Undo**. | The settings file is as before; "Your skills changed…" is gone; the picture is labelled "Skill list"; 16 with a description and 4 name-only again |
+
+</details>
+<details>
+<summary>C25. After the limit is raised the bar shows that everything would fit now</summary>
+
+**Why:** After raising the limit a person would still see skills marked as not sent.<br>
+**Test:** `test_context_now.py::test_after_the_limit_is_raised_the_bar_shows_what_would_fit_now`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code. | The **Skill list limit** handle shows; the label "Over the limit: not sent" shows on the bar |
+| 2 | Focus the handle, press Right arrow, then Enter. | The Changes tray says "Set the skill list limit of Claude Code to 1.1%" |
+| 3 | Click **Apply**. | **Undo** shows; the page says "The limit was changed after this chat: it is 1.1% now." and "4 of 20 skills showed only a name."; the picture is labelled "Skill list now, estimate"; no bar piece is over the limit; no "Over the limit: not sent" label; 20 skills show a description and 0 only a name |
+
+</details>
+<details>
+<summary>C26. Codex skills added after the chat show an estimate, and turning them off clears it</summary>
+
+**Why:** A Codex user would not learn that new skills get their descriptions cut.<br>
+**Test:** `test_context_now.py::TestCodexAdded::test_codex_skills_added_after_the_chat_are_said_and_drawn_as_an_estimate`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the sample's Codex skills are removed; a newer Codex chat sent alpha, beta and gamma whole; later1 and later2 are added after it. Open Context and click **Codex**. | **Codex** is pressed; the page says "all 3 skills were sent with full descriptions."; the "Last chat · Nov 20" card says "All 3 sent in full" |
+| 2 | Look at the estimate, the bar and the skill groups. | The page says "Your skills changed after this list was sent…" and "Estimate: On a …K window, … 4 of 5 desc…"; the picture is labelled "Skill list now, estimate"; 1 skill shows in full and 4 cut; 4 bar pieces are over the limit; later1 and later2 are cut, each with "N of M" after its name; the handle reads "… now · 4 of 5 cut short"; only one window card shows |
+| 3 | Choose **Off** for later1, then for later2, in their Details. | Details show each skill; the verdict says "every skill would keep its full description"; the handle reads "… now · all 3 fit"; 3 skills in full and 0 cut |
+
+</details>
+<details>
+<summary>C27. A Codex skill turned off and applied shows as an estimate until Undo</summary>
+
+**Why:** After turning a Codex skill off, a person would not see what the next chat will get.<br>
+**Test:** `test_context_now.py::TestCodexOff::test_a_codex_skill_turned_off_after_the_chat_is_said_at_rest_until_undo`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the sample's Codex skills are removed and a newer Codex chat is written with alpha, beta, gamma on a tiny window, two cut short. Open Context and click **Codex**. | **Codex** is pressed; the page says "2 of 3 descriptions were cut to N–M characters" and not "Your skills changed…"; the picture is labelled "Skill list"; 1 skill in full and 2 cut |
+| 2 | Click gamma and choose **Off** in Details. | Details show gamma; the page says "After Apply, estimate: " |
+| 3 | Click **Apply**. | **Undo** shows; config.toml holds "enabled = false"; the page still says "2 of 3 descriptions were cut…" and now "Your skills changed…", "Estimate: On a NK window, every skill would keep its full description", "Estimate: about N tokens left before"; the picture is labelled "Skill list now, estimate"; 2 in full and 0 cut; no bar piece is over the limit; gamma shows as off |
+| 4 | Click **Undo**. | config.toml is as before; "Your skills changed…" is gone; the picture is labelled "Skill list"; 1 in full and 2 cut again |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Counts and skill states</b> · 7</summary>
+
+<details>
+<summary>C28. A skill removed since the chat is left out of the count</summary>
+
+**Why:** A removed skill would still count against the limit and the suggested fix would be wrong.<br>
+**Test:** `test_context_numbers.py::test_a_skill_removed_since_the_chat_is_gone_from_the_count`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the brandkit skill folder is deleted after the last chat. Open Context on Claude Code. | The **Skill list limit** handle shows; the page says "Your skills changed after this list was sent." and "3 of 19 skills would show only a name"; no brandkit skill shows; no "Skills Kitden cannot place"; the fix line says "1.1%: all 19 skills fit" |
+
+</details>
+<details>
+<summary>C29. Your own dataviz and the built-in dataviz show as two skills</summary>
+
+**Why:** A person's own skill would be hidden behind a built-in one of the same name.<br>
+**Test:** `test_context_numbers.py::test_a_skill_of_yours_named_like_a_built_in_one_is_a_skill_of_its_own`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the person adds their own dataviz skill after the chat (Claude Code has a built-in one). Open Context on Claude Code. | The **Skill list limit** handle shows; the page says "Your skills changed after this list was sent."; dataviz is in the "Built into Claude Code" group and in the "Your skills" group |
+
+</details>
+<details>
+<summary>C30. Each of two dataviz skills opens its own Details and only the built-in one changes</summary>
+
+**Why:** A person would read or switch off the wrong one of two skills with one name.<br>
+**Test:** `test_context_numbers.py::test_each_of_two_skills_of_one_name_opens_its_own_details`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the person adds their own dataviz skill. Open Context on Claude Code. | The **Skill list limit** handle shows |
+| 2 | Click dataviz in "Your skills". | Details say "My own charts." |
+| 3 | Focus dataviz in "Built into Claude Code" and press Enter. | Details say "Built into Claude Code" and not "My own charts."; the built-in pill is selected, the own one is not |
+| 4 | Focus your own dataviz and press Space. | Details say "My own charts." |
+| 5 | Focus the built-in dataviz, press Enter, click **Off**. | The built-in pill is marked as changed, the own one is not; the preview asks to change only Claude Code's built-in dataviz |
+
+</details>
+<details>
+<summary>C31. Turning off one of two dataviz skills leaves the other on the bar</summary>
+
+**Why:** Turning off one skill would also drop another skill of the same name from the estimate.<br>
+**Test:** `test_context_numbers.py::test_the_estimate_turns_off_only_the_one_of_two_skills_of_one_name`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the person adds their own dataviz skill. Runs twice: once turning off the one in "Your skills", once the one "Built into Claude Code". Open Context on Claude Code. | The **Skill list limit** handle shows; the bar has 2 dataviz pieces of different widths |
+| 2 | Click the dataviz to turn off and click **Off** in Details. | The verdict says "After Apply, estimate:"; the page's estimate turns off only that skill (key dataviz#2 for yours, dataviz for the built-in); that pill waits to go off; the other one shows normal (not waiting, not apart, not name-only, not off); 1 dataviz piece is left on the bar |
+| 3 | Press the dataviz piece left on the bar. | Details show the other skill ("My own charts." or "Built into…") |
+
+</details>
+<details>
+<summary>C32. A large setup gets the largest share as the fix, and the built-in skills' cost is said</summary>
+
+**Why:** A person with many skills would get no fix and no reason why the list is full.<br>
+**Test:** `test_context_numbers.py::test_a_large_setup_gets_the_largest_share_and_the_cause_in_view`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: 40 more long skills, and a new Claude Code chat. Open Context on Claude Code. | The **Skill list limit** handle shows; the fix line says "4%: 21 of 60 skills still show only a name" with a **Set to 4%** button; the page says "Claude Code's built-in skills always keep their description: they take 7,604 of the 8,000 characters." |
+| 2 | Press Right arrow on the handle 11 times, reading it each time. | The count of name-only skills (of 60) never goes up from one place to the next |
+
+</details>
+<details>
+<summary>C33. A skill off for all projects reads Off, and an unused skill says not used</summary>
+
+**Why:** A person would think a skill is off only in one project, or could not spot skills they never use.<br>
+**Test:** `test_context_counts.py::test_off_for_all_projects_reads_off_and_an_unused_skill_says_not_used`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: brandkit turned off in the user's Claude Code settings; brainstorming and dup-a to dup-d copied into Claude Code's and Cursor's skill folders | — |
+| 2 | Open Context on Claude Code | The brandkit pill says "Off" and not "in atlas"; the release-notes pill says "not used"; the superpowers:brainstorming pill does not say "not used" |
+
+</details>
+<details>
+<summary>C34. A picked project with no chat shows its own skill states</summary>
+
+**Why:** With a project picked, pills would show another project's on/off states and mislead the person.<br>
+**Test:** `test_last_tails.py::test_a_picked_project_with_no_chat_shows_its_own_states`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: skills woff and poff; woff off in website's settings, poff off in atlas's | — |
+| 2 | Open Context with website picked | The window card says "in atlas"; woff's tag reads "Off"; poff shows and does not say "Off"; the superpowers group says "website's own settings set this plugin" |
+| 3 | Pick All projects | poff's tag reads "Off in atlas"; woff does not say "Off" |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Codex skills</b> · 3</summary>
+
+<details>
+<summary>C35. A Codex skill turned off stays on Context, struck through, with its On switch</summary>
+
+**Why:** A person could not find a Codex skill they turned off to turn it back on.<br>
+**Test:** `test_context_numbers.py::test_a_codex_skill_turned_off_stays_struck_through_with_its_switch`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a Codex skill "later" is added after the last Codex chat and turned off in config.toml. Open Context and click **Codex**. | The later skill shows as off |
+| 2 | Click it. | Details say "Off: your next chat does not list it." and show an **On** button |
+
+</details>
+<details>
+<summary>C36. Codex's own skills say the true reason they cannot be switched</summary>
+
+**Why:** A person would be told Kitden lost a skill file that it actually read.<br>
+**Test:** `test_context_numbers.py::test_codex_own_skills_say_the_true_reason`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: Codex's own imagegen skill under ~/.codex/skills/.system, listed in the last Codex chat. Open Context and click **Codex**. | imagegen is in the "Built into Codex" group; the page does not say "Kitden did not find this skill's file" |
+| 2 | Open the Codex group and click imagegen. | Details say "Kitden has not checked that Codex can turn this skill off" |
+
+</details>
+<details>
+<summary>C37. A Codex skill inside another skill's folder has its own switch</summary>
+
+**Why:** A person could not turn off a nested skill alone, or turning it off would take the outer skill too.<br>
+**Test:** `test_codex_nested.py::test_a_codex_skill_inside_another_one_has_a_switch_on_context`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a newer Codex chat only; skill qdrant with hybrid-search inside its folder; keep a copy of Codex's config file | — |
+| 2 | Open Context and press **Codex**; click the hybrid-search pill | Details show "hybrid-search" |
+| 3 | Press **Off** in Details | — |
+| 4 | Press **Apply** in the Changes tray | **Undo** shows; Codex's config file names hybrid-search's file; hybrid-search is drawn off; qdrant stays on |
+| 5 | Press **Undo** | Codex's config file is back as it was |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Details and switches</b> · 6</summary>
+
+<details>
+<summary>C38. A cut skill's Details name the same fix as Context</summary>
+
+**Why:** Details and Context would give a person two different fixes for one problem.<br>
+**Test:** `test_context_numbers.py::test_a_cut_skills_details_name_the_fix_context_names`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code. | The **Skill list limit** handle shows |
+| 2 | Click the brandkit skill. | Details say "No room for its description. Set to 1.1% gives it room." |
+
+</details>
+<details>
+<summary>C39. All projects on Context names the last chat's folder, and the Library says the same</summary>
+
+**Why:** A person would not learn that a plugin is off in one project because of that project's own settings.<br>
+**Test:** `test_one_state.py::test_all_projects_on_context_names_the_last_chats_folder`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: Codex's browser plugin is off in atlas's config (and the other sample changes as above) | — |
+| 2 | Open **Context** and click the **Codex** card | **Codex** is pressed; the first card's label says "Last chat · … · in atlas"; the browser plugin group says "atlas's own settings set this plugin" |
+| 3 | Open browser@openai-bundled's Details in the Library plugins list | Details say "Codex loads it in every project except atlas: atlas's own settings turn it off there." and "On · Off in atlas"; they do not say "Codex loads it in every project." |
+
+</details>
+<details>
+<summary>C40. A Codex skill that is off has the same switch on Context and in the Library</summary>
+
+**Why:** Context and the Library would offer different switches for the same skill, or turning it on would not reach Codex's config.<br>
+**Test:** `test_same_actions.py::test_a_codex_skill_that_is_off_turns_on_from_context_and_the_library`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: Codex's code-review skill is off in config.toml; atlas's local settings turn superpowers off | — |
+| 2 | Open **Context**, click the **Codex** card, then the code-review pill | **Codex** is pressed; the "Codex · all projects" switch has **On**, **Off**; Details say "Codex has no Name only setting." |
+| 3 | Open code-review's Details in the Library skills list | **Off** is pressed in its "Codex · all projects" switch |
+| 4 | Click **On**, then **Apply** | 1 change is recorded; **Undo** shows; config.toml has code-review with enabled = true |
+
+</details>
+<details>
+<summary>C41. With a project picked, a plugin has the Library's switches on Context</summary>
+
+**Why:** A person in a project view would get fewer or other plugin actions on Context than in the Library.<br>
+**Test:** `test_same_actions.py::test_with_a_project_picked_a_plugin_has_the_librarys_switches_on_context`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: atlas's local settings turn superpowers off (and Codex's code-review is off) | — |
+| 2 | In the Library plugins list for project atlas, open superpowers' Details | **Follow all projects…** shows; it is among the plugin's switch buttons |
+| 3 | Open **Context** for atlas and look at the superpowers group | Its switches are the same buttons as in the Library, in the same order, with **Follow all projects…**; no "no switch here" |
+
+</details>
+<details>
+<summary>C42. A skill has one Details panel on Context and in the Library</summary>
+
+**Why:** Context and the Library would offer different actions for the same skill.<br>
+**Test:** `test_one_panel.py::test_a_skill_has_one_details_panel_on_context_and_in_the_library`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: atlas's local settings turn brandkit off | — |
+| 2 | Open **Context** and click the brandkit pill | The **Skill list limit** handle shows; Details show "brandkit" and "Size" |
+| 3 | Note the action buttons, with **More** opened | — |
+| 4 | Open brandkit's Details in the Library skills list | Details show "brandkit"; the action buttons are the same, in the same order (leaving out **Show in Context**); they include **Turn off in some projects…** |
+
+</details>
+<details>
+<summary>C43. A skill off in the last chat's project says where</summary>
+
+**Why:** A person would think a skill is on everywhere when it is off in the project of their last chat.<br>
+**Test:** `test_one_panel.py::test_a_skill_off_in_the_last_chats_project_says_where`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: atlas's local settings turn brandkit off (the last Claude Code chat was in atlas) | — |
+| 2 | Open **Context** | The **Skill list limit** handle shows; the brandkit pill says "Off in atlas" |
+| 3 | Click the brandkit pill | Details say "On · Off in atlas" and "every project except atlas"; no "no switch here" |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Pick several skills</b> · 8</summary>
+
+<details>
+<summary>C44. A drag across pills picks every pill it crosses and opens no Details</summary>
+
+**Why:** A person could not pick a row of skills in one move, or a drag would open Details by mistake.<br>
+**Test:** `test_context_pick.py::test_a_drag_from_a_pill_picks_what_it_crosses_and_opens_no_details`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code | The **Your skills** group has 3 pills |
+| 2 | Press the mouse on the first pill (brandkit), drag across to the third (shared-style), let go | All 3 pills in **Your skills** are picked; the bar says "3 selected"; Details are not open; no selection band is left on the page |
+
+</details>
+<details>
+<summary>C45. Cmd/Ctrl-click and Shift-click pick skills, a plain click still opens Details</summary>
+
+**Why:** A person could not pick a range of skills, or picking would take away the plain click that opens Details.<br>
+**Test:** `test_context_pick.py::test_cmd_click_and_shift_click_pick_and_a_plain_click_opens_details`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code | — |
+| 2 | Cmd/Ctrl-click the first pill of **Your skills** | The bar says "1 selected" |
+| 3 | Shift-click the third pill of **Your skills** | The bar says "3 selected"; the picked pills are brandkit, release-notes, shared-style; Details are not open |
+| 4 | Click the dataviz pill with no key held | Details open and show "dataviz"; still 3 pills picked |
+
+</details>
+<details>
+<summary>C46. Shift+Space picks a skill from the keyboard and Escape lets the pick go</summary>
+
+**Why:** A keyboard user could not pick skills, or the key would scroll the page or open Details instead.<br>
+**Test:** `test_context_pick.py::test_shift_space_picks_from_the_keyboard_and_escape_lets_go`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code; put focus on the release-notes pill in **Your skills** | — |
+| 2 | Press Shift+Space | release-notes is picked; the bar says "1 selected"; Details are not open; the page did not scroll |
+| 3 | Press Escape | No pill is picked; the bar is hidden |
+| 4 | Put focus on release-notes again and press Space alone | Details open |
+
+</details>
+<details>
+<summary>C47. Picking a skill and pressing Clear move no pill on the page</summary>
+
+**Why:** The pills would jump when the pick bar shows or hides, and a person would click the wrong skill.<br>
+**Test:** `test_context_pick.py::test_picking_and_clearing_leave_every_pill_where_it_was`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code; scroll **Your skills** to the top of the view | — |
+| 2 | Cmd/Ctrl-click brandkit | The bar says "1 selected"; every pill of the groups is where it was |
+| 3 | Press **Clear** in the bar | The bar is hidden; every pill is where it was |
+| 4 | Scroll **Your skills** to the middle of the view; Cmd/Ctrl-click brandkit | The bar says "1 selected"; every pill is where it was |
+| 5 | Press **Clear** in the bar | The bar is hidden; every pill is where it was |
+
+</details>
+<details>
+<summary>C48. Turning off two picked skills is one Apply and one Undo</summary>
+
+**Why:** Turning off several skills would make many changes to apply and undo one by one, or Undo would leave the settings changed.<br>
+**Test:** `test_context_pick.py::test_turn_off_two_skills_is_one_apply_and_one_undo`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: keep a copy of Claude Code's settings file; open Context on Claude Code | — |
+| 2 | Cmd/Ctrl-click brandkit and shared-style | The bar says "2 selected" |
+| 3 | Press **Turn off** in the bar | The Changes tray shows **Apply all**; the page asked for one preview only; the brandkit and shared-style pills both say "in preview" |
+| 4 | Press **Apply all** | **Undo** shows; brandkit and shared-style are drawn off; Kitden recorded one change |
+| 5 | Press **Undo** | The settings file is back as it was; the one change is "undone"; neither pill is drawn off |
+
+</details>
+<details>
+<summary>C49. Escape first lets the pick go, a second Escape closes Details</summary>
+
+**Why:** One Escape would throw away both the pick and the open Details, or never close Details.<br>
+**Test:** `test_context_pick.py::test_escape_lets_the_pick_go_first_and_then_closes_details`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code; click the dataviz pill | Details open |
+| 2 | Cmd/Ctrl-click brandkit and shared-style | The bar says "2 selected" |
+| 3 | Press Escape | The bar is hidden; no pill is picked; Details are still open |
+| 4 | Press Escape again | Details close |
+
+</details>
+<details>
+<summary>C50. The pick mark is not cut off, and the whole group head folds the group</summary>
+
+**Why:** The check mark on a picked pill would be cut off, or a press low on a group head would start a selection band instead of folding the group.<br>
+**Test:** `test_context_pick.py::test_the_whole_group_head_folds_the_group_and_a_badge_is_whole`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code; scroll **Your skills** into view | — |
+| 2 | Cmd/Ctrl-click the first pill of the group | Its check mark is inside the group's open area, not cut off at the top; no pill moved |
+| 3 | Press **Clear** in the bar | — |
+| 4 | Press the mouse on the lowest pixels of the group head and drag down and right | No selection band is drawn |
+| 5 | Let go; click the lowest pixels of the group head | The group is folded |
+
+</details>
+<details>
+<summary>C51. A pill reached by the keyboard is not hidden under the stuck pick bar</summary>
+
+**Why:** A keyboard user would move focus to a pill they cannot see, because the pick bar covers it.<br>
+**Test:** `test_context_pick.py::test_a_pill_reached_by_tab_is_not_under_the_stuck_bar`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code; Cmd/Ctrl-click brandkit | The bar says "1 selected" |
+| 2 | Setup: add room under the page and scroll so the pick bar sticks to the top and release-notes sits just under it | The pick bar is stuck at the top of the content |
+| 3 | Put focus on the release-notes pill | The whole pill is below the stuck bar |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>The chat menu</b> · 11</summary>
+
+<details>
+<summary>C52. Pick another chat by keys and go back to the last chat</summary>
+
+**Why:** A person could not look at an older chat's skill list, or could not get back to their last chat.<br>
+**Test:** `test_chat_menu.py::test_pick_a_chat_and_go_back`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code | The window card's label reads "Last chat · Oct 1 · in atlas" |
+| 2 | Put focus on the label and press ArrowDown | The **Chats** menu has focus; it has 11 rows; the first row says "you wrote here last" and starts with "Oct 1, " a time " · Sonnet 4.6 · atlas" |
+| 3 | Press ArrowDown, then Enter | The label reads "Chat · Sep 29 · in sandbox"; the verdict starts "In this chat on Sep 29, "; the line under the cards says "Another chat, not your last one."; focus is on the label |
+| 4 | Press **Back to your last chat** | The label reads "Last chat · Oct 1 · in atlas"; the "Another chat" line is gone; the verdict starts "In your last chat on Oct 1, "; focus is on the label |
+
+</details>
+<details>
+<summary>C53. Escape closes the chat menu and gives focus back to the label</summary>
+
+**Why:** A keyboard user would be stuck in an open menu or lose their place on the page.<br>
+**Test:** `test_chat_menu.py::test_escape_closes_the_menu`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code | The label reads "Last chat · Oct 1 · in atlas" |
+| 2 | Click the label | The **Chats** menu shows |
+| 3 | Press Escape | The menu is hidden; focus is on the label; the label says its menu is closed |
+
+</details>
+<details>
+<summary>C54. Reload, Back and Forward keep the picked chat</summary>
+
+**Why:** A reload or the browser's Back button would lose the chat a person picked.<br>
+**Test:** `test_chat_menu.py::test_back_and_reload_keep_the_pick`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code | The label reads "Last chat · Oct 1 · in atlas" |
+| 2 | Click the label and pick the Sep 28 row | The label reads "Chat · Sep 28 · in atlas · started by an agent"; the address names the chat |
+| 3 | Reload the page | The label still reads "Chat · Sep 28 · in atlas · started by an agent" |
+| 4 | Press the browser's Back | The label reads "Last chat · Oct 1 · in atlas"; no "Another chat" line |
+| 5 | Press the browser's Forward | The label reads "Chat · Sep 28 · in atlas · started by an agent"; the "Another chat" line shows |
+
+</details>
+<details>
+<summary>C55. Changing the client or the project drops the picked chat</summary>
+
+**Why:** An old chat picked for one client or project would show under another one, with wrong facts.<br>
+**Test:** `test_chat_menu.py::test_client_or_project_change_drops_the_pick`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code | The label reads "Last chat · Oct 1 · in atlas" |
+| 2 | Pick the Sep 28 row in the chat menu | The "Another chat" line shows |
+| 3 | Press **Codex** | The label reads "Last chat · Oct 1 · in atlas"; the address names no chat |
+| 4 | Press **Claude Code** | The label reads "Last chat · Oct 1 · in atlas" |
+| 5 | Pick the Sep 26 row in the chat menu | The label reads "Chat · Sep 26 · in sandbox · a scheduled task" |
+| 6 | Pick atlas in the **Project** menu at the top | The label reads "Last chat · Oct 1"; the address names no chat |
+| 7 | Press the browser's Back | The label reads "Chat · Sep 26 · in sandbox · a scheduled task" |
+
+</details>
+<details>
+<summary>C56. An address with a chat that does not exist shows the last chat</summary>
+
+**Why:** An old link to a chat that is gone would show an empty or broken page.<br>
+**Test:** `test_chat_menu.py::test_a_stale_id_in_the_address_shows_the_default`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Go to Context with an unknown chat in the address | The label reads "Last chat · Oct 1 · in atlas"; no "Another chat" line; the chat is dropped from the address |
+
+</details>
+<details>
+<summary>C57. A chat picked on Context does not change the Overview's skill list card</summary>
+
+**Why:** The Overview would report on an old chat a person only looked at, not their last one.<br>
+**Test:** `test_chat_menu.py::test_the_overview_still_reads_the_default`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code | The label reads "Last chat · Oct 1 · in atlas" |
+| 2 | Pick the Sep 23 row in the chat menu | The label reads "Chat · Sep 23 · in sandbox" |
+| 3 | Go to the Overview | The **Skill list in Claude Code** card says "4 skills showed only a name in your last Claude Code chat" |
+| 4 | Pick the website project | The card still says "4 skills showed only a name in your last Claude Code chat" |
+
+</details>
+<details>
+<summary>C58. A long chat label wraps inside the card on a phone</summary>
+
+**Why:** On a narrow screen a long label would push the page sideways or spill out of its card.<br>
+**Test:** `test_chat_menu.py::test_a_long_label_wraps_on_a_phone`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a window 400 by 900 pixels; open Context on Claude Code | The label reads "Last chat · Oct 1 · in atlas" |
+| 2 | Pick the Sep 26 row in the chat menu | The label reads "Chat · Sep 26 · in sandbox · a scheduled task"; the page is not wider than the window; the label stays within the window card's left and right edges |
+| 3 | Close the window | The page had no errors |
+
+</details>
+<details>
+<summary>C59. A rescan while the chat menu is open keeps the menu, its row and the focus</summary>
+
+**Why:** A settings change on disk would close the menu under a person's hands while they choose.<br>
+**Test:** `test_chat_menu.py::test_a_live_rescan_keeps_the_menu_open`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code | The label reads "Last chat · Oct 1 · in atlas" |
+| 2 | Click the label | The **Chats** menu has focus |
+| 3 | Press ArrowDown twice | The active row is Sep 28 |
+| 4 | Setup: change a value in Claude Code's settings file and wait until Kitden's rescan has finished | The menu still shows and has focus; the active row is still Sep 28 |
+| 5 | Press Escape | The label reads "Last chat · Oct 1 · in atlas" |
+
+</details>
+<details>
+<summary>C60. A chat run in a worktree that is gone is named by its project</summary>
+
+**Why:** The label would show a long worktree folder name instead of the project a person knows.<br>
+**Test:** `test_chat_label.py::test_a_chat_in_a_worktree_is_in_its_project`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the sample's last chat moved into a worktree folder of atlas that no longer exists | — |
+| 2 | Open Context on Claude Code | The label reads "Last chat · Oct 1 · in atlas"; the label is not cut |
+
+</details>
+<details>
+<summary>C61. A project's chats include those run in its worktrees</summary>
+
+**Why:** With a project picked, chats run in its worktrees would be missing and an older chat would show.<br>
+**Test:** `test_chat_label.py::test_a_projects_chats_include_its_worktrees`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: atlas is a git repository; the sample's last chat moved into its worktree fix-it | — |
+| 2 | Open Context on Claude Code | The label reads "Last chat · Oct 1 · in atlas" |
+| 3 | Pick the atlas project | The label reads "Last chat · Oct 1" |
+| 4 | Click the label | The first row in **Chats** says "Oct 1" and "atlas" |
+
+</details>
+<details>
+<summary>C62. A long label ends in dots and the card title stays on one line</summary>
+
+**Why:** A long project name would break the window card or spill out of it.<br>
+**Test:** `test_chat_label.py::test_a_long_label_ends_in_dots_and_the_title_stays_on_one_line`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the sample's last chat moved into a project folder with a very long name | — |
+| 2 | Open Context on Claude Code | The label reads "Last chat · Oct 1 · in " and the long name; the card's title is on one line; the label's words end in "…" and are cut; the label ends inside the card |
+| 3 | Point at the label | Its hover text is the whole label |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Groups and plugins</b> · 7</summary>
+
+<details>
+<summary>C63. A plugin's switch waiting in the preview counts in the verdict and on the limit line</summary>
+
+**Why:** A person would not see what turning off a plugin does to the skill list before they apply it.<br>
+**Test:** `test_context_off.py::test_a_plugins_switch_waiting_in_the_preview_counts_in_the_verdict_and_on_the_line`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code | The limit handle reads "1% now · 4 of 20 show only a name" |
+| 2 | Click the superpowers:brainstorming pill | Details list **Plugin** first; they say "The switch is superpowers's: it turns the whole plugin off" and "Turns off all of superpowers: 2 skills." |
+| 3 | Press **Turn off superpowers** in Details | The verdict says "After Apply, estimate: On a 200K window, 1 of 18 skills"; the group going off holds brainstorming and planning; its header starts "Off · in preview"; the Changes tray says "Turns off all of superpowers: 2 skills."; the limit handle reads "1% now · 1 of 18 show only a name" |
+| 4 | Press **Turn off superpowers** in Details again | **Apply** in the tray is hidden; the limit handle reads "1% now · 4 of 20 show only a name" |
+
+</details>
+<details>
+<summary>C64. After Apply a plugin's skills are off at once, counted when the chat cannot be replayed</summary>
+
+**Why:** After turning off a plugin a person would still see its skills on, or a wrong estimate, until a new chat.<br>
+**Test:** `test_context_off.py::TestCounted::test_after_apply_the_plugins_skills_are_off_at_once_and_counted`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: turn each skill's use count round in Claude Code's file so Kitden cannot rebuild the last chat's list; keep a copy of the settings file; open Context on Claude Code | No pill is off |
+| 2 | Click the superpowers:brainstorming pill | Details list **Plugin** first; they say "The switch is superpowers's: it turns the whole plugin off" and "Turns off all of superpowers: 2 skills." |
+| 3 | Press **Turn off superpowers** | The verdict says "After Apply, estimate: On a 200K window, about 1 of 18 skills would show only a name. Kitden counted them"; the limit handle reads "1% now · about 1 of 18 show only a name" |
+| 4 | Press **Apply** in the Changes tray | **Undo** shows; the settings file turns superpowers@demo-market off; the page still says "4 of 20 skills showed only a name"; brainstorming and planning are drawn off; there is one off group, with **Turn on superpowers**; the page says "Estimate: On a 200K window, about 1 of 18 skills would show only a name. Kitden counted them" |
+| 5 | Press **Undo** | The settings file is back as it was; no pill is off |
+
+</details>
+<details>
+<summary>C65. A plugin turned off from its group header counts in the estimate at once</summary>
+
+**Why:** The group's switch would not show its effect, or would disagree with the same switch in Details.<br>
+**Test:** `test_context_groups.py::test_a_plugin_turned_off_from_its_header_counts_in_the_estimate_at_once`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code | The superpowers group header says "2 skills" |
+| 2 | Press **Turn off superpowers** in the group header | The verdict says "After Apply, estimate: On a 200K window, 1 of 18 skills"; the limit handle reads "1% now · 1 of 18 show only a name"; the group is marked as going off; its header says "Off · in preview"; the switch is pressed; the Changes tray says "Turn off superpowers" |
+| 3 | Put focus on the brainstorming pill in the group and press Enter | Details show **Turn off superpowers** pressed |
+| 4 | Press the header's **Turn off superpowers** again | **Apply** in the tray is hidden; the limit handle reads "1% now · 4 of 20 show only a name" |
+
+</details>
+<details>
+<summary>C66. A group header opens and closes its group with the mouse and the keyboard</summary>
+
+**Why:** A person could not fold a group, or a keyboard user could not reach the plugin's switch.<br>
+**Test:** `test_context_groups.py::test_a_header_opens_its_group_with_the_mouse_and_the_keyboard`<br>
+**Browsers:** all four, every night; in WebKit the test presses Option+Tab instead of Tab, as Safari does
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code | There are 3 groups; the superpowers group is open; the planning pill shows |
+| 2 | Click the superpowers group header | The group is closed; planning is hidden |
+| 3 | Put focus on the group's toggle and press Enter | The group is open; planning shows |
+| 4 | Press Space | The group is closed |
+| 5 | Press Tab | Focus is on the superpowers name, whose label starts "superpowers: " |
+| 6 | Press Tab | Focus is on **Turn off superpowers** |
+
+</details>
+<details>
+<summary>C67. Cursor's card says why its plugins' skills are not listed</summary>
+
+**Why:** A person would think Cursor's plugin skills are missing instead of learning they are not listed.<br>
+**Test:** `test_one_state.py::test_cursor_says_why_its_plugins_skills_are_not_listed`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: same sample changes as the cases above | — |
+| 2 | Open **Context** | The **Skill list limit** handle shows |
+| 3 | Click the **Cursor** card | **Cursor** is pressed; the page says "The skills inside its N plugin(s) are not listed" |
+
+</details>
+<details>
+<summary>C68. A Codex plugin that is on stays on Context with its switch</summary>
+
+**Why:** A Codex plugin whose skills the last chat did not list would vanish from Context, and a person could not turn it off there.<br>
+**Test:** `test_one_state.py::TestPluginOn::test_a_codex_plugin_that_is_on_stays_on_context`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the sample as it is (Codex's browser plugin on; the last Codex chat listed none of its skills) | — |
+| 2 | Open **Context** and click the **Codex** card | **Codex** is pressed; the browser plugin group shows; it says "after your next Codex chat"; **Turn off browser** shows |
+
+</details>
+<details>
+<summary>C69. On Context a Claude account plugin's skill names the plugin and offers its switch</summary>
+
+**Why:** A person on Context would not know where an account plugin's skill comes from or how to turn it off.<br>
+**Test:** `test_account_plugins.py::test_on_context_its_skill_names_the_plugin_and_offers_its_switch`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: copy a made-up Claude app folder (with the garden plugin) into the sample, and a newest chat where the Claude app listed garden:rivals | — |
+| 2 | Open **Context** and look at the garden group | It says "From your Claude account"; **Turn off garden** shows; **garden: Details in the Library** shows |
+| 3 | Open the group if it is closed and click the garden:rivals pill | Details say "Plugin garden from your Claude account" and "The switch is garden's: it turns the whole plugin off"; no "has no switch here" |
+| 4 | Click **Turn off garden** in Details, then **Apply** | **Undo** shows; settings set garden@inline to false |
+| 5 | Click **Undo** | The change is recorded as undone; settings have no garden@inline entry |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>The last chat</b> · 4</summary>
+
+<details>
+<summary>C70. Context shows the last chat and which skills were cut to a name</summary>
+
+**Why:** A person could not see which of their skills Claude Code cut, or that Codex had room for all.<br>
+**Test:** `test_context.py::test_context_shows_the_last_chat_and_the_skills_that_were_cut`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Click **Context** in the menu | The heading "Do your skills fit?" shows; the "200K window, Last chat" card is picked and says "4 of 20 showed only a name"; the page says "4 of 20 skills showed only a name"; exactly 4 pills show only a name: brandkit, release-notes, shared-style, planning, each with its size (and "not used" where so); there are 3 groups |
+| 2 | Press **Codex** | **Codex** is pressed; exactly 4 pills show a full description: api-style, code-review, docker-expert, langfuse, each with its size; the picked card is a " window, Last chat" card and says "All 4 sent in full"; no pill shows only a name |
+
+</details>
+<details>
+<summary>C71. A project with no chat of its own shows the last chat there is</summary>
+
+**Why:** With such a project picked, Context would say there is no chat and the Overview would drop its skill list card.<br>
+**Test:** `test_context.py::test_a_project_with_no_chat_of_its_own_shows_the_last_chat_there_is`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context with the website project picked | The "200K window, Last chat" card says "in atlas"; the page says "4 of 20 skills showed only a name"; it does not say "No Claude Code chat yet" |
+| 2 | Open the Overview with website picked | The **Skill list in Claude Code** card shows |
+
+</details>
+<details>
+<summary>C72. A chat an agent started says so on Context and the Overview</summary>
+
+**Why:** A person would take an agent's chat for their own and misread its skill list.<br>
+**Test:** `test_chat_choice.py::test_an_agents_chat_says_so_on_context_and_the_overview`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: an agent's chat in website, a day after the sample's last chat | — |
+| 2 | Open Context with website picked | The window card says "Last chat · Oct 2 · started by an agent" |
+| 3 | Open the Overview with website picked | The **Skill list in Claude Code** card says "That chat was started by an agent." |
+
+</details>
+<details>
+<summary>C73. All projects still shows the person's own last chat</summary>
+
+**Why:** A newer agent's chat would take the place of the person's own last chat.<br>
+**Test:** `test_chat_choice.py::test_all_projects_still_shows_your_chat`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: an agent's chat in website, a day after the sample's last chat | — |
+| 2 | Open Context with All projects | The window card says "Last chat · Oct 1 · in atlas" and does not say "agent" |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>The verdict</b> · 3</summary>
+
+<details>
+<summary>C74. The verdict's count opens the groups of its skills and focuses the first</summary>
+
+**Why:** A person reading "4 of 20 skills showed only a name" could not jump to those skills.<br>
+**Test:** `test_verdict_link.py::test_the_count_opens_the_groups_of_its_skills_and_focuses_the_first`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code | The label reads "Last chat · Oct 1 · in atlas"; Kitden names 4 skills behind the count, in 2 groups |
+| 2 | Close every open group | No group is open; the verdict starts "In your last chat on Oct 1, 4 of 20 skills showed only a name. " |
+| 3 | Put focus on the **4 of 20 skills showed only a name** link and press Enter | The 2 groups that hold the skills are open and the other is closed; 4 pills are lit; the first lit pill has focus and is in view |
+
+</details>
+<details>
+<summary>C75. With reduced motion the count link still focuses and nothing moves</summary>
+
+**Why:** A person who turned motion off would still get animations and smooth scrolling.<br>
+**Test:** `test_verdict_link.py::test_with_reduced_motion_the_link_still_focuses_and_nothing_moves`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: reduced motion on; open Context on Claude Code | The label reads "Last chat · Oct 1 · in atlas" |
+| 2 | Close every open group | No group is open |
+| 3 | Click **4 of 20 skills showed only a name** in the verdict | The first lit pill has focus; it has no animation; the page does not scroll smoothly |
+
+</details>
+<details>
+<summary>C76. Context shows the suggested limit under the problem and says what it does not measure</summary>
+
+**Why:** the fix would hide behind a small label, and the picture would seem to measure everything<br>
+**Test:** `test_worst_first.py::test_context_shows_the_fix_under_the_problem`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with dup-a, dup-b, dup-c and dup-d in ~/.claude/skills and ~/.cursor/skills | — |
+| 2 | Open Context | The fix says "1.1%: all 24 skills fit" and "more characters in every chat" |
+| 3 | Press **Set to 1.1%** in the fix | The button shows as pressed; the picture says "not measured (system prompt, MCP tools" |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>No test yet</b> · 2</summary>
+
+- **How this is counted**
+- Claude Code and Codex really follow the limit Kitden writes: by hand H8
+
+</details>
 
 ## Gateway
 
-| What the page does | Covered by |
-| --- | --- |
-| **Set up…** on a home with no gateway adds Kitden's entry to Claude Code | `test_gateway_setup.py` |
-| Drag a server onto the gateway, Apply, Undo from the toast | `test_map_drag.py` (check 24) |
-| **Move all N…** moves every server that can move | `test_move_all.py` |
-| **Move in…** on the Gateway List is marked in preview | `test_one_state.py` |
-| Remove a server's direct entry | `test_remove_server.py` |
-| **Add to Cursor…** and **Add to Codex…** keep a `${VAR}` header as a variable | `test_add_server.py` (part of check 11) |
-| Pick tools in a server's Details (Cmd/Ctrl-click, drag); no row moves | `test_gateway_pick.py` |
-| A Codex server that is off shows **Off** and turns on | `test_same_actions.py` |
-| A client lights only its own servers on the outside stack | `test_map_stacks.py` |
-| A tool turned off for a project; strict mode; an open session refused | Checks 2 to 7. A new session: By hand: H1, H2, H3, H4 |
-| A token goes to the Keychain or keyring; **Move secrets to the Keychain…** | Checks 17 to 21 |
-| Pick several servers with a band or Shift-click and drag them in | No test |
-| A tool's call count in its Details | No test |
-| **Sign in** for a server | No test |
-| **Needs key** and **Add access…** | No test |
-| A different server of the same name is refused | No test |
+11 cases with a test · 8 with no test yet.
+
+<details>
+<summary><b>The map's stacks</b> · 1</summary>
+
+<details>
+<summary>G1. On the Gateway map a client lights only its own servers on the outside stack</summary>
+
+**Why:** A person picking a client on the Gateway would see the wrong servers marked as that client's among those outside the gateway.<br>
+**Test:** `test_map_stacks.py::test_on_the_gateway_a_client_lights_only_its_own_servers_on_the_outside_stack`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open **Gateway** on the map and wait until the **Outside the gateway** stack stands still | The stack shows; no card is dim; every card has the same edge colour |
+| 2 | Click the **Claude Code** block | Claude Code is selected |
+| 3 | Click the **Outside the gateway** stack, then the stack after the shown cards | First page shows 5 server cards; second page shows 4 (9 outside servers in all); some are lit for the client and some are not |
+| 4 | Click **Collapse** and move the pointer off the stack | The outside stack shows and stands still; it is lit, badge "N of 9", the client's servers in front and lit, others behind and dim, accent edge on lit cards only; it keeps its place |
+| 5 | Repeat steps 2 to 4 with the **Codex** block | The same checks, for Codex's servers |
+| 6 | Move the pointer to empty map and press Escape | Codex is no longer selected; the badge is back to what it was; the stack looks as before |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Switches</b> · 1</summary>
+
+<details>
+<summary>G2. A Codex server that is off shows as off and turns on</summary>
+
+**Why:** A person could not find or turn on a server that Codex has switched off.<br>
+**Test:** `test_same_actions.py::test_a_codex_server_that_is_off_shows_as_off_and_turns_on`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: Codex's code-review skill is off; atlas's local settings turn superpowers off (sqlite is off in Codex in the sample) | — |
+| 2 | Open the Gateway list | The sqlite row says "Off in Codex" |
+| 3 | Type "sqlite" in the header search **Search skills, plugins, servers and tools** | No "No matches"; the sqlite row shows |
+| 4 | Clear the search and click the sqlite row | Details say "Off in Codex" |
+| 5 | Click **Turn on in Codex for all projects…**, then **Apply** | 1 change is recorded; **Undo** shows; the change is verified; Codex's config.toml has sqlite enabled = true |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Pick several tools</b> · 3</summary>
+
+<details>
+<summary>G3. Cmd or Ctrl click and a drag pick gateway tools</summary>
+
+**Why:** A person could not pick several tools of a server at once to change them together.<br>
+**Test:** `test_gateway_pick.py::test_cmd_click_and_a_drag_pick_gateway_tools`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | On the Gateway list click the files row | Details show 4 tool rows |
+| 2 | Cmd or Ctrl click the first and second tool names | The pick bar says "2 selected" |
+| 3 | Press Escape | The pick bar is hidden; Details stay open |
+| 4 | Drag from the first tool name to the third | The pick bar says "3 selected"; a moment later exactly 3 rows are picked and the bar still starts with "3 selected" |
+
+</details>
+<details>
+<summary>G4. The first pick and Clear move no row</summary>
+
+**Why:** Rows would jump when the pick bar comes or goes, and a person would click the wrong tool.<br>
+**Test:** `test_gateway_pick.py::test_the_first_pick_and_clear_move_no_row`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | On the Gateway list click the files row | Details show 4 tool rows; the heading "Tools · All projects" shows |
+| 2 | Point at the first tool name and note where every row is | — |
+| 3 | Cmd or Ctrl click the first tool name | The pick bar says "1 selected"; no row moved (within half a pixel) |
+| 4 | Click **Clear** in the pick bar | The pick bar is hidden; "Tools · All projects" shows again; no row moved |
+
+</details>
+<details>
+<summary>G5. The pick bar stays in view when the panel scrolls</summary>
+
+**Why:** In a short window the pick bar would scroll away and a person would lose the pick's actions.<br>
+**Test:** `test_gateway_pick.py::test_the_bar_stays_in_view_when_the_panel_scrolls`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a short window, 1280 by 430 | — |
+| 2 | On the Gateway list click the files row | Details show 4 tool rows |
+| 3 | Cmd or Ctrl click the first tool name | The pick bar says "1 selected" |
+| 4 | Scroll the Details panel to the bottom | The bar's line sits at the panel's top edge (within 1.5 px); the bar is in view; the last tool row is in view |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Move into the gateway</b> · 2</summary>
+
+<details>
+<summary>G6. A server dragged onto the gateway moves in on Apply and back on Undo</summary>
+
+**Why:** Dragging a server onto the gateway would not move it, or Undo would not put the files back as they were.<br>
+**Test:** `test_map_drag.py::test_a_server_dragged_onto_the_gateway_is_moved_and_undo_from_the_toast_moves_it_back`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Gateway map and click **Open Outside the gateway** | The docs block (In Claude Code) and the **Kitden gateway** block show |
+| 2 | Drag the docs block onto the **Kitden gateway** block | The tray mentions "docs" |
+| 3 | Click **Apply** | **Undo** shows; docs is in the gateway's settings; docs is no longer in Claude Code's ~/.claude.json |
+| 4 | Click **Undo** | Both files are back exactly as before (within 10 seconds) |
+
+</details>
+<details>
+<summary>G7. Move all moves every server that can move in one change</summary>
+
+**Why:** Move all would miss servers, move ones that must stay out, or change files before Apply.<br>
+**Test:** `test_move_all.py::test_move_all_moves_every_server_that_can_move`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | On the Gateway list open the **Kitden gateway** row's Details, click **More**, then **Move all 4…** | The tray says "Move analytics, github, browser-tools and n8n into the Kitden gateway"; the gateway still holds only files and tracker |
+| 2 | Click **Apply** | **Undo** shows; analytics, github, browser-tools and n8n are in the gateway; Claude Code no longer has github but keeps docs; Cursor has neither n8n nor browser-tools but keeps files; Codex no longer has analytics but keeps docs |
+| 3 | Look at the list | The n8n row shows as On in the gateway; docs is left outside in 2 rows (Claude Code and Codex) |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Copy a server to another client</b> · 2</summary>
+
+<details>
+<summary>G8. A server added to Cursor keeps its variable, never its value</summary>
+
+**Why:** Copying a server to Cursor would write a secret token into Cursor's file.<br>
+**Test:** `test_add_server.py::test_a_server_added_to_cursor_keeps_its_variable`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: add a Claude Code server notes with header "Bearer ${KITDEN_TEST_TOKEN}"; the variable holds a secret value | — |
+| 2 | On the Gateway list open notes' Details (Claude Code), click **More**, **Add to Cursor…**, then **Apply** | **Undo** shows |
+| 3 | Read Cursor's mcp.json | notes is there with the url https://notes.example.test/mcp and header "Bearer ${env:KITDEN_TEST_TOKEN}", nothing else; the secret value is not in the file |
+
+</details>
+<details>
+<summary>G9. A server added to Codex keeps its variable, never its value</summary>
+
+**Why:** Copying a server to Codex would write a secret token into Codex's config.<br>
+**Test:** `test_add_server.py::test_a_server_added_to_codex_keeps_its_variable`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: add a Claude Code server notes with header "Bearer ${KITDEN_TEST_TOKEN}"; the variable holds a secret value | — |
+| 2 | On the Gateway list open notes' Details (Claude Code), click **More**, **Add to Codex…**, then **Apply** | **Undo** shows |
+| 3 | Read Codex's config.toml | notes is there with the url https://notes.example.test/mcp and bearer_token_env_var = KITDEN_TEST_TOKEN, nothing else; the secret value is not in the file |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Remove a server</b> · 1</summary>
+
+<details>
+<summary>G10. A removed direct entry is gone from Claude Code's file</summary>
+
+**Why:** Removing a server would not reach Claude Code's file, would change it before Apply, or would take other servers with it.<br>
+**Test:** `test_remove_server.py::test_a_removed_direct_entry_is_gone_from_claude_codes_file`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Check Claude Code's ~/.claude.json | docs is there |
+| 2 | On the Gateway list open docs' Details (Claude Code), click **More**, then **Remove from Claude Code…** | **Apply** shows in the tray; the file still has docs |
+| 3 | Focus **Apply** and press Enter | **Undo** shows; docs is gone from the file; the docs Claude Code row is gone from the page; github stays in the file |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Set up the gateway</b> · 1</summary>
+
+<details>
+<summary>G11. Set up adds Kitden's entry to Claude Code</summary>
+
+**Why:** A person with no gateway could not set it up from the map.<br>
+**Test:** `test_gateway_setup.py::test_set_up_adds_kitdens_entry_to_claude_code`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the small sample, where no client has a kitden entry | Claude Code's ~/.claude.json has no kitden server |
+| 2 | Open **Gateway** and click the **No gateway yet … Set up…** slot | The tray says "Connect Claude Code to the gateway" |
+| 3 | Click **Apply** | **Undo** shows; ~/.claude.json gets a kitden server with command ~/.local/bin/kitden and args ["mcp"]; the map shows the **Kitden gateway** block; the empty slot is gone |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>No test yet</b> · 8</summary>
+
+- A new session in Cursor, Claude Code and Codex has no tool turned off; strict mode; an open session is refused: by hand H1, H2, H3, H4 (Kitden's side: [checks 2 to 7](development.md#checks-against-the-real-clients))
+- **Put back in Claude Code…** while Claude Code is open: by hand H7
+- A token goes to the Keychain or keyring; **Move secrets to the Keychain…**: [checks 17 to 21](development.md#checks-against-the-real-clients)
+- Pick several servers with a band or Shift-click and drag them in
+- A tool's call count in its Details
+- **Sign in** for a server
+- **Needs key** and **Add access…**
+- A different server of the same name is refused
+
+</details>
 
 ## Catalog and sources
 
-| What the page does | Covered by |
-| --- | --- |
-| Search a catalog, **Show 5 more**, open an item's details; the network guard is on | `test_catalog_search.py` |
-| **Read more** shows a long description once | `test_catalog_skill.py` |
-| Add a GitHub source: listed, searched, kept | `test_add_source.py` |
+5 cases with a test.
 
-## The tray, Apply and Undo
+<details>
+<summary><b>Add from a catalog</b> · 3</summary>
 
-| What the page does | Covered by |
-| --- | --- |
-| A preview writes nothing; Apply writes and says so; Undo puts the file back | `test_flows.py` |
-| Two changes in the tray, **Apply all** | `test_apply_all.py` |
-| Undo, then **Redo…** from Changes | `test_redo.py` |
-| Settings changed under a preview: **Preview again**, Cancel writes nothing | `test_preview_drift.py` (check 23) |
-| After a restart: Apply on a gone preview changes nothing; a new link says the old one expired | `test_gone_preview.py` |
-| The restart strip: **Done** hides it; one got before stays hidden | `test_restart_strip.py` |
-| Removing a skill's folder names the projects left without it and the skills inside it | `test_keep_plain.py`, `test_codex_nested.py` |
-| **Apply all** fails: the tray names the change and every file is put back | No test |
-| Undo stops when it would overwrite newer edits | No test |
-| **See it on the map** from Changes | No test |
-| An app writes a removed server back: the review warns | No test |
-| Reload or close with a waiting preview: the browser asks first | No test |
+<details>
+<summary>S1. A plugin added from this computer is on after Apply and gone after Undo</summary>
+
+**Why:** A person could not add a marketplace plugin to Claude Code, or Undo would leave it on.<br>
+**Test:** `test_plugins.py::test_a_plugin_added_from_this_computer_is_on_after_apply_and_gone_after_undo`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Check Claude Code's settings | db-tools@demo-market is not in enabledPlugins |
+| 2 | Open **Library**, click **Add plugins, skills or servers from the catalogs**, **On this computer**, then the db-tools plugin | db-tools shows "In preview" |
+| 3 | Click **Apply** | **Undo** shows; db-tools@demo-market is on in settings |
+| 4 | Click **Undo** | The change is recorded as undone; db-tools@demo-market is not in settings |
+
+</details>
+<details>
+<summary>S2. Read more shows a long description once and folds it again</summary>
+
+**Why:** A long description would show twice or could not be read in full.<br>
+**Test:** `test_catalog_skill.py::test_read_more_shows_a_long_description_once`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open **Library**, click **Add plugins, skills or servers from the catalogs**, search **Search catalogs** for "mcp" | — |
+| 2 | Click the result **mcp-builder anthropics/skills 137.3K installs** | In **Item details** the description ends with "…" |
+| 3 | Click **Read more** | The description shows once and ends with "(MCP SDK)." |
+| 4 | Click **Read more** again | The description ends with "…" again |
+
+</details>
+<details>
+<summary>S3. A skill from the catalog is added to Claude Code and removed</summary>
+
+**Why:** A person could not add a catalog skill to Claude Code, or remove it again.<br>
+**Test:** `test_catalog_skill.py::test_a_skill_from_the_catalog_is_added_to_claude_code_and_removed`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Check Claude Code's skills folder | mcp-builder's SKILL.md does not exist |
+| 2 | Open **Library**, **Add plugins, skills or servers from the catalogs**, search "mcp", open **mcp-builder anthropics/skills 137.3K installs** | — |
+| 3 | Under **Add to** click **Claude Code** | The **Claude Code** box is checked |
+| 4 | Click **Preview** | The tray says "Add mcp-builder to Claude Code"; the file does not exist yet |
+| 5 | Click **Apply** | **Undo** shows; mcp-builder's SKILL.md appears and starts with "name: mcp-builder" front matter |
+| 6 | Close the panel, show the Library as **List**, open the mcp-builder row's Details, click **Remove from Claude Code…** | The tray says "Remove mcp-builder from Claude Code" |
+| 7 | Click **Apply** | mcp-builder's folder is gone; its row is gone from the list |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Search a catalog</b> · 1</summary>
+
+<details>
+<summary>S4. Search shows more results on request and opens a found item's details</summary>
+
+**Why:** A person could not page through many search results or open the one they want.<br>
+**Test:** `test_catalog_search.py::test_search_shows_more_and_opens_an_items_details`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open **Gateway** and click **+ Add servers** | The heading "Add an MCP server" shows |
+| 2 | Search **Search catalogs** for "weather" | The status says "Showing 60 of 65 results"; 60 weather- results show |
+| 3 | Click **Show 5 more** | 65 results show; **Show 5 more** is gone |
+| 4 | Click **weather-65 example** | **Item details** show the heading "weather-65", "Weather forecasts, sample server 65." and a **Preview** button |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Add a source</b> · 1</summary>
+
+<details>
+<summary>S5. An added GitHub source is listed, searched at once and kept</summary>
+
+**Why:** A person's own GitHub source would not be searched or would be lost after a restart.<br>
+**Test:** `test_add_source.py::test_an_added_github_source_is_listed_and_kept`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open **Library**, click **Add plugins, skills or servers from the catalogs**, then **Sources** | — |
+| 2 | Type "anthropics/skills" in **GitHub source** and click **Add source** | The source **anthropics/skills** is pressed; the status says "1 results"; **mcp-builder anthropics/skills** shows |
+| 3 | Read Kitden's sources file | It lists anthropics/claude-plugins-official and anthropics/skills |
+
+</details>
+
+</details>
+
+## Apply and Undo
+
+9 cases with a test · 5 with no test yet.
+
+<details>
+<summary><b>Apply after a restart</b> · 2</summary>
+
+<details>
+<summary>A1. Apply on a preview lost in a restart changes nothing, and Preview again makes one that applies</summary>
+
+**Why:** after a Kitden restart a person could press Apply on a lost preview and get a half-done or silent change<br>
+**Test:** `test_gone_preview.py::test_apply_on_a_gone_preview_changes_nothing_and_offers_preview_again`<br>
+**Browsers:** all four, every night; in Chromium and WebKit the browser's own console line for the refused request is ignored
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with dup-skill in ~/.claude/skills and ~/.cursor/skills, served so Kitden can restart on the same port, link and session | — |
+| 2 | Open the page on the Overview; on the dup-skill card press **Keep one…**; in Details, under **Copies in Cursor**, press **Keep this one…** on the ~/.claude/skills copy | **Apply** shows in the tray |
+| 3 | Setup: Kitden restarts (a new page on the same port, link and session) | — |
+| 4 | Press **Apply** | The tray says "Nothing was changed" and "Kitden restarted, so this preview is gone."; no **Open Changes** button; the server refused one request, the Apply, with 404; no change is recorded; both dup-skill folders are still there |
+| 5 | Press **Preview again**, then **Apply** | **Undo** shows; the change is recorded as verified; ~/.cursor/skills/dup-skill is gone |
+| 6 | Close the tab | Only that first Apply was refused in all; the page had no errors |
+
+</details>
+<details>
+<summary>A2. Apply after Kitden restarts with a new link says the link expired and writes nothing</summary>
+
+**Why:** after re-running kitden open, an old tab would show a vague error instead of telling the person to use the new link<br>
+**Test:** `test_gone_preview.py::test_apply_after_a_restart_with_a_new_link_says_the_link_expired`<br>
+**Browsers:** all four, every night; in Chromium and WebKit the browser's own console line for the refused request is ignored
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with dup-skill in ~/.claude/skills and ~/.cursor/skills, served so Kitden can restart on the same port | — |
+| 2 | Open the page on the Overview; on the dup-skill card press **Keep one…** | Details list the ~/.claude/skills copy under **Copies in Cursor** |
+| 3 | Press **Keep this one…** on that copy; wait until the preview's rescan draws the Details again | **Apply** shows in the tray |
+| 4 | Setup: Kitden restarts with a new session, as a normal re-run of kitden open does | — |
+| 5 | Press **Apply** | The tray says "Nothing was changed" and "This tab's link expired. Open the link Kitden printed in the terminal."; it does not say "Could not confirm the result"; no **Open Changes** button; both dup-skill folders are still there; the first refused request is the Apply; every refused request got 401 |
+| 6 | Close the tab | The page had no errors |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Settings changed under a preview</b> · 1</summary>
+
+<details>
+<summary>A3. Settings changed under a preview stop Apply, Preview again shows the new state, and Cancel writes nothing</summary>
+
+**Why:** Apply could write over a change Claude Code made after the preview<br>
+**Test:** `test_preview_drift.py::test_settings_changed_under_a_preview_ask_for_a_new_one_and_cancel_writes_nothing`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library, the demo-market marketplace, the superpowers row; in Details press **More**, then **Remove from …** | **Apply** shows in the tray |
+| 2 | Setup: Claude Code turns superpowers off in settings.json (writes a new file and renames it); if the page has not warned in 5 seconds, press **Rescan** | The tray says "Settings changed since this preview."; **Apply** is hidden |
+| 3 | Press **Preview again** | **Apply** shows; the warning is gone |
+| 4 | Press **Show changes**; open **Show file change** | The review shows "superpowers@demo-market": false and not "superpowers@demo-market": true |
+| 5 | Press **Cancel** | The tray has no buttons; one status message says "taken out of the preview"; the review is closed; settings.json and installed_plugins.json are as they were after step 2 |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>The restart strip</b> · 1</summary>
+
+<details>
+<summary>A4. Done hides the restart strip, and a strip got before stays hidden</summary>
+
+**Why:** the person could not dismiss the restart note, or old notes would come back<br>
+**Test:** `test_restart_strip.py::test_done_hides_the_strip_and_a_strip_got_before_stays_hidden`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the server's restart notes are a Claude Code change ("Run /reload-plugins…") and a Codex change ("Restart Codex."), each with a session running from before; the browser remembers the Codex note as already got | — |
+| 2 | Reload the page | One strip shows; it says "Run /reload-plugins in open Claude Code sessions."; its button reads **Done** |
+| 3 | Press **Done** | The strip is gone; the browser remembers both notes as got (Codex's, then Claude Code's) |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Preview, Apply, Undo</b> · 3</summary>
+
+<details>
+<summary>A5. A preview shows the change and writes nothing</summary>
+
+**Why:** a preview could change the person's settings before they press Apply<br>
+**Test:** `test_flows.py::test_a_preview_shows_the_change_and_writes_nothing`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library, the demo-market marketplace, the superpowers row; in Details press **Turn off for all projects…** | **Apply** shows in the tray; settings.json is unchanged |
+
+</details>
+<details>
+<summary>A6. Apply writes the settings file and records a verified change</summary>
+
+**Why:** Apply would not change anything, or the page would not say it did<br>
+**Test:** `test_flows.py::test_apply_writes_the_file_and_says_so`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library, the demo-market marketplace, the superpowers row; in Details press **Turn off for all projects…** | — |
+| 2 | Press **Apply** in the tray | **Undo** shows; settings.json has superpowers@demo-market turned off; one change is recorded, verified |
+
+</details>
+<details>
+<summary>A7. Undo puts the settings file back as it was</summary>
+
+**Why:** the person could not take back a change<br>
+**Test:** `test_flows.py::test_undo_puts_the_file_back`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library, the demo-market marketplace, the superpowers row; in Details press **Turn off for all projects…**; press **Apply** | — |
+| 2 | Press **Undo** | The change is recorded as undone; settings.json is byte for byte as before |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Apply all</b> · 1</summary>
+
+<details>
+<summary>A8. Apply all writes both changes waiting in the tray</summary>
+
+**Why:** with two changes in the tray only one would be written<br>
+**Test:** `test_apply_all.py::test_apply_all_writes_both_changes_in_the_tray`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library, the demo-market marketplace, the superpowers row; in Details press **Turn off for all projects…** | **Apply** shows in the tray |
+| 2 | Open the Gateway as a list; open the docs row outside the gateway in Claude Code; in Details press **More**, then **Remove from Claude Code…** | **Apply all** shows; settings.json still has superpowers on; ~/.claude.json still has docs |
+| 3 | Press **Apply all** | The tray says "Applied 2 changes"; **Apply all** is hidden; docs is gone from ~/.claude.json and superpowers is off in settings.json |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Redo</b> · 1</summary>
+
+<details>
+<summary>A9. Redo… on Changes makes the undone change again through a new preview</summary>
+
+**Why:** the person could not bring back a change they undid, or Redo would write without a preview<br>
+**Test:** `test_redo.py::test_redo_from_changes_makes_the_undone_change_again`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library, the demo-market marketplace, the superpowers row; in Details press **Turn off for all projects…**; press **Apply**, then **Undo** | The change is recorded as undone; settings.json has superpowers on |
+| 2 | Open **Changes**; click "Turned off superpowers" | Details say **Undone** |
+| 3 | Focus **Redo…** and press Enter | **Apply** shows in the tray; settings.json still has superpowers on |
+| 4 | Press **Apply** | Changes are recorded as verified and undone; settings.json has superpowers off |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>No test yet</b> · 5</summary>
+
+- **Apply all** fails: the tray names the change and every file is put back
+- Undo stops when it would overwrite newer edits
+- **See it on the map** from Changes
+- An app writes a removed server back: the review warns
+- Reload or close with a waiting preview: the browser asks first
+
+</details>
 
 ## Update and agents
 
-| What the page does | Covered by |
-| --- | --- |
-| Update to a new version: asks first, shows the steps, reloads on the new version | `test_update.py`. The real hand-over to a new process: unit tests only (see the test's docstring) |
-| **Let agents read this setup**: Add and Remove say all they do; an added entry can be removed | `test_agents_page.py` |
+2 cases with a test · 1 with no test yet.
 
-Not about the page: `test_recorder.py` checks how the README recorder films the page.
+<details>
+<summary><b>Update Kitden</b> · 1</summary>
 
-## What runs where
+<details>
+<summary>U1. Updating to a new version reloads the page on it and says so</summary>
 
-| Kind | Runs | Command |
-| --- | --- | --- |
-| Unit and other tests (everything but contract and browser) | Every pull request and push to `main` (`release.yml`, macOS and Ubuntu); every night on four systems and two Pythons (`nightly.yml`, `systems`); daily on the newest dependencies (`latest-deps.yml`) | `uv run pytest -q` |
-| The page's Node tests | Every pull request; every night | `node --test tests/frontend/*.test.mjs` |
-| Contract tests against the real clients, no account | Every night against the newest Claude Code and Codex, macOS and Ubuntu (`clients`) | `uv run pytest -m contract` |
-| Browser tests | Every night: Chromium (`browser`), then Chrome, Firefox and WebKit (`engines`) | `uv run --with playwright==1.64.1 python -m pytest -m browser -q` |
-| The real keyring round trip (`tests/unit/test_real_keyring.py`) | Every pull request and every night, Ubuntu only | CI only |
-| The real Keychain and keyring, checks 17 to 21 (`tests/unit/test_real_secrets.py`) | Every night only (`systems`), with a keychain made for the run | CI only; skipped on your computer |
+**Why:** the person could not update Kitden from the page, or would not know it worked<br>
+**Test:** `test_update.py::test_update_to_a_new_version_reloads_the_page_on_it`<br>
+**Browsers:** all four, every night
 
-### Not run by itself
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample served as kitden open serves a real home; the update check hears of 99.0.0; the installer is a stand-in | — |
+| 2 | Open the page | The update button **Update Kitden to 99.0.0** shows; "Kitden" with the current version is shown |
+| 3 | Press the update button | A dialog "Update to Kitden 99.0.0?" opens |
+| 4 | Press **Update** | The button turns into the busy **Updating Kitden**; the page reloads |
+| 5 | Look at the reloaded page | The page says "Updated to 99.0.0"; "Kitden 99.0.0" is shown; the update button is gone; the server's version is 99.0.0; the updated.json marker records 99.0.0 and the launcher ~/.local/bin/kitden |
 
-- **Tests marked `signed_in`** need a signed-in client. The nightly leaves them out. None are
-  marked today. Run: `uv run pytest -m signed_in`.
-- **Tests set aside** in `tests/set-aside.txt` (none today). The normal run leaves them out;
-  the nightly runs them last and never fails on them. A set-aside browser test runs nowhere.
-  Run: `uv run pytest -q --set-aside=run <test>`.
-- **Browser tests** never run on a pull request. Run them before a pull request that changes
-  the page.
+</details>
 
-## Checks against the real clients
+</details>
 
-"Test" means tests do the check; where they prove only part of it, the row says what is left.
-"Signed-in client" needs a client that is signed in, which no runner has, so a hand case does
-the rest. A stand-in session is `kitden mcp` started as the client starts it, with the client's
-signal, but not the client's own session.
+<details>
+<summary><b>Let agents read this setup</b> · 1</summary>
 
-| # | Check | Done by | Proof |
-|---|---|---|---|
-| 1 | Move a server into the gateway; set up the `kitden` entry | test | `tests/contract/test_gateway_session.py::test_a_moved_server_is_what_each_client_lists_and_its_tools_come_through`, with the real `claude` and `codex` |
-| 2 | Turn one tool off for the test project | test | `tests/contract/test_gateway_session.py::test_a_tool_off_for_the_project_is_gone_there_and_stays_elsewhere` |
-| 3 | A new session there: the tool is gone, the others stay | signed-in client | By hand: H1, H2. Kitden's side: `tests/contract/test_gateway_session.py::test_a_tool_off_for_the_project_is_gone_there_and_stays_elsewhere`, with a stand-in session for each client |
-| 4 | Undo the switch and the move; the server is direct again | test | The move: `tests/contract/test_gateway_session.py::test_undo_puts_every_file_back_and_the_clients_list_the_server_again`. A tool off for one project, `gateway.json` as before: `tests/unit/test_local_gateway_views.py::test_a_rule_change_previews_applies_and_undoes` |
-| 5 | Strict mode (**Turn strict mode on…**): a new session offers only the tools that are on | signed-in client | By hand: H3. Kitden's side: `tests/contract/test_gateway_session.py::test_strict_mode_offers_only_the_tools_set_on`, with a stand-in session for each client |
-| 6 | An open session is refused a tool turned off, and gets it back | signed-in client | By hand: H4. Kitden's side: `tests/contract/test_gateway_session.py::test_an_open_session_is_refused_a_tool_turned_off_and_gets_it_back`, with a stand-in session for Claude Code |
-| 7 | Undo the switches and the move | test | The move: `tests/contract/test_gateway_session.py::test_undo_puts_every_file_back_and_the_clients_list_the_server_again`. A tool off for all projects: `tests/contract/test_gateway_session.py::test_an_open_session_is_refused_a_tool_turned_off_and_gets_it_back`. Strict mode: `tests/unit/test_api_changes.py::test_gateway_strict_previews_applies_and_undoes` |
-| 8 | Remove a plugin in Claude Code, then in Codex; Undo | test | `tests/contract/test_manage_items.py::test_a_removed_plugin_leaves_the_clients_list_and_undo_brings_it_back`, in both. Not tested: a new session (it reads the client's plugin list) |
-| 9 | Remove a skill; Undo: its folder is back | test | `tests/unit/test_remove_skill.py::test_removing_a_skill_backs_it_up_and_undo_copies_it_back`; a client loads a skill only from its folder |
-| 10 | **Put back in \<client\>…** a held server, remove it from the gateway | test | `tests/contract/test_gateway_session.py::test_a_server_put_back_and_removed_from_the_gateway`: it reads `claude mcp get` and an open session's refused call. Not tested: a new session reaching the server directly |
-| 11 | **+ Add** a server with a `${VAR}` header into Cursor and Codex; a new session reaches it | signed-in client | By hand: H5, H6. Codex lists the entry with the variable, not its value: `tests/contract/test_manage_items.py::test_a_server_with_a_variable_header_is_listed_by_codex_with_the_variable`. The page writes the variable: `tests/browser/test_add_server.py::test_a_server_added_to_codex_keeps_its_variable`. Cursor: the Cursor row below. Not tested: a session reaching the server |
-| 12 | **Add to this project…** a skill and a plugin; only that folder has them | test | A Claude Code plugin: `tests/contract/test_manage_items.py::test_add_to_this_project_shows_in_that_folder_only`. The skill goes into that project's folder, shows for it only, Undo removes it: `tests/unit/test_project_add.py::test_a_skill_goes_into_the_project_folder`. Not tested: a new session (it reads the client's plugin list) |
-| 13 | **Add missing plugins and skills…**, Apply, Undo | test | A plugin and a server into Codex: `tests/contract/test_manage_items.py::test_add_missing_adds_a_plugin_and_a_server_together_and_undo_removes_both`. A skill into Codex's project folder and a server into Claude Code, Undo puts every file back: `tests/unit/test_align.py::test_add_missing_is_one_change_and_undo_takes_it_all_back`. Not tested: a plugin or a skill added into Claude Code |
-| 14 | Remove a plugin that is off; Undo: back and still off | test | `tests/contract/test_manage_items.py::test_a_removed_off_plugin_comes_back_off`, in Claude Code and Codex. Not tested: a new session (it reads the client's plugin list) |
-| 15 | Remove a plugin that is on for one project only | test | `tests/contract/test_manage_items.py::test_a_project_only_plugin_is_uninstalled_in_its_project`. Not tested: a new session (it reads the client's plugin list) |
-| 16 | Codex: remove a plugin, Undo; add a plugin and a server together, Undo | test | `tests/contract/test_manage_items.py::test_codex_remove_deletes_the_plugins_table_and_add_writes_it_back`; `tests/contract/test_manage_items.py::test_add_missing_adds_a_plugin_and_a_server_together_and_undo_removes_both` |
-| 17 | A token moved in becomes a Keychain item; `gateway.json` holds a reference | test | `tests/unit/test_real_secrets.py::test_a_move_stores_the_token_and_leaves_a_reference`, real Keychain and real keyring |
-| 18 | A new session: the server's tools work | test | `tests/unit/test_real_secrets.py::test_a_session_gets_the_secret_from_the_real_store`, a stand-in session with the real Keychain and keyring |
-| 19 | Undo the move: the Keychain item is gone | test | `tests/unit/test_real_secrets.py::test_undo_of_the_move_removes_the_item` |
-| 20 | **Move secrets to the Keychain…** moves a plain token | test | `tests/unit/test_real_secrets.py::test_a_plain_token_in_gateway_json_moves_to_the_keychain` |
-| 21 | `security` facts: any value comes back whole, a long one is refused | test | On macOS runners: `tests/unit/test_real_secrets.py::test_a_missing_item_ends_with_44`, `tests/unit/test_real_secrets.py::test_a_value_with_quotes_and_spaces_comes_back_unchanged`, `tests/unit/test_real_secrets.py::test_a_value_with_a_quote_comes_back_unchanged` (`a"b`), `tests/unit/test_real_secrets.py::test_a_value_with_a_backslash_comes_back_unchanged` (`a\b`), `tests/unit/test_real_secrets.py::test_an_account_with_a_space_is_quoted_on_the_security_line`, `tests/unit/test_real_secrets.py::test_a_value_in_other_alphabets_comes_back_unchanged`, `tests/unit/test_real_secrets.py::test_a_value_with_no_ascii_letter_comes_back_unchanged`, `tests/unit/test_real_secrets.py::test_a_4_kb_value_comes_back_unchanged` (it checks the refusal). The edge: `tests/unit/test_real_secrets.py::test_the_longest_value_that_fits_comes_back_whole`, `tests/unit/test_real_secrets.py::test_one_byte_more_is_refused_and_nothing_is_stored`. With a stand-in `security`, the move is refused at preview and the files are unchanged: `tests/unit/test_local_gateway_move.py::test_a_secret_too_long_for_the_keychain_is_refused_at_preview`. On Linux the same values, 4 KB too, come back whole |
-| 22 | With Claude Code open, put back a server with a token; the entry stays | signed-in client | By hand: H7. Part of it: `tests/contract/test_manage_items.py::test_an_entry_kitden_wrote_itself_survives_the_clients_own_write`: **+ Add** of a server with a token into Claude Code writes `~/.claude.json`, the entry outlives `claude mcp add-json` rewriting the file, and Undo keeps the rest. Not tested: **Put back** with Claude Code open |
-| 23 | Settings change under an open preview: **Preview again**, Cancel | test | `tests/browser/test_preview_drift.py::test_settings_changed_under_a_preview_ask_for_a_new_one_and_cancel_writes_nothing`; it writes the settings file as Claude Code would, and does not run Claude Code |
-| 24 | Drag a server onto the gateway on the map, Apply, Undo from the toast | test | `tests/browser/test_map_drag.py::test_a_server_dragged_onto_the_gateway_is_moved_and_undo_from_the_toast_moves_it_back`. Not tested: a new session reaching the server through the gateway (check 3) |
-| — | Linux: 17 to 19 on an Ubuntu desktop | test | The tests of 17 to 19 on Ubuntu x64 and ARM, nightly job `systems`. A keyring that is down: `tests/unit/test_local_gateway_move.py::test_on_linux_a_keyring_that_is_down_refuses_the_review`, with a stand-in `secret-tool`: the move is refused at preview with "Kitden could not reach the keyring." and the files are unchanged. Not tested against Ubuntu's own keyring |
-| — | Cursor: **+ Add to Cursor…** a server with a `${VAR}` header from Claude Code | test | `tests/browser/test_add_server.py::test_a_server_added_to_cursor_keeps_its_variable`: the entry keeps the variable, as `${env:KITDEN_TEST_TOKEN}`. Not tested: a new chat in Cursor reaching the server, **Add missing plugins and skills…** into Cursor, and Undo (H5) |
+<details>
+<summary>U2. Add and Remove name the gateway entry and say what comes or goes with it</summary>
 
-Not covered by a test or a hand case yet:
+**Why:** the person would not know that adding Kitden's entry connects a client to the gateway<br>
+**Test:** `test_agents_page.py::test_add_and_remove_say_all_they_do_in_one_name`<br>
+**Browsers:** all four, every night
 
-- A new session after a plugin is removed, brought back or added to a project (checks 8, 12, 14,
-  15).
-- A new session after a server is put back (check 10).
-- A plugin or a skill that **Add missing plugins and skills…** adds into Claude Code (check 13).
+| # | Step | Expect |
+|---|---|---|
+| 1 | Click **Let agents read this setup** in the menu; press the first **Add…** | The tray says "Connect Cursor to the gateway", "Cursor gets the Kitden gateway's" and "Kitden's own read of your setup" |
+| 2 | Press **Apply** | **Undo** shows; the page says "Connected Cursor to the gateway"; a **Remove…** button shows on the page |
+| 3 | Press **Remove…** | The tray says "from the gateway" and "loses the Kitden gateway's" |
 
-The Keychain is not fully proven. On macOS a secret longer than about 1,970 bytes cannot be
-stored, because `security` cuts a `-i` line longer than 4,095 bytes (seen 2026-11-15 on a GitHub
-macOS runner). Kitden refuses it before it writes anything, with "The secret \<server\>/\<key\> is
-too long for the Keychain: …", and the item that was there stays as it was. Kitden reads
-`find-generic-password -g`, whose `0x` form tells a value's hex from the value, so a secret in any
-characters comes back whole. The limit holds for an OAuth sign-in too, which keeps its tokens and
-its client in one item; a token in a header is the way out where the server takes one. Linux has
-no such limit. Check 18 runs with a stand-in session and a keychain made for the run, which never
-asks for a password: a gateway started by a real client and reading the login Keychain is not
-tested.
+</details>
 
+</details>
+
+<details>
+<summary><b>No test yet</b> · 1</summary>
+
+- The real hand-over to a new Kitden process after an update: unit tests only
+
+</details>
+
+## Not about the page
+
+4 cases with a test.
+
+<details>
+<summary><b>Network guard</b> · 1</summary>
+
+<details>
+<summary>N1. The sample runs with the network guard on</summary>
+
+**Why:** Catalog tests could reach the real internet and pass or fail by chance.<br>
+**Test:** `test_catalog_search.py::test_the_sample_has_the_network_guard_on`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: start the sample with stand-ins for everything outside this computer | — |
+| 2 | Look up pypi.org | It resolves to the test's dead address that nothing reaches |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>README recorder</b> · 3</summary>
+
+<details>
+<summary>N2. Filming keeps the page's clock at the real time and moves it one frame at a time</summary>
+
+**Why:** README films would jump to a far-off date and every timer on the page would fire at once<br>
+**Test:** `test_recorder.py::test_filming_keeps_the_pages_own_time`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a blank tab with a controlled clock; a 5-second timer is set on it | — |
+| 2 | Start filming | The page's clock is within 5 seconds of the real time; the timer has not fired |
+| 3 | Step 30 frames | The page's clock moved exactly 1000 ms |
+
+</details>
+<details>
+<summary>N3. A clock that pauses at the wrong time stops the recording</summary>
+
+**Why:** a film would be recorded with a wrong clock and nobody would notice<br>
+**Test:** `test_recorder.py::test_a_clock_that_stops_elsewhere_stops_the_recording`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a blank tab whose clock pauses 60 seconds later than asked | — |
+| 2 | Start filming | Filming stops with the error "clock paused 60000 ms" |
+
+</details>
+<details>
+<summary>N4. A clock pause asked too late is asked again</summary>
+
+**Why:** on a busy computer filming would fail for no real reason<br>
+**Test:** `test_recorder.py::test_a_pause_that_comes_too_late_is_asked_again`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a blank tab where the first pause request arrives 200 ms late | — |
+| 2 | Start filming | The pause is asked exactly twice |
+
+</details>
+
+</details>
 ## By hand
 
-Do each case on a test project: a throwaway folder, never your own project. Open it once in the
-client first, so that it shows in the page's project list. For Cursor, use the Cursor IDE: it
-names the project to the gateway, and Cursor's command line does not (checked 2026-10-21).
-H1 and H5 stay by hand for good: Cursor needs its window and an account, which no runner has
-(checked 2026-11-14). The others wait for a planned nightly run with a signed-in client.
-
-Which cases a release needs is in
+No runner can do these: they need a signed-in client. Do each on a test project: a throwaway
+folder, never your own project. Open it once in the client first, so that it shows in the page's
+project list. For Cursor, use the Cursor IDE: it names the project to the gateway, and Cursor's
+command line does not (checked 2026-10-21). H1 and H5 stay by hand for good: Cursor needs its
+window and an account, which no runner has (checked 2026-11-14). The others wait for a planned
+nightly run with a signed-in client. Which cases a release needs:
 [Check before a release](development.md#check-before-a-release).
 
 ### H1. A tool turned off, in Cursor
 
-Needs: the Cursor IDE, signed in; the test project; a server with a few tools.
+**Why:** a tool turned off for a project must be gone in Cursor's next chat there.<br>
+**Needs:** the Cursor IDE, signed in; the test project; a server with a few tools.
 
-1. On the Gateway, move the server into the gateway. Apply.
-2. In the server's Details, turn one tool off for the test project. Apply.
-3. In the Cursor IDE, open the test project and start a new chat.
-4. Ask the agent which tools it has from that server.
-5. Undo the switch and the move from Changes.
-
-Expected: the new chat has no turned-off tool and has the others. After Undo the server is
-direct again.
+| # | Step | Expect |
+|---|---|---|
+| 1 | On the Gateway, move the server into the gateway. **Apply** | The server is in the gateway |
+| 2 | In the server's Details, turn one tool off for the test project. **Apply** | The tool shows off for that project |
+| 3 | In the Cursor IDE, open the test project, start a new chat and ask which tools it has from that server | The turned-off tool is not there; the others are |
+| 4 | Undo the switch and the move from **Changes** | The server is direct again |
 
 ### H2. A tool turned off, in a new session
 
-Needs: Claude Code and Codex, signed in; the test project; a server with a few tools.
+**Why:** the same as H1, in Claude Code and Codex.<br>
+**Needs:** Claude Code and Codex, signed in; the test project; a server with a few tools.
 
-1. Move the server into the gateway. Apply.
-2. Turn one tool off for the test project. Apply.
-3. In the test project, start a new session in Claude Code, then in Codex.
-4. Ask each agent which tools it has from that server.
-
-Expected: in each, the turned-off tool is gone and the others are there.
+| # | Step | Expect |
+|---|---|---|
+| 1 | Move the server into the gateway. **Apply** | The server is in the gateway |
+| 2 | Turn one tool off for the test project. **Apply** | The tool shows off for that project |
+| 3 | In the test project, start a new session in Claude Code and ask which tools it has from that server | The turned-off tool is gone; the others are there |
+| 4 | Do step 3 in Codex | The same |
 
 ### H3. Strict mode
 
-Needs: as H2, with the server in the gateway from H2. Do H2, H3 and H4 in a row.
+**Why:** in strict mode a session must get only the tools that are on.<br>
+**Needs:** as H2, with the server in the gateway from H2. Do H2, H3 and H4 in a row.
 
-1. In the server's Details, **More → Turn strict mode on…**. Apply.
-2. Turn one tool off. Apply.
-3. Start a new session in Claude Code, then in Codex, in the test project.
-
-Expected: each session offers only the tools that are on.
+| # | Step | Expect |
+|---|---|---|
+| 1 | In the server's Details, **More → Turn strict mode on…**. **Apply** | Strict mode is on |
+| 2 | Turn one tool off. **Apply** | The tool shows off |
+| 3 | Start a new session in Claude Code, then in Codex, in the test project | Each session offers only the tools that are on |
 
 ### H4. An open session
 
-Needs: as H3.
+**Why:** a session that is already open must not keep using a tool turned off.<br>
+**Needs:** as H3.
 
-1. Open a session in Claude Code in the test project and call a tool of the server once.
-2. On the page, turn that tool off. Apply.
-3. In the same session, call the tool again.
-4. Turn the tool on again. Apply.
-5. Call it again in the same session.
-6. Repeat 1 to 5 in Codex.
-7. Undo the switches and the move.
-
-Expected: step 3 is refused with "\<name\> is turned off in Kitden."; step 5 works. After Undo the
-server is direct again.
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open a session in Claude Code in the test project and call a tool of the server | The call works |
+| 2 | On the page, turn that tool off. **Apply** | — |
+| 3 | In the same session, call the tool again | Refused with "\<name\> is turned off in Kitden." |
+| 4 | Turn the tool on again. **Apply**, and call it again in the same session | The call works |
+| 5 | Do steps 1 to 4 in Codex | The same |
+| 6 | Undo the switches and the move | The server is direct again |
 
 ### H5. A server and missing items, in Cursor
 
-Needs: the Cursor IDE, signed in; Claude Code with a server whose header reads a `${VAR}`; that
-variable set where Cursor starts; the test project.
+**Why:** a server copied into Cursor must work there, and added plugins and skills must show.<br>
+**Needs:** the Cursor IDE, signed in; Claude Code with a server whose header reads a `${VAR}`;
+that variable set where Cursor starts; the test project.
 
-1. **+ Add to Cursor…** that server. Apply.
-2. In the Cursor IDE, start a new chat in the test project and call the server.
-3. In the Library List, **Add missing plugins and skills…** into Cursor. Apply.
-4. Start a new chat in Cursor.
-5. Undo both from Changes.
-
-Expected: step 2 reaches the server. Step 4 shows the added plugins and skills. After Undo they
-are gone.
+| # | Step | Expect |
+|---|---|---|
+| 1 | **+ Add to Cursor…** that server. **Apply** | — |
+| 2 | In the Cursor IDE, start a new chat in the test project and call the server | The call reaches the server |
+| 3 | In the Library List, **Add missing plugins and skills…** into Cursor. **Apply** | — |
+| 4 | Start a new chat in Cursor | The added plugins and skills are there |
+| 5 | Undo both from **Changes** | They are gone |
 
 ### H6. A server with a variable, in Codex
 
-Needs: Codex, signed in; Claude Code with a server whose header reads a `${VAR}`; that variable
-set where Codex starts.
+**Why:** a server copied into Codex with a `${VAR}` header must work there.<br>
+**Needs:** Codex, signed in; Claude Code with a server whose header reads a `${VAR}`; that
+variable set where Codex starts.
 
-1. **+ Add** the server into Codex. Apply.
-2. Start a new Codex session and call the server.
-3. Undo.
-
-Expected: the session reaches the server.
+| # | Step | Expect |
+|---|---|---|
+| 1 | **+ Add** the server into Codex. **Apply** | — |
+| 2 | Start a new Codex session and call the server | The call reaches the server |
+| 3 | **Undo** | The server is gone from Codex |
 
 ### H7. Put back with Claude Code open
 
-Needs: Claude Code, signed in and open; a server in the gateway that has a token.
+**Why:** Claude Code rewrites `~/.claude.json` while it runs; a server put back must survive that.<br>
+**Needs:** Claude Code, signed in and open; a server in the gateway that has a token.
 
-1. In the server's Details, **Put back in Claude Code…**. Apply.
-2. Use Claude Code for a minute.
-3. Check the entry is still in `~/.claude.json`.
-4. Start a new session and call the server.
-5. Undo.
-
-Expected: the entry stays, and the new session has the server. After Undo the entry is gone and
-the rest of `~/.claude.json` is kept.
+| # | Step | Expect |
+|---|---|---|
+| 1 | In the server's Details, **Put back in Claude Code…**. **Apply** | — |
+| 2 | Use Claude Code for a minute, then look in `~/.claude.json` | The entry is still there |
+| 3 | Start a new session and call the server | The call works |
+| 4 | **Undo** | The entry is gone; the rest of `~/.claude.json` is kept |
 
 ### H8. The skill list limit on a real chat
 
-Needs: Claude Code and Codex, signed in; a setup whose last chat on Context shows some skills
-with only a name, or cut short.
+**Why:** Context's estimate of a new limit must match what the client really does.<br>
+**Needs:** Claude Code and Codex, signed in; a setup whose last chat on Context shows some skills
+with only a name, or cut short. This case has never been done.
 
-1. On Context, pick Claude Code and set the limit on the limit line (or **Set to …**). Apply.
-2. Start a new Claude Code chat and send one message.
-3. Open Context again and read that chat.
-4. Undo the limit from Changes.
-5. Do 1 to 4 for Codex (restart Codex after Apply).
-
-Expected: the new chat's list on Context matches Kitden's estimate from step 1 (how many skills
-show only a name, or are cut). Kitden writes `skillListingBudgetFraction` for Claude Code and
-`[skills] max_context_tokens` for Codex; this case has never been done. After Undo the key is
-gone.
+| # | Step | Expect |
+|---|---|---|
+| 1 | On Context, pick Claude Code and set the limit on the limit line (or **Set to …**). **Apply**. Note the estimate | Kitden writes `skillListingBudgetFraction` |
+| 2 | Start a new Claude Code chat and send one message | — |
+| 3 | Open Context again and read that chat | How many skills show only a name, or are cut, matches the estimate from step 1 |
+| 4 | Undo the limit from **Changes** | The key is gone |
+| 5 | Do steps 1 to 4 for Codex; restart Codex after **Apply** | The same; Kitden writes `[skills] max_context_tokens` |

@@ -259,7 +259,7 @@ def test_a_1024_character_value_comes_back_unchanged():
 
 
 def test_a_4_kb_value_comes_back_unchanged():
-    """The name is from before Kitden had a limit; check 21 of docs/test-cases.md cites it.
+    """The name is from before Kitden had a limit; check 21 of docs/development.md cites it.
     On Linux a 4 KB secret comes back unchanged. On macOS a `security -i` line longer than
     4,095 bytes is cut (seen 2026-11-15 on a GitHub macOS runner), so Kitden refuses the secret
     before it writes anything, and the item that was there stays as it was."""

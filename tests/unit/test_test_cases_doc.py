@@ -1,6 +1,7 @@
-"""docs/test-cases.md stays true to the tests: every browser test file is in it, every test file it
-names exists, and every hand case it points to is written out."""
+"""docs/test-cases.md stays true to the tests: every browser test is a case in it, every test file
+it names exists, and every hand case it points to is written out."""
 
+import ast
 import re
 from pathlib import Path
 
@@ -17,6 +18,23 @@ def test_every_browser_test_file_is_named():
     missing = [p.name for p in sorted((ROOT / "tests/browser").glob("test_*.py"))]
     missing = [name for name in missing if name not in text]
     assert not missing, missing
+
+
+def test_every_browser_test_is_a_case_and_every_case_is_a_test():
+    tests = set()
+    for path in (ROOT / "tests/browser").glob("test_*.py"):
+        for node in ast.parse(path.read_text()).body:
+            if isinstance(node, ast.FunctionDef) and node.name.startswith("test_"):
+                tests.add(f"{path.name}::{node.name}")
+            elif isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
+                tests |= {
+                    f"{path.name}::{node.name}::{inner.name}"
+                    for inner in node.body
+                    if isinstance(inner, ast.FunctionDef) and inner.name.startswith("test_")
+                }
+    cases = set(re.findall(r"`(test_\w+\.py::(?:Test\w+::)?test_\w+)`", _text()))
+    assert sorted(tests - cases) == [], "browser tests with no case"
+    assert sorted(cases - tests) == [], "cases with no browser test"
 
 
 def test_every_named_test_file_exists():
