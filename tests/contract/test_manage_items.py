@@ -1,5 +1,5 @@
 """Adding and removing items through the page with the real clients, in a sandbox home
-(checks 8, 11 to 16 and part of 22 of the checks against the real clients in docs/test-cases.md).
+(checks 8, 11 to 16 and part of 22 of the checks against the real clients in docs/development.md).
 
 The plugin is this repository's own, `kitden@kitden`, from a copy of the checkout's marketplace
 whose source is the checkout's plugins/kitden (`checkout_marketplace`): the clients copy the
