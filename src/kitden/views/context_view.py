@@ -36,6 +36,14 @@ from kitden.context.claude_log import (
     SentList,
     Unreadable,
     earlier_descriptions,
+    find_claude_chat,
+)
+from kitden.context.claude_tools import (
+    ToolsSent,
+    names_chars,
+    read_tools,
+    server_of,
+    wire_name,
 )
 from kitden.context.codex_log import CodexSent, codex_window, codex_windows
 from kitden.context.rules import (
@@ -241,6 +249,8 @@ def _card(client: str, **parts) -> dict:
         "groups": [],
         # Claude Code and Codex with a list: the chat shown, for the chat menu (`_pick`).
         "chat": None,
+        # Claude Code with a list: what the chat shown sent for MCP tools (`_claude_tools`).
+        "tools": None,
     }
     return card | parts
 
@@ -2299,7 +2309,78 @@ def _claude(
         limit=limit_card,
         changed=changed,
         now=expected | {"budget": budget} if expected else None,
+        tools=_claude_tools(_tools_sent(claude, found.chat), _mcp_servers(inventory, found.folder)),
     )
+
+
+def _tools_sent(claude: ClaudeFolder, chat: str) -> ToolsSent | None:
+    """What the chat with this id sent for MCP tools; None when its log is not found or read."""
+    path = find_claude_chat(claude.config, chat)
+    try:
+        return read_tools(path) if path is not None else None
+    except OSError:
+        return None
+
+
+def _mcp_servers(inventory, folder: str | None) -> set[str]:
+    """The wire names of Claude Code's MCP servers there. A plugin's server is
+    `plugin_<plugin>_<server>` in a tool's name."""
+    found = set()
+    for item in effective_view(inventory, "claude_code", folder).items:
+        if item.kind is ItemKind.MCP_SERVER:
+            plugin = plugin_of(item)
+            found.add(
+                wire_name(f"plugin_{plugin.split('@')[0]}_{item.name}" if plugin else item.name)
+            )
+    return found
+
+
+def _claude_tools(sent: ToolsSent | None, known: set[str]) -> dict | None:
+    """The card's `tools`: what the chat sent for MCP tools, in all and by server. `known`: the
+    wire names of Claude Code's MCP servers for the chat's folder. Servers that did not connect
+    come first, in `failed`'s order; the rest by characters, largest first, then by name."""
+    if sent is None:
+        return None
+    servers: dict[str, dict] = {}
+
+    def server(wire: str, name: str, known_here: bool) -> dict:
+        row = {"name": name, "names": 0, "full": 0, "chars": 0, "known": known_here, "why": None}
+        return servers.setdefault(wire, row)
+
+    for failed in sent.failed:
+        wire = wire_name(failed.name)
+        server(wire, failed.name, failed.name in known or wire in known)["why"] = failed.why
+    names = full = None
+    if sent.names is not None:
+        names = {"n": len(sent.names), "chars": names_chars(sent.names)}
+        for name in sent.names:
+            wire = server_of(name, known)
+            row = server(wire, wire, wire in known)
+            row["names"] += 1
+            row["chars"] += names_chars([name])
+    if sent.full is not None:
+        loaded = sum(tool.loaded for tool in sent.full)
+        chars = sum(tool.chars for tool in sent.full)
+        n = len(sent.full)
+        full = {"n": n, "chars": chars, "start": n - loaded, "loaded": loaded}
+        for tool in sent.full:
+            wire = server_of(tool.name, known)
+            row = server(wire, wire, wire in known)
+            row["full"] += 1
+            row["chars"] += tool.chars
+    failed_first = [servers[wire] for wire in dict.fromkeys(wire_name(f.name) for f in sent.failed)]
+    rest = sorted(
+        (row for row in servers.values() if row["why"] is None),
+        key=lambda row: (-row["chars"], row["name"]),
+    )
+    return {
+        "names": names,
+        "full": full,
+        "chars": sum(part["chars"] for part in (names, full) if part is not None),
+        "search": "on" if sent.search else None,
+        "servers": failed_first + rest,
+        "failed": [{"name": f.name, "why": f.why} for f in sent.failed],
+    }
 
 
 # Codex

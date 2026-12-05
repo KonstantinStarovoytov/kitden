@@ -1,7 +1,8 @@
 """The MCP tools one Claude Code chat sent, from its log: names, tools in full, failed servers."""
 
 import json
-from collections.abc import Iterable
+import re
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -38,6 +39,20 @@ class ToolsSent:
 def names_chars(names: Iterable[str]) -> int:
     """The characters a list of names takes: each name and the line break after it."""
     return sum(len(name) + 1 for name in names)
+
+
+def wire_name(server: str) -> str:
+    """How Claude Code spells a server's name inside a tool's name: every character outside
+    A-Z, a-z, 0-9, `_` and `-` becomes `_`."""
+    return re.sub(r"[^A-Za-z0-9_-]", "_", server)
+
+
+def server_of(tool: str, known: Collection[str]) -> str:
+    """The server a tool's name gives: the longest `known` wire name `n` for which the tool
+    starts with `mcp__<n>__`; else the text between `mcp__` and the next `__`."""
+    rest = tool.removeprefix(MCP)
+    fits = [n for n in known if rest.startswith(f"{n}__")]
+    return max(fits, key=len) if fits else rest.split("__")[0]
 
 
 def _compact(obj: object) -> str:
@@ -162,9 +177,9 @@ def read_tools(path: Path) -> ToolsSent | None:
     """The MCP tools this chat sent; None when its log has neither a deferred-tools record nor a
     shape record. An unreadable log raises OSError, as `claude_log._read_chat` does.
 
-    # From the brief (Claude Code 2.1.335): an `attachment` entry of type `deferred_tools_delta`
-    # holds addedNames, removedNames and the lists pendingMcpServers, needsAuthMcpServers and
-    # failedMcpServers (name, error, errorCode); an `api-request-shape` entry holds shape.tools.
+    In Claude Code 2.1.335 logs, an `attachment` entry of type `deferred_tools_delta` holds
+    addedNames, removedNames and the lists pendingMcpServers, needsAuthMcpServers and
+    failedMcpServers (name, error, errorCode). An `api-request-shape` entry holds shape.tools.
     """
     seen = path.stat()
     kept = _read_before.get(path)

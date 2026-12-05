@@ -1,11 +1,19 @@
 """The MCP tools a Claude Code chat sent, read from a chat log written into a sandbox folder."""
 
 import json
+import os
 from pathlib import Path
 
 import pytest
 
-from kitden.context.claude_tools import Failed, FullTool, names_chars, read_tools
+from kitden.context.claude_tools import (
+    Failed,
+    FullTool,
+    names_chars,
+    read_tools,
+    server_of,
+    wire_name,
+)
 from tests.unit.test_context_claude_log import list_entry
 
 
@@ -146,3 +154,23 @@ def test_the_second_read_comes_from_the_memo(tmp_path, monkeypatch):
     first = read_tools(log)
     monkeypatch.setattr(Path, "open", lambda *a, **k: pytest.fail("read again"))
     assert read_tools(log) is first
+
+
+def test_a_log_changed_on_disk_is_read_again(tmp_path):
+    log = write(tmp_path, [delta(["mcp__a__b"])])
+    assert read_tools(log).names == ("mcp__a__b",)
+    log.write_text(json.dumps(delta(["mcp__a__b", "mcp__c__d"])) + "\n")
+    os.utime(log, ns=(1, 1))
+    assert read_tools(log).names == ("mcp__a__b", "mcp__c__d")
+
+
+def test_lines_that_only_mention_a_shape_do_not_hide_the_record(tmp_path):
+    mention = {"type": "user", "message": {"content": 'about "api-request-shape"'}}
+    log = write(tmp_path, [shape(SEARCH, OPEN), mention, mention])
+    assert read_tools(log).full == (FullTool("mcp__browser__open", 91, False),)
+
+
+def test_server_of_prefers_the_longest_known_name():
+    assert server_of("mcp__a__b__run", {"a", "a__b"}) == "a__b"
+    assert server_of("mcp__browser__open", set()) == "browser"
+    assert wire_name("Claude Code iOS Simulator") == "Claude_Code_iOS_Simulator"
