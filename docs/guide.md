@@ -478,7 +478,8 @@ answer.
 - **The MCP server**, for Claude Code, Codex and Cursor: four tools the agent calls
   (`show_setup`, `list_findings`, `explain_item`, `list_projects`). It is the `kitden` entry the
   gateway uses too. Servers moved into the gateway add their tools, which do what those servers do.
-  Take it for Cursor, or when you use the gateway.
+  Its instructions start by naming those servers, because Codex shows a model only their first
+  line; a server moved in is named from the next chat. Take it for Cursor, or when you use the gateway.
 
 The agent calls `show_setup` first. By default `show_setup` and `list_findings` give a short
 summary, at most 4,000 characters on the large sample: what each client loads, by kind, as the
