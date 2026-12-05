@@ -174,8 +174,18 @@ then turn some skills off. Codex gets the same help: when no limit up to 10,000 
 Codex allows, fits every description but 10,000 leaves fewer skills out, Kitden suggests it and
 says how many it still leaves out and cuts short; the Overview's card says the same. A skill's
 **Details** name the same fix, and so does `kitden scan`.
-The strip at the top is the whole context window. Kitden measures only the skill list in it, not
-the system prompt, MCP tools, instruction files, hooks or the chat.
+The strip at the top is the whole context window. Kitden measures the skill list in it, not
+the system prompt, instruction files, hooks or the chat.
+
+**MCP tools in your last chat.** For Claude Code, a second grey piece on the strip is the MCP
+tools the chat sent, and the line beside **Context window** sums them up ("MCP tools: 369 names ·
+33 in full · 63,700 characters"). **Names** are tools sent by name only, for the agent to look up
+when it needs one; **in full** are tools sent with their description and input schema, which take
+most of the room. Press the line to see each server's share. A server marked **not in your
+settings** is in no settings file of yours: it comes from the Claude app, a claude.ai connector or
+a plugin. A server that did not connect shows why, such as **Needs sign-in**, and the Overview has a
+card for it. When the chat sent no MCP tools, the strip has no such piece. Codex and Cursor are not
+measured.
 
 **The groups** sort the skills by where they come from, with the Library's names: each plugin,
 **Your skills**, a project's skills, the plugins from your Claude account, and **Built into Claude
