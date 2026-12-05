@@ -116,7 +116,7 @@ const quietly = async (fn) => {
 };
 
 const contextJs = await import('../../src/kitden/web/static/js/context.js');
-const { controlOf, placesOf, renderContext, roomFor, stepAt, toolsCard } = contextJs;
+const { controlOf, placesOf, renderContext, roomFor, stepAt, toolsCard, toolsWords } = contextJs;
 const { arrival, data, loadContext, reload, setRenderer, state } = await import('../../src/kitden/web/static/js/store.js');
 const { addToTray, cancelTray, CONTEXT_NOTE, tray } = await import('../../src/kitden/web/static/js/tray.js');
 const { closePanel, isPanelOpen } = await import('../../src/kitden/web/static/js/panel.js');
@@ -2780,6 +2780,14 @@ test('Details of the MCP tools: the totals, then each server, those that did not
   const many = element('DIV');
   many.append(...toolsCard({ ...WITH_TOOLS, tools: { ...BIG, full: { ...BIG.full, loaded: 7 } } }));
   assert.deepEqual(factsOf(many), ['Tool search: On', 'Names: 369 · 12,400 characters', 'In full: 33 tools · 51,300 characters', 'Loaded by search: 7 tools']);
+});
+
+test('a chat with no names and tools in full: the fact and Details leave out names and search loads', () => {
+  const tools = { names: { n: 0, chars: 0 }, full: { n: 3, chars: 900, start: 3, loaded: 0 }, chars: 900, search: 'on', servers: [], failed: [] };
+  assert.equal(toolsWords(tools), 'MCP tools: 3 in full · 900 characters');
+  const box = element('DIV');
+  box.append(...toolsCard({ ...WITH_TOOLS, tools }));
+  assert.deepEqual(factsOf(box), ['Tool search: On', 'In full: 3 tools · 900 characters']);
 });
 
 test('the fact opens the Details of the MCP tools; Close puts focus back on it', async () => {

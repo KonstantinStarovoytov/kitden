@@ -30,7 +30,7 @@ nothing from it.
   `agents/openai.yaml` keeps it off the list. For a skill built into
   Claude Code, which has no file, the description an earlier chat sent, from the newest chat files. To find the chat you wrote in last, it reads which turns of a chat a person typed (the mark, its time and folder), not what was typed. While Kitden runs it remembers, in memory only, which chats you typed in, so it need not search a chat file twice. On Context, the chat list shows the date and time, the model and the folder's name of up to ten recent chats per client, read from the same chat files; the page's address holds only the picked chat's log file name, never a path, and nothing is kept.
   For the MCP tools of your last Claude Code chat: the names of the tools the chat listed, the size of the tools it sent in full (their descriptions are read only to count their length), and the servers that did not connect with the client's error code. The system prompt in the same record is never read. Context and `kitden show context` show the counts, the sizes and the servers' names, not the tools' names.
-  Kitden uses them to size the skill list and keeps none of it on disk. The page, `kitden show context`,
+  Kitden uses them to size the skill list and the MCP tools and keeps none of it on disk. The page, `kitden show context`,
   `kitden show setup` and `findings`, the MCP server's `show_setup` and `list_findings`, and
   `kitden scan` all do this check. `kitden scan` prints in your terminal one line about each
   skill list, the names of the first five skills that did not fit, and nothing else from the chats. When the folder you run

@@ -1,7 +1,6 @@
 """Overview: what needs attention, in plain words (redesign plan, Task 3)."""
 
 import json
-import os
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -840,7 +839,6 @@ def test_a_server_that_did_not_connect_comes_after_the_skill_list_card(tmp_path)
     log = home / ".claude/projects/p/chat.jsonl"
     linear = delta(needsAuthMcpServers=["linear"])
     log.write_text(log.read_text() + json.dumps(linear) + "\n")
-    os.utime(log, (100, 100))
     with page_for(home) as page:
         cards = page.get("/api/overview").json()["cards"]
     assert [c["icon"] for c in cards[:2]] == ["gauge", "server"]

@@ -23,6 +23,7 @@ REST = (
     "Rest of the window: not measured "
     "(system prompt, MCP tools, instruction files, hooks, the chat)"
 )
+REST_CLAUDE = "Rest of the window: not measured (system prompt, instruction files, hooks, the chat)"
 
 
 @pytest.fixture
@@ -61,7 +62,7 @@ def test_the_fact_opens_the_servers_and_only_claude_code_has_it(page, demo):
     fact = page.locator("button.ctx-fact")
     expect(fact).to_have_text(re.compile(r"^MCP tools: \d+ names · [\d,]+ characters$"))
     rest = page.locator(".ctx-window p")
-    expect(rest).not_to_contain_text("MCP tools")
+    expect(rest).to_have_text(REST_CLAUDE)
     fact.click()
     details = page.get_by_role("complementary", name="Details")
     expect(details.locator(".kicker")).to_have_text("MCP tools")
