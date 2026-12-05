@@ -441,8 +441,8 @@ made, how their addresses work on GitHub and PyPI, and what to check before prom
 
 - **Kitden gateway** — four files in `~/Library/Application Support/kitden` (mode 700):
   `gateway.json` (mode 600) holds the servers and rules, `gateway-tools.json` the tool lists,
-  `gateway-calls.json` the count and last time (UTC) of each tool's forwarded calls, never what
-  was sent, and `gateway-names.json` which server each bare tool name belongs to, so a server
+  `gateway-calls.json` the count and last time (UTC) of each tool's forwarded calls and, per
+  server, the day counting began (`@since`), never what was sent, and `gateway-names.json` which server each bare tool name belongs to, so a server
   added later cannot take it. Only `gateway.json` changes through review and Undo; the other
   three are found data that the gateway and Rescan write. The gateway reads `gateway.json` again on each call, so a tool
   turned off is refused at once; if the file cannot be read, the rules it started with apply. It
