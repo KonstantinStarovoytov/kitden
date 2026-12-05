@@ -1,11 +1,17 @@
 # Kitden roadmap
 
-Last updated: 2026-12-03
+Last updated: 2026-12-05
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
 
 ## Done
+
+### Not yet released
+
+- **The gateway names its servers first:** Kitden's MCP instructions start with the names of the
+  servers the gateway holds, so Codex, which shows a model only their first line, tells it whose
+  tools Kitden has (#292).
 
 ### 1.1.1
 

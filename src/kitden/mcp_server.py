@@ -6,8 +6,9 @@ When servers are moved into the Kitden gateway, it also offers their tools (loca
 """
 
 import os
+import re
 import sys
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -63,13 +64,44 @@ ABOUT = (
 )
 
 
-def server_instructions(gateway: bool = False) -> str:
-    """The server's instructions. With servers in the Kitden gateway, the same server also
-    offers their tools."""
-    if not gateway:
+# Codex shows a model only the first 250 characters of the instructions; the sentence that names
+# the held servers comes first and stays well inside them.
+HOLDS_LIMIT = 160
+# A server's name is text from a settings file, and the instructions speak to a model in Kitden's
+# own voice: only a name that cannot read as a sentence is written there.
+PLAIN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+
+
+def holds_line(names: Sequence[str]) -> str:
+    """The sentence naming the servers the gateway holds, at most HOLDS_LIMIT characters: as many
+    plain names from the front as fit, the rest as "and N more"; with none to write, just how
+    many."""
+    plain = [name for name in names if PLAIN_NAME.fullmatch(name)]
+    plural = "s" if len(names) > 1 else ""
+    for shown in range(len(plain), 0, -1):
+        rest = len(names) - shown
+        if rest:
+            listed = f"{', '.join(plain[:shown])} and {rest} more"
+        elif plural:
+            listed = f"{', '.join(plain[:-1])} and {plain[-1]}"
+        else:
+            listed = plain[0]
+        line = f"Holds the tools of the MCP server{plural} {listed}."
+        if len(line) <= HOLDS_LIMIT:
+            return line
+    return f"Holds the tools of {len(names)} MCP server{plural}."
+
+
+def server_instructions(held: Sequence[str] = ()) -> str:
+    """The server's instructions. With servers in the Kitden gateway (`held`, their names), they
+    start by naming them, and the same server also offers their tools."""
+    if not held:
         return ABOUT + no_changes()
     return (
-        ABOUT + "Kitden's own tools (show_setup, list_findings, explain_item, list_projects) only "
+        holds_line(held)
+        + " "
+        + ABOUT
+        + "Kitden's own tools (show_setup, list_findings, explain_item, list_projects) only "
         "read: they cannot change settings. "
         + no_edits()
         + " The other tools come from MCP servers moved into the Kitden gateway and do what "
@@ -201,7 +233,7 @@ def run(home: Path | None = None, read_only: bool = False) -> None:
     def make() -> MCPServer:
         return create_server(
             lambda: read_setup(root),
-            instructions=server_instructions(bool(held)),
+            instructions=server_instructions(tuple(held)),
             ruled=lambda: own_rule_paths(load_settings(root)),
             home=root,
             # A quick read: the start does not wait for a slow client answer (codex plugin list).
