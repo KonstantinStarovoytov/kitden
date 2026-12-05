@@ -660,6 +660,7 @@ async def test_the_instructions_say_which_tools_only_read(home):
     assert plain == mcp_server.server_instructions()
     assert "Read-only: this tool cannot change settings." in plain
     assert "Read-only" not in held
+    assert held.startswith("Holds the tools of the MCP server echo. ")
     assert (
         "Kitden's own tools (show_setup, list_findings, explain_item, list_projects) only read"
         in held
