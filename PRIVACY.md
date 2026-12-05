@@ -76,6 +76,9 @@ nothing from it.
   its instructions), is kept in `gateway-about.json` in the same folder. What a catalog or the
   Official MCP Registry says of a gateway server (its description and the keys it requires) is
   kept in `gateway-catalog.json`. Only their owner can read them.
+- `gateway-calls.json` in the same folder keeps, for each tool of a gateway server, how many
+  times it was called through the gateway and when last, and for each server the day counting
+  began; never what was sent or answered.
 - The versions Kitden finds for each client are kept in one small file, `versions.json`, in
   Kitden's own data folder. The page and `kitden scan` write it. `kitden scan` changes no
   client settings.

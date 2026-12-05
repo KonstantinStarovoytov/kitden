@@ -12,6 +12,9 @@ What Kitden does today and what comes next. Ideas and bugs:
 - **The gateway names its servers first:** Kitden's MCP instructions start with the names of the
   servers the gateway holds, so Codex, which shows a model only their first line, tells it whose
   tools Kitden has (#292).
+- **Tools nobody calls:** a gateway server's Details say how many of its tools were called
+  through the gateway and since when, mark the tools never called as "not used", and turn
+  them off together.
 
 ### 1.1.1
 
@@ -948,9 +951,9 @@ and its plans are in the git tag `dev-notes-2026-11-09`):
   sign-in and its Keychain part are done.
 - **Linux and Windows.** Linux is done (0.5.0) and checked on Ubuntu; reports from
   other systems are welcome ([#16](https://github.com/KonstantinStarovoytov/kitden/issues/16)). Windows is next ([#17](https://github.com/KonstantinStarovoytov/kitden/issues/17)).
-- **A Usage tab** (asked for on 2026-11-05, no design yet): for each MCP server and each of its
-  tools, how many tokens it takes, how often it is called and by which client. The same for
-  skills and plugins.
+- **A Usage tab** (asked for on 2026-11-05, no design yet): a gateway server's Details already
+  show which of its tools are never called. Still open: calls by client or project, how many
+  tokens each tool takes, and the same for skills and plugins.
 
 ## Proposals, not built
 
