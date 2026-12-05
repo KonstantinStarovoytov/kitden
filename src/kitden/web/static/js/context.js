@@ -28,12 +28,20 @@ const PILL_NUMBERS = "The number beside a skill is the length of its description
 const ESTIMATE = /^(After Apply, estimate:|Estimate:)/;
 
 // The picture's own words; the rest is the server's.
-const PICTURE = { window: "Context window", rest: "Rest of the window: not measured (system prompt, MCP tools, instruction files, hooks, the chat)", list: "Skill list", now: "Skill list now, estimate", sent: "Sent", free: "Free" };
+const PICTURE = { window: "Context window", rest: "Rest of the window: not measured (system prompt, MCP tools, instruction files, hooks, the chat)", restTools: "Rest of the window: not measured (system prompt, instruction files, hooks, the chat)", list: "Skill list", now: "Skill list now, estimate", sent: "Sent", free: "Free" };
 const OVER = { claude_code: "Over the limit: not sent", codex: "Over the limit: cut off" };
 const HOW = "How this is counted";
 // The skill list limit (specs skill-list-limit and limit-line-control): the limit line on the bar is
 // its control, and Details explain it. The sentences, the places and their numbers are the server's.
 const LIMIT = { kind: "Setting", title: "Skill list limit", now: "Now", offer: "Suggested", cost: "Cost", next: "Next chats", today: "Limit now" };
+// What the last Claude Code chat sent for MCP tools: the fact on the window strip and its Details.
+// `last`/`picked`: the chat words of the window card's tag (views/words.py LAST_CHAT, CHAT).
+const TOOLS = { lead: "MCP tools: ", kind: "MCP tools", search: "Tool search", on: "On", names: "Names", full: "In full", loaded: "Loaded by search", servers: "Servers", unknown: "not in your settings", last: "Last chat", picked: "Chat" };
+// Why a server did not connect, by the server's key.
+const TOOLS_WHY = { sign_in: "Needs sign-in", key: "Had its key refused", no_answer: "Did not answer", closed: "Closed the connection", other: "Failed" };
+// The tools piece of the window strip, in %: at least TOOLS_LEAST, at most TOOLS_MOST.
+const TOOLS_LEAST = 0.5;
+const TOOLS_MOST = 40;
 // The pointer snaps to the suggested place within SNAP of it, in % of the bar. The places past the
 // furthest one the bar is drawn to (`reach`) share the bar's last part, not to scale: each sends
 // the same list, and the readout gives their numbers. Each of them has at least PAST_GAP % of the
@@ -322,9 +330,26 @@ function zoom(card, w, r, at, heat, control = null, { name = PICTURE.list, room 
   const strip = el("div", "ctx-window");
   const slice = el("i", "ctx-slice");
   slice.style.width = `${SLICE}%`;
-  strip.append(slice, el("p", null, PICTURE.rest));
   const label = (text) => { const node = el("div", "ctx-zl"); node.append(el("span", null, text)); return node; };
-  box.append(label(PICTURE.window), strip, link(pct(limit)), label(name));
+  const head = label(PICTURE.window);
+  // The last chat's MCP tools (Claude Code): a second piece after the skills piece, and the fact
+  // beside the label, which opens their Details. Nothing measured: the strip as without them.
+  const tools = fact && card.tools && card.tools.chars ? card.tools : null;
+  if (tools) {
+    const width = toolsWidth(tools, w.budget);
+    const piece = el("i", "ctx-slice mcp");
+    Object.assign(piece.style, { left: `calc(${SLICE}% + 1px)`, width: `${width}%` });
+    const words = el("p", null, PICTURE.restTools);
+    words.style.paddingLeft = `calc(${SLICE + width}% + 13px)`;
+    strip.append(slice, piece, words);
+    const open = button(null, () => openTools(card.client), "ctx-fact");
+    const square = el("i");
+    square.setAttribute("aria-hidden", "true");
+    open.append(square, toolsWords(tools));
+    open.dataset.focus = `tools:${card.client}`;
+    head.append(open);
+  } else strip.append(slice, el("p", null, PICTURE.rest));
+  box.append(head, strip, link(pct(limit)), label(name));
 
   const hold = el("div", "ctx-hold");
   const bar = el("div", "ctx-bar");
@@ -416,6 +441,26 @@ function moveFrom(at, spots) {
     if (!was) animateTo(node, [{ opacity: 0 }, { opacity: 1 }], { dur: 240 });
     else if (was.left !== spot.left || was.width !== spot.width) animateTo(node, [was, spot], { dur: 240 });
   }
+}
+
+// "1 name", "41 names", with the page's number words.
+const count = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
+
+// The fact beside "Context window": "MCP tools: 369 names · 33 in full · 63,700 characters". A part
+// that is zero or not recorded is left out.
+export function toolsWords(tools) {
+  const parts = [];
+  if (tools.names && tools.names.n) parts.push(count(tools.names.n, "name", "names"));
+  if (tools.full && tools.full.n) parts.push(`${fmt(tools.full.n)} in full`);
+  parts.push(`${fmt(tools.chars)} characters`);
+  return TOOLS.lead + parts.join(" · ");
+}
+
+// The tools piece's width in %, at the skills piece's scale: SLICE stands for the skill list's
+// limit (`budget`). 1 when the limit is not known.
+export function toolsWidth(tools, budget) {
+  if (!budget) return 1;
+  return Math.min(TOOLS_MOST, Math.max(TOOLS_LEAST, (SLICE * tools.chars) / budget));
 }
 
 // The two sides --------------------------------------------------------------------------------
@@ -1449,6 +1494,61 @@ function openLimit(client) {
   openPanel(content);
   panelState.current = { type: "context-limit", client };
   keepFrom(() => openLimit(client), content);
+}
+
+// Details of what the last chat sent for MCP tools, from the latest read: the totals, then a row
+// per server in the server's order (those that did not connect first). No switches.
+function openTools(client) {
+  const model = current("context");
+  const card = model && model.clients.find((c) => c.client === client);
+  if (!card || !card.tools) return;
+  const content = toolsCard(card);
+  openPanel(content);
+  panelState.current = { type: "context-tools", client };
+  keepFrom(() => openTools(client), content);
+}
+
+// The Details content: titled with the window card's chat words ("Last chat · Oct 1"), the client
+// and the chat's folder under it.
+export function toolsCard(card) {
+  const tools = card.tools;
+  const { date, folder } = card.fact || {};
+  const title = `${card.chat && card.chat.picked ? TOOLS.picked : TOOLS.last}${date ? ` · ${date}` : ""}`;
+  const under = `${CLIENT_NAMES[card.client] || card.client}${folder ? ` · in ${folderName(folder)}` : ""}`;
+  const facts = [];
+  if (tools.search === "on") facts.push({ label: TOOLS.search, value: TOOLS.on });
+  if (tools.names && tools.names.n) facts.push({ label: TOOLS.names, value: `${fmt(tools.names.n)} · ${fmt(tools.names.chars)} characters` });
+  if (tools.full && tools.full.n) facts.push({ label: TOOLS.full, value: `${count(tools.full.n, "tool", "tools")} · ${fmt(tools.full.chars)} characters` });
+  if (tools.full && tools.full.loaded) facts.push({ label: TOOLS.loaded, value: count(tools.full.loaded, "tool", "tools") });
+  let list = null;
+  if (tools.servers.length) {
+    list = el("section", "tool-list");
+    const rows = el("div", "sw-list");
+    rows.append(...tools.servers.map(serverRow));
+    list.append(el("h2", "sw-head", TOOLS.servers), rows);
+  }
+  return detailsCard({ kind: TOOLS.kind, title, id: under, facts, list });
+}
+
+// A server's row: its name over "1 name · 1 in full · 86 characters", or, when it did not connect,
+// its reason in amber. " · not in your settings" for a server no settings of the client name.
+function serverRow(server) {
+  const parts = [];
+  if (server.why) parts.push(TOOLS_WHY[server.why] || TOOLS_WHY.other);
+  else {
+    if (server.names) parts.push(count(server.names, "name", "names"));
+    if (server.full) parts.push(`${fmt(server.full)} in full`);
+    if (server.chars) parts.push(`${fmt(server.chars)} characters`);
+  }
+  if (!server.known) parts.push(TOOLS.unknown);
+  const row = el("div", "sw-row");
+  const words = el("div", "sw-tx");
+  const name = el("span", "sw-name");
+  name.append(el("b", null, server.name));
+  words.append(name);
+  if (parts.length) words.append(el("small", server.why ? "warn" : null, parts.join(" · ")));
+  row.append(words);
+  return row;
 }
 
 // The fix under the verdict: the suggested limit ("1.1%: all 20 skills fit.

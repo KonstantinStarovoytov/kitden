@@ -50,6 +50,7 @@ const { arrivalIn, openRow } = await import('../../src/kitden/web/static/js/libr
 const { targetSel } = await import('../../src/kitden/web/static/js/overview.js');
 const { arrivalServer } = await import('../../src/kitden/web/static/js/gateway.js');
 const { closePanel, isPanelOpen, openPanel } = await import('../../src/kitden/web/static/js/panel.js');
+const { toolsWidth, toolsWords } = await import('../../src/kitden/web/static/js/context.js');
 
 const github = { kind: 'mcp_server', name: 'github' };
 const files = { kind: 'mcp_server', name: 'files' };
@@ -165,4 +166,22 @@ test('a selected tool opens its server, a client and a group are found in the li
   assert.deepEqual(await arrivalServer(model), { group: 'outside' });
   goTo('gateway', { kind: 'tool', name: 'tracker/list_issues' });
   assert.equal(await arrivalServer(model), null);
+});
+
+// What the last Claude Code chat sent for MCP tools (the card's `tools`), on the window strip.
+const TOOLS = { names: { n: 369, chars: 12400 }, full: { n: 33, chars: 51300, start: 33, loaded: 0 }, chars: 63700, search: 'on', servers: [], failed: [] };
+
+test('the fact names what was sent and leaves out what was not', () => {
+  assert.equal(toolsWords(TOOLS), 'MCP tools: 369 names · 33 in full · 63,700 characters');
+  assert.equal(toolsWords({ ...TOOLS, full: null, chars: 12400 }), 'MCP tools: 369 names · 12,400 characters');
+  assert.equal(toolsWords({ ...TOOLS, names: null, chars: 51300 }), 'MCP tools: 33 in full · 51,300 characters');
+  assert.equal(toolsWords({ ...TOOLS, full: { n: 0, chars: 0, start: 0, loaded: 0 }, chars: 12400 }), 'MCP tools: 369 names · 12,400 characters');
+  assert.equal(toolsWords({ ...TOOLS, names: { n: 1, chars: 25 }, full: null, chars: 25 }), 'MCP tools: 1 name · 25 characters');
+});
+
+test('the piece keeps the scale of the skills piece', () => {
+  assert.equal(toolsWidth(TOOLS, 30000), 2 * 63700 / 30000);   // about 4.25
+  assert.equal(toolsWidth({ ...TOOLS, chars: 100 }, 30000), 0.5);
+  assert.equal(toolsWidth({ ...TOOLS, chars: 900000 }, 30000), 40);
+  assert.equal(toolsWidth(TOOLS, 0), 1);
 });
