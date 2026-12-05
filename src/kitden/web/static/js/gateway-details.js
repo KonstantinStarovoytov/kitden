@@ -9,7 +9,7 @@ import { ADD_SERVER, openAdd } from "./gateway-add.js";
 import { loadLibraryFor, raceSlow } from "./library.js";
 import { animateTo } from "./motion.js";
 import { projectNote } from "./offer.js";
-import { callsText, closePanel, detailsCard, drawQuietly, followTray, heldActions, holdPanel, isPanelOpen, keepFrom, loadPanel, moveBody, moveTargets, NO_TOOLS, offerLabel, offNote, openPanel, panelState, previewButton, refreshTools, review, stepTo, swapContent, switchList, techRows, technical, toolRows, toolsHead, writingToolsOn } from "./panel.js";
+import { calledTools, callsFact, callsText, closePanel, detailsCard, drawQuietly, followTray, heldActions, holdPanel, isPanelOpen, keepFrom, loadPanel, moveBody, moveTargets, NO_TOOLS, notUsed, offerLabel, offNote, openPanel, panelState, pickedBody, previewButton, refreshTools, review, stepTo, swapContent, switchList, techRows, technical, toolRows, toolsHead, writingToolsOn } from "./panel.js";
 import { ALL_PROJECTS, callout, CLIENT_NAMES, FIND_PROJECT, folderName, GATEWAY_NOTE, gatewayWords, WAITING, kitdenClients, kitdenHouse, mark, menuItems, originText, shownClients, STATE_WORDS, versionsOpen, WRITABLE } from "./parts.js";
 import { current, data, gatewayShows, go, libraryChoice, projectPath, reload, render, setState, state, switchProject } from "./store.js";
 import { addToTray, iconFor, inTray, keyFor, TAKE_OUT, takeOut, tray, trayRow } from "./tray.js";
@@ -778,6 +778,8 @@ export function heldCard(server, { linked, picked = "", folder = "", view = null
     { label: "Comes from", value: (server.origin !== "default" && originText(server, folder)) || ALL_PROJECTS, accent: server.origin === "project" },
     linkedFact(linked),
   ];
+  const calls = callsFact(detail);
+  if (calls) facts.push(calls);
   const shared = sharedOf(server, detail);
   const target = other(shared || server.state);
   const step = { server: name, tool: null, title: name, target, shared, rules: detail, readIn: picked, warning };
@@ -898,6 +900,12 @@ function heldList(name, detail, picked, folder) {
   const off = offNote(detail, where);
   if (off) section.append(off);
   section.append(switchList([{ ...whole, differs: false }, ...tools.map((t) => ({ ...t, description: null }))], { server: name, project: picked || null, slot }));
+  // The tools nobody calls turn off together, once some tool that is on was called: one row of
+  // the preview, as picking them and pressing Turn off adds. The pick's bar hides it (style.css).
+  const names = notUsed(detail);
+  if (names.length && calledTools(detail).length) {
+    slot.append(previewButton(`Turn off ${names.length} not used`, pickedBody(name, picked || null, names, "off"), { look: "btn small" }));
+  }
   // A known problem already says why the list is empty (the warning above); this would repeat it.
   if (!detail.tools.length && !detail.problem) section.append(el("p", "muted", NO_TOOLS));
   return section;

@@ -9,7 +9,8 @@ import pytest
 from kitden.changes.backup import ChangeStore
 from kitden.changes.engine import ChangeRefusedError, Engine
 from kitden.changes.json_splice import ABSENT
-from kitden.gateways import data_dir
+from kitden.gateways import data_dir, private_data_dir
+from kitden.local_gateway import settings as gateway_settings
 from kitden.local_gateway.settings import (
     CALLS_FILE,
     SETTINGS_FILE,
@@ -19,7 +20,9 @@ from kitden.local_gateway.settings import (
     is_allowed,
     load_calls,
     load_settings,
+    load_since,
     load_tools,
+    mark_counting,
     rule_step,
     save_tools,
     servers_on,
@@ -440,6 +443,46 @@ def test_count_call_adds_one_and_keeps_the_last_time(tmp_path):
     count_call(tmp_path, "github", "echo", now)
     assert load_calls(tmp_path) == {"github": {"echo": {"count": 2, "last": "2026-10-21T14:02Z"}}}
     assert stat.S_IMODE(data_dir(tmp_path).stat().st_mode) == 0o700
+
+
+def test_a_tool_the_server_did_not_list_before_moves_the_start(tmp_path, monkeypatch):
+    # "Not called since 2 Oct" would be false for a tool that came later.
+    minutes = iter(["2026-10-02T09:00Z", "2026-10-21T14:02Z", "2026-12-01T10:00Z"])
+    monkeypatch.setattr(gateway_settings, "_minute", lambda now: next(minutes))
+    save_tools(tmp_path, "github", [tool("list_issues")])
+    assert load_since(tmp_path) == {}  # no start yet: a gateway session gives the first one
+    mark_counting(tmp_path, "github")
+    count_call(tmp_path, "github", "list_issues")
+    # The same list, or a shorter one, leaves the start.
+    save_tools(tmp_path, "github", [tool("list_issues")])
+    save_tools(tmp_path, "github", [])
+    assert load_since(tmp_path) == {"github": "2026-10-02T09:00Z"}
+    save_tools(tmp_path, "github", [tool("list_issues"), tool("delete_repo")])
+    assert load_since(tmp_path) == {"github": "2026-12-01T10:00Z"}
+    assert load_calls(tmp_path)["github"]["list_issues"]["count"] == 1
+
+
+def test_counting_is_stamped_once_and_a_count_keeps_it(tmp_path):
+    mark_counting(tmp_path, "github", datetime(2026, 10, 2, 9, 0, tzinfo=UTC))
+    assert load_calls(tmp_path) == {}
+    mark_counting(tmp_path, "github", datetime(2026, 12, 5, 9, 0, tzinfo=UTC))
+    count_call(tmp_path, "github", "echo", datetime(2026, 10, 21, 14, 2, tzinfo=UTC))
+    assert load_since(tmp_path) == {"github": "2026-10-02T09:00Z"}
+    assert load_calls(tmp_path) == {"github": {"echo": {"count": 1, "last": "2026-10-21T14:02Z"}}}
+
+
+def test_a_calls_file_from_before_gets_its_date_and_keeps_its_counts(tmp_path):
+    count_call(tmp_path, "github", "echo", datetime(2026, 10, 21, 14, 2, tzinfo=UTC))
+    assert load_since(tmp_path) == {}
+    mark_counting(tmp_path, "github", datetime(2026, 12, 5, 9, 0, tzinfo=UTC))
+    assert load_since(tmp_path) == {"github": "2026-12-05T09:00Z"}
+    assert load_calls(tmp_path)["github"]["echo"]["count"] == 1
+
+
+def test_a_start_that_is_not_text_is_not_a_start(tmp_path):
+    folder = private_data_dir(tmp_path)
+    (folder / CALLS_FILE).write_text('{"github": {"@since": 5, "echo": {"count": 1, "last": "x"}}}')
+    assert load_since(tmp_path) == {}
 
 
 def test_a_broken_calls_file_reads_as_empty(tmp_path):

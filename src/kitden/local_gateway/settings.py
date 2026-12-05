@@ -12,6 +12,7 @@ the next, then the global rule; with no rule a server or a tool is on.
 import json
 import re
 from collections.abc import Sequence
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,9 @@ SETTINGS_FILE = "gateway.json"
 FORMAT = 1
 TOOLS_FILE = "gateway-tools.json"
 CALLS_FILE = "gateway-calls.json"
+# In a server's object in the calls file: the UTC minute its calls are counted from. A tool
+# literally named "@since" is not counted.
+SINCE_KEY = "@since"
 # Which server each bare tool name belongs to, so a server added later cannot take it.
 NAMES_FILE = "gateway-names.json"
 # The remote servers that turned down a call (HTTP 401 or 403), with the time: they need a token.
@@ -105,11 +109,14 @@ def load_tools(home: Path) -> dict[str, list[dict]]:
 
 def save_tools(home: Path, server: str, tools: list[dict]) -> None:
     """Replace one server's known tools. Each is kept as name, description and inputSchema,
-    and its title and annotations (the read-only and destructive hints) when it has them."""
+    and its title and annotations (the read-only and destructive hints) when it has them. A tool
+    the server did not list before could not be called until now, so a server whose calls are
+    counted has that day moved to today (mark_counting)."""
     # No lock on purpose: the write is atomic, and a list lost in a race is written again on the
     # next start or Rescan.
     folder = private_data_dir(home)
     cache = load_tools(home)
+    known = {tool["name"] for tool in cache.get(server, [])}
     cache[server] = [
         {
             "name": tool["name"],
@@ -120,6 +127,10 @@ def save_tools(home: Path, server: str, tools: list[dict]) -> None:
         for tool in tools
     ]
     write_atomic(folder / TOOLS_FILE, json.dumps(cache, indent=2).encode())
+    if any(tool["name"] not in known for tool in cache[server]):
+        # The list is kept; a start that cannot be moved must not fail the caller.
+        with suppress(OSError):
+            mark_counting(home, server, restart=True)
 
 
 def load_about(home: Path) -> dict[str, str]:
@@ -219,31 +230,72 @@ def save_names(home: Path, names: dict[str, str]) -> None:
     write_atomic(private_data_dir(home) / NAMES_FILE, json.dumps(names, indent=2).encode())
 
 
+def _calls_file(home: Path) -> dict[str, dict]:
+    """The calls file as it is: each server's object, its start included."""
+    data = read_object(data_dir(home) / CALLS_FILE)
+    return {server: tools for server, tools in data.items() if isinstance(tools, dict)}
+
+
+def _save_calls(home: Path, calls: dict[str, dict]) -> None:
+    try:
+        write_atomic(private_data_dir(home) / CALLS_FILE, json.dumps(calls, indent=2).encode())
+    except RefusedWriteError as refused:
+        raise OSError(str(refused)) from refused
+
+
+def _minute(now: datetime | None) -> str:
+    return (now or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ")
+
+
 def load_calls(home: Path) -> dict[str, dict[str, dict]]:
     """How often each tool was called through the gateway: {server: {tool: {count, last}}}, with
-    `last` as a UTC minute. A missing or broken file reads as empty."""
-    return {
-        server: {t: c for t, c in tools.items() if isinstance(c, dict)}
-        for server, tools in read_object(data_dir(home) / CALLS_FILE).items()
-        if isinstance(tools, dict)
+    `last` as a UTC minute. Tools only, never the start (load_since): a server with no tool
+    called is left out. A missing or broken file reads as empty."""
+    calls = {
+        server: {t: c for t, c in tools.items() if t != SINCE_KEY and isinstance(c, dict)}
+        for server, tools in _calls_file(home).items()
     }
+    return {server: tools for server, tools in calls.items() if tools}
+
+
+def load_since(home: Path) -> dict[str, str]:
+    """Each server → the UTC minute its calls are counted from. A server with no start (a file
+    from an earlier Kitden) or one that is not text is left out."""
+    return {
+        server: tools[SINCE_KEY]
+        for server, tools in _calls_file(home).items()
+        if isinstance(tools.get(SINCE_KEY), str)
+    }
+
+
+def mark_counting(
+    home: Path, server: str, now: datetime | None = None, restart: bool = False
+) -> None:
+    """Note when the gateway starts counting a server's calls: written once, when the server has
+    no start. `restart` moves a start the server has to now, and gives none to a server without
+    one: the server lists a tool it did not before, and "not called since" must hold for every
+    tool. Counts stay. Raises OSError only."""
+    calls = _calls_file(home)
+    tools = calls.setdefault(server, {})
+    if isinstance(tools.get(SINCE_KEY), str) != restart:
+        return
+    tools[SINCE_KEY] = _minute(now)
+    _save_calls(home, calls)
 
 
 def count_call(home: Path, server: str, tool: str, now: datetime | None = None) -> None:
     """Add one call to a tool's count. Only the count and the time are kept, never what was sent
-    or answered. Like the tool cache, no lock: the write is atomic and a count lost in a race
-    does not matter. Raises OSError only."""
-    folder = private_data_dir(home)
-    calls = load_calls(home)
-    entry = calls.setdefault(server, {}).get(tool, {})
-    count = entry.get("count")
+    or answered. The file is read whole, so the server's start stays. Like the tool cache, no
+    lock: the write is atomic and a count lost in a race does not matter. Raises OSError only."""
+    if tool == SINCE_KEY:
+        return
+    calls = _calls_file(home)
+    tools = calls.setdefault(server, {})
+    entry = tools.get(tool)
+    count = entry.get("count") if isinstance(entry, dict) else None
     count = count if isinstance(count, int) and not isinstance(count, bool) else 0
-    last = (now or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ")
-    calls[server][tool] = {"count": count + 1, "last": last}
-    try:
-        write_atomic(folder / CALLS_FILE, json.dumps(calls, indent=2).encode())
-    except RefusedWriteError as refused:
-        raise OSError(str(refused)) from refused
+    tools[tool] = {"count": count + 1, "last": _minute(now)}
+    _save_calls(home, calls)
 
 
 def load_refused(home: Path) -> dict[str, str]:

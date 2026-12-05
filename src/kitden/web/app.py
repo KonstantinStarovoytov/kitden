@@ -121,6 +121,7 @@ from kitden.local_gateway.settings import (
     load_catalog_notes,
     load_refused,
     load_settings,
+    load_since,
     load_tools,
     mark_refused,
     missing_value,
@@ -1350,7 +1351,10 @@ def create_app(
         ids = {p["path"]: p["id"] for p in state.data["projects"]}
         chains = {ids[k]: chain for k, chain in _chains().items() if k in ids}
         calls = load_calls(home_dir())
-        answer = tools_view(settings, load_tools(home_dir()), server, _chain(path), calls, chains)
+        since = load_since(home_dir())
+        answer = tools_view(
+            settings, load_tools(home_dir()), server, _chain(path), calls, chains, since
+        )
         # Its secrets by name, only their start and end; it reads the Keychain, in a thread.
         held = settings["servers"][server]
         access = await asyncio.to_thread(access_rows, server, held, keychain_run)

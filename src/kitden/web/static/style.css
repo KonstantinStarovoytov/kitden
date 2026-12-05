@@ -1703,6 +1703,9 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .sw-pickslot { box-sizing: border-box; display: flex; align-items: flex-end; height: 44px; margin-top: -16px; padding-top: 16px; }
 .sw-pickslot.has-pick { position: sticky; top: -16px; z-index: 2; align-items: center; background: var(--panel-raised); }
 #drawer.floating .sw-pickslot.has-pick { top: -18px; background: var(--panel); }
+/* Turn off N not used sits at the right of the head, and steps aside while tools are picked. */
+.sw-pickslot > .btn { margin-left: auto; }
+.sw-pickslot.has-pick > .btn { display: none; }
 .sw-list { position: relative; }
 .picking { user-select: none; }
 .sw-row.picked { background: var(--route-soft); box-shadow: inset 2px 0 0 var(--route); }

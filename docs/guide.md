@@ -277,6 +277,10 @@ that is off is told "<name> is turned off in Kitden."
   tools you want.
 - **Calls:** a tool's **Details** say how often agents called it through the gateway and when last
   ("12 calls · last today 10:02"). Kitden counts only calls that go through the gateway.
+  A server's **Details** say since when Kitden counts its calls (from today again when the
+  server adds a tool); after 14 days, a tool that is on and that no client called through the
+  gateway since then is marked **not used**.
+  **Turn off … not used** turns those off together.
 
 A server outside the gateway has an on/off switch only in Codex. Kitden has no switch for one in
 Claude Code (its `/mcp` panel turns one on or off per project) or Cursor, and the **Details** say
