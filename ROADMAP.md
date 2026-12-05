@@ -14,7 +14,7 @@ What Kitden does today and what comes next. Ideas and bugs:
   tools Kitden has (#292).
 - **Tools nobody calls:** a gateway server's Details say how many of its tools were called
   through the gateway and since when, mark the tools never called as "not used", and turn
-  them off together.
+  them off together (#294).
 
 ### 1.1.1
 
