@@ -353,13 +353,15 @@ def tools_view(
     chain: list[str],
     calls: dict | None = None,
     chains: dict[str, list[str]] | None = None,
+    since: dict[str, str] | None = None,
 ) -> dict:
     """A held server's state and its known tools, each with its state, along the picked
     project's chain (empty: all projects), and where each comes from. A tool's `state` is its
     own rule's; `effective` also applies the server's switch, as in `held_servers`. A tool is
     new when the server is strict and no rule of the chain or for all projects has a state for
     it: it waits, off, until someone decides. `calls` is what `load_calls` gives; each tool
-    carries its count and last time, or None. `shared` is the state all projects get, which
+    carries its count and last time, or None. `since` is what `load_since` gives;
+    `counted_since` is the server's, or None. `shared` is the state all projects get, which
     "for all projects" turns the other way. `chains` maps each known project's id to its chain;
     `projects` then says the server's and each tool's state in every one of them, as the gateway
     decides it there (the rule state, without the server's switch on its tools), so "in some
@@ -413,6 +415,7 @@ def tools_view(
         "shared": shared,
         "strict": strict,
         "tools": listed,
+        "counted_since": (since or {}).get(server),
         "projects": projects,
     }
 

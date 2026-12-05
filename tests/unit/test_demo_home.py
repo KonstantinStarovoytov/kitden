@@ -15,7 +15,13 @@ from kitden.demo import (
     keychain_file,
 )
 from kitden.local_gateway.project import project_chain
-from kitden.local_gateway.settings import deciding_project, load_calls, load_settings, load_tools
+from kitden.local_gateway.settings import (
+    deciding_project,
+    load_calls,
+    load_settings,
+    load_since,
+    load_tools,
+)
 from kitden.local_gateway.views import held_servers, tools_view
 from kitden.model import ClientStatus, Enabled, ItemKind, Scope
 from kitden.views.catalog import market_servers
@@ -130,6 +136,7 @@ def test_the_medium_sample_has_a_kitden_gateway_with_rules_and_tools(tmp_path):
     assert deciding_project(settings, chain, "files", "search_files") == web  # its own rule
     assert settings.get("path")
     assert load_calls(home)["files"]["read_file"]["count"] == 12
+    assert load_since(home) == {"files": "2026-10-02T09:00Z", "tracker": "2026-10-02T09:00Z"}
     assert json.loads(keychain_file(home).read_text()) == {
         "kitden tracker/Authorization": "Bearer DEMO_SECRET_TRACKER"
     }

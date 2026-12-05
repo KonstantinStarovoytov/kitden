@@ -366,6 +366,14 @@ def test_tools_view_names_the_tools_each_project_has_its_own_rule_for():
     assert [p["id"] for p in view["projects"] if p["own_server"]] == ["a", "c"]
 
 
+def test_the_tools_answer_says_since_when_calls_are_counted():
+    settings = {"servers": {"files": {"command": "files"}}, "rules": {"global": {}, "projects": {}}}
+    tools = {"files": [tool("read_file")]}
+    view = tools_view(settings, tools, "files", [], since={"files": "2026-10-02T09:00Z"})
+    assert view["counted_since"] == "2026-10-02T09:00Z"
+    assert tools_view(settings, tools, "files", [])["counted_since"] is None
+
+
 def test_tools_view_says_which_known_projects_each_one_follows(tmp_path):
     # The step names the projects that change with a ticked one from the gateway's own chains
     # (project_chain), nearest first: a folder inside a project and a worktree of it follow it; the

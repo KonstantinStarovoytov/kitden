@@ -29,7 +29,13 @@ from kitden.context.rules import (
 )
 from kitden.context.tables import CLAUDE_WINDOWS
 from kitden.gateways import data_dir
-from kitden.local_gateway.settings import CALLS_FILE, FORMAT, SETTINGS_FILE, TOOLS_FILE
+from kitden.local_gateway.settings import (
+    CALLS_FILE,
+    FORMAT,
+    SETTINGS_FILE,
+    SINCE_KEY,
+    TOOLS_FILE,
+)
 from kitden.system import cursor_state_dir
 from kitden.views.skills import read_skill
 
@@ -752,10 +758,14 @@ def _gateway(home: Path, medium: bool) -> None:
         folder / CALLS_FILE,
         {
             "files": {
+                SINCE_KEY: "2026-10-02T09:00Z",
                 "read_file": {"count": 12, "last": "2026-10-21T09:30Z"},
                 "search_files": {"count": 3, "last": "2026-10-21T10:05Z"},
             },
-            "tracker": {"list_issues": {"count": 5, "last": "2026-10-20T16:40Z"}},
+            "tracker": {
+                SINCE_KEY: "2026-10-02T09:00Z",
+                "list_issues": {"count": 5, "last": "2026-10-20T16:40Z"},
+            },
         },
     )
     _json(keychain_file(home), {"kitden tracker/Authorization": "Bearer DEMO_SECRET_TRACKER"})
