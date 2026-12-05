@@ -49,11 +49,11 @@ It changes nothing until you press Apply, and every change can be undone.</p>
 
 Every chat starts with the list of your skills, and that list has a small budget: 1% of the
 context window in Claude Code (or the share you set), 2% in Codex. Past it, some skills go by
-name only or are left out, so the agent may never reach for them. Kitden reads your last chat's
-log, or another you pick, and shows which skills went in whole. Under the verdict stands the
-simplest fix: a larger limit, with what it costs. Or turn off skills you do not use, several at
-once; a skill's Details say how often you used it (Claude Code). Cursor gets no verdict: Kitden
-cannot see what it sends.
+name only or are left out, and the agent rarely reaches for them: [in one test](https://greyngs.github.io/skill-dose-bench/posts/skill-listing-truncation/)
+of 306 runs, a skill with its description cut got used in 19% of runs, not 100%. Kitden reads
+your last chat's log, or another you pick, and shows which skills went in whole. Turn off skills
+you do not use, several at once; a skill's Details say how often you used it (Claude Code). Or
+take a larger limit: the page shows what it costs. Cursor gets no verdict: Kitden cannot see what it sends.
 
 <img src="docs/images/readme/context-light.png#gh-light-mode-only" width="860" alt="Context for Claude Code on the sample. In the last chat, in a 200K window, 4 of 20 skills showed only a name; in a 1M window all 20 would fit. A bar shows the skill list against its limit of 8,000 characters, 1% of the window. Under it the skills stand in groups by source: Built into Claude Code, 15 skills, 7,604 characters; the plugin superpowers, 2 skills, 1 showed only a name, with its Turn off switch; Your skills, 3 skills, all 3 showed only a name.">
 <img src="docs/images/readme/context-dark.png#gh-dark-mode-only" width="860" alt="Context for Claude Code on the sample. In the last chat, in a 200K window, 4 of 20 skills showed only a name; in a 1M window all 20 would fit. A bar shows the skill list against its limit of 8,000 characters, 1% of the window. Under it the skills stand in groups by source: Built into Claude Code, 15 skills, 7,604 characters; the plugin superpowers, 2 skills, 1 showed only a name, with its Turn off switch; Your skills, 3 skills, all 3 showed only a name.">
