@@ -10,6 +10,7 @@ path, and the same size always writes the same files.
 import json
 import sqlite3
 import uuid
+from collections.abc import Sequence
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
@@ -35,6 +36,7 @@ from kitden.local_gateway.settings import (
     SETTINGS_FILE,
     SINCE_KEY,
     TOOLS_FILE,
+    load_tools,
 )
 from kitden.system import cursor_state_dir
 from kitden.views.skills import read_skill
@@ -225,11 +227,55 @@ def write_claude_chat(home: Path, model: str) -> None:
     the sample.
 
     Claude Code names a chat's folder after the folder it ran in; the sample's has one fixed
-    name, so the same size writes the same files (Kitden reads the folder from the log)."""
+    name, so the same size writes the same files (Kitden reads the folder from the log).
+
+    With a gateway tool cache, the chat also lists every cached tool by name, through the
+    Kitden entry, and loads none in full."""
+    cached = [tool["name"] for tools in load_tools(home).values() for tool in tools]
+    names = [f"mcp__kitden__{name}" for name in cached]
     _lines(
         home / ".claude/projects/-sample-work-atlas/3f6c2a1e-5b7d-4c8e-9a0b-1d2e3f4a5b6c.jsonl",
-        _claude_lines(_claude_listing(home, model), CHAT_AT, str(home / "work/atlas"), model),
+        _claude_lines(
+            _claude_listing(home, model),
+            CHAT_AT,
+            str(home / "work/atlas"),
+            model,
+            tools=tool_lines(names) if names else [],
+        ),
     )
+
+
+def tool_lines(
+    names: Sequence[str],
+    full: Sequence[dict] = (),
+    failed: Sequence[dict] = (),
+    needs_auth: Sequence[str] = (),
+    at: str = CHAT_AT,
+) -> list[dict]:
+    """A chat's MCP tool records: one deferred-tools entry that lists `names` and the servers
+    that did not connect (`failed`: name, error, errorCode), and one request shape that holds a
+    ToolSearch tool and the `full` tools (name, description, input_schema)."""
+    search = {"name": "ToolSearch", "description": "Find tools.", "input_schema": {}}
+    return [
+        {
+            "type": "attachment",
+            "timestamp": at,
+            "version": VERSIONS["claude_code"],
+            "attachment": {
+                "type": "deferred_tools_delta",
+                "addedNames": list(names),
+                "removedNames": [],
+                "needsAuthMcpServers": list(needs_auth),
+                "failedMcpServers": list(failed),
+            },
+        },
+        {
+            "type": "api-request-shape",
+            "version": VERSIONS["claude_code"],
+            "timestamp": at,
+            "shape": {"tools": [search, *full]},
+        },
+    ]
 
 
 def _claude_listing(home: Path, model: str) -> dict:
@@ -272,8 +318,10 @@ def _claude_lines(
     origin: str = "human",
     entrypoint: str = "claude-desktop",
     sidechain: bool = False,
+    tools: Sequence[dict] = (),
 ) -> list[dict]:
-    """A chat's log: a turn marked `origin` (`human`: the user typed it), the list, the answer."""
+    """A chat's log: a turn marked `origin` (`human`: the user typed it), the list, its
+    `tools` records (`tool_lines`), the answer."""
     return [
         {
             "type": "user",
@@ -292,6 +340,7 @@ def _claude_lines(
             "isSidechain": sidechain,
             "attachment": listing,
         },
+        *tools,
         {"type": "assistant", "timestamp": at, "message": {"model": model}},
     ]
 

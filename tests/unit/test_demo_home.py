@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from kitden import system
+from kitden.context.claude_tools import read_tools
 from kitden.demo import (
     DEMO_SECRET,
     VERSIONS,
@@ -269,6 +270,16 @@ def test_the_medium_sample_has_a_last_chat_in_claude_code_and_codex(tmp_path):
         "langfuse",
     ]
     assert all(s["side"] == 0 and s["size"] > 40 for s in codex["skills"])
+
+
+def test_the_medium_sample_chat_lists_the_gateway_tools(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    log = "-sample-work-atlas/3f6c2a1e-5b7d-4c8e-9a0b-1d2e3f4a5b6c.jsonl"
+    sent = read_tools(home / ".claude/projects" / log)
+    assert sent is not None
+    cached = [t["name"] for tools in load_tools(home).values() for t in tools]
+    assert sent.names == tuple(sorted(f"mcp__kitden__{name}" for name in cached))
+    assert (sent.full, sent.search, sent.failed) == ((), True, ())
 
 
 @pytest.mark.parametrize("size", ["small", "large"])
