@@ -12,6 +12,7 @@ the next, then the global rule; with no rule a server or a tool is on.
 import json
 import re
 from collections.abc import Sequence
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -108,11 +109,14 @@ def load_tools(home: Path) -> dict[str, list[dict]]:
 
 def save_tools(home: Path, server: str, tools: list[dict]) -> None:
     """Replace one server's known tools. Each is kept as name, description and inputSchema,
-    and its title and annotations (the read-only and destructive hints) when it has them."""
+    and its title and annotations (the read-only and destructive hints) when it has them. A tool
+    the server did not list before could not be called until now, so a server whose calls are
+    counted has that day moved to today (mark_counting)."""
     # No lock on purpose: the write is atomic, and a list lost in a race is written again on the
     # next start or Rescan.
     folder = private_data_dir(home)
     cache = load_tools(home)
+    known = {tool["name"] for tool in cache.get(server, [])}
     cache[server] = [
         {
             "name": tool["name"],
@@ -123,6 +127,10 @@ def save_tools(home: Path, server: str, tools: list[dict]) -> None:
         for tool in tools
     ]
     write_atomic(folder / TOOLS_FILE, json.dumps(cache, indent=2).encode())
+    if any(tool["name"] not in known for tool in cache[server]):
+        # The list is kept; a start that cannot be moved must not fail the caller.
+        with suppress(OSError):
+            mark_counting(home, server, restart=True)
 
 
 def load_about(home: Path) -> dict[str, str]:
@@ -260,12 +268,16 @@ def load_since(home: Path) -> dict[str, str]:
     }
 
 
-def mark_counting(home: Path, server: str, now: datetime | None = None) -> None:
-    """Note when the gateway starts counting a server's calls. Nothing is written when the server
-    already has a start. Raises OSError only."""
+def mark_counting(
+    home: Path, server: str, now: datetime | None = None, restart: bool = False
+) -> None:
+    """Note when the gateway starts counting a server's calls: written once, when the server has
+    no start. `restart` moves a start the server has to now, and gives none to a server without
+    one: the server lists a tool it did not before, and "not called since" must hold for every
+    tool. Counts stay. Raises OSError only."""
     calls = _calls_file(home)
     tools = calls.setdefault(server, {})
-    if isinstance(tools.get(SINCE_KEY), str):
+    if isinstance(tools.get(SINCE_KEY), str) != restart:
         return
     tools[SINCE_KEY] = _minute(now)
     _save_calls(home, calls)
