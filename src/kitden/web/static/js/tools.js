@@ -25,8 +25,8 @@ const wholeWords = (on, all) => (on ? `${on} of ${all} tools on` : "Every tool i
 // name) or for all projects (null): the whole server first ("3 of 4 tools on"), then each tool it
 // lists ("Read file · Reads only"). A row that differs names what it follows without its own
 // setting: the project around it, or all projects. A tool's hint says whether it reads or writes,
-// from the server or by its name.
-export function toolRows(answer, where) {
+// from the server or by its name, and a tool nobody calls says so ("May write · not used").
+export function toolRows(answer, where, now = new Date()) {
   const place = where || "all projects";
   const tools = answer.tools || [];
   const row = (key, tool, name, sub, entry) => {
@@ -37,11 +37,49 @@ export function toolRows(answer, where) {
     const hintFrom = tool === null ? null : entry.hint_from || null;
     return { key, tool, name, sub, description: entry.description || null, on, hint, hintFrom, calls: tool === null ? null : callsText(entry.calls), flag: entry.new ? "New" : null, differs: Boolean(entry.differs), follows, label: `Turn ${on ? "off" : "on"} ${what} in ${place}…` };
   };
-  const on = tools.filter((t) => (t.effective ?? t.state) === "on").length;
+  const on = tools.filter(isOn).length;
+  const unused = new Set(notUsed(answer, now));
+  const sub = (t) => {
+    const said = [t.title, DOES[t.hint]].filter(Boolean).join(" · ");
+    if (!unused.has(t.name)) return said || null;
+    return said ? `${said} · not used` : "Not used";
+  };
   return [
     row("server", null, "Whole server", tools.length ? wholeWords(on, tools.length) : null, answer),
-    ...tools.map((t) => row(`tool:${t.name}`, t.name, t.name, [t.title, DOES[t.hint]].filter(Boolean).join(" · ") || null, t)),
+    ...tools.map((t) => row(`tool:${t.name}`, t.name, t.name, sub(t), t)),
   ];
+}
+
+// A tool is on where the answer is for (with a project picked, `effective` holds its rule there).
+const isOn = (t) => (t.effective ?? t.state) === "on";
+
+// After how many days of counting a tool nobody called is "not used".
+export const NOT_USED_AFTER_DAYS = 14;
+
+// The day the gateway started counting the server's calls (`counted_since`, UTC minutes), when it
+// is a date no later than `now`; else not known (null).
+function countedSince(answer, now) {
+  if (typeof answer.counted_since !== "string") return null;
+  const since = new Date(answer.counted_since);
+  return since <= now ? since : null;
+}
+
+// The tools that are on, not new, and never called, once the server has counted for
+// NOT_USED_AFTER_DAYS days; none before, or when the start day is not known.
+export function notUsed(answer, now = new Date()) {
+  const since = countedSince(answer, now);
+  if (!since || now - since < NOT_USED_AFTER_DAYS * 86400000) return [];
+  return (answer.tools || []).filter((t) => isOn(t) && !t.new && !(t.calls && t.calls.count)).map((t) => t.name);
+}
+
+// The Calls fact: how many of the tools that are on were called, and since when ("1 of 3 tools ·
+// since 2 Oct"). Null when the start day is not known or no tool is on.
+export function callsFact(answer, now = new Date()) {
+  const since = countedSince(answer, now);
+  const on = (answer.tools || []).filter(isOn);
+  if (!since || !on.length) return null;
+  const called = on.filter((t) => t.calls && t.calls.count > 0).length;
+  return { label: "Calls", value: `${called} of ${on.length} tools · since ${dayText(since)}` };
 }
 
 // The head over a server's switches: "Tools · All projects" or "Tools · atlas".
@@ -241,9 +279,12 @@ export function callsText(calls, now = new Date()) {
   const pad = (n) => String(n).padStart(2, "0");
   const time = `${pad(last.getHours())}:${pad(last.getMinutes())}`;
   const today = last.toDateString() === now.toDateString();
-  const day = today ? "today" : `${last.getDate()} ${last.toLocaleString("en-GB", { month: "short" })}`;
+  const day = today ? "today" : dayText(last);
   return `${plural(calls.count, "call", "calls")} · last ${day} ${time}`;
 }
+
+// A day as the page writes it: "2 Oct".
+const dayText = (date) => `${date.getDate()} ${date.toLocaleString("en-GB", { month: "short" })}`;
 
 // The tools the batch switch turns off: those that are on and write, or may write by their name.
 export function writingToolsOn(tools) {

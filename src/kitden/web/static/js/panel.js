@@ -10,7 +10,7 @@ import { arrival, projectGone, setState, state } from "./store.js";
 import { onTray, tray } from "./tray.js";
 
 export { detailsCard, followTray, heldActions, keepFrom, moveBody, moveInto, moveTargets, offerLabel, previewButton, showInPreview, techRows, technical } from "./details.js";
-export { callsText, NO_TOOLS, offNote, projectLabel, refreshTools, switchList, toolRows, toolsHead, writingToolsOn } from "./tools.js";
+export { callsFact, callsText, NO_TOOLS, notUsed, offNote, pickedBody, projectLabel, refreshTools, switchList, toolRows, toolsHead, writingToolsOn } from "./tools.js";
 export { addScope, afterParts, alignGroups, canShowReview, changeWords, chosenKeys, leftOutText, redoChange, redoStands, review, reviewLede, undoChange } from "./review.js";
 export { hideToast, toast } from "./toast.js";
 

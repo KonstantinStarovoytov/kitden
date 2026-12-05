@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 // gateway-details.js needs only this from a browser to load; the card builders make a few
@@ -1703,4 +1704,66 @@ test('a project server says why it has no Add to other clients', () => {
   const card = outsideCard({ ...DOCS, stays: null }, 'move', [def('a', 'claude_code', { scope: 'project' })], { view: VIEW, clients: FOUND });
   assert.ok(!moreLabels(card).some((l) => l.startsWith('+ Add')));
   assert.match(textOf(card.after), /Kitden copies only servers set for all projects to other clients\./);
+});
+
+// Tools nobody calls: a server that has counted its calls since 2 Oct, read on 5 Dec.
+const { callsFact, notUsed } = await import('../../src/kitden/web/static/js/tools.js');
+const TRACKER = {
+  server: 'tracker', state: 'on', counted_since: '2026-10-02T09:00Z',
+  tools: [
+    { name: 'list_issues', state: 'on', effective: 'on', hint: 'reads', calls: { count: 5, last: '2026-10-20T16:40Z' } },
+    { name: 'create_issue', state: 'on', effective: 'on', hint: 'may write', calls: null },
+    { name: 'search', state: 'on', effective: 'on', calls: null },
+    { name: 'export_report', state: 'off', effective: 'off', calls: null },
+    { name: 'fresh', state: 'off', effective: 'off', new: true, calls: null },
+  ],
+};
+const DEC = new Date('2026-12-05T12:00:00Z');
+const TRACKER_HELD = { ...FILES_HELD, name: 'tracker', tool_list: TRACKER.tools, on_count: 3 };
+
+test('tools that are on and never called are not used after 14 days', () => {
+  assert.deepEqual(notUsed(TRACKER, DEC), ['create_issue', 'search']);
+  assert.deepEqual(notUsed(TRACKER, new Date('2026-10-10T12:00:00Z')), []);
+  assert.deepEqual(notUsed({ ...TRACKER, counted_since: null }, DEC), []);
+  assert.deepEqual(notUsed({ ...TRACKER, counted_since: '2027-01-01T00:00Z' }, DEC), []);
+  assert.deepEqual(notUsed({ ...TRACKER, counted_since: 'soon' }, DEC), []);
+});
+
+test('the Calls fact counts the tools that are on', () => {
+  assert.deepEqual(callsFact(TRACKER), { label: 'Calls', value: '1 of 3 tools · since 2 Oct' });
+  assert.equal(callsFact({ ...TRACKER, counted_since: null }), null);
+  assert.equal(callsFact({ ...TRACKER, tools: TRACKER.tools.slice(3) }), null);
+});
+
+test('a row says not used in its quiet line', () => {
+  const rows = toolRows(TRACKER, null, DEC);
+  assert.equal(rows.find((r) => r.tool === 'create_issue').sub, 'May write · not used');
+  assert.equal(rows.find((r) => r.tool === 'search').sub, 'Not used');
+  assert.equal(rows.find((r) => r.tool === 'list_issues').sub, 'Reads only');
+});
+
+test('a held server says how many of its tools were called, after its clients', () => {
+  const card = held(TRACKER_HELD, { detail: TRACKER });
+  const at = card.facts.findIndex((f) => f.label === 'Clients');
+  assert.deepEqual(card.facts[at + 1], { label: 'Calls', value: '1 of 3 tools · since 2 Oct' });
+  // Before the gateway knew when it started counting: no Calls fact.
+  assert.equal(held(TRACKER_HELD, { detail: { ...TRACKER, counted_since: null } }).facts.some((f) => f.label === 'Calls'), false);
+});
+
+test('the Tools head turns off the tools nobody calls in one row of the preview', async () => {
+  const section = held(TRACKER_HELD, { detail: TRACKER }).list;
+  const slot = section.children[0];
+  const off = buttonsIn(slot).find((b) => textOf(b) === 'Turn off 2 not used');
+  assert.ok(off, 'the button stands in the head');
+  await withTray(() => [section], async () => {
+    await click(off);
+    assert.deepEqual(tray.rows.map((r) => r.body), [pickedBody('tracker', null, ['create_issue', 'search'], 'off')]);
+  });
+  // Without a call to any tool there is nothing to compare with: no button.
+  const none = { ...TRACKER, tools: TRACKER.tools.map((t) => ({ ...t, calls: null })) };
+  assert.equal(buttonsIn(held(TRACKER_HELD, { detail: none }).list).some((b) => textOf(b).startsWith('Turn off')), false);
+  // While tools are picked, the bar takes the head's line and the button steps aside.
+  const css = readFileSync(new URL('../../src/kitden/web/static/style.css', import.meta.url), 'utf8');
+  assert.match(css, /\.sw-pickslot\.has-pick > \.btn\s*{[^}]*display: none/);
+  assert.match(css, /\.sw-pickslot > \.btn\s*{[^}]*margin-left: auto/);
 });
