@@ -15,10 +15,10 @@ How to read it:
 
 ## Overview
 
-10 cases with a test · 4 with no test yet.
+11 cases with a test · 4 with no test yet.
 
 <details>
-<summary><b>Cards, worst first</b> · 5</summary>
+<summary><b>Cards, worst first</b> · 6</summary>
 
 <details>
 <summary>O1. After Apply the skill list card says the new limit and leaves Needs attention</summary>
@@ -87,6 +87,19 @@ How to read it:
 |---|---|---|
 | 1 | Setup: the medium sample with dup-a, dup-b, dup-c and dup-d in ~/.claude/skills and ~/.cursor/skills | — |
 | 2 | Open the Overview | The "Could not read mcp.json" card says "In project website" and has a **Copy path** button |
+
+</details>
+<details>
+<summary>O11. Servers that did not connect in the last chat get a card</summary>
+
+**Why:** A person would not learn that a server's tools were missing from their last chat.<br>
+**Test:** `test_context_tools.py::test_the_overview_says_which_servers_did_not_connect`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the last Claude Code chat's log says linear needs sign-in and postgres did not answer | — |
+| 2 | Open the Overview | Needs attention holds "2 servers did not connect" with "In your last Claude Code chat: linear needs sign-in, postgres did not answer."; the lede's number is 3, the number of attention cards (2 without this one) |
 
 </details>
 
@@ -919,7 +932,7 @@ How to read it:
 
 ## Context
 
-76 cases with a test · 2 with no test yet.
+78 cases with a test · 2 with no test yet.
 
 <details>
 <summary><b>The limit line</b> · 15</summary>
@@ -2100,6 +2113,41 @@ How to read it:
 | 1 | Setup: the medium sample with dup-a, dup-b, dup-c and dup-d in ~/.claude/skills and ~/.cursor/skills | — |
 | 2 | Open Context | The fix says "1.1%: all 24 skills fit" and "more characters in every chat" |
 | 3 | Press **Set to 1.1%** in the fix | The button shows as pressed; the picture says "not measured (system prompt, MCP tools" |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>MCP tools</b> · 2</summary>
+
+<details>
+<summary>C77. The MCP tools fact opens the servers, and only Claude Code has it</summary>
+
+**Why:** A person could not see what the last chat sent for MCP tools, or would see a number Codex never gave.<br>
+**Test:** `test_context_tools.py::test_the_fact_opens_the_servers_and_only_claude_code_has_it`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context on Claude Code | Beside "Context window" a button reads "MCP tools: N names · N characters"; the strip's words do not say "MCP tools" |
+| 2 | Click the button | Details show the kicker "MCP tools" and a **Servers** list with kitden |
+| 3 | Click **Close** | Focus is back on the button |
+| 4 | Press **Codex** | No MCP tools button; the strip says "Rest of the window: not measured (system prompt, MCP tools, instruction files, hooks, the chat)" |
+
+</details>
+<details>
+<summary>C78. Servers that did not connect come first, with their reason in amber</summary>
+
+**Why:** A server that failed would hide among the others, with no reason given.<br>
+**Test:** `test_context_tools.py::test_servers_that_did_not_connect_come_first_in_amber`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the last Claude Code chat sent one tool in full; its log says linear needs sign-in and postgres did not answer | — |
+| 2 | Open Context on Claude Code | The MCP tools button says "1 in full" |
+| 3 | Click it | The first rows of **Servers** are linear "Needs sign-in" and postgres "Did not answer", both in amber; the next row is not |
 
 </details>
 
