@@ -2315,8 +2315,8 @@ def _claude(
 
 def _tools_sent(claude: ClaudeFolder, chat: str) -> ToolsSent | None:
     """What the chat with this id sent for MCP tools; None when its log is not found or read."""
-    path = find_claude_chat(claude.config, chat)
     try:
+        path = find_claude_chat(claude.config, chat)
         return read_tools(path) if path is not None else None
     except OSError:
         return None

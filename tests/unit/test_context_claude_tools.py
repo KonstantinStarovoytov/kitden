@@ -165,8 +165,9 @@ def test_a_log_changed_on_disk_is_read_again(tmp_path):
 
 
 def test_lines_that_only_mention_a_shape_do_not_hide_the_record(tmp_path):
-    mention = {"type": "user", "message": {"content": 'about "api-request-shape"'}}
-    log = write(tmp_path, [shape(SEARCH, OPEN), mention, mention])
+    # The marker unescaped in the line's bytes, in a line that is not a shape record.
+    mention = '{"type":"user","api-request-shape":1}\n'
+    log = write(tmp_path, [shape(SEARCH, OPEN)], raw_tail=mention * 2)
     assert read_tools(log).full == (FullTool("mcp__browser__open", 91, False),)
 
 
