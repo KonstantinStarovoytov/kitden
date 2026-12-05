@@ -11,7 +11,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 - **The gateway names its servers first:** Kitden's MCP instructions start with the names of the
   servers the gateway holds, so Codex, which shows a model only their first line, tells it whose
-  tools Kitden has.
+  tools Kitden has (#292).
 
 ### 1.1.1
 
