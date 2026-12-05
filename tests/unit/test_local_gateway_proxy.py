@@ -32,6 +32,7 @@ from kitden.local_gateway.settings import (
     load_calls,
     load_refused,
     load_settings,
+    load_since,
     load_tools,
     mark_refused,
     save_tools,
@@ -972,6 +973,24 @@ async def test_a_call_is_counted(home):
     assert "hello" not in (data_dir(home) / CALLS_FILE).read_text()
 
 
+async def test_a_session_stamps_each_server_it_serves_once(home):
+    write_settings(home, {"echo": echo("echo")})
+    async with gateway(home) as client:
+        await client.list_tools()
+    first = load_since(home)["echo"]
+    async with gateway(home) as client:
+        await client.list_tools()
+    assert load_since(home)["echo"] == first
+
+
+async def test_a_server_known_from_the_cache_is_stamped_too(home):
+    write_settings(home, {"echo": echo("echo")})
+    save_tools(home, "echo", [tool("echo")])
+    async with gateway(home) as client:
+        await client.list_tools()
+    assert set(load_since(home)) == {"echo"}
+
+
 async def test_a_broken_calls_file_does_not_stop_a_call(home, tmp_path):
     write_settings(home, {"echo": echo("echo")})
     save_tools(home, "echo", [tool("echo")])
@@ -983,6 +1002,7 @@ async def test_a_broken_calls_file_does_not_stop_a_call(home, tmp_path):
             answer = await client.call_tool("echo", {"text": "hello"})
     assert not answer.is_error and text(answer) == "hello"
     assert "Kitden could not count the call to echo." in log.read_text()
+    assert "Kitden could not note when it began counting the calls to echo." in log.read_text()
 
 
 async def test_a_plain_entry_runs_without_the_keychain(home, tmp_path):

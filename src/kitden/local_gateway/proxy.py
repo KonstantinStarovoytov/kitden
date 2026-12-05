@@ -75,6 +75,7 @@ from kitden.local_gateway.settings import (
     load_names,
     load_settings,
     load_tools,
+    mark_counting,
     mark_refused,
     save_names,
     save_tools,
@@ -537,6 +538,15 @@ class _Gateway:
         except OSError:
             _say(f"Kitden could not count the call to {server}.")
 
+    async def _stamp(self, servers: list[str]) -> None:
+        """Note when counting starts for each server the session serves, once. A start that
+        cannot be written is only said."""
+        for server in servers:
+            try:
+                await anyio.to_thread.run_sync(mark_counting, self.home, server)
+            except OSError:
+                _say(f"Kitden could not note when it began counting the calls to {server}.")
+
     async def _offered(self, ctx: ServerRequestContext) -> list[Tool]:
         """The upstream tools of this session, found once."""
         async with self._lock:
@@ -553,9 +563,11 @@ class _Gateway:
         # Local servers start in the session's folder; the rules follow its chain.
         self.upstreams.folder = folder
         tools = load_tools(self.home)
+        serves = servers_on(self.settings, chain)
+        await self._stamp(serves)
         # A server whose list is not known yet is asked now, all of them at once.
         async with anyio.create_task_group() as group:
-            for server in servers_on(self.settings, chain):
+            for server in serves:
                 if server not in tools:
                     group.start_soon(self._learn, server, tools)
         allowed = allowed_tools(self.settings, tools, chain)
