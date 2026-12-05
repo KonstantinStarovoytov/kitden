@@ -2115,7 +2115,7 @@ How to read it:
 
 ## Gateway
 
-11 cases with a test · 8 with no test yet.
+12 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>The map's stacks</b> · 1</summary>
@@ -2317,6 +2317,27 @@ How to read it:
 | 1 | Setup: the small sample, where no client has a kitden entry | Claude Code's ~/.claude.json has no kitden server |
 | 2 | Open **Gateway** and click the **No gateway yet … Set up…** slot | The tray says "Connect Claude Code to the gateway" |
 | 3 | Click **Apply** | **Undo** shows; ~/.claude.json gets a kitden server with command ~/.local/bin/kitden and args ["mcp"]; the map shows the **Kitden gateway** block; the empty slot is gone |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Tools nobody calls</b> · 1</summary>
+
+<details>
+<summary>G12. The tools nobody calls turn off together</summary>
+
+**Why:** A person could not see which tools no agent uses, or turning them off would change a file before Apply.<br>
+**Test:** `test_gateway_calls.py::test_the_tools_nobody_calls_turn_off_together`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | On the Gateway list click the tracker row | Details say Calls "1 of 2 tools · since 2 Oct"; 3 tool rows; create_issue says "May write · not used"; list_issues (called) and export_report (off) do not say "not used"; **Turn off 1 not used** shows |
+| 2 | Cmd or Ctrl click the list_issues name, then press Escape | While it is picked, the pick bar says "1 selected" and the button is hidden; after Escape the button shows again |
+| 3 | Click **Turn off 1 not used** | The tray says "Turn off 1 tool of tracker in all projects", with **Apply** and **Cancel** (one row); the gateway's settings file is unchanged |
+| 4 | Click **Apply** | **Undo** shows; the settings turn create_issue off for all projects; its switch is off, its line says "May write"; the button is gone |
 
 </details>
 
