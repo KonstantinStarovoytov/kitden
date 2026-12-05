@@ -56,12 +56,14 @@ def test_both_manifests_carry_the_package_version():
     assert claude["license"] == portable["license"] == "Apache-2.0"
 
 
-def test_the_listing_links_to_the_guide_and_the_privacy_page():
-    # Anthropic's directory shows these two links on the plugin's card.
+def test_the_listing_links_to_the_guide_privacy_and_issues():
+    # Anthropic's directory shows these links on the plugin's card. Without
+    # supportUrl it took the issues link from the README, full stop included.
     claude = _json(PLUGIN / ".claude-plugin/plugin.json")
     pages = "https://github.com/KonstantinStarovoytov/kitden/blob/main/"
     assert claude["documentationUrl"] == pages + "docs/guide.md"
     assert claude["privacyPolicyUrl"] == pages + "PRIVACY.md"
+    assert claude["supportUrl"] == "https://github.com/KonstantinStarovoytov/kitden/issues"
     privacy = " ".join((ROOT / "PRIVACY.md").read_text().split())
     for words in ("no telemetry", "no account", "[secret]", "your agent"):
         assert words in privacy

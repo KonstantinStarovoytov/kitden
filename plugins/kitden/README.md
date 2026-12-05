@@ -104,7 +104,7 @@ Homebrew. With neither, it gives you a link to Kitden's install steps.
 - **The agent says `kitden` is not found.** Say yes to the install, or run the install line
   above, then open a new terminal.
 - **A skill says Kitden is too old.** Run `uv tool upgrade kitden` or `brew upgrade kitden`.
-- **Anything else.** Open an issue at https://github.com/KonstantinStarovoytov/kitden/issues.
+- **Anything else.** Open an issue: <https://github.com/KonstantinStarovoytov/kitden/issues>
 
 ## Install and remove
 

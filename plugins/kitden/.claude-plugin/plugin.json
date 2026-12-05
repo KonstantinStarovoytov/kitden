@@ -9,6 +9,7 @@
   "license": "Apache-2.0",
   "documentationUrl": "https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md",
   "privacyPolicyUrl": "https://github.com/KonstantinStarovoytov/kitden/blob/main/PRIVACY.md",
+  "supportUrl": "https://github.com/KonstantinStarovoytov/kitden/issues",
   "icon": "./icon.png",
   "keywords": ["mcp", "setup", "claude-code", "codex", "cursor"]
 }
