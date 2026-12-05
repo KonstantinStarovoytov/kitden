@@ -9,7 +9,7 @@ import { ADD_SERVER, openAdd } from "./gateway-add.js";
 import { loadLibraryFor, raceSlow } from "./library.js";
 import { animateTo } from "./motion.js";
 import { projectNote } from "./offer.js";
-import { callsFact, callsText, closePanel, detailsCard, drawQuietly, followTray, heldActions, holdPanel, isPanelOpen, keepFrom, loadPanel, moveBody, moveTargets, NO_TOOLS, notUsed, offerLabel, offNote, openPanel, panelState, pickedBody, previewButton, refreshTools, review, stepTo, swapContent, switchList, techRows, technical, toolRows, toolsHead, writingToolsOn } from "./panel.js";
+import { calledTools, callsFact, callsText, closePanel, detailsCard, drawQuietly, followTray, heldActions, holdPanel, isPanelOpen, keepFrom, loadPanel, moveBody, moveTargets, NO_TOOLS, notUsed, offerLabel, offNote, openPanel, panelState, pickedBody, previewButton, refreshTools, review, stepTo, swapContent, switchList, techRows, technical, toolRows, toolsHead, writingToolsOn } from "./panel.js";
 import { ALL_PROJECTS, callout, CLIENT_NAMES, FIND_PROJECT, folderName, GATEWAY_NOTE, gatewayWords, WAITING, kitdenClients, kitdenHouse, mark, menuItems, originText, shownClients, STATE_WORDS, versionsOpen, WRITABLE } from "./parts.js";
 import { current, data, gatewayShows, go, libraryChoice, projectPath, reload, render, setState, state, switchProject } from "./store.js";
 import { addToTray, iconFor, inTray, keyFor, TAKE_OUT, takeOut, tray, trayRow } from "./tray.js";
@@ -903,7 +903,7 @@ function heldList(name, detail, picked, folder) {
   // The tools nobody calls turn off together, once some tool that is on was called: one row of
   // the preview, as picking them and pressing Turn off adds. The pick's bar hides it (style.css).
   const names = notUsed(detail);
-  if (names.length && detail.tools.some((t) => (t.effective ?? t.state) === "on" && t.calls && t.calls.count > 0)) {
+  if (names.length && calledTools(detail).length) {
     slot.append(previewButton(`Turn off ${names.length} not used`, pickedBody(name, picked || null, names, "off"), { look: "btn small" }));
   }
   // A known problem already says why the list is empty (the warning above); this would repeat it.

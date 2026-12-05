@@ -64,12 +64,22 @@ function countedSince(answer, now) {
   return since <= now ? since : null;
 }
 
-// The tools that are on, not new, and never called, once the server has counted for
-// NOT_USED_AFTER_DAYS days; none before, or when the start day is not known.
+// A tool was called since the start day when its last call is no earlier: a count kept from
+// before that day (an older Kitden, or a day that moved) does not say so.
+const calledSince = (t, since) => Boolean(t.calls && t.calls.count > 0 && !(new Date(t.calls.last) < since));
+
+// The tools that are on and were called since the start day; none when that day is not known.
+export function calledTools(answer, now = new Date()) {
+  const since = countedSince(answer, now);
+  return since ? (answer.tools || []).filter((t) => isOn(t) && calledSince(t, since)).map((t) => t.name) : [];
+}
+
+// The tools that are on, not new, and not called since the start day, once the server has counted
+// for NOT_USED_AFTER_DAYS days; none before, or when the start day is not known.
 export function notUsed(answer, now = new Date()) {
   const since = countedSince(answer, now);
   if (!since || now - since < NOT_USED_AFTER_DAYS * 86400000) return [];
-  return (answer.tools || []).filter((t) => isOn(t) && !t.new && !(t.calls && t.calls.count)).map((t) => t.name);
+  return (answer.tools || []).filter((t) => isOn(t) && !t.new && !calledSince(t, since)).map((t) => t.name);
 }
 
 // The Calls fact: how many of the tools that are on were called, and since when ("1 of 3 tools ·
@@ -78,8 +88,7 @@ export function callsFact(answer, now = new Date()) {
   const since = countedSince(answer, now);
   const on = (answer.tools || []).filter(isOn);
   if (!since || !on.length) return null;
-  const called = on.filter((t) => t.calls && t.calls.count > 0).length;
-  return { label: "Calls", value: `${called} of ${on.length} tools · since ${dayText(since)}` };
+  return { label: "Calls", value: `${calledTools(answer, now).length} of ${on.length} tools · since ${dayText(since)}` };
 }
 
 // The head over a server's switches: "Tools · All projects" or "Tools · atlas".

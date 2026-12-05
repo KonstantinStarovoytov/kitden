@@ -1735,6 +1735,20 @@ test('the Calls fact counts the tools that are on', () => {
   assert.equal(callsFact({ ...TRACKER, tools: TRACKER.tools.slice(3) }), null);
 });
 
+test('a call from before the start day does not count as used', () => {
+  // list_issues was last called on 20 Oct; counting starts again on 1 Nov (a tool was added).
+  const moved = { ...TRACKER, counted_since: '2026-11-01T00:00Z' };
+  assert.deepEqual(notUsed(moved, DEC), ['list_issues', 'create_issue', 'search']);
+  assert.deepEqual(callsFact(moved, DEC), { label: 'Calls', value: '0 of 3 tools · since 1 Nov' });
+  // Nothing was called since: the Whole server switch does it, so no button.
+  assert.equal(buttonsIn(held(TRACKER_HELD, { detail: moved }).list).some((b) => textOf(b).startsWith('Turn off')), false);
+  // A call in the start's own minute counts, and so does one whose time cannot be read.
+  const same = { ...TRACKER, counted_since: '2026-10-20T16:40Z' };
+  assert.deepEqual(notUsed(same, DEC), ['create_issue', 'search']);
+  const odd = { ...TRACKER, tools: TRACKER.tools.map((t) => (t.calls ? { ...t, calls: { ...t.calls, last: 'x' } } : t)) };
+  assert.deepEqual(notUsed(odd, DEC), ['create_issue', 'search']);
+});
+
 test('a row says not used in its quiet line', () => {
   const rows = toolRows(TRACKER, null, DEC);
   assert.equal(rows.find((r) => r.tool === 'create_issue').sub, 'May write · not used');
