@@ -17,6 +17,8 @@ What Kitden does today and what comes next. Ideas and bugs:
   them off together (#294).
 - **The MCP tools of the last chat:** Context shows how much of a Claude Code chat's window its
   MCP tools took, by server, and the Overview says when a server did not connect (#296).
+- **Tool search off:** when a Claude Code chat sent every MCP tool in full because tool search
+  was off, Context marks its MCP tools in amber and the Overview says so (#N).
 
 ### 1.1.1
 
