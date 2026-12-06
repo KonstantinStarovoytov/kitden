@@ -2131,7 +2131,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Open Context on Claude Code | Beside "Context window" a button reads "MCP tools: N names · N characters"; the strip's words do not say "MCP tools" |
-| 2 | Click the button | Details show the kicker "MCP tools" and a **Servers** list with kitden |
+| 2 | Click the button | Details show the kicker "MCP tools" and kitden under the head **Servers** |
 | 3 | Click **Close** | Focus is back on the button |
 | 4 | Press **Codex** | No MCP tools button; the strip says "Rest of the window: not measured (system prompt, MCP tools, instruction files, hooks, the chat)" |
 
@@ -2145,9 +2145,9 @@ How to read it:
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup: the last Claude Code chat sent one tool in full; its log says linear needs sign-in and postgres did not answer | — |
+| 1 | Setup: the last Claude Code chat sent one tool in full from browser; its log says linear needs sign-in and postgres did not answer; none of the three is in the settings | — |
 | 2 | Open Context on Claude Code | The MCP tools button says "1 in full" |
-| 3 | Click it | The first rows of **Servers** are linear "Needs sign-in" and postgres "Did not answer", both in amber; the next row is not |
+| 3 | Click it | Under the head **Not in your settings**: linear "Needs sign-in" and postgres "Did not answer", both in amber, then browser, not in amber; kitden is under **Servers**; no row says "not in your settings" |
 
 </details>
 

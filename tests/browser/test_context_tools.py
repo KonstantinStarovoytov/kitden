@@ -31,6 +31,11 @@ def before_start(request):
     return getattr(request, "param", lambda home: None)
 
 
+def group(details, head):
+    """The list of servers right under the head."""
+    return details.locator(f'h2.sw-head:text-is("{head}") + .sw-list')
+
+
 def servers_failed(home):
     """The sample's last chat again, its tool records replaced: one tool in full, linear needs
     sign-in and postgres did not answer."""
@@ -66,7 +71,7 @@ def test_the_fact_opens_the_servers_and_only_claude_code_has_it(page, demo):
     fact.click()
     details = page.get_by_role("complementary", name="Details")
     expect(details.locator(".kicker")).to_have_text("MCP tools")
-    expect(details.locator(".sw-row .sw-name")).to_contain_text(["kitden"])
+    expect(group(details, "Servers").locator(".sw-name")).to_contain_text(["kitden"])
     details.get_by_role("button", name="Close").click()
     expect(fact).to_be_focused()
     # Codex: no fact, and the strip says MCP tools are among what is not measured.
@@ -82,14 +87,19 @@ def test_servers_that_did_not_connect_come_first_in_amber(page, demo):
     fact = page.locator("button.ctx-fact")
     expect(fact).to_contain_text(" · 1 in full · ")
     fact.click()
-    rows = page.get_by_role("complementary", name="Details").locator(".sw-row")
+    details = page.get_by_role("complementary", name="Details")
+    # None of the three is in the sample's settings: they stand under their own head.
+    rows = group(details, "Not in your settings").locator(".sw-row")
     expect(rows.nth(0).locator(".sw-name")).to_have_text("linear")
     expect(rows.nth(0).locator("small")).to_have_class("warn")
     expect(rows.nth(0).locator("small")).to_contain_text("Needs sign-in")
     expect(rows.nth(1).locator(".sw-name")).to_have_text("postgres")
     expect(rows.nth(1).locator("small")).to_have_class("warn")
     expect(rows.nth(1).locator("small")).to_contain_text("Did not answer")
+    expect(rows.nth(2).locator(".sw-name")).to_have_text("browser")
     expect(rows.nth(2).locator("small")).not_to_have_class("warn")
+    expect(group(details, "Servers").locator(".sw-name")).to_contain_text(["kitden"])
+    expect(details.locator(".sw-row").filter(has_text="not in your settings")).to_have_count(0)
 
 
 @pytest.mark.parametrize("before_start", [servers_failed], indirect=True)

@@ -181,11 +181,11 @@ the system prompt, instruction files, hooks or the chat.
 tools the chat sent, and the line beside **Context window** sums them up ("MCP tools: 369 names ·
 33 in full · 63,700 characters"). **Names** are tools sent by name only, for the agent to look up
 when it needs one; **in full** are tools sent with their description and input schema, which take
-most of the room. Press the line to see each server's share. A server marked **not in your
-settings** is one Kitden finds in none of your Claude Code settings or plugins: it comes from the
-Claude app, a claude.ai connector, or a plugin Kitden cannot see. A server that did not connect
-shows why, such as **Needs sign-in**, and the Overview has a card for it. When the chat sent no MCP
-tools, the strip has no such piece. Codex and Cursor are not measured.
+most of the room. Press the line to see each server's share. Servers under **Not in your
+settings** are ones Kitden finds in none of your Claude Code settings or plugins: they come from
+the Claude app, a claude.ai connector, or a plugin Kitden cannot see. A server that did not
+connect shows why, such as **Needs sign-in**, and the Overview has a card for it. When the chat
+sent no MCP tools, the strip has no such piece. Codex and Cursor are not measured.
 
 **The groups** sort the skills by where they come from, with the Library's names: each plugin,
 **Your skills**, a project's skills, the plugins from your Claude account, and **Built into Claude

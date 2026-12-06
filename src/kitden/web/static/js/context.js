@@ -36,7 +36,7 @@ const HOW = "How this is counted";
 const LIMIT = { kind: "Setting", title: "Skill list limit", now: "Now", offer: "Suggested", cost: "Cost", next: "Next chats", today: "Limit now" };
 // What the last Claude Code chat sent for MCP tools: the fact on the window strip and its Details.
 // `last`/`picked`: the chat words of the window card's tag (views/words.py LAST_CHAT, CHAT).
-const TOOLS = { lead: "MCP tools: ", kind: "MCP tools", search: "Tool search", on: "On", names: "Names", full: "In full", loaded: "Loaded by search", servers: "Servers", unknown: "not in your settings", last: "Last chat", picked: "Chat" };
+const TOOLS = { lead: "MCP tools: ", kind: "MCP tools", search: "Tool search", on: "On", names: "Names", full: "In full", loaded: "Loaded by search", servers: "Servers", unknown: "Not in your settings", last: "Last chat", picked: "Chat" };
 // Why a server did not connect, by the server's key.
 const TOOLS_WHY = { sign_in: "Needs sign-in", key: "Had its key refused", no_answer: "Did not answer", closed: "Closed the connection", other: "Failed" };
 // The tools piece of the window strip, in %: at least TOOLS_LEAST, at most TOOLS_MOST.
@@ -1522,16 +1522,22 @@ export function toolsCard(card) {
   if (tools.full && tools.full.loaded) facts.push({ label: TOOLS.loaded, value: count(tools.full.loaded, "tool", "tools") });
   let list = null;
   if (tools.servers.length) {
+    // Two groups in the server's order: "Servers" (in the client's settings or plugins), then
+    // "Not in your settings". A group with no server has no head.
     list = el("section", "tool-list");
-    const rows = el("div", "sw-list");
-    rows.append(...tools.servers.map(serverRow));
-    list.append(el("h2", "sw-head", TOOLS.servers), rows);
+    for (const [head, known] of [[TOOLS.servers, true], [TOOLS.unknown, false]]) {
+      const servers = tools.servers.filter((server) => Boolean(server.known) === known);
+      if (!servers.length) continue;
+      const rows = el("div", "sw-list");
+      rows.append(...servers.map(serverRow));
+      list.append(el("h2", "sw-head", head), rows);
+    }
   }
   return detailsCard({ kind: TOOLS.kind, title, id: under, facts, list });
 }
 
 // A server's row: its name over "1 name · 1 in full · 86 characters", or, when it did not connect,
-// its reason in amber. " · not in your settings" for a server no settings of the client name.
+// its reason in amber.
 function serverRow(server) {
   const parts = [];
   if (server.why) parts.push(TOOLS_WHY[server.why] || TOOLS_WHY.other);
@@ -1540,7 +1546,6 @@ function serverRow(server) {
     if (server.full) parts.push(`${fmt(server.full)} in full`);
     if (server.chars) parts.push(`${fmt(server.chars)} characters`);
   }
-  if (!server.known) parts.push(TOOLS.unknown);
   const row = el("div", "sw-row");
   const words = el("div", "sw-tx");
   const name = el("span", "sw-name");

@@ -2747,6 +2747,11 @@ const rowsOf = (root) => byClass(root, 'sw-row').map((row) => {
   const small = walk(row).find((n) => n.tagName === 'SMALL');
   return [text(walk(row).find((n) => n.tagName === 'B')), small ? text(small) : null, small ? small.classList.contains('warn') : false];
 });
+// Each head with the rows of the list right after it: [["Servers", rows], ...].
+const groupsOf = (root) => byClass(root, 'sw-head').map((head) => {
+  const list = head.parentNode.children[head.parentNode.children.indexOf(head) + 1];
+  return [text(head), list && list.classList.contains('sw-list') ? rowsOf(list) : []];
+});
 const factsOf = (root) => {
   const list = walk(root).find((n) => n.tagName === 'DL');
   const out = [];
@@ -2762,14 +2767,26 @@ test('Details of the MCP tools: the totals, then each server, those that did not
   assert.equal(text(walk(box).find((n) => n.tagName === 'H1')), 'Last chat · Oct 1');
   assert.equal(text(byClass(box, 'muted')[0]), 'Claude Code · in atlas');
   assert.deepEqual(factsOf(box), ['Tool search: On', 'Names: 2 · 43 characters', 'In full: 2 tools · 159 characters', 'Loaded by search: 1 tool']);
-  assert.equal(text(byClass(box, 'sw-head')[0]), 'Servers');
-  assert.deepEqual(rowsOf(box), [
-    ['linear', 'Needs sign-in', true],
-    ['postgres', 'Did not answer · not in your settings', true],
-    ['browser', '1 in full · 91 characters · not in your settings', false],
-    ['sentry', '1 name · 1 in full · 86 characters', false],
-    ['github', '1 name · 25 characters', false],
+  assert.deepEqual(groupsOf(box), [
+    ['Servers', [
+      ['linear', 'Needs sign-in', true],
+      ['sentry', '1 name · 1 in full · 86 characters', false],
+      ['github', '1 name · 25 characters', false],
+    ]],
+    ['Not in your settings', [
+      ['postgres', 'Did not answer', true],
+      ['browser', '1 in full · 91 characters', false],
+    ]],
   ]);
+  assert.equal(byClass(box, 'sw-row').filter((row) => text(row).includes('not in your settings')).length, 0);
+  // Every server known: no second head. None known: no "Servers" head.
+  const heads = (servers) => {
+    const one = element('DIV');
+    one.append(...toolsCard({ ...WITH_TOOLS, tools: { ...SERVERS, servers } }));
+    return groupsOf(one).map(([head, rows]) => [head, rows.length]);
+  };
+  assert.deepEqual(heads(SERVERS.servers.map((s) => ({ ...s, known: true }))), [['Servers', 5]]);
+  assert.deepEqual(heads(SERVERS.servers.map((s) => ({ ...s, known: false }))), [['Not in your settings', 5]]);
   // No switch in any row.
   assert.equal(walk(box).filter((n) => n.tagName === 'BUTTON' && text(n) !== 'Close').length, 0);
   // A chat with no word on tool search, or no record of the tools sent in full.
