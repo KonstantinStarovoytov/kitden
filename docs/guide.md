@@ -21,8 +21,9 @@ which clients. Under it stand cards in two groups:
   a normal setup, not a fault. A client the gateway does not reach yet has a card with
   **Connect**, which adds that change to the preview.
 
-Each card has one button. Most add a change to the preview, which you review and **Apply**; some
-open the page where you fix it. When Context suggests a limit, the skill list card's button adds
+Each card has at most one button. Most add a change to the preview, which you review and
+**Apply**; some open the page where you fix it. When Context suggests a limit, the skill list
+card's button adds
 that limit, and its line says what it costs. **Keep one…** on a copies card opens the item in the
 Library with its **Details**, which list each copy with its folder; **Keep this one…** beside a
 copy removes the others. It shows only in the plain case: every copy is a skill in your own
@@ -136,11 +137,11 @@ context window in Claude Code (or the share your settings set), 2% in Codex. Pas
 sends some skills by name only, and Codex shortens descriptions and then leaves skills out. The
 agent may never reach for those skills.
 
-Open **Context**. For Claude Code and Codex it reads the log of the last chat you wrote in, in
-the picked project and else in any folder, and says how many skills went in whole. With no chat
-of yours, it shows the latest chat an agent, a scheduled task or a script started, and the window
-card says so ("Last chat · Nov 29 · in atlas · started by an agent"). With **All projects**, the
-window card names the folder of that chat. With a
+Open **Context**. For Claude Code and Codex it reads the log of a chat and says how many skills
+went in whole: your last chat in the picked project, else the latest chat there that an agent, a
+scheduled task or a script started (the window card says so: "Last chat · Nov 29 · in atlas ·
+started by an agent"), then the same two in any folder. With **All projects**, the window card
+names the folder of that chat. With a
 project picked that has no chat of its own, Context shows your last chat in any folder, and the
 window card names its folder ("Last chat · Nov 6 · in atlas"); each skill's state is the picked
 project's, as in the Library. The list is still that chat's: a skill only the picked project has
@@ -202,8 +203,9 @@ To turn it back on, remove `ENABLE_TOOL_SEARCH=false` or stop denying `ToolSearc
 Code** or **Built into Codex**. A skill removed since the last chat is not on the page and no longer
 counts. Each header says how many skills the group has, how much of the list they take, and how
 many showed only a name; press the count in the verdict to open the groups of the skills it counts.
-The groups you can turn off come first. A plugin's header has its **Turn
-off** switch; the bar and the estimate count it at once, before you apply it. Your skills,
+The largest groups come first, then the built-in skills, then the groups that are off. A
+plugin's header has its **Turn off** switch; the bar and the estimate count it at once, before
+you apply it. Your skills,
 a project's and the built-in ones have no switch for the whole group. Each of your skills has its
 own, in its Details, and so do most built-in ones. Where something else decides, such as a
 project's own settings, the open group says so.
@@ -257,8 +259,8 @@ under it say what Kitden expects now:
 
 The bar, then named **Skill list now, estimate**, shows that estimate. When Kitden can only count
 the descriptions, not rebuild the list, it says "about 3 of 92" and cannot name them; when your
-settings changed after that chat, for example after **Set to 4%**, the first line says so ("Your
-settings changed after this chat: the limit is 4% now.") and the count is at the new limit. When it
+settings changed after that chat, for example after **Set to 4%**, the first line says so ("The
+limit was changed after this chat: it is 4% now.") and the count is at the new limit. When it
 cannot estimate at all, it says why. On Codex there is then no card for another model's window,
 and none once `config.toml` sets a limit: one estimate, on the last chat's window. **How this is
 counted** has the details.
@@ -407,8 +409,9 @@ With [Homebrew](https://brew.sh) instead, uv is not needed:
 brew install konstantinstarovoytov/tap/kitden
 ```
 
-To update, use the Update button on the page, or run `brew upgrade kitden`. Homebrew builds
-Kitden and its dependencies from source, which takes a few minutes the first time.
+To update, use the Update button on the page, or run `brew upgrade kitden`. Homebrew installs a
+ready build where the tap has one for your system, and else builds from source, which takes a few
+minutes the first time.
 
 ## Open the page again, and how it stops
 
@@ -496,8 +499,9 @@ and which skills your last chat cut, why, and what to do. Two ways give the same
 both only read. Use one of them in each client: with both, the agent has two ways to the same
 answer.
 
-- **The plugin**, for Claude Code and Codex: six skills that run `kitden show` in the terminal,
-  and commands such as `/kitden:audit` and `/kitden:context`. Nothing runs by itself.
+- **The plugin**, for Claude Code and Codex: six skills (four run `kitden show` in the terminal,
+  one opens the page, one installs Kitden after you say yes), and commands such as
+  `/kitden:audit` and `/kitden:context`. Nothing runs by itself.
   [More](../plugins/kitden/README.md).
 - **The MCP server**, for Claude Code, Codex and Cursor: four tools the agent calls
   (`show_setup`, `list_findings`, `explain_item`, `list_projects`). It is the `kitden` entry the

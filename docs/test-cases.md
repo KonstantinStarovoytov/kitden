@@ -212,7 +212,7 @@ How to read it:
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup: same sample changes as the cases above | — |
+| 1 | Setup: Codex's browser plugin is off in atlas's config; website's settings set the skill list share to 1.5%; atlas's local settings set release-notes to Name only | — |
 | 2 | In the Library, open **demo-market**, superpowers' Details, click **Turn off for all projects…** | The tray mentions "superpowers" |
 | 3 | Show the Library plugins as a list, then as a map | The superpowers row says "in preview"; the superpowers card on the map says "in preview" |
 | 4 | Click **Cancel** in the tray; on the Gateway list open files' Details and click the delete_file tool switch | The tray mentions "delete_file" |
@@ -228,7 +228,7 @@ How to read it:
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup: same sample changes as the cases above | — |
+| 1 | Setup: Codex's browser plugin is off in atlas's config; website's settings set the skill list share to 1.5%; atlas's local settings set release-notes to Name only | — |
 | 2 | In the Library, open **demo-market**, superpowers' Details, click **Turn off for all projects…** | The tray mentions "superpowers" |
 | 3 | Show the Library plugins list, then the skills list | In both, the superpowers row has 2 waiting marks (Claude Code and Cursor cells) |
 | 4 | Click **Cancel**; click **Add brandkit to Codex** | The tray mentions "brandkit"; the brandkit row says "in preview" |
@@ -2821,6 +2821,7 @@ How to read it:
 </details>
 
 </details>
+
 ## By hand
 
 No runner can do these: they need a signed-in client. Do each on a test project: a throwaway
@@ -2888,7 +2889,7 @@ that variable set where Cursor starts; the test project.
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | **+ Add to Cursor…** that server. **Apply** | — |
+| 1 | In that server's Details, click **More**, **Add to Cursor…**. **Apply** | — |
 | 2 | In the Cursor IDE, start a new chat in the test project and call the server | The call reaches the server |
 | 3 | In the Library List, **Add missing plugins and skills…** into Cursor. **Apply** | — |
 | 4 | Start a new chat in Cursor | The added plugins and skills are there |
@@ -2902,7 +2903,7 @@ variable set where Codex starts.
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | **+ Add** the server into Codex. **Apply** | — |
+| 1 | In the server's Details, click **More**, **Add to Codex…**. **Apply** | — |
 | 2 | Start a new Codex session and call the server | The call reaches the server |
 | 3 | **Undo** | The server is gone from Codex |
 
