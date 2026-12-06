@@ -53,14 +53,17 @@ STOP_SECONDS = 10
 MB = 1_000_000
 # A night warns when B's median is worse than A's by more than this share.
 WARN = {"peak_mb": 0.15, "cpu_ready_s": 0.25}
-# A night fails when B's median is over a limit. None: off (the first 7 nights only record).
+# A night fails when B's median is over a limit. None: off. The limits come from B's nightly
+# medians on the first 7 nights of series 1: 2026-11-21 to 2026-11-27 for the page, 2026-11-22
+# to 2026-11-28 for the gateway. Peak memory and CPU to ready: 2.5 × the median of the 7. Idle
+# CPU: the larger of 0.3 s and 3 × the highest of the 7. Growth: a fixed 10 MB.
 PAGE_LIMITS: dict[str, float | None] = {
-    "peak_mb": None,
-    "cpu_ready_s": None,
-    "idle_cpu_s": None,
-    "growth_mb": None,
+    "peak_mb": 116.7,
+    "cpu_ready_s": 0.88,
+    "idle_cpu_s": 0.3,
+    "growth_mb": 10.0,
 }
-GATEWAY_LIMITS: dict[str, float | None] = {"idle_cpu_s": None, "growth_mb": None}
+GATEWAY_LIMITS: dict[str, float | None] = {"idle_cpu_s": 0.3, "growth_mb": 10.0}
 PAGE_METRICS = ("peak_mb", "cpu_ready_s", "idle_cpu_s", "growth_mb", "ready_s")
 GATEWAY_METRICS = ("cpu_ready_s", "idle_cpu_s", "calls_cpu_s", "growth_mb", "ready_s")
 NAMES = {

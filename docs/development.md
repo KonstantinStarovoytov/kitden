@@ -195,8 +195,7 @@ the 1,000 calls measure `kitden mcp` answering from its own list. It notes CPU t
 CPU, CPU of the calls, memory growth and time to ready, of all four processes; on Linux the
 CPU of a server that ended between two readings counts too. A run where not all three servers
 started fails. The result keeps the echo servers' Python and packages (`gateway_python`). A
-backfill measures the page only. The gateway's limits are `GATEWAY_LIMITS`, off like the
-page's, and it has its own series number.
+backfill measures the page only. The gateway has its own limits and its own series number.
 
 The numbers are taken the same way for every version, so they can be compared:
 
@@ -241,13 +240,26 @@ each, and keeps the numbers on the branch `use-numbers`: `nights/<date>.json`,
 `releases/<version>.json`, a README with tables, and `chart.json`, which the desk page draws
 as two charts, CPU to ready and peak memory by release. A warning means that B's median
 peak memory is more than 15% over A's, or its CPU to ready more than 25%: a `::warning::` line
-and a line in the job summary; the job stays green. A broken limit turns the job red. The
-limits are `PAGE_LIMITS` at the top of the script; `None` means off, as it is until they are
-set from the first 7 nights. To change a limit, change the constant in a pull request of its
-own and say which nights it comes from. Started by hand with a list of versions, the workflow
-measures those releases instead (a backfill), each with the dependencies of its release day,
-and this commit last; the charts are redrawn from that run alone, so list every release.
-A second run on the same UTC date (by hand, or a rerun) replaces that date's night file.
+and a line in the job summary; the job stays green. A night where B's median is over a limit
+turns the job red, and the desk in kitden-sdlc opens a `ci-failure` issue for it. The limits
+are `PAGE_LIMITS` and `GATEWAY_LIMITS` at the top of the script; `None` turns one off:
+
+| | Page | Gateway |
+|---|---|---|
+| Peak memory | 116.7 MB | |
+| CPU to ready | 0.88 s | |
+| Idle CPU in 30 s | 0.3 s | 0.3 s |
+| Memory growth over the calls | 10 MB | 10 MB |
+
+They come from B's medians on the first 7 nights, 2026-11-21 to 2026-11-27 for the page and
+a day later for the gateway: 2.5 × the median night for peak memory and CPU to ready; the
+larger of 0.3 s and 3 × the highest night for idle CPU; a fixed 10 MB for growth. To change a
+limit, change the constant in a pull request of its own and say which nights it comes from.
+
+Started by hand with a list of versions, the workflow measures those releases instead (a
+backfill), each with the dependencies of its release day, and this commit last; the charts
+are redrawn from that run alone, so list every release. A second run on the same UTC date
+(by hand, or a rerun) replaces that date's night file.
 
 ## What runs where
 

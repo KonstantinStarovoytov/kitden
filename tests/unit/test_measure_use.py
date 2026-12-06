@@ -118,7 +118,19 @@ def test_a_sample_that_changed_between_runs_is_not_compared():
     ]
 
 
-def test_limits_are_off_while_they_are_none(monkeypatch):
+def test_the_limits_are_set_from_the_first_seven_nights():
+    assert measure_use.PAGE_LIMITS == {
+        "peak_mb": 116.7,
+        "cpu_ready_s": 0.88,
+        "idle_cpu_s": 0.3,
+        "growth_mb": 10.0,
+    }
+    assert measure_use.GATEWAY_LIMITS == {"idle_cpu_s": 0.3, "growth_mb": 10.0}
+
+
+def test_limits_fail_only_above_them(monkeypatch):
+    for name in measure_use.PAGE_LIMITS:
+        monkeypatch.setitem(measure_use.PAGE_LIMITS, name, None)
     night = result("night", [version("0.9.2"), version("main@1", peak=500.0, grow=50.0)])
     assert measure_use.broken_limits(night) == []
     monkeypatch.setitem(measure_use.PAGE_LIMITS, "peak_mb", 150.0)
@@ -150,7 +162,9 @@ def test_a_gateway_limit_counts_only_when_the_night_has_the_gateway(monkeypatch)
     night = result("night", [version("0.9.2"), b])
     monkeypatch.setitem(measure_use.GATEWAY_LIMITS, "idle_cpu_s", 0.3)
     assert measure_use.broken_limits(night) == []
-    b["gateway"] = {"summary": {"idle_cpu_s": {"median": 0.5, "low": 0.4, "high": 0.6}}}
+    still = {"median": 0.0, "low": 0.0, "high": 0.0}
+    over = {"median": 0.5, "low": 0.4, "high": 0.6}
+    b["gateway"] = {"summary": {"idle_cpu_s": over, "growth_mb": still}}
     assert measure_use.broken_limits(night) == [
         "main@1 gateway idle CPU in 30 s (s): 0.5 (0.4–0.6), median over 0.3."
     ]
