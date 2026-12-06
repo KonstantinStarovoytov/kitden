@@ -1365,6 +1365,13 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-window { position: relative; height: 22px; border: 1px solid var(--wire); border-radius: 6px; overflow: hidden; background: var(--inset); }
 .ctx-window p { position: absolute; inset: 0; margin: 0; padding-left: calc(2% + 12px); display: flex; align-items: center; font-size: 11px; color: var(--ink-4); }
 .ctx-slice { position: absolute; left: 0; top: 0; bottom: 0; background: var(--route); }
+/* The last chat's MCP tools: a grey piece after the skills piece, and the fact beside "Context
+   window", a button that opens their Details. */
+.ctx-slice.mcp { background: var(--ink-3); }
+.ctx-fact { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font-size: 11px; font-weight: 500; color: var(--ink); cursor: pointer; text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px; }
+.ctx-fact:hover { color: var(--route); text-decoration-color: var(--route); }
+.ctx-fact > i { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--ink-3); }
+.sw-tx small.warn { color: var(--lamp-warn); }
 .ctx-link { display: block; width: 100%; height: 44px; }
 .ctx-link polygon { fill: var(--preview-fill); stroke: var(--preview-line); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .ctx-hold { position: relative; margin: 0 0 26px; }

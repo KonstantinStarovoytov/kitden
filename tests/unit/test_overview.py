@@ -17,10 +17,11 @@ from kitden.views.findings import find_findings
 from kitden.views.gateway_view import gateway_view
 from kitden.views.inventory import build_inventory
 from kitden.views.load_map import load_map
-from kitden.views.overview import FOLD_FROM, GATEWAY_IS, note_count, overview
+from kitden.views.overview import FOLD_FROM, GATEWAY_IS, note_count, overview, tool_cards
 from kitden.views.project_rows import project_rows
 from kitden.views.setup_server import kitden_on, setup_server_state
 from tests.conftest import cursor_db, make_home, write_cursor_fixture_state
+from tests.unit.test_context_claude_tools import delta
 from tests.unit.test_context_view import (
     CODEX_A,
     CODEX_B,
@@ -830,6 +831,53 @@ def test_the_page_passes_the_context_cards_to_the_overview(tmp_path):
         card["line"]
         == "2 skills showed only a name in your last Claude Code chat. " + words.LIMIT_NOT_FIXED
     )
+
+
+def test_a_server_that_did_not_connect_comes_after_the_skill_list_card(tmp_path):
+    home = _context_home(tmp_path)
+    _claude_chat_with_names_only(home)
+    log = home / ".claude/projects/p/chat.jsonl"
+    linear = delta(needsAuthMcpServers=["linear"])
+    log.write_text(log.read_text() + json.dumps(linear) + "\n")
+    with page_for(home) as page:
+        cards = page.get("/api/overview").json()["cards"]
+    assert [c["icon"] for c in cards[:2]] == ["gauge", "server"]
+    assert cards[1]["name"] == "1 server did not connect"
+    assert cards[1]["line"] == "In your last Claude Code chat: linear needs sign-in."
+
+
+# Overview: servers that did not connect in the last chat
+
+
+def test_servers_that_did_not_connect_are_one_attention_card():
+    failed = [{"name": "linear", "why": "sign_in"}, {"name": "postgres", "why": "no_answer"}]
+    [card] = tool_cards([{"client": "claude_code", "tools": {"failed": failed}}])
+    assert card["group"] == "attention" and card["icon"] == "server"
+    assert card["name"] == "2 servers did not connect"
+    assert (
+        card["line"]
+        == "In your last Claude Code chat: linear needs sign-in, postgres did not answer."
+    )
+    assert card["clients"] == ["claude_code"] and card["action"] is None
+
+
+def test_one_server_and_more_than_three():
+    key = [{"name": "a", "why": "key"}]
+    one = tool_cards([{"client": "claude_code", "tools": {"failed": key}}])
+    assert one[0]["name"] == "1 server did not connect"
+    assert one[0]["line"] == "In your last Claude Code chat: a had its key refused."
+    five = [{"name": n, "why": "other"} for n in "abcde"]
+    many = tool_cards([{"client": "claude_code", "tools": {"failed": five}}])[0]
+    assert many["line"] == "In your last Claude Code chat: a failed, b failed, c failed and 2 more."
+
+
+def test_no_card_without_a_failed_server():
+    clients = [
+        {"client": "claude_code", "tools": None},
+        {"client": "codex", "tools": None},
+        {"client": "claude_code", "tools": {"failed": []}},
+    ]
+    assert tool_cards(clients) == []
 
 
 def test_a_context_read_that_fails_leaves_the_rest_of_the_overview(tmp_path, monkeypatch):

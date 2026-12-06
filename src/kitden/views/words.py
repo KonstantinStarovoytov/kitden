@@ -121,6 +121,19 @@ CONTEXT_CARD_LINES = {
     "out": "{skills} {were} left out of your last {client} chat",
 }
 
+# The Overview card for MCP servers that did not connect in a client's last chat: its name (one
+# server, more), its line, each server's reason, and the tail after the first three servers.
+TOOLS_FAILED_TITLE = ("1 server did not connect", "{n} servers did not connect")
+TOOLS_FAILED_LINE = "In your last {client} chat: {servers}."
+TOOLS_FAILED_WHY = {
+    "sign_in": "needs sign-in",
+    "key": "had its key refused",
+    "no_answer": "did not answer",
+    "closed": "closed the connection",
+    "other": "failed",
+}
+TOOLS_FAILED_MORE = "{servers} and {n} more"
+
 # The tag a cell carries in a project view: "This project" when the project's own settings
 # decide it (a project item that wins over a shared one), "Only this project" for an item only
 # that project has. A cell that follows the shared setup carries none, and so does every cell

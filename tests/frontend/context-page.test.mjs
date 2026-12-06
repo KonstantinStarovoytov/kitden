@@ -116,7 +116,7 @@ const quietly = async (fn) => {
 };
 
 const contextJs = await import('../../src/kitden/web/static/js/context.js');
-const { controlOf, placesOf, renderContext, roomFor, stepAt } = contextJs;
+const { controlOf, placesOf, renderContext, roomFor, stepAt, toolsCard, toolsWords } = contextJs;
 const { arrival, data, loadContext, reload, setRenderer, state } = await import('../../src/kitden/web/static/js/store.js');
 const { addToTray, cancelTray, CONTEXT_NOTE, tray } = await import('../../src/kitden/web/static/js/tray.js');
 const { closePanel, isPanelOpen } = await import('../../src/kitden/web/static/js/panel.js');
@@ -2683,4 +2683,141 @@ test('Escape in a text field is the field\'s, not the pick\'s', async () => {
   }
   assert.equal(pageKey('Escape'), true);
   assert.deepEqual(pickedNames(), []);
+});
+
+// What the last Claude Code chat sent for MCP tools (the card's `tools`) ---------------------------
+
+const SERVERS = {
+  names: { n: 2, chars: 43 }, full: { n: 2, chars: 159, start: 1, loaded: 1 }, chars: 202, search: 'on',
+  servers: [
+    { name: 'linear', names: 0, full: 0, chars: 0, known: true, why: 'sign_in' },
+    { name: 'postgres', names: 0, full: 0, chars: 0, known: false, why: 'no_answer' },
+    { name: 'browser', names: 0, full: 1, chars: 91, known: false, why: null },
+    { name: 'sentry', names: 1, full: 1, chars: 86, known: true, why: null },
+    { name: 'github', names: 1, full: 0, chars: 25, known: true, why: null },
+  ],
+  failed: [{ name: 'linear', why: 'sign_in' }, { name: 'postgres', why: 'no_answer' }],
+};
+const BIG = { names: { n: 369, chars: 12400 }, full: { n: 33, chars: 51300, start: 33, loaded: 0 }, chars: 63700, search: 'on', servers: [], failed: [] };
+const WITH_TOOLS = { ...CLAUDE, fact: { ...CLAUDE.fact, date: 'Oct 1', folder: '/work/atlas' }, tools: BIG };
+const REST = 'Rest of the window: not measured (system prompt, MCP tools, instruction files, hooks, the chat)';
+const stripLabel = () => text(byClass(main, 'ctx-window')[0].children.find((n) => n.tagName === 'P'));
+const toolPieces = () => byClass(main, 'ctx-slice').filter((n) => n.classList.contains('mcp'));
+const facts = () => byClass(main, 'ctx-fact');
+
+test('the last chat\'s strip has a piece and a fact for its MCP tools, and the label leaves them out', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  show(answer(WITH_TOOLS, CODEX, CURSOR));
+  const [piece] = toolPieces();
+  // 2% for the skills piece × 63,700 ÷ the 30,000 limit.
+  assert.equal(width(piece).toFixed(2), '4.25');
+  assert.equal(piece.style.left, 'calc(2% + 1px)');
+  assert.equal(stripLabel(), 'Rest of the window: not measured (system prompt, instruction files, hooks, the chat)');
+  const [fact] = facts();
+  assert.equal(fact.tagName, 'BUTTON');
+  assert.equal(fact.children[0].tagName, 'I');
+  assert.equal(text(fact), 'MCP tools: 369 names · 33 in full · 63,700 characters');
+  assert.equal(fact.parentNode, byClass(main, 'ctx-zl')[0]);
+});
+
+test('an estimate window, a chat with no record, nothing measured and Codex keep today\'s strip', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  const today = (label) => {
+    assert.equal(toolPieces().length, 0, label);
+    assert.equal(facts().length, 0, label);
+    assert.equal(stripLabel(), REST, label);
+  };
+  show(answer(WITH_TOOLS, CODEX, CURSOR));
+  await fire(hits()[1], 'click');
+  today('the estimate window');
+  await fire(hits()[0], 'click');
+  assert.equal(facts().length, 1);
+  show(answer({ ...WITH_TOOLS, tools: null }, CODEX, CURSOR));
+  today('no record');
+  show(answer({ ...WITH_TOOLS, tools: { ...BIG, names: null, full: { n: 0, chars: 0, start: 0, loaded: 0 }, chars: 0 } }, CODEX, CURSOR));
+  today('nothing measured');
+  state.selected = { kind: 'client', name: 'codex' };
+  show(answer(WITH_TOOLS, { ...CODEX, tools: null }, CURSOR));
+  today('Codex');
+});
+
+const rowsOf = (root) => byClass(root, 'sw-row').map((row) => {
+  const small = walk(row).find((n) => n.tagName === 'SMALL');
+  return [text(walk(row).find((n) => n.tagName === 'B')), small ? text(small) : null, small ? small.classList.contains('warn') : false];
+});
+// Each head with the rows of the list right after it: [["Servers", rows], ...].
+const groupsOf = (root) => byClass(root, 'sw-head').map((head) => {
+  const list = head.parentNode.children[head.parentNode.children.indexOf(head) + 1];
+  return [text(head), list && list.classList.contains('sw-list') ? rowsOf(list) : []];
+});
+const factsOf = (root) => {
+  const list = walk(root).find((n) => n.tagName === 'DL');
+  const out = [];
+  for (let i = 0; list && i < list.children.length; i += 2) out.push(`${text(list.children[i])}: ${text(list.children[i + 1])}`);
+  return out;
+};
+
+test('Details of the MCP tools: the totals, then each server, those that did not connect first', () => {
+  const content = toolsCard({ ...WITH_TOOLS, tools: SERVERS });
+  const box = element('DIV');
+  box.append(...content);
+  assert.equal(text(byClass(box, 'kicker')[0]), 'MCP tools');
+  assert.equal(text(walk(box).find((n) => n.tagName === 'H1')), 'Last chat · Oct 1');
+  assert.equal(text(byClass(box, 'muted')[0]), 'Claude Code · in atlas');
+  assert.deepEqual(factsOf(box), ['Tool search: On', 'Names: 2 · 43 characters', 'In full: 2 tools · 159 characters', 'Loaded by search: 1 tool']);
+  assert.deepEqual(groupsOf(box), [
+    ['Servers', [
+      ['linear', 'Needs sign-in', true],
+      ['sentry', '1 name · 1 in full · 86 characters', false],
+      ['github', '1 name · 25 characters', false],
+    ]],
+    ['Not in your settings', [
+      ['postgres', 'Did not answer', true],
+      ['browser', '1 in full · 91 characters', false],
+    ]],
+  ]);
+  assert.equal(byClass(box, 'sw-row').filter((row) => text(row).includes('not in your settings')).length, 0);
+  // Every server known: no second head. None known: no "Servers" head.
+  const heads = (servers) => {
+    const one = element('DIV');
+    one.append(...toolsCard({ ...WITH_TOOLS, tools: { ...SERVERS, servers } }));
+    return groupsOf(one).map(([head, rows]) => [head, rows.length]);
+  };
+  assert.deepEqual(heads(SERVERS.servers.map((s) => ({ ...s, known: true }))), [['Servers', 5]]);
+  assert.deepEqual(heads(SERVERS.servers.map((s) => ({ ...s, known: false }))), [['Not in your settings', 5]]);
+  // No switch in any row.
+  assert.equal(walk(box).filter((n) => n.tagName === 'BUTTON' && text(n) !== 'Close').length, 0);
+  // A chat with no word on tool search, or no record of the tools sent in full.
+  const quiet = element('DIV');
+  quiet.append(...toolsCard({ ...WITH_TOOLS, tools: { ...SERVERS, search: null, full: null } }));
+  assert.deepEqual(factsOf(quiet), ['Names: 2 · 43 characters']);
+  // Many: plural words.
+  const many = element('DIV');
+  many.append(...toolsCard({ ...WITH_TOOLS, tools: { ...BIG, full: { ...BIG.full, loaded: 7 } } }));
+  assert.deepEqual(factsOf(many), ['Tool search: On', 'Names: 369 · 12,400 characters', 'In full: 33 tools · 51,300 characters', 'Loaded by search: 7 tools']);
+});
+
+test('a chat with no names and tools in full: the fact and Details leave out names and search loads', () => {
+  const tools = { names: { n: 0, chars: 0 }, full: { n: 3, chars: 900, start: 3, loaded: 0 }, chars: 900, search: 'on', servers: [], failed: [] };
+  assert.equal(toolsWords(tools), 'MCP tools: 3 in full · 900 characters');
+  const box = element('DIV');
+  box.append(...toolsCard({ ...WITH_TOOLS, tools }));
+  assert.deepEqual(factsOf(box), ['Tool search: On', 'In full: 3 tools · 900 characters']);
+});
+
+test('the fact opens the Details of the MCP tools; Close puts focus back on it', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  show(answer({ ...WITH_TOOLS, tools: SERVERS }, CODEX, CURSOR));
+  const [fact] = facts();
+  fact.focus();
+  await fire(fact, 'click');
+  assert.equal(isPanelOpen(), true);
+  assert.equal(text(byClass(drawer, 'kicker')[0]), 'MCP tools');
+  assert.equal(byClass(drawer, 'sw-row').length, 5);
+  closePanel();
+  await flush();
+  assert.equal(globalThis.document.activeElement, fact);
 });

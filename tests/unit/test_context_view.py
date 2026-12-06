@@ -15,6 +15,7 @@ from kitden.views.context_view import _codex_cap, _codex_estimate, _seen, contex
 from kitden.views.inventory import build_inventory
 from kitden.views.overview import overview
 from tests.unit.test_context_claude_log import assistant, list_entry, write_chat
+from tests.unit.test_context_claude_tools import FIND, OPEN, SEARCH, delta, shape
 from tests.unit.test_context_codex_log import meta, turn, write_log
 from tests.unit.test_context_codex_log import skills as codex_list_entry
 
@@ -60,7 +61,76 @@ def claude_chat(home, skills, *, model="claude-opus-5-5", at="2026-11-06T12:00:0
     write_chat(home, "p", "chat", [entry, assistant(model)], 100)
 
 
+def claude_card(home: Path, *records) -> dict:
+    """The Claude Code card for a last chat whose log holds a skill list, then `records`. Claude
+    Code has the user servers github, sentry and linear."""
+    servers = {name: {"command": name} for name in ("github", "sentry", "linear")}
+    write_json(home / ".claude.json", {"mcpServers": servers})
+    skill(home / ".claude/skills", "alpha", "Does alpha.")
+    entries = [list_entry(["alpha"], "- alpha: Does alpha."), *records, assistant()]
+    write_chat(home, "p", "chat", entries, 100)
+    return view(home)["claude_code"]
+
+
 # Claude Code
+
+
+def test_the_card_holds_what_the_chat_sent_for_mcp_tools(home):
+    postgres = {"name": "postgres", "error": "x", "errorCode": "ECONNREFUSED"}
+    names = delta(
+        ["mcp__github__list_issues", "mcp__sentry__find"],
+        needsAuthMcpServers=["linear"],
+        failedMcpServers=[postgres],
+    )
+    card = claude_card(home, names, shape(SEARCH, OPEN, FIND))
+    assert card["tools"] == {
+        "names": {"n": 2, "chars": 43},
+        "full": {"n": 2, "chars": 159, "start": 1, "loaded": 1},
+        "chars": 202,
+        "search": "on",
+        "servers": [
+            {"name": "linear", "names": 0, "full": 0, "chars": 0, "known": True, "why": "sign_in"},
+            {
+                "name": "postgres",
+                "names": 0,
+                "full": 0,
+                "chars": 0,
+                "known": False,
+                "why": "no_answer",
+            },
+            {"name": "browser", "names": 0, "full": 1, "chars": 91, "known": False, "why": None},
+            {"name": "sentry", "names": 1, "full": 1, "chars": 86, "known": True, "why": None},
+            {"name": "github", "names": 1, "full": 0, "chars": 25, "known": True, "why": None},
+        ],
+        "failed": [{"name": "linear", "why": "sign_in"}, {"name": "postgres", "why": "no_answer"}],
+    }
+
+
+def test_mcp_tools_names_alone_and_tools_in_full_alone(home):
+    names_only = claude_card(home, delta(["mcp__github__list_issues"]))["tools"]
+    assert names_only | {"servers": None} == {
+        "names": {"n": 1, "chars": 25},
+        "full": None,
+        "chars": 25,
+        "search": None,
+        "servers": None,
+        "failed": [],
+    }
+    only_full = claude_card(home, shape(SEARCH, OPEN))["tools"]
+    assert only_full["names"] is None
+    assert only_full["full"] == {"n": 1, "chars": 91, "start": 1, "loaded": 0}
+
+
+def test_a_chat_with_no_tools_record_has_no_tools_and_other_clients_never_do(home):
+    assert claude_card(home)["tools"] is None
+    codex_chat(home, ["- a: Does A. (file: /s/a/SKILL.md)"])
+    cards = view(home)
+    assert set(cards) == {"claude_code", "codex", "cursor"}
+    assert all(card["tools"] is None for card in cards.values())
+
+
+def test_no_chat_has_no_tools(home):
+    assert view(home)["claude_code"]["tools"] is None
 
 
 def test_claude_everything_fits_is_a_fact_and_the_room_is_an_estimate(home):
@@ -676,6 +746,16 @@ def plugin(home, name="plug", market="market", *, on=True, skills=("tool",), ena
     data["enabledPlugins"] = data.get("enabledPlugins", {}) | {key: on}
     write_json(settings, data)
     return key
+
+
+def test_mcp_tools_of_a_plugins_server_and_a_server_by_its_wire_name_are_known(home):
+    plugin(home)
+    failed = {"name": "plugin:plug:docs", "error": "x", "errorCode": "CONNECTION_CLOSED"}
+    names = delta(["mcp__plugin_plug_docs__search"], failedMcpServers=[failed])
+    servers = claude_card(home, names)["tools"]["servers"]
+    assert [(s["name"], s["names"], s["known"], s["why"]) for s in servers] == [
+        ("plugin:plug:docs", 1, True, "closed")
+    ]
 
 
 def rows_of(home, **kw):

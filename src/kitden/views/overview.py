@@ -43,6 +43,10 @@ from kitden.views.words import (
     OFFER_LEAVES,
     OFFER_LEAVES_ABOUT,
     SKILL_LIST_IN,
+    TOOLS_FAILED_LINE,
+    TOOLS_FAILED_MORE,
+    TOOLS_FAILED_TITLE,
+    TOOLS_FAILED_WHY,
     join_words,
 )
 
@@ -315,6 +319,27 @@ def skill_list_cards(clients: list[dict]) -> list[dict]:
     return cards
 
 
+def tool_cards(clients: list[dict]) -> list[dict]:
+    """A card per client whose last chat had MCP servers that did not connect (the Context
+    page's `tools["failed"]`; Claude Code only), each server with its reason."""
+    cards = []
+    for card in clients:
+        failed = (card.get("tools") or {}).get("failed")
+        if not failed:
+            continue
+        client, n = card["client"], len(failed)
+        said = [f"{s['name']} {TOOLS_FAILED_WHY[s['why']]}" for s in failed]
+        servers = ", ".join(said[:3])
+        if n > 3:
+            servers = TOOLS_FAILED_MORE.format(servers=servers, n=n - 3)
+        word = CLIENT_WORDS.get(client, client)
+        line = TOOLS_FAILED_LINE.format(client=word, servers=servers)
+        title = TOOLS_FAILED_TITLE[0] if n == 1 else TOOLS_FAILED_TITLE[1].format(n=n)
+        card_id = _hash("tools-failed", client)
+        cards.append(_card(card_id, "attention", "server", title, line, [client], None, "gateway"))
+    return cards
+
+
 def _whose(line: str, kind: str | None) -> str:
     """The card's line, and whose chat it was when it was not the user's."""
     said = CHAT_KIND_LINE.get(kind or "")
@@ -491,6 +516,7 @@ def overview(
     cards = (
         skill_list_cards(list(context_cards or []))
         + _came_back(came_back or [])
+        + tool_cards(list(context_cards or []))
         + _old_entries(inventory)
         + _fold(unreadable_cards(inventory), "unreadable")
         + ([_gateway_unreadable()] if problem else [])
