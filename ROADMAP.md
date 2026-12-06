@@ -19,6 +19,8 @@ What Kitden does today and what comes next. Ideas and bugs:
   MCP tools took, by server, and the Overview says when a server did not connect (#296).
 - **Tool search off:** when a Claude Code chat sent every MCP tool in full because tool search
   was off, Context marks its MCP tools in amber and the Overview says so (#298).
+- **Documents that agree:** PRIVACY.md names every file Kitden keeps, the README every time it
+  goes online, and the guide and the plugin's audit skill say what Kitden does today (#299).
 
 ### 1.1.1
 
