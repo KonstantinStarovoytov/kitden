@@ -23,7 +23,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 ### 1.1.1
 
 - **No how-to lines in Context's groups:** a group no longer says how to pick several skills or
-  that each skill's switch is in its Details; the guide says it.
+  that each skill's switch is in its Details; the guide says it (#282).
 - **The menu highlight stays on its icon in a narrow window:** in the top row the Overview count
   sits on its icon's corner and takes no room, so the icons are spaced evenly (#283).
 
@@ -975,7 +975,7 @@ Design proposals in `design/kitden.pen`; nothing here ships yet.
 
 ## Next
 
-- Animations that shake, on Apply and in other places ([#15](https://github.com/KonstantinStarovoytov/kitden/issues/15)).
+- Find and fix the jump when a Gateway stack first opens ([#15](https://github.com/KonstantinStarovoytov/kitden/issues/15)).
 - Two different servers with the same name: a catalog server is refused when a client already
   has another server of that name; hold both under distinct names.
 - Copy any command with one click.
@@ -998,13 +998,12 @@ Left for later in the alignment plan's phase notes:
 - The rail's Overview label gives way with "…" at a three-digit count.
 - Add a server: ask each remote server once per tray whether it signs in; read the list once per
   open panel; the narrow drawer from More gives focus back to "+ Add".
-- Library: whether to draw the `@` imports Claude Code follows inside an AGENTS.md; a
-  "has it in <folder>" note in Add missing can be wrong for a plugin a project only turns off;
-  in a project, Add missing still lists MCP servers (an "Add missing servers…" on the Gateway
-  instead).
+- Library: a "has it in <folder>" note in Add missing can be wrong for a plugin a project only
+  turns off; in a project, Add missing still lists MCP servers (an "Add missing servers…" on the
+  Gateway instead).
 - Library: "See it on the map" opens a Library item in the List, since the map has no arrival yet.
-- Library, smaller: a refusal can go stale during a drag, nested imports name only the top file, a
-  fold outlives a retyped search in the List, and the find chip can flash while rows land.
+- Library, smaller: a refusal can go stale during a drag, a fold outlives a retyped search in the
+  List, and the find chip can flash while rows land.
 - Overview: one Update… for every old entry, so its card says In preview for an Agents-page row
   too; read the gateway settings and the notes fewer times.
 - Changes: Redo… stays hidden while a later verified change has the same request, even if a still

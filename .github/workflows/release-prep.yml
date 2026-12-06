@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Auto: Claude picks from the merged changes. Features: the next minor. Fixes: the next patch. Major: the next major (1.0.0)."
+        description: "Auto: Claude picks from the merged changes. Features: the next minor. Fixes: the next patch. Major: the next major (2.0.0)."
         type: choice
         options:
           - Auto
