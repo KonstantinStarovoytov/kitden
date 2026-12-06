@@ -83,7 +83,10 @@ def test_the_fact_opens_the_servers_and_only_claude_code_has_it(page, demo):
     expect(fact).not_to_have_class(re.compile(r"\bwarn\b"))
     rest = page.locator(".ctx-window p")
     expect(rest).to_have_text(REST_CLAUDE)
-    fact.click()
+    # By keyboard: in WebKit a click does not focus a button, so focus would have nowhere to
+    # come back to.
+    fact.focus()
+    page.keyboard.press("Enter")
     details = page.get_by_role("complementary", name="Details")
     expect(details.locator(".kicker")).to_have_text("MCP tools")
     expect(group(details, "Servers").locator(".sw-name")).to_contain_text(["kitden"])

@@ -18,12 +18,15 @@ def narrow_tab(browser, demo):
 
 
 def gaps(page) -> dict:
-    """The room around the search box's icon and "/", and how the project switch lines up."""
-    box = page.locator(".search").bounding_box()
-    icon = page.locator(".search svg").bounding_box()
-    slash = page.locator(".search .kbd").bounding_box()
-    where = page.locator(".where").bounding_box()
-    assert box and icon and slash and where
+    """The room around the search box's icon and "/", and how the project switch lines up.
+    All four are measured at once in the page: the switch is drawn again as the project list
+    comes in, and four separate reads could catch it between its old and new node."""
+    box, icon, slash, where = page.evaluate(
+        """() => [".search", ".search svg", ".search .kbd", ".where"].map((s) => {
+            const r = document.querySelector(s).getBoundingClientRect();
+            return { x: r.x, y: r.y, width: r.width, height: r.height };
+        })"""
+    )
     return {
         "left": icon["x"] - box["x"],
         "right": box["x"] + box["width"] - (slash["x"] + slash["width"]),

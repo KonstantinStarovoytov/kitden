@@ -63,11 +63,12 @@ jobs:
       # Linux keeps server secrets in the desktop keyring through secret-tool.
       - name: A keyring on the session bus (Ubuntu)
         if: runner.os == 'Linux'
-        # When the Ubuntu mirrors are down, fail in minutes, not in half an hour.
+        # When the Ubuntu mirrors are down, fail in minutes, not in half an hour. No recommends:
+        # they brought in GTK and some 40 more packages, so a slow mirror ran out the time.
         timeout-minutes: 5
         run: |
           sudo apt-get update -q -o Acquire::Retries=3
-          sudo apt-get install -yq -o Acquire::Retries=3 libsecret-tools gnome-keyring dbus
+          sudo apt-get install -yq --no-install-recommends -o Acquire::Retries=3 libsecret-tools gnome-keyring dbus
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pyright
@@ -405,5 +406,5 @@ jobs:
         timeout-minutes: 5
         run: |
           sudo apt-get update -q -o Acquire::Retries=3
-          sudo apt-get install -yq -o Acquire::Retries=3 libsecret-tools gnome-keyring dbus
+          sudo apt-get install -yq --no-install-recommends -o Acquire::Retries=3 libsecret-tools gnome-keyring dbus
       - run: uv run pytest -q
