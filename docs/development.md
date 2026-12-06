@@ -66,6 +66,11 @@ test back. The desk shows how many tests are set aside. To run a set-aside test 
 `--set-aside=run`; without it pytest leaves the test out and runs nothing.
 A browser test that is set aside runs nowhere at night: that step leaves browser tests out.
 Open an issue to bring it back when you set one aside.
+
+Before you set a browser test aside, look at what happened: a failed browser test in the nightly
+run leaves a Playwright trace of its tabs (the run's `traces-…` artifact, kept 7 days). Open it
+with `uv run --with playwright==1.64.1 playwright show-trace <file>.zip`. Set
+`KITDEN_TRACE_DIR=<folder>` to keep the traces of a local run too.
 Contract tests are never listed there: fix them, or mark them `signed_in` when they need an
 account.
 

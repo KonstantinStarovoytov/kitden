@@ -232,7 +232,18 @@ jobs:
       - name: Playwright imports
         run: uv run --with playwright==1.64.1 python -c "import playwright"
       - name: The browser tests
+        env:
+          KITDEN_TRACE_DIR: ${{ runner.temp }}/traces
         run: uv run --with playwright==1.64.1 python -m pytest -m browser -q
+      # A failed test leaves a Playwright trace of its tabs (tests/browser/conftest.py).
+      - name: Keep the traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: traces-browser
+          path: ${{ runner.temp }}/traces
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The browser tests again, in Google Chrome, Firefox and WebKit, one engine a run
   # (tests/browser/engines.py). No `name:` on purpose: kitden-sdlc reads the runs as
@@ -274,4 +285,14 @@ jobs:
       - name: Playwright imports
         run: uv run --with playwright==1.64.1 python -c "import playwright"
       - name: The browser tests
+        env:
+          KITDEN_TRACE_DIR: ${{ runner.temp }}/traces
         run: uv run --with playwright==1.64.1 python -m pytest -m browser -q
+      - name: Keep the traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: traces-${{ matrix.leg }}
+          path: ${{ runner.temp }}/traces
+          if-no-files-found: ignore
+          retention-days: 7

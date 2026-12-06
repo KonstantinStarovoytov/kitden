@@ -7,6 +7,7 @@ import contextlib
 import json
 import os
 import re
+import shutil
 import threading
 import time
 from dataclasses import dataclass
@@ -68,6 +69,66 @@ def browser(tmp_path_factory):
         )
         yield launched
         launched.close()
+
+
+# KITDEN_TRACE_DIR: each failed test leaves there a Playwright trace of every tab it opened (the
+# nightly run keeps them). Open one with `uv run --with playwright==1.64.1 playwright show-trace`.
+TRACE_DIR = os.environ.get("KITDEN_TRACE_DIR", "")
+TRACES = pytest.StashKey[list[Path]]()
+FAILED = pytest.StashKey[bool]()
+
+
+@pytest.fixture(autouse=True)
+def traced(request, monkeypatch, tmp_path):
+    """With KITDEN_TRACE_DIR, every browser context of the test records a trace, saved under
+    tmp_path when it closes; pytest_runtest_makereport keeps the traces of a failed test."""
+    if not TRACE_DIR:
+        yield
+        return
+    traces = request.node.stash.setdefault(TRACES, [])
+    open_ones = []
+    real_new = sync_api.Browser.new_context
+
+    def save(context) -> None:
+        open_ones.remove(context)
+        path = tmp_path / f"trace-{len(traces) + 1}.zip"
+        with contextlib.suppress(sync_api.Error):
+            context.tracing.stop(path=path)
+            traces.append(path)
+
+    def new_context(self, *args, **kwargs):
+        context = real_new(self, *args, **kwargs)
+        context.tracing.start(screenshots=True, snapshots=True)
+        open_ones.append(context)
+        real_close = context.close
+
+        def close(*close_args, **close_kwargs):
+            if context in open_ones:
+                save(context)
+            return real_close(*close_args, **close_kwargs)
+
+        context.close = close
+        return context
+
+    monkeypatch.setattr(sync_api.Browser, "new_context", new_context)
+    yield
+    while open_ones:  # a test that failed before it closed its own tab
+        save(open_ones[0])
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    """After the last phase of a test, its traces go to KITDEN_TRACE_DIR if any phase failed
+    (the page's errors fail it at teardown)."""
+    report = yield
+    if report.failed:
+        item.stash[FAILED] = True
+    if report.when == "teardown" and item.stash.get(FAILED, False):
+        name = re.sub(r"[^\w.-]+", "_", item.nodeid)
+        for number, path in enumerate(item.stash.get(TRACES, []), 1):
+            Path(TRACE_DIR).mkdir(parents=True, exist_ok=True)
+            shutil.copy(path, Path(TRACE_DIR) / f"{name}-{number}.zip")
+    return report
 
 
 @contextlib.contextmanager
