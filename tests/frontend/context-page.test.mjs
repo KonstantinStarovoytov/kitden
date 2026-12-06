@@ -2799,6 +2799,31 @@ test('Details of the MCP tools: the totals, then each server, those that did not
   assert.deepEqual(factsOf(many), ['Tool search: On', 'Names: 369 · 12,400 characters', 'In full: 33 tools · 51,300 characters', 'Loaded by search: 7 tools']);
 });
 
+test('a chat with tool search off: the piece, the fact and its Details fact are amber', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  const off = { ...BIG, names: null, search: 'off' };
+  show(answer({ ...WITH_TOOLS, tools: off }, CODEX, CURSOR));
+  assert.equal(toolPieces()[0].classList.contains('warn'), true);
+  assert.equal(facts()[0].classList.contains('warn'), true);
+  assert.equal(text(facts()[0]), 'MCP tools: 33 in full · 63,700 characters · tool search off');
+  const box = element('DIV');
+  box.append(...toolsCard({ ...WITH_TOOLS, tools: off }));
+  assert.deepEqual(factsOf(box), ['Tool search: Off in this chat', 'In full: 33 tools · 51,300 characters']);
+  const dd = walk(box).filter((n) => n.tagName === 'DD');
+  assert.equal(dd[0].classList.contains('warn'), true);
+  assert.equal(dd[1].classList.contains('warn'), false);
+  // On, or no word on it: nothing amber.
+  for (const search of ['on', null]) {
+    show(answer({ ...WITH_TOOLS, tools: { ...BIG, search } }, CODEX, CURSOR));
+    assert.equal(toolPieces()[0].classList.contains('warn'), false, String(search));
+    assert.equal(facts()[0].classList.contains('warn'), false, String(search));
+    const one = element('DIV');
+    one.append(...toolsCard({ ...WITH_TOOLS, tools: { ...BIG, search } }));
+    assert.equal(walk(one).filter((n) => n.tagName === 'DD' && n.classList.contains('warn')).length, 0, String(search));
+  }
+});
+
 test('a chat with no names and tools in full: the fact and Details leave out names and search loads', () => {
   const tools = { names: { n: 0, chars: 0 }, full: { n: 3, chars: 900, start: 3, loaded: 0 }, chars: 900, search: 'on', servers: [], failed: [] };
   assert.equal(toolsWords(tools), 'MCP tools: 3 in full · 900 characters');

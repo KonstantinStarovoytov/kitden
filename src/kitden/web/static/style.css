@@ -1371,6 +1371,9 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-fact { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font-size: 11px; font-weight: 500; color: var(--ink); cursor: pointer; text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px; }
 .ctx-fact:hover { color: var(--route); text-decoration-color: var(--route); }
 .ctx-fact > i { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--ink-3); }
+.ctx-slice.mcp.warn { background: var(--lamp-warn); }
+.ctx-fact.warn > i { background: var(--lamp-warn); }
+.ctx-fact.warn { color: var(--lamp-warn); text-decoration-color: var(--lamp-warn); }
 .sw-tx small.warn { color: var(--lamp-warn); }
 .ctx-link { display: block; width: 100%; height: 44px; }
 .ctx-link polygon { fill: var(--preview-fill); stroke: var(--preview-line); stroke-width: 1; vector-effect: non-scaling-stroke; }

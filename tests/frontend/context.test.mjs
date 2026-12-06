@@ -179,6 +179,11 @@ test('the fact names what was sent and leaves out what was not', () => {
   assert.equal(toolsWords({ ...TOOLS, names: { n: 1, chars: 25 }, full: null, chars: 25 }), 'MCP tools: 1 name · 25 characters');
 });
 
+test('tool search off is said at the end of the fact', () => {
+  const off = { names: null, full: { n: 212, chars: 148300, start: 212, loaded: 0 }, chars: 148300, search: 'off', servers: [], failed: [] };
+  assert.equal(toolsWords(off), 'MCP tools: 212 in full · 148,300 characters · tool search off');
+});
+
 test('the piece keeps the scale of the skills piece', () => {
   assert.equal(toolsWidth(TOOLS, 30000), 2 * 63700 / 30000);   // about 4.25
   assert.equal(toolsWidth({ ...TOOLS, chars: 100 }, 30000), 0.5);

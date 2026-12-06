@@ -19,6 +19,11 @@ OPEN = {
     "description": "Open a page.",
     "input_schema": {"type": "object"},
 }
+FIND = {
+    "name": "mcp__browser__find",
+    "description": "Find text on the page.",
+    "input_schema": {"type": "object"},
+}
 REST = (
     "Rest of the window: not measured "
     "(system prompt, MCP tools, instruction files, hooks, the chat)"
@@ -36,22 +41,14 @@ def group(details, head):
     return details.locator(f'h2.sw-head:text-is("{head}") + .sw-list')
 
 
-def servers_failed(home):
-    """The sample's last chat again, its tool records replaced: one tool in full, linear needs
-    sign-in and postgres did not answer."""
-    log = home / ".claude/projects/-sample-work-atlas/3f6c2a1e-5b7d-4c8e-9a0b-1d2e3f4a5b6c.jsonl"
+def sample_log(home):
+    return home / ".claude/projects/-sample-work-atlas/3f6c2a1e-5b7d-4c8e-9a0b-1d2e3f4a5b6c.jsonl"
+
+
+def replace_tools(home, tools):
+    """The sample's last chat again, its tool records replaced by `tools`."""
+    log = sample_log(home)
     entries = [json.loads(line) for line in log.read_text().splitlines()]
-    names = next(
-        e["attachment"]["addedNames"]
-        for e in entries
-        if e.get("attachment", {}).get("type") == "deferred_tools_delta"
-    )
-    tools = tool_lines(
-        names,
-        full=[OPEN],
-        needs_auth=["linear"],
-        failed=[{"name": "postgres", "error": "x", "errorCode": "ECONNREFUSED"}],
-    )
     kept = [
         e
         for e in entries
@@ -62,10 +59,28 @@ def servers_failed(home):
     log.write_text("".join(json.dumps(e) + "\n" for e in lines))
 
 
+def servers_failed(home):
+    """One tool in full, linear needs sign-in and postgres did not answer."""
+    entries = [json.loads(line) for line in sample_log(home).read_text().splitlines()]
+    names = next(
+        e["attachment"]["addedNames"]
+        for e in entries
+        if e.get("attachment", {}).get("type") == "deferred_tools_delta"
+    )
+    failed = [{"name": "postgres", "error": "x", "errorCode": "ECONNREFUSED"}]
+    replace_tools(home, tool_lines(names, full=[OPEN], needs_auth=["linear"], failed=failed))
+
+
+def search_off(home):
+    """Tool search off: no names, two tools in full."""
+    replace_tools(home, tool_lines([], full=[OPEN, FIND], search=False))
+
+
 def test_the_fact_opens_the_servers_and_only_claude_code_has_it(page, demo):
     open_context(page)
     fact = page.locator("button.ctx-fact")
     expect(fact).to_have_text(re.compile(r"^MCP tools: \d+ names · [\d,]+ characters$"))
+    expect(fact).not_to_have_class(re.compile(r"\bwarn\b"))
     rest = page.locator(".ctx-window p")
     expect(rest).to_have_text(REST_CLAUDE)
     fact.click()
@@ -114,3 +129,32 @@ def test_the_overview_says_which_servers_did_not_connect(page, demo):
     # The sample as built has 2 cards there; this one makes 3.
     number = int(re.search(r"\d+", lede.inner_text()).group())
     assert number == attention.locator(":scope > .ov-cards > *").count() == 3
+
+
+def amber(page) -> str:
+    """The computed colour of --lamp-warn in this page's theme."""
+    return page.evaluate(
+        """() => {
+            const probe = document.createElement("i");
+            probe.style.color = "var(--lamp-warn)";
+            document.body.append(probe);
+            const color = getComputedStyle(probe).color;
+            probe.remove();
+            return color;
+        }"""
+    )
+
+
+@pytest.mark.parametrize("before_start", [search_off], indirect=True)
+def test_a_chat_with_tool_search_off_is_amber_and_on_the_overview(page, demo):
+    card = page.locator(".ov-card").filter(has_text="2 MCP tools were sent in full")
+    card.get_by_role("button", name="Open in Context").click()
+    main = page.locator("main")
+    claude = main.get_by_role("group", name="Client").get_by_role("button", name="Claude Code")
+    expect(claude).to_have_attribute("aria-pressed", "true")
+    fact = page.locator("button.ctx-fact")
+    expect(fact).to_have_text(
+        re.compile(r"^MCP tools: 2 in full · [\d,]+ characters · tool search off$")
+    )
+    expect(fact).to_have_class(re.compile(r"\bwarn\b"))
+    expect(fact).to_have_css("color", amber(page))

@@ -36,7 +36,7 @@ const HOW = "How this is counted";
 const LIMIT = { kind: "Setting", title: "Skill list limit", now: "Now", offer: "Suggested", cost: "Cost", next: "Next chats", today: "Limit now" };
 // What the last Claude Code chat sent for MCP tools: the fact on the window strip and its Details.
 // `last`/`picked`: the chat words of the window card's tag (views/words.py LAST_CHAT, CHAT).
-const TOOLS = { lead: "MCP tools: ", kind: "MCP tools", search: "Tool search", on: "On", names: "Names", full: "In full", loaded: "Loaded by search", servers: "Servers", unknown: "Not in your settings", last: "Last chat", picked: "Chat" };
+const TOOLS = { lead: "MCP tools: ", kind: "MCP tools", search: "Tool search", on: "On", off: "Off in this chat", searchOff: "tool search off", names: "Names", full: "In full", loaded: "Loaded by search", servers: "Servers", unknown: "Not in your settings", last: "Last chat", picked: "Chat" };
 // Why a server did not connect, by the server's key.
 const TOOLS_WHY = { sign_in: "Needs sign-in", key: "Had its key refused", no_answer: "Did not answer", closed: "Closed the connection", other: "Failed" };
 // The tools piece of the window strip, in %: at least TOOLS_LEAST, at most TOOLS_MOST.
@@ -334,15 +334,17 @@ function zoom(card, w, r, at, heat, control = null, { name = PICTURE.list, room 
   const head = label(PICTURE.window);
   // The last chat's MCP tools (Claude Code): a second piece after the skills piece, and the fact
   // beside the label, which opens their Details. Nothing measured: the strip as without them.
+  // Both amber when the chat had tool search off.
   const tools = fact && card.tools && card.tools.chars ? card.tools : null;
   if (tools) {
     const width = toolsWidth(tools, w.budget);
-    const piece = el("i", "ctx-slice mcp");
+    const warn = tools.search === "off" ? " warn" : "";
+    const piece = el("i", `ctx-slice mcp${warn}`);
     Object.assign(piece.style, { left: `calc(${SLICE}% + 1px)`, width: `${width}%` });
     const words = el("p", null, PICTURE.restTools);
     words.style.paddingLeft = `calc(${SLICE + width}% + 13px)`;
     strip.append(slice, piece, words);
-    const open = button(null, () => openTools(card.client), "ctx-fact");
+    const open = button(null, () => openTools(card.client), `ctx-fact${warn}`);
     const square = el("i");
     square.setAttribute("aria-hidden", "true");
     open.append(square, toolsWords(tools));
@@ -446,13 +448,14 @@ function moveFrom(at, spots) {
 // "1 name", "41 names", with the page's number words.
 const count = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
 
-// The fact beside "Context window": "MCP tools: 369 names · 33 in full · 63,700 characters". A part
-// that is zero or not recorded is left out.
+// The fact beside "Context window": "MCP tools: 369 names · 33 in full · 63,700 characters", and
+// " · tool search off" when the chat had it off. A part that is zero or not recorded is left out.
 export function toolsWords(tools) {
   const parts = [];
   if (tools.names && tools.names.n) parts.push(count(tools.names.n, "name", "names"));
   if (tools.full && tools.full.n) parts.push(`${fmt(tools.full.n)} in full`);
   parts.push(`${fmt(tools.chars)} characters`);
+  if (tools.search === "off") parts.push(TOOLS.searchOff);
   return TOOLS.lead + parts.join(" · ");
 }
 
@@ -1517,6 +1520,7 @@ export function toolsCard(card) {
   const under = `${CLIENT_NAMES[card.client] || card.client}${folder ? ` · in ${folderName(folder)}` : ""}`;
   const facts = [];
   if (tools.search === "on") facts.push({ label: TOOLS.search, value: TOOLS.on });
+  if (tools.search === "off") facts.push({ label: TOOLS.search, value: TOOLS.off, warn: true });
   if (tools.names && tools.names.n) facts.push({ label: TOOLS.names, value: `${fmt(tools.names.n)} · ${fmt(tools.names.chars)} characters` });
   if (tools.full && tools.full.n) facts.push({ label: TOOLS.full, value: `${count(tools.full.n, "tool", "tools")} · ${fmt(tools.full.chars)} characters` });
   if (tools.full && tools.full.loaded) facts.push({ label: TOOLS.loaded, value: count(tools.full.loaded, "tool", "tools") });
