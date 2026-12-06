@@ -82,7 +82,8 @@ def _delta(line: bytes) -> dict | None:
 
 
 def _tools(line: bytes) -> list | None:
-    """The tools of a shape record Kitden can read; None for any other line."""
+    """The tools of a shape record Kitden can read; None for any other line. The rest of the
+    record, its system prompt too, is parsed with the line and dropped here."""
     try:
         entry = json.loads(line)
     except ValueError:  # a line still being written
