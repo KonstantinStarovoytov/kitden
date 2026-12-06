@@ -93,8 +93,8 @@ def claude_rule(
     skills: list[ClaudeSkill], budget: int, cap: int = CLAUDE_DESCRIPTION_CAP
 ) -> ClaudeFit:
     # checked 2026-11-07 (Claude Code 2.1.311, two test chats): everything when it fits; else
-    # built-ins and Name only keep their entry, every other skill shows its name, and
-    # descriptions go to the most used.
+    # the skills that always keep their description and Name only keep their entry, every other
+    # skill shows its name, and descriptions go to the most used.
     def entry(s: ClaudeSkill) -> int:
         return len(s.label) + (2 if s.name_only else 4 + _description_size(s, cap))
 
