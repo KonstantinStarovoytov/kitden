@@ -192,6 +192,22 @@ test('rise fades and lifts each node, one step after the other', () => {
   assert.equal(a.animations[1].options.duration, 100);
 });
 
+test('a long list starts its last row within 480 ms, however many rows there are', () => {
+  const delays = (count, options) => {
+    const nodes = Array.from({ length: count }, fakeNode);
+    rise(nodes, options);
+    return nodes.map((n) => n.animations[0].options.delay);
+  };
+  const short = delays(13, { step: 40 });
+  assert.equal(short[1], 40); assert.equal(short.at(-1), 480);
+  const long = delays(61, { step: 40 });
+  assert.equal(long[0], 0); assert.equal(long.at(-1), 480);
+  assert.ok(long.every((t, i) => i === 0 || t > long[i - 1]));
+  assert.equal(delays(61, { delay: 160, step: 40 }).at(-1), 640);
+  assert.deepEqual(delays(1, { step: 40 }), [0]);
+  assert.deepEqual(delays(3), [0, 0, 0]);
+});
+
 test('riseHead lifts the title at once, the lede after 120 ms and the scope line after 180 ms', () => {
   const [t, l, s] = [fakeNode(), fakeNode(), fakeNode()];
   riseHead(t, l, s);

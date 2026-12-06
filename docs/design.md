@@ -371,7 +371,8 @@ other one.
 
 - One motion per change. A change that morphs cells does not also cross-fade the page.
 - A new control gets the press (`transform`), a hover colour and a visible focus ring; nothing else.
-- Lists stagger, single things do not. Total stagger under 500 ms. Two map waves have their own
+- Lists stagger, single things do not. Total stagger under 500 ms: a list's last row starts within
+  480 ms, and a longer list spreads its rows evenly over that (`rise`). Two map waves have their own
   rule: the entrance fits in 440 ms however many blocks there are, and a server's unfold has no
   cap (15 ms between its tools, however many it has).
 - A drawer has one motion: it slides in. Its blocks and diff lines are there at once. The floating
