@@ -2377,7 +2377,7 @@ def _claude_tools(sent: ToolsSent | None, known: set[str]) -> dict | None:
         "names": names,
         "full": full,
         "chars": sum(part["chars"] for part in (names, full) if part is not None),
-        "search": "on" if sent.search else None,
+        "search": {True: "on", False: "off", None: None}[sent.search],
         "servers": failed_first + rest,
         "failed": [{"name": f.name, "why": f.why} for f in sent.failed],
     }

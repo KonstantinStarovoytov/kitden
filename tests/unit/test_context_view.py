@@ -121,6 +121,10 @@ def test_mcp_tools_names_alone_and_tools_in_full_alone(home):
     assert only_full["full"] == {"n": 1, "chars": 91, "start": 1, "loaded": 0}
 
 
+def test_the_card_says_off(home):
+    assert claude_card(home, shape(OPEN))["tools"]["search"] == "off"
+
+
 def test_a_chat_with_no_tools_record_has_no_tools_and_other_clients_never_do(home):
     assert claude_card(home)["tools"] is None
     codex_chat(home, ["- a: Does A. (file: /s/a/SKILL.md)"])
