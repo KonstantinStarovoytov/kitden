@@ -880,6 +880,51 @@ def test_no_card_without_a_failed_server():
     assert tool_cards(clients) == []
 
 
+# Overview: a chat that sent every MCP tool in full
+
+OFF = {
+    "search": "off",
+    "full": {"n": 212, "chars": 148300, "start": 212, "loaded": 0},
+    "failed": [],
+}
+
+
+def test_tool_search_off_is_an_attention_card_that_opens_context():
+    [card] = tool_cards([{"client": "claude_code", "tools": OFF}])
+    assert card["group"] == "attention"
+    assert card["name"] == "212 MCP tools were sent in full"
+    assert card["line"] == "Tool search was off in your last Claude Code chat: 148,300 characters."
+    assert card["action"] == {
+        "label": "Open in Context",
+        "go": {"view": "context", "sel": "client:claude_code"},
+    }
+
+
+def test_one_tool_sent_in_full():
+    one = {**OFF, "full": {"n": 1, "chars": 900, "start": 1, "loaded": 0}}
+    [card] = tool_cards([{"client": "claude_code", "tools": one}])
+    assert card["name"] == "1 MCP tool was sent in full"
+
+
+def test_search_on_or_unknown_gives_no_card():
+    for search in ("on", None):
+        assert tool_cards([{"client": "claude_code", "tools": {**OFF, "search": search}}]) == []
+
+
+def test_search_off_without_tools_sent_gives_no_card():
+    for full in (None, {"n": 0, "chars": 0, "start": 0, "loaded": 0}):
+        assert tool_cards([{"client": "claude_code", "tools": {**OFF, "full": full}}]) == []
+
+
+def test_sent_in_full_comes_before_did_not_connect():
+    failed = [{"name": "linear", "why": "sign_in"}]
+    cards = tool_cards([{"client": "claude_code", "tools": {**OFF, "failed": failed}}])
+    assert [c["name"] for c in cards] == [
+        "212 MCP tools were sent in full",
+        "1 server did not connect",
+    ]
+
+
 def test_a_context_read_that_fails_leaves_the_rest_of_the_overview(tmp_path, monkeypatch):
     import kitden.web.app as web_app
     from tests.unit.test_local_gateway_views import page_for

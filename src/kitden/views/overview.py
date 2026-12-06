@@ -47,6 +47,8 @@ from kitden.views.words import (
     TOOLS_FAILED_MORE,
     TOOLS_FAILED_TITLE,
     TOOLS_FAILED_WHY,
+    TOOLS_FULL_LINE,
+    TOOLS_FULL_TITLE,
     join_words,
 )
 
@@ -243,7 +245,7 @@ def skill_list_cards(clients: list[dict]) -> list[dict]:
         skills = "1 skill" if n == 1 else f"{n} skills"
         were = "was" if n == 1 else "were"
         line = CONTEXT_CARD_LINES[misfit["kind"]].format(skills=skills, were=were, client=word)
-        action = {"label": "Open in Context", "go": {"view": "context", "sel": f"client:{client}"}}
+        action = _open_in_context(client)
         title = SKILL_LIST_IN.format(client=word)
         card_id = _hash("context", client)
         kind = (card.get("fact") or {}).get("chat_kind")
@@ -319,20 +321,37 @@ def skill_list_cards(clients: list[dict]) -> list[dict]:
     return cards
 
 
+def _open_in_context(client: str) -> dict:
+    """The button that opens Context on a client."""
+    return {"label": "Open in Context", "go": {"view": "context", "sel": f"client:{client}"}}
+
+
 def tool_cards(clients: list[dict]) -> list[dict]:
-    """A card per client whose last chat had MCP servers that did not connect (the Context
-    page's `tools["failed"]`; Claude Code only), each server with its reason."""
+    """Per client, from the Context page's `tools` (Claude Code only): a card when its last chat
+    had tool search off and sent every MCP tool in full (`search`, `full`), then a card when MCP
+    servers did not connect (`failed`), each server with its reason."""
     cards = []
     for card in clients:
-        failed = (card.get("tools") or {}).get("failed")
+        tools = card.get("tools") or {}
+        client = card["client"]
+        word = CLIENT_WORDS.get(client, client)
+        full = tools.get("full")
+        if tools.get("search") == "off" and full and full["n"]:
+            n = full["n"]
+            title = TOOLS_FULL_TITLE[0] if n == 1 else TOOLS_FULL_TITLE[1].format(n=n)
+            line = TOOLS_FULL_LINE.format(client=word, chars=f"{full['chars']:,}")
+            card_id, action = _hash("tools-full", client), _open_in_context(client)
+            cards.append(
+                _card(card_id, "attention", "plug", title, line, [client], action, "gateway")
+            )
+        failed = tools.get("failed")
         if not failed:
             continue
-        client, n = card["client"], len(failed)
+        n = len(failed)
         said = [f"{s['name']} {TOOLS_FAILED_WHY[s['why']]}" for s in failed]
         servers = ", ".join(said[:3])
         if n > 3:
             servers = TOOLS_FAILED_MORE.format(servers=servers, n=n - 3)
-        word = CLIENT_WORDS.get(client, client)
         line = TOOLS_FAILED_LINE.format(client=word, servers=servers)
         title = TOOLS_FAILED_TITLE[0] if n == 1 else TOOLS_FAILED_TITLE[1].format(n=n)
         card_id = _hash("tools-failed", client)
