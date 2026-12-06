@@ -99,9 +99,9 @@ outside it is given whole. When `kitden show item` finds nothing, it names the f
 not read.
 
 `kitden show` does not go online. The page that `open` starts does, as
-[PRIVACY.md](../../PRIVACY.md#when-kitden-goes-online) says. The install goes online only
-after your yes. The agent uses uv or Homebrew. With neither, it gives you a link to Kitden's
-install steps.
+[PRIVACY.md](../../PRIVACY.md#when-kitden-goes-online) says. The install, or a run through `uvx`
+without installing, goes online only after your yes. The agent uses uv or Homebrew. With
+neither, it gives you a link to Kitden's install steps.
 
 ## If something goes wrong
 

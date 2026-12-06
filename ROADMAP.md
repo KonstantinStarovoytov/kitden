@@ -963,7 +963,8 @@ and its plans are in the git tag `dev-notes-2026-11-09`):
 
 ## Proposals, not built
 
-Design proposals in `design/kitden.pen`; nothing here ships yet.
+Design proposals in `design/kitden.pen` (the owner's file, not in the repository); nothing here
+ships yet.
 
 - **Simpler add flow:** `Simple` frames in Pen Dev keep results and item details together.
   Library owns skills and plugins; Gateway owns MCP servers. Sources are reached from
