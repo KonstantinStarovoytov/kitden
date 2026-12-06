@@ -21,6 +21,8 @@ What Kitden does today and what comes next. Ideas and bugs:
   was off, Context marks its MCP tools in amber and the Overview says so (#298).
 - **Documents that agree:** PRIVACY.md names every file Kitden keeps, the README every time it
   goes online, and the guide and the plugin's audit skill say what Kitden does today (#299).
+- **The plugin needs Kitden 1.0:** its skills use answers that came in 1.0, so the install skill
+  now offers an update for an older Kitden (#299).
 
 ### 1.1.1
 

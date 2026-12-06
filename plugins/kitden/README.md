@@ -9,7 +9,7 @@ and `install` installs Kitden after your yes. Kitden's MCP server gives the same
 tools: use the plugin or the server in a client, not both
 ([which to use](../../docs/guide.md#for-agents-the-plugin-or-the-mcp-server)).
 
-The plugin does not hold the program. It needs [Kitden](https://pypi.org/project/kitden/) 0.7.2
+The plugin does not hold the program. It needs [Kitden](https://pypi.org/project/kitden/) 1.0.0
 or later on this computer. When Kitden is missing, the agent asks before it installs anything.
 You can also install it yourself:
 
