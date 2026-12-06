@@ -163,6 +163,8 @@ The table shape is fixed, because a daily check reads it. `Source` is a full add
 
 ## Cursor
 
+Cursor's docs are on `docs.grok.com`: its `cursor.com/docs` and `cursor.com/help` addresses redirect there (2026-12-06).
+
 | What | Kind | Files | Seen in | macOS and Linux | Source |
 |---|---|---|---|---|---|
 | User MCP servers in `~/.cursor/mcp.json` under `mcpServers`, project ones in `<project>/.cursor/mcp.json`; Kitden edits the JSON (2026-12-06) | key | `src/kitden/clients/cursor.py` | scan, adding and removing a server | same | https://docs.grok.com/build/agents-window/mcp |
