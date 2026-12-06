@@ -251,11 +251,12 @@ def tool_lines(
     failed: Sequence[dict] = (),
     needs_auth: Sequence[str] = (),
     at: str = CHAT_AT,
+    search: bool = True,
 ) -> list[dict]:
     """A chat's MCP tool records: one deferred-tools entry that lists `names` and the servers
-    that did not connect (`failed`: name, error, errorCode), and one request shape that holds a
-    ToolSearch tool and the `full` tools (name, description, input_schema)."""
-    search = {"name": "ToolSearch", "description": "Find tools.", "input_schema": {}}
+    that did not connect (`failed`: name, error, errorCode), and one request shape that holds the
+    `full` tools (name, description, input_schema), after a ToolSearch tool when `search`."""
+    finder = {"name": "ToolSearch", "description": "Find tools.", "input_schema": {}}
     return [
         {
             "type": "attachment",
@@ -273,7 +274,7 @@ def tool_lines(
             "type": "api-request-shape",
             "version": VERSIONS["claude_code"],
             "timestamp": at,
-            "shape": {"tools": [search, *full]},
+            "shape": {"tools": [*([finder] if search else []), *full]},
         },
     ]
 

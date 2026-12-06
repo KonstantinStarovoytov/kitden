@@ -187,6 +187,16 @@ the Claude app, a claude.ai connector, or a plugin Kitden cannot see. A server t
 connect shows why, such as **Needs sign-in**, and the Overview has a card for it. When the chat
 sent no MCP tools, the strip has no such piece. Codex and Cursor are not measured.
 
+When the piece and the line turn amber and the line ends in **tool search off**, Claude Code had
+tool search off in that chat: it sent every MCP tool in full at the start, and the Overview has a
+card for that too. Tool search is on by default, so tools go by name and load when a task needs
+them. It is off when the `ENABLE_TOOL_SEARCH` environment variable is `false` (it can be set
+under `env` in a Claude Code settings file); when it is `auto` and your tools are small (under
+10% of the context window by default); when the `ToolSearch` tool is denied in your permissions;
+and on some older models and hosts. Kitden says that it was off, not why, and does not change it.
+To turn it back on, remove `ENABLE_TOOL_SEARCH=false` or stop denying `ToolSearch`
+([Claude Code: tool search](https://code.claude.com/docs/en/mcp)).
+
 **The groups** sort the skills by where they come from, with the Library's names: each plugin,
 **Your skills**, a project's skills, the plugins from your Claude account, and **Built into Claude
 Code** or **Built into Codex**. A skill removed since the last chat is not on the page and no longer

@@ -91,7 +91,17 @@ def test_the_last_request_gives_the_tools_in_full(tmp_path):
 def test_a_tool_with_no_description_still_has_a_size(tmp_path):
     log = write(tmp_path, [shape({"name": "mcp__browser__open"})])
     assert read_tools(log).full == (FullTool("mcp__browser__open", 68, False),)
-    assert read_tools(log).search is None
+    assert read_tools(log).search is False
+
+
+def test_no_search_tool_and_an_mcp_tool_means_search_was_off(tmp_path):
+    assert read_tools(write(tmp_path, [shape(OPEN)])).search is False
+
+
+def test_search_is_unknown_without_mcp_tools_or_without_a_shape(tmp_path):
+    assert read_tools(write(tmp_path, [shape({"name": "Bash"})])).search is None
+    assert read_tools(write(tmp_path, [delta(["mcp__a__b"])])).search is None
+    assert read_tools(write(tmp_path, [shape(SEARCH, OPEN)])).search is True
 
 
 def test_servers_that_did_not_connect_are_the_last_lists_seen(tmp_path):
@@ -162,6 +172,14 @@ def test_a_log_changed_on_disk_is_read_again(tmp_path):
     log.write_text(json.dumps(delta(["mcp__a__b", "mcp__c__d"])) + "\n")
     os.utime(log, ns=(1, 1))
     assert read_tools(log).names == ("mcp__a__b", "mcp__c__d")
+
+
+def test_search_turned_on_after_a_read_is_read_again(tmp_path):
+    log = write(tmp_path, [shape(OPEN)])
+    assert read_tools(log).search is False
+    log.write_text(json.dumps(shape(SEARCH, OPEN)) + "\n")
+    os.utime(log, ns=(1, 1))
+    assert read_tools(log).search is True
 
 
 def test_lines_that_only_mention_a_shape_do_not_hide_the_record(tmp_path):

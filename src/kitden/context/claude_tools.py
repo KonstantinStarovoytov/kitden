@@ -32,7 +32,9 @@ class Failed:
 class ToolsSent:
     names: tuple[str, ...] | None  # the mcp__ names listed, sorted; None: no deferred-tools record
     full: tuple[FullTool, ...] | None  # the mcp__ tools of the last request; None: no shape record
-    search: bool | None  # True: a tool named ToolSearch was in the last request; else None
+    # Tool search in the last request. True: a tool named ToolSearch; False: no ToolSearch and
+    # at least one mcp__ tool; None: no shape record, or neither.
+    search: bool | None
     failed: tuple[Failed, ...] = ()  # needs sign-in first, then failed, each in the record's order
 
 
@@ -96,10 +98,11 @@ def _tools(line: bytes) -> list | None:
 
 
 def _full(tools: list) -> tuple[tuple[FullTool, ...], bool | None]:
-    """The mcp__ tools of one request, in its order, and whether ToolSearch was among them.
-    A description or schema is read only for its length."""
+    """The mcp__ tools of one request, in its order, and whether tool search was on: True with
+    a tool named ToolSearch, False without it and with an mcp__ tool, else None. A description
+    or schema is read only for its length."""
     full = []
-    search = None
+    search = False
     for tool in tools:
         name = tool.get("name") if isinstance(tool, dict) else None
         if not isinstance(name, str):
@@ -113,7 +116,7 @@ def _full(tools: list) -> tuple[tuple[FullTool, ...], bool | None]:
                 "input_schema": tool.get("input_schema"),
             }
             full.append(FullTool(name, len(_compact(sized)), tool.get("defer_loading") is True))
-    return tuple(full), search
+    return tuple(full), True if search else (False if full else None)
 
 
 def _failed(needs_auth: list, failed: list) -> tuple[Failed, ...]:

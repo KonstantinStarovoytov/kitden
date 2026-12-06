@@ -15,6 +15,7 @@ from kitden.demo import (
     demo_build,
     keychain_file,
 )
+from kitden.demo.sample import tool_lines
 from kitden.local_gateway.project import project_chain
 from kitden.local_gateway.settings import (
     deciding_project,
@@ -280,6 +281,16 @@ def test_the_medium_sample_chat_lists_the_gateway_tools(tmp_path):
     cached = [t["name"] for tools in load_tools(home).values() for t in tools]
     assert sent.names == tuple(sorted(f"mcp__kitden__{name}" for name in cached))
     assert (sent.full, sent.search, sent.failed) == ((), True, ())
+
+
+def test_tool_lines_can_leave_out_tool_search(tmp_path):
+    tool = {"name": "mcp__browser__open", "description": "Open a page.", "input_schema": {}}
+    log = tmp_path / "chat.jsonl"
+    lines = tool_lines([], full=[tool], search=False)
+    log.write_text("".join(json.dumps(line) + "\n" for line in lines))
+    sent = read_tools(log)
+    assert sent is not None
+    assert sent.search is False
 
 
 @pytest.mark.parametrize("size", ["small", "large"])

@@ -134,6 +134,11 @@ TOOLS_FAILED_WHY = {
 }
 TOOLS_FAILED_MORE = "{servers} and {n} more"
 
+# The Overview card for a client's last chat that had tool search off and sent every MCP tool in
+# full: its name (one tool, more) and its line.
+TOOLS_FULL_TITLE = ("1 MCP tool was sent in full", "{n} MCP tools were sent in full")
+TOOLS_FULL_LINE = "Tool search was off in your last {client} chat: {chars} characters."
+
 # The tag a cell carries in a project view: "This project" when the project's own settings
 # decide it (a project item that wins over a shared one), "Only this project" for an item only
 # that project has. A cell that follows the shared setup carries none, and so does every cell

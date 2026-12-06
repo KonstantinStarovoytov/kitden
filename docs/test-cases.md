@@ -932,7 +932,7 @@ How to read it:
 
 ## Context
 
-78 cases with a test · 2 with no test yet.
+79 cases with a test · 2 with no test yet.
 
 <details>
 <summary><b>The limit line</b> · 15</summary>
@@ -2119,7 +2119,7 @@ How to read it:
 </details>
 
 <details>
-<summary><b>MCP tools</b> · 2</summary>
+<summary><b>MCP tools</b> · 3</summary>
 
 <details>
 <summary>C77. The MCP tools fact opens the servers, and only Claude Code has it</summary>
@@ -2130,7 +2130,7 @@ How to read it:
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Open Context on Claude Code | Beside "Context window" a button reads "MCP tools: N names · N characters"; the strip's words do not say "MCP tools" |
+| 1 | Open Context on Claude Code | Beside "Context window" a button reads "MCP tools: N names · N characters", not in amber; the strip's words do not say "MCP tools" |
 | 2 | Click the button | Details show the kicker "MCP tools" and kitden under the head **Servers** |
 | 3 | Click **Close** | Focus is back on the button |
 | 4 | Press **Codex** | No MCP tools button; the strip says "Rest of the window: not measured (system prompt, MCP tools, instruction files, hooks, the chat)" |
@@ -2148,6 +2148,20 @@ How to read it:
 | 1 | Setup: the last Claude Code chat sent one tool in full from browser; its log says linear needs sign-in and postgres did not answer; none of the three is in the settings | — |
 | 2 | Open Context on Claude Code | The MCP tools button says "1 in full" |
 | 3 | Click it | Under the head **Not in your settings**: linear "Needs sign-in" and postgres "Did not answer", both in amber, then browser, not in amber; kitden is under **Servers**; no row says "not in your settings" |
+
+</details>
+<details>
+<summary>C79. A chat with tool search off is amber on Context and has an Overview card</summary>
+
+**Why:** A person would not learn that their last chat sent every MCP tool in full.<br>
+**Test:** `test_context_tools.py::test_a_chat_with_tool_search_off_is_amber_and_on_the_overview`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the last Claude Code chat sent two tools in full from browser, with no ToolSearch tool | — |
+| 2 | Open the Overview | A card says "2 MCP tools were sent in full" |
+| 3 | Press **Open in Context** on it | Context opens with **Claude Code** pressed; the MCP tools button reads "MCP tools: 2 in full · N characters · tool search off", in amber |
 
 </details>
 
