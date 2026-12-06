@@ -3,9 +3,10 @@
 For Claude Code and Codex. Six skills, so an agent can tell you what your coding tools load, why,
 and whether your skills fit in the context.
 
-The plugin has no MCP server and nothing that runs by itself: no hooks and no commands. Its
-skills run the command `kitden show`, which changes none of your settings. Kitden's MCP server
-gives the same answers as tools: use the plugin or the server in a client, not both
+The plugin has no MCP server and nothing that runs by itself: no hooks, and no commands but its
+skills. They run `kitden show`, which changes none of your settings; `open` runs `kitden open`,
+and `install` installs Kitden after your yes. Kitden's MCP server gives the same answers as
+tools: use the plugin or the server in a client, not both
 ([which to use](../../docs/guide.md#for-agents-the-plugin-or-the-mcp-server)).
 
 The plugin does not hold the program. It needs [Kitden](https://pypi.org/project/kitden/) 0.7.2
@@ -97,8 +98,10 @@ starts with `~/`, so it leaves out the home folder's own path and your user name
 outside it is given whole. When `kitden show item` finds nothing, it names the files Kitden could
 not read.
 
-The install is the one step that goes online, and only after your yes. The agent uses uv or
-Homebrew. With neither, it gives you a link to Kitden's install steps.
+`kitden show` does not go online. The page that `open` starts does, as
+[PRIVACY.md](../../PRIVACY.md#when-kitden-goes-online) says. The install goes online only
+after your yes. The agent uses uv or Homebrew. With neither, it gives you a link to Kitden's
+install steps.
 
 ## If something goes wrong
 
