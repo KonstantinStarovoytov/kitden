@@ -1,10 +1,10 @@
 # README media
 
-The README shows the logo, one bold line on what Kitden shows, and five parts: the map,
-whether skills fit, find and add, the gateway, and why it is safe. Then come the other
-features and how to start. Steps, privacy and limits live in the [guide](guide.md). Each part
-has a heading and a few plain sentences; the first four have a picture of the real page, with
-no caption.
+The README shows the logo, one bold line on what Kitden shows, the `kitden scan` command with a
+sample of its output, and five parts: whether skills fit, the map, find and add, the gateway,
+and why it is safe. Then come the other features and how to start. Steps, privacy and limits
+live in the [guide](guide.md). Each part has a heading and a few plain sentences; the first four
+have a picture of the real page, with no caption.
 
 ## Scenes
 

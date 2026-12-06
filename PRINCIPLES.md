@@ -18,7 +18,8 @@ Every change is judged against these. Reviewers read this file.
   name, the client and an action; paths, addresses and commands stay behind Details.
 - **Fast to open.**
 - **Local only and secure.** Nothing leaves the computer except what the person asks for (a
-  catalog, a remote server). A token goes only to its own server.
+  catalog, a remote server) and a check for a newer Kitden, at most once a day. A token goes only
+  to its own server.
 - **Safe to change.** Every change to a client's settings goes through preview, Apply with a
   backup, verify and Undo.
 

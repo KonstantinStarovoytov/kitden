@@ -7,8 +7,7 @@ Find what this project loads and does not need. You suggest; the user makes the 
 
 1. In the project's folder run `kitden show findings --client CLIENT`, then
    `kitden show setup --client CLIENT`, for the client you run in (`claude_code`, `codex` or
-   `cursor`). Kitden 0.12 and before gives the findings of every client: keep those about
-   yours. Look at another client only if the user asks. If `kitden` is not found or the
+   `cursor`). Look at another client only if the user asks. If `kitden` is not found or the
    command fails as unknown, follow the kitden `install` skill.
 2. Learn what the project is: read its README and its manifest (`package.json`,
    `pyproject.toml`), and use what the user asked for in this session. Read no more
@@ -23,6 +22,6 @@ Find what this project loads and does not need. You suggest; the user makes the 
    Suggest Off before removing. An item with no `switch` that can only be removed is removed
    for every project: say so. Pass a `change_hint` on: only the client itself can change that
    item.
-6. Say what you judged by: what the project is. Kitden does not tell how often an item is used.
+6. Say what you judged by: what the project is, not how often an item was used.
 7. Do not edit client settings files. Run `kitden open` and send the user to the page, which
    previews, backs up and can undo every change.

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / "plugins/kitden"
 SKILLS = ("audit", "before-install", "context", "install", "open", "show-setup")
 # `kitden show` came with this version: the skills run it.
-NEEDS = "0.7.2"
+NEEDS = "1.0.0"
 UPGRADE = "uv tool upgrade kitden"
 INSTALL = "uv tool install --python 3.13 kitden"
 BREW = "brew install konstantinstarovoytov/tap/kitden"

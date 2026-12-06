@@ -25,7 +25,7 @@ export const LIBRARY_STATUS = { added: "Added", every: "In every client", previe
 const PILL = [["all", "All"], ["plugin", "Plugins"], ["skill", "Skills"]];
 const KIND_ICONS = { plugin: "puzzle", skill: "sparkles" };
 const INSTALLS = { plugin: "plugin.install", skill: "skill.install" };
-// The data-focus key of "+ Add plugins" in the page header (map-page.js addHeadButton).
+// The data-focus key of "+ Add" in the page header (map-page.js addHeadButton).
 const ADD_KEY = "add:plugins";
 
 // The clients a row adds to: those that can take it and lack it, in column order.
@@ -117,7 +117,7 @@ const LIBRARY = {
 };
 
 // Open the panel beside the map. `from` is the button that gets focus back when it closes,
-// "+ Add plugins" unless said.
+// "+ Add" unless said.
 export function openLibraryAdd(options = {}) {
   letGoLibraryMap();
   if (options.from) options.from.focus({ preventScroll: true });
@@ -132,7 +132,7 @@ export function openLocalLibraryAdd(options = {}) {
   return openAddPanel(LIBRARY, options);
 }
 
-// "+ Add plugins" in the page header, or the Add a plugin card, opens the panel. An Apply's adds
+// "+ Add" in the page header, or the Add a plugin card, opens the panel. An Apply's adds
 // say Added once the page has read the result (the tray empties after it), and an open panel
 // reads the marketplaces again after every Apply or Undo.
 export function initLibraryAdd() {
