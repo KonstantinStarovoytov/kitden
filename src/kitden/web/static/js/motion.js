@@ -58,10 +58,13 @@ export function shake(node) {
   return animateTo(node, [at("0"), at("-7px"), at("6px"), at("-3px"), at("0")], { dur: 380, ease: "ease-out", fill: "none" });
 }
 
-// Blocks fade in and lift a little, one step after the other.
+// Blocks fade in and lift a little, one step after the other. The last one starts within STAGGER
+// ms of the first: a longer list spreads its blocks evenly over that, as the map's entrance does.
+const STAGGER = 480;
 export function rise(nodes, { delay = 0, step = 0, y = 6, dur = 260 } = {}) {
+  const gap = nodes.length > 1 ? Math.min(step, STAGGER / (nodes.length - 1)) : 0;
   nodes.forEach((node, index) => {
-    animateTo(node, [{ opacity: 0, transform: `translateY(${y}px)` }, { opacity: 1, transform: "none" }], { dur, delay: delay + index * step });
+    animateTo(node, [{ opacity: 0, transform: `translateY(${y}px)` }, { opacity: 1, transform: "none" }], { dur, delay: delay + index * gap });
   });
 }
 

@@ -19,6 +19,8 @@ What Kitden does today and what comes next. Ideas and bugs:
   MCP tools took, by server, and the Overview says when a server did not connect (#296).
 - **Tool search off:** when a Claude Code chat sent every MCP tool in full because tool search
   was off, Context marks its MCP tools in amber and the Overview says so (#298).
+- **A long list comes in fast:** the rows of a long list, such as Changes, no longer take
+  seconds to come in one by one; the last row starts within half a second (#N).
 
 ### 1.1.1
 
