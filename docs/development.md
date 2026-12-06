@@ -71,10 +71,10 @@ account.
 
 ## Browser tests
 
-Each main feature of the page gets a browser test (or a few) that does it as a user does, on
-a sandbox sample, with no network and no real client. Each starts from a fresh page and
-needs no other test. [Test cases](test-cases.md) says what each test does, step by step; give a
-new test its case there (a unit test checks that every browser test is named).
+A browser test does a main feature of the page as a user does, on a sandbox sample, with no
+network and no real client. Each starts from a fresh page and needs no other test.
+[Test cases](test-cases.md) says what each test does, step by step, and marks what has no test
+yet; give a new test its case there (a unit test checks that every browser test is named).
 
 `test_catalog_search.py`, `test_add_source.py`, `test_catalog_skill.py` and `test_update.py`
 use the `sample` fixture: the demo's sample, not in demo mode, with the stand-ins of
@@ -233,8 +233,8 @@ One page run takes about 45 s; this command makes six (a warm-up and 2 runs for 
 version), so about 5 minutes. To measure the gateway too, run `uv sync` and add
 `--gateway "$PWD/.venv/bin/python"`; with `--runs 1` that took 4.5 minutes on a Mac. macOS
 takes memory back from an idle process, so the memory numbers that count come from Linux.
-On GitHub a night should take about 20 runner minutes, and a backfill of 13 releases about 60
-minutes plus the installs; these are estimates until the first runs there.
+On GitHub a night takes about 14 runner minutes (14 nights to 2026-12-06: median 13.6, from
+13.2 to 13.8), and the first backfill of the releases took 54.
 
 Every night `.github/workflows/use.yml` measures the newest release (A) and `main` (B), 5 runs
 each, and keeps the numbers on the branch `use-numbers`: `nights/<date>.json`,
@@ -355,7 +355,7 @@ A release is one pull request. You review it and merge it; the rest happens on i
    **Auto** and the agent picks the next minor or patch, or pick **Features (0.X.0)** for the
    next minor, **Fixes (0.0.X)** for the next patch or **Major (X.0.0)** for the next major
    (1.1.x gives 2.0.0; the agent never picks a major itself). The run opens one pull request,
-   "Kitden X.Y.Z": the version in all eight places, `docs/releases/vX.Y.Z.md`, ROADMAP
+   "Kitden X.Y.Z": the version in all seven places, `docs/releases/vX.Y.Z.md`, ROADMAP
    ("### Not yet released" becomes the version), README and policy edits, the guide and the
    plugin README when they change, and the checks from
    [Check before a release](#check-before-a-release) that this release touches. Every README
@@ -381,7 +381,8 @@ Then, with no step from you:
   tag, and opens the formula pull request in the
   [Homebrew tap](https://github.com/KonstantinStarovoytov/homebrew-tap), where `brew pr-pull`
   merges it and makes the bottles. When the dependencies changed, the tap's daily autobump
-  opens that pull request the next day instead. The run's summary shows each store's version.
+  opens that pull request the next day instead. The run's summary shows each store's version;
+  the Claude plugin directory and Glama show as "check by hand".
 - Both of Kitden's plugin marketplaces read the plugin from the `release` branch. The
   marketplace files are still read from `main`; their plugin entry is a `git-subdir` source
   with `"ref": "release"`, which Claude Code and Codex both support (checked 2026-11-12:
@@ -429,8 +430,8 @@ Every night the tests also run on four systems and two Pythons
 with Python 3.13 and 3.14. The `browser` job of the same workflow runs the browser tests in
 Chromium on Ubuntu. The `engines` job runs them again in Google Chrome and Firefox on Ubuntu
 and in WebKit on macOS.
-When a job of either scheduled run is red, the desk in kitden-sdlc opens a `ci-failure` issue
-for it, rewrites it each day and closes it when the job is green again.
+When a part of the nightly run is red, the desk in kitden-sdlc opens a `ci-failure` issue
+for it, rewrites it each day and closes it when the part is green again.
 Once a week and after each push to `main`, OpenSSF Scorecard rates how the repository is kept
 safe (`.github/workflows/scorecard.yml`): its findings go to the Security tab and its score to
 scorecard.dev.
