@@ -37,8 +37,8 @@ nothing from it.
   it in has no chat, it reads the client's last chat in any folder and also prints that folder's
   path. `kitden show context` does the same, unless you give `--project`.
 - A skill's description, from its `SKILL.md`. The page shows it in the skill's Details, and
-  `kitden show context` prints it (see "The plugin and your agent"). Its `when_to_use` is read
-  only for its size. Kitden keeps none of it.
+  `kitden show context` prints it (see "The plugin, the MCP server and your agent"). Its
+  `when_to_use` is read only for its size. Kitden keeps none of it.
 - The plugins the Claude app gives Claude Code from your Claude account, from the app's own
   folder: its list of them, each plugin's `plugin.json`, the names of what it holds, and whether
   the app gives it. When you turn one off on the page and press Apply, Kitden writes its key in
@@ -91,6 +91,16 @@ nothing from it.
   on, and it is used again only for one hour and only while Codex's `config.toml` is unchanged (a plugin
   switched in Codex on another computer does not change that file). Kitden writes it when the
   page, `kitden scan` or `kitden show` asks Codex, and only when Codex answered.
+- `gateway-tools.json` keeps the tools each gateway server lists (name, description, inputs,
+  and its title and hints when it has them), `gateway-names.json` which server each tool name
+  belongs to, and `gateway-refused.json` the remote servers that turned down a call, with the time.
+- `update.json` keeps when Kitden last asked for a newer version, how it was installed, and the
+  latest version found. After an update, `updated.json` holds the new version, the path of its
+  program and the time, so a running gateway can move to it.
+- The page's own files: `page.lock` while it runs, `page.json` with its port, private link,
+  process number and start time, and `page.log` with what a background page prints.
+- The `discovery` folder keeps the GitHub sources you added (`sources.json`), the search results
+  you looked at, and the skill and plugin files Kitden downloaded to show or add them.
 - The page keeps a few small choices in your browser's own storage for `127.0.0.1`: the theme,
   the columns you hid in the Library, which hints you have seen and which restart notes you
   dismissed, and, while an update runs, the old version number. They never leave your browser.

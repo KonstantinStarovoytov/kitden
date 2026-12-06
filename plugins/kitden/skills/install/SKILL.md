@@ -7,7 +7,7 @@ Kitden is a separate open-source program; the kitden skills run its command. It 
 and Linux. Install or update it only when the user says yes. On Windows, say that Kitden does not
 run there yet, and stop.
 
-1. Run `kitden --version`. If it prints 0.7.2 or later, nothing is missing: go back to the task.
+1. Run `kitden --version`. If it prints 1.0.0 or later, nothing is missing: go back to the task.
 2. Ask the user first. Say that Kitden is not installed or is too old, and show the one line you
    would run. Without a yes, leave the line with them and stop.
 3. Use the first way that fits this computer:

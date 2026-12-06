@@ -308,7 +308,7 @@ function tile(block) {
 // block held off its place, and how to draw again.
 const onMap = { view: null, answer: null, model: null, open: new Set(), selected: null, pages: new Map(), spread: new Set(), found: null, searched: "", project: null, unfolds: false, folded: false, layout: null, drag: null, home: null, redraw: () => drawMap() };
 
-// "+ Add plugins" in the page header: `fn(button)` opens the add panel (library-add.js).
+// "+ Add" in the page header: `fn(button)` opens the add panel (library-add.js).
 let addHook = null;
 export function onLibraryAdd(fn) {
   addHook = fn;
