@@ -79,7 +79,8 @@ CLAUDE_RULED = frozenset(
 CLAUDE_BUILT_IN = CLAUDE_ALWAYS_FULL | CLAUDE_RULED | {"ship-local", "steward"}
 
 # checked 2026-11-07 (Claude Code 2.1.311, two test chats): the skill list may use 1% of the
-# window, and one description is cut at 1536 characters.
+# window, and one skill's `description` and `when_to_use` together are cut at 1536 characters
+# (`skillListingMaxDescChars` changes it, docs/clients.md).
 CLAUDE_SHARE = 0.01
 CLAUDE_DESCRIPTION_CAP = 1536
 # The shares Kitden offers for skillListingBudgetFraction, as exact values, smallest first: the

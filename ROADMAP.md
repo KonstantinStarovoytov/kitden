@@ -27,6 +27,10 @@ What Kitden does today and what comes next. Ideas and bugs:
   its `compress_skill_paths` setting) and the line that counts skills left out, and checks a
   skill's short description, which Codex sends in place of the long one, so it is no longer
   called cut. A cloud or executor package skill on the list no longer makes it unreadable.
+- **What a client skips, and plugins it was missing:** Claude Code items it does not load (a
+  `CLAUDE.md` over 4 MiB, a skill or command named `anthropic-skills`, a server with a `url` and
+  no `type`) show Off with the reason. Plugins in Claude Code's skills folder and in Cursor's
+  local plugins folder are listed.
 - **The plugin needs Kitden 1.0:** its skills use answers that came in 1.0, so the install skill
   now offers an update for an older Kitden (#299).
 

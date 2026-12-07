@@ -102,6 +102,19 @@ AGENTS_IDS = ("cc-plugin-agents-md@builtin", "agents-md@builtin")
 # organization's files, in kitden.system's claude_managed_dir.
 MANAGED_SETTINGS = "managed-settings.json"
 MANAGED_MCP = "managed-mcp.json"
+# Items of the user's and projects' own that Claude Code skips, and why.
+# checked 2026-12-07 (code.claude.com/docs/en/memory, "My CLAUDE.md is too large"): a CLAUDE.md
+# over 4 MiB is skipped.
+TOO_BIG = 4 * 1024 * 1024
+TOO_BIG_OFF = "Off: Claude Code skips a CLAUDE.md over 4 MiB."
+# checked 2026-12-07 (code.claude.com/docs/en/skills, "Names reserved for synced skills";
+# /en/errors): from 2.1.282 a skill folder, a skill's `name`, or a file or folder in `commands`
+# named `anthropic-skills` or `anthropic-skills:<x>` does not load. A plugin's own parts do.
+RESERVED = "anthropic-skills"
+RESERVED_OFF = "Off: Claude Code keeps the name anthropic-skills for skills from claude.ai."
+# checked 2026-12-07 (code.claude.com/docs/en/mcp, "Option 1: Add a remote HTTP server"): an
+# entry of `.mcp.json` or `~/.claude.json` with a `url` and no `type` is read as stdio and skipped.
+NO_TYPE_OFF = "Off: Claude Code skips a server with a url and no type."
 
 
 def _instruction_files(folder: Path) -> list:
@@ -311,6 +324,65 @@ LOCKS = ("skills", "agents", "hooks", "mcp")
 OWN_SCOPES = (Scope.USER, Scope.LOCAL, Scope.PROJECT)
 
 
+def _reserved(name: str) -> bool:
+    return name == RESERVED or name.startswith(RESERVED + ":")
+
+
+def _skip_reason(item: Item) -> str | None:
+    """Why Claude Code skips one of the user's or a project's own items, else None."""
+    if item.client != CLIENT or item.scope not in OWN_SCOPES:
+        return None
+    fields = dict(item.summary)
+    if item.kind is ItemKind.MCP_SERVER:
+        return NO_TYPE_OFF if "url" in fields and "type" not in fields else None
+    path = Path(item.source.path or "")
+    if item.kind is ItemKind.SKILL:
+        # The folder Claude Code sees: the link's name when the folder is a link.
+        seen = Path(item.source.link_path) if item.source.link_path else path
+        folder = seen.parent.name if seen.name == "SKILL.md" else seen.name
+        return RESERVED_OFF if _reserved(item.name) or _reserved(folder) else None
+    if item.kind is not ItemKind.INSTRUCTIONS:
+        return None
+    if fields.get("category") == "command" and _reserved(item.name):
+        return RESERVED_OFF
+    if path.name in ("CLAUDE.md", "CLAUDE.local.md"):
+        try:
+            return TOO_BIG_OFF if path.stat().st_size > TOO_BIG else None
+        except OSError:
+            return None
+    return None
+
+
+def _apply_skips(items: list[Item]) -> list[Item]:
+    """The items with those Claude Code skips turned off, with the reason."""
+    out = []
+    for i in items:
+        why = _skip_reason(i)
+        if why:
+            i = replace(i, enabled=Enabled.OFF, change_hint=why, project_rules=(), skill_state=None)
+        out.append(i)
+    return out
+
+
+def _skills_dir_plugins(read: Reader, folder: Path) -> list[tuple[str, Path, bool]]:
+    """(id, folder, on by default) of each plugin in a skills folder.
+
+    checked 2026-12-07 (code.claude.com/docs/en/plugins/loading, "Find where a plugin came
+    from"; /en/skills): a folder in the skills folder with `.claude-plugin/plugin.json` is the
+    plugin `<name>@skills-dir`, `<name>` from the manifest. A settings key turns it on or off;
+    with none, the manifest's `defaultEnabled` does."""
+    found = []
+    for entry in sorted(folder.iterdir()) if folder.is_dir() else []:
+        manifest = entry / ".claude-plugin/plugin.json"
+        if entry.name.startswith(".") or not manifest.is_file():
+            continue
+        about = as_dict(read.json(manifest))
+        name = about.get("name")
+        if isinstance(name, str) and name and "@" not in name:
+            found.append((name + "@skills-dir", entry, about.get("defaultEnabled") is not False))
+    return found
+
+
 def _org_off(item: Item) -> Item:
     return replace(
         item,
@@ -357,7 +429,9 @@ def _apply_org(
             or (i.kind is ItemKind.PLUGIN and i.name.endswith("@skills-dir") and bool(locks))
         )
         cut = managed_mcp and server and i.scope in (*OWN_SCOPES, Scope.PLUGIN)
-        out.append(_org_off(i) if i.client == CLIENT and (locked or cut) else i)
+        # A skills-folder plugin's parts go with it.
+        part = i.scope is Scope.PLUGIN and (i.plugin or "").endswith("@skills-dir") and bool(locks)
+        out.append(_org_off(i) if i.client == CLIENT and (locked or cut or part) else i)
     return out
 
 
@@ -729,6 +803,8 @@ class ClaudeCodeAdapter(ClientAdapter):
                     break
         for plugin in account_plugins(claude_desktop_dir(self.home), read):
             out.setdefault(plugin.id, plugin.folder)
+        for plugin_id, folder, _ in _skills_dir_plugins(read, self.user_skills()):
+            out.setdefault(plugin_id, folder)
         return out
 
     def setup_server_step(self, command: str, args: list[str]) -> Step:
@@ -915,6 +991,26 @@ class ClaudeCodeAdapter(ClientAdapter):
                 where = as_dict(install).get("installPath", "")
                 if isinstance(where, str):
                     scan.items += self._plugin_parts(read, Path(where), state_on)
+        # Plugins in the user's skills folder. A project's are not read (docs/clients.md).
+        for plugin_id, folder, by_default in _skills_dir_plugins(read, self.user_skills()):
+            ruled = settings_known and isinstance(enabled.get(plugin_id), bool)
+            state_on = _on(enabled[plugin_id] if ruled else by_default)
+            if not settings_known:
+                state_on = Enabled.UNKNOWN
+            if plugin_id in org_plugins:
+                state_on = _on(org_plugins[plugin_id])
+            scan.items.append(
+                Item(
+                    client=CLIENT,
+                    kind=ItemKind.PLUGIN,
+                    name=plugin_id,
+                    source=file_source(settings_path, CLIENT, f"enabledPlugins.{plugin_id}"),
+                    scope=Scope.USER,
+                    enabled=state_on,
+                    state_scope=Scope.USER if ruled else None,
+                )
+            )
+            scan.items += self._plugin_parts(read, folder, state_on, plugin_id)
         for plugin in account_plugins(claude_desktop_dir(self.home), read):
             scan.items += self._account_plugin(read, plugin, enabled, settings_known)
         account = Source(
@@ -990,7 +1086,9 @@ class ClaudeCodeAdapter(ClientAdapter):
         servers = as_dict(read.json(desktop_path)).get("mcpServers")
         scan.items += mcp_items(DESKTOP, servers, desktop_path, Scope.USER)
 
-        # Last, once every item and its rules are known: the organization's lock wins over them.
+        # Last, once every item and its rules are known: what Claude Code skips, then the
+        # organization's lock, which wins over them.
+        scan.items = _apply_skips(scan.items)
         scan.items = _apply_org(scan.items, locks, isinstance(mcp_file, dict), org_plugins)
         scan.problems = read.problems
         return scan

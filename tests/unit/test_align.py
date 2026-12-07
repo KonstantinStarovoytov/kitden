@@ -284,7 +284,8 @@ def test_when_every_add_makes_a_duplicate_the_review_still_lists_them(tmp_path):
     home = make_home(tmp_path, "claude_code/2.1.283", "codex/0.159.2")
     api = home / "work/api"
     api.mkdir(parents=True, exist_ok=True)
-    claude = {"projects": {str(api): {}}, "mcpServers": {"neon": {"url": "https://a.invalid/mcp"}}}
+    neon = {"type": "http", "url": "https://a.invalid/mcp"}
+    claude = {"projects": {str(api): {}}, "mcpServers": {"neon": neon}}
     (home / ".claude.json").write_text(json.dumps(claude))
     (home / ".codex/config.toml").write_text('[mcp_servers.Neon]\nurl = "https://b.invalid/mcp"\n')
     for folder in (".claude/skills", ".agents/skills", ".codex/skills", ".claude/plugins"):

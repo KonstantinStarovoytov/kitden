@@ -53,7 +53,8 @@ Code's files are read from `~/.claude`, or from the folders that `CLAUDE_CONFIG_
 includes the limits Claude Code's settings set for the skill list (`skillListingBudgetFraction`
 and `skillListingMaxDescChars`); only the Kitden page, after your Apply, can raise the first,
 and Codex's `[skills] max_context_tokens`, and for Codex each cached plugin's `plugin.json`,
-for the plugin's name. It also reads Claude Code's organization files, `managed-settings.json`
+for the plugin's name. It reads the `plugin.json` of each plugin in Claude Code's skills folder
+and in `~/.cursor/plugins/local`, and the size of each `CLAUDE.md`. It also reads Claude Code's organization files, `managed-settings.json`
 and `managed-mcp.json`, from `/Library/Application Support/ClaudeCode` on macOS or
 `/etc/claude-code` on Linux. From them it lists the organization's MCP servers and plugin
 settings, and reads `strictPluginOnlyCustomization` and the organization's `enabledPlugins`, to

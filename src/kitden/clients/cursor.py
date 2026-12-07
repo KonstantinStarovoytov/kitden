@@ -71,6 +71,7 @@ REACTIVE_KEY = (
     "src.vs.platform.reactivestorage.browser.reactiveStorageServiceImpl"
     ".persistentStorage.applicationUser"
 )
+LOCAL_HINT = "Cursor loads it from its local plugins folder."
 INSTALLED_PREFIX = "cursor.plugins.installedIds."
 SWITCHES = ("thirdPartyExtensibilityEnabled", "importPluginsFromClaudeOnBoot")
 MAX_SKILL_DEPTH = 4
@@ -189,6 +190,7 @@ class CursorAdapter(ClientAdapter):
 
         scan.items += self._instructions(workspaces)
         scan.items += self._plugins(installed)
+        scan.items += self._local_plugins(read)
         if import_claude_plugins:
             scan.items += self._claude_plugins(read)
 
@@ -305,6 +307,37 @@ class CursorAdapter(ClientAdapter):
                     project=place,
                     enabled=Enabled.ON,
                     change_hint=CURSOR_HINT,
+                )
+            )
+        return items
+
+    def _local_plugins(self, read: Reader) -> list[Item]:
+        """Plugins in `~/.cursor/plugins/local`, named by their manifest.
+
+        checked 2026-12-07 (docs.grok.com/build/agents-window/plugins, "Test plugins locally"):
+        Cursor loads each folder there that has a `plugin.json` or `.cursor-plugin/plugin.json`,
+        when local plugin imports are allowed (off by default only on Enterprise). A link loads
+        only when its target is inside that folder."""
+        local = self.home / ".cursor/plugins/local"
+        inside = os.path.realpath(local) + os.sep
+        items = []
+        for folder in sorted(local.iterdir()) if local.is_dir() else []:
+            manifests = [folder / "plugin.json", folder / ".cursor-plugin/plugin.json"]
+            manifest = next((m for m in manifests if m.is_file()), None)
+            if folder.name.startswith(".") or manifest is None:
+                continue
+            if folder.is_symlink() and not os.path.realpath(folder).startswith(inside):
+                continue
+            name = as_dict(read.json(manifest)).get("name")
+            items.append(
+                Item(
+                    client=CLIENT,
+                    kind=ItemKind.PLUGIN,
+                    name=name if isinstance(name, str) and name else folder.name,
+                    source=Source(kind=SourceKind.PLUGIN, path=str(folder), owner_client=CLIENT),
+                    scope=Scope.USER,
+                    enabled=Enabled.ON,
+                    change_hint=LOCAL_HINT,
                 )
             )
         return items

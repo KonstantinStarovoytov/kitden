@@ -16,7 +16,9 @@ nothing from it.
   `[skills] max_context_tokens` in its `config.toml`, with a backup you can undo. When you turn a
   Codex skill, plugin or MCP server on or off and press Apply, Kitden writes its `enabled` key in
   `config.toml`, or in a trusted project's `.codex/config.toml`, with a backup you can undo.
-  For Codex it also reads each cached plugin's `plugin.json`, for the plugin's name.
+  For Codex it also reads each cached plugin's `plugin.json`, for the plugin's name. It reads the
+  `plugin.json` of each plugin in Claude Code's skills folder and in `~/.cursor/plugins/local`,
+  for the plugin's name and whether it is on by default, and the size of each `CLAUDE.md`.
 - Claude Code's organization files, `managed-settings.json` and `managed-mcp.json`, from
   `/Library/Application Support/ClaudeCode` on macOS or `/etc/claude-code` on Linux. Kitden
   lists the organization's MCP servers and plugin settings from them, and from the settings it
