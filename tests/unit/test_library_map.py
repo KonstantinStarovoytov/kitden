@@ -61,6 +61,7 @@ def test_library_map_groups_by_source_in_order(tmp_path):
         (f"marketplace:{MARKET}", MARKET, "store", "marketplace"),
         ("marketplace:openai-bundled", "openai-bundled", "store", "marketplace"),
         ("skills", "Your skills", "user-round", "skills"),
+        ("built_in_codex", "Built into Codex", "package-open", "built_in"),
         ("settings", "Your settings", "settings", "settings"),
     ]
     items = _items(answer)
@@ -96,7 +97,7 @@ def test_library_map_clients_say_what_they_load_not_connected(tmp_path):
     clients = {c["id"]: (c["name"], c["state"], c["words"]) for c in answer["clients"]}
     assert clients == {
         "claude_code": ("Claude Code", "on", "On: 1 plugin · 3 skills"),
-        "codex": ("Codex", "on", "On: 1 plugin · 3 skills"),
+        "codex": ("Codex", "on", "On: 1 plugin · 4 skills"),
         "cursor": ("Cursor", "on", "On: 2 plugins · 7 skills"),
     }
     # The counts are the items drawn with that client on.

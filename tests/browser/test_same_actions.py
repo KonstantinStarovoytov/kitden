@@ -10,7 +10,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.browser.conftest import change_states, wait_until
-from tests.browser.test_limit_line import open_codex, open_context
+from tests.browser.test_limit_line import open_codex, open_context, open_group
 from tests.browser.test_one_state import library, project_id
 
 pytestmark = pytest.mark.browser
@@ -64,6 +64,7 @@ def test_a_skill_turned_off_in_the_library_turns_on_and_takes_name_only_there(pa
 
 def test_a_codex_skill_that_is_off_turns_on_from_context_and_the_library(page, demo):
     open_codex(page)
+    open_group(page, "Your skills")
     page.locator('.ctx-pill[data-skill="code-review"]').click()
     details = page.get_by_role("complementary", name="Details")
     switch = state_switch(details, "Codex · all projects")

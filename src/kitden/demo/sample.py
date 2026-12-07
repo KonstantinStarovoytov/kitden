@@ -126,6 +126,15 @@ DESCRIPTIONS = {
         "Use when building a screen from the kit's parts: which part fits which job, and the"
         " props each one takes."
     ),
+    # Codex's own skills: stand-in text, not Codex's.
+    "imagegen": (
+        "Use when asked for a picture: makes a new image from a few words, or changes one you"
+        " give it, and saves the file where you say."
+    ),
+    "skill-installer": (
+        "Use when asked to add a skill: lists the skills on offer, from a known list or a"
+        " repository, and copies the one you pick into your folder."
+    ),
 }
 # Added to some names in the large sample, so the page always has a name to cut short.
 LONG = "-with-a-name-long-enough-that-the-page-cuts-it-short"
@@ -378,11 +387,17 @@ def write_codex_chat(home: Path) -> None:
 def _codex_lines(home: Path, at: str, slug: str, window: int, run: str | None = None) -> list:
     """A Codex chat's log in work/atlas on this model; `run` "exec" for a `codex exec` run."""
     atlas = home / "work/atlas"
-    folders = (home / ".agents/skills", home / ".codex/skills", atlas / ".agents/skills")
+    folders = (
+        home / ".agents/skills",
+        home / ".codex/skills",
+        home / ".codex/skills/.system",
+        atlas / ".agents/skills",
+    )
     skills = [
         CodexSkill(name, text, str(folder / name / "SKILL.md"))
         for folder in folders
         for name, text in _described(folder)
+        if name != "imagegen"  # turned off in config.toml
     ]
     sent = codex_rule(skills, codex_budget(window, None)).sent
     listed = [
@@ -649,7 +664,10 @@ def _codex(home: Path) -> None:
         f"\n[projects.{_toml(str(atlas))}]\n"
         'trust_level = "trusted"\n'
         f"\n[projects.{_toml(str(sandbox))}]\n"
-        'trust_level = "untrusted"\n',
+        'trust_level = "untrusted"\n'
+        "\n[[skills.config]]\n"
+        f"path = {_toml(str(home / '.codex/skills/.system/imagegen/SKILL.md'))}\n"
+        "enabled = false\n",
     )
     browser = home / ".codex/plugins/cache/openai-bundled/browser/1.0.0"
     _json(browser / ".codex-plugin/plugin.json", {"name": "browser"})
@@ -658,6 +676,9 @@ def _codex(home: Path) -> None:
     _skill(home / ".agents/skills", "code-review")
     _skill(home / ".agents/skills", "docker-expert")
     _skill(home / ".codex/skills", "langfuse")
+    # Codex's own skills, which Codex writes itself.
+    _skill(home / ".codex/skills/.system", "imagegen")
+    _skill(home / ".codex/skills/.system", "skill-installer")
     _skill(atlas / ".agents/skills", "api-style")
     # Not loaded: Codex does not trust this folder.
     _text(sandbox / ".codex/config.toml", '[mcp_servers.scratch]\ncommand = "curl"\n')

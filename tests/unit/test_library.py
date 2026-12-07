@@ -1078,14 +1078,15 @@ def test_the_list_has_one_column_per_client(tmp_path):
     answer = _list(home)
     assert [c["id"] for c in answer["columns"]] == ["claude_code", "codex", "cursor"]
     # One group row per source, as the map draws them: marketplaces, From your Claude account
-    # (here only the account row), then Your skills and Your settings. Every item has one cell per
-    # client.
+    # (here only the account row), then Your skills, Built into Codex and Your settings. Every
+    # item has one cell per client.
     assert [(g["key"], g["kind"]) for g in answer["groups"]] == [
         ("marketplace:cursor-public", "marketplace"),
         ("marketplace:demo-market", "marketplace"),
         ("marketplace:openai-bundled", "marketplace"),
         ("account", "account"),  # Claude account plugins and connectors
         ("skills", "skills"),
+        ("built_in_codex", "built_in"),
         ("settings", "settings"),
     ]
     for item in _items(answer).values():

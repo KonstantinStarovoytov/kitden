@@ -31,6 +31,8 @@ What Kitden does today and what comes next. Ideas and bugs:
   `CLAUDE.md` over 4 MiB, a skill or command named `anthropic-skills`, a server with a `url` and
   no `type`) show Off with the reason. Plugins in Claude Code's skills folder and in Cursor's
   local plugins folder are listed.
+- **Codex's own skills:** the skills Codex brings itself show on List, Map and Context as "Built
+  into Codex", each with an On/Off switch.
 - **The plugin needs Kitden 1.0:** its skills use answers that came in 1.0, so the install skill
   now offers an update for an older Kitden (#299).
 

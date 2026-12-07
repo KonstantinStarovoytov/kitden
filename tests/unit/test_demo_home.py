@@ -262,15 +262,19 @@ def test_the_medium_sample_has_a_last_chat_in_claude_code_and_codex(tmp_path):
         "shared-style",
         "superpowers:planning",
     ]
-    # Codex has room for all four.
+    # Codex has room for all five; its own imagegen is turned off, so its chat did not list it.
     assert codex["windows"][0]["result"]["misfit"] is None
-    assert sorted(s["name"] for s in codex["skills"]) == [
+    on = [s for s in codex["skills"] if s["state"] == "on"]
+    assert sorted(s["name"] for s in on) == [
         "api-style",
         "code-review",
         "docker-expert",
         "langfuse",
+        "skill-installer",
     ]
-    assert all(s["side"] == 0 and s["size"] > 40 for s in codex["skills"])
+    assert all(s["side"] == 0 and s["size"] > 40 for s in on)
+    (off,) = (s for s in codex["skills"] if s["state"] == "off")
+    assert (off["name"], off["group"], off["side"]) == ("imagegen", "built_in", None)
 
 
 def test_the_medium_sample_chat_lists_the_gateway_tools(tmp_path):
@@ -300,8 +304,9 @@ def test_each_sample_has_a_chat_that_lists_every_skill_it_holds(tmp_path, size):
         if card["client"] == "cursor":
             continue
         assert card["checked"]
-        # Each skill on disk is in the list, and each listed skill that is not built in is on disk.
-        assert all(s["side"] is not None for s in card["skills"])
+        # Each skill on disk that is on is in the list, and each listed skill that is not built
+        # in is on disk.
+        assert all(s["side"] is not None or s["state"] == "off" for s in card["skills"])
         assert all(s["item"] or s["source"] for s in card["skills"])
 
 

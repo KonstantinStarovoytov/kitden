@@ -94,7 +94,7 @@ def test_the_fact_opens_the_servers_and_only_claude_code_has_it(page, demo):
     expect(fact).to_be_focused()
     # Codex: no fact, and the strip says MCP tools are among what is not measured.
     codex_tab(page)
-    expect(page.locator("main")).to_contain_text("All 4 sent in full")
+    expect(page.locator("main")).to_contain_text("All 5 sent in full")
     expect(page.locator("button.ctx-fact")).to_have_count(0)
     expect(rest).to_have_text(REST)
 

@@ -10,7 +10,7 @@ import pytest
 from playwright.sync_api import expect
 
 from kitden.demo.sample import write_claude_chat
-from tests.browser.test_limit_line import open_context
+from tests.browser.test_limit_line import open_context, open_group
 
 pytestmark = pytest.mark.browser
 
@@ -52,25 +52,6 @@ def codex_skill_off(home):
     config = home / ".codex/config.toml"
     old = config.read_text() if config.exists() else ""
     config.write_text(f'{old}\n[[skills.config]]\npath = "{path.resolve()}"\nenabled = false\n')
-
-
-def codex_system_skill(home):
-    # Codex's own skill, under ~/.codex/skills/.system, in its last chat's list.
-    folder = home / ".codex/skills/.system/imagegen"
-    folder.mkdir(parents=True)
-    path = folder / "SKILL.md"
-    path.write_text("---\nname: imagegen\ndescription: Makes images.\n---\n")
-    log = home / ".codex/sessions/2026/10/01/rollout-2026-10-01T12-00-00-sample.jsonl"
-    entries = [json.loads(line) for line in log.read_text().splitlines()]
-    for entry in entries:
-        for part in entry.get("payload", {}).get("content", []) or []:
-            text = part.get("text", "")
-            if "<skills_instructions>" in text:
-                line = f"- imagegen: Makes images. (file: {path.resolve()})"
-                part["text"] = text.replace(
-                    "<skills_instructions>\n", f"<skills_instructions>\n{line}\n"
-                )
-    log.write_text("".join(json.dumps(e) + "\n" for e in entries))
 
 
 def pills(page, group: str) -> list[str]:
@@ -199,6 +180,7 @@ def test_a_codex_skill_turned_off_stays_struck_through_with_its_switch(page, dem
     # Row 3 (03-A2): it vanished from Context; a Claude Code one stays.
     page.evaluate("location.hash = '#context'")
     codex_tab(page)
+    open_group(page, "Your skills")
     pill = page.locator('.ctx-pill.off[data-skill="later"]')
     expect(pill).to_be_visible()
     pill.click()
@@ -207,17 +189,17 @@ def test_a_codex_skill_turned_off_stays_struck_through_with_its_switch(page, dem
     expect(details.get_by_role("button", name="On", exact=True)).to_be_visible()
 
 
-@pytest.mark.parametrize("before_start", [codex_system_skill], indirect=True)
 def test_codex_own_skills_have_a_switch(page, demo):
-    # Row 6 (01-B1): "Kitden did not find this skill's file", though it read it.
+    # Row 6 (01-B1): "Kitden did not find this skill's file", though it read it. The sample's
+    # skill-installer is in ~/.codex/skills/.system and in its last Codex chat.
     page.evaluate("location.hash = '#context'")
     codex_tab(page)
-    assert "imagegen" in pills(page, "Built into Codex")
+    assert "skill-installer" in pills(page, "Built into Codex")
     main = page.locator("main")
     expect(main).not_to_contain_text("Kitden did not find this skill's file")
     group = page.locator(".ctx-group").filter(has=page.locator(".ctx-gname", has_text="Codex"))
     group.locator(".ctx-gtoggle").click()
-    page.locator('.ctx-pill[data-skill="imagegen"]').click()
+    page.locator('.ctx-pill[data-skill="skill-installer"]').click()
     details = page.get_by_role("complementary", name="Details")
     expect(details.get_by_role("button", name="Off", exact=True)).to_be_visible()
 

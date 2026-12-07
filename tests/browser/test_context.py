@@ -7,14 +7,15 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.browser.conftest import window_card
+from tests.browser.test_limit_line import open_group
 
 pytestmark = pytest.mark.browser
 
 # The medium sample's last Claude Code chat (tests/unit/test_demo_home.py): 4 of 20 skills
 # showed only a name. In its plugin's group a plugin's skill shows its own name.
 NAME_ONLY = ["brandkit", "release-notes", "shared-style", "planning"]
-# Its last Codex chat had room for all four of Codex's own skills.
-CODEX = ["api-style", "code-review", "docker-expert", "langfuse"]
+# Its last Codex chat had room for all five of its skills; imagegen is off.
+CODEX = ["api-style", "code-review", "docker-expert", "langfuse", "skill-installer"]
 
 
 def test_context_shows_the_last_chat_and_the_skills_that_were_cut(page, demo):
@@ -32,15 +33,17 @@ def test_context_shows_the_last_chat_and_the_skills_that_were_cut(page, demo):
     for name in NAME_ONLY:
         expect(pills.filter(has_text=re.compile(rf"^{name}[\d,]+(not used)?$"))).to_be_visible()
     expect(main.locator(".ctx-group")).to_have_count(3)
-    # Codex: every skill fits, all four of its own under "Full description".
+    # Codex: every skill that is on fits, each with its full description.
     codex = main.get_by_role("group", name="Client").get_by_role("button", name="Codex")
     codex.click()
     expect(codex).to_have_attribute("aria-pressed", "true")
-    full = main.locator(".ctx-group .ctx-pill:not(.lo)")
+    for name in ("Your skills", "Project atlas", "Built into Codex"):
+        open_group(page, name)
+    full = main.locator(".ctx-group .ctx-pill:not(.lo):not(.off)")
     expect(full).to_have_count(len(CODEX))
     for name in CODEX:
         expect(full.filter(has_text=re.compile(rf"^{name}[\d,]+$"))).to_be_visible()
-    # Codex's own words: its last chat's window says all four were sent in full, none cut short.
+    # Codex's own words: its last chat's window says all five were sent in full, none cut short.
     window = main.locator(".ctx-win.on")
     hit = window.locator(".ctx-win-hit")
     expect(hit).to_have_accessible_name(re.compile(r" window, Last chat"))

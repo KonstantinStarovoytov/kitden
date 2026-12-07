@@ -510,6 +510,15 @@ def open_codex(page):
     return page.get_by_role("slider", name="Skill list limit")
 
 
+def open_group(page, name: str) -> None:
+    """Open the Context group of that name, if it is folded: with more than three groups, all
+    start folded."""
+    box = page.locator(".ctx-group").filter(has=page.locator(".ctx-gname", has_text=name))
+    toggle = box.locator(".ctx-gtoggle")
+    if toggle.get_attribute("aria-expanded") == "false":
+        toggle.click()
+
+
 class TestCodex:
     """Stage 2: the same control on the Codex card. The medium sample's Codex chat fits, so a
     newer Codex chat is written into the sample before the page starts: the cut-short chat of
