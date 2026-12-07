@@ -1683,6 +1683,8 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .access-fields.sign-in-row { flex-direction: row; align-items: center; gap: 8px; }
 .access-fields summary { cursor: pointer; color: var(--ink-2); font-size: 12px; }
 .access-fields input { width: 100%; box-sizing: border-box; }
+/* The Redirect URL under the app fields wraps anywhere. */
+.sign-in-app code { overflow-wrap: anywhere; }
 /* The access form (access-form.js): refused is amber words that stay; works is the green lamp
    and a check drawn in 320 ms. */
 .access-form { display: grid; gap: 10px; }

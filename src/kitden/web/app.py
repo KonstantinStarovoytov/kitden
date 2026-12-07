@@ -857,6 +857,8 @@ def create_app(
     # Browser sign-ins (Part 3b): the tokens wait here, in memory, until Apply.
     signins = SignIns()
     redirect_uri = f"http://127.0.0.1:{port}/sign-in/done"
+    # Where the person's own app sends them back: apps take localhost, not 127.0.0.1.
+    own_redirect = f"http://localhost:{port}/sign-in/done"
 
     def _given_sign_in(params: dict) -> SignIn | None:
         """The sign-in a row names (`params.sign_in`), or None. An id Kitden no longer has is
@@ -877,13 +879,21 @@ def create_app(
         return record if record is not None else _error("Unknown sign-in.", 404)
 
     async def sign_in_start(request: Request) -> JSONResponse:
-        """Open the server's sign-in page in the browser; answers once it shows."""
+        """Open the server's sign-in page in the browser; answers once it shows. With a
+        `client_id` (and maybe a `client_secret`) it signs in with the person's own app."""
         record = await _sign_in_record(request)
         if isinstance(record, JSONResponse):
             return record
+        body = await _body(request)
+        client_id = str(body.get("client_id") or "").strip()
         oauth = await _oauth()
         try:
-            await oauth.start(record, redirect_uri, open_browser)
+            if client_id:
+                secret = str(body.get("client_secret") or "").strip()
+                client = oauth.Client(client_id, secret or None)
+                await oauth.start(record, own_redirect, open_browser, client=client)
+            else:
+                await oauth.start(record, redirect_uri, open_browser)
         except oauth.CannotSignIn as error:
             return JSONResponse({"detail": str(error), "cannot": True}, status_code=422)
         except ValueError as error:
@@ -912,7 +922,7 @@ def create_app(
         held = load_settings(home)["servers"].get(name) if home is not None else None
         if not isinstance(held, dict) or not held.get("url"):
             return _error("Unknown server.", 404)
-        return JSONResponse({"id": signins.offer(str(held["url"]), name)})
+        return JSONResponse({"id": signins.offer(str(held["url"]), name), "redirect": own_redirect})
 
     async def gateway_access_kind(request: Request) -> JSONResponse:
         """What a held remote server takes, asked with no value: "open" (it answers without
@@ -1843,7 +1853,8 @@ def create_app(
         try:
             return await _steps_for(request["kind"], request["targets"], params)
         except NeedsAccess as error:
-            kept = signins.kept(error.url) if error.kind == "sign-in" and error.url else None
+            signs_in = error.kind == "sign-in" or error.own_app
+            kept = signins.kept(error.url) if signs_in and error.url else None
             if kept is None or "sign_in" in params or stand_ins:
                 raise
             try:
@@ -1874,8 +1885,11 @@ def create_app(
                 made = await _with_kept_sign_in(request)
             except NeedsAccess as error:
                 needs = error.answer()
-                if error.kind == "sign-in" and error.url and not stand_ins:
+                if stand_ins:  # the demo signs in to nothing
+                    needs.pop("own_app", None)
+                elif (error.kind == "sign-in" or error.own_app) and error.url:
                     needs["sign_in"] = signins.offer(error.url, error.server)
+                    needs["redirect"] = own_redirect
                 raise _RowRefused(str(error), request["id"], needs) from None
             except ValueError as error:
                 raise _RowRefused(refusal_words(error), request["id"]) from None

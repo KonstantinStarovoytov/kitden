@@ -35,6 +35,8 @@ What Kitden does today and what comes next. Ideas and bugs:
   into Codex", each with an On/Off switch (#315).
 - **The plugin needs Kitden 1.0:** its skills use answers that came in 1.0, so the install skill
   now offers an update for an older Kitden (#299).
+- **Sign in with your own app:** a server that signs in only with an app registered with it, such
+  as Slack's, takes your app's Client ID and secret in the gateway (#314).
 
 ### 1.1.1
 

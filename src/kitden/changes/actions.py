@@ -139,7 +139,7 @@ TOKEN_FIELD = {
     "label": "Access token",
     "prefix": "Bearer ",
 }
-SIGN_IN_LATER = "{name} does not let Kitden sign in yet. It may take an API key; see its docs."
+SIGN_IN_LATER = "{name} signs in only with an app registered with it. It may take an API key too."
 # A server that answers without the value typed for it: Apply cannot know whether it works.
 UNCHECKED = "{server} answers without it, so its first call checks it."
 # Names a new access value may have; the HTTP client and the MCP library set these headers.
@@ -500,7 +500,8 @@ class NeedsAccess(ValueError):
     """A server that needs access before it can join the preview: the kind ("token" or
     "sign-in"), the fields to ask for, and whether a value given was refused. Its words are
     the reason the page shows; no value given is ever in them. `url` is the server's address,
-    which the page never gets: it hands out a sign-in id for it instead."""
+    which the page never gets: it hands out a sign-in id for it instead. `own_app`: a server
+    Kitden cannot register with, which takes a token or the person's own registered app."""
 
     def __init__(
         self,
@@ -510,9 +511,10 @@ class NeedsAccess(ValueError):
         refused: bool = False,
         url: str | None = None,
         reason: str | None = None,
+        own_app: bool = False,
     ):
         self.server, self.kind, self.fields, self.refused = server, kind, fields, refused
-        self.url = url
+        self.url, self.own_app = url, own_app
         if reason is not None:
             words = reason
         elif refused:
@@ -524,13 +526,16 @@ class NeedsAccess(ValueError):
         super().__init__(words)
 
     def answer(self) -> dict:
-        return {
+        out = {
             "server": self.server,
             "kind": self.kind,
             "fields": self.fields,
             "reason": str(self),
             "refused": self.refused,
         }
+        if self.own_app:
+            out["own_app"] = True
+        return out
 
 
 def initialize_body() -> dict:
@@ -620,9 +625,13 @@ def check_access(
     except OSError:
         raise ValueError(f"Kitden could not reach {name}.") from None
     if kind == "sign-in-later":
-        # Sign-in Kitden cannot do: a token, said so up front (no Sign in to press first).
+        # Sign-in Kitden cannot register for: a token, said so up front, or the person's own app.
         later = None if refused else SIGN_IN_LATER.format(name=name)
-        raise NeedsAccess(name, "token", fields, refused=refused, url=server["url"], reason=later)
+        if signed_in is not None:  # signed in with the person's own app, then refused
+            later, refused = f"{name} did not accept this sign-in.", True
+        raise NeedsAccess(
+            name, "token", fields, refused=refused, url=server["url"], reason=later, own_app=True
+        )
     if kind != "open":
         reason = f"{name} did not accept this sign-in." if signed_in is not None else None
         raise NeedsAccess(

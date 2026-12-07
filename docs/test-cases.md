@@ -2413,7 +2413,7 @@ How to read it:
 - A token goes to the Keychain or keyring; **Move secrets to the Keychain…**: [checks 17 to 21](development.md#checks-against-the-real-clients)
 - Pick several servers with a band or Shift-click and drag them in
 - A tool's call count in its Details
-- **Sign in** for a server
+- **Sign in** for a server, with your own app too: by hand H9
 - **Needs key** and **Add access…**
 - A different server of the same name is refused
 
@@ -2932,3 +2932,22 @@ with only a name, or cut short. This case has never been done.
 | 3 | Open Context again and read that chat | How many skills show only a name, or are cut, matches the estimate from step 1 |
 | 4 | Undo the limit from **Changes** | The key is gone |
 | 5 | Do steps 1 to 4 for Codex; restart Codex after **Apply** | The same; Kitden writes `[skills] max_context_tokens` |
+
+### H9. Sign in with your own app
+
+**Why:** Slack's server signs in only with an app registered with it; the sign-in and its refresh
+must work through the gateway.<br>
+**Needs:** a Slack app of your own that uses PKCE, with the redirect URL
+`http://localhost:47800/sign-in/done` and the scopes Slack's server asks for; Claude Code with a
+`slack` entry for `https://mcp.slack.com/mcp` and no client ID; Codex, signed in and connected to
+the Kitden gateway; the page on port 47800.
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | On the Gateway, **Move in…** slack | Its row says "Needs token" |
+| 2 | Open its panel and **Sign in with your app**. Give the app's Client ID and secret, **Sign in**, and sign in to Slack in the browser | "Signed in" |
+| 3 | **Apply** | slack is in the gateway |
+| 4 | Start a new Codex session and call a slack tool | The call works |
+| 5 | In slack's Details, **Add access…**, **Sign in** with the same app. **Apply** | "Signed in"; a new call works |
+| 6 | Once the access token has ended (`expires_at` in the Keychain item `slack/sign-in`), start a new Codex session and call a slack tool | The call works; the item holds new tokens |
+| 7 | Undo both from **Changes** | slack is direct again |

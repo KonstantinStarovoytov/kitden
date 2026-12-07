@@ -701,7 +701,7 @@ def test_details_say_up_front_when_kitden_cannot_sign_in(tmp_path):
         fake.stop()
     assert out["access_kind"] == "sign-in-later" and out["access_required"] is True
     assert out["access_note"] == (
-        "zoom does not let Kitden sign in yet. It may take an API key; see its docs."
+        "zoom signs in only with an app registered with it. It may take an API key too."
     )
 
 

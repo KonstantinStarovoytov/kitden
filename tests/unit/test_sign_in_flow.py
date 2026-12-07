@@ -62,6 +62,7 @@ async def test_sign_in_finishes(fake):
     assert stored["tokens"]["access_token"] == done.access_token
     assert stored["expires_at"] is not None
     assert stored["client"]["client_id"].startswith("client-")
+    assert stored["metadata"]["token_endpoint"] == f"{fake.base}/token"
 
 
 async def test_offer_gives_one_id_per_address(fake):
@@ -239,3 +240,109 @@ async def test_a_sign_in_that_fails_before_the_browser_gives_the_token_field():
         assert opened.opened == []
     finally:
         fake.stop()
+
+
+OWN_REDIRECT = "http://localhost:47800/sign-in/done"
+
+
+async def own_app_sign_in(fake, client):
+    """Sign in to `fake` with the given client, to the end; the record."""
+    signins, opened = SignIns(), Browser()
+    record = signins.get(signins.offer(fake.url, "neon"))
+    await oauth().start(record, OWN_REDIRECT, opened, client=client)
+    assert oauth().finish(signins, await asyncio.to_thread(opened.back)) is True
+    assert await oauth().wait(record) == {"state": "done"}
+    return record
+
+
+def code_exchange(fake):
+    """The form and Authorization header of the code's token request."""
+    return next(
+        (form, header)
+        for form, header in fake.token_requests
+        if form.get("grant_type") == "authorization_code"
+    )
+
+
+async def test_own_app_signs_in_without_registration():
+    fake = FakeOAuth(
+        no_registration=True,
+        token_path="/oauth/token",
+        client_secret="s3",
+        auth_methods=["client_secret_post"],
+    )
+    try:
+        record = await own_app_sign_in(fake, oauth().Client("app-1", "s3"))
+        query = fake.authorize_queries[-1]
+        assert query["client_id"] == "app-1"
+        assert query["redirect_uri"] == OWN_REDIRECT
+        form, header = code_exchange(fake)
+        assert form["client_secret"] == "s3"
+        assert not (header or "").startswith("Basic ")
+        stored = json.loads(record.secret)
+        assert stored["client"]["client_id"] == "app-1"
+        assert stored["client"]["client_secret"] == "s3"
+        assert stored["client"]["token_endpoint_auth_method"] == "client_secret_post"
+        assert stored["client"]["issuer"] == f"{fake.base}/"
+        assert stored["metadata"]["token_endpoint"] == f"{fake.base}/oauth/token"
+    finally:
+        fake.stop()
+
+
+@pytest.mark.parametrize("methods", [["client_secret_basic", "client_secret_post"], None])
+async def test_own_app_sends_the_secret_by_basic_when_listed_or_unlisted(methods):
+    fake = FakeOAuth(no_registration=True, client_secret="s3", auth_methods=methods)
+    try:
+        await own_app_sign_in(fake, oauth().Client("app-1", "s3"))
+        form, header = code_exchange(fake)
+        assert header is not None and header.startswith("Basic ")
+        assert "client_secret" not in form
+    finally:
+        fake.stop()
+
+
+async def test_own_app_without_a_secret_sends_none():
+    fake = FakeOAuth(no_registration=True)
+    try:
+        record = await own_app_sign_in(fake, oauth().Client("app-1", None))
+        form, header = code_exchange(fake)
+        assert "client_secret" not in form
+        assert header is None
+        assert json.loads(record.secret)["client"]["token_endpoint_auth_method"] == "none"
+    finally:
+        fake.stop()
+
+
+async def test_own_app_failure_before_the_browser_is_not_cannot():
+    """As test_a_sign_in_that_fails_before_the_browser_gives_the_token_field (with no metadata
+    at all the SDK guesses `/authorize` and opens the browser)."""
+    fake = FakeOAuth(no_registration=True)
+    fake.wrong_issuer = True
+    try:
+        signins, opened = SignIns(), Browser()
+        record = signins.get(signins.offer(fake.url, "neon"))
+        with pytest.raises(ValueError) as refused:
+            await oauth().start(record, OWN_REDIRECT, opened, client=oauth().Client("app-1", "s3"))
+        assert not isinstance(refused.value, oauth().CannotSignIn)
+        assert str(refused.value) == sign_in.NOT_FINISHED.format(name="neon")
+        assert opened.opened == []
+    finally:
+        fake.stop()
+
+
+async def test_the_client_is_not_kept_on_the_record():
+    # A long secret: random ids on the record could hold a short one by chance.
+    secret = "s3-SENTINEL-CLIENT-SECRET"
+    fake = FakeOAuth(no_registration=True, client_secret=secret)
+    try:
+        record = await own_app_sign_in(fake, oauth().Client("app-1", secret))
+        assert secret not in repr(record)
+        for name, value in vars(record).items():
+            if name != "secret":
+                assert secret not in repr(value), name
+    finally:
+        fake.stop()
+
+
+def test_the_client_secret_is_not_in_its_repr():
+    assert "s3" not in repr(oauth().Client("app-1", "s3"))
