@@ -7,7 +7,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ## Done
 
-### Not yet released
+### 1.2.0
 
 - **The gateway names its servers first:** Kitden's MCP instructions start with the names of the
   servers the gateway holds, so Codex, which shows a model only their first line, tells it whose
