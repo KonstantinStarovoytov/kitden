@@ -208,7 +208,7 @@ def test_a_codex_skill_turned_off_stays_struck_through_with_its_switch(page, dem
 
 
 @pytest.mark.parametrize("before_start", [codex_system_skill], indirect=True)
-def test_codex_own_skills_say_the_true_reason(page, demo):
+def test_codex_own_skills_have_a_switch(page, demo):
     # Row 6 (01-B1): "Kitden did not find this skill's file", though it read it.
     page.evaluate("location.hash = '#context'")
     codex_tab(page)
@@ -219,7 +219,7 @@ def test_codex_own_skills_say_the_true_reason(page, demo):
     group.locator(".ctx-gtoggle").click()
     page.locator('.ctx-pill[data-skill="imagegen"]').click()
     details = page.get_by_role("complementary", name="Details")
-    expect(details).to_contain_text("Kitden has not checked that Codex can turn this skill off")
+    expect(details.get_by_role("button", name="Off", exact=True)).to_be_visible()
 
 
 def test_after_apply_the_overview_card_says_a_new_chat_shows_it(page, demo):

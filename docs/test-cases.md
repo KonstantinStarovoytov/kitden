@@ -1483,16 +1483,16 @@ How to read it:
 
 </details>
 <details>
-<summary>C36. Codex's own skills say the true reason they cannot be switched</summary>
+<summary>C36. Codex's own skills have a switch</summary>
 
-**Why:** A person would be told Kitden lost a skill file that it actually read.<br>
-**Test:** `test_context_numbers.py::test_codex_own_skills_say_the_true_reason`<br>
+**Why:** A person could not turn off a skill Codex brings, and would be told Kitden lost a skill file that it actually read.<br>
+**Test:** `test_context_numbers.py::test_codex_own_skills_have_a_switch`<br>
 **Browsers:** all four, every night
 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: Codex's own imagegen skill under ~/.codex/skills/.system, listed in the last Codex chat. Open Context and click **Codex**. | imagegen is in the "Built into Codex" group; the page does not say "Kitden did not find this skill's file" |
-| 2 | Open the Codex group and click imagegen. | Details say "Kitden has not checked that Codex can turn this skill off" |
+| 2 | Open the Codex group and click imagegen. | Details show an **Off** button |
 
 </details>
 <details>

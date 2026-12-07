@@ -24,6 +24,7 @@ from kitden.clients.base import (
     Reader,
     found_columns,
     from_plugin,
+    is_built_in,
 )
 from kitden.clients.claude_account import FROM_APP, is_account_plugin
 from kitden.clients.claude_code import LIMIT_KEY, SKILL_STATES, ClaudeCodeAdapter, local_files
@@ -479,7 +480,10 @@ def _skill(
     ruled = item is not None or (client == "claude_code" and built_in and name in CLAUDE_RULED)
     # The organization holds it: no rule of the user's changes it.
     org = item is not None and item.state_scope is Scope.MANAGED
-    switch = SWITCHES.get(client, []) if ruled and not plugin and not held and not org else []
+    # Codex's own skills that `[skills.bundled]` turns off: no rule of Kitden's turns them on.
+    fixed = item is not None and is_built_in(item) and item.change_hint is not None
+    off_limits = plugin or held or org or fixed
+    switch = SWITCHES.get(client, []) if ruled and not off_limits else []
     # Claude Code takes a rule for a project's own skill only in that project (changes/actions.py).
     project = item.project if client == "claude_code" and item and not plugin else None
     return {
@@ -537,6 +541,8 @@ def _source(item: Item | None, built_in: bool) -> str | None:
     if from_plugin(item):
         plugin = plugin_of(item)
         return _plugin_words(plugin) if plugin else None
+    if is_built_in(item):
+        return words.SOURCE_BUILT_IN_CODEX
     if item.project:
         return words.SOURCE_PROJECT.format(Path(item.project).name)
     return words.SOURCE_OWN
@@ -957,10 +963,10 @@ def _group(
             "lookup": plugin_id if known is not None else None,
             "why": why,
         }
-    if skill["built_in"]:
+    if skill["built_in"] or (item is not None and is_built_in(item)):
         kind, name, why = "built_in", words.GROUP_WORDS["built_in"], None
         if client == "codex":
-            name, why = words.SOURCE_BUILT_IN_CODEX, words.GROUP_WHY_BUILT_IN_CODEX
+            name = words.SOURCE_BUILT_IN_CODEX
         return {"key": kind, "kind": kind, "name": name, "from": None, "lookup": None, "why": why}
     if item is None and prefix == "anthropic-skills":
         name, why = words.GROUP_WORDS["app"], words.NOTE_APP
@@ -2483,6 +2489,12 @@ def _codex_off(inventory, codex_home: Path, folder: str | None) -> Callable[[str
     """Whether the skill at a path is off there now, by itself or with its plugin. By the path in
     config.toml, not by Kitden's item: an off skill, and one only a chat's list names, has none."""
     off = skills_off(as_dict(Reader("codex").toml(codex_home / "config.toml")))
+    # Codex's own skills that `[skills.bundled]` turns off, which no path in config.toml names.
+    off |= {
+        os.path.realpath(i.source.path)
+        for i in inventory.items
+        if i.client == "codex" and is_built_in(i) and i.change_hint and i.source.path
+    }
     loaded = effective_view(inventory, "codex", folder).items
     plugins_off = {
         i.name
@@ -2550,7 +2562,8 @@ def _codex_order(rows: list[_Row], new: list[_Row]) -> list[_Row]:
     """
 
     def place(r: _Row) -> tuple[int, str]:
-        if "/.system/" in r.path:
+        # Codex's own skill: by its item, or for a line with no item by its `.system` path.
+        if is_built_in(r.item) if r.item is not None else "/.system/" in r.path:
             return 0, r.name
         return 1 if r.item is not None and r.item.project else 2, r.name
 
@@ -2918,8 +2931,10 @@ def _codex(
     lines = zip(sent_list.skills, found.paths, found.shown, at_path, strict=True)
     for (name, text), path, line, item in lines:
         named = by_name.get(name)
-        # A package line has no file here, so a local skill of its name is another skill.
-        if item is None and path and named is not None and named.id not in taken:
+        # A package line has no file here, so a local skill of its name is another skill. Nor is
+        # your skill of its name one of Codex's own.
+        own = "/.system/" in path
+        if item is None and path and not own and named is not None and named.id not in taken:
             item = named
             taken.add(named.id)
         whole, newer = _codex_description(path, text), None
@@ -3089,6 +3104,8 @@ def _codex(
     lengths = {r.key: len(r.full or "") for r in rows_est}
     # The limit line counts what the preview's changes leave (as for Claude Code).
     changes = _changes(draft, states, SWITCHES[client])
+    # Codex does not list a skill kept for when it is asked for, even one a rule turns on.
+    changes = {k: v for k, v in changes.items() if k not in asked_for or v == "off"}
 
     def limit_with(states: dict[str, str], keep: bool) -> dict:
         ran = run_est(states, budget) if budget and est is not None else None
@@ -3205,10 +3222,8 @@ def _codex(
                 note = f"{words.NOTE_CODEX_LONG} {note}"
         if r.item is not None and from_plugin(r.item):
             note = words.NOTE_PLUGIN_SWITCH if switch_of(r.item) else words.NOTE_PLUGIN
-        # Codex's own skill: Kitden skips hidden folders, so it has no item (docs/clients.md).
+        # One of Codex's own skills that Kitden has no item for: its file is gone.
         system = member is None and "/.system/" in r.file
-        if system:
-            note = words.NOTE_BUILT_IN_CODEX
         if r.key in proved:
             note = words.NOTE_NO_FILE_WHOLE if r.full is None else words.NOTE_CHANGED_WHOLE
         elif r.changed:
@@ -3244,7 +3259,11 @@ def _codex(
         )
     for item in extras:
         text = _codex_description(item.source.path)
-        note = words.NOTE_OFF if item in off_now else _this_chat(words.NOTE_NOT_LISTED, on_pick)
+        note = _this_chat(words.NOTE_NOT_LISTED, on_pick)
+        if item in off_now:
+            note = words.NOTE_OFF
+        elif _codex_hidden(item.source.path or ""):
+            note = words.NOTE_ONLY_ASKED
         offer = switch_of(item)
         skills.append(
             _skill(
