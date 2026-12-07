@@ -2743,6 +2743,16 @@ test('an estimate window, a chat with no record, nothing measured and Codex keep
   today('Codex');
 });
 
+test('skills changed after the chat: the strip still has the MCP tools that chat sent', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  show(answer({ ...WITH_TOOLS, changed: NOW_LINES, now: { ...NOW, budget: 30000 } }, CODEX, CURSOR));
+  assert.equal(byClass(main, 'ctx-zl').map(text)[1], 'Skill list now, estimate');
+  assert.equal(toolPieces().length, 1);
+  assert.equal(text(facts()[0]), 'MCP tools: 369 names · 33 in full · 63,700 characters');
+  assert.equal(stripLabel(), 'Rest of the window: not measured (system prompt, instruction files, hooks, the chat)');
+});
+
 const rowsOf = (root) => byClass(root, 'sw-row').map((row) => {
   const small = walk(row).find((n) => n.tagName === 'SMALL');
   return [text(walk(row).find((n) => n.tagName === 'B')), small ? text(small) : null, small ? small.classList.contains('warn') : false];
