@@ -18,6 +18,7 @@ from kitden.clients.base import (
     SKILL_REMOVE,
     found_columns,
     from_plugin,
+    is_built_in,
     listed_columns,
 )
 from kitden.clients.claude_account import is_account_plugin
@@ -34,6 +35,7 @@ from kitden.views.words import (
     GROUP_WORDS,
     KEEP_COSTS,
     ORIGIN_WORDS,
+    SOURCE_BUILT_IN_CODEX,
     STATE_WORDS,
     join_words,
     times,
@@ -48,6 +50,13 @@ OTHER = {"key": "other", "name": GROUP_WORDS["other"], "icon": "puzzle", "kind":
 # The plugins the Claude app gives Claude Code from the user's Claude account.
 ACCOUNT = {"key": "account", "name": GROUP_WORDS["account"], "icon": "cloud", "kind": "account"}
 SKILLS = {"key": "skills", "name": GROUP_WORDS["own"], "icon": "user-round", "kind": "skills"}
+# Codex's own skills, in `<Codex home>/skills/.system`: On/Off only.
+BUILT_IN_CODEX = {
+    "key": "built_in_codex",
+    "name": SOURCE_BUILT_IN_CODEX,
+    "icon": "package-open",
+    "kind": "built_in",
+}
 SETTINGS = {"key": "settings", "name": "Your settings", "icon": "settings", "kind": "settings"}
 PROJECT = {
     "key": "project",
@@ -138,6 +147,8 @@ def _group(row: Row, own: list[Item], project: str | None) -> dict:
     if row.kind is ItemKind.PLUGIN:
         key = f"marketplace:{row.source}"
         return {"key": key, "name": row.source, "icon": STORE, "kind": "marketplace"}
+    if any(map(is_built_in, own)):
+        return BUILT_IN_CODEX
     if project is not None and all(i.project is not None for i in own):
         return PROJECT
     return SKILLS if row.kind is ItemKind.SKILL else SETTINGS
@@ -365,12 +376,14 @@ def _plain(inventory, item: Item) -> bool:
     """The one case where Keep this one… is offered: a skill in a user-level folder the client
     reads, not a plugin's or a project's copy, and every client's item of its file is on and set
     by no settings file (not Off, not Name only, no project's or local file, no Codex
-    `[[skills.config]]` entry in any config.toml, by its SKILL.md, its folder or its name)."""
+    `[[skills.config]]` entry in any config.toml, by its SKILL.md, its folder or its name). One
+    of Codex's own skills is never plain: Kitden neither keeps nor removes it."""
     if not (
         item.kind is ItemKind.SKILL
         and item.scope is Scope.USER
         and item.project is None
         and not from_plugin(item)
+        and not is_built_in(item)
         and item.source.path
     ):
         return False
@@ -429,12 +442,13 @@ def _copy(inventory, item: Item, client: str, home: Path | None) -> dict:
 
 
 def _ruled(item: Item) -> bool:
-    """A skill rule reaches it: a client's own skill, not one of a plugin's or one the
-    organization holds."""
+    """A skill rule reaches it: a client's own skill, not one of a plugin's, one the
+    organization holds, or one of Codex's own that `[skills.bundled]` turns off."""
     return (
         item.kind is ItemKind.SKILL
         and not from_plugin(item)
         and item.state_scope is not Scope.MANAGED
+        and not (is_built_in(item) and item.change_hint)
     )
 
 
@@ -485,6 +499,8 @@ def _skill_offers(inventory, adapters) -> dict[str, dict]:
     "Your skills" is copied from (its id) and the clients that can take a copy (its routes)."""
     out: dict[str, dict] = {}
     for offer in skill_catalog(inventory, adapters):
+        if offer["from"] == SOURCE_BUILT_IN_CODEX:
+            continue
         if offer["name"] not in out or offer["id"].endswith("@skills"):
             out[offer["name"]] = offer
     return out
@@ -580,16 +596,17 @@ def _show_names(items: list[dict], named: dict[str, str]) -> None:
 
 def library_map(inventory, adapters, project: str | None) -> dict:
     """The clients and the source groups of the Library map, in the order the map draws them:
-    marketplaces by name, then "From your Claude account", "Other plugins", "Your skills", "Your
-    settings" and, with a project picked, "Only this project". A plugin of the Claude account
-    has `note`: where it comes from and where its switch is. `here` says, per client, the picked
-    project's own settings decide the item there; a skill's `off_in` the projects that turn it
-    off already; `can` what Details and a drag may offer for it; `skill` the skill catalog's id
-    a skill of "Your skills" is copied from; and `skill_rules` where a one-project skill rule
-    can go. `can.local_in` names the folder whose local settings decide for Claude Code when it
-    is the project's repository root, not the project itself. A marketplace group's `entries`
-    are each client's marketplace item id, which `/api/commands` takes. A plugin's `name` is the
-    name its client gives it, when one is known (`_show_names`); `plugin` is always its id."""
+    marketplaces by name, then "From your Claude account", "Other plugins", "Your skills", "Built
+    into Codex", "Your settings" and, with a project picked, "Only this project". A plugin of the
+    Claude account has `note`: where it comes from and where its switch is. `here` says, per
+    client, the picked project's own settings decide the item there; a skill's `off_in` the
+    projects that turn it off already; `can` what Details and a drag may offer for it; `skill`
+    the skill catalog's id a skill of "Your skills" is copied from; and `skill_rules` where a
+    one-project skill rule can go. `can.local_in` names the folder whose local settings decide
+    for Claude Code when it is the project's repository root, not the project itself. A
+    marketplace group's `entries` are each client's marketplace item id, which `/api/commands`
+    takes. A plugin's `name` is the name its client gives it, when one is known (`_show_names`);
+    `plugin` is always its id."""
     found = found_columns(inventory)
     imports = cursor_imports(adapters, found)
     by_id = {i.id: i for i in inventory.items}
@@ -651,7 +668,9 @@ def library_map(inventory, adapters, project: str | None) -> dict:
                 entry["can"]["local_in"] = {"claude_code": folder}
         if skill:
             entry["skill"] = skill["id"]
-        if loads_twice := _copies(inventory, copies, ids, home):
+        # One of Codex's own skills that loads twice: the user's own copy says so.
+        loads_twice = _copies(inventory, copies, ids, home) if group != BUILT_IN_CODEX else None
+        if loads_twice:
             entry["copies"] = loads_twice
         if row.kind is ItemKind.SKILL:
             entry["off_in"] = _off_in(inventory, own)
@@ -710,7 +729,7 @@ def library_map(inventory, adapters, project: str | None) -> dict:
         (g for g in groups.values() if g["kind"] == "marketplace"),
         key=lambda g: g["name"].lower(),
     )
-    order = (ACCOUNT, OTHER, SKILLS, SETTINGS, PROJECT)
+    order = (ACCOUNT, OTHER, SKILLS, BUILT_IN_CODEX, SETTINGS, PROJECT)
     rest = [groups[g["key"]] for g in order if g["key"] in groups]
     for group in [*markets, *rest]:
         group["items"].sort(key=lambda i: i["name"].lower())

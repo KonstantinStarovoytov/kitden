@@ -19,10 +19,11 @@ from kitden.views.inventory import LastGood, build_inventory, default_adapters, 
 from kitden.views.library import KINDS, _by_cells, differs, library, library_list
 from kitden.views.library import _cell as list_cell
 from kitden.views.load_map import load_map
+from kitden.views.words import SOURCE_BUILT_IN_CODEX
 from kitden.web.app import create_app
 from tests.conftest import make_home, write_cursor_fixture_state
 from tests.unit.test_local_gateway_views import POST, page_for
-from tests.unit.test_read_codex import app_plugin
+from tests.unit.test_read_codex import app_plugin, own_skills_home
 from tests.unit.test_skills_catalog import (
     PLUGIN,
     add_cursor_plugin,
@@ -1375,3 +1376,33 @@ def test_a_plugin_named_apart_from_its_id_still_goes_by_its_id(home):
     ids = {i.id: i.name for i in inventory.items}
     held = [i for cell in app["cells"].values() for i in cell["items"]]
     assert held and {ids[i] for i in held} == {"app-6a3293e1@openai-curated-remote"}
+
+
+def test_a_codex_own_skill_is_its_own_list_row_with_nothing_to_add(tmp_path):
+    home = own_skills_home(tmp_path, ".claude/skills")
+    inventory = build_inventory(home)
+    adapters = {a.id: a for a in default_adapters(home)}
+    rows = library(inventory, adapters, None, kind="skill")["rows"]
+    named = [r for r in rows if r["name"] == "skill-creator"]
+    own = next(r for r in named if r["source"] == SOURCE_BUILT_IN_CODEX)
+    claude = next(r for r in named if r["source"] != SOURCE_BUILT_IN_CODEX)
+    assert len(named) == 2
+    assert own["cells"]["codex"]["state"] == "on"
+    assert own["cells"]["claude_code"] == list_cell()
+    assert claude["cells"]["claude_code"]["state"] == "on"
+    assert claude["cells"]["codex"]["add"] is not None
+
+
+def test_the_list_shows_codex_own_skills_in_their_own_group(tmp_path):
+    home = own_skills_home(tmp_path, ".claude/skills")
+    inventory = build_inventory(home)
+    adapters = {a.id: a for a in default_adapters(home)}
+    groups = {g["key"]: g for g in library_list(inventory, adapters, None)["groups"]}
+    own = groups["built_in_codex"]
+    assert own["name"] == SOURCE_BUILT_IN_CODEX
+    assert {(i["name"], i["source"]) for i in own["items"]} == {
+        ("imagegen", SOURCE_BUILT_IN_CODEX),
+        ("skill-creator", SOURCE_BUILT_IN_CODEX),
+    }
+    creator = next(i for i in groups["skills"]["items"] if i["name"] == "skill-creator")
+    assert creator["cells"]["codex"]["add"] is not None

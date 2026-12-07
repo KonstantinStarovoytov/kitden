@@ -9,7 +9,7 @@ import os
 from collections import Counter
 from pathlib import Path, PurePath
 
-from kitden.clients.base import SETUP_NAME
+from kitden.clients.base import SETUP_NAME, is_built_in
 from kitden.clients.claude_code import DESKTOP
 from kitden.model import Item, ItemKind, Scope, normalize_url
 from kitden.views.skills import skill_digest
@@ -41,12 +41,13 @@ def plugin_at(path: str) -> str | None:
 
 def is_compared(item: Item) -> bool:
     """An entry of the client's own: a server the gateway holds, Kitden's own entry, an account
-    item and the Desktop app's are not compared."""
+    item, the Desktop app's and one of Codex's own skills are not compared."""
     return (
         item.via_gateway is None
         and item.name != SETUP_NAME
         and item.scope is not Scope.ACCOUNT
         and item.client != DESKTOP
+        and not is_built_in(item)
     )
 
 

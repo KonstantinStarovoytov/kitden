@@ -8,14 +8,17 @@ from contextlib import closing
 
 import pytest
 
+from kitden.changes.align import align_steps
 from kitden.clients.cursor import REACTIVE_KEY
 from kitden.clients.entries import OWN_SIGN_IN
+from kitden.views.inventory import build_inventory, default_adapters
 from tests.conftest import cursor_db, make_home, write_cursor_fixture_state
 from tests.unit.test_api_changes import FakeClaude
 from tests.unit.test_api_plugin_install import FakeCli
 from tests.unit.test_catalog import add_marketplaces
 from tests.unit.test_local_gateway_move import add_claude, add_codex
 from tests.unit.test_local_gateway_views import POST, page_for, project_id
+from tests.unit.test_read_codex import own_skills_home
 from tests.unit.test_skills_catalog import add_skills_marketplace
 
 MARKETPLACE = ".claude/plugins/marketplaces/claude-plugins-official/.claude-plugin/marketplace.json"
@@ -425,3 +428,12 @@ def test_the_list_says_whether_add_missing_has_anything_to_add(home, tmp_path):
     with page_for(one, run=runner(one)) as page:
         assert page.get("/api/library-list?kind=plugin").json()["missing"] is False
         assert _align(page, None).status_code == 422
+
+
+def test_add_missing_never_copies_a_codex_own_skill(tmp_path):
+    home = own_skills_home(tmp_path)
+    adapters = {a.id: a for a in default_adapters(home)}
+    _, align = align_steps(build_inventory(home), adapters, None, {"claude_code", "codex"}, None)
+    keys = {c["key"] for c in align["candidates"]}
+    assert "skill:docker-expert:claude_code" in keys  # a skill of Codex's own folder still goes
+    assert not {"skill:imagegen:claude_code", "skill:skill-creator:claude_code"} & keys

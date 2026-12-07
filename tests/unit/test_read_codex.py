@@ -754,3 +754,14 @@ def test_a_codex_skill_kept_for_when_asked_is_only_asked(bare_home, no_version):
         "quiet": "only-asked",
         "imagegen": None,
     }
+
+
+def own_skills_home(tmp_path: Path, *mine: str) -> Path:
+    """Claude Code's and Codex's fixture homes with Codex's own `skill-creator` and `imagegen`,
+    and a user skill `skill-creator` in each of the folders `mine` (".claude/skills")."""
+    home = make_home(tmp_path, "claude_code/2.1.283", FIXTURE)
+    for name in ("skill-creator", "imagegen"):
+        write_skill(home / ".codex/skills/.system" / name)
+    for folder in mine:
+        write_skill(home / folder / "skill-creator")
+    return home

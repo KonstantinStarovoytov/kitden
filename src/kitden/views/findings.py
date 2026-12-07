@@ -11,7 +11,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 
 from kitden.changes.actions import KITDEN_GATEWAY
-from kitden.clients.base import from_plugin
+from kitden.clients.base import from_plugin, is_built_in
 from kitden.model import (
     CLIENT_WORDS,
     ClientStatus,
@@ -141,7 +141,8 @@ def find_findings(inventory, project: str | None = None) -> list[Finding]:
                         client,
                     )
                 )
-            elif item.source.owner_client == client:
+            # One of Codex's own skills is not another client's skill of its name.
+            elif item.source.owner_client == client and not is_built_in(item):
                 # Kitden's own entry and servers it holds are meant to be in every client.
                 if is_own_entry(item) or item.via_gateway == KITDEN_GATEWAY:
                     continue

@@ -7,11 +7,13 @@ from kitden.changes.actions import (
     plugin_skill_steps,
     plugin_skills_left_out,
     remove_steps,
+    skill_rule_steps,
 )
 from kitden.changes.json_splice import ABSENT
 from kitden.views.inventory import build_inventory, default_adapters
 from kitden.views.skills import skill_catalog
 from tests.conftest import make_home, write_cursor_fixture_state
+from tests.unit.test_read_codex import own_skills_home
 from tests.unit.test_skills_catalog import PLUGIN, add_skills_marketplace
 
 
@@ -240,3 +242,28 @@ def test_a_server_added_at_a_local_address_is_still_checked_there():
     from kitden.changes.actions import _reaches_inside
 
     assert not _reaches_inside("http://127.0.0.1:9/meta", "http://localhost:8080/mcp")
+
+
+def _own_skill_rule(home):
+    inventory = build_inventory(home)
+    adapters = {a.id: a for a in default_adapters(home)}
+    item = next(i for i in inventory.items if i.client == "codex" and i.name == "imagegen")
+    target = {"client": "codex", "item": item.id}
+    params = {"scope": "all", "state": "off"}
+    return lambda: skill_rule_steps(adapters, inventory, home, [target], params)
+
+
+def test_a_codex_own_skill_turns_off_by_its_skills_config_entry(tmp_path):
+    home = own_skills_home(tmp_path)
+    (step,) = _own_skill_rule(home)()
+    assert step.edit is not None
+    path = str(home / ".codex/skills/.system/imagegen/SKILL.md")
+    assert step.edit.after == {"path": path, "enabled": False}
+
+
+def test_bundled_off_leaves_a_codex_own_skill_no_rule(tmp_path):
+    home = own_skills_home(tmp_path)
+    config = home / ".codex/config.toml"
+    config.write_text(config.read_text() + "\n[skills.bundled]\nenabled = false\n")
+    with pytest.raises(ValueError, match="turns these off"):
+        _own_skill_rule(home)()

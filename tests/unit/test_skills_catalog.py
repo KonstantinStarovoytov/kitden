@@ -18,7 +18,9 @@ from kitden.views.skills import (
     read_skill,
     skill_catalog,
 )
+from kitden.views.words import SOURCE_BUILT_IN_CODEX
 from tests.conftest import cursor_db, make_home, write_cursor_fixture_state
+from tests.unit.test_read_codex import own_skills_home
 
 PLUGIN = "toolbox@claude-plugins-official"
 
@@ -383,3 +385,20 @@ def test_list_text_joins_description_and_when_to_use_as_claude_code_does(tmp_pat
     assert list_text(read_skill(path.parent)) == "Use for A."
     path.write_text("---\nname: a\nwhen_to_use: ''\ndescription: Does A.\n---\n")
     assert list_text(read_skill(path.parent)) == "Does A."
+
+
+def test_a_codex_own_skill_is_a_row_of_its_own_that_goes_nowhere(tmp_path):
+    home = own_skills_home(tmp_path, ".claude/skills")
+    rows = _rows(home)
+    own = rows["skill-creator@codex-built-in"]
+    assert (own["from"], own["installed"], own["routes"]) == (
+        SOURCE_BUILT_IN_CODEX,
+        {"codex": "Installed"},
+        {},
+    )
+    assert own["path"] == str(home / ".codex/skills/.system/skill-creator")
+    # Claude Code's skill of that name is another skill: Codex has no copy of it yet.
+    claude = rows["skill-creator@skills"]
+    assert claude["installed"] == {"claude_code": "Installed"}
+    assert "codex" in claude["routes"]
+    assert "imagegen@skills" not in rows

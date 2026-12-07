@@ -7,7 +7,7 @@ Each add is built by the same step builders as a single add from the Library.
 from pathlib import Path
 
 from kitden.changes.actions import add_server_steps, folder_readers, install_steps
-from kitden.clients.base import SETUP_NAME, ClientAdapter, is_direct_entry
+from kitden.clients.base import SETUP_NAME, ClientAdapter, is_built_in, is_direct_entry
 from kitden.model import CLIENT_WORDS, CLIENTS, Item, ItemKind, Scope, Step
 from kitden.views.catalog import catalog
 from kitden.views.effective import effective_view
@@ -33,8 +33,9 @@ def _is_source(item: Item, client: str) -> bool:
         return False
     if item.kind is ItemKind.PLUGIN:
         return "@" in item.name
-    # A skill in the client's own folder; ~/.agents/skills is Cursor's own folder too.
-    own = item.source.owner_client in (client, "shared")
+    # A skill in the client's own folder; ~/.agents/skills is Cursor's own folder too. One of
+    # Codex's own skills goes to no other client.
+    own = item.source.owner_client in (client, "shared") and not is_built_in(item)
     return own and item.source.link_path is None and item.source.path is not None
 
 
