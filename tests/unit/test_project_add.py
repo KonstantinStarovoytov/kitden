@@ -48,6 +48,29 @@ def _preview(client, action, chosen, params):
     return client.post("/api/changes/preview", json=body, headers=POST)
 
 
+def _items(client, kind, project=None, group_key=None):
+    params = {"project": project} if project else {}
+    groups = client.get("/api/library-list", params=params).json()["groups"]
+    return [
+        item
+        for group in groups
+        if group_key is None or group["key"] == group_key
+        for item in group["items"]
+        if item["kind"] == kind
+    ]
+
+
+def _apply_install(client, kind, actor, item, project=None):
+    params = {kind: item}
+    if project:
+        params["project"] = project
+    preview = _preview(client, f"{kind}.install", [actor], params)
+    assert preview.status_code == 200, preview.text
+    change = preview.json()
+    applied = client.post(f"/api/changes/{change['id']}/apply", headers=POST).json()
+    assert applied["state"] == "verified", applied.get("error")
+
+
 def test_a_skill_goes_into_the_project_folder(client):
     home, website = client.home, str(client.home / "work/website")
     params = {"skill": TIDY, "project": pid(client, website)}
@@ -61,15 +84,13 @@ def test_a_skill_goes_into_the_project_folder(client):
     assert change["shared_file_warning"] is True
     apply = client.post(f"/api/changes/{change['id']}/apply", headers=POST).json()
     assert apply["state"] == "verified"
-    rows = client.get(f"/api/library?kind=skill&project={pid(client, website)}").json()["rows"]
+    rows = _items(client, "skill", pid(client, website), group_key="project")
     tidy = next(r for r in rows if r["name"] == "tidy")
     cell = tidy["cells"]["claude_code"]
     assert (cell["state"], cell["where"]) == ("on", "Only this project")
-    everywhere = client.get("/api/library?kind=skill&show=all").json()["rows"]
-    assert (
-        next(r for r in everywhere if r["name"] == "tidy")["cells"]["claude_code"]["state"]
-        == "none"
-    )
+    assert all(r["name"] != "tidy" for r in _items(client, "skill"))
+    offers = client.get("/api/library-offers").json()["offers"]
+    assert next(r for r in offers if r["id"] == TIDY)["installed"] == []
     undo = client.post(f"/api/changes/{change['id']}/undo", headers=POST).json()
     assert undo["state"] == "undone"
     assert not (home / "work/website/.claude/skills/tidy").exists()
@@ -133,26 +154,37 @@ def test_codex_has_no_project_place_for_a_plugin(client):
     assert (unknown.status_code, unknown.json()["detail"]) == (422, "Unknown project.")
 
 
-def test_the_cells_say_which_adds_have_a_project_place(client):
+@pytest.mark.parametrize(
+    ("installer", "actor", "project_only"),
+    [("codex", "claude_code", False), ("claude_code", "cursor", True)],
+)
+def test_skill_cells_offer_a_project_place(client, installer, actor, project_only):
     website = pid(client, str(client.home / "work/website"))
-    skills = client.get(f"/api/library?kind=skill&show=new&project={website}").json()["rows"]
-    tidy = next(r for r in skills if r["name"] == "tidy")
-    # Codex does not trust website (see the test below); the others can add into it.
-    assert all(tidy["cells"][c]["add"]["project_place"] is True for c in ("claude_code", "cursor"))
-    plugins = client.get(f"/api/library?kind=plugin&show=new&project={website}").json()["rows"]
-    linter = next(r for r in plugins if r["name"] == "linter")
-    claude, codex = linter["cells"]["claude_code"]["add"], linter["cells"]["codex"]["add"]
-    assert (claude["project_place"], claude["project_hint"]) == (True, None)
-    assert (codex["project_place"], codex["project_hint"]) == (
-        False,
-        "Codex plugins are for all projects.",
-    )
+    _apply_install(client, "skill", installer, TIDY, website if project_only else None)
+    tidy = next(r for r in _items(client, "skill", website) if r["name"] == "tidy")
+    assert tidy["cells"][actor]["add"]["project_place"] is True
+
+
+@pytest.mark.parametrize(
+    ("installer", "actor", "expected"),
+    [
+        ("codex", "claude_code", (True, None)),
+        ("claude_code", "codex", (False, "Codex plugins are for all projects.")),
+    ],
+)
+def test_plugin_cells_say_which_adds_have_a_project_place(client, installer, actor, expected):
+    website = pid(client, str(client.home / "work/website"))
+    _apply_install(client, "plugin", installer, LINTER)
+    linter = next(r for r in _items(client, "plugin", website) if r["name"] == "linter")
+    add = linter["cells"][actor]["add"]
+    assert (add["project_place"], add["project_hint"]) == expected
 
 
 def test_cursor_plugin_cells_say_where_to_add_per_project(client):
     """Cursor keeps its plugins in its own database: in a project view its cell says where."""
     website = pid(client, str(client.home / "work/website"))
-    plugins = client.get(f"/api/library?kind=plugin&show=all&project={website}").json()["rows"]
+    _apply_install(client, "plugin", "codex", LINTER)
+    plugins = _items(client, "plugin", website)
     cursor = [
         r["cells"]["cursor"]
         for r in plugins
@@ -162,7 +194,8 @@ def test_cursor_plugin_cells_say_where_to_add_per_project(client):
     for cell in cursor:
         said = (cell["add"] or {}).get("project_hint") or cell["reason"] or ""
         assert "Customize → Plugins, Install, then choose the project scope." in said, cell
-    everywhere = client.get("/api/library?kind=plugin&show=all").json()["rows"]
+    everywhere = _items(client, "plugin")
+    assert everywhere
     for row in everywhere:
         cell = row["cells"]["cursor"]
         assert "Customize" not in ((cell["add"] or {}).get("project_hint") or cell["reason"] or "")
@@ -177,14 +210,15 @@ def test_an_add_without_a_project_stays_for_all_projects(client):
 def test_codex_offers_no_project_place_in_a_project_it_does_not_trust(client):
     """website is not trusted by Codex: its skill add goes to all projects and says why."""
     website = pid(client, str(client.home / "work/website"))
-    rows = client.get(f"/api/library?kind=skill&show=new&project={website}").json()["rows"]
+    _apply_install(client, "skill", "claude_code", TIDY)
+    rows = _items(client, "skill", website)
     add = next(r for r in rows if r["name"] == "tidy")["cells"]["codex"]["add"]
     assert (add["project_place"], add["project_hint"]) == (
         False,
         "Adds for all projects. To add it to website only, trust website in Codex first.",
     )
     api = pid(client, str(client.home / "work/api"))
-    rows = client.get(f"/api/library?kind=skill&show=new&project={api}").json()["rows"]
+    rows = _items(client, "skill", api)
     add = next(r for r in rows if r["name"] == "tidy")["cells"]["codex"]["add"]
     assert (add["project_place"], add["project_hint"]) == (True, None)
 
@@ -239,7 +273,7 @@ def test_a_project_skill_copies_into_the_same_project(client):
 def test_a_project_skill_for_codex_in_an_untrusted_project_says_trust_first(client):
     _project_skill(client, "untrusted")
     untrusted = pid(client, str(client.home / "work/untrusted"))
-    rows = client.get(f"/api/library?kind=skill&project={untrusted}").json()["rows"]
+    rows = _items(client, "skill", untrusted, group_key="project")
     codex = next(r for r in rows if r["name"] == "house-style")["cells"]["codex"]
     assert (codex["add"], codex["reason"]) == (
         None,
@@ -272,7 +306,7 @@ def test_a_client_with_the_skill_folder_on_disk_gets_no_copy(client):
     (folder / "SKILL.md").write_text(HOUSE)
     client.post("/api/rescan", headers=POST)  # a fixture home: no held servers to ask
     site = pid(client, str(client.home / "work/site"))
-    rows = client.get(f"/api/library?kind=skill&project={site}").json()["rows"]
+    rows = _items(client, "skill", site, group_key="project")
     cells = next(r for r in rows if r["name"] == "house-style")["cells"]
     assert cells["cursor"]["state"] == "on"
     assert (cells["claude_code"]["add"], cells["claude_code"]["state"]) == (None, "on")
@@ -281,7 +315,7 @@ def test_a_client_with_the_skill_folder_on_disk_gets_no_copy(client):
 def test_cursor_gets_no_copy_of_a_skill_it_reads_from_claude_codes_project_folder(client):
     # website/.claude/skills/site-style is Claude Code's; Cursor reads that folder too.
     website = pid(client, str(client.home / "work/website"))
-    rows = client.get(f"/api/library?kind=skill&project={website}").json()["rows"]
+    rows = _items(client, "skill", website, group_key="project")
     cursor = next(r for r in rows if r["name"] == "site-style")["cells"]["cursor"]
     assert (cursor["add"], cursor["state"], cursor["route"]) == (
         None,

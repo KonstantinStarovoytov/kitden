@@ -30,9 +30,13 @@ def _remove(client, item_id):
     return client.post("/api/changes/preview", json=body, headers=POST)
 
 
+def _skills(client):
+    groups = client.get("/api/library-list").json()["groups"]
+    return [i for group in groups for i in group["items"] if i["kind"] == "skill"]
+
+
 def _row(client, name):
-    rows = client.get("/api/library?kind=skill").json()["rows"]
-    return next(r for r in rows if r["name"] == name)
+    return next(r for r in _skills(client) if r["name"] == name)
 
 
 def test_removing_a_skill_backs_it_up_and_undo_copies_it_back(client):
@@ -59,10 +63,7 @@ def test_removing_a_skill_backs_it_up_and_undo_copies_it_back(client):
     assert not folder.exists()
     copies = list((data_dir(home) / "changes" / change["id"]).glob("folder-brandkit"))
     assert len(copies) == 1 and digest(copies[0]) == before
-    rows = client.get("/api/library?kind=skill").json()["rows"]
-    assert all(
-        r["name"] != "brandkit" or r["cells"]["claude_code"]["state"] == "none" for r in rows
-    )
+    assert all(r["name"] != "brandkit" for r in _skills(client))
     undone = client.post(f"/api/changes/{change['id']}/undo", headers=POST).json()
     assert undone["state"] == "undone", undone.get("error")
     assert digest(folder) == before
