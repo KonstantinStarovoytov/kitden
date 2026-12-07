@@ -402,3 +402,36 @@ def test_nested_skill_folders_do_not_change_claude_code_skill_lists(tmp_path, no
     _write_skill(home / "work/website/.claude/skills/shipping/web-land")
 
     assert _skill_names(ClaudeCodeAdapter(home, read_version=no_version).scan()) == before
+
+
+# Local plugins in ~/.cursor/plugins/local.
+
+
+def test_local_plugins_are_listed_by_their_manifest_name(tmp_path, no_version):
+    home = make_home(tmp_path, FIXTURE)
+    local = home / ".cursor/plugins/local"
+    (local / "agent-kit").mkdir(parents=True)
+    (local / "agent-kit/plugin.json").write_text('{"name": "agent-kit"}')
+    (local / "folder-name/.cursor-plugin").mkdir(parents=True)
+    (local / "folder-name/.cursor-plugin/plugin.json").write_text("{}")
+    (local / "no-manifest").mkdir()
+    # A link loads only when its target is inside the folder.
+    outside = tmp_path / "elsewhere"
+    (outside / ".cursor-plugin").mkdir(parents=True)
+    (outside / ".cursor-plugin/plugin.json").write_text('{"name": "outside"}')
+    (local / "outside").symlink_to(outside)
+    (local / "inside").symlink_to(local / "agent-kit")
+    write_cursor_fixture_state(home)
+    scan = CursorAdapter(home, read_version=no_version).scan()
+    found = {
+        (i.name, i.source.path, str(i.enabled))
+        for i in scan.items
+        if i.scope is Scope.USER
+        and i.source.kind is SourceKind.PLUGIN
+        and "local" in (i.source.path or "")
+    }
+    assert found == {
+        ("agent-kit", str(local / "agent-kit"), "on"),
+        ("agent-kit", str(local / "inside"), "on"),
+        ("folder-name", str(local / "folder-name"), "on"),
+    }

@@ -4,8 +4,15 @@ from dataclasses import replace
 
 import pytest
 
-from kitden.clients.base import PLUGIN_DISABLE, PLUGIN_REMOVE
-from kitden.clients.claude_code import AGENTS_IDS, ORG_OFF, ClaudeCodeAdapter
+from kitden.clients.base import PLUGIN_DISABLE, PLUGIN_ENABLE, PLUGIN_REMOVE
+from kitden.clients.claude_code import (
+    AGENTS_IDS,
+    NO_TYPE_OFF,
+    ORG_OFF,
+    RESERVED_OFF,
+    TOO_BIG_OFF,
+    ClaudeCodeAdapter,
+)
 from kitden.model import ClientStatus, Enabled, ItemKind, Scope, UnknownReason
 from kitden.system import claude_desktop_dir
 from kitden.views.inventory import build_inventory
@@ -845,3 +852,138 @@ def test_a_managed_plugin_key_gives_its_own_item_and_wins(tmp_path, no_version, 
 
 def _on(value: bool) -> Enabled:
     return Enabled.ON if value else Enabled.OFF
+
+
+# Items Claude Code skips: a big CLAUDE.md, the reserved name, a url with no type.
+
+
+def _skipped(scan):
+    return {
+        (str(i.kind), i.name, str(i.scope))
+        for i in scan.items
+        if i.change_hint in (TOO_BIG_OFF, RESERVED_OFF, NO_TYPE_OFF) and i.enabled is Enabled.OFF
+    }
+
+
+def test_a_claude_md_over_4_mib_is_off(tmp_path, no_version):
+    home = make_home(tmp_path, FIXTURE)
+    site = home / "work/website"
+    (site / "CLAUDE.local.md").write_bytes(b"x" * (4 * 1024 * 1024 + 1))
+    (site / "CLAUDE.md").write_bytes(b"x" * (4 * 1024 * 1024))  # at the limit: still read
+    (site / ".claude/rules").mkdir(parents=True, exist_ok=True)
+    (site / ".claude/rules/big.md").write_bytes(b"x" * (4 * 1024 * 1024 + 1))  # cut, not skipped
+    scan = ClaudeCodeAdapter(home, read_version=no_version).scan()
+    assert _skipped(scan) == {("instructions", "CLAUDE.local.md", "project")}
+
+
+def test_the_reserved_name_turns_off_skills_and_commands(tmp_path, no_version):
+    home = make_home(tmp_path, FIXTURE)
+    skills = home / ".claude/skills"
+    (skills / "anthropic-skills").mkdir()
+    (skills / "anthropic-skills/SKILL.md").write_text("---\nname: mine\n---\n")
+    (skills / "pdf-tools").mkdir()
+    (skills / "pdf-tools/SKILL.md").write_text("---\nname: anthropic-skills:pdf\n---\n")
+    (skills / "anthropic-skillset").mkdir()
+    (skills / "anthropic-skillset/SKILL.md").write_text("x")
+    commands = home / "work/website/.claude/commands"
+    (commands / "anthropic-skills").mkdir(parents=True)
+    (commands / "anthropic-skills/go.md").write_text("x")
+    (commands / "anthropic-skills.md").write_text("x")
+    scan = ClaudeCodeAdapter(home, read_version=no_version).scan()
+    assert _skipped(scan) == {
+        ("skill", "mine", "user"),
+        ("skill", "anthropic-skills:pdf", "user"),
+        ("instructions", "anthropic-skills:go", "project"),
+        ("instructions", "anthropic-skills", "project"),
+    }
+
+
+def test_a_url_server_with_no_type_is_off(tmp_path, no_version):
+    home = make_home(tmp_path, FIXTURE)
+    site = home / "work/website"
+    servers = {
+        "loose": {"url": "https://example.com/mcp"},
+        "typed": {"type": "http", "url": "https://example.com/mcp"},
+    }
+    (site / ".mcp.json").write_text(json.dumps({"mcpServers": servers}))
+    state = json.loads((home / ".claude.json").read_text())
+    state["mcpServers"]["user-loose"] = {"url": "https://example.com/mcp"}
+    (home / ".claude.json").write_text(json.dumps(state))
+    scan = ClaudeCodeAdapter(home, read_version=no_version).scan()
+    assert _skipped(scan) == {
+        ("mcp_server", "loose", "project"),
+        ("mcp_server", "user-loose", "user"),
+    }
+
+
+# Plugins in the user's skills folder (`<name>@skills-dir`).
+
+
+def _skills_dir_plugin(home, folder: str, manifest: dict):
+    root = home / ".claude/skills" / folder
+    (root / ".claude-plugin").mkdir(parents=True)
+    (root / ".claude-plugin/plugin.json").write_text(json.dumps(manifest))
+    (root / "skills/helper").mkdir(parents=True)
+    (root / "skills/helper/SKILL.md").write_text("x")
+    (root / ".mcp.json").write_text(json.dumps({"mcpServers": {"kit-db": {"command": "x"}}}))
+    return root
+
+
+@pytest.mark.parametrize(
+    "manifest, key, state",
+    [
+        ({"name": "kit"}, None, Enabled.ON),
+        ({"name": "kit", "defaultEnabled": False}, None, Enabled.OFF),
+        ({"name": "kit", "defaultEnabled": False}, True, Enabled.ON),
+        ({"name": "kit"}, False, Enabled.OFF),
+    ],
+)
+def test_a_skills_folder_plugin_is_listed_with_its_parts(
+    tmp_path, no_version, manifest, key, state
+):
+    home = make_home(tmp_path, FIXTURE)
+    _skills_dir_plugin(home, "my-kit", manifest)
+    if key is not None:
+        settings = json.loads((home / ".claude/settings.json").read_text())
+        settings.setdefault("enabledPlugins", {})["kit@skills-dir"] = key
+        (home / ".claude/settings.json").write_text(json.dumps(settings))
+    adapter = ClaudeCodeAdapter(home, read_version=no_version)
+    scan = adapter.scan()
+    (kit,) = [i for i in scan.items if i.name == "kit@skills-dir"]
+    assert (kit.scope, kit.enabled) == (Scope.USER, state)
+    assert kit.state_scope is (Scope.USER if key is not None else None)
+    assert adapter.item_actions(kit) == (
+        (PLUGIN_DISABLE,) if state is Enabled.ON else (PLUGIN_ENABLE,)
+    )
+    parts = {
+        (str(i.kind), i.name, i.enabled, i.plugin)
+        for i in scan.items
+        if i.plugin == "kit@skills-dir"
+    }
+    assert parts == {
+        ("skill", "helper", state, "kit@skills-dir"),
+        ("mcp_server", "kit-db", state, "kit@skills-dir"),
+    }
+
+
+def test_a_skills_folder_without_a_plugin_name_gives_no_plugin(tmp_path, no_version):
+    home = make_home(tmp_path, FIXTURE)
+    _skills_dir_plugin(home, "nameless", {"description": "x"})
+    scan = ClaudeCodeAdapter(home, read_version=no_version).scan()
+    assert not [i for i in scan.items if i.name.endswith("@skills-dir")]
+
+
+def test_a_lock_turns_off_a_skills_folder_plugin_and_its_parts(tmp_path, no_version):
+    home, org = _locked_home(tmp_path)
+    _skills_dir_plugin(home, "my-kit", {"name": "kit"})
+    scan = _org_scan(home, org, no_version, ["agents"])
+    found = {
+        (i.name, i.enabled, i.change_hint)
+        for i in scan.items
+        if "kit@skills-dir" in (i.name, i.plugin)
+    }
+    assert found == {
+        ("kit@skills-dir", Enabled.OFF, ORG_OFF),
+        ("helper", Enabled.OFF, ORG_OFF),
+        ("kit-db", Enabled.OFF, ORG_OFF),
+    }
