@@ -551,3 +551,24 @@ def test_a_list_with_only_short_lines_and_the_omitted_line_is_read(tmp_path):
     # A list with no such line left nothing out by that count.
     write_log(tmp_path, "a", [meta(), skills()], 100)
     assert last_codex_list(tmp_path, None).omitted == 0
+
+
+# checked 2026-12-07 (codex-rs/ext/skills/src/render.rs SkillLineFormat::Locator): a skill
+# that is not a file on this computer names its kind in place of `file`.
+def test_a_package_line_is_read_with_no_file(tmp_path):
+    text = (
+        "<skills_instructions>\n"
+        "- deck: Makes decks. (cloud package: pkg_1)\n"
+        "- run: (executor package: p0/run)\n"
+        "- wiki: Reads the wiki. (custom resource: wiki://a)\n"
+        "</skills_instructions>"
+    )
+    write_log(tmp_path, "a", [meta(), skills(text)], 100)
+    got = last_codex_list(tmp_path, None)
+    assert got.list.skills == (("deck", "Makes decks."), ("run", ""), ("wiki", "Reads the wiki."))
+    assert got.paths == ("", "", "")
+    assert got.shown == (
+        "(cloud package: pkg_1)",
+        "(executor package: p0/run)",
+        "(custom resource: wiki://a)",
+    )

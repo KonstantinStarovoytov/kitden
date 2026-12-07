@@ -18,6 +18,13 @@ CLIENT = "codex"
 # (`plugin:skill`). The roots lines of the same block (`- `alias` = `/path``) have no `(file:`.
 # checked 2026-11-09 (real Codex list, cli 0.163.0-alpha.11)
 ENTRY = re.compile(r"^- (?P<name>.+?): (?P<desc>.*?) ?\(file: (?P<path>[^)]*)\)$")
+# A skill that is not a file on this computer names its kind in place of `file`; Kitden reads
+# its line but has no file for it. checked 2026-12-07 (codex-rs/ext/skills/src/render.rs
+# SkillLineFormat::Locator, at ba6b138)
+PACKAGE = re.compile(
+    r"^- (?P<name>.+?): (?P<desc>.*?) ?(?P<locator>\((?:executor package|cloud package|"
+    r"custom resource): [^)]*\))$"
+)
 # A roots line names the folder an alias stands for; a skill's `file:` path may start with that
 # alias (`r2/<skill>/SKILL.md`). checked 2026-11-09 (real Codex list, cli 0.163.0-alpha.11)
 ROOT = re.compile(r"^- `(?P<alias>[^`]+)` = `(?P<folder>[^`]+)`$")
@@ -44,7 +51,8 @@ class CodexSent:
     list: SentList
     # One per line of the list, in its order: two lines may have one name.
     paths: tuple[str, ...]  # the skill's file, its root alias resolved
-    # The `file:` path as the line shows it; for a short line (`SHORT`), its root in brackets.
+    # The `file:` path as the line shows it; for a short line (`SHORT`), its root in brackets;
+    # for a `PACKAGE` line, its locator in parentheses (its `paths` entry is "": no file).
     shown: tuple[str, ...]
     roots: tuple[str, ...]  # the list's roots lines, as sent
     # The model's window as the chat's turns started with it, less Codex's headroom; None when
@@ -108,6 +116,8 @@ def _line(text: str, roots: dict[str, str]) -> tuple[str, str, str, str] | None:
     """One skill line as name, sent text, path resolved, path as shown; None for another line."""
     if m := ENTRY.match(text):
         return m["name"], m["desc"], _resolve(m["path"], roots), m["path"]
+    if m := PACKAGE.match(text):
+        return m["name"], m["desc"], "", m["locator"]
     if m := SHORT.match(text):
         path = f"{m['root']}/{_folder(m['name'])}/SKILL.md"
         return m["name"], m["desc"] or "", _resolve(path, roots), f"[{m['root']}]"

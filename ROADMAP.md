@@ -26,7 +26,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 - **Codex's newer skill lists:** Kitden reads Codex's short skill lines (`- name [r0]`, behind
   its `compress_skill_paths` setting) and the line that counts skills left out, and checks a
   skill's short description, which Codex sends in place of the long one, so it is no longer
-  called cut.
+  called cut. A cloud or executor package skill on the list no longer makes it unreadable.
 - **The plugin needs Kitden 1.0:** its skills use answers that came in 1.0, so the install skill
   now offers an update for an older Kitden (#299).
 
@@ -1032,4 +1032,9 @@ Left for later in the alignment plan's phase notes:
 - A living map with connected comparison and access views, as designed in `design/kitden.pen`;
   prototype and test it before implementation.
 - A shared setup for a small team.
+- Codex's `omit_skill_descriptions` setting: a list of names only by choice should not read as
+  descriptions removed by the limit. Needs its own words on the page.
+- Codex's `skill_catalog_deltas` setting: the list comes in parts over the chat (new and changed
+  skills only) with one limit for the whole chat, so Kitden would join the parts and count
+  again. Once a real log shows it.
 

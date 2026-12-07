@@ -14,6 +14,7 @@ from kitden.views import words
 from kitden.views.context_view import _codex_cap, _codex_estimate, _seen, context_view
 from kitden.views.inventory import build_inventory
 from kitden.views.overview import overview
+from kitden.views.skills import short_description
 from tests.unit.test_context_claude_log import assistant, list_entry, write_chat
 from tests.unit.test_context_claude_tools import FIND, OPEN, SEARCH, delta, shape
 from tests.unit.test_context_codex_log import meta, turn, write_log
@@ -2363,3 +2364,32 @@ def test_a_codex_compressed_line_is_matched_to_its_file(home):
     rows = {s["name"]: s for s in view(home)["codex"]["skills"]}
     got = {n: (r["description"], r["seen"]) for n, r in rows.items()}
     assert got == {"alpha": (CODEX_A, None), "beta": (CODEX_B, 20), "gamma": (CODEX_C, 0)}
+
+
+def test_a_short_description_over_several_lines_is_joined(tmp_path):
+    for mark in (">", "|", ">-"):
+        path = skill(
+            tmp_path,
+            "a",
+            "Long one.",
+            f"metadata:\n  short-description: {mark}\n    Plans the\n    week.\n  other: x\n",
+        )
+        assert short_description(path) == "Plans the week."
+    path = skill(tmp_path, "b", "Long one.", "metadata:\n  short-description: 'Plans  it.'\n")
+    assert short_description(path) == "Plans it."
+    assert short_description(skill(tmp_path, "c", "Long one.")) is None
+
+
+def test_a_codex_package_line_has_no_file_and_is_judged_by_the_rule(home):
+    paths = codex_home(home, window=272_000)
+    codex_chat(
+        home,
+        [
+            f"- alpha: {CODEX_A} (file: {paths['alpha']})",
+            "- deck: Makes decks. (cloud package: pkg_1)",
+        ],
+    )
+    rows = {s["name"]: s for s in view(home)["codex"]["skills"]}
+    assert rows["alpha"]["side"] == 0
+    # No file, but the list was under its limit, so nothing was cut.
+    assert (rows["deck"]["side"], rows["deck"]["note"]) == (0, NO_FILE_WHOLE)

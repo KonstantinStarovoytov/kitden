@@ -3048,7 +3048,12 @@ def _codex(
     est = base if checked else run_est(states_now, budget) if counted and budget else None
 
     fact = _codex_fact(
-        rows, names_only, when, codex_table(roots), lead, _codex_least(codex_home, found, at_ms)
+        rows,
+        names_only,
+        when,
+        codex_table(roots, any(line.startswith("[") for line in found.shown)),
+        lead,
+        _codex_least(codex_home, found, at_ms),
     )
     bad = fact.pop("bad")
     unknown = fact.pop("unknown")
