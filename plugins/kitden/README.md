@@ -53,7 +53,8 @@ Code's files are read from `~/.claude`, or from the folders that `CLAUDE_CONFIG_
 includes the limits Claude Code's settings set for the skill list (`skillListingBudgetFraction`
 and `skillListingMaxDescChars`); only the Kitden page, after your Apply, can raise the first,
 and Codex's `[skills] max_context_tokens`, and for Codex each cached plugin's `plugin.json`,
-for the plugin's name. It reads the `plugin.json` of each plugin in Claude Code's skills folder
+for the plugin's name, Codex's own skills in `skills/.system` of the Codex home and
+`[skills.bundled]` in its `config.toml`, to list those skills and tell whether they are off. It reads the `plugin.json` of each plugin in Claude Code's skills folder
 and in `~/.cursor/plugins/local`, and the size of each `CLAUDE.md`. It also reads Claude Code's organization files, `managed-settings.json`,
 `managed-mcp.json` and the `.claude/skills` folder, from `/Library/Application Support/ClaudeCode` on macOS or
 `/etc/claude-code` on Linux. From them it lists the organization's MCP servers, skills and plugin
@@ -76,8 +77,8 @@ names the main checkout, and for a picked project git's list of its worktrees
 (`.git/worktrees/*/gitdir`); it runs no git command. It uses them to show the worktree as part of
 that checkout, and its chats as the project's.
 It uses them to size the skill list and keeps none of it on disk. It also reads each skill's description
-from its `SKILL.md`, and its `when_to_use` only for its size, and
-`kitden show context` prints it, together with the names of the skills that did not fit in your
+from its `SKILL.md` (for Codex also its `metadata.short-description`, to compare it with what a chat sent), and its `when_to_use` only for its size, and
+`kitden show context` prints the description, together with the names of the skills that did not fit in your
 last chat; `kitden show setup` and `kitden show findings` name those skills too. When the folder you run it in has no chat, `kitden show context` reads your last chat
 in any folder and also prints that folder's path (with `--project` it stays with that folder).
 To tell whether Kitden runs from `uvx` and which `kitden` command to name in what it prints, it

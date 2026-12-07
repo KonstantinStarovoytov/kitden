@@ -16,7 +16,9 @@ nothing from it.
   `[skills] max_context_tokens` in its `config.toml`, with a backup you can undo. When you turn a
   Codex skill, plugin or MCP server on or off and press Apply, Kitden writes its `enabled` key in
   `config.toml`, or in a trusted project's `.codex/config.toml`, with a backup you can undo.
-  For Codex it also reads each cached plugin's `plugin.json`, for the plugin's name. It reads the
+  For Codex it also reads each cached plugin's `plugin.json`, for the plugin's name, Codex's own
+  skills in `skills/.system` of the Codex home and `[skills.bundled]` in its `config.toml`, to list
+  those skills and tell whether they are off. It reads the
   `plugin.json` of each plugin in Claude Code's skills folder and in `~/.cursor/plugins/local`,
   for the plugin's name and whether it is on by default, and the size of each `CLAUDE.md`.
 - Claude Code's organization files, `managed-settings.json`, `managed-mcp.json` and the
@@ -39,7 +41,9 @@ nothing from it.
   skill list, the names of the first five skills that did not fit, and nothing else from the chats. When the folder you run
   it in has no chat, it reads the client's last chat in any folder and also prints that folder's
   path. `kitden show context` does the same, unless you give `--project`.
-- A skill's description, from its `SKILL.md`. The page shows it in the skill's Details, and
+- A skill's description, from its `SKILL.md`. For Codex, also its `metadata.short-description`,
+  which Codex sends in place of the description when it has one, to compare it with what a chat
+  sent. The page shows the description in the skill's Details, and
   `kitden show context` prints it (see "The plugin, the MCP server and your agent"). Its
   `when_to_use` is read only for its size. Kitden keeps none of it.
 - The plugins the Claude app gives Claude Code from your Claude account, from the app's own
@@ -65,8 +69,10 @@ nothing from it.
 - The page runs at `127.0.0.1` behind a private link.
 - Secrets you type or sign in with are kept in the macOS Keychain or the Linux keyring, and so
   are the secrets in a moved server's env, headers and arguments. The page shows no more than
-  their first and last characters. Moving a server out of the gateway writes its secrets into
-  that client's settings file as plain text; the review says so first.
+  their first and last characters. A sign-in's item holds the tokens, the client Kitden signed in
+  with (with your own OAuth app, its Client ID and its secret, if you gave one) and the three
+  addresses of the server's sign-in service. Moving a server out of the gateway writes its
+  secrets into that client's settings file as plain text; the review says so first.
 - Kitden does not look for tokens that already sit in plain text in a client's own settings
   files, and does not move them unless you move that server into the gateway.
 - Backups of changed files stay in Kitden's own data folder, readable only by you. A backup keeps
@@ -112,6 +118,13 @@ nothing from it.
 
 - To reach the remote servers you add. In a server's Add access… form, Kitden asks that server,
   with no value, what access it takes.
+- To sign in to a remote server, when you press Sign in, and later to keep the sign-in alive.
+  Kitden asks the server where its sign-in service is, and uses the addresses the server gives,
+  which can be on another host (Slack's is on `slack.com`). Kitden registers there as a client
+  named Kitden with a local redirect address, or uses your own OAuth app when you give one. With
+  your own app, your browser opens the service's page with the app's Client ID, and the Client ID
+  and the secret, if you gave one, go to the service with the token request. The gateway sends
+  them again when it refreshes the token. They go nowhere else.
 - To read the catalogs you open and the GitHub sources you add.
 - When you press **Rescan**, to ask the Official MCP Registry about each server in the Kitden
   gateway: one search per server, which carries the server's name. Kitden keeps what the
@@ -137,6 +150,11 @@ Kitden does not replace anything in it. Keep secrets out of a skill's descriptio
 the names of the skills that did not fit in your last chat. When the folder you run it in has no
 chat, it also prints the path of the folder of your last chat, which is often a project name.
 `kitden show` changes no client settings and does not go online.
+
+The MCP server also tells your agent, in its instructions when the agent connects, the names of
+the MCP servers the gateway holds, so it knows whose tools Kitden has. Only plain names go in
+(letters, digits, `.`, `_` and `-`, up to 64 characters each, 160 characters in all); other names
+are only counted. With `kitden mcp --read-only` they are left out.
 
 ## Questions
 
