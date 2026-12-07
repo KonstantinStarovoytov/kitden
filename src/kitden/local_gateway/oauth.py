@@ -7,7 +7,7 @@ Facts this relies on (MCP authorization spec 2026-07-28 and `mcp` 2.3.0, checked
   the code for tokens. Kitden gives it a redirect handler (open the browser) and a callback
   handler (wait for Kitden's own `/sign-in/done`).
 - Kitden has no public HTTPS address for a Client ID Metadata Document, so it registers
-  dynamically; a server without that cannot be signed in to (`CannotSignIn`).
+  dynamically; a server without that (`CannotSignIn`) needs the person's own app (`Client`).
 - Local clients register with `application_type: "native"`, the SDK's default.
 
 The SDK's error text may hold a token response, so it is never passed on: every reason is one of
@@ -18,6 +18,7 @@ import asyncio
 import json
 import logging
 import sys
+from dataclasses import dataclass, field
 from urllib.parse import parse_qs, urlsplit
 
 import anyio.to_thread
@@ -28,7 +29,12 @@ from mcp.client.auth import (
     OAuthFlowError,
     OAuthRegistrationError,
 )
-from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata, OAuthToken
+from mcp.shared.auth import (
+    OAuthClientInformationFull,
+    OAuthClientMetadata,
+    OAuthMetadata,
+    OAuthToken,
+)
 from mcp.shared.auth_utils import calculate_token_expiry
 from pydantic import AnyUrl
 
@@ -77,16 +83,51 @@ class MemoryStorage:
         self.client = client_info
 
 
-def secret_of(tokens: OAuthToken, client: OAuthClientInformationFull | None) -> str:
-    """The Keychain item's JSON: the tokens, when they end, and the client registration that a
-    refresh needs."""
-    return json.dumps(
-        {
-            "tokens": tokens.model_dump(mode="json", exclude_none=True),
-            "expires_at": calculate_token_expiry(tokens.expires_in),
-            "client": client.model_dump(mode="json", exclude_none=True) if client else None,
-        }
-    )
+@dataclass(frozen=True)
+class Client:
+    """The person's own OAuth app, for a server Kitden cannot register with. Passed to `start`
+    only, never kept on the `SignIn` record."""
+
+    id: str
+    secret: str | None = field(repr=False)
+
+
+def secret_of(
+    tokens: OAuthToken, client: OAuthClientInformationFull | None, metadata: dict | None = None
+) -> str:
+    """The Keychain item's JSON: the tokens, when they end, the client registration that a
+    refresh needs, and the server's URLs (`server_urls`) when known."""
+    data = {
+        "tokens": tokens.model_dump(mode="json", exclude_none=True),
+        "expires_at": calculate_token_expiry(tokens.expires_in),
+        "client": client.model_dump(mode="json", exclude_none=True) if client else None,
+    }
+    if metadata is not None:
+        data["metadata"] = metadata
+    return json.dumps(data)
+
+
+def server_urls(meta: OAuthMetadata | None) -> dict | None:
+    """The authorization server's issuer, authorize and token URLs: what a refresh in a new
+    gateway process needs. Not the whole document, which may pass the Keychain's line limit."""
+    if meta is None:
+        return None
+    return {
+        "issuer": str(meta.issuer),
+        "authorization_endpoint": str(meta.authorization_endpoint),
+        "token_endpoint": str(meta.token_endpoint),
+    }
+
+
+def _auth_method(client: Client, meta: OAuthMetadata | None) -> str:
+    """How the token request sends the secret: Basic when the server lists it or lists nothing
+    (RFC 8414's default), else in the body; nothing without a secret."""
+    if not client.secret:
+        return "none"
+    listed = meta.token_endpoint_auth_methods_supported if meta else None
+    if not listed or "client_secret_basic" in listed:
+        return "client_secret_basic"
+    return "client_secret_post"
 
 
 def client_metadata(redirect_uri: str) -> OAuthClientMetadata:
@@ -99,17 +140,20 @@ def client_metadata(redirect_uri: str) -> OAuthClientMetadata:
     )
 
 
-async def start(record: SignIn, redirect_uri: str, open_browser) -> None:
+async def start(
+    record: SignIn, redirect_uri: str, open_browser, client: Client | None = None
+) -> None:
     """Start the flow; return once the browser shows the sign-in page. Raises CannotSignIn, or
     ValueError with the reason when it fails before the browser. A second start while one runs
-    joins it, so one press opens one browser tab."""
+    joins it, so one press opens one browser tab, and its `client` is dropped. With a client
+    the caller passes the localhost redirect that the person's app has."""
     if record.starting is not None and not record.starting.done():
         return await asyncio.shield(record.starting)
-    record.starting = asyncio.ensure_future(_start(record, redirect_uri, open_browser))
+    record.starting = asyncio.ensure_future(_start(record, redirect_uri, open_browser, client))
     return await asyncio.shield(record.starting)
 
 
-async def _start(record: SignIn, redirect_uri: str, open_browser) -> None:
+async def _start(record: SignIn, redirect_uri: str, open_browser, client: Client | None) -> None:
     if record.task is not None and not record.task.done():
         cancel(record)
         await asyncio.wait({record.task})
@@ -117,7 +161,7 @@ async def _start(record: SignIn, redirect_uri: str, open_browser) -> None:
     record.flow_state = None
     record.code = asyncio.get_running_loop().create_future()
     opened = asyncio.Event()
-    record.task = asyncio.create_task(_run(record, redirect_uri, open_browser, opened))
+    record.task = asyncio.create_task(_run(record, redirect_uri, open_browser, opened, client))
     shown = asyncio.create_task(opened.wait())
     await asyncio.wait({record.task, shown}, return_when=asyncio.FIRST_COMPLETED)
     shown.cancel()
@@ -129,13 +173,30 @@ async def _start(record: SignIn, redirect_uri: str, open_browser) -> None:
     raise ValueError(record.reason or sign_in.NOT_FINISHED.format(name=record.name))
 
 
-async def _run(record: SignIn, redirect_uri: str, open_browser, opened: asyncio.Event):
-    """The flow itself, as a task. Returns CannotSignIn when registration fails, else None."""
+async def _run(
+    record: SignIn, redirect_uri: str, open_browser, opened: asyncio.Event, client: Client | None
+):
+    """The flow itself, as a task. Returns CannotSignIn when registration fails, else None.
+    With a client the SDK finds it stored, so it registers nothing."""
     from kitden.changes.actions import initialize_body  # the page has it loaded; the gateway not
 
     storage = MemoryStorage()
+    if client is not None:
+        storage.client = OAuthClientInformationFull(
+            client_id=client.id,
+            client_secret=client.secret,
+            redirect_uris=[AnyUrl(redirect_uri)],
+            grant_types=["authorization_code", "refresh_token"],
+            response_types=["code"],
+            token_endpoint_auth_method="none",  # noqa: S106 - set once the metadata is known
+        )
 
     async def redirect(url: str) -> None:
+        if client is not None and storage.client is not None:
+            # The SDK has the server's metadata by now; the code exchange comes after this.
+            meta = provider.context.oauth_metadata
+            storage.client.issuer = str(meta.issuer) if meta else None
+            storage.client.token_endpoint_auth_method = _auth_method(client, meta)
         record.flow_state = parse_qs(urlsplit(url).query).get("state", [""])[0]
         if await asyncio.to_thread(open_browser, url) is False:
             raise _NoBrowser()
@@ -165,7 +226,8 @@ async def _run(record: SignIn, redirect_uri: str, open_browser, opened: asyncio.
                 )
         if answer.status_code == 200 and storage.tokens is not None:
             record.access_token = storage.tokens.access_token
-            record.secret = secret_of(storage.tokens, storage.client)
+            urls = server_urls(provider.context.oauth_metadata)
+            record.secret = secret_of(storage.tokens, storage.client, urls)
             record.state = "done"
             return None
     except TimeoutError:
@@ -176,10 +238,11 @@ async def _run(record: SignIn, redirect_uri: str, open_browser, opened: asyncio.
         fail = sign_in.NO_BROWSER
     except (OAuthRegistrationError, OAuthFlowError):
         # Before the browser: Kitden cannot register, or the server's metadata is not what the
-        # spec asks. A token then, not a dead end. After it: the sign-in did not finish.
+        # spec asks. A token then, not a dead end. After it, or with the person's own app: the
+        # sign-in did not finish.
         from kitden.changes.actions import SIGN_IN_LATER
 
-        if not opened.is_set():
+        if not opened.is_set() and client is None:
             record.state, record.reason = "failed", SIGN_IN_LATER.format(name=record.name)
             return CannotSignIn(record.reason)
     except Exception:  # noqa: BLE001, S110 - its text may hold a token; the reason says it

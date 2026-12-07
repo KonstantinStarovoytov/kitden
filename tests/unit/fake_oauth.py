@@ -3,7 +3,8 @@
 It serves the MCP authorization flow (spec 2026-07-28, checked 2026-11-02): a 401 that names its
 protected resource metadata, that metadata, authorization server metadata, dynamic client
 registration, an authorize page that redirects at once, and a token endpoint for the code (with
-PKCE) and refresh grants. `/mcp` answers like a streamable HTTP MCP server to a live token.
+PKCE) and refresh grants; it can ask for a client secret and move its token endpoint. `/mcp`
+answers like a streamable HTTP MCP server to a live token.
 """
 
 import base64
@@ -12,7 +13,7 @@ import json
 import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 import httpx
 
@@ -28,6 +29,9 @@ class FakeOAuth(ThreadingHTTPServer):
         expires_in=3600,
         no_refresh_token=False,
         token_error_body=None,
+        token_path="/token",
+        auth_methods=None,
+        client_secret=None,
     ):
         self.no_registration = no_registration
         self.deny = deny
@@ -36,6 +40,11 @@ class FakeOAuth(ThreadingHTTPServer):
         self.expires_in = expires_in
         self.no_refresh_token = no_refresh_token
         self.token_error_body = token_error_body
+        self.token_path = token_path  # the metadata's token endpoint; /token is 404 when it moves
+        self.auth_methods = auth_methods  # token_endpoint_auth_methods_supported, when given
+        self.client_secret = client_secret  # when set, the token endpoint asks for it
+        self.token_requests: list[tuple[dict, str | None]] = []  # (form, Authorization header)
+        self.authorize_queries: list[dict] = []
         self.no_metadata = False  # every metadata path answers 404
         self.wrong_issuer = False  # its server metadata names another issuer
         self.issued: set[str] = set()  # live access tokens
@@ -60,15 +69,18 @@ class FakeOAuth(ThreadingHTTPServer):
                     meta = {
                         "issuer": "https://elsewhere.example/" if fake.wrong_issuer else f"{base}/",
                         "authorization_endpoint": f"{base}/authorize",
-                        "token_endpoint": f"{base}/token",
+                        "token_endpoint": f"{base}{fake.token_path}",
                         "response_types_supported": ["code"],
                         "code_challenge_methods_supported": ["S256"],
                     }
+                    if fake.auth_methods is not None:
+                        meta["token_endpoint_auth_methods_supported"] = fake.auth_methods
                     if not fake.no_registration:
                         meta["registration_endpoint"] = f"{base}/register"
                     return self.json(200, meta)
                 if path == "/authorize":
                     query = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+                    fake.authorize_queries.append(query)
                     back = {"state": query.get("state", "")}
                     if fake.deny:
                         back["error"] = "access_denied"
@@ -100,11 +112,22 @@ class FakeOAuth(ThreadingHTTPServer):
                             "token_endpoint_auth_method": "none",
                         },
                     )
-                if path == "/token":
-                    return self.token({k: v[0] for k, v in parse_qs(raw.decode()).items()})
+                if path == fake.token_path:
+                    form = {k: v[0] for k, v in parse_qs(raw.decode()).items()}
+                    fake.token_requests.append((form, self.headers.get("Authorization")))
+                    if fake.client_secret is not None and not self.has_secret(form):
+                        return self.json(401, {"error": "invalid_client"})
+                    return self.token(form)
                 if path == "/mcp":
                     return self.mcp(raw)
                 return self.json(404, None)
+
+            def has_secret(self, form):
+                given = self.headers.get("Authorization") or ""
+                if given.startswith("Basic "):
+                    pair = base64.b64decode(given.removeprefix("Basic ")).decode()
+                    return unquote(pair.partition(":")[2]) == fake.client_secret
+                return form.get("client_secret") == fake.client_secret
 
             def token(self, form):
                 if fake.token_error_body is not None:
