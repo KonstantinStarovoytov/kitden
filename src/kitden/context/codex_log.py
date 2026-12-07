@@ -21,6 +21,15 @@ ENTRY = re.compile(r"^- (?P<name>.+?): (?P<desc>.*?) ?\(file: (?P<path>[^)]*)\)$
 # A roots line names the folder an alias stands for; a skill's `file:` path may start with that
 # alias (`r2/<skill>/SKILL.md`). checked 2026-11-09 (real Codex list, cli 0.163.0-alpha.11)
 ROOT = re.compile(r"^- `(?P<alias>[^`]+)` = `(?P<folder>[^`]+)`$")
+# With `compress_skill_paths` on, a skill whose file is `<root>/<name>/SKILL.md` is listed as
+# `- name [root]: description`, or `- name [root]` with no description. A plugin skill's folder
+# is the part of its name after `plugin:`. A line Codex cannot shorten keeps `(file: path)`.
+# checked 2026-12-07 (codex-rs/ext/skills/src/render.rs render_with_description,
+# host_aliases.rs compact_root, at ba6b138; openai/codex#65791)
+SHORT = re.compile(r"^- (?P<name>[^`\[\]]+?) \[(?P<root>[A-Za-z]\w*)\](?:: (?P<desc>.*))?$")
+# The last line of a list that left skills out: `- 3 additional skills omitted from this bounded
+# skills list.` checked 2026-12-07 (codex-rs/ext/skills/src/render.rs omission_marker, at ba6b138)
+OMITTED = re.compile(r"^- (?P<n>\d+) additional skills? omitted from this bounded skills list\.$")
 # A person's chat: `user`, or `chatgpt_handoff` for a chat handed over from ChatGPT.
 # `codex exec` runs are marked `user` too, but their `source` is `exec`: scripts, read as not
 # the user's chat (SCRIPT).
@@ -34,12 +43,14 @@ START = '"task_started"'
 class CodexSent:
     list: SentList
     # One per line of the list, in its order: two lines may have one name.
-    paths: tuple[str, ...]  # the `file:` path of the line, its root alias resolved
-    shown: tuple[str, ...]  # the `file:` path as the line shows it
+    paths: tuple[str, ...]  # the skill's file, its root alias resolved
+    # The `file:` path as the line shows it; for a short line (`SHORT`), its root in brackets.
+    shown: tuple[str, ...]
     roots: tuple[str, ...]  # the list's roots lines, as sent
     # The model's window as the chat's turns started with it, less Codex's headroom; None when
     # the log has none, or two.
     window: int | None = None
+    omitted: int = 0  # how many skills the list says it left out (`OMITTED`)
 
     @property
     def at(self) -> str:
@@ -53,10 +64,11 @@ class CodexSent:
     def chat(self) -> str:
         return self.list.chat
 
-    def path_of(self, skill_md: str) -> str | None:
+    def path_of(self, skill_md: str, name: str = "") -> str | None:
         """The `file:` path this list would give a SKILL.md it does not hold: the path as it is in
         a list with no roots, else the alias of its longest root, then the rest of the path. None
-        under no root of the list: Codex then adds a root, and Kitden cannot tell the line.
+        under no root of the list: Codex then adds a root, and Kitden cannot tell the line. In a
+        list with short lines, a skill whose file is `<root>/<name>/SKILL.md` gets `[root]`.
 
         # checked 2026-11-25 (codex-rs/ext/skills/src/aliases.rs shorten; real lists of Codex
         # 0.159.2 to 0.171.0, every path of 7 lists)
@@ -70,13 +82,36 @@ class CodexSent:
         if not under:
             return None
         folder, alias = max(under, key=lambda root: len(root[0]))
-        return alias + skill_md[len(folder) :]
+        rest = skill_md[len(folder) :]
+        if (
+            any(line.startswith("[") for line in self.shown)
+            and rest == f"/{_folder(name)}/SKILL.md"
+        ):
+            return f"[{alias}]"
+        return alias + rest
 
 
 @dataclass(frozen=True)
 class _Listed:
     lines: list[tuple[str, str, str, str]]  # name, sent text, path resolved, path as shown
     roots: tuple[str, ...]
+    omitted: int = 0
+
+
+def _folder(name: str) -> str:
+    """The folder a short line's file is in: the name, without its `plugin:` part."""
+    plugin, colon, leaf = name.partition(":")
+    return leaf if colon and plugin and ":" not in leaf else name
+
+
+def _line(text: str, roots: dict[str, str]) -> tuple[str, str, str, str] | None:
+    """One skill line as name, sent text, path resolved, path as shown; None for another line."""
+    if m := ENTRY.match(text):
+        return m["name"], m["desc"], _resolve(m["path"], roots), m["path"]
+    if m := SHORT.match(text):
+        path = f"{m['root']}/{_folder(m['name'])}/SKILL.md"
+        return m["name"], m["desc"] or "", _resolve(path, roots), f"[{m['root']}]"
+    return None
 
 
 def _entries(entry: dict) -> _Listed | None:
@@ -92,11 +127,14 @@ def _entries(entry: dict) -> _Listed | None:
             lines = text.splitlines()
             rows = tuple(ln for ln in lines if ROOT.match(ln))
             roots = {m["alias"]: m["folder"] for m in map(ROOT.match, rows) if m}
-            matches = [m for m in map(ENTRY.match, lines) if m]
-            if not matches and any(ln.startswith("- ") and not ROOT.match(ln) for ln in lines):
+            found = [line for line in (_line(ln, roots) for ln in lines) if line]
+            counts = [int(m["n"]) for m in map(OMITTED.match, lines) if m]
+            other = any(
+                ln.startswith("- ") and not ROOT.match(ln) and not OMITTED.match(ln) for ln in lines
+            )
+            if not found and other:
                 return None
-            found = [(m["name"], m["desc"], _resolve(m["path"], roots), m["path"]) for m in matches]
-            return _Listed(found, rows)
+            return _Listed(found, rows, counts[-1] if counts else 0)
     return _Listed([], ())
 
 
@@ -192,7 +230,7 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
     paths = tuple(file for _, _, file, _ in listed.lines)
     shown = tuple(shown for _, _, _, shown in listed.lines)
     window = next(iter(windows)) if len(windows) == 1 else None
-    return CodexSent(sent, paths, shown, listed.roots, window)
+    return CodexSent(sent, paths, shown, listed.roots, window, listed.omitted)
 
 
 def last_codex_list(

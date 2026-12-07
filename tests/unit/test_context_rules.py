@@ -179,3 +179,12 @@ def test_codex_budget_uses_the_limit_or_two_percent_of_the_window():
     assert codex_budget(258_000, None) == 5160
     assert codex_budget(258_000, 3000) == 3000
     assert codex_budget(258_000, 50_000) == CODEX_MAX_LIMIT
+
+
+def test_a_codex_line_with_only_a_root_is_the_short_form():
+    # checked 2026-12-07 (codex-rs/ext/skills/src/render.rs render_with_description)
+    short = CodexSkill("outline", "Plans.", "[r0]")
+    assert codex_line(short, "Plans.") == "- outline [r0]: Plans."
+    assert codex_line(short, "") == "- outline [r0]"
+    full = CodexSkill("outline", "Plans.", "r0/outline/SKILL.md")
+    assert codex_line(full, "") == "- outline: (file: r0/outline/SKILL.md)"

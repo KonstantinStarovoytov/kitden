@@ -52,6 +52,7 @@ TEXT_LIMIT = 512 * 1024
 PATH_UP = re.compile(r"(?<![\w.${}~/-])[\w.${}~/-]*?\.\./[\w.${}~/-]*")
 KEY_LINE = re.compile(r"^([A-Za-z][\w-]*):\s*(.*)$")
 BLOCK_MARKS = {"|", ">", "|-", ">-", "|+", ">+"}
+SHORT_LINE = re.compile(r"^\s+short-description:\s*(.*)$")
 DOUBLE_QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
 SINGLE_QUOTED = re.compile(r"'((?:[^']|'')*)'")
 ESCAPE = re.compile(r"\\(x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)")
@@ -126,6 +127,29 @@ def front_matter(skill_md: Path) -> dict[str, str]:
     if key and block is not None:
         out[key] = " ".join(x for x in block if x)
     return out
+
+
+def short_description(skill_md: Path) -> str | None:
+    """`metadata.short-description` in SKILL.md, its spaces joined as Codex joins them; None when
+    there is none. Only a one-line value is read.
+
+    # checked 2026-12-07 (codex-rs/skills/src/parser.rs SkillFrontmatterMetadata,
+    # sanitize_single_line, at ba6b138)
+    """
+    try:
+        parts = skill_md.read_text().split("---", 2)
+    except (OSError, UnicodeDecodeError):
+        return None
+    if len(parts) < 3 or parts[0].strip():
+        return None
+    inside = False
+    for line in parts[1].splitlines():
+        if match := KEY_LINE.match(line):
+            inside = match.group(1) == "metadata" and not match.group(2).strip()
+        elif inside and (match := SHORT_LINE.match(line)):
+            text = " ".join(_unquote(match.group(1).strip()).split())
+            return text if text and text not in BLOCK_MARKS else None
+    return None
 
 
 def _text(path: Path) -> str | None:

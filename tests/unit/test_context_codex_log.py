@@ -468,3 +468,86 @@ def test_find_codex_log(tmp_path):
     assert find_codex_log(tmp_path, "rollout-b") is None
     assert find_codex_log(tmp_path, "../rollout-a") is None
     assert find_codex_log(tmp_path, "rollout-*") is None
+
+
+# checked 2026-12-07 (codex-rs/ext/skills/src/render.rs render_with_description,
+# host_aliases.rs compact_root; openai/codex#65791, feature compress_skill_paths): a host skill
+# whose file is `<root>/<name>/SKILL.md` is listed as `- name [root]: description`, or
+# `- name [root]` with no description; a plugin skill's folder is the part after `plugin:`.
+COMPRESSED = (
+    "<skills_instructions>\n"
+    "### Skill roots\n"
+    "- `r0` = `/Users/x/.agents/skills`\n"
+    "- `r1` = `/Users/x/.codex/plugins/cache/curated`\n"
+    "### Available skills\n"
+    "- calendar:agenda: Reads the agenda. (file: r1/calendar/local/skills/agenda/SKILL.md)\n"
+    "- outline [r0]: Plans an outline: steps first.\n"
+    "- final-check [r0]\n"
+    "- drive:sheets [r1]: Edits sheets.\n"
+    "</skills_instructions>"
+)
+
+
+def test_a_compressed_line_is_read_with_its_file(tmp_path):
+    write_log(tmp_path, "a", [meta(), skills(COMPRESSED)], 100)
+    got = last_codex_list(tmp_path, None)
+    assert got.list.skills == (
+        ("calendar:agenda", "Reads the agenda."),
+        ("outline", "Plans an outline: steps first."),
+        ("final-check", ""),
+        ("drive:sheets", "Edits sheets."),
+    )
+    assert got.paths == (
+        "/Users/x/.codex/plugins/cache/curated/calendar/local/skills/agenda/SKILL.md",
+        "/Users/x/.agents/skills/outline/SKILL.md",
+        "/Users/x/.agents/skills/final-check/SKILL.md",
+        "/Users/x/.codex/plugins/cache/curated/sheets/SKILL.md",
+    )
+    # As the line shows it: a compressed line shows only its root.
+    assert got.shown == ("r1/calendar/local/skills/agenda/SKILL.md", "[r0]", "[r0]", "[r1]")
+
+
+def test_a_compressed_list_gives_a_new_skill_its_short_line(tmp_path):
+    home = tmp_path.resolve()
+    roots = (f"- `r0` = `{home}/skills`",)
+    sent = CodexSent(None, (), ("[r0]",), roots)  # type: ignore[arg-type]
+    assert sent.path_of(f"{home}/skills/new/SKILL.md", "new") == "[r0]"
+    assert sent.path_of(f"{home}/skills/new/SKILL.md", "plug:new") == "[r0]"
+    # Only a file Codex can rebuild from the name and the root is shortened.
+    assert sent.path_of(f"{home}/skills/pack/deep/SKILL.md", "deep") == "r0/pack/deep/SKILL.md"
+    assert sent.path_of(f"{home}/skills/new/SKILL.md", "other") == "r0/new/SKILL.md"
+    # A list with no short line keeps the `file:` path.
+    full = CodexSent(None, (), ("r0/a/SKILL.md",), roots)  # type: ignore[arg-type]
+    assert full.path_of(f"{home}/skills/new/SKILL.md", "new") == "r0/new/SKILL.md"
+
+
+# checked 2026-12-07 (codex-rs/ext/skills/src/render.rs omission_marker): when skills are left
+# out, the extension's list ends with one line that counts them.
+def test_the_omitted_line_is_no_skill_and_gives_the_count(tmp_path):
+    for count, word in ((3, "skills"), (1, "skill")):
+        text = COMPRESSED.replace(
+            "</skills_instructions>",
+            f"- {count} additional {word} omitted from this bounded skills list.\n"
+            "</skills_instructions>",
+        )
+        write_log(tmp_path, "a", [meta(), skills(text)], 100)
+        got = last_codex_list(tmp_path, None)
+        assert len(got.list.skills) == 4
+        assert got.omitted == count
+
+
+def test_a_list_with_only_short_lines_and_the_omitted_line_is_read(tmp_path):
+    text = (
+        "<skills_instructions>\n"
+        "- `r0` = `/s`\n"
+        "- a [r0]\n"
+        "- 2 additional skills omitted from this bounded skills list.\n"
+        "</skills_instructions>"
+    )
+    write_log(tmp_path, "a", [meta(), skills(text)], 100)
+    got = last_codex_list(tmp_path, None)
+    assert (got.list.skills, got.paths, got.omitted) == ((("a", ""),), ("/s/a/SKILL.md",), 2)
+    assert last_codex_list(tmp_path, None).omitted == 2
+    # A list with no such line left nothing out by that count.
+    write_log(tmp_path, "a", [meta(), skills()], 100)
+    assert last_codex_list(tmp_path, None).omitted == 0

@@ -2304,3 +2304,62 @@ def test_codex_shows_no_other_window_beside_an_estimate_for_now(home):
     assert cx["checked"] is True
     assert cx["now"] is not None
     assert [w["tag"] for w in cx["windows"]] == ["Last chat · Oct 30 · in a"]
+
+
+# checked 2026-12-07 (codex-rs/skills/src/parser.rs, ext/skills/src/render.rs description):
+# Codex's skills extension lists `metadata.short-description` from SKILL.md when there is one.
+SHORT_A = "Plans the week."
+
+
+def short_skill(home, paths):
+    """alpha with a short description in its SKILL.md."""
+    path = skill(
+        home / ".agents/skills", "alpha", CODEX_A, f"metadata:\n  short-description: {SHORT_A}\n"
+    )
+    assert str(path.resolve()) == paths["alpha"]
+
+
+def test_a_codex_short_description_sent_whole_is_not_cut(home):
+    paths = codex_home(home, window=272_000)
+    short_skill(home, paths)
+    codex_chat(home, [f"- alpha: {SHORT_A} (file: {paths['alpha']})"])
+    cx = view(home)["codex"]
+    row = {s["name"]: s for s in cx["skills"]}["alpha"]
+    assert (row["side"], row["description"], row["seen"]) == (0, SHORT_A, None)
+    assert cx["windows"][0]["result"]["say"] == (
+        "In your last chat on Oct 30, your one skill was sent with its full description."
+    )
+
+
+def test_a_codex_short_description_cut_is_cut_against_it(home):
+    paths = codex_home(home, window=272_000)
+    short_skill(home, paths)
+    codex_chat(home, [f"- alpha: {SHORT_A[:6]} (file: {paths['alpha']})"])
+    row = {s["name"]: s for s in view(home)["codex"]["skills"]}["alpha"]
+    assert (row["description"], row["seen"]) == (SHORT_A, 6)
+
+
+def test_a_codex_chat_that_sent_the_description_is_read_against_it(home):
+    # An older Codex sent the description although the file has a short one.
+    paths = codex_home(home, window=272_000)
+    short_skill(home, paths)
+    codex_chat(home, [f"- alpha: {CODEX_A} (file: {paths['alpha']})"])
+    row = {s["name"]: s for s in view(home)["codex"]["skills"]}["alpha"]
+    assert (row["side"], row["description"], row["seen"]) == (0, CODEX_A, None)
+
+
+def test_a_codex_compressed_line_is_matched_to_its_file(home):
+    paths = codex_home(home, window=272_000)
+    root = str(Path(paths["alpha"]).parent.parent)
+    codex_chat(
+        home,
+        [
+            f"- `r0` = `{root}`",
+            f"- alpha [r0]: {CODEX_A}",
+            f"- beta [r0]: {CODEX_B[:20]}",
+            "- gamma [r0]",
+        ],
+    )
+    rows = {s["name"]: s for s in view(home)["codex"]["skills"]}
+    got = {n: (r["description"], r["seen"]) for n, r in rows.items()}
+    assert got == {"alpha": (CODEX_A, None), "beta": (CODEX_B, 20), "gamma": (CODEX_C, 0)}

@@ -147,6 +147,14 @@ def codex_tokens(text: str) -> int:
 
 
 def codex_line(skill: CodexSkill, description: str) -> str:
+    """The skill's line in Codex's list. A path that is a root in brackets (`[r0]`) is a short
+    line.
+
+    # checked 2026-12-07 (codex-rs/ext/skills/src/render.rs render_with_description, at ba6b138)
+    """
+    if skill.path.startswith("["):
+        short = f"- {skill.name} {skill.path}"
+        return f"{short}: {description}" if description else short
     if description == "":
         return f"- {skill.name}: (file: {skill.path})"
     return f"- {skill.name}: {description} (file: {skill.path})"

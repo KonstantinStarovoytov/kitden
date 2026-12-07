@@ -1,6 +1,6 @@
 # Kitden roadmap
 
-Last updated: 2026-12-05
+Last updated: 2026-12-07
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
@@ -23,6 +23,10 @@ What Kitden does today and what comes next. Ideas and bugs:
   seconds to come in one by one; the last row starts within half a second (#303).
 - **Documents that agree:** PRIVACY.md names every file Kitden keeps, the README every time it
   goes online, and the guide and the plugin's audit skill say what Kitden does today (#299).
+- **Codex's newer skill lists:** Kitden reads Codex's short skill lines (`- name [r0]`, behind
+  its `compress_skill_paths` setting) and the line that counts skills left out, and checks a
+  skill's short description, which Codex sends in place of the long one, so it is no longer
+  called cut.
 - **The plugin needs Kitden 1.0:** its skills use answers that came in 1.0, so the install skill
   now offers an update for an older Kitden (#299).
 
