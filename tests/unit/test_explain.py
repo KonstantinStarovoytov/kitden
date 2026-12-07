@@ -8,10 +8,13 @@ import pytest
 from kitden.clients.base import file_source
 from kitden.clients.claude_code import ORG_OFF
 from kitden.model import Item, ItemKind, Scope
+from kitden.views.answers import setup_answer
 from kitden.views.effective import effective_view
 from kitden.views.explain import brief, explain, reads, why
 from kitden.views.inventory import build_inventory
+from kitden.views.words import SOURCE_BUILT_IN_CODEX
 from tests.conftest import make_home, write_cursor_fixture_state
+from tests.unit.test_read_codex import own_skills_home
 
 
 @pytest.fixture
@@ -147,3 +150,14 @@ def test_why_names_the_reason_of_an_off_item(home, tmp_path, monkeypatch):
     (item,) = [i for i in inventory.items if (i.client, i.name) == ("claude_code", "brandkit")]
     view = effective_view(inventory, "claude_code", None)
     assert why(item, view, set()) == ORG_OFF
+
+
+def test_a_codex_own_skill_says_it_is_built_into_codex(tmp_path):
+    home = own_skills_home(tmp_path, ".claude/skills")
+    inventory = build_inventory(home)
+    found = {d["client"]: d for d in explain(inventory, "skill-creator", "skill", None)}
+    assert found["codex"]["from"] == SOURCE_BUILT_IN_CODEX
+    assert "from" not in found["claude_code"]
+    views = setup_answer(inventory, str(home), client="codex", kind="skill")["views"]
+    imagegen = next(i for v in views for i in v["items"] if i["name"] == "imagegen")
+    assert imagegen["from"] == SOURCE_BUILT_IN_CODEX

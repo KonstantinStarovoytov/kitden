@@ -16,7 +16,13 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
 from kitden.changes.actions import KITDEN_GATEWAY
-from kitden.clients.base import PLUGIN_REMOVE, REMOVE_DIRECT, SKILL_REMOVE, listed_columns
+from kitden.clients.base import (
+    PLUGIN_REMOVE,
+    REMOVE_DIRECT,
+    SKILL_REMOVE,
+    is_built_in,
+    listed_columns,
+)
 from kitden.clients.claude_account import is_account_plugin
 from kitden.clients.cursor import IMPORT_HINT
 from kitden.model import (
@@ -39,6 +45,7 @@ from kitden.views.words import (
     NOT_SAME,
     ORIGIN_WORDS,
     ROUTE_WORDS,
+    SOURCE_BUILT_IN_CODEX,
     STALE,
     UNKNOWN_STATE,
     join_words,
@@ -67,7 +74,8 @@ class Row:
     key: str
     kind: ItemKind
     name: str
-    source: str | None  # the marketplace of a plugin id, else None
+    # The marketplace of a plugin id, "Built into Codex" for one of Codex's own skills, else None.
+    source: str | None
     lookup: str  # the full item name that /api/explain takes
     category: str | None = None  # an instruction file's: "instructions", "command" or "agent"
     cells: dict[str, Cell] = field(default_factory=dict)
@@ -81,9 +89,11 @@ def category(item: Item) -> str | None:
 
 def row_key(item: Item) -> str:
     """The row an item belongs to: a plugin per full id, an instruction file per category and
-    name, anything else per name."""
+    name, one of Codex's own skills per name in a row of its own, anything else per name."""
     if item.kind is ItemKind.INSTRUCTIONS:
         return _hash(item.kind, category(item) or "", item.name)
+    if is_built_in(item):
+        return _hash(item.kind, item.name, "built_in")
     return _hash(item.kind, item.name if item.kind is ItemKind.PLUGIN else base_name(item))
 
 
@@ -310,6 +320,8 @@ def load_map(inventory, project: str | None) -> list[Row]:
             marketplace = item.name.partition("@")[2] if item.kind is ItemKind.PLUGIN else ""
             if is_account_plugin(item):
                 marketplace = ACCOUNT_SOURCE  # no marketplace: the Claude app gives it
+            if is_built_in(item):
+                marketplace = SOURCE_BUILT_IN_CODEX
             rows[key] = Row(
                 key=key,
                 kind=item.kind,
@@ -381,6 +393,9 @@ def load_map(inventory, project: str | None) -> list[Row]:
     for finding in find_findings(inventory, project) + find_bypasses(inventory, project):
         for item_id in finding.items:
             row, item = item_rows.get(item_id), items_by_id.get(item_id)
+            # One of Codex's own skills that loads twice: the user's own copy's row says so.
+            if item and is_built_in(item):
+                continue
             copies = [items_by_id[i] for i in finding.items if i in items_by_id]
             flag = _flag(finding, item, copies, readers) if row and item else None
             if flag and row and flag not in row.flags:

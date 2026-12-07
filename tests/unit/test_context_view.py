@@ -2249,8 +2249,13 @@ def test_a_user_skill_named_like_a_built_in_one_is_its_own_row_and_the_built_in_
         assert mine == {"My charts.": False, "Charts.": True}, content
 
 
-def test_codex_own_skills_say_they_are_built_into_codex(home):
-    # Round 3, row 6 (01-B1): Kitden read the file, so "did not find" was false.
+def codex_own_chat(home, *, linked=False):
+    """A chat that lists Codex's own `imagegen` and alpha. `linked`: the Codex home is a link."""
+    if linked:
+        real = home.parent / "codex-real"
+        real.mkdir()
+        (home / ".codex").rmdir()
+        (home / ".codex").symlink_to(real)
     paths = codex_home(home, window=20_000)
     system = str(skill(home / ".codex/skills/.system", "imagegen", "Makes images.").resolve())
     codex_chat(
@@ -2260,17 +2265,75 @@ def test_codex_own_skills_say_they_are_built_into_codex(home):
             f"- alpha: {CODEX_A} (file: {paths['alpha']})",
         ],
     )
+    return system
+
+
+def built_in_codex(cx: dict, name: str) -> tuple[dict, dict]:
+    row = next(s for s in cx["skills"] if s["name"] == name and s["source"] == "Built into Codex")
+    group = next(g for g in cx["groups"] if row["key"] in g["skills"])
+    return row, group
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_codex_own_skills_are_built_into_codex_with_a_switch(home, linked):
+    # Round 3, row 6 (01-B1): Kitden read the file, so "did not find" was false.
+    codex_own_chat(home, linked=linked)
     cx = view(home)["codex"]
-    row = next(s for s in cx["skills"] if s["name"] == "imagegen")
-    assert (row["built_in"], row["switch"], row["source"]) == (True, [], "Built into Codex")
-    assert row["note"] == words.NOTE_BUILT_IN_CODEX
-    group = next(g for g in cx["groups"] if "imagegen" in g["skills"])
-    assert (group["kind"], group["name"], group["why"]) == (
-        "built_in",
-        "Built into Codex",
-        words.GROUP_WHY_BUILT_IN_CODEX,
-    )
+    row, group = built_in_codex(cx, "imagegen")
+    assert row["item"] is not None and row["switch"] == ["on", "off"]
+    assert (group["kind"], group["name"], group["why"]) == ("built_in", "Built into Codex", None)
     assert "Kitden did not find" not in str(cx)
+
+
+def test_a_codex_own_skill_line_is_not_your_skill_of_its_name(home):
+    system = codex_own_chat(home)
+    skill(home / ".codex/skills", "imagegen", "My images.")
+    cx = view(home)["codex"]
+    row, _ = built_in_codex(cx, "imagegen")
+    assert row["description"] == "Makes images." and row["switch"] == ["on", "off"]
+    # The line's file is gone: it stays Codex's own, with no switch, not paired with yours.
+    Path(system).unlink()
+    row, group = built_in_codex(view(home)["codex"], "imagegen")
+    assert (row["item"], row["switch"], row["note"]) == (None, [], words.NOTE_NO_FILE_WHOLE)
+    assert group["kind"] == "built_in"
+
+
+def test_your_codex_skill_line_is_not_a_codex_own_skill_of_its_name(home):
+    # The mirror: your `imagegen` is gone since the chat; Codex's own was not on its list.
+    codex_home(home, window=20_000)
+    mine = skill(home / ".codex/skills", "imagegen", "My images.").resolve()
+    codex_chat(home, [f"- imagegen: My images. (file: {mine})"])
+    mine.unlink()
+    skill(home / ".codex/skills/.system", "imagegen", "Makes images.")
+    rows = [s for s in view(home)["codex"]["skills"] if s["name"] == "imagegen"]
+    line = next(s for s in rows if s["source"] != "Built into Codex")
+    assert line["item"] is None and line["description"] == "My images."
+
+
+def test_a_codex_skill_kept_for_when_asked_and_not_listed_says_so(home):
+    codex_own_chat(home)
+    for folder, name in (
+        (home / ".codex/skills/.system", "create-statusline"),
+        (home / ".agents/skills", "mine"),
+    ):
+        policy = skill(folder, name, "Only when asked.").parent / "agents/openai.yaml"
+        policy.parent.mkdir()
+        policy.write_text("policy:\n  allow_implicit_invocation: false\n")
+    skills = {s["name"]: s for s in view(home)["codex"]["skills"]}
+    for name in ("create-statusline", "mine"):
+        assert skills[name]["note"] == words.NOTE_ONLY_ASKED, name
+
+
+def test_codex_own_skills_turned_off_by_skills_bundled_have_no_switch(home):
+    codex_own_chat(home)
+    skill(home / ".codex/skills/.system", "openai-docs", "Reads the docs.")
+    config = home / ".codex/config.toml"
+    config.write_text("[skills.bundled]\nenabled = false\n")
+    cx = view(home)["codex"]
+    for name in ("imagegen", "openai-docs"):
+        row, group = built_in_codex(cx, name)
+        assert (row["state"], row["switch"], row["note"]) == ("off", [], words.NOTE_OFF), name
+        assert group["kind"] == "built_in"
 
 
 def test_a_codex_copy_only_one_project_has_names_its_folder(tmp_path):

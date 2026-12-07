@@ -7,14 +7,14 @@ Each add is built by the same step builders as a single add from the Library.
 from pathlib import Path
 
 from kitden.changes.actions import add_server_steps, folder_readers, install_steps
-from kitden.clients.base import SETUP_NAME, ClientAdapter, is_direct_entry
+from kitden.clients.base import SETUP_NAME, ClientAdapter, is_built_in, is_direct_entry
 from kitden.model import CLIENT_WORDS, CLIENTS, Item, ItemKind, Scope, Step
 from kitden.views.catalog import catalog
 from kitden.views.effective import effective_view
 from kitden.views.findings import base_name
 from kitden.views.match import Copies, is_compared, odd_sources, plugin_copies
 from kitden.views.skills import read_skill, skill_catalog, skill_loads
-from kitden.views.words import join_words, times
+from kitden.views.words import SOURCE_BUILT_IN_CODEX, join_words, times
 
 KINDS = (ItemKind.MCP_SERVER, ItemKind.PLUGIN, ItemKind.SKILL)
 # Under All projects MCP servers are left to the Gateway.
@@ -33,8 +33,9 @@ def _is_source(item: Item, client: str) -> bool:
         return False
     if item.kind is ItemKind.PLUGIN:
         return "@" in item.name
-    # A skill in the client's own folder; ~/.agents/skills is Cursor's own folder too.
-    own = item.source.owner_client in (client, "shared")
+    # A skill in the client's own folder; ~/.agents/skills is Cursor's own folder too. One of
+    # Codex's own skills goes to no other client.
+    own = item.source.owner_client in (client, "shared") and not is_built_in(item)
     return own and item.source.link_path is None and item.source.path is not None
 
 
@@ -132,7 +133,8 @@ def align_steps(
         c: {
             (i.kind, base_name(i))
             for i in inventory.items
-            if i.client == c and i.project in (None, project)
+            # Codex's own skill is another skill than yours of its name (as on the List).
+            if i.client == c and i.project in (None, project) and not is_built_in(i)
         }
         for c in clients
     }
@@ -146,6 +148,8 @@ def align_steps(
     # Skills a client loads from a plugin the scan does not list (Codex and Cursor plugins).
     rows = skill_catalog(inventory, adapters)
     for skill in rows:
+        if skill["from"] == SOURCE_BUILT_IN_CODEX:
+            continue
         for client in skill["installed"]:
             if client in has:
                 has[client].add((ItemKind.SKILL, skill["name"]))

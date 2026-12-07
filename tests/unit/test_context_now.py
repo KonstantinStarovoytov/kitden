@@ -737,6 +737,16 @@ def test_a_codex_skill_that_is_never_on_the_list_is_no_change(home):
     assert codex(home)["changed"][0] == CHANGED
 
 
+def test_a_codex_skill_that_is_off_and_not_on_the_list_is_no_change(home):
+    roomy_chat(home)
+    skill(own(home), "late", CODEX_LONG)
+    codex_off(home, own(home, "late"))
+    cx = codex(home)
+    assert cx["changed"] == [] and cx["now"] is None
+    rows = {s["name"]: s for s in cx["skills"]}
+    assert rows["late"]["state"] == "off" and rows["late"]["switch"] == ["on", "off"]
+
+
 def only_asked(home, name):
     policy = own(home, name).parent / "agents/openai.yaml"
     policy.parent.mkdir(exist_ok=True)
@@ -755,10 +765,12 @@ def test_a_listed_codex_skill_kept_for_when_it_is_asked_for_leaves_the_estimate(
     assert cx["windows"][0] == before["windows"][0]
     assert len(cx["windows"]) == 1  # one estimate, the one above (round 5, N3)
     assert set(codex(home, {"alpha": "off"})["after"]["result"]["sent"]) == {"beta"}
-    # It is not off: its switch says On, and its note says why it is on no side.
+    # It is not off: its state says so, as Claude Code's, and its note says why it is on no side.
     gamma = {s["name"]: s for s in cx["skills"]}["gamma"]
-    assert (gamma["state"], gamma["switch"]) == ("on", ["on", "off"])
+    assert (gamma["state"], gamma["switch"]) == ("only-asked", ["on", "off"])
     assert gamma["note"] == words.NOTE_ONLY_ASKED
+    # A rule that turns it on does not put it on Codex's list.
+    assert codex(home, {"gamma": "on"})["after"] is None
 
 
 def names_only_chat(home, policy=None):
