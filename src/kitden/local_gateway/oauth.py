@@ -15,6 +15,7 @@ The SDK's error text may hold a token response, so it is never passed on: every 
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 import sys
@@ -36,7 +37,7 @@ from mcp.shared.auth import (
     OAuthToken,
 )
 from mcp.shared.auth_utils import calculate_token_expiry
-from pydantic import AnyUrl
+from pydantic import AnyUrl, ValidationError
 
 from kitden import sign_in
 from kitden.local_gateway import keychain
@@ -309,6 +310,7 @@ class KeychainStorage:
         self.expires_at: float | None = None
         self.tokens: OAuthToken | None = None
         self.client: OAuthClientInformationFull | None = None
+        self.metadata: dict | None = None  # the server's URLs; an older item has none
 
     async def read(self) -> str | None:
         return await anyio.to_thread.run_sync(keychain.read, self.ref, self.run)
@@ -320,6 +322,7 @@ class KeychainStorage:
         self.tokens = OAuthToken.model_validate(data["tokens"]) if data.get("tokens") else None
         client = data.get("client")
         self.client = OAuthClientInformationFull.model_validate(client) if client else None
+        self.metadata = data.get("metadata")
         return self.tokens
 
     async def get_client_info(self) -> OAuthClientInformationFull | None:
@@ -327,7 +330,7 @@ class KeychainStorage:
 
     async def set_tokens(self, tokens: OAuthToken) -> None:
         self.tokens = tokens
-        secret = secret_of(tokens, self.client)
+        secret = secret_of(tokens, self.client, self.metadata)
         try:
             server, _, key = self.ref["keychain"].rpartition("/")
             await anyio.to_thread.run_sync(keychain.store, server, key, secret, self.run)
@@ -375,3 +378,8 @@ class StoredSignIn(OAuthClientProvider):
         # instead of refreshing first. test_expiry_restored_on_load pins this.
         await super()._initialize()
         self.context.token_expiry_time = self.storage.expires_at
+        # Without the server's metadata the SDK refreshes at `<server origin>/token`; the stored
+        # URLs send it to the real token endpoint. A broken entry is ignored, like a missing one.
+        if self.storage.metadata:
+            with contextlib.suppress(ValidationError):
+                self.context.oauth_metadata = OAuthMetadata.model_validate(self.storage.metadata)

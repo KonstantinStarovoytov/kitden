@@ -42,6 +42,7 @@ from kitden.views.inventory import Inventory, build_inventory
 from kitden.web.app import create_app
 from tests.conftest import make_home, write_cursor_fixture_state
 from tests.unit.fake_oauth import FakeOAuth
+from tests.unit.test_sign_in_flow import own_app_sign_in
 
 ECHO = Path(__file__).parents[1] / "fixtures/fake_mcp/echo_server.py"
 KITDEN = "/opt/kitden/bin/kitden"
@@ -1201,6 +1202,79 @@ async def test_expiry_restored_on_load(fake_keychain, fake_sign_in):
     await auth._initialize()
     assert auth.context.token_expiry_time == when
     assert auth.context.current_tokens.access_token in fake_sign_in.issued
+
+
+async def flow_sign_in(items, fake, client=None):
+    """Sign in to `fake` through the browser flow and put the item in the fake Keychain, as
+    Apply would, with its token already ended."""
+    record = await own_app_sign_in(fake, client)
+    value = json.loads(record.secret)
+    fake.issued.discard(value["tokens"]["access_token"])
+    value["expires_at"] = time.time() - 10
+    items.write_text(json.dumps({"kitden signer/sign-in": json.dumps(value)}))
+
+
+def saved_sign_in(items):
+    return json.loads(json.loads(items.read_text())["kitden signer/sign-in"])
+
+
+def refresh_forms(fake):
+    return [form for form, _ in fake.token_requests if form.get("grant_type") == "refresh_token"]
+
+
+async def test_refresh_goes_to_the_stored_token_endpoint(home, fake_keychain):
+    fake = FakeOAuth(token_path="/oauth/token")
+    try:
+        await flow_sign_in(fake_keychain, fake)
+        async with Upstreams(home, signer_settings(fake)) as upstreams:
+            tools = await upstreams.list_tools("signer")
+        assert [t["name"] for t in tools] == ["echo"]
+        assert fake.refreshes == 1
+        saved = saved_sign_in(fake_keychain)
+        assert saved["tokens"]["access_token"] in fake.issued
+        assert saved["metadata"]["token_endpoint"] == f"{fake.base}/oauth/token"
+    finally:
+        fake.stop()
+
+
+async def test_own_app_refresh_sends_its_secret(home, fake_keychain):
+    from kitden.local_gateway import oauth
+
+    fake = FakeOAuth(
+        no_registration=True,
+        token_path="/oauth/token",
+        client_secret="s3",
+        auth_methods=["client_secret_post"],
+    )
+    try:
+        await flow_sign_in(fake_keychain, fake, oauth.Client("app-1", "s3"))
+        async with Upstreams(home, signer_settings(fake)) as upstreams:
+            await upstreams.list_tools("signer")
+        assert fake.refreshes == 1
+        assert [form["client_secret"] for form in refresh_forms(fake)] == ["s3"]
+    finally:
+        fake.stop()
+
+
+@pytest.mark.parametrize("metadata", [None, {"token_endpoint": "not a URL"}])
+async def test_an_item_without_metadata_loads_as_before(
+    home, fake_keychain, fake_sign_in, metadata
+):
+    from kitden.local_gateway.oauth import StoredSignIn
+
+    old = stored_sign_in(fake_keychain, fake_sign_in, expires_at=time.time() - 10)
+    fake_sign_in.issued.discard(old["access_token"])
+    if metadata is not None:  # a broken entry is ignored the same way
+        value = saved_sign_in(fake_keychain)
+        value["metadata"] = metadata
+        fake_keychain.write_text(json.dumps({"kitden signer/sign-in": json.dumps(value)}))
+    auth = StoredSignIn("signer", fake_sign_in.url, {"keychain": "signer/sign-in"})
+    await auth._initialize()
+    assert auth.context.oauth_metadata is None
+    async with Upstreams(home, signer_settings(fake_sign_in)) as upstreams:
+        await upstreams.list_tools("signer")
+    # The fake's token endpoint is `<origin>/token`, the SDK's guess without metadata.
+    assert fake_sign_in.refreshes == 1
 
 
 async def test_a_sign_in_that_ends_mid_session_says_so_on_the_call(
