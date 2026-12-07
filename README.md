@@ -53,7 +53,7 @@ name only or are left out, and the agent rarely reaches for them: [in one test](
 of 306 runs, a skill with its description cut got used in 19% of runs, not 100%. Kitden reads
 your last chat's log, or another you pick, and shows which skills went in whole. Turn off skills
 you do not use, several at once; a skill's Details say how often you used it (Claude Code). Or
-take a larger limit: the page shows what it costs. Cursor gets no verdict: Kitden cannot see what it sends.
+take a larger limit: the page shows what it costs. For Claude Code it also shows the MCP tools that chat sent, and says when tool search was off. Cursor gets no verdict: Kitden cannot see what it sends.
 
 <img src="docs/images/readme/context-light.png#gh-light-mode-only" width="860" alt="Context for Claude Code on the sample. In the last chat, in a 200K window, 4 of 20 skills showed only a name; in a 1M window all 20 would fit. A bar shows the skill list against its limit of 8,000 characters, 1% of the window. Under it the skills stand in groups by source: Built into Claude Code, 15 skills, 7,604 characters; the plugin superpowers, 2 skills, 1 showed only a name, with its Turn off switch; Your skills, 3 skills, all 3 showed only a name.">
 <img src="docs/images/readme/context-dark.png#gh-dark-mode-only" width="860" alt="Context for Claude Code on the sample. In the last chat, in a 200K window, 4 of 20 skills showed only a name; in a 1M window all 20 would fit. A bar shows the skill list against its limit of 8,000 characters, 1% of the window. Under it the skills stand in groups by source: Built into Claude Code, 15 skills, 7,604 characters; the plugin superpowers, 2 skills, 1 showed only a name, with its Turn off switch; Your skills, 3 skills, all 3 showed only a name.">
@@ -81,7 +81,7 @@ server goes to the gateway, and says first whether it needs a sign-in or a token
 
 Move a server into the Kitden gateway and every agent you use gets it: set it up once, not
 once per agent. Every tool has a switch, for all projects or one, and a tool that is off is
-refused, not just hidden. A token or sign-in is given once and checked before Apply.
+refused, not just hidden. A token or sign-in is given once and checked before Apply; a server such as Slack's can sign in with your own OAuth app.
 
 <img src="docs/images/readme/tools-light.webp#gh-light-mode-only" width="860" alt="memory in the Kitden gateway shows its nine tools; its three delete tools are turned off on the map and applied for every agent.">
 <img src="docs/images/readme/tools-dark.webp#gh-dark-mode-only" width="860" alt="memory in the Kitden gateway shows its nine tools; its three delete tools are turned off on the map and applied for every agent.">
@@ -93,7 +93,7 @@ refused, not just hidden. A token or sign-in is given once and checked before Ap
 - **Apply keeps a backup, and Undo puts it back.** Changes keeps the history of what you
   did. If a file changed since, Kitden stops instead of overwriting it.
 - **Everything stays on your computer.** No account, no telemetry. Kitden goes online only for
-  the catalogs you open, the remote servers you add, the MCP Registry on Rescan, an update you
+  the catalogs you open, the remote servers you add and the sign-in service each names, the MCP Registry on Rescan, an update you
   accept, and a check for a newer Kitden, at most once a day. [Privacy](https://github.com/KonstantinStarovoytov/kitden/blob/main/PRIVACY.md).
 - **Secrets Kitden keeps go to the macOS Keychain or your Linux keyring:** tokens you type,
   sign-ins, and the secrets of a server you move into the gateway. Kitden does not look for
@@ -109,7 +109,7 @@ Add only servers and plugins you trust: they run with your permissions.
 | Feature | What it does |
 | --- | --- |
 | **Per project** | Turn a gateway server or tool, or a Claude Code skill or plugin, on or off for one project only. |
-| **See what runs** | For tools in the gateway: how often each is called, and which only read. |
+| **See what runs** | For tools in the gateway: how often each is called, which only read, and which nobody calls, to turn off together. |
 | **For agents** | Your agent can ask Kitden what each client loads, its CLAUDE.md, AGENTS.md and rules too, and which skills your last chat cut. Both ways only read; use one per client. The **plugin**, for Claude Code and Codex: `/plugin install kitden --marketplace KonstantinStarovoytov/kitden` adds six skills and no server, such as `/kitden:audit` and `/kitden:context`. The **MCP server** `kitden mcp`, for Claude Code, Codex and Cursor: add it on the page, **Let agents read this setup**. [Which to use, and how to remove each](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#for-agents-the-plugin-or-the-mcp-server). <!-- Checked 2026-11-05: https://code.claude.com/docs/en/discover-plugins --> |
 
 ## Get started
