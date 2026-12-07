@@ -2393,3 +2393,27 @@ def test_a_codex_package_line_has_no_file_and_is_judged_by_the_rule(home):
     assert rows["alpha"]["side"] == 0
     # No file, but the list was under its limit, so nothing was cut.
     assert (rows["deck"]["side"], rows["deck"]["note"]) == (0, NO_FILE_WHOLE)
+
+
+def test_a_package_with_no_description_does_not_make_a_names_only_list(home):
+    # A package may have no description: its empty line says nothing of the limit, so the user's
+    # skills missing from the list were not left out by it.
+    paths = codex_home(home, window=272_000)
+    for name in paths:
+        before_the_chat(Path(paths[name]))
+    codex_chat(home, ["- deck: (cloud package: pkg_1)"], at="2026-11-07T12:00:00Z")
+    cx = view(home)["codex"]
+    sides = {s["name"]: s["side"] for s in cx["skills"]}
+    assert sides["alpha"] is None
+    assert "left" not in cx["windows"][0]["result"]["say"]
+
+
+def test_a_short_description_drops_a_yaml_comment(tmp_path):
+    # checked 2026-12-07 (YAML 1.2 spec, comments): ` #` starts a comment after a value.
+    for value in ("Plans the week. # brief", "'Plans the week.' # brief", "Plans the week.  #"):
+        path = skill(tmp_path, "a", "Long one.", f"metadata:\n  short-description: {value}\n")
+        assert short_description(path) == "Plans the week."
+    path = skill(tmp_path, "b", "Long one.", "metadata:\n  short-description: Plans#week\n")
+    assert short_description(path) == "Plans#week"
+    block = "metadata:\n  short-description: > # brief\n    Plans the\n    week.\n"
+    assert short_description(skill(tmp_path, "c", "Long one.", block)) == "Plans the week."

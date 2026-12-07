@@ -53,6 +53,7 @@ PATH_UP = re.compile(r"(?<![\w.${}~/-])[\w.${}~/-]*?\.\./[\w.${}~/-]*")
 KEY_LINE = re.compile(r"^([A-Za-z][\w-]*):\s*(.*)$")
 BLOCK_MARKS = {"|", ">", "|-", ">-", "|+", ">+"}
 SHORT_LINE = re.compile(r"^\s+short-description:\s*(.*)$")
+COMMENT = re.compile(r"\s#")  # a YAML comment starts at a `#` after a space
 DOUBLE_QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
 SINGLE_QUOTED = re.compile(r"'((?:[^']|'')*)'")
 ESCAPE = re.compile(r"\\(x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)")
@@ -129,6 +130,14 @@ def front_matter(skill_md: Path) -> dict[str, str]:
     return out
 
 
+def _no_comment(value: str) -> str:
+    """A one-line YAML value without a comment after it (` # ...`), as YAML reads it."""
+    for quoted in (DOUBLE_QUOTED, SINGLE_QUOTED):
+        if (match := quoted.match(value)) and value[match.end() :].strip()[:1] in ("", "#"):
+            return match.group(0)
+    return COMMENT.split(value, maxsplit=1)[0].rstrip() if not value.startswith("#") else ""
+
+
 def short_description(skill_md: Path) -> str | None:
     """`metadata.short-description` in SKILL.md, its spaces joined as Codex joins them, so a
     block value (`>` or `|`) over several lines is one line; None when there is none.
@@ -151,7 +160,7 @@ def short_description(skill_md: Path) -> str | None:
         elif match := KEY_LINE.match(line):
             inside = match.group(1) == "metadata" and not match.group(2).strip()
         elif inside and (match := SHORT_LINE.match(line)):
-            value = match.group(1).strip()
+            value = _no_comment(match.group(1).strip())
             if value not in BLOCK_MARKS:
                 return " ".join(_unquote(value).split()) or None
             block, indent = [], len(line) - len(line.lstrip())

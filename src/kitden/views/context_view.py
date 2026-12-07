@@ -2945,8 +2945,10 @@ def _codex(
     extras = [i for i in items if i.id not in matched]
     # Codex leaves skills out only once it has removed every description: then the user's
     # skills on disk that are missing from the list were left out. Otherwise they were not there.
-    # A file written after the chat says nothing about that chat.
-    names_only = all(r.sent == "" for r in rows)
+    # A file written after the chat says nothing about that chat. A package line has no file and
+    # may have no description, so it says nothing of the limit.
+    files = [r for r in rows if r.path]
+    names_only = (bool(files) or not rows) and all(r.sent == "" for r in files)
     if names_only:
         for item in [i for i in extras if i.scope is Scope.USER]:
             path = item.source.path or ""
