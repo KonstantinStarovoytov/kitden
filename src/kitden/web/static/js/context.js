@@ -279,7 +279,7 @@ export function renderContext(main, { again = false } = {}) {
   const estimate = Boolean(planned || now) || index > 0;
   const heat = heatOf(card, result, estimate, Boolean(planned));
   // The chat's own limit line stays where it is; a new limit shows as a second line (limitControl).
-  const look = { name: now ? PICTURE.now : PICTURE.list, room: planned ? after.budget : now ? now.budget : null, fact: !estimate };
+  const look = { name: now ? PICTURE.now : PICTURE.list, room: planned ? after.budget : now ? now.budget : null, fact: !estimate, chat: index === 0 };
   if (shown) main.append(zoom(card, shown, result, `${card.client}:${index}`, heat, index === 0 ? controlOf(card) : null, look));
   // Claude Code and Codex: the skills by where they come from. Cursor (and a card with no list to
   // read): the two sides.
@@ -306,8 +306,9 @@ export function renderContext(main, { again = false } = {}) {
 // line, hatched, what was not sent (Codex: cut off). The scale is the limit (or what was sent,
 // when it is larger) plus what did not fit. A sent piece takes its skill's heat.
 // `name`: what the bar shows; `room`: the limit an estimate on the chat's window goes by; `fact`: the
-// bar is the last chat's, so a skill off now has a piece there, drawn faded.
-function zoom(card, w, r, at, heat, control = null, { name = PICTURE.list, room = null, fact = false } = {}) {
+// bar is the last chat's, so a skill off now has a piece there, drawn faded; `chat`: the bar is on
+// the last chat's window, so it shows the MCP tools that chat sent, also under an estimate.
+function zoom(card, w, r, at, heat, control = null, { name = PICTURE.list, room = null, fact = false, chat = false } = {}) {
   const sent = r.sent || {};
   const over = r.over || {};
   const total = (part) => Object.values(part).reduce((sum, n) => sum + n, 0);
@@ -333,9 +334,9 @@ function zoom(card, w, r, at, heat, control = null, { name = PICTURE.list, room 
   const label = (text) => { const node = el("div", "ctx-zl"); node.append(el("span", null, text)); return node; };
   const head = label(PICTURE.window);
   // The last chat's MCP tools (Claude Code): a second piece after the skills piece, and the fact
-  // beside the label, which opens their Details. Nothing measured: the strip as without them.
-  // Both amber when the chat had tool search off.
-  const tools = fact && card.tools && card.tools.chars ? card.tools : null;
+  // beside the label, which opens their Details. Nothing measured, or another window's estimate:
+  // the strip as without them. Both amber when the chat had tool search off.
+  const tools = chat && card.tools && card.tools.chars ? card.tools : null;
   if (tools) {
     const width = toolsWidth(tools, w.budget);
     const warn = tools.search === "off" ? " warn" : "";
