@@ -467,6 +467,9 @@ SOURCE_BUILT_IN_CODEX = "Built into Codex"
 NOTE_BUILT_IN_CODEX = (
     "Kitden has not checked that Codex can turn this skill off, so it has no switch here."
 )
+# docs/clients.md (2026-12-07): `[skills.bundled] enabled = false` in the user's config.toml
+# turns off all of Codex's own skills; Kitden reads it and never writes it.
+CODEX_BUNDLED_OFF = "`[skills.bundled]` in config.toml turns these off."
 GROUP_WHY_BUILT_IN_CODEX = (
     "Built into Codex: Kitden has not checked that Codex can turn these skills off, so they have "
     "no switch here."

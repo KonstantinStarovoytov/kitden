@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Literal, TypeGuard
 
 from kitden.clients.base import (
+    ONLY_ASKED,
     PLUGIN_DISABLE,
     PLUGIN_ENABLE,
     Reader,
@@ -103,8 +104,6 @@ BUDGET_KEY = "SLASH_COMMAND_TOOL_CHAR_BUDGET"
 FRACTION_KEY = LIMIT_KEY
 CAP_KEY = "skillListingMaxDescChars"
 WHOLE = re.compile(r"[0-9]+")
-# In a Codex skill's `agents/openai.yaml`, under `policy`.
-ONLY_ASKED = re.compile(r"^[ \t]+allow_implicit_invocation[ \t]*:[ \t]*false\b", re.M | re.I)
 
 
 @dataclass
