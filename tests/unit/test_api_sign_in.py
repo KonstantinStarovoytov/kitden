@@ -195,6 +195,29 @@ def test_own_app_sign_in_joins_the_preview_and_applies(home, fake_keychain):
         fake.stop()
 
 
+def test_a_refused_own_app_sign_in_says_so(home):
+    fake = FakeOAuth(no_registration=True)
+    try:
+        add_claude(home, "signer", {"type": "http", "url": fake.url})
+        opened = Opened()
+        with page_for(home, opened) as page:
+            id = batch_move(page, home, "signer").json()["needs"]["sign_in"]
+            given = {"id": id, "client_id": "app-1"}
+            assert page.post("/api/sign-in/start", json=given, headers=POST).status_code == 200
+            location = urlsplit(browser(opened[-1]))
+            page.get(f"{location.path}?{location.query}", headers={"Host": "localhost:47800"})
+            waited = page.post("/api/sign-in/wait", json={"id": id}, headers=POST)
+            assert waited.json() == {"state": "done"}
+            fake.issued.clear()
+            answer = batch_move(page, home, "signer", {"sign_in": id})
+        assert answer.status_code == 422
+        needs = answer.json()["needs"]
+        assert needs["reason"] == "signer did not accept this sign-in."
+        assert needs["refused"] is True and needs["own_app"] is True
+    finally:
+        fake.stop()
+
+
 def test_start_without_client_id_on_such_a_server_is_cannot(home):
     fake = FakeOAuth(no_registration=True)
     try:

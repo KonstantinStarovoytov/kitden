@@ -625,6 +625,8 @@ def check_access(
     if kind == "sign-in-later":
         # Sign-in Kitden cannot register for: a token, said so up front, or the person's own app.
         later = None if refused else SIGN_IN_LATER.format(name=name)
+        if signed_in is not None:  # signed in with the person's own app, then refused
+            later, refused = f"{name} did not accept this sign-in.", True
         raise NeedsAccess(
             name, "token", fields, refused=refused, url=server["url"], reason=later, own_app=True
         )
