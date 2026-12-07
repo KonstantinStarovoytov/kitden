@@ -1,10 +1,11 @@
 """Gateway page model: connections and what goes around it (redesign plan, Task 3)."""
 
+import json
 from dataclasses import replace
 
 import pytest
 
-from kitden.clients.claude_code import ORG_OFF
+from kitden.clients.claude_code import NO_TYPE_STAYS, ORG_OFF
 from kitden.model import Client, ClientStatus, Item, ItemKind, Scope, Source, SourceKind
 from kitden.views.effective import DESKTOP
 from kitden.views.gateway_view import gateway_view
@@ -122,3 +123,15 @@ def test_an_off_server_on_the_gateway_says_why(home, tmp_path, monkeypatch):
     row = next(r for g in groups.values() for r in g if r["name"] == "github")
     assert "claude_code" in row["off"]
     assert row["off_why"] == ORG_OFF
+
+
+def test_a_claude_code_url_server_with_no_type_stays_direct_beside_a_working_one(home):
+    # Codex has `neon` on; Claude Code skips its own `neon`, which has a url and no type. A move
+    # would make Claude Code's load, so the row stays direct.
+    claude = json.loads((home / ".claude.json").read_text())
+    claude["mcpServers"]["neon"] = {"url": "https://mcp.neon.tech/mcp"}
+    (home / ".claude.json").write_text(json.dumps(claude))
+    groups = gateway_view(build_inventory(home), None, kitden=[])["groups"]
+    neon = row(groups, "move", "neon")
+    assert neon["columns"] == ["claude_code", "codex"] and neon["off"] == ["claude_code"]
+    assert neon["stays"] == NO_TYPE_STAYS.format("neon")

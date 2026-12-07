@@ -115,6 +115,8 @@ RESERVED_OFF = "Off: Claude Code keeps the name anthropic-skills for skills from
 # checked 2026-12-07 (code.claude.com/docs/en/mcp, "Option 1: Add a remote HTTP server"): an
 # entry of `.mcp.json` or `~/.claude.json` with a `url` and no `type` is read as stdio and skipped.
 NO_TYPE_OFF = "Off: Claude Code skips a server with a url and no type."
+# A move would make it load: it stays direct even in a row where another client has it on.
+NO_TYPE_STAYS = "{} has a url and no type, so Claude Code skips it; it stays direct for now."
 
 
 def _instruction_files(folder: Path) -> list:
@@ -360,6 +362,8 @@ def _apply_skips(items: list[Item]) -> list[Item]:
         why = _skip_reason(i)
         if why:
             i = replace(i, enabled=Enabled.OFF, change_hint=why, project_rules=(), skill_state=None)
+        if why == NO_TYPE_OFF:
+            i = replace(i, stays_direct=i.stays_direct or NO_TYPE_STAYS.format(i.name))
         out.append(i)
     return out
 
