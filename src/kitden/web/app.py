@@ -2129,16 +2129,24 @@ def create_app(
             kind = str(body.get("kind", "all"))
             if kind not in ("all", "skill", "plugin", "mcp"):
                 raise ValueError("Choose skills, plugins or MCP servers.")
+
             offset = body.get("offset", 0)
             if not isinstance(offset, int) or offset < 0:
                 raise ValueError("Choose a page of results.")
+
+            order = body.get("order", "default")
+            if order not in ("default", "name"):
+                raise ValueError("Choose default or name ordering.")
+
             found = await asyncio.to_thread(
                 discovery.search,
                 str(body.get("source", "")),
                 str(body.get("query", "")),
                 kind,
                 offset,
+                order=order,
             )
+
             rows = found["results"]
             held = load_settings(home_dir())["servers"]
             learned = False
