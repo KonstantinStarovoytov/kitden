@@ -196,7 +196,7 @@ def test_a_required_plugin_stays_on_when_a_settings_file_turns_it_off(home):
     (home / ".claude/settings.json").write_text(off)
     project = home / "work/shop"
     (project / ".claude").mkdir(parents=True)
-    (project / ".claude/settings.local.json").write_text(off)
+    (project / ".claude/settings.json").write_text(off)
     (home / ".claude.json").write_text(json.dumps({"projects": {str(project): {}}}))
     inventory, adapters = read(home)
     tower = item(inventory, "tower@inline")
@@ -205,9 +205,11 @@ def test_a_required_plugin_stays_on_when_a_settings_file_turns_it_off(home):
         ACCOUNT_REQUIRED_HINT,
         (),
     )
+    (here,) = [i for i in inventory.items if i.name == "tower@inline" and i.project]
+    assert (here.enabled, here.actions) == (Enabled.ON, ())
     answer = library_map(inventory, adapters, str(project))
     (row,) = [i for g in answer["groups"] for i in g["items"] if i["name"] == "tower"]
-    assert row["by"] == {"claude_code": "on"}
+    assert (row["by"], row["can"]["off"]) == ({"claude_code": "on"}, [])
 
 
 def test_after_a_terminal_chat_its_skills_are_not_the_next_chats(home):

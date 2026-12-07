@@ -1029,9 +1029,11 @@ class ClaudeCodeAdapter(ClientAdapter):
             scan.items += self._account_plugin(read, plugin, enabled, settings_known)
             if plugin.required and not plugin.off_in_account:
                 required.add(plugin.id)
-        # A project's key does not turn a required plugin off either.
+        # A project's key does not turn a required plugin off either, and has no switch.
         scan.items = [
-            replace(i, enabled=Enabled.ON, change_hint=ACCOUNT_REQUIRED_HINT)
+            replace(
+                i, enabled=Enabled.ON, state_scope=Scope.MANAGED, change_hint=ACCOUNT_REQUIRED_HINT
+            )
             if i.kind is ItemKind.PLUGIN and i.project and i.name in required
             else i
             for i in scan.items
