@@ -191,8 +191,9 @@ when it needs one; **in full** are tools sent with their description and input s
 most of the room. Press the line to see each server's share. Servers under **Not in your
 settings** are ones Kitden finds in none of your Claude Code settings or plugins: they come from
 the Claude app, a claude.ai connector, or a plugin Kitden cannot see. A server that did not
-connect shows why, such as **Needs sign-in**, and the Overview has a card for it. When the chat
-sent no MCP tools, the strip has no such piece. Codex and Cursor are not measured.
+connect shows why, such as **Needs sign-in**, and the Overview has a card for it. The piece stays
+when your skills changed after the chat. When the chat sent no MCP tools, the strip has no such
+piece. Codex and Cursor are not measured.
 
 When the piece and the line turn amber and the line ends in **tool search off**, Claude Code had
 tool search off in that chat: it sent every MCP tool in full at the start, and the Overview has a
