@@ -1,10 +1,11 @@
 import json
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from kitden.clients.base import is_built_in
+from kitden.clients.base import bundled_off_item, is_built_in
 from kitden.clients.codex import CodexAdapter
 from kitden.model import Enabled, ItemKind, Scope, SourceKind, UnknownReason
 from kitden.views.words import CODEX_BUNDLED_OFF
@@ -723,7 +724,11 @@ def test_bundled_off_turns_every_own_skill_off_with_no_switch(bare_home, no_vers
     for name in ("imagegen", "skill-creator"):
         assert found[name].enabled is (Enabled.OFF if off else Enabled.ON)
         assert found[name].change_hint == (CODEX_BUNDLED_OFF if off else None)
+        assert bundled_off_item(found[name]) is off
+        # Another hint on one of Codex's own skills does not take its switch away.
+        assert not bundled_off_item(replace(found[name], change_hint="Another hint."))
     assert (found["mine"].enabled, found["mine"].change_hint) == (Enabled.ON, None)
+    assert not bundled_off_item(replace(found["mine"], change_hint=CODEX_BUNDLED_OFF))
 
 
 def test_a_codex_own_skill_offers_no_remove(bare_home, no_version):

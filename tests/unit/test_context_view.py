@@ -2298,6 +2298,18 @@ def test_a_codex_own_skill_line_is_not_your_skill_of_its_name(home):
     assert group["kind"] == "built_in"
 
 
+def test_your_codex_skill_line_is_not_a_codex_own_skill_of_its_name(home):
+    # The mirror: your `imagegen` is gone since the chat; Codex's own was not on its list.
+    codex_home(home, window=20_000)
+    mine = skill(home / ".codex/skills", "imagegen", "My images.").resolve()
+    codex_chat(home, [f"- imagegen: My images. (file: {mine})"])
+    mine.unlink()
+    skill(home / ".codex/skills/.system", "imagegen", "Makes images.")
+    rows = [s for s in view(home)["codex"]["skills"] if s["name"] == "imagegen"]
+    line = next(s for s in rows if s["source"] != "Built into Codex")
+    assert line["item"] is None and line["description"] == "My images."
+
+
 def test_a_codex_skill_kept_for_when_asked_and_not_listed_says_so(home):
     codex_own_chat(home)
     for folder, name in (

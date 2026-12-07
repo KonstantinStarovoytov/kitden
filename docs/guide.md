@@ -88,8 +88,8 @@ With **All projects** picked, a state that a project's own settings change names
 **On · Off in atlas**, and "Claude Code loads this skill in every project except atlas". A Codex
 skill that only one project has has one control, for that copy: **Turn off this copy in Codex…**
 in the Library, and "Codex · this copy in atlas" on Context. Codex's own skills, from
-`~/.codex/skills/.system`, show as **Built into Codex** with only **On** and **Off**, since Codex
-writes that folder again.
+`~/.codex/skills/.system`, show as **Built into Codex** with only **On** and **Off** (none when
+`[skills.bundled]` turns them off), since Codex writes that folder again.
 
 On the Library map, point at a link: its **×** removes a plugin from that client, or turns a skill
 off there, and its hover says which.

@@ -22,6 +22,7 @@ from kitden.clients.base import (
     PLUGIN_DISABLE,
     PLUGIN_ENABLE,
     Reader,
+    bundled_off_item,
     found_columns,
     from_plugin,
     is_built_in,
@@ -481,7 +482,7 @@ def _skill(
     # The organization holds it: no rule of the user's changes it.
     org = item is not None and item.state_scope is Scope.MANAGED
     # Codex's own skills that `[skills.bundled]` turns off: no rule of Kitden's turns them on.
-    fixed = item is not None and is_built_in(item) and item.change_hint is not None
+    fixed = item is not None and bundled_off_item(item)
     off_limits = plugin or held or org or fixed
     switch = SWITCHES.get(client, []) if ruled and not off_limits else []
     # Claude Code takes a rule for a project's own skill only in that project (changes/actions.py).
@@ -2493,7 +2494,7 @@ def _codex_off(inventory, codex_home: Path, folder: str | None) -> Callable[[str
     off |= {
         os.path.realpath(i.source.path)
         for i in inventory.items
-        if i.client == "codex" and is_built_in(i) and i.change_hint and i.source.path
+        if i.client == "codex" and bundled_off_item(i) and i.source.path
     }
     loaded = effective_view(inventory, "codex", folder).items
     plugins_off = {
@@ -2919,9 +2920,11 @@ def _codex(
     loaded = effective_view(inventory, client, sent_list.folder).items
     items = [i for i in loaded if i.kind is ItemKind.SKILL]
     by_path = {os.path.realpath(i.source.path): i for i in items if i.source.path}
+    # Codex's own skills go by their file only: your line of the same name is another skill.
     by_name: dict[str, Item] = {}
     for i in items:
-        by_name.setdefault(i.name, i)
+        if not is_built_in(i):
+            by_name.setdefault(i.name, i)
     # A line's skill is the one at its path. A line whose file is no skill Kitden loads (moved
     # since, or a plugin's older version) takes the loaded skill of its name, unless that one is
     # another line's.

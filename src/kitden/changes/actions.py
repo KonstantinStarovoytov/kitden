@@ -25,7 +25,7 @@ from kitden.clients.base import (
     SETUP_NAME,
     SKILL_REMOVE,
     ClientAdapter,
-    is_built_in,
+    bundled_off_item,
 )
 from kitden.clients.claude_account import is_account_plugin
 from kitden.clients.claude_code import holds, user_folder
@@ -1518,7 +1518,7 @@ def skill_rule_steps(
             raise ValueError(CODEX_NO_NAME_ONLY)
         if project is not None:
             raise ValueError(CODEX_NO_PROJECT)
-        if is_built_in(item) and item.change_hint:
+        if bundled_off_item(item):
             raise ValueError(CODEX_BUNDLED_OFF)  # `[skills.bundled]` wins over a rule
         steps.append(adapter.skill_rule_step(item, on=state == "on"))
     if not steps:

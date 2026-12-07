@@ -4,7 +4,7 @@ import json
 from typing import Any
 
 from kitden.changes.actions import KITDEN_GATEWAY, SKILL_SWITCHES
-from kitden.clients.base import from_plugin, is_built_in
+from kitden.clients.base import bundled_off_item, from_plugin, is_built_in
 from kitden.local_gateway.views import tool_count
 from kitden.model import Enabled, Item, ItemKind, Scope
 from kitden.views.affects import affects
@@ -181,7 +181,7 @@ def switch(item: Item) -> list[str]:
     own that `[skills.bundled]` turns off, or in a client with no switch."""
     if item.kind is not ItemKind.SKILL or from_plugin(item) or item.state_scope is Scope.MANAGED:
         return []
-    if is_built_in(item) and item.change_hint:
+    if bundled_off_item(item):
         return []
     states = SKILL_SWITCHES.get(item.client, ())
     return [SKILL_STATE_WORDS.get(s) or STATE_WORDS[s] for s in states]

@@ -437,3 +437,13 @@ def test_add_missing_never_copies_a_codex_own_skill(tmp_path):
     keys = {c["key"] for c in align["candidates"]}
     assert "skill:docker-expert:claude_code" in keys  # a skill of Codex's own folder still goes
     assert not {"skill:imagegen:claude_code", "skill:skill-creator:claude_code"} & keys
+
+
+def test_add_missing_offers_your_skill_to_codex_beside_its_own_of_that_name(tmp_path):
+    # As the List's "+ Add": Codex's own `skill-creator` is another skill than yours.
+    home = own_skills_home(tmp_path, ".claude/skills")
+    adapters = {a.id: a for a in default_adapters(home)}
+    _, align = align_steps(build_inventory(home), adapters, None, {"claude_code", "codex"}, None)
+    keys = {c["key"] for c in align["candidates"]}
+    assert "skill:skill-creator:codex" in keys
+    assert "skill:imagegen:claude_code" not in keys

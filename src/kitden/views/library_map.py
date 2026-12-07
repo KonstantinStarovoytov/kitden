@@ -16,6 +16,7 @@ from kitden.clients.base import (
     PLUGIN_ENABLE,
     PLUGIN_REMOVE,
     SKILL_REMOVE,
+    bundled_off_item,
     found_columns,
     from_plugin,
     is_built_in,
@@ -448,7 +449,7 @@ def _ruled(item: Item) -> bool:
         item.kind is ItemKind.SKILL
         and not from_plugin(item)
         and item.state_scope is not Scope.MANAGED
-        and not (is_built_in(item) and item.change_hint)
+        and not bundled_off_item(item)
     )
 
 

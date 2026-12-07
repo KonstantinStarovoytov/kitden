@@ -581,7 +581,8 @@ def _skill_rows(
     # By name and source: one of Codex's own skills has a load map row of its own.
     mapped = {(r.name, r.source): r for r in map_rows if r.kind is ItemKind.SKILL}
     routes = {o["id"]: o["routes"] for o in offers}
-    catalog_names = {s["name"] for s in skills}
+    # One of Codex's own skills does not hide a project's own skill of its name.
+    catalog_names = {s["name"] for s in skills if s["from"] != SOURCE_BUILT_IN_CODEX}
     skills = skills + [s for s in project_rows if s["name"] not in catalog_names]
     used: set[str] = set()
     out = []
@@ -620,8 +621,7 @@ def _skill_rows(
             description=skill["description"],
         )
         out.append((built, holders))
-    named = {s["name"] for s in skills}
-    extra = [r for r in map_rows if r.kind is ItemKind.SKILL and r.name not in named]
+    extra = [r for r in map_rows if r.kind is ItemKind.SKILL and r.key not in used]
     return out + _map_rows(extra, "skill", found)
 
 

@@ -1046,6 +1046,22 @@ def test_a_project_only_skill_adds_into_the_project(tmp_path):
     assert not any(r["name"] == "api-style" for r in everywhere["rows"])
 
 
+def test_a_project_skill_named_like_a_codex_own_skill_keeps_its_row(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    atlas = home / "work/atlas"
+    skill = atlas / ".agents/skills/skill-installer/SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.write_text("---\nname: skill-installer\ndescription: Ours.\n---\n")
+    inventory, adapters = build_inventory(home), {a.id: a for a in default_adapters(home)}
+    rows = library(inventory, adapters, str(atlas), kind="skill")["rows"]
+    mine = next(
+        r for r in rows if r["name"] == "skill-installer" and r["source"] != SOURCE_BUILT_IN_CODEX
+    )
+    assert mine["cells"]["claude_code"]["add"] is not None
+    assert mine["cells"]["codex"]["where"] == "Only this project"
+    assert any(r["source"] == SOURCE_BUILT_IN_CODEX for r in rows if r["name"] == "skill-installer")
+
+
 def test_a_project_only_server_says_why_it_has_no_add(home):
     answer = library(
         build_inventory(home),

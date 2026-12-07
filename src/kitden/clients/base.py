@@ -671,6 +671,13 @@ def is_built_in(item: Item) -> bool:
     return item.kind is ItemKind.SKILL and item.source.kind is SourceKind.BUILT_IN
 
 
+def bundled_off_item(item: Item) -> bool:
+    """One of Codex's own skills turned off by `[skills.bundled]`: it has no switch."""
+    from kitden.views.words import CODEX_BUNDLED_OFF  # as front_matter above: views after base
+
+    return is_built_in(item) and item.change_hint == CODEX_BUNDLED_OFF
+
+
 def found_clients(inventory) -> list[str]:
     """The clients found on this computer, the Desktop Code tab too, in scan order."""
     return [c.id for c in inventory.clients if c.status is ClientStatus.FOUND]

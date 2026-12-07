@@ -14,7 +14,7 @@ from kitden.views.effective import effective_view
 from kitden.views.findings import base_name
 from kitden.views.match import Copies, is_compared, odd_sources, plugin_copies
 from kitden.views.skills import read_skill, skill_catalog, skill_loads
-from kitden.views.words import join_words, times
+from kitden.views.words import SOURCE_BUILT_IN_CODEX, join_words, times
 
 KINDS = (ItemKind.MCP_SERVER, ItemKind.PLUGIN, ItemKind.SKILL)
 # Under All projects MCP servers are left to the Gateway.
@@ -133,7 +133,8 @@ def align_steps(
         c: {
             (i.kind, base_name(i))
             for i in inventory.items
-            if i.client == c and i.project in (None, project)
+            # Codex's own skill is another skill than yours of its name (as on the List).
+            if i.client == c and i.project in (None, project) and not is_built_in(i)
         }
         for c in clients
     }
@@ -147,6 +148,8 @@ def align_steps(
     # Skills a client loads from a plugin the scan does not list (Codex and Cursor plugins).
     rows = skill_catalog(inventory, adapters)
     for skill in rows:
+        if skill["from"] == SOURCE_BUILT_IN_CODEX:
+            continue
         for client in skill["installed"]:
             if client in has:
                 has[client].add((ItemKind.SKILL, skill["name"]))
