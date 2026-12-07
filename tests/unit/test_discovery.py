@@ -130,6 +130,102 @@ def test_registry_transport_uses_exact_declared_version_and_requires_complete_co
     )
 
 
+def test_discovery_api_name_order(tmp_path, monkeypatch):
+    rows = [
+        {
+            "name": "zeta",
+            "source": "acme/zeta",
+            "installs": 1000,
+        },
+        {
+            "name": "alpha",
+            "source": "acme/alpha",
+            "installs": 100,
+        },
+        {
+            "name": "beta",
+            "source": "acme/beta",
+            "installs": 500,
+        },
+    ]
+
+    monkeypatch.setattr(
+        discovery,
+        "read_json",
+        lambda url: {"skills": rows},
+    )
+
+    home = make_home(tmp_path, "claude_code/2.1.283", "codex/0.159.2")
+    app = create_app(lambda: build_inventory(home), token="tok", port=47800, home=home)
+
+    body = {
+        "source": "skills.sh",
+        "query": "test",
+        "kind": "skill",
+    }
+
+    with TestClient(app, base_url=ORIGIN) as page:
+        page.get("/?token=tok")
+
+        default = page.post(
+            "/api/discovery/search",
+            json=body,
+            headers=POST,
+        )
+        assert default.status_code == 200, default.text
+
+        explicit_default = page.post(
+            "/api/discovery/search",
+            json={**body, "order": "default"},
+            headers=POST,
+        )
+        assert explicit_default.status_code == 200, explicit_default.text
+
+        alphabetical = page.post(
+            "/api/discovery/search",
+            json={**body, "order": "name"},
+            headers=POST,
+        )
+        assert alphabetical.status_code == 200, alphabetical.text
+
+        default_names = [r["name"] for r in default.json()["results"]]
+        explicit_names = [r["name"] for r in explicit_default.json()["results"]]
+        alphabetical_names = [r["name"] for r in alphabetical.json()["results"]]
+
+        assert default_names == ["zeta", "beta", "alpha"]
+        assert explicit_names == default_names
+        assert alphabetical_names == ["alpha", "beta", "zeta"]
+
+
+@pytest.mark.parametrize("order", ["random", "", None, 123, [], {}])
+def test_discovery_api_rejects_invalid_order(tmp_path, monkeypatch, order):
+    monkeypatch.setattr(
+        discovery,
+        "read_json",
+        lambda url: pytest.fail("Invalid order must not trigger an online search"),
+    )
+
+    home = make_home(tmp_path, "claude_code/2.1.283", "codex/0.159.2")
+    app = create_app(lambda: build_inventory(home), token="tok", port=47800, home=home)
+
+    with TestClient(app, base_url=ORIGIN) as page:
+        page.get("/?token=tok")
+
+        response = page.post(
+            "/api/discovery/search",
+            json={
+                "source": "skills.sh",
+                "query": "test",
+                "kind": "skill",
+                "order": order,
+            },
+            headers=POST,
+        )
+
+        assert response.status_code == 400, response.text
+        assert response.json()["detail"] == "Choose default or name ordering."
+
+
 def test_online_skill_preview_apply_verify_and_undo(tmp_path, monkeypatch):
     skill_source(monkeypatch)
     home = make_home(tmp_path, "claude_code/2.1.283", "codex/0.159.2")
@@ -716,6 +812,99 @@ def test_github_source_pages_results_with_plugins_first(tmp_path, monkeypatch):
     rest = source.search("acme/skills", "", "all", discovery.PAGE)
     assert [r["name"] for r in rest["results"]] == [f"s{n:03}" for n in range(58, 70)]
     assert source.search("acme/skills", "s06", "all")["results"][0]["name"] == "s060"
+
+
+def test_github_source_orders_by_name_before_pagination(tmp_path, monkeypatch):
+    skills = [f"skills/s{n:03}/SKILL.md" for n in range(70)]
+    plugins = {
+        "name": "acme",
+        "plugins": [{"name": "zeta"}, {"name": "alpha"}],
+    }
+
+    def read(url):
+        if "/commits/" in url:
+            return {"sha": SHA}
+        if "/git/trees/" in url:
+            paths = [*skills, ".claude-plugin/marketplace.json"]
+            return {"tree": [{"path": p, "type": "blob"} for p in paths]}
+        if url.endswith("marketplace.json"):
+            return plugins
+        raise AssertionError(url)
+
+    monkeypatch.setattr(discovery, "read_json", read)
+    source = Discovery(tmp_path)
+    source.add_source("acme/skills")
+
+    first = source.search("acme/skills", "", "all", order="name")
+    rest = source.search(
+        "acme/skills",
+        "",
+        "all",
+        discovery.PAGE,
+        order="name",
+    )
+
+    expected = ["alpha", *[f"s{n:03}" for n in range(70)], "zeta"]
+    names = [r["name"] for r in first["results"] + rest["results"]]
+
+    assert first["total"] == 72
+    assert rest["total"] == 72
+    assert len(first["results"]) == discovery.PAGE
+    assert len(rest["results"]) == 12
+    assert names == expected
+
+    default = source.search("acme/skills", "", "all", order="default")
+    implicit = source.search("acme/skills", "", "all")
+
+    assert default == implicit
+
+
+def test_search_name_order_is_case_insensitive_and_stable(tmp_path, monkeypatch):
+    source = Discovery(tmp_path)
+    source.add_source("acme/skills")
+
+    rows = [
+        {
+            "name": "zeta",
+            "kind": "skill",
+            "repo": "acme/zeta",
+            "source": "acme/skills",
+        },
+        {
+            "name": "alpha",
+            "kind": "skill",
+            "repo": "acme/first",
+            "source": "acme/skills",
+        },
+        {
+            "name": "Beta",
+            "kind": "skill",
+            "repo": "acme/beta",
+            "source": "acme/skills",
+        },
+        {
+            "name": "ALPHA",
+            "kind": "skill",
+            "repo": "acme/second",
+            "source": "acme/skills",
+        },
+    ]
+
+    monkeypatch.setattr(source, "github", lambda *args: rows)
+
+    found = source.search("acme/skills", "", "all", order="name")
+
+    assert [r["name"] for r in found["results"]] == [
+        "alpha",
+        "ALPHA",
+        "Beta",
+        "zeta",
+    ]
+
+    assert [r["repo"] for r in found["results"][:2]] == [
+        "acme/first",
+        "acme/second",
+    ]
 
 
 def test_github_source_pages_through_every_mcp_file(tmp_path, monkeypatch):

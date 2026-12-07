@@ -514,8 +514,10 @@ class Discovery:
                     )
         return rows
 
-    def search(self, source: str, query: str, kind: str, offset: int = 0) -> dict:
-        """One page of results, best first, and how many there are in all."""
+    def search(
+        self, source: str, query: str, kind: str, offset: int = 0, order: str = "default"
+    ) -> dict:
+        """One page of ordered results and how many there are in all."""
         known = next((s for s in self.sources() if s["id"] == source), None)
         if known is None:
             raise ValueError("Choose a known source.")
@@ -550,7 +552,11 @@ class Discovery:
             rows = registry_rows(query)
         else:
             rows = self.github(source, query, kind)
-        rows.sort(key=lambda row: rank(query, row))
+
+        if order == "name":
+            rows.sort(key=lambda row: row["name"].casefold())
+        else:
+            rows.sort(key=lambda row: rank(query, row))
         page = rows[offset : offset + PAGE]
         return {"results": [self.public(self._remember(row)) for row in page], "total": len(rows)}
 
