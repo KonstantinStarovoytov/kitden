@@ -2417,3 +2417,19 @@ def test_a_short_description_drops_a_yaml_comment(tmp_path):
     assert short_description(path) == "Plans#week"
     block = "metadata:\n  short-description: > # brief\n    Plans the\n    week.\n"
     assert short_description(skill(tmp_path, "c", "Long one.", block)) == "Plans the week."
+
+
+def test_a_package_is_not_taken_for_a_local_skill_of_its_name(home):
+    # A package has no file here: a local `deck` is another skill, not the package's.
+    paths = codex_home(home, window=272_000)
+    skill(home / ".agents/skills", "deck", CODEX_C)
+    codex_chat(
+        home,
+        [
+            f"- alpha: {CODEX_A} (file: {paths['alpha']})",
+            "- deck: Makes decks. (cloud package: pkg_1)",
+        ],
+    )
+    decks = [s for s in view(home)["codex"]["skills"] if s["name"] == "deck"]
+    assert sorted((d["side"], d["note"]) for d in decks if d["side"] == 0) == [(0, NO_FILE_WHOLE)]
+    assert len(decks) == 2

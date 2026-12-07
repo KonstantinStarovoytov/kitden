@@ -2919,7 +2919,8 @@ def _codex(
     lines = zip(sent_list.skills, found.paths, found.shown, at_path, strict=True)
     for (name, text), path, line, item in lines:
         named = by_name.get(name)
-        if item is None and named is not None and named.id not in taken:
+        # A package line has no file here, so a local skill of its name is another skill.
+        if item is None and path and named is not None and named.id not in taken:
             item = named
             taken.add(named.id)
         whole, newer = _codex_description(path, text), None
