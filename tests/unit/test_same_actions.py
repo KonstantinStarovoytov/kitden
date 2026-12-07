@@ -132,4 +132,4 @@ def test_on_with_two_entries_for_one_skill_leaves_it_on_by_the_scans_reading(tmp
     step = adapters["codex"].skill_rule_step(item, on=True)
     assert step.edit is not None
     text = toml_edit.set_value(config.read_text(), step.edit.key, step.edit.after)
-    assert skills_off(tomllib.loads(text)) == set()
+    assert os.path.realpath(skill) not in skills_off(tomllib.loads(text))

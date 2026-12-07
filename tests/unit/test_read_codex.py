@@ -1,11 +1,14 @@
 import json
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+from kitden.clients.base import bundled_off_item, is_built_in
 from kitden.clients.codex import CodexAdapter
-from kitden.model import ItemKind, Scope, UnknownReason
+from kitden.model import Enabled, ItemKind, Scope, SourceKind, UnknownReason
+from kitden.views.words import CODEX_BUNDLED_OFF
 from tests.conftest import all_text, make_home, rows
 
 FIXTURE = "codex/0.159.2"
@@ -672,3 +675,98 @@ def test_a_folder_that_cannot_be_read_hides_only_itself(bare_home, no_version):
         assert set(skills_of(bare_home, no_version)) == {"fine"}
     finally:
         locked.chmod(0o755)
+
+
+# Codex's own skills, in `<Codex home>/skills/.system` (docs/clients.md, 2026-12-07).
+
+
+def test_codex_own_skills_are_read_from_the_system_folder(bare_home, no_version):
+    write_skill(bare_home / ".codex/skills/.system/imagegen")
+    write_skill(bare_home / ".codex/skills/mine")
+    found = skills_of(bare_home, no_version)
+    assert set(found) == {"imagegen", "mine"}
+    own = found["imagegen"]
+    assert (own.scope, own.source.kind, own.source.owner_client) == (
+        Scope.USER,
+        SourceKind.BUILT_IN,
+        "codex",
+    )
+    assert own.source.path == str(bare_home / ".codex/skills/.system/imagegen/SKILL.md")
+    assert own.enabled is Enabled.ON
+    assert is_built_in(own)
+    assert found["mine"].source.kind is SourceKind.FOLDER
+    assert not is_built_in(found["mine"])
+
+
+def test_a_codex_own_skill_is_off_by_its_skills_config_entry(bare_home, no_version):
+    path = write_skill(bare_home / ".codex/skills/.system/imagegen")
+    write_skill(bare_home / ".codex/skills/.system/skill-creator")
+    (bare_home / ".codex/config.toml").write_text(
+        f'[[skills.config]]\npath = "{path}"\nenabled = false\n'
+    )
+    found = skills_of(bare_home, no_version)
+    assert {n: str(i.enabled) for n, i in found.items()} == {
+        "imagegen": "off",
+        "skill-creator": "on",
+    }
+    step = CodexAdapter(bare_home).skill_rule_step(found["skill-creator"])
+    assert step.edit is not None
+    assert step.edit.after == {"path": found["skill-creator"].source.path, "enabled": False}
+
+
+@pytest.mark.parametrize(("value", "off"), [("false", True), ('"false"', False), ("true", False)])
+def test_bundled_off_turns_every_own_skill_off_with_no_switch(bare_home, no_version, value, off):
+    write_skill(bare_home / ".codex/skills/.system/imagegen")
+    write_skill(bare_home / ".codex/skills/.system/skill-creator")
+    write_skill(bare_home / ".codex/skills/mine")
+    (bare_home / ".codex/config.toml").write_text(f"[skills.bundled]\nenabled = {value}\n")
+    found = skills_of(bare_home, no_version)
+    for name in ("imagegen", "skill-creator"):
+        assert found[name].enabled is (Enabled.OFF if off else Enabled.ON)
+        assert found[name].change_hint == (CODEX_BUNDLED_OFF if off else None)
+        assert bundled_off_item(found[name]) is off
+        # Another hint on one of Codex's own skills does not take its switch away.
+        assert not bundled_off_item(replace(found[name], change_hint="Another hint."))
+    assert (found["mine"].enabled, found["mine"].change_hint) == (Enabled.ON, None)
+    assert not bundled_off_item(replace(found["mine"], change_hint=CODEX_BUNDLED_OFF))
+
+
+def test_a_codex_own_skill_offers_no_remove(bare_home, no_version):
+    write_skill(bare_home / ".codex/skills/.system/imagegen")
+    found = skills_of(bare_home, no_version)
+    assert CodexAdapter(bare_home).item_actions(found["imagegen"]) == ()
+
+
+def test_codex_own_skills_follow_codex_home(bare_home, no_version, tmp_path):
+    elsewhere = tmp_path / "codex-home"
+    write_skill(elsewhere / "skills/.system/imagegen")
+    write_skill(bare_home / ".codex/skills/.system/not-read")
+    found = skills_of(bare_home, no_version, codex_home=elsewhere)
+    assert set(found) == {"imagegen"}
+    assert is_built_in(found["imagegen"])
+
+
+def test_a_codex_skill_kept_for_when_asked_is_only_asked(bare_home, no_version):
+    policy = "interface:\n  display_name: X\npolicy:\n  allow_implicit_invocation: false\n"
+    for folder in (".codex/skills/.system/create-statusline", ".agents/skills/quiet"):
+        write_skill(bare_home / folder)
+        (bare_home / folder / "agents").mkdir()
+        (bare_home / folder / "agents/openai.yaml").write_text(policy)
+    write_skill(bare_home / ".codex/skills/.system/imagegen")
+    found = skills_of(bare_home, no_version)
+    assert {n: i.skill_state for n, i in found.items()} == {
+        "create-statusline": "only-asked",
+        "quiet": "only-asked",
+        "imagegen": None,
+    }
+
+
+def own_skills_home(tmp_path: Path, *mine: str) -> Path:
+    """Claude Code's and Codex's fixture homes with Codex's own `skill-creator` and `imagegen`,
+    and a user skill `skill-creator` in each of the folders `mine` (".claude/skills")."""
+    home = make_home(tmp_path, "claude_code/2.1.283", FIXTURE)
+    for name in ("skill-creator", "imagegen"):
+        write_skill(home / ".codex/skills/.system" / name)
+    for folder in mine:
+        write_skill(home / folder / "skill-creator")
+    return home

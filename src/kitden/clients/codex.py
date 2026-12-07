@@ -31,6 +31,7 @@ from kitden.clients.base import (
     file_source,
     file_step,
     instruction_items,
+    is_built_in,
     is_direct_entry,
     is_own_skill,
     marketplace_source,
@@ -59,7 +60,12 @@ from kitden.model import (
     Step,
     UnknownReason,
 )
-from kitden.views.words import CHANGE_UNREAD, CODEX_SKILLS_NOT_TABLES, UNTRUSTED
+from kitden.views.words import (
+    CHANGE_UNREAD,
+    CODEX_BUNDLED_OFF,
+    CODEX_SKILLS_NOT_TABLES,
+    UNTRUSTED,
+)
 
 CLIENT = "codex"
 RESTART = "Restart Codex."
@@ -156,7 +162,8 @@ def _skills_in(folder: Path) -> list[tuple[str, Path, Path | None]]:
     is searched further, hidden folders are not, a linked folder is, each real folder once, and a
     SKILL.md that is itself a link is skipped. Kitden leaves out a SKILL.md right in the skills
     folder, which Codex reads: its folder is all the others' too. A folder that a link leads to is
-    searched after the real ones, so a skill found both ways is its real folder.
+    searched after the real ones, so a skill found both ways is its real folder. Codex's own
+    `.system` folder is hidden too; `_user_skills` reads it on its own.
     """
     found: list[tuple[str, Path, Path | None]] = []
     real = deque([(folder, 0, False)])  # folder, levels down, whether a link leads to it
@@ -205,6 +212,13 @@ def skills_off(config: dict) -> set[str]:
         ):
             last[os.path.realpath(rule["path"])] = rule["enabled"]
     return {path for path, enabled in last.items() if not enabled}
+
+
+def bundled_off(config: dict) -> bool:
+    """`[skills.bundled] enabled = false`: all of Codex's own skills are off. Only the boolean
+    counts (checked 2026-12-07, docs/clients.md)."""
+    bundled = as_dict(as_dict(config.get("skills")).get("bundled"))
+    return bundled.get("enabled") is False
 
 
 def skills_named(config: dict) -> set[str]:
@@ -658,9 +672,15 @@ class CodexAdapter(ClientAdapter):
 
         disabled_skills = skills_off(config)
         scan.skill_rules = skills_named(config)
+        all_own_off = bundled_off(config)
         for item in self._user_skills():
-            off = item.source.path in disabled_skills
-            scan.items.append(replace(item, enabled=Enabled.OFF if off else Enabled.ON))
+            if all_own_off and is_built_in(item):
+                # No switch: `[skills.bundled]` wins over a `[[skills.config]]` entry.
+                item = replace(item, enabled=Enabled.OFF, change_hint=CODEX_BUNDLED_OFF)
+            else:
+                off = item.source.path in disabled_skills
+                item = replace(item, enabled=Enabled.OFF if off else Enabled.ON)
+            scan.items.append(item)
 
         scan.items += instruction_items(CLIENT, _agents_md(self.codex_home), Scope.USER, CLIENT)
 
@@ -679,14 +699,21 @@ class CodexAdapter(ClientAdapter):
         return scan
 
     def _user_skills(self) -> list[Item]:
-        """The skills of both user folders. Codex loads a SKILL.md once, however many links lead
-        to it (checked 2026-11-25, codex-rs/ext/skills/src/loader/host_merge.rs): a skill in one
-        folder that the other links to is its real folder."""
+        """The skills of both user folders and Codex's own `skills/.system`. Codex loads a
+        SKILL.md once, however many links lead to it (checked 2026-11-25,
+        codex-rs/ext/skills/src/loader/host_merge.rs): a skill in one folder that the other links
+        to is its real folder, and a skill of Codex's own stays Codex's own."""
         by_path: dict[str | None, Item] = {}
-        for folder in (self.home / ".agents/skills", self.codex_home / "skills"):
-            for item in skill_items(CLIENT, folder, Scope.USER, CLIENT, find=_skills_in):
+        folders = (
+            (self.home / ".agents/skills", SourceKind.FOLDER),
+            (self.codex_home / "skills", SourceKind.FOLDER),
+            (self.codex_home / "skills/.system", SourceKind.BUILT_IN),
+        )
+        for folder, kind in folders:
+            for item in skill_items(CLIENT, folder, Scope.USER, CLIENT, kind=kind, find=_skills_in):
                 kept = by_path.get(item.source.path)
-                if kept is None or (kept.source.link_path and not item.source.link_path):
+                linked = kept is not None and kept.source.link_path and not item.source.link_path
+                if kept is None or linked or is_built_in(item):
                     by_path[item.source.path] = item
         return list(by_path.values())
 

@@ -18,6 +18,7 @@ from kitden.model import (
 from kitden.views.findings import find_bypasses, find_findings, finding_dict
 from kitden.views.inventory import Inventory, build_inventory
 from tests.conftest import make_home, write_cursor_fixture_state
+from tests.unit.test_read_codex import own_skills_home
 
 
 def item(
@@ -379,3 +380,21 @@ def test_an_old_version_note_leaves_instruction_files_out():
     inventory = Inventory(clients=[_old("claude_code", "Claude Code")], items=[skill, claude_md])
     (old,) = [f for f in find_findings(inventory) if f.type is FindingType.VERSION_UNSUPPORTED]
     assert old.kinds == ("skill",)
+
+
+def _about(inventory, name):
+    by_id = {i.id: i for i in inventory.items}
+    return [f for f in find_findings(inventory) if any(by_id[i].name == name for i in f.items)]
+
+
+def test_a_codex_own_skill_is_not_the_same_as_another_clients_skill_of_its_name(tmp_path):
+    inventory = build_inventory(own_skills_home(tmp_path, ".claude/skills"))
+    assert _about(inventory, "skill-creator") == []
+
+
+def test_a_codex_own_skill_and_the_users_skill_of_its_name_load_twice(tmp_path):
+    inventory = build_inventory(own_skills_home(tmp_path, ".codex/skills"))
+    found = _about(inventory, "skill-creator")
+    assert [(f.type, f.client, len(f.items)) for f in found] == [
+        (FindingType.DUPLICATE_IN_CLIENT, "codex", 2)
+    ]

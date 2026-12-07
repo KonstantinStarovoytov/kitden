@@ -1483,16 +1483,16 @@ How to read it:
 
 </details>
 <details>
-<summary>C36. Codex's own skills say the true reason they cannot be switched</summary>
+<summary>C36. Codex's own skills have a switch</summary>
 
-**Why:** A person would be told Kitden lost a skill file that it actually read.<br>
-**Test:** `test_context_numbers.py::test_codex_own_skills_say_the_true_reason`<br>
+**Why:** A person could not turn off a skill Codex brings, and would be told Kitden lost a skill file that it actually read.<br>
+**Test:** `test_context_numbers.py::test_codex_own_skills_have_a_switch`<br>
 **Browsers:** all four, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup: Codex's own imagegen skill under ~/.codex/skills/.system, listed in the last Codex chat. Open Context and click **Codex**. | imagegen is in the "Built into Codex" group; the page does not say "Kitden did not find this skill's file" |
-| 2 | Open the Codex group and click imagegen. | Details say "Kitden has not checked that Codex can turn this skill off" |
+| 1 | Open Context and click **Codex**. The sample's skill-installer is under ~/.codex/skills/.system and in the last Codex chat. | skill-installer is in the "Built into Codex" group; the page does not say "Kitden did not find this skill's file" |
+| 2 | Open the Codex group and click skill-installer. | Details show an **Off** button |
 
 </details>
 <details>
@@ -2024,7 +2024,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Click **Context** in the menu | The heading "Do your skills fit?" shows; the "200K window, Last chat" card is picked and says "4 of 20 showed only a name"; the page says "4 of 20 skills showed only a name"; exactly 4 pills show only a name: brandkit, release-notes, shared-style, planning, each with its size (and "not used" where so); there are 3 groups |
-| 2 | Press **Codex** | **Codex** is pressed; exactly 4 pills show a full description: api-style, code-review, docker-expert, langfuse, each with its size; the picked card is a " window, Last chat" card and says "All 4 sent in full"; no pill shows only a name |
+| 2 | Press **Codex** and open its groups | **Codex** is pressed; exactly 5 pills show a full description: api-style, code-review, docker-expert, langfuse, skill-installer, each with its size; the picked card is a " window, Last chat" card and says "All 5 sent in full"; no pill shows only a name |
 
 </details>
 <details>

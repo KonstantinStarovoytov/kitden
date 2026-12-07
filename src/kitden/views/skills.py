@@ -22,9 +22,10 @@ from pathlib import Path
 
 from kitden.changes.actions import folder_readers
 from kitden.changes.copy_folder import CopyRefusedError, digest, list_files
-from kitden.clients.base import ClientAdapter, found_columns
+from kitden.clients.base import ClientAdapter, found_columns, is_built_in
 from kitden.model import CLIENT_WORDS, CLIENTS, Enabled, ItemKind, Scope
 from kitden.views.catalog import catalog, category_name, held_count, listed_plugins, plugin_dir
+from kitden.views.words import SOURCE_BUILT_IN_CODEX
 
 NEEDS_PLUGIN = "This skill needs the rest of its plugin. Add the plugin instead."
 # Why the Library's add panel cannot offer a plugin: no client found here can take it.
@@ -353,7 +354,8 @@ def skill_catalog(inventory, adapters: dict[str, ClientAdapter]) -> list[dict]:
     `installed[client]` says how the client already loads a skill of that name ("Installed" in
     its own folder, "Via Claude Code" from another client's folder, "Via plugin" from any of its
     plugins); `routes[client]` is "ready" when the client can take a copy. A skill that is not
-    self-contained has no routes.
+    self-contained has no routes, and neither has one of Codex's own skills: it is a row of its
+    own, even when another client has a skill of that name.
     """
     found = set(found_columns(inventory))
     loads: dict[str, dict[str, str]] = {}
@@ -362,10 +364,14 @@ def skill_catalog(inventory, adapters: dict[str, ClientAdapter]) -> list[dict]:
     # Skill name -> the clients that load it from a plugin. The scan has these for Claude Code;
     # for Codex and Cursor the plugin folders read below say.
     from_plugins: dict[str, set[str]] = {}
+    # Codex's own skills: a row each, that goes to no other client.
+    built_in: dict[str, Path] = {}
     for item in inventory.items:
         if item.client not in CLIENTS:
             continue
-        if item.kind is ItemKind.SKILL and item.scope is Scope.USER:
+        if is_built_in(item) and item.source.path:
+            built_in.setdefault(item.name, Path(item.source.path).parent)
+        elif item.kind is ItemKind.SKILL and item.scope is Scope.USER:
             owner = item.source.owner_client
             own = owner in (item.client, "shared")
             word = "Installed" if own else f"Via {CLIENT_WORDS.get(owner, owner)}"
@@ -401,6 +407,7 @@ def skill_catalog(inventory, adapters: dict[str, ClientAdapter]) -> list[dict]:
             and item.client in CLIENTS
             and item.name not in plugin_names
             and item.source.path is not None
+            and not is_built_in(item)
         )
         if standalone:
             assert item.source.path is not None
@@ -422,6 +429,11 @@ def skill_catalog(inventory, adapters: dict[str, ClientAdapter]) -> list[dict]:
         for client in from_plugins.get(row["name"], ()):
             row["installed"].setdefault(client, "Via plugin")
         row["routes"] = {c: r for c, r in row["routes"].items() if c not in row["installed"]}
+    for name, skill_dir in built_in.items():
+        row_id = f"{name}@codex-built-in"
+        info = read_skill(skill_dir)
+        row = _row(row_id, info, skill_dir, SOURCE_BUILT_IN_CODEX, None, None, None, {}, found)
+        rows[row_id] = {**row, "installed": {"codex": "Installed"}, "routes": {}}
     return sorted(rows.values(), key=lambda r: (r["name"].lower(), r["from"].lower()))
 
 

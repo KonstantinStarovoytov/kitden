@@ -25,6 +25,7 @@ class SourceKind(StrEnum):
     ACCOUNT = "account"
     STATE_DATABASE = "state_database"
     MANAGED = "managed"
+    BUILT_IN = "built_in"  # Codex's own skills, in `<Codex home>/skills/.system`
 
 
 class ReadStatus(StrEnum):
@@ -150,7 +151,8 @@ class Item:
     state_scope: Scope | None = None
     # A skill's own state, beyond On and Off: Claude Code's `skillOverrides` value ("name-only",
     # "user-invocable-only" or "off"), or "only-asked" when SKILL.md says
-    # `disable-model-invocation: true` (Claude Code and Cursor). None: loaded as usual.
+    # `disable-model-invocation: true` (Claude Code and Cursor) or `agents/openai.yaml` says
+    # `allow_implicit_invocation: false` (Codex). None: loaded as usual.
     skill_state: str | None = None
     # A user skill, Claude Code hook or MCP server that a project's own settings rule: (project,
     # on or off, rule file, the rule's value, such as "name-only"; a hook's is "on" or "off", from

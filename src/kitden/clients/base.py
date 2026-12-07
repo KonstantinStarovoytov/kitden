@@ -41,6 +41,8 @@ from kitden.redact import redact
 # MCP entry fields shown on the page (after redaction). Everything else stays hidden.
 _SUMMARY_FIELDS = ("type", "transport", "command", "args", "url")
 MAX_FILE = 5_000_000  # bytes; a settings file is far smaller
+# In a Codex skill's `agents/openai.yaml`, under `policy`.
+ONLY_ASKED = re.compile(r"^[ \t]+allow_implicit_invocation[ \t]*:[ \t]*false\b", re.M | re.I)
 
 
 @dataclass
@@ -138,10 +140,18 @@ def skills_in(folder: Path) -> list[tuple[str, Path, Path | None]]:
 
 
 def waits_to_be_asked(client: str, skill_md: Path) -> str | None:
-    """ "only-asked" when Claude Code or Cursor reads `disable-model-invocation: true` in SKILL.md.
-    The field is checked in the docs of both clients."""
+    """ "only-asked" when Claude Code or Cursor reads `disable-model-invocation: true` in SKILL.md,
+    or Codex reads `allow_implicit_invocation: false` in `agents/openai.yaml` beside it."""
     from kitden.views.skills import front_matter  # views.skills imports this module
 
+    # checked 2026-11-25 (learn.chatgpt.com/docs/build-skills: `allow_implicit_invocation`; that
+    # the skill is then not on the list: codex-rs/ext/skills/src/provider/host.rs)
+    if client == "codex":
+        try:
+            text = (skill_md.parent / "agents/openai.yaml").read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return None
+        return "only-asked" if ONLY_ASKED.search(text) else None
     # checked 2026-11-06 (code.claude.com/docs/en/skills: "Description not in context, full skill
     # loads when invoked")
     # checked 2026-11-09 (cursor.com/docs/context/skills: "only included when explicitly invoked
@@ -654,6 +664,18 @@ def is_own_skill(item: Item, client: str) -> bool:
         and item.source.link_path is None
         and item.source.path is not None
     )
+
+
+def is_built_in(item: Item) -> bool:
+    """One of Codex's own skills, from `<Codex home>/skills/.system`: On/Off only, nothing else."""
+    return item.kind is ItemKind.SKILL and item.source.kind is SourceKind.BUILT_IN
+
+
+def bundled_off_item(item: Item) -> bool:
+    """One of Codex's own skills turned off by `[skills.bundled]`: it has no switch."""
+    from kitden.views.words import CODEX_BUNDLED_OFF  # as front_matter above: views after base
+
+    return is_built_in(item) and item.change_hint == CODEX_BUNDLED_OFF
 
 
 def found_clients(inventory) -> list[str]:

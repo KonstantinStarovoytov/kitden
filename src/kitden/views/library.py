@@ -42,6 +42,7 @@ from kitden.views.words import (
     PROJECT_TRUST,
     ROUTE_WORDS,
     SKILL_STATE_WORDS,
+    SOURCE_BUILT_IN_CODEX,
     STATE_WORDS,
     UNKNOWN_STATE,
 )
@@ -511,6 +512,9 @@ def _skill_cell(
         hint = (no_place or {}).get(client)
         add = _add(SKILL_INSTALL, "+ Add", skill=skill["id"], project_place=hint is None)
         return _cell(add={**add, "project_hint": hint})
+    # One of Codex's own skills goes to no other client.
+    if skill["from"] == SOURCE_BUILT_IN_CODEX:
+        return _cell()
     # A found client without the skill and without a route: it does not work alone.
     if skill["plugin"] is None:
         return _cell(reason=OUTSIDE_FOLDER)
@@ -569,13 +573,16 @@ def _skill_rows(
     """Every skill in the skill catalog, then the picked project's own skills the catalog has
     no row of that name for (`project_rows`), plus skills the load map has that neither has.
 
-    A catalog row takes the cells, flags and lookup of the load map row with its name, where
-    that row has them; a plugin's skill that is not the one a client loads needs review there.
-    The first one also takes its key, so links from the Overview still find it; keys stay unique.
+    A catalog row takes the cells, flags and lookup of the load map row with its name (one of
+    Codex's own skills: its own row), where that row has them; a plugin's skill that is not the
+    one a client loads needs review there. The first one also takes its key, so links from the
+    Overview still find it; keys stay unique.
     """
-    mapped = {r.name: r for r in map_rows if r.kind is ItemKind.SKILL}
+    # By name and source: one of Codex's own skills has a load map row of its own.
+    mapped = {(r.name, r.source): r for r in map_rows if r.kind is ItemKind.SKILL}
     routes = {o["id"]: o["routes"] for o in offers}
-    catalog_names = {s["name"] for s in skills}
+    # One of Codex's own skills does not hide a project's own skill of its name.
+    catalog_names = {s["name"] for s in skills if s["from"] != SOURCE_BUILT_IN_CODEX}
     skills = skills + [s for s in project_rows if s["name"] not in catalog_names]
     used: set[str] = set()
     out = []
@@ -584,7 +591,8 @@ def _skill_rows(
         # plugins of any scope. In a project an installed cell carries no tag; a project row's
         # says "Only this project".
         where = ORIGIN_WORDS["project"] if in_project and skill["project"] else None
-        row = mapped.get(skill["name"])
+        built_in = skill["from"] == SOURCE_BUILT_IN_CODEX
+        row = mapped.get((skill["name"], SOURCE_BUILT_IN_CODEX if built_in else None))
         key = row.key if row and row.key not in used else _hash(ItemKind.SKILL, skill["id"])
         used.add(key)
         plugin_routes = {c: r for c, r in routes.get(skill["plugin"], {}).items() if c in found}
@@ -613,8 +621,7 @@ def _skill_rows(
             description=skill["description"],
         )
         out.append((built, holders))
-    named = {s["name"] for s in skills}
-    extra = [r for r in map_rows if r.kind is ItemKind.SKILL and r.name not in named]
+    extra = [r for r in map_rows if r.kind is ItemKind.SKILL and r.key not in used]
     return out + _map_rows(extra, "skill", found)
 
 

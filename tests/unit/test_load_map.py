@@ -26,9 +26,10 @@ from kitden.views.commands import commands_for
 from kitden.views.explain import explain
 from kitden.views.inventory import Inventory, build_inventory, default_adapters
 from kitden.views.library_map import library_map
-from kitden.views.load_map import _clock, load_map, map_dict
+from kitden.views.load_map import _clock, load_map, map_dict, row_key
 from tests.conftest import make_home, write_cursor_fixture_state
 from tests.unit.test_local_gateway_move import add_claude, add_cursor
+from tests.unit.test_read_codex import own_skills_home
 
 EVIL = '<img src=x onerror="alert(1)">'
 
@@ -475,3 +476,24 @@ def test_an_off_plugin_cursor_imports_shows_no_reason(home):
     on = next(i for i in build_inventory(home).items if i.id == off.id)
     assert (on.enabled, on.change_hint) == (Enabled.ON, IMPORT_HINT)
     assert [c.note for c in commands_for(on, adapters)] == [IMPORT_HINT]
+
+
+def test_a_codex_own_skill_has_a_row_of_its_own(tmp_path):
+    home = own_skills_home(tmp_path, ".codex/skills")
+    inventory = build_inventory(home)
+    both = [i for i in inventory.items if i.client == "codex" and i.name == "skill-creator"]
+    assert len(both) == 2
+    assert row_key(both[0]) != row_key(both[1])
+    rows = [r for r in load_map(inventory, None) if r.name == "skill-creator"]
+    assert len(rows) == 2
+
+
+def test_loads_it_twice_is_on_the_users_own_skill_row(tmp_path):
+    home = own_skills_home(tmp_path, ".codex/skills")
+    inventory = build_inventory(home)
+    path = str(home / ".codex/skills/skill-creator/SKILL.md")
+    mine = next(i for i in inventory.items if i.source.path == path)
+    rows = {r.key: r for r in load_map(inventory, None) if r.name == "skill-creator"}
+    said = "Codex loads it twice"
+    twice = {k for k, r in rows.items() if any(f["text"] == said for f in r.flags)}
+    assert twice == {row_key(mine)}

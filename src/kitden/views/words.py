@@ -461,16 +461,11 @@ CODEX_ON_PLUGIN = "Codex lists its skills after your next Codex chat."
 NOTE_BUILT_IN = (
     "Kitden has not checked that Claude Code can turn this skill off, so it has no switch here."
 )
-# Codex's own skills, under its `skills/.system` folder: Kitden reads them, and has not checked
-# that `[[skills.config]]` turns them off.
+# Codex's own skills, under its `skills/.system` folder: On/Off only, by `[[skills.config]]`.
 SOURCE_BUILT_IN_CODEX = "Built into Codex"
-NOTE_BUILT_IN_CODEX = (
-    "Kitden has not checked that Codex can turn this skill off, so it has no switch here."
-)
-GROUP_WHY_BUILT_IN_CODEX = (
-    "Built into Codex: Kitden has not checked that Codex can turn these skills off, so they have "
-    "no switch here."
-)
+# docs/clients.md (2026-12-07): `[skills.bundled] enabled = false` in the user's config.toml
+# turns off all of Codex's own skills; Kitden reads it and never writes it.
+CODEX_BUNDLED_OFF = "`[skills.bundled]` in config.toml turns these off."
 # A skill of Claude Code's list that is no item here.
 SOURCE_APP = GROUP_WORDS["app"]
 NOTE_APP = "The Claude app or your Claude account adds this skill. Kitden has no switch for it."

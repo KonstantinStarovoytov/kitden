@@ -17,9 +17,10 @@ from kitden.views.inventory import build_inventory, default_adapters
 from kitden.views.library import library_list
 from kitden.views.library_map import library_map, map_clients, plugin_skill_words
 from kitden.views.load_map import load_map, map_dict
+from kitden.views.words import CODEX_BUNDLED_OFF, SOURCE_BUILT_IN_CODEX
 from kitden.web.app import create_app
 from tests.conftest import make_home
-from tests.unit.test_read_codex import app_plugin
+from tests.unit.test_read_codex import app_plugin, own_skills_home
 
 MARKET = "demo-market"
 ORIGIN = "http://127.0.0.1:47800"
@@ -60,6 +61,7 @@ def test_library_map_groups_by_source_in_order(tmp_path):
         (f"marketplace:{MARKET}", MARKET, "store", "marketplace"),
         ("marketplace:openai-bundled", "openai-bundled", "store", "marketplace"),
         ("skills", "Your skills", "user-round", "skills"),
+        ("built_in_codex", "Built into Codex", "package-open", "built_in"),
         ("settings", "Your settings", "settings", "settings"),
     ]
     items = _items(answer)
@@ -95,7 +97,7 @@ def test_library_map_clients_say_what_they_load_not_connected(tmp_path):
     clients = {c["id"]: (c["name"], c["state"], c["words"]) for c in answer["clients"]}
     assert clients == {
         "claude_code": ("Claude Code", "on", "On: 1 plugin · 3 skills"),
-        "codex": ("Codex", "on", "On: 1 plugin · 3 skills"),
+        "codex": ("Codex", "on", "On: 1 plugin · 4 skills"),
         "cursor": ("Cursor", "on", "On: 2 plugins · 7 skills"),
     }
     # The counts are the items drawn with that client on.
@@ -880,3 +882,47 @@ def test_an_off_items_note_is_its_reason(tmp_path):
     _lock(home, ["skills"])
     entry = _items(_map(home))["brandkit"]
     assert entry["note"] == ORG_OFF
+
+
+def _own_skills_map(home: Path) -> dict:
+    inventory = build_inventory(home)
+    return library_map(inventory, {a.id: a for a in default_adapters(home)}, None)
+
+
+def test_codex_own_skills_are_a_group_with_on_and_off_only(tmp_path):
+    answer = _own_skills_map(own_skills_home(tmp_path))
+    group = next(g for g in answer["groups"] if g["key"] == "built_in_codex")
+    assert (group["name"], group["icon"], group["kind"]) == (
+        SOURCE_BUILT_IN_CODEX,
+        "package-open",
+        "built_in",
+    )
+    imagegen = next(i for i in group["items"] if i["name"] == "imagegen")
+    assert imagegen["source"] == SOURCE_BUILT_IN_CODEX
+    can = imagegen["can"]
+    assert (can["add"], can["remove"], can["off"], can["on"]) == ([], [], ["codex"], [])
+    assert can["rule"] == {"codex": ["on", "off"]}
+    assert "skill" not in imagegen
+
+
+def test_bundled_off_leaves_codex_own_skills_with_no_switch(tmp_path):
+    home = own_skills_home(tmp_path)
+    config = home / ".codex/config.toml"
+    config.write_text(config.read_text() + "\n[skills.bundled]\nenabled = false\n")
+    group = next(g for g in _own_skills_map(home)["groups"] if g["key"] == "built_in_codex")
+    imagegen = next(i for i in group["items"] if i["name"] == "imagegen")
+    assert imagegen["by"] == {"codex": "off"}
+    assert (imagegen["can"]["rule"], imagegen["can"]["on"]) == ({}, [])
+    assert imagegen["note"] == CODEX_BUNDLED_OFF
+
+
+def test_a_codex_own_skill_is_never_kept_or_removed_as_a_copy(tmp_path):
+    home = own_skills_home(tmp_path, ".codex/skills")
+    answer = _own_skills_map(home)
+    entries = [i for g in answer["groups"] for i in g["items"] if i["name"] == "skill-creator"]
+    own = next(i for i in entries if i["source"] == SOURCE_BUILT_IN_CODEX)
+    mine = next(i for i in entries if i["source"] != SOURCE_BUILT_IN_CODEX)
+    assert "copies" not in own
+    copies = mine["copies"]["codex"]["list"]
+    assert [c["where"] for c in copies if c["remove"]] == ["~/.codex/skills"]
+    assert all(c["keep"] is None for c in copies)

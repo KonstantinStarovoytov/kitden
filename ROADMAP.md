@@ -35,6 +35,8 @@ What Kitden does today and what comes next. Ideas and bugs:
   are listed. A plugin the organization requires shows On, and synced plugins show Off when
   `syncClaudeAiPlugins` is `false`. A project's hooks show as unknown until its folder is
   trusted.
+- **Codex's own skills:** the skills Codex brings itself show on List, Map and Context as "Built
+  into Codex", each with an On/Off switch (#315).
 - **The plugin needs Kitden 1.0:** its skills use answers that came in 1.0, so the install skill
   now offers an update for an older Kitden (#299).
 
