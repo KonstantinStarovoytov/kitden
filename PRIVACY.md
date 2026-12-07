@@ -19,11 +19,12 @@ nothing from it.
   For Codex it also reads each cached plugin's `plugin.json`, for the plugin's name. It reads the
   `plugin.json` of each plugin in Claude Code's skills folder and in `~/.cursor/plugins/local`,
   for the plugin's name and whether it is on by default, and the size of each `CLAUDE.md`.
-- Claude Code's organization files, `managed-settings.json` and `managed-mcp.json`, from
-  `/Library/Application Support/ClaudeCode` on macOS or `/etc/claude-code` on Linux. Kitden
-  lists the organization's MCP servers and plugin settings from them, and from the settings it
-  reads `strictPluginOnlyCustomization` and the organization's `enabledPlugins`, to show what the
-  organization turns off and why. It keeps none of it and never writes these files.
+- Claude Code's organization files, `managed-settings.json`, `managed-mcp.json` and the
+  `.claude/skills` folder, from `/Library/Application Support/ClaudeCode` on macOS or
+  `/etc/claude-code` on Linux. Kitden lists the organization's MCP servers, skills and plugin
+  settings from them, and from the settings it reads `strictPluginOnlyCustomization`,
+  `syncClaudeAiPlugins` and the organization's `enabledPlugins`, to show what the organization
+  turns off and why. It keeps none of it and never writes these files.
 - For the context check, what the client sent in your last chats, from the client's own chat
   files, and the skills the Claude app gives Claude Code, from the app's own folder. For Codex, also
   its model list (`models_cache.json`) and the window each turn of the chat started with, for the

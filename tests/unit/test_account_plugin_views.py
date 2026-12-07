@@ -86,7 +86,7 @@ def test_the_library_map_has_a_group_of_its_own_for_them(home):
     # Required by the organization: no switch, and Details say why.
     tower = entries["tower"]
     assert (tower["by"], tower["can"]["on"], tower["note"]) == (
-        {"claude_code": "off"},
+        {"claude_code": "on"},
         [],
         ACCOUNT_REQUIRED_HINT,
     )
@@ -189,6 +189,25 @@ def test_a_required_plugins_skill_says_why_it_has_no_switch(home):
     chat(home, {"tower:policy": "Reads the house rules."})
     policy = context_rows(home)["tower:policy"]
     assert (policy["plugin_switch"], policy["note"]) == (None, ACCOUNT_REQUIRED_HINT)
+
+
+def test_a_required_plugin_stays_on_when_a_settings_file_turns_it_off(home):
+    off = json.dumps({"enabledPlugins": {"tower@inline": False}})
+    (home / ".claude/settings.json").write_text(off)
+    project = home / "work/shop"
+    (project / ".claude").mkdir(parents=True)
+    (project / ".claude/settings.local.json").write_text(off)
+    (home / ".claude.json").write_text(json.dumps({"projects": {str(project): {}}}))
+    inventory, adapters = read(home)
+    tower = item(inventory, "tower@inline")
+    assert (tower.enabled, tower.change_hint, tower.actions) == (
+        Enabled.ON,
+        ACCOUNT_REQUIRED_HINT,
+        (),
+    )
+    answer = library_map(inventory, adapters, str(project))
+    (row,) = [i for g in answer["groups"] for i in g["items"] if i["name"] == "tower"]
+    assert row["by"] == {"claude_code": "on"}
 
 
 def test_after_a_terminal_chat_its_skills_are_not_the_next_chats(home):

@@ -102,8 +102,8 @@ def test_each_plugin_is_a_claude_code_plugin_with_its_own_state_and_hint(home):
     # Off in the account: the app does not give it, and the switch is the account's.
     assert (nimbus.enabled, nimbus.change_hint) == (Enabled.OFF, ACCOUNT_OFF_HINT)
     assert nimbus.source.kind is SourceKind.ACCOUNT
-    # Required, and off until a settings file says true (`defaultEnabled: false`).
-    assert (tower.enabled, tower.change_hint) == (Enabled.OFF, ACCOUNT_REQUIRED_HINT)
+    # Required: on, even with `defaultEnabled: false`, and the switch is the account's.
+    assert (tower.enabled, tower.change_hint) == (Enabled.ON, ACCOUNT_REQUIRED_HINT)
     assert tower.source.kind is SourceKind.ACCOUNT
 
 

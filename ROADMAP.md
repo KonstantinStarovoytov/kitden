@@ -31,6 +31,10 @@ What Kitden does today and what comes next. Ideas and bugs:
   `CLAUDE.md` over 4 MiB, a skill or command named `anthropic-skills`, a server with a `url` and
   no `type`) show Off with the reason. Plugins in Claude Code's skills folder and in Cursor's
   local plugins folder are listed.
+- **Organization skills, required plugins, hooks that wait:** Claude Code's organization skills
+  are listed. A plugin the organization requires shows On, and synced plugins show Off when
+  `syncClaudeAiPlugins` is `false`. A project's hooks show as unknown until its folder is
+  trusted.
 - **The plugin needs Kitden 1.0:** its skills use answers that came in 1.0, so the install skill
   now offers an update for an older Kitden (#299).
 

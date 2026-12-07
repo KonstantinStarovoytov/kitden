@@ -84,6 +84,9 @@ ACCOUNT_REQUIRED_HINT = (
     "Your organization requires it in your Claude account, so it has no switch here."
 )
 ACCOUNT_OFF_HINT = "Off in your Claude account. Turn it on in the Claude app or on claude.ai."
+NO_SYNC_KEY = "syncClaudeAiPlugins"
+WAITS_FOR_TRUST = "Runs once you trust this folder in Claude Code; a claude -p run uses it now."
+NO_SYNC_OFF = "Off: syncClaudeAiPlugins is false, so Claude Code does not load synced plugins."
 DESKTOP = "claude_desktop_code_tab"
 # In kitden.system's Claude Desktop folder. On Linux (a beta for Ubuntu 22.04+ and Debian 12+,
 # support.claude.com, checked 2026-11-03) the folder is assumed to be ~/.config/Claude, like
@@ -901,6 +904,12 @@ class ClaudeCodeAdapter(ClientAdapter):
                     change_hint=None if value else ORG_OFF,
                 )
             )
+        # checked 2026-12-07 (/en/skills, "Choose where skills load"): the organization's skills
+        # are in `.claude/skills` in the managed folder, and win over a personal one by name.
+        scan.items += [
+            replace(i, state_scope=Scope.MANAGED)
+            for i in skill_items(CLIENT, self.managed / ".claude/skills", Scope.MANAGED, CLIENT)
+        ]
         mcp_file = read.json(self.managed / MANAGED_MCP)
         managed_mcp = as_dict(mcp_file)
         scan.items += mcp_items(
@@ -1015,8 +1024,18 @@ class ClaudeCodeAdapter(ClientAdapter):
                 )
             )
             scan.items += self._plugin_parts(read, folder, state_on, plugin_id)
+        required: set[str] = set()
         for plugin in account_plugins(claude_desktop_dir(self.home), read):
             scan.items += self._account_plugin(read, plugin, enabled, settings_known)
+            if plugin.required and not plugin.off_in_account:
+                required.add(plugin.id)
+        # A project's key does not turn a required plugin off either.
+        scan.items = [
+            replace(i, enabled=Enabled.ON, change_hint=ACCOUNT_REQUIRED_HINT)
+            if i.kind is ItemKind.PLUGIN and i.project and i.name in required
+            else i
+            for i in scan.items
+        ]
         account = Source(
             kind=SourceKind.ACCOUNT,
             path=None,
@@ -1024,6 +1043,9 @@ class ClaudeCodeAdapter(ClientAdapter):
             read_status=ReadStatus.UNKNOWN,
             unknown_reason=UnknownReason.STORED_IN_ACCOUNT,
         )
+        # checked 2026-12-07 (/en/settings-reference, `syncClaudeAiPlugins`): `false` in user or
+        # managed settings stops loading the synced plugins. A project's local file is not read.
+        no_sync = False in (settings.get(NO_SYNC_KEY), managed_settings.get(NO_SYNC_KEY))
         for plugin_id, value in enabled.items():
             if plugin_id.endswith("@synced"):
                 scan.items.append(
@@ -1033,8 +1055,8 @@ class ClaudeCodeAdapter(ClientAdapter):
                         name=plugin_id,
                         source=account,
                         scope=Scope.ACCOUNT,
-                        enabled=_on(value),
-                        change_hint=ACCOUNT_HINT,
+                        enabled=Enabled.OFF if no_sync else _on(value),
+                        change_hint=NO_SYNC_OFF if no_sync else ACCOUNT_HINT,
                     )
                 )
         scan.items.append(
@@ -1182,12 +1204,20 @@ class ClaudeCodeAdapter(ClientAdapter):
             *((Scope.LOCAL, data) for _, data in locals_),
         ]
         hooks_rule = _hooks_rule(layers)
-        items += _apply_hooks_rule(
+        hooks = _apply_hooks_rule(
             hook_items(
                 CLIENT, settings, settings_path, Scope.PROJECT, project=path, claude_rules=True
             ),
             hooks_rule,
         )
+        # checked 2026-12-07 (/en/hooks, "Workspace trust"): an interactive session holds back
+        # settings-file hooks until the folder is trusted; a `claude -p` run uses them anyway.
+        items += [
+            replace(h, enabled=Enabled.UNKNOWN, change_hint=WAITS_FOR_TRUST)
+            if not trusted and h.enabled is Enabled.ON
+            else h
+            for h in hooks
+        ]
         rules = _skill_rules(layers)
         read_files = [settings_path, *(p for p, _ in locals_)]
         known = user_known and not any(read.failed(p) for p in read_files)
@@ -1235,10 +1265,14 @@ class ClaudeCodeAdapter(ClientAdapter):
         """A plugin of the Claude account and its parts. Its key in the user's settings turns it
         on or off, as any plugin's; with no key, plugin.json's `defaultEnabled` does (checked
         2026-11-26, Claude Code 2.1.330: `false` there kept a made-up plugin off). One that the
-        organization requires, or that the account has off, has no switch here."""
-        ruled = known and plugin.id in enabled
+        organization requires, or that the account has off, has no switch here. A required one
+        loads even if a settings file turns it off (checked 2026-12-07, /en/plugins/loading,
+        "Control which synced plugins load")."""
+        ruled = known and plugin.id in enabled and not plugin.required
         if plugin.off_in_account:
             state = Enabled.OFF
+        elif plugin.required:
+            state = Enabled.ON
         elif not known:
             state = Enabled.UNKNOWN
         elif ruled:

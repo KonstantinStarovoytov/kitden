@@ -54,10 +54,10 @@ includes the limits Claude Code's settings set for the skill list (`skillListing
 and `skillListingMaxDescChars`); only the Kitden page, after your Apply, can raise the first,
 and Codex's `[skills] max_context_tokens`, and for Codex each cached plugin's `plugin.json`,
 for the plugin's name. It reads the `plugin.json` of each plugin in Claude Code's skills folder
-and in `~/.cursor/plugins/local`, and the size of each `CLAUDE.md`. It also reads Claude Code's organization files, `managed-settings.json`
-and `managed-mcp.json`, from `/Library/Application Support/ClaudeCode` on macOS or
-`/etc/claude-code` on Linux. From them it lists the organization's MCP servers and plugin
-settings, and reads `strictPluginOnlyCustomization` and the organization's `enabledPlugins`, to
+and in `~/.cursor/plugins/local`, and the size of each `CLAUDE.md`. It also reads Claude Code's organization files, `managed-settings.json`,
+`managed-mcp.json` and the `.claude/skills` folder, from `/Library/Application Support/ClaudeCode` on macOS or
+`/etc/claude-code` on Linux. From them it lists the organization's MCP servers, skills and plugin
+settings, and reads `strictPluginOnlyCustomization`, `syncClaudeAiPlugins` and the organization's `enabledPlugins`, to
 tell what the organization turns off and why. It keeps none of it and never writes these files. For
 the context check it also reads what the client sent in your last chats, from the client's own
 chat files, the skills and plugins the Claude app gives Claude Code, from the app's own folder, and Codex's
