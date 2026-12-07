@@ -102,16 +102,16 @@ Loads twice"), and **+** and **Add missing plugins and skills…** say how many 
 **From your Claude account** holds the plugins you or your organization turned on for your Claude
 account, which the Claude app gives to Claude Code. **Turn off** changes Claude Code's own
 setting, so the plugin stays in your account; to remove it from your account, use the Claude app
-or claude.ai. A plugin your organization requires has no switch. Plugins the terminal gets from
-your account are not read yet.
+or claude.ai. A plugin your organization requires is on and has no switch. Plugins the terminal
+gets from your account show **Off** when `syncClaudeAiPlugins` is `false`.
 
 Your organization can set Claude Code for you, in files on this computer. What it turns off shows
 **Off** with the reason "Off: your organization's settings." and has no switch. A plugin it turns
-on has no switch either. Its MCP servers are listed too.
+on has no switch either. Its MCP servers and skills are listed too.
 
 Claude Code skips some items of its own: a `CLAUDE.md` over 4 MiB, a skill or command named
 `anthropic-skills`, and a server with a `url` but no `type`. Kitden shows them **Off** with the
-reason.
+reason. A project's hooks show as unknown until you trust its folder in Claude Code.
 
 A Codex server with `enabled = false` shows on the **Gateway** as **Off in Codex**, with **Turn on
 in Codex for all projects…** in its **Details**.

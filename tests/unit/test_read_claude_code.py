@@ -7,10 +7,12 @@ import pytest
 from kitden.clients.base import PLUGIN_DISABLE, PLUGIN_ENABLE, PLUGIN_REMOVE
 from kitden.clients.claude_code import (
     AGENTS_IDS,
+    NO_SYNC_OFF,
     NO_TYPE_OFF,
     ORG_OFF,
     RESERVED_OFF,
     TOO_BIG_OFF,
+    WAITS_FOR_TRUST,
     ClaudeCodeAdapter,
 )
 from kitden.model import ClientStatus, Enabled, ItemKind, Scope, UnknownReason
@@ -987,3 +989,46 @@ def test_a_lock_turns_off_a_skills_folder_plugin_and_its_parts(tmp_path, no_vers
         ("helper", Enabled.OFF, ORG_OFF),
         ("kit-db", Enabled.OFF, ORG_OFF),
     }
+
+
+def test_the_organizations_skills_folder_is_read(tmp_path, no_version):
+    home, org = _locked_home(tmp_path)
+    skill = org / ".claude/skills/house-rules"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: house-rules\ndescription: x\n---\n")
+    scan = _org_scan(home, org, no_version, lock=["skills"])
+    (found,) = [i for i in scan.items if i.name == "house-rules"]
+    assert (found.scope, found.state_scope, found.enabled) == (
+        Scope.MANAGED,
+        Scope.MANAGED,
+        Enabled.ON,
+    )
+    assert found.source.path == str(skill / "SKILL.md")
+    adapter = ClaudeCodeAdapter(home, read_version=no_version, managed=org)
+    assert adapter.item_actions(found) == ()
+
+
+@pytest.mark.parametrize("where", ["user", "org"])
+def test_sync_turned_off_turns_synced_plugins_off(tmp_path, no_version, where):
+    home, org = _locked_home(tmp_path)
+    off = {"syncClaudeAiPlugins": False}
+    if where == "user":
+        path = home / ".claude/settings.json"
+        path.write_text(json.dumps({**json.loads(path.read_text()), **off}))
+    else:
+        (org / "managed-settings.json").write_text(json.dumps(off))
+    scan = ClaudeCodeAdapter(home, read_version=no_version, managed=org).scan()
+    (notes,) = [i for i in scan.items if i.name == "notes@synced"]
+    assert (notes.enabled, notes.change_hint) == (Enabled.OFF, NO_SYNC_OFF)
+
+
+def test_a_projects_hooks_wait_until_the_folder_is_trusted(tmp_path, no_version):
+    home, org = _locked_home(tmp_path)
+    state = json.loads((home / ".claude.json").read_text())
+    for entry in state["projects"].values():
+        entry.pop("hasTrustDialogAccepted", None)
+    (home / ".claude.json").write_text(json.dumps(state))
+    scan = ClaudeCodeAdapter(home, read_version=no_version, managed=org).scan()
+    hooks = [i for i in scan.items if i.kind is ItemKind.HOOK and i.scope is Scope.PROJECT]
+    assert hooks
+    assert {(h.enabled, h.change_hint) for h in hooks} == {(Enabled.UNKNOWN, WAITS_FOR_TRUST)}

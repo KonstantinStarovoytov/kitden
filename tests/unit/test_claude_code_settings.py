@@ -23,10 +23,11 @@ def _skill(folder, name):
 
 
 def _home(tmp_path, user=None, project=None, local=None):
-    """A sandbox home with one known project and a user skill and a project skill, both `deploy`."""
+    """A sandbox home with one known, trusted project and a user skill and a project skill, both
+    `deploy`."""
     home = tmp_path / "home"
     root = home / "work/app"
-    _write(home / ".claude.json", {"projects": {str(root): {}}})
+    _write(home / ".claude.json", {"projects": {str(root): {"hasTrustDialogAccepted": True}}})
     _write(home / ".claude/settings.json", user or {})
     _write(
         home / ".claude/plugins/installed_plugins.json",
