@@ -884,7 +884,7 @@ test('while the browser is open it says Waiting for browser… with a Cancel', a
 });
 
 test('a server Kitden cannot sign in to gets the reason and the token field', async () => {
-  const later = 'neon does not let Kitden sign in yet. It may take an API key; see its docs.';
+  const later = 'neon signs in only with an app registered with it. It may take an API key too.';
   const server = signInServer({ '/api/sign-in/start': [{ status: 422, json: { detail: later, cannot: true } }] });
   try {
     const tokens = [];
@@ -892,9 +892,10 @@ test('a server Kitden cannot sign in to gets the reason and the token field', as
     await form.start();
     assert.equal(text(form.node).includes(later), true);
     assert.equal(server.asked.some(([url]) => url === '/api/sign-in/wait'), false);
-    const input = inside(form.node).find((n) => n.tagName === 'INPUT');
+    const tokenForm = inside(form.node).find((n) => n.tagName === 'FORM');
+    const input = inside(tokenForm).find((n) => n.tagName === 'INPUT');
     input.value = 'abc';
-    fire(inside(form.node).find((n) => n.tagName === 'FORM'), 'submit');
+    fire(tokenForm, 'submit');
     await wait(); await wait();
     assert.deepEqual(tokens, [{ headers: { Authorization: 'Bearer abc' } }]);
   } finally { server.restore(); }
@@ -963,13 +964,85 @@ test('Cancel shows at once, also while Kitden prepares the sign-in page', async 
 });
 
 test('signing a held server in again has no token field to fall back to', async () => {
-  const later = 'neon does not let Kitden sign in yet. It may take an API key; see its docs.';
+  const later = 'neon signs in only with an app registered with it. It may take an API key too.';
   const server = signInServer({ '/api/sign-in/start': [{ status: 422, json: { detail: later, cannot: true } }] });
   try {
     const form = signInForm(SIGN_IN_WAITS, async () => true, null);
     await form.start();
     assert.equal(text(form.node).includes(later), true);
-    assert.equal(inside(form.node).some((n) => n.tagName === 'INPUT'), false);
+    assert.equal(inside(form.node).some((n) => n.tagName === 'FORM'), false);
+    assert.equal(inside(form.node).some((n) => n.tagName === 'BUTTON' && n.textContent === 'Add token'), false);
+  } finally { server.restore(); }
+});
+
+// A server that signs in only with an app registered with it: the person's own Client ID and
+// secret, and the address their app sends the browser back to.
+const REDIRECT = 'http://localhost:47800/sign-in/done';
+const OWN_APP_WAITS = { ...SIGN_IN_WAITS, own_app: true, redirect: REDIRECT };
+const shows = (node) => { for (let at = node; at; at = at.parentNode) if (at.hidden) return false; return true; };
+const fieldOf = (root, words) => inside(root).find((n) => n.tagName === 'LABEL' && n.children[0]?.textContent === words)?.children[1];
+
+test('the app fields show for a server that signs in only with an app', () => {
+  const form = signInForm(OWN_APP_WAITS, async () => true);
+  const id = fieldOf(form.node, 'Client ID');
+  const secret = fieldOf(form.node, 'Client secret');
+  assert.deepEqual([id.type, shows(id)], ['text', true]);
+  assert.deepEqual([secret.type, secret.placeholder, shows(secret)], ['password', 'Optional', true]);
+  const line = inside(form.node).find((n) => n.children.length && n.children[0].textContent === 'Redirect URL');
+  assert.deepEqual([text(line), shows(line)], [`Redirect URL ${REDIRECT}`, true]);
+});
+
+test('without its app a sign-in shows no app fields', () => {
+  const form = signInForm(SIGN_IN_WAITS, async () => true);
+  assert.equal(shows(fieldOf(form.node, 'Client ID')), false);
+});
+
+test("Sign in sends the app's values", async () => {
+  const server = signInServer({ '/api/sign-in/wait': [{ status: 200, json: { state: 'done' } }] });
+  try {
+    const form = signInForm(OWN_APP_WAITS, async () => true);
+    type(fieldOf(form.node, 'Client ID'), ' app-1 ');
+    type(fieldOf(form.node, 'Client secret'), 's3');
+    await press(buttonsOf(form).find((n) => n.textContent === 'Sign in'));
+    await wait(); await wait();
+    assert.deepEqual(server.asked[0], ['/api/sign-in/start', { id: 's1', client_id: 'app-1', client_secret: 's3' }]);
+  } finally { server.restore(); }
+});
+
+test('Sign in without a Client ID focuses it and starts nothing', async () => {
+  const server = signInServer({});
+  try {
+    const form = signInForm(OWN_APP_WAITS, async () => true);
+    type(fieldOf(form.node, 'Client secret'), 's3');
+    await press(buttonsOf(form).find((n) => n.textContent === 'Sign in'));
+    assert.deepEqual(server.asked, []);
+    assert.equal(document.activeElement, fieldOf(form.node, 'Client ID'));
+    assert.deepEqual(buttonWords(form), ['Sign in']);
+  } finally { server.restore(); }
+});
+
+test('a cannot start shows the app fields, kept after a failed start', async () => {
+  const later = 'neon signs in only with an app registered with it. It may take an API key too.';
+  const server = signInServer({
+    '/api/sign-in/start': [{ status: 422, json: { detail: later, cannot: true } }, { status: 422, json: { detail: 'neon did not finish sign-in.' } }],
+  });
+  try {
+    const form = signInForm({ ...SIGN_IN_WAITS, redirect: REDIRECT }, async () => true, async () => {});
+    assert.equal(shows(fieldOf(form.node, 'Client ID')), false);
+    await form.start();
+    assert.equal(text(form.node).includes(later), true);
+    assert.equal(shows(fieldOf(form.node, 'Client ID')), true);
+    assert.equal(text(form.node).includes(`Redirect URL ${REDIRECT}`), true);
+    assert.ok(inside(form.node).find((n) => n.tagName === 'BUTTON' && n.textContent === 'Add token'));
+    // Sign in runs again with them; a failed start keeps what was typed.
+    type(fieldOf(form.node, 'Client ID'), 'app-1');
+    type(fieldOf(form.node, 'Client secret'), 's3');
+    await form.start();
+    assert.deepEqual(server.asked.at(-1), ['/api/sign-in/start', { id: 's1', client_id: 'app-1', client_secret: 's3' }]);
+    assert.equal(text(form.node).includes('neon did not finish sign-in.'), true);
+    assert.deepEqual([fieldOf(form.node, 'Client ID').value, fieldOf(form.node, 'Client secret').value], ['app-1', 's3']);
+    // The secret is never put back on the page as words.
+    assert.equal(text(form.node).includes('s3'), false);
   } finally { server.restore(); }
 });
 
@@ -996,4 +1069,42 @@ test('catalog Sign in, when the preview asks for a token instead, opens the toke
     assert.ok(find((n) => n.tagName === 'INPUT' && n.type === 'password')[0]);
     assert.ok(find((n) => n.tagName === 'BUTTON' && n.textContent === 'Add token')[0]);
   } finally { globalThis.fetch = original; await cancelTray(); }
+});
+
+test('the tray panel of such a server keeps the token form and folds the sign-in', async () => {
+  const { openAccess } = await import('../../src/kitden/web/static/js/access-form.js');
+  const reason = 'slack signs in only with an app registered with it. It may take an API key too.';
+  const waits = { server: 'slack', kind: 'token', own_app: true, sign_in: 's1', redirect: REDIRECT, fields: [TOKEN], reason, refused: false };
+  try {
+    openAccess({ key: 'k1', waits });
+    assert.ok(find((n) => n.tagName === 'BUTTON' && n.textContent === 'Add token')[0]);
+    const fold = find((n) => n.tagName === 'DETAILS' && n.children[0]?.textContent === 'Sign in with your app')[0];
+    assert.ok(fold);
+    assert.equal(Boolean(fold.open), false);
+    assert.ok(inside(fold).find((n) => n.tagName === 'BUTTON' && n.textContent === 'Sign in'));
+    assert.equal(shows(fieldOf(fold, 'Client ID')), true);
+    assert.equal(text(fold).includes(`Redirect URL ${REDIRECT}`), true);
+  } finally { closePanel({ instant: true, focus: false }); }
+});
+
+test('Add access offers Sign in for a server that signs in only with an app', async () => {
+  const { addAccess } = await import('../../src/kitden/web/static/js/access-form.js');
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (url === '/api/gateway/access-kind') return { ok: true, status: 200, json: async () => ({ kind: 'sign-in-later' }) };
+    if (url === '/api/sign-in/offer') return { ok: true, status: 200, json: async () => ({ id: 's9', redirect: REDIRECT }) };
+    return original(url, init);
+  };
+  try {
+    addAccess('slack');
+    await flush();
+    const choice = find((n) => n.tagName === 'BUTTON' && n.textContent === 'Sign in')[0];
+    assert.ok(choice);
+    const said = 'slack signs in only with an app registered with it. It may take an API key too.';
+    assert.equal(find((n) => n.tagName === 'P' && n.textContent === said).length, 1);
+    await press(choice);
+    await flush();
+    assert.equal(shows(fieldOf(drawer, 'Client ID')), true);
+    assert.equal(text(drawer).includes(`Redirect URL ${REDIRECT}`), true);
+  } finally { globalThis.fetch = original; closePanel({ instant: true, focus: false }); }
 });

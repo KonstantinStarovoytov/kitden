@@ -144,8 +144,10 @@ export function accessForm(waits, onCheck) {
 // Browser sign-in (Part 3b): Sign in opens the server's own page in the browser, and the form
 // waits for it ("Waiting for browser…", with a Cancel). `onSigned(id)` then adds the sign-in to
 // the change and answers true (joined), false (refused) or null. A server Kitden cannot sign in
-// to gets its reason and the token field, which runs `onToken(values)` (none when `onToken` is
-// null: the reason alone). Returns { node, start, signed, refuse }.
+// to gets its reason, the app fields and the token field, which runs `onToken(values)` (none when
+// `onToken` is null: the reason and the app fields). A server that signs in only with an app
+// registered with it (`waits.own_app`) shows the app fields at once: its Client ID, an optional
+// secret, and `waits.redirect` to register in that app. Returns { node, start, signed, refuse }.
 export function signInForm(waits, onSigned, onToken = null) {
   const node = el("div", "form access-form sign-in-form");
   const row = el("div", "access-fields sign-in-row");
@@ -155,9 +157,27 @@ export function signInForm(waits, onSigned, onToken = null) {
   cancel.type = "button";
   cancel.hidden = true;
   row.append(go, cancel);
+  const app = el("div", "access-fields sign-in-app");
+  app.hidden = !waits.own_app;
+  const input = (label, type, placeholder = "") => {
+    const line = el("label", "field");
+    const box = el("input");
+    Object.assign(box, { type, placeholder, autocomplete: "off", spellcheck: false });
+    line.append(el("span", null, label), box);
+    app.append(line);
+    return box;
+  };
+  const clientId = input("Client ID", "text");
+  const secret = input("Client secret", "password", "Optional");
+  const typed = (box) => String(box.value || "").trim();
+  if (waits.redirect) {
+    const line = el("div", "field");
+    line.append(el("span", null, "Redirect URL"), el("code", "mono", waits.redirect));
+    app.append(line);
+  }
   const { why, done, refused, worked } = statusLines();
   const token = el("div", "sign-in-token");
-  node.append(row, why, done, el("p", "muted", `Saved in your ${secretsWord()} on Apply.`), token);
+  node.append(why, app, row, done, el("p", "muted", `Saved in your ${secretsWord()} on Apply.`), token);
 
   const refuse = (reason) => {
     refused(reason);
@@ -169,12 +189,19 @@ export function signInForm(waits, onSigned, onToken = null) {
     why.hidden = true;
     // Cancel shows at once: finding the server's sign-in page may take a while too.
     cancel.hidden = false;
-    const started = await postJson("/api/sign-in/start", { id: waits.sign_in });
+    // The app's values go only while its fields show; a blank secret is none.
+    const body = { id: waits.sign_in };
+    if (!app.hidden) body.client_id = typed(clientId);
+    if (!app.hidden && typed(secret)) body.client_secret = typed(secret);
+    const started = await postJson("/api/sign-in/start", body);
     if (!started.ok) {
       cancel.hidden = true;
       const reason = started.data?.detail || "Kitden could not open the sign-in page.";
       refuse(reason);
-      if (started.data?.cannot && onToken && !token.children.length) token.append(accessForm({ ...waits, kind: "token" }, onToken).node);
+      if (started.data?.cannot) {
+        app.hidden = false;
+        if (onToken && !token.children.length) token.append(accessForm({ ...waits, kind: "token" }, onToken).node);
+      }
       return;
     }
     const answer = await postJson("/api/sign-in/wait", { id: waits.sign_in });
@@ -188,6 +215,11 @@ export function signInForm(waits, onSigned, onToken = null) {
   };
   // Waiting for browser…: the words change at once, and the busy ring comes after 150 ms.
   const start = () => {
+    // A sign-in with the person's app needs its Client ID.
+    if (!app.hidden && !typed(clientId)) {
+      clientId.focus();
+      return Promise.resolve();
+    }
     go.textContent = "Waiting for browser…";
     go.disabled = true;
     const back = () => {
@@ -203,22 +235,38 @@ export function signInForm(waits, onSigned, onToken = null) {
 
 // The panel for a row that waits (tray.js): its form, checked by asking the preview again. A
 // token that works closes the panel after a moment; a refused one keeps it, with the reason. A
-// server that signs in through the browser gets the Sign in form (`start`: begin at once).
+// server that signs in through the browser gets the Sign in form (`start`: begin at once). One
+// that signs in only with the person's own app keeps the token form, with that Sign in folded
+// under it.
 export function openAccess(row, { start = false } = {}) {
   const { waits } = row;
   const kicker = waits.kind === "sign-in" ? "Needs sign-in" : "Needs token";
+  // The form whose check ran last says how it went.
+  let ran = null;
   const check = async (values) => {
     const joined = await giveAccess(row.key, values);
     if (joined) {
       // The sign-in form shows Signed in itself when its check answers true.
-      if (form.works) form.works();
+      if (ran.works) ran.works();
       closeSoon(form);
-    } else if (joined === false && row.waits) form.refuse(row.waits.reason);
+    } else if (joined === false && row.waits) ran.refuse(row.waits.reason);
     return joined;
   };
-  const form = waits.kind === "sign-in" && waits.sign_in
-    ? signInForm(waits, (id) => check({ sign_in: id }), check)
-    : accessForm(waits, check);
+  let form;
+  if (waits.kind === "sign-in" && waits.sign_in) {
+    form = ran = signInForm(waits, (id) => check({ sign_in: id }), check);
+  } else if (waits.kind === "token" && waits.own_app && waits.sign_in) {
+    const token = accessForm(waits, (values) => { ran = token; return check(values); });
+    const signIn = signInForm(waits, (id) => { ran = signIn; return check({ sign_in: id }); });
+    const fold = el("details", "access-more");
+    fold.append(el("summary", null, "Sign in with your app"), signIn.node);
+    const node = el("div", "access-fields");
+    node.append(token.node, fold);
+    form = { node, focus: token.focus, refuse: (reason) => ran.refuse(reason) };
+    ran = token;
+  } else {
+    form = ran = accessForm(waits, check);
+  }
   openForm(kicker, waits.server, waits.refused ? null : waits.reason, form.node);
   if (waits.refused) form.refuse(waits.reason);
   if (form.focus) form.focus();
@@ -237,11 +285,13 @@ export async function signInAgain(name, { back = null } = {}) {
 }
 
 // The Sign in form for a held server: a sign-in id from the page, and once signed in a row in the
-// tray that writes it to the server's Keychain item on Apply.
-async function heldSignIn(name, reason) {
+// tray that writes it to the server's Keychain item on Apply. `ownApp`: it signs in only with the
+// person's own app, so its fields show at once.
+async function heldSignIn(name, reason, ownApp = false) {
   const offered = await postJson("/api/sign-in/offer", { server: name });
   if (!offered.ok) throw new Error(offered.data?.detail || "Kitden could not start sign-in.");
-  const waits = { server: name, kind: "sign-in", sign_in: offered.data.id, fields: [], reason };
+  const { id: signIn, redirect } = offered.data;
+  const waits = { server: name, kind: "sign-in", sign_in: signIn, redirect, own_app: ownApp, fields: [], reason };
   const signed = async (id) => {
     const body = { action: "gateway.sign_in", targets: [], params: { server: name, sign_in: id } };
     await addToTray(body);
@@ -301,7 +351,7 @@ const WAYS = {
 // none when it wants a value or did not answer.
 const KIND_SAYS = {
   open: (name) => `${name} answers without a token or header now. Add one only if its docs ask for it.`,
-  "sign-in-later": (name) => `${name} has a sign-in Kitden cannot use yet. It may take an API key; see its docs.`,
+  "sign-in-later": (name) => `${name} signs in only with an app registered with it. It may take an API key too.`,
 };
 
 // Add access… in a held server's Access block: one form, a choice of way first (a remote server
@@ -329,6 +379,8 @@ export function addAccess(server, { remote = true, back = null, need = null } = 
   let name = null;
   let value = null;
   let drawn = 0;
+  // A server that signs in only with the person's own app: its Sign in shows the app fields.
+  let ownApp = false;
   const draw = () => {
     const ask = WAYS[way];
     const turn = ++drawn;
@@ -342,7 +394,7 @@ export function addAccess(server, { remote = true, back = null, need = null } = 
     // The Sign in form says where it is saved itself, and its hint goes above its button.
     saved.hidden = hint.hidden = ask.fields === null;
     if (ask.fields === null) {
-      heldSignIn(server, ask.hint).then((signIn) => {
+      heldSignIn(server, ask.hint, ownApp).then((signIn) => {
         if (turn === drawn) fields.replaceChildren(el("p", "muted", ask.hint), signIn.node);
       }).catch((error) => {
         if (turn === drawn) refused(error.message);
@@ -409,12 +461,14 @@ export function addAccess(server, { remote = true, back = null, need = null } = 
   openForm("Add access", server, remote ? "What the server asks for. Nothing changes until Apply." : "A variable with a secret. Nothing changes until Apply.", form, back);
   if (ways.length > 1) glide(pick, choices[ways.indexOf(way)], "access-way", { animated: false });
   (name?.value ? value : name || value)?.focus();
-  // What the server takes, asked with no value: Sign in joins the choice only when it offers it.
+  // What the server takes, asked with no value: Sign in joins the choice only when it offers it,
+  // or signs in only with an app registered with it.
   if (remote) {
     postJson("/api/gateway/access-kind", { server }).then((answer) => {
       const kind = answer.ok ? answer.data?.kind : null;
       if (!form.isConnected) return;
-      if (kind === "sign-in") choose("sign-in");
+      ownApp = kind === "sign-in-later";
+      if (kind === "sign-in" || ownApp) choose("sign-in");
       // A key its catalog entry requires outweighs a server that answers without it.
       const words = need ? null : KIND_SAYS[kind];
       if (words) {
