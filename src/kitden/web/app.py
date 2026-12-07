@@ -1889,8 +1889,7 @@ def create_app(
                     needs.pop("own_app", None)
                 elif (error.kind == "sign-in" or error.own_app) and error.url:
                     needs["sign_in"] = signins.offer(error.url, error.server)
-                    if error.own_app:
-                        needs["redirect"] = own_redirect
+                    needs["redirect"] = own_redirect
                 raise _RowRefused(str(error), request["id"], needs) from None
             except ValueError as error:
                 raise _RowRefused(refusal_words(error), request["id"]) from None

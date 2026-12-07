@@ -88,6 +88,8 @@ def test_preview_offers_sign_in(home, fake):
     needs = answer.json()["needs"]
     assert needs["kind"] == "sign-in" and needs["sign_in"]
     assert needs["reason"] == "signer needs sign-in."
+    # For the app fields that show if the start says it cannot register.
+    assert needs["redirect"] == OWN_REDIRECT
     assert fake.url not in answer.text
 
 
