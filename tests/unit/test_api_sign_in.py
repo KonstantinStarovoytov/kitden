@@ -28,6 +28,9 @@ from tests.unit.test_local_gateway_move import (
 )
 from tests.unit.test_local_gateway_move import home as home
 
+# Where a person's own app sends them back; the page's port is 47800.
+OWN_REDIRECT = "http://localhost:47800/sign-in/done"
+
 # macOS words and `security` command lines; Linux has its own tests.
 pytestmark = pytest.mark.usefixtures("as_mac")
 
@@ -149,8 +152,59 @@ def test_a_server_kitden_cannot_register_with_asks_for_a_token_at_once(home):
         needs = answer.json()["needs"]
         assert needs["kind"] == "token"
         assert needs["reason"] == SIGN_IN_LATER.format(name="signer")
-        assert "sign_in" not in needs
+        assert needs["own_app"] is True and needs["sign_in"]
+        assert needs["redirect"] == OWN_REDIRECT
         assert needs["fields"][0]["name"] == "Authorization"
+    finally:
+        fake.stop()
+
+
+def test_own_app_sign_in_joins_the_preview_and_applies(home, fake_keychain):
+    """The person signs in with their own app: the row joins the preview, Apply keeps the
+    client and the server's URLs in the Keychain item, and the page never gets the secret."""
+    fake = FakeOAuth(no_registration=True, client_secret="s3")
+    try:
+        add_claude(home, "signer", {"type": "http", "url": fake.url})
+        opened = Opened()
+        with page_for(home, opened) as page:
+            first = batch_move(page, home, "signer")
+            id = first.json()["needs"]["sign_in"]
+            given = {"id": id, "client_id": " app-1 ", "client_secret": " s3 "}
+            started = page.post("/api/sign-in/start", json=given, headers=POST)
+            assert started.status_code == 200, started.text
+            location = urlsplit(browser(opened[-1]))
+            assert f"{location.scheme}://{location.netloc}{location.path}" == OWN_REDIRECT
+            back = page.get(
+                f"{location.path}?{location.query}", headers={"Host": "localhost:47800"}
+            )
+            assert back.status_code == 200 and "Back in Kitden." in back.text
+            waited = page.post("/api/sign-in/wait", json={"id": id}, headers=POST)
+            assert waited.json() == {"state": "done"}
+            joined = batch_move(page, home, "signer", {"sign_in": id})
+            assert joined.status_code == 200, joined.text
+            applied = page.post(f"/api/changes/{joined.json()['id']}/apply", headers=POST)
+            assert applied.json()["state"] == "verified", applied.json()
+        answers = [first, started, back, waited, joined, applied]
+        assert all("s3" not in answer.text for answer in answers)
+        stored = json.loads(keychain_items(fake_keychain)["kitden signer/sign-in"])
+        assert stored["client"]["client_id"] == "app-1"
+        assert stored["client"]["client_secret"] == "s3"
+        assert stored["metadata"]["token_endpoint"] == f"{fake.base}/token"
+        assert fake.authorize_queries[-1]["client_id"] == "app-1"
+    finally:
+        fake.stop()
+
+
+def test_start_without_client_id_on_such_a_server_is_cannot(home):
+    fake = FakeOAuth(no_registration=True)
+    try:
+        add_claude(home, "signer", {"type": "http", "url": fake.url})
+        with page_for(home, Opened()) as page:
+            id = batch_move(page, home, "signer").json()["needs"]["sign_in"]
+            given = {"id": id, "client_id": "  ", "client_secret": "s3"}
+            started = page.post("/api/sign-in/start", json=given, headers=POST)
+        assert started.status_code == 422
+        assert started.json() == {"detail": SIGN_IN_LATER.format(name="signer"), "cannot": True}
     finally:
         fake.stop()
 
@@ -158,6 +212,9 @@ def test_a_server_kitden_cannot_register_with_asks_for_a_token_at_once(home):
 def test_access_needed_tells_sign_in_from_sign_in_kitden_cannot_do(fake):
     from kitden.changes.actions import access_needed
 
+    assert SIGN_IN_LATER.format(name="zoom") == (
+        "zoom signs in only with an app registered with it. It may take an API key too."
+    )
     assert access_needed(fake.url, {}) == "sign-in"
     other = FakeOAuth(no_registration=True)
     try:
@@ -204,6 +261,30 @@ def test_demo_refuses_sign_in(tmp_path):
         page.get("/?token=tok")
         answer = page.post("/api/sign-in/start", json={"id": "x"}, headers=POST)
     assert answer.status_code == 422
+
+
+def test_demo_gives_no_own_app_sign_in(tmp_path, name_lookups, monkeypatch):
+    import kitden.demo
+    from kitden.demo.sample import build_demo_home
+
+    monkeypatch.setattr(kitden.demo, "no_sign_in", lambda url, headers: "sign-in-later")
+    name_lookups["status.example.test"] = None
+    home = build_demo_home(tmp_path, "medium")
+    app = create_app(kitden.demo.demo_build(home), token="tok", port=47800, home=home, demo=True)
+    request = {
+        "id": "r1",
+        "kind": "gateway.add",
+        "title": "Add it",
+        "targets": [],
+        "params": {"server": "test-helper@demo-market/test-status"},
+    }
+    with TestClient(app, base_url=ORIGIN, follow_redirects=False) as page:
+        page.get("/?token=tok")
+        answer = page.post("/api/batch/preview", json={"requests": [request]}, headers=POST)
+    assert answer.status_code == 422, answer.text
+    needs = answer.json()["needs"]
+    assert needs["kind"] == "token"
+    assert "own_app" not in needs and "sign_in" not in needs and "redirect" not in needs
 
 
 def test_references_in_counts_sign_in():
@@ -286,6 +367,16 @@ def test_sign_in_again_updates_the_item(home, fake, fake_keychain):
         assert undone.status_code == 200, undone.text
         # The old tokens no longer worked: the new ones stay.
         assert "kitden signer/sign-in" in keychain_items(fake_keychain)
+
+
+def test_offer_answers_the_redirect(home, fake):
+    add_claude(home, "signer", {"type": "http", "url": fake.url})
+    opened = Opened()
+    with page_for(home, opened) as page:
+        held_signer(page, home, opened)
+        offered = page.post("/api/sign-in/offer", json={"server": "signer"}, headers=POST)
+    assert offered.status_code == 200, offered.text
+    assert offered.json() == {"id": offered.json()["id"], "redirect": OWN_REDIRECT}
 
 
 def test_offer_needs_a_held_sign_in_server(home):
