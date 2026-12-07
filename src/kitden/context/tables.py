@@ -106,6 +106,12 @@ CODEX_INTRO_ROOTS = (
     "is the list of skills that can be used. Each entry includes a name, description, and a short "
     "path that can be expanded into an absolute path using the skill roots table."
 )
+# A list with a short line (`- name [r0]`) opens with these words instead.
+# checked 2026-12-07 (codex-rs/ext/skills/src/catalog_prompt.rs COMPACT_HOST_PATHS, at ba6b138)
+CODEX_INTRO_COMPACT = (
+    "For `name [r0]` or `plugin:name [r0]`, read `r0/name/SKILL.md`. For `file` entries, use the "
+    "listed path. Expand each root alias using the skill roots table."
+)
 # checked 2026-11-06 (Codex docs, skills.max_context_tokens: "up to 10,000 tokens")
 CODEX_MAX_LIMIT = 10_000
 # The limits Kitden suggests for `[skills] max_context_tokens`: steps of 500 tokens up to the most

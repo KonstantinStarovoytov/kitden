@@ -88,7 +88,7 @@ from kitden.views.after import home_path
 from kitden.views.catalog import installed_inside
 from kitden.views.effective import effective_view, in_project
 from kitden.views.match import plugin_at, plugin_of
-from kitden.views.skills import list_text, read_skill
+from kitden.views.skills import list_text, read_skill, short_description
 
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 # The states `skill.rule` writes, per client (spec "Switches per client").
@@ -347,6 +347,23 @@ def _texts(path: str | None) -> tuple[str | None, str | None]:
 def _description(path: str | None) -> str | None:
     """The description in a SKILL.md, or None when there is no such file."""
     return _texts(path)[0]
+
+
+def _codex_description(path: str | None, sent: str | None = None) -> str | None:
+    """The description Codex lists for a SKILL.md: its short one when it has one, as Codex's
+    skills extension sends that instead; the description when the chat's text is the start of
+    it and not of the short one (a Codex that sent the description). None with no such file.
+
+    # checked 2026-12-07 (codex-rs/ext/skills/src/render.rs description, extension.rs, at
+    # ba6b138): the extension's list uses `short_description`, else the description.
+    """
+    whole = _description(path)
+    short = short_description(Path(path)) if whole is not None and path else None
+    if whole is None or short is None:
+        return whole
+    if sent is not None and not codex_catalog(short).startswith(sent):
+        return whole if codex_catalog(whole).startswith(sent) else short
+    return short
 
 
 def _claude_row(name: str, sent: str | None, item: Item | None, path: str | None, **kw) -> _Row:
@@ -2513,12 +2530,12 @@ def _codex_new(
     rows, unknown = [], []
     for item in extras:
         path = item.source.path or ""
-        text = _description(path)
+        text = _codex_description(path)
         if not text or _codex_hidden(path):
             continue
         if names_only and _codex_as_then(path, at_ms):
             continue
-        line = None if item.source.link_path else found.path_of(path)
+        line = None if item.source.link_path else found.path_of(path, item.name)
         if line is None:
             unknown.append(item.name)
         else:
@@ -2902,17 +2919,18 @@ def _codex(
     lines = zip(sent_list.skills, found.paths, found.shown, at_path, strict=True)
     for (name, text), path, line, item in lines:
         named = by_name.get(name)
-        if item is None and named is not None and named.id not in taken:
+        # A package line has no file here, so a local skill of its name is another skill.
+        if item is None and path and named is not None and named.id not in taken:
             item = named
             taken.add(named.id)
-        whole, newer = _description(path), None
+        whole, newer = _codex_description(path, text), None
         if whole is None and path and (newer := _newer_copy(path)):
-            whole = _description(newer)
+            whole = _codex_description(newer, text)
         # Moved since: the skill of its name that Codex loads now, read as a newer copy.
         moved_to = item.source.path if item is not None else None
         elsewhere = bool(whole is None and path and moved_to and not _same_file(moved_to, path))
         if elsewhere:
-            newer, whole = moved_to, _description(moved_to)
+            newer, whole = moved_to, _codex_description(moved_to, text)
         # checked 2026-11-22 (real log, Codex 0.169.0): an update can change a description. The
         # chat's text is then not the start of the new one, and the new size says nothing of it.
         changed = bool(
@@ -2928,14 +2946,16 @@ def _codex(
     extras = [i for i in items if i.id not in matched]
     # Codex leaves skills out only once it has removed every description: then the user's
     # skills on disk that are missing from the list were left out. Otherwise they were not there.
-    # A file written after the chat says nothing about that chat.
-    names_only = all(r.sent == "" for r in rows)
+    # A file written after the chat says nothing about that chat. A package line has no file and
+    # may have no description, so it says nothing of the limit.
+    files = [r for r in rows if r.path]
+    names_only = (bool(files) or not rows) and all(r.sent == "" for r in files)
     if names_only:
         for item in [i for i in extras if i.scope is Scope.USER]:
             path = item.source.path or ""
             if not _codex_as_then(path, at_ms) or _codex_hidden(path):
                 continue
-            rows.append(_Row(item.name, None, item, _description(path), path))
+            rows.append(_Row(item.name, None, item, _codex_description(path), path))
             extras.remove(item)
     # Your own skills that are off and not in the list: they stay on the page with their switch,
     # and count once the preview turns one on (as for Claude Code). A plugin's go with its plugin.
@@ -3031,7 +3051,12 @@ def _codex(
     est = base if checked else run_est(states_now, budget) if counted and budget else None
 
     fact = _codex_fact(
-        rows, names_only, when, codex_table(roots), lead, _codex_least(codex_home, found, at_ms)
+        rows,
+        names_only,
+        when,
+        codex_table(roots, any(line.startswith("[") for line in found.shown)),
+        lead,
+        _codex_least(codex_home, found, at_ms),
     )
     bad = fact.pop("bad")
     unknown = fact.pop("unknown")
@@ -3219,7 +3244,7 @@ def _codex(
             )
         )
     for item in extras:
-        text = _description(item.source.path)
+        text = _codex_description(item.source.path)
         note = words.NOTE_OFF if item in off_now else _this_chat(words.NOTE_NOT_LISTED, on_pick)
         offer = switch_of(item)
         skills.append(

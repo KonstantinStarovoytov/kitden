@@ -14,6 +14,7 @@ from kitden.views import words
 from kitden.views.context_view import _codex_cap, _codex_estimate, _seen, context_view
 from kitden.views.inventory import build_inventory
 from kitden.views.overview import overview
+from kitden.views.skills import short_description
 from tests.unit.test_context_claude_log import assistant, list_entry, write_chat
 from tests.unit.test_context_claude_tools import FIND, OPEN, SEARCH, delta, shape
 from tests.unit.test_context_codex_log import meta, turn, write_log
@@ -2304,3 +2305,131 @@ def test_codex_shows_no_other_window_beside_an_estimate_for_now(home):
     assert cx["checked"] is True
     assert cx["now"] is not None
     assert [w["tag"] for w in cx["windows"]] == ["Last chat · Oct 30 · in a"]
+
+
+# checked 2026-12-07 (codex-rs/skills/src/parser.rs, ext/skills/src/render.rs description):
+# Codex's skills extension lists `metadata.short-description` from SKILL.md when there is one.
+SHORT_A = "Plans the week."
+
+
+def short_skill(home, paths):
+    """alpha with a short description in its SKILL.md."""
+    path = skill(
+        home / ".agents/skills", "alpha", CODEX_A, f"metadata:\n  short-description: {SHORT_A}\n"
+    )
+    assert str(path.resolve()) == paths["alpha"]
+
+
+def test_a_codex_short_description_sent_whole_is_not_cut(home):
+    paths = codex_home(home, window=272_000)
+    short_skill(home, paths)
+    codex_chat(home, [f"- alpha: {SHORT_A} (file: {paths['alpha']})"])
+    cx = view(home)["codex"]
+    row = {s["name"]: s for s in cx["skills"]}["alpha"]
+    assert (row["side"], row["description"], row["seen"]) == (0, SHORT_A, None)
+    assert cx["windows"][0]["result"]["say"] == (
+        "In your last chat on Oct 30, your one skill was sent with its full description."
+    )
+
+
+def test_a_codex_short_description_cut_is_cut_against_it(home):
+    paths = codex_home(home, window=272_000)
+    short_skill(home, paths)
+    codex_chat(home, [f"- alpha: {SHORT_A[:6]} (file: {paths['alpha']})"])
+    row = {s["name"]: s for s in view(home)["codex"]["skills"]}["alpha"]
+    assert (row["description"], row["seen"]) == (SHORT_A, 6)
+
+
+def test_a_codex_chat_that_sent_the_description_is_read_against_it(home):
+    # An older Codex sent the description although the file has a short one.
+    paths = codex_home(home, window=272_000)
+    short_skill(home, paths)
+    codex_chat(home, [f"- alpha: {CODEX_A} (file: {paths['alpha']})"])
+    row = {s["name"]: s for s in view(home)["codex"]["skills"]}["alpha"]
+    assert (row["side"], row["description"], row["seen"]) == (0, CODEX_A, None)
+
+
+def test_a_codex_compressed_line_is_matched_to_its_file(home):
+    paths = codex_home(home, window=272_000)
+    root = str(Path(paths["alpha"]).parent.parent)
+    codex_chat(
+        home,
+        [
+            f"- `r0` = `{root}`",
+            f"- alpha [r0]: {CODEX_A}",
+            f"- beta [r0]: {CODEX_B[:20]}",
+            "- gamma [r0]",
+        ],
+    )
+    rows = {s["name"]: s for s in view(home)["codex"]["skills"]}
+    got = {n: (r["description"], r["seen"]) for n, r in rows.items()}
+    assert got == {"alpha": (CODEX_A, None), "beta": (CODEX_B, 20), "gamma": (CODEX_C, 0)}
+
+
+def test_a_short_description_over_several_lines_is_joined(tmp_path):
+    for mark in (">", "|", ">-"):
+        path = skill(
+            tmp_path,
+            "a",
+            "Long one.",
+            f"metadata:\n  short-description: {mark}\n    Plans the\n    week.\n  other: x\n",
+        )
+        assert short_description(path) == "Plans the week."
+    path = skill(tmp_path, "b", "Long one.", "metadata:\n  short-description: 'Plans  it.'\n")
+    assert short_description(path) == "Plans it."
+    assert short_description(skill(tmp_path, "c", "Long one.")) is None
+
+
+def test_a_codex_package_line_has_no_file_and_is_judged_by_the_rule(home):
+    paths = codex_home(home, window=272_000)
+    codex_chat(
+        home,
+        [
+            f"- alpha: {CODEX_A} (file: {paths['alpha']})",
+            "- deck: Makes decks. (cloud package: pkg_1)",
+        ],
+    )
+    rows = {s["name"]: s for s in view(home)["codex"]["skills"]}
+    assert rows["alpha"]["side"] == 0
+    # No file, but the list was under its limit, so nothing was cut.
+    assert (rows["deck"]["side"], rows["deck"]["note"]) == (0, NO_FILE_WHOLE)
+
+
+def test_a_package_with_no_description_does_not_make_a_names_only_list(home):
+    # A package may have no description: its empty line says nothing of the limit, so the user's
+    # skills missing from the list were not left out by it.
+    paths = codex_home(home, window=272_000)
+    for name in paths:
+        before_the_chat(Path(paths[name]))
+    codex_chat(home, ["- deck: (cloud package: pkg_1)"], at="2026-11-07T12:00:00Z")
+    cx = view(home)["codex"]
+    sides = {s["name"]: s["side"] for s in cx["skills"]}
+    assert sides["alpha"] is None
+    assert "left" not in cx["windows"][0]["result"]["say"]
+
+
+def test_a_short_description_drops_a_yaml_comment(tmp_path):
+    # checked 2026-12-07 (YAML 1.2 spec, comments): ` #` starts a comment after a value.
+    for value in ("Plans the week. # brief", "'Plans the week.' # brief", "Plans the week.  #"):
+        path = skill(tmp_path, "a", "Long one.", f"metadata:\n  short-description: {value}\n")
+        assert short_description(path) == "Plans the week."
+    path = skill(tmp_path, "b", "Long one.", "metadata:\n  short-description: Plans#week\n")
+    assert short_description(path) == "Plans#week"
+    block = "metadata:\n  short-description: > # brief\n    Plans the\n    week.\n"
+    assert short_description(skill(tmp_path, "c", "Long one.", block)) == "Plans the week."
+
+
+def test_a_package_is_not_taken_for_a_local_skill_of_its_name(home):
+    # A package has no file here: a local `deck` is another skill, not the package's.
+    paths = codex_home(home, window=272_000)
+    skill(home / ".agents/skills", "deck", CODEX_C)
+    codex_chat(
+        home,
+        [
+            f"- alpha: {CODEX_A} (file: {paths['alpha']})",
+            "- deck: Makes decks. (cloud package: pkg_1)",
+        ],
+    )
+    decks = [s for s in view(home)["codex"]["skills"] if s["name"] == "deck"]
+    assert sorted((d["side"], d["note"]) for d in decks if d["side"] == 0) == [(0, NO_FILE_WHOLE)]
+    assert len(decks) == 2

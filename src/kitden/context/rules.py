@@ -9,6 +9,7 @@ from kitden.context.tables import (
     CLAUDE_SHARES,
     CODEX_DESCRIPTION_CAP,
     CODEX_INTRO,
+    CODEX_INTRO_COMPACT,
     CODEX_INTRO_ROOTS,
     CODEX_MAX_LIMIT,
     CODEX_SHARE,
@@ -147,9 +148,18 @@ def codex_tokens(text: str) -> int:
 
 
 def codex_line(skill: CodexSkill, description: str) -> str:
+    """The skill's line in Codex's list. A path that is a root in brackets (`[r0]`) is a short
+    line; one in parentheses is a locator of another kind (`(cloud package: id)`).
+
+    # checked 2026-12-07 (codex-rs/ext/skills/src/render.rs render_with_description, at ba6b138)
+    """
+    if skill.path.startswith("["):
+        short = f"- {skill.name} {skill.path}"
+        return f"{short}: {description}" if description else short
+    locator = skill.path if skill.path.startswith("(") else f"(file: {skill.path})"
     if description == "":
-        return f"- {skill.name}: (file: {skill.path})"
-    return f"- {skill.name}: {description} (file: {skill.path})"
+        return f"- {skill.name}: {locator}"
+    return f"- {skill.name}: {description} {locator}"
 
 
 def codex_budget(window: int, limit: int | None) -> int:
@@ -165,8 +175,9 @@ def codex_catalog(description: str) -> str:
     return description[: CODEX_DESCRIPTION_CAP - 3] + "..."
 
 
-def codex_table(roots: tuple[str, ...]) -> int:
+def codex_table(roots: tuple[str, ...], compact: bool = False) -> int:
     """Tokens a roots table costs: the list's text with it, less the plain list's; never below 0.
+    `compact`: the list has a short line, so it opens with other words (`CODEX_INTRO_COMPACT`).
 
     # checked 2026-11-12 (codex-rs/ext/skills/src/render.rs aliased_metadata_overhead_cost,
     # catalog_prompt.rs render_available_skills_body)
@@ -179,7 +190,8 @@ def codex_table(roots: tuple[str, ...]) -> int:
         return "\n" + "\n".join(("## Skills", intro, *table, "### Available skills")) + "\n"
 
     plain = ceil(len(body(CODEX_INTRO, ()).encode()) / 4)
-    return max(0, ceil(len(body(CODEX_INTRO_ROOTS, roots).encode()) / 4) - plain)
+    intro = CODEX_INTRO_COMPACT if compact else CODEX_INTRO_ROOTS
+    return max(0, ceil(len(body(intro, roots).encode()) / 4) - plain)
 
 
 def codex_rule(skills: list[CodexSkill], budget: int, roots: tuple[str, ...] = ()) -> CodexFit:
@@ -189,7 +201,7 @@ def codex_rule(skills: list[CodexSkill], budget: int, roots: tuple[str, ...] = (
     room left is shared one character at a time, skill by skill in list order, while the tokens
     a character adds still fit. If even the names do not fit, names are kept in order while they
     fit and the rest are left out. A skill's `path` is the path as the list shows it."""
-    table = codex_table(roots)
+    table = codex_table(roots, any(s.path.startswith("[") for s in skills))
     limit = budget - table
     texts = {s.id: codex_catalog(s.description) for s in skills}
 
