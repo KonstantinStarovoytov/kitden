@@ -361,6 +361,10 @@ Cursor, and the server in Codex.
 Before a release that touches secrets, also do hand case H7 in `docs/test-cases.md`: with Claude
 Code open, **Put back in Claude Code…** a server that has a token.
 
+Before a release that touches sign-in, also do hand case H9 in `docs/test-cases.md`: a real Slack
+app with PKCE and the redirect `http://localhost:47800/sign-in/done`, signed in through the tray
+and **Add access…**; a call works, and a new gateway refreshes the token once it has ended.
+
 Before a release that touches the skill list limit, also do hand case H8 in
 `docs/test-cases.md`: a limit Kitden writes, checked on a real chat. It was never done.
 

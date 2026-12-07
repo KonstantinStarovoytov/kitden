@@ -286,7 +286,12 @@ See [online sources](discovery.md) for formats and limits.
   longer than about 1,970 bytes does not fit the macOS Keychain: Kitden says so and changes
   nothing.
 - **Browser sign-in:** **Sign in** opens the server's page; Kitden catches the answer itself
-  and refreshes it later. A server that allows no sign-in for Kitden asks for an API key instead.
+  and refreshes it later.
+- **Your own app:** some servers, such as Slack's, sign in only with an app registered with
+  them. Make one there, then give its Client ID and, if it has one, its secret under **Sign in
+  with your app** or in **Add access…**. In the app, register the **Redirect URL** Kitden shows
+  and allow the scopes the server asks for. The URL holds while the page runs on port 47800, its
+  usual one. Or give an API key, where the server takes one.
 - **Not ready yet:** it waits in the preview; Apply writes the rest. **Details** show each secret
   by name, only its first and last characters, with **Replace** and **Remove**.
 - **A key added later:** when a catalog says a server in the gateway now needs a key it does not
