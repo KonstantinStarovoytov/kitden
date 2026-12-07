@@ -737,6 +737,16 @@ def test_a_codex_skill_that_is_never_on_the_list_is_no_change(home):
     assert codex(home)["changed"][0] == CHANGED
 
 
+def test_a_codex_skill_that_is_off_and_not_on_the_list_is_no_change(home):
+    roomy_chat(home)
+    skill(own(home), "late", CODEX_LONG)
+    codex_off(home, own(home, "late"))
+    cx = codex(home)
+    assert cx["changed"] == [] and cx["now"] is None
+    rows = {s["name"]: s for s in cx["skills"]}
+    assert rows["late"]["state"] == "off" and rows["late"]["switch"] == ["on", "off"]
+
+
 def only_asked(home, name):
     policy = own(home, name).parent / "agents/openai.yaml"
     policy.parent.mkdir(exist_ok=True)

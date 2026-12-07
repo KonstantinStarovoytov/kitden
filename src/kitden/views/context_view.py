@@ -3127,7 +3127,10 @@ def _codex(
     limit_card = limit_with(states_now | changes, keep)
     # What Kitden expects from the setup as it is now, as for Claude Code.
     changed, expect = [], None
-    other_skills = bool(new) or any(states_now[r.key] == "off" for r in rows)
+    # A skill that is off now and was not on the list changes nothing.
+    other_skills = any(states_now[r.key] != "off" for r in new) or any(
+        states_now[r.key] == "off" for r in rows
+    )
     if checked and base is not None and budget and (then_found or other_skills):
         on = words.WITH_LIMIT if limit is not None and not then_found else _on(window)
         expect = _codex_estimate(base[0], base[1], on, words.ESTIMATE)
