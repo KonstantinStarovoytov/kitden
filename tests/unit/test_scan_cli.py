@@ -15,6 +15,7 @@ from kitden.model import ItemKind
 from kitden.system import claude_desktop_dir
 from kitden.views import words
 from tests.conftest import fake_client_command, make_home, write_cursor_fixture_state
+from tests.unit.test_context_claude_log import assistant, list_entry, write_chat
 from tests.unit.test_context_view import (
     CODEX_A,
     CODEX_B,
@@ -227,6 +228,26 @@ def test_scan_in_a_folder_with_no_chat_shows_the_last_chat_and_its_folder(
     assert cards["claude_code"]["message"] == (
         "No Claude Code chat yet. Open one chat, and Kitden will show what Claude Code sent."
     )
+
+
+def test_scan_in_a_renamed_folder_reads_its_chats_not_the_old_name_s(bare, capsys, monkeypatch):
+    # Found 2026-12-08 on a real home: a folder was renamed and a link left under its old, longer
+    # name. Both names were known projects, the scan took the old one, and "your last chat" was
+    # the last one before the rename.
+    new, old = bare / "work/app", bare / "work/app-old-name"
+    new.mkdir(parents=True)
+    old.symlink_to("app")
+    write_json(bare / ".claude.json", {"projects": {str(old): {}, str(new): {}}})
+    skill(bare / ".claude/skills", "alpha", "Does alpha.")
+    chats = (("before", old, "2026-11-06T12:00:00Z"), ("after", new, "2026-11-20T12:00:00Z"))
+    for name, cwd, at in chats:
+        entry = list_entry(["alpha"], "- alpha: Does alpha.", folder=str(cwd), at=at)
+        write_chat(bare, "p", name, [entry, assistant()], 100)
+    monkeypatch.chdir(new)
+    lines = _summary(bare, capsys)
+    said = next(line for line in lines if line.startswith("  In your last chat"))
+    assert said.startswith("  In your last chat on Nov 20")
+    assert not [line for line in lines if "That chat was in" in line]
 
 
 def test_show_context_without_a_project_finds_the_last_chat_in_another_folder(

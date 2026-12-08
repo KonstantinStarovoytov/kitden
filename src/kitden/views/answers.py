@@ -69,15 +69,16 @@ def _project_dict(project: Project | None) -> dict[str, Any] | None:
 
 
 def resolve_project(inventory: Inventory, path: str) -> Project | None:
-    """The known project that is `path` or contains it; the deepest one wins."""
+    """The known project that is `path` or contains it; the deepest one wins. When one folder is
+    known by two names (a link left under its old name), its own name wins, not the link's:
+    the chats since the rename are logged under it."""
     real = os.path.realpath(os.path.expanduser(path))
-    found = [
-        p
-        for p in inventory.projects
-        if real == os.path.realpath(p.path)
-        or real.startswith(os.path.realpath(p.path).rstrip("/") + "/")
-    ]
-    return max(found, key=lambda p: len(p.path)) if found else None
+    found = []
+    for project in inventory.projects:
+        own = os.path.realpath(project.path)
+        if real == own or real.startswith(own.rstrip("/") + "/"):
+            found.append((len(own), project.path == own, project))
+    return max(found, key=lambda f: f[:2])[2] if found else None
 
 
 def _where(inventory: Inventory, folder: str) -> tuple[Project | None, str | None]:

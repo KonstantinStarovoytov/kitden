@@ -1,11 +1,17 @@
 # Kitden roadmap
 
-Last updated: 2026-12-07
+Last updated: 2026-12-08
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
 
 ## Done
+
+### Not yet released
+
+- **A renamed folder keeps its chats:** in a folder that still has a link under its old name,
+  `kitden scan` and the MCP tools read the folder's own chats, not the last chat from before
+  the rename.
 
 ### 1.2.0
 
