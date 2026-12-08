@@ -1,19 +1,23 @@
 """Lay out the screenshots dropped into a pull request's description (docs/development.md,
 Pull request screenshots).
 
-    uv run python scripts/pr_screenshots.py [NUMBER]
+    uv run python scripts/pr_screenshots.py [NUMBER] [--upload FOLDER]
 
-Without NUMBER it takes the current branch's pull request. The pictures become a Before/After
+Without NUMBER it takes the current branch's pull request. With --upload it first attaches the
+pictures in FOLDER to the description (`gh pr edit --attach`), so none need dropping by hand.
+The pictures become a Before/After
 table above the checklist and the template's screenshot box is ticked. Pictures come in sets of
 four, in file-name order: before light, after light, before dark, after dark
 (`01-before-light.png` ... `04-after-dark.png`). With more than one set, the words between the
 number and `before` name the scene (`05-details-before-light.png`). A second run changes nothing.
 Needs `gh`, signed in."""
 
+import argparse
 import json
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 ASSET = r"https://github\.com/user-attachments/assets/"
 PICTURE = re.compile(
@@ -23,6 +27,7 @@ PICTURE = re.compile(
 OLD_HEAD = re.compile(r"^\|(?: Scene \|)? Theme \| Before \| After \|\n\|(?: --- \|)+\n", re.M)
 BOX = "Visible changes have before/after screenshots"
 SET = 4
+KINDS = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
 
 def pictures(body: str) -> list[tuple[str, str]]:
@@ -79,6 +84,18 @@ def layout(body: str) -> str:
     return out + ("\n" + mark + after.rstrip() + "\n" if mark else "")
 
 
+def attach_args(folder: Path) -> list[str]:
+    """`--attach` arguments for the pictures in `folder`, in file-name order, each with its
+    name without the extension as alt text, which `layout` reads."""
+    files = sorted(f for f in folder.iterdir() if f.suffix.lower() in KINDS)
+    if not files or len(files) % SET:
+        raise ValueError(
+            f"Found {len(files)} pictures in {folder}; they come in sets of {SET}: "
+            "before and after, in light and dark."
+        )
+    return [arg for f in files for arg in ("--attach", f"{f}#{f.stem}")]
+
+
 def gh(*args: str, text: str | None = None) -> str:
     done = subprocess.run(  # noqa: S603 - the person's own gh, fixed arguments
         ["gh", *args],  # noqa: S607
@@ -94,8 +111,21 @@ def gh(*args: str, text: str | None = None) -> str:
 
 
 def main() -> None:
-    number = sys.argv[1:2]
+    parser = argparse.ArgumentParser(description="Lay out a pull request's screenshots.")
+    parser.add_argument("number", nargs="?", help="the pull request; the branch's when left out")
+    parser.add_argument("--upload", type=Path, metavar="FOLDER", help="attach these pictures first")
+    args = parser.parse_args()
+    number = [args.number] if args.number else []
     pull = json.loads(gh("pr", "view", *number, "--json", "number,url,body"))
+    if args.upload:
+        if pictures(pull["body"]):
+            sys.exit("The description has pictures already; run without --upload.")
+        try:
+            attach = attach_args(args.upload)
+        except ValueError as problem:
+            sys.exit(str(problem))
+        gh("pr", "edit", str(pull["number"]), *attach)
+        pull = json.loads(gh("pr", "view", str(pull["number"]), "--json", "number,url,body"))
     try:
         body = layout(pull["body"])
     except ValueError as problem:

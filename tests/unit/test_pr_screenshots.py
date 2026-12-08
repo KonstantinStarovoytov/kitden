@@ -90,3 +90,41 @@ def test_a_count_that_is_not_fours_is_refused(count):
     body = "Words.\n" + "\n".join(dropped(f"{i:02}-x", f"id{i}") for i in range(count))
     with pytest.raises(ValueError, match="4"):
         layout(body)
+
+
+def picture_files(folder: Path, names: list[str]) -> None:
+    for name in names:
+        (folder / name).write_bytes(b"\x89PNG")
+
+
+def test_a_folder_becomes_attach_arguments_in_name_order_with_the_name_as_alt(tmp_path):
+    picture_files(tmp_path, ["03-before-dark.png", "01-before-light.png", "04-after-dark.png"])
+    picture_files(tmp_path, ["02-after-light.webp", "notes.txt"])
+    args = pr_screenshots.attach_args(tmp_path)
+    assert args == [
+        arg
+        for name in (
+            "01-before-light.png",
+            "02-after-light.webp",
+            "03-before-dark.png",
+            "04-after-dark.png",
+        )
+        for arg in ("--attach", f"{tmp_path / name}#{name.rsplit('.', 1)[0]}")
+    ]
+
+
+@pytest.mark.parametrize("count", [0, 3, 5])
+def test_a_folder_that_is_not_fours_is_refused(tmp_path, count):
+    picture_files(tmp_path, [f"{i:02}-x.png" for i in range(count)])
+    with pytest.raises(ValueError, match="4"):
+        pr_screenshots.attach_args(tmp_path)
+
+
+def test_attached_pictures_lay_out_like_dropped_ones():
+    # gh pr edit --attach appends each file as a Markdown picture with the alt text given.
+    body = (
+        BODY.split(f"- [ ] {BOX}")[0]
+        + f"- [ ] {BOX}\n\n"
+        + "\n".join(f"![{name}]({URL}/id{i})" for i, name in enumerate(NAMES))
+    )
+    assert layout(body) == LAID_OUT

@@ -93,15 +93,17 @@ then the whole browser set passes once in each engine.
 ## Pull request screenshots
 
 A visible change has before/after pictures in light and dark. Name them in table order
-(`01-before-light.png`, `02-after-light.png`, `03-before-dark.png`, `04-after-dark.png`), drop
-them into the pull request's description, then run:
+(`01-before-light.png`, `02-after-light.png`, `03-before-dark.png`, `04-after-dark.png`), put
+them in one folder, then run:
 
 ```bash
-uv run python scripts/pr_screenshots.py
+uv run python scripts/pr_screenshots.py --upload <folder>
 ```
 
-It puts the pictures in a Before/After table above the checklist and ticks the screenshot box.
-A number after the command names another pull request than the current branch's.
+It attaches the pictures to the pull request's description, puts them in a Before/After table
+above the checklist and ticks the screenshot box. A number after the command names another pull
+request than the current branch's. Pictures dropped into the description by hand work too: then
+run it without `--upload`.
 
 ## Commands
 
