@@ -112,8 +112,8 @@ def test_the_readme_has_five_parts_and_three_pictures_in_both_themes():
     # Whether skills fit, see it all, add what is missing, the gateway, and why it is safe, in
     # this order: what Kitden shows comes before what it changes (2026-11-14).
     parts = (
-        "See whether your skills fit",
-        "Everything your agents load, on one map",
+        "See which skills got cut",
+        "Every MCP server, plugin and skill your agents load, on one map",
         "Add what is missing",
         "One gateway for your MCP servers",
         "Every change can be undone",
