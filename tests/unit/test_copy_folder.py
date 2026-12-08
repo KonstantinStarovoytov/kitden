@@ -200,3 +200,20 @@ def test_a_copy_that_fails_partway_leaves_no_half_copy(tmp_path, places, monkeyp
     assert change.state is ChangeState.RESTORED
     assert "No space left" in change.error
     assert not target.exists()
+
+
+def test_undo_checks_every_copy_after_one_that_is_gone(tmp_path):
+    import shutil
+
+    skills = tmp_path / "home/.claude/skills"
+    tidy = make_skill(tmp_path / "marketplace", "tidy")
+    lint = make_skill(tmp_path / "marketplace", "lint")
+    engine = make_engine(tmp_path)
+    steps = [copy_step(tidy, skills / "tidy"), copy_step(lint, skills / "lint")]
+    change = engine.preview("skill.install", steps)
+    engine.apply(change.id)
+    shutil.rmtree(skills / "tidy")
+    (skills / "lint/SKILL.md").write_text("mine\n")
+    assert engine.undo(change.id).state is ChangeState.UNDO_BLOCKED
+    assert change.error.startswith(f"{skills / 'lint'} changed after the change was applied")
+    assert (skills / "lint/SKILL.md").read_text() == "mine\n"

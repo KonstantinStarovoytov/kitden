@@ -1367,3 +1367,94 @@ def test_an_older_applied_change_does_not_block_undo(tmp_path):
     path.write_text('{\n  "theme": "dark",\n  "skillOverrides": {"brandkit": "off"}\n}\n')
     engine.undo(on.id)
     assert on.error is None or "later change" not in on.error
+
+
+# Undo and roll-back cases a mutation run found untested ------------------------------------
+
+
+def test_a_change_reads_back_whole_after_a_restart_and_still_undoes(tmp_path, config, settings):
+    plugins = FakePluginCli(settings)
+    codex = FakeCodexCli(
+        config, tmp_path / "cache", fail_on=[["codex", "plugin", "add", "fmt@tools", "--json"]]
+    )
+
+    def run(command, cwd):
+        return (codex if command[0] == "codex" else plugins)(command, cwd)
+
+    engine = make_engine(tmp_path, run=run)
+    steps = plugin_steps(settings)
+    for step in steps:
+        step.cwd = str(tmp_path)
+        step.reaches = ["claude_code", "cursor"]
+    edit = toml_step(config, ("mcp_servers", "gw"), GATEWAY)
+    edit.restart_note, edit.shared_file = "Restart Codex.", True
+    applied = engine.preview("plugin.install", [*steps, edit])
+    applied.target = {"title": "tools"}
+    applied.rows = [{"id": "r1", "steps": [0, 1, 2]}]
+    applied.request = [{"action": "plugin.install", "targets": ["claude_code"]}]
+    assert engine.apply(applied.id).state is ChangeState.VERIFIED
+    refused = engine.preview("plugin.install", [codex_add(config, "fmt@tools")])
+    assert engine.apply(refused.id).state is ChangeState.RESTORED
+
+    again = make_engine(tmp_path, run=run)
+    assert again.changes[applied.id] == applied
+    refused.failed_step = None  # said on the page only right after Apply
+    assert again.changes[refused.id] == refused
+    assert again.undo(applied.id).state is ChangeState.UNDONE
+    assert config.read_text() == CONFIG
+    assert json.loads(settings.read_text()) == {
+        "theme": "dark",
+        "enabledPlugins": {},
+        "extraKnownMarketplaces": {},
+    }
+
+
+def test_undo_of_two_removals_leaves_a_second_folder_made_again(tmp_path):
+    tidy = tidy_folder(tmp_path)
+    lint = tmp_path / "skills/lint"
+    lint.mkdir()
+    (lint / "SKILL.md").write_text("lint\n")
+    engine = make_engine(tmp_path)
+    change = engine.preview("skill.remove", [removal_step(tidy), removal_step(lint)])
+    engine.apply(change.id)
+    lint.mkdir()
+    (lint / "notes.md").write_text("mine\n")
+    assert engine.undo(change.id).state is ChangeState.UNDO_BLOCKED
+    assert change.error == f"{lint} is back; undo would overwrite it, so nothing was changed"
+    assert [p.name for p in lint.iterdir()] == ["notes.md"] and not tidy.exists()
+
+
+def test_a_retried_undo_skips_a_folder_it_put_back_already(tmp_path, settings):
+    folder = tidy_folder(tmp_path)
+    plugins = FakePluginCli(settings)
+    tries = []
+
+    def run(command, cwd):  # the inverse command fails once
+        if command[1:4] == ["plugin", "marketplace", "remove"] and not tries:
+            tries.append(command)
+            return CommandResult(returncode=1, output="busy")
+        return plugins(command, cwd)
+
+    engine = make_engine(tmp_path, run=run)
+    change = engine.preview("skill.remove", [removal_step(folder), plugin_steps(settings)[0]])
+    engine.apply(change.id)
+    assert engine.undo(change.id).state is ChangeState.UNDO_BLOCKED
+    assert (folder / "SKILL.md").read_text() == "tidy\n"  # back before the command failed
+    assert engine.undo(change.id).state is ChangeState.UNDONE
+    assert json.loads(settings.read_text())["extraKnownMarketplaces"] == {}
+
+
+def test_a_failed_apply_restores_a_file_listed_after_one_a_command_changed(tmp_path, config):
+    other = tmp_path / "other.toml"
+    other.write_text(CONFIG)
+    fails = [["codex", "plugin", "add", "fmt@tools", "--json"]]
+    engine = make_engine(tmp_path, run=FakeCodexCli(config, tmp_path / "cache", fail_on=fails))
+    steps = [
+        codex_add(config, "lint@tools"),
+        toml_step(other, ("mcp_servers", "gw"), GATEWAY),
+        codex_add(config, "fmt@tools"),
+    ]
+    change = engine.preview("align", steps)
+    assert engine.apply(change.id).state is ChangeState.RESTORED
+    assert other.read_text() == CONFIG and config.read_text() == CONFIG
+    assert change.error.endswith("The original settings were restored.")
