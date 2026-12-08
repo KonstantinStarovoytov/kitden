@@ -2,7 +2,7 @@
 # zizmor, actionlint and the rule checker for 7 of the 11 rules in kitden-sdlc's RULES.md.
 # Why: the workflows hold the secrets. This shows the unsafe changes these tools know as a red
 # check before the merge.
-name: Check the workflows
+name: Workflow safety
 
 on:
   pull_request:

@@ -30,6 +30,7 @@ concurrency:
 
 jobs:
   scenes:
+    name: README pictures still record
     runs-on: macos-latest
     timeout-minutes: 15
     permissions:

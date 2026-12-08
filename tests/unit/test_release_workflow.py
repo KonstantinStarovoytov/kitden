@@ -14,7 +14,8 @@ def test_checks_run_on_pushes_pull_requests_and_tags():
     assert "pull_request:" in text
     assert 'tags: ["v*"]' in text
     # Every check runs on macOS and on Ubuntu (Linux spec, part 4).
-    assert "os: [macos-latest, ubuntu-latest]" in text and "runs-on: ${{ matrix.os }}" in text
+    assert "- os: macos-latest" in text and "- os: ubuntu-latest" in text
+    assert "runs-on: ${{ matrix.os }}" in text
     for step in ("uv run ruff check .", "uv run pytest -q", "uv build"):
         assert step in text
 
@@ -84,13 +85,24 @@ def test_the_built_files_get_a_signed_statement_in_a_job_of_their_own():
 
 def test_the_tests_also_run_on_the_oldest_python():
     """The build job runs the newest Python (.python-version). requires-python names the
-    oldest, and its job runs on every pull request, push and tag, as build does."""
+    oldest: the Ubuntu build job runs the tests on it too, last, in an environment of its own
+    outside the checkout, so the steps before it (the start-up time too) are not changed."""
     oldest = re.search(r'requires-python = ">=([\d.]+)"', (ROOT / "pyproject.toml").read_text())
+    newest = (ROOT / ".python-version").read_text().strip()
     assert oldest
-    job = _jobs()["oldest-python"]
-    assert f'UV_PYTHON: "{oldest[1]}"' in job
-    assert "uv sync --locked" in job and "uv run pytest -q" in job
-    assert "\n    if:" not in job and "needs:" not in job
+    steps = _jobs()["build"].split("\n      - ")[1:]
+    (step,) = [s for s in steps if s.startswith("name: The tests on the oldest Python")]
+    assert steps.index(step) > max(
+        i for i, s in enumerate(steps) if "measure-start.py" in s or "pip-audit" in s
+    )
+    assert "if: runner.os == 'Linux'" in step
+    assert f'UV_PYTHON: "{oldest[1]}"' in step
+    assert "UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/" in step
+    assert "uv sync --locked" in step and "uv run pytest -q" in step
+    assert 'test "$got" = "$UV_PYTHON"' in step
+    # The Ubuntu job's name says both Pythons; it is a check main requires.
+    assert f"name: Tests (Ubuntu, Python {newest} and {oldest[1]})" in _jobs()["build"]
+    assert "oldest-python" not in _jobs()
 
 
 def test_the_release_check_runs_on_every_pull_request_push_and_tag():
