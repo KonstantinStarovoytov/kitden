@@ -10,7 +10,7 @@
 # built files and docs/releases/v<version>.md as its notes, then calls kitden-sdlc's publish
 # workflow for the other stores (the stores job below). The attest job signs a statement of
 # where the built files came from.
-# The Python tests also run on the oldest Python Kitden supports (the oldest-python job).
+# The Ubuntu build job also runs the Python tests on the oldest Python Kitden supports.
 name: Checks and release
 
 on:
@@ -23,12 +23,19 @@ permissions:
   contents: read
 
 jobs:
-  # The checks run on macOS and on Ubuntu; only the macOS job builds the package.
+  # The checks run on macOS and on Ubuntu; only the macOS job builds the package, and only the
+  # Ubuntu job runs the tests a second time on the oldest Python. The names are the checks main
+  # requires, and kitden-sdlc's desk reads them: change them there too.
   build:
+    name: ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        include:
+          - os: macos-latest
+            name: Tests and build (macOS)
+          - os: ubuntu-latest
+            name: Tests (Ubuntu, Python 3.14 and 3.13)
     runs-on: ${{ matrix.os }}
     # A normal run takes about ten minutes.
     timeout-minutes: 30
@@ -111,6 +118,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       # No dependency with a known vulnerability.
       - run: uv run --with pip-audit==2.10.1 pip-audit --progress-spinner off --skip-editable
+      # The Python tests again on the oldest Python Kitden supports (requires-python in
+      # pyproject.toml); everything above runs the newest, from .python-version. Its own
+      # environment, outside the checkout, so no step above changes, the start-up time
+      # included; nightly.yml runs both Pythons on four systems.
+      - name: The tests on the oldest Python (Ubuntu)
+        if: runner.os == 'Linux'
+        env:
+          UV_PYTHON: "3.13"
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv-oldest
+        run: |
+          uv sync --locked
+          got="$(uv run python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+          echo "Python $got"
+          test "$got" = "$UV_PYTHON"
+          uv run pytest -q
       - name: The tag names the package version
         if: runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/')
         run: test "$GITHUB_REF_NAME" = "v$(uv version --short)"
@@ -374,37 +396,3 @@ jobs:
       # A secret of the `release` environment, passed by name: only the called jobs that name
       # that environment get its value.
       release_app_private_key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-
-  # The oldest Python Kitden supports (requires-python in pyproject.toml). The build job runs
-  # the newest, from .python-version; nightly.yml runs both on four systems.
-  oldest-python:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      UV_PYTHON: "3.13"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: "0.10.10"
-      # Some Python tests run the page's code in Node.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "25"
-          package-manager-cache: false
-      - run: uv sync --locked
-      # UV_PYTHON wins over .python-version; stop if it did not.
-      - name: The tests use the oldest Python
-        run: |
-          got="$(uv run python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
-          echo "Python $got"
-          test "$got" = "$UV_PYTHON"
-      # Linux keeps server secrets in the desktop keyring through secret-tool.
-      - name: A keyring on the session bus
-        timeout-minutes: 5
-        run: |
-          sudo apt-get update -q -o Acquire::Retries=3
-          sudo apt-get install -yq --no-install-recommends -o Acquire::Retries=3 libsecret-tools gnome-keyring dbus
-      - run: uv run pytest -q

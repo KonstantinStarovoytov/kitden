@@ -438,13 +438,26 @@ tests/frontend/*.test.mjs`; an error printed by a test that passes fails them to
 start-time budget (`scripts/measure-start.py`), a dependency audit (`pip-audit`), a check of
 the workflow files (`zizmor`), the release check and the package build. On a tag it also stops
 if the version differs from the tag or the notes file is missing.
-The Python tests run on the newest Python (`.python-version`) and, in the
-`oldest-python` job, on the oldest one Kitden supports. The release check and the stores job
+The Python tests run on the newest Python (`.python-version`); the Ubuntu job runs them again
+on the oldest one Kitden supports. The release check and the stores job
 take kitden-sdlc at one commit, written in three places in `release.yml`; to use a newer
 kitden-sdlc, change all three in one pull request (a test keeps them the same).
-A pull request that changes Kitden's code or the README recorder also runs the scenes check
-(`.github/workflows/scenes.yml`): it records every README picture and uploads them as the
-artifact `scenes`.
+
+The checks a pull request shows, and when:
+
+| Check | When | What it guards |
+|---|---|---|
+| `Tests and build (macOS)` | always; main requires it | the checks above, and the package builds and runs |
+| `Tests (Ubuntu, Python 3.14 and 3.13)` | always; main requires it | the same on Linux, with the real keyring, and the tests on the oldest Python |
+| `Agent review` | a pull request to main | Claude and GPT-6 Luna read the change; one comment, never blocks |
+| `README scenes` | Kitden's code or the README recorder changed | every README picture still records (`.github/workflows/scenes.yml`); the pictures are the artifact `scenes` |
+| `Workflow safety` | a workflow file changed | zizmor, actionlint and kitden-sdlc's agent rules |
+| `Client facts vs docs` | `docs/clients.md` changed | each changed row's words are on its doc page; only warns |
+| `Plugin and skill files` | the plugin, a marketplace, a skill or `AGENTS.md` changed | agnix finds broken manifests and skill files; only warns for now |
+| `CodeQL` | always | GitHub's scan for unsafe code |
+
+Agent review, Workflow safety, Client facts vs docs and Plugin and skill files call
+kitden-sdlc's workflows, which do the work.
 Once a day the tests also run on the newest versions of the dependencies
 (`.github/workflows/latest-deps.yml`): people who install Kitden get those, not the ones in
 `uv.lock`.

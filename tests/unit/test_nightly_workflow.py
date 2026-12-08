@@ -126,9 +126,13 @@ def test_engines_runs_the_browser_tests_in_chrome_firefox_and_webkit():
 
 
 def test_pull_requests_keep_the_fast_set():
-    build = RELEASE.split("  build:")[1].split("  publish:")[0]
-    assert "os: [macos-latest, ubuntu-latest]" in build
-    assert "matrix.python" not in build and "UV_PYTHON" not in build
+    """Two build jobs, no Python matrix: the nightly runs the systems and Pythons. Only the
+    Ubuntu job's last step sets a Python, the oldest, for the tests alone."""
+    build = RELEASE.split("  build:")[1].split("\n  startup:")[0]
+    assert re.findall(r"- os: (\S+)", build) == ["macos-latest", "ubuntu-latest"]
+    assert "matrix.python" not in build
+    assert build.count("UV_PYTHON:") == 1
+    assert "name: The tests on the oldest Python (Ubuntu)" in build.split("UV_PYTHON:")[0]
 
 
 def _step(text: str, name: str) -> str:
