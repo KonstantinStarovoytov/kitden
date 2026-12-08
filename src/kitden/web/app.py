@@ -672,6 +672,7 @@ def create_app(
     open_browser: Callable[[str], Any] = webbrowser.open,
     session: str | None = None,
     install: Install | None = None,
+    conda: bool = False,
     fetch: Callable[[str], bytes] = fetch_latest,
     upgrade: Callable[[Install, Callable[[int], None], str], Awaitable[Outcome]] = run_upgrade,
     start_page: Callable[[Path, str], Any] | None = None,
@@ -768,7 +769,9 @@ def create_app(
     write_lock = asyncio.Lock()
 
     # Updating Kitden (spec 2026-11-11). Only the page server asks for the latest version, at
-    # most once a day; the demo never does. Without an install the command says uv.
+    # most once a day; the demo never does. A conda package (`conda`) is not updated from the
+    # page: it asks conda-forge and names conda's command. Otherwise, without an install, uv's.
+    by_hand = "conda" if conda else None
     update = UpdateRun()
     update_tasks: set[asyncio.Task] = set()
     can_update = install is not None and start_page is not None and home is not None and not demo
@@ -781,7 +784,7 @@ def create_app(
         if update.asked is not None and now - update.asked < EVERY.total_seconds():
             return
         update.asked = now
-        method = install.method if install else "uv"
+        method = install.method if install else by_hand or "uv"
 
         async def ask() -> None:
             when = datetime.now(UTC)
@@ -799,7 +802,7 @@ def create_app(
             "version": __version__,
             "latest": update.latest,
             "can_update": can_update,
-            "command": MANUAL_COMMAND[install.method if install else None],
+            "command": MANUAL_COMMAND[install.method if install else by_hand],
             "notes_url": notes,
             "state": update.state,
             "step": update.step,

@@ -11,6 +11,7 @@ from starlette.testclient import TestClient
 
 from kitden import __version__
 from kitden.gateways import data_dir
+from kitden.update.check import CONDA_URL
 from kitden.update.install import Found, Install
 from kitden.update.run import Outcome
 from kitden.views.inventory import Inventory
@@ -88,6 +89,21 @@ def test_a_homebrew_install_can_update_and_names_brew(tmp_path):
         answer = view(page)
         assert answer["can_update"] is True
         assert answer["command"] == "brew upgrade kitden"
+
+
+def test_a_conda_install_names_conda_and_asks_conda_forge(tmp_path):
+    asked = []
+
+    def conda_forge(url):
+        asked.append(url)
+        return json.dumps({"latest_version": NEWER}).encode()
+
+    with update_page(tmp_path, install=None, conda=True, fetch=conda_forge) as page:
+        until(lambda: view(page)["latest"] == NEWER)
+        answer = view(page)
+        assert (answer["can_update"], answer["method"]) == (False, None)
+        assert answer["command"] == "conda update -c conda-forge kitden"
+    assert asked == [CONDA_URL]
 
 
 def test_nothing_newer_has_no_notes(tmp_path):

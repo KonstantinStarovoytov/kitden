@@ -7,7 +7,14 @@ import stat
 from datetime import UTC, datetime, timedelta
 
 from kitden.gateways import data_dir
-from kitden.update.check import PYPI_URL, TAP_URL, cached_latest, latest_version, newer
+from kitden.update.check import (
+    CONDA_URL,
+    PYPI_URL,
+    TAP_URL,
+    cached_latest,
+    latest_version,
+    newer,
+)
 
 NOW = datetime(2026, 11, 11, 9, 0, tzinfo=UTC)
 
@@ -28,7 +35,8 @@ def test_each_method_asks_its_own_address():
     seen = []
     latest_version("uv", lambda url: seen.append(url) or _pypi("0.7.3"))
     latest_version("brew", lambda url: seen.append(url) or b"")
-    assert seen == [PYPI_URL, TAP_URL]
+    latest_version("conda", lambda url: seen.append(url) or b"{}")
+    assert seen == [PYPI_URL, TAP_URL, CONDA_URL]
 
 
 def test_prerelease_is_ignored():
@@ -38,6 +46,13 @@ def test_prerelease_is_ignored():
 def test_brew_reads_the_tap_formula():
     rb = b'url "https://files.pythonhosted.org/packages/xx/kitden-0.7.2.tar.gz"'
     assert latest_version("brew", lambda url: rb) == "0.7.2"
+
+
+def test_conda_reads_what_conda_forge_has():
+    # PyPI gets a release first and conda-forge follows, so a conda copy asks conda-forge.
+    answer = json.dumps({"latest_version": "1.1.1", "versions": ["1.1.1"]}).encode()
+    assert latest_version("conda", lambda url: answer) == "1.1.1"
+    assert latest_version("conda", lambda url: b'{"latest_version": "1.2.0rc1"}') is None
 
 
 def test_offline_gives_none():
