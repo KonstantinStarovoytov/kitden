@@ -47,7 +47,12 @@ def test_the_registry_entry_matches_the_package():
     (icon,) = registry["icons"]
     raw = "https://raw.githubusercontent.com/KonstantinStarovoytov/kitden/main/"
     assert icon["src"].startswith(raw)
+    assert icon["src"] == raw + "plugins/kitden/.claude-plugin/icon.png"
     assert (ROOT / icon["src"].removeprefix(raw)).is_file()
+    # Registry entries up to 1.2.0 link the icon's old place: keep that file until a later
+    # release is in the registry, then remove it.
+    old = ROOT / "plugins/kitden/icon.png"
+    assert old.read_bytes() == (ROOT / icon["src"].removeprefix(raw)).read_bytes()
     glama = json.loads((ROOT / "glama.json").read_text())
     assert glama["maintainers"] == ["KonstantinStarovoytov"]
 

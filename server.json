@@ -9,7 +9,7 @@
   },
   "icons": [
     {
-      "src": "https://raw.githubusercontent.com/KonstantinStarovoytov/kitden/main/plugins/kitden/icon.png",
+      "src": "https://raw.githubusercontent.com/KonstantinStarovoytov/kitden/main/plugins/kitden/.claude-plugin/icon.png",
       "mimeType": "image/png",
       "sizes": ["1024x1024"]
     }

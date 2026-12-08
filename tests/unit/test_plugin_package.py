@@ -244,9 +244,10 @@ def test_the_plugin_has_an_icon_the_directory_accepts():
     # The directory reads `icon` from .claude-plugin/plugin.json: a path to an image in the plugin.
     # It accepts PNG; files must stay under 5 MiB. Checked 2026-11-09:
     # https://code.claude.com/docs/en/plugins-reference#directory-listing-fields
+    # Its review asks for the icon at .claude-plugin/icon.png (ICON_PLACED_ELSEWHERE, 2026-12-08).
     manifest = json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())
-    assert manifest["icon"] == "./icon.png"
-    data = (PLUGIN / "icon.png").read_bytes()
+    assert manifest["icon"] == "./.claude-plugin/icon.png"
+    data = (PLUGIN / ".claude-plugin/icon.png").read_bytes()
     assert len(data) < 5 * 1024 * 1024
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
     width, height = struct.unpack(">II", data[16:24])
