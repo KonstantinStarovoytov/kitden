@@ -1,0 +1,27 @@
+# What: when a pull request changes the plugin, the marketplaces, the skills or AGENTS.md, runs
+# kitden-sdlc's agent files check: agnix on the manifests, skills and AGENTS.md.
+# Why: a broken plugin.json or marketplace.json is not an error anywhere: the client just does
+# not load the plugin. This shows it while the pull request is open.
+name: Check the agent files
+
+on:
+  pull_request:
+    paths:
+      - "plugins/**"
+      - ".claude-plugin/**"
+      - ".agents/**"
+      - ".claude/skills/**"
+      - "AGENTS.md"
+      - ".github/workflows/agent-files-check.yml"
+
+permissions: {}
+
+concurrency:
+  group: agent-files-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    uses: KonstantinStarovoytov/kitden-sdlc/.github/workflows/agent-files.yml@main
+    permissions:
+      contents: read # check out the code
