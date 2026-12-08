@@ -18,6 +18,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 ASSET = r"https://github\.com/user-attachments/assets/"
 PICTURE = re.compile(
@@ -96,7 +97,13 @@ def attach_args(folder: Path) -> list[str]:
     return [arg for f in files for arg in ("--attach", f"{f}#{f.stem}")]
 
 
-def gh(*args: str, text: str | None = None) -> str:
+class Done(NamedTuple):
+    returncode: int
+    stdout: str
+    stderr: str
+
+
+def run(*args: str, text: str | None = None) -> Done:
     done = subprocess.run(  # noqa: S603 - the person's own gh, fixed arguments
         ["gh", *args],  # noqa: S607
         input=text,
@@ -105,6 +112,11 @@ def gh(*args: str, text: str | None = None) -> str:
         check=False,
         timeout=60,
     )
+    return Done(done.returncode, done.stdout, done.stderr)
+
+
+def gh(*args: str, text: str | None = None) -> str:
+    done = run(*args, text=text)
     if done.returncode:
         sys.exit(done.stderr.strip() or f"gh {args[0]} {args[1]} failed")
     return done.stdout
@@ -124,7 +136,14 @@ def main() -> None:
             attach = attach_args(args.upload)
         except ValueError as problem:
             sys.exit(str(problem))
-        gh("pr", "edit", str(pull["number"]), *attach)
+        done = run("pr", "edit", str(pull["number"]), *attach)
+        if done.returncode:
+            # gh keeps the pictures that did upload; put the description back so a rerun works.
+            gh("pr", "edit", str(pull["number"]), "--body-file", "-", text=pull["body"])
+            sys.exit(
+                f"{done.stderr.strip()}\n"
+                "Not every picture uploaded, so the description is back as it was. Run it again."
+            )
         pull = json.loads(gh("pr", "view", str(pull["number"]), "--json", "number,url,body"))
     try:
         body = layout(pull["body"])

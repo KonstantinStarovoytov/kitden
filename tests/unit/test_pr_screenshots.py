@@ -128,3 +128,23 @@ def test_attached_pictures_lay_out_like_dropped_ones():
         + "\n".join(f"![{name}]({URL}/id{i})" for i, name in enumerate(NAMES))
     )
     assert layout(body) == LAID_OUT
+
+
+def test_an_upload_that_stops_part_way_puts_the_description_back(tmp_path, monkeypatch):
+    # gh pr edit --attach keeps the pictures that did upload even when it fails on a later one.
+    picture_files(tmp_path, [f"{name}.png" for name in NAMES])
+    calls = []
+
+    def fake_run(*args, text=None):
+        calls.append((args, text))
+        if args[:2] == ("pr", "view"):
+            return pr_screenshots.Done(0, '{"number": 7, "url": "u", "body": "Mine"}', "")
+        if "--attach" in args:
+            return pr_screenshots.Done(1, "", "upload failed")
+        return pr_screenshots.Done(0, "", "")
+
+    monkeypatch.setattr(pr_screenshots, "run", fake_run)
+    monkeypatch.setattr("sys.argv", ["pr_screenshots.py", "7", "--upload", str(tmp_path)])
+    with pytest.raises(SystemExit, match="upload failed"):
+        pr_screenshots.main()
+    assert calls[-1] == (("pr", "edit", "7", "--body-file", "-"), "Mine")
