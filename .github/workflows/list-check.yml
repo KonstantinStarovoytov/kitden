@@ -4,7 +4,7 @@
 # backticks is not on it.
 # Why: a row that no page backs should be seen while the pull request is open. The check only
 # warns; it never turns red for a missing word.
-name: Check the client list against the docs
+name: Client facts vs docs
 
 on:
   pull_request:

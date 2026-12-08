@@ -2,7 +2,7 @@
 # kitden-sdlc's agent files check: agnix on the manifests, skills and AGENTS.md.
 # Why: a broken plugin.json or marketplace.json is not an error anywhere: the client just does
 # not load the plugin. This shows it while the pull request is open.
-name: Check the agent files
+name: Plugin and skill files
 
 on:
   pull_request:
