@@ -2,7 +2,14 @@
 
 import subprocess
 
-from kitden.update.install import MANUAL_COMMAND, Install, detect, installed_version, installs
+from kitden.update.install import (
+    MANUAL_COMMAND,
+    Install,
+    detect,
+    from_conda,
+    installed_version,
+    installs,
+)
 
 
 def test_uv_tool_install(tmp_path):
@@ -54,6 +61,24 @@ def test_uv_tool_without_uv_on_path_gets_none(tmp_path):
     assert detect(prefix, which=lambda n: None) is None
 
 
+def test_a_conda_package_is_seen_but_not_updated_from_the_page(tmp_path):
+    env = tmp_path / "envs" / "tools"
+    (env / "conda-meta").mkdir(parents=True)
+    (env / "conda-meta" / "kitden-1.1.1-pyh98f672e_0.json").write_text("{}")
+    assert from_conda(env) is True
+    assert detect(env, which=lambda n: None) is None
+
+
+def test_pip_inside_a_conda_environment_is_not_a_conda_package(tmp_path):
+    # conda-meta lists only what conda installed: here Python, and a package with a longer name.
+    env = tmp_path / "envs" / "tools"
+    (env / "conda-meta").mkdir(parents=True)
+    (env / "conda-meta" / "python-3.13.1-h4f43103_105_cp313.json").write_text("{}")
+    (env / "conda-meta" / "kitden-extras-1.0-0.json").write_text("{}")
+    assert from_conda(env) is False
+    assert from_conda(tmp_path / "no-such-folder") is False
+
+
 def _install(tmp_path):
     return Install("uv", tmp_path / "bin" / "kitden", ("uv", "tool", "upgrade", "kitden"))
 
@@ -94,6 +119,7 @@ def test_manual_command_names_each_way():
     assert MANUAL_COMMAND == {
         "uv": "uv tool upgrade kitden",
         "brew": "brew upgrade kitden",
+        "conda": "conda update -c conda-forge kitden",
         None: "uv tool install --python 3.13 kitden",  # the README line: uvx, pip, source
     }
 

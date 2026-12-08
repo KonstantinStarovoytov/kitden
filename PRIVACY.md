@@ -131,8 +131,9 @@ nothing from it.
   registry says of it (its description and the keys it requires). Automatic rescans do not ask.
 - To install or update Kitden, after your yes.
 - At most once a day, when the page opens, to ask PyPI (or, for a Homebrew install, the Homebrew
-  tap on GitHub) for the latest version number. The request carries the Kitden version;
-  as with any web request, PyPI or GitHub also see your IP address.
+  tap on GitHub; for a conda package, conda-forge on anaconda.org) for the latest version
+  number. The request carries the Kitden version; as with any web request, PyPI, GitHub or
+  Anaconda also see your IP address.
   This also happens when Kitden cannot update itself, and then the page shows the command to run.
 
 ## The plugin, the MCP server and your agent

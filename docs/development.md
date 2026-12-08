@@ -406,6 +406,11 @@ Then, with no step from you:
   merges it and makes the bottles. When the dependencies changed, the tap's daily autobump
   opens that pull request the next day instead. The run's summary shows each store's version;
   the Claude plugin directory and Glama show as "check by hand".
+- conda-forge follows by itself: its bot sees the new version on PyPI and opens a pull request
+  in [kitden-feedstock](https://github.com/conda-forge/kitden-feedstock), usually within a day.
+  Merge it when its checks pass. The bot changes only the version and the hash: when
+  `pyproject.toml` got other dependencies or another Python floor, or `listing.toml` another
+  `short`, change `recipe/recipe.yaml` in that pull request too.
 - Both of Kitden's plugin marketplaces read the plugin from the `release` branch. The
   marketplace files are still read from `main`; their plugin entry is a `git-subdir` source
   with `"ref": "release"`, which Claude Code and Codex both support (checked 2026-11-12:

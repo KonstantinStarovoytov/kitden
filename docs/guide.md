@@ -425,6 +425,16 @@ To update, use the Update button on the page, or run `brew upgrade kitden`. Home
 ready build where the tap has one for your system, and else builds from source, which takes a few
 minutes the first time.
 
+With conda, from [conda-forge](https://anaconda.org/conda-forge/kitden), in an environment with
+Python 3.13 or newer:
+
+```bash
+conda install -c conda-forge kitden
+```
+
+To update, run `conda update -c conda-forge kitden` and restart your clients: the page shows
+this command instead of the Update button. conda-forge gets a new version later than PyPI.
+
 ## Open the page again, and how it stops
 
 Closing the tab does not end Kitden. Run `kitden` or `kitden open` to open the same page
@@ -455,7 +465,8 @@ Plugins, skills and servers outside the gateway keep working without Kitden.
    should have it. Review and **Apply**. **Changes → Undo** of the move does the same.
 2. Still in **Gateway**, open each agent's **Details** and press **Disconnect from the
    gateway…**. Review and **Apply**. This takes the `kitden` entry out of that agent.
-3. Uninstall: `uv tool uninstall kitden` or `brew uninstall kitden`. The plugin has its own
+3. Uninstall: `uv tool uninstall kitden`, `brew uninstall kitden` or `conda remove kitden`. The
+   plugin has its own
    [uninstall commands](../plugins/kitden/README.md).
 
 Kitden's own data folder, with its backups, stays until you delete it:

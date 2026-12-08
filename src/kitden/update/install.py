@@ -1,4 +1,5 @@
-"""How Kitden was installed. Only `uv tool install` and Homebrew can be updated from the page."""
+"""How Kitden was installed. Only `uv tool install` and Homebrew can be updated from the page;
+a conda package is told its own command."""
 
 import os
 import re
@@ -10,11 +11,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-# What to tell the user to run when Kitden cannot update itself. None: not installed by uv or
-# brew (uvx, pip, source), where `uv tool upgrade` fails: the README's install line.
+# What to tell the user to run when Kitden cannot update itself. None: not installed by uv,
+# brew or conda (uvx, pip, source), where `uv tool upgrade` fails: the README's install line.
 MANUAL_COMMAND: dict[str | None, str] = {
     "uv": "uv tool upgrade kitden",
     "brew": "brew upgrade kitden",
+    "conda": "conda update -c conda-forge kitden",
     None: "uv tool install --python 3.13 kitden",
 }
 
@@ -53,6 +55,14 @@ def _detect_at(prefix: Path, which: Callable[[str], str | None]) -> Install | No
                 (str(brew / "bin" / "brew"), "upgrade", "kitden"),
             )
     return None
+
+
+def from_conda(prefix: Path | None = None) -> bool:
+    """Is Kitden a conda package in this Python's environment (conda-forge)? conda, mamba and
+    pixi each keep one `conda-meta/<name>-<version>-<build>.json` per package they installed.
+    Kitden does not update such a copy from the page: the tool that made the environment does."""
+    prefix = Path(sys.prefix) if prefix is None else prefix
+    return any((prefix / "conda-meta").glob("kitden-[0-9]*.json"))
 
 
 @dataclass(frozen=True)

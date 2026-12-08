@@ -9,6 +9,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Kitden from conda-forge:** `conda install -c conda-forge kitden` installs it. For such a
+  copy the page names conda's update command and asks conda-forge for the latest version (#326).
 - **A renamed folder keeps its chats:** in a folder that still has a link under its old name,
   `kitden scan` and the MCP tools read the folder's own chats, not the last chat from before
   the rename (#324).
