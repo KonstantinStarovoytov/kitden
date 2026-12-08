@@ -505,6 +505,26 @@ test('an undone change offers no Redo… once a later applied change made the sa
   assert.equal(Boolean(buttonIn(toast, 'Redo…')), false, 'no Redo… in the toast');
 });
 
+test('a change that cannot be undone or done again offers neither Undo nor Redo…', async () => {
+  await fresh();
+  const failed = { paths: [], backups: [], commands: [], error: 'Codex did not start.' };
+  show([
+    change('s1', TODAY, { state: 'stale', backup: 'none' }),
+    change('f1', TODAY_EARLIER, { state: 'restored', backup: 'back', technical: failed }),
+    change('b1', YESTERDAY, { state: 'undo_blocked' }),
+  ]);
+  for (const id of ['s1', 'f1']) {
+    assert.equal(buttonIn(cell(id, 'act'), 'Undo'), null, id);
+    await fire(row(id), 'click');
+    assert.equal(buttonIn(drawer, 'Undo'), null, id);
+    assert.equal(buttonIn(drawer, 'Redo…'), null, id);
+  }
+  // An Undo that stopped is tried again with Undo, not done again with Redo….
+  await fire(row('b1'), 'click');
+  assert.ok(buttonIn(drawer, 'Undo'));
+  assert.equal(buttonIn(drawer, 'Redo…'), null);
+});
+
 test('in a narrow window the first row is selected and no Details open', async () => {
   await fresh();
   globalThis.innerWidth = 800;
