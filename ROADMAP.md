@@ -11,7 +11,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 - **A renamed folder keeps its chats:** in a folder that still has a link under its old name,
   `kitden scan` and the MCP tools read the folder's own chats, not the last chat from before
-  the rename.
+  the rename (#324).
 
 ### 1.2.0
 
