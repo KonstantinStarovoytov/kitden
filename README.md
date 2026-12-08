@@ -45,7 +45,7 @@ It changes nothing until you press Apply, and every change can be undone.</p>
   <a href="https://github.com/KonstantinStarovoytov/kitden/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
 </p>
 
-### See whether your skills fit
+### See which skills got cut
 
 Every chat starts with the list of your skills, and that list has a small budget: 1% of the
 context window in Claude Code (or the share you set), 2% in Codex. Past it, some skills go by
@@ -58,7 +58,7 @@ take a larger limit: the page shows what it costs. For Claude Code it also shows
 <img src="docs/images/readme/context-light.png#gh-light-mode-only" width="860" alt="Context for Claude Code on the sample. In the last chat, in a 200K window, 4 of 20 skills showed only a name; in a 1M window all 20 would fit. A bar shows the skill list against its limit of 8,000 characters, 1% of the window. Under it the skills stand in groups by source: Built into Claude Code, 15 skills, 7,604 characters; the plugin superpowers, 2 skills, 1 showed only a name, with its Turn off switch; Your skills, 3 skills, all 3 showed only a name.">
 <img src="docs/images/readme/context-dark.png#gh-dark-mode-only" width="860" alt="Context for Claude Code on the sample. In the last chat, in a 200K window, 4 of 20 skills showed only a name; in a 1M window all 20 would fit. A bar shows the skill list against its limit of 8,000 characters, 1% of the window. Under it the skills stand in groups by source: Built into Claude Code, 15 skills, 7,604 characters; the plugin superpowers, 2 skills, 1 showed only a name, with its Turn off switch; Your skills, 3 skills, all 3 showed only a name.">
 
-### Everything your agents load, on one map
+### Every MCP server, plugin and skill your agents load, on one map
 
 Claude Code, Codex and Cursor each keep their own settings. Kitden puts their plugins, skills,
 MCP servers and hooks on one map, so what one agent has and another lacks shows
