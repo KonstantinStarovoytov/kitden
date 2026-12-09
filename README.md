@@ -151,6 +151,6 @@ Want to help? [Pick a good first issue](https://github.com/KonstantinStarovoytov
 [Contributing](https://github.com/KonstantinStarovoytov/kitden/blob/main/CONTRIBUTING.md) ·
 [Apache-2.0](https://github.com/KonstantinStarovoytov/kitden/blob/main/LICENSE)
 
-<p align="center"><sub>Listed on</sub><br><a href="https://glama.ai/mcp/servers/KonstantinStarovoytov/kitden"><img src="https://glama.ai/mcp/servers/KonstantinStarovoytov/kitden/badges/score.svg" alt="Kitden on Glama"></a> <a href="https://mcprush.com/to/kitden-mcp?ref=badge"><img src="https://mcprush.com/badge/kitden-mcp/score.svg" alt="Kitden MCP on mcprush"></a> <a href="https://m8ven.ai/mcp/konstantinstarovoytov-kitden-14dddz?s=readme"><img src="https://m8ven.ai/badge/mcp/konstantinstarovoytov-kitden-14dddz" alt="M8ven Score"></a></p>
+<p align="center"><sub>Listed on</sub><br><a href="https://glama.ai/mcp/servers/KonstantinStarovoytov/kitden"><img src="https://glama.ai/mcp/servers/KonstantinStarovoytov/kitden/badges/score.svg" alt="Kitden on Glama"></a> <a href="https://mcprush.com/to/kitden-mcp?ref=badge"><img src="https://mcprush.com/badge/kitden-mcp/score.svg" alt="Kitden MCP on mcprush"></a> <a href="https://m8ven.ai/mcp/konstantinstarovoytov-kitden-14dddz?s=readme"><img src="https://m8ven.ai/badge/mcp/konstantinstarovoytov-kitden-14dddz" alt="M8ven Score"></a> <a href="https://mcpservers.org/servers/konstantinstarovoytov/kitden"><img src="https://mcpservers.org/badge.svg" alt="Listed on mcpservers.org"></a></p>
 
 <!-- mcp-name: io.github.KonstantinStarovoytov/kitden -->
