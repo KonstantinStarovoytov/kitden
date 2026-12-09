@@ -20,13 +20,15 @@ nothing from it.
   skills in `skills/.system` of the Codex home and `[skills.bundled]` in its `config.toml`, to list
   those skills and tell whether they are off. It reads the
   `plugin.json` of each plugin in Claude Code's skills folder and in `~/.cursor/plugins/local`,
-  for the plugin's name and whether it is on by default, and the size of each `CLAUDE.md`.
+  for the plugin's name and whether it is on by default, and the size of each `CLAUDE.md`. Of a
+  project's skills, commands and agents and a plugin's skills it reads up to 65 KB, only to tell
+  whether the frontmatter is over 64 KB.
 - Claude Code's organization files, `managed-settings.json`, the files in `managed-settings.d/`,
   `managed-mcp.json` and the `.claude/skills` folder, from
-  `/Library/Application Support/ClaudeCode` on macOS or `/etc/claude-code` on Linux. Kitden lists the organization's MCP servers, skills and plugin
-  settings from them, and from the settings it reads `strictPluginOnlyCustomization`,
-  `syncClaudeAiPlugins` and the organization's `enabledPlugins`, to show what the organization
-  turns off and why. It keeps none of it and never writes these files.
+  `/Library/Application Support/ClaudeCode` on macOS or `/etc/claude-code` on Linux. Kitden lists
+  the organization's MCP servers, skills and plugin settings from them, and from the settings it
+  reads `strictPluginOnlyCustomization`, `syncClaudeAiPlugins` and the organization's
+  `enabledPlugins`, to show what the organization turns off and why. It keeps none of it and never writes these files.
 - For the context check, what the client sent in your last chats, from the client's own chat
   files, and the skills the Claude app gives Claude Code, from the app's own folder. For Codex, also
   its model list (`models_cache.json`) and the window each turn of the chat started with, for the
