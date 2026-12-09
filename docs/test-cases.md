@@ -2112,7 +2112,7 @@ How to read it:
 |---|---|---|
 | 1 | Setup: the medium sample with dup-a, dup-b, dup-c and dup-d in ~/.claude/skills and ~/.cursor/skills | — |
 | 2 | Open Context | The fix says "1.1%: all 24 skills fit" and "more characters in every chat" |
-| 3 | Press **Set to 1.1%** in the fix | The button shows as pressed; the picture says "not measured (system prompt, MCP tools" |
+| 3 | Press **Set to 1.1%** in the fix | The button shows as pressed; the picture keeps the last chat's MCP tools and says "not measured (system prompt, instruction files, hooks, the chat)" |
 
 </details>
 
