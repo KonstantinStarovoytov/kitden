@@ -133,7 +133,7 @@ def test_save_writes_the_checkout_as_a_folder_in_the_home(tmp_path):
 
 def test_kitden_reads_the_newest_fixtures(tmp_path):
     # The shape test trusts these folders, so Kitden must read what they hold.
-    home = make_home(tmp_path, "claude_code/2.1.325", "codex/0.169.0")
+    home = make_home(tmp_path, "claude_code/2.1.340", "codex/0.169.0")
     items = build_inventory(home).items
     found = {(client, kind, name) for client, kind, name, *_ in rows(items, home)}
     for client in ("claude_code", "codex"):

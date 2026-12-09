@@ -7,6 +7,7 @@ import pytest
 from kitden.clients.base import PLUGIN_DISABLE, PLUGIN_ENABLE, PLUGIN_REMOVE
 from kitden.clients.claude_code import (
     AGENTS_IDS,
+    BIG_FRONT_OFF,
     NO_SYNC_OFF,
     NO_TYPE_OFF,
     ORG_OFF,
@@ -876,6 +877,34 @@ def test_a_claude_md_over_4_mib_is_off(tmp_path, no_version):
     (site / ".claude/rules/big.md").write_bytes(b"x" * (4 * 1024 * 1024 + 1))  # cut, not skipped
     scan = ClaudeCodeAdapter(home, read_version=no_version).scan()
     assert _skipped(scan) == {("instructions", "CLAUDE.local.md", "project")}
+
+
+def test_frontmatter_over_64_kb_turns_off_a_projects_and_a_plugins_file(tmp_path, no_version):
+    home = make_home(tmp_path, FIXTURE)
+    big = "---\ndescription: " + "x" * (64 * 1024) + "\n---\nbody\n"
+    near = "---\ndescription: " + "x" * (63 * 1024) + "\n---\n" + "y" * (64 * 1024)
+    site = home / "work/website/.claude"
+    (site / "skills/site-style/SKILL.md").write_text(big)
+    (site / "commands/deploy.md").write_text(big)
+    (site / "agents").mkdir()
+    (site / "agents/helper.md").write_text(big)
+    (site / "agents/small.md").write_text(near)  # a long body does not count
+    cache = home / ".claude/plugins/cache/claude-plugins-official/superpowers/7.0.0"
+    (cache / "skills/brainstorming/SKILL.md").write_text(big)
+    (home / ".claude/skills/mine").mkdir(parents=True)
+    (home / ".claude/skills/mine/SKILL.md").write_text(big)  # the user's own still loads
+    scan = ClaudeCodeAdapter(home, read_version=no_version).scan()
+    off = {
+        (str(i.kind), i.name, str(i.scope))
+        for i in scan.items
+        if i.change_hint == BIG_FRONT_OFF and i.enabled is Enabled.OFF
+    }
+    assert off == {
+        ("skill", "site-style", "project"),
+        ("instructions", "deploy", "project"),
+        ("instructions", "helper", "project"),
+        ("skill", "brainstorming", "plugin"),
+    }
 
 
 def test_the_reserved_name_turns_off_skills_and_commands(tmp_path, no_version):
