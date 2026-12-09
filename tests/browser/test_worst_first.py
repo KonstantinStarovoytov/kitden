@@ -65,8 +65,11 @@ def test_context_shows_the_fix_under_the_problem(page, demo):
     expect(fix).to_contain_text("more characters in every chat")
     fix.get_by_role("button", name="Set to 1.1%").click()
     expect(fix.get_by_role("button", name="Set to 1.1%")).to_have_attribute("aria-pressed", "true")
-    # 05-P6: what Kitden does not measure is said on the picture.
-    expect(page.locator(".ctx-zoom")).to_contain_text("not measured (system prompt, MCP tools")
+    # 05-P6: what Kitden does not measure is said on the picture. The demo's last chat sent
+    # MCP tools, so they are measured and stay out of that list after the change.
+    zoom = page.locator(".ctx-zoom")
+    expect(zoom.get_by_role("button", name=re.compile(r"^MCP tools: "))).to_be_visible()
+    expect(zoom).to_contain_text("not measured (system prompt, instruction files, hooks, the chat)")
 
 
 def test_one_search_box_finds_a_server_from_the_overview(page, demo):
