@@ -9,6 +9,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Big frontmatter shows Off:** a project's skill, command or agent, or a plugin's skill, whose
+  frontmatter is over 64 KB shows **Off** with the reason, as Claude Code 2.1.340 skips it (#332).
 - **Kitden from conda-forge:** `conda install -c conda-forge kitden` installs it. For such a
   copy the page names conda's update command and asks conda-forge for the latest version (#326).
 - **A renamed folder keeps its chats:** in a folder that still has a link under its old name,

@@ -110,6 +110,13 @@ MANAGED_MCP = "managed-mcp.json"
 # over 4 MiB is skipped.
 TOO_BIG = 4 * 1024 * 1024
 TOO_BIG_OFF = "Off: Claude Code skips a CLAUDE.md over 4 MiB."
+# checked 2026-12-09 (Claude Code CHANGELOG, 2.1.340; the docs do not say it yet): a skill, command
+# or agent from a project or a plugin does not load when the frontmatter at the top of its file
+# is over 64 KB. The user's own still load. Kitden counts the bytes between the `---` fences,
+# and lists no plugin commands or agents, so of a plugin only its skills can show this.
+BIG_FRONT = 64 * 1024
+BIG_FRONT_OFF = "Off: Claude Code skips a file whose frontmatter is over 64 KB."
+BIG_FRONT_SCOPES = (Scope.PROJECT, Scope.PLUGIN)
 # checked 2026-12-07 (code.claude.com/docs/en/skills, "Names reserved for synced skills";
 # /en/errors): from 2.1.282 a skill folder, a skill's `name`, or a file or folder in `commands`
 # named `anthropic-skills` or `anthropic-skills:<x>` does not load. A plugin's own parts do.
@@ -333,8 +340,39 @@ def _reserved(name: str) -> bool:
     return name == RESERVED or name.startswith(RESERVED + ":")
 
 
+def _front_over(path: Path) -> bool:
+    """True when the frontmatter at the top of a file, between its `---` fences, is over 64 KB.
+
+    Reads no more than the limit and a little: an opening fence with no closing one in that
+    much counts as over."""
+    try:
+        with path.open("rb") as f:
+            text = f.read(BIG_FRONT + 1024)
+    except OSError:
+        return False
+    start = text.find(b"\n") + 1
+    if not text.startswith(b"---") or start == 0:
+        return False
+    end = text.find(b"\n---", start - 1)
+    if end < 0:
+        return len(text) > BIG_FRONT + start
+    return end - start > BIG_FRONT
+
+
+def _big_front(item: Item) -> bool:
+    """A project's skill, command or agent, or a plugin's skill, whose frontmatter is over 64 KB."""
+    if item.client != CLIENT or item.scope not in BIG_FRONT_SCOPES:
+        return False
+    category = dict(item.summary).get("category")
+    if item.kind is not ItemKind.SKILL and category not in ("command", "agent"):
+        return False
+    return _front_over(Path(item.source.path or ""))
+
+
 def _skip_reason(item: Item) -> str | None:
     """Why Claude Code skips one of the user's or a project's own items, else None."""
+    if _big_front(item):
+        return BIG_FRONT_OFF
     if item.client != CLIENT or item.scope not in OWN_SCOPES:
         return None
     fields = dict(item.summary)
@@ -363,6 +401,8 @@ def _apply_skips(items: list[Item]) -> list[Item]:
     out = []
     for i in items:
         why = _skip_reason(i)
+        if why == BIG_FRONT_OFF and i.enabled is Enabled.OFF:
+            why = None  # an item of a plugin that is off keeps its own reason
         if why:
             i = replace(i, enabled=Enabled.OFF, change_hint=why, project_rules=(), skill_state=None)
         if why == NO_TYPE_OFF:

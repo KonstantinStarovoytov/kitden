@@ -1,0 +1,18 @@
+{
+  "plugins": {
+    "kitden@kitden": [
+      {
+        "scope": "user",
+        "installPath": "{HOME}/.claude/plugins/cache/kitden/kitden/1.2.0",
+        "version": "1.2.0",
+        "installedAt": "2026-12-09T15:24:17.871Z",
+        "lastUpdated": "2026-12-09T15:24:17.871Z",
+        "gitCommitSha": "ab8ab5b5f2c5c3a79153b05e78b1bd607f1ca010",
+        "entryDeclarations": {
+          "strict": true,
+          "sourceIsExternal": true
+        }
+      }
+    ]
+  }
+}
