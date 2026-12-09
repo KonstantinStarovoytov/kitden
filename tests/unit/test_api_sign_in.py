@@ -161,17 +161,21 @@ def test_a_server_kitden_cannot_register_with_asks_for_a_token_at_once(home):
         fake.stop()
 
 
+# Long, so a random id in an answer cannot hold it by chance (a short one did).
+OWN_SECRET = "SENTINEL_SECRET_OWN_APP"
+
+
 def test_own_app_sign_in_joins_the_preview_and_applies(home, fake_keychain):
     """The person signs in with their own app: the row joins the preview, Apply keeps the
     client and the server's URLs in the Keychain item, and the page never gets the secret."""
-    fake = FakeOAuth(no_registration=True, client_secret="s3")
+    fake = FakeOAuth(no_registration=True, client_secret=OWN_SECRET)
     try:
         add_claude(home, "signer", {"type": "http", "url": fake.url})
         opened = Opened()
         with page_for(home, opened) as page:
             first = batch_move(page, home, "signer")
             id = first.json()["needs"]["sign_in"]
-            given = {"id": id, "client_id": " app-1 ", "client_secret": " s3 "}
+            given = {"id": id, "client_id": " app-1 ", "client_secret": f" {OWN_SECRET} "}
             started = page.post("/api/sign-in/start", json=given, headers=POST)
             assert started.status_code == 200, started.text
             location = urlsplit(browser(opened[-1]))
@@ -187,10 +191,10 @@ def test_own_app_sign_in_joins_the_preview_and_applies(home, fake_keychain):
             applied = page.post(f"/api/changes/{joined.json()['id']}/apply", headers=POST)
             assert applied.json()["state"] == "verified", applied.json()
         answers = [first, started, back, waited, joined, applied]
-        assert all("s3" not in answer.text for answer in answers)
+        assert all(OWN_SECRET not in answer.text for answer in answers)
         stored = json.loads(keychain_items(fake_keychain)["kitden signer/sign-in"])
         assert stored["client"]["client_id"] == "app-1"
-        assert stored["client"]["client_secret"] == "s3"
+        assert stored["client"]["client_secret"] == OWN_SECRET
         assert stored["metadata"]["token_endpoint"] == f"{fake.base}/token"
         assert fake.authorize_queries[-1]["client_id"] == "app-1"
     finally:
