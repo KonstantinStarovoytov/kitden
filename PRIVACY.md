@@ -20,7 +20,9 @@ nothing from it.
   skills in `skills/.system` of the Codex home and `[skills.bundled]` in its `config.toml`, to list
   those skills and tell whether they are off. It reads the
   `plugin.json` of each plugin in Claude Code's skills folder and in `~/.cursor/plugins/local`,
-  for the plugin's name and whether it is on by default, and the size of each `CLAUDE.md`.
+  for the plugin's name and whether it is on by default, and the size of each `CLAUDE.md`. Of a
+  project's skills, commands and agents and a plugin's skills it reads up to 65 KB, only to tell
+  whether the frontmatter is over 64 KB.
 - Claude Code's organization files, `managed-settings.json`, `managed-mcp.json` and the
   `.claude/skills` folder, from `/Library/Application Support/ClaudeCode` on macOS or
   `/etc/claude-code` on Linux. Kitden lists the organization's MCP servers, skills and plugin
