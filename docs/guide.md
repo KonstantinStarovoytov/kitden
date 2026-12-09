@@ -110,8 +110,9 @@ Your organization can set Claude Code for you, in files on this computer. What i
 on has no switch either. Its MCP servers and skills are listed too.
 
 Claude Code skips some items of its own: a `CLAUDE.md` over 4 MiB, a skill or command named
-`anthropic-skills`, a project's or a plugin's skill, command or agent whose frontmatter is over
-64 KB, and a server with a `url` but no `type`. Kitden shows them **Off** with the reason. A project's hooks show as unknown until you trust its folder in Claude Code.
+`anthropic-skills`, a project's skill, command or agent or a plugin's skill whose frontmatter is
+over 64 KB, and a server with a `url` but no `type`. Kitden shows them **Off** with the reason. A
+project's hooks show as unknown until you trust its folder in Claude Code.
 
 A Codex server with `enabled = false` shows on the **Gateway** as **Off in Codex**, with **Turn on
 in Codex for all projects…** in its **Details**.

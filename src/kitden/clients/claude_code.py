@@ -112,7 +112,8 @@ TOO_BIG = 4 * 1024 * 1024
 TOO_BIG_OFF = "Off: Claude Code skips a CLAUDE.md over 4 MiB."
 # checked 2026-12-09 (Claude Code CHANGELOG, 2.1.340; the docs do not say it yet): a skill, command
 # or agent from a project or a plugin does not load when the frontmatter at the top of its file
-# is over 64 KB. The user's own still load. Kitden counts the bytes between the `---` fences.
+# is over 64 KB. The user's own still load. Kitden counts the bytes between the `---` fences,
+# and lists no plugin commands or agents, so of a plugin only its skills can show this.
 BIG_FRONT = 64 * 1024
 BIG_FRONT_OFF = "Off: Claude Code skips a file whose frontmatter is over 64 KB."
 BIG_FRONT_SCOPES = (Scope.PROJECT, Scope.PLUGIN)
@@ -353,7 +354,7 @@ def _front_size(path: Path) -> int:
 
 
 def _big_front(item: Item) -> bool:
-    """A project's or a plugin's skill, command or agent whose frontmatter is over 64 KB."""
+    """A project's skill, command or agent, or a plugin's skill, whose frontmatter is over 64 KB."""
     if item.client != CLIENT or item.scope not in BIG_FRONT_SCOPES:
         return False
     category = dict(item.summary).get("category")
