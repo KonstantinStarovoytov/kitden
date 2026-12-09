@@ -421,7 +421,7 @@ How to read it:
 
 ## Library
 
-31 cases with a test · 8 with no test yet.
+32 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -776,7 +776,7 @@ How to read it:
 </details>
 
 <details>
-<summary><b>Details after a rescan</b> · 6</summary>
+<summary><b>Details after a rescan</b> · 7</summary>
 
 <details>
 <summary>L23. A copy moved out on disk drops from the open Details, which stay on the skill</summary>
@@ -865,6 +865,20 @@ How to read it:
 | 3 | Press **Turn off in some projects…** | **Back** shows |
 | 4 | Setup: duo's folder is moved out of ~/.claude/skills; wait 5 seconds | The step is not drawn again |
 | 5 | Press **Back** | The Details no longer mention .claude/skills; no **Keep this one…** button |
+
+</details>
+<details>
+<summary>L32. Details opened while an Undo ends show what the Undo brought back</summary>
+
+**Why:** Details whose content still waited under the loading bars when the Undo's reads came in kept the old state ("Off") until the next rescan<br>
+**Test:** `test_one_state.py::test_details_opened_as_an_undo_ends_show_its_result`<br>
+**Browsers:** all four, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: same sample changes as L17; the page opened with `?slow=10`, so the loading bars stay 1.6 s | — |
+| 2 | In the Library, turn superpowers off for all projects, then **Apply** in the tray | **Undo** shows |
+| 3 | Close the Details, click **Undo**, and at once open superpowers' Details in the Library plugins list | Details say "In Claude Code's skill list: 2 skills" |
 
 </details>
 

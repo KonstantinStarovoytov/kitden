@@ -14,6 +14,9 @@ What Kitden does today and what comes next. Ideas and bugs:
 - **A renamed folder keeps its chats:** in a folder that still has a link under its old name,
   `kitden scan` and the MCP tools read the folder's own chats, not the last chat from before
   the rename (#324).
+- **Details opened as an Undo ends show its result:** Details opened just before an Undo, an
+  Apply all or a rescan finished could keep the old state ("Off") until the next rescan. They
+  are now drawn again with what the change brought back.
 
 ### 1.2.0
 

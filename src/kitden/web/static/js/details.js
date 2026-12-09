@@ -3,7 +3,7 @@
 // (keepFrom, backToDetails). Gateway and Library Details are drawn from them.
 import { $, $$, button, el, joinWords, reportError, secretsWord, shortPath, withFocusKey } from "./dom.js";
 import { fold } from "./motion.js";
-import { header, isPanelOpen, isQuiet, panelState } from "./panel.js";
+import { header, isPanelOpen, isQuiet, landing, panelState } from "./panel.js";
 import { ALL_PROJECTS, byClientOrder, callout, CLIENT_NAMES, folderName, ROUTE_WORDS, WAITING, WRITABLE } from "./parts.js";
 import { review } from "./review.js";
 import { data, projectPath } from "./store.js";
@@ -374,9 +374,11 @@ export function previewLook(node, words, label, waiting) {
 // What a press in this panel comes back to (backToDetails): `draw()` draws the panel again from
 // what it read, `read()` reads it again (when `stale`: after Apply all, review.js detailsAgain),
 // `focus` is the control pressed last, by its focus key, heard by one capture click listener on
-// each of `nodes` (the body and the footer), and `shown()` says whether the panel still shows them.
+// each of `nodes` (the body and the footer), and `shown()` says whether the panel still shows them:
+// on the page, or waiting there for the skeleton's 160 ms (panel.js landing), so a read that ends
+// while they wait draws the panel again and the old content never lands after it.
 export function keepFrom(draw, nodes, read = draw) {
-  const from = { draw, read, focus: null, shown: () => nodes.some((node) => node && node.isConnected) };
+  const from = { draw, read, focus: null, shown: () => nodes.some((node) => node && (node.isConnected || landing(node))) };
   panelState.from = from;
   const remember = (event) => {
     const node = event.target && event.target.closest ? event.target.closest("[data-focus]") : null;

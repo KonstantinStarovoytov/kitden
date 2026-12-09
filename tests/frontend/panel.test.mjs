@@ -11,7 +11,7 @@ globalThis.MutationObserver = class { constructor(fn) { this.fn = fn; observers.
 const { FLOAT_MIN, addScope, afterParts, alignGroups, canShowReview, closeForProject, closePanel, holdPanel, chosenKeys, callsText, changeWords, floatRoom, floatTop, floatsAt, heldActions, initPanel, isPanelOpen, loadPanel, offerLabel, leftOutText, moveTargets, openPanel, panelState, projectLabel, review, reviewLede, stepTo, swapContent, toolRows, writingToolsOn } = await import('../../src/kitden/web/static/js/panel.js');
 const { CALM, reducedMotion } = await import('../../src/kitden/web/static/js/motion.js');
 const { readFileSync } = await import('node:fs');
-const { detailsCard, factsBlock, scopeWords } = await import('../../src/kitden/web/static/js/details.js');
+const { detailsCard, factsBlock, keepFrom, scopeWords } = await import('../../src/kitden/web/static/js/details.js');
 const { data, state } = await import('../../src/kitden/web/static/js/store.js');
 const { addToTray, cancelTray, changeOutcome, tray } = await import('../../src/kitden/web/static/js/tray.js');
 
@@ -996,6 +996,36 @@ test('a panel shows its skeleton, then its content rises', async () => {
     await wait(400);
     assert.equal(isPanelOpen(), false);
     assert.notDeepEqual(drawer.children, later);
+  } finally {
+    leaveFloatTest();
+  }
+});
+
+// Details drawn again after an Undo, an Apply all or a live rescan (review.js detailsAgain) ask
+// whether the panel still shows what it drew (keepFrom's shown()). Content that waits for the
+// skeleton's 160 ms is what the panel shows: asked then, the answer was no, the panel was not
+// drawn again, and the old content landed after the new read (the nightly's flaky
+// test_the_library_line_follows_an_apply).
+test('content that waits under the skeleton counts as shown, until other content takes its place', async () => {
+  const { drawer } = fakePanelPage();
+  try {
+    state.view = 'gateway';
+    windowIs(true);
+    loadPanel('Plugin');
+    const content = parts(2);
+    const from = keepFrom(() => {}, content);
+    openPanel(content);
+    assert.notDeepEqual(drawer.children, content);
+    assert.equal(from.shown(), true);
+    // Other content that comes meanwhile takes its place: the first is shown no more.
+    const newer = parts(2);
+    const next = keepFrom(() => {}, newer);
+    openPanel(newer);
+    assert.equal(from.shown(), false);
+    assert.equal(next.shown(), true);
+    // Closed while it waits, nothing is shown.
+    closePanel({ focus: false, instant: true });
+    assert.equal(next.shown(), false);
   } finally {
     leaveFloatTest();
   }
