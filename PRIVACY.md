@@ -21,9 +21,9 @@ nothing from it.
   those skills and tell whether they are off. It reads the
   `plugin.json` of each plugin in Claude Code's skills folder and in `~/.cursor/plugins/local`,
   for the plugin's name and whether it is on by default, and the size of each `CLAUDE.md`.
-- Claude Code's organization files, `managed-settings.json`, `managed-mcp.json` and the
-  `.claude/skills` folder, from `/Library/Application Support/ClaudeCode` on macOS or
-  `/etc/claude-code` on Linux. Kitden lists the organization's MCP servers, skills and plugin
+- Claude Code's organization files, `managed-settings.json`, the files in `managed-settings.d/`,
+  `managed-mcp.json` and the `.claude/skills` folder, from
+  `/Library/Application Support/ClaudeCode` on macOS or `/etc/claude-code` on Linux. Kitden lists the organization's MCP servers, skills and plugin
   settings from them, and from the settings it reads `strictPluginOnlyCustomization`,
   `syncClaudeAiPlugins` and the organization's `enabledPlugins`, to show what the organization
   turns off and why. It keeps none of it and never writes these files.

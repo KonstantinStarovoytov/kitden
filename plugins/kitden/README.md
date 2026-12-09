@@ -56,7 +56,7 @@ and Codex's `[skills] max_context_tokens`, and for Codex each cached plugin's `p
 for the plugin's name, Codex's own skills in `skills/.system` of the Codex home and
 `[skills.bundled]` in its `config.toml`, to list those skills and tell whether they are off. It reads the `plugin.json` of each plugin in Claude Code's skills folder
 and in `~/.cursor/plugins/local`, and the size of each `CLAUDE.md`. It also reads Claude Code's organization files, `managed-settings.json`,
-`managed-mcp.json` and the `.claude/skills` folder, from `/Library/Application Support/ClaudeCode` on macOS or
+the files in `managed-settings.d/`, `managed-mcp.json` and the `.claude/skills` folder, from `/Library/Application Support/ClaudeCode` on macOS or
 `/etc/claude-code` on Linux. From them it lists the organization's MCP servers, skills and plugin
 settings, and reads `strictPluginOnlyCustomization`, `syncClaudeAiPlugins` and the organization's `enabledPlugins`, to
 tell what the organization turns off and why. It keeps none of it and never writes these files. For

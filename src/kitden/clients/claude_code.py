@@ -104,6 +104,10 @@ AGENTS_IDS = ("cc-plugin-agents-md@builtin", "agents-md@builtin")
 # checked 2026-12-02 (code.claude.com/docs/en/managed-settings, /en/managed-mcp): the
 # organization's files, in kitden.system's claude_managed_dir.
 MANAGED_SETTINGS = "managed-settings.json"
+# checked 2026-12-09 (code.claude.com/docs/en/managed-settings, "Split a file-based policy across
+# teams"): every `*.json` in `managed-settings.d/` beside it, not hidden, merges after it in
+# name order. A later single value replaces, lists join without repeats, blocks merge key by key.
+MANAGED_DROP_INS = "managed-settings.d"
 MANAGED_MCP = "managed-mcp.json"
 # Items of the user's and projects' own that Claude Code skips, and why.
 # checked 2026-12-07 (code.claude.com/docs/en/memory, "My CLAUDE.md is too large"): a CLAUDE.md
@@ -439,6 +443,27 @@ def _org_off(item: Item) -> Item:
         project_rules=(),
         skill_state=None,
     )
+
+
+def _merge(base: dict, extra: dict) -> dict:
+    """`extra` merged over `base` as Claude Code merges the organization's settings files."""
+    out = dict(base)
+    for key, value in extra.items():
+        old = out.get(key)
+        if isinstance(old, dict) and isinstance(value, dict):
+            out[key] = _merge(old, value)
+        elif isinstance(old, list) and isinstance(value, list):
+            out[key] = old + [v for v in value if v not in old]
+        else:
+            out[key] = value
+    return out
+
+
+def _managed_files(managed: Path) -> list[Path]:
+    """The organization's settings files, in the order Claude Code merges them."""
+    folder = managed / MANAGED_DROP_INS
+    drop_ins = sorted(folder.glob("*.json")) if folder.is_dir() else []
+    return [managed / MANAGED_SETTINGS, *(f for f in drop_ins if not f.name.startswith("."))]
 
 
 def _locks(managed: dict) -> set[str]:
@@ -922,7 +947,12 @@ class ClaudeCodeAdapter(ClientAdapter):
         settings_known = not read.failed(settings_path)
 
         # The organization's files. One that cannot be read is a problem and counts as absent.
-        managed_settings = as_dict(read.json(self.managed / MANAGED_SETTINGS))
+        managed_settings: dict = {}
+        plugin_files: dict[str, Path] = {}  # the file whose value of each plugin wins
+        for path in _managed_files(self.managed):
+            part = as_dict(read.json(path))
+            managed_settings = _merge(managed_settings, part)
+            plugin_files |= dict.fromkeys(as_dict(part.get("enabledPlugins")), path)
         locks = _locks(managed_settings)
         org_plugins = {
             k: v
@@ -936,7 +966,7 @@ class ClaudeCodeAdapter(ClientAdapter):
                     kind=ItemKind.PLUGIN,
                     name=plugin_id,
                     source=file_source(
-                        self.managed / MANAGED_SETTINGS, CLIENT, f"enabledPlugins.{plugin_id}"
+                        plugin_files[plugin_id], CLIENT, f"enabledPlugins.{plugin_id}"
                     ),
                     scope=Scope.MANAGED,
                     enabled=_on(value),
