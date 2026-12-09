@@ -889,6 +889,7 @@ def test_frontmatter_over_64_kb_turns_off_a_projects_and_a_plugins_file(tmp_path
     (site / "agents").mkdir()
     (site / "agents/helper.md").write_text(big)
     (site / "agents/small.md").write_text(near)  # a long body does not count
+    (site / "agents/open.md").write_text("---\n" + "x" * (65 * 1024))  # no closing fence
     cache = home / ".claude/plugins/cache/claude-plugins-official/superpowers/7.0.0"
     (cache / "skills/brainstorming/SKILL.md").write_text(big)
     (home / ".claude/skills/mine").mkdir(parents=True)
@@ -903,6 +904,7 @@ def test_frontmatter_over_64_kb_turns_off_a_projects_and_a_plugins_file(tmp_path
         ("skill", "site-style", "project"),
         ("instructions", "deploy", "project"),
         ("instructions", "helper", "project"),
+        ("instructions", "open", "project"),
         ("skill", "brainstorming", "plugin"),
     }
 

@@ -340,17 +340,23 @@ def _reserved(name: str) -> bool:
     return name == RESERVED or name.startswith(RESERVED + ":")
 
 
-def _front_size(path: Path) -> int:
-    """The bytes of the frontmatter at the top of a file, between its `---` fences; 0 if none."""
+def _front_over(path: Path) -> bool:
+    """True when the frontmatter at the top of a file, between its `---` fences, is over 64 KB.
+
+    Reads no more than the limit and a little: an opening fence with no closing one in that
+    much counts as over."""
     try:
-        text = path.read_bytes()
+        with path.open("rb") as f:
+            text = f.read(BIG_FRONT + 1024)
     except OSError:
-        return 0
-    if not text.startswith(b"---"):
-        return 0
+        return False
     start = text.find(b"\n") + 1
+    if not text.startswith(b"---") or start == 0:
+        return False
     end = text.find(b"\n---", start - 1)
-    return 0 if start == 0 or end < 0 else max(end - start, 0)
+    if end < 0:
+        return len(text) > BIG_FRONT + start
+    return end - start > BIG_FRONT
 
 
 def _big_front(item: Item) -> bool:
@@ -360,7 +366,7 @@ def _big_front(item: Item) -> bool:
     category = dict(item.summary).get("category")
     if item.kind is not ItemKind.SKILL and category not in ("command", "agent"):
         return False
-    return _front_size(Path(item.source.path or "")) > BIG_FRONT
+    return _front_over(Path(item.source.path or ""))
 
 
 def _skip_reason(item: Item) -> str | None:
