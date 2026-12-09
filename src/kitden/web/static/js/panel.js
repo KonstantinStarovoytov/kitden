@@ -323,6 +323,12 @@ function land() {
 // Whether a panel opened now floats: the open one as it sits, else by the place and the window.
 const floatsNow = () => (isPanelOpen() ? floating : FLOATS.includes(state.view) && isWide());
 
+// Whether `node` is in the content that waits for the skeleton's 160 ms: the panel shows it, as
+// far as a redraw (review.js detailsAgain) asks, though it is not on the page yet.
+export function landing(node) {
+  return Boolean(loading && loading.content && loading.content.includes(node));
+}
+
 function stopLoading() {
   if (loading) clearTimeout(loading.timer);
   loading = null;

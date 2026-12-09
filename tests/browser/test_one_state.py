@@ -8,7 +8,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from tests.browser.conftest import change_states, origin, turn_off, wait_until
+from tests.browser.conftest import change_states, open_tab, origin, turn_off, wait_until
 from tests.browser.test_limit_line import open_codex, open_context
 
 pytestmark = pytest.mark.browser
@@ -98,6 +98,22 @@ def test_the_library_line_follows_an_apply(page, demo):
     details = library(page, PLUGIN)
     expect(details).to_contain_text("In Claude Code's skill list: 2 skills")
     expect(details).not_to_contain_text("Off")
+
+
+def test_details_opened_as_an_undo_ends_show_its_result(browser, demo):
+    # Details opened just before the Undo's reads come in wait under the loading bars for 160 ms;
+    # the redraw after the reads found nothing on the page and skipped them, and the old content
+    # landed after it ("Off" until the next rescan). ?slow=10 makes that wait 1.6 s, so the
+    # Undo always ends inside it (it was 1 run in 15 before).
+    with open_tab(browser, demo.url + "&slow=10") as tab:
+        open_context(tab)
+        turn_off(tab, "superpowers@demo-market")
+        tab.locator("#dock").get_by_role("button", name="Apply").click()
+        expect(tab.get_by_role("button", name="Undo")).to_be_visible(timeout=30000)
+        tab.keyboard.press("Escape")
+        tab.get_by_role("button", name="Undo").click()
+        details = library(tab, PLUGIN)
+        expect(details).to_contain_text("In Claude Code's skill list: 2 skills", timeout=30000)
 
 
 def test_all_projects_on_context_names_the_last_chats_folder(page, demo):
