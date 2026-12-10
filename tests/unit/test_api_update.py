@@ -98,11 +98,24 @@ def test_a_conda_install_names_conda_and_asks_conda_forge(tmp_path):
         asked.append(url)
         return json.dumps({"latest_version": NEWER}).encode()
 
-    with update_page(tmp_path, install=None, conda=True, fetch=conda_forge) as page:
+    with update_page(tmp_path, install=None, package="conda", fetch=conda_forge) as page:
         until(lambda: view(page)["latest"] == NEWER)
         answer = view(page)
         assert (answer["can_update"], answer["method"]) == (False, None)
         assert answer["command"] == "conda update -c conda-forge kitden"
+    assert asked == [CONDA_URL]
+
+
+def test_a_pixi_install_names_pixi_and_asks_conda_forge(tmp_path):
+    asked = []
+
+    def conda_forge(url):
+        asked.append(url)
+        return json.dumps({"latest_version": NEWER}).encode()
+
+    with update_page(tmp_path, install=None, package="pixi", fetch=conda_forge) as page:
+        until(lambda: view(page)["latest"] == NEWER)
+        assert view(page)["command"] == "pixi global update kitden"
     assert asked == [CONDA_URL]
 
 

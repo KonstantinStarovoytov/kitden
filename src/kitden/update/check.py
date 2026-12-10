@@ -46,7 +46,7 @@ def latest_version(method: str, fetch: Callable[[str], bytes]) -> str | None:
         if method == "brew":
             found = _FORMULA.search(fetch(TAP_URL).decode("utf-8", "replace"))
             return found.group(1) if found else None
-        if method == "conda":
+        if method in ("conda", "pixi"):
             return _stable(json.loads(fetch(CONDA_URL)).get("latest_version"))
     except (OSError, ValueError, AttributeError, http.client.HTTPException):
         pass
