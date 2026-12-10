@@ -1,13 +1,13 @@
 # Kitden roadmap
 
-Last updated: 2026-12-08
+Last updated: 2026-12-10
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
 
 ## Done
 
-### Not yet released
+### 1.3.0
 
 - **Organization settings split into files:** Kitden also reads the files in Claude Code's
   `managed-settings.d/` folder, merged after `managed-settings.json` as Claude Code merges them.
