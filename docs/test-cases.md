@@ -8,7 +8,7 @@ How to read it:
 
 - A section is a tab of the page. Open a feature, then a case. One case is one browser test.
 - Each row is a step and what the test checks right after it ("—": nothing yet).
-- **Browsers:** "all four" is Chromium, Chrome, Firefox and WebKit. Browser tests run every
+- **Browsers:** "all three" is Chrome, Firefox and WebKit. Browser tests run every
   night on the demo sample, with no network and no real client; they do not run on pull requests.
 - **No test yet:** no browser test does it. Unit or the page's Node tests may cover a part.
 - **By hand: H\<n\>:** a [hand case](#by-hand), for what needs a signed-in client.
@@ -25,7 +25,7 @@ How to read it:
 
 **Why:** A fixed limit would still be shown as a problem to a person.<br>
 **Test:** `test_context_numbers.py::test_after_apply_the_overview_card_says_a_new_chat_shows_it`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -39,7 +39,7 @@ How to read it:
 
 **Why:** The Overview would promise a number of problems that does not match what a person sees.<br>
 **Test:** `test_context_counts.py::test_the_lede_counts_the_cards_it_shows`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -52,7 +52,7 @@ How to read it:
 
 **Why:** the biggest problem would hide below smaller ones and its fix would be a page away<br>
 **Test:** `test_worst_first.py::test_the_first_card_is_the_skill_list_with_its_fix`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -66,7 +66,7 @@ How to read it:
 
 **Why:** many cards of one kind would push every other problem off the screen<br>
 **Test:** `test_worst_first.py::test_many_copy_cards_fold_into_one_row`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -81,7 +81,7 @@ How to read it:
 
 **Why:** the person would not know which file is broken or where to find it<br>
 **Test:** `test_worst_first.py::test_the_unreadable_file_card_names_its_project_and_copies_its_path`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -94,7 +94,7 @@ How to read it:
 
 **Why:** A person would not learn that a server's tools were missing from their last chat.<br>
 **Test:** `test_context_tools.py::test_the_overview_says_which_servers_did_not_connect`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -113,7 +113,7 @@ How to read it:
 
 **Why:** A person would be offered to keep one copy where that would remove a plugin's copy they still need.<br>
 **Test:** `test_context_counts.py::test_the_copies_card_of_a_skill_a_plugin_also_has_says_keep_one_only_where_it_can`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -127,7 +127,7 @@ How to read it:
 
 **Why:** the person would not see which copies load or where they are<br>
 **Test:** `test_numbers.py::test_keep_one_lands_on_the_skill_with_its_copies_named`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -141,7 +141,7 @@ How to read it:
 
 **Why:** removing a copy could take a skill from another client, or Undo could not bring the folder back<br>
 **Test:** `test_numbers.py::test_keep_one_copy_goes_through_preview_apply_and_undo`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -157,7 +157,7 @@ How to read it:
 
 **Why:** two pages would give different numbers for the same skill<br>
 **Test:** `test_numbers.py::test_the_library_counts_the_copies_the_overview_counts`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -176,7 +176,7 @@ How to read it:
 
 **Why:** the page would not open, or would not show the clients<br>
 **Test:** `test_flows.py::test_the_page_opens_on_the_sample`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -208,7 +208,7 @@ How to read it:
 
 **Why:** A person would not see which items a pending change touches when they switch between list and map or tabs.<br>
 **Test:** `test_one_state.py::test_a_waiting_change_is_marked_on_every_row_and_card`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -224,7 +224,7 @@ How to read it:
 
 **Why:** A person would not see that a pending change also reaches Cursor, or that an add or move is still waiting.<br>
 **Test:** `test_one_state.py::test_adds_moves_and_every_client_a_change_reaches_are_marked`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -241,7 +241,7 @@ How to read it:
 
 **Why:** A person would look for a switch that does not exist and not learn why.<br>
 **Test:** `test_same_actions.py::test_where_a_client_has_no_switch_the_page_says_so_there`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -290,7 +290,7 @@ How to read it:
 
 **Why:** a person who asked for less motion would still get fading pages<br>
 **Test:** `test_page_change.py::test_with_reduced_motion_a_page_change_draws_the_new_page_at_once`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -310,7 +310,7 @@ How to read it:
 
 **Why:** a search for a server from the Overview would land on a page that has no servers<br>
 **Test:** `test_worst_first.py::test_one_search_box_finds_a_server_from_the_overview`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -324,7 +324,7 @@ How to read it:
 
 **Why:** the top bar would look crooked<br>
 **Test:** `test_top_bar.py::test_the_magnifier_and_slash_sit_ten_pixels_inside_the_box`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -336,7 +336,7 @@ How to read it:
 
 **Why:** the count would push the "/" against the box's edge<br>
 **Test:** `test_top_bar.py::test_the_chip_and_slash_keep_their_room_while_a_search_counts`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -348,7 +348,7 @@ How to read it:
 
 **Why:** in a narrow window the top bar would crowd and the page would scroll sideways<br>
 **Test:** `test_top_bar.py::test_at_800_px_the_search_box_keeps_its_room_and_the_page_does_not_scroll_sideways`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -367,7 +367,7 @@ How to read it:
 
 **Why:** in a narrow window the highlight would point at the wrong page after the count changes<br>
 **Test:** `test_rail_row.py::test_the_mark_stays_on_its_link_when_the_count_changes`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -380,7 +380,7 @@ How to read it:
 
 **Why:** the icon row would look uneven in a narrow window<br>
 **Test:** `test_rail_row.py::test_the_icons_are_spaced_evenly_with_no_count`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -399,7 +399,7 @@ How to read it:
 
 **Why:** the browser's Back would leave the person on a blank or wrong page<br>
 **Test:** `test_back.py::test_back_to_the_first_page_opens_the_overview`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -431,7 +431,7 @@ How to read it:
 
 **Why:** A person would not know how much of the skill list a plugin takes, or could not jump between the Library and Context.<br>
 **Test:** `test_context_groups.py::test_the_library_says_what_a_plugin_takes_and_opens_its_group`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -445,7 +445,7 @@ How to read it:
 
 **Why:** A person would not see a plugin skill's share of the skill list, or could not find it on Context.<br>
 **Test:** `test_context_groups.py::test_a_plugins_skill_in_the_library_says_what_it_takes_and_opens_its_group`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -458,7 +458,7 @@ How to read it:
 
 **Why:** A person would delete a nested skill without being told, or Undo would not bring it back.<br>
 **Test:** `test_codex_nested.py::test_removing_the_outer_skill_names_the_inner_one_and_undo_brings_both_back`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -481,7 +481,7 @@ How to read it:
 
 **Why:** Keeping one copy would break a project's Codex setting that points at the other copy.<br>
 **Test:** `test_last_tails.py::test_keep_is_not_offered_where_a_codex_skills_config_names_a_copy`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -495,7 +495,7 @@ How to read it:
 
 **Why:** Keeping the plugin's copy would delete the user's folder that other projects still need.<br>
 **Test:** `test_keep_plain.py::test_a_plugins_copy_offers_no_keep`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -508,7 +508,7 @@ How to read it:
 
 **Why:** Keeping atlas's copy would delete the user's copy that other projects still need.<br>
 **Test:** `test_keep_plain.py::test_a_projects_copy_offers_no_keep`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -521,7 +521,7 @@ How to read it:
 
 **Why:** The preview would say the skill still loads, while a project is left with none.<br>
 **Test:** `test_keep_plain.py::test_remove_names_the_projects_left_without_the_skill`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -536,7 +536,7 @@ How to read it:
 
 **Why:** A person would see a project's copy called Codex's own, with no hint how to remove the shared copy.<br>
 **Test:** `test_keep_plain.py::test_a_projects_copy_is_named_as_that_projects_with_a_line_where_to_remove`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -549,7 +549,7 @@ How to read it:
 
 **Why:** The preview would say the skill is removed everywhere, while a project still loads its own copy.<br>
 **Test:** `test_keep_plain.py::test_remove_names_the_project_that_keeps_its_own_copy`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -564,7 +564,7 @@ How to read it:
 
 **Why:** The review a person just opened would be covered by Details a moment later.<br>
 **Test:** `test_keep_plain.py::test_a_review_opened_while_details_read_again_stays`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -586,7 +586,7 @@ How to read it:
 
 **Why:** A person who picks a client on the map would see the wrong skills lit, or the stack would jump, and could not tell which skills that client loads.<br>
 **Test:** `test_map_stacks.py::test_a_selected_client_lights_only_its_own_skills_on_a_stack_that_mixes_two`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -602,7 +602,7 @@ How to read it:
 
 **Why:** Hovering a client would not preview which skills it loads, or the stack would stay lit after the pointer leaves.<br>
 **Test:** `test_map_stacks.py::test_pointing_at_a_client_does_the_same_until_the_pointer_leaves_it`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -618,7 +618,7 @@ How to read it:
 
 **Why:** Picking a client while paging through skills would turn the page back or mark the wrong cards on either side.<br>
 **Test:** `test_map_stacks.py::test_a_selection_keeps_the_page_and_tells_the_stacks_beside_it_apart`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -633,7 +633,7 @@ How to read it:
 
 **Why:** A group that a client does not use at all would look as if the client uses it, or would shuffle its cards for nothing.<br>
 **Test:** `test_map_stacks.py::test_a_stack_with_none_of_the_clients_cards_dims_whole_and_keeps_its_front`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -654,7 +654,7 @@ How to read it:
 
 **Why:** The Library would claim facts about Cursor's skill list that Kitden cannot see, or disagree with Context about a project's list.<br>
 **Test:** `test_one_state.py::test_library_details_say_nothing_of_a_list_context_cannot_read`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -670,7 +670,7 @@ How to read it:
 
 **Why:** The Library and Context would give different sizes for the same plugin or skill, and a person would not know which to trust.<br>
 **Test:** `test_one_state.py::test_a_plugins_line_in_the_library_is_its_group_line_on_context`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -685,7 +685,7 @@ How to read it:
 
 **Why:** After turning a plugin off or undoing it, the Library would still show the old state.<br>
 **Test:** `test_one_state.py::test_the_library_line_follows_an_apply`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -701,7 +701,7 @@ How to read it:
 
 **Why:** A person could not turn a plugin back on in the project whose own settings turned it off.<br>
 **Test:** `test_one_state.py::test_a_project_view_offers_codexs_own_switch_for_a_plugin_its_settings_set`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -714,7 +714,7 @@ How to read it:
 
 **Why:** The Library would show a skill as On in a project where it only sends its name.<br>
 **Test:** `test_one_state.py::test_a_skill_set_to_name_only_in_a_projects_local_file_says_so_in_the_library`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -727,7 +727,7 @@ How to read it:
 
 **Why:** After turning a skill off, a person could not turn it on again from the same place, or the settings file would keep a leftover entry.<br>
 **Test:** `test_same_actions.py::test_a_skill_turned_off_in_the_library_turns_on_and_takes_name_only_there`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -749,7 +749,7 @@ How to read it:
 
 **Why:** A person could not see or turn off plugins that the Claude app adds from their account.<br>
 **Test:** `test_account_plugins.py::test_the_library_groups_them_and_turns_one_off_with_undo`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -764,7 +764,7 @@ How to read it:
 
 **Why:** Removing a plugin would leave its entry in Claude Code's settings.<br>
 **Test:** `test_plugins.py::test_a_sample_plugin_removed_from_claude_code_is_gone_from_its_settings`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -783,7 +783,7 @@ How to read it:
 
 **Why:** open Details would show a copy that no longer exists and offer to keep it<br>
 **Test:** `test_live_details.py::test_a_copy_moved_out_leaves_open_details`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -797,7 +797,7 @@ How to read it:
 
 **Why:** the page would keep showing Details of a skill that no longer exists<br>
 **Test:** `test_live_details.py::test_details_of_a_thing_that_is_gone_close`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -811,7 +811,7 @@ How to read it:
 
 **Why:** a keyboard user would lose their place each time the page rescans in the background<br>
 **Test:** `test_live_details.py::test_a_redraw_keeps_focus_and_scroll`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -826,7 +826,7 @@ How to read it:
 
 **Why:** a background rescan could drop or double a change the person already put in the tray<br>
 **Test:** `test_live_details.py::test_a_change_in_preview_stays`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -841,7 +841,7 @@ How to read it:
 
 **Why:** what the person opened would snap shut on every background rescan<br>
 **Test:** `test_live_details.py::test_more_and_a_fold_stay_open`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -856,7 +856,7 @@ How to read it:
 
 **Why:** a rescan would throw the person out of a step they are filling in, or Back would show old facts<br>
 **Test:** `test_live_details.py::test_a_step_waits_and_the_card_is_drawn_again_after_back`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -872,7 +872,7 @@ How to read it:
 
 **Why:** Details whose content still waited under the loading bars when the Undo's reads came in kept the old state ("Off") until the next rescan<br>
 **Test:** `test_one_state.py::test_details_opened_as_an_undo_ends_show_its_result`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -892,7 +892,7 @@ How to read it:
 
 **Why:** a keyboard user pressing Enter after Esc would add a plugin by mistake<br>
 **Test:** `test_lighter_page.py::test_escape_gives_focus_back_to_the_row_not_to_its_add_cell`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -906,7 +906,7 @@ How to read it:
 
 **Why:** after arriving from a link and closing Details, a keyboard user would lose their place<br>
 **Test:** `test_lighter_page.py::test_escape_after_an_arrival_gives_focus_to_the_selected_row`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -919,7 +919,7 @@ How to read it:
 
 **Why:** after closing Details a keyboard user would start again from the top<br>
 **Test:** `test_lighter_page.py::test_escape_after_a_click_on_a_row_gives_focus_to_that_row`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -956,7 +956,7 @@ How to read it:
 
 **Why:** A person could not raise the skill list limit from its Details, or could not take the change back.<br>
 **Test:** `test_limit_line.py::test_the_flag_opens_details_and_set_to_applies_then_undo_brings_the_first_state_back`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -973,7 +973,7 @@ How to read it:
 
 **Why:** A person dragging the limit would skip places, miss the suggested one, or be left with a change they took back.<br>
 **Test:** `test_limit_line.py::test_a_drag_moves_place_by_place_snaps_and_a_release_adds_the_row_with_no_read`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -990,7 +990,7 @@ How to read it:
 
 **Why:** A person could not set a limit just above the suggested one by dragging.<br>
 **Test:** `test_limit_line.py::test_a_drag_through_the_first_three_places_releases_on_the_third`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1006,7 +1006,7 @@ How to read it:
 
 **Why:** Hover words would cover the new next-chats tag right after a drag.<br>
 **Test:** `test_limit_line.py::test_the_hover_words_stay_off_the_tag_after_a_drag_until_the_pointer_comes_back`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1021,7 +1021,7 @@ How to read it:
 
 **Why:** Hover words would cover the new next-chats tag after a person sets the limit with keys.<br>
 **Test:** `test_limit_line.py::test_the_hover_words_stay_off_the_tag_after_a_key_move_until_the_pointer_comes_back`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1035,7 +1035,7 @@ How to read it:
 
 **Why:** A person who wants to call off a drag would still get a limit change.<br>
 **Test:** `test_limit_line.py::test_escape_during_a_drag_changes_nothing`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1050,7 +1050,7 @@ How to read it:
 
 **Why:** A keyboard user could not set the skill list limit.<br>
 **Test:** `test_limit_line.py::test_keys_only_tab_to_the_handle_move_commit_take_back_and_open_details`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1068,7 +1068,7 @@ How to read it:
 
 **Why:** A person could not go back to Claude Code's default limit.<br>
 **Test:** `test_limit_line.py::TestBackToTheDefault::test_the_line_drags_back_to_one_percent_and_apply_takes_the_key_out`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1083,7 +1083,7 @@ How to read it:
 
 **Why:** A person whose chat Kitden cannot rebuild would get no working fix for cut skills.<br>
 **Test:** `test_limit_line.py::TestCounted::test_the_line_drags_to_the_share_that_fits_the_count_and_the_page_after_apply`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1101,7 +1101,7 @@ How to read it:
 
 **Why:** A person with a raised limit could not lower it, or the bar would jump while the change waits.<br>
 **Test:** `test_limit_line.py::TestLowerPlace::test_a_drag_down_to_1_2_percent_applies_and_undo_puts_1_3_back`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1118,7 +1118,7 @@ How to read it:
 
 **Why:** A keyboard user could not lower a raised limit.<br>
 **Test:** `test_limit_line.py::TestLowerPlace::test_keys_down_to_1_1_percent_apply_and_undo`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1134,7 +1134,7 @@ How to read it:
 
 **Why:** The handle would tell a person a different count than the verdict while changes wait.<br>
 **Test:** `test_context_now.py::test_the_limit_line_counts_the_changes_waiting_in_the_preview`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1149,7 +1149,7 @@ How to read it:
 
 **Why:** With several changes waiting, the limit line would tell a person the wrong count.<br>
 **Test:** `test_context_now.py::test_the_handle_stays_when_the_preview_makes_everything_fit_and_the_limit_waits_too`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1164,7 +1164,7 @@ How to read it:
 
 **Why:** A Codex user would lose the limit line, or think the numbers are from their real chat when Kitden only counted.<br>
 **Test:** `test_context_off.py::TestCodexCounted::test_the_codex_line_is_there_and_said_as_a_count`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1178,7 +1178,7 @@ How to read it:
 
 **Why:** A person would see the global share instead of the share their project sets for itself.<br>
 **Test:** `test_one_state.py::test_a_projects_own_share_is_in_the_lede`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1197,7 +1197,7 @@ How to read it:
 
 **Why:** Dragging the limit would feel slow and jumpy.<br>
 **Test:** `test_limit_line.py::test_drag_steps_are_measured_and_fast`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1210,7 +1210,7 @@ How to read it:
 
 **Why:** The handle would jump roughly or stop off its place, so the line shows the wrong limit.<br>
 **Test:** `test_limit_line.py::test_the_handle_glides_to_the_next_place_and_ends_there`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1224,7 +1224,7 @@ How to read it:
 
 **Why:** On a narrow window a person could miss places or lose the readout off the screen.<br>
 **Test:** `test_limit_line.py::test_at_800_px_with_reduced_motion_the_drag_gives_the_same_places`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1237,7 +1237,7 @@ How to read it:
 
 **Why:** A person who asked for reduced motion would still see the line glide.<br>
 **Test:** `test_limit_line.py::test_with_reduced_motion_the_line_lands_on_each_place_at_once`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1250,7 +1250,7 @@ How to read it:
 
 **Why:** On a narrow window some limit places would be too close to pick with the mouse.<br>
 **Test:** `test_limit_line.py::test_at_800_px_the_twelve_places_are_apart_and_each_can_be_had_with_the_pointer`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1270,7 +1270,7 @@ How to read it:
 
 **Why:** A person could not fix cut Codex skill descriptions from Context.<br>
 **Test:** `test_limit_line.py::TestCodex::test_the_codex_line_drags_to_500_tokens_applies_and_undo`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1288,7 +1288,7 @@ How to read it:
 
 **Why:** A Codex user with many skills would be told the top limit fixes everything, or see two limits.<br>
 **Test:** `test_codex_top_limit.py::test_one_window_one_sentence_and_the_label_of_the_limit_set`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1310,7 +1310,7 @@ How to read it:
 
 **Why:** A person would not learn that new skills push more descriptions out of the list.<br>
 **Test:** `test_context_now.py::TestAdded::test_skills_added_after_the_chat_are_said_and_drawn_as_an_estimate`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1324,7 +1324,7 @@ How to read it:
 
 **Why:** After turning a skill off, a person would not see what the next chat will get.<br>
 **Test:** `test_context_now.py::test_a_skill_turned_off_after_the_chat_is_said_at_rest_until_undo`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1339,7 +1339,7 @@ How to read it:
 
 **Why:** After raising the limit a person would still see skills marked as not sent.<br>
 **Test:** `test_context_now.py::test_after_the_limit_is_raised_the_bar_shows_what_would_fit_now`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1353,7 +1353,7 @@ How to read it:
 
 **Why:** A Codex user would not learn that new skills get their descriptions cut.<br>
 **Test:** `test_context_now.py::TestCodexAdded::test_codex_skills_added_after_the_chat_are_said_and_drawn_as_an_estimate`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1367,7 +1367,7 @@ How to read it:
 
 **Why:** After turning a Codex skill off, a person would not see what the next chat will get.<br>
 **Test:** `test_context_now.py::TestCodexOff::test_a_codex_skill_turned_off_after_the_chat_is_said_at_rest_until_undo`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1388,7 +1388,7 @@ How to read it:
 
 **Why:** A removed skill would still count against the limit and the suggested fix would be wrong.<br>
 **Test:** `test_context_numbers.py::test_a_skill_removed_since_the_chat_is_gone_from_the_count`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1400,7 +1400,7 @@ How to read it:
 
 **Why:** A person's own skill would be hidden behind a built-in one of the same name.<br>
 **Test:** `test_context_numbers.py::test_a_skill_of_yours_named_like_a_built_in_one_is_a_skill_of_its_own`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1412,7 +1412,7 @@ How to read it:
 
 **Why:** A person would read or switch off the wrong one of two skills with one name.<br>
 **Test:** `test_context_numbers.py::test_each_of_two_skills_of_one_name_opens_its_own_details`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1428,7 +1428,7 @@ How to read it:
 
 **Why:** Turning off one skill would also drop another skill of the same name from the estimate.<br>
 **Test:** `test_context_numbers.py::test_the_estimate_turns_off_only_the_one_of_two_skills_of_one_name`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1442,7 +1442,7 @@ How to read it:
 
 **Why:** A person with many skills would get no fix and no reason why the list is full.<br>
 **Test:** `test_context_numbers.py::test_a_large_setup_gets_the_largest_share_and_the_cause_in_view`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1455,7 +1455,7 @@ How to read it:
 
 **Why:** A person would think a skill is off only in one project, or could not spot skills they never use.<br>
 **Test:** `test_context_counts.py::test_off_for_all_projects_reads_off_and_an_unused_skill_says_not_used`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1468,7 +1468,7 @@ How to read it:
 
 **Why:** With a project picked, pills would show another project's on/off states and mislead the person.<br>
 **Test:** `test_last_tails.py::test_a_picked_project_with_no_chat_shows_its_own_states`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1488,7 +1488,7 @@ How to read it:
 
 **Why:** A person could not find a Codex skill they turned off to turn it back on.<br>
 **Test:** `test_context_numbers.py::test_a_codex_skill_turned_off_stays_struck_through_with_its_switch`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1501,7 +1501,7 @@ How to read it:
 
 **Why:** A person could not turn off a skill Codex brings, and would be told Kitden lost a skill file that it actually read.<br>
 **Test:** `test_context_numbers.py::test_codex_own_skills_have_a_switch`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1514,7 +1514,7 @@ How to read it:
 
 **Why:** A person could not turn off a nested skill alone, or turning it off would take the outer skill too.<br>
 **Test:** `test_codex_nested.py::test_a_codex_skill_inside_another_one_has_a_switch_on_context`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1536,7 +1536,7 @@ How to read it:
 
 **Why:** Details and Context would give a person two different fixes for one problem.<br>
 **Test:** `test_context_numbers.py::test_a_cut_skills_details_name_the_fix_context_names`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1549,7 +1549,7 @@ How to read it:
 
 **Why:** A person would not learn that a plugin is off in one project because of that project's own settings.<br>
 **Test:** `test_one_state.py::test_all_projects_on_context_names_the_last_chats_folder`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1563,7 +1563,7 @@ How to read it:
 
 **Why:** Context and the Library would offer different switches for the same skill, or turning it on would not reach Codex's config.<br>
 **Test:** `test_same_actions.py::test_a_codex_skill_that_is_off_turns_on_from_context_and_the_library`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1578,7 +1578,7 @@ How to read it:
 
 **Why:** A person in a project view would get fewer or other plugin actions on Context than in the Library.<br>
 **Test:** `test_same_actions.py::test_with_a_project_picked_a_plugin_has_the_librarys_switches_on_context`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1592,7 +1592,7 @@ How to read it:
 
 **Why:** Context and the Library would offer different actions for the same skill.<br>
 **Test:** `test_one_panel.py::test_a_skill_has_one_details_panel_on_context_and_in_the_library`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1607,7 +1607,7 @@ How to read it:
 
 **Why:** A person would think a skill is on everywhere when it is off in the project of their last chat.<br>
 **Test:** `test_one_panel.py::test_a_skill_off_in_the_last_chats_project_says_where`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1627,7 +1627,7 @@ How to read it:
 
 **Why:** A person could not pick a row of skills in one move, or a drag would open Details by mistake.<br>
 **Test:** `test_context_pick.py::test_a_drag_from_a_pill_picks_what_it_crosses_and_opens_no_details`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1640,7 +1640,7 @@ How to read it:
 
 **Why:** A person could not pick a range of skills, or picking would take away the plain click that opens Details.<br>
 **Test:** `test_context_pick.py::test_cmd_click_and_shift_click_pick_and_a_plain_click_opens_details`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1655,7 +1655,7 @@ How to read it:
 
 **Why:** A keyboard user could not pick skills, or the key would scroll the page or open Details instead.<br>
 **Test:** `test_context_pick.py::test_shift_space_picks_from_the_keyboard_and_escape_lets_go`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1670,7 +1670,7 @@ How to read it:
 
 **Why:** The pills would jump when the pick bar shows or hides, and a person would click the wrong skill.<br>
 **Test:** `test_context_pick.py::test_picking_and_clearing_leave_every_pill_where_it_was`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1686,7 +1686,7 @@ How to read it:
 
 **Why:** Turning off several skills would make many changes to apply and undo one by one, or Undo would leave the settings changed.<br>
 **Test:** `test_context_pick.py::test_turn_off_two_skills_is_one_apply_and_one_undo`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1702,7 +1702,7 @@ How to read it:
 
 **Why:** One Escape would throw away both the pick and the open Details, or never close Details.<br>
 **Test:** `test_context_pick.py::test_escape_lets_the_pick_go_first_and_then_closes_details`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1717,7 +1717,7 @@ How to read it:
 
 **Why:** The check mark on a picked pill would be cut off, or a press low on a group head would start a selection band instead of folding the group.<br>
 **Test:** `test_context_pick.py::test_the_whole_group_head_folds_the_group_and_a_badge_is_whole`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1733,7 +1733,7 @@ How to read it:
 
 **Why:** A keyboard user would move focus to a pill they cannot see, because the pick bar covers it.<br>
 **Test:** `test_context_pick.py::test_a_pill_reached_by_tab_is_not_under_the_stuck_bar`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1753,7 +1753,7 @@ How to read it:
 
 **Why:** A person could not look at an older chat's skill list, or could not get back to their last chat.<br>
 **Test:** `test_chat_menu.py::test_pick_a_chat_and_go_back`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1768,7 +1768,7 @@ How to read it:
 
 **Why:** A keyboard user would be stuck in an open menu or lose their place on the page.<br>
 **Test:** `test_chat_menu.py::test_escape_closes_the_menu`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1782,7 +1782,7 @@ How to read it:
 
 **Why:** A reload or the browser's Back button would lose the chat a person picked.<br>
 **Test:** `test_chat_menu.py::test_back_and_reload_keep_the_pick`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1798,7 +1798,7 @@ How to read it:
 
 **Why:** An old chat picked for one client or project would show under another one, with wrong facts.<br>
 **Test:** `test_chat_menu.py::test_client_or_project_change_drops_the_pick`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1816,7 +1816,7 @@ How to read it:
 
 **Why:** An old link to a chat that is gone would show an empty or broken page.<br>
 **Test:** `test_chat_menu.py::test_a_stale_id_in_the_address_shows_the_default`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1828,7 +1828,7 @@ How to read it:
 
 **Why:** The Overview would report on an old chat a person only looked at, not their last one.<br>
 **Test:** `test_chat_menu.py::test_the_overview_still_reads_the_default`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1843,7 +1843,7 @@ How to read it:
 
 **Why:** On a narrow screen a long label would push the page sideways or spill out of its card.<br>
 **Test:** `test_chat_menu.py::test_a_long_label_wraps_on_a_phone`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1857,7 +1857,7 @@ How to read it:
 
 **Why:** A settings change on disk would close the menu under a person's hands while they choose.<br>
 **Test:** `test_chat_menu.py::test_a_live_rescan_keeps_the_menu_open`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1873,7 +1873,7 @@ How to read it:
 
 **Why:** The label would show a long worktree folder name instead of the project a person knows.<br>
 **Test:** `test_chat_label.py::test_a_chat_in_a_worktree_is_in_its_project`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1886,7 +1886,7 @@ How to read it:
 
 **Why:** With a project picked, chats run in its worktrees would be missing and an older chat would show.<br>
 **Test:** `test_chat_label.py::test_a_projects_chats_include_its_worktrees`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1901,7 +1901,7 @@ How to read it:
 
 **Why:** A long project name would break the window card or spill out of it.<br>
 **Test:** `test_chat_label.py::test_a_long_label_ends_in_dots_and_the_title_stays_on_one_line`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1921,7 +1921,7 @@ How to read it:
 
 **Why:** A person would not see what turning off a plugin does to the skill list before they apply it.<br>
 **Test:** `test_context_off.py::test_a_plugins_switch_waiting_in_the_preview_counts_in_the_verdict_and_on_the_line`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1936,7 +1936,7 @@ How to read it:
 
 **Why:** After turning off a plugin a person would still see its skills on, or a wrong estimate, until a new chat.<br>
 **Test:** `test_context_off.py::TestCounted::test_after_apply_the_plugins_skills_are_off_at_once_and_counted`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1952,7 +1952,7 @@ How to read it:
 
 **Why:** The group's switch would not show its effect, or would disagree with the same switch in Details.<br>
 **Test:** `test_context_groups.py::test_a_plugin_turned_off_from_its_header_counts_in_the_estimate_at_once`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1967,7 +1967,7 @@ How to read it:
 
 **Why:** A person could not fold a group, or a keyboard user could not reach the plugin's switch.<br>
 **Test:** `test_context_groups.py::test_a_header_opens_its_group_with_the_mouse_and_the_keyboard`<br>
-**Browsers:** all four, every night; in WebKit the test presses Option+Tab instead of Tab, as Safari does
+**Browsers:** all three, every night; in WebKit the test presses Option+Tab instead of Tab, as Safari does
 
 | # | Step | Expect |
 |---|---|---|
@@ -1984,7 +1984,7 @@ How to read it:
 
 **Why:** A person would think Cursor's plugin skills are missing instead of learning they are not listed.<br>
 **Test:** `test_one_state.py::test_cursor_says_why_its_plugins_skills_are_not_listed`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -1998,7 +1998,7 @@ How to read it:
 
 **Why:** A Codex plugin whose skills the last chat did not list would vanish from Context, and a person could not turn it off there.<br>
 **Test:** `test_one_state.py::TestPluginOn::test_a_codex_plugin_that_is_on_stays_on_context`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2011,7 +2011,7 @@ How to read it:
 
 **Why:** A person on Context would not know where an account plugin's skill comes from or how to turn it off.<br>
 **Test:** `test_account_plugins.py::test_on_context_its_skill_names_the_plugin_and_offers_its_switch`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2033,7 +2033,7 @@ How to read it:
 
 **Why:** A person could not see which of their skills Claude Code cut, or that Codex had room for all.<br>
 **Test:** `test_context.py::test_context_shows_the_last_chat_and_the_skills_that_were_cut`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2046,7 +2046,7 @@ How to read it:
 
 **Why:** With such a project picked, Context would say there is no chat and the Overview would drop its skill list card.<br>
 **Test:** `test_context.py::test_a_project_with_no_chat_of_its_own_shows_the_last_chat_there_is`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2059,7 +2059,7 @@ How to read it:
 
 **Why:** A person would take an agent's chat for their own and misread its skill list.<br>
 **Test:** `test_chat_choice.py::test_an_agents_chat_says_so_on_context_and_the_overview`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2073,7 +2073,7 @@ How to read it:
 
 **Why:** A newer agent's chat would take the place of the person's own last chat.<br>
 **Test:** `test_chat_choice.py::test_all_projects_still_shows_your_chat`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2092,7 +2092,7 @@ How to read it:
 
 **Why:** A person reading "4 of 20 skills showed only a name" could not jump to those skills.<br>
 **Test:** `test_verdict_link.py::test_the_count_opens_the_groups_of_its_skills_and_focuses_the_first`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2106,7 +2106,7 @@ How to read it:
 
 **Why:** A person who turned motion off would still get animations and smooth scrolling.<br>
 **Test:** `test_verdict_link.py::test_with_reduced_motion_the_link_still_focuses_and_nothing_moves`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2120,7 +2120,7 @@ How to read it:
 
 **Why:** the fix would hide behind a small label, and the picture would seem to measure everything<br>
 **Test:** `test_worst_first.py::test_context_shows_the_fix_under_the_problem`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2140,7 +2140,7 @@ How to read it:
 
 **Why:** A person could not see what the last chat sent for MCP tools, or would see a number Codex never gave.<br>
 **Test:** `test_context_tools.py::test_the_fact_opens_the_servers_and_only_claude_code_has_it`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2155,7 +2155,7 @@ How to read it:
 
 **Why:** A server that failed would hide among the others, with no reason given.<br>
 **Test:** `test_context_tools.py::test_servers_that_did_not_connect_come_first_in_amber`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2169,7 +2169,7 @@ How to read it:
 
 **Why:** A person would not learn that their last chat sent every MCP tool in full.<br>
 **Test:** `test_context_tools.py::test_a_chat_with_tool_search_off_is_amber_and_on_the_overview`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2201,7 +2201,7 @@ How to read it:
 
 **Why:** A person picking a client on the Gateway would see the wrong servers marked as that client's among those outside the gateway.<br>
 **Test:** `test_map_stacks.py::test_on_the_gateway_a_client_lights_only_its_own_servers_on_the_outside_stack`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2224,7 +2224,7 @@ How to read it:
 
 **Why:** A person could not find or turn on a server that Codex has switched off.<br>
 **Test:** `test_same_actions.py::test_a_codex_server_that_is_off_shows_as_off_and_turns_on`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2246,7 +2246,7 @@ How to read it:
 
 **Why:** A person could not pick several tools of a server at once to change them together.<br>
 **Test:** `test_gateway_pick.py::test_cmd_click_and_a_drag_pick_gateway_tools`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2261,7 +2261,7 @@ How to read it:
 
 **Why:** Rows would jump when the pick bar comes or goes, and a person would click the wrong tool.<br>
 **Test:** `test_gateway_pick.py::test_the_first_pick_and_clear_move_no_row`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2276,7 +2276,7 @@ How to read it:
 
 **Why:** In a short window the pick bar would scroll away and a person would lose the pick's actions.<br>
 **Test:** `test_gateway_pick.py::test_the_bar_stays_in_view_when_the_panel_scrolls`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2297,7 +2297,7 @@ How to read it:
 
 **Why:** Dragging a server onto the gateway would not move it, or Undo would not put the files back as they were.<br>
 **Test:** `test_map_drag.py::test_a_server_dragged_onto_the_gateway_is_moved_and_undo_from_the_toast_moves_it_back`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2312,7 +2312,7 @@ How to read it:
 
 **Why:** Move all would miss servers, move ones that must stay out, or change files before Apply.<br>
 **Test:** `test_move_all.py::test_move_all_moves_every_server_that_can_move`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2332,7 +2332,7 @@ How to read it:
 
 **Why:** Copying a server to Cursor would write a secret token into Cursor's file.<br>
 **Test:** `test_add_server.py::test_a_server_added_to_cursor_keeps_its_variable`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2346,7 +2346,7 @@ How to read it:
 
 **Why:** Copying a server to Codex would write a secret token into Codex's config.<br>
 **Test:** `test_add_server.py::test_a_server_added_to_codex_keeps_its_variable`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2366,7 +2366,7 @@ How to read it:
 
 **Why:** Removing a server would not reach Claude Code's file, would change it before Apply, or would take other servers with it.<br>
 **Test:** `test_remove_server.py::test_a_removed_direct_entry_is_gone_from_claude_codes_file`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2386,7 +2386,7 @@ How to read it:
 
 **Why:** A person with no gateway could not set it up from the map.<br>
 **Test:** `test_gateway_setup.py::test_set_up_adds_kitdens_entry_to_claude_code`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2406,7 +2406,7 @@ How to read it:
 
 **Why:** A person could not see which tools no agent uses, or turning them off would change a file before Apply.<br>
 **Test:** `test_gateway_calls.py::test_the_tools_nobody_calls_turn_off_together`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2445,7 +2445,7 @@ How to read it:
 
 **Why:** A person could not add a marketplace plugin to Claude Code, or Undo would leave it on.<br>
 **Test:** `test_plugins.py::test_a_plugin_added_from_this_computer_is_on_after_apply_and_gone_after_undo`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2460,7 +2460,7 @@ How to read it:
 
 **Why:** A long description would show twice or could not be read in full.<br>
 **Test:** `test_catalog_skill.py::test_read_more_shows_a_long_description_once`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2475,7 +2475,7 @@ How to read it:
 
 **Why:** A person could not add a catalog skill to Claude Code, or remove it again.<br>
 **Test:** `test_catalog_skill.py::test_a_skill_from_the_catalog_is_added_to_claude_code_and_removed`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2499,7 +2499,7 @@ How to read it:
 
 **Why:** A person could not page through many search results or open the one they want.<br>
 **Test:** `test_catalog_search.py::test_search_shows_more_and_opens_an_items_details`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2520,7 +2520,7 @@ How to read it:
 
 **Why:** A person's own GitHub source would not be searched or would be lost after a restart.<br>
 **Test:** `test_add_source.py::test_an_added_github_source_is_listed_and_kept`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2544,7 +2544,7 @@ How to read it:
 
 **Why:** after a Kitden restart a person could press Apply on a lost preview and get a half-done or silent change<br>
 **Test:** `test_gone_preview.py::test_apply_on_a_gone_preview_changes_nothing_and_offers_preview_again`<br>
-**Browsers:** all four, every night; in Chromium and WebKit the browser's own console line for the refused request is ignored
+**Browsers:** all three, every night; in Chrome and WebKit the browser's own console line for the refused request is ignored
 
 | # | Step | Expect |
 |---|---|---|
@@ -2561,7 +2561,7 @@ How to read it:
 
 **Why:** after re-running kitden open, an old tab would show a vague error instead of telling the person to use the new link<br>
 **Test:** `test_gone_preview.py::test_apply_after_a_restart_with_a_new_link_says_the_link_expired`<br>
-**Browsers:** all four, every night; in Chromium and WebKit the browser's own console line for the refused request is ignored
+**Browsers:** all three, every night; in Chrome and WebKit the browser's own console line for the refused request is ignored
 
 | # | Step | Expect |
 |---|---|---|
@@ -2584,7 +2584,7 @@ How to read it:
 
 **Why:** Apply could write over a change Claude Code made after the preview<br>
 **Test:** `test_preview_drift.py::test_settings_changed_under_a_preview_ask_for_a_new_one_and_cancel_writes_nothing`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2606,7 +2606,7 @@ How to read it:
 
 **Why:** the person could not dismiss the restart note, or old notes would come back<br>
 **Test:** `test_restart_strip.py::test_done_hides_the_strip_and_a_strip_got_before_stays_hidden`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2626,7 +2626,7 @@ How to read it:
 
 **Why:** a preview could change the person's settings before they press Apply<br>
 **Test:** `test_flows.py::test_a_preview_shows_the_change_and_writes_nothing`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2638,7 +2638,7 @@ How to read it:
 
 **Why:** Apply would not change anything, or the page would not say it did<br>
 **Test:** `test_flows.py::test_apply_writes_the_file_and_says_so`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2651,7 +2651,7 @@ How to read it:
 
 **Why:** the person could not take back a change<br>
 **Test:** `test_flows.py::test_undo_puts_the_file_back`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2670,7 +2670,7 @@ How to read it:
 
 **Why:** with two changes in the tray only one would be written<br>
 **Test:** `test_apply_all.py::test_apply_all_writes_both_changes_in_the_tray`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2690,7 +2690,7 @@ How to read it:
 
 **Why:** the person could not bring back a change they undid, or Redo would write without a preview<br>
 **Test:** `test_redo.py::test_redo_from_changes_makes_the_undone_change_again`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2726,7 +2726,7 @@ How to read it:
 
 **Why:** the person could not update Kitden from the page, or would not know it worked<br>
 **Test:** `test_update.py::test_update_to_a_new_version_reloads_the_page_on_it`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2748,7 +2748,7 @@ How to read it:
 
 **Why:** the person would not know that adding Kitden's entry connects a client to the gateway<br>
 **Test:** `test_agents_page.py::test_add_and_remove_say_all_they_do_in_one_name`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2779,7 +2779,7 @@ How to read it:
 
 **Why:** Catalog tests could reach the real internet and pass or fail by chance.<br>
 **Test:** `test_catalog_search.py::test_the_sample_has_the_network_guard_on`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2798,7 +2798,7 @@ How to read it:
 
 **Why:** README films would jump to a far-off date and every timer on the page would fire at once<br>
 **Test:** `test_recorder.py::test_filming_keeps_the_pages_own_time`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2812,7 +2812,7 @@ How to read it:
 
 **Why:** a film would be recorded with a wrong clock and nobody would notice<br>
 **Test:** `test_recorder.py::test_a_clock_that_stops_elsewhere_stops_the_recording`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
@@ -2825,7 +2825,7 @@ How to read it:
 
 **Why:** on a busy computer filming would fail for no real reason<br>
 **Test:** `test_recorder.py::test_a_pause_that_comes_too_late_is_asked_again`<br>
-**Browsers:** all four, every night
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|

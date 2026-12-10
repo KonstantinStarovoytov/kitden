@@ -90,21 +90,13 @@ def test_clients_installs_the_newest_and_runs_the_contract_tests_with_no_account
     assert not any(line.startswith("    name:") for line in job.splitlines())
 
 
-def test_browser_runs_the_page_in_chromium():
-    job = _jobs()["browser"]
-    assert "runs-on: ubuntu-latest" in job and "contents: read" in job
-    assert "playwright==1.64.1" in job and "playwright install --with-deps chromium" in job
-    assert "uv run --with playwright==1.64.1 python -m pytest -m browser -q" in job
-    # Without Playwright the browser tests skip and the night looks green: stop first.
-    assert 'uv run --with playwright==1.64.1 python -c "import playwright"' in job
-    # A slow Ubuntu mirror needs minutes for the system libraries (a night in 2026-11).
-    assert "timeout-minutes: 20" in job and "timeout-minutes: 10" in _step(job, "Install Chromium")
+def test_engines_runs_the_browser_tests_in_chrome_firefox_and_webkit():
+    # One job for the browser tests: a run in Playwright's Chromium as well only showed each
+    # failure of Chrome's engine twice, as two issues.
+    assert "browser" not in _jobs()
+    job = _jobs()["engines"]
     # The header's Why speaks for this job too.
     assert "nobody presses every button of the page before a release" in " ".join(TEXT.split())
-
-
-def test_engines_runs_the_browser_tests_in_chrome_firefox_and_webkit():
-    job = _jobs()["engines"]
     assert "leg: [chrome, firefox, webkit]" in job and "fail-fast: false" in job
     assert "runs-on: ${{ matrix.leg == 'webkit' && 'macos-latest' || 'ubuntu-latest' }}" in job
     assert "timeout-minutes: 20" in job and "contents: read" in job

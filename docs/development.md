@@ -30,10 +30,10 @@ uv run --with playwright==1.64.1 python -m pytest -m browser -q
 
 Use `python -m pytest`, not `pytest`: `uv run --with` can start the project's own pytest,
 which has no Playwright, and then every browser test skips. The tests run in Playwright's
-Chromium. `KITDEN_BROWSER=firefox` or `KITDEN_BROWSER=webkit` runs them in that engine
-(install it first, as above, with `firefox` or `webkit`), and
-`KITDEN_BROWSER_CHANNEL=chrome` in the Google Chrome installed on the computer. Another
-value stops the run. One engine per run, so a test's name is the same in every engine.
+Chromium; the nightly runs them in Chrome, the same engine. `KITDEN_BROWSER=firefox` or
+`KITDEN_BROWSER=webkit` runs them in that engine (install it first, as above, with `firefox`
+or `webkit`), and `KITDEN_BROWSER_CHANNEL=chrome` in the Google Chrome installed on the
+computer. Another value stops the run. One engine per run, so a test's name is the same in every engine.
 
 Built with Python 3.13+, uv, Starlette and the official MCP SDK. The page is plain ES modules
 and one CSS file under `src/kitden/web/static/`, with a strict Content-Security-Policy: no
@@ -275,7 +275,7 @@ are redrawn from that run alone, so list every release. A second run on the same
 | Unit and other tests (everything but contract and browser) | Every pull request and push to `main` (`release.yml`, macOS and Ubuntu); every night on four systems and two Pythons (`nightly.yml`, `systems`); daily on the newest dependencies (`latest-deps.yml`) | `uv run pytest -q` |
 | The page's Node tests | Every pull request; every night | `node --test tests/frontend/*.test.mjs` |
 | Contract tests against the real clients, no account | Every night against the newest Claude Code and Codex, macOS and Ubuntu (`clients`) | `uv run pytest -m contract` |
-| Browser tests | Every night: Chromium (`browser`), then Chrome, Firefox and WebKit (`engines`) | `uv run --with playwright==1.64.1 python -m pytest -m browser -q` |
+| Browser tests | Every night in Chrome, Firefox and WebKit (`engines`) | `uv run --with playwright==1.64.1 python -m pytest -m browser -q` |
 | The real keyring round trip (`tests/unit/test_real_keyring.py`) | Every pull request and every night, Ubuntu only | CI only |
 | The real Keychain and keyring, checks 17 to 21 (`tests/unit/test_real_secrets.py`) | Every night only (`systems`), with a keychain made for the run | CI only; skipped on your computer |
 
@@ -468,9 +468,8 @@ Once a day the tests also run on the newest versions of the dependencies
 `uv.lock`.
 Every night the tests also run on four systems and two Pythons
 (`.github/workflows/nightly.yml`): macOS on ARM and on Intel, Ubuntu on x64 and on ARM, each
-with Python 3.13 and 3.14. The `browser` job of the same workflow runs the browser tests in
-Chromium on Ubuntu. The `engines` job runs them again in Google Chrome and Firefox on Ubuntu
-and in WebKit on macOS.
+with Python 3.13 and 3.14. The `engines` job of the same workflow runs the browser tests in
+Google Chrome and Firefox on Ubuntu and in WebKit on macOS.
 When a part of the nightly run is red, the desk in kitden-sdlc opens a `ci-failure` issue
 for it, rewrites it each day and closes it when the part is green again.
 Once a week and after each push to `main`, OpenSSF Scorecard rates how the repository is kept

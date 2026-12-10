@@ -207,47 +207,10 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
-  # The page on the demo sample, in a real Chromium (tests/browser).
-  browser:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
-        with:
-          version: "0.10.10"
-      - run: uv sync --locked
-      # Playwright is not a project dependency: these steps add it for this run only, at the
-      # version the tests were written for, and fetch its Chromium with the system libraries.
-      - name: Install Chromium
-        # The system libraries come from the Ubuntu mirrors: seconds on a good night, minutes
-        # on a slow one. When the mirrors or the download are down, still fail in minutes.
-        timeout-minutes: 10
-        run: uv run --with playwright==1.64.1 playwright install --with-deps chromium
-      # Without Playwright the tests skip and the night looks green: stop here instead.
-      - name: Playwright imports
-        run: uv run --with playwright==1.64.1 python -c "import playwright"
-      - name: The browser tests
-        env:
-          KITDEN_TRACE_DIR: ${{ runner.temp }}/traces
-        run: uv run --with playwright==1.64.1 python -m pytest -m browser -q
-      # A failed test leaves a Playwright trace of its tabs (tests/browser/conftest.py).
-      - name: Keep the traces of failed tests
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: traces-browser
-          path: ${{ runner.temp }}/traces
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # The browser tests again, in Google Chrome, Firefox and WebKit, one engine a run
-  # (tests/browser/engines.py). No `name:` on purpose: kitden-sdlc reads the runs as
-  # `engines (<leg>)`, one part.
+  # The page on the demo sample in a real browser (tests/browser): Google Chrome, Firefox and
+  # WebKit, one engine a run (tests/browser/engines.py). No run in Playwright's Chromium:
+  # Chrome is the same engine, so it only showed each failure twice. No `name:` on purpose:
+  # kitden-sdlc reads the runs as `engines (<leg>)`, one part.
   engines:
     strategy:
       fail-fast: false
