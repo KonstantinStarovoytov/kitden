@@ -129,8 +129,21 @@ Install it and open it for your own setup (on Linux, first see the keyring line 
 uv tool install --python 3.13 kitden && kitden
 ```
 
-Or with Homebrew (`brew install konstantinstarovoytov/tap/kitden`) or conda
-(`conda install -c conda-forge kitden`), then `kitden`. See also [what stays the same from 1.0](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#what-stays-the-same-from-10).
+<details>
+<summary>Other ways to install</summary>
+
+```bash
+brew install konstantinstarovoytov/tap/kitden   # Homebrew
+conda install -c conda-forge kitden             # conda
+mamba install -c conda-forge kitden             # mamba
+pixi global install kitden                      # pixi
+```
+
+Then run `kitden`.
+
+</details>
+
+See also [what stays the same from 1.0](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#what-stays-the-same-from-10).
 
 ## Help build Kitden
 

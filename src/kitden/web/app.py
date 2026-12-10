@@ -672,7 +672,7 @@ def create_app(
     open_browser: Callable[[str], Any] = webbrowser.open,
     session: str | None = None,
     install: Install | None = None,
-    conda: bool = False,
+    package: str | None = None,
     fetch: Callable[[str], bytes] = fetch_latest,
     upgrade: Callable[[Install, Callable[[int], None], str], Awaitable[Outcome]] = run_upgrade,
     start_page: Callable[[Path, str], Any] | None = None,
@@ -769,9 +769,10 @@ def create_app(
     write_lock = asyncio.Lock()
 
     # Updating Kitden (spec 2026-11-11). Only the page server asks for the latest version, at
-    # most once a day; the demo never does. A conda package (`conda`) is not updated from the
-    # page: it asks conda-forge and names conda's command. Otherwise, without an install, uv's.
-    by_hand = "conda" if conda else None
+    # most once a day; the demo never does. A conda-forge package (`package`: conda or pixi) is
+    # not updated from the page: it asks conda-forge and names its tool's command. Otherwise,
+    # without an install, uv's.
+    by_hand = package
     update = UpdateRun()
     update_tasks: set[asyncio.Task] = set()
     can_update = install is not None and start_page is not None and home is not None and not demo

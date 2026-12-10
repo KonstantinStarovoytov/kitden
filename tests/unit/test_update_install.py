@@ -5,8 +5,8 @@ import subprocess
 from kitden.update.install import (
     MANUAL_COMMAND,
     Install,
+    conda_package,
     detect,
-    from_conda,
     installed_version,
     installs,
 )
@@ -65,7 +65,7 @@ def test_a_conda_package_is_seen_but_not_updated_from_the_page(tmp_path):
     env = tmp_path / "envs" / "tools"
     (env / "conda-meta").mkdir(parents=True)
     (env / "conda-meta" / "kitden-1.1.1-pyh98f672e_0.json").write_text("{}")
-    assert from_conda(env) is True
+    assert conda_package(env) == "conda"
     assert detect(env, which=lambda n: None) is None
 
 
@@ -75,8 +75,21 @@ def test_pip_inside_a_conda_environment_is_not_a_conda_package(tmp_path):
     (env / "conda-meta").mkdir(parents=True)
     (env / "conda-meta" / "python-3.13.1-h4f43103_105_cp313.json").write_text("{}")
     (env / "conda-meta" / "kitden-extras-1.0-0.json").write_text("{}")
-    assert from_conda(env) is False
-    assert from_conda(tmp_path / "no-such-folder") is False
+    assert conda_package(env) is None
+    assert conda_package(tmp_path / "no-such-folder") is None
+
+
+def test_pixi_global_is_told_pixi_and_not_conda(tmp_path):
+    # As `pixi global install kitden` lays it out (pixi 0.85.0): <PIXI_HOME>/envs/kitden next to
+    # <PIXI_HOME>/manifests/pixi-global.toml. Such a home seldom has conda.
+    pixi = tmp_path / ".pixi"
+    env = pixi / "envs" / "kitden"
+    (env / "conda-meta").mkdir(parents=True)
+    (env / "conda-meta" / "kitden-1.2.0-pyh98f672e_0.json").write_text("{}")
+    (pixi / "manifests").mkdir()
+    (pixi / "manifests" / "pixi-global.toml").write_text("version = 1\n")
+    assert conda_package(env) == "pixi"
+    assert detect(env, which=lambda n: None) is None
 
 
 def _install(tmp_path):
@@ -120,6 +133,7 @@ def test_manual_command_names_each_way():
         "uv": "uv tool upgrade kitden",
         "brew": "brew upgrade kitden",
         "conda": "conda update -c conda-forge kitden",
+        "pixi": "pixi global update kitden",
         None: "uv tool install --python 3.13 kitden",  # the README line: uvx, pip, source
     }
 
