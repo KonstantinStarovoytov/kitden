@@ -164,7 +164,10 @@ def test_apply_after_a_restart_with_a_new_link_says_the_link_expired(browser, re
         expect(dock.get_by_role("button", name="Open Changes")).to_have_count(0)
         assert all((demo.home / f / "dup-skill").exists() for f in FOLDERS)
         # The server refused the Apply first, then the tab's later reads, all as the old link.
-        assert APPLY.fullmatch(refused[0][0]), refused
+        # The update button's own look can come before it: on the demo it asks GET /api/update
+        # every 3 seconds for its first 30, as the demo never hears the latest version.
+        asked = [path for path, _ in refused if path != "/api/update"]
+        assert APPLY.fullmatch(asked[0]), refused
         assert {status for _, status in refused} == {401}, refused
     finally:
         context.close()

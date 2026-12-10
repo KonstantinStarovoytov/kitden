@@ -134,9 +134,17 @@ def pytest_runtest_makereport(item, call):
 @contextlib.contextmanager
 def serving(app, port: int):
     """The app served by uvicorn in a thread on 127.0.0.1:port, until the block ends; as
-    start_page in scripts/record_readme.py."""
+    start_page in scripts/record_readme.py. A test's own reads (page.request) keep their
+    connection open and do not try again when the server closes it as a read goes out. uvicorn
+    closes an idle one after 5 seconds: a test with about 5 seconds between two reads got
+    ECONNRESET once (WebKit nightly, 2026-12-10). Here an idle connection stays for the test."""
     config = uvicorn.Config(
-        app, host="127.0.0.1", port=port, log_level="warning", timeout_graceful_shutdown=2
+        app,
+        host="127.0.0.1",
+        port=port,
+        log_level="warning",
+        timeout_graceful_shutdown=2,
+        timeout_keep_alive=300,
     )
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)
