@@ -10,7 +10,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 ### Not yet released
 
 - **Kitden from pixi:** a copy from `pixi global install kitden` gets `pixi global update kitden`
-  on the page, not conda's command, which such a computer seldom has.
+  on the page, not conda's command, which such a computer seldom has (#344).
 - **Browser tests in three browsers:** every night they run in Google Chrome, Firefox and
   WebKit. The extra run in Chromium is gone: Chrome is the same engine, so a page bug showed
   twice, as two issues.
