@@ -9,6 +9,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Organization settings split into files:** Kitden also reads the files in Claude Code's
+  `managed-settings.d/` folder, merged after `managed-settings.json` as Claude Code merges them.
 - **Big frontmatter shows Off:** a project's skill, command or agent, or a plugin's skill, whose
   frontmatter is over 64 KB shows **Off** with the reason, as Claude Code 2.1.340 skips it (#332).
 - **Kitden from conda-forge:** `conda install -c conda-forge kitden` installs it. For such a

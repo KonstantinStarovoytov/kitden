@@ -790,6 +790,25 @@ def test_the_lock_turns_off_the_users_and_projects_own_items(tmp_path, no_versio
     assert plugin_parts and all(i.enabled is before[i.id] for i in plugin_parts)
 
 
+def test_drop_in_files_merge_after_the_organizations_settings(tmp_path, no_version):
+    home, org = _locked_home(tmp_path)
+    first = {"strictPluginOnlyCustomization": ["agents"], "enabledPlugins": {PLUGIN: True}}
+    (org / "managed-settings.json").write_text(json.dumps(first))
+    drop = org / "managed-settings.d"
+    drop.mkdir()
+    # Name order, not the order the files were written; hidden and non-JSON files are skipped.
+    (drop / "20-plugins.json").write_text(json.dumps({"enabledPlugins": {PLUGIN: False}}))
+    (drop / "10-locks.json").write_text(json.dumps({"strictPluginOnlyCustomization": ["mcp"]}))
+    (drop / ".30-hidden.json").write_text(json.dumps({"enabledPlugins": {PLUGIN: True}}))
+    (drop / "40-notes.txt").write_text(json.dumps({"enabledPlugins": {PLUGIN: True}}))
+    scan = _org_scan(home, org, no_version)
+    own = (Scope.USER, Scope.LOCAL, Scope.PROJECT)
+    locked = [i for i in scan.items if i.change_hint == ORG_OFF and i.scope in own]
+    assert {_what(i) for i in locked if i.kind is not ItemKind.PLUGIN} == {"agent", "mcp_server"}
+    (managed,) = [i for i in scan.items if i.name == PLUGIN and i.scope is Scope.MANAGED]
+    assert (managed.enabled, managed.source.path) == (Enabled.OFF, str(drop / "20-plugins.json"))
+
+
 def test_a_project_rule_does_not_turn_a_locked_skill_back_on(tmp_path, no_version):
     home, org = _locked_home(tmp_path, {"skillOverrides": {"brandkit": "on"}})
     plain = _org_scan(home, org, no_version)
