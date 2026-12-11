@@ -181,9 +181,14 @@ def test_the_readme_shows_the_hero_and_says_what_kitden_shows():
     light = f'<img src="docs/images/hero.svg#gh-light-mode-only" {size}'
     dark = f'<img src="docs/images/hero-dark.svg#gh-dark-mode-only" {size}'
     assert top.index("<h1") < top.index(light) < top.index(dark) < top.index("</h1>"), "hero first"
-    # No slogan: the line under the picture says what Kitden shows (2026-11-29).
-    says = "See what Claude Code, Codex and Cursor actually load, and which skills got cut."
-    assert f'<p align="center"><strong>{says}</strong></p>' in top
+    # No slogan: under the picture, the two things people complain of, in their words, then what
+    # Kitden shows; a person with two agents comes second, as most have one (2026-12-10).
+    asks = "Skills not triggering? Context full before you type?"
+    says = (
+        "See what Claude Code, Codex and Cursor really load, and fix it in one place. "
+        "Use more than one? Make them match."
+    )
+    assert f'<p align="center"><strong>{asks}</strong><br>{says}</p>' in top
     assert top.count("<h1") == 1 and "logo.svg" not in top
     assert (ROOT / "docs/images/logo.svg").exists()
 

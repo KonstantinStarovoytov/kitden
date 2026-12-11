@@ -3,7 +3,7 @@
   <img src="docs/images/hero-dark.svg#gh-dark-mode-only" width="640" alt="Kitden">
 </h1>
 
-<p align="center"><strong>See what Claude Code, Codex and Cursor actually load, and which skills got cut.</strong></p>
+<p align="center"><strong>Skills not triggering? Context full before you type?</strong><br>See what Claude Code, Codex and Cursor really load, and fix it in one place. Use more than one? Make them match.</p>
 
 ```bash
 uvx --python 3.13 kitden scan
