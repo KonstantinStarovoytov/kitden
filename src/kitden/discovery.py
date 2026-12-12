@@ -518,12 +518,43 @@ class Discovery:
         self, source: str, query: str, kind: str, offset: int = 0, order: str = "default"
     ) -> dict:
         """One page of ordered results and how many there are in all."""
-        known = next((s for s in self.sources() if s["id"] == source), None)
-        if known is None:
-            raise ValueError("Choose a known source.")
         query = query.strip()[:100]
-        if query and known["kind"] != "github" and len(query) < 3:
-            raise ValueError("Enter at least three characters to search online.")
+        failed: list[str] = []
+        if source == "all-github":
+            # The page adds this choice later (#101); sources() stays as it is. A source that
+            # cannot be read does not fail the search: its name is returned in "failed".
+            github_sources = [s for s in self.sources() if s["kind"] == "github"]
+            rows: list[dict] = []
+            errors: list[Exception] = []
+            for known in github_sources:
+                try:
+                    rows.extend(self.github(known["id"], query, kind))
+                except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+                    failed.append(known["name"])
+                    errors.append(error)
+            if github_sources and len(failed) == len(github_sources):
+                raise errors[0]
+        else:
+            known = next((s for s in self.sources() if s["id"] == source), None)
+            if known is None:
+                raise ValueError("Choose a known source.")
+            if query and known["kind"] != "github" and len(query) < 3:
+                raise ValueError("Enter at least three characters to search online.")
+            rows = self._one_source_rows(known["id"], query, kind)
+        if order == "name":
+            rows.sort(key=lambda row: row["name"].casefold())
+        else:
+            rows.sort(key=lambda row: rank(query, row))
+        page = rows[offset : offset + PAGE]
+        answer = {
+            "results": [self.public(self._remember(row)) for row in page],
+            "total": len(rows),
+        }
+        if source == "all-github":
+            answer["failed"] = failed
+        return answer
+
+    def _one_source_rows(self, source: str, query: str, kind: str) -> list[dict]:
         if source == "skills.sh":
             data = (
                 read_json("https://skills.sh/api/search?" + urlencode({"q": query, "limit": 30}))
@@ -548,17 +579,10 @@ class Discovery:
                 if kind in ("all", "skill")
                 else []
             )
-        elif source == "mcp-registry":
-            rows = registry_rows(query)
-        else:
-            rows = self.github(source, query, kind)
-
-        if order == "name":
-            rows.sort(key=lambda row: row["name"].casefold())
-        else:
-            rows.sort(key=lambda row: rank(query, row))
-        page = rows[offset : offset + PAGE]
-        return {"results": [self.public(self._remember(row)) for row in page], "total": len(rows)}
+            return rows
+        if source == "mcp-registry":
+            return registry_rows(query)
+        return self.github(source, query, kind)
 
     def _remember(self, row: dict) -> dict:
         """Keep a result by its id, also on disk, so an add can find it again after a restart."""
