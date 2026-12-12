@@ -2185,7 +2185,10 @@ def create_app(
             if learned:
                 events.publish("gateway_tools")  # the map shows what it needs now
             clients = [c["id"] for c in state.data["clients"] if c["status"] == "found"]
-            return JSONResponse({"results": rows, "total": found["total"], "clients": clients})
+            answer = {"results": rows, "total": found["total"], "clients": clients}
+            if "failed" in found:
+                answer["failed"] = found["failed"]
+            return JSONResponse(answer)
         except ValueError as error:
             return _error(str(error), 400)
         except (OSError, KeyError, TypeError):
