@@ -930,6 +930,84 @@ def test_github_source_pages_through_every_mcp_file(tmp_path, monkeypatch):
     assert len(reads) == 70, "each file is read once"
 
 
+def fake_github_trees(trees, failing=()):
+    def read(url):
+        repo = "/".join(url.split("/repos/")[1].split("/")[:2])
+        if repo in failing:
+            raise OSError(f"refused: {repo}")
+        if "/commits/" in url:
+            return {"sha": SHA}
+        if "/git/trees/" in url:
+            return {"tree": [{"path": path, "type": "blob"} for path in trees.get(repo, [])]}
+        raise AssertionError(url)
+
+    return read
+
+
+def test_all_github_search_combines_sources_in_order(tmp_path, monkeypatch):
+    trees = {
+        "acme/first": ["skills/zeta/SKILL.md", "skills/tidy/SKILL.md"],
+        "acme/second": ["skills/tidy/SKILL.md", "skills/alpha/SKILL.md"],
+    }
+    monkeypatch.setattr(discovery, "read_json", fake_github_trees(trees))
+    source = Discovery(tmp_path)
+    source.add_source("acme/first")
+    source.add_source("acme/second")
+    assert "all-github" not in [s["id"] for s in source.sources()]
+
+    found = source.search("all-github", "tidy", "skill")
+    # Both sources have a tidy: both rows stay, each with its own source.
+    assert [(r["name"], r["source"]) for r in found["results"]] == [
+        ("tidy", "acme/first"),
+        ("tidy", "acme/second"),
+    ]
+    assert found["total"] == 2
+    assert found["failed"] == []
+
+    # Equal rank keeps the order of sources(), then the order inside each source.
+    everything = source.search("all-github", "", "all")
+    assert [(r["name"], r["source"]) for r in everything["results"]] == [
+        ("zeta", "acme/first"),
+        ("tidy", "acme/first"),
+        ("tidy", "acme/second"),
+        ("alpha", "acme/second"),
+    ]
+
+    by_name = source.search("all-github", "", "all", order="name")
+    assert [(r["name"], r["source"]) for r in by_name["results"]] == [
+        ("alpha", "acme/second"),
+        ("tidy", "acme/first"),
+        ("tidy", "acme/second"),
+        ("zeta", "acme/first"),
+    ]
+
+
+def test_all_github_search_names_a_failed_source_and_goes_on(tmp_path, monkeypatch):
+    trees = {"acme/first": ["skills/tidy/SKILL.md"]}
+    monkeypatch.setattr(discovery, "read_json", fake_github_trees(trees, failing={"acme/second"}))
+    source = Discovery(tmp_path)
+    source.add_source("acme/first")
+    source.add_source("acme/second")
+
+    found = source.search("all-github", "tidy", "skill")
+
+    assert [r["source"] for r in found["results"]] == ["acme/first"]
+    assert found["failed"] == ["acme/second"]
+
+
+def test_all_github_search_fails_like_one_source_when_every_source_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        discovery,
+        "read_json",
+        fake_github_trees({}, failing={"anthropics/claude-plugins-official", "acme/first"}),
+    )
+    source = Discovery(tmp_path)
+    source.add_source("acme/first")
+
+    with pytest.raises(OSError, match="refused: anthropics/claude-plugins-official"):
+        source.search("all-github", "tidy", "skill")
+
+
 def test_a_search_keeps_what_the_catalog_says_of_the_held_server_only(tmp_path, monkeypatch):
     home = make_home(tmp_path, "claude_code/2.1.283")
     folder = data_dir(home)
