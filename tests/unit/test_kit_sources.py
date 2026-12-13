@@ -1026,3 +1026,26 @@ def test_a_copy_installed_as_a_link_is_not_its_own_twin(sandbox_b):
     scope, _ = compare(home, project, kit)
     assert len(scope.skills["tidy"]) == 1
     assert scope.unread_twins == frozenset()
+
+
+@needs_limits
+def test_an_unopened_twin_in_the_copys_own_folder_makes_it_unsure(sandbox_b):
+    home, project = sandbox_b
+    skills = project / ".agents/skills"
+    write_skill(skills / "foo", {"SKILL.md": "---\nname: tidy\n---\nTidy.\n"})
+    write_skill(skills / "tidy", {"SKILL.md": "---\nname: tidy\n---\nOther.\n"})
+    kit = parse_kit(export_kit([KitSkill("tidy", PUBLIC, COMMIT, "skills/tidy")]))
+    with locked(skills / "tidy"):
+        scope, rows = compare(home, project, kit)
+    assert len(scope.skills["tidy"]) == 1
+    assert scope.unread_twins == {"tidy"}
+    assert rows["tidy"] == ("Cannot verify", False)
+
+
+def test_one_folder_linked_from_a_second_skills_folder_is_still_here(sandbox_b):
+    home, project = sandbox_b
+    (project / ".agents/skills/review").symlink_to(home / ".agents/skills/review")
+    scope, rows = compare(home, project, recipient_kit())
+    assert len(scope.skills["review"]) == 1
+    assert scope.unread_twins == frozenset()
+    assert rows["review"] == ("Already here", False)

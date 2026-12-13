@@ -565,17 +565,14 @@ def _unread(root: Path, name: str) -> bool:
     return False
 
 
-def _root_of(item: Item) -> Path | None:
-    """The skills folder a skill was found in (where its link sits, for a linked folder)."""
-    if item.kind is not ItemKind.SKILL or item.scope is Scope.PLUGIN or not item.source.path:
-        return None
-    return Path(item.source.link_path or str(Path(item.source.path).parent)).parent
-
-
 def _skill_roots(adapters, client: str, project: str, items: list[Item]) -> list[Path]:
     """The skills folders this client reads here and outside any project: where its skills were
     found, and where an add would go."""
-    roots = {root for root in map(_root_of, items) if root is not None}
+    roots: set[Path] = set()
+    for item in items:
+        if item.kind is ItemKind.SKILL and item.scope is not Scope.PLUGIN and item.source.path:
+            found = item.source.link_path or str(Path(item.source.path).parent)
+            roots.add(Path(found).parent)
     adapter = (adapters or {}).get(client)
     if adapter is not None and adapter.skills_folder:
         roots |= {adapter.user_skills(), Path(project) / adapter.skills_folder}
@@ -598,8 +595,8 @@ def local_scope(
     A scan skips a skill folder it cannot open without saying so. So for each Kit skill with no
     copy here, its name is looked up in the client's skills folders (`adapters`): one there that
     could not be read makes the scope incomplete, and the row is not Missing. For a Kit skill with
-    one copy, the other skills folders are looked up the same way: an unread same-name folder
-    there puts its name in `unread_twins`, and the row is Cannot verify."""
+    one copy, its name is looked up the same way, past the copy's own folder: an unread folder
+    puts the name in `unread_twins`, and the row is Cannot verify."""
     problem = place_problem(inventory, project, client)
     if problem is not None:
         return LocalScope(skills={}, complete=False, unavailable=problem)
@@ -630,8 +627,9 @@ def local_scope(
     for key, found in alone.items():
         if len(found) != 1:
             continue
-        own = _root_of(found[0])
-        others = [root for root in roots if own is None or _real(root) != _real(own)]
-        if any(_unread(root, rows[key].name) for root in others):
+        name, own = rows[key].name, _folder(found[0])
+        # The copy itself, under any root that links to it, is read.
+        others = [r for r in roots if own is None or _real(r / name) != _real(own)]
+        if any(_unread(root, name) for root in others):
             twins.add(key)
     return LocalScope(skills=skills, complete=complete, unread_twins=frozenset(twins))
