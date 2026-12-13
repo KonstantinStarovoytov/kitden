@@ -1,6 +1,6 @@
 # Kitden roadmap
 
-Last updated: 2026-12-10
+Last updated: 2026-12-13
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
@@ -9,6 +9,10 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **The README starts with one question:** did your skill description reach the chat? Under
+  it the `scan` command, the sample as a second way to try, and an excerpt of real output.
+  The guide's "Try the sample" starts on Context: the four cut skills, the suggested limit,
+  then Cancel.
 - **Kitden from pixi:** a copy from `pixi global install kitden` gets `pixi global update kitden`
   on the page, not conda's command, which such a computer seldom has (#344).
 - **Browser tests in three browsers:** every night they run in Google Chrome, Firefox and

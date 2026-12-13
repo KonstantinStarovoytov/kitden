@@ -384,13 +384,23 @@ uvx --python 3.13 kitden demo
 
 Kitden opens in your browser on temporary sample files. If it does not, open the link printed
 in Terminal. Your settings and secrets are not read or changed, even when you press Apply.
-The demo starts no real clients or MCP servers. The first run downloads Kitden; the demo
-itself stays offline.
+The demo starts no real clients or MCP servers. The first run downloads Kitden, so it needs a
+connection; the demo itself stays offline.
+
+First, see which skills a chat cut:
+
+1. Open **Context → Claude Code**. In the sample's last chat, four skills showed only a name:
+   brandkit, release-notes, shared-style and superpowers:planning.
+2. Open **release-notes**. Its description is grey: the chat got only its name.
+3. Press the label on the bar, **Limit: 8,000 characters · 1%**. Details show the suggested
+   limit, 1.1%, what it costs in every chat, and that it is for all projects. Press **Set to 1.1%**: it waits in the preview.
+4. Press **Cancel** in the preview. Nothing was written; the sample is as it was.
+
+Then add something, and take it back:
 
 1. In **Library → List**, find **superpowers** and press **+** under **Codex**.
 2. Review and **Apply**. Codex now has a copy in the sample setup.
 3. Open **Changes → Undo** to remove that copy again.
-4. Open **Context**: in the sample's last Claude Code chat, four skills showed only a name.
 
 Press **Ctrl+C** in Terminal to stop and delete the sample.
 

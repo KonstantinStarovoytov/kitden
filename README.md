@@ -3,39 +3,29 @@
   <img src="docs/images/hero-dark.svg#gh-dark-mode-only" width="640" alt="Kitden">
 </h1>
 
-<p align="center"><strong>Skills not triggering? Context full before you type?</strong><br>See what Claude Code, Codex and Cursor really load, and fix it in one place. Use more than one? Make them match.</p>
+<p align="center"><strong>Did your skill description reach the chat?</strong><br>Check which descriptions appeared in a Claude Code or Codex chat.</p>
 
 ```bash
 uvx --python 3.13 kitden scan
 ```
 
-Needs [uv](https://docs.astral.sh/uv/getting-started/installation/). Or with Homebrew:
-`brew install konstantinstarovoytov/tap/kitden`, then `kitden scan`. The scan reads your
-agents' settings and changes none of them.
+Requires [uv](https://docs.astral.sh/uv/getting-started/installation/). Reads local settings and chat data. Leaves agent settings unchanged.
 
-It prints what each agent loads, for example:
+Prefer sample data? Run `uvx --python 3.13 kitden demo` and open Context.
+
+An excerpt of real `scan` output on the same sample:
 
 ```text
-Claude Code 2.1.311
-  In your last chat on Oct 1, 3 of 19 skills showed only a name. The agent may
+Claude Code 2.1.283
+  In your last chat on Oct 1, 4 of 20 skills showed only a name. The agent may
   not have used them.
-    brandkit, release-notes, superpowers:planning
-    That chat was in ~/work/atlas.
-  On this computer: 2 plugins, 4 skills, 2 MCP servers, 2 instruction files,
-  1 marketplace
-  A chat lists only one project's skills, and Claude Code's own too.
-
-Codex 0.171.0
-  On this computer: nothing yet
+    brandkit, release-notes, shared-style, superpowers:planning
 …
-
-To make the skills fit, press Set to 1.1% for Claude Code:
-uvx --python 3.13 kitden open
-6 other notes (nothing to fix): uvx --python 3.13 kitden open
 Your agents' settings were not changed: scan only reads them.
 ```
 
-<p align="center">One local page for their MCP servers, plugins, skills and hooks.<br>
+<p align="center">See what Claude Code, Codex and Cursor really load, and fix it in one place. Use more than one? Make them match.<br>
+One local page for their MCP servers, plugins, skills and hooks.<br>
 It changes nothing until you press Apply, and every change can be undone.</p>
 
 <p align="center">

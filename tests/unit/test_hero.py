@@ -181,14 +181,24 @@ def test_the_readme_shows_the_hero_and_says_what_kitden_shows():
     light = f'<img src="docs/images/hero.svg#gh-light-mode-only" {size}'
     dark = f'<img src="docs/images/hero-dark.svg#gh-dark-mode-only" {size}'
     assert top.index("<h1") < top.index(light) < top.index(dark) < top.index("</h1>"), "hero first"
-    # No slogan: under the picture, the two things people complain of, in their words, then what
-    # Kitden shows; a person with two agents comes second, as most have one (2026-12-10).
-    asks = "Skills not triggering? Context full before you type?"
-    says = (
-        "See what Claude Code, Codex and Cursor really load, and fix it in one place. "
-        "Use more than one? Make them match."
-    )
+    # The first screen (2026-12-13): one question, one real result, two ways to try it. The
+    # chat check covers Claude Code and Codex only; Cursor gets no verdict.
+    asks = "Did your skill description reach the chat?"
+    says = "Check which descriptions appeared in a Claude Code or Codex chat."
     assert f'<p align="center"><strong>{asks}</strong><br>{says}</p>' in top
+    scan = "```bash\nuvx --python 3.13 kitden scan\n```"
+    needs = "Reads local settings and chat data. Leaves agent settings unchanged."
+    sample = "Prefer sample data? Run `uvx --python 3.13 kitden demo` and open Context."
+    # The example is marked as an excerpt, and it is the sample's: the same four skills the
+    # demo's Context shows, so a reader can find them there.
+    example = "brandkit, release-notes, shared-style, superpowers:planning"
+    order = [top.index(part) for part in (asks, scan, needs, sample, "excerpt", example)]
+    assert order == sorted(order), order
+    assert "<details" not in top, "the sample is not folded away"
+    # Managing all three clients comes after the example.
+    rest = readme[top.index(example) :]
+    assert rest.index("Claude Code, Codex and Cursor") < rest.index("One local page for")
+    assert "Cursor" not in top[: top.index(example)]
     assert top.count("<h1") == 1 and "logo.svg" not in top
     assert (ROOT / "docs/images/logo.svg").exists()
 
@@ -206,3 +216,18 @@ def test_the_smoke_leaves_the_d_where_the_mockup_has_it():
         puff_y = float(re.search(r"translate\(\S+ (\S+)\)", holder.get("transform"))[1])
         height = 0.30 * 120 * 20 / 28
         assert abs(baseline - (puff_y + 0.15 * height) - 90.45) <= 0.5
+
+
+def test_the_guide_walks_the_sample_context_first():
+    guide = (ROOT / "docs/guide.md").read_text()
+    start = guide.index("## Try the sample")
+    part = " ".join(guide[start : guide.index("\n## ", start + 1)].split())
+    assert "uvx --python 3.13 kitden demo" in part
+    assert "temporary sample files" in part and "needs a connection" in part
+    # Context first: the four cut skills, release-notes, the suggested limit, then Cancel, so
+    # the limit is never applied before the reader knows it matters. Then the Library: add,
+    # Apply, Undo.
+    steps = ("**Context → Claude Code**", "four skills", "release-notes", "Set to 1.1%")
+    steps += ("**Cancel**", "**Library → List**", "**Apply**", "**Changes → Undo**")
+    order = [part.index(step) for step in steps]
+    assert order == sorted(order), order
