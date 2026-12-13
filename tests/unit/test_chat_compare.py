@@ -931,3 +931,25 @@ def test_codex_a_model_a_later_turn_may_have_set_is_left_out(home):
     found = compare(home, site, "rollout-two", right, "codex")
     assert found.left.model is None
     assert not found.model_differs
+
+
+def test_two_logs_with_one_id_are_not_compared(home):
+    """Two files answer to the id: the comparison never picks the newest."""
+    site = project(home)
+    claude_chat(home, "old", site, {"a": text("a")}, LEFT_AT)
+    claude_chat(home, "old", site, {"a": None}, "2026-11-06T10:00:00Z", slug="q")
+    claude_chat(home, "new", site, {"a": text("a")}, RIGHT_AT)
+    assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_NO_CHAT)
+    assert compare(home, site, "new", "old") == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+def test_codex_two_logs_with_one_id_are_not_compared(home):
+    site = project(home)
+    a = skill(home / ".agents/skills", "a", text("a")).resolve()
+    line = [f"- a: {text('a')} (file: {a})"]
+    left = codex_chat(home, "old", site, line, LEFT_AT)
+    block = "<skills_instructions>\n" + line[0] + "\n</skills_instructions>"
+    entries = [meta(folder=site), codex_turn(), codex_list(block, at=LEFT_AT)]
+    write_log(home / ".codex", "old", entries, 100, day="2026/11/09")
+    right = codex_chat(home, "new", site, line, RIGHT_AT)
+    assert compare(home, site, left, right, "codex") == cc.Unavailable(words.PAIR_NO_CHAT)

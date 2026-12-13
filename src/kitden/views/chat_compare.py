@@ -17,8 +17,8 @@ from kitden.clients.base import found_columns
 from kitden.clients.choice import off_clients
 from kitden.clients.claude_folder import ClaudeFolder
 from kitden.context.chats import picked_chat
-from kitden.context.claude_log import YOU, SentList, _time, find_claude_chat
-from kitden.context.codex_log import CodexSent, find_codex_log
+from kitden.context.claude_log import YOU, SentList, _time, claude_logs
+from kitden.context.codex_log import CodexSent, codex_logs
 from kitden.context.rules import codex_catalog
 from kitden.local_gateway.project import belongs_to
 from kitden.views import words
@@ -176,7 +176,7 @@ def resolve_pair(
     if left == right:
         return Unavailable(words.PAIR_SAME_CHAT)
     which = "claude_code" if client == "claude_code" else "codex"
-    find = find_claude_chat if which == "claude_code" else find_codex_log
+    logs = claude_logs if which == "claude_code" else codex_logs
     pair = []
     try:  # a log removed while it is read is no chat
         for chat in (left, right):
@@ -192,11 +192,12 @@ def resolve_pair(
             if _sent(found).mixed or picked_chat(which, root, chat, None) != found:
                 return Unavailable(words.PAIR_FOLDERS)
             pair.append(found)
-        # Two ids of one log (a link; on a disk that ignores case, `old` and `OLD`).
-        one, two = (find(root, chat) for chat in (left, right))
-        if one is None or two is None:
+        # One log per id: with two, which one the chat is is not known (the newest is no proof).
+        one, two = (logs(root, chat) for chat in (left, right))
+        if len(one) != 1 or len(two) != 1:
             return Unavailable(words.PAIR_NO_CHAT)
-        if os.path.samefile(one, two):
+        # Two ids of one log (a link; on a disk that ignores case, `old` and `OLD`).
+        if os.path.samefile(one[0], two[0]):
             return Unavailable(words.PAIR_SAME_CHAT)
     except OSError:
         return Unavailable(words.PAIR_NO_CHAT)

@@ -286,12 +286,15 @@ def last_codex_list(
     return newest(logs, lambda path: _read_log(path, folder, mine))
 
 
+def codex_logs(codex_home: Path, chat: str) -> list[Path]:
+    """Every log with this id, on any day; none for an id that is not one."""
+    return list((codex_home / "sessions").glob(f"*/*/*/{chat}.jsonl")) if chat_id_ok(chat) else []
+
+
 def find_codex_log(codex_home: Path, chat: str) -> Path | None:
     """The log with this id (its file name without `.jsonl`); the one changed last when two
     days have one. None for an id that is not one (`chat_id_ok`) or no such log."""
-    if not chat_id_ok(chat):
-        return None
-    return _changed_last((codex_home / "sessions").glob(f"*/*/*/{chat}.jsonl"))
+    return _changed_last(codex_logs(codex_home, chat))
 
 
 def _whole(value: object) -> TypeGuard[int]:

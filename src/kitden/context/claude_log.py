@@ -319,12 +319,15 @@ def _changed_last(paths: Iterable[Path]) -> Path | None:
     return max(found)[1] if found else None
 
 
+def claude_logs(config: Path, chat: str) -> list[Path]:
+    """Every log with this id, in any project folder; none for an id that is not one."""
+    return list((config / "projects").glob(f"*/{chat}.jsonl")) if chat_id_ok(chat) else []
+
+
 def find_claude_chat(config: Path, chat: str) -> Path | None:
     """The log of the chat with this id, in any project folder; the one changed last when two
     folders have one. None for an id that is not one (`chat_id_ok`) or no such log."""
-    if not chat_id_ok(chat):
-        return None
-    return _changed_last((config / "projects").glob(f"*/{chat}.jsonl"))
+    return _changed_last(claude_logs(config, chat))
 
 
 class _Dated(Protocol):
