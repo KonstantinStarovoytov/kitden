@@ -1403,6 +1403,33 @@ def test_a_twin_the_inventory_does_not_hold_makes_the_copy_unsure(sandbox_b):
 
 
 @needs_limits
+def test_a_skills_folder_that_can_be_entered_but_not_listed_makes_the_copy_unsure(sandbox_b):
+    home, project = sandbox_b
+    held = found(home)  # read before the folder changed
+    skills = project / ".agents/skills"
+    # The same name in a folder of another name: not found by its name, and not listed.
+    write_skill(skills / "renamed", {"SKILL.md": "---\nname: review\n---\nOther.\n"})
+    mode = skills.stat().st_mode
+    skills.chmod(0o100)
+    try:
+        kit = recipient_kit()
+        scope = local_scope(
+            held["inventory"],
+            held["discovery"],
+            held["changes"],
+            str(project),
+            "codex",
+            kit,
+            held["adapters"],
+        )
+    finally:
+        skills.chmod(mode)
+    rows = {r.name: (r.status, r.can_proceed) for r in compare_kit(kit, scope)}
+    assert "review" in scope.unread_twins
+    assert rows["review"] == ("Cannot verify", False)
+
+
+@needs_limits
 def test_an_unopened_twin_in_the_copys_own_folder_makes_it_unsure(sandbox_b):
     home, project = sandbox_b
     skills = project / ".agents/skills"

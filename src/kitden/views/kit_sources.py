@@ -584,9 +584,12 @@ def _same(path: Path, folder: Path) -> bool:
 def _unread(root: Path, name: str, known: set[str]) -> bool:
     """True when a skill called `name` may sit in `root` but is not in the inventory: a folder
     with that name holds a SKILL.md no skill of the inventory has (`known`: their real folders),
-    so the scan ran before it, or the path cannot be looked up. The scan itself names a folder
-    it could not open (a problem of the client); this catches what changed after it. No
-    listing, no hashing."""
+    so the scan ran before it, or the path cannot be looked up, or `root` itself cannot be
+    listed and entered (a same-name skill may sit in a folder of another name). The scan itself
+    names a folder it could not open (a problem of the client); this catches what changed after
+    it. No listing, no hashing."""
+    if os.path.isdir(root) and not os.access(root, os.R_OK | os.X_OK):
+        return True
     try:
         os.lstat(root / name / "SKILL.md")
     except (FileNotFoundError, NotADirectoryError):
