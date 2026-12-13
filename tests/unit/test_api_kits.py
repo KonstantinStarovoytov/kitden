@@ -2,6 +2,7 @@
 except for one public copy the sender asks Kitden to download. Sandbox homes, offline catalog."""
 
 import asyncio
+import http.client
 import itertools
 import json
 import logging
@@ -207,6 +208,34 @@ def test_a_download_that_fails_leaves_the_item_out(sender, monkeypatch):
     assert made.status_code == 422
     assert made.json()["excluded"] == [
         {"item": item["lint"], "reason": "Could not download this public copy", "download": False}
+    ]
+
+
+@pytest.mark.parametrize(
+    "error", [http.client.IncompleteRead(b"half"), http.client.BadStatusLine("?")]
+)
+def test_a_broken_answer_from_github_leaves_the_item_out(sender, monkeypatch, error):
+    item = ids(sender.home)
+
+    def broken(*args):
+        raise error
+
+    monkeypatch.setattr(Discovery, "checkout", lambda self, *args: broken())
+    made = export(sender, [item["lint"]], {item["lint"]: sender.rows["lint"]}, download=True)
+    assert made.status_code == 422
+    assert made.json()["excluded"] == [
+        {"item": item["lint"], "reason": "Could not download this public copy", "download": False}
+    ]
+
+
+def test_a_download_given_once_is_not_offered_again(sender, monkeypatch):
+    item = ids(sender.home)
+    # The download runs but leaves no copy where Kitden looks: still not on this computer.
+    monkeypatch.setattr(Discovery, "checkout", lambda self, *args: None)
+    made = export(sender, [item["lint"]], {item["lint"]: sender.rows["lint"]}, download=True)
+    assert made.status_code == 422
+    assert made.json()["excluded"] == [
+        {"item": item["lint"], "reason": NOT_DOWNLOADED, "download": False}
     ]
 
 
@@ -543,3 +572,10 @@ def test_the_demo_compares_the_sample_and_never_downloads(demo, monkeypatch):
     assert made.json()["excluded"] == [
         {"item": skill.id, "reason": NOT_DOWNLOADED, "download": False}
     ]
+
+
+def test_the_privacy_note_says_a_kit_holds_no_local_path():
+    # A Kit names a skill's public folder, so "no path" alone would not be true.
+    privacy = " ".join((Path(__file__).parents[2] / "PRIVACY.md").read_text().split())
+    assert "commit and folder" in privacy
+    assert "It holds no local path, address" in privacy

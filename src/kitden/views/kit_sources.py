@@ -10,6 +10,7 @@ Plugins and servers need a catalog result the sender picked, checked against the
 The ids of catalog results stay here: candidates hold the selected local item's id only.
 """
 
+import http.client
 import json
 import os
 import stat
@@ -341,7 +342,15 @@ def match_public_copy(
     if cached is None and fetch is not None:
         try:
             fetch(*pinned)
-        except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile):
+        # A broken answer (IncompleteRead, BadStatusLine) is an HTTPException, not an OSError.
+        except (
+            ValueError,
+            OSError,
+            KeyError,
+            TypeError,
+            zipfile.BadZipFile,
+            http.client.HTTPException,
+        ):
             return Exclusion(item.id, NOT_REACHED)
         cached = _cached(discovery, *pinned)
     if cached is None:

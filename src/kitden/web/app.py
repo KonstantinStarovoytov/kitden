@@ -2323,11 +2323,12 @@ def create_app(
             )
         except ValueError as error:  # the place went away meanwhile: a fixed text
             return _error(str(error), 409)
+        # A download is offered once: after a yes, a copy still not found is not offered again.
         excluded = [
             {
                 "item": e.item,
                 "reason": e.reason,
-                "download": e.reason == NOT_DOWNLOADED and not stand_ins,
+                "download": e.reason == NOT_DOWNLOADED and not stand_ins and fetch is None,
             }
             for e in found.excluded
         ]

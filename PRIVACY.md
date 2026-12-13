@@ -73,7 +73,7 @@ nothing from it.
 - To make a Kit, the items you choose in one project and client, Kitden's change records and
   its catalog files. The file lists only public references: a skill's name, GitHub repository,
   commit and folder, a plugin's name and repository, and an Official MCP Registry name. It holds
-  no path, address, command, secret, setting or private name; an item without a public
+  no local path, address, command, secret, setting or private name; an item without a public
   reference is left out, with the reason.
 
 ## What stays on your computer
