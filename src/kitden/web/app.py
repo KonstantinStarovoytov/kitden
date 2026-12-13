@@ -90,6 +90,7 @@ from kitden.changes.batch import (
     step_rows,
 )
 from kitden.changes.client_cli import CommandRunner
+from kitden.changes.copy_folder import CopyRefusedError
 from kitden.changes.engine import (
     ChangeRefusedError,
     Engine,
@@ -357,6 +358,8 @@ CATALOG_ID = re.compile(r"[0-9a-f]{24}")  # discovery.row_key
 KIT_ROWS = f"Choose 1 to {KIT_MAX_ITEMS} different rows."
 NOT_A_SKILL = "Choose a skill."  # a Kit's plugin or server row: only skills are added
 SKILL_TEXT = 20000  # the part of a SKILL.md a review shows, as the catalog's details do
+# A Kit add's Apply when the clients that read its folder are not the ones the preview showed.
+KIT_READERS = "Who reads that folder changed. Preview it again."
 
 
 async def bounded_body(request: Request, limit: int) -> bytes | None:
@@ -1830,11 +1833,10 @@ def create_app(
             raise ValueError(unread_refusal(str(action), stuck))
         return Built(steps, items, left_out, copied, align)
 
-    def _kit_steps(targets: list, params: dict) -> tuple[list[Step], dict]:
-        """A Kit skill's add, bound by its record (Discovery.kit_record), not by what the page
-        sends: one project, the record's own, never all projects; the record's client alone; the
-        checked copy unchanged. The place is checked again as resolve checked it. The engine
-        refuses a copy whose files are not the checked ones, at preview and before Apply."""
+    def _kit_place_now(targets: list, params: dict):
+        """A Kit add's record and place as they are now, or ValueError with why it cannot go
+        ahead: one project, the record's own, never all projects; the record's client alone; the
+        checked copy unchanged; the place free, as resolve checked it."""
         assert discovery is not None  # a record exists only with a home folder
         project = _project_param(params)
         if project is None:
@@ -1853,9 +1855,17 @@ def create_app(
         problem = scope.unavailable or target_problem(scope, record.name, record.name)
         if problem is not None:
             raise ValueError(problem)
+        return record, project, scope
+
+    def _kit_steps(targets: list, params: dict) -> tuple[list[Step], dict]:
+        """A Kit skill's add, bound by its record (Discovery.kit_record), not by what the page
+        sends (_kit_place_now). The engine refuses a copy whose files are not the checked ones,
+        at preview and before Apply; _kit_apply_problem checks the place again before Apply."""
+        assert discovery is not None
+        record, project, _ = _kit_place_now(targets, params)
         try:
             folder = discovery.kit_copy(record)
-        except OSError:
+        except (OSError, CopyRefusedError):  # never a path in the answer
             raise ValueError(KIT_AGAIN) from None
         skill = {
             **read_skill(folder),
@@ -1871,6 +1881,39 @@ def create_app(
             if step.copy is not None:
                 step.copy.content_hash = record.digest  # the files resolve checked
         return steps, skill
+
+    def _kit_adds(change: Change) -> list[dict]:
+        """The Kit adds among a change's kept requests: the one test an Apply makes."""
+        bodies = change.request if isinstance(change.request, list) else []
+        return [
+            b
+            for b in bodies
+            if isinstance(b, dict)
+            and b.get("action") == SKILL_INSTALL
+            and isinstance(b.get("params"), dict)
+            and KIT_ID.fullmatch(str(b["params"].get("discovery") or ""))
+        ]
+
+    def _kit_apply_problem(change: Change, adds: list[dict]) -> str | None:
+        """Why a Kit add's place is no longer the one its preview showed, else None: the record
+        and the place are checked again (_kit_place_now), and the clients that read the folder
+        must be the ones the preview named."""
+        for body in adds:
+            key = str(body["params"]["discovery"])
+            given = body.get("targets")
+            targets = given if isinstance(given, list) else []
+            try:
+                _, _, scope = _kit_place_now(targets, body["params"])
+            except ValueError as error:
+                return str(error)
+            shown = [
+                s.copy.readers
+                for s in change.steps
+                if s.copy is not None and Path(s.copy.source).parent.name == key
+            ]
+            if not shown or any(sorted(r) != sorted(scope.readers) for r in shown):
+                return KIT_READERS
+        return None
 
     def _picked(body: dict) -> str | None:
         """The folder of the project picked at the top of the page, if any."""
@@ -2106,6 +2149,13 @@ def create_app(
             if held:
                 names = join_words([CLIENT_WORDS[c] for c in dict.fromkeys(held)])
                 return _error(f"Turn {names} on to {verb} this.", 422)
+        change = change_engine().changes[change_id]
+        # A Kit add's place is checked again before Apply: the draft stays, nothing is written.
+        adds = _kit_adds(change) if verb == "apply" else []
+        if adds and change.state is ChangeState.PREVIEWED:
+            problem = await asyncio.to_thread(_kit_apply_problem, change, adds)
+            if problem is not None:
+                return _error(problem, 409)
         if verb == "apply":
             # The tray sends the titles it shows now; the rows keep them (changes/batch.py).
             retitle(change_engine().changes[change_id], (await _body(request)).get("titles"))
@@ -2457,6 +2507,7 @@ def create_app(
             "path": record.path,
             "description": info["description"],
             "content": text[:SKILL_TEXT],
+            "content_cut": len(text) > SKILL_TEXT,
             "files": info["files"],
             "target": str(Path(scope.target) / record.name),
             "readers": list(scope.readers),

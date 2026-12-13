@@ -13,9 +13,9 @@ from kitden.clients.cursor import REACTIVE_KEY
 from kitden.discovery import KIT_AGAIN, Discovery, row_key
 from kitden.kits import KitSkill
 from kitden.views.inventory import build_inventory
-from kitden.views.kit_sources import READERS_UNKNOWN
+from kitden.views.kit_sources import NAME_TAKEN, READERS_UNKNOWN, TARGET_UNREAD
 from kitden.views.words import KIT_REASON, KIT_STATUS
-from kitden.web.app import create_app
+from kitden.web.app import KIT_READERS, create_app
 from tests.conftest import make_home, write_cursor_fixture_state
 from tests.unit.test_api_kits import (
     KIT_FILES,
@@ -30,7 +30,7 @@ from tests.unit.test_api_kits import (
     skill_row,
 )
 from tests.unit.test_discovery import KIT_REPO, NEWER, SHA
-from tests.unit.test_kit_sources import write_skill
+from tests.unit.test_kit_sources import edit_json, third_party, write_skill
 from tests.unit.test_skills_catalog import (
     GLEAN,
     PLUGIN,
@@ -423,9 +423,9 @@ def _kit_row(key, project, row_id="r1", client="codex"):
     }
 
 
-def _checked(page, name="tidy", project=None):
+def _checked(page, name="tidy", project=None, client="codex"):
     text = kit_text(skill_row(name))
-    (row,) = resolve(page, text, [1], project=project).json()["rows"]
+    (row,) = resolve(page, text, [1], client=client, project=project).json()["rows"]
     assert "id" in row, row
     return row["id"]
 
@@ -463,7 +463,7 @@ def test_a_kit_skill_goes_into_its_project_only_and_undo_restores_the_tree(kit_h
         assert _tree(added) == TIDY_FILES
         after = outside_kitden(kit_home.home)
         changed = {p for p in set(before) | set(after) if before.get(p) != after.get(p)}
-        assert changed == {str(added / name) for name in TIDY_FILES}
+        assert changed == {str(added), *(str(added / name) for name in TIDY_FILES)}
         assert _do(page, change["id"], "undo")["state"] == "undone"
     assert outside_kitden(kit_home.home) == before
 
@@ -572,7 +572,10 @@ def test_a_folder_made_before_apply_is_never_overwritten(kit_home):
         key = _checked(page)
         change = _kit_add(page, key, project_id(kit_home.home, kit_home.project)).json()
         write_skill(added, {"SKILL.md": "Mine.\n"})
-        assert _do(page, change["id"], "apply")["state"] == "stale"
+        # The place is checked again before Apply (the engine's own check is behind it). A
+        # SKILL.md the last scan did not see makes the place unread (D1), before the path test.
+        made = page.post(f"/api/changes/{change['id']}/apply", headers=POST)
+        assert (made.status_code, made.json()) == (409, {"detail": TARGET_UNREAD})
     assert _tree(added) == {"SKILL.md": "Mine.\n"}
 
 
@@ -666,3 +669,97 @@ def test_nothing_of_the_kit_or_the_setup_leaks(kit_home, caplog):
         if path.is_file() and not path.is_symlink():
             data = path.read_bytes()
             assert secret.encode() not in data and text.encode() not in data, path
+
+
+def test_undo_leaves_only_the_skills_folder_the_add_made(kit_home):
+    # The project has no Claude Code skills folder yet. Apply makes it; Undo removes the copy
+    # and, as for every add (copy_folder makes the parent, Undo removes the copy only), leaves
+    # the empty folder.
+    skills = kit_home.project / ".claude/skills"
+    assert not skills.exists()
+    before = outside_kitden(kit_home.home)
+    with kit_page(kit_home) as page:
+        key = _checked(page, client="claude_code")
+        project = project_id(kit_home.home, kit_home.project)
+        change = _kit_add(page, key, project, client="claude_code").json()
+        assert _do(page, change["id"], "apply")["state"] == "verified"
+        assert _do(page, change["id"], "undo")["state"] == "undone"
+    after = outside_kitden(kit_home.home)
+    changed = {p for p in set(before) | set(after) if before.get(p) != after.get(p)}
+    assert changed == {p for p in (str(skills.parent), str(skills)) if p not in before}
+    assert list(skills.iterdir()) == []
+
+
+def test_a_same_name_skill_found_before_preview_is_refused(kit_home):
+    with kit_page(kit_home) as page:
+        key = _checked(page)
+        write_skill(kit_home.home / ".cursor/skills/tidy", {"SKILL.md": "---\nname: tidy\n---\n"})
+        page.post("/api/rescan", headers=POST)
+        made = _kit_add(page, key, project_id(kit_home.home, kit_home.project))
+    assert (made.status_code, made.json()) == (422, {"detail": NAME_TAKEN})
+    assert not (Discovery(kit_home.home).root / "skills").exists()
+
+
+def test_a_client_turned_off_before_preview_is_refused(kit_home):
+    # Claude Code knows the project too, so it stays a known project with Codex off.
+    claude = kit_home.home / ".claude.json"
+    edit_json(claude, lambda d: d["projects"].setdefault(str(kit_home.project), {}))
+    with kit_page(kit_home) as page:
+        key = _checked(page)
+        project = project_id(kit_home.home, kit_home.project)
+        set_client(kit_home.home, "codex", on=False)
+        page.post("/api/rescan", headers=POST)
+        made = _kit_add(page, key, project)
+    assert (made.status_code, made.json()) == (422, {"detail": "Codex is turned off in Kitden."})
+    assert not (Discovery(kit_home.home).root / "skills").exists()
+
+
+def test_a_copy_that_cannot_be_made_gives_a_fixed_reason(kit_home, monkeypatch):
+    with kit_page(kit_home) as page:
+        key = _checked(page)
+        prepared = Discovery(kit_home.home).root / "skills" / key / "tidy"
+        write_skill(prepared, {"SKILL.md": "Made by another preview meanwhile.\n"})
+        # As when a second preview made the folder between this one's removal and its copy.
+        monkeypatch.setattr("kitden.discovery.remove_folder", lambda _: None)
+        made = _kit_add(page, key, project_id(kit_home.home, kit_home.project))
+    assert (made.status_code, made.json()) == (422, {"detail": KIT_AGAIN})
+    assert str(kit_home.home) not in made.text
+
+
+def _untrust(kit):
+    config = kit.home / ".codex/config.toml"
+    trusted = f'[projects."{kit.project}"]\ntrust_level = "trusted"'
+    text = config.read_text()
+    assert trusted in text
+    config.write_text(text.replace(trusted, trusted.replace('"trusted"', '"untrusted"')))
+
+
+@pytest.mark.parametrize(
+    ("client", "change", "reason"),
+    [
+        ("codex", "trust", "Codex does not trust api yet, so it would not load the skill there."),
+        ("codex", "same name", NAME_TAKEN),
+        ("claude_code", "readers", KIT_READERS),
+    ],
+)
+def test_a_place_that_changed_after_preview_stops_apply(kit_home, client, change, reason):
+    with kit_page(kit_home) as page:
+        key = _checked(page, client=client)
+        project = project_id(kit_home.home, kit_home.project)
+        preview = _kit_add(page, key, project, client=client).json()
+        assert "id" in preview, preview
+        if change == "trust":
+            _untrust(kit_home)
+        elif change == "same name":
+            write_skill(
+                kit_home.home / ".cursor/skills/tidy", {"SKILL.md": "---\nname: tidy\n---\n"}
+            )
+        else:
+            third_party(kit_home.home, False)  # Cursor stops reading Claude Code's folder
+        page.post("/api/rescan", headers=POST)
+        before = outside_kitden(kit_home.home)
+        made = page.post(f"/api/changes/{preview['id']}/apply", headers=POST)
+        assert (made.status_code, made.json()) == (409, {"detail": reason})
+        assert outside_kitden(kit_home.home) == before
+        # The draft stays: it can still be cancelled, and previewed again.
+        assert _do(page, preview["id"], "cancel")["state"] == "cancelled"

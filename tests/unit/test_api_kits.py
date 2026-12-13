@@ -691,6 +691,7 @@ TIDY_REVIEW = {
     "path": "skills/tidy",
     "description": "Tidy files.",
     "content": TIDY,
+    "content_cut": False,
     "files": [{"path": "SKILL.md", "script": False}, {"path": "notes.md", "script": False}],
     "readers": ["codex", "cursor"],
     "readers_known": True,
@@ -739,13 +740,20 @@ def resolve(page, text, rows, client="codex", project=None):
 
 
 def outside_kitden(home: Path) -> dict:
-    """The home tree but Kitden's own folder: names, sizes, times and links."""
+    """The home tree but Kitden's own folder: every folder, every link as a link (never
+    followed), and every file with its size and time."""
     own = data_dir(home)
-    return {
-        str(p): (os.readlink(p) if p.is_symlink() else p.lstat().st_size, p.lstat().st_mtime_ns)
-        for p in sorted(home.rglob("*"))
-        if not p.is_relative_to(own) and not p.is_dir()
-    }
+    tree: dict[str, tuple] = {}
+    for p in sorted(home.rglob("*")):
+        if p.is_relative_to(own):
+            continue
+        if p.is_symlink():
+            tree[str(p)] = ("link", os.readlink(p))
+        elif p.is_dir():
+            tree[str(p)] = ("folder",)
+        else:
+            tree[str(p)] = ("file", p.lstat().st_size, p.lstat().st_mtime_ns)
+    return tree
 
 
 @contextmanager
@@ -987,3 +995,16 @@ def test_the_demo_resolves_nothing_online(demo, monkeypatch):
     assert made.json()["rows"] == [
         {"ordinal": 1, "name": "zq-not-in-the-demo", "reason": KIT_OFFLINE}
     ]
+
+
+@pytest.mark.parametrize(("extra", "cut"), [(-1, False), (0, False), (1, True)])
+def test_a_long_skill_md_is_cut_and_says_so(tmp_path, monkeypatch, extra, cut):
+    head = "---\nname: long\ndescription: Long.\n---\n"
+    text = head + "x" * (20000 - len(head) + extra)
+    assert len(text) == 20000 + extra
+    kit = make_kit_home(tmp_path, monkeypatch)
+    kit_github(monkeypatch, {"skills/long/SKILL.md": text})
+    with kit_page(kit) as page:
+        (row,) = resolve(page, kit_text(skill_row("long")), [1]).json()["rows"]
+    assert row["content"] == text[:20000]
+    assert row["content_cut"] is cut
