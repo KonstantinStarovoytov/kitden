@@ -1,0 +1,446 @@
+"""Local evidence for a Kit: which selected items may be shared as public references, and what
+the chosen project and client hold for a Kit's skills. Read only: no network, no writes.
+
+A folder's name, path, description or git remote never proves where it came from. A skill is a
+public reference only when Kitden's own records prove it: a catalog result kept by discovery.py
+(repo, commit, path), a still-applied install of that result into this very folder, the folder's
+files unchanged since, and the downloaded copy at that commit still the same. Without that
+record, the sender may pick a catalog result; its downloaded copy must have the same files.
+Plugins and servers need a catalog result the sender picked, checked against the local entry.
+The ids of catalog results stay here: candidates hold the selected local item's id only.
+"""
+
+import json
+import os
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from kitden.changes.actions import SKILL_INSTALL
+from kitden.changes.copy_folder import CopyRefusedError, digest
+from kitden.discovery import Discovery
+from kitden.kits import (
+    COMMIT,
+    Check,
+    Kit,
+    KitError,
+    KitItem,
+    KitPlugin,
+    KitServer,
+    KitSkill,
+    LocalScope,
+    LocalSkill,
+    export_kit,
+)
+from kitden.marketplace_link import repo_of
+from kitden.model import (
+    CLIENT_WORDS,
+    CLIENTS,
+    Change,
+    ChangeState,
+    ClientStatus,
+    Enabled,
+    Item,
+    ItemKind,
+    ReadStatus,
+    Scope,
+)
+from kitden.views.effective import effective_view
+
+# Why a selected item is left out. Short, and never a name, path or address.
+NO_REFERENCE = "No public reference"
+CHANGED = "Changed since it was added"
+NOT_HERE = "Not in this project and client"
+NOT_SHARED = "Only skills, plugins and servers can be shared"
+PLUGIN_PART = "Part of a plugin. Share the plugin instead"
+DIFFERENT = "Does not match this public copy"
+UNCHECKED = "Its files could not be checked"
+NOT_DOWNLOADED = "This public copy is not on this computer yet"
+NOT_THIS = "Not this catalog result"
+SEARCH_AGAIN = "Search the catalog again"
+CANNOT_WRITE = "This reference cannot be shared yet"
+REPEATED = "Another item here has this name"
+# The label of a skill shared by the sender's own choice of a catalog result.
+MATCHES = "Matches this public copy"
+REGISTRY = "Official MCP Registry"  # discovery.registry_rows' source
+
+
+@dataclass(frozen=True)
+class Candidate:
+    """A selected local item (`item`: its inventory id) and the public reference it may share."""
+
+    item: str
+    ref: KitItem
+    label: str | None = None
+
+
+@dataclass(frozen=True)
+class Exclusion:
+    item: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class Shareable:
+    candidates: tuple[Candidate, ...]
+    excluded: tuple[Exclusion, ...]
+
+
+@dataclass(frozen=True)
+class _Origin:
+    """A skill folder's proven public source, and its files' hash when it was copied."""
+
+    repo: str
+    commit: str
+    path: str
+    content_hash: str
+
+
+def place_problem(inventory, project: str, client: str) -> str | None:
+    """Why this project and client cannot be used; None when they can. A project must be one
+    Kitden knows and that exists; a client must be found and not turned off."""
+    if client not in CLIENTS:
+        return "Choose Claude Code, Codex or Cursor."
+    status = next((c.status for c in inventory.clients if c.id == client), None)
+    words = CLIENT_WORDS[client]
+    if status is ClientStatus.OFF:
+        return f"{words} is turned off in Kitden."
+    if status is not ClientStatus.FOUND:
+        return f"{words} is not on this computer."
+    known = next((p for p in inventory.projects if p.path == project), None)
+    if known is None:
+        return "Choose a project Kitden knows."
+    if not known.exists:
+        return "This project is no longer on this computer."
+    return None
+
+
+def _place_items(inventory, project: str, client: str) -> list[Item]:
+    """What the client loads in this project, turned off or not: its own entries and the ones
+    it takes from outside any project."""
+    view = effective_view(inventory, client, project)
+    return view.items + view.off
+
+
+def _folder(item: Item) -> Path | None:
+    return Path(item.source.path).parent if item.source.path else None
+
+
+def _real(path: Path | str) -> str:
+    return os.path.realpath(path)
+
+
+def _hash(folder: Path) -> str | None:
+    try:
+        return digest(folder)
+    except (CopyRefusedError, OSError):
+        return None
+
+
+def _shareable(ref: KitItem) -> bool:
+    """The reference passes the Kit file's own rules."""
+    try:
+        export_kit([ref])
+    except KitError:
+        return False
+    return True
+
+
+def _pinned(row: dict) -> tuple[str, str, str] | None:
+    """A catalog skill result's repo, commit and folder, when it names all three."""
+    repo, commit, path = row.get("repo"), row.get("commit"), row.get("path")
+    if row.get("kind") != "skill" or not isinstance(path, str):
+        return None
+    if not isinstance(repo, str) or repo_of(repo) != repo:
+        return None
+    if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
+        return None
+    return repo, commit, path
+
+
+def _row(discovery: Discovery, key: object) -> dict | None:
+    if not isinstance(key, str):
+        return None
+    try:
+        return discovery.get(key)
+    except ValueError:
+        return None
+
+
+def _catalog_origin(discovery: Discovery, change: Change, copy) -> _Origin | None:
+    """The public source of one recorded skill copy: the catalog result it was prepared from
+    (discovery.skill keeps it in <discovery>/skills/<result id>/<name>), and the result the
+    request named, which is that one or the skills.sh result it was picked from."""
+    source = Path(copy.source)
+    if _real(source.parent.parent) != _real(discovery.root / "skills"):
+        return None
+    row = _row(discovery, source.parent.name)
+    pinned = _pinned(row) if row else None
+    if pinned is None or not isinstance(copy.content_hash, str):
+        return None
+    asked = [
+        r.get("params", {}).get("discovery")
+        for r in change.request or []
+        if isinstance(r, dict) and isinstance(r.get("params"), dict)
+    ]
+    if len(asked) != 1:
+        return None
+    if asked[0] != source.parent.name:
+        picked = _row(discovery, asked[0])
+        if not picked or picked.get("kind") != "skill" or picked.get("path") is not None:
+            return None
+        if picked.get("repo") != pinned[0]:
+            return None
+    return _Origin(*pinned, copy.content_hash)
+
+
+def recorded_origins(
+    discovery: Discovery, changes: Iterable[Change], folders: set[str]
+) -> dict[str, _Origin | None]:
+    """Real folder path -> its proven public source, for the given real folder paths only.
+
+    Only applied changes count; an undone one put the folder back. The last applied change at
+    a folder must be a catalog skill install; a removal after it, an Undo that was blocked, or
+    two changes applied as one leave the folder with no source (None). The caller still checks
+    the folder's files against the recorded hash: a hand edit or copy is not in the history."""
+    events: dict[str, list[tuple[tuple, Change, object]]] = {}
+    unsure: set[str] = set()
+    for change in changes:
+        if change.state not in (ChangeState.VERIFIED, ChangeState.UNDO_BLOCKED):
+            continue
+        for step in change.steps:
+            place = step.copy.target if step.copy else step.removal.path if step.removal else None
+            if place is None or _real(place) not in folders:
+                continue
+            if change.state is ChangeState.UNDO_BLOCKED:
+                unsure.add(_real(place))
+            order = (change.applied_order, change.id)
+            events.setdefault(_real(place), []).append((order, change, step.copy))
+    out: dict[str, _Origin | None] = {}
+    for place, found in events.items():
+        found.sort(key=lambda e: e[0])
+        order, change, copy = found[-1]
+        tied = len(found) > 1 and found[-2][0][0] == order[0]
+        if place in unsure or tied or copy is None or change.action != SKILL_INSTALL:
+            out[place] = None
+        else:
+            out[place] = _catalog_origin(discovery, change, copy)
+    return out
+
+
+def _intact(discovery: Discovery, origin: _Origin) -> bool:
+    """The downloaded copy at the recorded commit still has the files that were copied."""
+    cached = discovery.cached(origin.repo, origin.commit, origin.path)
+    return cached is not None and _hash(cached) == origin.content_hash
+
+
+def match_public_copy(discovery: Discovery, item: Item, catalog_id: str) -> Candidate | Exclusion:
+    """The sender's own choice of a catalog skill result for a local skill. Its copy at the
+    result's commit must already be on this computer (a preview downloads it); the files must be
+    the same as the local folder's. Nothing is downloaded here."""
+    row = _row(discovery, catalog_id)
+    if row is None:
+        return Exclusion(item.id, SEARCH_AGAIN)
+    pinned = _pinned(row)
+    if pinned is None:
+        return Exclusion(item.id, NOT_THIS)
+    cached = discovery.cached(*pinned)
+    if cached is None:
+        return Exclusion(item.id, NOT_DOWNLOADED)
+    folder = _folder(item)
+    local = _hash(folder) if folder else None
+    public = _hash(cached)
+    if local is None or public is None:
+        return Exclusion(item.id, UNCHECKED)
+    if local != public:
+        return Exclusion(item.id, DIFFERENT)
+    ref = KitSkill(item.name, *pinned)
+    return Candidate(item.id, ref, MATCHES) if _shareable(ref) else Exclusion(item.id, CANNOT_WRITE)
+
+
+def _skill(discovery, origins, item: Item, chosen: str | None) -> Candidate | Exclusion:
+    if item.scope is Scope.PLUGIN:
+        return Exclusion(item.id, PLUGIN_PART)
+    folder = _folder(item)
+    origin = origins.get(_real(folder)) if folder else None
+    if folder is not None and origin is not None:
+        if _hash(folder) != origin.content_hash:
+            return Exclusion(item.id, CHANGED)
+        if not _intact(discovery, origin):
+            return Exclusion(item.id, UNCHECKED)
+        ref = KitSkill(item.name, origin.repo, origin.commit, origin.path)
+        return Candidate(item.id, ref) if _shareable(ref) else Exclusion(item.id, CANNOT_WRITE)
+    if chosen is not None:
+        return match_public_copy(discovery, item, chosen)
+    return Exclusion(item.id, NO_REFERENCE)
+
+
+def _plugin(adapters, discovery: Discovery, item: Item, chosen: str) -> Candidate | Exclusion:
+    """A plugin from a GitHub catalog result: installed under the marketplace name and source
+    Kitden's own plugin install gives it (web/app.py, discovery.plugin)."""
+    row = _row(discovery, chosen)
+    if row is None:
+        return Exclusion(item.id, SEARCH_AGAIN)
+    name, repo = row.get("name"), row.get("repo")
+    if row.get("kind") != "plugin" or not isinstance(name, str) or not isinstance(repo, str):
+        return Exclusion(item.id, NOT_THIS)
+    if row.get("standalone"):
+        market = f"kitden-{row.get('id')}"
+        source = str(discovery.root / "cache" / market)
+    else:
+        market, source = row.get("marketplace"), repo
+    adapter = adapters.get(item.client)
+    known = adapter.marketplace_sources() if adapter is not None else {}
+    if item.name != f"{name}@{market}" or known.get(market) != source or repo_of(repo) != repo:
+        return Exclusion(item.id, NOT_THIS)
+    ref = KitPlugin(name, repo)
+    return Candidate(item.id, ref) if _shareable(ref) else Exclusion(item.id, CANNOT_WRITE)
+
+
+def _entry(item: Item) -> dict:
+    """The command, arguments and address of an MCP item, as its scan shows them."""
+    fields = dict(item.summary)
+    out: dict = {k: fields[k] for k in ("command", "url") if fields.get(k)}
+    try:
+        args = json.loads(fields["args"]) if "args" in fields else []
+    except ValueError:
+        args = None
+    if args:
+        out["args"] = args
+    return out
+
+
+def _server(discovery: Discovery, item: Item, chosen: str) -> Candidate | Exclusion:
+    """A server from the Official MCP Registry: the local entry runs exactly the entry the
+    registry result gives."""
+    row = _row(discovery, chosen)
+    if row is None:
+        return Exclusion(item.id, SEARCH_AGAIN)
+    entry, name = row.get("entry"), row.get("name")
+    if row.get("kind") != "mcp" or row.get("source") != REGISTRY or not isinstance(name, str):
+        return Exclusion(item.id, NOT_THIS)
+    if not isinstance(entry, dict):
+        return Exclusion(item.id, NOT_THIS)
+    wanted = {k: v for k, v in entry.items() if k in ("command", "url", "args") and v}
+    if not wanted or _entry(item) != wanted:
+        return Exclusion(item.id, NOT_THIS)
+    ref = KitServer(name)
+    return Candidate(item.id, ref) if _shareable(ref) else Exclusion(item.id, CANNOT_WRITE)
+
+
+def _identity(ref: KitItem) -> tuple:
+    if isinstance(ref, KitSkill):
+        return ("skill", ref.name.lower())
+    if isinstance(ref, KitPlugin):
+        return ("plugin", ref.repo.lower(), ref.name.lower())
+    return ("mcp", ref.registry.lower())
+
+
+def share_candidates(
+    inventory,
+    adapters: Mapping,
+    discovery: Discovery,
+    changes: Iterable[Change],
+    project: str,
+    client: str,
+    selected: Sequence[str],
+    chosen: Mapping[str, str] | None = None,
+) -> Shareable:
+    """The public references the selected items (inventory ids) may be shared as, and why each
+    other one is left out. `chosen` maps an item id to a catalog result id the sender picked.
+    Raises ValueError when the project or client cannot be used. Only the selected items of
+    this project and client are read."""
+    problem = place_problem(inventory, project, client)
+    if problem is not None:
+        raise ValueError(problem)
+    chosen = chosen or {}
+    here = {i.id: i for i in _place_items(inventory, project, client)}
+    wanted = [here[i] for i in dict.fromkeys(selected) if i in here]
+    folders = {
+        _real(f) for i in wanted if i.kind is ItemKind.SKILL and (f := _folder(i)) is not None
+    }
+    origins = recorded_origins(discovery, changes, folders)
+    candidates: list[Candidate] = []
+    excluded: list[Exclusion] = []
+    seen: set[tuple] = set()
+    for key in dict.fromkeys(selected):
+        item = here.get(key)
+        pick = chosen.get(key)
+        if item is None:
+            result: Candidate | Exclusion = Exclusion(key, NOT_HERE)
+        elif item.kind is ItemKind.SKILL:
+            result = _skill(discovery, origins, item, pick)
+        elif item.kind is ItemKind.PLUGIN:
+            result = (
+                _plugin(adapters, discovery, item, pick) if pick else Exclusion(key, NO_REFERENCE)
+            )
+        elif item.kind is ItemKind.MCP_SERVER:
+            result = _server(discovery, item, pick) if pick else Exclusion(key, NO_REFERENCE)
+        else:
+            result = Exclusion(key, NOT_SHARED)
+        if isinstance(result, Candidate) and _identity(result.ref) in seen:
+            result = Exclusion(key, REPEATED)
+        elif isinstance(result, Candidate):
+            seen.add(_identity(result.ref))
+        if isinstance(result, Candidate):
+            candidates.append(result)
+        else:
+            excluded.append(result)
+    return Shareable(tuple(candidates), tuple(excluded))
+
+
+def _complete(inventory, client: str, items: list[Item]) -> bool:
+    """Whether every file this client reads here was read: no unread file of the client or of
+    a client whose folders it reads, and nothing kept from an earlier read."""
+    owners = {client} | {i.source.owner_client for i in items}
+    if inventory.partial or any(i.stale_at for i in items):
+        return False
+    return not any(p.owner_client in owners for p in inventory.problems)
+
+
+def _local_skill(discovery, origins, item: Item, ref: KitSkill) -> LocalSkill:
+    folder = _folder(item)
+    files = _hash(folder) if folder and item.source.read_status is ReadStatus.OK else None
+    if folder is None or files is None:
+        return LocalSkill(
+            readable=False,
+            enabled=item.enabled is not Enabled.OFF,
+            source="unknown",
+            content="unknown",
+        )
+    enabled = item.enabled is not Enabled.OFF and item.skill_state != "off"
+    if item.enabled is Enabled.UNKNOWN:
+        return LocalSkill(readable=True, enabled=True, source="unknown", content="unknown")
+    cached = discovery.cached(ref.repo, ref.commit, ref.path)
+    public = _hash(cached) if cached is not None else None
+    content: Check = "unknown" if public is None else "same" if public == files else "different"
+    origin = origins.get(_real(folder))
+    source: Check = "unknown"
+    if origin is not None and origin.content_hash == files and _intact(discovery, origin):
+        mine = (origin.repo.lower(), origin.commit, origin.path)
+        source = "same" if mine == (ref.repo.lower(), ref.commit, ref.path) else "different"
+    return LocalSkill(readable=True, enabled=enabled, source=source, content=content)
+
+
+def local_scope(
+    inventory, discovery: Discovery, changes: Iterable[Change], project: str, client: str, kit: Kit
+) -> LocalScope:
+    """What the chosen project and client hold for the Kit's skills, for kits.compare_kit. Only
+    skills with a Kit row's name are read. A project or client that cannot be used makes the
+    whole scope unavailable, and nothing is read."""
+    problem = place_problem(inventory, project, client)
+    if problem is not None:
+        return LocalScope(skills={}, complete=False, unavailable=problem)
+    rows = {i.name.lower(): i for i in kit.items if isinstance(i, KitSkill)}
+    items = _place_items(inventory, project, client)
+    named: dict[str, Item] = {}  # one copy per real folder: a shared folder is one copy
+    for item in items:
+        folder = _folder(item)
+        if item.kind is ItemKind.SKILL and item.name.lower() in rows:
+            named.setdefault(_real(folder) if folder else item.id, item)
+    origins = recorded_origins(discovery, changes, set(named))
+    skills: dict[str, list[LocalSkill]] = {}
+    for item in named.values():
+        ref = rows[item.name.lower()]
+        skills.setdefault(ref.name, []).append(_local_skill(discovery, origins, item, ref))
+    return LocalScope(skills=skills, complete=_complete(inventory, client, items))

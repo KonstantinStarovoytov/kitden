@@ -678,15 +678,28 @@ class Discovery:
             out["content"] = "Installs through the client's plugin command from " + row["repo"]
         return out
 
-    def checkout(self, repo: str, commit: str, subfolder: str = "") -> Path:
-        # A root skill is one archive read, not one request for every repository file.
-        if subfolder == ".":
-            subfolder = ""
-        folder = (
+    def _cache_folder(self, repo: str, commit: str, subfolder: str) -> Path:
+        return (
             self.root
             / "cache"
             / hashlib.sha256(f"{repo}/{commit}/{subfolder}".encode()).hexdigest()
         )
+
+    def cached(self, repo: str, commit: str, path: str) -> Path | None:
+        """The skill folder at this commit when a preview already downloaded it, else None.
+        Never downloads."""
+        try:
+            inside = safe_path(path)
+        except ValueError:
+            return None
+        folder = self._cache_folder(repo, commit, "" if path == "." else path)
+        return folder / inside if folder.is_dir() else None
+
+    def checkout(self, repo: str, commit: str, subfolder: str = "") -> Path:
+        # A root skill is one archive read, not one request for every repository file.
+        if subfolder == ".":
+            subfolder = ""
+        folder = self._cache_folder(repo, commit, subfolder)
         if folder.is_dir():
             return folder
         content = (

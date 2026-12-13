@@ -1,0 +1,616 @@
+"""Where a Kit's references come from (sender) and what a project holds for one (recipient).
+
+Sandbox homes only, with offline catalog answers. Sandbox A shares; sandbox B compares.
+"""
+
+import json
+import logging
+import shutil
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from starlette.testclient import TestClient
+
+from kitden import discovery
+from kitden.changes.backup import ChangeStore
+from kitden.changes.engine import Engine
+from kitden.clients.choice import set_client
+from kitden.discovery import Discovery
+from kitden.gateways import data_dir
+from kitden.kits import KitSkill, compare_kit, export_kit, parse_kit
+from kitden.model import ChangeState, FolderRemoval, ItemKind
+from kitden.views import kit_sources
+from kitden.views.inventory import build_inventory, default_adapters
+from kitden.views.kit_sources import (
+    CHANGED,
+    DIFFERENT,
+    MATCHES,
+    NO_REFERENCE,
+    NOT_DOWNLOADED,
+    NOT_HERE,
+    NOT_SHARED,
+    NOT_THIS,
+    PLUGIN_PART,
+    Candidate,
+    Exclusion,
+    local_scope,
+    match_public_copy,
+    share_candidates,
+)
+from kitden.web.app import create_app
+from tests.conftest import make_home
+
+ORIGIN = "http://127.0.0.1:47800"
+POST = {"Origin": ORIGIN, "X-Tool-Request": "1"}
+PUBLIC = "demo-owner/review-skills"
+COMMIT = "c0ffee" + "0" * 34
+REVIEWS = "https://reviews.example.org/mcp"
+# Invented private markers: none may appear in a candidate, a reason, an export or a log.
+MARK = "zqx-private-marker-4417"
+PRIVATE_REPO = "zqx-acme-private/zqx-secret-skills"
+PRIVATE_SKILL = "zqx-private-skill-4417"
+FILES = {
+    "skills/review/SKILL.md": "---\nname: review\ndescription: Review a change.\n---\nRead it.\n",
+    "skills/review/checklist.md": "1. Tests pass.\n",
+    "skills/lint/SKILL.md": "---\nname: lint\ndescription: Lint the code.\n---\nRun lint.\n",
+    ".claude-plugin/marketplace.json": json.dumps(
+        {"name": "demo-market", "plugins": [{"name": "team-tools", "description": "Tools."}]}
+    ),
+}
+REGISTRY = "https://registry.modelcontextprotocol.io/v0.1/servers"
+ACTIVE = {"io.modelcontextprotocol.registry/official": {"status": "active"}}
+SERVER = {
+    "name": "org.example/reviews",
+    "version": "1.0.0",
+    "description": "Reviews.",
+    "remotes": [{"type": "streamable-http", "url": REVIEWS}],
+}
+
+
+def offline_catalog(monkeypatch):
+    """The public repository and the registry, answered from the tables above."""
+
+    def read(url):
+        if url == f"https://api.github.com/repos/{PUBLIC}/commits/HEAD":
+            return {"sha": COMMIT}
+        if url == f"https://api.github.com/repos/{PUBLIC}/git/trees/{COMMIT}?recursive=1":
+            return {"tree": [{"path": p, "type": "blob", "mode": "100644"} for p in FILES]}
+        if url.startswith(REGISTRY):
+            return {"servers": [{"server": SERVER, "_meta": ACTIVE}]}
+        if url == discovery.raw_url(PUBLIC, COMMIT, ".claude-plugin/marketplace.json"):
+            return json.loads(FILES[".claude-plugin/marketplace.json"])
+        raise AssertionError(url)
+
+    def fetch(url):
+        for path, text in FILES.items():
+            if url == discovery.raw_url(PUBLIC, COMMIT, path):
+                return text.encode()
+        raise AssertionError(url)
+
+    monkeypatch.setattr(discovery, "read_json", read)
+    monkeypatch.setattr(discovery, "download", fetch)
+
+
+def install_from_catalog(home: Path, name: str, client: str) -> None:
+    """Kitden's own add of a public catalog skill: search, preview, apply."""
+    app = create_app(lambda: build_inventory(home), token="tok", port=47800, home=home)
+    with TestClient(app, base_url=ORIGIN) as page:
+        page.get("/?token=tok")
+        found = page.post(
+            "/api/discovery/search",
+            json={"source": PUBLIC, "query": name, "kind": "skill"},
+            headers=POST,
+        )
+        row = found.json()["results"][0]
+        body = {
+            "action": "skill.install",
+            "targets": [{"client": client}],
+            "params": {"skill": name, "discovery": row["id"]},
+        }
+        change = page.post("/api/changes/preview", json=body, headers=POST).json()
+        applied = page.post(f"/api/changes/{change['id']}/apply", headers=POST).json()
+        assert applied["state"] == "verified", applied
+
+
+def public_files(name: str) -> dict[str, str]:
+    prefix = f"skills/{name}/"
+    return {p.removeprefix(prefix): t for p, t in FILES.items() if p.startswith(prefix)}
+
+
+def write_skill(folder: Path, files: dict[str, str]) -> None:
+    for rel, text in files.items():
+        (folder / rel).parent.mkdir(parents=True, exist_ok=True)
+        (folder / rel).write_text(text)
+
+
+def edit_json(path: Path, change) -> None:
+    data = json.loads(path.read_text())
+    change(data)
+    path.write_text(json.dumps(data))
+
+
+def found(home: Path) -> dict:
+    """What the server holds: inventory, client adapters, catalog cache and change history."""
+    engine = Engine(ChangeStore(data_dir(home)), run=lambda *_: pytest.fail("no command"))
+    return {
+        "inventory": build_inventory(home),
+        "adapters": {a.id: a for a in default_adapters(home)},
+        "discovery": Discovery(home),
+        "changes": list(engine.changes.values()),
+    }
+
+
+def item_id(inventory, client: str, name: str, kind: ItemKind = ItemKind.SKILL) -> str:
+    (one,) = [
+        i for i in inventory.items if i.client == client and i.kind is kind and i.name == name
+    ]
+    return one.id
+
+
+def snapshot(home: Path) -> dict:
+    return {
+        str(p): (p.stat().st_size, p.stat().st_mtime_ns)
+        for p in sorted(home.rglob("*"))
+        if p.is_file() and not p.is_symlink()
+    }
+
+
+@pytest.fixture
+def no_network_or_install(monkeypatch):
+    """From here on: no catalog read, no download, no install or sign-in."""
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("no network, install or sign-in here")
+
+    for name in ("read_json", "download", "tree_nodes", "access_needed"):
+        monkeypatch.setattr(discovery, name, refuse)
+    for name in ("checkout", "skill", "plugin", "details", "search", "tree"):
+        monkeypatch.setattr(Discovery, name, refuse)
+    monkeypatch.setattr(Engine, "preview", refuse)
+    monkeypatch.setattr(Engine, "apply", refuse)
+
+
+# --- Sandbox A: the sender -------------------------------------------------------------------
+
+
+@pytest.fixture
+def sandbox_a(tmp_path, monkeypatch):
+    offline_catalog(monkeypatch)
+    home = make_home(tmp_path, "claude_code/2.1.283", "codex/0.159.2")
+    Discovery(home).add_source(PUBLIC)
+    install_from_catalog(home, "review", "claude_code")
+    skills = home / ".claude/skills"
+    # A copy made by hand: the same files as the public lint, with no record of where from.
+    write_skill(skills / "lint", public_files("lint"))
+    # A private skill whose text names a private repository like a public address.
+    write_skill(
+        skills / PRIVATE_SKILL,
+        {
+            "SKILL.md": f"---\nname: {PRIVATE_SKILL}\ndescription: {MARK} notes.\n---\n"
+            f"From https://github.com/{PRIVATE_REPO} and {home}/{MARK}.\n"
+        },
+    )
+    known = home / ".claude/plugins/known_marketplaces.json"
+    edit_json(
+        known,
+        lambda d: d.update(
+            {
+                "demo-market": {"source": {"source": "github", "repo": PUBLIC}},
+                "zqx-private-market": {"source": {"source": "github", "repo": PRIVATE_REPO}},
+            }
+        ),
+    )
+    edit_json(
+        home / ".claude/plugins/installed_plugins.json",
+        lambda d: d["plugins"].update(
+            {"team-tools@demo-market": [], f"{MARK}@zqx-private-market": []}
+        ),
+    )
+    edit_json(
+        home / ".claude/settings.json",
+        lambda d: d["enabledPlugins"].update(
+            {"team-tools@demo-market": True, f"{MARK}@zqx-private-market": True}
+        ),
+    )
+    edit_json(
+        home / ".claude.json",
+        lambda d: d["mcpServers"].update(
+            {
+                "reviews": {"type": "http", "url": REVIEWS},
+                MARK: {"type": "http", "url": f"https://{MARK}.internal/mcp"},
+            }
+        ),
+    )
+    source = Discovery(home)
+    rows = {
+        "plugin": source.search(PUBLIC, "team", "plugin")["results"][0]["id"],
+        "server": source.search("mcp-registry", "reviews", "mcp")["results"][0]["id"],
+        "lint": source.search(PUBLIC, "lint", "skill")["results"][0]["id"],
+        "review": source.search(PUBLIC, "review", "skill")["results"][0]["id"],
+    }
+    return home, home / "work/website", rows
+
+
+def share(home: Path, project: Path, selected, chosen=None, client="claude_code"):
+    held = found(home)
+    return share_candidates(
+        held["inventory"],
+        held["adapters"],
+        held["discovery"],
+        held["changes"],
+        str(project),
+        client,
+        selected,
+        chosen,
+    )
+
+
+def test_sandbox_a_shares_a_public_skill_and_reminders_and_leaves_out_private_items(
+    sandbox_a, no_network_or_install, caplog
+):
+    home, project, rows = sandbox_a
+    caplog.set_level(logging.DEBUG)
+    inventory = build_inventory(home)
+    ids = {
+        "review": item_id(inventory, "claude_code", "review"),
+        "lint": item_id(inventory, "claude_code", "lint"),
+        "private": item_id(inventory, "claude_code", PRIVATE_SKILL),
+        "plugin": item_id(inventory, "claude_code", "team-tools@demo-market", ItemKind.PLUGIN),
+        "private plugin": item_id(
+            inventory, "claude_code", f"{MARK}@zqx-private-market", ItemKind.PLUGIN
+        ),
+        "server": item_id(inventory, "claude_code", "reviews", ItemKind.MCP_SERVER),
+        "private server": item_id(inventory, "claude_code", MARK, ItemKind.MCP_SERVER),
+        "project skill": item_id(inventory, "claude_code", "site-style"),
+    }
+    hooks = [i.id for i in inventory.items if i.kind is ItemKind.HOOK and i.client == "claude_code"]
+    before = snapshot(home)
+    chosen = {
+        ids["plugin"]: rows["plugin"],
+        ids["server"]: rows["server"],
+        # The sender picks the public plugin for the private one too: it does not match.
+        ids["private plugin"]: rows["plugin"],
+        ids["private server"]: rows["server"],
+    }
+    out = share(home, project, [*ids.values(), hooks[0]], chosen)
+
+    assert [c.ref for c in out.candidates] == [
+        KitSkill("review", PUBLIC, COMMIT, "skills/review"),
+        kit_sources.KitPlugin("team-tools", PUBLIC),
+        kit_sources.KitServer("org.example/reviews"),
+    ]
+    assert all(c.label is None for c in out.candidates)
+    assert {e.item: e.reason for e in out.excluded} == {
+        ids["lint"]: NO_REFERENCE,  # same files as the public copy, but no record
+        ids["private"]: NO_REFERENCE,
+        ids["private plugin"]: NOT_THIS,
+        ids["private server"]: NOT_THIS,
+        ids["project skill"]: NO_REFERENCE,
+        hooks[0]: NOT_SHARED,
+    }
+    exported = export_kit([c.ref for c in out.candidates])
+    assert exported == (
+        '{\n  "version": 1,\n  "items": [\n'
+        '    {\n      "kind": "skill",\n      "name": "review",\n'
+        f'      "repo": "{PUBLIC}",\n      "commit": "{COMMIT}",\n'
+        '      "path": "skills/review"\n    },\n'
+        f'    {{\n      "kind": "plugin",\n      "name": "team-tools",\n      "repo": "{PUBLIC}"\n'
+        "    },\n"
+        '    {\n      "kind": "mcp",\n      "registry": "org.example/reviews"\n    }\n  ]\n}\n'
+    )
+    shown = repr(out) + exported + caplog.text
+    for marker in (MARK, PRIVATE_REPO, PRIVATE_SKILL, str(home), "zqx"):
+        assert marker not in shown
+    # A catalog result's id stays on the server.
+    for row in rows.values():
+        assert row not in shown
+    assert snapshot(home) == before
+
+
+def test_a_plugins_skill_is_not_shared_on_its_own(sandbox_a):
+    home, _, rows = sandbox_a
+    part = item_id(build_inventory(home), "claude_code", "brainstorming")
+    # Claude Code loads superpowers in this project; its skill goes with the plugin.
+    out = share(home, home / "work/api", [part], {part: rows["review"]})
+    assert out.excluded == (Exclusion(part, PLUGIN_PART),)
+
+
+def test_without_a_pick_a_plugin_or_server_has_no_public_reference(sandbox_a):
+    home, project, _ = sandbox_a
+    inventory = build_inventory(home)
+    plugin = item_id(inventory, "claude_code", "team-tools@demo-market", ItemKind.PLUGIN)
+    server = item_id(inventory, "claude_code", "reviews", ItemKind.MCP_SERVER)
+    out = share(home, project, [plugin, server])
+    assert out.candidates == ()
+    assert out.excluded == (Exclusion(plugin, NO_REFERENCE), Exclusion(server, NO_REFERENCE))
+
+
+def test_a_plugin_from_another_marketplace_source_is_not_that_catalog_plugin(sandbox_a):
+    home, project, rows = sandbox_a
+    edit_json(
+        home / ".claude/plugins/known_marketplaces.json",
+        lambda d: d.update({"demo-market": {"source": {"source": "github", "repo": PRIVATE_REPO}}}),
+    )
+    inventory = build_inventory(home)
+    plugin = item_id(inventory, "claude_code", "team-tools@demo-market", ItemKind.PLUGIN)
+    out = share(home, project, [plugin], {plugin: rows["plugin"]})
+    assert out.excluded == (Exclusion(plugin, NOT_THIS),)
+
+
+def test_an_older_install_matches_a_public_copy_the_sender_picks(sandbox_a, monkeypatch):
+    home, project, rows = sandbox_a
+    lint = item_id(build_inventory(home), "claude_code", "lint")
+    # Not on this computer yet: nothing is downloaded to check it.
+    out = share(home, project, [lint], {lint: rows["lint"]})
+    assert out.excluded == (Exclusion(lint, NOT_DOWNLOADED),)
+    # Once the catalog has downloaded that commit (as a preview does), the files are compared.
+    held = Discovery(home)
+    held.checkout(PUBLIC, COMMIT, "skills/lint")
+    out = share(home, project, [lint], {lint: rows["lint"]})
+    assert out.candidates == (
+        Candidate(lint, KitSkill("lint", PUBLIC, COMMIT, "skills/lint"), MATCHES),
+    )
+    # Different local files: skipped.
+    (home / ".claude/skills/lint/SKILL.md").write_text("---\nname: lint\n---\nMine.\n")
+    out = share(home, project, [lint], {lint: rows["lint"]})
+    assert out.excluded == (Exclusion(lint, DIFFERENT),)
+
+
+def test_the_explicit_match_needs_a_pinned_catalog_skill(sandbox_a):
+    home, _, rows = sandbox_a
+    inventory = build_inventory(home)
+    lint = next(i for i in inventory.items if i.name == "lint")
+    source = Discovery(home)
+    assert match_public_copy(source, lint, rows["plugin"]) == Exclusion(lint.id, NOT_THIS)
+    assert match_public_copy(source, lint, "0" * 24).reason == "Search the catalog again"
+    assert match_public_copy(source, lint, "not an id").reason == "Search the catalog again"
+
+
+def test_a_change_between_selecting_and_assembling(sandbox_a):
+    home, project, rows = sandbox_a
+    inventory = build_inventory(home)
+    review = item_id(inventory, "claude_code", "review")
+    server = item_id(inventory, "claude_code", "reviews", ItemKind.MCP_SERVER)
+    assert len(share(home, project, [review]).candidates) == 1
+    # After the choice: the skill's files are edited and the server entry is gone.
+    (home / ".claude/skills/review/checklist.md").write_text("1. Ship it.\n")
+    edit_json(home / ".claude.json", lambda d: d["mcpServers"].pop("reviews"))
+    out = share(home, project, [review, server], {server: rows["server"]})
+    assert out.candidates == ()
+    assert out.excluded == (Exclusion(review, CHANGED), Exclusion(server, NOT_HERE))
+
+
+def test_a_changed_download_is_not_trusted(sandbox_a):
+    home, project, _ = sandbox_a
+    review = item_id(build_inventory(home), "claude_code", "review")
+    cached = Discovery(home).cached(PUBLIC, COMMIT, "skills/review")
+    assert cached is not None
+    (cached / "checklist.md").write_text("changed\n")
+    assert share(home, project, [review]).excluded == (
+        Exclusion(review, "Its files could not be checked"),
+    )
+
+
+def test_undone_stale_and_unsure_history_is_ignored(sandbox_a):
+    home, project, _ = sandbox_a
+    held = found(home)
+    review = item_id(held["inventory"], "claude_code", "review")
+    (installed,) = held["changes"]
+    assert installed.state is ChangeState.VERIFIED
+
+    def with_changes(changes):
+        return share_candidates(
+            held["inventory"],
+            held["adapters"],
+            held["discovery"],
+            changes,
+            str(project),
+            "claude_code",
+            [review],
+        )
+
+    assert len(with_changes([installed]).candidates) == 1
+    for state in (ChangeState.UNDONE, ChangeState.UNDO_BLOCKED, ChangeState.PREVIEWED):
+        out = with_changes([replace(installed, state=state)])
+        assert out.excluded == (Exclusion(review, NO_REFERENCE),), state
+    # A later applied change at the same folder that is not this install (a removal).
+    (step,) = installed.steps
+    assert step.copy is not None
+    removal = FolderRemoval(path=step.copy.target, content_hash=None)
+    later = replace(
+        installed,
+        id="z-later",
+        action="skill.remove",
+        applied_order=installed.applied_order + 1,
+        steps=[replace(step, copy=None, removal=removal)],
+    )
+    assert with_changes([installed, later]).excluded == (Exclusion(review, NO_REFERENCE),)
+    # Two records applied as one cannot tell which one is there.
+    twin = replace(installed, id=installed.id + "x")
+    assert with_changes([installed, twin]).excluded == (Exclusion(review, NO_REFERENCE),)
+    # A request that names no catalog result.
+    plain = replace(installed, request=[{"action": "skill.install", "params": {}}])
+    assert with_changes([plain]).excluded == (Exclusion(review, NO_REFERENCE),)
+
+
+def test_a_project_and_client_must_be_known_and_on(sandbox_a):
+    home, project, _ = sandbox_a
+    review = item_id(build_inventory(home), "claude_code", "review")
+    with pytest.raises(ValueError, match="project Kitden knows"):
+        share(home, home / "work/unknown", [review])
+    with pytest.raises(ValueError, match="no longer on this computer"):
+        share(home, home / "work/deleted-project", [review])
+    with pytest.raises(ValueError, match="Cursor is not on this computer"):
+        share(home, project, [review], client="cursor")
+    # Another client's item is not in this client's place.
+    out = share(home, home / "work/api", [review], client="codex")
+    assert out.excluded == (Exclusion(review, NOT_HERE),)
+
+
+def test_only_the_selected_folders_are_read(sandbox_a, monkeypatch):
+    home, project, _ = sandbox_a
+    review = item_id(build_inventory(home), "claude_code", "review")
+    read = []
+    real = kit_sources.digest
+
+    def counted(folder):
+        read.append(Path(folder).name)
+        return real(folder)
+
+    monkeypatch.setattr(kit_sources, "digest", counted)
+    share(home, project, [review])
+    # The local folder and the downloaded copy at the recorded commit, nothing else.
+    assert sorted(read) == ["review", "review"]
+
+
+# --- Sandbox B: the recipient ----------------------------------------------------------------
+
+
+@pytest.fixture
+def sandbox_b(tmp_path, monkeypatch):
+    offline_catalog(monkeypatch)
+    home = make_home(tmp_path, "claude_code/2.1.283", "codex/0.159.2")
+    Discovery(home).add_source(PUBLIC)
+    install_from_catalog(home, "review", "codex")  # the identical skill, added by Kitden
+    project = home / "work/api"
+    skills = project / ".agents/skills"
+    # The public lint was downloaded once (a preview did it); the local one has other files.
+    Discovery(home).checkout(PUBLIC, COMMIT, "skills/lint")
+    write_skill(skills / "lint", {"SKILL.md": "---\nname: lint\n---\nMy own rules.\n"})
+    return home, project
+
+
+def recipient_kit():
+    rows = [
+        KitSkill("review", PUBLIC, COMMIT, "skills/review"),  # identical
+        KitSkill("lint", PUBLIC, COMMIT, "skills/lint"),  # conflicting same name
+        KitSkill("api-style", PUBLIC, COMMIT, "skills/api-style"),  # unknown, unmanaged
+        KitSkill("pixel-art", PUBLIC, COMMIT, "skills/pixel-art"),  # turned off
+        KitSkill("docker-expert", PUBLIC, COMMIT, "skills/docker-expert"),  # two copies
+        KitSkill("absent", PUBLIC, COMMIT, "skills/absent"),  # genuinely missing
+        kit_sources.KitPlugin("team-tools", PUBLIC),
+        kit_sources.KitServer("org.example/reviews"),
+    ]
+    return parse_kit(export_kit(rows))
+
+
+def compare(home: Path, project: Path, kit, client="codex"):
+    held = found(home)
+    scope = local_scope(
+        held["inventory"], held["discovery"], held["changes"], str(project), client, kit
+    )
+    return scope, {r.name: (r.status, r.can_proceed) for r in compare_kit(kit, scope)}
+
+
+def test_sandbox_b_compares_each_kind_of_local_copy(sandbox_b, no_network_or_install, caplog):
+    home, project = sandbox_b
+    caplog.set_level(logging.DEBUG)
+    before = snapshot(home)
+    scope, rows = compare(home, project, recipient_kit())
+    assert scope.complete and scope.unavailable is None
+    assert rows == {
+        "review": ("Already here", False),
+        "lint": ("Local edits", False),
+        "api-style": ("Cannot verify", False),
+        "pixel-art": ("Turned off", False),
+        "docker-expert": ("Multiple copies", False),
+        "absent": ("Missing", True),
+        "team-tools": ("Review separately", False),
+        "org.example/reviews": ("Check access", False),
+    }
+    assert caplog.text == ""
+    assert snapshot(home) == before
+
+
+def test_an_unmanaged_copy_with_the_public_files_is_same_files(sandbox_b):
+    home, project = sandbox_b
+    write_skill(project / ".agents/skills/lint", public_files("lint"))
+    _, rows = compare(home, project, recipient_kit())
+    assert rows["lint"] == ("Same files", False)
+
+
+def test_a_folder_installed_from_another_commit_is_a_different_source(sandbox_b):
+    home, project = sandbox_b
+    other = parse_kit(export_kit([KitSkill("review", PUBLIC, "d" * 40, "skills/review")]))
+    _, rows = compare(home, project, other)
+    assert rows == {"review": ("Different source", False)}
+
+
+def test_an_unread_client_file_makes_missing_unsure(sandbox_b):
+    home, project = sandbox_b
+    (project / ".codex/config.toml").write_text("not = [toml")
+    scope, rows = compare(home, project, recipient_kit())
+    assert not scope.complete
+    assert rows["absent"] == ("Cannot verify", False)
+
+
+def test_a_turned_off_client_or_a_missing_project_is_unavailable(sandbox_b, monkeypatch):
+    home, project = sandbox_b
+    monkeypatch.setattr(kit_sources, "digest", lambda _: pytest.fail("nothing is read"))
+    set_client(home, "codex", on=False)
+    scope, rows = compare(home, project, recipient_kit())
+    assert scope.unavailable == "Codex is turned off in Kitden."
+    assert {status for status, _ in rows.values()} == {"Unavailable"}
+    set_client(home, "codex", on=True)
+    for place in (home / "work/nowhere", home / "work/deleted-project"):
+        scope, rows = compare(home, place, recipient_kit())
+        assert scope.unavailable is not None and scope.skills == {}
+        assert not any(proceed for _, proceed in rows.values())
+
+
+def test_only_the_kits_skill_names_are_read(sandbox_b, monkeypatch):
+    home, project = sandbox_b
+    read = []
+    real = kit_sources.digest
+
+    def counted(folder):
+        read.append(Path(folder).name)
+        return real(folder)
+
+    monkeypatch.setattr(kit_sources, "digest", counted)
+    compare(home, project, parse_kit(export_kit([KitSkill("lint", PUBLIC, COMMIT, "skills/lint")])))
+    assert sorted(read) == ["lint", "lint"]  # the local folder and the downloaded copy
+
+
+def test_one_folder_listed_twice_is_one_copy(sandbox_b):
+    home, project = sandbox_b
+    # The user's skills folder links to the project's lint: one folder, read twice.
+    (home / ".agents/skills/lint").symlink_to(project / ".agents/skills/lint")
+    inventory = build_inventory(home)
+    listed = [i for i in inventory.items if i.client == "codex" and i.name == "lint"]
+    assert len(listed) == 2
+    _, rows = compare(home, project, recipient_kit())
+    assert rows["lint"] == ("Local edits", False)
+    # A second folder with other files is a second copy.
+    shutil.copytree(project / ".agents/skills/lint", home / ".codex/skills/lint")
+    _, rows = compare(home, project, recipient_kit())
+    assert rows["lint"] == ("Multiple copies", False)
+
+
+def test_two_items_with_one_name_are_shared_once(sandbox_b):
+    home, project = sandbox_b
+    copy = project / ".agents/skills/review"
+    write_skill(copy, public_files("review"))
+    inventory = build_inventory(home)
+    mine, theirs = (
+        i.id
+        for i in sorted(
+            (i for i in inventory.items if i.client == "codex" and i.name == "review"),
+            key=lambda i: i.scope != "user",
+        )
+    )
+    held = found(home)
+    pick = Discovery(home).search(PUBLIC, "review", "skill")["results"][0]["id"]
+    out = share_candidates(
+        held["inventory"],
+        held["adapters"],
+        held["discovery"],
+        held["changes"],
+        str(project),
+        "codex",
+        [mine, theirs],
+        {theirs: pick},
+    )
+    assert [c.item for c in out.candidates] == [mine]
+    assert out.excluded == (Exclusion(theirs, kit_sources.REPEATED),)
