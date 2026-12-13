@@ -22,6 +22,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from kitden.changes.actions import SIGN_IN_LATER, NeedsAccess, access_needed
 from kitden.gateways import data_dir
 from kitden.marketplace_link import MARKET_NAME, repo_of
+from kitden.names import NAME
 from kitden.redact import redact
 from kitden.views.skills import _read_skill, front_matter
 
@@ -34,8 +35,6 @@ HOSTS = {
     "www.skills.sh",
     "registry.modelcontextprotocol.io",
 }
-# A skill's or a plugin's folder name.
-NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 # Results sent at a time; the window asks for the next page.
 PAGE = 60
 PUBLIC_REPO = "Use a public GitHub repository: owner/repo."

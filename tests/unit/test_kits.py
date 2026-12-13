@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from kitden import kits
 from kitden.kits import (
     MAX_BYTES,
     MAX_ITEMS,
@@ -55,6 +56,8 @@ def rejected(raw, caplog, says: str) -> str:
         parse_kit(raw)
     message = str(caught.value)
     assert says in message, message
+    # No earlier error rides along: a decode or JSON error holds the whole input.
+    assert caught.value.__context__ is None and caught.value.__cause__ is None
     assert MARK not in message
     assert MARK not in caplog.text
     return message
@@ -162,11 +165,21 @@ def test_text_that_is_not_json_is_rejected(raw, caplog):
 
 def test_a_deep_nest_is_rejected(caplog):
     deep = "[" * 30_000 + "]" * 30_000
-    rejected(deep, caplog, "")
+    rejected(deep, caplog, "The file must be one JSON object.")
     raw = '{"version": 1, "items": [{"kind": "skill", "name": ' + deep + "}]}"
-    rejected(raw, caplog, "")
+    rejected(raw, caplog, "Row 1 must have exactly the fields kind, name, repo, commit and path.")
     deep = '{"a": ' * 9_000 + "1" + "}" * 9_000
-    rejected('{"version": 1, "items": [{"kind": "mcp", "registry": ' + deep + "}]}", caplog, "")
+    raw = '{"version": 1, "items": [{"kind": "mcp", "registry": ' + deep + "}]}"
+    rejected(raw, caplog, "Row 1: registry must be text.")
+
+
+def test_a_decoder_that_runs_out_of_depth_is_not_json(caplog, monkeypatch):
+    # Python 3.14 reads the nests above without a RecursionError; an older one may not.
+    def too_deep(*args, **kwargs):
+        raise RecursionError(MARK)
+
+    monkeypatch.setattr(kits.json, "loads", too_deep)
+    rejected(doc(skill()), caplog, "The file is not valid JSON.")
 
 
 # --- Duplicate keys at every level ----------------------------------------------------------
@@ -218,9 +231,19 @@ def test_an_added_top_level_field_is_rejected(extra, caplog):
     rejected(raw, caplog, "exactly version and items")
 
 
-@pytest.mark.parametrize("raw", ['{"items": []}', '{"version": 1}', "[]", '"x"', "1", "null"])
-def test_the_top_level_must_be_version_and_items(raw, caplog):
-    rejected(raw, caplog, "")
+@pytest.mark.parametrize(
+    ("raw", "says"),
+    [
+        ('{"items": []}', "The top level must have exactly version and items."),
+        ('{"version": 1}', "The top level must have exactly version and items."),
+        ("[]", "The file must be one JSON object."),
+        ('"x"', "The file must be one JSON object."),
+        ("1", "The file must be one JSON object."),
+        ("null", "The file must be one JSON object."),
+    ],
+)
+def test_the_top_level_must_be_version_and_items(raw, says, caplog):
+    rejected(raw, caplog, says)
 
 
 @pytest.mark.parametrize("version", [True, False, 1.0, "1", 0, 2, -1, None, [1], {"v": 1}])
@@ -461,13 +484,16 @@ def test_a_skill_and_a_plugin_may_share_a_name():
 
 def test_errors_name_only_known_fields_and_rows(caplog):
     # A long list of broken files: no message ever carries the marker or more than one line.
-    for raw in (
-        doc(skill(name=MARK + "!")),
-        doc({"kind": MARK}),
-        json.dumps({"version": 1, "items": [server()], MARK: MARK}),
-        doc({**server(), MARK: MARK}),
+    for raw, says in (
+        (doc(skill(name=MARK + "!")), "Row 1: name is not valid."),
+        (doc({"kind": MARK}), "Row 1: kind must be skill, plugin or mcp."),
+        (
+            json.dumps({"version": 1, "items": [server()], MARK: MARK}),
+            "The top level must have exactly version and items.",
+        ),
+        (doc({**server(), MARK: MARK}), "Row 1 must have exactly the fields kind and registry."),
     ):
-        message = rejected(raw, caplog, "")
+        message = rejected(raw, caplog, says)
         assert "\n" not in message and len(message) < 120
 
 
@@ -544,6 +570,23 @@ def sorted_chosen():
 def test_export_of_nothing_is_rejected():
     with pytest.raises(KitError, match="at least one"):
         export_kit([])
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        "skill",
+        {"kind": "skill", "name": "x"},
+        None,
+        KitSkill(None, "a/b", COMMIT, "."),  # type: ignore[arg-type]
+        KitSkill(["x"], "a/b", COMMIT, "."),  # type: ignore[arg-type]
+        KitPlugin("x", 7),  # type: ignore[arg-type]
+        KitServer(None),  # type: ignore[arg-type]
+    ],
+)
+def test_export_refuses_a_candidate_of_the_wrong_type(item):
+    with pytest.raises(KitError, match=r"An item to share is not valid\."):
+        export_kit([KitServer("org.example/ok"), item])
 
 
 def test_export_keeps_nothing_else_from_a_candidate():
@@ -717,3 +760,17 @@ def test_nothing_reads_the_disk_the_network_or_the_clock(monkeypatch):
     kit = parse_kit(raw)
     export_kit(kit.items)
     compare_kit(kit, LocalScope(skills={}))
+
+
+def test_kits_reads_the_name_rule_without_the_catalog_code():
+    # The name rule lives in a small module; discovery (with its download code) is not loaded.
+    import subprocess
+    import sys
+
+    code = (
+        "import sys\nimport kitden.kits\n"
+        "assert 'kitden.discovery' not in sys.modules, 'discovery loaded'\n"
+        "import kitden.discovery as d, kitden.names as n\nassert d.NAME is n.NAME\n"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr

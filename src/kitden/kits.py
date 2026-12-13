@@ -8,13 +8,14 @@ Three separate parts, all pure (no disk, no network, no clock):
 - `compare_kit` turns a `Kit` and plain facts about the chosen local place into rows.
 """
 
+import contextlib
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, Literal
 
-from kitden.discovery import NAME
+from kitden.names import NAME
 from kitden.views.words import KIT_STATUS
 
 VERSION = 1
@@ -121,18 +122,21 @@ def _decode(original: bytes | str) -> str:
     if isinstance(original, str):
         if len(original) > MAX_BYTES:
             raise KitError("The file is larger than 64 KiB.")
-        try:
+        raw = None
+        with contextlib.suppress(UnicodeEncodeError):
             raw = original.encode("utf-8")
-        except UnicodeEncodeError:
-            raise KitError("The file is not valid UTF-8.") from None
     else:
         raw = original
-    if len(raw) > MAX_BYTES:
+    if raw is not None and len(raw) > MAX_BYTES:
         raise KitError("The file is larger than 64 KiB.")
-    try:
-        return raw.decode("utf-8")
-    except UnicodeDecodeError:
-        raise KitError("The file is not valid UTF-8.") from None
+    text = None
+    if raw is not None:
+        with contextlib.suppress(UnicodeDecodeError):
+            text = raw.decode("utf-8")
+    # Raised here, outside the error: a decode error holds the whole input.
+    if text is None:
+        raise KitError("The file is not valid UTF-8.")
+    return text
 
 
 def _name_ok(value: str) -> bool:
@@ -226,13 +230,18 @@ def _kind_word(item: KitItem) -> str:
     return {"skill": "skill", "plugin": "plugin", "mcp": "server"}[item.kind]
 
 
+_NOT_READ = object()
+
+
 def parse_kit(original: bytes | str) -> Kit:
     """Check the original file text, as bytes or as text, and return the Kit it lists."""
     text = _decode(original)
-    try:
+    top: Any = _NOT_READ
+    with contextlib.suppress(ValueError, RecursionError):
         top = json.loads(text, object_pairs_hook=_pairs, parse_constant=_no_constant)
-    except (ValueError, RecursionError):
-        raise KitError("The file is not valid JSON.") from None
+    # Raised here, outside the error: a JSON error holds the whole input.
+    if top is _NOT_READ:
+        raise KitError("The file is not valid JSON.")
     _check_repeats(top)
     if not isinstance(top, _Pairs):
         raise KitError("The file must be one JSON object.")
@@ -268,6 +277,13 @@ def _row(item: KitItem) -> dict[str, str]:
     return {"kind": "mcp", "registry": item.registry}
 
 
+def _typed(item: object) -> bool:
+    """A skill, plugin or server reference whose every field is text."""
+    if not isinstance(item, (KitSkill, KitPlugin, KitServer)):
+        return False
+    return all(isinstance(getattr(item, key), str) for key in FIELDS[item.kind][1:])
+
+
 def _order(row: dict[str, str]) -> tuple:
     rank = list(FIELDS).index(row["kind"])
     return (rank, *(row[key].lower() for key in FIELDS[row["kind"]]), *row.values())
@@ -277,7 +293,10 @@ def export_kit(items: Iterable[KitItem]) -> str:
     """The exact kitden-kit.json text for these trusted references: skills, then plugins, then
     servers, each by name, so the same choice always gives the same bytes. The text must pass
     `parse_kit`, so a bad or repeated reference is refused."""
-    rows = sorted((_row(item) for item in items), key=_order)
+    chosen = list(items)
+    if not all(_typed(item) for item in chosen):
+        raise KitError("An item to share is not valid.")
+    rows = sorted((_row(item) for item in chosen), key=_order)
     if not rows:
         raise KitError("Choose at least one item to share.")
     text = json.dumps({"version": VERSION, "items": rows}, indent=2, ensure_ascii=True) + "\n"
