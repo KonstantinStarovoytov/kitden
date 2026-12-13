@@ -1298,6 +1298,36 @@ def test_a_git_entry_inside_a_kit_skill_is_refused(tmp_path, monkeypatch, where,
     assert no_leftovers(source)
 
 
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "inner/SKILL.md",
+        "deep/er/skill.md",
+        ".claude-plugin/plugin.json",
+        ".Claude-Plugin/plugin.json",
+        "deep/.CLAUDE-PLUGIN/plugin.json",
+    ],
+)
+@pytest.mark.parametrize("where", ["archive", "tree", "cache"])
+def test_a_second_skill_or_a_plugin_inside_a_kit_skill_is_refused(
+    tmp_path, monkeypatch, where, entry
+):
+    # Codex searches on below a folder with a SKILL.md; Claude Code loads a skills folder entry
+    # with .claude-plugin/plugin.json as a plugin (docs/clients.md:61).
+    path = "." if where == "archive" else "skills/tidy"
+    inside = "" if path == "." else path + "/"
+    files = {f"{inside}SKILL.md": TIDY, f"{inside}{entry}": TIDY.replace("tidy", "sneaky")}
+    source = Discovery(tmp_path)
+    if where == "cache":
+        cache = source._cache_folder(KIT_REPO, SHA, path)
+        for name, text in files.items():
+            (cache / name).parent.mkdir(parents=True, exist_ok=True)
+            (cache / name).write_text(text)
+    kit_github(monkeypatch, files)
+    assert resolve(source, kit_row(path=path)) == discovery.KIT_MORE
+    assert no_leftovers(source)
+
+
 @pytest.mark.parametrize("where", ["archive", "tree", "cache"])
 def test_github_and_gitignore_are_ordinary_names_in_a_kit_skill(tmp_path, monkeypatch, where):
     path = "." if where == "archive" else "skills/tidy"

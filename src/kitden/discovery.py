@@ -60,6 +60,7 @@ KIT_NO_SKILL = "This folder has no SKILL.md at this commit."
 KIT_NAME = "The skill's name is not the one in the Kit."
 KIT_OUTSIDE = "This skill uses files outside its folder."
 KIT_GIT = "This skill contains a .git entry."
+KIT_MORE = "This folder holds more than one skill or a plugin."
 KIT_CHANGED = "Kitden's saved copy of this skill changed."
 KIT_LINKS = "This skill contains symbolic links."
 KIT_TOO_LARGE = "This skill is too large."
@@ -951,10 +952,19 @@ class Discovery:
 def _kit_problem(folder: Path, name: str) -> tuple[str | None, str]:
     """Why a fetched or cached Kit skill folder cannot be used as `name`, else None, and the
     folder's digest. An entry named .git, at any depth and in any case, is git's own data, not
-    part of a skill: refused, never dropped."""
+    part of a skill: refused, never dropped. So is a SKILL.md below the root (Codex loads it as
+    a second skill) and a .claude-plugin entry (Claude Code loads the folder as a plugin,
+    docs/clients.md), at any depth and in any case."""
     try:
-        if any(p.name.lower() == ".git" for p in folder.rglob("*")):
+        entries = list(folder.rglob("*"))
+        if any(p.name.lower() == ".git" for p in entries):
             return KIT_GIT, ""
+        if any(
+            p.name.lower() == ".claude-plugin"
+            or (p.name.lower() == "skill.md" and p.parent != folder)
+            for p in entries
+        ):
+            return KIT_MORE, ""
         if not (folder / "SKILL.md").is_file():
             return KIT_NO_SKILL, ""
         if front_matter(folder / "SKILL.md").get("name") != name:
