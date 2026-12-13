@@ -2235,7 +2235,7 @@ compares.
 </details>
 
 <details>
-<summary><b>Compare two chats</b> · 10</summary>
+<summary><b>Compare two chats</b> · 12</summary>
 
 <details>
 <summary>C83. Twenty then sixteen: four changed rows, and Show all the rest</summary>
@@ -2375,6 +2375,32 @@ compares.
 | 1 | Setup: the newest chat is in project fresh, which has one other chat; open Context with All projects | The chat menu reads "Last chat · Nov 12 · in fresh"; **Compare with…** shows |
 | 2 | Click **Compare with…** | One row, fresh's Nov 5 chat |
 | 3 | Pick it | "The same skills appeared in the same form." |
+
+</details>
+<details>
+<summary>C93. Back to another chat closes the comparison</summary>
+
+**Why:** Details would keep a comparison that is not about the chat shown.<br>
+**Test:** `test_chat_compare.py::test_back_to_another_chat_closes_the_comparison`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: open Context in site20; pick the Nov 5 chat from the chat menu | The chat menu reads "Chat · Nov 5…"; the address holds the chat |
+| 2 | Compare with the Nov 10 chat | Details say "4 changed" |
+| 3 | Press the browser's Back | The chat menu reads "Last chat · Nov 10"; Details are gone |
+
+</details>
+<details>
+<summary>C94. On a phone the note for one chat keeps its width</summary>
+
+**Why:** The note would wrap into a narrow column of short lines.<br>
+**Test:** `test_chat_compare.py::test_on_a_narrow_screen_the_needs_two_note_keeps_its_width`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a window 400 by 860 pixels; open Context in solo, which has one chat; click **Compare with…** | "Needs two Claude Code chats in this project." in at most two lines, inside the screen |
 
 </details>
 

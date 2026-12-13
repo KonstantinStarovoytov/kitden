@@ -317,7 +317,7 @@ def test_page_load_sends_no_comparison_and_one_chat_says_what_is_needed(page, de
 
 
 def test_back_to_another_chat_closes_the_comparison(page, demo):
-    main, control = context(page, demo, "site20")
+    main, _ = context(page, demo, "site20")
     label = main.locator(".chat-tag").first
     label.click()
     main.get_by_role("listbox", name="Chats").get_by_role(
@@ -343,8 +343,10 @@ def test_on_a_narrow_screen_the_needs_two_note_keeps_its_width(browser, demo):
         expect(note).to_be_visible()
         # At most two lines, and inside the screen.
         lines = note.evaluate(
-            "e => { const s = getComputedStyle(e); return (e.clientHeight - parseFloat(s.paddingTop)"
-            " - parseFloat(s.paddingBottom)) / parseFloat(s.lineHeight || 15); }"
+            "e => { const s = getComputedStyle(e);"
+            " const pad = parseFloat(s.paddingTop) + parseFloat(s.paddingBottom);"
+            " const inner = e.clientHeight - pad;"
+            " return inner / parseFloat(s.lineHeight || 15); }"
         )
         box = note.bounding_box()
         assert box and box["x"] >= 0 and box["x"] + box["width"] <= 400
