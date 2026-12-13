@@ -367,10 +367,18 @@ def test_the_route_and_the_parser_give_the_same_comparison(
     direct = [(r.ordinal, r.name, r.kind, r.status, r.reason) for r in compare_kit(kit, scope)]
     assert plain(made.json()["rows"]) == direct
     assert set(made.json()) == {"rows"}
-    assert set(made.json()["rows"][0]) == {"ordinal", "name", "kind", "key", "status", "reason"}
+    shape = {"ordinal", "name", "kind", "key", "status", "reason"}
     # The key tells the page the state; the words stay the server's.
     for row in made.json()["rows"]:
         assert row["key"] in KIT_STATUS and KIT_STATUS[row["key"]] == row["status"]
+        # A skill row carries its source reference as the parser accepted it; others carry none.
+        item = kit.items[row["ordinal"] - 1]
+        if isinstance(item, KitSkill):
+            assert set(row) == shape | {"repo", "commit", "path"}
+            assert (row["repo"], row["commit"], row["path"]) == (item.repo, item.commit, item.path)
+        else:
+            assert set(row) == shape
+    assert {r["kind"] for r in made.json()["rows"]} >= {"skill", "plugin", "mcp"}
     assert snapshot(recipient.home) == before
     # Only the test client's own line: the server logs nothing about the file.
     assert all(r.name.startswith("httpx") for r in caplog.records)

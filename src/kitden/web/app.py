@@ -2476,8 +2476,9 @@ def create_app(
         scope = await asyncio.to_thread(
             local_scope, state.inventory, discovery, changes, *place, kit, adapters
         )
-        rows = [
-            {
+        rows = []
+        for r in compare_kit(kit, scope):
+            row = {
                 "ordinal": r.ordinal,
                 "name": r.name,
                 "kind": r.kind,
@@ -2485,8 +2486,11 @@ def create_app(
                 "status": r.status,
                 "reason": r.reason,
             }
-            for r in compare_kit(kit, scope)
-        ]
+            item = kit.items[r.ordinal - 1]
+            if isinstance(item, KitSkill):
+                # The reference the parser accepted: the page shows it before a source check.
+                row.update(repo=item.repo, commit=item.commit, path=item.path)
+            rows.append(row)
         return JSONResponse({"rows": rows})
 
     def _kit_rows(given: object) -> TypeGuard[list[int]]:
