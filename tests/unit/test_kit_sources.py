@@ -32,6 +32,7 @@ from kitden.views.kit_sources import (
     NOT_SHARED,
     NOT_THIS,
     PLUGIN_PART,
+    RENAMED,
     Candidate,
     Exclusion,
     local_scope,
@@ -54,6 +55,8 @@ FILES = {
     "skills/review/SKILL.md": "---\nname: review\ndescription: Review a change.\n---\nRead it.\n",
     "skills/review/checklist.md": "1. Tests pass.\n",
     "skills/lint/SKILL.md": "---\nname: lint\ndescription: Lint the code.\n---\nRun lint.\n",
+    # A public skill with no front matter: a client names it by its folder.
+    "skills/plain/SKILL.md": "Keep it plain.\n",
     ".claude-plugin/marketplace.json": json.dumps(
         {"name": "demo-market", "plugins": [{"name": "team-tools", "description": "Tools."}]}
     ),
@@ -614,3 +617,147 @@ def test_two_items_with_one_name_are_shared_once(sandbox_b):
     )
     assert [c.item for c in out.candidates] == [mine]
     assert out.excluded == (Exclusion(theirs, kit_sources.REPEATED),)
+
+
+# --- Fix round 1: public names and Apply all ------------------------------------------------
+
+
+def test_a_renamed_copy_never_exports_its_local_folder_name(sandbox_a, caplog):
+    home, project, _ = sandbox_a
+    caplog.set_level(logging.DEBUG)
+    source = Discovery(home)
+    pick = source.search(PUBLIC, "plain", "skill")["results"][0]["id"]
+    source.checkout(PUBLIC, COMMIT, "skills/plain")
+    # The same public files in a folder named after a private marker.
+    write_skill(home / ".claude/skills" / MARK, public_files("plain"))
+    renamed = item_id(build_inventory(home), "claude_code", MARK)
+    out = share(home, project, [renamed], {renamed: pick})
+    assert out.candidates == ()
+    assert out.excluded == (Exclusion(renamed, RENAMED),)
+    assert MARK not in repr(out) + RENAMED + caplog.text
+    # In a folder with the public name, the public name is shared.
+    shutil.rmtree(home / ".claude/skills" / MARK)
+    write_skill(home / ".claude/skills/plain", public_files("plain"))
+    plain = item_id(build_inventory(home), "claude_code", "plain")
+    out = share(home, project, [plain], {plain: pick})
+    (one,) = out.candidates
+    assert one.ref == KitSkill("plain", PUBLIC, COMMIT, "skills/plain")
+    assert MARK not in export_kit([one.ref]) + caplog.text
+
+
+def add_all(home: Path, names: list[str], client: str) -> str:
+    """Kitden's preview tray: search each catalog skill, then one Apply all. The change id."""
+    app = create_app(lambda: build_inventory(home), token="tok", port=47800, home=home)
+    with TestClient(app, base_url=ORIGIN) as page:
+        page.get("/?token=tok")
+        requests = []
+        for name in names:
+            found_rows = page.post(
+                "/api/discovery/search",
+                json={"source": PUBLIC, "query": name, "kind": "skill"},
+                headers=POST,
+            ).json()["results"]
+            row = next(r for r in found_rows if r["name"] == name)
+            requests.append(
+                {
+                    "id": f"row-{name}",
+                    "kind": "skill.install",
+                    "title": f"Add {name}",
+                    "targets": [{"client": client}],
+                    "params": {"skill": name, "discovery": row["id"]},
+                }
+            )
+        made = page.post("/api/batch/preview", json={"requests": requests}, headers=POST)
+        assert made.status_code == 200, made.text
+        change = made.json()
+        applied = page.post(f"/api/changes/{change['id']}/apply", headers=POST).json()
+        assert applied["state"] == "verified", applied
+        return change["id"]
+
+
+def undo(home: Path, change_id: str) -> None:
+    app = create_app(lambda: build_inventory(home), token="tok", port=47800, home=home)
+    with TestClient(app, base_url=ORIGIN) as page:
+        page.get("/?token=tok")
+        undone = page.post(f"/api/changes/{change_id}/undo", headers=POST).json()
+        assert undone["state"] == "undone", undone
+
+
+@pytest.fixture
+def tray_home(tmp_path, monkeypatch):
+    offline_catalog(monkeypatch)
+    home = make_home(tmp_path, "claude_code/2.1.283", "codex/0.159.2")
+    Discovery(home).add_source(PUBLIC)
+    return home
+
+
+def test_a_skill_added_with_apply_all_is_reused(tray_home):
+    home = tray_home
+    change_id = add_all(home, ["review", "lint"], "claude_code")
+    held = found(home)
+    (change,) = held["changes"]
+    assert change.action == "batch" and change.id == change_id
+    inventory = held["inventory"]
+    review = item_id(inventory, "claude_code", "review")
+    lint = item_id(inventory, "claude_code", "lint")
+    out = share(home, home / "work/website", [review, lint])
+    assert [c.ref for c in out.candidates] == [
+        KitSkill("review", PUBLIC, COMMIT, "skills/review"),
+        KitSkill("lint", PUBLIC, COMMIT, "skills/lint"),
+    ]
+    assert out.excluded == ()
+
+
+def test_apply_all_undone_is_not_reused(tray_home):
+    home = tray_home
+    change_id = add_all(home, ["review", "lint"], "claude_code")
+    undo(home, change_id)
+    # The same public files put back by hand: no record says where they came from.
+    write_skill(home / ".claude/skills/review", public_files("review"))
+    review = item_id(build_inventory(home), "claude_code", "review")
+    out = share(home, home / "work/website", [review])
+    assert out.excluded == (Exclusion(review, NO_REFERENCE),)
+
+
+def test_apply_all_reuse_needs_a_record_that_ties_the_step_to_its_row(tray_home):
+    home = tray_home
+    add_all(home, ["review", "lint"], "claude_code")
+    held = found(home)
+    (change,) = held["changes"]
+    review = item_id(held["inventory"], "claude_code", "review")
+    assert change.rows is not None and change.request is not None
+
+    def outcome(record):
+        return share_candidates(
+            held["inventory"],
+            held["adapters"],
+            held["discovery"],
+            [record],
+            str(home / "work/website"),
+            "claude_code",
+            [review],
+        )
+
+    assert len(outcome(change).candidates) == 1
+    rows, request = change.rows, change.request
+    index = next(n for n, s in enumerate(change.steps) if s.name == "review")
+    owner = next(n for n, r in enumerate(rows) if index in r["steps"])
+    unsure = [
+        replace(change, rows=None),  # no rows: the step cannot be tied to a row
+        replace(change, rows=rows[:1]),  # rows and requests do not line up
+        replace(change, rows=[{**r, "steps": []} for r in rows]),  # no row holds the step
+        replace(change, rows=[{**r, "steps": [index]} for r in rows]),  # two rows hold it
+        replace(  # its row is another kind of change
+            change,
+            request=[
+                {**b, "action": "plugin.install"} if n == owner else b
+                for n, b in enumerate(request)
+            ],
+        ),
+        replace(  # its row names no catalog result
+            change,
+            request=[{**b, "params": {}} if n == owner else b for n, b in enumerate(request)],
+        ),
+    ]
+    for record in unsure:
+        assert outcome(record).excluded == (Exclusion(review, NO_REFERENCE),)

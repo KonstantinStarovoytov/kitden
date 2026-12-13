@@ -17,7 +17,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from kitden.changes.actions import SKILL_INSTALL
+from kitden.changes.batch import BATCH
 from kitden.changes.copy_folder import CopyRefusedError, digest
+from kitden.clients.base import skill_name
 from kitden.discovery import Discovery
 from kitden.kits import (
     COMMIT,
@@ -60,6 +62,7 @@ NOT_THIS = "Not this catalog result"
 SEARCH_AGAIN = "Search the catalog again"
 CANNOT_WRITE = "This reference cannot be shared yet"
 REPEATED = "Another item here has this name"
+RENAMED = "Named differently from the public copy"
 # The label of a skill shared by the sender's own choice of a catalog result.
 MATCHES = "Matches this public copy"
 REGISTRY = "Official MCP Registry"  # discovery.registry_rows' source
@@ -88,12 +91,14 @@ class Shareable:
 
 @dataclass(frozen=True)
 class _Origin:
-    """A skill folder's proven public source, and its files' hash when it was copied."""
+    """A skill folder's proven public source, and its files' hash when it was copied. `name`
+    is the catalog result's name."""
 
     repo: str
     commit: str
     path: str
     content_hash: str
+    name: object = None
 
 
 def place_problem(inventory, project: str, client: str) -> str | None:
@@ -167,31 +172,59 @@ def _row(discovery: Discovery, key: object) -> dict | None:
         return None
 
 
-def _catalog_origin(discovery: Discovery, change: Change, copy) -> _Origin | None:
-    """The public source of one recorded skill copy: the catalog result it was prepared from
-    (discovery.skill keeps it in <discovery>/skills/<result id>/<name>), and the result the
-    request named, which is that one or the skills.sh result it was picked from."""
+def _asked(change: Change, index: int) -> object:
+    """The catalog result id the request behind step `index` named, or None when the record
+    cannot tie the step to one `skill.install` request for certain.
+
+    One add keeps one request. Apply all (changes/batch.py) keeps one request per tray row and
+    the rows in the same order, each row with the indices of its steps (web/app.py
+    batch_preview): the step must belong to exactly one row, and that row's request must be a
+    skill add."""
+    request = change.request if isinstance(change.request, list) else []
+    if change.action == SKILL_INSTALL and change.rows is None and len(request) == 1:
+        body = request[0]
+    elif change.action in (SKILL_INSTALL, BATCH) and isinstance(change.rows, list):
+        rows = change.rows
+        if len(rows) != len(request) or not all(isinstance(r, dict) for r in rows):
+            return None
+        owners = [n for n, row in enumerate(rows) if index in (row.get("steps") or [])]
+        if len(owners) != 1:
+            return None
+        body = request[owners[0]]
+        if not isinstance(body, dict) or rows[owners[0]].get("kind") != body.get("action"):
+            return None
+    else:
+        return None
+    params = body.get("params") if isinstance(body, dict) else None
+    if body.get("action") != SKILL_INSTALL or not isinstance(params, dict):
+        return None
+    return params.get("discovery")
+
+
+def _catalog_origin(discovery: Discovery, change: Change, index: int) -> _Origin | None:
+    """The public source of one recorded skill copy (step `index`): the catalog result it was
+    prepared from (discovery.skill keeps it in <discovery>/skills/<result id>/<name>), and the
+    result its request named, which is that one or the skills.sh result it was picked from."""
+    copy = change.steps[index].copy
+    if copy is None:
+        return None
     source = Path(copy.source)
     if _real(source.parent.parent) != _real(discovery.root / "skills"):
         return None
     row = _row(discovery, source.parent.name)
     pinned = _pinned(row) if row else None
-    if pinned is None or not isinstance(copy.content_hash, str):
+    if row is None or pinned is None or not isinstance(copy.content_hash, str):
         return None
-    asked = [
-        r.get("params", {}).get("discovery")
-        for r in change.request or []
-        if isinstance(r, dict) and isinstance(r.get("params"), dict)
-    ]
-    if len(asked) != 1:
+    asked = _asked(change, index)
+    if not isinstance(asked, str):
         return None
-    if asked[0] != source.parent.name:
-        picked = _row(discovery, asked[0])
+    if asked != source.parent.name:
+        picked = _row(discovery, asked)
         if not picked or picked.get("kind") != "skill" or picked.get("path") is not None:
             return None
         if picked.get("repo") != pinned[0]:
             return None
-    return _Origin(*pinned, copy.content_hash)
+    return _Origin(*pinned, copy.content_hash, row.get("name"))
 
 
 def recorded_origins(
@@ -203,29 +236,56 @@ def recorded_origins(
     a folder must be a catalog skill install; a removal after it, an Undo that was blocked, or
     two changes applied as one leave the folder with no source (None). The caller still checks
     the folder's files against the recorded hash: a hand edit or copy is not in the history."""
-    events: dict[str, list[tuple[tuple, Change, object]]] = {}
+    events: dict[str, list[tuple[tuple, Change, int]]] = {}
     unsure: set[str] = set()
     for change in changes:
         if change.state not in (ChangeState.VERIFIED, ChangeState.UNDO_BLOCKED):
             continue
-        for step in change.steps:
+        for index, step in enumerate(change.steps):
             place = step.copy.target if step.copy else step.removal.path if step.removal else None
             if place is None or _real(place) not in folders:
                 continue
             if change.state is ChangeState.UNDO_BLOCKED:
                 unsure.add(_real(place))
             order = (change.applied_order, change.id)
-            events.setdefault(_real(place), []).append((order, change, step.copy))
+            events.setdefault(_real(place), []).append((order, change, index))
     out: dict[str, _Origin | None] = {}
     for place, found in events.items():
         found.sort(key=lambda e: e[0])
-        order, change, copy = found[-1]
+        order, change, index = found[-1]
         tied = len(found) > 1 and found[-2][0][0] == order[0]
-        if place in unsure or tied or copy is None or change.action != SKILL_INSTALL:
+        if place in unsure or tied:
             out[place] = None
         else:
-            out[place] = _catalog_origin(discovery, change, copy)
+            out[place] = _catalog_origin(discovery, change, index)
     return out
+
+
+def _public_name(cached: Path, fallback: object) -> str | None:
+    """The name a client gives the public copy: its SKILL.md `name:`, read as the scan reads it
+    (clients/base.py skill_name), or with none the catalog result's name, which is the public
+    folder's (the downloaded folder's own name is not)."""
+    skill_md = cached / "SKILL.md"
+    name = skill_name(skill_md)
+    if name == skill_md.parent.name:
+        name = fallback
+    return name if isinstance(name, str) else None
+
+
+def _named(
+    item: Item,
+    cached: Path,
+    fallback: object,
+    pinned: tuple[str, str, str],
+    label: str | None = None,
+) -> Candidate | Exclusion:
+    """A candidate under the public name; a local copy under another name is left out, so a
+    local folder name is never shared."""
+    name = _public_name(cached, fallback)
+    if name is None or name != item.name:
+        return Exclusion(item.id, RENAMED)
+    ref = KitSkill(name, *pinned)
+    return Candidate(item.id, ref, label) if _shareable(ref) else Exclusion(item.id, CANNOT_WRITE)
 
 
 def _intact(discovery: Discovery, origin: _Origin) -> bool:
@@ -254,8 +314,7 @@ def match_public_copy(discovery: Discovery, item: Item, catalog_id: str) -> Cand
         return Exclusion(item.id, UNCHECKED)
     if local != public:
         return Exclusion(item.id, DIFFERENT)
-    ref = KitSkill(item.name, *pinned)
-    return Candidate(item.id, ref, MATCHES) if _shareable(ref) else Exclusion(item.id, CANNOT_WRITE)
+    return _named(item, cached, row.get("name"), pinned, MATCHES)
 
 
 def _skill(discovery, origins, item: Item, chosen: str | None) -> Candidate | Exclusion:
@@ -266,10 +325,10 @@ def _skill(discovery, origins, item: Item, chosen: str | None) -> Candidate | Ex
     if folder is not None and origin is not None:
         if _hash(folder) != origin.content_hash:
             return Exclusion(item.id, CHANGED)
-        if not _intact(discovery, origin):
+        cached = discovery.cached(origin.repo, origin.commit, origin.path)
+        if cached is None or not _intact(discovery, origin):
             return Exclusion(item.id, UNCHECKED)
-        ref = KitSkill(item.name, origin.repo, origin.commit, origin.path)
-        return Candidate(item.id, ref) if _shareable(ref) else Exclusion(item.id, CANNOT_WRITE)
+        return _named(item, cached, origin.name, (origin.repo, origin.commit, origin.path))
     if chosen is not None:
         return match_public_copy(discovery, item, chosen)
     return Exclusion(item.id, NO_REFERENCE)
