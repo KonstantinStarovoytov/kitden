@@ -1113,3 +1113,12 @@ def test_one_folder_linked_from_a_second_skills_folder_is_still_here(sandbox_b):
     assert len(scope.skills["review"]) == 1
     assert scope.unread_twins == frozenset()
     assert rows["review"] == ("Already here", False)
+
+
+def test_a_kit_name_that_differs_only_by_case_is_still_here(sandbox_b):
+    home, project = sandbox_b
+    kit = parse_kit(export_kit([KitSkill("Review", PUBLIC, COMMIT, "skills/review")]))
+    scope, rows = compare(home, project, kit)
+    assert len(scope.skills["Review"]) == 1
+    assert scope.unread_twins == frozenset()
+    assert rows == {"Review": ("Already here", False)}
