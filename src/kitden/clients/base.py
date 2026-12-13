@@ -150,6 +150,31 @@ def listed(folder: Path, read: Reader | None = None) -> list[Path]:
         return []
 
 
+def is_file(path: Path) -> bool:
+    """`path` is a file Kitden can reach. Python 3.13 raises for one inside a closed folder,
+    where 3.14 answers no."""
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
+def is_dir(path: Path) -> bool:
+    """`path` is a folder Kitden can reach: see `is_file`."""
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
+def exists(path: Path) -> bool:
+    """`path` is there and Kitden can reach it: see `is_file`."""
+    try:
+        return path.exists()
+    except OSError:
+        return False
+
+
 def holds_skill(entry: Path, read: Reader | None = None) -> bool:
     """`entry` is a folder, or a link to one, with a SKILL.md file in it. A folder that cannot
     be opened is a problem of `read`."""
@@ -240,12 +265,12 @@ def expand(folder: Path, category: str, glob: str = "*.md") -> list[tuple[Path, 
     (`frontend/component.md` -> `frontend:component`). Hidden files and folders are skipped.
     Symlinked sub-folders are not followed, so a link loop cannot hang the scan.
     """
-    if not folder.is_dir():
+    if not is_dir(folder):
         return []
     found = []
     for path in sorted(folder.rglob(glob)):
         parts = path.relative_to(folder).with_suffix("").parts
-        if path.is_file() and not any(p.startswith(".") for p in parts):
+        if is_file(path) and not any(p.startswith(".") for p in parts):
             found.append((path, category, ":".join(parts)))
     return found
 
@@ -267,7 +292,7 @@ def instruction_items(
     (path, category, name); without a name the item is named by the file name."""
     items = []
     for path, category, *name in files:
-        if not path.is_file():
+        if not is_file(path):
             continue
         items.append(
             Item(
@@ -407,8 +432,8 @@ def hook_items(
 
 def visible_folders(parent: Path) -> list[Path]:
     """The folders in `parent` that are not hidden, sorted; none when it is missing."""
-    found = parent.iterdir() if parent.is_dir() else []
-    return sorted(p for p in found if p.is_dir() and not p.name.startswith("."))
+    found = parent.iterdir() if is_dir(parent) else []
+    return sorted(p for p in found if is_dir(p) and not p.name.startswith("."))
 
 
 def need_folder(project: str | None) -> None:
@@ -500,7 +525,7 @@ class ClientAdapter(ABC):
     def detect(self) -> Client:
         version = self._read_version()
         root = self.user_root()
-        found = version is not None or root.exists()
+        found = version is not None or exists(root)
         return Client(
             id=self.id,
             display_name=self.display_name,
@@ -651,7 +676,7 @@ class ClientAdapter(ABC):
         if project is not None:
             need_folder(project)
         target = self.skills_place(project) / folder.name
-        if target.exists() or target.is_symlink():
+        if exists(target) or target.is_symlink():
             raise ValueError(f"{self.display_name} already has a skill named {folder.name}")
         copy = FolderCopy(
             source=str(folder), target=str(target), readers=list(readers), project=project

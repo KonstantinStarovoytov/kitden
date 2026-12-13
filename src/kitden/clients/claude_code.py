@@ -26,11 +26,14 @@ from kitden.clients.base import (
     Reader,
     Scan,
     check_toggle,
+    exists,
     expand,
     file_source,
     hook_items,
     instruction_items,
+    is_dir,
     is_direct_entry,
+    is_file,
     is_home,
     is_own_skill,
     listed,
@@ -426,7 +429,7 @@ def _skills_dir_plugins(read: Reader, folder: Path) -> list[tuple[str, Path, boo
     found = []
     for entry in listed(folder):  # a folder that cannot be listed is the skills' problem
         manifest = entry / ".claude-plugin/plugin.json"
-        if entry.name.startswith(".") or not manifest.is_file():
+        if entry.name.startswith(".") or not is_file(manifest):
             continue
         about = as_dict(read.json(manifest))
         name = about.get("name")
@@ -463,7 +466,7 @@ def _merge(base: dict, extra: dict) -> dict:
 def _managed_files(managed: Path) -> list[Path]:
     """The organization's settings files, in the order Claude Code merges them."""
     folder = managed / MANAGED_DROP_INS
-    drop_ins = sorted(folder.glob("*.json")) if folder.is_dir() else []
+    drop_ins = sorted(folder.glob("*.json")) if is_dir(folder) else []
     return [managed / MANAGED_SETTINGS, *(f for f in drop_ins if not f.name.startswith("."))]
 
 
@@ -526,9 +529,9 @@ def git_root(folder: Path, home: Path) -> Path | None:
         if place == home:
             return None
         git = place / ".git"
-        if git.exists():
-            mine = [place, git] + ([place / ".claude"] if (place / ".claude").exists() else [])
-            owned = git.is_dir() and all(_owned(p) for p in mine)
+        if exists(git):
+            mine = [place, git] + ([place / ".claude"] if exists(place / ".claude") else [])
+            owned = is_dir(git) and all(_owned(p) for p in mine)
             return place if owned and place != folder else None
     return None
 
@@ -551,7 +554,7 @@ def rule_file(project: Path, home: Path) -> Path | None:
     """The local file a one-project rule goes to: the root's, which Claude Code reads first, when
     its `.claude` folder is there, else the project's own when its folder is there; None when
     neither is (Kitden makes no folder)."""
-    return next((f for f in reversed(local_files(project, home)) if f.parent.is_dir()), None)
+    return next((f for f in reversed(local_files(project, home)) if is_dir(f.parent)), None)
 
 
 def holds(path: Path, key: tuple[str, str]) -> bool:
@@ -606,9 +609,9 @@ class ClaudeCodeAdapter(ClientAdapter):
         """The Claude Desktop Code tab: Claude Code settings plus claude_desktop_config.json."""
         config = claude_desktop_dir(self.home) / DESKTOP_CONFIG
         bundled = claude_desktop_dir(self.home) / DESKTOP_BUNDLED
-        if not config.exists() and not bundled.is_dir():
+        if not exists(config) and not is_dir(bundled):
             return []
-        version = highest_version(p.name for p in bundled.iterdir()) if bundled.is_dir() else None
+        version = highest_version(p.name for p in bundled.iterdir()) if is_dir(bundled) else None
         return [
             Client(
                 id=DESKTOP,
@@ -1332,7 +1335,7 @@ class ClaudeCodeAdapter(ClientAdapter):
             names = ["CLAUDE.md", "CLAUDE.local.md"]
             if not self.folder.is_own(place):
                 names.append(".claude/CLAUDE.md")
-            if any((place / name).is_file() for name in names):
+            if any(is_file(place / name) for name in names):
                 return True
         return False
 
@@ -1378,7 +1381,7 @@ class ClaudeCodeAdapter(ClientAdapter):
     ) -> list[Item]:
         """A plugin's skills and MCP servers. `plugin` names the plugin when its folder's path
         does not (match.plugin_of)."""
-        if not root.is_dir():
+        if not is_dir(root):
             return []
         items = skill_items(
             CLIENT,
