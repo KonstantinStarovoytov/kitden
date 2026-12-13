@@ -367,20 +367,55 @@ def test_all_projects_names_the_shown_chats_project(page):
     assert _card(page, project=pid(site)).get("chat_project") == pid(site)
 
 
-def test_a_worktree_chat_names_its_projects_id(page):
-    home = page.home
-    site = project(home)
+def _worktree(home, site) -> str:
+    """A linked worktree of `site`, registered as a project of its own, as Claude Code records
+    every folder it ran in (docs/clients.md)."""
     (Path(site) / ".git/worktrees/x").mkdir(parents=True)
     tree = home / "trees/x"
     tree.mkdir(parents=True)
     (tree / ".git").write_text(f"gitdir: {site}/.git/worktrees/x\n")
     (Path(site) / ".git/worktrees/x/gitdir").write_text(f"{tree}/.git\n")
+    return project(home, "trees/x")
+
+
+def test_a_worktree_chat_names_its_projects_id(page):
+    home = page.home
+    site = project(home)
+    tree = _worktree(home, site)
     claude_chat(home, "main", site, {"a": text("a")}, LEFT_AT)
-    claude_chat(home, "tree", str(tree), {"a": text("a")}, RIGHT_AT)
+    claude_chat(home, "tree", tree, {"a": text("a")}, RIGHT_AT)
     page.post("/api/rescan", headers=POST)
     card = _card(page)
     assert card["chat"]["id"] == "tree"
     assert card.get("chat_project") == pid(site)
+
+
+def _menu(page, project_id) -> list[str]:
+    got = page.get("/api/chats", params={"client": "claude_code", "project": project_id})
+    assert got.status_code == 200
+    return [c["id"] for c in got.json()["chats"]]
+
+
+@pytest.mark.parametrize("picked", [True, False])
+def test_a_worktree_chat_compares_with_the_chat_menus_chats(page, picked):
+    """The shown chat is in a worktree Claude Code registered as a project: Compare with… reads
+    the main project's chats, the chat menu's rows less the shown chat, in a picked project and
+    in All projects."""
+    home = page.home
+    site = project(home)
+    tree = _worktree(home, site)
+    claude_chat(home, "main1", site, {"a": text("a")}, "2026-11-01T10:00:00Z")
+    claude_chat(home, "main2", site, {"a": text("a")}, LEFT_AT)
+    claude_chat(home, "tree", tree, {"a": text("a")}, RIGHT_AT)
+    page.post("/api/rescan", headers=POST)
+    card = _card(page, **({"project": pid(site)} if picked else {}))
+    assert card["chat"]["id"] == "tree"
+    assert card.get("chat_project") == pid(site)
+    compare_rows = [c for c in _menu(page, card["chat_project"]) if c != "tree"]
+    assert compare_rows == [c for c in _menu(page, pid(site)) if c != "tree"]
+    assert compare_rows == ["main2", "main1"]
+    got = ask(page, **query(site, "main2", "tree") | {"project": card["chat_project"]})
+    assert got.status_code == 200
 
 
 def test_a_chat_shown_from_another_folder_names_no_project(page):

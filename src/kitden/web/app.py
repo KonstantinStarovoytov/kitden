@@ -117,7 +117,7 @@ from kitden.gateways import data_dir
 from kitden.kits import MAX_BYTES as KIT_MAX_BYTES
 from kitden.kits import MAX_ITEMS as KIT_MAX_ITEMS
 from kitden.kits import KitError, compare_kit, export_kit, parse_kit
-from kitden.local_gateway.project import belongs_to, project_chain, project_chains
+from kitden.local_gateway.project import belongs_to, chat_project, project_chain, project_chains
 from kitden.local_gateway.settings import CLIENT as KITDEN
 from kitden.local_gateway.settings import (
     catalog_note,
@@ -1363,12 +1363,14 @@ def create_app(
         """The card with `chat_project`: the id of the one known project the shown chat's folder
         belongs to (`belongs_to`, as the compare route checks it), for Compare with… also in All
         projects. None for a chat in no known project or another folder's chat shown for a
-        picked project."""
+        picked project. Claude Code records a worktree as a project of its own: the picked
+        project wins, then the worktree's main checkout, then the folder itself."""
         folder = (card.get("fact") or {}).get("folder") if card.get("chat") else None
         if not folder or (path is not None and not belongs_to(folder, path)):
             return card
         known = [p for p in state.data["projects"] if belongs_to(folder, p["path"])]
-        own = [p for p in known if p["path"] == folder] or known
+        main = path or chat_project(folder)
+        own = [p for p in known if p["path"] == main] or [p for p in known if p["path"] == folder]
         return card | {"chat_project": own[0]["id"]} if len(own) == 1 else card
 
     def _draft_limits(limits) -> bool:
