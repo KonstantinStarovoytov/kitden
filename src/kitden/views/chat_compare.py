@@ -1,0 +1,330 @@
+"""Two chats of one client and project, compared skill by skill (plan E): how each chat's list
+showed each skill, read the way Context reads a chat, and which skills show another way in the
+other chat. Reads only; never at start, in a scan, the CLI or MCP.
+
+Only what a chat's log shows counts. A skill's file today tells whether its description was
+whole or shortened only when the file has not changed since that chat; else the skill is
+Unknown, with a fixed reason. No estimate, no setting of today, no pending change."""
+
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+from kitden.clients.base import found_columns
+from kitden.clients.choice import off_clients
+from kitden.clients.claude_folder import ClaudeFolder
+from kitden.context.chats import picked_chat
+from kitden.context.claude_log import YOU, SentList, _time
+from kitden.context.codex_log import CodexSent
+from kitden.context.rules import codex_table
+from kitden.local_gateway.project import belongs_to
+from kitden.views import words
+from kitden.views.context_view import (
+    _cap_then,
+    _claude_cap,
+    _claude_files,
+    _claude_rows,
+    _codex_fact,
+    _codex_kind,
+    _codex_least,
+    _codex_rows,
+    _keyed,
+    _model_name,
+    _Row,
+    _seen,
+    _unchanged,
+    _when,
+)
+from kitden.views.match import plugin_at
+
+CHATS_READ = ("claude_code", "codex")  # the clients whose chats Kitden reads
+
+
+@dataclass(frozen=True)
+class Unavailable:
+    """Why the two chats cannot be compared: one of the `PAIR_*` words."""
+
+    reason: str
+
+
+@dataclass(frozen=True)
+class Observation:
+    """How a chat's list showed a skill: one of the `SEEN_*` words, and for Unknown why."""
+
+    word: str
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
+class Seen:
+    """One line of a chat's list: the skill's name as the list writes it (a plugin's skill with
+    its prefix), the file the line names (Codex; "" for Claude Code, whose list names none) and
+    how the list showed it."""
+
+    name: str
+    source: str
+    observation: Observation
+
+
+@dataclass(frozen=True)
+class Observed:
+    """A chat's list, line by line, and whether it is known to hold every skill the chat had: a
+    skill missing from such a list was Not listed; from another one, Unknown."""
+
+    lines: tuple[Seen, ...]
+    complete: bool
+
+
+@dataclass(frozen=True)
+class Row:
+    """One skill in both chats. `result`: changed (both known, and different), unchanged (both
+    known, and the same) or unknown."""
+
+    name: str
+    left: Observation
+    right: Observation
+    result: Literal["changed", "unchanged", "unknown"]
+
+
+@dataclass(frozen=True)
+class Side:
+    """What the comparison says of one chat: what its record and the chat menu show. `started_by`:
+    whose chat it was (`kind`), only where the log tells; `window`: Codex's, from its log."""
+
+    chat: str
+    date: str
+    started_by: str | None
+    model: str | None
+    window: int | None
+
+
+@dataclass(frozen=True)
+class Comparison:
+    client: str
+    left: Side
+    right: Side
+    rows: tuple[Row, ...]
+    changed: int
+    unchanged: int
+    unknown: int
+    model_differs: bool  # both chats name a model, and not the same one
+    window_differs: bool  # both chats' logs give a window, and not the same one
+    # Which chat's list came wholly before the other's; None when that is not known.
+    earlier: Literal["left", "right"] | None
+
+
+Found = SentList | CodexSent
+
+FULL = Observation(words.SEEN_FULL)
+NAME_ONLY = Observation(words.SEEN_NAME_ONLY)
+SHORTENED = Observation(words.SEEN_SHORTENED)
+NOT_LISTED = Observation(words.SEEN_NOT_LISTED)
+
+
+def unknown(reason: str) -> Observation:
+    return Observation(words.SEEN_UNKNOWN, reason)
+
+
+def compare_chats(
+    inventory,
+    home: Path,
+    codex_home: Path,
+    claude: ClaudeFolder,
+    client: str,
+    project: str,
+    left: str,
+    right: str,
+) -> Comparison | Unavailable:
+    """The two chats with these ids, of this client and known project, compared skill by skill;
+    or why they cannot be."""
+    root = claude.config if client == "claude_code" else codex_home
+    pair = resolve_pair(inventory, home, root, client, project, left, right)
+    if isinstance(pair, Unavailable):
+        return pair
+    found = [observe(inventory, home, codex_home, claude, f) for f in pair]
+    rows = compare_rows(*found)
+    left_side, right_side = (_side(f) for f in pair)
+    left_list, right_list = (_sent(f) for f in pair)
+    window = [f.window if isinstance(f, CodexSent) else None for f in pair]
+    return Comparison(
+        client,
+        left_side,
+        right_side,
+        rows,
+        sum(r.result == "changed" for r in rows),
+        sum(r.result == "unchanged" for r in rows),
+        sum(r.result == "unknown" for r in rows),
+        _differ(left_list.model, right_list.model),
+        _differ(*window),
+        _earlier(left_list, right_list),
+    )
+
+
+def resolve_pair(
+    inventory, home: Path, root: Path, client: str, project: str, left: str, right: str
+) -> tuple[Found, Found] | Unavailable:
+    """The two chats, each found by its id exactly (`picked_chat`), with its last list in the
+    project: its folder or one of its worktrees. A chat that is gone, in another folder, of
+    another client or not one Kitden can read is never replaced by another chat. `root`: Claude
+    Code's own folder, or the Codex home."""
+    if client not in CHATS_READ:
+        return Unavailable(words.PAIR_NOT_READ)
+    if client not in found_columns(inventory) or client in off_clients(home):
+        return Unavailable(words.PAIR_CLIENT_OFF)
+    if project not in {p.path for p in inventory.projects}:
+        return Unavailable(words.PAIR_UNKNOWN_PROJECT)
+    if left == right:
+        return Unavailable(words.PAIR_SAME_CHAT)
+    which = "claude_code" if client == "claude_code" else "codex"
+    pair = []
+    for chat in (left, right):
+        found = picked_chat(which, root, chat, project)
+        if found is None or found.chat != chat or not belongs_to(_sent(found).folder, project):
+            return Unavailable(words.PAIR_NO_CHAT)
+        pair.append(found)
+    return pair[0], pair[1]
+
+
+def observe(
+    inventory, home: Path, codex_home: Path, claude: ClaudeFolder, found: Found
+) -> Observed:
+    """How the chat's list showed each skill, from the rows Context reads the chat into."""
+    if isinstance(found, CodexSent):
+        return _codex_observed(inventory, codex_home, found)
+    return _claude_observed(inventory, home, claude, found)
+
+
+def _claude_observed(inventory, home: Path, claude: ClaudeFolder, found: SentList) -> Observed:
+    """Claude Code sends each skill of its list, by name at least: a list Kitden reads holds
+    every skill it counts (`skillCount`), so it is complete."""
+    rows, _, _ = _claude_rows(inventory, home, claude, found)
+    at_ms = int(_time(found.at) * 1000)
+    files = _claude_files(home, claude, found.folder)
+    settled = _unchanged(files, at_ms)
+    cap = _claude_cap(files)
+    lines = tuple(Seen(r.name, "", _claude_seen(r, at_ms, settled, cap)) for r in rows)
+    return Observed(lines, True)
+
+
+def _claude_seen(row: _Row, at_ms: int, settled: bool, cap: int) -> Observation:
+    """As Context's `_seen` tells it, from the skill's file when it has not changed since. With
+    a settings file changed since, the cap the chat had is not known: a description sent
+    shorter than its file is then Unknown (the length alone is no proof: quotes may be written
+    apart)."""
+    if row.sent is None:
+        return NAME_ONLY
+    if row.full is None or not row.path:
+        return unknown(words.UNKNOWN_NO_FILE)
+    if not _unchanged([Path(row.path)], at_ms):
+        return unknown(words.UNKNOWN_FILE_CHANGED)
+    if not settled and len(row.sent) < len(row.full):
+        return unknown(words.UNKNOWN_SETTINGS_CHANGED)
+    seen = _seen(row.full, row.sent, 0, None if row.added else _cap_then(cap, row.sent))
+    return FULL if seen is None else SHORTENED
+
+
+def _codex_observed(inventory, codex_home: Path, found: CodexSent) -> Observed:
+    """A list that says it left skills out does not say which; nor does one of names only, as
+    Codex leaves skills out only once every description is gone: neither is complete."""
+    rows, _, _, names_only = _codex_rows(inventory, found)
+    _keyed(rows)
+    at_ms = int(_time(found.at) * 1000)
+    table = codex_table(found.roots, any(line.startswith("[") for line in found.shown))
+    least = _codex_least(codex_home, found, at_ms)
+    proved = _codex_fact(rows, names_only, "", table, budget=least)["proved"]
+    lines = tuple(Seen(r.name, r.path, _codex_seen(r, proved, at_ms)) for r in rows)
+    return Observed(lines, found.omitted == 0 and not names_only)
+
+
+def _codex_seen(row: _Row, proved: set[str], at_ms: int) -> Observation:
+    """As Context tells a line: whole when Codex's rule shows it (`proved`), else by its file
+    when that has not changed since."""
+    if row.sent == "":
+        return NAME_ONLY
+    if row.key in proved:
+        return FULL
+    if row.then is None:
+        return unknown(words.UNKNOWN_FILE_CHANGED if row.changed else words.UNKNOWN_NO_FILE)
+    if not _unchanged([Path(row.file)], at_ms):
+        return unknown(words.UNKNOWN_FILE_CHANGED)
+    return FULL if _codex_kind(len(row.sent or ""), len(row.then)) == "full" else SHORTENED
+
+
+def compare_rows(left: Observed, right: Observed) -> tuple[Row, ...]:
+    """A row per skill, by its name as the list writes it: the right chat's order, then the
+    skills only the left one listed. A name listed twice in one chat, or whose file is another
+    one in the other chat (not the same plugin's), cannot be matched: Unknown on both sides."""
+    counts = Counter(s.name for s in left.lines), Counter(s.name for s in right.lines)
+    by_name = {s.name: s for s in left.lines}, {s.name: s for s in right.lines}
+    names = dict.fromkeys(s.name for s in (*right.lines, *left.lines))
+    rows = []
+    for name in names:
+        a, b = by_name[0].get(name), by_name[1].get(name)
+        if counts[0][name] > 1 or counts[1][name] > 1:
+            pair = tuple(
+                unknown(words.UNKNOWN_REPEATED if n[name] > 1 else words.UNKNOWN_NO_MATCH)
+                for n in counts
+            )
+        elif a is not None and b is not None and not _same_source(a.source, b.source):
+            pair = unknown(words.UNKNOWN_SOURCE_CHANGED), unknown(words.UNKNOWN_SOURCE_CHANGED)
+        else:
+            pair = (
+                a.observation if a is not None else _absent(left),
+                b.observation if b is not None else _absent(right),
+            )
+        rows.append(Row(name, pair[0], pair[1], _result(*pair)))
+    return tuple(rows)
+
+
+def _absent(side: Observed) -> Observation:
+    return NOT_LISTED if side.complete else unknown(words.UNKNOWN_LIST_INCOMPLETE)
+
+
+def _same_source(a: str, b: str) -> bool:
+    """The same file, or the same plugin's: an update moves a plugin's files to a new version's
+    folder."""
+    return a == b or (plugin_at(a) is not None and plugin_at(a) == plugin_at(b))
+
+
+def _result(a: Observation, b: Observation) -> Literal["changed", "unchanged", "unknown"]:
+    if words.SEEN_UNKNOWN in (a.word, b.word):
+        return "unknown"
+    return "unchanged" if a.word == b.word else "changed"
+
+
+def _sent(found: Found) -> SentList:
+    return found.list if isinstance(found, CodexSent) else found
+
+
+def _side(found: Found) -> Side:
+    """The chat's date, as the chat menu shows it; who started it, where the log tells (Claude
+    Code: a turn typed by the user, or another origin; Codex: a `codex exec` run); its model;
+    Codex's window."""
+    sent = _sent(found)
+    claude = sent.client == "claude_code"
+    told = sent.kind != YOU or (claude and bool(sent.typed))
+    return Side(
+        sent.chat,
+        _when(sent.typed or sent.at, clock=True)[0],
+        sent.kind if told else None,
+        _model_name(sent.model) if claude else sent.model,
+        found.window if isinstance(found, CodexSent) else None,
+    )
+
+
+def _differ(a: object, b: object) -> bool:
+    return a is not None and b is not None and a != b
+
+
+def _earlier(left: SentList, right: SentList) -> Literal["left", "right"] | None:
+    """The chat whose list was last changed before the other's last full list was sent; None
+    when neither was, or a time does not read."""
+    spans = [(_time(s.full or s.at), _time(s.at)) for s in (left, right)]
+    if not all(t for span in spans for t in span):
+        return None
+    if spans[0][1] < spans[1][0]:
+        return "left"
+    if spans[1][1] < spans[0][0]:
+        return "right"
+    return None

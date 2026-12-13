@@ -1,0 +1,492 @@
+"""Two chats of one client and project compared skill by skill (plan E1), on sandbox homes with
+synthetic chat logs and fake ids. The outcomes follow examples/chat-cases.json."""
+
+import json
+import os
+from dataclasses import asdict
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from kitden.clients.choice import set_client
+from kitden.clients.claude_folder import claude_folder
+from kitden.context import chats, claude_log
+from kitden.views import chat_compare as cc
+from kitden.views import words
+from kitden.views.inventory import build_inventory
+from tests.unit.test_context_claude_log import assistant, list_entry, turn, write_chat
+from tests.unit.test_context_codex_log import meta, write_log
+from tests.unit.test_context_codex_log import skills as codex_list
+from tests.unit.test_context_codex_log import turn as codex_turn
+from tests.unit.test_true_removals import _snapshot
+
+LEFT_AT = "2026-11-05T10:00:00Z"
+RIGHT_AT = "2026-11-10T10:00:00Z"
+BEFORE = datetime(2026, 11, 1, tzinfo=UTC).timestamp()  # skill files last changed then
+BETWEEN = datetime(2026, 11, 7, tzinfo=UTC).timestamp()
+
+FULL = cc.Observation(words.SEEN_FULL)
+NAME = cc.Observation(words.SEEN_NAME_ONLY)
+SHORT = cc.Observation(words.SEEN_SHORTENED)
+NOT_LISTED = cc.Observation(words.SEEN_NOT_LISTED)
+
+
+def unknown(reason):
+    return cc.Observation(words.SEEN_UNKNOWN, reason)
+
+
+@pytest.fixture(autouse=True)
+def _fresh():
+    chats._rows.clear()
+    claude_log._looked.clear()
+
+
+@pytest.fixture
+def home(tmp_path):
+    home = tmp_path / "home"
+    for root in (".claude", ".codex", ".cursor"):
+        (home / root).mkdir(parents=True)
+    return home
+
+
+def project(home: Path, folder: str = "work/site") -> str:
+    """A project Claude Code knows (a key under `projects` in ~/.claude.json)."""
+    path = home / folder
+    path.mkdir(parents=True, exist_ok=True)
+    state_file = home / ".claude.json"
+    state = json.loads(state_file.read_text()) if state_file.exists() else {"projects": {}}
+    state["projects"][str(path)] = {}
+    state_file.write_text(json.dumps(state))
+    return str(path)
+
+
+def skill(folder: Path, name: str, description: str, when: float = BEFORE) -> Path:
+    path = folder / name / "SKILL.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"---\nname: {name}\ndescription: {description}\n---\nBody.\n")
+    os.utime(path, (when, when))
+    return path
+
+
+def text(name: str) -> str:
+    return f"Does {name} well."
+
+
+def claude_chat(home, chat, folder, sent, at, origin="human", model="claude-opus-5-5", slug="p"):
+    """A Claude Code chat whose list sent `sent` (name -> text, None = name only)."""
+    content = "\n".join(f"- {n}: {t}" if t is not None else f"- {n}" for n, t in sent.items())
+    entries = [list_entry(list(sent), content, folder=folder, at=at), assistant(model)]
+    if origin is not None:
+        entries.append(turn(origin, folder=folder, at=at))
+    stamp = datetime.fromisoformat(at).timestamp()
+    return write_chat(home, slug, chat, entries, stamp)
+
+
+def codex_chat(home, name, folder, lines, at, window=None, model="gpt-6-astra", run="vscode"):
+    """A Codex chat whose list holds `lines`; its log is `rollout-<name>`."""
+    block = "<skills_instructions>\n" + "\n".join(lines) + "\n</skills_instructions>"
+    started = (
+        [{"type": "event_msg", "payload": {"type": "task_started", "model_context_window": window}}]
+        if window
+        else []
+    )
+    entries = [meta(folder=folder, run=run), *started, codex_turn(model), codex_list(block, at=at)]
+    stamp = datetime.fromisoformat(at).timestamp()
+    write_log(home / ".codex", name, entries, stamp)
+    return f"rollout-{name}"
+
+
+def compare(home, site, left, right, client="claude_code"):
+    inventory = build_inventory(home)
+    return cc.compare_chats(
+        inventory, home, home / ".codex", claude_folder(home), client, site, left, right
+    )
+
+
+def results(found) -> dict[str, tuple]:
+    return {r.name: (r.left, r.right, r.result) for r in found.rows}
+
+
+def counts(found) -> tuple[int, int, int]:
+    return found.changed, found.unchanged, found.unknown
+
+
+# Which two chats: resolved exactly, or one fixed reason
+
+
+def test_two_chats_are_found_by_their_ids(home):
+    site = project(home)
+    skill(home / ".claude/skills", "a", text("a"))
+    claude_chat(home, "old", site, {"a": text("a")}, LEFT_AT)
+    claude_chat(home, "new", site, {"a": text("a")}, RIGHT_AT)
+    inventory = build_inventory(home)
+    before = _snapshot(home)
+    found = cc.compare_chats(
+        inventory, home, home / ".codex", claude_folder(home), "claude_code", site, "old", "new"
+    )
+    assert isinstance(found, cc.Comparison)
+    assert (found.left.chat, found.right.chat) == ("old", "new")
+    assert _snapshot(home) == before  # nothing written
+
+
+def test_one_chat_twice_is_unavailable(home):
+    site = project(home)
+    claude_chat(home, "old", site, {"a": text("a")}, LEFT_AT)
+    assert compare(home, site, "old", "old") == cc.Unavailable(words.PAIR_SAME_CHAT)
+
+
+def test_a_missing_gone_or_odd_id_is_never_replaced_by_the_default_chat(home):
+    site = project(home)
+    claude_chat(home, "old", site, {"a": text("a")}, LEFT_AT)
+    claude_chat(home, "last", site, {"a": text("a")}, RIGHT_AT)  # Context's default chat
+    for bad in ("gone", "../p/old", "*", "", "p/old"):
+        assert compare(home, site, bad, "old") == cc.Unavailable(words.PAIR_NO_CHAT)
+        assert compare(home, site, "old", bad) == cc.Unavailable(words.PAIR_NO_CHAT)
+    # A stale id: the chat was in the menu, and its log is gone since.
+    (home / ".claude/projects/p/old.jsonl").unlink()
+    assert compare(home, site, "old", "last") == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+def test_a_chat_in_another_folder_of_the_same_name_is_another_project(home):
+    site = project(home, "work/site")
+    other = project(home, "other/site")  # the same basename
+    claude_chat(home, "here", site, {"a": text("a")}, LEFT_AT)
+    claude_chat(home, "there", other, {"a": text("a")}, RIGHT_AT)
+    assert compare(home, site, "here", "there") == cc.Unavailable(words.PAIR_NO_CHAT)
+    # Its own project reads it, and nothing falls back to another folder's chat.
+    assert compare(home, other, "here", "there") == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+def test_a_chat_in_a_linked_worktree_is_its_projects(home):
+    site = project(home)
+    (Path(site) / ".git/worktrees/x").mkdir(parents=True)
+    tree = home / "trees/x"
+    tree.mkdir(parents=True)
+    (tree / ".git").write_text(f"gitdir: {site}/.git/worktrees/x\n")
+    (Path(site) / ".git/worktrees/x/gitdir").write_text(f"{tree}/.git\n")
+    claude_chat(home, "main", site, {"a": text("a")}, LEFT_AT)
+    claude_chat(home, "tree", str(tree), {"a": text("a")}, RIGHT_AT)
+    found = compare(home, site, "main", "tree")
+    assert isinstance(found, cc.Comparison)
+    assert (found.left.chat, found.right.chat) == ("main", "tree")
+
+
+def test_a_chat_of_another_client_and_a_client_kitden_does_not_read(home):
+    site = project(home)
+    claude_chat(home, "old", site, {"a": text("a")}, LEFT_AT)
+    claude_chat(home, "new", site, {"a": text("a")}, RIGHT_AT)
+    assert compare(home, site, "old", "new", "codex") == cc.Unavailable(words.PAIR_NO_CHAT)
+    assert compare(home, site, "old", "new", "cursor") == cc.Unavailable(words.PAIR_NOT_READ)
+    assert compare(home, site, "old", "new", "other") == cc.Unavailable(words.PAIR_NOT_READ)
+
+
+def test_a_client_turned_off_in_kitden_is_unavailable(home):
+    site = project(home)
+    claude_chat(home, "old", site, {"a": text("a")}, LEFT_AT)
+    claude_chat(home, "new", site, {"a": text("a")}, RIGHT_AT)
+    set_client(home, "claude_code", False)
+    assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_CLIENT_OFF)
+
+
+def test_an_unknown_project_is_unavailable(home):
+    site = project(home)
+    claude_chat(home, "old", site, {"a": text("a")}, LEFT_AT)
+    claude_chat(home, "new", site, {"a": text("a")}, RIGHT_AT)
+    for wanted in (str(home / "work/nowhere"), "site", str(home / "work")):
+        assert compare(home, wanted, "old", "new") == cc.Unavailable(words.PAIR_UNKNOWN_PROJECT)
+
+
+# How each chat showed each skill, and what changed
+
+
+def test_twenty_full_then_sixteen_full_and_four_by_name_only(home):
+    """examples/chat-cases.json, "Four changed descriptions"."""
+    site = project(home)
+    names = [f"s{n:02}" for n in range(20)]
+    for name in names:
+        skill(home / ".claude/skills", name, text(name))
+    claude_chat(home, "old", site, {n: text(n) for n in names}, LEFT_AT)
+    later = {n: (None if n in names[-4:] else text(n)) for n in names}
+    claude_chat(home, "new", site, later, RIGHT_AT)
+    found = compare(home, site, "old", "new")
+    assert counts(found) == (4, 16, 0)
+    got = results(found)
+    assert [n for n, (_, _, r) in got.items() if r == "changed"] == names[-4:]
+    assert got["s19"] == (FULL, NAME, "changed")
+    assert got["s00"] == (FULL, FULL, "unchanged")
+
+
+@pytest.mark.parametrize(
+    ("left", "right", "expected"),
+    [
+        (NAME, FULL, "changed"),  # One skill became visible
+        (FULL, SHORT, "changed"),  # A description was shortened
+        (FULL, FULL, "unchanged"),  # No visibility change
+        (FULL, unknown(words.UNKNOWN_NO_FILE), "unknown"),  # No evidence about a row
+        (unknown(words.UNKNOWN_NO_FILE), unknown(words.UNKNOWN_NO_FILE), "unknown"),
+        (FULL, NOT_LISTED, "changed"),  # Absent from a complete list
+    ],
+)
+def test_each_case_of_the_table(left, right, expected):
+    def side(seen):
+        lines = () if seen == NOT_LISTED else (cc.Seen("a", "", seen),)
+        return cc.Observed(lines, True)
+
+    [row] = cc.compare_rows(side(left), side(right))
+    assert (row.left, row.right, row.result) == (left, right, expected)
+
+
+def test_a_duplicate_identity_is_unknown_on_both_sides():
+    left = cc.Observed(
+        (cc.Seen("a", "/x/a/SKILL.md", FULL), cc.Seen("a", "/y/a/SKILL.md", FULL)), True
+    )
+    right = cc.Observed((cc.Seen("a", "/x/a/SKILL.md", FULL),), True)
+    [row] = cc.compare_rows(left, right)
+    assert row == cc.Row(
+        "a", unknown(words.UNKNOWN_REPEATED), unknown(words.UNKNOWN_NO_MATCH), "unknown"
+    )
+
+
+def test_a_name_only_one_side_lists_is_not_listed_only_in_a_complete_list():
+    full = cc.Observed((cc.Seen("a", "", FULL), cc.Seen("b", "", FULL)), True)
+    complete = cc.Observed((cc.Seen("a", "", FULL),), True)
+    partial = cc.Observed((cc.Seen("a", "", FULL),), False)
+    assert cc.compare_rows(full, complete)[1] == cc.Row("b", FULL, NOT_LISTED, "changed")
+    assert cc.compare_rows(full, partial)[1] == cc.Row(
+        "b", FULL, unknown(words.UNKNOWN_LIST_INCOMPLETE), "unknown"
+    )
+    # The right chat's order first, then what only the left one listed.
+    assert [r.name for r in cc.compare_rows(complete, full)] == ["a", "b"]
+    assert [r.name for r in cc.compare_rows(full, complete)] == ["a", "b"]
+
+
+def test_the_same_chats_show_no_change(home):
+    site = project(home)
+    for name in ("a", "b"):
+        skill(home / ".claude/skills", name, text(name))
+    sent = {"a": text("a"), "b": None}
+    claude_chat(home, "old", site, sent, LEFT_AT)
+    claude_chat(home, "new", site, sent, RIGHT_AT)
+    found = compare(home, site, "old", "new")
+    assert counts(found) == (0, 2, 0)
+    assert results(found) == {"a": (FULL, FULL, "unchanged"), "b": (NAME, NAME, "unchanged")}
+
+
+def test_transitions_both_ways_and_a_skill_absent_from_a_complete_list(home):
+    site = project(home)
+    for name in ("up", "down", "gone", "new"):
+        skill(home / ".claude/skills", name, text(name))
+    claude_chat(
+        home, "old", site, {"up": None, "down": text("down"), "gone": text("gone")}, LEFT_AT
+    )
+    later = {"up": text("up"), "down": None, "new": text("new")}
+    claude_chat(home, "new", site, later, RIGHT_AT)
+    got = results(compare(home, site, "old", "new"))
+    assert got == {
+        "up": (NAME, FULL, "changed"),
+        "down": (FULL, NAME, "changed"),
+        "new": (NOT_LISTED, FULL, "changed"),
+        "gone": (FULL, NOT_LISTED, "changed"),
+    }
+
+
+def test_a_description_cut_at_the_cap_is_shortened(home):
+    site = project(home)
+    long = "The long skill does a great many careful things."
+    skill(home / ".claude/skills", "long", long)
+    settings = home / ".claude/settings.json"
+    settings.write_text(json.dumps({"skillListingMaxDescChars": 20}))
+    os.utime(settings, (BEFORE, BEFORE))
+    claude_chat(home, "old", site, {"long": long[:20]}, LEFT_AT)
+    found = compare_one(home, site, {"long": long[:20]})
+    assert results(found)["long"][:2] == (SHORT, SHORT)
+    # Settings changed since the chat: the cap it had is not known.
+    os.utime(settings, (BETWEEN, BETWEEN))
+    assert results(compare(home, site, "old", "new"))["long"][0] == unknown(
+        words.UNKNOWN_SETTINGS_CHANGED
+    )
+
+
+def compare_one(home, site, sent):
+    claude_chat(home, "new", site, sent, RIGHT_AT)
+    return compare(home, site, "old", "new")
+
+
+def test_partial_evidence_mixed_known_and_unknown(home):
+    """A skill with no file now, sent with a description: whether it was whole is not known."""
+    site = project(home)
+    skill(home / ".claude/skills", "a", text("a"))
+    claude_chat(home, "old", site, {"a": text("a"), "lost": "Was here."}, LEFT_AT)
+    found = compare_one(home, site, {"a": None, "lost": None})
+    assert counts(found) == (1, 0, 1)
+    assert results(found)["lost"] == (unknown(words.UNKNOWN_NO_FILE), NAME, "unknown")
+    assert results(found)["a"] == (FULL, NAME, "changed")
+
+
+def test_a_file_changed_since_a_chat_is_no_proof_for_it(home):
+    site = project(home)
+    skill(home / ".claude/skills", "a", text("a"), when=BETWEEN)  # after the left chat
+    claude_chat(home, "old", site, {"a": text("a")}, LEFT_AT)
+    found = compare_one(home, site, {"a": text("a")})
+    assert results(found)["a"] == (unknown(words.UNKNOWN_FILE_CHANGED), FULL, "unknown")
+
+
+def test_todays_settings_do_not_change_what_a_chat_showed(home):
+    """The skill is Off and Name only now; both chats sent it whole."""
+    site = project(home)
+    skill(home / ".claude/skills", "a", text("a"))
+    skill(home / ".claude/skills", "b", text("b"))
+    claude_chat(home, "old", site, {"a": text("a"), "b": text("b")}, LEFT_AT)
+    claude_chat(home, "new", site, {"a": text("a"), "b": text("b")}, RIGHT_AT)
+    settings = home / ".claude/settings.json"
+    settings.write_text(json.dumps({"skillOverrides": {"a": "off", "b": "name-only"}}))
+    os.utime(settings, (BEFORE, BEFORE))
+    got = results(compare(home, site, "old", "new"))
+    assert got == {"a": (FULL, FULL, "unchanged"), "b": (FULL, FULL, "unchanged")}
+
+
+def test_the_same_name_from_two_plugins_is_two_skills(home):
+    site = project(home)
+    claude_chat(home, "old", site, {"one:review": None, "two:review": None}, LEFT_AT)
+    found = compare_one(home, site, {"one:review": None})
+    assert results(found) == {
+        "one:review": (NAME, NAME, "unchanged"),
+        "two:review": (NAME, NOT_LISTED, "changed"),
+    }
+
+
+def test_codex_a_shortened_line_and_a_name_only_line(home):
+    site = project(home)
+    folder = home / ".agents/skills"
+    long = "Turns rough notes into a tidy plan with steps and owners."
+    a = skill(folder, "a", long).resolve()
+    b = skill(folder, "b", text("b")).resolve()
+    left = codex_chat(home, "old", site, [f"- a: {long} (file: {a})", f"- b: (file: {b})"], LEFT_AT)
+    lines = [f"- a: {long[:20]} (file: {a})", f"- b: {text('b')} (file: {b})"]
+    right = codex_chat(home, "new", site, lines, RIGHT_AT)
+    got = results(compare(home, site, left, right, "codex"))
+    assert got == {"a": (FULL, SHORT, "changed"), "b": (NAME, FULL, "changed")}
+
+
+def test_codex_an_omitted_count_does_not_say_who_was_left_out(home):
+    site = project(home)
+    folder = home / ".agents/skills"
+    a = skill(folder, "a", text("a")).resolve()
+    b = skill(folder, "b", text("b")).resolve()
+    both = [f"- a: {text('a')} (file: {a})", f"- b: {text('b')} (file: {b})"]
+    left = codex_chat(home, "old", site, both, LEFT_AT)
+    one = [
+        f"- a: {text('a')} (file: {a})",
+        "- 1 additional skill omitted from this bounded skills list.",
+    ]
+    right = codex_chat(home, "new", site, one, RIGHT_AT)
+    got = results(compare(home, site, left, right, "codex"))
+    assert got["b"] == (FULL, unknown(words.UNKNOWN_LIST_INCOMPLETE), "unknown")
+    # With no count, the list is complete: b was not listed.
+    right = codex_chat(home, "new", site, one[:1], RIGHT_AT)
+    assert results(compare(home, site, left, right, "codex"))["b"] == (FULL, NOT_LISTED, "changed")
+
+
+def test_codex_a_list_of_names_only_is_not_complete(home):
+    site = project(home)
+    folder = home / ".agents/skills"
+    a = skill(folder, "a", text("a")).resolve()
+    b = skill(folder, "b", text("b")).resolve()
+    left = codex_chat(home, "old", site, [f"- a: (file: {a})", f"- b: (file: {b})"], LEFT_AT)
+    right = codex_chat(home, "new", site, [f"- a: (file: {a})"], RIGHT_AT)
+    got = results(compare(home, site, left, right, "codex"))
+    assert got["b"] == (NAME, unknown(words.UNKNOWN_LIST_INCOMPLETE), "unknown")
+
+
+def test_codex_two_lines_of_one_name_and_a_moved_skill_cannot_be_matched(home):
+    site = project(home)
+    a = skill(home / ".agents/skills", "a", text("a")).resolve()
+    other = skill(Path(site) / ".agents/skills", "a", text("a")).resolve()
+    c = skill(home / ".agents/skills", "c", text("c")).resolve()
+    c2 = skill(Path(site) / ".agents/skills", "c", text("c")).resolve()
+    lines = [f"- a: {text('a')} (file: {a})", f"- a: {text('a')} (file: {other})"]
+    left = codex_chat(home, "old", site, [*lines, f"- c: {text('c')} (file: {c})"], LEFT_AT)
+    later = [f"- a: {text('a')} (file: {a})", f"- c: {text('c')} (file: {c2})"]
+    right = codex_chat(home, "new", site, later, RIGHT_AT)
+    got = results(compare(home, site, left, right, "codex"))
+    no_match = unknown(words.UNKNOWN_NO_MATCH)
+    assert got["a"] == (unknown(words.UNKNOWN_REPEATED), no_match, "unknown")
+    moved = unknown(words.UNKNOWN_SOURCE_CHANGED)
+    assert got["c"] == (moved, moved, "unknown")
+
+
+def test_a_plugins_new_version_is_the_same_skill():
+    plugin = "/h/.codex/plugins/cache/market/tools/{}/skills/a/SKILL.md"
+    left = cc.Observed((cc.Seen("tools:a", plugin.format("1.0.0"), FULL),), True)
+    right = cc.Observed((cc.Seen("tools:a", plugin.format("1.1.0"), NAME),), True)
+    assert cc.compare_rows(left, right)[0].result == "changed"
+
+
+# What each side says of its chat
+
+
+def test_each_side_says_its_date_who_started_it_and_its_model(home):
+    site = project(home)
+    claude_chat(home, "old", site, {"a": None}, LEFT_AT, origin="peer", model="claude-sonnet-4-6")
+    claude_chat(home, "new", site, {"a": None}, RIGHT_AT)
+    found = compare(home, site, "old", "new")
+    assert found.left.started_by == "agent" and found.right.started_by == "you"
+    assert (found.left.model, found.right.model) == ("Sonnet 4.6", "Opus 5.5")
+    assert found.left.date.startswith("Nov ") and ", " in found.left.date
+    assert (found.left.window, found.right.window) == (None, None)
+    assert found.model_differs and not found.window_differs
+    assert found.earlier == "left"
+    assert compare(home, site, "new", "old").earlier == "right"
+    # A log with no marks: who started it is not told.
+    claude_chat(home, "new", site, {"a": None}, RIGHT_AT, origin=None)
+    assert compare(home, site, "old", "new").right.started_by is None
+
+
+def test_order_is_not_known_when_the_chats_overlap(home):
+    site = project(home)
+    full = list_entry(["a"], "- a", folder=site, at=LEFT_AT)
+    added = list_entry(["b"], "- b: Added.", folder=site, at=RIGHT_AT, isInitial=False)
+    write_chat(home, "p", "long", [full, added, assistant()], 100)
+    claude_chat(home, "mid", site, {"a": None}, "2026-11-07T10:00:00Z")
+    assert compare(home, site, "long", "mid").earlier is None
+
+
+def test_codex_sides_give_the_window_from_the_log_and_say_when_it_differs(home):
+    site = project(home)
+    a = skill(home / ".agents/skills", "a", text("a")).resolve()
+    line = [f"- a: {text('a')} (file: {a})"]
+    left = codex_chat(home, "old", site, line, LEFT_AT, window=258_400, run="exec")
+    right = codex_chat(home, "new", site, line, RIGHT_AT, window=950_000)
+    found = compare(home, site, left, right, "codex")
+    assert (found.left.window, found.right.window) == (258_400, 950_000)
+    assert found.window_differs and not found.model_differs
+    # A `codex exec` run is a script; whether a person started the other is not told.
+    assert (found.left.started_by, found.right.started_by) == ("script", None)
+
+
+def test_no_private_text_reaches_the_comparison(tmp_path):
+    """A marker in a prompt, in a description and in the home path is in no field: only the
+    skill's name and the fixed words are."""
+    marker = "PRIVATE-7f3a"
+    home = tmp_path / f"home-{marker}"
+    for root in (".claude", ".codex", ".cursor"):
+        (home / root).mkdir(parents=True)
+    site = project(home)
+    said = f"Secret {marker} text."
+    skill(home / ".claude/skills", "a", said)
+    for chat, at in (("old", LEFT_AT), ("new", RIGHT_AT)):
+        prompt = turn("human", folder=site, at=at) | {
+            "message": {"role": "user", "content": marker}
+        }
+        entry = list_entry(["a", "lost"], f"- a: {said}\n- lost: {said}", folder=site, at=at)
+        write_chat(home, "p", chat, [entry, assistant(), prompt], 100)
+    answers = [
+        compare(home, site, "old", "new"),
+        compare(home, site, "old", "old"),
+        compare(home, site, "old", "gone"),
+        compare(home, str(home / "nowhere"), "old", "new"),
+    ]
+    assert isinstance(answers[0], cc.Comparison) and answers[0].unknown == 1
+    for answer in answers:
+        assert marker not in repr(asdict(answer))

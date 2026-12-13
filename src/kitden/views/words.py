@@ -859,3 +859,25 @@ INSTALL_FIRST = (
     "A client needs an installed kitden command. Install Kitden first: "
     "uv tool install --python 3.13 kitden"
 )
+
+# Two chats compared (views/chat_compare.py). How a chat's list showed a skill: the five words of
+# plan E's evidence table.
+SEEN_FULL = "Full description"
+SEEN_NAME_ONLY = "Name only"
+SEEN_SHORTENED = "Shortened"
+SEEN_NOT_LISTED = "Not listed"
+SEEN_UNKNOWN = "Unknown"
+# Why a skill's side is Unknown. Fixed words: no id, path or log text goes in them.
+UNKNOWN_NO_FILE = "No file to check"
+UNKNOWN_FILE_CHANGED = "File changed since"
+UNKNOWN_SETTINGS_CHANGED = "Settings changed since"
+UNKNOWN_LIST_INCOMPLETE = "List not complete"
+UNKNOWN_REPEATED = "Listed more than once"
+UNKNOWN_NO_MATCH = "Cannot be matched"
+UNKNOWN_SOURCE_CHANGED = "Source changed"
+# Why two chats cannot be compared.
+PAIR_SAME_CHAT = "Same chat twice"
+PAIR_NOT_READ = "Kitden does not read this client's chats"
+PAIR_CLIENT_OFF = "Client off or not found"
+PAIR_UNKNOWN_PROJECT = "Unknown project"
+PAIR_NO_CHAT = "Chat not found in this project"
