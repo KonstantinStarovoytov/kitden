@@ -405,6 +405,36 @@ def test_a_skill_file_with_no_description_is_unknown(home):
     assert results(found)["nodesc"] == (unknown(words.UNKNOWN_NO_DESCRIPTION), NAME, "unknown")
 
 
+def test_a_skill_file_with_only_when_to_use_is_unknown(home):
+    """No description but a when_to_use: the list still starts with the skill's body."""
+    site = project(home)
+    path = home / ".claude/skills/nd/SKILL.md"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "---\nname: nd\nwhen_to_use: When nd.\n---\nThe body starts here and goes on.\n"
+    )
+    os.utime(path, (BEFORE, BEFORE))
+    sent = "The body starts here and goes on. - When nd."
+    claude_chat(home, "old", site, {"nd": sent}, LEFT_AT)
+    found = compare_one(home, site, {"nd": sent})
+    no_description = unknown(words.UNKNOWN_NO_DESCRIPTION)
+    assert results(found)["nd"] == (no_description, no_description, "unknown")
+
+
+def test_a_file_over_the_cap_sent_cut_is_shortened(home):
+    """Cap 20, a file longer than it: a text cut at 20 or a little before reads Shortened, as
+    before Shorter than the file was added (that is for a text that should have been whole)."""
+    site = project(home)
+    long = "The long skill does a great many careful things."
+    skill(home / ".claude/skills", "long", long)
+    settings = home / ".claude/settings.json"
+    settings.write_text(json.dumps({"skillListingMaxDescChars": 20}))
+    os.utime(settings, (BEFORE, BEFORE))
+    claude_chat(home, "old", site, {"long": long[:20]}, LEFT_AT)
+    found = compare_one(home, site, {"long": long[:18]})
+    assert results(found)["long"] == (SHORT, SHORT, "unchanged")
+
+
 def compare_one(home, site, sent):
     claude_chat(home, "new", site, sent, RIGHT_AT)
     return compare(home, site, "old", "new")

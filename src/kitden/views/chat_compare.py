@@ -227,20 +227,23 @@ def _claude_seen(row: _Row, at_ms: int, settled: bool, cap: int) -> Observation:
     a settings file changed since, the cap the chat had is not known: a description sent
     shorter than its file is then Unknown (the length alone is no proof: quotes may be written
     apart). With settings unchanged, a text sent shorter than the file under the cap is not the
-    whole description either. A file with no description: the client sent the start of the
-    skill's body, which Kitden does not read."""
+    whole description either. A file with no description (a when_to_use alone does not count):
+    the client sent the start of the skill's body, which Kitden does not read."""
     if row.sent is None:
         return NAME_ONLY
     if row.full is None or not row.path:
         return unknown(words.UNKNOWN_NO_FILE)
-    if not row.full:
+    # The description alone (`plain`): `full` also holds when_to_use.
+    if not row.plain:
         return unknown(words.UNKNOWN_NO_DESCRIPTION)
     if not _unchanged([Path(row.path)], at_ms):
         return unknown(words.UNKNOWN_FILE_CHANGED)
     if not settled and len(row.sent) < len(row.full):
         return unknown(words.UNKNOWN_SETTINGS_CHANGED)
-    # A skill added during the chat had no cap (`_seen`).
-    if _longer_now(row, len(row.full) if row.added else cap):
+    # A text that should have been sent whole: the file under the cap, or a skill added during
+    # the chat, which had no cap (`_seen`). A file over the cap was cut: Shortened below.
+    whole = row.added or len(row.full) <= cap
+    if whole and _longer_now(row, len(row.full) if row.added else cap):
         return unknown(words.UNKNOWN_SHORTER)
     seen = _seen(row.full, row.sent, 0, None if row.added else _cap_then(cap, row.sent))
     return FULL if seen is None else SHORTENED
