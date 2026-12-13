@@ -313,6 +313,29 @@ See [online sources](discovery.md) for formats and limits.
 - **A key added later:** when a catalog says a server in the gateway now needs a key it does not
   have, the map shows **Needs key** and **Add access…** comes with the key's name filled in.
 
+## Share a Kit
+
+A Kit is a small `kitden-kit.json` that names public skills, plugins and MCP servers, so a
+teammate can see what they already have. In Library, pick a project, then **Share setup…**.
+Choose a client and tick items, then **Make Kit**.
+
+- **Shared** lists what the file holds; **Left out** says why each other item is not in it.
+- **Choose a public copy…** on a left-out item searches the catalogs for the public item it is a
+  copy of; Kitden checks that the files match. When that public copy is not on this computer
+  yet, Kitden asks first, then downloads it from GitHub to check.
+- **Technical details** show each item's repository, commit and folder before you save.
+  **Download** saves the file in your browser. Nothing is sent anywhere, and nothing is kept
+  when you close the panel. After a rescan, or any change of items, project or client, make the
+  Kit again.
+
+[docs/kitden-kit.json](kitden-kit.json) is a sample Kit with one skill, one plugin and one
+server.
+
+To try both halves with no network, share on your own setup without **Download from GitHub**,
+then run `kitden demo` and open the file there: **+ Add → On this computer → Open a Kit…**,
+pick the file, read the rows, then **Close**. Your setup and the demo stay as they were. The
+demo has no public items of its own to share, so its **Share setup…** says why for each.
+
 ## Compare a Kit
 
 Someone sent you a `kitden-kit.json`: a list of public skills, plugins and MCP servers. In

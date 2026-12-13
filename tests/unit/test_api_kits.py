@@ -6,6 +6,7 @@ import http.client
 import itertools
 import json
 import logging
+import os
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -579,3 +580,23 @@ def test_the_privacy_note_says_a_kit_holds_no_local_path():
     privacy = " ".join((Path(__file__).parents[2] / "PRIVACY.md").read_text().split())
     assert "commit and folder" in privacy
     assert "It holds no local path, address" in privacy
+
+
+DOCS_SAMPLE = Path(__file__).parents[2] / "docs" / "kitden-kit.json"
+
+
+def test_the_sample_kit_in_the_docs_is_a_real_export(sender, no_network_or_install):
+    # docs/kitden-kit.json is what Share setup… saves on sandbox A for review, the team-tools
+    # plugin and the reviews server: public fixture references only.
+    # KITDEN_WRITE_SAMPLE=1 writes it.
+    item = ids(sender.home)
+    chosen = {item["plugin"]: sender.rows["plugin"], item["server"]: sender.rows["server"]}
+    made = export(sender, [item["review"], item["plugin"], item["server"]], chosen)
+    assert made.status_code == 200, made.text
+    kit = made.json()["kit"]
+    if os.environ.get("KITDEN_WRITE_SAMPLE") == "1":
+        DOCS_SAMPLE.write_text(kit)
+    assert DOCS_SAMPLE.read_text() == kit
+    assert parse_kit(kit).items
+    for marker in (MARK, PRIVATE_REPO, PRIVATE_SKILL, str(sender.home), "/Users/"):
+        assert marker not in kit
