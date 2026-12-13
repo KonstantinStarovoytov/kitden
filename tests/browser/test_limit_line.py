@@ -203,6 +203,14 @@ def test_the_hover_words_stay_off_the_tag_after_a_drag_until_the_pointer_comes_b
     hold = bar_box(page)
     tip = page.locator("#tip")
     tag = page.locator(".ctx-next-tag")
+    # A first change in the preview adds its estimate as a line under the verdict, which moves the
+    # bar down (plan 01 B3). Make one first, so the bar stands still under the pointer below.
+    drag_to(page, handle, hold["x"] + hold["width"] * 0.3)
+    page.mouse.move(*center(page.locator(".ctx-mark")))
+    page.mouse.up()
+    expect(page.locator(".ctx-says")).to_contain_text("After Apply, estimate:")
+    page.mouse.move(0, 0)
+    hold = bar_box(page)
     # Drag to the suggested place and let go with the pointer still on the handle.
     drag_to(page, handle, hold["x"] + hold["width"] * 0.3)
     mark_x, y = center(page.locator(".ctx-mark"))

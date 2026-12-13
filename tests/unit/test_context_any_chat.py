@@ -150,3 +150,30 @@ def test_a_picked_projects_own_copy_of_an_off_skill_is_off_as_in_the_library(pag
 
     view = effective_view(build_inventory(home), "claude_code", str(home / "work/website"))
     assert not [i for i in view.items if i.name == "dup"]
+
+
+def test_the_page_says_a_picked_project_has_no_chat_of_its_own(page):  # noqa: F811
+    """Plan 01 B3: the chat shown is another folder's, so the page says so before the verdict, by
+    the folder's name only. The project's own chat, All projects, and `kitden show context` (the
+    scan and MCP read the same cards) say nothing new."""
+    from kitden.views.answers import context_answer, read_setup
+
+    home = page.home
+    atlas = _add_project(home, "work/atlas", {})
+    _skill(home, ".claude/skills", "alpha")
+    entry = list_entry(["alpha"], "- alpha: The alpha skill.", folder=str(atlas))
+    write_chat(home, "atlas", "chat", [entry, assistant("claude-opus-5-5")], 100)
+    page.post("/api/rescan", headers={"Origin": "http://127.0.0.1:47800", "X-Tool-Request": "1"})
+
+    def claude(project=None):
+        query = f"?project={Project(str(project), True).id}" if project else ""
+        cards = page.get(f"/api/context{query}").json()["clients"]
+        return next(c for c in cards if c["client"] == "claude_code")
+
+    said = claude(home / "work/website")
+    assert said["elsewhere"] == "No chat in this project yet. This chat was in atlas."
+    assert str(home) not in said["elsewhere"]
+    assert "elsewhere" not in claude(atlas)
+    assert "elsewhere" not in claude()
+    shown = context_answer(read_setup(home), home, str(home / "work/website"), anywhere=True)
+    assert all("elsewhere" not in c for c in shown["clients"])

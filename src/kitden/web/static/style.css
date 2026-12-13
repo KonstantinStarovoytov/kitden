@@ -1318,7 +1318,15 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-client { display: flex; align-items: center; gap: 7px; padding: 4px 10px 4px 5px; border: 1px solid var(--wire); border-radius: 7px; background: transparent; color: var(--ink-3); font: inherit; font-size: 11px; font-weight: 500; cursor: pointer; transition: background-color var(--t-fast) ease, border-color var(--t-fast) ease, color var(--t-fast) ease; }
 .ctx-client:hover { color: var(--ink); }
 .ctx-client.on { background: var(--route-soft); border-color: var(--route); color: var(--ink); }
-.ctx-wins { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 900px; margin: 0 0 18px; }
+.ctx-wins { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; max-width: 900px; }
+.ctx-wins > .ctx-win { margin-bottom: 18px; }
+/* The evidence first: the chat's card, then its verdict (`.ctx-says`), then an estimate's card. Wide,
+   the estimate stands beside the chat's card; narrow (below), under the verdict and the fix. */
+.ctx-wins > .ctx-win.est { grid-row: 1; grid-column: 2; }
+.ctx-says { grid-column: 1 / -1; min-width: 0; }
+/* An estimate's card is quieter than the chat's: no fill, a lighter title. */
+.ctx-win.est:not(.on) { background: transparent; }
+.ctx-win.est b { font-weight: 500; color: var(--ink-2); }
 .ctx-win { position: relative; display: grid; grid-template-columns: auto 1fr minmax(0, auto); column-gap: 9px; align-items: center; text-align: left; padding: 12px 14px; background: var(--panel); border: 1px solid var(--wire); border-radius: 10px; color: var(--ink); font: inherit; cursor: pointer; transition: background-color var(--t-fast) ease, border-color var(--t-fast) ease; }
 /* The card's one click target, over the whole card; it paints above the card's own parts. The
    ring of a key's focus is drawn on the card. */
@@ -1516,7 +1524,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-how summary:hover { color: var(--ink); }
 .ctx-how ul { max-width: 640px; margin: 8px 0 0; padding-left: 16px; }
 .ctx-how li { margin-bottom: 3px; }
-@media (max-width: 700px) { .ctx-wins, .ctx-sides { grid-template-columns: 1fr; } .chat-tag > span { white-space: normal; } }
+@media (max-width: 700px) { .ctx-wins, .ctx-sides { grid-template-columns: 1fr; } .ctx-wins > .ctx-win.est { grid-row: auto; grid-column: auto; } .chat-tag > span { white-space: normal; } }
 
 /* A tab or filter whose rows are slow to come: the old list dims while it waits. */
 .table-scroll.waiting { opacity: 0.5; pointer-events: none; }

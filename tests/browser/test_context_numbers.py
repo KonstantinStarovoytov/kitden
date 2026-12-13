@@ -142,7 +142,9 @@ def test_the_estimate_turns_off_only_the_one_of_two_skills_of_one_name(page, dem
     details = page.get_by_role("complementary", name="Details")
     details.get_by_role("button", name="Off", exact=True).click()
     main = page.locator("main")
-    expect(main.locator(".ctx-verdict")).to_contain_text("After Apply, estimate:")
+    # The estimate after Apply is a line under the verdict, which stays the chat's (plan 01 B3).
+    expect(main.locator(".ctx-says")).to_contain_text("After Apply, estimate:")
+    expect(main.locator(".ctx-verdict")).to_contain_text("In your last chat on Oct 1")
     # The draft names the skill turned off by its key, and only that one.
     draft = json.loads(parse_qs(urlsplit(drafts[-1]).query)["draft"][0])
     assert draft == {"claude_code": {key: "off"}}

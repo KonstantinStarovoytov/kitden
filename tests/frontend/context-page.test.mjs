@@ -180,6 +180,8 @@ const cards = () => byClass(main, 'ctx-win');
 // Each card's one click target, which says whether it is picked.
 const hits = () => byClass(main, 'ctx-win-hit');
 const verdict = () => byClass(main, 'ctx-verdict')[0];
+// The estimate after Apply: a line under the verdict, never in its place.
+const afterLine = () => byClass(main, 'ctx-room').find((n) => text(n).startsWith('After Apply'));
 const chipFor = (name) => chips().find((n) => text(n).startsWith(name));
 const lampOf = (node) => byClass(node, 'lamp')[0];
 
@@ -240,7 +242,7 @@ test('the address picks the client; with nothing amber it is Claude Code', async
   show();
   assert.equal(chipFor('Claude Code').getAttribute('aria-pressed'), 'true');
   assert.equal(text(byClass(main, 'lede')[0]), CLAUDE.lede);
-  assert.deepEqual(cards().map((n) => text(byClass(n, 'ctx-short')[0])), ['All 3 sent', 'All 3 would be sent']);
+  assert.deepEqual(cards().map((n) => text(byClass(n, 'ctx-short')[0])), ['All 3 sent', 'Estimate: All 3 would be sent']);
   assert.deepEqual(cards().map((n) => lampOf(n).className), ['lamp on', 'lamp on']);
   assert.equal(text(verdict()), 'In your last chat on Nov 6, all 3 skills were sent with their descriptions.');
   // A name that is no client falls back to the default.
@@ -278,8 +280,10 @@ test('a window card shows its own result and keeps the choice across a redraw', 
   assert.deepEqual(hits().map((n) => n.getAttribute('aria-pressed')), ['true', 'false']);
   await fire(hits()[1], 'click');
   assert.deepEqual(hits().map((n) => n.getAttribute('aria-pressed')), ['false', 'true']);
-  assert.equal(text(verdict()), 'Estimate: On a 200K window, every skill would keep its description.');
-  assert.equal(text(byClass(verdict(), 'ctx-est')[0]), 'Estimate:');
+  // The verdict stays the chat's; the estimate is a line under it.
+  assert.equal(text(verdict()), CLAUDE.windows[0].result.say);
+  assert.equal(text(byClass(main, 'ctx-room')[0]), 'Estimate: On a 200K window, every skill would keep its description.');
+  assert.equal(text(byClass(byClass(main, 'ctx-room')[0], 'ctx-est')[0]), 'Estimate:');
   show(data.context, { again: true });
   assert.equal(hits()[1].getAttribute('aria-pressed'), 'true');
   // Another client starts on its first window.
@@ -320,8 +324,9 @@ test('the label is the chat button on the first card', async () => {
   assert.equal(text(tagButtons()[0]), 'Last chat · Nov 6');
   assert.equal(tagButtons()[0].dataset.focus, 'chat:claude_code');
   assert.equal(walk(cards()[0]).filter((n) => n.tagName === 'EM').length, 0);
-  // The estimate's card keeps its plain tag.
-  assert.equal(text(walk(cards()[1]).find((n) => n.tagName === 'EM')), 'Estimate');
+  // The estimate's card says it beside its number, not in the tag's place.
+  assert.equal(walk(cards()[1]).filter((n) => n.tagName === 'EM').length, 0);
+  assert.equal(text(byClass(cards()[1], 'ctx-est')[0]), 'Estimate:');
   assert.equal(otherLine(), undefined);
   // The menu reads its rows only when it opens.
   assert.equal(asked.filter((a) => a.url.startsWith('/api/chats')).length, 0);
@@ -336,10 +341,10 @@ test('the line and its button show only on a picked chat; the button goes back',
   assert.equal(text(tagButtons()[0]), 'Chat · Nov 5 · started by an agent');
   const line = otherLine();
   assert.equal(text(line), 'Another chat, not your last one.Back to your last chat');
-  // The line comes right under the cards, before the verdict.
-  const at = (node) => main.children.indexOf(node);
-  assert.equal(at(line), at(byClass(main, 'ctx-wins')[0]) + 1);
-  assert.ok(at(line) < at(verdict()));
+  // The line comes right under the chat's card, before the verdict.
+  const box = byClass(main, 'ctx-says')[0];
+  assert.equal(box.children[0], line);
+  assert.equal(box.children[1], verdict());
   asked.length = 0;
   queue('/api/context', { status: 200, json: answer({ ...CLAUDE, chat: DEFAULT_CHAT }, CODEX, CURSOR) });
   await fire(walk(line).find((n) => n.tagName === 'BUTTON'), 'click');
@@ -505,11 +510,11 @@ test('the room left shows under the verdict with the Estimate start marked', asy
   const room = byClass(main, 'ctx-room')[0];
   assert.equal(text(room), 'Estimate: about 3,116 characters left before the limit.');
   assert.equal(text(byClass(room, 'ctx-est')[0]), 'Estimate:');
-  const order = main.children.filter((n) => n.classList.contains('ctx-verdict') || n.classList.contains('ctx-room'));
+  const order = byClass(main, 'ctx-says')[0].children.filter((n) => n.classList.contains('ctx-verdict') || n.classList.contains('ctx-room'));
   assert.deepEqual(order.map((n) => n.className), ['ctx-verdict', 'ctx-room']);
-  // The other window has no room sentence.
+  // The other window has no room sentence: its one line under the verdict is its estimate.
   await fire(hits()[1], 'click');
-  assert.equal(byClass(main, 'ctx-room').length, 0);
+  assert.deepEqual(byClass(main, 'ctx-room').map(text), [CLAUDE.windows[1].result.say]);
 });
 
 test('the chips and the window cards are real buttons, named and pressed by click', async () => {
@@ -704,8 +709,8 @@ test('a pill opens Details with the size, the source and the switch; Name only j
   assert.equal(tray.rows[0].note, CONTEXT_NOTE);
   // The tray change asks for the estimate after Apply, and the page shows it.
   assert.equal(asked.some((a) => a.url === DRAFT_URL), true);
-  assert.equal(text(verdict()), AFTER.say);
-  assert.equal(text(byClass(verdict(), 'ctx-est')[0]), 'After Apply, estimate:');
+  assert.equal(text(afterLine()), AFTER.say);
+  assert.equal(text(byClass(afterLine(), 'ctx-est')[0]), 'After Apply, estimate:');
   assert.equal(pillOf('beta').classList.contains('lost'), true);
   assert.equal(pillOf('gamma').classList.contains('chg'), true);
   // The bar and the sides follow the estimate: beta is now past the limit, gamma only a name.
@@ -1147,13 +1152,13 @@ test('After Apply by a count: where all fit the picture follows it, else only it
     result: { short: '', say: '', sent: { alpha: 4000, beta: 2000, gamma: 3000 }, over: {}, used: 9100, size: 9100, room: null, misfit: null },
   };
   show(answer({ ...UNCHECKED, after: fits }, CODEX, CURSOR));
-  assert.equal(text(verdict()), fits.say);
-  assert.equal(text(byClass(verdict(), 'ctx-est')[0]), 'After Apply, estimate:');
+  assert.equal(text(afterLine()), fits.say);
+  assert.equal(text(byClass(afterLine(), 'ctx-est')[0]), 'After Apply, estimate:');
   assert.equal(pillOf('gamma').classList.contains('back'), true);
   assert.notEqual(pieceOf('gamma'), undefined);
   const not = { say: 'After Apply, estimate: On a 200K window, about 2 of 10 skills would show only a name. Kitden counted them and cannot tell which.', gets: [], loses: [], budget: 12000, result: null };
   show(answer({ ...UNCHECKED, after: not }, CODEX, CURSOR));
-  assert.equal(text(verdict()), not.say);
+  assert.equal(text(afterLine()), not.say);
   // No claim about which skills fit: the picture and the sides stay the last chat's.
   assert.equal(pieceOf('gamma'), undefined);
   assert.notEqual(pieceOf('gamma', 'over'), undefined);
@@ -1220,7 +1225,7 @@ test('Details keep Set to 1.5%, which makes the same row and shows pressed', asy
   await flush();
   await flush();
   assert.deepEqual(asked.find((a) => a.url === PREVIEW).body.requests[0].params, { fraction: 0.015 });
-  assert.equal(text(verdict()).startsWith(LIMIT_AFTER.say), true);
+  assert.equal(text(afterLine()).startsWith(LIMIT_AFTER.say), true);
   syncTray();
   assert.equal(buttonIn(drawer, 'Set to 1.5%').getAttribute('aria-pressed'), 'true');
   queue(EMPTY_URL, { status: 200, json: answer({ ...TIGHT, limit: LIMIT }, CODEX, CURSOR) });
@@ -1461,7 +1466,7 @@ test("a plugin's switch waiting in the tray asks for the estimate with each of i
   await flush();
   await flush();
   assert.ok(asked.some((a) => a.url === off));
-  assert.equal(text(verdict()), AFTER.say);
+  assert.equal(text(afterLine()), AFTER.say);
 });
 
 test('a skill with no plugin switch draws no plugin button', async () => {
@@ -1631,9 +1636,9 @@ test('changes in the preview take the place of the estimate for now', async () =
   state.selected = { kind: 'client', name: 'claude_code' };
   const after = { ...AFTER, loses: [], result: { ...AFTER.result, sent: { alpha: 4000, beta: 2000, delta: 1200 }, over: { gamma: 3000 } } };
   show(answer({ ...CHANGED, after }, CODEX, CURSOR));
-  assert.equal(text(verdict()), AFTER.say);
-  assert.deepEqual(byClass(main, 'ctx-room'), []);
-  assert.deepEqual(zoomNames(), ['Context window', 'Skill list']);
+  assert.equal(text(afterLine()), AFTER.say);
+  assert.deepEqual(byClass(main, 'ctx-room').map(text), [AFTER.say]);
+  assert.deepEqual(zoomNames(), ['Context window', 'Skill list after Apply, estimate']);
   // delta, not in the last list, has its side in the estimate after Apply too.
   assert.deepEqual(placed(), [['alpha', 'beta', 'delta'], ['gamma']]);
 });
@@ -1646,8 +1651,8 @@ test("another window's estimate places a skill the last list did not hold", asyn
   show(answer({ ...CHANGED, windows: [...TIGHT.windows, other] }, CODEX, CURSOR));
   await fire(hits()[1], 'click');
   assert.deepEqual(placed(), [['alpha', 'beta', 'gamma', 'delta'], []]);
-  assert.deepEqual(byClass(main, 'ctx-room'), []);
-  assert.deepEqual(zoomNames(), ['Context window', 'Skill list']);
+  assert.deepEqual(byClass(main, 'ctx-room').map(text), [other.result.say]);
+  assert.deepEqual(zoomNames(), ['Context window', 'Skill list, estimate']);
   await fire(hits()[0], 'click');
 });
 
@@ -1854,7 +1859,7 @@ test("a group's switch is its plugin's own: the same tray row as its skill's Det
   const sent = asked.find((a) => a.url === PREVIEW).body.requests[0];
   assert.deepEqual([sent.kind, sent.targets, sent.params], ['plugin.disable', [{ item: 'p1' }], {}]);
   assert.equal(tray.rows.length, 1);
-  assert.equal(text(verdict()), AFTER.say);
+  assert.equal(text(afterLine()), AFTER.say);
   syncTray();
   assert.equal(press().getAttribute('aria-pressed'), 'true');
   assert.equal(headOf('plugin:plug@m').classList.contains('going'), true);
@@ -2445,7 +2450,7 @@ test('the estimate after Apply leaves out only the one of two skills with one na
     await flush();
     await flush();
     assert.ok(asked.some((a) => a.url === draft), group);
-    assert.equal(text(verdict()), after.say, group);
+    assert.equal(text(afterLine()), after.say, group);
     // The one turned off waits as going; the other is still sent, not "in no list".
     const looks = (node) => ['going', 'apart', 'lo', 'off'].filter((look) => node.classList.contains(look));
     assert.deepEqual([looks(pillIn(group, 'dataviz')), looks(pillIn(other, 'dataviz'))], [['going'], []], group);
@@ -3055,5 +3060,131 @@ test('a reveal for a client whose chat could not be read lights nothing and says
   runFrames();
   assert.equal(askedReveal(), null);
   assert.equal(globalThis.document.activeElement, null);
+  assert.deepEqual(lit(), []);
   assert.equal(byClass(main, 'ctx-note').map(text).includes(NEWER), false);
+});
+
+// Task B3: the order of evidence and estimates (plan 01 B3).
+const says = () => byClass(main, 'ctx-says')[0];
+const rooms = () => byClass(main, 'ctx-room');
+
+test('the verdict stays the last chat\'s; another window\'s estimate is a line under it', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  show();
+  await fire(hits()[1], 'click');
+  assert.equal(text(verdict()), CLAUDE.windows[0].result.say);
+  assert.equal(byClass(verdict(), 'ctx-est').length, 0);
+  const line = rooms().find((n) => text(n) === CLAUDE.windows[1].result.say);
+  assert.ok(line, 'the estimate is a line under the verdict');
+  assert.equal(text(byClass(line, 'ctx-est')[0]), 'Estimate:');
+  assert.deepEqual(zoomNames(), ['Context window', 'Skill list, estimate']);
+});
+
+test('changes in the preview never take the verdict\'s place: their estimate is a line under it', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  show(answer({ ...TIGHT, after: AFTER }, CODEX, CURSOR));
+  assert.equal(text(verdict()), TIGHT.windows[0].result.say);
+  assert.equal(text(rooms()[0]), AFTER.say);
+  assert.equal(text(byClass(rooms()[0], 'ctx-est')[0]), 'After Apply, estimate:');
+  assert.deepEqual(zoomNames(), ['Context window', 'Skill list after Apply, estimate']);
+});
+
+test('an estimate\'s card says Estimate beside its number; the chat\'s card says nothing of it', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  show();
+  const [chat, other] = cards();
+  assert.equal(chat.classList.contains('est'), false);
+  assert.equal(other.classList.contains('est'), true);
+  assert.equal(byClass(chat, 'ctx-est').length, 0);
+  const short = byClass(other, 'ctx-short')[0];
+  assert.equal(text(short), 'Estimate: All 3 would be sent');
+  assert.equal(text(byClass(short, 'ctx-est')[0]), 'Estimate:');
+  assert.equal(walk(other).filter((n) => n.tagName === 'EM').length, 0);
+  // Its button is still named by the card's title and tag.
+  assert.equal(hits()[1].getAttribute('aria-label'), '200K window, Estimate');
+});
+
+test('the evidence comes before the estimates: chat card, its verdict and fix, then the other window', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  const two = { ...TIGHT, limit: LIMIT, windows: [TIGHT.windows[0], CLAUDE.windows[1]] };
+  show(answer(two, CODEX, CURSOR));
+  await fire(hits()[0], 'click');
+  const wins = byClass(main, 'ctx-wins')[0];
+  assert.deepEqual(wins.children.map((n) => n.className), ['ctx-win on', 'ctx-says', 'ctx-win est']);
+  assert.deepEqual(says().children.map((n) => n.className).slice(0, 2), ['ctx-verdict', 'ctx-fix']);
+  // Wide, the estimate stands beside the chat's card; narrow, under the verdict and the fix.
+  const css = readFileSync(new URL('style.css', STATIC), 'utf8');
+  assert.match(css, /\.ctx-wins > \.ctx-win\.est \{ grid-row: 1; grid-column: 2; \}/);
+  assert.match(css, /@media \(max-width: 700px\) \{[^\n]*\.ctx-wins > \.ctx-win\.est \{ grid-row: auto; grid-column: auto; \}/);
+  // A client with no window has no cards: the verdict stands alone.
+  await fire(chipFor('Cursor'), 'click');
+  assert.equal(byClass(main, 'ctx-wins').length, 0);
+  assert.equal(text(verdict()), CURSOR.message);
+});
+
+test('the fix names its scope: the new limit is for all projects', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  show(answer({ ...TIGHT, limit: LIMIT }, CODEX, CURSOR));
+  const fix = byClass(main, 'ctx-fix')[0];
+  assert.equal(text(fix), '1.5%: all 3 skills fit. About 3,000 more characters in every chat (about 750 tokens). For all projects.Set to 1.5%');
+});
+
+test('a picked project with no chat of its own says so before the verdict', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  const said = 'No chat in this project yet. This chat was in atlas.';
+  show(answer({ ...TIGHT, elsewhere: said }, CODEX, CURSOR));
+  const kids = says().children;
+  assert.equal(text(kids[0]), said);
+  assert.equal(kids[0].className, 'ctx-other');
+  assert.equal(kids[1], verdict());
+  show(answer(TIGHT, CODEX, CURSOR));
+  assert.equal(byClass(main, 'ctx-other').length, 0);
+});
+
+test('Codex left one out and cut the rest to nothing: the verdict names both, as the Overview card counts them', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'codex' };
+  const say = 'In your last chat on Oct 30, Codex removed every description and left 1 of 4 skills out of the list. The agent did not see it at all.';
+  const result = { ...CODEX_PICKS.windows[0].result, say, misfit: { kind: 'out', n: 1 }, links: [{ words: 'left 1 of 4 skills out of the list', skills: ['a'] }], kept: { b: 0, c: 0 } };
+  const four = ['a', 'b', 'c', 'd'].map((name) => skill(name, 100, 0, { switch: ['on', 'off'], group: 'own' }));
+  const codex = { ...CODEX_PICKS, skills: four, groups: [ownGroup(['a', 'b', 'c', 'd'])], windows: [{ ...CODEX_PICKS.windows[0], result }] };
+  show(answer(CLAUDE, codex, CURSOR));
+  const counts = byClass(verdict(), 'ctx-count');
+  assert.deepEqual(counts.map(text), ['removed every description', 'left 1 of 4 skills out of the list']);
+  assert.equal(text(verdict()), say);
+  await fire(counts[0], 'click');
+  assert.deepEqual(lit(), ['b', 'c']);
+  // The server's own links stay as they are: the reveal still reads its count first.
+  assert.deepEqual(result.links.map((l) => l.words), ['left 1 of 4 skills out of the list']);
+});
+
+test('the newer-chat note goes with a project switch', async () => {
+  await fresh();
+  const newer = { ...SEEN, chat: { ...SEEN.chat, id: 'c2' } };
+  pressSee({ status: 200, json: answer(newer, CODEX, CURSOR) });
+  await flush();
+  assert.equal(byClass(main, 'ctx-note').map(text).includes(NEWER), true);
+  state.project = 'p2';
+  show(answer(newer, CODEX, CURSOR), { again: true });
+  assert.equal(byClass(main, 'ctx-note').map(text).includes(NEWER), false);
+  state.project = '';
+  show(answer(newer, CODEX, CURSOR), { again: true });
+  assert.equal(byClass(main, 'ctx-note').map(text).includes(NEWER), false);
+});
+
+test('a count whose link does not name every skill it counts lights nothing (as the Overview card)', async () => {
+  await fresh();
+  const result = { ...SEEN.windows[0].result, misfit: { kind: 'name', n: 3 } };
+  const short = { ...SEEN, windows: [{ ...SEEN.windows[0], result }] };
+  pressSee({ status: 200, json: answer(short, CODEX, CURSOR) });
+  await flush();
+  runFrames();
+  assert.deepEqual(lit(), []);
+  assert.equal(globalThis.document.activeElement, null);
 });

@@ -191,6 +191,17 @@ def context_view(
     return {"clients": clients}
 
 
+def elsewhere(card: dict, folder: str | None) -> dict:
+    """The Context page's card, with its line for a picked project with no chat of its own: the
+    chat shown is another folder's (`_tag` names it too), by the folder's name. Only the page says
+    it; the scan and the MCP answers name the folder their own way."""
+    chat = (card.get("fact") or {}).get("folder")
+    if not folder or not chat or belongs_to(chat, folder):
+        return card
+    project = chat_project(chat)
+    return card | {"elsewhere": words.NO_CHAT_HERE.format(folder=Path(project).name or project)}
+
+
 def chat_menu(
     home: Path,
     codex_home: Path,

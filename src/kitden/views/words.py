@@ -271,6 +271,8 @@ CONTEXT_LIMIT_SET = {
 # A config.toml value above the most Codex allows.
 CODEX_MOST = "Codex lets this list use {n} tokens at most."
 NO_CHAT = "No {client} chat yet. Open one chat, and Kitden will show what {client} sent."
+# Context only, over the verdict: a picked project with no chat of its own shows another folder's.
+NO_CHAT_HERE = "No chat in this project yet. This chat was in {folder}."
 # "{client}" is "Claude Code 2.2.0", or "this version of Claude Code" when the log names none.
 CANNOT_READ_LOG = (
     "Kitden cannot read chat logs of {client} yet, so it shows no result and no estimate."

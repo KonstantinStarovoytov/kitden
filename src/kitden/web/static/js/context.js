@@ -28,12 +28,19 @@ const PILL_NUMBERS = "The number beside a skill is the length of its description
 const ESTIMATE = /^(After Apply, estimate:|Estimate:)/;
 
 // The picture's own words; the rest is the server's.
-const PICTURE = { window: "Context window", rest: "Rest of the window: not measured (system prompt, MCP tools, instruction files, hooks, the chat)", restTools: "Rest of the window: not measured (system prompt, instruction files, hooks, the chat)", list: "Skill list", now: "Skill list now, estimate", sent: "Sent", free: "Free" };
+const PICTURE = { window: "Context window", rest: "Rest of the window: not measured (system prompt, MCP tools, instruction files, hooks, the chat)", restTools: "Rest of the window: not measured (system prompt, instruction files, hooks, the chat)", list: "Skill list", now: "Skill list now, estimate", other: "Skill list, estimate", after: "Skill list after Apply, estimate", sent: "Sent", free: "Free" };
 const OVER = { claude_code: "Over the limit: not sent", codex: "Over the limit: cut off" };
 const HOW = "How this is counted";
 // Said under the verdict when an Overview card asked to show a chat's skills and a newer chat
 // came in since: the page shows the newer one and lights nothing.
 const NEWER = "This is a newer chat than the one Overview counted.";
+// After the fix's cost: Kitden writes a new limit in the user's settings only (views/words.py
+// LIMIT_NOTE, CODEX_LIMIT_NOTE).
+const SCOPE = "For all projects.";
+// Codex's "left out" verdict also says that every other description was removed (views/words.py
+// CODEX_LEFT_OUT): these words name the skills it cut to nothing (`kept`), as the Overview card
+// counts them.
+const REMOVED = "removed every description";
 // The skill list limit (specs skill-list-limit and limit-line-control): the limit line on the bar is
 // its control, and Details explain it. The sentences, the places and their numbers are the server's.
 const LIMIT = { kind: "Setting", title: "Skill list limit", now: "Now", offer: "Suggested", cost: "Cost", next: "Next chats", today: "Limit now" };
@@ -130,7 +137,8 @@ function chipFor(card, shown) {
 // where the tag is). Its one click target is an empty button over the whole card; only the tag
 // sits above it.
 function windowCard(w, index, shown, card, tag = null) {
-  const node = el("div", "ctx-win");
+  // A card after the first is an estimate: quieter than the chat's, its word beside its number.
+  const node = el("div", index ? "ctx-win est" : "ctx-win");
   node.classList.toggle("on", index === shown);
   const hit = button("", () => {
     page.windows[card.client] = index;
@@ -139,7 +147,12 @@ function windowCard(w, index, shown, card, tag = null) {
   hit.setAttribute("aria-pressed", String(index === shown));
   hit.setAttribute("aria-label", `${w.title}, ${w.tag}`);
   hit.dataset.focus = `window:${card.client}:${index}`;
-  node.append(hit, lampNode(windowLamp(w, index, card)), el("b", null, w.title), tag || el("em", null, w.tag), el("small", null, w.models), el("span", "ctx-short", w.result.short));
+  const short = el("span", "ctx-short");
+  if (index) short.append(el("span", "ctx-est", `${w.tag}:`), " ");
+  short.append(w.result.short);
+  node.append(hit, lampNode(windowLamp(w, index, card)), el("b", null, w.title));
+  if (!index) node.append(tag || el("em", null, w.tag));
+  node.append(el("small", null, w.models), short);
   return node;
 }
 
@@ -182,6 +195,15 @@ function sentence(say, className, links = null, card = null) {
   return node;
 }
 
+// The verdict's links: the server's, and for a Codex chat that left skills out, the words that say
+// every other description was removed, naming the skills cut to nothing. The server's own list
+// stays as it is (its first link is the count an Overview card reads).
+function verdictLinks(card, result) {
+  const kept = Object.keys(result.kept || {});
+  const out = card.client === "codex" && result.misfit && result.misfit.kind === "out";
+  return out && kept.length ? [{ words: REMOVED, skills: kept }, ...(result.links || [])] : result.links;
+}
+
 function countLink(card, part, i) {
   const link = button(part.text, () => showSkills(card, part.keys), "ctx-count");
   link.dataset.focus = `count:${card.client}:${i}`;
@@ -215,7 +237,9 @@ export function askedReveal() {
 // count names (the first link of a result with a misfit) and those Codex cut short (`kept`).
 function cutKeys(result) {
   if (!result || !result.misfit || !(result.links || []).length) return [];
-  return [...new Set([...result.links[0].skills, ...Object.keys(result.kept || {})])];
+  const named = [...new Set(result.links[0].skills)];
+  if (named.length !== result.misfit.n) return [];
+  return [...new Set([...named, ...Object.keys(result.kept || {})])];
 }
 
 // An Overview card's ask, met once its read is in: for the client, project and chat it counted.
@@ -236,10 +260,10 @@ function takeReveal(card) {
   if (!card.windows.length || !card.fact) return;
   page.windows[card.client] = 0;
   if ((card.chat ? card.chat.id : null) !== ask.chat) {
-    page.newer = card.client;
+    page.newer = { client: card.client, project: ask.project };
     return;
   }
-  const keys = cutKeys(card.windows.length ? card.windows[0].result : null);
+  const keys = cutKeys(card.windows[0].result);
   if (keys.length) page.shown = { client: card.client, keys, until: performance.now() + ARRIVE_MS, focused: false };
 }
 
@@ -300,40 +324,49 @@ export function renderContext(main, { again = false } = {}) {
   // With the check failed there is no estimate of another window: only the last chat's.
   const windows = card.checked ? card.windows : card.windows.slice(0, 1);
   const index = Math.min(page.windows[card.client] || 0, Math.max(0, windows.length - 1));
+  const shown = windows[index];
+  // What the chat shows first, the evidence: the chat's card, then (`says`) its verdict, the fix and
+  // the notes; an estimate's card comes last. Wide, it stands beside the chat's card (style.css).
+  const says = el("div", "ctx-says");
   if (windows.length) {
     const wins = el("div", "ctx-wins");
-    wins.append(...windows.map((w, i) => windowCard(w, i, index, card, i === 0 && card.chat ? chatButton(card, w) : null)));
+    const cards = windows.map((w, i) => windowCard(w, i, index, card, i === 0 && card.chat ? chatButton(card, w) : null));
+    wins.append(cards[0], says, ...cards.slice(1));
     main.append(wins);
-    if (card.chat && card.chat.picked) main.append(otherLine(card));
-  }
-  const shown = windows[index];
+    if (card.chat && card.chat.picked) says.append(otherLine(card));
+  } else main.append(says);
+  // A picked project with no chat of its own: the chat shown is another folder's (app.py).
+  if (windows.length && card.elsewhere) says.append(el("p", "ctx-other", card.elsewhere));
   // The estimate after Apply is for the last chat's window, the first. With the check failed the
   // server may still count what all descriptions need (`limit.counted`).
   const counted = Boolean(card.limit && card.limit.counted && card.limit.counted.length);
   const after = (card.checked || counted) && index === 0 && shown ? card.after : null;
-  // The verdict: the shown window's sentence (after Apply, the estimate), or the client's message
-  // when it has no window. The room left (an estimate on the last chat's window) comes under it.
-  const verdict = shown ? (after || shown.result) : null;
-  main.append(sentence(verdict ? verdict.say : card.message || "", "ctx-verdict", verdict && verdict.links, card));
+  // The verdict is the last chat's own result, or the client's message when it has no window. An
+  // estimate never takes its place: another window's, or the one after Apply, is a line under it.
+  const fact = windows.length ? windows[0].result : null;
+  says.append(sentence(fact ? fact.say : card.message || "", "ctx-verdict", fact && verdictLinks(card, fact), card));
   // The limit or the skills changed after the last chat: said under its verdict, with what Kitden
   // expects now. The picture and the sides show that estimate; the verdict and the card stay the
   // chat's fact.
-  if (index === 0 && !after) for (const line of card.changed || []) main.append(sentence(line, "ctx-room"));
+  if (index === 0 && !after) for (const line of card.changed || []) says.append(sentence(line, "ctx-room"));
+  if (index > 0) says.append(sentence(shown.result.say, "ctx-room", shown.result.links, card));
+  if (after) says.append(sentence(after.say, "ctx-room", after.links, card));
   // The estimate after Apply next to the same estimate for the setup as it is, when the count
   // does not rebuild the chat: estimate with estimate, not with the chat's own number.
-  if (after && after.before) main.append(sentence(after.before, "ctx-room"));
+  if (after && after.before) says.append(sentence(after.before, "ctx-room"));
   // The cheapest fix where the problem is named: the suggested limit with its cost, or why there
   // is none (the same words leave "How this is counted").
   const fix = index === 0 ? fixFor(card) : null;
-  if (fix) main.append(fix);
+  if (fix) says.append(fix);
   // Why no share fits everything, when the built-in skills fill most of the list.
-  if (index === 0 && card.limit && card.limit.cause) main.append(sentence(card.limit.cause, "ctx-room"));
+  if (index === 0 && card.limit && card.limit.cause) says.append(sentence(card.limit.cause, "ctx-room"));
   const now = index === 0 && !after && shown ? card.now || null : null;
   const room = shown && !after ? (now || shown.result).room : null;
-  if (room) main.append(sentence(room, "ctx-room"));
+  if (room) says.append(sentence(room, "ctx-room"));
   // A message beside windows (the estimate could not be checked) is a note under the verdict.
-  if (windows.length && card.message) main.append(el("p", "ctx-note", card.message));
-  if (index === 0 && page.newer === card.client && !state.chat) main.append(el("p", "ctx-note", NEWER));
+  if (windows.length && card.message) says.append(el("p", "ctx-note", card.message));
+  if (page.newer && page.newer.project !== state.project) page.newer = null;
+  if (index === 0 && page.newer && page.newer.client === card.client && !state.chat) says.append(el("p", "ctx-note", NEWER));
   // A count that does not fit everything cannot say which skills do: no result of its own, so the
   // picture and the sides stay the last chat's.
   const planned = after ? after.result : null;
@@ -341,7 +374,8 @@ export function renderContext(main, { again = false } = {}) {
   const estimate = Boolean(planned || now) || index > 0;
   const heat = heatOf(card, result, estimate, Boolean(planned));
   // The chat's own limit line stays where it is; a new limit shows as a second line (limitControl).
-  const look = { name: now ? PICTURE.now : PICTURE.list, room: planned ? after.budget : now ? now.budget : null, fact: !estimate, chat: index === 0 };
+  const name = planned ? PICTURE.after : now ? PICTURE.now : index > 0 ? PICTURE.other : PICTURE.list;
+  const look = { name, room: planned ? after.budget : now ? now.budget : null, fact: !estimate, chat: index === 0 };
   if (shown) main.append(zoom(card, shown, result, `${card.client}:${index}`, heat, index === 0 ? controlOf(card) : null, look));
   // Claude Code and Codex: the skills by where they come from. Cursor (and a card with no list to
   // read): the two sides.
@@ -1635,7 +1669,7 @@ function fixFor(card) {
   if (!limit) return null;
   const box = el("p", "ctx-fix");
   if (limit.offer) {
-    box.append(el("span", null, `${limit.offer.say}. ${limit.offer.cost}.`), limitButton(card.client, limit.offer, true, limit.param || "fraction"));
+    box.append(el("span", null, `${limit.offer.say}. ${limit.offer.cost}. ${SCOPE}`), limitButton(card.client, limit.offer, true, limit.param || "fraction"));
   } else if (limit.why && card.lamp === "warn") box.append(el("span", null, limit.why));
   else return null;
   return box;
