@@ -13,6 +13,7 @@ from starlette.testclient import TestClient
 from kitden.clients.choice import set_client
 from kitden.clients.claude_folder import claude_folder
 from kitden.model import Project
+from kitden.system import data_dir
 from kitden.views import chat_compare as cc
 from kitden.views import words
 from kitden.views.inventory import build_inventory
@@ -303,9 +304,22 @@ def test_nothing_private_in_any_answer_or_log(tmp_path, caplog):
 def test_nothing_is_written(page):
     site = twenty(page)
     before = _snapshot(page.home)
+    own = data_dir(page.home)
+    kept = _own_files(own)
     for given in (query(site), query(site, "old", "old"), query(site, "gone"), {"client": "x"}):
         ask(page, **given)
     assert _snapshot(page.home) == before
+    # _snapshot leaves out folders named kitden: Kitden's own data folder is checked here, absent
+    # before and after or the same, file by file.
+    assert ask(page, **query(site)).status_code == 200
+    assert _own_files(own) == kept
+
+
+def _own_files(folder) -> dict[str, bytes] | None:
+    """Every file under Kitden's own data folder, by its bytes; None when there is no folder."""
+    if not folder.exists():
+        return None
+    return {str(p): p.read_bytes() for p in sorted(folder.rglob("*")) if p.is_file()}
 
 
 def test_compare_runs_only_when_asked(tmp_path, monkeypatch):

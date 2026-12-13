@@ -501,6 +501,22 @@ def test_each_side_says_its_date_who_started_it_and_its_model(home):
     assert compare(home, site, "old", "new").right.started_by is None
 
 
+def test_a_long_model_name_is_cut_to_64_characters(home):
+    """The page shows the model: a log's model id is display text, bounded before it leaves."""
+    site = project(home)
+    claude_chat(home, "old", site, {"a": None}, LEFT_AT, model="m" * 300)
+    claude_chat(home, "new", site, {"a": None}, RIGHT_AT, model="n" * 65)
+    found = compare(home, site, "old", "new")
+    assert (found.left.model, found.right.model) == ("m" * 64, "n" * 64)
+    assert found.model_differs
+    a = skill(home / ".agents/skills", "a", text("a")).resolve()
+    line = [f"- a: {text('a')} (file: {a})"]
+    left = codex_chat(home, "o", site, line, LEFT_AT, model="g" * 64)
+    right = codex_chat(home, "n", site, line, RIGHT_AT, model="g" * 64 + "x")
+    found = compare(home, site, left, right, "codex")
+    assert (found.left.model, found.right.model) == ("g" * 64, "g" * 64)
+
+
 def test_order_is_not_known_when_the_chats_overlap(home):
     site = project(home)
     full = list_entry(["a"], "- a", folder=site, at=LEFT_AT)

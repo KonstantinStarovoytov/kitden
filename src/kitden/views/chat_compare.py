@@ -40,6 +40,7 @@ from kitden.views.context_view import (
 from kitden.views.match import plugin_at
 
 CHATS_READ = ("claude_code", "codex")  # the clients whose chats Kitden reads
+MODEL_MAX = 64  # a side's model is display text from the log: never longer than this
 
 
 @dataclass(frozen=True)
@@ -313,16 +314,17 @@ def _sent(found: Found) -> SentList:
 
 def _side(found: Found) -> Side:
     """The chat's date, as the chat menu shows it; who started it, where the log tells (Claude
-    Code: a turn typed by the user, or another origin; Codex: a `codex exec` run); its model;
-    Codex's window."""
+    Code: a turn typed by the user, or another origin; Codex: a `codex exec` run); its model, cut
+    to MODEL_MAX; Codex's window."""
     sent = _sent(found)
     claude = sent.client == "claude_code"
     told = sent.kind != YOU or (claude and bool(sent.typed))
+    model = _model_name(sent.model) if claude else sent.model
     return Side(
         sent.chat,
         _when(sent.typed or sent.at, clock=True)[0],
         sent.kind if told else None,
-        _model_name(sent.model) if claude else sent.model,
+        model[:MODEL_MAX] if model else model,
         found.window if isinstance(found, CodexSent) else None,
     )
 
