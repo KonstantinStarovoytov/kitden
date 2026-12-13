@@ -1916,13 +1916,16 @@ def create_app(
                 for s in change.steps
                 if s.copy is not None and Path(s.copy.source).parent.name == key
             ]
+            # The engine saved each target's real path at preview (_preview_copies). Its folder
+            # as saved, that folder's real path now and the real path of today's place must be
+            # one and the same string.
             place = os.path.realpath(str(scope.target))
-            if any(
-                (os.path.realpath(Path(c.target).parent), Path(c.target).name)
-                != (place, record.name)
-                for c in copies
-            ):
-                return KIT_PLACE
+            for c in copies:
+                saved = str(Path(c.target).parent)
+                if Path(c.target).name != record.name or not (
+                    saved == os.path.realpath(saved) == place
+                ):
+                    return KIT_PLACE
             if not copies or any(sorted(c.readers) != sorted(scope.readers) for c in copies):
                 return KIT_READERS
         return None

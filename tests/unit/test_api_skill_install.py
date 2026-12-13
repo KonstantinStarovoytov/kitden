@@ -854,6 +854,27 @@ def test_apply_stops_when_the_place_differs_from_the_previewed_one(kit_home, mon
     assert outside_kitden(kit_home.home) == before
 
 
+@pytest.mark.parametrize("moved", ["work/api", "work"])
+def test_a_project_or_a_folder_above_it_moved_behind_a_link_stops_apply(kit_home, moved):
+    # The project folder (or one above it) moves after the preview and a link takes its place:
+    # the old path and the new folder agree with each other now, not with the previewed place.
+    old = kit_home.home / moved
+    new = kit_home.home / "elsewhere" / old.name
+    with kit_page(kit_home) as page:
+        key = _checked(page)
+        preview = _kit_add(page, key, project_id(kit_home.home, kit_home.project)).json()
+        assert "id" in preview, preview
+        new.parent.mkdir()
+        old.rename(new)
+        old.symlink_to(new, target_is_directory=True)
+        before = outside_kitden(kit_home.home)
+        made = page.post(f"/api/changes/{preview['id']}/apply", headers=POST)
+        assert (made.status_code, made.json()) == (409, {"detail": KIT_PLACE})
+        assert page.get(f"/api/changes/{preview['id']}").json()["state"] == "previewed"
+    assert outside_kitden(kit_home.home) == before
+    assert not list(kit_home.home.rglob(".agents/skills/tidy"))
+
+
 @needs_limits
 def test_a_copy_with_an_unread_twin_is_never_offered_checked_or_added(kit_home):
     # One read copy of tidy and a same-name folder Kitden cannot open: Cannot verify, not Missing.
