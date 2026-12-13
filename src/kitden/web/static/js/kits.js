@@ -552,7 +552,7 @@ export function openKit(result) {
       if (found !== part.shown) {
         if (part.block) part.block.remove();
         part.block = found ? resultBlock(found, session.client) : null;
-        if (part.block) part.node.querySelector(".tx").append(part.block);
+        if (part.block) part.node.append(part.block);
         part.shown = found;
       }
       part.status.textContent = found && found.id ? (inPreview(found) ? IN_PREVIEW : CHECKED) : part.row.status;

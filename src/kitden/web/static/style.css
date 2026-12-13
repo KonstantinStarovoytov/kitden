@@ -1217,14 +1217,16 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 .kit-tick:disabled { cursor: default; opacity: .5; }
 .kit-tick.on .chk { background: var(--route); border-color: var(--route); }
 .kit-tick.on .chk .ic { opacity: 1; transform: none; }
-.kit-result { display: grid; gap: 4px; margin-top: 2px; min-width: 0; }
+.kit-row:has(.kit-result) { flex-wrap: wrap; }
+.kit-result { display: grid; gap: 4px; flex: 1 0 100%; min-width: 0; padding-left: 38px; }
 .kit-result .kit-why { color: var(--lamp-warn); }
 .kit-more > summary { cursor: pointer; font-size: 11px; color: var(--ink-2); }
 .kit-more { display: grid; gap: 4px; min-width: 0; }
 .kit-more[open] > summary { margin-bottom: 4px; }
 .kit-more p, .kit-more pre { margin: 0; }
+.kit-more a { justify-self: start; font-size: 11px; }
 .kit-more pre { max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.kit-fact { display: grid; grid-template-columns: 74px 1fr; gap: 8px; font-size: 11px; }
+.kit-fact { display: grid; grid-template-columns: 64px 1fr; gap: 8px; font-size: 11px; }
 .kit-fact > :last-child, .kit-files li { overflow-wrap: anywhere; min-width: 0; }
 .kit-label { color: var(--ink-3); font-size: 11px; }
 .kit-files { margin: 0; padding-left: 16px; font-size: 11px; }
