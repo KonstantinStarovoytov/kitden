@@ -902,7 +902,6 @@ SEEN_UNKNOWN = "Unknown"
 # Why a skill's side is Unknown. Fixed words: no id, path or log text goes in them.
 UNKNOWN_NO_FILE = "No file to check"
 UNKNOWN_FILE_CHANGED = "File changed since"
-UNKNOWN_SETTINGS_CHANGED = "Settings changed since"
 UNKNOWN_SHORTER = "Shorter than the file"
 UNKNOWN_OTHER_TEXT = "Not the file's text"
 UNKNOWN_NO_DESCRIPTION = "No description in the file"

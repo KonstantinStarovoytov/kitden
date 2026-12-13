@@ -4,7 +4,8 @@ other chat. Reads only; never at start, in a scan, the CLI or MCP.
 
 Only what a chat's log shows counts. A skill's file today tells whether its description was
 whole or shortened only when the file has not changed since that chat; else the skill is
-Unknown, with a fixed reason. No estimate, no setting of today, no pending change."""
+Unknown, with a fixed reason. No estimate, no setting or config file of today (nor its
+absence), no pending change."""
 
 import os
 from collections import Counter
@@ -18,20 +19,16 @@ from kitden.clients.claude_folder import ClaudeFolder
 from kitden.context.chats import picked_chat
 from kitden.context.claude_log import YOU, SentList, _time, find_claude_chat
 from kitden.context.codex_log import CodexSent, find_codex_log
-from kitden.context.rules import codex_catalog, codex_table
+from kitden.context.rules import codex_catalog
 from kitden.local_gateway.project import belongs_to
 from kitden.views import words
 from kitden.views.context_view import (
-    _claude_cap,
-    _claude_files,
     _claude_rows,
-    _codex_fact,
-    _codex_least,
+    _codex_proved,
     _codex_rows,
     _keyed,
     _model_name,
     _Row,
-    _unchanged,
     _when,
 )
 from kitden.views.match import plugin_at
@@ -203,7 +200,7 @@ def observe(
 ) -> Observed:
     """How the chat's list showed each skill, from the rows Context reads the chat into."""
     if isinstance(found, CodexSent):
-        return _codex_observed(inventory, codex_home, found)
+        return _codex_observed(inventory, found)
     return _claude_observed(inventory, home, claude, found)
 
 
@@ -215,30 +212,29 @@ def _claude_observed(inventory, home: Path, claude: ClaudeFolder, found: SentLis
     # The last full list's time: a list of added skills moves `at` on, and the text of the full
     # list's skills was sent before it.
     at_ms = int(_time(found.full or found.at) * 1000)
-    files = _claude_files(home, claude, found.folder)
-    settled = _unchanged(files, at_ms)
-    cap = _claude_cap(files)
-    lines = tuple(Seen(r.name, "", _claude_line(found, r, at_ms, settled, cap)) for r in rows)
+    # The cap the full list had is not in the log, and today's settings are no record of it;
+    # it was at least the longest text that list sent (one cap for every description).
+    least = max((len(r.sent) for r in rows if r.sent is not None and not r.added), default=0)
+    lines = tuple(Seen(r.name, "", _claude_line(found, r, at_ms, least)) for r in rows)
     return Observed(lines, not found.lost)
 
 
-def _claude_line(found: SentList, row: _Row, at_ms: int, settled: bool, cap: int) -> Observation:
+def _claude_line(found: SentList, row: _Row, at_ms: int, least: int) -> Observation:
     """A name the list holds no line for is not a bare name: what was sent is not known. A name
     one list of added skills holds twice: which line counts is not known."""
     if row.name in found.repeated:
         return unknown(words.UNKNOWN_REPEATED)
     if row.name in found.missing:
         return unknown(words.UNKNOWN_LIST_INCOMPLETE)
-    return _claude_seen(row, at_ms, settled, cap)
+    return _claude_seen(row, at_ms, least)
 
 
-def _claude_seen(row: _Row, at_ms: int, settled: bool, cap: int) -> Observation:
+def _claude_seen(row: _Row, at_ms: int, least: int) -> Observation:
     """From the skill's file when it has not changed since: Full when the text sent is the
     file's text, Shortened when it is a cut of it (the file's start); any other text is
-    Unknown. With a settings file changed since, the cap the chat had is not known: a cut is
-    then Unknown. With settings unchanged, a cut of a file under the cap is not the whole
-    description either. A file with no description (a when_to_use alone does not count): the
-    client sent the start of the skill's body, which Kitden does not read."""
+    Unknown. A cut of a file no longer than `least`, the least the list's cap was, is not the
+    whole description either. A file with no description (a when_to_use alone does not count):
+    the client sent the start of the skill's body, which Kitden does not read."""
     if row.sent is None:
         return NAME_ONLY
     if row.full is None or not row.path:
@@ -253,11 +249,9 @@ def _claude_seen(row: _Row, at_ms: int, settled: bool, cap: int) -> Observation:
         return FULL
     if not _cut(row.sent, row.full):
         return unknown(words.UNKNOWN_OTHER_TEXT)
-    if not settled:
-        return unknown(words.UNKNOWN_SETTINGS_CHANGED)
     # A text that should have been sent whole: the file under the cap, or a skill added during
     # the chat, which had no cap.
-    if row.added or len(row.full) <= cap:
+    if row.added or len(row.full) <= least:
         return unknown(words.UNKNOWN_SHORTER)
     return SHORTENED
 
@@ -275,16 +269,16 @@ def _cut(sent: str, full: str) -> bool:
     return len(sent) < len(full) and full.startswith(sent)
 
 
-def _codex_observed(inventory, codex_home: Path, found: CodexSent) -> Observed:
+def _codex_observed(inventory, found: CodexSent) -> Observed:
     """Never complete. A list that says it left skills out does not say which, and that a list
     with no such count holds every skill is not established (docs/clients.md: the count is read
-    from Codex's code at one commit, not checked for older versions)."""
+    from Codex's code at one commit, not checked for older versions). Whole by Codex's rule
+    only where the list alone shows it (`_codex_proved` with no limit): the limit the chat had
+    is not in its log, and today's config.toml is no record of it."""
     rows, _, _, names_only = _codex_rows(inventory, found)
     _keyed(rows)
     at_ms = int(_time(found.at) * 1000)
-    table = codex_table(found.roots, any(line.startswith("[") for line in found.shown))
-    least = _codex_least(codex_home, found, at_ms)
-    proved = _codex_fact(rows, names_only, "", table, budget=least)["proved"]
+    proved = _codex_proved(rows, 0, None, names_only)
     lines = tuple(Seen(r.name, r.path, _codex_seen(r, proved, at_ms)) for r in rows)
     return Observed(lines, False)
 

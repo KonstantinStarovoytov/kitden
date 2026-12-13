@@ -321,11 +321,9 @@ def test_a_description_cut_at_the_cap_is_shortened(home):
     claude_chat(home, "old", site, {"long": long[:20]}, LEFT_AT)
     found = compare_one(home, site, {"long": long[:20]})
     assert results(found)["long"][:2] == (SHORT, SHORT)
-    # Settings changed since the chat: the cap it had is not known.
+    # Settings changed since the chat say nothing of it: the log and the file do.
     os.utime(settings, (BETWEEN, BETWEEN))
-    assert results(compare(home, site, "old", "new"))["long"][0] == unknown(
-        words.UNKNOWN_SETTINGS_CHANGED
-    )
+    assert results(compare(home, site, "old", "new"))["long"][0] == SHORT
 
 
 def chat_with_an_added_list(home, site, sent):
@@ -338,9 +336,9 @@ def chat_with_an_added_list(home, site, sent):
     write_chat(home, "p", "old", [full, assistant(), turn("human", folder=site), added], stamp)
 
 
-def test_a_cap_raised_after_the_full_list_is_no_proof_for_its_text(home):
-    """The cap was 20 when the full list was sent and 100 from Nov 7; a later added list does not
-    make today's cap the chat's."""
+def test_a_cap_raised_after_the_full_list_does_not_change_its_word(home):
+    """The cap was 20 when the full list was sent and 100 from Nov 7: the text sent is a cut of
+    the unchanged file, whatever today's cap."""
     site = project(home)
     long = "The long skill does a great many careful things."
     skill(home / ".claude/skills", "long", long)
@@ -349,7 +347,7 @@ def test_a_cap_raised_after_the_full_list_is_no_proof_for_its_text(home):
     os.utime(settings, (BETWEEN, BETWEEN))
     chat_with_an_added_list(home, site, {"long": long[:20]})
     found = compare_one(home, site, {"long": long[:20]})
-    assert results(found)["long"][0] == unknown(words.UNKNOWN_SETTINGS_CHANGED)
+    assert results(found)["long"][0] == SHORT
 
 
 def test_a_file_changed_after_the_full_list_is_no_proof_for_its_text(home):
@@ -365,16 +363,15 @@ def test_a_file_changed_after_the_full_list_is_no_proof_for_its_text(home):
 
 
 def test_a_text_shorter_than_its_unchanged_file_under_the_cap_is_unknown(home):
-    """The file and settings have not changed since, the file is under the cap, yet the chat
-    sent less of it: the log does not show the whole description."""
+    """The same list sent another text longer than this file, so its cap let this file through
+    whole; yet the chat sent less of it: the log does not show the whole description."""
     site = project(home)
     long = "The long skill does a great many careful things."
+    longer = "The longer skill does even more careful things, and every one of them well."
     skill(home / ".claude/skills", "long", long)
-    settings = home / ".claude/settings.json"
-    settings.write_text(json.dumps({"skillListingMaxDescChars": 100}))
-    os.utime(settings, (BEFORE, BEFORE))
-    claude_chat(home, "old", site, {"long": long[:20]}, LEFT_AT)
-    found = compare_one(home, site, {"long": long})
+    skill(home / ".claude/skills", "b", longer)
+    claude_chat(home, "old", site, {"long": long[:20], "b": longer}, LEFT_AT)
+    found = compare_one(home, site, {"long": long, "b": longer})
     assert results(found)["long"] == (unknown(words.UNKNOWN_SHORTER), FULL, "unknown")
 
 
@@ -780,3 +777,45 @@ def test_codex_a_text_of_the_same_length_but_not_the_files_is_unknown(home):
     right = codex_chat(home, "new", site, [f"- a: Does a well. (file: {a})"], RIGHT_AT)
     got = results(compare(home, site, left, right, "codex"))
     assert got["a"] == (unknown(words.UNKNOWN_OTHER_TEXT), FULL, "unknown")
+
+
+def settings_now(home, how):
+    """Today's settings file: none, one older than the chats, or one changed since them."""
+    settings = home / ".claude/settings.json"
+    if how is None:
+        return
+    settings.write_text(json.dumps({"skillListingMaxDescChars": 20}))
+    when = BEFORE if how == "old" else BETWEEN
+    os.utime(settings, (when, when))
+
+
+@pytest.mark.parametrize("how", [None, "old", "new"])
+def test_todays_settings_file_does_not_decide_a_past_chat(home, how):
+    site = project(home)
+    long = "The long skill does a great many careful things."
+    skill(home / ".claude/skills", "long", long)
+    skill(home / ".claude/skills", "a", text("a"))
+    settings_now(home, how)
+    claude_chat(home, "old", site, {"long": long[:20], "a": text("a")}, LEFT_AT)
+    found = compare_one(home, site, {"long": None, "a": text("a")})
+    assert results(found) == {
+        "long": (SHORT, NAME, "changed"),
+        "a": (FULL, FULL, "unchanged"),
+    }
+
+
+@pytest.mark.parametrize("config", [False, True])
+def test_codex_todays_config_does_not_decide_a_past_chat(home, config):
+    """A line whose file is gone: only the log could tell it went whole, and it does not."""
+    site = project(home)
+    if config:
+        path = home / ".codex/config.toml"
+        path.write_text('model = "gpt-6-astra"\n')
+        os.utime(path, (BEFORE, BEFORE))
+    gone = home / ".agents/skills/gone/SKILL.md"
+    left = codex_chat(
+        home, "old", site, [f"- gone: {text('gone')} (file: {gone})"], LEFT_AT, window=258_400
+    )
+    right = codex_chat(home, "new", site, [f"- gone: (file: {gone})"], RIGHT_AT, window=258_400)
+    got = results(compare(home, site, left, right, "codex"))
+    assert got["gone"] == (unknown(words.UNKNOWN_NO_FILE), NAME, "unknown")
