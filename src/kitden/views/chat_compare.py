@@ -6,6 +6,7 @@ Only what a chat's log shows counts. A skill's file today tells whether its desc
 whole or shortened only when the file has not changed since that chat; else the skill is
 Unknown, with a fixed reason. No estimate, no setting of today, no pending change."""
 
+import os
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,8 +16,8 @@ from kitden.clients.base import found_columns
 from kitden.clients.choice import off_clients
 from kitden.clients.claude_folder import ClaudeFolder
 from kitden.context.chats import picked_chat
-from kitden.context.claude_log import YOU, SentList, _time
-from kitden.context.codex_log import CodexSent
+from kitden.context.claude_log import YOU, SentList, _time, find_claude_chat
+from kitden.context.codex_log import CodexSent, find_codex_log
 from kitden.context.rules import codex_table
 from kitden.local_gateway.project import belongs_to
 from kitden.views import words
@@ -177,12 +178,22 @@ def resolve_pair(
     if left == right:
         return Unavailable(words.PAIR_SAME_CHAT)
     which = "claude_code" if client == "claude_code" else "codex"
+    find = find_claude_chat if which == "claude_code" else find_codex_log
     pair = []
-    for chat in (left, right):
-        found = picked_chat(which, root, chat, project)
-        if found is None or found.chat != chat or not belongs_to(_sent(found).folder, project):
+    try:  # a log removed while it is read is no chat
+        for chat in (left, right):
+            found = picked_chat(which, root, chat, project)
+            if found is None or found.chat != chat or not belongs_to(_sent(found).folder, project):
+                return Unavailable(words.PAIR_NO_CHAT)
+            pair.append(found)
+        # Two ids of one log (a link; on a disk that ignores case, `old` and `OLD`).
+        one, two = (find(root, chat) for chat in (left, right))
+        if one is None or two is None:
             return Unavailable(words.PAIR_NO_CHAT)
-        pair.append(found)
+        if os.path.samefile(one, two):
+            return Unavailable(words.PAIR_SAME_CHAT)
+    except OSError:
+        return Unavailable(words.PAIR_NO_CHAT)
     return pair[0], pair[1]
 
 
@@ -199,7 +210,9 @@ def _claude_observed(inventory, home: Path, claude: ClaudeFolder, found: SentLis
     """Claude Code sends each skill of its list, by name at least: a list Kitden reads holds
     every skill it counts (`skillCount`), so it is complete."""
     rows, _, _ = _claude_rows(inventory, home, claude, found)
-    at_ms = int(_time(found.at) * 1000)
+    # The last full list's time: a list of added skills moves `at` on, and the text of the full
+    # list's skills was sent before it.
+    at_ms = int(_time(found.full or found.at) * 1000)
     files = _claude_files(home, claude, found.folder)
     settled = _unchanged(files, at_ms)
     cap = _claude_cap(files)
@@ -225,8 +238,9 @@ def _claude_seen(row: _Row, at_ms: int, settled: bool, cap: int) -> Observation:
 
 
 def _codex_observed(inventory, codex_home: Path, found: CodexSent) -> Observed:
-    """A list that says it left skills out does not say which; nor does one of names only, as
-    Codex leaves skills out only once every description is gone: neither is complete."""
+    """Never complete. A list that says it left skills out does not say which, and that a list
+    with no such count holds every skill is not established (docs/clients.md: the count is read
+    from Codex's code at one commit, not checked for older versions)."""
     rows, _, _, names_only = _codex_rows(inventory, found)
     _keyed(rows)
     at_ms = int(_time(found.at) * 1000)
@@ -234,7 +248,7 @@ def _codex_observed(inventory, codex_home: Path, found: CodexSent) -> Observed:
     least = _codex_least(codex_home, found, at_ms)
     proved = _codex_fact(rows, names_only, "", table, budget=least)["proved"]
     lines = tuple(Seen(r.name, r.path, _codex_seen(r, proved, at_ms)) for r in rows)
-    return Observed(lines, found.omitted == 0 and not names_only)
+    return Observed(lines, False)
 
 
 def _codex_seen(row: _Row, proved: set[str], at_ms: int) -> Observation:

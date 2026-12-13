@@ -148,6 +148,26 @@ def test_a_missing_gone_or_odd_id_is_never_replaced_by_the_default_chat(home):
     assert compare(home, site, "old", "last") == cc.Unavailable(words.PAIR_NO_CHAT)
 
 
+def test_two_ids_of_one_log_are_one_chat(home):
+    """A second name for the same log (here a link; on a disk that ignores case, `OLD`)."""
+    site = project(home)
+    log = claude_chat(home, "old", site, {"a": text("a")}, LEFT_AT)
+    (log.parent / "alias.jsonl").symlink_to(log)
+    assert compare(home, site, "old", "alias") == cc.Unavailable(words.PAIR_SAME_CHAT)
+
+
+def test_a_log_gone_while_it_is_read_is_no_chat(home, monkeypatch):
+    site = project(home)
+    claude_chat(home, "old", site, {"a": text("a")}, LEFT_AT)
+    claude_chat(home, "new", site, {"a": text("a")}, RIGHT_AT)
+
+    def gone(*_):
+        raise FileNotFoundError("removed")
+
+    monkeypatch.setattr(cc, "picked_chat", gone)
+    assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
 def test_a_chat_in_another_folder_of_the_same_name_is_another_project(home):
     site = project(home, "work/site")
     other = project(home, "other/site")  # the same basename
@@ -308,6 +328,42 @@ def test_a_description_cut_at_the_cap_is_shortened(home):
     )
 
 
+def chat_with_an_added_list(home, site, sent):
+    """The left chat: its full list on Nov 5 sent `sent`, and the app added a skill on Nov 9."""
+    content = "\n".join(f"- {n}: {t}" for n, t in sent.items())
+    full = list_entry(list(sent), content, folder=site, at=LEFT_AT)
+    later = "2026-11-09T10:00:00Z"
+    added = list_entry(["extra"], "- extra", folder=site, at=later, isInitial=False)
+    stamp = datetime.fromisoformat(later).timestamp()
+    write_chat(home, "p", "old", [full, assistant(), turn("human", folder=site), added], stamp)
+
+
+def test_a_cap_raised_after_the_full_list_is_no_proof_for_its_text(home):
+    """The cap was 20 when the full list was sent and 100 from Nov 7; a later added list does not
+    make today's cap the chat's."""
+    site = project(home)
+    long = "The long skill does a great many careful things."
+    skill(home / ".claude/skills", "long", long)
+    settings = home / ".claude/settings.json"
+    settings.write_text(json.dumps({"skillListingMaxDescChars": 100}))
+    os.utime(settings, (BETWEEN, BETWEEN))
+    chat_with_an_added_list(home, site, {"long": long[:20]})
+    found = compare_one(home, site, {"long": long[:20]})
+    assert results(found)["long"][0] == unknown(words.UNKNOWN_SETTINGS_CHANGED)
+
+
+def test_a_file_changed_after_the_full_list_is_no_proof_for_its_text(home):
+    """The skill was sent whole; its file grew past the cap on Nov 7, before an added list."""
+    site = project(home)
+    settings = home / ".claude/settings.json"
+    settings.write_text(json.dumps({"skillListingMaxDescChars": 20}))
+    os.utime(settings, (BEFORE, BEFORE))
+    skill(home / ".claude/skills", "a", "The a skill grew a great deal longer since.", when=BETWEEN)
+    chat_with_an_added_list(home, site, {"a": "Does a."})
+    found = compare_one(home, site, {"a": "Does a."})
+    assert results(found)["a"][0] == unknown(words.UNKNOWN_FILE_CHANGED)
+
+
 def compare_one(home, site, sent):
     claude_chat(home, "new", site, sent, RIGHT_AT)
     return compare(home, site, "old", "new")
@@ -383,9 +439,11 @@ def test_codex_an_omitted_count_does_not_say_who_was_left_out(home):
     right = codex_chat(home, "new", site, one, RIGHT_AT)
     got = results(compare(home, site, left, right, "codex"))
     assert got["b"] == (FULL, unknown(words.UNKNOWN_LIST_INCOMPLETE), "unknown")
-    # With no count, the list is complete: b was not listed.
+    # With no count either: whether a Codex list leaves skills out without saying so is not
+    # established (docs/clients.md), so b may have been left out.
     right = codex_chat(home, "new", site, one[:1], RIGHT_AT)
-    assert results(compare(home, site, left, right, "codex"))["b"] == (FULL, NOT_LISTED, "changed")
+    got = results(compare(home, site, left, right, "codex"))
+    assert got["b"] == (FULL, unknown(words.UNKNOWN_LIST_INCOMPLETE), "unknown")
 
 
 def test_codex_a_list_of_names_only_is_not_complete(home):
@@ -481,12 +539,25 @@ def test_no_private_text_reaches_the_comparison(tmp_path):
         }
         entry = list_entry(["a", "lost"], f"- a: {said}\n- lost: {said}", folder=site, at=at)
         write_chat(home, "p", chat, [entry, assistant(), prompt], 100)
+    folder = home / ".agents/skills"
+    path = skill(folder, "c", said).resolve()
+    line = [f"- c: {said} (file: {path})"]
+    codex = [
+        codex_chat(home, name, site, line, at) for name, at in (("o", LEFT_AT), ("n", RIGHT_AT))
+    ]
     answers = [
+        compare(home, site, *codex, "codex"),
         compare(home, site, "old", "new"),
         compare(home, site, "old", "old"),
         compare(home, site, "old", "gone"),
         compare(home, str(home / "nowhere"), "old", "new"),
     ]
-    assert isinstance(answers[0], cc.Comparison) and answers[0].unknown == 1
+    assert isinstance(answers[0], cc.Comparison) and answers[0].unchanged == 1
+    assert isinstance(answers[1], cc.Comparison) and answers[1].unknown == 1
     for answer in answers:
         assert marker not in repr(asdict(answer))
+
+
+def test_the_unknown_words_say_no_more_than_is_known():
+    assert words.UNKNOWN_LIST_INCOMPLETE == "List may be incomplete"
+    assert words.UNKNOWN_SOURCE_CHANGED == "Other file"
