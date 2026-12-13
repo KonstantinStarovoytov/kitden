@@ -6,6 +6,7 @@ import dataclasses
 import json
 import logging
 from dataclasses import asdict
+from pathlib import Path
 
 import pytest
 from starlette.testclient import TestClient
@@ -349,3 +350,56 @@ def test_compare_runs_only_when_asked(tmp_path, monkeypatch):
         assert calls == [1]
     finally:
         page.__exit__(None, None, None)
+
+
+# The shown chat's project, for Compare with… in All projects (fix round 1)
+
+
+def _card(page, client="claude_code", **params) -> dict:
+    got = page.get("/api/context", params=params)
+    assert got.status_code == 200
+    return next(c for c in got.json()["clients"] if c["client"] == client)
+
+
+def test_all_projects_names_the_shown_chats_project(page):
+    site = twenty(page)
+    assert _card(page).get("chat_project") == pid(site)
+    assert _card(page, project=pid(site)).get("chat_project") == pid(site)
+
+
+def test_a_worktree_chat_names_its_projects_id(page):
+    home = page.home
+    site = project(home)
+    (Path(site) / ".git/worktrees/x").mkdir(parents=True)
+    tree = home / "trees/x"
+    tree.mkdir(parents=True)
+    (tree / ".git").write_text(f"gitdir: {site}/.git/worktrees/x\n")
+    (Path(site) / ".git/worktrees/x/gitdir").write_text(f"{tree}/.git\n")
+    claude_chat(home, "main", site, {"a": text("a")}, LEFT_AT)
+    claude_chat(home, "tree", str(tree), {"a": text("a")}, RIGHT_AT)
+    page.post("/api/rescan", headers=POST)
+    card = _card(page)
+    assert card["chat"]["id"] == "tree"
+    assert card.get("chat_project") == pid(site)
+
+
+def test_a_chat_shown_from_another_folder_names_no_project(page):
+    home = page.home
+    site = twenty(page)
+    empty = project(home, "work/empty")
+    page.post("/api/rescan", headers=POST)
+    card = _card(page, project=pid(empty))
+    assert card["chat"]["id"] == "new" and card.get("elsewhere")
+    assert card.get("chat_project") is None
+    assert _card(page).get("chat_project") == pid(site)
+
+
+def test_a_chat_in_no_known_project_names_none(page):
+    home = page.home
+    loose = home / "loose"
+    loose.mkdir()
+    claude_chat(home, "only", str(loose), {"a": text("a")}, RIGHT_AT)
+    page.post("/api/rescan", headers=POST)
+    card = _card(page)
+    assert card["chat"]["id"] == "only"
+    assert card.get("chat_project") is None

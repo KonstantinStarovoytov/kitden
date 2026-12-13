@@ -113,7 +113,7 @@ from kitden.command import installed_command
 from kitden.context.claude_log import chat_id_ok
 from kitden.discovery import Discovery, configured_entry, short_name
 from kitden.gateways import data_dir
-from kitden.local_gateway.project import project_chain, project_chains
+from kitden.local_gateway.project import belongs_to, project_chain, project_chains
 from kitden.local_gateway.settings import CLIENT as KITDEN
 from kitden.local_gateway.settings import (
     catalog_note,
@@ -1301,8 +1301,23 @@ def create_app(
             return _error("Kitden cannot read the draft.", 422)
         # A chat picked from the chat menu, by its id; an id Kitden cannot find shows the default.
         chat = request.query_params.get("chat", "")
-        clients = [elsewhere(c, path) for c in _context_clients(path, draft, chat)]
+        clients = [
+            _with_chat_project(elsewhere(c, path), path)
+            for c in _context_clients(path, draft, chat)
+        ]
         return JSONResponse({"project": project, "clients": clients})
+
+    def _with_chat_project(card: dict, path: str | None) -> dict:
+        """The card with `chat_project`: the id of the one known project the shown chat's folder
+        belongs to (`belongs_to`, as the compare route checks it), for Compare with… also in All
+        projects. None for a chat in no known project or another folder's chat shown for a
+        picked project."""
+        folder = (card.get("fact") or {}).get("folder") if card.get("chat") else None
+        if not folder or (path is not None and not belongs_to(folder, path)):
+            return card
+        known = [p for p in state.data["projects"] if belongs_to(folder, p["path"])]
+        own = [p for p in known if p["path"] == folder] or known
+        return card | {"chat_project": own[0]["id"]} if len(own) == 1 else card
 
     def _draft_limits(limits) -> bool:
         """Each limit is a number (not true or false) or "default"; the view checks the rest."""
