@@ -68,10 +68,11 @@ export function differNote(answer) {
   return null;
 }
 
-// The sentence over the rows: none while something changed.
+// The sentence over the rows: none while something changed. Never the same form when a row is
+// unknown or a list lost lines Kitden could not read (`lost`).
 export function verdictOf(answer) {
   if (answer.changed) return null;
-  return answer.unknown ? COMPARE.none : COMPARE.same;
+  return answer.unknown || answer.lost ? COMPARE.none : COMPARE.same;
 }
 
 // The rows shown: the changed ones; the unknown ones too when asked (`unknown`), or when nothing

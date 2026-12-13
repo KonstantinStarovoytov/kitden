@@ -104,6 +104,8 @@ class Comparison:
     changed: int
     unchanged: int
     unknown: int
+    # A list lost lines Kitden could not read: the page then never says nothing changed.
+    lost: bool
     model_differs: bool  # both chats name a model, and not the same one
     window_differs: bool  # both chats' logs give a window, and not the same one
     # Which chat's list came wholly before the other's; None when that is not known.
@@ -151,6 +153,7 @@ def compare_chats(
         sum(r.result == "changed" for r in rows),
         sum(r.result == "unchanged" for r in rows),
         sum(r.result == "unknown" for r in rows),
+        any(_lost(f) for f in pair),
         _differ(left_list.model, right_list.model),
         _differ(*window),
         _earlier(left_list, right_list),
@@ -180,8 +183,9 @@ def resolve_pair(
             found = picked_chat(which, root, chat, project)
             if found is None or found.chat != chat or not belongs_to(_sent(found).folder, project):
                 return Unavailable(words.PAIR_NO_CHAT)
-            # A later full list Kitden could not read: the one read is no longer the chat's.
-            if _sent(found).lost == "full":
+            # A later list Kitden could not read, or a later Codex block with no skill line: the
+            # one read is no longer the chat's.
+            if _sent(found).lost == "full" or (isinstance(found, CodexSent) and found.outdated):
                 return Unavailable(words.PAIR_NO_CHAT)
             pair.append(found)
         # Two ids of one log (a link; on a disk that ignores case, `old` and `OLD`).
@@ -342,6 +346,12 @@ def _result(a: Observation, b: Observation) -> Literal["changed", "unchanged", "
     if words.SEEN_UNKNOWN in (a.word, b.word):
         return "unknown"
     return "unchanged" if a.word == b.word else "changed"
+
+
+def _lost(found: Found) -> bool:
+    """The chat's list as read lost lines: Codex lines of a shape Kitden does not know, or a
+    Claude Code list of added skills it could not read."""
+    return found.lost if isinstance(found, CodexSent) else bool(found.lost)
 
 
 def _sent(found: Found) -> SentList:

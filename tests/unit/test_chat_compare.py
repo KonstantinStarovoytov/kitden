@@ -819,3 +819,41 @@ def test_codex_todays_config_does_not_decide_a_past_chat(home, config):
     right = codex_chat(home, "new", site, [f"- gone: (file: {gone})"], RIGHT_AT, window=258_400)
     got = results(compare(home, site, left, right, "codex"))
     assert got["gone"] == (unknown(words.UNKNOWN_NO_FILE), NAME, "unknown")
+
+
+def codex_then(home, site, later_lines):
+    """The left Codex chat: a list of a on Nov 5, then a block of `later_lines` on Nov 9."""
+    a = skill(home / ".agents/skills", "a", text("a")).resolve()
+    first = "<skills_instructions>\n" + f"- a: {text('a')} (file: {a})" + "\n</skills_instructions>"
+    then = "<skills_instructions>\n" + "\n".join(later_lines) + "\n</skills_instructions>"
+    entries = [
+        meta(folder=site),
+        codex_turn(),
+        codex_list(first, at=LEFT_AT),
+        codex_list(then, at="2026-11-09T10:00:00Z"),
+    ]
+    write_log(home / ".codex", "old", entries, datetime.fromisoformat(RIGHT_AT).timestamp())
+    right = codex_chat(home, "new", site, [f"- a: {text('a')} (file: {a})"], RIGHT_AT)
+    return "rollout-old", right
+
+
+@pytest.mark.parametrize(
+    "later", [["- 3 additional skills omitted from this bounded skills list."], []]
+)
+def test_codex_a_later_block_with_no_skill_lines_leaves_no_list(home, later):
+    site = project(home)
+    left, right = codex_then(home, site, later)
+    assert compare(home, site, left, right, "codex") == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+def test_codex_a_line_kitden_does_not_know_means_the_list_lost_evidence(home):
+    site = project(home)
+    a = skill(home / ".agents/skills", "a", text("a")).resolve()
+    lines = [f"- a: {text('a')} (file: {a})", "- b: a line of a shape Kitden does not know"]
+    left = codex_chat(home, "old", site, lines, LEFT_AT)
+    right = codex_chat(home, "new", site, lines[:1], RIGHT_AT)
+    found = compare(home, site, left, right, "codex")
+    assert counts(found) == (0, 1, 0)
+    assert found.lost
+    same = compare(home, site, right, codex_chat(home, "two", site, lines[:1], RIGHT_AT), "codex")
+    assert not same.lost

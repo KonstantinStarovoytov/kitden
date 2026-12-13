@@ -4,7 +4,7 @@ import json
 import os
 import re
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypeGuard
 
@@ -59,6 +59,11 @@ class CodexSent:
     # the log has none, or two.
     window: int | None = None
     omitted: int = 0  # how many skills the list says it left out (`OMITTED`)
+    # Evidence for comparing two chats, which Context does not use. `lost`: the list has `- `
+    # lines Kitden does not know, which it skipped. `outdated`: a later skills block has no
+    # skill line (empty, or only an omitted count), so this list is no longer the chat's.
+    lost: bool = field(default=False, compare=False)
+    outdated: bool = field(default=False, compare=False)
 
     @property
     def at(self) -> str:
@@ -104,6 +109,8 @@ class _Listed:
     lines: list[tuple[str, str, str, str]]  # name, sent text, path resolved, path as shown
     roots: tuple[str, ...]
     omitted: int = 0
+    block: bool = False  # a skills block was there, with lines or not
+    lost: bool = False  # it has `- ` lines Kitden does not know
 
 
 def _folder(name: str) -> str:
@@ -144,7 +151,14 @@ def _entries(entry: dict) -> _Listed | None:
             )
             if not found and other:
                 return None
-            return _Listed(found, rows, counts[-1] if counts else 0)
+            lost = any(
+                ln.startswith("- ")
+                and not ROOT.match(ln)
+                and not OMITTED.match(ln)
+                and _line(ln, roots) is None
+                for ln in lines
+            )
+            return _Listed(found, rows, counts[-1] if counts else 0, True, lost)
     return _Listed([], ())
 
 
@@ -177,6 +191,7 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
     windows: set[int] = set()
     found: tuple[str, _Listed] | None = None  # list entry's date, its lines
     odd: str | None = None  # when the last list was sent, if its shape is one Kitden does not know
+    outdated = False  # a later skills block has no skill line
     with path.open(encoding="utf-8", errors="replace") as lines:
         for line in lines:
             if meta is None:
@@ -218,7 +233,9 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
                     if listed is None:
                         found, odd = None, at
                     elif listed.lines:
-                        found, odd = (at, listed), None
+                        found, odd, outdated = (at, listed), None, False
+                    elif listed.block and found is not None:
+                        outdated = True
     if meta is None:
         return None
     version = meta.get("cli_version")
@@ -240,7 +257,9 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
     paths = tuple(file for _, _, file, _ in listed.lines)
     shown = tuple(shown for _, _, _, shown in listed.lines)
     window = next(iter(windows)) if len(windows) == 1 else None
-    return CodexSent(sent, paths, shown, listed.roots, window, listed.omitted)
+    return CodexSent(
+        sent, paths, shown, listed.roots, window, listed.omitted, listed.lost, outdated
+    )
 
 
 def last_codex_list(

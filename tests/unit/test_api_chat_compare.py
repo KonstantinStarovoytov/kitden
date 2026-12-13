@@ -112,6 +112,7 @@ def test_twenty_full_then_sixteen_full_and_four_by_name_only(page):
         "changed",
         "unchanged",
         "unknown",
+        "lost",
         "model_differs",
         "window_differs",
         "earlier",
@@ -134,6 +135,7 @@ def test_twenty_full_then_sixteen_full_and_four_by_name_only(page):
     }
     assert body["earlier"] == "left"
     assert body["model_differs"] is False and body["window_differs"] is False
+    assert body["lost"] is False
     # Exactly what compare_chats answers, nothing added.
     home = page.home
     direct = cc.compare_chats(

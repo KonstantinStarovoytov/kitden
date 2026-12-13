@@ -48,7 +48,7 @@ function twenty() {
   }
   return {
     client: 'claude_code', left: side('old', 'Nov 5, 10:00'), right: side('new', 'Nov 10, 10:00'), rows,
-    changed: 4, unchanged: 16, unknown: 0, model_differs: false, window_differs: false, earlier: 'left',
+    changed: 4, unchanged: 16, unknown: 0, lost: false, model_differs: false, window_differs: false, earlier: 'left',
   };
 }
 function mixed() {
@@ -151,6 +151,12 @@ test('nothing changed and nothing unknown: the same form, and no rows until Show
   assert.equal(walk(card.list).find((n) => n.getAttribute('role') === 'table').hidden, true);
   buttonNamed(card, 'Show all').click();
   assert.equal(bodyRows(card).length, 16);
+});
+
+test('a list that lost lines Kitden could not read: never the same form', () => {
+  const same = { ...twenty(), rows: twenty().rows.slice(0, 16), changed: 0, unchanged: 16, lost: true };
+  const card = compareCard(same);
+  assert.equal(text(byClass(card.list, 'cmp-verdict')[0]), 'No confirmed changes');
 });
 
 test('unknowns and no confirmed change: say so, with the rows that could not be checked', () => {
