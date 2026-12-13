@@ -50,6 +50,9 @@ class SentList:
     # or the log has no marks.
     typed: str = field(default="", compare=False)
     chat: str = field(default="", compare=False)  # the log's file name without `.jsonl`
+    # Evidence for comparing two chats, which Context does not use. `missing`: names the list
+    # holds no line for (read as name only above).
+    missing: frozenset[str] = field(default=frozenset(), compare=False)
 
 
 @dataclass(frozen=True)
@@ -82,9 +85,10 @@ def _find_entry(content: str, name: str, at: int) -> re.Match[str] | None:
 
 def _split(
     names: list[str], content: str
-) -> tuple[tuple[tuple[str, str | None], ...], dict[str, str]]:
-    """The skills, and the shown names that are more than the name. Entries start at `- <name>`
-    for each name, in order; a `- ` line in a description stays."""
+) -> tuple[tuple[tuple[str, str | None], ...], dict[str, str], frozenset[str]]:
+    """The skills, the shown names that are more than the name, and the names with no line
+    (read as name only). Entries start at `- <name>` for each name, in order; a `- ` line in a
+    description stays."""
     found = []
     at = 0
     for name in names:
@@ -94,17 +98,19 @@ def _split(
             at = entry.end()
     skills = []
     shown = {}
+    missing = set()
     for i, name in enumerate(names):
         entry = found[i]
         if entry is None:
             skills.append((name, None))
+            missing.add(name)
             continue
         stop = next((e.start() for e in found[i + 1 :] if e is not None), len(content))
         rest = content[entry.end() : stop].removesuffix("\n")
         skills.append((name, rest[1:].removeprefix(" ") if rest.startswith(":") else None))
         if entry["shown"] != name:
             shown[name] = entry["shown"]
-    return tuple(skills), shown
+    return tuple(skills), shown, frozenset(missing)
 
 
 def _added(skills: tuple, added: tuple) -> tuple[tuple[str, str | None], ...]:
@@ -212,7 +218,7 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
                     continue
                 if attachment.get("skillCount") != len(attachment["names"]):  # cut short
                     continue
-                skills, shown = _split(attachment["names"], attachment["content"])
+                skills, shown, missing = _split(attachment["names"], attachment["content"])
                 if attachment["isInitial"]:
                     result = SentList(
                         CLIENT,
@@ -224,6 +230,7 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
                         skills,
                         shown,
                         full=at,
+                        missing=missing,
                     )
                     answered = False
                 elif isinstance(result, SentList):
@@ -235,6 +242,7 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
                         skills=_added(result.skills, skills),
                         shown=kept | shown,
                         added=result.added | new,
+                        missing=(result.missing - new) | missing,
                     )
             elif '"model"' in line and ASSISTANT.search(line):
                 found = MODEL.search(line)  # a regex: no need to parse a large assistant line

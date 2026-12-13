@@ -218,7 +218,17 @@ def _claude_observed(inventory, home: Path, claude: ClaudeFolder, found: SentLis
     files = _claude_files(home, claude, found.folder)
     settled = _unchanged(files, at_ms)
     cap = _claude_cap(files)
-    lines = tuple(Seen(r.name, "", _claude_seen(r, at_ms, settled, cap)) for r in rows)
+    # A name the list holds no line for is not a bare name: what was sent is not known.
+    lines = tuple(
+        Seen(
+            r.name,
+            "",
+            unknown(words.UNKNOWN_LIST_INCOMPLETE)
+            if r.name in found.missing
+            else _claude_seen(r, at_ms, settled, cap),
+        )
+        for r in rows
+    )
     return Observed(lines, True)
 
 

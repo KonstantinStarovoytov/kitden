@@ -664,3 +664,19 @@ def test_the_unknown_words_say_no_more_than_is_known():
     assert words.UNKNOWN_SOURCE_CHANGED == "Other file"
     assert words.UNKNOWN_SHORTER == "Shorter than the file"
     assert words.UNKNOWN_NO_DESCRIPTION == "No description in the file"
+
+
+# What the log does not prove (second review)
+
+
+def test_a_name_the_list_holds_no_line_for_is_unknown(home):
+    """The list names two skills and holds a line for one: the other is not a bare name."""
+    site = project(home)
+    for name in ("a", "b"):
+        skill(home / ".claude/skills", name, text(name))
+    entry = list_entry(["a", "b"], f"- a: {text('a')}", folder=site, at=LEFT_AT)
+    stamp = datetime.fromisoformat(LEFT_AT).timestamp()
+    write_chat(home, "p", "old", [entry, assistant(), turn("human", folder=site)], stamp)
+    found = compare_one(home, site, {"a": text("a"), "b": text("b")})
+    assert counts(found) == (0, 1, 1)
+    assert results(found)["b"] == (unknown(words.UNKNOWN_LIST_INCOMPLETE), FULL, "unknown")
