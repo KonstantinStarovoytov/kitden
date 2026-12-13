@@ -12,6 +12,7 @@ The ids of catalog results stay here: candidates hold the selected local item's 
 
 import json
 import os
+import stat
 import zipfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -524,12 +525,76 @@ def _local_skill(discovery, origins, item: Item, ref: KitSkill) -> LocalSkill:
     return LocalSkill(readable=True, enabled=enabled, source=source, content=content)
 
 
+def _opened(path: Path) -> bool | None:
+    """True when `path` can be listed and entered, False when it cannot, None when it is not
+    there. A link is not followed: it counts as not opened."""
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return False
+    if stat.S_ISLNK(info.st_mode):
+        return False
+    return not stat.S_ISDIR(info.st_mode) or os.access(path, os.R_OK | os.X_OK)
+
+
+def _unread(root: Path, name: str) -> bool:
+    """True when a skill called `name` may sit in `root` but Kitden could not have read it: the
+    root cannot be opened, or a folder with that name, or its SKILL.md, cannot. No listing, no
+    hashing; a link named like the skill counts as unread."""
+    try:
+        if not stat.S_ISLNK(os.lstat(root).st_mode) and not os.access(root, os.R_OK | os.X_OK):
+            return True
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    folder = root / name
+    opened = _opened(folder)
+    if opened is None:
+        return False
+    if not opened:
+        return True
+    try:
+        os.lstat(folder / "SKILL.md")
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    return False
+
+
+def _skill_roots(adapters, client: str, project: str, items: list[Item]) -> list[Path]:
+    """The skills folders this client reads here and outside any project: where its skills were
+    found, and where an add would go."""
+    roots: set[Path] = set()
+    for item in items:
+        if item.kind is ItemKind.SKILL and item.scope is not Scope.PLUGIN and item.source.path:
+            found = item.source.link_path or str(Path(item.source.path).parent)
+            roots.add(Path(found).parent)
+    adapter = (adapters or {}).get(client)
+    if adapter is not None and adapter.skills_folder:
+        roots |= {adapter.user_skills(), Path(project) / adapter.skills_folder}
+    return sorted(roots)
+
+
 def local_scope(
-    inventory, discovery: Discovery, changes: Iterable[Change], project: str, client: str, kit: Kit
+    inventory,
+    discovery: Discovery,
+    changes: Iterable[Change],
+    project: str,
+    client: str,
+    kit: Kit,
+    adapters: Mapping | None = None,
 ) -> LocalScope:
     """What the chosen project and client hold for the Kit's skills, for kits.compare_kit. Only
     skills with a Kit row's name are read. A project or client that cannot be used makes the
-    whole scope unavailable, and nothing is read."""
+    whole scope unavailable, and nothing is read.
+
+    A scan skips a skill folder it cannot open without saying so. So for each Kit skill with no
+    copy here, its name is looked up in the client's skills folders (`adapters`): one there that
+    could not be read makes the scope incomplete, and the row is not Missing."""
     problem = place_problem(inventory, project, client)
     if problem is not None:
         return LocalScope(skills={}, complete=False, unavailable=problem)
@@ -547,4 +612,10 @@ def local_scope(
     for item in named.values():
         ref = rows[item.name.lower()]
         skills.setdefault(ref.name, []).append(_local_skill(discovery, origins, item, ref))
-    return LocalScope(skills=skills, complete=_complete(inventory, client, items))
+    complete = _complete(inventory, client, items)
+    have = {name.lower() for name in skills}
+    absent = [ref.name for key, ref in rows.items() if key not in have]
+    if complete and absent:
+        roots = _skill_roots(adapters, client, project, items)
+        complete = not any(_unread(root, name) for name in absent for root in roots)
+    return LocalScope(skills=skills, complete=complete)

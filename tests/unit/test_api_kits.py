@@ -15,9 +15,10 @@ from kitden import discovery
 from kitden.changes.engine import Engine
 from kitden.clients.choice import set_client
 from kitden.demo import build_demo_home, demo_build
-from kitden.discovery import Discovery
+from kitden.discovery import Discovery, row_key
 from kitden.kits import compare_kit, parse_kit
-from kitden.model import ItemKind
+from kitden.model import ItemKind, Scope
+from kitden.views.effective import effective_view
 from kitden.views.inventory import build_inventory
 from kitden.views.kit_sources import MATCHES, NO_REFERENCE, NOT_DOWNLOADED, local_scope
 from kitden.web.app import KIT_BODY, KIT_IDS_BODY, create_app
@@ -518,14 +519,23 @@ def test_the_demo_compares_the_sample_and_never_downloads(demo, monkeypatch):
     made = demo.post("/api/kits/compare", json=body, headers=POST)
     assert made.status_code == 200, made.text
     assert len(made.json()["rows"]) == len(parse_kit(SAMPLE.read_bytes()).items)
-    skill = next(i for i in inventory.items if i.kind is ItemKind.SKILL and i.client == client)
+    view = effective_view(inventory, client, project.path)
+    skill = next(i for i in view.items if i.kind is ItemKind.SKILL and i.scope is not Scope.PLUGIN)
+    # A kept catalog result for it, whose public copy is not on this computer.
+    row = {"kind": "skill", "name": skill.name, "repo": PUBLIC, "commit": COMMIT, "path": "x/y"}
+    key = row_key(row)
+    results = Discovery(demo.home).root / "results"
+    results.mkdir(parents=True, exist_ok=True)
+    (results / f"{key}.json").write_text(json.dumps({**row, "id": key}))
     asked = {
         "project": project.id,
         "client": client,
         "items": [skill.id],
-        "chosen": {skill.id: "0" * 24},
+        "chosen": {skill.id: key},
         "download": True,
     }
     made = demo.post("/api/kits/export", json=asked, headers=POST)
     assert made.status_code == 422
-    assert all(not row["download"] for row in made.json()["excluded"])
+    assert made.json()["excluded"] == [
+        {"item": skill.id, "reason": NOT_DOWNLOADED, "download": False}
+    ]

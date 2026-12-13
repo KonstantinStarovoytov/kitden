@@ -5,7 +5,9 @@ Sandbox homes only, with offline catalog answers. Sandbox A shares; sandbox B co
 
 import json
 import logging
+import os
 import shutil
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 
@@ -518,7 +520,13 @@ def recipient_kit():
 def compare(home: Path, project: Path, kit, client="codex"):
     held = found(home)
     scope = local_scope(
-        held["inventory"], held["discovery"], held["changes"], str(project), client, kit
+        held["inventory"],
+        held["discovery"],
+        held["changes"],
+        str(project),
+        client,
+        kit,
+        held["adapters"],
     )
     return scope, {r.name: (r.status, r.can_proceed) for r in compare_kit(kit, scope)}
 
@@ -905,3 +913,61 @@ def test_a_stored_row_whose_steps_are_not_a_list_gives_no_origin(tray_home):
             [review],
         )
         assert out.excluded == (Exclusion(review, NO_REFERENCE),), steps
+
+
+# --- Fix round 1: a folder Kitden could not open is not "Missing" ----------------------------
+
+needs_limits = pytest.mark.skipif(
+    hasattr(os, "geteuid") and os.geteuid() == 0, reason="root reads any folder"
+)
+
+
+@contextmanager
+def locked(folder: Path):
+    """The folder with no permissions while inside; put back after, so it can be removed."""
+    folder.chmod(0)
+    try:
+        yield folder
+    finally:
+        folder.chmod(0o755)
+
+
+@needs_limits
+def test_an_unopened_folder_named_like_the_skill_is_not_missing(sandbox_b):
+    home, project = sandbox_b
+    write_skill(project / ".agents/skills/absent", {"SKILL.md": "---\nname: absent\n---\nHi.\n"})
+    with locked(project / ".agents/skills/absent"):
+        scope, rows = compare(home, project, recipient_kit())
+    assert not scope.complete
+    assert rows["absent"] == ("Cannot verify", False)
+
+
+@needs_limits
+def test_an_unopened_skills_folder_is_not_missing(sandbox_b):
+    home, project = sandbox_b
+    with locked(project / ".agents/skills"):
+        scope, rows = compare(home, project, recipient_kit())
+    assert not scope.complete
+    assert rows["absent"] == ("Cannot verify", False)
+
+
+def test_a_readable_folder_that_is_not_the_skill_leaves_it_missing(sandbox_b):
+    home, project = sandbox_b
+    (project / ".agents/skills/absent").mkdir()  # a folder, but no SKILL.md in it
+    scope, rows = compare(home, project, recipient_kit())
+    assert scope.complete
+    assert rows["absent"] == ("Missing", True)
+
+
+def test_only_names_with_no_copy_are_looked_for(sandbox_b, monkeypatch):
+    home, project = sandbox_b
+    asked = []
+    real = kit_sources._unread
+
+    def counted(root, name):
+        asked.append(name)
+        return real(root, name)
+
+    monkeypatch.setattr(kit_sources, "_unread", counted)
+    compare(home, project, recipient_kit())
+    assert set(asked) == {"absent"}

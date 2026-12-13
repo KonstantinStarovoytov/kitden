@@ -2357,7 +2357,7 @@ def create_app(
         assert discovery is not None
         changes = list(change_engine().changes.values())
         scope = await asyncio.to_thread(
-            local_scope, state.inventory, discovery, changes, *place, kit
+            local_scope, state.inventory, discovery, changes, *place, kit, adapters
         )
         rows = [
             {
