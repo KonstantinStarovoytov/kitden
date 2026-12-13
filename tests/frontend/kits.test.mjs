@@ -65,8 +65,8 @@ test('each answer of the route is one state, in the server words', () => {
   assert.deepEqual(kitState({ ok: false, status: 413, data: { detail: 'The request is too large.' } }), { state: 'invalid', message: TOO_LARGE });
   assert.deepEqual(kitState({ ok: false, status: 422, data: { detail: TOO_LARGE } }), { state: 'invalid', message: TOO_LARGE });
   assert.deepEqual(kitState({ ok: false, status: 422, data: { detail: 'The top level repeats a field.' } }), { state: 'invalid', message: 'The top level repeats a field.' });
-  // A place the route cannot use says why, as given, and can be tried again.
-  assert.deepEqual(kitState({ ok: false, status: 409, data: { detail: 'Codex is turned off in Kitden.' } }), { state: 'failed', message: 'Codex is turned off in Kitden.' });
+  // A place the route cannot use says why, as given; trying again cannot help there.
+  assert.deepEqual(kitState({ ok: false, status: 409, data: { detail: 'Codex is turned off in Kitden.' } }), { state: 'failed', message: 'Codex is turned off in Kitden.', again: false });
   assert.deepEqual(kitState({ ok: false, status: 500, data: null }), { state: 'failed', message: FAILED });
   assert.equal(kitState(null).state, 'failed');
   assert.match(kitState({ ok: false, status: 0, data: null }).message, /not running/);
@@ -144,6 +144,33 @@ test('a read of the setup after the rows were asked marks them stale; Compare ag
   session.ask();
   assert.equal(asks.length, 2);
   assert.deepEqual(asks[1].body, asks[0].body);
+});
+
+test('a read of the setup that began while the rows were asked marks them stale when they come', async () => {
+  const views = [];
+  const { asks, post } = route();
+  let clock = 10;
+  const session = kitSession({ show: (view) => views.push(view), post, now: () => clock });
+  session.target({ project: 'p1', client: 'codex' });
+  session.file({ text: 'one' });
+  assert.deepEqual(views.at(-1), { state: 'loading' });
+  // One that began before the ask changes nothing; one that began after it does.
+  session.read(5);
+  asks[0].resolve(answer([row('here')]));
+  await settle();
+  assert.equal(views.at(-1).stale, undefined);
+  clock = 30;
+  session.ask();
+  session.read(40);
+  asks[1].resolve(answer([row('here')]));
+  await settle();
+  assert.deepEqual(views.at(-1), { state: 'rows', rows: [row('here')], look: 'all', stale: true });
+  // Compare again: a fresh answer, not stale.
+  clock = 50;
+  session.ask();
+  asks[2].resolve(answer([row('here')]));
+  await settle();
+  assert.equal(views.at(-1).stale, undefined);
 });
 
 test('closing drops the text: nothing answers after it', async () => {

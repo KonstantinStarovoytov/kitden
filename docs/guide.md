@@ -321,7 +321,8 @@ client: each item gets a row, in the file's order, with its status and why.
 
 - **Already here** or **Same files:** you have it. **Different source**, **Local edits** or
   **Multiple copies:** a skill with that name is here, but not the same one. **Missing:** you
-  do not have it. **Cannot verify** and **Off** say why.
+  do not have it. **Cannot verify** and **Off** say why. When the project or client cannot be
+  compared at all (Unavailable), the panel says why instead of rows.
 - Plugins say **Review separately** and servers **Check access**: Kitden does not check them.
 - Comparing only reads this computer. Nothing is added, and nothing about the file is kept:
   close the panel and it is gone. After a rescan, **Compare again** reads the rows again.

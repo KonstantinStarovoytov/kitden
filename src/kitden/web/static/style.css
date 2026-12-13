@@ -1203,6 +1203,10 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 .kit-list { transition: opacity 200ms ease; }
 .kit-list.kit-wait, .kit-list.kit-stale { opacity: .55; }
 .kit-note { margin: 0; }
+/* A file or an answer the panel cannot use: the Add forms' error tone. */
+.kit-note.error { color: var(--lamp-warn); }
+/* A Kit row only reads, so its words can be selected (a row that adds cannot be). */
+.kit-list .res:not(.off) { user-select: text; -webkit-user-select: text; }
 .add-list > p { margin: 0; }
 .add-group { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--ink-2); font-size: 11px; font-weight: 600; }
 .res { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--wire); border-radius: 8px; background: var(--panel); cursor: pointer; transition: border-color var(--t-fast) ease, background-color var(--t-fast) ease; }

@@ -124,6 +124,9 @@ def test_a_kit_compares_with_a_project_and_keeps_every_row(page, kit_file):
     expect(rows(panel).nth(4)).to_contain_text("Review separately")
     expect(rows(panel).nth(5)).to_contain_text("MCP server · Servers are not checked here.")
     expect(panel.locator(".kit-list")).to_have_attribute("data-look", "conflict")
+    # A row only reads: its words can be selected and copied.
+    picked = "n => getComputedStyle(n).userSelect || getComputedStyle(n).webkitUserSelect"
+    assert rows(panel).nth(5).evaluate(picked) in ("text", "auto")
     # The request reached the route as JSON, with the file's text as it was written.
     body = sent[-1].post_data_json
     assert sent[-1].headers["content-type"] == "application/json"
@@ -309,6 +312,7 @@ def invalid_then_replaced(page, demo, kit_file, tmp_path):
     repeated.write_text('{"version": 1, "version": 1, "items": []}')
     pick_file(page, panel, repeated)
     expect(panel.locator(".kit-note")).to_have_text("The top level repeats a field.")
+    expect(panel.locator(".kit-note")).to_have_class(re.compile(r"\berror\b"))
     expect(rows(panel)).to_have_count(0)
     assert len(sent) == 1
     # Bad bytes are said at once, with no request.
@@ -340,13 +344,17 @@ def test_a_rescan_marks_the_rows_and_compare_again_reads_them(page, kit_file):
     pick_file(page, panel, kit_file)
     pick_project(panel, "atlas")
     expect(rows(panel)).to_have_count(len(ROWS))
+    # The rows shown now; only a fresh answer draws rows without this mark.
+    rows(panel).first.evaluate("n => { n.dataset.old = '1'; }")
     with page.expect_response(lambda r: "/api/overview" in r.url, timeout=15000):
-        page.locator("#rescan").dispatch_event("click")
+        page.locator("#rescan").click()
     expect(panel.locator(".kit-note")).to_have_text("Your setup was read again.")
     expect(panel.locator(".kit-list")).to_have_class(re.compile("kit-stale"))
     expect(rows(panel)).to_have_count(len(ROWS))
     with page.expect_response(lambda r: r.url.endswith(COMPARE)):
         panel.get_by_role("button", name="Compare again").click()
+    expect(panel.locator(".kit-row[data-old]")).to_have_count(0)
+    expect(rows(panel)).to_have_count(len(ROWS))
     expect(panel.locator(".kit-note")).to_be_hidden()
     expect(panel.locator(".kit-list")).not_to_have_class(re.compile("kit-stale"))
     expect(panel.get_by_role("button", name="Compare again")).to_be_hidden()
