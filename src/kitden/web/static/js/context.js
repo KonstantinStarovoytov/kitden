@@ -124,7 +124,6 @@ function chipFor(card, shown) {
     setState({ selected: { kind: "client", name: card.client }, ...(picked ? { chat: "" } : {}) });
     // Details of another client's skill go with it.
     if (page.open && page.open.client !== card.client) closePanel({ keepSelection: true, focus: false });
-    closeComparison(card.client);
     render();
     if (picked) loadContext().then(render).catch(reportError);
   }, "ctx-client");
@@ -225,10 +224,12 @@ function paintCompareBusy() {
   }
 }
 
-// A comparison shown in Details goes when another client or another chat is shown.
-function closeComparison(client = null) {
+// A comparison in Details goes when the page shows another client or chat, or none (a pick, a
+// rescan, Back): it keeps the client, project and chat it was asked for. Called once Compare
+// with… is drawn, or is known not to be.
+function closeOtherComparison() {
   const shown = panelState.current;
-  if (shown && shown.type === "context-compare" && shown.client !== client) closePanel({ keepSelection: true, focus: false });
+  if (shown && shown.type === "context-compare" && shown.at !== page.compareAt) closePanel({ keepSelection: true, focus: false });
 }
 
 // 200: the comparison; 409: the server's reason and Compare with… again. Any other answer is a
@@ -242,7 +243,7 @@ function showCompare(got, pair) {
     return;
   }
   openPanel(detailsCard(card));
-  panelState.current = { type: "context-compare", client: pair.client };
+  panelState.current = { type: "context-compare", client: pair.client, at: page.compareAt };
 }
 
 // The panel closes (focus goes back to Compare with…; the address keeps the client, so the page
@@ -257,7 +258,6 @@ function compareAgain() {
 // The client goes in the address too: the chat is that client's, also when the page picked the
 // client by itself (an amber lamp), so a reload shows the same client.
 function pickChat(card, id) {
-  closeComparison();
   setState({ chat: id, selected: { kind: "client", name: card.client } });
   loadContext()
     .then(() => {
@@ -389,12 +389,14 @@ export function renderContext(main, { again = false } = {}) {
   if (!model) {
     main.append(currentError("context") ? banner("the skill check", retry) : skeleton("card", 2));
     riseHead(head, null, null, { again });
+    closeOtherComparison();
     return;
   }
   const cards = model.clients;
   if (!cards.length) {
     main.append(el("p", "lede", "Kitden found no clients to check."));
     riseHead(head, null, null, { again });
+    closeOtherComparison();
     return;
   }
   const card = pickClient(cards);
@@ -431,6 +433,7 @@ export function renderContext(main, { again = false } = {}) {
     main.append(wins);
     if (card.chat && card.chat.picked) says.append(otherLine(card));
   } else main.append(says);
+  closeOtherComparison();
   // A picked project with no chat of its own: the chat shown is another folder's (app.py).
   if (windows.length && card.elsewhere) says.append(el("p", "ctx-other", card.elsewhere));
   // The estimate after Apply is for the last chat's window, the first. With the check failed the

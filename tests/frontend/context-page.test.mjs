@@ -3437,3 +3437,36 @@ test('a finished comparison closes when another client or another chat is shown'
     assert.equal(isPanelOpen(), false, change);
   }
 });
+
+// A comparison is about the chat it was asked for: a redraw that shows another chat closes it,
+// one that shows the same chat keeps it.
+async function compared() {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  state.project = 'p1';
+  show(answer(OWN(), CODEX, CURSOR));
+  queue(CHATS_P1, { status: 200, json: { chats: ROWS_P1 } });
+  queue(COMPARE_URL, { status: 200, json: COMPARED });
+  await fire(compareButtons()[0], 'click');
+  await flush();
+  await fire(byClass(main, 'where-option')[0], 'click');
+  await flush();
+  assert.equal(isPanelOpen(), true);
+}
+
+test('a rescan that keeps the shown chat keeps the comparison; one that shows another closes it', async () => {
+  await compared();
+  show(answer(OWN(), CODEX, CURSOR), { again: true });
+  assert.equal(isPanelOpen(), true);
+  // The rescan found a newer last chat: the card now shows `e`.
+  show(answer({ ...OWN(), chat: { ...DEFAULT_CHAT, id: 'e' } }, CODEX, CURSOR), { again: true });
+  assert.equal(isPanelOpen(), false);
+});
+
+test('Back to another chat on Context closes the comparison', async () => {
+  await compared();
+  // Back: the address picks `old`, which is read and drawn (app.js fromAddress).
+  state.chat = 'old';
+  show(answer({ ...OWN(), chat: { ...PICKED_CHAT, id: 'old' } }, CODEX, CURSOR), { again: true });
+  assert.equal(isPanelOpen(), false);
+});

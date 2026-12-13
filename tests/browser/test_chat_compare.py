@@ -314,3 +314,19 @@ def test_page_load_sends_no_comparison_and_one_chat_says_what_is_needed(page, de
     page.keyboard.press("Escape")
     expect(control).to_be_focused()
     assert asked == []
+
+
+def test_back_to_another_chat_closes_the_comparison(page, demo):
+    main, control = context(page, demo, "site20")
+    label = main.locator(".chat-tag").first
+    label.click()
+    main.get_by_role("listbox", name="Chats").get_by_role(
+        "option", name=re.compile(r"^Nov 5")
+    ).click()
+    expect(label).to_have_text(re.compile(r"^Chat · Nov 5"))
+    assert "chat=old" in page.url
+    panel = compare(page, main, main.get_by_role("button", name="Compare with…"), "Nov 10")
+    expect(panel.locator(".cmp-counts")).to_have_text("4 changed")
+    page.go_back()
+    expect(label).to_have_text("Last chat · Nov 10")
+    expect(panel).to_be_hidden()
