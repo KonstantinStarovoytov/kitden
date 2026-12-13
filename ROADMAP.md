@@ -18,7 +18,9 @@ What Kitden does today and what comes next. Ideas and bugs:
   why, for a project and client you pick. **Share setup…** in the Library's head makes the
   file: tick items of one project and client, see what is shared and what is left out and why,
   choose a public copy for an item from the catalogs, read the fields, then download it in the
-  browser. The file is not sent anywhere. A sample is in `docs/kitden-kit.json`.
+  browser. The file is not sent anywhere. A sample is in `docs/kitden-kit.json`. A skills
+  folder Kitden cannot read in full is listed among the problems, and a Kit skill there reads
+  **Cannot verify**, not **Missing**.
 - **The README starts with one question:** did your skill description reach the chat? Under
   it the `scan` command, the sample as a second way to try, and an excerpt of real output.
   The guide's "Try the sample" starts on Context: the four cut skills, the suggested limit,

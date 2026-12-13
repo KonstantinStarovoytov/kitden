@@ -58,6 +58,7 @@ READ_PROBLEMS = {
     UnknownReason.UNRECOGNIZED_FORMAT: "The file format is not recognized",
     UnknownReason.PARSE_ERROR: "The file has a syntax error",
     UnknownReason.NO_ACCESS: "There is no permission to read it",
+    UnknownReason.NOT_READ_IN_FULL: "It was not read in full",
 }
 KIND_WORDS = {"mcp_server": "MCP server", "plugin": "plugin", "skill": "skill"}
 # A card's icon: lucide names the page has (icons.js), or a client's mark.

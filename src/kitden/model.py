@@ -40,6 +40,7 @@ class UnknownReason(StrEnum):
     PARSE_ERROR = "parse_error"
     MAY_BE_STALE = "may_be_stale"
     NOT_DOCUMENTED = "not_documented"
+    NOT_READ_IN_FULL = "not_read_in_full"  # a folder Kitden stopped reading part way
 
 
 class Scope(StrEnum):
