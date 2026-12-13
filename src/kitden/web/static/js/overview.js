@@ -1,7 +1,8 @@
 // Overview: what needs attention and what can improve, one card each
 // with one action, the notes folded under them, and the "Your setup" map beside them. A card's
-// button only adds a row to the tray. The card leaves once that change is applied and checked
-// and the page has read the result; an Undo brings it back.
+// button adds a row to the tray, or opens a page ("See 4 skills" opens Context on the cut skills).
+// A card whose change is applied and checked leaves once the page has read the result; an Undo
+// brings it back.
 import { getJson, query } from "./api.js";
 import { chooseButton, offLine } from "./clients-choice.js";
 import { revealSkills } from "./context.js";
@@ -17,7 +18,7 @@ import { animateTo, countUp, D, rise, riseHead, rollTo } from "./motion.js";
 import { toast } from "./panel.js";
 import { banner, folderName, mark, scopeBar, setHint, skeleton, STATE_WORDS, staleNote, versionWords } from "./parts.js";
 import { current, currentError, data, go, goTo, libraryChoice, loadMap, parseSel, projectPath, retry, state } from "./store.js";
-import { CONTEXT_NOTE, keyFor, onTray } from "./tray.js";
+import { keyFor, onTray } from "./tray.js";
 
 const TITLE = "Overview";
 const HINT = "Hover a card to see it on the map · a button adds a preview · click Kitden gateway or Library to open it";
@@ -267,7 +268,7 @@ function foldCardNode(card, group, shown, section) {
 // path). "…" only on a button that opens something to choose in.
 function actionButton({ id, action }, look) {
   if (!action) return null;
-  const notes = { setup_server: SETUP_NOTE, skill: CONTEXT_NOTE };
+  const notes = { setup_server: SETUP_NOTE };
   let node;
   if (action.body) node = previewButton(action.label, action.body, { note: notes[action.body.action.split(".")[0]] || null, look });
   else if (action.fold) {

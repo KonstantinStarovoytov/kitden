@@ -28,6 +28,8 @@ function element(tagName) {
   const style = { setProperty(name, value) { style[name] = value; }, removeProperty(name) { delete style[name]; } };
   const node = {
     tagName, style, dataset: {}, children: [], parentNode: null, textContent: '', listeners: {}, animations: [], hidden: false, offsetLeft: 900,
+    // A height only where a test gives one (`globalThis.heightOf`); else none, as before.
+    get offsetHeight() { return globalThis.heightOf ? globalThis.heightOf(node) : 0; },
     get className() { return names.join(' '); },
     set className(value) { names = String(value).split(' ').filter(Boolean); },
     classList: {
@@ -3205,4 +3207,23 @@ test('the estimate after Apply has a place kept under the verdict while a fix or
   assert.equal(byClass(main, 'ctx-estslot').length, 0);
   const css = readFileSync(new URL('style.css', STATIC), 'utf8');
   assert.match(css, /\.ctx-estslot \{[^}]*min-height: 1\.45em;/);
+});
+
+test('the kept place starts again on a new visit; within a visit it keeps the most it held', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  globalThis.heightOf = (node) => (node.className === 'ctx-estslot' ? 20 * Math.max(1, node.children.length) : 0);
+  try {
+    const slot = () => byClass(main, 'ctx-estslot')[0];
+    // Two lines wait: the place takes 40 px, and keeps it when the change goes.
+    show(answer({ ...TIGHT, limit: LIMIT, after: { ...AFTER, before: 'Estimate: now 3 of 3.' } }, CODEX, CURSOR), { again: true });
+    assert.equal(slot().style.minHeight, '40px');
+    show(answer({ ...TIGHT, limit: LIMIT }, CODEX, CURSOR), { again: true });
+    assert.equal(slot().style.minHeight, '40px');
+    // A new visit starts from one line again.
+    show(answer({ ...TIGHT, limit: LIMIT }, CODEX, CURSOR));
+    assert.equal(slot().style.minHeight, '20px');
+  } finally {
+    delete globalThis.heightOf;
+  }
 });

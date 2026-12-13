@@ -270,7 +270,7 @@ function takeReveal(card) {
 export function renderContext(main, { again = false } = {}) {
   // A new visit starts with the groups as they start (groupsFor); a link's group opens.
   // A new visit starts with nothing picked.
-  if (!again) Object.assign(page, { client: null, bar: { at: "", spots: new Map() }, line: { at: "", lefts: new Map() }, groups: {}, pick: noPick(), newer: null });
+  if (!again) Object.assign(page, { client: null, bar: { at: "", spots: new Map() }, line: { at: "", lefts: new Map() }, groups: {}, pick: noPick(), newer: null, slots: {} });
   // An Overview card's ask lasts for the visit it opened: its first draw keeps it, any later visit
   // (Back, a rail link) drops it, so it never takes the focus there.
   if (!again && page.reveal) {
@@ -402,7 +402,7 @@ export function renderContext(main, { again = false } = {}) {
   followDraft();
 }
 
-// The estimate slot grows to the most it has held, and never shrinks back while the page shows.
+// The estimate slot grows to the most it has held, and shrinks back only on a new visit.
 function keepSlot(slot, key) {
   const high = Math.max(page.slots[key] || 0, slot.offsetHeight || 0);
   page.slots[key] = high;

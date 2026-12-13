@@ -184,10 +184,11 @@ other window's card.
 
 **The fix is under the verdict:** the suggested limit, what it costs in every chat, that it is
 for all projects, and its **Set to …** button. When no share up to 4% of the window fits every
-description, Kitden suggests 4% and says how many skills would still show only a name ("about" how many, when your last chat does not
-match Kitden's copy of Claude Code's rule and Kitden only counts); when Claude Code's built-in
-skills take most of the list, the line under it says how much. When Kitden offers no new limit (4% gives no more skills a
-description than your limit now, or 4% is set already), the same place says why: then set some
+description, Kitden suggests 4% and says how many skills would still show only a name ("about"
+how many, when your last chat does not match Kitden's copy of Claude Code's rule and Kitden only
+counts); when Claude Code's built-in skills take most of the list, the line under it says how
+much. When Kitden offers no new limit (4% gives no more skills a description than your limit
+now, or 4% is set already), the same place says why: then set some
 skills to **Name only** or **Off**. Where even at 4% the names alone fill the list, it says so:
 then turn some skills off. Codex gets the same help: when no limit up to 10,000 tokens, the most
 Codex allows, fits every description but 10,000 leaves fewer skills out, Kitden suggests it and
