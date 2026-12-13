@@ -12,8 +12,9 @@ What Kitden does today and what comes next. Ideas and bugs:
 - **Share a Kit, compare a Kit (first part):** the page server can make a small
   `kitden-kit.json` that lists public skills, plugins and MCP servers chosen in one project
   and client, and compare such a file with a project and client here. Comparing reads only
-  this computer and changes nothing; nothing about the file is kept. The Library controls
-  come next.
+  this computer and changes nothing; nothing about the file is kept. In the Library,
+  **+ Add → On this computer → Open a Kit…** shows each item of a Kit file with its status and
+  why, for a project and client you pick. **Share setup…** comes next.
 - **The README starts with one question:** did your skill description reach the chat? Under
   it the `scan` command, the sample as a second way to try, and an excerpt of real output.
   The guide's "Try the sample" starts on Context: the four cut skills, the suggested limit,

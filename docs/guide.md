@@ -313,6 +313,19 @@ See [online sources](discovery.md) for formats and limits.
 - **A key added later:** when a catalog says a server in the gateway now needs a key it does not
   have, the map shows **Needs key** and **Add access…** comes with the key's name filled in.
 
+## Compare a Kit
+
+Someone sent you a `kitden-kit.json`: a list of public skills, plugins and MCP servers. In
+Library, **+ Add → On this computer → Open a Kit…** and pick the file. Choose a project and a
+client: each item gets a row, in the file's order, with its status and why.
+
+- **Already here** or **Same files:** you have it. **Different source**, **Local edits** or
+  **Multiple copies:** a skill with that name is here, but not the same one. **Missing:** you
+  do not have it. **Cannot verify** and **Off** say why.
+- Plugins say **Review separately** and servers **Check access**: Kitden does not check them.
+- Comparing only reads this computer. Nothing is added, and nothing about the file is kept:
+  close the panel and it is gone. After a rescan, **Compare again** reads the rows again.
+
 ## Share a server between your agents
 
 Open **Gateway** to share MCP servers and turn individual tools on or off for each project.
