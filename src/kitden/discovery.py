@@ -13,9 +13,12 @@ import re
 import shutil
 import stat
 import tempfile
+import threading
 import time
 import zipfile
+import zlib
 from dataclasses import dataclass
+from http.client import HTTPException
 from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode, urlsplit
@@ -58,6 +61,35 @@ KIT_NAME = "The skill's name is not the one in the Kit."
 KIT_OUTSIDE = "This skill uses files outside its folder."
 KIT_GIT = "This skill contains a .git entry."
 KIT_CHANGED = "Kitden's saved copy of this skill changed."
+KIT_LINKS = "This skill contains symbolic links."
+KIT_TOO_LARGE = "This skill is too large."
+KIT_TOO_MANY = "This skill has too many files."
+KIT_SLOW = "Reading this skill took too long."
+KIT_UNSAFE = "This skill has an unsafe path."
+# The fetch's own refusals that a Kit row shows, in Kit words. Any other text is KIT_INCOMPLETE.
+_KIT_WORDS = {
+    "This skill contains symbolic links.": KIT_LINKS,
+    "This repository contains symbolic links. Use its marketplace instead.": KIT_LINKS,
+    "This source is too large. Choose a smaller repository.": KIT_TOO_LARGE,
+    "This repository is too large to install.": KIT_TOO_LARGE,
+    "This skill is too large to install.": KIT_TOO_LARGE,
+    "This skill has too many files to install.": KIT_TOO_MANY,
+    "Reading this skill took too long. Try a smaller source.": KIT_SLOW,
+    "The source contains an unsafe path.": KIT_UNSAFE,
+}
+# Every way reading or unpacking an answer can fail: the row gets KIT_INCOMPLETE.
+_BROKEN = (
+    OSError,
+    HTTPException,
+    KeyError,
+    TypeError,
+    AttributeError,
+    zipfile.BadZipFile,
+    zlib.error,
+    EOFError,
+    NotImplementedError,
+    RuntimeError,
+)
 
 
 @dataclass(frozen=True)
@@ -374,6 +406,7 @@ class Discovery:
         self.files: dict[str, dict] = {}
         # Kit records live in memory only: they hold the recipient's project and selection.
         self._kits: dict[str, KitRecord] = {}
+        self._kits_lock = threading.Lock()  # resolve may run in several threads at once
 
     def sources(self) -> list[dict]:
         try:
@@ -728,7 +761,10 @@ class Discovery:
         folder = self._cache_folder(repo, commit, "" if path == "." else path)
         return folder / inside if folder.is_dir() else None
 
-    def checkout(self, repo: str, commit: str, subfolder: str = "") -> Path:
+    def checkout(self, repo: str, commit: str, subfolder: str = "", *, exact: bool = False) -> Path:
+        """The repository at `commit`, or only `subfolder` of it, in the cache. A cached copy is
+        used as it is. With `exact` (a Kit check), each file of a folder fetch must match its
+        tree node's size and git blob sha1, else nothing is cached."""
         # A root skill is one archive read, not one request for every repository file.
         if subfolder == ".":
             subfolder = ""
@@ -760,6 +796,8 @@ class Discovery:
                         raise ValueError("This skill contains symbolic links.")
                     path = safe_path(item["path"])
                     value = download(raw_url(repo, commit, path))
+                    if exact and not _same_blob(item, value):
+                        raise ValueError(KIT_INCOMPLETE)
                     total += len(value)
                     if total > MAX_BYTES:
                         raise ValueError("This skill is too large to install.")
@@ -812,34 +850,37 @@ class Discovery:
         if not online:
             return KIT_OFFLINE
         try:
-            copy = self.checkout(skill.repo, skill.commit, skill.path)
+            copy = self.checkout(skill.repo, skill.commit, skill.path, exact=True)
         except HTTPError as error:
             return KIT_UNAVAILABLE if error.code in (404, 422) else KIT_INCOMPLETE
         except ValueError as error:
-            # The checks' own fixed words; a decode error's text could hold fetched bytes.
-            return str(error) if type(error) is ValueError else KIT_INCOMPLETE
-        except (OSError, KeyError, TypeError, AttributeError, zipfile.BadZipFile):
+            # Only known fixed words pass; a decode error's text could hold fetched bytes.
+            return _KIT_WORDS.get(str(error), KIT_INCOMPLETE)
+        except _BROKEN:
             return KIT_INCOMPLETE
         folder = copy / safe_path(skill.path)
         problem, made = _kit_problem(folder, skill.name)
         if problem is not None:
             return problem
-        # The cache is never fetched again: a copy whose bytes changed since a check is refused.
-        if any(r.digest != made for r in self._kits.values() if r.folder == folder):
-            return KIT_CHANGED
         reference = [skill.repo, skill.commit, skill.path, skill.name]
         key = row_key({"kit": reference, "digest": made, "client": client, "project": project})
         record = KitRecord(
             key, skill.repo, skill.commit, skill.path, skill.name, made, client, project, folder
         )
-        self._kits[record.id] = record
+        with self._kits_lock:
+            # The cache is never fetched again: a copy whose bytes changed since a check in
+            # this run is refused.
+            if any(r.digest != made for r in self._kits.values() if r.folder == folder):
+                return KIT_CHANGED
+            self._kits[record.id] = record
         return record
 
     def kit_record(self, key: str, client: str, project: str) -> KitRecord | None:
         """The Kit record `key` when resolve_kit_skill made it for this client and project and
         its copy is still the one checked, else None (a catalog result, an unknown id, another
         scope, or a copy that changed since)."""
-        record = self._kits.get(key)
+        with self._kits_lock:
+            record = self._kits.get(key)
         if record is None or (record.client, record.project) != (client, project):
             return None
         problem, made = _kit_problem(record.folder, record.name)
@@ -885,18 +926,28 @@ def _kit_problem(folder: Path, name: str) -> tuple[str | None, str]:
     """Why a fetched or cached Kit skill folder cannot be used as `name`, else None, and the
     folder's digest. An entry named .git, at any depth and in any case, is git's own data, not
     part of a skill: refused, never dropped."""
-    if any(p.name.lower() == ".git" for p in folder.rglob("*")):
-        return KIT_GIT, ""
-    if not (folder / "SKILL.md").is_file():
-        return KIT_NO_SKILL, ""
-    if front_matter(folder / "SKILL.md").get("name") != name:
-        return KIT_NAME, ""
-    if not _read_skill(folder)["self_contained"]:
-        return KIT_OUTSIDE, ""
     try:
+        if any(p.name.lower() == ".git" for p in folder.rglob("*")):
+            return KIT_GIT, ""
+        if not (folder / "SKILL.md").is_file():
+            return KIT_NO_SKILL, ""
+        if front_matter(folder / "SKILL.md").get("name") != name:
+            return KIT_NAME, ""
+        if not _read_skill(folder)["self_contained"]:
+            return KIT_OUTSIDE, ""
         return None, digest(folder)
     except (CopyRefusedError, OSError):
         return KIT_INCOMPLETE, ""
+
+
+def _same_blob(node: dict, value: bytes) -> bool:
+    """True when `value` is the blob the tree node names: its size and git sha1 match. A node
+    without them does not match."""
+    size, sha = node.get("size"), node.get("sha")
+    if not isinstance(size, int) or size != len(value) or not isinstance(sha, str):
+        return False
+    header = b"blob %d\0" % len(value)
+    return hashlib.sha1(header + value, usedforsecurity=False).hexdigest() == sha
 
 
 def _unzip(content: bytes, target: Path) -> None:

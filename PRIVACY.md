@@ -143,8 +143,8 @@ nothing from it.
   `discovery` folder, as for an add. Never in the demo.
 - To check a skill from a Kit before it is added (not on the page yet): one request for the
   repository's file list at the Kit's commit and one for each file in the skill's folder, or
-  one archive for a skill at the repository's root. Every address carries the Kit's commit and
-  nothing else from the Kit or this computer; no sign-in is used. The copy is kept in the
+  one archive for a skill at the repository's root. Every address carries the Kit's repository,
+  folder and commit, nothing from this computer; no sign-in is used. The copy is kept in the
   `discovery` folder, as for an add, and survives a restart. The Kit file, the chosen project
   and the check's result are kept in memory only, so after a restart the check runs again on
   the kept copy. Never in the demo.

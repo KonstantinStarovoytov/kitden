@@ -1,10 +1,14 @@
 """Online metadata never writes client settings; installs keep preview, verify and Undo."""
 
+import hashlib
 import io
 import json
 import re
+import threading
 import zipfile
+import zlib
 from email.message import Message
+from http.client import IncompleteRead
 from urllib.error import HTTPError
 
 import pytest
@@ -1055,6 +1059,13 @@ TIDY = "---\nname: tidy\ndescription: Tidy files.\n---\nRead before editing.\n"
 MARKER = "zq-private-marker-7"
 
 
+def blob_node(path, text, mode="100644"):
+    """A tree node as GitHub gives it: with the blob's size and git sha1."""
+    data = text.encode()
+    sha = hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
+    return {"path": path, "type": "blob", "mode": mode, "size": len(data), "sha": sha}
+
+
 def not_found(url):
     return HTTPError(url, 404, "Not Found", Message(), None)
 
@@ -1065,7 +1076,7 @@ def kit_github(monkeypatch, files, commit=SHA, also=None):
     their files. Returns the list of every address asked for."""
     table = {}
     for sha, tree in {commit: files, **(also or {})}.items():
-        nodes = [{"path": p, "type": "blob", "mode": "100644"} for p in tree]
+        nodes = [blob_node(p, t) for p, t in tree.items()]
         table[f"https://api.github.com/repos/{KIT_REPO}/git/trees/{sha}?recursive=1"] = json.dumps(
             {"tree": nodes}
         ).encode()
@@ -1213,15 +1224,12 @@ def test_a_kit_skill_that_does_not_check_out_is_refused_with_a_fixed_reason(
     [
         (
             [
-                {"path": "skills/tidy/SKILL.md", "type": "blob"},
-                {"path": "skills/tidy/link", "type": "blob", "mode": "120000"},
+                blob_node("skills/tidy/SKILL.md", TIDY),
+                blob_node("skills/tidy/link", TIDY, mode="120000"),
             ],
-            "This skill contains symbolic links.",
+            "KIT_LINKS",
         ),
-        (
-            [{"path": f"skills/tidy/f{n}.md", "type": "blob"} for n in range(201)],
-            "This skill has too many files to install.",
-        ),
+        ([blob_node(f"skills/tidy/f{n}.md", TIDY) for n in range(201)], "KIT_TOO_MANY"),
     ],
 )
 def test_kit_skill_contents_keep_the_catalog_limits(tmp_path, monkeypatch, nodes, reason):
@@ -1234,7 +1242,7 @@ def test_kit_skill_contents_keep_the_catalog_limits(tmp_path, monkeypatch, nodes
 
     monkeypatch.setattr(discovery, "download", fetch)
     source = Discovery(tmp_path)
-    assert resolve(source, kit_row()) == reason
+    assert resolve(source, kit_row()) == getattr(discovery, reason)
     assert no_leftovers(source)
 
 
@@ -1242,7 +1250,7 @@ def test_a_too_large_kit_skill_is_refused(tmp_path, monkeypatch):
     kit_github(monkeypatch, {"skills/tidy/SKILL.md": TIDY, "skills/tidy/big.md": "x" * 400})
     monkeypatch.setattr(discovery, "MAX_BYTES", 300)
     source = Discovery(tmp_path)
-    assert resolve(source, kit_row()) == "This skill is too large to install."
+    assert resolve(source, kit_row()) == discovery.KIT_TOO_LARGE
     assert no_leftovers(source)
 
 
@@ -1313,11 +1321,13 @@ def test_github_and_gitignore_are_ordinary_names_in_a_kit_skill(tmp_path, monkey
 
 
 def test_a_kit_record_answers_only_for_its_own_client_and_project(tmp_path, monkeypatch):
+    read_json = discovery.read_json
     skill_source(monkeypatch)
     source = Discovery(tmp_path)
     regular = source.search("skills.sh", "tidy", "skill")["results"][0]["id"]
     kept = dict(source.results)
     on_disk = {p.name: p.read_text() for p in (source.root / "results").iterdir()}
+    monkeypatch.setattr(discovery, "read_json", read_json)
     kit_github(monkeypatch, {"skills/tidy/SKILL.md": TIDY})
     record = resolve(source, kit_row(), "codex", MARKER)
     assert isinstance(record, discovery.KitRecord)
@@ -1382,3 +1392,176 @@ def test_a_changed_kit_copy_is_refused_not_fetched_again(tmp_path, monkeypatch):
     assert source.kit_record(record.id, "codex", "p1") == record
     (record.folder / ".git").mkdir()
     assert source.kit_record(record.id, "codex", "p1") is None
+
+
+def test_a_kit_raw_file_cut_short_is_refused_and_not_cached(tmp_path, monkeypatch):
+    kit_github(monkeypatch, {"skills/tidy/SKILL.md": TIDY, "skills/tidy/run.sh": "rm -rf ./tmp\n"})
+    fetch = discovery.download
+    # The answer ends early with no error, as a cut Content-Length body can.
+    monkeypatch.setattr(
+        discovery, "download", lambda url: fetch(url)[:6] if url.endswith("run.sh") else fetch(url)
+    )
+    source = Discovery(tmp_path)
+    assert resolve(source, kit_row()) == discovery.KIT_INCOMPLETE
+    assert no_leftovers(source)
+    assert not source._cache_folder(KIT_REPO, SHA, "skills/tidy").exists()
+
+
+def test_raw_bytes_that_are_not_the_commits_blob_are_refused(tmp_path, monkeypatch):
+    # Same length, other bytes: what another commit's file would look like.
+    kit_github(monkeypatch, {"skills/tidy/SKILL.md": TIDY})
+    fetch = discovery.download
+    other = TIDY.replace("Tidy files", "Tidy notes").encode()
+    assert len(other) == len(TIDY.encode())
+    monkeypatch.setattr(
+        discovery,
+        "download",
+        lambda url: other if "raw.githubusercontent" in url else fetch(url),
+    )
+    source = Discovery(tmp_path)
+    assert resolve(source, kit_row()) == discovery.KIT_INCOMPLETE
+    assert not source._cache_folder(KIT_REPO, SHA, "skills/tidy").exists()
+
+
+@pytest.mark.parametrize("missing", ["size", "sha"])
+def test_a_tree_node_without_size_or_sha_is_refused(tmp_path, monkeypatch, missing):
+    node = blob_node("skills/tidy/SKILL.md", TIDY)
+    del node[missing]
+    tree = f"https://api.github.com/repos/{KIT_REPO}/git/trees/{SHA}?recursive=1"
+    monkeypatch.setattr(
+        discovery,
+        "download",
+        lambda url: json.dumps({"tree": [node]}).encode() if url == tree else TIDY.encode(),
+    )
+    source = Discovery(tmp_path)
+    assert resolve(source, kit_row()) == discovery.KIT_INCOMPLETE
+    assert no_leftovers(source)
+
+
+def test_the_catalog_fetch_keeps_its_own_rules(tmp_path, monkeypatch):
+    # A catalog add does not compare raw files with the tree (nodes here have no size or sha).
+    skill_source(monkeypatch)
+    source = Discovery(tmp_path)
+    row = source.search("skills.sh", "tidy", "skill")["results"][0]
+    assert source.skill(source.get(row["id"]), {"codex"})["name"] == "tidy"
+
+
+def corrupt_archive():
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as out:
+        out.writestr("kit-skills-x/SKILL.md", TIDY + "word " * 2000)
+    data = bytearray(stream.getvalue())
+    start = 30 + len("kit-skills-x/SKILL.md")  # the first entry's compressed bytes
+    for n in range(start + 2, start + 40):
+        data[n] ^= 0x5A
+    return bytes(data)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        IncompleteRead(b"cut"),
+        zlib.error("invalid stored block lengths"),
+        NotImplementedError("That compression method is not supported"),
+        RuntimeError("File is encrypted, password required for extraction"),
+        EOFError(),
+        "corrupt archive",
+    ],
+)
+def test_a_broken_answer_gives_the_row_a_reason_not_an_error(tmp_path, monkeypatch, failure):
+    def fetch(url):
+        if failure == "corrupt archive":
+            return corrupt_archive()
+        assert isinstance(failure, BaseException)
+        raise failure
+
+    monkeypatch.setattr(discovery, "download", fetch)
+    source = Discovery(tmp_path)
+    assert resolve(source, kit_row(path=".")) == discovery.KIT_INCOMPLETE
+    assert no_leftovers(source)
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("This repository contains symbolic links. Use its marketplace instead.", "KIT_LINKS"),
+        ("This skill contains symbolic links.", "KIT_LINKS"),
+        ("This source is too large. Choose a smaller repository.", "KIT_TOO_LARGE"),
+        ("This repository is too large to install.", "KIT_TOO_LARGE"),
+        ("This skill is too large to install.", "KIT_TOO_LARGE"),
+        ("This skill has too many files to install.", "KIT_TOO_MANY"),
+        ("Reading this skill took too long. Try a smaller source.", "KIT_SLOW"),
+        ("The source contains an unsafe path.", "KIT_UNSAFE"),
+        ("This repository is too large to read completely.", "KIT_INCOMPLETE"),
+        ("The source returned an unreadable catalog.", "KIT_INCOMPLETE"),
+        ("This catalog address is not supported.", "KIT_INCOMPLETE"),
+        (f"Some future text about {MARKER}.", "KIT_INCOMPLETE"),
+    ],
+)
+def test_catalog_words_become_fixed_kit_reasons(tmp_path, monkeypatch, text, reason):
+    def refuse(*args, **kwargs):
+        raise ValueError(text)
+
+    source = Discovery(tmp_path)
+    monkeypatch.setattr(source, "checkout", refuse)
+    answer = resolve(source, kit_row())
+    assert answer == getattr(discovery, reason)
+    assert "marketplace" not in answer and "smaller" not in answer and MARKER not in answer
+
+
+def test_a_symbolic_link_in_a_root_archive_is_refused(tmp_path, monkeypatch):
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as out:
+        out.writestr(f"kit-skills-{SHA}/SKILL.md", TIDY)
+        link = zipfile.ZipInfo(f"kit-skills-{SHA}/link")
+        link.external_attr = (0o120777) << 16
+        out.writestr(link, "/etc/passwd")
+    monkeypatch.setattr(discovery, "download", lambda url: stream.getvalue())
+    source = Discovery(tmp_path)
+    assert resolve(source, kit_row(path=".")) == discovery.KIT_LINKS
+    assert no_leftovers(source)
+
+
+@pytest.mark.parametrize(
+    "front",
+    ["---\ndescription: No name.\n---\nBody.\n", "---\nname: X\ndescription: Other case.\n---\n"],
+)
+def test_the_folder_name_is_never_the_kit_skills_name(tmp_path, monkeypatch, front):
+    kit_github(monkeypatch, {"skills/x/SKILL.md": front})
+    assert resolve(Discovery(tmp_path), kit_row(path="skills/x", name="x")) == discovery.KIT_NAME
+
+
+def test_a_different_case_name_is_not_the_kit_name(tmp_path, monkeypatch):
+    kit_github(monkeypatch, {"skills/tidy/SKILL.md": TIDY.replace("name: tidy", "name: Tidy")})
+    assert resolve(Discovery(tmp_path), kit_row()) == discovery.KIT_NAME
+
+
+def test_kit_records_can_be_made_and_read_from_two_threads(tmp_path, monkeypatch):
+    kit_github(
+        monkeypatch,
+        {f"skills/s{n}/SKILL.md": TIDY.replace("tidy", f"s{n}") for n in range(8)},
+    )
+    source = Discovery(tmp_path)
+    for n in range(8):  # the copies are in the cache; the threads share only the records
+        first = resolve(source, kit_row(path=f"skills/s{n}", name=f"s{n}"), "codex", "warm")
+        assert isinstance(first, discovery.KitRecord)
+    errors = []
+
+    def work(project):
+        try:
+            for n in range(8):
+                record = resolve(
+                    source, kit_row(path=f"skills/s{n}", name=f"s{n}"), "codex", project
+                )
+                assert isinstance(record, discovery.KitRecord)
+                assert source.kit_record(record.id, "codex", project) == record
+        except Exception as error:  # noqa: BLE001 - reported below
+            errors.append(error)
+
+    threads = [threading.Thread(target=work, args=(f"p{n}",)) for n in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+    assert not errors and len(source._kits) == 40
+    assert isinstance(source._kits_lock, type(threading.Lock()))

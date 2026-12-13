@@ -19,9 +19,12 @@ Before a Kit skill can be added, Kitden reads it from GitHub at exactly the Kit'
 folder, with the same checks as a catalog add: GitHub's hosts only, no sign-in, size and file
 limits, no symbolic links, nothing run. It never falls back to a branch or a newer commit. The
 copy must have a `SKILL.md` whose name is the Kit's, use no files outside its folder and hold
-no entry named `.git`; otherwise it is refused with a fixed reason. A copy kept from before is
-checked the same way, and refused if its files changed after an earlier check. A pinned commit fixes which
-files you get, not whether they are safe: read them before you add them.
+no entry named `.git`; otherwise it is refused with a fixed reason. Each file of a folder must
+have the size and git hash GitHub's file list gives for that commit, or nothing is kept. A copy
+already in Kitden's cache, from a Kit check or a catalog add, is trusted as it is, as a catalog
+add trusts it, and gets the same Kit checks. While Kitden runs, a copy whose files changed
+after a check is refused; after a restart it is checked again as it is. A pinned commit fixes
+which files you get, not whether they are safe: read them before you add them.
 
 ## What happens next
 
