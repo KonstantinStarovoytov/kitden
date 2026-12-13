@@ -15,6 +15,45 @@ breaks a rule is refused whole, and the error never repeats a value from the fil
 Kit reads only this computer and changes nothing. A way around this check is a security
 problem: report it as above.
 
+Before a Kit skill can be added, Kitden reads it from GitHub at exactly the Kit's commit and
+folder, with the same checks as a catalog add: GitHub's hosts only, also for every redirect, no
+sign-in, size and file limits, no symbolic links, nothing run. It never falls back to a branch
+or a newer commit. The copy must have a `SKILL.md` whose name is the Kit's, use no files
+outside its folder, and hold no entry named `.git`, no other `SKILL.md` below its top folder
+and no `.claude-plugin` entry, in any case (Codex would load a second skill, Claude Code a
+plugin); otherwise it is refused with a fixed reason. A skill in a folder and one at the
+repository's root follow one rule: the copy must hold exactly the files GitHub's file list
+gives for that commit, each with that size and git hash, or nothing is kept. A submodule or a
+link in that list, two names that differ only by case, or a list GitHub cut short is refused.
+A copy already in Kitden's cache, from a Kit check or a catalog add, is compared with that list
+at its first Kit check while Kitden runs; one that differs is not used and is fetched again into
+a new folder. While Kitden runs, a copy whose files changed after a check is refused; after a
+restart it is compared again. A pinned commit fixes which files you get, not whether they are
+safe: read them before you add them.
+
+The check runs only when the page asks `POST /api/kits/resolve` with the Kit's text, the row
+numbers picked (1 to 50, each once), one client that is on and one known project. It takes
+nothing else: no path, command, address or change. Kitden reads the Kit again, compares it with
+that project again and checks only a skill row that is **Missing** there and whose place is
+free: no skill with that name for any client that reads the folder, nothing at that path, every
+such client known, and for Codex a trusted project. The place must be inside the project: none
+for a project that is the home folder, a skills folder that is the client's own for all
+projects, or a link anywhere from the project folder down to the skills folder. Every other row
+gets a fixed reason.
+
+A checked skill is added only as an ordinary skill add, through preview, Apply with a backup,
+verify and Undo. Its id is kept in memory and holds the source, its files, the client and the
+project. An add with that id must name the same project and client, or it is refused; it never
+becomes an add for all projects. The preview checks the copy and the place against Kitden's
+last read of the setup. Before Apply, Kitden reads the setup again and checks the place and
+the clients that read it once more. The folder's real path saved at preview must still be its
+real path, and the one Kitden would add to now, so a link put in at or above the project after
+the preview stops Apply. If any of this changed, nothing is written and the preview stays. A
+folder replaced by another real folder at the same path is not caught. The preview and Apply
+refuse a copy whose files are not the checked ones, and a folder that appeared at the target is
+never overwritten. The check covers each file's name and bytes, not its mode: a file in
+Kitden's copy that was made executable later is added that way.
+
 ## What happens next
 
 Kitden has one maintainer. You get an answer within 7 days. A confirmed problem is fixed in a

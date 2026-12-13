@@ -33,6 +33,7 @@ from kitden.clients.base import (
     is_direct_entry,
     is_home,
     is_own_skill,
+    listed,
     marketplace_source,
     mcp_item,
     mcp_items,
@@ -423,7 +424,7 @@ def _skills_dir_plugins(read: Reader, folder: Path) -> list[tuple[str, Path, boo
     plugin `<name>@skills-dir`, `<name>` from the manifest. A settings key turns it on or off;
     with none, the manifest's `defaultEnabled` does."""
     found = []
-    for entry in sorted(folder.iterdir()) if folder.is_dir() else []:
+    for entry in listed(folder):  # a folder that cannot be listed is the skills' problem
         manifest = entry / ".claude-plugin/plugin.json"
         if entry.name.startswith(".") or not manifest.is_file():
             continue
@@ -978,7 +979,9 @@ class ClaudeCodeAdapter(ClientAdapter):
         # are in `.claude/skills` in the managed folder, and win over a personal one by name.
         scan.items += [
             replace(i, state_scope=Scope.MANAGED)
-            for i in skill_items(CLIENT, self.managed / ".claude/skills", Scope.MANAGED, CLIENT)
+            for i in skill_items(
+                CLIENT, self.managed / ".claude/skills", Scope.MANAGED, CLIENT, read=read
+            )
         ]
         mcp_file = read.json(self.managed / MANAGED_MCP)
         managed_mcp = as_dict(mcp_file)
@@ -1145,7 +1148,7 @@ class ClaudeCodeAdapter(ClientAdapter):
 
         # Skills, hooks and marketplaces.
         user_skills = _apply_rules(
-            skill_items(CLIENT, self.user_skills(), Scope.USER, CLIENT),
+            skill_items(CLIENT, self.user_skills(), Scope.USER, CLIENT, read=read),
             _skill_rules([(Scope.USER, settings)]),
             settings_known,
         )
@@ -1295,7 +1298,9 @@ class ClaudeCodeAdapter(ClientAdapter):
         known = user_known and not any(read.failed(p) for p in read_files)
         if not at_home:
             items += _apply_rules(
-                skill_items(CLIENT, root / ".claude/skills", Scope.PROJECT, CLIENT, project=path),
+                skill_items(
+                    CLIENT, root / ".claude/skills", Scope.PROJECT, CLIENT, project=path, read=read
+                ),
                 rules,
                 known,
             )
@@ -1376,7 +1381,13 @@ class ClaudeCodeAdapter(ClientAdapter):
         if not root.is_dir():
             return []
         items = skill_items(
-            CLIENT, root / "skills", Scope.PLUGIN, CLIENT, kind=SourceKind.PLUGIN, enabled=enabled
+            CLIENT,
+            root / "skills",
+            Scope.PLUGIN,
+            CLIENT,
+            kind=SourceKind.PLUGIN,
+            enabled=enabled,
+            read=read,
         )
         mcp_path = root / ".mcp.json"
         servers = as_dict(read.json(mcp_path)).get("mcpServers")

@@ -19,11 +19,12 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from kitden.changes.actions import SKILL_INSTALL
+from kitden.changes.actions import SKILL_INSTALL, folder_readers
 from kitden.changes.batch import BATCH
 from kitden.changes.copy_folder import CopyRefusedError, digest
-from kitden.clients.base import skill_name
-from kitden.discovery import Discovery
+from kitden.clients.base import found_clients, is_home, skill_name
+from kitden.clients.cursor import STATE_DB
+from kitden.discovery import KIT_ID, Discovery, kit_key
 from kitden.kits import (
     COMMIT,
     Check,
@@ -51,7 +52,9 @@ from kitden.model import (
     ReadStatus,
     Scope,
 )
-from kitden.views.effective import effective_view
+from kitden.system import cursor_state_dir
+from kitden.views.effective import column_of, effective_view
+from kitden.views.library import problem_project
 
 # Why a selected item is left out. Short, and never a name, path or address.
 NO_REFERENCE = "No public reference"
@@ -70,6 +73,12 @@ REPEATED = "Another item here has this name"
 RENAMED = "Named differently from the public copy"
 SHADOWED = "Another copy with this name loads instead"
 UNKNOWN_PLACE = "Choose a project Kitden knows."
+# Why a skill cannot be added to the chosen place (target_problem).
+TARGET_UNKNOWN = "Kitden cannot tell where this skill would go"
+TARGET_UNREAD = "Part of this place could not be read"
+TARGET_TAKEN = "Something with this name is already in that folder"
+NAME_TAKEN = "A skill with this name is already here"
+READERS_UNKNOWN = "Kitden cannot tell who else reads that folder"
 # The reasons a catalog result the sender picks (again) can answer.
 PICKABLE = frozenset({NO_REFERENCE, NOT_DOWNLOADED, DIFFERENT, NOT_THIS, SEARCH_AGAIN})
 # The label of a skill shared by the sender's own choice of a catalog result.
@@ -96,6 +105,11 @@ class Exclusion:
 class Shareable:
     candidates: tuple[Candidate, ...]
     excluded: tuple[Exclusion, ...]
+
+
+# The Kit compared, for an add made from it (Discovery.kit_record): its skill rows, the client
+# and the project, which with the copy's files give the record's id.
+KitPlace = tuple[Sequence[KitSkill], str, str]
 
 
 @dataclass(frozen=True)
@@ -231,16 +245,38 @@ def _steps(row: dict) -> list:
     return steps if isinstance(steps, list) else []
 
 
-def _catalog_origin(discovery: Discovery, change: Change, index: int) -> _Origin | None:
+def _kit_origin(change: Change, index: int, kit: KitPlace | None) -> _Origin | None:
+    """The public source of a recorded copy added from a Kit record, which is kept in memory
+    only: the copy's folder and its request name the record's id, and only one of the compared
+    Kit's skill rows, with the copied files, this client and this project, gives that id."""
+    copy = change.steps[index].copy
+    key = Path(copy.source).parent.name if copy else None
+    if kit is None or copy is None or not isinstance(copy.content_hash, str):
+        return None
+    if _asked(change, index) != key:
+        return None
+    rows, client, project = kit
+    for row in rows:
+        if kit_key(row, copy.content_hash, client, project) == key:
+            return _Origin(row.repo, row.commit, row.path, copy.content_hash, row.name)
+    return None
+
+
+def _catalog_origin(
+    discovery: Discovery, change: Change, index: int, kit: KitPlace | None = None
+) -> _Origin | None:
     """The public source of one recorded skill copy (step `index`): the catalog result it was
     prepared from (discovery.skill keeps it in <discovery>/skills/<result id>/<name>), and the
-    result its request named, which is that one or the skills.sh result it was picked from."""
+    result its request named, which is that one or the skills.sh result it was picked from.
+    Or the Kit row it was added from (`kit`: the Kit being compared, _kit_origin)."""
     copy = change.steps[index].copy
     if copy is None:
         return None
     source = Path(copy.source)
     if _real(source.parent.parent) != _real(discovery.root / "skills"):
         return None
+    if KIT_ID.fullmatch(source.parent.name):
+        return _kit_origin(change, index, kit)
     row = _row(discovery, source.parent.name)
     pinned = _pinned(row) if row else None
     if row is None or pinned is None or not isinstance(copy.content_hash, str):
@@ -258,7 +294,7 @@ def _catalog_origin(discovery: Discovery, change: Change, index: int) -> _Origin
 
 
 def recorded_origins(
-    discovery: Discovery, changes: Iterable[Change], folders: set[str]
+    discovery: Discovery, changes: Iterable[Change], folders: set[str], kit: KitPlace | None = None
 ) -> dict[str, _Origin | None]:
     """Real folder path -> its proven public source, for the given real folder paths only.
 
@@ -287,7 +323,7 @@ def recorded_origins(
         if place in unsure or tied:
             out[place] = None
         else:
-            out[place] = _catalog_origin(discovery, change, index)
+            out[place] = _catalog_origin(discovery, change, index, kit)
     return out
 
 
@@ -499,13 +535,21 @@ def share_candidates(
     return Shareable(tuple(candidates), tuple(excluded))
 
 
-def _complete(inventory, client: str, items: list[Item]) -> bool:
+def _complete(inventory, client: str, items: list[Item], project: str, homes: list[Path]) -> bool:
     """Whether every file this client reads here was read: no unread file of the client or of
-    a client whose folders it reads, and nothing kept from an earlier read."""
+    a client whose folders it reads, and nothing kept from an earlier read. An unread file
+    counts when it is inside no known project (the user's own), or inside `project` or a
+    project folder above it, as the Library scopes them (library.problem_project)."""
     owners = {client} | {i.source.owner_client for i in items}
     if inventory.partial or any(i.stale_at for i in items):
         return False
-    return not any(p.owner_client in owners for p in inventory.problems)
+    for problem in inventory.problems:
+        if problem.owner_client not in owners:
+            continue
+        owner = problem_project(inventory, problem.path, homes) if problem.path else None
+        if owner is None or Path(project).is_relative_to(owner):
+            return False
+    return True
 
 
 def _local_skill(discovery, origins, item: Item, ref: KitSkill) -> LocalSkill:
@@ -537,46 +581,22 @@ def _same(path: Path, folder: Path) -> bool:
         return False
 
 
-def _opened(path: Path) -> bool | None:
-    """True when `path` can be listed and entered, False when it cannot, None when it is not
-    there. A link is not followed: it counts as not opened."""
-    try:
-        info = os.lstat(path)
-    except FileNotFoundError:
-        return None
-    except OSError:
-        return False
-    if stat.S_ISLNK(info.st_mode):
-        return False
-    return not stat.S_ISDIR(info.st_mode) or os.access(path, os.R_OK | os.X_OK)
-
-
 def _unread(root: Path, name: str, known: set[str]) -> bool:
-    """True when a skill called `name` may sit in `root` but Kitden could not have read it: the
-    root cannot be opened, or a folder with that name, or its SKILL.md, cannot; or the folder
-    holds a SKILL.md and no skill of the inventory is there (`known`: their real folders), so
-    the scan skipped it or ran before it. No listing, no hashing; a link named like the skill
-    counts as unread."""
+    """True when a skill called `name` may sit in `root` but is not in the inventory: a folder
+    with that name holds a SKILL.md no skill of the inventory has (`known`: their real folders),
+    so the scan ran before it, or the path cannot be looked up, or `root` itself cannot be
+    listed and entered (a same-name skill may sit in a folder of another name). The scan itself
+    names a folder it could not open (a problem of the client); this catches what changed after
+    it. No listing, no hashing."""
+    if os.path.isdir(root) and not os.access(root, os.R_OK | os.X_OK):
+        return True
     try:
-        if not stat.S_ISLNK(os.lstat(root).st_mode) and not os.access(root, os.R_OK | os.X_OK):
-            return True
-    except FileNotFoundError:
+        os.lstat(root / name / "SKILL.md")
+    except (FileNotFoundError, NotADirectoryError):
         return False
     except OSError:
         return True
-    folder = root / name
-    opened = _opened(folder)
-    if opened is None:
-        return False
-    if not opened:
-        return True
-    try:
-        os.lstat(folder / "SKILL.md")
-    except FileNotFoundError:
-        return False
-    except OSError:
-        return True
-    return _real(folder) not in known
+    return _real(root / name) not in known
 
 
 def _skill_roots(adapters, client: str, project: str, items: list[Item]) -> list[Path]:
@@ -589,7 +609,7 @@ def _skill_roots(adapters, client: str, project: str, items: list[Item]) -> list
             roots.add(Path(found).parent)
     adapter = (adapters or {}).get(client)
     if adapter is not None and adapter.skills_folder:
-        roots |= {adapter.user_skills(), Path(project) / adapter.skills_folder}
+        roots |= {adapter.user_skills(), adapter.skills_place(project)}
     return sorted(roots)
 
 
@@ -606,11 +626,16 @@ def local_scope(
     skills with a Kit row's name are read. A project or client that cannot be used makes the
     whole scope unavailable, and nothing is read.
 
-    A scan skips a skill folder it cannot open without saying so. So for each Kit skill with no
-    copy here, its name is looked up in the client's skills folders (`adapters`): one there that
-    could not be read makes the scope incomplete, and the row is not Missing. For a Kit skill with
-    one copy, its name is looked up the same way, past the copy's own folder: an unread folder
-    puts the name in `unread_twins`, and the row is Cannot verify."""
+    A skills folder, skill folder or SKILL.md the scan could not read is a problem of the client,
+    which makes the scope incomplete (_complete), so the row is not Missing. A problem of the
+    client counts when its file is in this project, a project folder above it or no project.
+    For each Kit skill with no copy here, its name is also looked up in the client's skills
+    folders (`adapters`), for a copy added after the scan. For a Kit
+    skill with one copy, its name is looked up the same way, past the copy's own folder: an
+    unread folder puts the name in `unread_twins`, and the row is Cannot verify.
+
+    With `adapters`, the scope also says where an added skill would go and who reads that
+    folder (target_problem)."""
     problem = place_problem(inventory, project, client)
     if problem is not None:
         return LocalScope(skills={}, complete=False, unavailable=problem)
@@ -623,12 +648,14 @@ def local_scope(
         folder = _folder(item)
         if item.kind is ItemKind.SKILL and item.name.lower() in rows:
             named.setdefault(_real(folder) if folder else item.id, item)
-    origins = recorded_origins(discovery, changes, set(named))
+    kit_rows = tuple(rows.values())
+    origins = recorded_origins(discovery, changes, set(named), (kit_rows, client, project))
     skills: dict[str, list[LocalSkill]] = {}
     for item in named.values():
         ref = rows[item.name.lower()]
         skills.setdefault(ref.name, []).append(_local_skill(discovery, origins, item, ref))
-    complete = _complete(inventory, client, items)
+    homes = list({a.home for a in (adapters or {}).values()})
+    complete = _complete(inventory, client, items, project, homes)
     have = {name.lower() for name in skills}
     absent = [ref.name for key, ref in rows.items() if key not in have]
     roots = _skill_roots(adapters, client, project, items)
@@ -647,4 +674,122 @@ def local_scope(
         others = [r for r in roots if own is None or not _same(r / name, own)]
         if any(_unread(root, name, known) for root in others):
             twins.add(key)
-    return LocalScope(skills=skills, complete=complete, unread_twins=frozenset(twins))
+    unread_twins = frozenset(twins)
+    adapter = (adapters or {}).get(client)
+    if adapter is None or not adapter.skills_folder:
+        return LocalScope(skills=skills, complete=complete, unread_twins=unread_twins)
+    readers, known_readers = _readers(inventory, adapters or {}, project, client)
+    refusal = adapter.skill_refusal(project)
+    target = kit_target(adapter, project)
+    return LocalScope(
+        skills=skills,
+        complete=complete,
+        unread_twins=unread_twins,
+        target=None if target is None else str(target),
+        readers=readers,
+        readers_known=known_readers,
+        taken=_taken(inventory, project, readers, homes),
+        refusal=refusal,
+    )
+
+
+def kit_target(adapter, project: str) -> Path | None:
+    """The skills folder a Kit skill is added to in `project` (a known project that exists),
+    or None when it could lead out of the project: the project's real folder is the home
+    folder, the folder is (by real path) the client's user-wide skills folder, or a part of the
+    path from the project's real folder down to it is a link. Folders that exist are compared
+    by identity too (another spelling of the same folder); one that cannot be compared gives no
+    target. Resolve, preview and Apply all use this."""
+    place = adapter.skills_place(project)
+    real = Path(_real(project))
+    if is_home(real, adapter.home) or _real(place) == _real(adapter.user_skills()):
+        return None
+    for one, other in ((project, adapter.home), (place, adapter.user_skills())):
+        if os.path.exists(one) and os.path.exists(other):
+            try:
+                if os.path.samefile(one, other):
+                    return None
+            except OSError:
+                return None
+    walk = real
+    for part in Path(adapter.skills_folder).parts:
+        walk = walk / part
+        try:
+            if stat.S_ISLNK(os.lstat(walk).st_mode):
+                return None
+        except FileNotFoundError:
+            break  # not made yet: an add makes it
+        except OSError:
+            return None
+    return place if _real(place) == str(real / adapter.skills_folder) else None
+
+
+def _readers(
+    inventory, adapters: Mapping, project: str, client: str
+) -> tuple[tuple[str, ...], bool]:
+    """The found clients that read the folder an added skill goes to, as the Library's add
+    chooses it (changes/actions.py folder_readers), and whether that is known. Only Cursor reads
+    another client's folder: `.agents/skills` always, Claude Code's `.claude/skills` with
+    Include Third-Party on (docs/clients.md). Cursor off in Kitden or unread, or its switch
+    unread, leaves it unknown."""
+    found = set(found_clients(inventory))
+    readers = tuple(folder_readers(client, dict(adapters), found, project))
+    cursor = next((c.status for c in inventory.clients if c.id == "cursor"), None)
+    if client == "cursor" or cursor in (None, ClientStatus.NOT_FOUND):
+        return readers, True
+    adapter = adapters.get("cursor")
+    if cursor is not ClientStatus.FOUND or adapter is None:
+        return readers, False
+    if client != "claude_code":
+        return readers, True
+    switches = str(cursor_state_dir(adapter.home) / STATE_DB)
+    return readers, not any(p.path == switches for p in inventory.problems)
+
+
+def _taken(
+    inventory, project: str, readers: Sequence[str], homes: list[Path]
+) -> frozenset[str] | None:
+    """Every skill name the readers have in this project, on or off: their own, inherited, the
+    organization's and plugins'. None when part of a reader's place could not be read."""
+    names: set[str] = set()
+    for reader in readers:
+        items = [
+            i
+            for i in inventory.items
+            if column_of(i.client) == reader and i.project in (None, project)
+        ]
+        if not _complete(inventory, reader, items, project, homes):
+            return None
+        names |= {i.name.lower() for i in items if i.kind is ItemKind.SKILL}
+    return frozenset(names)
+
+
+def target_problem(scope: LocalScope, name: str, folder: str) -> str | None:
+    """Why a skill called `name` cannot be added to the scope's folder as `folder`, the folder
+    name the copy will use, or None when it can: the client's add takes this place, the place
+    and everyone who reads its folder were read in full, no reader has a skill called `name`,
+    on or off, and nothing is at `folder` there (a link is not followed). Only reads."""
+    if scope.unavailable is not None or scope.target is None:
+        return TARGET_UNKNOWN
+    if not (_one_folder(name) and _one_folder(folder)):
+        return TARGET_UNKNOWN
+    if scope.refusal is not None:
+        return scope.refusal
+    if not scope.complete or scope.taken is None:
+        return TARGET_UNREAD
+    if not scope.readers_known:
+        return READERS_UNKNOWN
+    if name.lower() in scope.taken:
+        return NAME_TAKEN
+    try:
+        os.lstat(Path(scope.target) / folder)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return TARGET_UNREAD
+    return TARGET_TAKEN
+
+
+def _one_folder(name: str) -> bool:
+    """`name` is one plain folder name: not empty, `.` or `..`, no slash and no NUL byte."""
+    return name not in ("", ".", "..") and "\0" not in name and Path(name).name == name

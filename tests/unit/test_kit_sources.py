@@ -18,6 +18,7 @@ from kitden import discovery
 from kitden.changes.backup import ChangeStore
 from kitden.changes.engine import Engine
 from kitden.clients.choice import set_client
+from kitden.clients.cursor import REACTIVE_KEY
 from kitden.discovery import Discovery
 from kitden.gateways import data_dir
 from kitden.kits import KitSkill, compare_kit, export_kit, parse_kit
@@ -35,21 +36,34 @@ from kitden.views.kit_sources import (
     CHANGED,
     DIFFERENT,
     MATCHES,
+    NAME_TAKEN,
     NO_REFERENCE,
     NOT_DOWNLOADED,
     NOT_HERE,
     NOT_SHARED,
     NOT_THIS,
     PLUGIN_PART,
+    READERS_UNKNOWN,
     RENAMED,
+    TARGET_TAKEN,
+    TARGET_UNKNOWN,
+    TARGET_UNREAD,
     Candidate,
     Exclusion,
+    kit_target,
     local_scope,
     match_public_copy,
     share_candidates,
+    target_problem,
 )
 from kitden.web.app import create_app
-from tests.conftest import make_home
+from tests.conftest import (
+    cursor_db,
+    cursor_state_rows,
+    make_home,
+    write_cursor_fixture_state,
+    write_cursor_state,
+)
 
 ORIGIN = "http://127.0.0.1:47800"
 POST = {"Origin": ORIGIN, "X-Tool-Request": "1"}
@@ -1017,6 +1031,299 @@ def test_a_recorded_path_through_a_hidden_folder_is_shared_but_not_through_dot_g
         }
 
 
+# --- A true "Missing": places the client's scan could not read ------------------------------
+
+
+@needs_limits
+def test_an_unopened_category_folder_is_not_missing(sandbox_b):
+    home, project = sandbox_b
+    write_skill(project / ".agents/skills/team/absent", {"SKILL.md": "---\nname: absent\n---\n"})
+    with locked(project / ".agents/skills/team"):
+        scope, rows = compare(home, project, recipient_kit())
+    assert not scope.complete
+    assert rows["absent"] == ("Cannot verify", False)
+
+
+@needs_limits
+def test_a_renamed_folder_with_an_unread_skill_md_is_not_missing(sandbox_b):
+    home, project = sandbox_b
+    folder = project / ".agents/skills/other-folder"
+    write_skill(folder, {"SKILL.md": "---\nname: absent\n---\nHi.\n"})
+    with locked(folder / "SKILL.md"):
+        scope, rows = compare(home, project, recipient_kit())
+    assert not scope.complete
+    assert rows["absent"] == ("Cannot verify", False)
+
+
+@needs_limits
+def test_an_unread_skill_md_of_the_users_own_claude_skill_is_not_missing(sandbox_b):
+    home, project = sandbox_b
+    folder = home / ".claude/skills/other-folder"
+    write_skill(folder, {"SKILL.md": "---\nname: absent\n---\nHi.\n"})
+    with locked(folder / "SKILL.md"):
+        scope, rows = compare(home, project, recipient_kit(), client="claude_code")
+    assert not scope.complete
+    assert rows["absent"] == ("Cannot verify", False)
+
+
+@pytest.mark.parametrize("limit", ["MAX_SKILL_FOLDERS", "MAX_SKILL_ENTRIES"])
+def test_a_codex_walk_stopped_by_a_limit_is_not_missing(sandbox_b, monkeypatch, limit):
+    home, project = sandbox_b
+    for n in range(6):
+        write_skill(home / f".agents/skills/s{n}", {"SKILL.md": f"---\nname: s{n}\n---\n"})
+    monkeypatch.setattr(f"kitden.clients.codex.{limit}", 4)
+    scope, rows = compare(home, project, recipient_kit())
+    assert not scope.complete
+    assert rows["absent"] == ("Cannot verify", False)
+
+
+def test_a_skill_past_codexs_own_depth_is_missing(sandbox_b):
+    # Codex goes no deeper than 6 folders, so it does not load this copy: Missing is true.
+    home, project = sandbox_b
+    deep = project / ".agents/skills/1/2/3/4/5/6/absent"
+    write_skill(deep, {"SKILL.md": "---\nname: absent\n---\n"})
+    scope, rows = compare(home, project, recipient_kit())
+    assert scope.complete
+    assert rows["absent"] == ("Missing", True)
+
+
+# --- Who reads the folder an added skill goes to ----------------------------------------------
+
+
+@pytest.fixture
+def reader_home(tmp_path, monkeypatch):
+    """Claude Code, Codex and Cursor in one home, with the project work/api."""
+    offline_catalog(monkeypatch)
+    home = make_home(tmp_path, "claude_code/2.1.283", "codex/0.159.2", "cursor/3.21.16")
+    write_cursor_fixture_state(home)
+    return home, home / "work/api"
+
+
+def one_row_kit():
+    return parse_kit(export_kit([KitSkill("absent", PUBLIC, COMMIT, "skills/absent")]))
+
+
+def scope_of(home: Path, project: Path, client: str):
+    scope, _ = compare(home, project, one_row_kit(), client=client)
+    return scope
+
+
+def third_party(home: Path, on: bool) -> None:
+    cursor_db(home).unlink()
+    flags = {"thirdPartyExtensibilityEnabled": on}
+    write_cursor_state(home, {**cursor_state_rows(home), REACTIVE_KEY: flags})
+
+
+def test_codex_and_cursor_both_read_the_folder_a_codex_skill_goes_to(reader_home):
+    home, project = reader_home
+    scope = scope_of(home, project, "codex")
+    assert scope.target == str(project / ".agents/skills")
+    assert (scope.readers, scope.readers_known) == (("codex", "cursor"), True)
+
+
+def test_cursor_reads_claude_codes_folder_only_with_third_party_on(reader_home):
+    home, project = reader_home
+    scope = scope_of(home, project, "claude_code")
+    assert scope.target == str(project / ".claude/skills")
+    assert (scope.readers, scope.readers_known) == (("claude_code", "cursor"), True)
+    third_party(home, on=False)
+    scope = scope_of(home, project, "claude_code")
+    assert (scope.readers, scope.readers_known) == (("claude_code",), True)
+
+
+def test_cursor_alone_reads_its_own_folder(reader_home):
+    home, project = reader_home
+    scope = scope_of(home, project, "cursor")
+    assert scope.target == str(project / ".cursor/skills")
+    assert (scope.readers, scope.readers_known) == (("cursor",), True)
+
+
+def test_without_cursor_codex_reads_its_folder_alone(sandbox_b):
+    home, project = sandbox_b
+    scope, _ = compare(home, project, one_row_kit())
+    assert (scope.readers, scope.readers_known) == (("codex",), True)
+
+
+def test_readers_are_unknown_when_cursors_switch_cannot_be_read(reader_home):
+    home, project = reader_home
+    cursor_db(home).unlink()
+    cursor_db(home).write_text("not a database")
+    scope = scope_of(home, project, "claude_code")
+    assert scope.readers_known is False
+    assert scope_of(home, project, "codex").readers_known is True  # Cursor reads it anyway
+
+
+def test_readers_are_unknown_when_cursor_is_off_in_kitden(reader_home):
+    home, project = reader_home
+    set_client(home, "cursor", on=False)
+    for client in ("claude_code", "codex"):
+        scope = scope_of(home, project, client)
+        assert scope.readers_known is False, client
+        assert "cursor" not in scope.readers
+
+
+def test_an_unavailable_place_has_no_target_and_no_known_readers(reader_home):
+    home, _ = reader_home
+    scope = scope_of(home, home / "work/nowhere", "codex")
+    assert (scope.target, scope.readers, scope.readers_known, scope.taken) == (
+        None,
+        (),
+        False,
+        None,
+    )
+
+
+# --- The target check ----------------------------------------------------------------------
+
+
+def test_the_target_is_free_for_a_new_name(reader_home):
+    home, project = reader_home
+    assert target_problem(scope_of(home, project, "codex"), "absent", "absent") is None
+
+
+def test_the_target_path_taken_by_a_file_a_folder_or_a_dangling_link(reader_home):
+    home, project = reader_home
+    target = project / ".agents/skills"
+    target.mkdir(parents=True, exist_ok=True)
+    (target / "a-file").write_text("x")
+    (target / "a-folder").mkdir()
+    (target / "a-link").symlink_to(home / "nowhere")
+    scope = scope_of(home, project, "codex")
+    for name in ("a-file", "a-folder", "a-link"):
+        assert target_problem(scope, name, name) == TARGET_TAKEN, name
+
+
+@pytest.mark.parametrize(
+    ("client", "name"),
+    [
+        ("codex", "docker-expert"),  # inherited from the user's own skills
+        ("codex", "pixel-art"),  # turned off
+        ("codex", "Docker-Expert"),  # case does not count
+        ("claude_code", "brainstorming"),  # in a plugin
+        ("claude_code", "brandkit"),  # also in Cursor, which reads the folder
+    ],
+)
+def test_a_skill_with_that_name_in_any_reader_takes_the_name(reader_home, client, name):
+    home, project = reader_home
+    assert target_problem(scope_of(home, project, client), name, name) == NAME_TAKEN
+
+
+def test_a_skill_only_cursor_has_takes_the_name_for_codex_too(reader_home):
+    home, project = reader_home
+    write_skill(home / ".cursor/skills/cursor-only", {"SKILL.md": "---\nname: cursor-only\n---\n"})
+    assert (
+        target_problem(scope_of(home, project, "codex"), "cursor-only", "cursor-only") == NAME_TAKEN
+    )
+    assert (
+        target_problem(scope_of(home, project, "claude_code"), "cursor-only", "cursor-only")
+        == NAME_TAKEN
+    )
+    third_party(home, on=False)  # then Cursor does not read Claude Code's folder
+    assert (
+        target_problem(scope_of(home, project, "claude_code"), "cursor-only", "cursor-only") is None
+    )
+
+
+def test_an_incomplete_place_or_reader_has_no_free_target(reader_home):
+    home, project = reader_home
+    (project / ".codex").mkdir(exist_ok=True)
+    (project / ".codex/config.toml").write_text("not = [toml")
+    assert target_problem(scope_of(home, project, "codex"), "absent", "absent") == TARGET_UNREAD
+    # Cursor reads the Codex folder too: its own unread file leaves the target unsure.
+    (project / ".codex/config.toml").unlink()
+    (home / ".cursor/mcp.json").write_text("{ not json")
+    assert target_problem(scope_of(home, project, "codex"), "absent", "absent") == TARGET_UNREAD
+
+
+def _broken(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("not = [toml" if path.suffix == ".toml" else "{ not json")
+
+
+def _trust(home: Path, folder: Path) -> None:
+    config = home / ".codex/config.toml"
+    config.write_text(config.read_text() + f'\n[projects."{folder}"]\ntrust_level = "trusted"\n')
+
+
+@pytest.mark.parametrize("client", ["codex", "claude_code", "cursor"])
+def test_an_unread_file_in_another_project_does_not_refuse_the_add(reader_home, client):
+    home, project = reader_home
+    _broken(home / "work/site/.cursor/mcp.json")  # Cursor's, in a project Cursor knows
+    _broken(home / "work/untrusted/.codex/config.toml")
+    scope, rows = compare(home, project, one_row_kit(), client=client)
+    assert {p.owner_client for p in build_inventory(home).problems} == {"codex", "cursor"}
+    assert scope.complete and scope.taken is not None
+    assert rows["absent"] == ("Missing", True)
+    assert target_problem(scope, "absent", "absent") is None
+
+
+@pytest.mark.parametrize(
+    "where",
+    ["work/api/.codex/config.toml", "work/.codex/config.toml", ".cursor/mcp.json"],
+)
+def test_an_unread_file_here_above_or_of_the_user_still_refuses(reader_home, where):
+    # In the chosen project, in a known project folder above it, or in no project at all.
+    home, project = reader_home
+    _trust(home, home / "work")
+    _broken(home / where)
+    scope, rows = compare(home, project, one_row_kit(), client="codex")
+    assert target_problem(scope, "absent", "absent") == TARGET_UNREAD
+    if ".codex" in where:  # Codex's own place is unread: its row cannot be verified
+        assert not scope.complete
+        assert rows["absent"] == ("Cannot verify", False)
+    else:  # Cursor's, a reader of the folder
+        assert scope.taken is None
+
+
+def test_a_name_that_is_not_one_folder_is_refused(reader_home):
+    home, project = reader_home
+    scope = scope_of(home, project, "codex")
+    for bad in ("../x", "a/b", "", ".", "..", "a\x00b"):
+        assert target_problem(scope, bad, "fine") == TARGET_UNKNOWN, bad
+        assert target_problem(scope, "fine", bad) == TARGET_UNKNOWN, bad
+
+
+def test_the_target_check_writes_nothing(reader_home):
+    home, project = reader_home
+    before = snapshot(home)
+    target_problem(scope_of(home, project, "codex"), "absent", "absent")
+    assert snapshot(home) == before
+
+
+# --- Fix round 1: the target check takes the skill's name and its folder --------------------
+
+
+def test_the_name_and_the_folder_are_checked_each_for_itself(reader_home):
+    home, project = reader_home
+    target = project / ".agents/skills"
+    target.mkdir(parents=True, exist_ok=True)
+    (target / "a-folder").mkdir()
+    scope = scope_of(home, project, "codex")
+    # A renamed copy: its folder is free, its name is taken by the user's own skill.
+    assert target_problem(scope, "docker-expert", "free-folder") == NAME_TAKEN
+    # The name is free, the folder is not.
+    assert target_problem(scope, "fresh-name", "a-folder") == TARGET_TAKEN
+    assert target_problem(scope, "fresh-name", "free-folder") is None
+
+
+def test_an_unknown_reader_leaves_no_free_target(reader_home):
+    home, project = reader_home
+    write_skill(home / ".cursor/skills/cursor-only", {"SKILL.md": "---\nname: cursor-only\n---\n"})
+    set_client(home, "cursor", on=False)  # still installed, but Kitden does not read it
+    scope = scope_of(home, project, "codex")
+    assert target_problem(scope, "cursor-only", "cursor-only") == READERS_UNKNOWN
+    assert target_problem(scope, "absent", "absent") == READERS_UNKNOWN
+
+
+def test_an_untrusted_codex_project_gives_codexs_own_refusal(reader_home):
+    home, _ = reader_home
+    untrusted = home / "work/untrusted"
+    scope = scope_of(home, untrusted, "codex")
+    assert target_problem(scope, "absent", "absent") == (
+        "Codex does not trust untrusted yet, so it would not load the skill there."
+    )
+
+
 # --- Fix round 2: one read copy is not proof when a same-name folder was not read ------------
 
 
@@ -1040,7 +1347,11 @@ def test_an_unopened_twin_in_another_skills_folder_makes_the_copy_unsure(sandbox
     assert rows["lint"] == ("Cannot verify", False)
     assert rows["pixel-art"] == ("Off", False)
     assert rows["docker-expert"] == ("Multiple copies", False)
-    assert rows["absent"] == ("Missing", True)
+    # The scan names the locked folder as a problem of the client, so a name with no copy is
+    # not Missing either (see test_an_unopened_category_folder_is_not_missing); not a twin.
+    assert not scope.complete
+    assert "absent" not in scope.unread_twins
+    assert rows["absent"] == ("Cannot verify", False)
 
 
 @needs_limits
@@ -1093,6 +1404,33 @@ def test_a_twin_the_inventory_does_not_hold_makes_the_copy_unsure(sandbox_b):
 
 
 @needs_limits
+def test_a_skills_folder_that_can_be_entered_but_not_listed_makes_the_copy_unsure(sandbox_b):
+    home, project = sandbox_b
+    held = found(home)  # read before the folder changed
+    skills = project / ".agents/skills"
+    # The same name in a folder of another name: not found by its name, and not listed.
+    write_skill(skills / "renamed", {"SKILL.md": "---\nname: review\n---\nOther.\n"})
+    mode = skills.stat().st_mode
+    skills.chmod(0o100)
+    try:
+        kit = recipient_kit()
+        scope = local_scope(
+            held["inventory"],
+            held["discovery"],
+            held["changes"],
+            str(project),
+            "codex",
+            kit,
+            held["adapters"],
+        )
+    finally:
+        skills.chmod(mode)
+    rows = {r.name: (r.status, r.can_proceed) for r in compare_kit(kit, scope)}
+    assert "review" in scope.unread_twins
+    assert rows["review"] == ("Cannot verify", False)
+
+
+@needs_limits
 def test_an_unopened_twin_in_the_copys_own_folder_makes_it_unsure(sandbox_b):
     home, project = sandbox_b
     skills = project / ".agents/skills"
@@ -1122,3 +1460,35 @@ def test_a_kit_name_that_differs_only_by_case_is_still_here(sandbox_b):
     assert len(scope.skills["Review"]) == 1
     assert scope.unread_twins == frozenset()
     assert rows == {"Review": ("Already here", False)}
+
+
+# --- Follow-up: the home folder and the user-wide skills folder by identity -------------------
+
+
+def _other_case(path: Path) -> Path:
+    return path.with_name(path.name.swapcase())
+
+
+def test_a_home_project_spelled_in_another_case_gets_no_target(reader_home):
+    home, _ = reader_home
+    spelled = _other_case(home)
+    if not spelled.exists():
+        pytest.skip("this disk tells names apart by case")
+    edit_json(home / ".claude.json", lambda d: d["projects"].setdefault(str(spelled), {}))
+    scope = scope_of(home, spelled, "claude_code")
+    assert scope.unavailable is None
+    assert scope.target is None
+    assert target_problem(scope, "absent", "absent") == TARGET_UNKNOWN
+
+
+@pytest.mark.parametrize("client", ["codex", "claude_code", "cursor"])
+def test_an_identity_check_that_fails_gives_no_target(reader_home, monkeypatch, client):
+    home, project = reader_home
+    adapter = {a.id: a for a in default_adapters(home)}[client]
+    assert kit_target(adapter, str(project)) is not None
+
+    def fails(a, b):
+        raise PermissionError("cannot tell")
+
+    monkeypatch.setattr(os.path, "samefile", fails)
+    assert kit_target(adapter, str(project)) is None

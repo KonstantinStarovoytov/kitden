@@ -8,6 +8,7 @@ writes are minimal JSON edits of `mcp.json`.
 import json
 import os
 import sqlite3
+import stat
 from contextlib import closing
 from pathlib import Path
 from typing import Any
@@ -24,14 +25,17 @@ from kitden.clients.base import (
     expand,
     file_source,
     file_step,
+    holds_skill,
     hook_items,
     instruction_items,
     is_direct_entry,
     is_home,
     is_own_skill,
+    listed,
     mcp_items,
     project,
     skill_name,
+    unread,
     visible_folders,
     waits_to_be_asked,
 )
@@ -75,9 +79,16 @@ LOCAL_HINT = "Cursor loads it from its local plugins folder."
 INSTALLED_PREFIX = "cursor.plugins.installedIds."
 SWITCHES = ("thirdPartyExtensibilityEnabled", "importPluginsFromClaudeOnBoot")
 MAX_SKILL_DEPTH = 4
+# Entries a look below a folder past MAX_SKILL_DEPTH visits for a SKILL.md before it stops.
+MAX_LOOK = 200
 
 
-def _skills_in(folder: Path, depth: int = MAX_SKILL_DEPTH) -> list[tuple[str, Path, Path | None]]:
+def _skills_in(
+    folder: Path,
+    read: Reader | None = None,
+    depth: int = MAX_SKILL_DEPTH,
+    root: Path | None = None,
+) -> list[tuple[str, Path, Path | None]]:
     """Skills in `folder`, sub-folders too, up to `depth` levels down.
 
     checked 2026-11-14 (https://cursor.com/docs/context/skills, "Nested skill directories"):
@@ -86,32 +97,61 @@ def _skills_in(folder: Path, depth: int = MAX_SKILL_DEPTH) -> list[tuple[str, Pa
     own code reads them only with third-party on (checked 2026-11-15). A folder with a
     `SKILL.md` is a skill (not searched further); one without is a category. Hidden folders and
     symlinked category folders are skipped; a symlinked skill folder still counts, with its link.
+
+    checked 2026-12-13 (https://docs.grok.com/build/agents-window/skills, "Nested skill
+    directories"): Cursor walks the skills folder with no depth named, so a category Kitden does
+    not enter for its own limit, with a SKILL.md below it (_skill_below), is a problem of `read`
+    for `root`, the skills folder: not read in full. So is a folder or SKILL.md that cannot be
+    read.
     """
-    if depth < 1:
-        return []
-    try:
-        entries = sorted(folder.iterdir()) if folder.is_dir() else []
-    except OSError:
-        return []
+    root = root or folder
     found: list[tuple[str, Path, Path | None]] = []
-    for entry in entries:
+    for entry in listed(folder, read):
         if entry.name.startswith("."):
             continue
         try:
-            if not entry.is_dir():
+            if not stat.S_ISDIR(entry.stat().st_mode):
                 continue
-            skill_md = entry / "SKILL.md"
-            is_skill = skill_md.is_file()
             is_link = entry.is_symlink()
-            md_is_link = is_skill and skill_md.is_symlink()
-        except OSError:
+        except FileNotFoundError:
             continue
-        if is_skill:
-            link = entry if is_link or md_is_link else None
-            found.append((skill_name(skill_md), Path(os.path.realpath(skill_md)), link))
-        elif depth > 1 and not is_link:
-            found += _skills_in(entry, depth - 1)
+        except OSError as error:
+            unread(read, entry, error)
+            continue
+        if holds_skill(entry, read):
+            skill_md = entry / "SKILL.md"
+            link = entry if is_link or skill_md.is_symlink() else None
+            found.append((skill_name(skill_md, read), Path(os.path.realpath(skill_md)), link))
+        elif is_link or (read is not None and read.failed(entry)):
+            continue
+        elif depth > 1:
+            found += _skills_in(entry, read, depth - 1, root)
+        elif read is not None and not read.failed(root) and _skill_below(entry):
+            read.problem(root, UnknownReason.NOT_READ_IN_FULL)
     return found
+
+
+def _skill_below(folder: Path) -> bool:
+    """Whether a skill may sit below `folder`, past Kitden's depth: below it, outside hidden
+    folders as Cursor reads them, an entry named SKILL.md (any case), a link (never followed) or
+    a folder that cannot be listed, or more than MAX_LOOK entries. Reads no file."""
+    stack, seen = [folder], 0
+    while stack:
+        try:
+            with os.scandir(stack.pop()) as entries:
+                for entry in entries:
+                    seen += 1
+                    if seen > MAX_LOOK:
+                        return True
+                    if entry.name.startswith("."):
+                        continue
+                    if entry.is_symlink() or entry.name.lower() == "skill.md":
+                        return True
+                    if entry.is_dir(follow_symlinks=False):
+                        stack.append(Path(entry.path))
+        except OSError:
+            return True
+    return False
 
 
 def _switches(flags: dict) -> tuple[bool, bool]:
@@ -184,9 +224,9 @@ class CursorAdapter(ClientAdapter):
             servers = as_dict(read.json(mcp_path)).get("mcpServers")
             scan.items += mcp_items(CLIENT, servers, mcp_path, Scope.PROJECT, project=path)
 
-        scan.items += self._skills(self.home, Scope.USER, None, third_party)
+        scan.items += self._skills(read, self.home, Scope.USER, None, third_party)
         for path in workspaces:
-            scan.items += self._skills(Path(path), Scope.PROJECT, path, third_party)
+            scan.items += self._skills(read, Path(path), Scope.PROJECT, path, third_party)
 
         scan.items += self._instructions(workspaces)
         scan.items += self._plugins(installed)
@@ -418,7 +458,7 @@ class CursorAdapter(ClientAdapter):
         return out
 
     def _skills(
-        self, root: Path, scope: Scope, project_path: str | None, third_party: bool
+        self, read: Reader, root: Path, scope: Scope, project_path: str | None, third_party: bool
     ) -> list[Item]:
         folders = [
             (root / ".cursor/skills", CLIENT, SourceKind.FOLDER),
@@ -431,7 +471,7 @@ class CursorAdapter(ClientAdapter):
             ]
         items = []
         for folder, owner, kind in folders:
-            for name, real, link in _skills_in(folder):
+            for name, real, link in _skills_in(folder, read):
                 source = Source(
                     kind=kind,
                     path=str(real),

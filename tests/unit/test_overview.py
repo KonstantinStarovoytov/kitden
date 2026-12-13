@@ -1318,3 +1318,29 @@ def test_skills_kitden_cannot_tell_for_are_not_counted_as_cut():
     assert card["line"] == "2 skills were shortened in the last chat. No limit helps."
     assert card["action"]["label"] == "Open in Context"
     assert "reveal" not in card["action"]
+
+
+def test_a_place_two_clients_could_not_read_is_one_card_naming_both(tmp_path):
+    from kitden.model import ReadStatus, Source, SourceKind, UnknownReason
+    from kitden.views.overview import unreadable_cards
+
+    home = make_home(tmp_path, "claude_code/2.1.283")
+    inventory = build_inventory(home)
+    path = str(home / ".claude/skills/closed")
+    inventory.problems = [
+        Source(
+            kind=SourceKind.FILE,
+            path=path,
+            owner_client=owner,
+            read_status=ReadStatus.UNKNOWN,
+            unknown_reason=UnknownReason.NO_ACCESS,
+        )
+        for owner in ("cursor", "claude_code")
+    ]
+    [card] = unreadable_cards(inventory)
+    assert card["clients"] == ["claude_code", "cursor"]
+    assert card["line"] == (
+        "In your Claude Code and Cursor settings: there is no permission to read it, so items "
+        "from Claude Code and Cursor may be missing or wrong."
+    )
+    assert card["action"] == {"label": "Copy path", "copy": path}

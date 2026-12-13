@@ -141,6 +141,18 @@ nothing from it.
 - When you make a Kit and agree to it, to download from GitHub the public copy of a skill you
   matched to a catalog result, so its files can be compared with yours. It is kept in the
   `discovery` folder, as for an add. Never in the demo.
+- To check a skill from a Kit before it is added, only when you ask for the rows you picked
+  (**Check selected sources**, then **Check**), and only for a picked skill that is missing in
+  the project: one request for the repository's file list at the Kit's commit, then one for
+  each file in the skill's folder, or one archive for a skill at the repository's root. A copy
+  Kitden already keeps is compared with the file list instead, once while Kitden runs, and
+  fetched again only if it differs. Every address carries the Kit's repository, folder and
+  commit, nothing from this computer; no sign-in is used. The copy is kept in the
+  `discovery` folder, as for an add, and survives a restart; so does the copy an add is made
+  from. The Kit file, the chosen project and the check's result are kept in memory only, so
+  after a restart the check runs again on the kept copy. An add made from it is an ordinary
+  change: its record keeps the check's id and the project, as any add keeps its request. Never
+  in the demo.
 - When you choose a public copy for a Kit item, to search a catalog with the words in the box.
   The item's name is put in the box; nothing is sent until you first press Search. After that
   the search follows what you type, as in **+ Add**.

@@ -5,6 +5,7 @@ import contextlib
 import html
 import importlib
 import json
+import os
 import re
 import secrets
 import sys
@@ -90,6 +91,7 @@ from kitden.changes.batch import (
     step_rows,
 )
 from kitden.changes.client_cli import CommandRunner
+from kitden.changes.copy_folder import CopyRefusedError
 from kitden.changes.engine import (
     ChangeRefusedError,
     Engine,
@@ -111,11 +113,20 @@ from kitden.clients.base import (
 from kitden.clients.choice import clients_on, off_clients, set_client
 from kitden.clients.claude_code import user_folder
 from kitden.command import installed_command
-from kitden.discovery import Discovery, configured_entry, short_name
+from kitden.discovery import (
+    KIT_AGAIN,
+    KIT_ID,
+    KIT_INCOMPLETE,
+    KIT_NAME,
+    Discovery,
+    KitRecord,
+    configured_entry,
+    short_name,
+)
 from kitden.gateways import data_dir
 from kitden.kits import MAX_BYTES as KIT_MAX_BYTES
 from kitden.kits import MAX_ITEMS as KIT_MAX_ITEMS
-from kitden.kits import KitError, compare_kit, export_kit, parse_kit
+from kitden.kits import Kit, KitError, KitSkill, compare_kit, export_kit, parse_kit
 from kitden.local_gateway.project import project_chain, project_chains
 from kitden.local_gateway.settings import CLIENT as KITDEN
 from kitden.local_gateway.settings import (
@@ -189,6 +200,7 @@ from kitden.views.kit_sources import (
     local_scope,
     place_problem,
     share_candidates,
+    target_problem,
 )
 from kitden.views.library import KINDS, LIST_SHOWS, SHOWS, library, library_list
 from kitden.views.library_map import cursor_imports, library_map
@@ -207,6 +219,7 @@ from kitden.views.setup_server import (
 from kitden.views.skills import (
     library_offers,
     project_skills,
+    read_skill,
     skill_catalog,
     skill_keepers,
     skill_readers,
@@ -343,6 +356,13 @@ KIT_BODY = 2 * KIT_MAX_BYTES + 4096
 KIT_IDS_BODY = 16 * 1024
 ITEM_ID = re.compile(r"[0-9a-f]{16}")  # model._hash
 CATALOG_ID = re.compile(r"[0-9a-f]{24}")  # discovery.row_key
+KIT_ROWS = f"Choose 1 to {KIT_MAX_ITEMS} different rows."
+NOT_A_SKILL = "Choose a skill."  # a Kit's plugin or server row: only skills are added
+SKILL_TEXT = 20000  # the part of a SKILL.md a review shows, as the catalog's details do
+# A Kit add's Apply when the clients that read its folder are not the ones the preview showed.
+KIT_READERS = "Who reads that folder changed."
+# A Kit add's Apply when the folder it would go to now is not the one the preview showed.
+KIT_PLACE = "The folder this skill goes to changed."
 
 
 async def bounded_body(request: Request, limit: int) -> bytes | None:
@@ -1587,6 +1607,9 @@ def create_app(
                 if offer is None:
                     raise ValueError("This plugin is not in a marketplace on this computer.")
                 steps = install_steps(adapters, offer, clients, _project_param(params))
+        elif action == SKILL_INSTALL and KIT_ID.fullmatch(str(params.get("discovery") or "")):
+            steps, skill = await asyncio.to_thread(_kit_steps, targets, params)
+            copied = [skill]
         elif action == SKILL_INSTALL:
             wanted = str(params.get("skill", ""))
             project = _project_param(params)
@@ -1812,6 +1835,100 @@ def create_app(
         if stuck:
             raise ValueError(unread_refusal(str(action), stuck))
         return Built(steps, items, left_out, copied, align)
+
+    def _kit_place_now(targets: list, params: dict):
+        """A Kit add's record and place as they are now, or ValueError with why it cannot go
+        ahead: one project, the record's own, never all projects; the record's client alone; the
+        checked copy unchanged; the place free, as resolve checked it."""
+        assert discovery is not None  # a record exists only with a home folder
+        project = _project_param(params)
+        if project is None:
+            raise ValueError("Choose a project.")
+        clients = list(dict.fromkeys(_clients(targets)))
+        if len(clients) != 1:
+            raise ValueError("Choose one client.")
+        record = discovery.kit_record(str(params["discovery"]), clients[0], project)
+        if record is None:
+            raise ValueError(KIT_AGAIN)
+        kit = Kit((KitSkill(record.name, record.repo, record.commit, record.path),))
+        changes = list(change_engine().changes.values())
+        scope = local_scope(
+            state.inventory, discovery, changes, project, record.client, kit, adapters
+        )
+        problem = scope.unavailable or target_problem(scope, record.name, record.name)
+        if problem is not None:
+            raise ValueError(problem)
+        return record, project, scope
+
+    def _kit_steps(targets: list, params: dict) -> tuple[list[Step], dict]:
+        """A Kit skill's add, bound by its record (Discovery.kit_record), not by what the page
+        sends (_kit_place_now). The engine refuses a copy whose files are not the checked ones,
+        at preview and before Apply; _kit_apply_problem checks the place again before Apply."""
+        assert discovery is not None
+        record, project, _ = _kit_place_now(targets, params)
+        try:
+            folder = discovery.kit_copy(record)
+        except (OSError, CopyRefusedError):  # never a path in the answer
+            raise ValueError(KIT_AGAIN) from None
+        skill = {
+            **read_skill(folder),
+            "name": record.name,
+            "path": str(folder),
+            "installed": {},
+            "routes": {record.client: "ready"},
+            "id": record.id,
+            "commit": record.commit,
+        }
+        steps = skill_steps(adapters, skill, [record.client], _found_clients(), project)
+        for step in steps:
+            if step.copy is not None:
+                step.copy.content_hash = record.digest  # the files resolve checked
+        return steps, skill
+
+    def _kit_adds(change: Change) -> list[dict]:
+        """The Kit adds among a change's kept requests: the one test an Apply makes."""
+        bodies = change.request if isinstance(change.request, list) else []
+        return [
+            b
+            for b in bodies
+            if isinstance(b, dict)
+            and b.get("action") == SKILL_INSTALL
+            and isinstance(b.get("params"), dict)
+            and KIT_ID.fullmatch(str(b["params"].get("discovery") or ""))
+        ]
+
+    def _kit_apply_problem(change: Change, adds: list[dict]) -> str | None:
+        """Why a Kit add's place is no longer the one its preview showed, else None: the record
+        and the place are checked again (_kit_place_now), the folder it goes to now must be the
+        one the previewed step writes to (by real path; the skill's own folder is not there
+        yet, so its parent and its name), and the clients that read the folder must be the ones
+        the preview named."""
+        for body in adds:
+            key = str(body["params"]["discovery"])
+            given = body.get("targets")
+            targets = given if isinstance(given, list) else []
+            try:
+                record, _, scope = _kit_place_now(targets, body["params"])
+            except ValueError as error:
+                return str(error)
+            copies = [
+                s.copy
+                for s in change.steps
+                if s.copy is not None and Path(s.copy.source).parent.name == key
+            ]
+            # The engine saved each target's real path at preview (_preview_copies). Its folder
+            # as saved, that folder's real path now and the real path of today's place must be
+            # one and the same string.
+            place = os.path.realpath(str(scope.target))
+            for c in copies:
+                saved = str(Path(c.target).parent)
+                if Path(c.target).name != record.name or not (
+                    saved == os.path.realpath(saved) == place
+                ):
+                    return KIT_PLACE
+            if not copies or any(sorted(c.readers) != sorted(scope.readers) for c in copies):
+                return KIT_READERS
+        return None
 
     def _picked(body: dict) -> str | None:
         """The folder of the project picked at the top of the page, if any."""
@@ -2047,6 +2164,15 @@ def create_app(
             if held:
                 names = join_words([CLIENT_WORDS[c] for c in dict.fromkeys(held)])
                 return _error(f"Turn {names} on to {verb} this.", 422)
+        change = change_engine().changes[change_id]
+        # A Kit add's place is checked again before Apply, on a fresh read of the setup (the
+        # preview used the last one): the draft stays, nothing is written.
+        adds = _kit_adds(change) if verb == "apply" else []
+        if adds and change.state is ChangeState.PREVIEWED:
+            await state.rescan()
+            problem = await asyncio.to_thread(_kit_apply_problem, change, adds)
+            if problem is not None:
+                return _error(problem, 409)
         if verb == "apply":
             # The tray sends the titles it shows now; the rows keep them (changes/batch.py).
             retitle(change_engine().changes[change_id], (await _body(request)).get("titles"))
@@ -2248,10 +2374,11 @@ def create_app(
                 "Could not read this source. Try again; GitHub may have reached its limit.", 400
             )
 
-    # Kits (slice C): a short list of public references to share, and a comparison of one with
-    # this computer. Read only: neither route changes a client or keeps the file, its values or
-    # the result. Only export goes online, and only for a public copy the sender picked and
-    # agreed to download; never in the demo.
+    # Kits: a short list of public references to share, a comparison of one with this computer,
+    # and a check of the public sources of the rows picked to add. Read only: no route changes a
+    # client or keeps the file, its values or the result; an add is an ordinary skill.install
+    # (_kit_steps). Export goes online only for a public copy the sender picked and agreed to
+    # download; resolve only for the rows picked, on that request. Never in the demo.
 
     async def _kit_request(request: Request, limit: int, fields: set[str]):
         """The request's fields, or the answer that refuses it."""
@@ -2364,8 +2491,9 @@ def create_app(
         scope = await asyncio.to_thread(
             local_scope, state.inventory, discovery, changes, *place, kit, adapters
         )
-        rows = [
-            {
+        rows = []
+        for r in compare_kit(kit, scope):
+            row = {
                 "ordinal": r.ordinal,
                 "name": r.name,
                 "kind": r.kind,
@@ -2373,8 +2501,99 @@ def create_app(
                 "status": r.status,
                 "reason": r.reason,
             }
-            for r in compare_kit(kit, scope)
-        ]
+            item = kit.items[r.ordinal - 1]
+            if isinstance(item, KitSkill):
+                # The reference the parser accepted: the page shows it before a source check.
+                row.update(repo=item.repo, commit=item.commit, path=item.path)
+            rows.append(row)
+        return JSONResponse({"rows": rows})
+
+    def _kit_rows(given: object) -> TypeGuard[list[int]]:
+        """1 to 50 different row numbers, counted from 1; the Kit's length is checked later."""
+        if not isinstance(given, list) or not 1 <= len(given) <= KIT_MAX_ITEMS:
+            return False
+        numbers = all(type(n) is int and n >= 1 for n in given)
+        return numbers and len(set(given)) == len(given)
+
+    def _checked(record: KitRecord, scope) -> dict:
+        """What the page shows of a checked source for review: where it comes from, as the
+        catalog's details say it, its files, and the folder it would be added to and who reads
+        that folder, as a preview names them."""
+        info = read_skill(record.folder)
+        text = (record.folder / "SKILL.md").read_bytes().decode("utf-8", "replace")
+        return {
+            "id": record.id,
+            "repo": record.repo,
+            "commit": record.commit,
+            "path": record.path,
+            "description": info["description"],
+            "content": text[:SKILL_TEXT],
+            "content_cut": len(text) > SKILL_TEXT,
+            "files": info["files"],
+            "target": str(Path(scope.target) / record.name),
+            "readers": list(scope.readers),
+            "readers_known": scope.readers_known,
+        }
+
+    def _resolve_rows(kit: Kit, asked: list[int], project: str, client: str) -> list[dict]:
+        """Each asked row, in the order asked: its checked source, or why not. Only a skill
+        that is Missing here and has a free place is checked, one row after another, and a
+        source two rows share is read once."""
+        assert discovery is not None
+        changes = list(change_engine().changes.values())
+        scope = local_scope(state.inventory, discovery, changes, project, client, kit, adapters)
+        rows = compare_kit(kit, scope)
+        failed: dict[tuple[str, str, str], str] = {}
+        answers = []
+        for n in asked:
+            item, row = kit.items[n - 1], rows[n - 1]
+            answer: dict = {"ordinal": n, "name": row.name}
+            if not isinstance(item, KitSkill):
+                reason = NOT_A_SKILL
+            elif row.key != "missing":
+                reason = row.status
+            else:
+                reason = target_problem(scope, item.name, item.name)
+            if reason is None and isinstance(item, KitSkill):
+                source = (item.repo, item.commit, item.path)
+                made = failed.get(source) or discovery.resolve_kit_skill(
+                    item, client, project, online=not stand_ins
+                )
+                if isinstance(made, str):
+                    reason = made
+                    if made != KIT_NAME:  # the name is the row's own; the rest is the source's
+                        failed[source] = made
+                else:
+                    try:
+                        answer.update(_checked(made, scope))
+                    except OSError:
+                        reason = KIT_INCOMPLETE
+            if reason is not None:
+                answer["reason"] = reason
+            answers.append(answer)
+        return answers
+
+    async def kit_resolve(request: Request) -> JSONResponse:
+        """Check the public sources of the rows the person picked, at their commits. It goes
+        online only on this request, only for those rows, and never in the demo."""
+        given = await _kit_request(request, KIT_BODY, {"project", "client", "text", "rows"})
+        if isinstance(given, JSONResponse):
+            return given
+        text, asked = given.get("text"), given.get("rows")
+        if not isinstance(text, str):
+            return _error("Choose a Kit file.", 400)
+        if not _kit_rows(asked):
+            return _error(KIT_ROWS, 400)
+        place = _kit_place(given)
+        if isinstance(place, JSONResponse):
+            return place
+        try:
+            kit = parse_kit(text)
+        except KitError as error:
+            return _error(str(error), 422)
+        if max(asked) > len(kit.items):
+            return _error(KIT_ROWS, 400)
+        rows = await asyncio.to_thread(_resolve_rows, kit, asked, *place)
         return JSONResponse({"rows": rows})
 
     async def commands(request: Request) -> JSONResponse:
@@ -2487,6 +2706,7 @@ def create_app(
             Route("/api/discovery/details", discovery_details, methods=["POST"]),
             Route("/api/kits/export", kit_export, methods=["POST"]),
             Route("/api/kits/compare", kit_compare, methods=["POST"]),
+            Route("/api/kits/resolve", kit_resolve, methods=["POST"]),
             Route("/api/explain", _read_model(_explain)),
             Route("/api/overview", _read_model(_overview)),
             Route("/api/gateway-view", _read_model(_gateway_view)),

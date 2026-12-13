@@ -332,13 +332,24 @@ class LocalScope:
     copy with that name (case does not count). `complete` is False when part of the place could
     not be read. `unavailable` is a reason the place cannot be compared at all. `needs_sign_in`
     holds registry ids known to need sign-in. `unread_twins` holds lower-case names with one copy
-    here and maybe another same-name folder Kitden could not read."""
+    here and maybe another same-name folder Kitden could not read.
+
+    For adding a skill later: `target` is the folder an added skill would go to, `readers` the
+    clients found here that read that folder, and `readers_known` False when Kitden cannot tell
+    whether another client reads it too. `taken` holds every skill name any reader has here, on
+    or off, in lower case; None when part of a reader's place could not be read. `refusal` is
+    why the client's add would refuse the target (an untrusted Codex project), in its words."""
 
     skills: Mapping[str, Sequence[LocalSkill]]
     complete: bool = True
     unavailable: str | None = None
     needs_sign_in: frozenset[str] = field(default_factory=frozenset)
     unread_twins: frozenset[str] = field(default_factory=frozenset)
+    target: str | None = None
+    readers: tuple[str, ...] = ()
+    readers_known: bool = False
+    taken: frozenset[str] | None = None
+    refusal: str | None = None
 
 
 @dataclass(frozen=True)

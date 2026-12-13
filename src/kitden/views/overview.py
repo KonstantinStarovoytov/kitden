@@ -58,6 +58,7 @@ READ_PROBLEMS = {
     UnknownReason.UNRECOGNIZED_FORMAT: "The file format is not recognized",
     UnknownReason.PARSE_ERROR: "The file has a syntax error",
     UnknownReason.NO_ACCESS: "There is no permission to read it",
+    UnknownReason.NOT_READ_IN_FULL: "It was not read in full",
 }
 KIND_WORDS = {"mcp_server": "MCP server", "plugin": "plugin", "skill": "skill"}
 # A card's icon: lucide names the page has (icons.js), or a client's mark.
@@ -92,20 +93,27 @@ def _card(id, group, icon, name, line, clients, action, block) -> dict:
 def unreadable_cards(inventory) -> list[dict]:
     """A card per file Kitden could not read. Its line says where the file is (a project's
     folder name, or the client's own settings), and "Copy path" gives the path: main pages show
-    no path."""
+    no path. A place several clients could not read (Cursor also reads Claude Code's and the
+    shared skills folders) is one card that names each of them, by its first problem."""
     cards = []
     projects = sorted((p.path for p in inventory.projects), key=len, reverse=True)
+    places: dict[str, list] = {}
     for problem in inventory.problems:
-        where = problem.path or CLIENT_WORDS.get(problem.owner_client, problem.owner_client)
+        owner = str(problem.owner_client)
+        where = str(problem.path or CLIENT_WORDS.get(owner, owner))
+        places.setdefault(where, []).append(problem)
+    for where, found in places.items():
+        problem = found[0]
+        owners = sorted({str(p.owner_client) for p in found}, key=client_order)
         why = READ_PROBLEMS.get(problem.unknown_reason, "It could not be read")
-        client = CLIENT_WORDS.get(problem.owner_client, problem.owner_client)
+        client = join_words([CLIENT_WORDS.get(o, o) for o in owners])
         title = f"Could not read {Path(str(where)).name}"
         path = str(problem.path) if problem.path else None
         project = next((p for p in projects if path and path.startswith(p.rstrip("/") + "/")), None)
         place = f"project {Path(project).name}" if project else f"your {client} settings"
         why = why[0].lower() + why[1:]
         text = f"In {place}: {why}, so items from {client} may be missing or wrong."
-        clients = [problem.owner_client] if problem.owner_client in CLIENTS else []
+        clients = [o for o in owners if o in CLIENTS]
         card_id = _hash("unreadable", where)
         action = {"label": "Copy path", "copy": path} if path else None
         cards.append(_card(card_id, "attention", "file-text", title, text, clients, action, None))

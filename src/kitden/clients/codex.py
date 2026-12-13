@@ -42,6 +42,7 @@ from kitden.clients.base import (
     skill_items,
     skill_name,
     toggle_action,
+    unread,
     visible_folders,
 )
 from kitden.clients.versions import version_command
@@ -153,7 +154,7 @@ def _on(value: Any) -> Enabled:
     return Enabled.OFF if value is False else Enabled.ON
 
 
-def _skills_in(folder: Path) -> list[tuple[str, Path, Path | None]]:
+def _skills_in(folder: Path, read: Reader | None = None) -> list[tuple[str, Path, Path | None]]:
     """Skills in `folder`, sub-folders too, as Codex's own walk finds them: (name, real SKILL.md
     path, the skill's folder as found when a link leads to it).
 
@@ -164,6 +165,10 @@ def _skills_in(folder: Path) -> list[tuple[str, Path, Path | None]]:
     folder, which Codex reads: its folder is all the others' too. A folder that a link leads to is
     searched after the real ones, so a skill found both ways is its real folder. Codex's own
     `.system` folder is hidden too; `_user_skills` reads it on its own.
+
+    A folder or SKILL.md that cannot be read is a problem of `read`, and so is a walk stopped by
+    the folder or entry limit (one for the skills folder): Kitden may not follow Codex's order
+    exactly. The depth limit is Codex's own, so a folder past it is no problem.
     """
     found: list[tuple[str, Path, Path | None]] = []
     real = deque([(folder, 0, False)])  # folder, levels down, whether a link leads to it
@@ -179,15 +184,20 @@ def _skills_in(folder: Path) -> list[tuple[str, Path, Path | None]]:
         try:
             with os.scandir(place) as listed:
                 inside = sorted(listed, key=lambda e: e.name)
-        except OSError:
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError as error:
+            unread(read, place, error)
             continue
         for entry in inside:
             entries += 1
             if entries > MAX_SKILL_ENTRIES:
+                _stopped(read, folder)
                 return found
             try:
                 is_folder, is_link = entry.is_dir(), entry.is_symlink()
-            except OSError:
+            except OSError as error:
+                unread(read, place / entry.name, error)
                 continue
             if is_folder:
                 if depth < MAX_SKILL_DEPTH and not entry.name.startswith("."):
@@ -195,8 +205,22 @@ def _skills_in(folder: Path) -> list[tuple[str, Path, Path | None]]:
                     queue.append((place / entry.name, depth + 1, linked or is_link))
             elif entry.name == "SKILL.md" and depth and not is_link and entry.is_file():
                 skill_md = Path(path) / entry.name
-                found.append((skill_name(skill_md), skill_md, place if linked else None))
+                name = skill_name(skill_md)
+                if name == skill_md.parent.name:
+                    # Perhaps not read: read it again where the walk found it, so a problem
+                    # names that place and not where a link leads.
+                    skill_name(place / entry.name, read)
+                found.append((name, skill_md, place if linked else None))
+    left = [p for p, _, _ in (*real, *links) if os.path.realpath(p) not in seen]
+    if left:
+        _stopped(read, folder)
     return found
+
+
+def _stopped(read: Reader | None, folder: Path) -> None:
+    """A limit stopped the walk of this skills folder."""
+    if read is not None:
+        read.problem(folder, UnknownReason.NOT_READ_IN_FULL)
 
 
 def skills_off(config: dict) -> set[str]:
@@ -581,12 +605,15 @@ class CodexAdapter(ClientAdapter):
         settings = as_dict(as_dict(config.get("projects")).get(project))
         return settings.get("trust_level") == "trusted"
 
-    def skill_copy_step(self, folder: Path, readers: list[str], project: str | None = None) -> Step:
+    def skill_refusal(self, project: str | None = None) -> str | None:
         if project is not None and not self.trusts(project):
             name = Path(project).name
-            raise ValueError(
-                f"Codex does not trust {name} yet, so it would not load the skill there."
-            )
+            return f"Codex does not trust {name} yet, so it would not load the skill there."
+        return None
+
+    def skill_copy_step(self, folder: Path, readers: list[str], project: str | None = None) -> Step:
+        if refusal := self.skill_refusal(project):
+            raise ValueError(refusal)
         return super().skill_copy_step(folder, readers, project)
 
     def marketplace_roots(self) -> dict[str, Path]:
@@ -673,7 +700,7 @@ class CodexAdapter(ClientAdapter):
         disabled_skills = skills_off(config)
         scan.skill_rules = skills_named(config)
         all_own_off = bundled_off(config)
-        for item in self._user_skills():
+        for item in self._user_skills(read):
             if all_own_off and is_built_in(item):
                 # No switch: `[skills.bundled]` wins over a `[[skills.config]]` entry.
                 item = replace(item, enabled=Enabled.OFF, change_hint=CODEX_BUNDLED_OFF)
@@ -698,7 +725,7 @@ class CodexAdapter(ClientAdapter):
         scan.problems = read.problems
         return scan
 
-    def _user_skills(self) -> list[Item]:
+    def _user_skills(self, read: Reader) -> list[Item]:
         """The skills of both user folders and Codex's own `skills/.system`. Codex loads a
         SKILL.md once, however many links lead to it (checked 2026-11-25,
         codex-rs/ext/skills/src/loader/host_merge.rs): a skill in one folder that the other links
@@ -710,7 +737,9 @@ class CodexAdapter(ClientAdapter):
             (self.codex_home / "skills/.system", SourceKind.BUILT_IN),
         )
         for folder, kind in folders:
-            for item in skill_items(CLIENT, folder, Scope.USER, CLIENT, kind=kind, find=_skills_in):
+            for item in skill_items(
+                CLIENT, folder, Scope.USER, CLIENT, kind=kind, find=_skills_in, read=read
+            ):
                 kept = by_path.get(item.source.path)
                 linked = kept is not None and kept.source.link_path and not item.source.link_path
                 if kept is None or linked or is_built_in(item):
@@ -782,6 +811,7 @@ class CodexAdapter(ClientAdapter):
                 CLIENT,
                 project=str(root),
                 find=_skills_in,
+                read=read,
             ):
                 items.append(
                     replace(item, enabled=Enabled.OFF) if item.source.path in off else item
