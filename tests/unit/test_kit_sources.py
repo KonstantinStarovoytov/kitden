@@ -50,6 +50,7 @@ from kitden.views.kit_sources import (
     TARGET_UNREAD,
     Candidate,
     Exclusion,
+    kit_target,
     local_scope,
     match_public_copy,
     share_candidates,
@@ -1459,3 +1460,35 @@ def test_a_kit_name_that_differs_only_by_case_is_still_here(sandbox_b):
     assert len(scope.skills["Review"]) == 1
     assert scope.unread_twins == frozenset()
     assert rows == {"Review": ("Already here", False)}
+
+
+# --- Follow-up: the home folder and the user-wide skills folder by identity -------------------
+
+
+def _other_case(path: Path) -> Path:
+    return path.with_name(path.name.swapcase())
+
+
+def test_a_home_project_spelled_in_another_case_gets_no_target(reader_home):
+    home, _ = reader_home
+    spelled = _other_case(home)
+    if not spelled.exists():
+        pytest.skip("this disk tells names apart by case")
+    edit_json(home / ".claude.json", lambda d: d["projects"].setdefault(str(spelled), {}))
+    scope = scope_of(home, spelled, "claude_code")
+    assert scope.unavailable is None
+    assert scope.target is None
+    assert target_problem(scope, "absent", "absent") == TARGET_UNKNOWN
+
+
+@pytest.mark.parametrize("client", ["codex", "claude_code", "cursor"])
+def test_an_identity_check_that_fails_gives_no_target(reader_home, monkeypatch, client):
+    home, project = reader_home
+    adapter = {a.id: a for a in default_adapters(home)}[client]
+    assert kit_target(adapter, str(project)) is not None
+
+    def fails(a, b):
+        raise PermissionError("cannot tell")
+
+    monkeypatch.setattr(os.path, "samefile", fails)
+    assert kit_target(adapter, str(project)) is None

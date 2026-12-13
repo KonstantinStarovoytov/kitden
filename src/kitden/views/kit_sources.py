@@ -697,12 +697,20 @@ def kit_target(adapter, project: str) -> Path | None:
     """The skills folder a Kit skill is added to in `project` (a known project that exists),
     or None when it could lead out of the project: the project's real folder is the home
     folder, the folder is (by real path) the client's user-wide skills folder, or a part of the
-    path from the project's real folder down to it is a link. Resolve, preview and Apply all
-    use this."""
+    path from the project's real folder down to it is a link. Folders that exist are compared
+    by identity too (another spelling of the same folder); one that cannot be compared gives no
+    target. Resolve, preview and Apply all use this."""
     place = adapter.skills_place(project)
     real = Path(_real(project))
     if is_home(real, adapter.home) or _real(place) == _real(adapter.user_skills()):
         return None
+    for one, other in ((project, adapter.home), (place, adapter.user_skills())):
+        if os.path.exists(one) and os.path.exists(other):
+            try:
+                if os.path.samefile(one, other):
+                    return None
+            except OSError:
+                return None
     walk = real
     for part in Path(adapter.skills_folder).parts:
         walk = walk / part
