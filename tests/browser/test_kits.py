@@ -1140,8 +1140,11 @@ def test_a_kit_add_applies_reads_again_and_undo_restores_the_home(browser, kit_s
         # The server reads the setup again before this Apply, while the page waits for it: the
         # bar never says the preview went stale or was lost, and focus stays on the page.
         watch_dock(page)
+        # By keys, so focus starts on Apply in every engine (WebKit does not focus a clicked
+        # button, as Safari).
+        dock.get_by_role("button", name="Apply all").focus()
         with page.expect_response(lambda r: r.url.endswith("/apply")):
-            dock.get_by_role("button", name="Apply all").click()
+            page.keyboard.press("Enter")
         expect(page.get_by_role("button", name="Undo all")).to_be_visible()
         seen = page.evaluate("window.dockWords")
         for words in (
