@@ -15,6 +15,14 @@ breaks a rule is refused whole, and the error never repeats a value from the fil
 Kit reads only this computer and changes nothing. A way around this check is a security
 problem: report it as above.
 
+Before a Kit skill can be added, Kitden reads it from GitHub at exactly the Kit's commit and
+folder, with the same checks as a catalog add: GitHub's hosts only, no sign-in, size and file
+limits, no symbolic links, nothing run. It never falls back to a branch or a newer commit. The
+copy must have a `SKILL.md` whose name is the Kit's, use no files outside its folder and hold
+no entry named `.git`; otherwise it is refused with a fixed reason. A copy kept from before is
+checked the same way, and refused if its files changed after an earlier check. A pinned commit fixes which
+files you get, not whether they are safe: read them before you add them.
+
 ## What happens next
 
 Kitden has one maintainer. You get an answer within 7 days. A confirmed problem is fixed in a

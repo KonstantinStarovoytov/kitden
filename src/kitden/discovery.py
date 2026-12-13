@@ -15,12 +15,16 @@ import stat
 import tempfile
 import time
 import zipfile
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from urllib.error import HTTPError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from kitden.changes.actions import SIGN_IN_LATER, NeedsAccess, access_needed
+from kitden.changes.copy_folder import CopyRefusedError, digest
 from kitden.gateways import data_dir
+from kitden.kits import KitSkill
 from kitden.marketplace_link import MARKET_NAME, repo_of
 from kitden.names import NAME
 from kitden.redact import redact
@@ -43,6 +47,33 @@ DEFAULTS = [
     {"id": "mcp-registry", "name": "Official MCP Registry", "kind": "mcp"},
     {"id": "anthropics/claude-plugins-official", "name": "Claude plugins", "kind": "github"},
 ]
+
+
+# Why a Kit skill was not checked. Fixed words: never a name, path or text from the Kit or GitHub.
+KIT_OFFLINE = "Online sources are unavailable here."
+KIT_UNAVAILABLE = "GitHub has no public copy of this skill at this commit."
+KIT_INCOMPLETE = "Could not read this skill in full. Try again."
+KIT_NO_SKILL = "This folder has no SKILL.md at this commit."
+KIT_NAME = "The skill's name is not the one in the Kit."
+KIT_OUTSIDE = "This skill uses files outside its folder."
+KIT_GIT = "This skill contains a .git entry."
+KIT_CHANGED = "Kitden's saved copy of this skill changed."
+
+
+@dataclass(frozen=True)
+class KitRecord:
+    """A Kit skill checked at its commit for one client and project. Only
+    Discovery.resolve_kit_skill makes one that a later step can find."""
+
+    id: str
+    repo: str
+    commit: str
+    path: str
+    name: str
+    digest: str  # copy_folder.digest of the checked folder
+    client: str
+    project: str
+    folder: Path  # the checked public copy in the discovery cache
 
 
 def checked_url(url: str) -> str:
@@ -341,6 +372,8 @@ class Discovery:
         self.results: dict[str, dict] = {}
         self.trees: dict[str, tuple[str, list[str]]] = {}
         self.files: dict[str, dict] = {}
+        # Kit records live in memory only: they hold the recipient's project and selection.
+        self._kits: dict[str, KitRecord] = {}
 
     def sources(self) -> list[dict]:
         try:
@@ -769,6 +802,49 @@ class Discovery:
             "commit": commit,
         }
 
+    def resolve_kit_skill(
+        self, skill: KitSkill, client: str, project: str, *, online: bool
+    ) -> KitRecord | str:
+        """Check one Kit skill at exactly its commit and folder, for one client and project: the
+        record, or a fixed reason. Reads through `checkout` (the commit is in every address,
+        never a branch); a cached copy is checked the same way. Pass online=False in the demo
+        and under stand-ins: nothing is fetched then."""
+        if not online:
+            return KIT_OFFLINE
+        try:
+            copy = self.checkout(skill.repo, skill.commit, skill.path)
+        except HTTPError as error:
+            return KIT_UNAVAILABLE if error.code in (404, 422) else KIT_INCOMPLETE
+        except ValueError as error:
+            # The checks' own fixed words; a decode error's text could hold fetched bytes.
+            return str(error) if type(error) is ValueError else KIT_INCOMPLETE
+        except (OSError, KeyError, TypeError, AttributeError, zipfile.BadZipFile):
+            return KIT_INCOMPLETE
+        folder = copy / safe_path(skill.path)
+        problem, made = _kit_problem(folder, skill.name)
+        if problem is not None:
+            return problem
+        # The cache is never fetched again: a copy whose bytes changed since a check is refused.
+        if any(r.digest != made for r in self._kits.values() if r.folder == folder):
+            return KIT_CHANGED
+        reference = [skill.repo, skill.commit, skill.path, skill.name]
+        key = row_key({"kit": reference, "digest": made, "client": client, "project": project})
+        record = KitRecord(
+            key, skill.repo, skill.commit, skill.path, skill.name, made, client, project, folder
+        )
+        self._kits[record.id] = record
+        return record
+
+    def kit_record(self, key: str, client: str, project: str) -> KitRecord | None:
+        """The Kit record `key` when resolve_kit_skill made it for this client and project and
+        its copy is still the one checked, else None (a catalog result, an unknown id, another
+        scope, or a copy that changed since)."""
+        record = self._kits.get(key)
+        if record is None or (record.client, record.project) != (client, project):
+            return None
+        problem, made = _kit_problem(record.folder, record.name)
+        return record if problem is None and made == record.digest else None
+
     def plugin(self, row: dict) -> dict:
         repo = row["repo"]
         if not NAME.fullmatch(row["name"]):
@@ -803,6 +879,24 @@ class Discovery:
             "formats": formats,
             "plugin": f"{row['name']}@{name}",
         }
+
+
+def _kit_problem(folder: Path, name: str) -> tuple[str | None, str]:
+    """Why a fetched or cached Kit skill folder cannot be used as `name`, else None, and the
+    folder's digest. An entry named .git, at any depth and in any case, is git's own data, not
+    part of a skill: refused, never dropped."""
+    if any(p.name.lower() == ".git" for p in folder.rglob("*")):
+        return KIT_GIT, ""
+    if not (folder / "SKILL.md").is_file():
+        return KIT_NO_SKILL, ""
+    if front_matter(folder / "SKILL.md").get("name") != name:
+        return KIT_NAME, ""
+    if not _read_skill(folder)["self_contained"]:
+        return KIT_OUTSIDE, ""
+    try:
+        return None, digest(folder)
+    except (CopyRefusedError, OSError):
+        return KIT_INCOMPLETE, ""
 
 
 def _unzip(content: bytes, target: Path) -> None:
