@@ -765,12 +765,13 @@ def resolve(page, text, rows, client="codex", project=None):
 
 
 def outside_kitden(home: Path) -> dict:
-    """The home tree but Kitden's own folder: every folder, every link as a link (never
-    followed), and every file with its size and time."""
+    """The home tree but Kitden's own folder and the folders made to hold it (`.local/share`
+    on Linux): every folder, every link as a link (never followed), and every file with its size
+    and time."""
     own = data_dir(home)
     tree: dict[str, tuple] = {}
     for p in sorted(home.rglob("*")):
-        if p.is_relative_to(own):
+        if p.is_relative_to(own) or own.is_relative_to(p):
             continue
         if p.is_symlink():
             tree[str(p)] = ("link", os.readlink(p))
