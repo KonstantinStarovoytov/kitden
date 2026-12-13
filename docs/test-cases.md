@@ -973,7 +973,7 @@ How to read it:
 
 ## Context
 
-79 cases with a test · 2 with no test yet.
+81 cases with a test · 2 with no test yet.
 
 <details>
 <summary><b>The limit line</b> · 15</summary>
@@ -1038,9 +1038,10 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Open Context on Claude Code. | The **Skill list limit** handle shows |
-| 2 | Drag the handle right, then back onto the suggested-place mark, pointer still on the handle. | The readout says "1.1% · all 20 fit · about 650 more characters per chat" |
-| 3 | Let go and keep the pointer still for a second. | The next-chats tag reads "Next chats: 8,800 characters"; no hover words show |
-| 4 | Move the pointer away and back onto the handle. | Hover words say "Drag the line to set the limit" |
+| 2 | Drag the handle onto the suggested-place mark and let go, then move the pointer away. | A line under the verdict says "After Apply, estimate:" (the bar moved down for it) |
+| 3 | Drag the handle right, then back onto the suggested-place mark, pointer still on the handle. | The readout says "1.1% · all 20 fit · about 650 more characters per chat" |
+| 4 | Let go and keep the pointer still for a second. | The next-chats tag reads "Next chats: 8,800 characters"; no hover words show |
+| 5 | Move the pointer away and back onto the handle. | Hover words say "Drag the line to set the limit" |
 
 </details>
 <details>
@@ -1320,7 +1321,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: 150 long Codex skills, and a Codex chat that sent only names. Open Context and click **Codex**. | **Codex** is pressed; the page says "Estimate: On a 272K window"; only one window card shows; the page says "10,000 tokens: no skill is left out, N of N cut short" |
-| 2 | Go to Overview. | The "Skill list in Codex" card says "N skills were shortened in the last chat." and not "leaves none out"; its button is **Open in Context** |
+| 2 | Go to Overview. | The "Skill list in Codex" card says "N skills appeared by name only in the last chat." and not "leaves none out"; its button is **Open in Context** |
 | 3 | Go back to Context on Codex and click **Set to 10,000 tokens**. | **Codex** is pressed; the Changes tray says "Set the skill list limit of Codex to 10,000 tokens" |
 | 4 | Click **Apply**. | **Undo** shows; config.toml holds skills.max_context_tokens 10000; the page says "the limit is 10,000 tokens now"; still one window card; no "Default limit" |
 | 5 | Click **Undo**. | config.toml is as before |
@@ -2077,7 +2078,7 @@ How to read it:
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Open Context with the website project picked | The "200K window, Last chat" card says "in atlas"; the page says "4 of 20 skills showed only a name"; it does not say "No Claude Code chat yet" |
+| 1 | Open Context with the website project picked | The "200K window, Last chat" card says "in atlas"; above the verdict a line says "No chat in this project yet. This chat was in atlas."; the page says "4 of 20 skills showed only a name"; it does not say "No Claude Code chat yet" |
 | 2 | Open the Overview with website picked | The **Skill list in Claude Code** card shows |
 
 </details>
@@ -2112,7 +2113,7 @@ How to read it:
 </details>
 
 <details>
-<summary><b>The verdict</b> · 3</summary>
+<summary><b>The verdict</b> · 5</summary>
 
 <details>
 <summary>C74. The verdict's count opens the groups of its skills and focuses the first</summary>
@@ -2140,6 +2141,36 @@ How to read it:
 | 1 | Setup: reduced motion on; open Context on Claude Code | The label reads "Last chat · Oct 1 · in atlas" |
 | 2 | Close every open group | No group is open |
 | 3 | Click **4 of 20 skills showed only a name** in the verdict | The first lit pill has focus; it has no animation; the page does not scroll smoothly |
+
+</details>
+<details>
+<summary>C80. The guide's sample walk: the four cut skills, the limit's cost and scope, and Cancel</summary>
+
+**Why:** The guide's "Try the sample" steps could drift from the page, or Cancel could write something.<br>
+**Test:** `test_sample_walk.py::test_the_guides_sample_walk_shows_the_cut_skills_and_cancel_writes_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open **Context**, press **Claude Code** | The verdict says "4 of 20 skills showed only a name"; brandkit, release-notes, shared-style and planning are the only name-only pills |
+| 2 | Click **release-notes**, then Escape | Its Details show the description in grey and "Grey: the part the agent did not get." |
+| 3 | Click **Limit: 8,000 characters · 1%** | Details say "Suggested 1.1%: all 20 skills fit", "Cost About 650 more characters in every chat" and "for all projects"; the fix under the verdict says the same and "For all projects." |
+| 4 | Press **Set to 1.1%** in Details | The preview says "Set the skill list limit of Claude Code to 1.1%" |
+| 5 | Press **Cancel** in the preview | The row is gone; the verdict is the same; every file of the sample home has its first bytes |
+
+</details>
+<details>
+<summary>C81. The chat's evidence comes before the estimate, wide and narrow</summary>
+
+**Why:** In a narrow window the other window's estimate stood above the chat's own verdict.<br>
+**Test:** `test_sample_walk.py::test_the_chats_evidence_comes_before_the_estimate`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a 1280-wide window, then a 390-wide one; open Context on Claude Code | The verdict says "4 of 20 skills showed only a name"; the 1M card says "Estimate: All 20 would fit" |
+| 2 | Look at where things stand | Wide: the estimate's card is beside the chat's card, the verdict under both. Narrow: the chat's card, the verdict, the fix, then the estimate's card; nothing scrolls sideways |
+| 3 | Read the tab order | The verdict's count, then **Set to 1.1%**, then the estimate's card |
 
 </details>
 <details>

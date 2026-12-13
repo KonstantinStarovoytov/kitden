@@ -17,6 +17,12 @@ What Kitden does today and what comes next. Ideas and bugs:
   chat cut ("4 skills appeared by name only in the last chat.") and its **See 4 skills** opens
   Context on them, groups open and the first in focus. It changes nothing: the suggested limit
   and its cost moved to Context only. The MCP answers and `kitden scan` keep their words.
+- **Context puts the evidence first:** the verdict is always the chat's own result; another
+  window's estimate, or one after Apply, is a line under it, marked **Estimate** on its card and
+  on the bar. In a narrow window the estimate's card comes after the verdict and the fix. The
+  fix says it is for all projects; a project with no chat of its own says so; Codex's "removed
+  every description" opens the skills it cut. `kitden scan` now says to open Context and press
+  **Set to …** there.
 - **Kitden from pixi:** a copy from `pixi global install kitden` gets `pixi global update kitden`
   on the page, not conda's command, which such a computer seldom has (#344).
 - **Browser tests in three browsers:** every night they run in Google Chrome, Firefox and

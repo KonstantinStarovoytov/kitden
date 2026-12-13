@@ -13,13 +13,15 @@ Requires [uv](https://docs.astral.sh/uv/getting-started/installation/). Reads lo
 
 Prefer sample data? Run `uvx --python 3.13 kitden demo` and open Context.
 
-An excerpt of real `scan` output on the same sample:
+Part of what `scan` prints for Claude Code on the sample home (an excerpt):
 
 ```text
-Claude Code 2.1.283
   In your last chat on Oct 1, 4 of 20 skills showed only a name. The agent may
   not have used them.
     brandkit, release-notes, shared-style, superpowers:planning
+…
+To make the skills fit, open Context and press Set to 1.1% for Claude Code:
+uvx --python 3.13 kitden open
 …
 Your agents' settings were not changed: scan only reads them.
 ```

@@ -8,6 +8,7 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from kitden.views import words
 from tests.unit.test_contrast import contrast
 
 ROOT = Path(__file__).parents[2]
@@ -194,6 +195,13 @@ def test_the_readme_shows_the_hero_and_says_what_kitden_shows():
     example = "brandkit, release-notes, shared-style, superpowers:planning"
     order = [top.index(part) for part in (asks, scan, needs, sample, "excerpt", example)]
     assert order == sorted(order), order
+    # The sample's client version is not on a reader's computer: the excerpt leaves it out. Its
+    # fix line names Context first, as `scan` does (views/words.py SCAN_FIX_LIMIT).
+    assert "on the sample home" in top
+    assert not re.search(r"Claude Code \d", top)
+    fix = "To make the skills fit, open Context and press Set to 1.1% for Claude Code:"
+    assert top.index(example) < top.index(fix)
+    assert words.SCAN_FIX_LIMIT.startswith("To make the skills fit, open Context and press ")
     assert "<details" not in top, "the sample is not folded away"
     # Managing all three clients comes after the example.
     rest = readme[top.index(example) :]
@@ -227,7 +235,10 @@ def test_the_guide_walks_the_sample_context_first():
     # Context first: the four cut skills, release-notes, the suggested limit, then Cancel, so
     # the limit is never applied before the reader knows it matters. Then the Library: add,
     # Apply, Undo.
-    steps = ("**Context → Claude Code**", "four skills", "release-notes", "Set to 1.1%")
-    steps += ("**Cancel**", "**Library → List**", "**Apply**", "**Changes → Undo**")
+    # Each string is found only in its own step.
+    steps = ("1. Open **Context → Claude Code**", "four skills showed only a name")
+    steps += ("2. Open **release-notes**", "Press **Set to 1.1%**", "4. Press **Cancel**")
+    steps += ("**Library → List**", "**Apply**", "**Changes → Undo**")
+    assert all(part.count(step) == 1 for step in steps), steps
     order = [part.index(step) for step in steps]
     assert order == sorted(order), order
