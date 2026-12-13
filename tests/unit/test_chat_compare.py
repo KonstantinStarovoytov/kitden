@@ -364,6 +364,47 @@ def test_a_file_changed_after_the_full_list_is_no_proof_for_its_text(home):
     assert results(found)["a"][0] == unknown(words.UNKNOWN_FILE_CHANGED)
 
 
+def test_a_text_shorter_than_its_unchanged_file_under_the_cap_is_unknown(home):
+    """The file and settings have not changed since, the file is under the cap, yet the chat
+    sent less of it: the log does not show the whole description."""
+    site = project(home)
+    long = "The long skill does a great many careful things."
+    skill(home / ".claude/skills", "long", long)
+    settings = home / ".claude/settings.json"
+    settings.write_text(json.dumps({"skillListingMaxDescChars": 100}))
+    os.utime(settings, (BEFORE, BEFORE))
+    claude_chat(home, "old", site, {"long": long[:20]}, LEFT_AT)
+    found = compare_one(home, site, {"long": long})
+    assert results(found)["long"] == (unknown(words.UNKNOWN_SHORTER), FULL, "unknown")
+
+
+def test_an_added_skill_sent_shorter_than_its_unchanged_file_is_unknown(home):
+    site = project(home)
+    skill(home / ".claude/skills", "a", text("a"))
+    skill(home / ".claude/skills", "extra", "The extra skill does a great many things.")
+    full = list_entry(["a"], f"- a: {text('a')}", folder=site, at=LEFT_AT)
+    later = "2026-11-09T10:00:00Z"
+    added = list_entry(["extra"], "- extra: The extra", folder=site, at=later, isInitial=False)
+    stamp = datetime.fromisoformat(later).timestamp()
+    write_chat(home, "p", "old", [full, assistant(), turn("human", folder=site), added], stamp)
+    found = compare_one(home, site, {"a": text("a")})
+    assert results(found)["extra"][0] == unknown(words.UNKNOWN_SHORTER)
+    assert results(found)["a"][0] == FULL
+
+
+def test_a_skill_file_with_no_description_is_unknown(home):
+    """Claude Code then sends the start of the skill's body (docs/clients.md), which Kitden does
+    not read."""
+    site = project(home)
+    path = home / ".claude/skills/nodesc/SKILL.md"
+    path.parent.mkdir(parents=True)
+    path.write_text("---\nname: nodesc\n---\nThe body starts here.\n")
+    os.utime(path, (BEFORE, BEFORE))
+    claude_chat(home, "old", site, {"nodesc": "The body starts here."}, LEFT_AT)
+    found = compare_one(home, site, {"nodesc": None})
+    assert results(found)["nodesc"] == (unknown(words.UNKNOWN_NO_DESCRIPTION), NAME, "unknown")
+
+
 def compare_one(home, site, sent):
     claude_chat(home, "new", site, sent, RIGHT_AT)
     return compare(home, site, "old", "new")
@@ -577,3 +618,5 @@ def test_no_private_text_reaches_the_comparison(tmp_path):
 def test_the_unknown_words_say_no_more_than_is_known():
     assert words.UNKNOWN_LIST_INCOMPLETE == "List may be incomplete"
     assert words.UNKNOWN_SOURCE_CHANGED == "Other file"
+    assert words.UNKNOWN_SHORTER == "Shorter than the file"
+    assert words.UNKNOWN_NO_DESCRIPTION == "No description in the file"

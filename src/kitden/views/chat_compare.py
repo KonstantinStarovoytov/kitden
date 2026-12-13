@@ -31,6 +31,7 @@ from kitden.views.context_view import (
     _codex_least,
     _codex_rows,
     _keyed,
+    _longer_now,
     _model_name,
     _Row,
     _seen,
@@ -225,15 +226,22 @@ def _claude_seen(row: _Row, at_ms: int, settled: bool, cap: int) -> Observation:
     """As Context's `_seen` tells it, from the skill's file when it has not changed since. With
     a settings file changed since, the cap the chat had is not known: a description sent
     shorter than its file is then Unknown (the length alone is no proof: quotes may be written
-    apart)."""
+    apart). With settings unchanged, a text sent shorter than the file under the cap is not the
+    whole description either. A file with no description: the client sent the start of the
+    skill's body, which Kitden does not read."""
     if row.sent is None:
         return NAME_ONLY
     if row.full is None or not row.path:
         return unknown(words.UNKNOWN_NO_FILE)
+    if not row.full:
+        return unknown(words.UNKNOWN_NO_DESCRIPTION)
     if not _unchanged([Path(row.path)], at_ms):
         return unknown(words.UNKNOWN_FILE_CHANGED)
     if not settled and len(row.sent) < len(row.full):
         return unknown(words.UNKNOWN_SETTINGS_CHANGED)
+    # A skill added during the chat had no cap (`_seen`).
+    if _longer_now(row, len(row.full) if row.added else cap):
+        return unknown(words.UNKNOWN_SHORTER)
     seen = _seen(row.full, row.sent, 0, None if row.added else _cap_then(cap, row.sent))
     return FULL if seen is None else SHORTENED
 
