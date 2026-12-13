@@ -79,6 +79,8 @@ LOCAL_HINT = "Cursor loads it from its local plugins folder."
 INSTALLED_PREFIX = "cursor.plugins.installedIds."
 SWITCHES = ("thirdPartyExtensibilityEnabled", "importPluginsFromClaudeOnBoot")
 MAX_SKILL_DEPTH = 4
+# Entries a look below a folder past MAX_SKILL_DEPTH visits for a SKILL.md before it stops.
+MAX_LOOK = 200
 
 
 def _skills_in(
@@ -98,8 +100,9 @@ def _skills_in(
 
     checked 2026-12-13 (https://docs.grok.com/build/agents-window/skills, "Nested skill
     directories"): Cursor walks the skills folder with no depth named, so a category Kitden does
-    not enter for its own limit is a problem of `read` for `root`, the skills folder: not read
-    in full. So is a folder or SKILL.md that cannot be read.
+    not enter for its own limit, with a SKILL.md below it (_skill_below), is a problem of `read`
+    for `root`, the skills folder: not read in full. So is a folder or SKILL.md that cannot be
+    read.
     """
     root = root or folder
     found: list[tuple[str, Path, Path | None]] = []
@@ -123,9 +126,32 @@ def _skills_in(
             continue
         elif depth > 1:
             found += _skills_in(entry, read, depth - 1, root)
-        elif read is not None and not read.failed(root):
+        elif read is not None and not read.failed(root) and _skill_below(entry):
             read.problem(root, UnknownReason.NOT_READ_IN_FULL)
     return found
+
+
+def _skill_below(folder: Path) -> bool:
+    """Whether a skill may sit below `folder`, past Kitden's depth: below it, outside hidden
+    folders as Cursor reads them, an entry named SKILL.md (any case), a link (never followed) or
+    a folder that cannot be listed, or more than MAX_LOOK entries. Reads no file."""
+    stack, seen = [folder], 0
+    while stack:
+        try:
+            with os.scandir(stack.pop()) as entries:
+                for entry in entries:
+                    seen += 1
+                    if seen > MAX_LOOK:
+                        return True
+                    if entry.name.startswith("."):
+                        continue
+                    if entry.is_symlink() or entry.name.lower() == "skill.md":
+                        return True
+                    if entry.is_dir(follow_symlinks=False):
+                        stack.append(Path(entry.path))
+        except OSError:
+            return True
+    return False
 
 
 def _switches(flags: dict) -> tuple[bool, bool]:

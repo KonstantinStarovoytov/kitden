@@ -175,6 +175,38 @@ def test_cursor_at_its_depth_with_only_skills_is_read_in_full(home):
     assert problems("cursor", home) == set()
 
 
+@pytest.mark.parametrize("root", [".cursor/skills", ".claude/skills", ".agents/skills"])
+def test_a_plain_folder_past_cursors_depth_is_no_problem(home, root):
+    # A cloned repository's docs: Kitden does not go that deep, but no skill sits there.
+    docs = home / root / "some-repo/docs/a/b"
+    docs.mkdir(parents=True)
+    (docs / "readme.md").write_text("Notes.\n")
+    (docs / "c/d/e").mkdir(parents=True)
+    (docs / ".hidden").mkdir()
+    (docs / ".hidden/SKILL.md").write_text("Cursor skips hidden folders.\n")
+    assert problems("cursor", home) == set()
+    write_skill(docs / "c/d/e/deep-skill")
+    assert problems("cursor", home) == {(root, "not_read_in_full")}
+
+
+def test_a_look_past_cursors_depth_that_stops_at_its_cap_is_a_problem(home, monkeypatch):
+    docs = home / ".cursor/skills/some-repo/docs/a/b"
+    for n in range(6):
+        (docs / f"f{n}").mkdir(parents=True)
+    assert problems("cursor", home) == set()
+    monkeypatch.setattr("kitden.clients.cursor.MAX_LOOK", 4)
+    assert problems("cursor", home) == {(".cursor/skills", "not_read_in_full")}
+
+
+def test_a_link_past_cursors_depth_is_not_followed_and_is_a_problem(home):
+    elsewhere = home / "elsewhere"
+    elsewhere.mkdir()
+    docs = home / ".cursor/skills/some-repo/docs/a/b"
+    docs.mkdir(parents=True)
+    (docs / "linked").symlink_to(elsewhere, target_is_directory=True)
+    assert problems("cursor", home) == {(".cursor/skills", "not_read_in_full")}
+
+
 def test_codex_stopped_by_its_folder_limit_says_so(home, monkeypatch):
     root = home / ".agents/skills"
     for n in range(6):
