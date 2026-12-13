@@ -1240,7 +1240,7 @@ compares.
 <details>
 <summary><b>Add a Kit's skills</b> · 14</summary>
 
-On the sample served as `kitden open` serves a home, with GitHub answering from a table at one commit (tidy, and fmt with a script and a SKILL.md longer than the page is given), and the sample's broken Cursor file made whole so an add's place is known. The Kit is compared with Codex in atlas, whose `.agents/skills` folder is there already.
+On the sample served as `kitden open` serves a home, with GitHub answering from a table at one commit (tidy, and fmt with a script and a SKILL.md longer than the page is given). The sample's broken Cursor file is in another project and does not stop an add. The Kit is compared with Codex in atlas, whose `.agents/skills` folder is there already.
 
 <details>
 <summary>L51. A checked Kit previews in the tray, and Cancel writes nothing</summary>

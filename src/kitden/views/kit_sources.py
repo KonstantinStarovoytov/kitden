@@ -54,6 +54,7 @@ from kitden.model import (
 )
 from kitden.system import cursor_state_dir
 from kitden.views.effective import column_of, effective_view
+from kitden.views.library import problem_project
 
 # Why a selected item is left out. Short, and never a name, path or address.
 NO_REFERENCE = "No public reference"
@@ -534,13 +535,21 @@ def share_candidates(
     return Shareable(tuple(candidates), tuple(excluded))
 
 
-def _complete(inventory, client: str, items: list[Item]) -> bool:
+def _complete(inventory, client: str, items: list[Item], project: str, homes: list[Path]) -> bool:
     """Whether every file this client reads here was read: no unread file of the client or of
-    a client whose folders it reads, and nothing kept from an earlier read."""
+    a client whose folders it reads, and nothing kept from an earlier read. An unread file
+    counts when it is inside no known project (the user's own), or inside `project` or a
+    project folder above it, as the Library scopes them (library.problem_project)."""
     owners = {client} | {i.source.owner_client for i in items}
     if inventory.partial or any(i.stale_at for i in items):
         return False
-    return not any(p.owner_client in owners for p in inventory.problems)
+    for problem in inventory.problems:
+        if problem.owner_client not in owners:
+            continue
+        owner = problem_project(inventory, problem.path, homes) if problem.path else None
+        if owner is None or Path(project).is_relative_to(owner):
+            return False
+    return True
 
 
 def _local_skill(discovery, origins, item: Item, ref: KitSkill) -> LocalSkill:
@@ -615,10 +624,10 @@ def local_scope(
     whole scope unavailable, and nothing is read.
 
     A skills folder, skill folder or SKILL.md the scan could not read is a problem of the client,
-    which makes the scope incomplete (_complete), so the row is not Missing. Any problem of the
-    client counts, wherever it is: one under another project cannot always be told apart from
-    one this project inherits. For each Kit skill with no copy here, its name is also looked up
-    in the client's skills folders (`adapters`), for a copy added after the scan. For a Kit
+    which makes the scope incomplete (_complete), so the row is not Missing. A problem of the
+    client counts when its file is in this project, a project folder above it or no project.
+    For each Kit skill with no copy here, its name is also looked up in the client's skills
+    folders (`adapters`), for a copy added after the scan. For a Kit
     skill with one copy, its name is looked up the same way, past the copy's own folder: an
     unread folder puts the name in `unread_twins`, and the row is Cannot verify.
 
@@ -642,7 +651,8 @@ def local_scope(
     for item in named.values():
         ref = rows[item.name.lower()]
         skills.setdefault(ref.name, []).append(_local_skill(discovery, origins, item, ref))
-    complete = _complete(inventory, client, items)
+    homes = list({a.home for a in (adapters or {}).values()})
+    complete = _complete(inventory, client, items, project, homes)
     have = {name.lower() for name in skills}
     absent = [ref.name for key, ref in rows.items() if key not in have]
     roots = _skill_roots(adapters, client, project, items)
@@ -675,7 +685,7 @@ def local_scope(
         target=None if target is None else str(target),
         readers=readers,
         readers_known=known_readers,
-        taken=_taken(inventory, project, readers),
+        taken=_taken(inventory, project, readers, homes),
         refusal=refusal,
     )
 
@@ -725,7 +735,9 @@ def _readers(
     return readers, not any(p.path == switches for p in inventory.problems)
 
 
-def _taken(inventory, project: str, readers: Sequence[str]) -> frozenset[str] | None:
+def _taken(
+    inventory, project: str, readers: Sequence[str], homes: list[Path]
+) -> frozenset[str] | None:
     """Every skill name the readers have in this project, on or off: their own, inherited, the
     organization's and plugins'. None when part of a reader's place could not be read."""
     names: set[str] = set()
@@ -735,7 +747,7 @@ def _taken(inventory, project: str, readers: Sequence[str]) -> frozenset[str] | 
             for i in inventory.items
             if column_of(i.client) == reader and i.project in (None, project)
         ]
-        if not _complete(inventory, reader, items):
+        if not _complete(inventory, reader, items, project, homes):
             return None
         names |= {i.name.lower() for i in items if i.kind is ItemKind.SKILL}
     return frozenset(names)

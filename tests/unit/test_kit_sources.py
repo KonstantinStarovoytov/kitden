@@ -1234,6 +1234,46 @@ def test_an_incomplete_place_or_reader_has_no_free_target(reader_home):
     assert target_problem(scope_of(home, project, "codex"), "absent", "absent") == TARGET_UNREAD
 
 
+def _broken(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("not = [toml" if path.suffix == ".toml" else "{ not json")
+
+
+def _trust(home: Path, folder: Path) -> None:
+    config = home / ".codex/config.toml"
+    config.write_text(config.read_text() + f'\n[projects."{folder}"]\ntrust_level = "trusted"\n')
+
+
+@pytest.mark.parametrize("client", ["codex", "claude_code", "cursor"])
+def test_an_unread_file_in_another_project_does_not_refuse_the_add(reader_home, client):
+    home, project = reader_home
+    _broken(home / "work/site/.cursor/mcp.json")  # Cursor's, in a project Cursor knows
+    _broken(home / "work/untrusted/.codex/config.toml")
+    scope, rows = compare(home, project, one_row_kit(), client=client)
+    assert {p.owner_client for p in build_inventory(home).problems} == {"codex", "cursor"}
+    assert scope.complete and scope.taken is not None
+    assert rows["absent"] == ("Missing", True)
+    assert target_problem(scope, "absent", "absent") is None
+
+
+@pytest.mark.parametrize(
+    "where",
+    ["work/api/.codex/config.toml", "work/.codex/config.toml", ".cursor/mcp.json"],
+)
+def test_an_unread_file_here_above_or_of_the_user_still_refuses(reader_home, where):
+    # In the chosen project, in a known project folder above it, or in no project at all.
+    home, project = reader_home
+    _trust(home, home / "work")
+    _broken(home / where)
+    scope, rows = compare(home, project, one_row_kit(), client="codex")
+    assert target_problem(scope, "absent", "absent") == TARGET_UNREAD
+    if ".codex" in where:  # Codex's own place is unread: its row cannot be verified
+        assert not scope.complete
+        assert rows["absent"] == ("Cannot verify", False)
+    else:  # Cursor's, a reader of the folder
+        assert scope.taken is None
+
+
 def test_a_name_that_is_not_one_folder_is_refused(reader_home):
     home, project = reader_home
     scope = scope_of(home, project, "codex")

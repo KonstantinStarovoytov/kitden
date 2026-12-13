@@ -932,9 +932,7 @@ def kit_site(sample, monkeypatch, tmp_path):
         return canned_download(url)
 
     monkeypatch.setattr(discovery, "download", fetch)
-    # The sample's broken Cursor file leaves Cursor's read incomplete, and Cursor reads every
-    # skills folder a Kit skill can go to here: made whole, so an add's place is known.
-    (sample.home / "work/website/.cursor/mcp.json").write_text('{"mcpServers": {}}\n')
+    # The sample's broken Cursor file is in another project (website): it does not stop an add.
     path = tmp_path / "download" / "kitden-kit.json"
     path.parent.mkdir()
     path.write_text(json.dumps(ADD_KIT, indent=2))
@@ -943,9 +941,9 @@ def kit_site(sample, monkeypatch, tmp_path):
 
 @contextlib.contextmanager
 def kit_tab(browser, site, answers: tuple[int, ...] = ()):
-    """A 1280 by 800 tab on the Kit site, once the page read the setup with Cursor's file made
-    whole. Any console or page error fails the test, except the browser's own line for an answer
-    with a status in `answers` (an Apply the server refused or put back answers 409 or 500)."""
+    """A 1280 by 800 tab on the Kit site, once the page read the setup. Any console or page
+    error fails the test, except the browser's own line for an answer with a status in
+    `answers` (an Apply the server refused or put back answers 409 or 500)."""
     context = browser.new_context(viewport={"width": 1280, "height": 800})
     page, errors = new_tab(context, site.url)
     try:
