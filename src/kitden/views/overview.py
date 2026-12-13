@@ -42,6 +42,8 @@ from kitden.views.words import (
     OFFER_FITS,
     OFFER_LEAVES,
     OFFER_LEAVES_ABOUT,
+    OVERVIEW_CARD_LINES,
+    SEE_SKILLS,
     SKILL_LIST_IN,
     TOOLS_FAILED_LINE,
     TOOLS_FAILED_MORE,
@@ -321,6 +323,67 @@ def skill_list_cards(clients: list[dict]) -> list[dict]:
     return cards
 
 
+def skill_list_page_cards(clients: list[dict]) -> list[dict]:
+    """The skill list cards as the Overview page shows them. Their one press opens Context on the
+    client and shows the skills the last chat cut (`reveal`, with that chat's id so Context can
+    tell a newer chat); the limit and its cost stay on Context. When the setup changed after that
+    chat, or the count names no skills Context can show, the card stays as `skill_list_cards`
+    makes it, with "Open in Context". The MCP answers and the scan read `skill_list_cards`."""
+    by_client = {c["client"]: c for c in clients}
+    cards = []
+    for card in skill_list_cards(clients):
+        context = by_client[card["clients"][0]]
+        offer = (context.get("limit") or {}).get("offer")
+        now = context.get("now")
+        fits = now is not None and now.get("misfit") is None
+        # Changed since that chat with nothing new to offer: skill_list_cards says Context's words.
+        if context.get("changed") and (fits or not offer):
+            cards.append(card)
+            continue
+        cards.append(card | _lead_to_skills(context))
+    return cards
+
+
+def _affected(result: dict) -> list[str]:
+    """The skills a last chat cut, by key, each once: those its count names (the first link of a
+    result with a misfit, context_view `_claude_result` and `_codex_result`), and the ones Codex
+    cut short (`kept`) when it also left some out. Empty when the count's link does not name
+    every skill it counts (Codex removed every description: no link)."""
+    misfit, links = result["misfit"], result.get("links") or []
+    named = list(dict.fromkeys(links[0]["skills"])) if links else []
+    if len(named) != misfit["n"]:
+        return []
+    return list(dict.fromkeys([*named, *(result.get("kept") or {})]))
+
+
+def _lead_to_skills(context: dict) -> dict:
+    """The page card's line and action for a client's last chat that did not fit: how many skills
+    and what happened to them, and "See 4 skills"; or "Open in Context" with Context's reason
+    when the count names no skills to show."""
+    client = context["client"]
+    result = context["windows"][0]["result"]
+    misfit = result["misfit"]
+    keys = _affected(result)
+    n = misfit["n"]
+    # Codex left some out and cut more short: both, each skill counted once.
+    cut = max(0, len(keys) - n)
+    skills = "1 skill" if n == 1 else f"{n} skills"
+    were = "was" if n == 1 else "were"
+    said = OVERVIEW_CARD_LINES["both" if cut else misfit["kind"]]
+    line = said.format(skills=skills, were=were, cut=cut)
+    whose = (context.get("fact") or {}).get("chat_kind")
+    limit = context.get("limit") or {}
+    if not keys:
+        if limit.get("why") and not limit.get("offer"):
+            line = f"{line} {limit['why']}"
+        return {"line": _whose(line, whose), "action": _open_in_context(client)}
+    label = SEE_SKILLS[0] if len(keys) == 1 else SEE_SKILLS[1].format(n=len(keys))
+    chat = (context.get("chat") or {}).get("id")
+    go = _open_in_context(client)["go"]
+    action = {"label": label, "go": go, "reveal": {"chat": chat}}
+    return {"line": _whose(line, whose), "action": action}
+
+
 def _open_in_context(client: str) -> dict:
     """The button that opens Context on a client."""
     return {"label": "Open in Context", "go": {"view": "context", "sel": f"client:{client}"}}
@@ -533,7 +596,7 @@ def overview(
     # came undone, Kitden not starting in a client, and files it cannot read come next; a copy
     # that loads twice last. Many cards of one kind fold into one row (`_fold`).
     cards = (
-        skill_list_cards(list(context_cards or []))
+        skill_list_page_cards(list(context_cards or []))
         + _came_back(came_back or [])
         + tool_cards(list(context_cards or []))
         + _old_entries(inventory)

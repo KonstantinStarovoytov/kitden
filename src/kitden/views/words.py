@@ -120,6 +120,16 @@ CONTEXT_CARD_LINES = {
     "cut": "{skills} {were} cut short in your last {client} chat",
     "out": "{skills} {were} left out of your last {client} chat",
 }
+# The same card's line on the Overview page, which names the client in its title and leads to
+# the skills ("See 4 skills"); the MCP answers and the scan keep CONTEXT_CARD_LINES. "{cut}": how
+# many more Codex cut short when it also left some out.
+OVERVIEW_CARD_LINES = {
+    "name": "{skills} appeared by name only in the last chat.",
+    "cut": "{skills} {were} shortened in the last chat.",
+    "out": "{skills} {were} left out of the last chat.",
+    "both": "{skills} {were} left out of the last chat and {cut} shortened.",
+}
+SEE_SKILLS = ("See 1 skill", "See {n} skills")
 
 # The Overview card for MCP servers that did not connect in a client's last chat: its name (one
 # server, more), its line, each server's reason, and the tail after the first three servers.

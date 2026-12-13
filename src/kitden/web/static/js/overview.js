@@ -4,6 +4,7 @@
 // and the page has read the result; an Undo brings it back.
 import { getJson, query } from "./api.js";
 import { chooseButton, offLine } from "./clients-choice.js";
+import { revealSkills } from "./context.js";
 import { previewButton, syncTrayIn } from "./details.js";
 import { $, button, el, icon, joinWords, plural, reportError } from "./dom.js";
 import { SETUP_NOTE } from "./gateway-details.js";
@@ -260,10 +261,10 @@ function foldCardNode(card, group, shown, section) {
   return box;
 }
 
-// A change for the tray ("Connect", "Update", a new skill list limit: the button says "In
-// preview" while it waits there), a page to open ("Keep one…", "Open in Gateway"), a fold to open,
-// or a path to copy ("Copy path": the card shows no path). "…" only on a button that opens
-// something to choose in.
+// A change for the tray ("Connect", "Update": the button says "In preview" while it waits there),
+// a page to open ("Keep one…", "Open in Gateway"; "See 4 skills" opens Context and shows the skills
+// the last chat cut, `reveal`), a fold to open, or a path to copy ("Copy path": the card shows no
+// path). "…" only on a button that opens something to choose in.
 function actionButton({ id, action }, look) {
   if (!action) return null;
   const notes = { setup_server: SETUP_NOTE, skill: CONTEXT_NOTE };
@@ -273,6 +274,7 @@ function actionButton({ id, action }, look) {
     node = button(action.label, () => {}, look);
     node.setAttribute("aria-expanded", "false");
   } else if (action.copy) node = button(action.label, () => copyText(action.copy, node), "btn");
+  else if (action.reveal) node = button(action.label, () => revealSkills(parseSel(action.go.sel).name, action.reveal.chat), look);
   else node = button(action.label, () => openPlace(action.go), look);
   node.dataset.focus = `card:${id}`;
   return node;

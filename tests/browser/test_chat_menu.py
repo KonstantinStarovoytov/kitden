@@ -140,10 +140,10 @@ def test_the_overview_still_reads_the_default(page, demo):
     expect(label).to_have_text("Chat · Sep 23 · in sandbox")
     page.evaluate("location.hash = '#overview'")
     card = page.locator("[data-card]").filter(has_text="Skill list in Claude Code")
-    expect(card).to_contain_text("4 skills showed only a name in your last Claude Code chat")
+    expect(card).to_contain_text("4 skills appeared by name only in the last chat.")
     website = project_id(page, demo, "website")
     page.evaluate(f"location.hash = '#overview?project={website}'")
-    expect(card).to_contain_text("4 skills showed only a name in your last Claude Code chat")
+    expect(card).to_contain_text("4 skills appeared by name only in the last chat.")
 
 
 def test_a_long_label_wraps_on_a_phone(browser, demo):

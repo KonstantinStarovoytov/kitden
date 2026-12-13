@@ -31,6 +31,9 @@ const ESTIMATE = /^(After Apply, estimate:|Estimate:)/;
 const PICTURE = { window: "Context window", rest: "Rest of the window: not measured (system prompt, MCP tools, instruction files, hooks, the chat)", restTools: "Rest of the window: not measured (system prompt, instruction files, hooks, the chat)", list: "Skill list", now: "Skill list now, estimate", sent: "Sent", free: "Free" };
 const OVER = { claude_code: "Over the limit: not sent", codex: "Over the limit: cut off" };
 const HOW = "How this is counted";
+// Said under the verdict when an Overview card asked to show a chat's skills and a newer chat
+// came in since: the page shows the newer one and lights nothing.
+const NEWER = "This is a newer chat than the one Overview counted.";
 // The skill list limit (specs skill-list-limit and limit-line-control): the limit line on the bar is
 // its control, and Details explain it. The sentences, the places and their numbers are the server's.
 const LIMIT = { kind: "Setting", title: "Skill list limit", now: "Now", offer: "Suggested", cost: "Cost", next: "Next chats", today: "Limit now" };
@@ -72,10 +75,12 @@ const SLICE = 2;
 // the project picked at the top, in the order they were picked (the last one picked last); `anchor`
 // is where Shift starts, `left` how many the last press could not pick.
 // `pills`: a skill's key -> its pill in a group, the group's key and the skill.
+// `reveal`: what an Overview card asked to show (revealSkills), until the read begun after the
+// press is in; `newer`: the client whose chat is newer than the one that card counted.
 // `pickBar`: the bar that says how many are picked. `lineMoves()`: the limit line is being dragged,
 // by pointer or keys. `hints`: per group drawn, where the line on how to pick several would go.
 const noPick = () => ({ client: null, project: null, keys: new Set(), anchor: null, left: 0 });
-const page = { windows: {}, client: null, open: null, hot: null, marks: new Map(), draft: "{}", bar: { at: "", spots: new Map() }, line: { at: "", lefts: new Map() }, how: false, groups: {}, arrive: null, shown: null, heads: new Map(), pick: noPick(), pills: new Map(), pickBar: null, lineMoves: () => false, hints: [] };
+const page = { windows: {}, client: null, open: null, hot: null, marks: new Map(), draft: "{}", bar: { at: "", spots: new Map() }, line: { at: "", lefts: new Map() }, how: false, groups: {}, arrive: null, shown: null, reveal: null, newer: null, heads: new Map(), pick: noPick(), pills: new Map(), pickBar: null, lineMoves: () => false, hints: [] };
 
 const fmt = (n) => n.toLocaleString("en-US");
 
@@ -192,10 +197,59 @@ function showSkills(card, keys) {
   render();
 }
 
+// An Overview card's "See 4 skills": Context on that client, and, once a read begun after the
+// press is in, the skills that client's last chat cut, as a press on the verdict's count shows
+// them. Only the client, the project and the chat the card counted are kept, in memory.
+export function revealSkills(client, chat) {
+  page.reveal = { client, project: state.project, chat: chat ?? null, at: Date.now(), first: true, error: data.errors.context || null };
+  go("context", { selected: { kind: "client", name: client } });
+}
+
+// What an Overview card asked to show and has not shown yet, or null.
+export function askedReveal() {
+  const ask = page.reveal;
+  return ask && { client: ask.client, project: ask.project, chat: ask.chat };
+}
+
+// The skills a last chat cut, by key, each once (views/overview.py `_affected`): those its
+// count names (the first link of a result with a misfit) and those Codex cut short (`kept`).
+function cutKeys(result) {
+  if (!result || !result.misfit || !(result.links || []).length) return [];
+  return [...new Set([...result.links[0].skills, ...Object.keys(result.kept || {})])];
+}
+
+// An Overview card's ask, met once its read is in: for the client, project and chat it counted.
+// Another client, project or chat picked meanwhile drops it; a newer chat is shown as it is, with
+// a line that says so. It is used up before anything draws, so a redraw never shows it again.
+function takeReveal(card) {
+  const ask = page.reveal;
+  if (!ask) return;
+  if (ask.project !== state.project || state.chat || card.client !== ask.client) {
+    page.reveal = null;
+    return;
+  }
+  const read = data.scope.context === ask.project && data.contextChat === "" && (data.readAt.context || 0) >= ask.at;
+  if (!read) return;
+  page.reveal = null;
+  page.windows[card.client] = 0;
+  if ((card.chat ? card.chat.id : null) !== ask.chat) {
+    page.newer = card.client;
+    return;
+  }
+  const keys = cutKeys(card.windows.length ? card.windows[0].result : null);
+  if (keys.length) page.shown = { client: card.client, keys, until: performance.now() + ARRIVE_MS, focused: false };
+}
+
 export function renderContext(main, { again = false } = {}) {
   // A new visit starts with the groups as they start (groupsFor); a link's group opens.
   // A new visit starts with nothing picked.
-  if (!again) Object.assign(page, { client: null, bar: { at: "", spots: new Map() }, line: { at: "", lefts: new Map() }, groups: {}, pick: noPick() });
+  if (!again) Object.assign(page, { client: null, bar: { at: "", spots: new Map() }, line: { at: "", lefts: new Map() }, groups: {}, pick: noPick(), newer: null });
+  // An Overview card's ask lasts for the visit it opened: its first draw keeps it, any later visit
+  // (Back, a rail link) drops it, so it never takes the focus there.
+  if (!again && page.reveal) {
+    if (page.reveal.first) page.reveal.first = false;
+    else page.reveal = null;
+  }
   page.marks = new Map();
   page.pills = new Map();
   page.pickBar = null;
@@ -207,6 +261,9 @@ export function renderContext(main, { again = false } = {}) {
   // Nothing here opens Details; the arrival of a link that picked a client is used up.
   takeArrival();
   const model = current("context");
+  // A read that failed after the press drops an Overview card's ask.
+  const failed = currentError("context");
+  if (page.reveal && failed && failed !== page.reveal.error) page.reveal = null;
   if (!model) {
     main.append(currentError("context") ? banner("the skill check", retry) : skeleton("card", 2));
     riseHead(head, null, null, { again });
@@ -220,6 +277,7 @@ export function renderContext(main, { again = false } = {}) {
   }
   const card = pickClient(cards);
   page.client = card.client;
+  takeReveal(card);
   // A chat in the address that the server did not show (deleted, or no chat): the address lets it
   // go, with no new history entry. An answer read for another chat says nothing of it: Back or
   // Forward draws at once, and the chat's own read follows (app.js).
@@ -272,6 +330,7 @@ export function renderContext(main, { again = false } = {}) {
   if (room) main.append(sentence(room, "ctx-room"));
   // A message beside windows (the estimate could not be checked) is a note under the verdict.
   if (windows.length && card.message) main.append(el("p", "ctx-note", card.message));
+  if (index === 0 && page.newer === card.client && !state.chat) main.append(el("p", "ctx-note", NEWER));
   // A count that does not fit everything cannot say which skills do: no result of its own, so the
   // picture and the sides stay the last chat's.
   const planned = after ? after.result : null;
@@ -631,6 +690,9 @@ function groupsFor(card, view, after, heat) {
   const all = groupsOf(card, view);
   if (!(card.client in page.groups)) page.groups[card.client] = new Set(all.length <= FOLD_ABOVE ? all.map((f) => f.group.key) : []);
   const opened = page.groups[card.client];
+  // The skills an Overview card asked to show: their groups open with them.
+  const shown = page.shown && !page.shown.focused && page.shown.client === card.client ? page.shown : null;
+  if (shown) for (const skill of card.skills) if (shown.keys.includes(skill.key) && skill.group) opened.add(skill.group);
   // A link's group: opened and lit for the draws of its first moments (the page reads again as it
   // arrives), focused once.
   const link = page.arrive && page.arrive.client === card.client && performance.now() < page.arrive.until ? page.arrive : null;

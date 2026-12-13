@@ -2856,3 +2856,181 @@ test('the fact opens the Details of the MCP tools; Close puts focus back on it',
   await flush();
   assert.equal(globalThis.document.activeElement, fact);
 });
+
+// An Overview card's "See 2 skills" (views/overview.py `skill_list_page_cards`): Context on the
+// client, and once a read begun after the press is in, the skills its last chat cut. Two of five
+// showed only a name, in two of five groups (so they start closed), and the count's link names them.
+const { askedReveal, revealSkills } = contextJs;
+const { followHash, go } = await import('../../src/kitden/web/static/js/store.js');
+const SEEN = (() => {
+  const extra = [1, 2].map((n) => ({ key: `x${n}`, kind: 'own', name: `X${n}`, from: null, lookup: null, switch: null, why: null, skills: [] }));
+  const links = [{ words: '2 of 5 skills showed only a name', skills: ['gamma', 'plug:start'] }];
+  const result = { ...GROUPED.windows[0].result, misfit: { kind: 'name', n: 2 }, links };
+  return { ...GROUPED, chat: { id: 'c1', picked: false, say: null, back: null }, windows: [{ ...GROUPED.windows[0], result }], groups: [...GROUPED.groups, ...extra] };
+})();
+const GROUP_KEYS = ['own', 'plugin:plug@m', 'plugin:plug2@m', 'x1', 'x2'];
+const opened = () => GROUP_KEYS.map((key) => toggleOf(key).getAttribute('aria-expanded'));
+const lit = () => pills().filter((n) => n.classList.contains('arrive')).map((n) => n.dataset.skill).sort();
+const runFrames = () => frames.splice(0).forEach((fn) => fn());
+const NEWER = 'This is a newer chat than the one Overview counted.';
+
+// Context shows an older read when the press comes; its own read answers with `read`.
+function pressSee(read, { client = 'claude_code', chat = 'c1', url = '/api/context' } = {}) {
+  data.context = answer(SEEN, CODEX, CURSOR);
+  data.scope.context = state.project;
+  data.readAt.context = Date.now() - 60000;
+  data.contextChat = '';
+  if (read) queue(url, read);
+  state.view = 'overview';
+  globalThis.document.activeElement = null;
+  revealSkills(client, chat);
+}
+
+test("See on an Overview card opens Context; once its own read is in, the groups open and the first skill gets focus, once", async () => {
+  await fresh();
+  pressSee({ status: 200, json: answer(SEEN, CODEX, CURSOR) });
+  assert.equal(state.view, 'context');
+  assert.deepEqual(state.selected, { kind: 'client', name: 'claude_code' });
+  // The older read shows at once, and nothing in it opens, glows or takes focus.
+  if (!groupBoxes().length) show(data.context);
+  runFrames();
+  assert.equal(opened()[0], 'false');
+  assert.deepEqual(lit(), []);
+  assert.equal(globalThis.document.activeElement, null);
+  await flush();
+  runFrames();
+  assert.deepEqual(opened().slice(0, 2), ['true', 'true']);
+  assert.deepEqual(opened().slice(3), ['false', 'false']);
+  assert.deepEqual(lit(), ['gamma', 'plug:start']);
+  assert.equal(globalThis.document.activeElement, pillOf('gamma'));
+  // Nothing was asked to change: no POST, nothing in the preview.
+  assert.deepEqual(asked.filter((a) => a.method !== 'GET'), []);
+  assert.equal(tray.rows.length, 0);
+  // A rescan draws again: nothing takes focus again.
+  globalThis.document.activeElement = null;
+  queue('/api/context', { status: 200, json: answer(SEEN, CODEX, CURSOR) });
+  await loadContext();
+  show(data.context, { again: true });
+  runFrames();
+  assert.equal(globalThis.document.activeElement, null);
+});
+
+test('another client picked before the read is in drops the ask', async () => {
+  await fresh();
+  pressSee({ status: 200, json: answer(SEEN, CODEX, CURSOR) });
+  if (!groupBoxes().length) show(data.context);
+  await fire(chipFor('Codex'), 'click');
+  await flush();
+  await fire(chipFor('Claude Code'), 'click');
+  runFrames();
+  assert.equal(opened()[0], 'false');
+  assert.equal(globalThis.document.activeElement, null);
+});
+
+test('another project picked before the read is in drops the ask', async () => {
+  await fresh();
+  pressSee(null);
+  if (!groupBoxes().length) show(data.context);
+  data.projects = null;
+  state.project = 'p2';
+  data.readAt.context = Date.now() + 1;
+  show(answer(SEEN, CODEX, CURSOR), { again: true });
+  state.project = '';
+  show(answer(SEEN, CODEX, CURSOR), { again: true });
+  runFrames();
+  assert.equal(opened()[0], 'false');
+  assert.equal(globalThis.document.activeElement, null);
+});
+
+test('a newer chat than the one Overview counted shows as it is, says so and lights nothing', async () => {
+  await fresh();
+  const newer = { ...SEEN, chat: { ...SEEN.chat, id: 'c2' } };
+  pressSee({ status: 200, json: answer(newer, CODEX, CURSOR) });
+  await flush();
+  runFrames();
+  assert.equal(opened()[0], 'false');
+  assert.equal(globalThis.document.activeElement, null);
+  assert.equal(byClass(main, 'ctx-note').map(text).includes(NEWER), true);
+  // A new visit lets the note go.
+  show(data.context);
+  assert.equal(byClass(main, 'ctx-note').map(text).includes(NEWER), false);
+});
+
+test('a read that failed drops the ask: a later read lights nothing', async () => {
+  await fresh();
+  // The page as app.js draws it, keeping the failed read's error (show() clears it).
+  setRenderer(() => { if (state.view === 'context') { main.replaceChildren(); renderContext(main, { again: true }); } });
+  try {
+    pressSee({ status: 500, json: { error: 'down' } });
+    await quietly(flush);
+  } finally {
+    setRenderer(() => { if (state.view === 'context') show(data.context, { again: shownAt === 'context' }); });
+  }
+  assert.equal(askedReveal(), null);
+  queue('/api/context', { status: 200, json: answer(SEEN, CODEX, CURSOR) });
+  await loadContext();
+  show(data.context, { again: true });
+  runFrames();
+  assert.equal(opened()[0], 'false');
+  assert.equal(globalThis.document.activeElement, null);
+});
+
+test('leaving before the read is in, then an ordinary visit or Back, takes no focus', async () => {
+  await fresh();
+  pressSee({ status: 200, json: answer(SEEN, CODEX, CURSOR) });
+  if (!groupBoxes().length) show(data.context);
+  go('overview');
+  await flush();
+  shownAt = 'overview';
+  queue('/api/context', { status: 200, json: answer(SEEN, CODEX, CURSOR) });
+  go('context');
+  if (shownAt !== 'context') show(data.context);
+  await flush();
+  runFrames();
+  assert.equal(opened()[0], 'false');
+  assert.equal(globalThis.document.activeElement, null);
+  // Back to Context after a reveal does not reveal again either.
+  pressSee({ status: 200, json: answer(SEEN, CODEX, CURSOR) });
+  if (shownAt !== 'context') show(data.context);
+  await flush();
+  runFrames();
+  assert.equal(globalThis.document.activeElement, pillOf('gamma'));
+  globalThis.document.activeElement = null;
+  shownAt = 'overview';
+  state.view = 'overview';
+  queue('/api/context', { status: 200, json: answer(SEEN, CODEX, CURSOR) });
+  followHash('#context?sel=client%3Aclaude_code');
+  await flush();
+  runFrames();
+  assert.equal(globalThis.document.activeElement, null);
+});
+
+test('a second press asks for its own client only', async () => {
+  await fresh();
+  const codex = { ...CODEX_PICKS, chat: { id: 'k1', picked: false, say: null, back: null }, windows: [{ ...CODEX_PICKS.windows[0], result: { ...CODEX_PICKS.windows[0].result, misfit: { kind: 'cut', n: 1 }, links: [{ words: '1 of 2', skills: ['tidy'] }], kept: { tidy: 10 } } }] };
+  pressSee(null);
+  pressSee({ status: 200, json: answer(SEEN, codex, CURSOR) }, { client: 'codex', chat: 'k1' });
+  if (!groupBoxes().length) show(data.context);
+  await flush();
+  runFrames();
+  assert.deepEqual(state.selected, { kind: 'client', name: 'codex' });
+  assert.equal(globalThis.document.activeElement, pillOf('tidy'));
+});
+
+test('a skill with a change waiting in the preview keeps it when it is shown', async () => {
+  await fresh();
+  const row = { key: 'rule-gamma', body: { action: 'skill.rule', targets: [{ client: 'claude_code', item: 'id-gamma' }], params: { scope: 'all', state: 'name-only' } }, part: {} };
+  tray.rows = [row];
+  try {
+    const reply = { status: 200, json: answer(SEEN, CODEX, CURSOR) };
+    queue(draftUrl({ gamma: 'name-only' }), reply, reply);
+    pressSee(reply);
+    if (!groupBoxes().length) show(data.context);
+    await flush();
+    runFrames();
+    assert.equal(globalThis.document.activeElement, pillOf('gamma'));
+    assert.deepEqual(tray.rows, [row]);
+  } finally {
+    tray.rows = [];
+  }
+});

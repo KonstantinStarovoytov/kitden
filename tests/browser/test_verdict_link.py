@@ -61,3 +61,71 @@ def test_with_reduced_motion_the_link_still_focuses_and_nothing_moves(page, demo
     expect(first).to_be_focused()
     assert first.evaluate("node => getComputedStyle(node).animationName") == "none"
     assert page.evaluate("getComputedStyle(document.scrollingElement).scrollBehavior") == "auto"
+
+
+def see_four(page):
+    """The Overview's skill list card and its one button."""
+    card = page.locator("[data-card]").filter(has_text="Skill list in Claude Code")
+    expect(card).to_contain_text("4 skills appeared by name only in the last chat.")
+    return card.get_by_role("button", name="See 4 skills", exact=True)
+
+
+def changes_asked(page) -> list[str]:
+    """Every request the tab sends from now on that would preview or make a change."""
+    asked: list[str] = []
+    words = ("/api/changes", "/api/batch", "preview")
+    page.on(
+        "request",
+        lambda r: (
+            asked.append(r.url) if r.method != "GET" and any(w in r.url for w in words) else None
+        ),
+    )
+    return asked
+
+
+@pytest.mark.parametrize(("press", "motion"), [("mouse", "no-preference"), ("Enter", "reduce")])
+def test_see_on_the_overview_shows_the_four_skills_on_context(page, demo, press, motion):
+    # Slice B: one press on the Overview shows the skills the last chat cut, and changes nothing.
+    page.emulate_media(reduced_motion=motion)
+    keys, holders = counted(page, demo)
+    asked = changes_asked(page)
+    see = see_four(page)
+    with page.expect_response(lambda answer: "/api/context" in answer.url):
+        if press == "mouse":
+            see.click()
+        else:
+            see.focus()
+            page.keyboard.press("Enter")
+    expect(page).to_have_url(re.compile(r"#context\?sel=client%3Aclaude_code$"))
+    main = page.get_by_role("main")
+    first = main.locator(".ctx-group.open .ctx-pill.arrive").first
+    expect(first).to_be_focused()
+    expect(first).to_be_in_viewport()
+    # The sample has three groups, so every group starts open; the two that hold the four are.
+    for key in holders:
+        toggle = main.locator(f'.ctx-group[data-group="{key}"] .ctx-gtoggle')
+        expect(toggle).to_have_attribute("aria-expanded", "true")
+    shown = main.locator(".ctx-group.open .ctx-pill.arrive")
+    assert sorted(shown.evaluate_all("nodes => nodes.map(n => n.dataset.skill)")) == sorted(keys)
+    if motion == "reduce":
+        assert first.evaluate("node => getComputedStyle(node).animationName") == "none"
+    # The limit stays on Context, offered, not in the preview.
+    expect(main.locator(".ctx-fix").get_by_role("button", name="Set to 1.1%")).to_be_visible()
+    expect(page.locator("#dock").get_by_role("button", name="Apply")).to_have_count(0)
+    assert asked == []
+
+
+def test_a_rescan_after_see_does_not_show_the_skills_again(page, demo):
+    see = see_four(page)
+    with page.expect_response(lambda answer: "/api/context" in answer.url):
+        see.click()
+    main = page.get_by_role("main")
+    expect(main.locator(".ctx-group.open .ctx-pill.arrive").first).to_be_focused()
+    # The person moves on, then Kitden scans again and reads Context again. The press goes to
+    # Rescan without moving the focus (WebKit does not focus a pressed button).
+    count = main.locator(".ctx-verdict").get_by_role("button", name=COUNT)
+    count.focus()
+    with page.expect_response(lambda answer: "/api/context" in answer.url, timeout=15000):
+        page.locator("#rescan").dispatch_event("click")
+    page.wait_for_timeout(500)
+    expect(count).to_be_focused()
