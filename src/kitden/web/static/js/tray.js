@@ -15,6 +15,8 @@ const ENDED = {
 export const LOST = "Could not confirm the result. Check Changes before trying again.";
 // The end of an Apply whose preview the server no longer has.
 export const GONE = "gone";
+// An Apply the server refused before writing: the change is still in preview.
+export const PREVIEWED = "previewed";
 // The end of an Apply the server refused for this tab's link (401: Kitden restarted with a new
 // link, security.py), so nothing was written; and what an Undo then says.
 export const EXPIRED = "expired";
@@ -54,7 +56,13 @@ export async function changeOutcome(id, verb, body) {
   // nothing was written.
   if (result.status === 404 && verb === "apply") return { after: { id, state: GONE }, failure: null };
   // 409 with no change: it had moved on already, for example by an Apply whose answer was lost.
-  if (result.status === 409) return readOutcome(id, verb);
+  // One still in preview was refused before anything was written: the server's words say why.
+  if (result.status === 409) {
+    const read = await readChange(id);
+    const said = typeof result.data.detail === "string" ? result.data.detail : "";
+    if (verb === "apply" && said && read && read.state === PREVIEWED) return { after: { id, state: PREVIEWED, error: said }, failure: null };
+    return { after: read && ENDED[verb].includes(read.state) ? read : null, failure: LOST };
+  }
   return { after: null, failure: result.data.detail || `${name} failed (${result.status}).` };
 }
 
