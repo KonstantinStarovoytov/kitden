@@ -627,6 +627,11 @@ class ClientAdapter(ABC):
         """Remove one installed plugin with the client's own command."""
         raise ValueError(f"{item.name} cannot be removed here")
 
+    def skills_place(self, project: str | None = None) -> Path:
+        """The folder an added skill goes to: the user's own skills folder, or the same folder
+        inside `project`."""
+        return self.user_skills() if project is None else Path(project) / self.skills_folder
+
     def skill_copy_step(self, folder: Path, readers: list[str], project: str | None = None) -> Step:
         """Copy a skill folder into this client's skills folder, or into the same folder
         inside `project` (a file the project shares).
@@ -637,8 +642,7 @@ class ClientAdapter(ABC):
             raise ValueError(f"{self.id} has no skills folder")
         if project is not None:
             need_folder(project)
-        place = self.user_skills() if project is None else Path(project) / self.skills_folder
-        target = place / folder.name
+        target = self.skills_place(project) / folder.name
         if target.exists() or target.is_symlink():
             raise ValueError(f"{self.display_name} already has a skill named {folder.name}")
         copy = FolderCopy(

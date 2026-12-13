@@ -13,16 +13,16 @@ The ids of catalog results stay here: candidates hold the selected local item's 
 import http.client
 import json
 import os
-import stat
 import zipfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from kitden.changes.actions import SKILL_INSTALL
+from kitden.changes.actions import SKILL_INSTALL, folder_readers
 from kitden.changes.batch import BATCH
 from kitden.changes.copy_folder import CopyRefusedError, digest
-from kitden.clients.base import skill_name
+from kitden.clients.base import found_clients, skill_name
+from kitden.clients.cursor import STATE_DB
 from kitden.discovery import Discovery
 from kitden.kits import (
     COMMIT,
@@ -51,7 +51,8 @@ from kitden.model import (
     ReadStatus,
     Scope,
 )
-from kitden.views.effective import effective_view
+from kitden.system import cursor_state_dir
+from kitden.views.effective import column_of, effective_view
 
 # Why a selected item is left out. Short, and never a name, path or address.
 NO_REFERENCE = "No public reference"
@@ -70,6 +71,11 @@ REPEATED = "Another item here has this name"
 RENAMED = "Named differently from the public copy"
 SHADOWED = "Another copy with this name loads instead"
 UNKNOWN_PLACE = "Choose a project Kitden knows."
+# Why a skill cannot be added to the chosen place (target_problem).
+TARGET_UNKNOWN = "Kitden cannot tell where this skill would go"
+TARGET_UNREAD = "Part of this place could not be read"
+TARGET_TAKEN = "Something with this name is already in that folder"
+NAME_TAKEN = "A skill with this name is already here"
 # The reasons a catalog result the sender picks (again) can answer.
 PICKABLE = frozenset({NO_REFERENCE, NOT_DOWNLOADED, DIFFERENT, NOT_THIS, SEARCH_AGAIN})
 # The label of a skill shared by the sender's own choice of a catalog result.
@@ -529,46 +535,19 @@ def _local_skill(discovery, origins, item: Item, ref: KitSkill) -> LocalSkill:
     return LocalSkill(readable=True, enabled=enabled, source=source, content=content)
 
 
-def _opened(path: Path) -> bool | None:
-    """True when `path` can be listed and entered, False when it cannot, None when it is not
-    there. A link is not followed: it counts as not opened."""
-    try:
-        info = os.lstat(path)
-    except FileNotFoundError:
-        return None
-    except OSError:
-        return False
-    if stat.S_ISLNK(info.st_mode):
-        return False
-    return not stat.S_ISDIR(info.st_mode) or os.access(path, os.R_OK | os.X_OK)
-
-
 def _unread(root: Path, name: str, known: set[str]) -> bool:
-    """True when a skill called `name` may sit in `root` but Kitden could not have read it: the
-    root cannot be opened, or a folder with that name, or its SKILL.md, cannot; or the folder
-    holds a SKILL.md and no skill of the inventory is there (`known`: their real folders), so
-    the scan skipped it or ran before it. No listing, no hashing; a link named like the skill
-    counts as unread."""
+    """True when a skill called `name` may sit in `root` but is not in the inventory: a folder
+    with that name holds a SKILL.md no skill of the inventory has (`known`: their real folders),
+    so the scan ran before it, or the path cannot be looked up. The scan itself names a folder
+    it could not open (a problem of the client); this catches what changed after it. No
+    listing, no hashing."""
     try:
-        if not stat.S_ISLNK(os.lstat(root).st_mode) and not os.access(root, os.R_OK | os.X_OK):
-            return True
-    except FileNotFoundError:
+        os.lstat(root / name / "SKILL.md")
+    except (FileNotFoundError, NotADirectoryError):
         return False
     except OSError:
         return True
-    folder = root / name
-    opened = _opened(folder)
-    if opened is None:
-        return False
-    if not opened:
-        return True
-    try:
-        os.lstat(folder / "SKILL.md")
-    except FileNotFoundError:
-        return False
-    except OSError:
-        return True
-    return _real(folder) not in known
+    return _real(root / name) not in known
 
 
 def _skill_roots(adapters, client: str, project: str, items: list[Item]) -> list[Path]:
@@ -581,7 +560,7 @@ def _skill_roots(adapters, client: str, project: str, items: list[Item]) -> list
             roots.add(Path(found).parent)
     adapter = (adapters or {}).get(client)
     if adapter is not None and adapter.skills_folder:
-        roots |= {adapter.user_skills(), Path(project) / adapter.skills_folder}
+        roots |= {adapter.user_skills(), adapter.skills_place(project)}
     return sorted(roots)
 
 
@@ -598,9 +577,14 @@ def local_scope(
     skills with a Kit row's name are read. A project or client that cannot be used makes the
     whole scope unavailable, and nothing is read.
 
-    A scan skips a skill folder it cannot open without saying so. So for each Kit skill with no
-    copy here, its name is looked up in the client's skills folders (`adapters`): one there that
-    could not be read makes the scope incomplete, and the row is not Missing."""
+    A skills folder, skill folder or SKILL.md the scan could not read is a problem of the client,
+    which makes the scope incomplete (_complete), so the row is not Missing. Any problem of the
+    client counts, wherever it is: one under another project cannot always be told apart from
+    one this project inherits. For each Kit skill with no copy here, its name is also looked up
+    in the client's skills folders (`adapters`), for a copy added after the scan.
+
+    With `adapters`, the scope also says where an added skill would go and who reads that
+    folder (target_problem)."""
     problem = place_problem(inventory, project, client)
     if problem is not None:
         return LocalScope(skills={}, complete=False, unavailable=problem)
@@ -627,4 +611,74 @@ def local_scope(
             _real(f) for i in items if i.kind is ItemKind.SKILL and (f := _folder(i)) is not None
         }
         complete = not any(_unread(root, name, known) for name in absent for root in roots)
-    return LocalScope(skills=skills, complete=complete)
+    adapter = (adapters or {}).get(client)
+    if adapter is None or not adapter.skills_folder:
+        return LocalScope(skills=skills, complete=complete)
+    readers, known_readers = _readers(inventory, adapters or {}, project, client)
+    return LocalScope(
+        skills=skills,
+        complete=complete,
+        target=str(adapter.skills_place(project)),
+        readers=readers,
+        readers_known=known_readers,
+        taken=_taken(inventory, project, readers),
+    )
+
+
+def _readers(
+    inventory, adapters: Mapping, project: str, client: str
+) -> tuple[tuple[str, ...], bool]:
+    """The found clients that read the folder an added skill goes to, as the Library's add
+    chooses it (changes/actions.py folder_readers), and whether that is known. Only Cursor reads
+    another client's folder: `.agents/skills` always, Claude Code's `.claude/skills` with
+    Include Third-Party on (docs/clients.md). Cursor off in Kitden or unread, or its switch
+    unread, leaves it unknown."""
+    found = set(found_clients(inventory))
+    readers = tuple(folder_readers(client, dict(adapters), found, project))
+    cursor = next((c.status for c in inventory.clients if c.id == "cursor"), None)
+    if client == "cursor" or cursor in (None, ClientStatus.NOT_FOUND):
+        return readers, True
+    adapter = adapters.get("cursor")
+    if cursor is not ClientStatus.FOUND or adapter is None:
+        return readers, False
+    if client != "claude_code":
+        return readers, True
+    switches = str(cursor_state_dir(adapter.home) / STATE_DB)
+    return readers, not any(p.path == switches for p in inventory.problems)
+
+
+def _taken(inventory, project: str, readers: Sequence[str]) -> frozenset[str] | None:
+    """Every skill name the readers have in this project, on or off: their own, inherited, the
+    organization's and plugins'. None when part of a reader's place could not be read."""
+    names: set[str] = set()
+    for reader in readers:
+        items = [
+            i
+            for i in inventory.items
+            if column_of(i.client) == reader and i.project in (None, project)
+        ]
+        if not _complete(inventory, reader, items):
+            return None
+        names |= {i.name.lower() for i in items if i.kind is ItemKind.SKILL}
+    return frozenset(names)
+
+
+def target_problem(scope: LocalScope, name: str) -> str | None:
+    """Why a skill called `name` cannot be added to the scope's folder, or None when it can:
+    the place was read in full, no reader has a skill with that name, on or off, and nothing is
+    at that path (a link is not followed). Only reads."""
+    if scope.unavailable is not None or scope.target is None:
+        return TARGET_UNKNOWN
+    if name in ("", ".", "..") or Path(name).name != name:
+        return TARGET_UNKNOWN
+    if not scope.complete or scope.taken is None:
+        return TARGET_UNREAD
+    if name.lower() in scope.taken:
+        return NAME_TAKEN
+    try:
+        os.lstat(Path(scope.target) / name)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return TARGET_UNREAD
+    return TARGET_TAKEN
