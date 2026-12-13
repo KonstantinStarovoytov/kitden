@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-32 cases with a test · 8 with no test yet.
+41 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -952,6 +952,134 @@ How to read it:
 |---|---|---|
 | 1 | Open the Library plugin list; click the name in the second plugin row | Details open |
 | 2 | Press Esc | Details close; focus is on that row |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Open a Kit</b> · 9</summary>
+
+<details>
+<summary>L33. A Kit compares with a project and keeps every row</summary>
+
+**Why:** a person would read a shorter or reordered list than the file holds, or the page would compare all projects<br>
+**Test:** `test_kits.py::test_a_kit_compares_with_a_project_and_keeps_every_row`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Library → **+ Add** → **On this computer** → **Open a Kit…**; pick a Kit file of four skills, a plugin and a server | "Compare a Kit" shows "Choose a project."; the project reads "—"; nothing is sent |
+| 2 | Pick atlas in the panel's project menu | Six rows in file order; brandkit says "Multiple copies" and why; the plugin says "Review separately", the server "Check access"; the request is JSON with the file's text as written; no Add, Preview or Install button |
+| 3 | Pick web in the panel's project menu | The rows are compared again; the page's own project is still All projects |
+| 4 | Press **Codex** | The rows are compared for Codex; the tray stays empty |
+
+</details>
+<details>
+<summary>L34. A cancelled pick leaves the add panel as it was</summary>
+
+**Why:** a person who closes the file picker would lose the add panel<br>
+**Test:** `test_kits.py::test_a_cancelled_pick_leaves_the_add_panel_as_it_was`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Press **Open a Kit…** and pick no file | "Add a plugin or skill" and **Open a Kit…** still show; nothing is sent |
+
+</details>
+<details>
+<summary>L35. Keys only: open, pick, read the rows, Esc back</summary>
+
+**Why:** a keyboard user could not compare a Kit or would lose their place<br>
+**Test:** `test_kits.py::test_keys_only_open_pick_read_the_rows_and_escape_back`<br>
+**Browsers:** all three, every night (WebKit moves with Option+Tab, as Safari)
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Tab to **+ Add**, Enter; Tab to **On this computer**, Enter; Tab to **Open a Kit…**, Enter; pick the file | "Compare a Kit" shows |
+| 2 | Tab to the project button, Enter, type "atlas", Enter | Six rows; focus is back on the project button |
+| 3 | Tab into the list; Down, End, Home | Focus moves to release-notes, brandkit, org.example/reviews, release-notes |
+| 4 | Press Esc | The panel closes; focus is on **+ Add** |
+
+</details>
+<details>
+<summary>L36. An older answer never replaces the newer rows</summary>
+
+**Why:** a slow answer for the last client would show rows for a client no longer picked<br>
+**Test:** `test_kits.py::test_an_older_answer_never_replaces_the_newer_rows`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Pick atlas at the top; open a Kit (its answer is held) | The panel starts on atlas and shows its progress bar |
+| 2 | Press **Codex** | Codex's rows show |
+| 3 | Let the held answer arrive, then press **Cursor** | Cursor's rows show; the held answer's row was never drawn |
+
+</details>
+<details>
+<summary>L37. Closing drops the Kit, and a new open starts fresh</summary>
+
+**Why:** a stranger's file would stay in the page, the address or the browser's storage<br>
+**Test:** `test_kits.py::test_closing_drops_the_kit_and_a_new_open_starts_fresh`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open a Kit, pick atlas, press **Close** | The panel closes; the address is as before; no name from the Kit is in the address, history or storage |
+| 2 | Open a Kit again | "Choose a project." and no rows |
+
+</details>
+<details>
+<summary>L38. An invalid file says why, and another file replaces it</summary>
+
+**Why:** a person would not know why a file shows nothing, or could not try another<br>
+**Test:** `test_kits.py::test_an_invalid_file_says_why_and_another_file_replaces_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | With atlas picked, open a file that repeats "version" | "The top level repeats a field."; no rows; the route refused it once (422) |
+| 2 | **Replace file…** with bad UTF-8 bytes | "The file is not valid UTF-8."; nothing is sent |
+| 3 | **Replace file…** with the Kit | Six rows; no message |
+
+</details>
+<details>
+<summary>L39. A file over 64 KiB is refused before it is sent</summary>
+
+**Why:** the page would send a file the server must refuse, or say it in other words<br>
+**Test:** `test_kits.py::test_a_file_over_64_kib_is_refused_before_it_is_sent`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | With atlas picked, open a 70 KB file | "The file is larger than 64 KiB."; no rows; nothing is sent |
+
+</details>
+<details>
+<summary>L40. A rescan marks the rows, and Compare again reads them</summary>
+
+**Why:** rows from before a scan would look current<br>
+**Test:** `test_kits.py::test_a_rescan_marks_the_rows_and_compare_again_reads_them`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open a Kit on atlas; press **Rescan** | "Your setup was read again." and **Compare again**; the rows fade and stay |
+| 2 | Press **Compare again** | The rows are read again; the message and the button go |
+
+</details>
+<details>
+<summary>L41. In a narrow window the Kit compares in the drawer</summary>
+
+**Why:** under 1024 px the drawer covers the top bar, so a person could not pick a project<br>
+**Test:** `test_kits.py::test_a_narrow_window_compares_in_the_drawer`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | At 390 px wide, open a Kit | The drawer "Compare a Kit" shows |
+| 2 | Pick atlas in the panel's project menu | Six rows; the drawer stays open; nothing is wider than the window |
+| 3 | Press Esc | The drawer closes |
 
 </details>
 

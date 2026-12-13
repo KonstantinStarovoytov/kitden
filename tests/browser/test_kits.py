@@ -1,0 +1,358 @@
+"""Open a Kit… in the Library's add panel: a Kit file written by the test is compared with one
+project and one client of the demo sample, read-only. The rows come from /api/kits/compare;
+nothing is staged, stored or put in the address."""
+
+import contextlib
+import json
+import re
+
+import pytest
+from playwright.sync_api import expect
+
+from tests.browser.conftest import new_tab
+
+pytestmark = pytest.mark.browser
+
+ADD = "Add plugins, skills or servers from the catalogs"
+COMPARE = "/api/kits/compare"
+NAMES = ["release-notes", "brandkit", "code-review", "format"]
+
+
+def skill(name: str) -> dict:
+    return {
+        "kind": "skill",
+        "name": name,
+        "repo": "demo-owner/review-skills",
+        "commit": "a" * 40,
+        "path": f"skills/{name}",
+    }
+
+
+KIT = {
+    "version": 1,
+    "items": [
+        *map(skill, NAMES),
+        {"kind": "plugin", "name": "team-tools", "repo": "demo-owner/team-tools"},
+        {"kind": "mcp", "registry": "org.example/reviews"},
+    ],
+}
+ROWS = [*NAMES, "team-tools", "org.example/reviews"]
+
+
+@pytest.fixture
+def before_start():
+    """A second brandkit in atlas: Claude Code there has two skills of that name."""
+
+    def write(home):
+        folder = home / "work/atlas/.claude/skills/brandkit"
+        folder.mkdir(parents=True)
+        (folder / "SKILL.md").write_text("---\nname: brandkit\ndescription: A copy.\n---\nCopy.\n")
+
+    return write
+
+
+@pytest.fixture
+def kit_file(tmp_path):
+    """The Kit as a sender's download: outside the sample's home."""
+    path = tmp_path / "download" / "kitden-kit.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps(KIT, indent=2))
+    return path
+
+
+def asked(page) -> list:
+    """Every compare request the page sends, as it goes."""
+    requests: list = []
+    page.on("request", lambda r: r.url.endswith(COMPARE) and requests.append(r))
+    return requests
+
+
+def open_add(page):
+    page.get_by_role("link", name="Library", exact=True).click()
+    page.get_by_role("button", name=ADD).click()
+    panel = page.locator("#drawer")
+    panel.get_by_role("button", name="On this computer").click()
+    expect(panel.get_by_role("heading", name="Add a plugin or skill")).to_be_visible()
+    return panel
+
+
+def pick_file(page, panel, path, label="Open a Kit…"):
+    with page.expect_file_chooser() as chooser:
+        panel.get_by_role("button", name=label).click()
+    chooser.value.set_files(str(path))
+
+
+def rows(panel):
+    return panel.get_by_role("list", name="Kit items").get_by_role("listitem")
+
+
+def pick_project(panel, name: str):
+    panel.locator("#kit-where").click()
+    panel.get_by_role("option", name=re.compile(rf"^{name}\b")).click()
+
+
+def test_a_kit_compares_with_a_project_and_keeps_every_row(page, kit_file):
+    sent = asked(page)
+    panel = open_add(page)
+    pick_file(page, panel, kit_file)
+    expect(panel.get_by_role("heading", name="Compare a Kit")).to_be_visible()
+    # All projects is not a place to compare: the panel asks for one and sends nothing.
+    expect(panel.locator(".kit-note")).to_have_text("Choose a project.")
+    expect(panel.locator("#kit-where .where-name")).to_have_text("—")
+    assert sent == []
+    pick_project(panel, "atlas")
+    expect(rows(panel)).to_have_count(len(ROWS))
+    expect(panel.locator(".kit-list")).not_to_have_class(re.compile("kit-wait"))
+    # File order, every row kept: the conflict, the missing skill, the plugin and the server.
+    names = [r.locator("b").inner_text() for r in rows(panel).all()]
+    assert names == ROWS
+    brandkit = rows(panel).nth(1)
+    expect(brandkit).to_contain_text("Multiple copies")
+    expect(brandkit).to_contain_text("Skill · More than one skill here has this name.")
+    expect(rows(panel).nth(3)).to_contain_text("Missing")
+    expect(rows(panel).nth(4)).to_contain_text("Plugin · Plugins are not checked here.")
+    expect(rows(panel).nth(4)).to_contain_text("Review separately")
+    expect(rows(panel).nth(5)).to_contain_text("MCP server · Servers are not checked here.")
+    expect(panel.locator(".kit-list")).to_have_attribute("data-look", "conflict")
+    # The request reached the route as JSON, with the file's text as it was written.
+    body = sent[-1].post_data_json
+    assert sent[-1].headers["content-type"] == "application/json"
+    assert body["client"] == "claude_code" and body["text"] == kit_file.read_text()
+    # Nothing to add, nothing promised.
+    expect(panel.get_by_role("button", name=re.compile("Add|Preview|Install"))).to_have_count(0)
+    # Another project in the panel compares again; the page's own project stays.
+    pick_project(panel, "web")
+    expect(brandkit).not_to_contain_text("Multiple copies")
+    expect(panel.locator(".kit-list")).to_have_attribute("data-look", "partial")
+    assert sent[-1].post_data_json["project"] != body["project"]
+    expect(page.locator("#where-picked")).to_have_text("All projects")
+    # Another client compares again.
+    panel.get_by_role("group", name="Client").get_by_role("button", name="Codex").click()
+    expect(panel.locator(".kit-list")).not_to_have_class(re.compile("kit-wait"))
+    assert sent[-1].post_data_json["client"] == "codex"
+    expect(page.locator("#dock").get_by_role("button", name="Apply")).to_be_hidden()
+
+
+def test_a_cancelled_pick_leaves_the_add_panel_as_it_was(page):
+    sent = asked(page)
+    panel = open_add(page)
+    with page.expect_file_chooser():
+        panel.get_by_role("button", name="Open a Kit…").click()
+    # No file chosen: the add panel stays, nothing is asked.
+    expect(panel.get_by_role("heading", name="Add a plugin or skill")).to_be_visible()
+    expect(panel.get_by_role("button", name="Open a Kit…")).to_be_visible()
+    assert sent == []
+
+
+def tab_to(page, test: str, limit: int = 80) -> None:
+    """Tab until `test` (a script on document.activeElement, `a`) is true. WebKit on a Mac, as
+    Safari, moves to buttons with Option+Tab (test_context_groups.py)."""
+    key = "Alt+Tab" if page.context.browser.browser_type.name == "webkit" else "Tab"
+    for _ in range(limit):
+        page.keyboard.press(key)
+        if page.evaluate(
+            f"(() => {{ const a = document.activeElement; return Boolean({test}); }})()"
+        ):
+            return
+    raise AssertionError(f"Tab never reached: {test}")
+
+
+def focused_text(page) -> str:
+    return page.evaluate("document.activeElement.innerText || document.activeElement.textContent")
+
+
+def test_keys_only_open_pick_read_the_rows_and_escape_back(page, kit_file):
+    page.get_by_role("link", name="Library", exact=True).click()
+    expect(page.get_by_role("button", name=ADD)).to_be_visible()
+    page.locator("body").click(position={"x": 5, "y": 5})
+    tab_to(
+        page, f"a.getAttribute('aria-label') === {json.dumps(ADD)} || a.title === {json.dumps(ADD)}"
+    )
+    page.keyboard.press("Enter")
+    panel = page.locator("#drawer")
+    tab_to(page, "a.textContent === 'On this computer'")
+    page.keyboard.press("Enter")
+    expect(panel.get_by_role("heading", name="Add a plugin or skill")).to_be_visible()
+    tab_to(page, "a.textContent === 'Open a Kit…'")
+    with page.expect_file_chooser() as chooser:
+        page.keyboard.press("Enter")
+    chooser.value.set_files(str(kit_file))
+    expect(panel.get_by_role("heading", name="Compare a Kit")).to_be_visible()
+    tab_to(page, "a.id === 'kit-where'")
+    page.keyboard.press("Enter")
+    page.keyboard.type("atlas")
+    page.keyboard.press("Enter")
+    expect(rows(panel)).to_have_count(len(ROWS))
+    expect(page.locator("#kit-where")).to_be_focused()
+    # The list is one stop; the arrows move through its rows.
+    tab_to(page, "a.getAttribute('role') === 'listitem'")
+    assert focused_text(page).startswith("release-notes")
+    page.keyboard.press("ArrowDown")
+    assert focused_text(page).startswith("brandkit")
+    page.keyboard.press("End")
+    assert focused_text(page).startswith("org.example/reviews")
+    page.keyboard.press("Home")
+    assert focused_text(page).startswith("release-notes")
+    page.keyboard.press("Escape")
+    expect(panel.get_by_role("heading", name="Compare a Kit")).to_have_count(0)
+    expect(page.get_by_role("button", name=ADD)).to_be_focused()
+
+
+def test_an_older_answer_never_replaces_the_newer_rows(page, kit_file):
+    held: list = []
+
+    def hold_first(route):
+        if not held:
+            held.append(route)
+        else:
+            route.continue_()
+
+    page.route(f"**{COMPARE}", hold_first)
+    # Atlas picked on the page: the panel starts on it and asks at once.
+    page.get_by_role("link", name="Library", exact=True).click()
+    page.locator("#where").click()
+    page.get_by_role("option", name=re.compile(r"^atlas\b")).click()
+    expect(page.locator("#where-picked")).to_have_text("atlas")
+    panel = open_add(page)
+    pick_file(page, panel, kit_file)
+    expect(panel.locator("#kit-where .where-name")).to_have_text("atlas")
+    expect(panel.get_by_role("progressbar", name="Comparing")).to_be_visible()
+    assert len(held) == 1
+    panel.get_by_role("group", name="Client").get_by_role("button", name="Codex").click()
+    expect(rows(panel)).to_have_count(len(ROWS))
+    expect(rows(panel).first).to_contain_text("Missing")
+    # Any row the late answer draws is seen.
+    page.evaluate(
+        """() => { window.sawOld = false; new MutationObserver(() => {
+          if (document.querySelector('.kit-row b')?.textContent === 'late') window.sawOld = true;
+        }).observe(document.querySelector('.kit-list'), { childList: true, subtree: true }); }"""
+    )
+    late = {"ordinal": 1, "name": "late", "kind": "skill", "key": "here"}
+    with page.expect_response(lambda r: r.url.endswith(COMPARE)) as answer:
+        held[0].fulfill(json={"rows": [{**late, "status": "Already here", "reason": "Late."}]})
+    answer.value.finished()
+    # A newer ask after it: its rows come after the late answer was read.
+    panel.get_by_role("group", name="Client").get_by_role("button", name="Cursor").click()
+    expect(panel.locator(".kit-list")).not_to_have_class(re.compile("kit-wait"))
+    expect(rows(panel)).to_have_count(len(ROWS))
+    assert page.evaluate("window.sawOld") is False
+    expect(panel.locator(".kit-row b", has_text="late")).to_have_count(0)
+
+
+def test_closing_drops_the_kit_and_a_new_open_starts_fresh(page, kit_file):
+    panel = open_add(page)
+    before = page.evaluate("location.hash")
+    pick_file(page, panel, kit_file)
+    pick_project(panel, "atlas")
+    expect(rows(panel)).to_have_count(len(ROWS))
+    panel.get_by_role("button", name="Close").click()
+    expect(panel.get_by_role("heading", name="Compare a Kit")).to_have_count(0)
+    # Nothing about the Kit stays in the address, the history or the browser's storage.
+    assert page.evaluate("location.hash") == before
+    kept = page.evaluate(
+        "JSON.stringify([{...localStorage}, {...sessionStorage}, history.state, location.href])"
+    )
+    for word in ("brandkit", "team-tools", "review-skills", "kitden-kit", "reviews"):
+        assert word not in kept, word
+    # Open again: the add list, then a new Kit asks for its project again.
+    panel = open_add(page)
+    pick_file(page, panel, kit_file)
+    expect(panel.locator(".kit-note")).to_have_text("Choose a project.")
+    expect(rows(panel)).to_have_count(0)
+
+
+@contextlib.contextmanager
+def refusing_tab(browser, demo):
+    """A tab as open_tab's, for a test where the route refuses a file on purpose: Chromium and
+    WebKit log a refused request in the console (test_gone_preview.py own_errors), so only the
+    page's own errors fail it, and every refusal is listed as (path, status)."""
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    page, errors = new_tab(context, demo.url)
+    refused: list = []
+    page.on(
+        "response", lambda r: r.status >= 400 and refused.append((r.url.split("?")[0], r.status))
+    )
+    yield page, refused
+    context.close()
+    own = [e for e in errors if not e.startswith("Failed to load resource:")]
+    if own:
+        pytest.fail("The page had errors:\n" + "\n".join(own))
+
+
+def test_an_invalid_file_says_why_and_another_file_replaces_it(browser, demo, kit_file, tmp_path):
+    with refusing_tab(browser, demo) as (page, refused):
+        invalid_then_replaced(page, kit_file, tmp_path)
+        assert [(url.endswith(COMPARE), status) for url, status in refused] == [(True, 422)]
+
+
+def invalid_then_replaced(page, kit_file, tmp_path):
+    sent = asked(page)
+    page.get_by_role("link", name="Library", exact=True).click()
+    page.locator("#where").click()
+    page.get_by_role("option", name=re.compile(r"^atlas\b")).click()
+    panel = open_add(page)
+    repeated = tmp_path / "repeated.json"
+    repeated.write_text('{"version": 1, "version": 1, "items": []}')
+    pick_file(page, panel, repeated)
+    expect(panel.locator(".kit-note")).to_have_text("The top level repeats a field.")
+    expect(rows(panel)).to_have_count(0)
+    assert len(sent) == 1
+    # Bad bytes are said at once, with no request.
+    bad = tmp_path / "bad.json"
+    bad.write_bytes(b'{"version": 1, "items": ["\xff"]}')
+    pick_file(page, panel, bad, "Replace file…")
+    expect(panel.locator(".kit-note")).to_have_text("The file is not valid UTF-8.")
+    assert len(sent) == 1
+    pick_file(page, panel, kit_file, "Replace file…")
+    expect(rows(panel)).to_have_count(len(ROWS))
+    expect(panel.locator(".kit-note")).to_be_hidden()
+
+
+def test_a_file_over_64_kib_is_refused_before_it_is_sent(page, kit_file, tmp_path):
+    sent = asked(page)
+    page.get_by_role("link", name="Library", exact=True).click()
+    page.locator("#where").click()
+    page.get_by_role("option", name=re.compile(r"^atlas\b")).click()
+    panel = open_add(page)
+    big = tmp_path / "big.json"
+    big.write_text(json.dumps({**KIT, "pad": " " * 70_000}))
+    pick_file(page, panel, big)
+    expect(panel.locator(".kit-note")).to_have_text("The file is larger than 64 KiB.")
+    expect(rows(panel)).to_have_count(0)
+    assert sent == []
+
+
+def test_a_rescan_marks_the_rows_and_compare_again_reads_them(page, kit_file):
+    panel = open_add(page)
+    pick_file(page, panel, kit_file)
+    pick_project(panel, "atlas")
+    expect(rows(panel)).to_have_count(len(ROWS))
+    with page.expect_response(lambda r: "/api/overview" in r.url, timeout=15000):
+        page.locator("#rescan").dispatch_event("click")
+    expect(panel.locator(".kit-note")).to_have_text("Your setup was read again.")
+    expect(panel.locator(".kit-list")).to_have_class(re.compile("kit-stale"))
+    expect(rows(panel)).to_have_count(len(ROWS))
+    with page.expect_response(lambda r: r.url.endswith(COMPARE)):
+        panel.get_by_role("button", name="Compare again").click()
+    expect(panel.locator(".kit-note")).to_be_hidden()
+    expect(panel.locator(".kit-list")).not_to_have_class(re.compile("kit-stale"))
+    expect(panel.get_by_role("button", name="Compare again")).to_be_hidden()
+
+
+def test_a_narrow_window_compares_in_the_drawer(browser, demo, kit_file):
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page, errors = new_tab(context, demo.url)
+    try:
+        panel = open_add(page)
+        pick_file(page, panel, kit_file)
+        expect(page.get_by_role("dialog", name="Compare a Kit")).to_be_visible()
+        # The project menu opens inside the drawer; the drawer stays open and keeps the Kit.
+        pick_project(panel, "atlas")
+        expect(rows(panel)).to_have_count(len(ROWS))
+        expect(page.get_by_role("dialog", name="Compare a Kit")).to_be_visible()
+        assert not page.evaluate("document.documentElement.scrollWidth > innerWidth")
+        page.keyboard.press("Escape")
+        expect(page.get_by_role("dialog")).to_have_count(0)
+    finally:
+        context.close()
+    assert errors == []
