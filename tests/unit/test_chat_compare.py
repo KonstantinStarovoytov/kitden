@@ -840,10 +840,35 @@ def test_codex_a_later_block_with_no_skill_lines_leaves_no_list(home, later):
     assert compare(home, site, left, right, "codex") == cc.Unavailable(words.PAIR_NO_CHAT)
 
 
-def test_codex_a_line_kitden_does_not_know_means_the_list_lost_evidence(home):
+# The bullets of the "How to use skills" part of a Codex skills block, as the second review
+# read them in Codex 0.177.4's program (not checked by Kitden; docs/clients.md).
+HOW_TO_USE = [
+    "- Discovery: the list above is the skills available in this session.",
+    "- Trigger rules: use a skill when the task matches its description.",
+    "- Missing/blocked: if a named skill is not in the list, say so briefly.",
+    "- How to use a skill (progressive disclosure): open its SKILL.md first.",
+    "- Context hygiene: keep the context small.",
+    "- Safety and fallback: if a skill cannot be applied cleanly, say so.",
+    "- Root aliases: a path may start with an alias of a root.",
+]
+
+
+def test_codex_bullets_that_are_no_skill_line_lose_nothing(home):
     site = project(home)
     a = skill(home / ".agents/skills", "a", text("a")).resolve()
-    lines = [f"- a: {text('a')} (file: {a})", "- b: a line of a shape Kitden does not know"]
+    lines = [f"- a: {text('a')} (file: {a})", *HOW_TO_USE]
+    left = codex_chat(home, "old", site, lines, LEFT_AT)
+    right = codex_chat(home, "new", site, lines, RIGHT_AT)
+    found = compare(home, site, left, right, "codex")
+    assert counts(found) == (0, 1, 0)
+    assert not found.lost  # the page can say "The same skills appeared in the same form."
+
+
+def test_codex_a_line_kitden_does_not_know_means_the_list_lost_evidence(home):
+    """A line with a skill line's mark (`(file:`) that Kitden cannot read."""
+    site = project(home)
+    a = skill(home / ".agents/skills", "a", text("a")).resolve()
+    lines = [f"- a: {text('a')} (file: {a})", "- b (file: /x/b/SKILL.md) of a shape not known"]
     left = codex_chat(home, "old", site, lines, LEFT_AT)
     right = codex_chat(home, "new", site, lines[:1], RIGHT_AT)
     found = compare(home, site, left, right, "codex")

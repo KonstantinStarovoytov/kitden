@@ -37,6 +37,12 @@ SHORT = re.compile(r"^- (?P<name>[^`\[\]]+?) \[(?P<root>[A-Za-z]\w*)\](?:: (?P<d
 # The last line of a list that left skills out: `- 3 additional skills omitted from this bounded
 # skills list.` checked 2026-12-07 (codex-rs/ext/skills/src/render.rs omission_marker, at ba6b138)
 OMITTED = re.compile(r"^- (?P<n>\d+) additional skills? omitted from this bounded skills list\.$")
+# What marks a line as a skill's, in the shapes above: a `file:` path or a package locator in
+# parentheses, or a root in brackets. A `- ` line with none (the block's other bullets) says
+# nothing about skills; one with a mark that does not read is a skill line Kitden lost.
+SKILL_MARK = re.compile(
+    r"\((?:file|executor package|cloud package|custom resource): | \[[A-Za-z]\w*\](?::|$)"
+)
 # A person's chat: `user`, or `chatgpt_handoff` for a chat handed over from ChatGPT.
 # `codex exec` runs are marked `user` too, but their `source` is `exec`: scripts, read as not
 # the user's chat (SCRIPT).
@@ -157,7 +163,7 @@ def _entries(entry: dict) -> _Listed | None:
             lost = any(
                 ln.startswith("- ")
                 and not ROOT.match(ln)
-                and not OMITTED.match(ln)
+                and SKILL_MARK.search(ln)
                 and _line(ln, roots) is None
                 for ln in lines
             )
