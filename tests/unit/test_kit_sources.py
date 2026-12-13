@@ -819,7 +819,7 @@ def test_an_unreadable_client_is_said_so(sandbox_a):
     assert said == "Claude Code's files could not be read."
 
 
-def test_an_unreadable_copy_that_is_off_is_off(sandbox_b):
+def test_an_unreadable_copy_that_is_off_reads_as_unreadable_and_off(sandbox_b):
     home, _ = sandbox_b
     held = found(home)
     (item,) = [i for i in held["inventory"].items if i.client == "codex" and i.name == "review"]
@@ -959,14 +959,33 @@ def test_a_readable_folder_that_is_not_the_skill_leaves_it_missing(sandbox_b):
     assert rows["absent"] == ("Missing", True)
 
 
+def test_a_skill_folder_the_inventory_does_not_hold_is_not_missing(sandbox_b):
+    home, project = sandbox_b
+    held = found(home)  # read before the folder is there, or a scan that skipped it
+    write_skill(project / ".agents/skills/absent", {"SKILL.md": "---\nname: absent\n---\nHi.\n"})
+    kit = recipient_kit()
+    scope = local_scope(
+        held["inventory"],
+        held["discovery"],
+        held["changes"],
+        str(project),
+        "codex",
+        kit,
+        held["adapters"],
+    )
+    rows = {r.name: (r.status, r.can_proceed) for r in compare_kit(kit, scope)}
+    assert not scope.complete
+    assert rows["absent"] == ("Cannot verify", False)
+
+
 def test_only_names_with_no_copy_are_looked_for(sandbox_b, monkeypatch):
     home, project = sandbox_b
     asked = []
     real = kit_sources._unread
 
-    def counted(root, name):
+    def counted(root, name, known):
         asked.append(name)
-        return real(root, name)
+        return real(root, name, known)
 
     monkeypatch.setattr(kit_sources, "_unread", counted)
     compare(home, project, recipient_kit())

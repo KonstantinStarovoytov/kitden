@@ -9,10 +9,11 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
-- **Share a Kit, compare a Kit (first part):** the page server can make a small
-  `kitden-kit.json` that lists public skills, plugins and MCP servers chosen in one project
-  and client, and compare such a file with a project and client here. Comparing reads only
-  this computer and changes nothing; nothing about the file is kept. In the Library,
+- **Share a Kit, compare a Kit (first part):** a small `kitden-kit.json` lists public skills,
+  plugins and MCP servers. The page makes one from skills and plugins chosen in one project and
+  client (servers cannot be shared from the page yet), and compares such a file with a project
+  and client here. Comparing reads only this computer and changes nothing; nothing about the
+  file is kept. In the Library,
   **+ Add → On this computer → Open a Kit…** shows each item of a Kit file with its status and
   why, for a project and client you pick. **Share setup…** in the Library's head makes the
   file: tick items of one project and client, see what is shared and what is left out and why,

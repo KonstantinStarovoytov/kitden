@@ -350,7 +350,8 @@ async def bounded_body(request: Request, limit: int) -> bytes | None:
     never held: a stated length over the limit is refused before reading, and reading stops as
     soon as it goes over."""
     stated = request.headers.get("content-length")
-    if stated is not None and (not stated.isdigit() or int(stated) > limit):
+    # Only ASCII digits: str.isdigit also takes "²", which int() refuses.
+    if stated is not None and (not (stated.isascii() and stated.isdigit()) or int(stated) > limit):
         return None
     body = bytearray()
     async for chunk in request.stream():

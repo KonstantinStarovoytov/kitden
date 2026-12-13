@@ -35,6 +35,7 @@ from kitden.kits import (
     KitSkill,
     LocalScope,
     LocalSkill,
+    _identity,
     export_kit,
 )
 from kitden.marketplace_link import repo_of
@@ -439,14 +440,6 @@ def _server(discovery: Discovery, item: Item, chosen: str) -> Candidate | Exclus
     return Candidate(item.id, ref) if _shareable(ref) else Exclusion(item.id, CANNOT_WRITE)
 
 
-def _identity(ref: KitItem) -> tuple:
-    if isinstance(ref, KitSkill):
-        return ("skill", ref.name.lower())
-    if isinstance(ref, KitPlugin):
-        return ("plugin", ref.repo.lower(), ref.name.lower())
-    return ("mcp", ref.registry.lower())
-
-
 def share_candidates(
     inventory,
     adapters: Mapping,
@@ -550,10 +543,12 @@ def _opened(path: Path) -> bool | None:
     return not stat.S_ISDIR(info.st_mode) or os.access(path, os.R_OK | os.X_OK)
 
 
-def _unread(root: Path, name: str) -> bool:
+def _unread(root: Path, name: str, known: set[str]) -> bool:
     """True when a skill called `name` may sit in `root` but Kitden could not have read it: the
-    root cannot be opened, or a folder with that name, or its SKILL.md, cannot. No listing, no
-    hashing; a link named like the skill counts as unread."""
+    root cannot be opened, or a folder with that name, or its SKILL.md, cannot; or the folder
+    holds a SKILL.md and no skill of the inventory is there (`known`: their real folders), so
+    the scan skipped it or ran before it. No listing, no hashing; a link named like the skill
+    counts as unread."""
     try:
         if not stat.S_ISLNK(os.lstat(root).st_mode) and not os.access(root, os.R_OK | os.X_OK):
             return True
@@ -573,7 +568,7 @@ def _unread(root: Path, name: str) -> bool:
         return False
     except OSError:
         return True
-    return False
+    return _real(folder) not in known
 
 
 def _skill_roots(adapters, client: str, project: str, items: list[Item]) -> list[Path]:
@@ -628,5 +623,8 @@ def local_scope(
     absent = [ref.name for key, ref in rows.items() if key not in have]
     if complete and absent:
         roots = _skill_roots(adapters, client, project, items)
-        complete = not any(_unread(root, name) for name in absent for root in roots)
+        known = {
+            _real(f) for i in items if i.kind is ItemKind.SKILL and (f := _folder(i)) is not None
+        }
+        complete = not any(_unread(root, name, known) for name in absent for root in roots)
     return LocalScope(skills=skills, complete=complete)

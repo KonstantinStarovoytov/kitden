@@ -498,7 +498,7 @@ def raw_post(app, path: str, chunks, headers: dict[str, str]) -> tuple[int, int]
         "raw_path": path.encode(),
         "query_string": b"",
         "root_path": "",
-        "headers": [(k.encode(), v.encode()) for k, v in every.items()],
+        "headers": [(k.encode(), v.encode("latin-1")) for k, v in every.items()],
         "client": ("127.0.0.1", 50000),
         "server": ("127.0.0.1", 47800),
     }
@@ -519,6 +519,13 @@ def test_a_large_body_is_refused_before_it_is_read(recipient, path, limit):
     status, pulled = raw_post(app, path, endless, {})
     assert status == 413
     assert limit < pulled <= limit + 1024
+
+
+@pytest.mark.parametrize("path", ROUTES)
+def test_a_stated_length_that_is_not_ascii_digits_is_refused(recipient, path):
+    # "²" is a digit to str.isdigit, but int() refuses it.
+    status, pulled = raw_post(recipient.app_, path, iter([b"{}"]), {"content-length": "\u00b2"})
+    assert (status, pulled) == (413, 0)
 
 
 def test_the_kit_limit_leaves_room_for_a_64_kib_file():

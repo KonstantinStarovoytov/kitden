@@ -316,8 +316,9 @@ See [online sources](discovery.md) for formats and limits.
 ## Share a Kit
 
 A Kit is a small `kitden-kit.json` that names public skills, plugins and MCP servers, so a
-teammate can see what they already have. In Library, pick a project, then **Share setup…**.
-Choose a client and tick items, then **Make Kit**.
+teammate can see what they already have. **Share setup…** shares skills and plugins; servers
+cannot be shared from the page yet. In Library, pick a project, then **Share setup…**. Choose a
+client and tick items, then **Make Kit**.
 
 - **Shared** lists what the file holds; **Left out** says why each other item is not in it.
 - **Choose a public copy…** on a left-out item puts its name in a catalog search; nothing is
