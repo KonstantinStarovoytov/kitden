@@ -1,0 +1,510 @@
+"""GET /api/changes/{id}/chat: one later chat checked for a verified skill change (plan F1), on
+sandbox homes with invented chats, built as E's tests build them. Read only, on demand."""
+
+import json
+import logging
+import os
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pytest
+from starlette.testclient import TestClient
+
+from kitden.changes.engine import Engine
+from kitden.clients.choice import set_client
+from kitden.model import Project
+from kitden.system import data_dir
+from kitden.views import words
+from kitden.views.inventory import build_inventory
+from kitden.web.app import create_app
+from tests.conftest import make_home
+from tests.unit.test_api_chat_compare import _own_files
+from tests.unit.test_api_skill_install import TIDY, _no_run
+from tests.unit.test_api_skill_install import _client as install_client
+from tests.unit.test_chat_compare import (
+    _fresh,  # noqa: F401 - fixture: no chat cache from another test
+    claude_chat,
+    codex_chat,
+    project,
+    skill,
+    text,
+)
+from tests.unit.test_context_claude_log import assistant, list_entry, turn, write_chat
+from tests.unit.test_true_removals import _snapshot
+
+ORIGIN = "http://127.0.0.1:47800"
+POST = {"Origin": ORIGIN, "X-Tool-Request": "1"}
+MARKER = "PRIVATE-4f1a"
+REFUSED = "Kitden cannot read this request."
+
+
+def _client(base):
+    home = make_home(base, "claude_code/2.1.283", "codex/0.159.2")
+    app = create_app(lambda: build_inventory(home), token="tok", port=47800, home=home, run=_no_run)
+    c = TestClient(app, base_url=ORIGIN, follow_redirects=False)
+    c.__enter__()
+    c.get("/?token=tok")
+    c.home = home  # type: ignore[attr-defined]
+    return c
+
+
+@pytest.fixture
+def page(tmp_path):
+    c = _client(tmp_path)
+    yield c
+    c.__exit__(None, None, None)
+
+
+def pid(path) -> str:
+    return Project(str(path), True).id
+
+
+def _item(page, client, name):
+    found = page.get("/api/items", params={"client": client, "kind": "skill"}).json()
+    return next(i["id"] for i in found if i["name"] == name)
+
+
+def _apply(page, request) -> str:
+    """Preview and Apply one tray row; the change's id."""
+    answer = page.post("/api/batch/preview", json={"requests": [request]}, headers=POST)
+    assert answer.status_code == 200, answer.text
+    change = answer.json()
+    applied = page.post(f"/api/changes/{change['id']}/apply", headers=POST)
+    assert applied.json()["state"] == "verified", applied.text
+    return change["id"]
+
+
+def _switch(page, client, names, state="name-only", site=None) -> str:
+    """Skills of one client set to `state` in one change: for all projects, or in `site`."""
+    targets = [{"client": client, "item": _item(page, client, n)} for n in names]
+    params = {"scope": "project", "project": pid(site)} if site else {"scope": "all"}
+    request = {
+        "id": "r1",
+        "kind": "skill.rule",
+        "title": "Switch",
+        "targets": targets,
+        "params": {**params, "state": state},
+    }
+    return _apply(page, request)
+
+
+def _limit(page) -> str:
+    request = {
+        "id": "r1",
+        "kind": "skill.limit",
+        "title": "Limit",
+        "targets": [{"client": "claude_code"}],
+        "params": {"fraction": 0.015},
+    }
+    return _apply(page, request)
+
+
+def _offer(page, change_id) -> dict:
+    entry = next(e for e in page.get("/api/changes").json() if e["id"] == change_id)
+    return entry["chat_check"]
+
+
+def _at(since: str, minutes: float) -> str:
+    """A time `minutes` after (or before) the verified time, as a log writes it."""
+    when = datetime.fromisoformat(since) + timedelta(minutes=minutes)
+    return when.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+def _setup(page, names=("a", "b", "c")):
+    """A project and Claude Code user skills; returns the project's folder."""
+    home = page.home
+    site = project(home)
+    for name in names:
+        skill(home / ".claude/skills", name, text(name))
+    page.post("/api/rescan", headers=POST)
+    return site
+
+
+def ask(page, change_id, **given):
+    return page.get(f"/api/changes/{change_id}/chat", params=given)
+
+
+def query(site, chat="later", client="claude_code") -> dict:
+    return {"client": client, "project": pid(site), "chat": chat}
+
+
+def unavailable(got, reason):
+    assert (got.status_code, got.json()) == (409, {"detail": reason})
+
+
+def refused(got, status=422, text=REFUSED):
+    assert (got.status_code, got.json()) == (status, {"detail": text})
+
+
+def row(name, word, reason=None):
+    return {"name": name, "seen": {"word": word, "reason": reason}}
+
+
+# A later chat with a full list
+
+
+def test_a_later_chat_says_how_each_named_skill_was_given(page):
+    site = _setup(page)
+    change = _switch(page, "claude_code", ["b"])
+    since = _offer(page, change)["since"]
+    claude_chat(page.home, "later", site, {"a": text("a"), "b": None}, _at(since, 2))
+    got = ask(page, change, **query(site))
+    assert got.status_code == 200, got.text
+    body = got.json()
+    assert set(body) == {"client", "chat", "rows", "counts", "complete"}
+    assert set(body["chat"]) == {"chat", "date", "started_by", "model", "window"}
+    assert body["chat"]["chat"] == "later" and body["client"] == "claude_code"
+    assert body["rows"] == [row("b", words.SEEN_NAME_ONLY)]
+    assert body["counts"] is None and body["complete"] is True
+    # Never "restored", and no state of the change itself.
+    assert "estored" not in got.text and "verified" not in got.text.lower()
+
+
+def test_a_mixed_result_gives_each_skill_its_own_word(page):
+    home = page.home
+    site = _setup(page)
+    change = _switch(page, "claude_code", ["a", "b", "c"])
+    since = _offer(page, change)["since"]
+    at = _at(since, 2)
+    claude_chat(home, "later", site, {"a": text("a"), "b": None, "c": text("c")}, at)
+    # c's file changed after that list was sent: its side cannot be told.
+    after = datetime.fromisoformat(since).timestamp() + 600
+    skill(home / ".claude/skills", "c", text("c"), when=after)
+    body = ask(page, change, **query(site)).json()
+    assert body["rows"] == [
+        row("a", words.SEEN_FULL),
+        row("b", words.SEEN_NAME_ONLY),
+        row("c", words.SEEN_UNKNOWN, words.UNKNOWN_FILE_CHANGED),
+    ]
+
+
+def test_a_skill_turned_off_is_not_listed_in_a_whole_list(page):
+    site = _setup(page)
+    change = _switch(page, "claude_code", ["b"], state="off")
+    since = _offer(page, change)["since"]
+    claude_chat(page.home, "later", site, {"a": text("a")}, _at(since, 2))
+    assert ask(page, change, **query(site)).json()["rows"] == [row("b", words.SEEN_NOT_LISTED)]
+
+
+def test_a_codex_skill_missing_from_its_list_is_unknown(page):
+    home = page.home
+    site = project(home)
+    path = skill(home / ".agents/skills", "c", text("c")).resolve()
+    skill(home / ".agents/skills", "d", text("d"))
+    page.post("/api/rescan", headers=POST)
+    change = _switch(page, "codex", ["d"], state="off")
+    offer = _offer(page, change)
+    assert offer["clients"] == ["codex"]
+    chat = codex_chat(home, "x", site, [f"- c: {text('c')} (file: {path})"], _at(offer["since"], 2))
+    body = ask(page, change, **query(site, chat, "codex")).json()
+    assert body["rows"] == [row("d", words.SEEN_UNKNOWN, words.UNKNOWN_LIST_INCOMPLETE)]
+    assert body["complete"] is False
+
+
+def test_a_limit_change_gives_the_counts_of_the_new_list(page):
+    site = _setup(page)
+    change = _limit(page)
+    offer = _offer(page, change)
+    assert (offer["skills"], offer["limit"]) == ([], True)
+    sent = {"a": text("a"), "b": None, "c": None}
+    claude_chat(page.home, "later", site, sent, _at(offer["since"], 2))
+    body = ask(page, change, **query(site)).json()
+    assert body["rows"] == []
+    assert body["counts"] == {words.SEEN_FULL: 1, words.SEEN_NAME_ONLY: 2}
+
+
+# A chat that does not qualify: 409 with what was observed
+
+
+def test_an_older_chat_with_newer_activity_does_not_count(page):
+    """The list was sent before the change; the person typed in that chat after it."""
+    home = page.home
+    site = _setup(page)
+    change = _switch(page, "claude_code", ["b"])
+    since = _offer(page, change)["since"]
+    before, after = _at(since, -60), _at(since, 30)
+    entries = [
+        list_entry(["a", "b"], f"- a: {text('a')}\n- b: {text('b')}", folder=site, at=before),
+        assistant(),
+        turn("human", folder=site, at=before),
+        turn("human", folder=site, at=after),
+        assistant(),
+    ]
+    stamp = datetime.fromisoformat(since).timestamp() + 1800
+    write_chat(home, "p", "later", entries, stamp)  # the file is newer than the change too
+    unavailable(ask(page, change, **query(site)), words.CHECK_NO_NEW_LIST)
+
+
+def test_a_file_touched_after_the_change_with_an_older_list(page):
+    site = _setup(page)
+    change = _switch(page, "claude_code", ["b"])
+    since = _offer(page, change)["since"]
+    path = claude_chat(page.home, "later", site, {"a": text("a")}, _at(since, -5))
+    touched = datetime.fromisoformat(since).timestamp() + 3600
+    os.utime(path, (touched, touched))
+    unavailable(ask(page, change, **query(site)), words.CHECK_NO_NEW_LIST)
+
+
+def test_a_chat_with_no_skill_list(page):
+    home = page.home
+    site = _setup(page)
+    change = _switch(page, "claude_code", ["b"])
+    since = _offer(page, change)["since"]
+    at = _at(since, 2)
+    write_chat(home, "p", "later", [turn("human", folder=site, at=at), assistant()], 0)
+    unavailable(ask(page, change, **query(site)), words.CHECK_NO_LIST)
+
+
+def test_no_chat(page):
+    site = _setup(page)
+    change = _switch(page, "claude_code", ["b"])
+    unavailable(ask(page, change, **query(site, "gone")), words.PAIR_NO_CHAT)
+
+
+def test_a_chat_of_another_project(page):
+    home = page.home
+    site = _setup(page)
+    other = project(home, "other/site")
+    page.post("/api/rescan", headers=POST)
+    change = _switch(page, "claude_code", ["b"])
+    since = _offer(page, change)["since"]
+    claude_chat(home, "later", other, {"b": None}, _at(since, 2))
+    unavailable(ask(page, change, **query(site)), words.PAIR_NO_CHAT)
+
+
+def test_a_change_in_one_project_is_checked_only_there(page):
+    home = page.home
+    site = _setup(page)
+    other = project(home, "other/place")
+    (Path(site) / ".claude").mkdir()  # Claude Code ran there once
+    page.post("/api/rescan", headers=POST)
+    change = _switch(page, "claude_code", ["b"], site=site)
+    offer = _offer(page, change)
+    assert offer["project"] == pid(site)
+    claude_chat(home, "later", site, {"a": text("a"), "b": None}, _at(offer["since"], 2))
+    assert ask(page, change, **query(site)).status_code == 200
+    unavailable(ask(page, change, **query(other)), words.CHECK_OTHER_PROJECT)
+
+
+def test_a_different_client(page):
+    home = page.home
+    site = _setup(page)
+    change = _switch(page, "claude_code", ["b"])
+    since = _offer(page, change)["since"]
+    path = skill(home / ".agents/skills", "b", text("b")).resolve()
+    chat = codex_chat(home, "x", site, [f"- b: {text('b')} (file: {path})"], _at(since, 2))
+    unavailable(ask(page, change, **query(site, chat, "codex")), words.CHECK_OTHER_CLIENT)
+    # A Claude Code id that is a Codex log: not a chat of this client.
+    unavailable(ask(page, change, **query(site, chat)), words.PAIR_NO_CHAT)
+    refused(ask(page, change, **query(site, client="vim")))
+
+
+def test_a_client_turned_off_since(page):
+    home = page.home
+    site = project(home)
+    path = skill(home / ".agents/skills", "d", text("d")).resolve()
+    page.post("/api/rescan", headers=POST)
+    change = _switch(page, "codex", ["d"], state="off")
+    since = _offer(page, change)["since"]
+    chat = codex_chat(home, "x", site, [f"- d: {text('d')} (file: {path})"], _at(since, 2))
+    assert ask(page, change, **query(site, chat, "codex")).status_code == 200
+    set_client(home, "codex", False)
+    page.post("/api/rescan", headers=POST)
+    unavailable(ask(page, change, **query(site, chat, "codex")), words.PAIR_CLIENT_OFF)
+
+
+def test_an_added_skill_names_its_readers_and_cursors_chats_are_not_read(tmp_path, monkeypatch):
+    """A catalog skill copied into Claude Code's folder, which Cursor reads too."""
+    page = install_client(tmp_path, monkeypatch)
+    try:
+        home = page.home
+        site = project(home)
+        page.post("/api/rescan", headers=POST)
+        body = {"action": "skill.install", "targets": [{"client": "claude_code"}]}
+        body["params"] = {"skill": TIDY}
+        change = page.post("/api/changes/preview", json=body, headers=POST).json()["id"]
+        assert page.post(f"/api/changes/{change}/apply", headers=POST).json()["state"] == "verified"
+        offer = _offer(page, change)
+        assert (offer["clients"], offer["skills"], offer["project"]) == (
+            ["claude_code", "cursor"],
+            ["tidy"],
+            None,
+        )
+        claude_chat(home, "later", site, {"tidy": None}, _at(offer["since"], 2))
+        got = ask(page, change, **query(site))
+        assert got.json()["rows"] == [row("tidy", words.SEEN_NAME_ONLY)]
+        unavailable(ask(page, change, **query(site, client="cursor")), words.PAIR_NOT_READ)
+    finally:
+        page.__exit__(None, None, None)
+
+
+# The change itself
+
+
+def test_undo_during_a_check(page, monkeypatch):
+    site = _setup(page)
+    change = _switch(page, "claude_code", ["b"])
+    since = _offer(page, change)["since"]
+    claude_chat(page.home, "later", site, {"b": None}, _at(since, 2))
+    assert ask(page, change, **query(site)).status_code == 200
+    undone = page.post(f"/api/changes/{change}/undo", headers=POST)
+    assert undone.json()["state"] == "undone"
+    log = (data_dir(page.home) / "changes.log").read_bytes()
+    unavailable(ask(page, change, **query(site)), words.CHECK_NOT_IN_PLACE)
+    # The Undo stays as it was: nothing logged or changed by the check.
+    assert (data_dir(page.home) / "changes.log").read_bytes() == log
+    assert _offer(page, change) is None
+
+
+def test_a_change_that_is_not_a_skill_change(page):
+    """An MCP server removed from Codex: no chat check, though it is verified."""
+    site = _setup(page)
+    servers = page.get("/api/items", params={"client": "codex", "kind": "mcp_server"}).json()
+    neon = next(i["id"] for i in servers if i["name"] == "neon")
+    request = {
+        "id": "r1",
+        "kind": "mcp.remove_direct",
+        "title": "Remove neon",
+        "targets": [{"item": neon}],
+    }
+    change = _apply(page, request)
+    assert _offer(page, change) is None
+    unavailable(ask(page, change, **query(site, client="codex")), words.CHECK_NOT_OFFERED)
+
+
+def test_a_previewed_change_is_not_in_place(page):
+    site = _setup(page)
+    item = _item(page, "claude_code", "b")
+    request = {
+        "id": "r1",
+        "kind": "skill.rule",
+        "title": "Switch",
+        "targets": [{"client": "claude_code", "item": item}],
+        "params": {"scope": "all", "state": "off"},
+    }
+    change = page.post("/api/batch/preview", json={"requests": [request]}, headers=POST).json()
+    unavailable(ask(page, change["id"], **query(site)), words.CHECK_NOT_IN_PLACE)
+
+
+def test_an_unknown_change(page):
+    site = _setup(page)
+    refused(ask(page, "20261201T000000Z-ffffff", **query(site)), 404, "Unknown change.")
+
+
+@pytest.mark.parametrize("field", ("client", "project", "chat"))
+def test_each_field_missing_empty_or_repeated(page, field):
+    site = _setup(page)
+    change = _switch(page, "claude_code", ["b"])
+    good = query(site)
+    refused(ask(page, change, **{k: v for k, v in good.items() if k != field}))
+    refused(ask(page, change, **{**good, field: [good[field], good[field]]}))
+    refused(ask(page, change, **{**good, field: ""}))
+
+
+def test_a_malformed_chat_id_or_a_path(page):
+    home = page.home
+    site = _setup(page)
+    change = _switch(page, "claude_code", ["b"])
+    for bad in ("p/later", "../later", "..", "a\x00b", "a" * 300, str(home), "~/.claude"):
+        got = ask(page, change, **{**query(site), "chat": bad})
+        refused(got)
+        assert bad not in got.text
+
+
+def test_an_unknown_project(page):
+    site = _setup(page)
+    change = _switch(page, "claude_code", ["b"])
+    for wanted in ("all", site, "x" * 300):
+        got = ask(page, change, **{**query(site), "project": wanted})
+        refused(got, 404, "Unknown project.")
+
+
+# Nothing private, nothing written, never Apply or Undo
+
+
+def test_nothing_private_in_any_answer_or_log(tmp_path, caplog):
+    caplog.set_level(logging.DEBUG)
+    page = _client(tmp_path / f"t-{MARKER}")
+    try:
+        home = page.home
+        site = project(home)
+        said = f"Secret {MARKER} text."
+        skill(home / ".claude/skills", "a", said)
+        skill(home / ".claude/skills", "b", said)
+        page.post("/api/rescan", headers=POST)
+        change = _switch(page, "claude_code", ["b"])
+        since = _offer(page, change)["since"]
+        at = _at(since, 2)
+        prompt = turn("human", folder=site, at=at) | {
+            "message": {"role": "user", "content": MARKER},
+            "madeUp": MARKER,
+        }
+        entry = list_entry(["a", "b"], f"- a: {said}\n- b", folder=site, at=at)
+        write_chat(home, "p", "later", [entry | {"extra": MARKER}, assistant(), prompt], 100)
+        answers = [
+            ask(page, change, **query(site)),
+            ask(page, change, **query(site, "gone")),
+            ask(page, change, **query(site, f"{MARKER}x")),
+            ask(page, change, **{**query(site), "chat": f"{MARKER}/x"}),
+            ask(page, change, **{**query(site), "project": MARKER}),
+            ask(page, f"{MARKER}-id", **query(site)),
+        ]
+        assert [a.status_code for a in answers] == [200, 409, 409, 422, 404, 404]
+        for answer in answers:
+            assert MARKER not in answer.text
+            assert str(home) not in answer.text
+        server = [r for r in caplog.records if not r.name.startswith("httpx")]
+        assert all(MARKER not in r.getMessage() for r in server)
+    finally:
+        page.__exit__(None, None, None)
+
+
+def test_nothing_is_written_and_apply_or_undo_never_runs(page, monkeypatch):
+    site = _setup(page)
+    change = _switch(page, "claude_code", ["b"])
+    since = _offer(page, change)["since"]
+    claude_chat(page.home, "later", site, {"b": None}, _at(since, 2))
+    before = _snapshot(page.home)
+    kept = _own_files(data_dir(page.home))
+    calls = []
+    for verb in ("apply", "undo", "cancel", "preview"):
+        monkeypatch.setattr(Engine, verb, lambda *a, verb=verb, **k: calls.append(verb))
+    for given in (query(site), query(site, "gone"), {"client": "x"}, query(site, "x/y")):
+        ask(page, change, **given)
+    ask(page, "20261201T000000Z-ffffff", **query(site))
+    page.get("/api/changes")
+    assert ask(page, change, **query(site)).status_code == 200
+    assert calls == []
+    assert _snapshot(page.home) == before
+    assert _own_files(data_dir(page.home)) == kept
+
+
+def test_a_post_to_the_check_is_no_change_action(page):
+    site = _setup(page)
+    change = _switch(page, "claude_code", ["b"])
+    log = (data_dir(page.home) / "changes.log").read_bytes()
+    got = page.post(f"/api/changes/{change}/chat", headers=POST, params=query(site))
+    assert got.status_code == 404
+    assert (data_dir(page.home) / "changes.log").read_bytes() == log
+
+
+def test_reading_the_changes_page_writes_nothing(page):
+    _setup(page)
+    change = _switch(page, "claude_code", ["b"])
+    kept = _own_files(data_dir(page.home))
+    assert _offer(page, change) is not None
+    assert _own_files(data_dir(page.home)) == kept
+    assert json.dumps(page.get("/api/changes").json())  # still reads
+
+
+def test_the_policy_files_say_what_the_check_asks_and_answers():
+    root = Path(__file__).parents[2]
+    request = (
+        "The request holds the change's id, the client, the project's id and the chat's log file"
+        " name."
+    )
+    answer = "and each skill the change named with how the list showed it, or for a limit change"
+    for name in ("PRIVACY.md", "plugins/kitden/README.md"):
+        text = " ".join((root / name).read_text().split())
+        assert request in text, name
+        assert answer in text, name

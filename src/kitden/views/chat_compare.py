@@ -167,27 +167,18 @@ def compare_chats(
 def resolve_pair(
     inventory, home: Path, root: Path, client: str, project: str, left: str, right: str
 ) -> tuple[Found, Found] | Unavailable:
-    """The two chats, each found by its id exactly (`picked_chat`), with its last list in the
-    project: its folder or one of its worktrees. A chat that is gone, in another folder, of
-    another client or not one Kitden can read is never replaced by another chat. `root`: Claude
-    Code's own folder, or the Codex home."""
-    if client not in CHATS_READ:
-        return Unavailable(words.PAIR_NOT_READ)
-    if client not in found_columns(inventory) or client in off_clients(home):
-        return Unavailable(words.PAIR_CLIENT_OFF)
-    if project not in {p.path for p in inventory.projects}:
-        return Unavailable(words.PAIR_UNKNOWN_PROJECT)
+    """The two chats, each found by its id exactly (`resolve_chat`). Two ids of one log are the
+    same chat. `root`: Claude Code's own folder, or the Codex home."""
+    refused = readable(inventory, home, client, project)
+    if refused is not None:
+        return refused
     if left == right:
         return Unavailable(words.PAIR_SAME_CHAT)
-    which = "claude_code" if client == "claude_code" else "codex"
-    find = find_claude_chat if which == "claude_code" else find_codex_log
-    pair = []
+    pair = [resolve_chat(inventory, home, root, client, project, chat) for chat in (left, right)]
+    if isinstance(pair[0], Unavailable) or isinstance(pair[1], Unavailable):
+        return Unavailable(words.PAIR_NO_CHAT)
+    find = find_claude_chat if client == "claude_code" else find_codex_log
     try:  # a log removed while it is read is no chat
-        for chat in (left, right):
-            found = picked_chat(which, root, chat, project)
-            if found is None or found.chat != chat or not belongs_to(_sent(found).folder, project):
-                return Unavailable(words.PAIR_NO_CHAT)
-            pair.append(found)
         # Two ids of one log (a link; on a disk that ignores case, `old` and `OLD`).
         one, two = (find(root, chat) for chat in (left, right))
         if one is None or two is None:
@@ -197,6 +188,36 @@ def resolve_pair(
     except OSError:
         return Unavailable(words.PAIR_NO_CHAT)
     return pair[0], pair[1]
+
+
+def readable(inventory, home: Path, client: str, project: str) -> Unavailable | None:
+    """Why Kitden cannot read this client's chats in this project, or None."""
+    if client not in CHATS_READ:
+        return Unavailable(words.PAIR_NOT_READ)
+    if client not in found_columns(inventory) or client in off_clients(home):
+        return Unavailable(words.PAIR_CLIENT_OFF)
+    if project not in {p.path for p in inventory.projects}:
+        return Unavailable(words.PAIR_UNKNOWN_PROJECT)
+    return None
+
+
+def resolve_chat(
+    inventory, home: Path, root: Path, client: str, project: str, chat: str
+) -> Found | Unavailable:
+    """The chat with this id exactly (`picked_chat`), with its last list in the project: its
+    folder or one of its worktrees. A chat that is gone, in another folder, of another client or
+    not one Kitden can read is never replaced by another chat."""
+    refused = readable(inventory, home, client, project)
+    if refused is not None:
+        return refused
+    which = "claude_code" if client == "claude_code" else "codex"
+    try:  # a log removed while it is read is no chat
+        found = picked_chat(which, root, chat, project)
+        if found is None or found.chat != chat or not belongs_to(_sent(found).folder, project):
+            return Unavailable(words.PAIR_NO_CHAT)
+    except OSError:
+        return Unavailable(words.PAIR_NO_CHAT)
+    return found
 
 
 def observe(

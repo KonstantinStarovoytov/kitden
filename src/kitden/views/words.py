@@ -917,3 +917,11 @@ PAIR_UNKNOWN_PROJECT = "Unknown project"
 PAIR_NO_CHAT = "Chat not found in this project"
 # A compare request with a field missing, repeated, empty or not an id.
 COMPARE_REFUSED = "Kitden cannot read this request."
+# Why one later chat cannot be checked for a change (Check a new chat, plan F); with the
+# `PAIR_*` words above where they are true.
+CHECK_NOT_IN_PLACE = "Change not in place"
+CHECK_NOT_OFFERED = "No chat check for this change"
+CHECK_OTHER_CLIENT = "Change does not reach this client"
+CHECK_OTHER_PROJECT = "Change made in another project"
+CHECK_NO_LIST = "No skill list Kitden can read"
+CHECK_NO_NEW_LIST = "No skill list since the change"
