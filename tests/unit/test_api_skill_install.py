@@ -13,7 +13,7 @@ from kitden.clients.cursor import REACTIVE_KEY
 from kitden.discovery import KIT_AGAIN, Discovery, row_key
 from kitden.kits import KitSkill
 from kitden.views.inventory import build_inventory
-from kitden.views.kit_sources import NAME_TAKEN, READERS_UNKNOWN
+from kitden.views.kit_sources import NAME_TAKEN, READERS_UNKNOWN, TARGET_UNREAD
 from kitden.views.words import KIT_REASON, KIT_STATUS
 from kitden.web.app import KIT_READERS, State, create_app
 from tests.conftest import make_home, write_cursor_fixture_state
@@ -30,7 +30,13 @@ from tests.unit.test_api_kits import (
     skill_row,
 )
 from tests.unit.test_discovery import KIT_REPO, NEWER, SHA
-from tests.unit.test_kit_sources import edit_json, third_party, write_skill
+from tests.unit.test_kit_sources import (
+    edit_json,
+    locked,
+    needs_limits,
+    third_party,
+    write_skill,
+)
 from tests.unit.test_skills_catalog import (
     GLEAN,
     PLUGIN,
@@ -764,6 +770,32 @@ def test_a_place_that_changed_after_preview_stops_apply(kit_home, client, change
         # The draft stays previewed: it can be applied after a new preview, or cancelled.
         assert page.get(f"/api/changes/{preview['id']}").json()["state"] == "previewed"
         assert _do(page, preview["id"], "cancel")["state"] == "cancelled"
+
+
+@needs_limits
+def test_a_copy_with_an_unread_twin_is_never_offered_checked_or_added(kit_home):
+    # One read copy of tidy and a same-name folder Kitden cannot open: Cannot verify, not Missing.
+    copy = kit_home.home / ".agents/skills/tidy"
+    twin = kit_home.project / ".agents/skills/tidy"
+    with kit_page(kit_home) as page:
+        project = project_id(kit_home.home, kit_home.project)
+        preview = _kit_add(page, _checked(page), project).json()
+        assert "id" in preview, preview
+        write_skill(copy, {"SKILL.md": KIT_FILES["skills/tidy/SKILL.md"]})
+        write_skill(twin, {"SKILL.md": "---\nname: tidy\n---\nOther.\n"})
+        before = outside_kitden(kit_home.home)
+        with locked(twin):
+            page.post("/api/rescan", headers=POST)
+            (row,) = compare(page, kit_text(skill_row("tidy"))).json()["rows"]
+            (checked,) = resolve(page, kit_text(skill_row("tidy")), [1]).json()["rows"]
+            made = page.post(f"/api/changes/{preview['id']}/apply", headers=POST)
+            state = page.get(f"/api/changes/{preview['id']}").json()["state"]
+        assert (row["key"], row["status"]) == ("unsure", KIT_STATUS["unsure"])
+        assert row["reason"] == KIT_REASON["incomplete"]
+        assert checked == {"ordinal": 1, "name": "tidy", "reason": KIT_STATUS["unsure"]}
+        assert (made.status_code, made.json()) == (409, {"detail": TARGET_UNREAD})
+        assert state == "previewed"
+        assert outside_kitden(kit_home.home) == before
 
 
 def test_an_ordinary_apply_reads_the_setup_once_after_it_as_before(client, monkeypatch):
