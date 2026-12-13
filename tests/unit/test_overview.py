@@ -802,7 +802,7 @@ def test_codexs_top_limit_says_on_the_overview_what_context_says(tmp_path):
     home = _context_home(tmp_path)
     data = overview(build_inventory(home), None, context_cards=[card])
     [gauge] = [c for c in data["cards"] if c["icon"] == "gauge"]
-    assert gauge["line"] == "104 skills were shortened in the last chat."
+    assert gauge["line"] == "104 skills appeared by name only in the last chat."
     assert gauge["action"]["label"] == "Open in Context"
 
 
@@ -1219,10 +1219,11 @@ def test_one_skill_by_name_only():
 
 
 def test_a_count_with_no_link_opens_context_with_its_reason():
-    # Codex removed every description: the verdict has no count of skills to show.
+    # Codex removed every description: the verdict has no count of skills to show. The card says
+    # what Context says: the agent saw only the names.
     result = {"misfit": {"kind": "cut", "n": 5, "names": list("abcde")}, "links": [], "kept": {}}
     card = _page_card(_misfit_card("codex", result))
-    assert card["line"] == "5 skills were shortened in the last chat. No limit helps."
+    assert card["line"] == "5 skills appeared by name only in the last chat. No limit helps."
     assert card["action"] == {
         "label": "Open in Context",
         "go": {"view": "context", "sel": "client:codex"},
@@ -1290,3 +1291,25 @@ def test_a_skill_and_a_server_of_one_name_are_two_note_rows():
         kinds=("mcp_server",),
     )
     assert note_count([skill, server]) == 2
+
+
+def test_skills_kitden_cannot_tell_for_are_not_counted_as_cut():
+    """Codex cut one skill Kitden knows, and sent two whose full size it does not know (their
+    files are gone): the card counts only the known one. A count whose link misses a skill it
+    counts opens Context, with Context's reason."""
+    result = {
+        "misfit": {"kind": "cut", "n": 1, "names": ["a"]},
+        "links": [
+            {"words": "1 of 3 descriptions was cut to 40 characters", "skills": ["a"]},
+            {"words": "2 more", "skills": ["b", "c"]},
+        ],
+        "kept": {"a": 40},
+    }
+    card = _page_card(_misfit_card("codex", result))
+    assert card["line"] == "1 skill was shortened in the last chat."
+    assert card["action"] == _see("codex", 1, "chat-1")
+    missing = result | {"misfit": {"kind": "cut", "n": 2, "names": ["a", "x"]}}
+    card = _page_card(_misfit_card("codex", missing))
+    assert card["line"] == "2 skills were shortened in the last chat. No limit helps."
+    assert card["action"]["label"] == "Open in Context"
+    assert "reveal" not in card["action"]

@@ -369,7 +369,10 @@ def _lead_to_skills(context: dict) -> dict:
     cut = max(0, len(keys) - n)
     skills = "1 skill" if n == 1 else f"{n} skills"
     were = "was" if n == 1 else "were"
-    said = OVERVIEW_CARD_LINES["both" if cut else misfit["kind"]]
+    # Codex cut every description to nothing: its verdict has no link, and says the agent saw
+    # only the names.
+    kind = "name" if misfit["kind"] == "cut" and not result.get("links") else misfit["kind"]
+    said = OVERVIEW_CARD_LINES["both" if cut else kind]
     line = said.format(skills=skills, were=were, cut=cut)
     whose = (context.get("fact") or {}).get("chat_kind")
     limit = context.get("limit") or {}

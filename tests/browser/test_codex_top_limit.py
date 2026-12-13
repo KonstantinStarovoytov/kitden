@@ -51,7 +51,7 @@ def test_one_window_one_sentence_and_the_label_of_the_limit_set(page, demo):
     # only names, so Context's count names no skills: the card opens Context (slice B).
     page.evaluate("location.hash = '#overview'")
     card = page.locator("[data-card]").filter(has_text="Skill list in Codex")
-    expect(card).to_contain_text(re.compile(r"\d+ skills were shortened in the last chat\."))
+    expect(card).to_contain_text(re.compile(r"\d+ skills appeared by name only in the last chat\."))
     expect(card).not_to_contain_text("leaves none out")
     expect(card.get_by_role("button", name="Open in Context")).to_be_visible()
     open_codex(page)
