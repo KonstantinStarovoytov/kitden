@@ -47,19 +47,15 @@ export function compareUrl({ client, project, left, right }) {
   return `/api/context/compare${query({ client, project, left, right })}`;
 }
 
-// "258K window", as a window card says it.
-function windowWords(n) {
-  return `${n >= 1_000_000 ? `${n / 1_000_000}M` : `${Math.round(n / 1000)}K`} window`;
-}
-
 // The two sides in the order to show them: the earlier one first when the server knows it, named
 // Earlier and Later; else as asked (the picked chat, then the chat shown), named by their dates.
+// No window number: the one in a Codex log is not the one its Context card shows.
 export function sidesOf(answer) {
   const order = answer.earlier === "right" ? ["right", "left"] : ["left", "right"];
   const known = answer.earlier === "left" || answer.earlier === "right";
   return order.map((key, i) => {
     const side = answer[key];
-    const parts = [side.date, side.model, side.window ? windowWords(side.window) : null, STARTED[side.started_by]];
+    const parts = [side.date, side.model, STARTED[side.started_by]];
     return { key, name: known ? [COMPARE.earlier, COMPARE.later][i] : side.date, line: parts.filter(Boolean).join(" · ") };
   });
 }
@@ -100,6 +96,7 @@ export function compareCard(answer) {
   const table = el("div", "cmp-table");
   table.setAttribute("role", "table");
   table.setAttribute("aria-label", COMPARE.kind);
+  table.id = "compare-rows";
   const counts = el("p", "cmp-counts");
   counts.append(el("span", null, changedCount(answer.changed)));
   let unknownButton = null;
@@ -108,6 +105,7 @@ export function compareCard(answer) {
     unknownButton = el("button", "cmp-link", unknownCount(answer.unknown));
     unknownButton.type = "button";
     unknownButton.setAttribute("aria-expanded", "false");
+    unknownButton.setAttribute("aria-controls", table.id);
     unknownButton.addEventListener("click", () => {
       view.unknown = !view.unknown;
       draw();

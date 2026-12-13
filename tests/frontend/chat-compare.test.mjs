@@ -131,6 +131,10 @@ test('the unknown rows are behind their count, each with its own reason', () => 
   const count = buttonNamed(card, '2 unknown');
   assert.equal(text(byClass(card.list, 'cmp-counts')[0]), '1 changed · 2 unknown');
   assert.equal(count.getAttribute('aria-expanded'), 'false');
+  // It names the rows it shows or hides.
+  const table = walk(card.list).find((n) => n.getAttribute('role') === 'table');
+  assert.ok(table.id);
+  assert.equal(count.getAttribute('aria-controls'), table.id);
   count.click();
   assert.equal(count.getAttribute('aria-expanded'), 'true');
   assert.deepEqual(names(card), ['b', 'c', 'd']);
@@ -174,7 +178,7 @@ test('order known: the earlier chat on the left as Earlier; not known: only the 
   assert.doesNotMatch(all, /Earlier|Later|before|after/i);
 });
 
-test('model, window and who started it are said when known, with a note when they differ', () => {
+test('model and who started it are said when known, no window number, with a note when they differ', () => {
   const answer = {
     ...twenty(), client: 'codex',
     left: side('rollout-a', 'Nov 5, 10:00', { model: 'gpt-6-astra', window: 258400, started_by: 'script' }),
@@ -183,7 +187,7 @@ test('model, window and who started it are said when known, with a note when the
   };
   const card = compareCard(answer);
   assert.equal(card.title, 'Codex');
-  assert.deepEqual(card.facts.map((f) => f.value), ['Nov 5, 10:00 · gpt-6-astra · 258K window · run by a script', 'Nov 10, 10:00 · gpt-6-luna · 1M window']);
+  assert.deepEqual(card.facts.map((f) => f.value), ['Nov 5, 10:00 · gpt-6-astra · run by a script', 'Nov 10, 10:00 · gpt-6-luna']);
   assert.equal(text(byClass(card.list, 'cmp-note')[0]), 'Models and windows differ.');
   assert.equal(text(byClass(compareCard({ ...answer, window_differs: false }).list, 'cmp-note')[0]), 'Models differ.');
   assert.equal(text(byClass(compareCard({ ...answer, model_differs: false }).list, 'cmp-note')[0]), 'Windows differ.');

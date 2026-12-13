@@ -1380,7 +1380,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 /* Compare with… (chat-compare.js) under the chat menu: the models' line makes room for it. */
 .ctx-win:has(> .cmp-box) > small { grid-column: 2; }
 .ctx-win > .cmp-box { grid-column: 3; grid-row: 2; }
-.where-empty { margin: 0; padding: 8px 10px; font-size: 12px; color: var(--ink-2); }
+.where-empty { min-width: 220px; margin: 0; padding: 8px 10px; font-size: 12px; color: var(--ink-2); }
 /* The comparison in Details: a note, the sentence, the counts with Show all, then the rows in the
    framed list's look: a skill's name, then what each chat showed under its column. Narrow, the
    column names give way to each cell saying its side, so a skill reads as a stacked pair. */

@@ -330,3 +330,24 @@ def test_back_to_another_chat_closes_the_comparison(page, demo):
     page.go_back()
     expect(label).to_have_text("Last chat · Nov 10")
     expect(panel).to_be_hidden()
+
+
+def test_on_a_narrow_screen_the_needs_two_note_keeps_its_width(browser, demo):
+    phone = browser.new_context(viewport={"width": 400, "height": 860})
+    try:
+        page = phone.new_page()
+        page.goto(demo.url)
+        main, control = context(page, demo, "solo")
+        control.click()
+        note = main.locator(".where-empty")
+        expect(note).to_be_visible()
+        # At most two lines, and inside the screen.
+        lines = note.evaluate(
+            "e => { const s = getComputedStyle(e); return (e.clientHeight - parseFloat(s.paddingTop)"
+            " - parseFloat(s.paddingBottom)) / parseFloat(s.lineHeight || 15); }"
+        )
+        box = note.bounding_box()
+        assert box and box["x"] >= 0 and box["x"] + box["width"] <= 400
+        assert lines <= 2.1, lines
+    finally:
+        phone.close()
