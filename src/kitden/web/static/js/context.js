@@ -174,7 +174,7 @@ function chatButton(card, w) {
 function compareButton(card) {
   const right = card.chat.id;
   const load = () => loadChats(card.client).then((answer) => otherChats(answer.chats, right));
-  const words = { id: "compare", name: COMPARE.list, empty: needsTwo(card.client), className: "chat-tag cmp-tag" };
+  const words = { id: "compare", name: COMPARE.list, empty: needsTwo(card.client), className: "cmp-tag" };
   const box = chatMenu(COMPARE.button, load, null, (left) => askCompare(card.client, left, right), `compare:${card.client}`, words);
   box.classList.add("cmp-box");
   page.compareMenu = box;
