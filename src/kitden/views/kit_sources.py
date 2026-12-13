@@ -12,7 +12,8 @@ The ids of catalog results stay here: candidates hold the selected local item's 
 
 import json
 import os
-from collections.abc import Iterable, Mapping, Sequence
+import zipfile
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -58,12 +59,14 @@ PLUGIN_PART = "Part of a plugin. Share the plugin instead"
 DIFFERENT = "Does not match this public copy"
 UNCHECKED = "Its files could not be checked"
 NOT_DOWNLOADED = "This public copy is not on this computer yet"
+NOT_REACHED = "Could not download this public copy"
 NOT_THIS = "Not this catalog result"
 SEARCH_AGAIN = "Search the catalog again"
 CANNOT_WRITE = "This reference cannot be shared yet"
 REPEATED = "Another item here has this name"
 RENAMED = "Named differently from the public copy"
 SHADOWED = "Another copy with this name loads instead"
+UNKNOWN_PLACE = "Choose a project Kitden knows."
 # The label of a skill shared by the sender's own choice of a catalog result.
 MATCHES = "Matches this public copy"
 REGISTRY = "Official MCP Registry"  # discovery.registry_rows' source
@@ -117,7 +120,7 @@ def place_problem(inventory, project: str, client: str) -> str | None:
         return f"{words} is not on this computer."
     known = next((p for p in inventory.projects if p.path == project), None)
     if known is None:
-        return "Choose a project Kitden knows."
+        return UNKNOWN_PLACE
     if not known.exists:
         return "This project is no longer on this computer."
     return None
@@ -316,10 +319,17 @@ def _intact(discovery: Discovery, origin: _Origin) -> bool:
     return cached is not None and _hash(cached) == origin.content_hash
 
 
-def match_public_copy(discovery: Discovery, item: Item, catalog_id: str) -> Candidate | Exclusion:
+# Downloads one public skill folder at a commit into Kitden's cache: Discovery.checkout.
+Fetch = Callable[[str, str, str], object]
+
+
+def match_public_copy(
+    discovery: Discovery, item: Item, catalog_id: str, fetch: Fetch | None = None
+) -> Candidate | Exclusion:
     """The sender's own choice of a catalog skill result for a local skill. Its copy at the
-    result's commit must already be on this computer (a preview downloads it); the files must be
-    the same as the local folder's. Nothing is downloaded here."""
+    result's commit must be on this computer (a preview downloads it); the files must be the
+    same as the local folder's. Only with `fetch`, which the sender agreed to, is a missing copy
+    downloaded first."""
     row = _row(discovery, catalog_id)
     if row is None:
         return Exclusion(item.id, SEARCH_AGAIN)
@@ -327,6 +337,12 @@ def match_public_copy(discovery: Discovery, item: Item, catalog_id: str) -> Cand
     if pinned is None:
         return Exclusion(item.id, NOT_THIS)
     cached = _cached(discovery, *pinned)
+    if cached is None and fetch is not None:
+        try:
+            fetch(*pinned)
+        except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile):
+            return Exclusion(item.id, NOT_REACHED)
+        cached = _cached(discovery, *pinned)
     if cached is None:
         return Exclusion(item.id, NOT_DOWNLOADED)
     folder = _folder(item)
@@ -339,7 +355,9 @@ def match_public_copy(discovery: Discovery, item: Item, catalog_id: str) -> Cand
     return _named(item, cached, row.get("name"), pinned, MATCHES)
 
 
-def _skill(discovery, origins, item: Item, chosen: str | None) -> Candidate | Exclusion:
+def _skill(
+    discovery, origins, item: Item, chosen: str | None, fetch: Fetch | None
+) -> Candidate | Exclusion:
     if item.scope is Scope.PLUGIN:
         return Exclusion(item.id, PLUGIN_PART)
     folder = _folder(item)
@@ -352,7 +370,7 @@ def _skill(discovery, origins, item: Item, chosen: str | None) -> Candidate | Ex
             return Exclusion(item.id, UNCHECKED)
         return _named(item, cached, origin.name, (origin.repo, origin.commit, origin.path))
     if chosen is not None:
-        return match_public_copy(discovery, item, chosen)
+        return match_public_copy(discovery, item, chosen, fetch)
     return Exclusion(item.id, NO_REFERENCE)
 
 
@@ -426,11 +444,13 @@ def share_candidates(
     client: str,
     selected: Sequence[str],
     chosen: Mapping[str, str] | None = None,
+    fetch: Fetch | None = None,
 ) -> Shareable:
     """The public references the selected items (inventory ids) may be shared as, and why each
     other one is left out. `chosen` maps an item id to a catalog result id the sender picked.
-    Raises ValueError when the project or client cannot be used. Only the selected items of
-    this project and client are read."""
+    `fetch` downloads a picked skill's public copy that is not on this computer yet; pass it
+    only when the sender agreed. Raises ValueError when the project or client cannot be used.
+    Only the selected items of this project and client are read."""
     problem = place_problem(inventory, project, client)
     if problem is not None:
         raise ValueError(problem)
@@ -454,7 +474,7 @@ def share_candidates(
         elif item is None:
             result = Exclusion(key, NOT_HERE)
         elif item.kind is ItemKind.SKILL:
-            result = _skill(discovery, origins, item, pick)
+            result = _skill(discovery, origins, item, pick, fetch)
         elif item.kind is ItemKind.PLUGIN:
             result = (
                 _plugin(adapters, discovery, item, pick) if pick else Exclusion(key, NO_REFERENCE)

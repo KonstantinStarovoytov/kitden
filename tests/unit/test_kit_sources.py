@@ -184,10 +184,10 @@ def no_network_or_install(monkeypatch):
 # --- Sandbox A: the sender -------------------------------------------------------------------
 
 
-@pytest.fixture
-def sandbox_a(tmp_path, monkeypatch):
+def make_sandbox_a(root: Path, monkeypatch):
+    """The sender's home: a skill added through Kitden, hand copies, private items."""
     offline_catalog(monkeypatch)
-    home = make_home(tmp_path, "claude_code/2.1.283", "codex/0.159.2")
+    home = make_home(root, "claude_code/2.1.283", "codex/0.159.2")
     Discovery(home).add_source(PUBLIC)
     install_from_catalog(home, "review", "claude_code")
     skills = home / ".claude/skills"
@@ -240,6 +240,11 @@ def sandbox_a(tmp_path, monkeypatch):
         "review": source.search(PUBLIC, "review", "skill")["results"][0]["id"],
     }
     return home, home / "work/website", rows
+
+
+@pytest.fixture
+def sandbox_a(tmp_path, monkeypatch):
+    return make_sandbox_a(tmp_path, monkeypatch)
 
 
 def share(home: Path, project: Path, selected, chosen=None, client="claude_code"):
@@ -477,10 +482,10 @@ def test_only_the_selected_folders_are_read(sandbox_a, monkeypatch):
 # --- Sandbox B: the recipient ----------------------------------------------------------------
 
 
-@pytest.fixture
-def sandbox_b(tmp_path, monkeypatch):
+def make_sandbox_b(root: Path, monkeypatch):
+    """The recipient's home: review added through Kitden, a lint with its own files."""
     offline_catalog(monkeypatch)
-    home = make_home(tmp_path, "claude_code/2.1.283", "codex/0.159.2")
+    home = make_home(root, "claude_code/2.1.283", "codex/0.159.2")
     Discovery(home).add_source(PUBLIC)
     install_from_catalog(home, "review", "codex")  # the identical skill, added by Kitden
     project = home / "work/api"
@@ -489,6 +494,11 @@ def sandbox_b(tmp_path, monkeypatch):
     Discovery(home).checkout(PUBLIC, COMMIT, "skills/lint")
     write_skill(skills / "lint", {"SKILL.md": "---\nname: lint\n---\nMy own rules.\n"})
     return home, project
+
+
+@pytest.fixture
+def sandbox_b(tmp_path, monkeypatch):
+    return make_sandbox_b(tmp_path, monkeypatch)
 
 
 def recipient_kit():
