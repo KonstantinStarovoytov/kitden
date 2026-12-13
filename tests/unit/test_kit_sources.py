@@ -992,16 +992,26 @@ def test_only_names_with_no_copy_are_looked_for(sandbox_b, monkeypatch):
     assert set(asked) == {"absent"}
 
 
-def test_a_public_path_through_a_hidden_folder_is_shared_but_not_through_dot_git(
-    sandbox_a, tmp_path
+@pytest.mark.parametrize(
+    ("folder", "shared"),
+    [(".claude/skills", True), ("x/.git", False), ("x/.GiT", False)],
+)
+def test_a_recorded_path_through_a_hidden_folder_is_shared_but_not_through_dot_git(
+    tmp_path, monkeypatch, folder, shared
 ):
-    home, _, _ = sandbox_a
-    inventory = build_inventory(home)
-    review = next(i for i in inventory.items if i.name == "review" and i.client == "claude_code")
-    cached = tmp_path / "public"
-    cached.mkdir()
-    (cached / "SKILL.md").write_text("---\nname: review\n---\nBody\n")
-    shared = kit_sources._named(review, cached, "review", (PUBLIC, COMMIT, ".claude/skills/review"))
-    assert shared.ref == KitSkill("review", PUBLIC, COMMIT, ".claude/skills/review")  # type: ignore[union-attr]
-    left = kit_sources._named(review, cached, "review", (PUBLIC, COMMIT, "a/.git/review"))
-    assert left == kit_sources.Exclusion(review.id, kit_sources.CANNOT_WRITE)
+    path = f"{folder}/hidden"
+    monkeypatch.setitem(
+        FILES, f"{path}/SKILL.md", "---\nname: hidden\ndescription: Hidden.\n---\nRead it.\n"
+    )
+    home, project, _ = make_sandbox_a(tmp_path, monkeypatch)
+    install_from_catalog(home, "hidden", "claude_code")
+    hidden = item_id(build_inventory(home), "claude_code", "hidden")
+    out = share(home, project, [hidden])
+    if shared:
+        assert [c.ref for c in out.candidates] == [KitSkill("hidden", PUBLIC, COMMIT, path)]
+        assert f'"path": "{path}"' in export_kit([c.ref for c in out.candidates])
+    else:
+        assert not out.candidates
+        assert {e.item: e.reason for e in out.excluded} == {
+            hidden: "This reference cannot be shared yet"
+        }
