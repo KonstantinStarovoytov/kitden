@@ -713,6 +713,40 @@ test('catalog search says when results are cut and shows the next page', async (
   }
 });
 
+test('a pick search sends nothing until Search: the name only fills the box; Back, no source block', async () => {
+  const { openDiscovery } = await import('../../src/kitden/web/static/js/discovery.js');
+  const NAME = 'zqx-private-skill-4417';
+  const backs = [];
+  const asked = () => sent.filter((s) => s.url !== '/api/discovery/sources');
+  try {
+    sent.length = 0;
+    await openDiscovery('skill', { pick: { label: `Use for ${NAME}`, use() {}, back: () => backs.push(1) }, title: 'Choose a public copy', query: NAME });
+    await flush();
+    assert.equal(search().value, NAME);
+    // A filter, a source button and typing in the box send nothing either.
+    for (const label of ['Plugins', 'All', 'Skills', 'Claude plugins', 'skills.sh']) {
+      await press(find((n) => n.tagName === 'BUTTON' && text(n) === label)[0]);
+    }
+    fire(search(), 'input');
+    await wait(400);
+    await flush();
+    assert.deepEqual(asked(), []);
+    assert.ok(!sent.some((s) => JSON.stringify(s).includes(NAME)));
+    // No source management while picking.
+    assert.equal(find((n) => n.tagName === 'DETAILS').length, 0);
+    assert.equal(find((n) => n.tagName === 'BUTTON' && text(n) === 'Sources').length, 0);
+    // Search: exactly the search asked.
+    for (const listener of find((n) => n.tagName === 'FORM')[0].listeners.submit) listener({ preventDefault() {} });
+    await flush();
+    assert.deepEqual(asked(), [{ url: '/api/discovery/search', body: { source: 'skills.sh', query: NAME, kind: 'skill' } }]);
+    // Back hands the panel back.
+    await press(find((n) => n.tagName === 'BUTTON' && text(n) === 'Back')[0]);
+    assert.equal(backs.length, 1);
+  } finally {
+    await done();
+  }
+});
+
 test('MCP sources exclude the built-in plugin catalog but keep personal GitHub sources', async () => {
   const { sourceFitsPage } = await import('../../src/kitden/web/static/js/discovery.js');
   const plugins = { id: 'anthropics/claude-plugins-official', kind: 'github' };

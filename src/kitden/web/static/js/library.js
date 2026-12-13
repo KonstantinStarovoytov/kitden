@@ -6,6 +6,7 @@
 // only adds a row to the tray.
 import { getJson, query } from "./api.js";
 import { chooseButton, offLine, showChoice } from "./clients-choice.js";
+import { shareEntry } from "./kit-share.js";
 import { button, el, focusTreeRow, gridCell, gridKeys, icon, joinWords, plural, treeRow } from "./dom.js";
 import { LEDE, leaveLibraryMap, letGoLibraryMap, libraryDetails, libraryMode, libraryThing, pressLibraryAdd, renderLibraryMap, setListOnly } from "./library-map.js";
 import { addHeadButton, headActions, glidePill, modeSwitch, switchedNow } from "./map-page.js";
@@ -358,7 +359,8 @@ export function renderLibrary(main, { again = false } = {}) {
   const add = addHeadButton("+ Add", "add:plugins", pressLibraryAdd);
   add.title = ADD_WORDS;
   add.setAttribute("aria-label", ADD_WORDS);
-  head.append(headActions(chooseButton(), add, seg));
+  // "Share setup…" makes a Kit of public items (kit-share.js); it stands before "+ Add".
+  head.append(headActions(chooseButton(), shareEntry(), add, seg));
   main.append(head);
   let found = null;
   if (mode === "map") found = renderLibraryMap(main, { head, again, switched });

@@ -461,6 +461,7 @@ function start() {
   getJson("/api/about")
     .then((about) => {
       setSecretsWord(about.secrets);
+      data.demo = about.demo === true;
       const tag = demoTag(about);
       if (tag) $(".brand").append(tag);
     })

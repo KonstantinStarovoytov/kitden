@@ -100,6 +100,12 @@ starts with `~/`, so it leaves out the home folder's own path and your user name
 outside it is given whole. When `kitden show item` finds nothing, it names the files Kitden could
 not read.
 
+The page that `open` starts can also make and compare a Kit file (`kitden-kit.json`), a list
+of public skills, plugins and servers (the page makes one from skills and plugins; servers
+cannot be shared from it yet); `kitden show` and the MCP server do not read Kits. The
+page compares a Kit on this computer, with only the project and client you choose, and keeps
+nothing of it.
+
 `kitden show` does not go online. The page that `open` starts does, as
 [PRIVACY.md](../../PRIVACY.md#when-kitden-goes-online) says. The install, or a run through `uvx`
 without installing, goes online only after your yes. The agent uses uv or Homebrew. With

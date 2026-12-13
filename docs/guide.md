@@ -323,6 +323,46 @@ See [online sources](discovery.md) for formats and limits.
 - **A key added later:** when a catalog says a server in the gateway now needs a key it does not
   have, the map shows **Needs key** and **Add access…** comes with the key's name filled in.
 
+## Share a Kit
+
+A Kit is a small `kitden-kit.json` that names public skills, plugins and MCP servers, so a
+teammate can see what they already have. **Share setup…** shares skills and plugins; servers
+cannot be shared from the page yet. In Library, pick a project, then **Share setup…**. Choose a
+client and tick items, then **Make Kit**.
+
+- **Shared** lists what the file holds; **Left out** says why each other item is not in it.
+  A skill in a hidden folder such as `.claude/skills` can be shared; a path through `.git` cannot.
+- **Choose a public copy…** on a left-out item puts its name in a catalog search; nothing is
+  sent until you press **Search**. Pick the public item it is a copy of, and Kitden checks that
+  the files match. **Back** returns to the Kit with your ticks. When that public copy is not on this computer
+  yet, Kitden asks first, then downloads it from GitHub to check.
+- **Technical details** show each item's repository, commit and folder before you save.
+  **Download** saves the file in your browser. The file is not sent anywhere, and nothing is kept
+  when you close the panel. After a rescan, or any change of items, project or client, make the
+  Kit again.
+
+[docs/kitden-kit.json](kitden-kit.json) is a sample Kit with one skill, one plugin and one
+server.
+
+To try both halves with no network, share on your own setup without **Download from GitHub**,
+then run `kitden demo` and open the file there: **+ Add → On this computer → Open a Kit…**,
+pick the file, read the rows, then **Close**. Your setup and the demo stay as they were. The
+demo has no public items of its own to share, so its **Share setup…** says why for each.
+
+## Compare a Kit
+
+Someone sent you a `kitden-kit.json`: a list of public skills, plugins and MCP servers. In
+Library, **+ Add → On this computer → Open a Kit…** and pick the file. Choose a project and a
+client: each item gets a row, in the file's order, with its status and why.
+
+- **Already here** or **Same files:** you have it. **Different source**, **Local edits** or
+  **Multiple copies:** a skill with that name is here, but not the same one. **Missing:** you
+  do not have it. **Cannot verify** and **Off** say why. When the project or client cannot be
+  compared at all (Unavailable), the panel says why instead of rows.
+- Plugins say **Review separately** and servers **Check access**: Kitden does not check them.
+- Comparing only reads this computer. Nothing is added, and nothing about the file is kept:
+  close the panel and it is gone. After a rescan, **Compare again** reads the rows again.
+
 ## Share a server between your agents
 
 Open **Gateway** to share MCP servers and turn individual tools on or off for each project.

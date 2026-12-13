@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "kind": "skill",
+      "name": "review",
+      "repo": "demo-owner/review-skills",
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "path": "skills/review"
+    },
+    {
+      "kind": "plugin",
+      "name": "team-tools",
+      "repo": "demo-owner/review-skills"
+    },
+    {
+      "kind": "mcp",
+      "registry": "org.example/reviews"
+    }
+  ]
+}

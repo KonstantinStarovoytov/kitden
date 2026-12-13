@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "kind": "skill",
+      "name": "release-notes",
+      "repo": "demo-owner/review-skills",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "path": "skills/release-notes"
+    },
+    {
+      "kind": "skill",
+      "name": "test-plan",
+      "repo": "demo-owner/review-skills",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "path": "skills/test-plan"
+    },
+    {
+      "kind": "skill",
+      "name": "code-review",
+      "repo": "demo-owner/review-skills",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "path": "skills/code-review"
+    },
+    {
+      "kind": "skill",
+      "name": "format",
+      "repo": "demo-owner/review-skills",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "path": "skills/format"
+    },
+    {
+      "kind": "mcp",
+      "registry": "org.example/reviews"
+    },
+    {
+      "kind": "plugin",
+      "name": "team-tools",
+      "repo": "demo-owner/team-tools"
+    }
+  ]
+}

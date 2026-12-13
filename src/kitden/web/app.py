@@ -5,6 +5,7 @@ import contextlib
 import html
 import importlib
 import json
+import re
 import secrets
 import sys
 import time
@@ -14,7 +15,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, TypeGuard
 
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
@@ -113,6 +114,9 @@ from kitden.command import installed_command
 from kitden.context.claude_log import chat_id_ok
 from kitden.discovery import Discovery, configured_entry, short_name
 from kitden.gateways import data_dir
+from kitden.kits import MAX_BYTES as KIT_MAX_BYTES
+from kitden.kits import MAX_ITEMS as KIT_MAX_ITEMS
+from kitden.kits import KitError, compare_kit, export_kit, parse_kit
 from kitden.local_gateway.project import belongs_to, project_chain, project_chains
 from kitden.local_gateway.settings import CLIENT as KITDEN
 from kitden.local_gateway.settings import (
@@ -179,6 +183,14 @@ from kitden.views.inventory import (
     inventory_dict,
     item_dict,
     keep_last_good,
+)
+from kitden.views.kit_sources import (
+    NOT_DOWNLOADED,
+    PICKABLE,
+    UNKNOWN_PLACE,
+    local_scope,
+    place_problem,
+    share_candidates,
 )
 from kitden.views.library import KINDS, LIST_SHOWS, SHOWS, library, library_list
 from kitden.views.library_map import cursor_imports, library_map
@@ -326,6 +338,46 @@ STATUS = {
 
 def _error(text: str, status: int) -> JSONResponse:
     return JSONResponse({"detail": text}, status_code=status)
+
+
+# A Kit request's body: the Kit file's text written as a JSON string, where each character of a
+# valid file takes at most two bytes, plus the project and client; or up to 50 item ids.
+KIT_BODY = 2 * KIT_MAX_BYTES + 4096
+KIT_IDS_BODY = 16 * 1024
+ITEM_ID = re.compile(r"[0-9a-f]{16}")  # model._hash
+CATALOG_ID = re.compile(r"[0-9a-f]{24}")  # discovery.row_key
+
+
+async def bounded_body(request: Request, limit: int) -> bytes | None:
+    """The request's body, or None when it is longer than `limit` bytes. A longer body is
+    never held: a stated length over the limit is refused before reading, and reading stops as
+    soon as it goes over."""
+    stated = request.headers.get("content-length")
+    # Only ASCII digits: str.isdigit also takes "²", which int() refuses.
+    if stated is not None and (not (stated.isascii() and stated.isdigit()) or int(stated) > limit):
+        return None
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > limit:
+            return None
+    return bytes(body)
+
+
+def _once(pairs: list[tuple[str, Any]]) -> dict:
+    if len({key for key, _ in pairs}) != len(pairs):
+        raise ValueError("a repeated key")
+    return dict(pairs)
+
+
+def strict_object(body: bytes, fields: set[str]) -> dict | None:
+    """The body as one JSON object with no repeated key and no field but these; else None."""
+    value = None
+    with contextlib.suppress(ValueError, RecursionError):
+        value = json.loads(body.decode("utf-8"), object_pairs_hook=_once)
+    if not isinstance(value, dict) or not set(value) <= fields:
+        return None
+    return value
 
 
 @dataclass
@@ -2234,6 +2286,135 @@ def create_app(
                 "Could not read this source. Try again; GitHub may have reached its limit.", 400
             )
 
+    # Kits (slice C): a short list of public references to share, and a comparison of one with
+    # this computer. Read only: neither route changes a client or keeps the file, its values or
+    # the result. Only export goes online, and only for a public copy the sender picked and
+    # agreed to download; never in the demo.
+
+    async def _kit_request(request: Request, limit: int, fields: set[str]):
+        """The request's fields, or the answer that refuses it."""
+        kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
+        if kind != "application/json":
+            return _error("Send JSON.", 415)
+        body = await bounded_body(request, limit)
+        if body is None:
+            return _error("The request is too large.", 413)
+        given = strict_object(body, fields)
+        if given is None:
+            return _error("The request is not valid.", 400)
+        return given
+
+    def _kit_place(given: dict):
+        """The chosen project's folder and client, or the answer that refuses them. One real
+        project, never all projects; a client that is on and found, which is not read here."""
+        project, client = given.get("project"), given.get("client")
+        if not isinstance(project, str) or not project:
+            return _error("Choose a project.", 400)
+        if not isinstance(client, str) or client not in CLIENTS:
+            return _error("Choose Claude Code, Codex or Cursor.", 400)
+        known = _project_by_id(project)
+        path = known["path"] if known else ""
+        # The client first: a project known only to a client that is off is not listed.
+        problem = place_problem(state.inventory, path, client)
+        if known is None and problem in (None, UNKNOWN_PLACE):
+            return _error("Unknown project.", 404)
+        if problem is not None:
+            return _error(problem, 409)
+        return path, client
+
+    def _ids(value: object, pattern: re.Pattern) -> TypeGuard[list[str]]:
+        return isinstance(value, list) and all(
+            isinstance(v, str) and pattern.fullmatch(v) for v in value
+        )
+
+    async def kit_export(request: Request) -> JSONResponse:
+        given = await _kit_request(
+            request, KIT_IDS_BODY, {"project", "client", "items", "chosen", "download"}
+        )
+        if isinstance(given, JSONResponse):
+            return given
+        items, chosen = given.get("items"), given.get("chosen", {})
+        download = given.get("download", False)
+        if not _ids(items, ITEM_ID) or not 1 <= len(items) <= KIT_MAX_ITEMS:
+            return _error(f"Choose 1 to {KIT_MAX_ITEMS} items to share.", 400)
+        if (
+            not isinstance(chosen, dict)
+            or not _ids(list(chosen.values()), CATALOG_ID)
+            or not set(chosen) <= set(items)
+            or not isinstance(download, bool)
+        ):
+            return _error("The request is not valid.", 400)
+        place = _kit_place(given)
+        if isinstance(place, JSONResponse):
+            return place
+        assert discovery is not None  # the place is known only with a home folder
+        fetch = discovery.checkout if download and not stand_ins else None
+        try:
+            found = await asyncio.to_thread(
+                share_candidates,
+                state.inventory,
+                adapters,
+                discovery,
+                list(change_engine().changes.values()),
+                *place,
+                items,
+                chosen,
+                fetch,
+            )
+        except ValueError as error:  # the place went away meanwhile: a fixed text
+            return _error(str(error), 409)
+        # A download is offered once: after a yes, a copy still not found is not offered again.
+        # `pick`: a catalog result the sender picks can answer the reason. Neither in the demo.
+        excluded = [
+            {
+                "item": e.item,
+                "reason": e.reason,
+                "download": e.reason == NOT_DOWNLOADED and not stand_ins and fetch is None,
+                "pick": e.reason in PICKABLE and not stand_ins,
+            }
+            for e in found.excluded
+        ]
+        try:
+            text = export_kit([c.ref for c in found.candidates])
+        except KitError:
+            nothing = "None of these items can be shared."
+            words = nothing if not found.candidates else "These items cannot be shared together."
+            return JSONResponse({"detail": words, "excluded": excluded}, status_code=422)
+        shared = [{"item": c.item, "label": c.label} for c in found.candidates]
+        return JSONResponse({"kit": text, "shared": shared, "excluded": excluded})
+
+    async def kit_compare(request: Request) -> JSONResponse:
+        given = await _kit_request(request, KIT_BODY, {"project", "client", "text"})
+        if isinstance(given, JSONResponse):
+            return given
+        text = given.get("text")
+        if not isinstance(text, str):
+            return _error("Choose a Kit file.", 400)
+        place = _kit_place(given)
+        if isinstance(place, JSONResponse):
+            return place
+        try:
+            kit = parse_kit(text)  # the original text: repeated keys are found before anything
+        except KitError as error:
+            return _error(str(error), 422)
+        assert discovery is not None
+        changes = list(change_engine().changes.values())
+        scope = await asyncio.to_thread(
+            local_scope, state.inventory, discovery, changes, *place, kit, adapters
+        )
+        rows = [
+            {
+                "ordinal": r.ordinal,
+                "name": r.name,
+                "kind": r.kind,
+                "key": r.key,
+                "status": r.status,
+                "reason": r.reason,
+            }
+            for r in compare_kit(kit, scope)
+        ]
+        return JSONResponse({"rows": rows})
+
     async def commands(request: Request) -> JSONResponse:
         """Steps the developer runs themselves (FR-029, FR-035). Never run by the tool."""
         item = _item(request.query_params.get("item", ""))
@@ -2342,6 +2523,8 @@ def create_app(
             Route("/api/discovery/sources", discovery_sources, methods=["GET", "POST"]),
             Route("/api/discovery/search", discovery_search, methods=["POST"]),
             Route("/api/discovery/details", discovery_details, methods=["POST"]),
+            Route("/api/kits/export", kit_export, methods=["POST"]),
+            Route("/api/kits/compare", kit_compare, methods=["POST"]),
             Route("/api/explain", _read_model(_explain)),
             Route("/api/overview", _read_model(_overview)),
             Route("/api/gateway-view", _read_model(_gateway_view)),
