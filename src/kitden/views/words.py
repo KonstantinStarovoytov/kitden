@@ -38,6 +38,21 @@ SKILL_STATE_WORDS: dict[str, str] = {
     "only-asked": "Only when you ask",
 }
 
+# A row of a shared Kit compared with this computer (kits.py).
+KIT_STATUS: dict[str, str] = {
+    "here": "Already here",
+    "same": "Same files",
+    "source": "Different source",
+    "edits": "Local edits",
+    "copies": "Multiple copies",
+    "unsure": "Cannot verify",
+    "off": "Turned off",
+    "missing": "Missing",
+    "review": "Review separately",
+    "access": "Check access",
+    "unavailable": "Unavailable",
+}
+
 # What Kitden could not read: a whole client, or one file on its first read. An add or a change
 # into such a file is refused, in words that follow the action.
 CLIENT_UNREAD = "Could not read {}."
