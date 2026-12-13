@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-41 cases with a test · 8 with no test yet.
+51 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -958,7 +958,7 @@ How to read it:
 </details>
 
 <details>
-<summary><b>Open a Kit</b> · 9</summary>
+<summary><b>Open a Kit</b> · 10</summary>
 
 <details>
 <summary>L33. A Kit compares with a project and keeps every row</summary>
@@ -1080,6 +1080,158 @@ How to read it:
 | 1 | At 390 px wide, open a Kit | The drawer "Compare a Kit" shows |
 | 2 | Pick atlas in the panel's project menu | Six rows; the drawer stays open; nothing is wider than the window |
 | 3 | Press Esc | The drawer closes |
+
+</details>
+<details>
+<summary>L51. A rescan while comparing leaves no old rows</summary>
+
+**Why:** rows of another client or file would stay on screen after a late answer<br>
+**Test:** `test_kits.py::test_a_rescan_while_comparing_leaves_no_old_rows`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open a Kit on atlas; hold the next answer; Codex | The Claude Code rows fade while it loads |
+| 2 | **Rescan**, then let the answer through | "Your setup was read again."; no rows |
+| 3 | **Compare again** | Codex's rows |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Share setup</b> · 9</summary>
+
+These run on two sandbox homes made from the test fixtures, with an offline catalog: A shares, B
+compares.
+
+<details>
+<summary>L42. Share a public skill and a plugin, and leave a private skill out</summary>
+
+**Why:** a private skill could reach the file, or the saved file could differ from what the server made<br>
+**Test:** `test_kits.py::test_share_a_public_skill_and_plugin_and_leave_a_private_skill_out`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In A, Library on website → **Share setup…** | No item is ticked; **Make Kit** is disabled; nothing is sent |
+| 2 | Tick review, team-tools and the private skill; **Make Kit** | The request holds only the project, client and item ids; "Shared · 1", "Left out · 2"; the private skill says "Skill · No public reference" |
+| 3 | On team-tools, **Choose a public copy…**; demo-owner/review-skills, **Search**, pick it; **Use for team-tools** | The request adds the catalog id and no download; "Shared · 2", "Left out · 1" |
+| 4 | Open **Technical details** | The repository, commit and folder show |
+| 5 | **Download** | `kitden-kit.json`, byte for byte the server's text, with no private name |
+
+</details>
+<details>
+<summary>L43. A skill is checked against GitHub only after a yes</summary>
+
+**Why:** Kitden would contact GitHub without asking<br>
+**Test:** `test_kits.py::test_a_skill_is_checked_against_github_only_after_a_yes`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In A, tick lint; **Make Kit** | "Skill · No public reference"; no GitHub line |
+| 2 | **Choose a public copy…**; pick lint | "This public copy is not on this computer yet"; "Kitden will contact GitHub to download the public copy."; no Download; no request said yes |
+| 3 | **Download from GitHub** | The request says yes; lint is shared, "Matches this public copy"; **Download** shows |
+
+</details>
+<details>
+<summary>L44. With nothing public, each item says why</summary>
+
+**Why:** an empty Kit could be saved, or the demo could offer the catalog it cannot read<br>
+**Test:** `test_kits.py::test_no_public_item_says_so_with_each_reason`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In the demo, Library on atlas → **Share setup…**; tick brandkit and release-notes; **Make Kit** | "None of these items can be shared."; "Left out · 2" with reasons; no **Choose a public copy…**, no GitHub line, no Download; one request |
+
+</details>
+<details>
+<summary>L45. Closing Share setup sends nothing and keeps nothing</summary>
+
+**Why:** a cancelled share would leave names in the address or storage<br>
+**Test:** `test_kits.py::test_closing_share_setup_sends_nothing_and_keeps_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In the demo, all projects → **Share setup…** | "Choose a project." |
+| 2 | Pick atlas in the panel; tick brandkit; **Close** | Nothing was sent; the page stays on All projects; nothing in the address, history or storage |
+| 3 | **Share setup…** again | "Choose a project." and no items |
+
+</details>
+<details>
+<summary>L46. Share and download with keys only; Esc goes back</summary>
+
+**Why:** a keyboard user could not reach the ticks or the download<br>
+**Test:** `test_kits.py::test_keys_only_share_download_and_escape_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Tab to **Share setup…**, Enter; Tab to review, Space | review is ticked |
+| 2 | Tab to **Make Kit**, Enter; Tab to **Download**, Enter | One shared row; `kitden-kit.json` is saved |
+| 3 | Press Esc | The panel closes; focus is on **Share setup…** |
+
+</details>
+<details>
+<summary>L47. A change after the Kit was made asks again</summary>
+
+**Why:** a Kit older than the setup or the ticks could be saved<br>
+**Test:** `test_kits.py::test_a_change_after_the_kit_was_made_asks_again`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In A, make a Kit of review; **Rescan** | "Your setup was read again."; no Download |
+| 2 | **Make Kit** | Fresh rows; **Download** shows |
+| 3 | **Back**; tick lint; **Make Kit** | review is still ticked; two ids are sent; "Left out · 1" |
+| 4 | **Back**; Codex | The items are read again; none ticked; **Make Kit** disabled |
+
+</details>
+<details>
+<summary>L48. A Kit shared in one home is all here in another, and both stay the same</summary>
+
+**Why:** sharing or comparing could write to either setup<br>
+**Test:** `test_kits.py::test_a_kit_shared_in_one_home_is_all_here_in_another_and_both_stay_the_same`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In A, make a Kit of review and the private skill; **Download** | "Left out · 1"; the file is saved |
+| 2 | In B, Library on api → **+ Add** → **On this computer** → **Open a Kit…**; pick the file; Codex | One row, review, "Already here", in the all-here look |
+| 3 | Compare both homes with before | A is the same byte for byte; B too, but for the catalog results + Add's first search keeps; no address asked holds the private skill's name |
+
+</details>
+<details>
+<summary>L49. Choosing a public copy sends the name only on Search</summary>
+
+**Why:** a private skill's name could go to a catalog on one click<br>
+**Test:** `test_kits.py::test_choosing_a_public_copy_sends_the_name_only_on_search`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In A, tick the private skill; **Make Kit**; **Choose a public copy…** | The box holds its name; no **Sources** |
+| 2 | Press demo-owner/review-skills, then All | No catalog search is asked; no address asked holds the name |
+| 3 | **Search** | One search, with the name |
+| 4 | **Back** | The review, asked again; focus on the row's **Choose a public copy…**; **Back** again: the skill is still ticked |
+
+</details>
+<details>
+<summary>L50. A second press while asking sends nothing, and a late answer leaves no rows</summary>
+
+**Why:** a double press could report a false download failure, or old rows could stay after a rescan<br>
+**Test:** `test_kits.py::test_a_second_press_while_asking_sends_nothing_and_a_late_answer_leaves_no_rows`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In A, tick lint; **Make Kit**; **Choose a public copy…**; pick lint | The GitHub line and **Download from GitHub** |
+| 2 | Hold the answer; **Download from GitHub**, then press it again | It and the row's **Choose a public copy…** are disabled; one request says yes |
+| 3 | **Rescan**, then let the answer through | "Your setup was read again."; no rows, no GitHub line, no Download |
+| 4 | **Make Kit** | lint is shared, "Matches this public copy" |
 
 </details>
 

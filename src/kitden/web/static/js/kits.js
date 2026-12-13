@@ -25,12 +25,12 @@ export const NOT_READ = "Could not read this file.";
 export const CHOOSE_PROJECT = "Choose a project.";
 export const FAILED = "Could not compare this Kit.";
 export const READ_AGAIN = "Your setup was read again.";
-const KIND_WORDS = { skill: "Skill", plugin: "Plugin", mcp: "MCP server" };
-const KIND_ICONS = { skill: "sparkles", plugin: "puzzle", mcp: "server" };
+export const KIND_WORDS = { skill: "Skill", plugin: "Plugin", mcp: "MCP server" };
+export const KIND_ICONS = { skill: "sparkles", plugin: "puzzle", mcp: "server" };
 // The server's keys (views/words.py KIT_STATUS): here or the same files, a conflict, or a doubt.
-const PRESENT = ["here", "same"];
-const CONFLICT = ["source", "edits", "copies"];
-const WARN = [...CONFLICT, "unsure"];
+export const PRESENT = ["here", "same"];
+export const CONFLICT = ["source", "edits", "copies"];
+export const WARN = [...CONFLICT, "unsure"];
 
 // The file's text, decoded strictly so bad bytes reach no one as other text: { text }, or
 // { error } with the words to show. A file over 64 KiB is not read at all.
@@ -45,7 +45,8 @@ export async function readKitFile(file) {
   }
   if (bytes.byteLength > KIT_MAX) return { error: TOO_LARGE };
   try {
-    return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+    // A byte order mark stays, so the server's parser answers for it as for any other file.
+    return { text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) };
   } catch {
     return { error: NOT_UTF8 };
   }
@@ -61,7 +62,7 @@ export function rowsLook(rows) {
 
 // The state an answer of the compare route gives (api.js postJson's { ok, status, data }, or null
 // when there was none): the rows; an invalid file (413 and 422: replace the file); or a failure
-// with the server's own words, which may be tried again.
+// with the server's own words, which may be tried again; a place the route cannot use (409) may not.
 export function kitState(answer) {
   const said = answer && answer.data && typeof answer.data.detail === "string" ? answer.data.detail : null;
   if (answer && answer.ok && answer.data && Array.isArray(answer.data.rows)) {
@@ -70,12 +71,14 @@ export function kitState(answer) {
   if (!answer || answer.status === 0) return { state: "failed", message: notPrepared(0) };
   if (answer.status === 413) return { state: "invalid", message: TOO_LARGE };
   if (answer.status === 422) return { state: "invalid", message: said || FAILED };
+  if (answer.status === 409) return { state: "failed", message: said || FAILED, again: false };
   return { state: "failed", message: said || FAILED };
 }
 
 // One comparison at a time: the file's text, the project and the client. Each change asks again,
 // and an answer to an older ask is dropped. `show(view)` hears each state; `post` is postJson.
-// `read(began)`: a read of the setup that began after the shown rows were asked marks them stale.
+// `read(began)`: a read of the setup that began after the shown rows were asked marks them stale,
+// also when it began while they were still being asked: they are stale when they come.
 // `drop()` forgets the text; nothing answers after it.
 export function kitSession({ show, post = postJson, now = () => performance.now() }) {
   let text = null;
@@ -83,6 +86,7 @@ export function kitSession({ show, post = postJson, now = () => performance.now(
   let client = "";
   let turn = 0;
   let askedAt = 0;
+  let late = false;
   let last = null;
   const say = (view) => {
     last = view;
@@ -96,6 +100,7 @@ export function kitSession({ show, post = postJson, now = () => performance.now(
       return;
     }
     askedAt = now();
+    late = false;
     say({ state: "loading" });
     let answer = null;
     try {
@@ -103,7 +108,9 @@ export function kitSession({ show, post = postJson, now = () => performance.now(
     } catch {
       answer = null;
     }
-    if (mine === turn && text !== null) say(kitState(answer));
+    if (mine !== turn || text === null) return;
+    const view = kitState(answer);
+    say(late && view.state === "rows" ? { ...view, stale: true } : view);
   }
   return {
     ask,
@@ -122,7 +129,9 @@ export function kitSession({ show, post = postJson, now = () => performance.now(
       return ask();
     },
     read(began) {
-      if (last && last.state === "rows" && !last.stale && began > askedAt) say({ ...last, stale: true });
+      if (!last || began <= askedAt) return;
+      if (last.state === "loading") late = true;
+      else if (last.state === "rows" && !last.stale) say({ ...last, stale: true });
     },
     drop() {
       text = null;
@@ -181,7 +190,7 @@ function fileInput(onFile) {
 }
 
 // The clients Kitden reads that are on this computer, in client order.
-function clientsHere() {
+export function clientsHere() {
   const list = data.clients || [];
   return shownClients(list).filter((id) => !list.some((c) => c.id === id && c.status === "not_found"));
 }
@@ -195,16 +204,42 @@ export function kitEntry() {
   return [open, input];
 }
 
+// The project menu (the top bar's, with ids from `prefix` and no All projects row) and the client
+// pill of a Kit panel. `onProject(id)` and `onClient(id)` hear a change; `place()` seats the pill
+// once it is in the panel. Shared by Open a Kit… and Share setup… (kit-share.js).
+export function kitTarget({ prefix, project, client, clients, onProject, onClient }) {
+  const node = el("div", "kit-target");
+  const where = el("div", "where-box kit-where");
+  const pickProject = (id) => {
+    const before = where.querySelector(".where-name");
+    project = id;
+    drawPicker(before ? before.textContent : null);
+    onProject(id);
+  };
+  const drawPicker = (from = null) => {
+    const had = where.contains(document.activeElement);
+    where.replaceChildren(projectMenu(data.projects || [], project, pickProject, from, { prefix: `${prefix}-where`, all: false }));
+    if (had) where.querySelector(".where").focus({ preventScroll: true });
+  };
+  drawPicker();
+  const pill = kindPill(clients.map((id) => [id, CLIENT_NAMES[id] || id]), onClient, { start: client, key: `${prefix}-client` });
+  pill.node.setAttribute("role", "group");
+  pill.node.setAttribute("aria-label", "Client");
+  node.append(where, pill.node);
+  return { node, place: () => pill.place() };
+}
+
+// The project a Kit panel starts on: the page's, when one is picked and known; else none yet.
+export const startProject = () => (state.project && (data.projects || []).some((p) => p.id === state.project) ? state.project : "");
+
 // The Kit panel for a read file (`result` from readKitFile): the project (the page's when one is
 // picked, else none yet) and the client pill over the rows, and "Replace file…" under them.
 export function openKit(result) {
   if (!result) return;
-  let project = state.project && (data.projects || []).some((p) => p.id === state.project) ? state.project : "";
+  const project = startProject();
   const clients = clientsHere();
-  let client = clients[0] || "";
+  const client = clients[0] || "";
   const body = el("div", "body add-body kit-body");
-  const target = el("div", "kit-target");
-  const where = el("div", "where-box kit-where");
   const note = el("p", "muted kit-note");
   note.setAttribute("aria-live", "polite");
   const action = button(TRY_AGAIN, () => session.ask(), "btn ghost small");
@@ -221,6 +256,8 @@ export function openKit(result) {
   const replace = button(REPLACE, () => replaceInput.click(), "btn ghost small add-more");
 
   // Focus that was on a part the state hides or replaces goes to the first row, or to Replace.
+  // An answer that came stale shows no rows: the ones on screen were asked before it.
+  let asking = false;
   const show = (view) => {
     const active = document.activeElement;
     const had = active === action || list.contains(active);
@@ -233,43 +270,31 @@ export function openKit(result) {
       if (rows[0]) rows[0].tabIndex = 0;
       list.replaceChildren(...rows);
       list.dataset.look = view.look;
-    } else if (view.state !== "loading" && !view.stale) {
+    } else if (view.state !== "loading" && (!view.stale || asking)) {
       list.replaceChildren();
       delete list.dataset.look;
     }
+    asking = view.state === "loading";
     note.textContent = view.stale ? READ_AGAIN : view.message || "";
     note.hidden = !note.textContent;
+    note.classList.toggle("error", ["invalid", "failed"].includes(view.state));
     action.textContent = view.stale ? COMPARE_AGAIN : TRY_AGAIN;
-    action.hidden = !(view.stale || view.state === "failed");
+    action.hidden = !(view.stale || (view.state === "failed" && view.again !== false));
     if (had && (action.hidden || !action.isConnected) && !list.contains(document.activeElement)) (list.children[0] || replace).focus();
   };
   const session = kitSession({ show });
 
-  const pickProject = (id) => {
-    const before = where.querySelector(".where-name");
-    project = id;
-    drawPicker(before ? before.textContent : null);
-    session.target({ project }).catch(reportError);
-  };
-  const drawPicker = (from = null) => {
-    const had = where.contains(document.activeElement);
-    where.replaceChildren(projectMenu(data.projects || [], project, pickProject, from, { prefix: "kit-where", all: false }));
-    if (had) where.querySelector(".where").focus({ preventScroll: true });
-  };
-  drawPicker();
-  const pill = kindPill(clients.map((id) => [id, CLIENT_NAMES[id] || id]), (id) => {
-    client = id;
-    session.target({ client }).catch(reportError);
-  }, { start: client, key: "kit-client" });
-  pill.node.setAttribute("role", "group");
-  pill.node.setAttribute("aria-label", "Client");
-  target.append(where, pill.node);
-  body.append(target, note, action, wait, list, replace, replaceInput);
+  const target = kitTarget({
+    prefix: "kit", project, client, clients,
+    onProject: (id) => session.target({ project: id }).catch(reportError),
+    onClient: (id) => session.target({ client: id }).catch(reportError),
+  });
+  body.append(target.node, note, action, wait, list, replace, replaceInput);
 
   const head = header("Library", KIT_TITLE, null);
   panelState.current = { type: "kit" };
   openPanel([head, body]);
-  pill.place();
+  target.place();
   const stopReading = onRead((began) => session.read(began));
   whenGone(head, () => {
     session.drop();

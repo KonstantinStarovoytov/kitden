@@ -466,6 +466,18 @@ def test_good_registry_ids_pass():
         f"../{MARK}",
         f"./{MARK}",
         f"skills/{MARK}.",  # trailing dot
+        ".git",
+        ".git/x",
+        "a/.git/b",
+        "a/.GiT",
+        "../x",
+        "a/../b",
+        "a/.",
+        "a//b",
+        "..x",
+        ".a.",
+        "%2e%2e/a",
+        "." + "d" * 100,  # 101 characters in a part
         f"skills\\{MARK}",
         f"skills/{MARK}%2e%2e",
         f"skills/{MARK}\u0007",
@@ -493,6 +505,53 @@ def test_path_bounds(caplog):
     assert len(long) == 512
     assert parse_kit(doc(skill(path=long))).items
     rejected(doc(skill(path=long + "c")), caplog, "Row 1: path is not valid")
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".claude/skills/x",
+        ".agents/skills/x",
+        ".github/skills/x",
+        "a/.b/c",
+        ".gitignore/x",
+        ".github",
+        "." + "d" * 99,
+        "/".join([".a"] * 12),
+        ".",
+    ],
+)
+def test_a_path_with_dot_parts_keeps_its_spelling_through_export(path):
+    kit = parse_kit(doc(skill(path=path)))
+    assert kit.items[0].path == path  # type: ignore[union-attr]
+    again = parse_kit(export_kit(list(kit.items)))
+    assert again.items[0].path == path  # type: ignore[union-attr]
+
+
+def test_a_dot_path_at_512_characters_passes(caplog):
+    path = "/".join(["." + "h" * 99] * 4 + ["i" * 100] + ["j" * 7])
+    assert len(path) == 512
+    assert parse_kit(doc(skill(path=path))).items
+    rejected(doc(skill(path=path + "k")), caplog, "Row 1: path is not valid")
+
+
+def test_a_bad_path_in_a_second_row_refuses_the_whole_kit(caplog):
+    rejected(doc(skill(), skill(name="b", path="a/.git/b")), caplog, "Row 2: path is not valid")
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        skill(name=".x"),
+        {"kind": "plugin", "name": ".x", "repo": "demo-owner/p"},
+        {"kind": "plugin", "name": "x", "repo": ".o/p"},
+        {"kind": "plugin", "name": "x", "repo": "o/.p"},
+        skill(repo=".o/p"),
+    ],
+)
+def test_a_name_or_repo_part_with_a_leading_dot_is_still_refused(row):
+    with pytest.raises(KitError):
+        parse_kit(doc(row))
 
 
 # --- Duplicate identities -------------------------------------------------------------------

@@ -70,6 +70,7 @@ export const freshness = { reloadStartedAt: 0, lastGoodRead: null, lastReadFaile
 export const data = {
   clients: null, projects: null, overview: null, map: null, gateway: null, changes: null, context: null, contextChat: "", setupServer: null, libraryMap: null,
   progress: null, // where the first scan is, from /api/progress and its events
+  demo: false, // `kitden demo` (/api/about): no catalog and no download is offered
   errors: {}, scope: {}, readAt: {}, errorScope: {},
 };
 

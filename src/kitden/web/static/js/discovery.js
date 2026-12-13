@@ -63,8 +63,14 @@ export function addModes(active, online, local) {
   return group;
 }
 
+// `options.pick` ({ label, use(row), back() }): the search picks a result instead of adding it
+// (Share setup… picks the public copy of a local item, kit-share.js): a result's details end with
+// one button, `label`, which hands the result to `use`; Back calls `back`. Nothing is added,
+// dragged or remembered then, and sources are not managed. `options.query` only fills the box:
+// no catalog is asked until Search, so a local name is never sent by itself. `options.title`
+// gives the panel's title.
 export async function openDiscovery(kind = "all", options = {}) {
-  const title = kind === "mcp" ? "Add an MCP server" : "Add a plugin or skill";
+  const title = options.title || (kind === "mcp" ? "Add an MCP server" : "Add a plugin or skill");
   const head = header(kind === "mcp" ? "Gateway" : "Library", title, null);
   const body = el("div", "body discovery");
   const modes = options.local ? addModes("online", () => {}, options.local) : null;
@@ -81,13 +87,13 @@ export async function openDiscovery(kind = "all", options = {}) {
     body.append(el("p", "muted", "This sample stays offline. Choose On this computer to browse its items."));
     return;
   }
-  const saved = sessions.get(kind);
+  const saved = options.pick ? null : sessions.get(kind);
   const model = { source: saved?.source || (kind === "mcp" ? "mcp-registry" : "skills.sh"), kind: saved?.kind || kind };
   let sources = data.sources.filter((source) => sourceFitsPage(source, kind));
   const sourceButtons = el("div", "discovery-choices");
   sourceButtons.setAttribute("role", "group"); sourceButtons.setAttribute("aria-label", "Source");
   const sourceLabel = el("p", "discovery-label", "Search in");
-  const input = el("input"); input.type = "search"; input.value = saved?.query || "";
+  const input = el("input"); input.type = "search"; input.value = saved?.query || options.query || "";
   input.placeholder = kind === "mcp" ? "Search MCP servers…" : "Search plugins and skills…";
   input.setAttribute("aria-label", "Search catalogs");
   const field = el("label", "discovery-search"); field.append(icon("search", 15), input);
@@ -100,14 +106,16 @@ export async function openDiscovery(kind = "all", options = {}) {
   const results = el("div", "add-list discovery-results");
   const inspector = el("section", "discovery-inspector");
   inspector.setAttribute("aria-label", "Item details");
-  inspector.append(el("p", "muted", "Choose an item to see what it does and where to add it."));
+  inspector.append(el("p", "muted", options.pick ? "Choose an item to see its details." : "Choose an item to see what it does and where to add it."));
   const workspace = el("div", "discovery-workspace"); workspace.append(results, inspector);
   let sequence = 0;
+  // A pick sends nothing until the first Search; after it, the panel searches as Add does.
+  let searched = !options.pick;
   const invalidate = () => {
     inspector.replaceChildren(el("p", "muted", "Choose an item to see its details.")); sequence++; search.disabled = false; status.textContent = ""; results.replaceChildren();
-    sessions.delete(kind);
+    if (!options.pick) sessions.delete(kind);
   };
-  const remember = (answer) => sessions.set(kind, { ...model, query: input.value, answer });
+  const remember = (answer) => options.pick || sessions.set(kind, { ...model, query: input.value, answer });
   const draw = (answer) => {
     results.replaceChildren();
     // The server sends the best first, one page at a time; `total` counts every match.
@@ -171,7 +179,7 @@ export async function openDiscovery(kind = "all", options = {}) {
     // One catalog is no choice: its label and chip stay hidden.
     sourceLabel.hidden = sourceButtons.hidden = available.length < 2;
     for (const source of available) {
-      const choice = button(source.name, () => { model.source = source.id; invalidate(); paintSources(); runSearch(); }, "btn small");
+      const choice = button(source.name, () => { model.source = source.id; invalidate(); paintSources(); if (searched) runSearch(); }, "btn small");
       choice.setAttribute("aria-pressed", String(source.id === model.source)); sourceButtons.append(choice);
     }
   };
@@ -179,7 +187,7 @@ export async function openDiscovery(kind = "all", options = {}) {
     filters.replaceChildren();
     if (kind === "mcp") return;
     for (const [id, label] of [["all", "All"], ["plugin", "Plugins"], ["skill", "Skills"]]) {
-      const choice = button(label, () => { model.kind = id; invalidate(); paintFilters(); paintSources(); runSearch(); }, "btn small");
+      const choice = button(label, () => { model.kind = id; invalidate(); paintFilters(); paintSources(); if (searched) runSearch(); }, "btn small");
       choice.setAttribute("aria-pressed", String(model.kind === id)); filters.append(choice);
     }
   };
@@ -187,7 +195,7 @@ export async function openDiscovery(kind = "all", options = {}) {
   let searchTimer;
   input.addEventListener("input", () => {
     invalidate(); clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => { if (body.isConnected && (!input.value.trim() || input.value.trim().length >= 3)) runSearch(); }, 350);
+    searchTimer = setTimeout(() => { if (searched && body.isConnected && (!input.value.trim() || input.value.trim().length >= 3)) runSearch(); }, 350);
   });
   const runSearch = async () => {
     clearTimeout(searchTimer); const turn = ++sequence;
@@ -202,7 +210,7 @@ export async function openDiscovery(kind = "all", options = {}) {
     } catch (error) { if (turn === sequence && body.isConnected) { status.textContent = error.message; for (const block of [...results.children]) if (block.classList.contains("catalog-progress")) block.remove(); } }
     finally { if (turn === sequence) { search.disabled = false; for (const block of results.children) block.classList.remove("catalog-loading"); } }
   };
-  form.addEventListener("submit", (event) => { event.preventDefault(); runSearch(); });
+  form.addEventListener("submit", (event) => { event.preventDefault(); searched = true; runSearch(); });
   const add = el("input"); add.placeholder = "owner/repo or a GitHub link";
   add.setAttribute("aria-label", "GitHub source");
   const sourceField = el("label", "field grow"); sourceField.append(el("span", null, "Repository"), add);
@@ -224,7 +232,7 @@ export async function openDiscovery(kind = "all", options = {}) {
   const more = el("details", "discovery-source-add");
   more.append(el("summary", null, "Add a GitHub source"), el("p", "muted", "Add a repository you want to browse. Client settings change only after Apply."), addForm);
   const manage = button("Sources", () => { more.open = !more.open; }, "btn");
-  form.append(manage);
+  if (!options.pick) form.append(manage);
   const sourceList = el("div", "discovery-source-list");
   const showSources = () => {
     sourceList.replaceChildren();
@@ -254,13 +262,14 @@ export async function openDiscovery(kind = "all", options = {}) {
   const hint = el("p", "muted discovery-hint", kind === "mcp"
     ? "Click to review · drag onto the gateway"
     : "Click to review · drag onto a client");
+  if (options.pick) body.append(button("Back", () => options.pick.back(), "btn ghost small"));
   body.append(form);
   if (kind !== "mcp") {
     body.append(filters);
   }
-  body.append(sourceLabel, sourceButtons, more, hint, status, workspace);
+  body.append(sourceLabel, sourceButtons, ...(options.pick ? [] : [more, hint]), status, workspace);
   if (saved?.answer) draw(saved.answer);
-  else runSearch();
+  else if (searched) runSearch();
   input.focus();
 }
 
@@ -329,6 +338,13 @@ async function itemDetails(row, clients, kind, options, inspector = null, onReso
   if (row.path) details.append(el("p", "muted", `Skill folder: ${row.path}`));
   if (row.content) details.append(el("pre", "diff", row.content));
   body.append(details);
+  // Picked, not added: one button hands the result back.
+  if (options.pick) {
+    body.append(button(options.pick.label, () => options.pick.use(row), "btn primary"));
+    if (inspector) inspector.replaceChildren(body);
+    else openPanel([head, body]);
+    return;
+  }
   if (row.kind !== "mcp") body.append(el("p", "muted", "Review the source before installing. Plugins and skills can run code through your coding client."));
   if (row.held) body.append(el("p", "muted", "Already in the Kitden gateway."));
   else if (row.refusal) body.append(el("p", "muted", row.refusal));

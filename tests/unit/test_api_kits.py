@@ -2,9 +2,11 @@
 except for one public copy the sender asks Kitden to download. Sandbox homes, offline catalog."""
 
 import asyncio
+import http.client
 import itertools
 import json
 import logging
+import os
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -152,7 +154,7 @@ def test_export_gives_the_document_and_what_was_left_out(sender, no_network_or_i
         {"item": item["server"], "label": None},
     ]
     assert answer["excluded"] == [
-        {"item": item["private"], "reason": NO_REFERENCE, "download": False}
+        {"item": item["private"], "reason": NO_REFERENCE, "download": False, "pick": True}
     ]
     shown = made.text + caplog.text
     for marker in (MARK, PRIVATE_REPO, PRIVATE_SKILL, str(sender.home), *sender.rows.values()):
@@ -181,12 +183,12 @@ def test_an_older_install_is_downloaded_only_when_the_sender_agrees(sender, monk
     asked = export(sender, [item["lint"]], pick)
     assert asked.status_code == 422
     assert asked.json()["excluded"] == [
-        {"item": item["lint"], "reason": NOT_DOWNLOADED, "download": True}
+        {"item": item["lint"], "reason": NOT_DOWNLOADED, "download": True, "pick": True}
     ]
     assert calls == []
     # No catalog pick: nothing to download, even with a yes.
     assert export(sender, [item["lint"]], download=True).json()["excluded"] == [
-        {"item": item["lint"], "reason": NO_REFERENCE, "download": False}
+        {"item": item["lint"], "reason": NO_REFERENCE, "download": False, "pick": True}
     ]
     assert calls == []
     # With the yes: that one public copy, and the files match.
@@ -206,7 +208,63 @@ def test_a_download_that_fails_leaves_the_item_out(sender, monkeypatch):
     made = export(sender, [item["lint"]], {item["lint"]: sender.rows["lint"]}, download=True)
     assert made.status_code == 422
     assert made.json()["excluded"] == [
-        {"item": item["lint"], "reason": "Could not download this public copy", "download": False}
+        {
+            "item": item["lint"],
+            "reason": "Could not download this public copy",
+            "download": False,
+            "pick": False,
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    "error", [http.client.IncompleteRead(b"half"), http.client.BadStatusLine("?")]
+)
+def test_a_broken_answer_from_github_leaves_the_item_out(sender, monkeypatch, error):
+    item = ids(sender.home)
+
+    def broken(*args):
+        raise error
+
+    monkeypatch.setattr(Discovery, "checkout", lambda self, *args: broken())
+    made = export(sender, [item["lint"]], {item["lint"]: sender.rows["lint"]}, download=True)
+    assert made.status_code == 422
+    assert made.json()["excluded"] == [
+        {
+            "item": item["lint"],
+            "reason": "Could not download this public copy",
+            "download": False,
+            "pick": False,
+        }
+    ]
+
+
+def test_a_download_given_once_is_not_offered_again(sender, monkeypatch):
+    item = ids(sender.home)
+    # The download runs but leaves no copy where Kitden looks: still not on this computer.
+    monkeypatch.setattr(Discovery, "checkout", lambda self, *args: None)
+    made = export(sender, [item["lint"]], {item["lint"]: sender.rows["lint"]}, download=True)
+    assert made.status_code == 422
+    assert made.json()["excluded"] == [
+        {"item": item["lint"], "reason": NOT_DOWNLOADED, "download": False, "pick": True}
+    ]
+
+
+@pytest.mark.parametrize(
+    ("picked", "reason"),
+    [
+        ("b" * 24, "Search the catalog again"),  # no such result kept
+        ("plugin", "Not this catalog result"),  # a plugin result for a skill
+        ("lint", "Does not match this public copy"),  # the public lint, not this private skill
+    ],
+)
+def test_a_wrong_pick_can_be_picked_again(sender, picked, reason):
+    item = ids(sender.home)
+    key = sender.rows.get(picked, picked)
+    made = export(sender, [item["private"]], {item["private"]: key}, download=True)
+    assert made.status_code == 422
+    assert made.json()["excluded"] == [
+        {"item": item["private"], "reason": reason, "download": False, "pick": True}
     ]
 
 
@@ -216,7 +274,9 @@ def test_nothing_to_share_is_refused_with_the_reasons(sender):
     assert made.status_code == 422
     assert made.json() == {
         "detail": "None of these items can be shared.",
-        "excluded": [{"item": item["private"], "reason": NO_REFERENCE, "download": False}],
+        "excluded": [
+            {"item": item["private"], "reason": NO_REFERENCE, "download": False, "pick": True}
+        ],
     }
 
 
@@ -438,7 +498,7 @@ def raw_post(app, path: str, chunks, headers: dict[str, str]) -> tuple[int, int]
         "raw_path": path.encode(),
         "query_string": b"",
         "root_path": "",
-        "headers": [(k.encode(), v.encode()) for k, v in every.items()],
+        "headers": [(k.encode(), v.encode("latin-1")) for k, v in every.items()],
         "client": ("127.0.0.1", 50000),
         "server": ("127.0.0.1", 47800),
     }
@@ -459,6 +519,13 @@ def test_a_large_body_is_refused_before_it_is_read(recipient, path, limit):
     status, pulled = raw_post(app, path, endless, {})
     assert status == 413
     assert limit < pulled <= limit + 1024
+
+
+@pytest.mark.parametrize("path", ROUTES)
+def test_a_stated_length_that_is_not_ascii_digits_is_refused(recipient, path):
+    # "²" is a digit to str.isdigit, but int() refuses it.
+    status, pulled = raw_post(recipient.app_, path, iter([b"{}"]), {"content-length": "\u00b2"})
+    assert (status, pulled) == (413, 0)
 
 
 def test_the_kit_limit_leaves_room_for_a_64_kib_file():
@@ -541,5 +608,32 @@ def test_the_demo_compares_the_sample_and_never_downloads(demo, monkeypatch):
     made = demo.post("/api/kits/export", json=asked, headers=POST)
     assert made.status_code == 422
     assert made.json()["excluded"] == [
-        {"item": skill.id, "reason": NOT_DOWNLOADED, "download": False}
+        {"item": skill.id, "reason": NOT_DOWNLOADED, "download": False, "pick": False}
     ]
+
+
+def test_the_privacy_note_says_a_kit_holds_no_local_path():
+    # A Kit names a skill's public folder, so "no path" alone would not be true.
+    privacy = " ".join((Path(__file__).parents[2] / "PRIVACY.md").read_text().split())
+    assert "commit and folder" in privacy
+    assert "It holds no local path, address" in privacy
+
+
+DOCS_SAMPLE = Path(__file__).parents[2] / "docs" / "kitden-kit.json"
+
+
+def test_the_sample_kit_in_the_docs_is_a_real_export(sender, no_network_or_install):
+    # docs/kitden-kit.json is what Share setup… saves on sandbox A for review, the team-tools
+    # plugin and the reviews server: public fixture references only.
+    # KITDEN_WRITE_SAMPLE=1 writes it.
+    item = ids(sender.home)
+    chosen = {item["plugin"]: sender.rows["plugin"], item["server"]: sender.rows["server"]}
+    made = export(sender, [item["review"], item["plugin"], item["server"]], chosen)
+    assert made.status_code == 200, made.text
+    kit = made.json()["kit"]
+    if os.environ.get("KITDEN_WRITE_SAMPLE") == "1":
+        DOCS_SAMPLE.write_text(kit)
+    assert DOCS_SAMPLE.read_text() == kit
+    assert parse_kit(kit).items
+    for marker in (MARK, PRIVATE_REPO, PRIVATE_SKILL, str(sender.home), "/Users/"):
+        assert marker not in kit

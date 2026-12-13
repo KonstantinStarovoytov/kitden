@@ -167,9 +167,11 @@ test('the head has the lede and Map | List', () => {
   // The add button and Map | List sit together, so a narrow head wraps them as one.
   const actions = head.children.at(-1);
   assert.equal(actions.className, 'head-actions');
-  assert.deepEqual(actions.children.map((n) => n.className), ['btn add', 'seg']);
-  // It opens the catalogs of plugins, skills and servers: its hover and spoken name say so.
-  assert.deepEqual([actions.children[0].textContent, actions.children[0].title], ['+ Add', 'Add plugins, skills or servers from the catalogs']);
+  assert.deepEqual(actions.children.map((n) => n.className), ['btn', 'btn add', 'seg']);
+  // "Share setup…" first (kit-share.js), then "+ Add", which opens the catalogs of plugins, skills
+  // and servers: its hover and spoken name say so.
+  assert.deepEqual([actions.children[0].textContent, actions.children[0].dataset.focus], ['Share setup…', 'share:open']);
+  assert.deepEqual([actions.children[1].textContent, actions.children[1].title], ['+ Add', 'Add plugins, skills or servers from the catalogs']);
   const seg = actions.children.at(-1);
   assert.deepEqual(seg.children.filter((n) => n.tagName === 'BUTTON').map((n) => [n.textContent, n.getAttribute('aria-pressed')]), [['Map', 'true'], ['List', 'false']]);
   assert.equal(lede.textContent, 'The plugins and skills your agents load, and where each comes from.');

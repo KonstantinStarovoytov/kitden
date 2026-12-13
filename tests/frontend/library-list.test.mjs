@@ -216,7 +216,7 @@ test('the List has "Choose clients…" in its head, and says which clients are o
     data.clients = [];
     await showList();
     const actions = main.children[0].children.at(-1);
-    assert.deepEqual(actions.children.slice(0, 1).map((n) => n.textContent), ['+ Add']);
+    assert.deepEqual(actions.children.slice(0, 2).map((n) => n.textContent), ['Share setup…', '+ Add']);
     assert.equal(main.children.filter((n) => n.classList.contains('scope-note')).length, 0);
     data.clients = [{ id: 'codex', status: 'off' }];
     main.replaceChildren();
