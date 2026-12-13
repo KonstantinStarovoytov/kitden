@@ -47,6 +47,12 @@ export function compareUrl({ client, project, left, right }) {
   return `/api/context/compare${query({ client, project, left, right })}`;
 }
 
+// The answer is about the client and the two chats asked for (`pair`), else it is not drawn.
+export function answersPair(answer, pair) {
+  const side = (key) => Boolean(answer[key]) && answer[key].chat === pair[key];
+  return answer.client === pair.client && side("left") && side("right");
+}
+
 // The two sides in the order to show them: the earlier one first when the server knows it, named
 // Earlier and Later; else as asked (the picked chat, then the chat shown), named by their dates.
 // No window number: the one in a Codex log is not the one its Context card shows.
