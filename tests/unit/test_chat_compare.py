@@ -663,6 +663,7 @@ def test_the_unknown_words_say_no_more_than_is_known():
     assert words.UNKNOWN_LIST_INCOMPLETE == "List may be incomplete"
     assert words.UNKNOWN_SOURCE_CHANGED == "Other file"
     assert words.UNKNOWN_SHORTER == "Shorter than the file"
+    assert words.UNKNOWN_OTHER_TEXT == "Not the file's text"
     assert words.UNKNOWN_NO_DESCRIPTION == "No description in the file"
 
 
@@ -732,3 +733,50 @@ def test_a_name_twice_in_one_added_list_is_unknown(home):
     found = compare_one(home, site, {"a": text("a"), "b": text("b"), "x": text("x")})
     assert results(found)["x"][0] == unknown(words.UNKNOWN_REPEATED)
     assert results(found)["x"][2] == "unknown"
+
+
+def test_a_text_of_the_same_length_but_not_the_files_is_unknown(home):
+    site = project(home)
+    skill(home / ".claude/skills", "a", "Does a well.")
+    claude_chat(home, "old", site, {"a": "Does b well."}, LEFT_AT)
+    found = compare_one(home, site, {"a": "Does a well."})
+    assert results(found)["a"] == (unknown(words.UNKNOWN_OTHER_TEXT), FULL, "unknown")
+
+
+def test_a_shorter_text_that_is_no_cut_of_the_file_is_unknown(home):
+    """Cap 20 and a longer file: a text of 20 that is not the file's start is no cut of it."""
+    site = project(home)
+    long = "The long skill does a great many careful things."
+    skill(home / ".claude/skills", "long", long)
+    settings = home / ".claude/settings.json"
+    settings.write_text(json.dumps({"skillListingMaxDescChars": 20}))
+    os.utime(settings, (BEFORE, BEFORE))
+    claude_chat(home, "old", site, {"long": "Another text, twenty"}, LEFT_AT)
+    found = compare_one(home, site, {"long": long[:20]})
+    assert results(found)["long"] == (unknown(words.UNKNOWN_OTHER_TEXT), SHORT, "unknown")
+
+
+def test_a_skill_file_whose_time_does_not_read_is_unknown(home, monkeypatch):
+    site = project(home)
+    path = skill(home / ".claude/skills", "a", text("a"))
+    claude_chat(home, "old", site, {"a": text("a")}, LEFT_AT)
+    claude_chat(home, "new", site, {"a": text("a")}, RIGHT_AT)
+    stat = Path.stat
+
+    def no_time(self, *args, **kw):
+        if self == path:
+            raise PermissionError("no time")
+        return stat(self, *args, **kw)
+
+    monkeypatch.setattr(Path, "stat", no_time)
+    got = results(compare(home, site, "old", "new"))["a"]
+    assert got == (unknown(words.UNKNOWN_NO_FILE), unknown(words.UNKNOWN_NO_FILE), "unknown")
+
+
+def test_codex_a_text_of_the_same_length_but_not_the_files_is_unknown(home):
+    site = project(home)
+    a = skill(home / ".agents/skills", "a", "Does a well.").resolve()
+    left = codex_chat(home, "old", site, [f"- a: Does b well. (file: {a})"], LEFT_AT)
+    right = codex_chat(home, "new", site, [f"- a: Does a well. (file: {a})"], RIGHT_AT)
+    got = results(compare(home, site, left, right, "codex"))
+    assert got["a"] == (unknown(words.UNKNOWN_OTHER_TEXT), FULL, "unknown")

@@ -18,23 +18,19 @@ from kitden.clients.claude_folder import ClaudeFolder
 from kitden.context.chats import picked_chat
 from kitden.context.claude_log import YOU, SentList, _time, find_claude_chat
 from kitden.context.codex_log import CodexSent, find_codex_log
-from kitden.context.rules import codex_table
+from kitden.context.rules import codex_catalog, codex_table
 from kitden.local_gateway.project import belongs_to
 from kitden.views import words
 from kitden.views.context_view import (
-    _cap_then,
     _claude_cap,
     _claude_files,
     _claude_rows,
     _codex_fact,
-    _codex_kind,
     _codex_least,
     _codex_rows,
     _keyed,
-    _longer_now,
     _model_name,
     _Row,
-    _seen,
     _unchanged,
     _when,
 )
@@ -237,12 +233,12 @@ def _claude_line(found: SentList, row: _Row, at_ms: int, settled: bool, cap: int
 
 
 def _claude_seen(row: _Row, at_ms: int, settled: bool, cap: int) -> Observation:
-    """As Context's `_seen` tells it, from the skill's file when it has not changed since. With
-    a settings file changed since, the cap the chat had is not known: a description sent
-    shorter than its file is then Unknown (the length alone is no proof: quotes may be written
-    apart). With settings unchanged, a text sent shorter than the file under the cap is not the
-    whole description either. A file with no description (a when_to_use alone does not count):
-    the client sent the start of the skill's body, which Kitden does not read."""
+    """From the skill's file when it has not changed since: Full when the text sent is the
+    file's text, Shortened when it is a cut of it (the file's start); any other text is
+    Unknown. With a settings file changed since, the cap the chat had is not known: a cut is
+    then Unknown. With settings unchanged, a cut of a file under the cap is not the whole
+    description either. A file with no description (a when_to_use alone does not count): the
+    client sent the start of the skill's body, which Kitden does not read."""
     if row.sent is None:
         return NAME_ONLY
     if row.full is None or not row.path:
@@ -250,17 +246,33 @@ def _claude_seen(row: _Row, at_ms: int, settled: bool, cap: int) -> Observation:
     # The description alone (`plain`): `full` also holds when_to_use.
     if not row.plain:
         return unknown(words.UNKNOWN_NO_DESCRIPTION)
-    if not _unchanged([Path(row.path)], at_ms):
-        return unknown(words.UNKNOWN_FILE_CHANGED)
-    if not settled and len(row.sent) < len(row.full):
+    since = _settled(row.path, at_ms)
+    if since is not True:
+        return unknown(words.UNKNOWN_NO_FILE if since is None else words.UNKNOWN_FILE_CHANGED)
+    if row.sent == row.full:
+        return FULL
+    if not _cut(row.sent, row.full):
+        return unknown(words.UNKNOWN_OTHER_TEXT)
+    if not settled:
         return unknown(words.UNKNOWN_SETTINGS_CHANGED)
     # A text that should have been sent whole: the file under the cap, or a skill added during
-    # the chat, which had no cap (`_seen`). A file over the cap was cut: Shortened below.
-    whole = row.added or len(row.full) <= cap
-    if whole and _longer_now(row, len(row.full) if row.added else cap):
+    # the chat, which had no cap.
+    if row.added or len(row.full) <= cap:
         return unknown(words.UNKNOWN_SHORTER)
-    seen = _seen(row.full, row.sent, 0, None if row.added else _cap_then(cap, row.sent))
-    return FULL if seen is None else SHORTENED
+    return SHORTENED
+
+
+def _settled(path: str, at_ms: int) -> bool | None:
+    """The file has not changed since the chat; None when its time does not read."""
+    try:
+        return Path(path).stat().st_mtime * 1000 <= at_ms
+    except OSError:
+        return None
+
+
+def _cut(sent: str, full: str) -> bool:
+    """The text sent is a real cut of the file's: shorter, and its start."""
+    return len(sent) < len(full) and full.startswith(sent)
 
 
 def _codex_observed(inventory, codex_home: Path, found: CodexSent) -> Observed:
@@ -279,16 +291,21 @@ def _codex_observed(inventory, codex_home: Path, found: CodexSent) -> Observed:
 
 def _codex_seen(row: _Row, proved: set[str], at_ms: int) -> Observation:
     """As Context tells a line: whole when Codex's rule shows it (`proved`), else by its file
-    when that has not changed since."""
+    when that has not changed since: Full when the text sent is the file's as Codex lists it
+    (`codex_catalog`), Shortened when it is a cut of that; any other text is Unknown."""
     if row.sent == "":
         return NAME_ONLY
     if row.key in proved:
         return FULL
     if row.then is None:
         return unknown(words.UNKNOWN_FILE_CHANGED if row.changed else words.UNKNOWN_NO_FILE)
-    if not _unchanged([Path(row.file)], at_ms):
-        return unknown(words.UNKNOWN_FILE_CHANGED)
-    return FULL if _codex_kind(len(row.sent or ""), len(row.then)) == "full" else SHORTENED
+    since = _settled(row.file, at_ms)
+    if since is not True:
+        return unknown(words.UNKNOWN_NO_FILE if since is None else words.UNKNOWN_FILE_CHANGED)
+    listed = codex_catalog(row.then)
+    if row.sent == listed:
+        return FULL
+    return SHORTENED if _cut(row.sent or "", listed) else unknown(words.UNKNOWN_OTHER_TEXT)
 
 
 def compare_rows(left: Observed, right: Observed) -> tuple[Row, ...]:
