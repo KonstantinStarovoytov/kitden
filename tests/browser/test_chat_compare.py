@@ -208,8 +208,9 @@ def test_a_log_gone_since_the_menu_listed_it(browser, demo):
         expect(main.locator(".where-empty")).to_be_visible()
     finally:
         tab.close()
-    # The 409 is the one refused request; some engines log it in the console.
-    assert own_errors(errors) == []
+    # The 409 is the one refused request, and the blocked event stream fails; some engines log
+    # those in the console (Firefox names the stream).
+    assert [e for e in own_errors(errors) if "/api/events" not in e] == []
 
 
 def test_an_answer_after_another_client_is_dropped(page, demo):
