@@ -10,7 +10,7 @@ import sys
 import time
 import webbrowser
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -110,6 +110,7 @@ from kitden.clients.base import (
 from kitden.clients.choice import clients_on, off_clients, set_client
 from kitden.clients.claude_code import user_folder
 from kitden.command import installed_command
+from kitden.context.claude_log import chat_id_ok
 from kitden.discovery import Discovery, configured_entry, short_name
 from kitden.gateways import data_dir
 from kitden.local_gateway.project import project_chain, project_chains
@@ -164,6 +165,7 @@ from kitden.update.run import upgrade as run_upgrade
 from kitden.views.after import after_words
 from kitden.views.catalog import catalog, market_servers
 from kitden.views.changes_view import came_back, change_entries
+from kitden.views.chat_compare import Unavailable, compare_chats
 from kitden.views.commands import commands_for
 from kitden.views.context_view import chat_menu, context_view, elsewhere
 from kitden.views.effective import project_views
@@ -202,6 +204,7 @@ from kitden.views.skills import (
 from kitden.views.words import (
     CHANGE_UNREAD,
     CHATS_ONLY,
+    COMPARE_REFUSED,
     INSTALL_FIRST,
     KEPT_UNREAD,
     NO_ADD_UNREAD,
@@ -1339,6 +1342,26 @@ def create_app(
             rows = chat_menu(home, codex_home, user_folder(adapters, home), client, path)
         return JSONResponse({"project": project, "client": client, "chats": rows})
 
+    def _compare(request, project, path):
+        """Two chats of one client and known project, compared skill by skill (plan E2): read
+        only on this request. Each field once, an id and never a path; compare_chats checks the
+        pair again and says why it cannot compare them."""
+        params = request.query_params
+        given = [params.getlist(k) for k in ("client", "project", "left", "right")]
+        if path is None or any(len(v) != 1 or not v[0] for v in given):
+            return _error(COMPARE_REFUSED, 422)
+        client, _, left, right = (v[0] for v in given)
+        if client not in CLIENTS or not (chat_id_ok(left) and chat_id_ok(right)):
+            return _error(COMPARE_REFUSED, 422)
+        if home is None:
+            return _error("Open Kitden on a setup first.", 400)
+        codex_home = getattr(adapters.get("codex"), "codex_home", None) or home / ".codex"
+        claude = user_folder(adapters, home)
+        found = compare_chats(state.inventory, home, codex_home, claude, client, path, left, right)
+        if isinstance(found, Unavailable):
+            return _error(found.reason, 409)
+        return JSONResponse(asdict(found))
+
     def _gateway_view(request, project, path):
         held, problem = _kitden(path)
         setups = held_setups(load_settings(home)) if home is not None else None
@@ -2309,6 +2332,7 @@ def create_app(
             Route("/api/gateway-view", _read_model(_gateway_view)),
             Route("/api/context", _read_model(_context)),
             Route("/api/chats", _read_model(_chats)),
+            Route("/api/context/compare", _read_model(_compare)),
             Route("/api/events", stream),
             Route("/api/progress", progress),
             Route("/api/about", about),
