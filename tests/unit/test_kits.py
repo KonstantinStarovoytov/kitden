@@ -26,7 +26,7 @@ from kitden.kits import (
     parse_kit,
 )
 from kitden.views import words
-from kitden.views.words import KIT_STATUS
+from kitden.views.words import KIT_REASON, KIT_STATUS
 
 SAMPLE = Path(__file__).parents[1] / "fixtures" / "kits" / "review-kit.json"
 COMMIT = "a" * 40
@@ -799,6 +799,22 @@ def test_each_row_has_the_key_of_its_words():
             assert row.key in KIT_STATUS and KIT_STATUS[row.key] == row.status
             keys.add(row.key)
     assert keys == {"here", "edits", "missing", "off", "unsure", "review", "access", "unavailable"}
+
+
+def test_one_copy_with_a_possibly_unread_twin_cannot_be_verified():
+    kit = parse_kit(doc(skill(name="Tool")))
+    scope = LocalScope(skills={"tool": [copy()]}, unread_twins=frozenset({"tool"}))
+    (row,) = compare_kit(kit, scope)
+    assert (row.key, row.reason, row.can_proceed) == ("unsure", KIT_REASON["incomplete"], False)
+    (row,) = compare_kit(kit, LocalScope(skills={"tool": [copy()]}))
+    assert (row.key, row.can_proceed) == ("here", False)
+
+
+def test_a_twin_of_another_name_changes_nothing():
+    kit = parse_kit(doc(skill(name="tool")))
+    scope = LocalScope(skills={"tool": [copy()]}, unread_twins=frozenset({"other"}))
+    (row,) = compare_kit(kit, scope)
+    assert row.key == "here"
 
 
 def test_missing_needs_a_complete_readable_scope():

@@ -571,14 +571,17 @@ def _unread(root: Path, name: str, known: set[str]) -> bool:
     return _real(folder) not in known
 
 
+def _root_of(item: Item) -> Path | None:
+    """The skills folder a skill was found in (where its link sits, for a linked folder)."""
+    if item.kind is not ItemKind.SKILL or item.scope is Scope.PLUGIN or not item.source.path:
+        return None
+    return Path(item.source.link_path or str(Path(item.source.path).parent)).parent
+
+
 def _skill_roots(adapters, client: str, project: str, items: list[Item]) -> list[Path]:
     """The skills folders this client reads here and outside any project: where its skills were
     found, and where an add would go."""
-    roots: set[Path] = set()
-    for item in items:
-        if item.kind is ItemKind.SKILL and item.scope is not Scope.PLUGIN and item.source.path:
-            found = item.source.link_path or str(Path(item.source.path).parent)
-            roots.add(Path(found).parent)
+    roots = {root for root in map(_root_of, items) if root is not None}
     adapter = (adapters or {}).get(client)
     if adapter is not None and adapter.skills_folder:
         roots |= {adapter.user_skills(), Path(project) / adapter.skills_folder}
@@ -600,7 +603,9 @@ def local_scope(
 
     A scan skips a skill folder it cannot open without saying so. So for each Kit skill with no
     copy here, its name is looked up in the client's skills folders (`adapters`): one there that
-    could not be read makes the scope incomplete, and the row is not Missing."""
+    could not be read makes the scope incomplete, and the row is not Missing. For a Kit skill with
+    one copy, the other skills folders are looked up the same way: an unread same-name folder
+    there puts its name in `unread_twins`, and the row is Cannot verify."""
     problem = place_problem(inventory, project, client)
     if problem is not None:
         return LocalScope(skills={}, complete=False, unavailable=problem)
@@ -621,10 +626,19 @@ def local_scope(
     complete = _complete(inventory, client, items)
     have = {name.lower() for name in skills}
     absent = [ref.name for key, ref in rows.items() if key not in have]
+    roots = _skill_roots(adapters, client, project, items)
+    known = {_real(f) for i in items if i.kind is ItemKind.SKILL and (f := _folder(i)) is not None}
     if complete and absent:
-        roots = _skill_roots(adapters, client, project, items)
-        known = {
-            _real(f) for i in items if i.kind is ItemKind.SKILL and (f := _folder(i)) is not None
-        }
         complete = not any(_unread(root, name, known) for name in absent for root in roots)
-    return LocalScope(skills=skills, complete=complete)
+    alone: dict[str, list[Item]] = {}
+    for item in named.values():
+        alone.setdefault(item.name.lower(), []).append(item)
+    twins = set()
+    for key, found in alone.items():
+        if len(found) != 1:
+            continue
+        own = _root_of(found[0])
+        others = [root for root in roots if own is None or _real(root) != _real(own)]
+        if any(_unread(root, rows[key].name, known) for root in others):
+            twins.add(key)
+    return LocalScope(skills=skills, complete=complete, unread_twins=frozenset(twins))

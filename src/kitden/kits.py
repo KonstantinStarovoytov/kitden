@@ -331,12 +331,14 @@ class LocalScope:
     """Plain facts about the chosen project and client. `skills` maps a skill name to every local
     copy with that name (case does not count). `complete` is False when part of the place could
     not be read. `unavailable` is a reason the place cannot be compared at all. `needs_sign_in`
-    holds registry ids known to need sign-in."""
+    holds registry ids known to need sign-in. `unread_twins` holds lower-case names with one copy
+    here and maybe another same-name folder Kitden could not read."""
 
     skills: Mapping[str, Sequence[LocalSkill]]
     complete: bool = True
     unavailable: str | None = None
     needs_sign_in: frozenset[str] = field(default_factory=frozenset)
+    unread_twins: frozenset[str] = field(default_factory=frozenset)
 
 
 @dataclass(frozen=True)
@@ -361,6 +363,8 @@ def _skill_status(item: KitSkill, scope: LocalScope) -> tuple[str, str]:
         return ("missing", "missing") if scope.complete else ("unsure", "incomplete")
     if len(copies) > 1:
         return "copies", "copies"
+    if want in scope.unread_twins:
+        return "unsure", "incomplete"
     (local,) = copies
     if not local.readable:
         return "unsure", "unread"
