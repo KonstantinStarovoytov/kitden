@@ -118,7 +118,8 @@ class _Row:
     sent: str | None
     item: Item | None
     full: str | None
-    path: str = ""  # Codex: the `file:` path of its line
+    # Codex: the `file:` path of its line. Claude Code: the SKILL.md `full` was read from.
+    path: str = ""
     line: str = ""  # Codex: that path as the line shows it, where a root's alias stands in it
     key: str = ""  # what makes it one skill on its card (`_keyed`)
     shown: str = ""  # Claude Code: the name as the list shows it, where that is more than the name
@@ -382,7 +383,7 @@ def _claude_row(name: str, sent: str | None, item: Item | None, path: str | None
     """A Claude Code row: `full` is the text its list holds, `plain` the description the page
     shows."""
     plain, full = _texts(path)
-    return _Row(name, sent, item, full, plain=plain, **kw)
+    return _Row(name, sent, item, full, path or "", plain=plain, **kw)
 
 
 def _own_entries(
@@ -1834,6 +1835,30 @@ def _model_name(model: str | None) -> str | None:
     return model
 
 
+def _claude_rows(
+    inventory, home: Path, claude: ClaudeFolder, found: SentList
+) -> tuple[list[_Row], dict[str, Item], dict[str, Item]]:
+    """A row per skill of the chat's list, each with its file as it is now; and the skills
+    loaded and off in the chat's folder, by name. Context and the chat comparison read them so."""
+    client = "claude_code"
+    # The chat's own folder: its project's skills were in its list.
+    items = _skills(inventory, client, found.folder)
+    loaded = {_name(client, i): i for i in items}
+    turned_off = _off_skills(inventory, client, found.folder)
+    by_name = turned_off | loaded
+    mine = _own_entries(found.skills, by_name)
+    rows = []
+    for at, (name, text) in enumerate(found.skills):
+        item = by_name.get(name) if mine.get(name, at) == at else None
+        path = item.source.path if item else _app_path(home, claude, name)
+        rows.append(
+            _claude_row(
+                name, text, item, path, shown=found.shown.get(name, ""), added=name in found.added
+            )
+        )
+    return rows, loaded, turned_off
+
+
 def _claude(
     inventory,
     home: Path,
@@ -1858,22 +1883,9 @@ def _claude(
         return _disk_card(client, [], words.NOTHING_TO_FIT, [])
     # The day the user last typed in the chat names it; the list's own time is what is compared.
     date, at_ms = _when(found.typed or found.at)[0], _when(found.at)[1]
-    # The chat's own folder: its project's skills were in its list.
-    items = _skills(inventory, client, found.folder)
-    loaded = {_name(client, i): i for i in items}
-    turned_off = _off_skills(inventory, client, found.folder)
+    rows, loaded, turned_off = _claude_rows(inventory, home, claude, found)
     by_name = turned_off | loaded
     plugins = _claude_plugins(inventory, home, claude, found.folder)
-    mine = _own_entries(found.skills, by_name)
-    rows = []
-    for at, (name, text) in enumerate(found.skills):
-        item = by_name.get(name) if mine.get(name, at) == at else None
-        path = item.source.path if item else _app_path(home, claude, name)
-        rows.append(
-            _claude_row(
-                name, text, item, path, shown=found.shown.get(name, ""), added=name in found.added
-            )
-        )
     # The skills there that the last chat's list does not hold: the next chat lists them, unless
     # they are off or only asked for.
     listed = {r.name for r in rows}
@@ -2902,33 +2914,15 @@ def _asked_tokens(value, window: int | None) -> int | None:
     return None
 
 
-def _codex(
-    inventory,
-    codex_home: Path,
-    folder: str | None,
-    draft: dict,
-    anywhere: bool,
-    asked=None,
-    chat: str = "",
-) -> dict:
-    """`asked`: the skill list's limit a tray row asks for (tokens, or "default"). `chat`: the
-    id of a chat picked from the menu (`_pick`)."""
-    client = "codex"
-    found = default_chat("codex", codex_home, folder, anywhere)
-    if found is None or isinstance(found, Unreadable):
-        return _no_list(client, _skills(inventory, client, folder), found)
-    shown, chat_card, lead = _pick(client, codex_home, found, folder, chat)
-    found = shown if isinstance(shown, CodexSent) else found
-    on_pick = chat_card["picked"]
-    sent_list = found.list
-    roots = found.roots
-    if not sent_list.skills:
-        return _disk_card(client, [], words.NOTHING_TO_FIT, [])
-    date, at_ms = _when(sent_list.at)
-    when = _on_date(date)
+def _codex_rows(
+    inventory, found: CodexSent
+) -> tuple[list[_Row], list[Item], dict[str, Item], bool]:
+    """A row per line of the chat's list, each with its file as it is now; the skills Codex
+    loads in the chat's folder, and those by name; and whether the list has names only. Context
+    and the chat comparison read them so."""
     # Every skill Codex loads there: two of one name both load, each from its own file.
     # checked 2026-11-29 (learn.chatgpt.com/docs/build-skills, "Where Codex loads local skills")
-    loaded = effective_view(inventory, client, sent_list.folder).items
+    loaded = effective_view(inventory, "codex", found.list.folder).items
     items = [i for i in loaded if i.kind is ItemKind.SKILL]
     by_path = {os.path.realpath(i.source.path): i for i in items if i.source.path}
     # Codex's own skills go by their file only: your line of the same name is another skill.
@@ -2942,7 +2936,7 @@ def _codex(
     at_path = [by_path.get(os.path.realpath(path)) if path else None for path in found.paths]
     taken = {i.id for i in at_path if i is not None}
     rows = []
-    lines = zip(sent_list.skills, found.paths, found.shown, at_path, strict=True)
+    lines = zip(found.list.skills, found.paths, found.shown, at_path, strict=True)
     for (name, text), path, line, item in lines:
         named = by_name.get(name)
         # A package line has no file here, so a local skill of its name is another skill. Nor is
@@ -2970,14 +2964,42 @@ def _codex(
         row = _Row(name, text, item, whole, path, line, newer=newer or "", changed=changed)
         rows.append(replace(row, elsewhere=elsewhere))
     rows = _codex_added(rows)
-    matched = {r.item.id for r in rows if r.item}
-    extras = [i for i in items if i.id not in matched]
     # Codex leaves skills out only once it has removed every description: then the user's
     # skills on disk that are missing from the list were left out. Otherwise they were not there.
     # A file written after the chat says nothing about that chat. A package line has no file and
     # may have no description, so it says nothing of the limit.
     files = [r for r in rows if r.path]
     names_only = (bool(files) or not rows) and all(r.sent == "" for r in files)
+    return rows, items, by_name, names_only
+
+
+def _codex(
+    inventory,
+    codex_home: Path,
+    folder: str | None,
+    draft: dict,
+    anywhere: bool,
+    asked=None,
+    chat: str = "",
+) -> dict:
+    """`asked`: the skill list's limit a tray row asks for (tokens, or "default"). `chat`: the
+    id of a chat picked from the menu (`_pick`)."""
+    client = "codex"
+    found = default_chat("codex", codex_home, folder, anywhere)
+    if found is None or isinstance(found, Unreadable):
+        return _no_list(client, _skills(inventory, client, folder), found)
+    shown, chat_card, lead = _pick(client, codex_home, found, folder, chat)
+    found = shown if isinstance(shown, CodexSent) else found
+    on_pick = chat_card["picked"]
+    sent_list = found.list
+    roots = found.roots
+    if not sent_list.skills:
+        return _disk_card(client, [], words.NOTHING_TO_FIT, [])
+    date, at_ms = _when(sent_list.at)
+    when = _on_date(date)
+    rows, items, by_name, names_only = _codex_rows(inventory, found)
+    matched = {r.item.id for r in rows if r.item}
+    extras = [i for i in items if i.id not in matched]
     if names_only:
         for item in [i for i in extras if i.scope is Scope.USER]:
             path = item.source.path or ""
