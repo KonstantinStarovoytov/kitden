@@ -241,9 +241,10 @@ def _claude_line(found: SentList, row: _Row, at_ms: int, least: int) -> Observat
 def _claude_seen(row: _Row, at_ms: int, least: int) -> Observation:
     """From the skill's file when it has not changed since: Full when the text sent is the
     file's text, Shortened when it is a cut of it (the file's start); any other text is
-    Unknown. A cut of a file no longer than `least`, the least the list's cap was, is not the
-    whole description either. A file with no description (a when_to_use alone does not count):
-    the client sent the start of the skill's body, which Kitden does not read."""
+    Unknown. One cap holds for every description of a list, and it was at least `least`, the
+    longest text that list sent: a cut shorter than that is no cap cut, and is Unknown too. A
+    file with no description (a when_to_use alone does not count): the client sent the start of
+    the skill's body, which Kitden does not read."""
     if row.sent is None:
         return NAME_ONLY
     if row.full is None or not row.path:
@@ -258,9 +259,9 @@ def _claude_seen(row: _Row, at_ms: int, least: int) -> Observation:
         return FULL
     if not _cut(row.sent, row.full):
         return unknown(words.UNKNOWN_OTHER_TEXT)
-    # A text that should have been sent whole: the file under the cap, or a skill added during
-    # the chat, which had no cap.
-    if row.added or len(row.full) <= least:
+    # No cap cut: shorter than another text of the same full list (so also a file under the
+    # cap), or a skill added during the chat, which had no cap.
+    if row.added or len(row.sent) < least:
         return unknown(words.UNKNOWN_SHORTER)
     return SHORTENED
 

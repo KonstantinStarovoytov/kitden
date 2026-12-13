@@ -315,15 +315,9 @@ def test_a_description_cut_at_the_cap_is_shortened(home):
     site = project(home)
     long = "The long skill does a great many careful things."
     skill(home / ".claude/skills", "long", long)
-    settings = home / ".claude/settings.json"
-    settings.write_text(json.dumps({"skillListingMaxDescChars": 20}))
-    os.utime(settings, (BEFORE, BEFORE))
     claude_chat(home, "old", site, {"long": long[:20]}, LEFT_AT)
     found = compare_one(home, site, {"long": long[:20]})
     assert results(found)["long"][:2] == (SHORT, SHORT)
-    # Settings changed since the chat say nothing of it: the log and the file do.
-    os.utime(settings, (BETWEEN, BETWEEN))
-    assert results(compare(home, site, "old", "new"))["long"][0] == SHORT
 
 
 def chat_with_an_added_list(home, site, sent):
@@ -953,3 +947,28 @@ def test_codex_two_logs_with_one_id_are_not_compared(home):
     write_log(home / ".codex", "old", entries, 100, day="2026/11/09")
     right = codex_chat(home, "new", site, line, RIGHT_AT)
     assert compare(home, site, left, right, "codex") == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+def test_a_cut_shorter_than_another_text_of_its_list_is_no_cap_cut(home):
+    """One cap for every description, at least 40 here (a 40-character text went whole): a
+    20-character cut of a 48-character file is no cap cut."""
+    site = project(home)
+    long = "The long skill does a great many careful things."
+    forty = "Does b with care, and does it every time"
+    skill(home / ".claude/skills", "long", long)
+    skill(home / ".claude/skills", "b", forty)
+    claude_chat(home, "old", site, {"long": long[:20], "b": forty}, LEFT_AT)
+    found = compare_one(home, site, {"long": None, "b": forty})
+    assert results(found)["long"] == (unknown(words.UNKNOWN_SHORTER), NAME, "unknown")
+    assert counts(found) == (0, 1, 1)
+
+
+def test_a_cut_alone_in_its_list_is_shortened(home):
+    """The scenario before the wave: the chat sent 20 of a 48-character file, the only text of
+    its list. The log shows the file's start, and nothing in it contradicts a cap of 20."""
+    site = project(home)
+    long = "The long skill does a great many careful things."
+    skill(home / ".claude/skills", "long", long)
+    claude_chat(home, "old", site, {"long": long[:20]}, LEFT_AT)
+    found = compare_one(home, site, {"long": long})
+    assert results(found)["long"] == (SHORT, FULL, "changed")
