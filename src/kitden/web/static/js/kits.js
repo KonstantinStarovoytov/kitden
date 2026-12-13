@@ -50,6 +50,10 @@ export const OCCUPIED = "Apply or cancel the changes in preview first.";
 export const CHECK_FAILED = "Could not check the sources.";
 export const OPEN_SOURCE = "Open on GitHub";
 
+// Check selected sources: before a check, and after one where a ticked row did not pass or was
+// refused later, so a row that asks to be checked again has the button for it.
+export const offersCheck = (view) => view.step === "idle" || (view.step === "done" && !view.ready && !view.previewing);
+
 // Only a skill the comparison calls Missing can be ticked.
 export const canTick = (row) => row.kind === "skill" && row.key === "missing";
 
@@ -592,7 +596,7 @@ export function openKit(result) {
     checkNote.classList.toggle("error", !blocked && !asks && !done && Boolean(view.message));
     refs.replaceChildren(...(some && asks ? [refsBlock(view.picked.map((ordinal) => drawn.get(ordinal).row))] : []));
     checking.hidden = view.step !== "busy";
-    checkButton.hidden = !(some && !blocked && view.step === "idle");
+    checkButton.hidden = !(some && !blocked && offersCheck(view));
     confirm.hidden = cancel.hidden = !(some && !blocked && asks);
     confirm.disabled = cancel.disabled = view.step === "busy";
     previewButton.hidden = !(some && done && !waiting && !blocked);

@@ -1238,7 +1238,7 @@ compares.
 </details>
 
 <details>
-<summary><b>Add a Kit's skills</b> · 14</summary>
+<summary><b>Add a Kit's skills</b> · 15</summary>
 
 On the sample served as `kitden open` serves a home, with GitHub answering from a table at one commit (tidy, and fmt with a script and a SKILL.md longer than the page is given). The sample's broken Cursor file is in another project and does not stop an add. The Kit is compared with Codex in atlas, whose `.agents/skills` folder is there already.
 
@@ -1429,6 +1429,20 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Check tidy and fmt; tidy's checked copy goes; **Preview selected** | 422 naming tidy's request: "Check this skill's source again." on tidy, which says "Missing"; fmt still "Checked"; nothing joins the tray; **Preview selected** is off |
 | 2 | Untick tidy; check; **Preview selected** | "Add fmt to Codex…" in the tray |
+
+</details>
+<details>
+<summary>L65. A row refused at preview can be checked again at once</summary>
+
+**Why:** the row asked to check its source again with no button to do it<br>
+**Test:** `test_kits.py::test_a_row_refused_at_preview_can_be_checked_again_at_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Check tidy and fmt; tidy's checked copy goes; **Preview selected** | "Check this skill's source again." on tidy |
+| 2 | **Check selected sources** with both still ticked; **Check** | tidy and fmt say "Checked" |
+| 3 | **Preview selected** | "2 changes in preview" in the tray |
 
 </details>
 

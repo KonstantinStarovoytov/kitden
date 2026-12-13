@@ -785,3 +785,14 @@ test('a result is drawn from text nodes, in the server words', () => {
   assert.equal(typeof NOT_SAFETY, 'string');
   assert.deepEqual([CHECK, PREVIEW], ['Check selected sources', 'Preview selected']);
 });
+
+test('Check selected sources is offered before a check and again after a refused one', async () => {
+  const { offersCheck } = await import('../../src/kitden/web/static/js/kits.js');
+  assert.equal(offersCheck({ step: 'idle', ready: false, previewing: false }), true);
+  for (const step of ['confirm', 'busy']) assert.equal(offersCheck({ step, ready: false, previewing: false }), false, step);
+  // Every ticked row passed: Preview selected is the step, not another check.
+  assert.equal(offersCheck({ step: 'done', ready: true, previewing: false }), false);
+  // A row the check or the tray refused ("Check this skill's source again."): no dead end.
+  assert.equal(offersCheck({ step: 'done', ready: false, previewing: false }), true);
+  assert.equal(offersCheck({ step: 'done', ready: false, previewing: true }), false);
+});

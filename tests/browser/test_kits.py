@@ -1488,3 +1488,28 @@ def test_a_preview_refused_for_one_row_says_so_on_that_row(browser, kit_site):
             panel.get_by_role("button", name="Preview selected").click()
         expect(dock).to_contain_text("Add fmt to Codex")
         dock.get_by_role("button", name="Cancel").click()
+
+
+def test_a_row_refused_at_preview_can_be_checked_again_at_once(browser, kit_site):
+    import shutil
+
+    with kit_tab(browser, kit_site, (422,)) as page:
+        panel = open_kit(page, kit_site.kit)
+        kit_tick(panel, "tidy").click()
+        kit_tick(panel, "fmt").click()
+        answer = check_sources(page, panel)
+        place = discovery.Discovery(kit_site.home)
+        shutil.rmtree(place._cache_folder(KIT_REPO, KIT_SHA, "skills/tidy"))
+        shutil.rmtree(place.root / "skills" / answer.json()["rows"][0]["id"], ignore_errors=True)
+        with page.expect_response(lambda r: r.url.endswith("/api/batch/preview")):
+            panel.get_by_role("button", name="Preview selected").click()
+        expect(kit_row(panel, "tidy")).to_contain_text("Check this skill's source again.")
+        # The row says to check again, and the button for it is there: both rows stay ticked.
+        check_sources(page, panel)
+        expect(kit_row(panel, "tidy").locator(".st")).to_have_text("Checked")
+        expect(kit_row(panel, "fmt").locator(".st")).to_have_text("Checked")
+        with page.expect_response(lambda r: r.url.endswith("/api/batch/preview")):
+            panel.get_by_role("button", name="Preview selected").click()
+        dock = page.locator("#dock")
+        expect(dock).to_contain_text("2 changes in preview")
+        dock.get_by_role("button", name="Cancel").click()

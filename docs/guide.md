@@ -365,8 +365,9 @@ list each repository, commit and folder. Nothing goes online before you press **
   which clients read that folder, the source and commit (**Open on GitHub** opens it), the files
   and its `SKILL.md`. A check shows which files would be added, not whether they are safe: read
   them first.
-- Untick a skill that failed and check again. **Preview selected** puts the checked skills in
-  the preview tray, for the chosen project only. Apply, Undo and Changes work as for any other
+- Untick a skill that failed and check again, or press **Check selected sources** again to
+  check them all. **Preview selected** puts the checked skills in the preview tray, for the
+  chosen project only. Apply, Undo and Changes work as for any other
   change.
 - If the tray already holds other changes, apply or cancel them first: the Kit's skills are not
   mixed in.
