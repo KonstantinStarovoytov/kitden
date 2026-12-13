@@ -166,15 +166,15 @@ def _skills_in(folder: Path, read: Reader | None = None) -> list[tuple[str, Path
     searched after the real ones, so a skill found both ways is its real folder. Codex's own
     `.system` folder is hidden too; `_user_skills` reads it on its own.
 
-    A folder or SKILL.md that cannot be read is a problem of `read`, and so is a walk that a
-    limit stopped (one for the skills folder): Kitden may not follow Codex's order exactly.
+    A folder or SKILL.md that cannot be read is a problem of `read`, and so is a walk stopped by
+    the folder or entry limit (one for the skills folder): Kitden may not follow Codex's order
+    exactly. The depth limit is Codex's own, so a folder past it is no problem.
     """
     found: list[tuple[str, Path, Path | None]] = []
     real = deque([(folder, 0, False)])  # folder, levels down, whether a link leads to it
     links: deque[tuple[Path, int, bool]] = deque()
     seen: set[str] = set()
     entries = 0
-    stopped = False
     while (real or links) and len(seen) < MAX_SKILL_FOLDERS:
         place, depth, linked = (real or links).popleft()
         path = os.path.realpath(place)
@@ -199,12 +199,10 @@ def _skills_in(folder: Path, read: Reader | None = None) -> list[tuple[str, Path
             except OSError as error:
                 unread(read, place / entry.name, error)
                 continue
-            if is_folder and not entry.name.startswith("."):
-                if depth < MAX_SKILL_DEPTH:
+            if is_folder:
+                if depth < MAX_SKILL_DEPTH and not entry.name.startswith("."):
                     queue = links if is_link else real
                     queue.append((place / entry.name, depth + 1, linked or is_link))
-                else:
-                    stopped = True
             elif entry.name == "SKILL.md" and depth and not is_link and entry.is_file():
                 skill_md = Path(path) / entry.name
                 name = skill_name(skill_md)
@@ -214,7 +212,7 @@ def _skills_in(folder: Path, read: Reader | None = None) -> list[tuple[str, Path
                     skill_name(place / entry.name, read)
                 found.append((name, skill_md, place if linked else None))
     left = [p for p, _, _ in (*real, *links) if os.path.realpath(p) not in seen]
-    if stopped or left:
+    if left:
         _stopped(read, folder)
     return found
 
@@ -607,12 +605,15 @@ class CodexAdapter(ClientAdapter):
         settings = as_dict(as_dict(config.get("projects")).get(project))
         return settings.get("trust_level") == "trusted"
 
-    def skill_copy_step(self, folder: Path, readers: list[str], project: str | None = None) -> Step:
+    def skill_refusal(self, project: str | None = None) -> str | None:
         if project is not None and not self.trusts(project):
             name = Path(project).name
-            raise ValueError(
-                f"Codex does not trust {name} yet, so it would not load the skill there."
-            )
+            return f"Codex does not trust {name} yet, so it would not load the skill there."
+        return None
+
+    def skill_copy_step(self, folder: Path, readers: list[str], project: str | None = None) -> Step:
+        if refusal := self.skill_refusal(project):
+            raise ValueError(refusal)
         return super().skill_copy_step(folder, readers, project)
 
     def marketplace_roots(self) -> dict[str, Path]:

@@ -76,6 +76,7 @@ TARGET_UNKNOWN = "Kitden cannot tell where this skill would go"
 TARGET_UNREAD = "Part of this place could not be read"
 TARGET_TAKEN = "Something with this name is already in that folder"
 NAME_TAKEN = "A skill with this name is already here"
+READERS_UNKNOWN = "Kitden cannot tell who else reads that folder"
 # The reasons a catalog result the sender picks (again) can answer.
 PICKABLE = frozenset({NO_REFERENCE, NOT_DOWNLOADED, DIFFERENT, NOT_THIS, SEARCH_AGAIN})
 # The label of a skill shared by the sender's own choice of a catalog result.
@@ -615,6 +616,7 @@ def local_scope(
     if adapter is None or not adapter.skills_folder:
         return LocalScope(skills=skills, complete=complete)
     readers, known_readers = _readers(inventory, adapters or {}, project, client)
+    refusal = adapter.skill_refusal(project)
     return LocalScope(
         skills=skills,
         complete=complete,
@@ -622,6 +624,7 @@ def local_scope(
         readers=readers,
         readers_known=known_readers,
         taken=_taken(inventory, project, readers),
+        refusal=refusal,
     )
 
 
@@ -663,22 +666,32 @@ def _taken(inventory, project: str, readers: Sequence[str]) -> frozenset[str] | 
     return frozenset(names)
 
 
-def target_problem(scope: LocalScope, name: str) -> str | None:
-    """Why a skill called `name` cannot be added to the scope's folder, or None when it can:
-    the place was read in full, no reader has a skill with that name, on or off, and nothing is
-    at that path (a link is not followed). Only reads."""
+def target_problem(scope: LocalScope, name: str, folder: str) -> str | None:
+    """Why a skill called `name` cannot be added to the scope's folder as `folder`, the folder
+    name the copy will use, or None when it can: the client's add takes this place, the place
+    and everyone who reads its folder were read in full, no reader has a skill called `name`,
+    on or off, and nothing is at `folder` there (a link is not followed). Only reads."""
     if scope.unavailable is not None or scope.target is None:
         return TARGET_UNKNOWN
-    if name in ("", ".", "..") or Path(name).name != name:
+    if not (_one_folder(name) and _one_folder(folder)):
         return TARGET_UNKNOWN
+    if scope.refusal is not None:
+        return scope.refusal
     if not scope.complete or scope.taken is None:
         return TARGET_UNREAD
+    if not scope.readers_known:
+        return READERS_UNKNOWN
     if name.lower() in scope.taken:
         return NAME_TAKEN
     try:
-        os.lstat(Path(scope.target) / name)
+        os.lstat(Path(scope.target) / folder)
     except FileNotFoundError:
         return None
-    except OSError:
+    except (OSError, ValueError):
         return TARGET_UNREAD
     return TARGET_TAKEN
+
+
+def _one_folder(name: str) -> bool:
+    """`name` is one plain folder name: not empty, `.` or `..`, no slash and no NUL byte."""
+    return name not in ("", ".", "..") and "\0" not in name and Path(name).name == name

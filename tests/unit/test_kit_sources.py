@@ -43,6 +43,7 @@ from kitden.views.kit_sources import (
     NOT_SHARED,
     NOT_THIS,
     PLUGIN_PART,
+    READERS_UNKNOWN,
     RENAMED,
     TARGET_TAKEN,
     TARGET_UNKNOWN,
@@ -1075,13 +1076,14 @@ def test_a_codex_walk_stopped_by_a_limit_is_not_missing(sandbox_b, monkeypatch, 
     assert rows["absent"] == ("Cannot verify", False)
 
 
-def test_a_codex_walk_stopped_by_its_depth_is_not_missing(sandbox_b):
+def test_a_skill_past_codexs_own_depth_is_missing(sandbox_b):
+    # Codex goes no deeper than 6 folders, so it does not load this copy: Missing is true.
     home, project = sandbox_b
     deep = project / ".agents/skills/1/2/3/4/5/6/absent"
     write_skill(deep, {"SKILL.md": "---\nname: absent\n---\n"})
     scope, rows = compare(home, project, recipient_kit())
-    assert not scope.complete
-    assert rows["absent"] == ("Cannot verify", False)
+    assert scope.complete
+    assert rows["absent"] == ("Missing", True)
 
 
 # --- Who reads the folder an added skill goes to ----------------------------------------------
@@ -1175,7 +1177,7 @@ def test_an_unavailable_place_has_no_target_and_no_known_readers(reader_home):
 
 def test_the_target_is_free_for_a_new_name(reader_home):
     home, project = reader_home
-    assert target_problem(scope_of(home, project, "codex"), "absent") is None
+    assert target_problem(scope_of(home, project, "codex"), "absent", "absent") is None
 
 
 def test_the_target_path_taken_by_a_file_a_folder_or_a_dangling_link(reader_home):
@@ -1187,7 +1189,7 @@ def test_the_target_path_taken_by_a_file_a_folder_or_a_dangling_link(reader_home
     (target / "a-link").symlink_to(home / "nowhere")
     scope = scope_of(home, project, "codex")
     for name in ("a-file", "a-folder", "a-link"):
-        assert target_problem(scope, name) == TARGET_TAKEN, name
+        assert target_problem(scope, name, name) == TARGET_TAKEN, name
 
 
 @pytest.mark.parametrize(
@@ -1202,38 +1204,80 @@ def test_the_target_path_taken_by_a_file_a_folder_or_a_dangling_link(reader_home
 )
 def test_a_skill_with_that_name_in_any_reader_takes_the_name(reader_home, client, name):
     home, project = reader_home
-    assert target_problem(scope_of(home, project, client), name) == NAME_TAKEN
+    assert target_problem(scope_of(home, project, client), name, name) == NAME_TAKEN
 
 
 def test_a_skill_only_cursor_has_takes_the_name_for_codex_too(reader_home):
     home, project = reader_home
     write_skill(home / ".cursor/skills/cursor-only", {"SKILL.md": "---\nname: cursor-only\n---\n"})
-    assert target_problem(scope_of(home, project, "codex"), "cursor-only") == NAME_TAKEN
-    assert target_problem(scope_of(home, project, "claude_code"), "cursor-only") == NAME_TAKEN
+    assert (
+        target_problem(scope_of(home, project, "codex"), "cursor-only", "cursor-only") == NAME_TAKEN
+    )
+    assert (
+        target_problem(scope_of(home, project, "claude_code"), "cursor-only", "cursor-only")
+        == NAME_TAKEN
+    )
     third_party(home, on=False)  # then Cursor does not read Claude Code's folder
-    assert target_problem(scope_of(home, project, "claude_code"), "cursor-only") is None
+    assert (
+        target_problem(scope_of(home, project, "claude_code"), "cursor-only", "cursor-only") is None
+    )
 
 
 def test_an_incomplete_place_or_reader_has_no_free_target(reader_home):
     home, project = reader_home
     (project / ".codex").mkdir(exist_ok=True)
     (project / ".codex/config.toml").write_text("not = [toml")
-    assert target_problem(scope_of(home, project, "codex"), "absent") == TARGET_UNREAD
+    assert target_problem(scope_of(home, project, "codex"), "absent", "absent") == TARGET_UNREAD
     # Cursor reads the Codex folder too: its own unread file leaves the target unsure.
     (project / ".codex/config.toml").unlink()
     (home / ".cursor/mcp.json").write_text("{ not json")
-    assert target_problem(scope_of(home, project, "codex"), "absent") == TARGET_UNREAD
+    assert target_problem(scope_of(home, project, "codex"), "absent", "absent") == TARGET_UNREAD
 
 
 def test_a_name_that_is_not_one_folder_is_refused(reader_home):
     home, project = reader_home
     scope = scope_of(home, project, "codex")
-    for name in ("../x", "a/b", "", ".", ".."):
-        assert target_problem(scope, name) == TARGET_UNKNOWN, name
+    for bad in ("../x", "a/b", "", ".", "..", "a\x00b"):
+        assert target_problem(scope, bad, "fine") == TARGET_UNKNOWN, bad
+        assert target_problem(scope, "fine", bad) == TARGET_UNKNOWN, bad
 
 
 def test_the_target_check_writes_nothing(reader_home):
     home, project = reader_home
     before = snapshot(home)
-    target_problem(scope_of(home, project, "codex"), "absent")
+    target_problem(scope_of(home, project, "codex"), "absent", "absent")
     assert snapshot(home) == before
+
+
+# --- Fix round 1: the target check takes the skill's name and its folder --------------------
+
+
+def test_the_name_and_the_folder_are_checked_each_for_itself(reader_home):
+    home, project = reader_home
+    target = project / ".agents/skills"
+    target.mkdir(parents=True, exist_ok=True)
+    (target / "a-folder").mkdir()
+    scope = scope_of(home, project, "codex")
+    # A renamed copy: its folder is free, its name is taken by the user's own skill.
+    assert target_problem(scope, "docker-expert", "free-folder") == NAME_TAKEN
+    # The name is free, the folder is not.
+    assert target_problem(scope, "fresh-name", "a-folder") == TARGET_TAKEN
+    assert target_problem(scope, "fresh-name", "free-folder") is None
+
+
+def test_an_unknown_reader_leaves_no_free_target(reader_home):
+    home, project = reader_home
+    write_skill(home / ".cursor/skills/cursor-only", {"SKILL.md": "---\nname: cursor-only\n---\n"})
+    set_client(home, "cursor", on=False)  # still installed, but Kitden does not read it
+    scope = scope_of(home, project, "codex")
+    assert target_problem(scope, "cursor-only", "cursor-only") == READERS_UNKNOWN
+    assert target_problem(scope, "absent", "absent") == READERS_UNKNOWN
+
+
+def test_an_untrusted_codex_project_gives_codexs_own_refusal(reader_home):
+    home, _ = reader_home
+    untrusted = home / "work/untrusted"
+    scope = scope_of(home, untrusted, "codex")
+    assert target_problem(scope, "absent", "absent") == (
+        "Codex does not trust untrusted yet, so it would not load the skill there."
+    )

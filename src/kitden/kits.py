@@ -336,7 +336,8 @@ class LocalScope:
     For adding a skill later: `target` is the folder an added skill would go to, `readers` the
     clients found here that read that folder, and `readers_known` False when Kitden cannot tell
     whether another client reads it too. `taken` holds every skill name any reader has here, on
-    or off, in lower case; None when part of a reader's place could not be read."""
+    or off, in lower case; None when part of a reader's place could not be read. `refusal` is
+    why the client's add would refuse the target (an untrusted Codex project), in its words."""
 
     skills: Mapping[str, Sequence[LocalSkill]]
     complete: bool = True
@@ -346,6 +347,7 @@ class LocalScope:
     readers: tuple[str, ...] = ()
     readers_known: bool = False
     taken: frozenset[str] | None = None
+    refusal: str | None = None
 
 
 @dataclass(frozen=True)

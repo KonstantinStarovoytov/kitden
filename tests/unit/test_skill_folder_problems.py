@@ -8,13 +8,14 @@ from pathlib import Path
 
 import pytest
 
+from kitden.clients.base import Reader
 from kitden.clients.claude_code import ClaudeCodeAdapter
 from kitden.clients.claude_folder import claude_folder
 from kitden.clients.codex import CodexAdapter
-from kitden.clients.cursor import CursorAdapter
+from kitden.clients.cursor import INSTALLED_PREFIX, CursorAdapter
 from kitden.model import ItemKind, UnknownReason
 from kitden.views.inventory import build_inventory
-from tests.conftest import make_home, write_cursor_fixture_state
+from tests.conftest import make_home, write_cursor_fixture_state, write_cursor_state
 
 needs_limits = pytest.mark.skipif(
     hasattr(os, "geteuid") and os.geteuid() == 0, reason="root reads any folder"
@@ -190,12 +191,6 @@ def test_codex_stopped_by_its_entry_limit_says_so(home, monkeypatch):
     assert problems("codex", home) == {(".agents/skills", "not_read_in_full")}
 
 
-def test_codex_stopped_by_its_depth_says_so(home):
-    write_skill(home / ".agents/skills/1/2/3/4/5/six/seven-deep")
-    write_skill(home / ".agents/skills/1/2/3/4/5/six/also-deep")
-    assert problems("codex", home) == {(".agents/skills", "not_read_in_full")}
-
-
 def test_codex_within_its_limits_has_no_problem(home):
     write_skill(home / ".agents/skills/1/2/3/4/5/six-deep")
     assert problems("codex", home) == set()
@@ -236,3 +231,39 @@ def test_the_fixture_homes_gain_no_skill_problem(tmp_path, fixture):
     assert [
         p.path for p in found if "skills" in str(p.path) or p.unknown_reason is NOT_IN_FULL
     ] == []
+
+
+# --- Fix round 1 ------------------------------------------------------------------------------
+
+
+def test_codex_at_its_own_depth_records_no_problem(home):
+    # Codex itself goes no deeper, so nothing it loads was left unread.
+    write_skill(home / ".agents/skills/tool")
+    (home / ".agents/skills/tool/scripts/node_modules/pkg/lib/x/y").mkdir(parents=True)
+    assert problems("codex", home) == set()
+
+
+@needs_limits
+@pytest.mark.parametrize("client", ["codex", "cursor"])
+def test_the_home_folder_as_a_project_records_one_problem_per_place(home, client):
+    root = home / ROOT[client]
+    write_skill(root / "closed")
+    (home / ".codex/config.toml").write_text(f'[projects."{home}"]\ntrust_level = "trusted"\n')
+    if client == "cursor":
+        write_cursor_state(home, {f"{INSTALLED_PREFIX}team|file://{home}": []})
+    with locked(root / "closed"):
+        found = [
+            (p.path, p.unknown_reason) for p in scan(client, home).problems if "closed" in p.path
+        ]
+    assert found == [(str(root / "closed"), NO_ACCESS)]
+
+
+def test_a_reader_keeps_one_problem_per_path_and_reason():
+    read = Reader("codex")
+    read.problem(Path("/x"), NO_ACCESS)
+    read.problem(Path("/x"), NO_ACCESS)
+    read.problem(Path("/x"), NOT_IN_FULL)
+    assert [(p.path, p.unknown_reason) for p in read.problems] == [
+        ("/x", NO_ACCESS),
+        ("/x", NOT_IN_FULL),
+    ]

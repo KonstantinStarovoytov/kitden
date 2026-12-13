@@ -65,6 +65,10 @@ class Reader:
         self.problems: list[Source] = []
 
     def problem(self, path: Path, reason: UnknownReason) -> None:
+        """Note a place that could not be read, once: a place read twice in one scan (the
+        home folder as a project) is one problem."""
+        if any(p.path == str(path) and p.unknown_reason is reason for p in self.problems):
+            return
         self.problems.append(
             Source(
                 kind=SourceKind.FILE,
@@ -626,6 +630,10 @@ class ClientAdapter(ABC):
     def plugin_remove_step(self, item: Item) -> Step:
         """Remove one installed plugin with the client's own command."""
         raise ValueError(f"{item.name} cannot be removed here")
+
+    def skill_refusal(self, project: str | None = None) -> str | None:
+        """Why this client would not take an added skill in `project`; None when it would."""
+        return None
 
     def skills_place(self, project: str | None = None) -> Path:
         """The folder an added skill goes to: the user's own skills folder, or the same folder
