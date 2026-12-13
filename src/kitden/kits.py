@@ -342,6 +342,7 @@ class KitRow:
     ordinal: int
     name: str
     kind: str
+    key: str  # the KIT_STATUS key of `status`: the page tells the states apart by it
     status: str
     reason: str
     can_proceed: bool = False
@@ -373,15 +374,19 @@ def _skill_status(item: KitSkill, scope: LocalScope) -> tuple[str, str]:
 def _compare_one(n: int, item: KitItem, scope: LocalScope) -> KitRow:
     name = item.registry if isinstance(item, KitServer) else item.name
     if scope.unavailable is not None:
-        return KitRow(n, name, item.kind, KIT_STATUS["unavailable"], scope.unavailable)
+        return KitRow(
+            n, name, item.kind, "unavailable", KIT_STATUS["unavailable"], scope.unavailable
+        )
     if isinstance(item, KitPlugin):
-        return KitRow(n, name, item.kind, KIT_STATUS["review"], KIT_REASON["review"])
+        return KitRow(n, name, item.kind, "review", KIT_STATUS["review"], KIT_REASON["review"])
     if isinstance(item, KitServer):
         sign_in = {x.lower() for x in scope.needs_sign_in}
         reason = KIT_REASON["sign-in" if item.registry.lower() in sign_in else "access"]
-        return KitRow(n, name, item.kind, KIT_STATUS["access"], reason)
+        return KitRow(n, name, item.kind, "access", KIT_STATUS["access"], reason)
     status, reason = _skill_status(item, scope)
-    return KitRow(n, name, item.kind, KIT_STATUS[status], KIT_REASON[reason], status == "missing")
+    return KitRow(
+        n, name, item.kind, status, KIT_STATUS[status], KIT_REASON[reason], status == "missing"
+    )
 
 
 def compare_kit(kit: Kit, scope: LocalScope) -> list[KitRow]:

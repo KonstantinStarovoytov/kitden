@@ -21,6 +21,7 @@ from kitden.model import ItemKind, Scope
 from kitden.views.effective import effective_view
 from kitden.views.inventory import build_inventory
 from kitden.views.kit_sources import MATCHES, NO_REFERENCE, NOT_DOWNLOADED, local_scope
+from kitden.views.words import KIT_STATUS
 from kitden.web.app import KIT_BODY, KIT_IDS_BODY, create_app
 from tests.unit.test_kit_sources import (
     COMMIT,
@@ -282,7 +283,10 @@ def test_the_route_and_the_parser_give_the_same_comparison(
     direct = [(r.ordinal, r.name, r.kind, r.status, r.reason) for r in compare_kit(kit, scope)]
     assert plain(made.json()["rows"]) == direct
     assert set(made.json()) == {"rows"}
-    assert set(made.json()["rows"][0]) == {"ordinal", "name", "kind", "status", "reason"}
+    assert set(made.json()["rows"][0]) == {"ordinal", "name", "kind", "key", "status", "reason"}
+    # The key tells the page the state; the words stay the server's.
+    for row in made.json()["rows"]:
+        assert row["key"] in KIT_STATUS and KIT_STATUS[row["key"]] == row["status"]
     assert snapshot(recipient.home) == before
     # Only the test client's own line: the server logs nothing about the file.
     assert all(r.name.startswith("httpx") for r in caplog.records)

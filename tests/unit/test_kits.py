@@ -721,6 +721,21 @@ def test_one_local_copy(local, status):
     assert (row.status, row.can_proceed) == (status, False)
 
 
+def test_each_row_has_the_key_of_its_words():
+    kit = parse_kit(SAMPLE.read_bytes())
+    scopes = [
+        LocalScope(skills={"release-notes": [copy()], "test-plan": [copy(content="different")]}),
+        LocalScope(skills={"code-review": [copy(enabled=False)]}, complete=False),
+        LocalScope(skills={}, unavailable="Codex is not on this computer."),
+    ]
+    keys = set()
+    for scope in scopes:
+        for row in compare_kit(kit, scope):
+            assert row.key in KIT_STATUS and KIT_STATUS[row.key] == row.status
+            keys.add(row.key)
+    assert keys == {"here", "edits", "missing", "off", "unsure", "review", "access", "unavailable"}
+
+
 def test_missing_needs_a_complete_readable_scope():
     kit = parse_kit(doc(skill(name="tool")))
     (row,) = compare_kit(kit, LocalScope(skills={"other": [copy()]}))

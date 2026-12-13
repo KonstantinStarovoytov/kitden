@@ -2364,6 +2364,7 @@ def create_app(
                 "ordinal": r.ordinal,
                 "name": r.name,
                 "kind": r.kind,
+                "key": r.key,
                 "status": r.status,
                 "reason": r.reason,
             }
