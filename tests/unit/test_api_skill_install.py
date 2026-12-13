@@ -13,9 +13,9 @@ from kitden.clients.cursor import REACTIVE_KEY
 from kitden.discovery import KIT_AGAIN, Discovery, row_key
 from kitden.kits import KitSkill
 from kitden.views.inventory import build_inventory
-from kitden.views.kit_sources import NAME_TAKEN, READERS_UNKNOWN, TARGET_UNREAD
+from kitden.views.kit_sources import NAME_TAKEN, READERS_UNKNOWN
 from kitden.views.words import KIT_REASON, KIT_STATUS
-from kitden.web.app import KIT_READERS, create_app
+from kitden.web.app import KIT_READERS, State, create_app
 from tests.conftest import make_home, write_cursor_fixture_state
 from tests.unit.test_api_kits import (
     KIT_FILES,
@@ -572,10 +572,10 @@ def test_a_folder_made_before_apply_is_never_overwritten(kit_home):
         key = _checked(page)
         change = _kit_add(page, key, project_id(kit_home.home, kit_home.project)).json()
         write_skill(added, {"SKILL.md": "Mine.\n"})
-        # The place is checked again before Apply (the engine's own check is behind it). A
-        # SKILL.md the last scan did not see makes the place unread (D1), before the path test.
+        # Apply reads the setup again and finds the folder's skill (the engine's own check is
+        # behind this one).
         made = page.post(f"/api/changes/{change['id']}/apply", headers=POST)
-        assert (made.status_code, made.json()) == (409, {"detail": TARGET_UNREAD})
+        assert (made.status_code, made.json()) == (409, {"detail": NAME_TAKEN})
     assert _tree(added) == {"SKILL.md": "Mine.\n"}
 
 
@@ -756,10 +756,26 @@ def test_a_place_that_changed_after_preview_stops_apply(kit_home, client, change
             )
         else:
             third_party(kit_home.home, False)  # Cursor stops reading Claude Code's folder
-        page.post("/api/rescan", headers=POST)
+        # No rescan here: Apply reads the setup again by itself.
         before = outside_kitden(kit_home.home)
         made = page.post(f"/api/changes/{preview['id']}/apply", headers=POST)
         assert (made.status_code, made.json()) == (409, {"detail": reason})
         assert outside_kitden(kit_home.home) == before
-        # The draft stays: it can still be cancelled, and previewed again.
+        # The draft stays previewed: it can be applied after a new preview, or cancelled.
+        assert page.get(f"/api/changes/{preview['id']}").json()["state"] == "previewed"
         assert _do(page, preview["id"], "cancel")["state"] == "cancelled"
+
+
+def test_an_ordinary_apply_reads_the_setup_once_after_it_as_before(client, monkeypatch):
+    calls = []
+    real = State.rescan
+
+    async def counted(self):
+        calls.append(1)
+        return await real(self)
+
+    monkeypatch.setattr(State, "rescan", counted)
+    change = _preview(client, TIDY, ["codex"]).json()
+    applied = client.post(f"/api/changes/{change['id']}/apply", headers=POST).json()
+    assert applied["state"] == "verified", applied.get("error")
+    assert len(calls) == 1  # the read after Apply only, none before it

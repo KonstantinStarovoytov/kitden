@@ -2150,9 +2150,11 @@ def create_app(
                 names = join_words([CLIENT_WORDS[c] for c in dict.fromkeys(held)])
                 return _error(f"Turn {names} on to {verb} this.", 422)
         change = change_engine().changes[change_id]
-        # A Kit add's place is checked again before Apply: the draft stays, nothing is written.
+        # A Kit add's place is checked again before Apply, on a fresh read of the setup (the
+        # preview used the last one): the draft stays, nothing is written.
         adds = _kit_adds(change) if verb == "apply" else []
         if adds and change.state is ChangeState.PREVIEWED:
+            await state.rescan()
             problem = await asyncio.to_thread(_kit_apply_problem, change, adds)
             if problem is not None:
                 return _error(problem, 409)

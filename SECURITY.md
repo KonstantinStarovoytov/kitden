@@ -36,12 +36,12 @@ such client known, and for Codex a trusted project. Every other row gets a fixed
 A checked skill is added only as an ordinary skill add, through preview, Apply with a backup,
 verify and Undo. Its id is kept in memory and holds the source, its files, the client and the
 project. An add with that id must name the same project and client, or it is refused; it never
-becomes an add for all projects. Before the preview, and again before Apply, the copy and the
-place are checked again; at Apply the clients that read the folder must still be the ones the
-preview named, or nothing is written and the preview stays. The preview and Apply refuse a
-copy whose files are not the checked ones, and a folder that appeared at the target is never
-overwritten. The check covers each file's name and bytes, not its mode: a file in Kitden's copy
-that was made executable later is added that way.
+becomes an add for all projects. The preview checks the copy and the place against Kitden's
+last read of the setup. Before Apply, Kitden reads the setup again and checks the place and the
+clients that read the folder once more; if they changed, nothing is written and the preview
+stays. The preview and Apply refuse a copy whose files are not the checked ones, and a folder
+that appeared at the target is never overwritten. The check covers each file's name and bytes,
+not its mode: a file in Kitden's copy that was made executable later is added that way.
 
 ## What happens next
 
