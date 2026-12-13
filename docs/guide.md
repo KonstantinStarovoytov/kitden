@@ -353,6 +353,26 @@ client: each item gets a row, in the file's order, with its status and why.
 - Comparing only reads this computer. Nothing is added, and nothing about the file is kept:
   close the panel and it is gone. After a rescan, **Compare again** reads the rows again.
 
+## Add a Kit's missing skills
+
+In **Compare a Kit**, a skill that says **Missing** has a check box. Plugins, servers and skills
+you already have do not. Tick the skills you want, then **Check selected sources**. The panel
+says how many sources it will check and that Kitden will contact GitHub; **Technical details**
+list each repository, commit and folder. Nothing goes online before you press **Check**;
+**Cancel** sends nothing. The demo has no check.
+
+- Each checked skill says **Checked**, or why not. Its **Details** show where it would be added,
+  which clients read that folder, the source and commit (**Open on GitHub** opens it), the files
+  and its `SKILL.md`. A check shows which files would be added, not whether they are safe: read
+  them first.
+- Untick a skill that failed and check again. **Preview selected** puts the checked skills in
+  the preview tray, for the chosen project only. Apply, Undo and Changes work as for any other
+  change.
+- If the tray already holds other changes, apply or cancel them first: the Kit's skills are not
+  mixed in.
+- A tick, another project, client or file, or a rescan drops the results: check again. After
+  Apply, **Compare again** shows the added skills as **Already here**.
+
 ## Share a server between your agents
 
 Open **Gateway** to share MCP servers and turn individual tools on or off for each project.

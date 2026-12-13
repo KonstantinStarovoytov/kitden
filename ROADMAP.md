@@ -20,10 +20,13 @@ What Kitden does today and what comes next. Ideas and bugs:
   choose a public copy for an item from the catalogs, read the fields, then download it in the
   browser. The file is not sent anywhere. A sample is in `docs/kitden-kit.json`. A skills
   folder Kitden cannot read in full is listed among the problems, and a Kit skill there reads
-  **Cannot verify**, not **Missing**. Not on the page yet: Kitden can read the Kit skills you
-  pick from GitHub at exactly their commit and folder and check them (their name, no files
-  from outside, no `.git` entry, a free place) for one project and client, then add them to
-  that project only, through the usual preview, Apply and Undo.
+  **Cannot verify**, not **Missing**. A Kit's **Missing** skills can be ticked; **Check selected
+  sources** reads them from GitHub at exactly their commit and folder, after a notice, and
+  checks them (their name, no files from outside, no `.git` entry, a free place) for one project
+  and client. Each shows what would be added (place, readers, source, files, `SKILL.md`), and
+  **Preview selected** puts them in the preview tray for that project only: Apply, Undo and
+  Changes as for any change. A tray with other changes is never mixed in. An Apply the server
+  refuses before writing now says "Nothing was changed" with its reason, not "Check Changes".
 - **The README starts with one question:** did your skill description reach the chat? Under
   it the `scan` command, the sample as a second way to try, and an excerpt of real output.
   The guide's "Try the sample" starts on Context: the four cut skills, the suggested limit,
