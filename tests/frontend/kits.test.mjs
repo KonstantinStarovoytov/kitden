@@ -455,7 +455,7 @@ test('nothing about the share is kept: no storage, address or history, no markup
 // resolve request; each result shows as the server gives it; Preview selected adds the server's ids
 // to the tray only when every ticked row passed and the tray holds nothing else; any change of the
 // document, ticks, place or setup drops the results.
-const { CHECK, CHECK_FAILED, checkCount, CHECKED, CUT, GITHUB_CHECK, kitBody, NOT_SAFETY, OCCUPIED, PREVIEW, resultBlock } = await import('../../src/kitden/web/static/js/kits.js');
+const { CHECK, CHECK_FAILED, checkCount, CHECKED, CUT, GITHUB_CHECK, kitBody, NOT_SAFETY, OCCUPIED, PREVIEW, resultBlock, sourceUrl } = await import('../../src/kitden/web/static/js/kits.js');
 
 const SHA = 'a'.repeat(40);
 const skill = (ordinal, name, key = 'missing') => ({ ordinal, name, kind: 'skill', key, status: `S-${key}`, reason: `R-${key}.`, repo: 'acme/kit-skills', commit: SHA, path: `skills/${name}` });
@@ -480,12 +480,19 @@ async function picking({ rows = MIXED, demo = false } = {}) {
   const added = [];
   const trayKeys = { list: [] };
   let clock = 10;
-  let refused = '';
+  let refused = null;
   let adds = true;
+  let hold = null;
+  let next = null;
   const session = kitSession({
     show: (view) => views.push(view), check: (view) => checks.push(view), post, now: () => clock,
     occupied: (mine) => trayKeys.list.some((key) => !mine.has(key)),
-    add: async (bodies, opts) => { added.push({ bodies, opts }); return adds; },
+    add: async (bodies, opts) => {
+      added.push({ bodies, opts });
+      if (hold) await hold;
+      if (next) [refused, next] = [next, null];
+      return adds;
+    },
     refusal: () => refused, demo: () => demo,
   });
   session.target({ project: 'p1', client: 'codex' });
@@ -494,7 +501,15 @@ async function picking({ rows = MIXED, demo = false } = {}) {
   await settle();
   return {
     views, checks, asks, added, trayKeys, session, last: () => checks.at(-1),
-    at: (time) => { clock = time; }, refuse: (why) => { refused = why; adds = false; },
+    at: (time) => { clock = time; },
+    // The tray refuses the next ask (a new notice, naming a row's key or none).
+    refuse: (reason, key) => { next = key ? { reason, key } : { reason }; adds = false; },
+    // A notice left from an earlier refusal.
+    oldNotice: (reason) => { refused = { reason }; },
+    // The tray did not take the rows for another cause (a change is being written): its notice
+    // stays what it was.
+    busyTray: () => { adds = false; },
+    holdAdds: () => { let let_go; hold = new Promise((resolve) => { let_go = resolve; }); return () => { hold = null; let_go(); }; },
   };
 }
 const { keyFor } = await import('../../src/kitden/web/static/js/tray.js');
@@ -614,12 +629,53 @@ test('a tray that holds other rows blocks the Kit batch before and after the che
   assert.equal(await p2.session.preview(), true);
 });
 
-test('a refused preview says the server words and asks for a fresh check', async () => {
+test('a refused preview with no row named says the server words and asks for a fresh check', async () => {
   const p = await picking();
   await checked(p, [1], [passed(1, 'tidy')]);
   p.refuse("Check this skill's source again.");
   assert.equal(await p.session.preview(), false);
   assert.deepEqual([p.last().step, p.last().results, p.last().message, p.last().picked], ['idle', null, "Check this skill's source again.", [1]]);
+});
+
+test('a refused preview puts the server words on the row it names and keeps the others', async () => {
+  const p = await picking();
+  await checked(p, [1, 2], [passed(1, 'tidy'), passed(2, 'fmt')]);
+  const why = "Check this skill's source again.";
+  p.refuse(why, keyFor(kitBody(passed(2, 'fmt'), 'codex', 'p1')));
+  assert.equal(await p.session.preview(), false);
+  assert.deepEqual([p.last().step, p.last().message, p.last().ready, p.last().picked], ['done', '', false, [1, 2]]);
+  assert.deepEqual(p.last().results, [passed(1, 'tidy'), failedRow(2, 'fmt', why)]);
+  // No silent partial batch: nothing more goes to the tray until fmt is unticked or checked again.
+  await p.session.preview();
+  assert.equal(p.added.length, 1);
+  p.session.confirm();
+  p.session.check();
+  assert.deepEqual(resolves(p.asks).at(-1).body.rows, [1, 2]);
+});
+
+test('rows the tray did not take for another cause keep their results, with no words', async () => {
+  for (const before of [null, 'old']) {
+    const p = await picking();
+    if (before) p.oldNotice('An older refusal.');
+    await checked(p, [1], [passed(1, 'tidy')]);
+    p.busyTray();
+    assert.equal(await p.session.preview(), false);
+    assert.deepEqual([p.last().step, p.last().message, p.last().ready], ['done', '', true]);
+    assert.deepEqual(p.last().results, [passed(1, 'tidy')]);
+  }
+});
+
+test('a second press of Preview selected while the first is out asks nothing', async () => {
+  const p = await picking();
+  await checked(p, [1], [passed(1, 'tidy')]);
+  const letGo = p.holdAdds();
+  const first = p.session.preview();
+  assert.deepEqual([p.last().previewing, p.last().ready], [true, false]);
+  assert.equal(await p.session.preview(), false);
+  letGo();
+  assert.equal(await first, true);
+  assert.equal(p.added.length, 1);
+  assert.equal(p.last().previewing, false);
 });
 
 test('a failed check says the server words, and the rows can be checked again', async () => {
@@ -718,6 +774,13 @@ test('a result is drawn from text nodes, in the server words', () => {
   assert.ok(texts(resultBlock(passed(1, 'tidy', { content_cut: true }), 'codex')).includes(CUT));
   const link = (function find(node) { return node.tag === 'a' ? node : node.children.map(find).find(Boolean); })(good);
   assert.equal(link.href, `https://github.com/acme/kit-skills/tree/${SHA}/skills/tidy`);
+  // A skill at the repository's root: the tree at the commit, with no "/." after it.
+  assert.equal(sourceUrl({ repo: 'acme/kit-skills', commit: SHA, path: '.' }), `https://github.com/acme/kit-skills/tree/${SHA}`);
+  // Where it is added: the short path, the whole one in the title.
+  const home = resultBlock(passed(1, 'tidy', { target: '/Users/me/work/p1/.agents/skills/tidy' }), 'codex');
+  const short = (function find(node) { return node.textContent === '~/work/p1/.agents/skills/tidy' ? node : node.children.map((c) => (typeof c === 'string' ? null : find(c))).find(Boolean); })(home);
+  assert.ok(short, 'short path shown');
+  assert.equal(short.title, '/Users/me/work/p1/.agents/skills/tidy');
   assert.equal(link.rel, 'noopener noreferrer');
   assert.equal(typeof NOT_SAFETY, 'string');
   assert.deepEqual([CHECK, PREVIEW], ['Check selected sources', 'Preview selected']);

@@ -873,6 +873,8 @@ GITHUB_FILES = {
     "skills/fmt/run.sh": "#!/bin/sh\necho fmt\n",
 }
 SKILLS = ".agents/skills"
+# A tidy of the person's own, in another client's folder that reads the same project.
+OTHER_TIDY = "---\nname: tidy\ndescription: Mine.\n---\nMine.\n"
 
 
 def kit_skill(name: str, commit: str = KIT_SHA) -> dict:
@@ -956,6 +958,33 @@ def kit_tab(browser, site, answers: tuple[int, ...] = ()):
     left = [e for e in errors if not any(a in e for a in allowed)]
     if left:
         pytest.fail("The page had errors:\n" + "\n".join(left))
+
+
+def github_asks(*names: str) -> set[str]:
+    """The addresses a check of these skills asks GitHub for: the file list at the commit and
+    each of their files (no archive: none of them is at the repository's root)."""
+    asks = {f"https://api.github.com/repos/{KIT_REPO}/git/trees/{KIT_SHA}?recursive=1"}
+    for path in GITHUB_FILES:
+        if any(path.startswith(f"skills/{name}/") for name in names):
+            asks.add(discovery.raw_url(KIT_REPO, KIT_SHA, path))
+    return asks
+
+
+def project_id(page, site, name: str) -> str:
+    projects = page.request.get(f"{origin(site)}/api/projects").json()
+    return next(p["id"] for p in projects if p["path"].endswith(f"/{name}"))
+
+
+def watch_dock(page) -> None:
+    """Every text the dock shows from now on, kept in the page (window.dockWords)."""
+    page.evaluate(
+        """() => {
+            const dock = document.querySelector('#dock');
+            window.dockWords = [dock.textContent];
+            new MutationObserver(() => window.dockWords.push(dock.textContent))
+                .observe(dock, { childList: true, subtree: true, characterData: true });
+        }"""
+    )
 
 
 def tab_key(page) -> str:
@@ -1056,8 +1085,9 @@ def test_a_checked_kit_previews_in_the_tray_and_cancel_writes_nothing(browser, k
         panel.get_by_role("button", name="Cancel", exact=True).click()
         assert sent == [] and kit_site.seen == []
         answer = check_sources(page, panel)
+        atlas = project_id(page, kit_site, "atlas")
         assert sent[0].post_data_json == {
-            "project": sent[0].post_data_json["project"],
+            "project": atlas,
             "client": "codex",
             "text": kit_site.kit.read_text(),
             "rows": [1, 2],
@@ -1065,12 +1095,8 @@ def test_a_checked_kit_previews_in_the_tray_and_cancel_writes_nothing(browser, k
         assert [row.get("id", "")[:4] for row in answer.json()["rows"]] == ["kit-", "kit-"], (
             answer.json()
         )
-        # Only the two references, at their commit.
-        assert kit_site.seen and all(KIT_SHA in url for url in kit_site.seen)
-        assert all(
-            "skills/tidy" in url or "skills/fmt" in url or "trees" in url or "zip" in url
-            for url in kit_site.seen
-        )
+        # Only the two references, at their commit: the file list and their own files.
+        assert set(kit_site.seen) == github_asks("tidy", "fmt")
         expect(
             panel.get_by_text(
                 "A check shows which files would be added, not whether they are safe."
@@ -1093,9 +1119,8 @@ def test_a_checked_kit_previews_in_the_tray_and_cancel_writes_nothing(browser, k
             panel.get_by_role("button", name="Preview selected").click()
         bodies = asked_tray.value.post_data_json["requests"]
         ids = [row["id"] for row in answer.json()["rows"]]
-        project = sent[0].post_data_json["project"]
         assert [(b["kind"], b["targets"], b["params"]) for b in bodies] == [
-            ("skill.install", [{"client": "codex"}], {"discovery": i, "project": project})
+            ("skill.install", [{"client": "codex"}], {"discovery": i, "project": atlas})
             for i in ids
         ]
         dock = page.locator("#dock")
@@ -1112,9 +1137,24 @@ def test_a_kit_add_applies_reads_again_and_undo_restores_the_home(browser, kit_s
     before = tree(kit_site.home)
     with kit_tab(browser, kit_site) as page:
         panel, dock = checked_and_previewed(page, kit_site)
+        # The server reads the setup again before this Apply, while the page waits for it: the
+        # bar never says the preview went stale or was lost, and focus stays on the page.
+        watch_dock(page)
         with page.expect_response(lambda r: r.url.endswith("/apply")):
             dock.get_by_role("button", name="Apply all").click()
         expect(page.get_by_role("button", name="Undo all")).to_be_visible()
+        seen = page.evaluate("window.dockWords")
+        for words in (
+            "Settings changed since this preview",
+            "Preview again",
+            "Nothing was changed",
+            "Could not confirm",
+            "Check Changes",
+            "Could not prepare",
+        ):
+            assert not any(words in text for text in seen), (words, seen)
+        assert any("Applied" in text for text in seen), seen
+        assert page.evaluate("document.activeElement && document.activeElement !== document.body")
         # The page read the setup again: the results went, the rows are older than the setup.
         expect(panel.locator(".kit-note")).to_have_text("Your setup was read again.")
         expect(kit_tick(panel, "tidy")).to_be_disabled()
@@ -1140,6 +1180,7 @@ def test_a_kit_add_applies_reads_again_and_undo_restores_the_home(browser, kit_s
         row = page.get_by_role("listitem").filter(has_text="Added tidy")
         with page.expect_response(lambda r: r.url.endswith("/undo")):
             row.get_by_role("button", name="Undo").click()
+        expect(page.locator("#dock .toast")).to_contain_text("The previous settings are back.")
         wait_until(lambda: tree(kit_site.home) == before, 15)
     assert tree(kit_site.home) == before
 
@@ -1183,9 +1224,7 @@ def test_undo_keeps_a_newer_edit_of_the_added_skill(browser, kit_site):
         with page.expect_response(lambda r: r.url.endswith("/undo")) as undone:
             page.get_by_role("button", name="Undo all").click()
         assert undone.value.json()["state"] == "undo_blocked"
-        expect(page.locator("#dock")).to_contain_text(
-            undone.value.json()["error"].split(".")[0][:20]
-        )
+        expect(page.locator("#dock .toast")).to_contain_text("Undo stopped: ")
     assert edited.read_text() == TIDY_TEXT + "My own line.\n"
 
 
@@ -1347,7 +1386,7 @@ def test_a_refused_apply_keeps_the_draft_and_says_why(browser, kit_site):
         # Between preview and Apply, Cursor (which reads that folder too) gets a tidy of its own.
         other = kit_site.home / "work/atlas/.cursor/skills/tidy"
         other.mkdir(parents=True)
-        (other / "SKILL.md").write_text("---\nname: tidy\ndescription: Mine.\n---\nMine.\n")
+        (other / "SKILL.md").write_text(OTHER_TIDY)
         made = tree(kit_site.home)
         with page.expect_response(lambda r: r.url.endswith("/apply")) as applied:
             dock.get_by_role("button", name="Apply all").click()
@@ -1362,13 +1401,89 @@ def test_a_refused_apply_keeps_the_draft_and_says_why(browser, kit_site):
         expect(kit_tick(panel, "tidy")).to_be_checked()
         expect(panel.get_by_role("button", name="Preview selected")).to_be_hidden()
         assert tree(kit_site.home) == made
-    assert {k for k in made if k not in before} == {
-        "work/atlas/.cursor",
-        "work/atlas/.cursor/skills",
-        "work/atlas/.cursor/skills/tidy",
-        "work/atlas/.cursor/skills/tidy/SKILL.md",
-    } or set(made) - set(before) <= {
-        "work/atlas/.cursor/skills",
-        "work/atlas/.cursor/skills/tidy",
-        "work/atlas/.cursor/skills/tidy/SKILL.md",
+    assert {k: v for k, v in made.items() if k not in before} == {
+        "work/atlas/.cursor": ("dir",),
+        "work/atlas/.cursor/skills": ("dir",),
+        "work/atlas/.cursor/skills/tidy": ("dir",),
+        "work/atlas/.cursor/skills/tidy/SKILL.md": ("file", OTHER_TIDY.encode()),
     }
+    assert {k: v for k, v in made.items() if k in before} == before
+
+
+def test_only_the_ticked_reference_is_asked_from_github(browser, kit_site):
+    with kit_tab(browser, kit_site) as page:
+        panel = open_kit(page, kit_site.kit)
+        # fmt is missing too, and stays unticked: nothing of it is asked for.
+        expect(kit_tick(panel, "fmt")).not_to_be_checked()
+        kit_tick(panel, "tidy").click()
+        answer = check_sources(page, panel)
+        assert [row["ordinal"] for row in answer.json()["rows"]] == [1]
+        assert set(kit_site.seen) == github_asks("tidy")
+        assert not any("skills/fmt" in url for url in kit_site.seen)
+        expect(kit_row(panel, "fmt").locator(".st")).to_have_text("Missing")
+
+
+def test_a_tray_filled_while_the_check_is_out_keeps_the_kit_out(browser, kit_site):
+    with kit_tab(browser, kit_site) as page:
+        panel = open_kit(page, kit_site.kit)
+        kit_tick(panel, "tidy").click()
+        held = []
+        page.route(f"**{RESOLVE}", lambda route: held.append(route))
+        panel.get_by_role("button", name="Check selected sources").click()
+        panel.get_by_role("button", name="Check", exact=True).click()
+        wait_until(lambda: held, 10)
+        # While it is out, a link's Delete on the Library map adds an unrelated change.
+        dock = page.locator("#dock")
+        hits = page.locator("#main .map-hit .hit")
+        for index in range(hits.count()):
+            hits.nth(index).focus()
+            page.keyboard.press("Delete")
+            if dock.get_by_role("button", name="Apply").count():
+                break
+        expect(dock.get_by_role("button", name="Apply")).to_be_visible()
+        title = dock.locator("b").first.inner_text()
+        expect(panel.get_by_role("heading", name="Compare a Kit")).to_be_visible()
+        with page.expect_response(lambda r: r.url.endswith(RESOLVE)):
+            held[0].continue_()
+        expect(kit_row(panel, "tidy").locator(".st")).to_have_text("Checked")
+        # The sentence stands in place of the buttons: no Preview selected, not even disabled.
+        expect(panel.get_by_text("Apply or cancel the changes in preview first.")).to_be_visible()
+        expect(panel.get_by_role("button", name="Preview selected")).to_be_hidden()
+        expect(panel.get_by_role("button", name="Check selected sources")).to_be_hidden()
+        expect(dock.locator("b").first).to_have_text(title)
+        page.unroute(f"**{RESOLVE}")
+
+
+def test_a_preview_refused_for_one_row_says_so_on_that_row(browser, kit_site):
+    import shutil
+
+    with kit_tab(browser, kit_site, (422,)) as page:
+        panel = open_kit(page, kit_site.kit)
+        kit_tick(panel, "tidy").click()
+        kit_tick(panel, "fmt").click()
+        answer = check_sources(page, panel)
+        # After the check, tidy's checked copy goes (as after a cache clean-up): the server
+        # refuses that row of the preview and names it.
+        place = discovery.Discovery(kit_site.home)
+        shutil.rmtree(place._cache_folder(KIT_REPO, KIT_SHA, "skills/tidy"))
+        shutil.rmtree(place.root / "skills" / answer.json()["rows"][0]["id"], ignore_errors=True)
+        with page.expect_response(lambda r: r.url.endswith("/api/batch/preview")) as asked:
+            panel.get_by_role("button", name="Preview selected").click()
+        assert asked.value.status == 422
+        said = asked.value.json()["detail"]
+        assert said == "Check this skill's source again."
+        assert asked.value.json()["row"] == asked.value.request.post_data_json["requests"][0]["id"]
+        expect(kit_row(panel, "tidy")).to_contain_text(said)
+        expect(kit_row(panel, "tidy").locator(".st")).to_have_text("Missing")
+        expect(kit_row(panel, "fmt").locator(".st")).to_have_text("Checked")
+        # No silent partial batch: nothing joined, and nothing goes until tidy is dealt with.
+        dock = page.locator("#dock")
+        expect(dock).not_to_contain_text("in preview")
+        expect(panel.get_by_role("button", name="Preview selected")).to_be_disabled()
+        # Unticked: fmt alone is checked again and previewed.
+        kit_tick(panel, "tidy").click()
+        check_sources(page, panel)
+        with page.expect_response(lambda r: r.url.endswith("/api/batch/preview")):
+            panel.get_by_role("button", name="Preview selected").click()
+        expect(dock).to_contain_text("Add fmt to Codex")
+        dock.get_by_role("button", name="Cancel").click()

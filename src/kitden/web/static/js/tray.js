@@ -281,7 +281,7 @@ async function previewRows(rows) {
   const detail = data && typeof data.detail === "string" ? data.detail : "";
   const reason = detail || notPrepared(result.status);
   if (data && data.needs && data.row) return { reason, row: data.row, needs: data.needs };
-  return { reason };
+  return data && typeof data.row === "string" ? { reason, row: data.row } : { reason };
 }
 
 // Ask for a preview of `rows` (the ones that do not wait, by default). An answer to an older
@@ -367,7 +367,8 @@ function empty() {
 
 // Add a change to the tray (a row with the same key is replaced and goes last; until its answer it
 // keeps the old row's words, so the bar does not go and come back). True when it joined: false
-// when the server refused it (`tray.refused` says why, and the tray is as it was), or when it
+// when the server refused it (`tray.refused` says why, with the `key` of the row the server
+// named if it is one of these, and the tray is as it was), or when it
 // cannot join now: a change is being written, or has just been applied. `picked` is the project
 // it is asked in: the one picked now, or the old row's when a row's own review asks again.
 // `goes`: what goes with the change, said on its row ("Turns off all of plug: 2 skills.").
@@ -418,7 +419,9 @@ async function joinTray(made) {
     // The ask for these rows was dropped by this one: ask for them again.
     await repreview({ reason: answer.reason });
   } else {
-    Object.assign(tray, { phase: was, refused: { reason: answer.reason } });
+    // The row the server named, by its key, when it is one of these.
+    const named = rows.find((row) => row.id === answer.row);
+    Object.assign(tray, { phase: was, refused: named ? { reason: answer.reason, key: named.key } : { reason: answer.reason } });
     notify();
   }
   return false;

@@ -9,7 +9,7 @@
 import { kindPill } from "./add-panel.js";
 import { IN_PREVIEW } from "./details.js";
 import { notPrepared, postJson } from "./api.js";
-import { button, el, icon, joinWords, reportError } from "./dom.js";
+import { button, el, icon, joinWords, reportError, shortPath } from "./dom.js";
 import { header, openPanel, panelState, technical, whenGone } from "./panel.js";
 import { CLIENT_NAMES, projectMenu, shownClients } from "./parts.js";
 import { data, onRead, state } from "./store.js";
@@ -59,7 +59,7 @@ export const kitBody = (row, client, project) => ({ action: "skill.install", tar
 
 // Whether the tray holds a row that is not one of `keys`, and why it last refused an add.
 const trayHoldsOthers = (keys) => tray.rows.some((row) => !keys.has(row.key));
-const trayRefusal = () => (tray.refused ? tray.refused.reason : "");
+const trayRefusal = () => tray.refused;
 
 // The file's text, decoded strictly so bad bytes reach no one as other text: { text }, or
 // { error } with the words to show. A file over 64 KiB is not read at all.
@@ -111,9 +111,10 @@ export function kitState(answer) {
 // `drop()` forgets the text; nothing answers after it.
 // The source check of the ticked rows: `check(view)` hears its state, { open (ticks can be used),
 // tickable, picked (ordinals), count, step ("idle", "confirm", "busy" or "done"), results (the
-// resolve rows), message, blocked (the tray holds other rows), ready (every tick passed) }.
-// `occupied(keys)` says the tray holds a row whose key is not one of `keys`; `add(bodies, opts)`
-// is addRowsToTray and `refusal()` the tray's reason when it refused; `demo()` is true in
+// resolve rows), message, blocked (the tray holds other rows), ready (every tick passed),
+// previewing (Preview selected is out) }. `occupied(keys)` says the tray holds a row whose key is
+// not one of `keys`; `add(bodies, opts)` is addRowsToTray and `refusal()` the tray's notice
+// ({reason, key?}: a new one each time it refuses); `demo()` is true in
 // `kitden demo`. Results belong to one text, tick set, project, client and read of the setup:
 // any change of these drops them, and an answer to an older check is dropped.
 export function kitSession({
@@ -134,15 +135,16 @@ export function kitSession({
   let message = "";
   let checkTurn = 0;
   let checkedAt = 0;
+  let previewing = false;
   const fresh = () => Boolean(last && last.state === "rows" && !last.stale);
   const tickable = () => (last && last.state === "rows" ? last.rows.filter(canTick).map((row) => row.ordinal) : []);
   const open = () => fresh() && !demo();
   const passedRows = () => (results || []).filter((row) => row.id);
   const mine = () => new Set(passedRows().map((row) => keyFor(kitBody(row, client, project))));
-  const ready = () => step === "done" && picked.size > 0 && [...picked].every((ordinal) => passedRows().some((row) => row.ordinal === ordinal));
+  const ready = () => !previewing && step === "done" && picked.size > 0 && [...picked].every((ordinal) => passedRows().some((row) => row.ordinal === ordinal));
   const tell = () => {
     const ordinals = [...picked].sort((a, b) => a - b);
-    check({ open: open(), tickable: tickable(), picked: ordinals, count: ordinals.length, step, results, message, blocked: occupied(mine()), ready: ready() });
+    check({ open: open(), tickable: tickable(), picked: ordinals, count: ordinals.length, step, results, message, blocked: occupied(mine()), ready: ready(), previewing });
   };
   const forget = (said = "") => {
     checkTurn += 1;
@@ -272,15 +274,35 @@ export function kitSession({
     // The yes after the notice: one request for the ticked rows.
     check: resolve,
     // Preview selected: one skill add per passed row joins the tray, unless it holds other rows.
+    // A refusal that names one row puts the server's words on that row and keeps the others; one
+    // that names none drops the results with the words. Rows the tray did not take for another
+    // cause (a change is being written) keep their results, with no words.
     async preview() {
       if (!ready() || occupied(mine())) {
         tell();
         return false;
       }
       const at = checkTurn;
-      const bodies = [...picked].sort((a, b) => a - b).map((ordinal) => kitBody(passedRows().find((row) => row.ordinal === ordinal), client, project));
-      const joined = await add(bodies, { picked: project });
-      if (!joined && at === checkTurn && text !== null) forget(refusal() || "");
+      const rows = [...picked].sort((a, b) => a - b).map((ordinal) => passedRows().find((row) => row.ordinal === ordinal));
+      const bodies = rows.map((row) => kitBody(row, client, project));
+      const before = refusal();
+      previewing = true;
+      tell();
+      let joined = false;
+      try {
+        joined = await add(bodies, { picked: project });
+      } finally {
+        previewing = false;
+      }
+      const notice = refusal();
+      if (!joined && at === checkTurn && text !== null && notice && notice !== before) {
+        const index = notice.key ? bodies.findIndex((body) => keyFor(body) === notice.key) : -1;
+        if (index < 0) forget(notice.reason || "");
+        else {
+          const { ordinal, name } = rows[index];
+          results = results.map((row) => (row.ordinal === ordinal ? { ordinal, name, reason: notice.reason } : row));
+        }
+      }
       if (text !== null) tell();
       return joined;
     },
@@ -306,11 +328,13 @@ export function kitRow(row) {
 }
 
 // The public source of a row at its commit, opened only when pressed.
-export const sourceUrl = (row) => `https://github.com/${row.repo}/tree/${row.commit}/${row.path}`;
+export const sourceUrl = (row) => `https://github.com/${row.repo}/tree/${row.commit}${row.path === "." ? "" : `/${row.path}`}`;
 
-function fact(label, value, className = null) {
+function fact(label, value, className = null, title = null) {
   const node = el("div", "kit-fact");
-  node.append(el("span", "kit-label", label), el("span", className, value));
+  const shown = el("span", className, value);
+  if (title) shown.title = title;
+  node.append(el("span", "kit-label", label), shown);
   return node;
 }
 
@@ -328,7 +352,7 @@ export function resultBlock(result, client) {
   if (result.description) more.append(el("p", "muted", result.description));
   const readers = (result.readers || []).map((id) => CLIENT_NAMES[id] || id);
   more.append(
-    fact("Adds to", result.target, "mono"),
+    fact("Adds to", shortPath(result.target), "mono", result.target),
     fact("Read by", joinWords(readers.length ? readers : [CLIENT_NAMES[client] || client])),
     fact("Source", result.repo),
     fact("Commit", result.commit, "mono"),
@@ -537,8 +561,8 @@ export function openKit(result) {
   const drawCheck = (view) => {
     last = view;
     const active = document.activeElement;
-    const lost = wasBusy && view.step !== "busy" && (!active || active === document.body);
-    wasBusy = view.step === "busy";
+    const lost = wasBusy && view.step !== "busy" && !view.previewing && (!active || active === document.body);
+    wasBusy = view.step === "busy" || view.previewing;
     const had = checkBox.contains(active) ? active : lost ? checkBox : null;
     const results = new Map((view.results || []).map((row) => [row.ordinal, row]));
     for (const part of drawn.values()) {
@@ -571,7 +595,7 @@ export function openKit(result) {
     checkButton.hidden = !(some && !blocked && view.step === "idle");
     confirm.hidden = cancel.hidden = !(some && !blocked && asks);
     confirm.disabled = cancel.disabled = view.step === "busy";
-    previewButton.hidden = !(some && done && !waiting);
+    previewButton.hidden = !(some && done && !waiting && !blocked);
     previewButton.disabled = !view.ready || blocked;
     checkBox.hidden = checkNote.hidden && checkButton.hidden && confirm.hidden && previewButton.hidden;
     // Focus on a part that went goes to the next step's button, else to the list.
