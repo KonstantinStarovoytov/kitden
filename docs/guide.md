@@ -13,8 +13,8 @@ which clients. Under it stand cards in two groups:
 
 - **Needs attention:** something that costs you now. The most costly comes first: a skill list
   that did not fit in the last chat, then a change that came undone, then other problems such as
-  a file Kitden could not read (its **Copy path** gives the file's path), and last a plugin or
-  skill a client loads more than once.
+  a file or a skills folder Kitden could not read (its **Copy path** gives the path), and last
+  a plugin or skill a client loads more than once.
 - **Can improve:** something you may want. One card says how many servers can move into the
   gateway, as many as the **Move in…** buttons on the Gateway's List, and its **Open in Gateway**
   opens that List; a server outside the gateway is
