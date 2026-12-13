@@ -176,6 +176,16 @@ another chat, with a button back to your last chat. The pick stays in the page's
 and a reload keep it; another client or project goes back to its own last chat. The Overview,
 `kitden scan`, `kitden show` and the MCP answers still read your last chat.
 
+**Compare two chats.** With one project picked, **Compare with…** under the chat menu lists the
+other chats of that client in that project. Pick one to see, skill by skill, how each chat's list
+showed it: Full description, Name only, Shortened, Not listed or Unknown. The earlier chat is on the
+left ("Earlier"); when Kitden cannot tell which came first, both are named by their dates. At first
+only the skills that changed show; **Show all** adds the rest. **Unknown** means Kitden cannot prove
+what that chat showed, for example the skill's file changed since or Codex's list may be
+incomplete; those rows are counted apart, never as a change. The comparison reads only the two chat
+logs on this computer, when you pick, and changes nothing. With one chat in the project the menu
+says so; the comparison needs two.
+
 **The verdict is always the chat's own result.** An estimate never takes its place: picking
 another window's card, or a change waiting in the preview ("After Apply, estimate: …"), adds a
 line under it, and the card, the line and the bar's name ("Skill list, estimate") say

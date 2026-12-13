@@ -272,10 +272,13 @@ const CHAT_ICONS = { you: "message-square", agent: "bot", scheduled: "clock", sd
 // notice (CHATS_BUSY) shows the button busy meanwhile; a read that fails leaves the menu shut and
 // is reported as the page's other reads are. Focus sits on the list; the arrows, Home and End move the active row, which
 // `aria-activedescendant` names; Enter or Space picks it. `onPick(id, isDefault)` hears the choice.
-// `focus`: the button's `data-focus`, so the page can put focus back on it after a redraw.
-export function chatMenu(label, load, picked, onPick, focus = null) {
+// `focus`: the button's `data-focus`, so the page can put focus back on it after a redraw. Compare
+// with… is a second menu of the same kind: `id` keeps its list's ids apart, `name` names its list,
+// `empty` is said in the menu when it lists no row, `className` is its button's look. The box's
+// `openMenu(keyed)` opens it as a press does.
+export function chatMenu(label, load, picked, onPick, focus = null, { id = "chat", name = "Chats", empty = null, className = "chat-tag" } = {}) {
   const root = el("span", "ctx-tagbox");
-  const trigger = el("button", "chat-tag");
+  const trigger = el("button", className);
   trigger.type = "button";
   trigger.setAttribute("aria-haspopup", "listbox");
   trigger.setAttribute("aria-expanded", "false");
@@ -290,8 +293,14 @@ export function chatMenu(label, load, picked, onPick, focus = null) {
   const menu = el("div", "where-menu no-find");
   menu.hidden = true;
   const list = el("div", "where-list");
-  list.id = "chat-list";
-  for (const [key, value] of Object.entries({ role: "listbox", "aria-label": "Chats", tabindex: "-1" })) list.setAttribute(key, value);
+  list.id = `${id}-list`;
+  for (const [key, value] of Object.entries({ role: "listbox", "aria-label": name, tabindex: "-1" })) list.setAttribute(key, value);
+  const note = empty ? el("p", "where-empty", empty) : null;
+  if (note) {
+    note.id = `${id}-empty`;
+    note.hidden = true;
+    menu.append(note);
+  }
   menu.append(list);
   root.append(trigger, menu);
 
@@ -302,7 +311,7 @@ export function chatMenu(label, load, picked, onPick, focus = null) {
   let loading = false;
   const row = (item, at) => {
     const node = el("div", "where-option");
-    node.id = `chat-option-${at}`;
+    node.id = `${id}-option-${at}`;
     node.setAttribute("role", "option");
     node.setAttribute("aria-selected", String(item.id === picked));
     const text = el("span", "where-tx");
@@ -342,12 +351,18 @@ export function chatMenu(label, load, picked, onPick, focus = null) {
     for (const move of menu.getAnimations()) move.cancel();
     options = rows.map(row);
     list.replaceChildren(...options);
+    if (note) {
+      note.hidden = rows.length > 0;
+      if (note.hidden) list.removeAttribute("aria-describedby");
+      else list.setAttribute("aria-describedby", note.id);
+    }
     trigger.setAttribute("aria-expanded", "true");
     document.addEventListener("pointerdown", outside);
     animateTo(menu, [{ opacity: 0, transform: "translateY(-8px) scale(.96)" }, { opacity: 1, transform: "none" }], { dur: 180 });
     rise([...list.children]);
     list.focus();
-    mark(rows.findIndex((item) => item.id === picked));
+    // With nothing picked (Compare with…) the first row is the active one.
+    mark(picked === null ? 0 : rows.findIndex((item) => item.id === picked));
   }
   function close(back) {
     if (!isOpen) return;
@@ -397,6 +412,7 @@ export function chatMenu(label, load, picked, onPick, focus = null) {
       mark(to);
     }
   });
+  root.openMenu = open;
   return root;
 }
 

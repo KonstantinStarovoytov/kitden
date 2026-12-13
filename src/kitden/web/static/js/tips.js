@@ -51,6 +51,7 @@ const RULES = [
   [/^Redo…$/, () => "Makes the undone change again. It is checked against the files as they are now."],
   [/^Undo$/, () => "Puts back the files this change wrote, from their backups. A file changed since is not touched."],
   [/^Apply( all| \d+)?$/, () => "Each file is backed up before it is written and read back after. If anything fails, everything is put back."],
+  [/^Compare with…$/, () => "Shows which skills appeared in another form in another chat of this project. Reads only this computer and changes nothing."],
   [/^Rescan$/, () => "Reads every client's settings again, for changes made outside Kitden."],
 ];
 

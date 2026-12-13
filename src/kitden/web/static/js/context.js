@@ -7,10 +7,12 @@
 // a `skill.limit` row with a place the server offers; the server then answers with the estimate
 // after Apply. Several skills can be picked (Cmd or Ctrl and a press, Shift for a run in a group)
 // and turned off or on together: that too only adds their rows to the tray, one per skill.
+import { getAnswer } from "./api.js";
+import { canCompare, COMPARE, compareAsker, compareCard, needsTwo, otherChats, unavailableCard } from "./chat-compare.js";
 import { detailsCard, followTray, keepFrom } from "./details.js";
 import { chooseButton, offLine } from "./clients-choice.js";
 import { FOLD_ABOVE, groupLine, groupsOf, sideOf, turnedOn, verdictParts } from "./context-groups.js";
-import { button, el, icon, reportError, withFocusKey } from "./dom.js";
+import { busyWhile, button, el, icon, reportError, withFocusKey } from "./dom.js";
 import { headActions } from "./map-page.js";
 import { animateTo, fold, riseHead } from "./motion.js";
 import { closePanel, drawQuietly, isPanelOpen, openPanel, panelState, stepTo, whenGone } from "./panel.js";
@@ -18,7 +20,7 @@ import { banner, chatMenu, CLIENT_NAMES, folderName, mark, skeleton, STATE_WORDS
 import { dragPick, pickKeys } from "./pick.js";
 import { ALL_PROJECTS_SCOPE, skillRuleBody, skillSwitch } from "./skill-switch.js";
 import { context as libraryContext, OFF_ALL, ON_ALL, pluginSwitches, skillDetails } from "./library-details.js";
-import { current, currentError, data, dropChat, go, goTo, loadChats, loadContext, projectPath, readLibraryMap, render, retry, setContextDraft, setState, state, takeArrival } from "./store.js";
+import { current, currentError, data, dropChat, freshness, go, goTo, loadChats, loadContext, projectPath, readLibraryMap, render, retry, setContextDraft, setState, state, takeArrival } from "./store.js";
 import { addRowsToTray, addToTray, CONTEXT_NOTE, inTray, keyFor, onTray, ruleState, takeOut, tray, trayRow } from "./tray.js";
 import { CONTEXT_PICK_TIP, leftOut, PICK_BAR } from "./words.js";
 
@@ -136,7 +138,7 @@ function chipFor(card, shown) {
 // A window card. The card is no button: a button cannot hold the chat menu's button (`tag`, put
 // where the tag is). Its one click target is an empty button over the whole card; only the tag
 // sits above it.
-function windowCard(w, index, shown, card, tag = null) {
+function windowCard(w, index, shown, card, tag = null, compare = null) {
   // A card after the first is an estimate: quieter than the chat's, its word beside its number.
   const node = el("div", index ? "ctx-win est" : "ctx-win");
   node.classList.toggle("on", index === shown);
@@ -152,7 +154,10 @@ function windowCard(w, index, shown, card, tag = null) {
   short.append(w.result.short);
   node.append(hit, lampNode(windowLamp(w, index, card)), el("b", null, w.title));
   if (!index) node.append(tag || el("em", null, w.tag));
-  node.append(el("small", null, w.models), short);
+  node.append(el("small", null, w.models));
+  // Compare with… stands under the chat menu, at the end of the models' line.
+  if (compare) node.append(compare);
+  node.append(short);
   return node;
 }
 
@@ -161,6 +166,56 @@ function windowCard(w, index, shown, card, tag = null) {
 function chatButton(card, w) {
   const load = () => loadChats(card.client).then((answer) => answer.chats);
   return chatMenu(w.tag, load, card.chat.id, (id, isDefault) => pickChat(card, isDefault ? "" : id), `chat:${card.client}`);
+}
+
+// Compare with…, beside the chat menu: the same rows less the chat shown, read when it opens. A
+// pick asks for one comparison of that chat (left) and the chat shown (right), and shows it in
+// Details; the chat shown and the address stay. With no other chat the menu says what is needed.
+function compareButton(card) {
+  const right = card.chat.id;
+  const load = () => loadChats(card.client).then((answer) => otherChats(answer.chats, right));
+  const words = { id: "compare", name: COMPARE.list, empty: needsTwo(card.client), className: "chat-tag cmp-tag" };
+  const box = chatMenu(COMPARE.button, load, null, (left) => askCompare(card.client, left, right), `compare:${card.client}`, words);
+  box.classList.add("cmp-box");
+  page.compareMenu = box;
+  return box;
+}
+
+// The answer is drawn only while Context still shows the client, project and chat it was asked
+// for, no reload (a rescan, Retry, an Apply) began since, and the panel shows what it showed then
+// (a close or other Details drop it); a newer ask or a new visit drops it too.
+const comparing = compareAsker({
+  read: getAnswer,
+  scene: () => [state.view, page.client, state.project, state.chat, freshness.reloadStartedAt, panelState.current],
+  show: showCompare,
+});
+
+function askCompare(client, left, right) {
+  const work = comparing.ask({ client, project: state.project, left, right });
+  const trigger = withFocusKey(document.querySelector("#main"), `compare:${client}`);
+  (trigger ? busyWhile(trigger, work, 300) : work).catch(reportError);
+}
+
+// 200: the comparison; 409: the server's reason and Compare with… again. Any other answer is a
+// request the page should not have sent: reported as a failed read.
+function showCompare(got, pair) {
+  let card = null;
+  if (got.ok && got.data) card = compareCard(got.data);
+  else if (got.status === 409 && got.data && got.data.detail) card = unavailableCard(got.data, pair.client, compareAgain);
+  if (!card) {
+    reportError(new Error(`/api/context/compare: ${got.status}`));
+    return;
+  }
+  openPanel(detailsCard(card));
+  panelState.current = { type: "context-compare", client: pair.client };
+}
+
+// The panel closes (focus goes back to Compare with…; the address keeps the client, so the page
+// is not drawn again) and the menu opens with its rows read again.
+function compareAgain() {
+  closePanel({ keepSelection: true });
+  const menu = page.compareMenu;
+  if (menu && menu.isConnected) menu.openMenu(true);
 }
 
 // Show this chat ("" is the default) and read the page again; focus goes back to the chat menu.
@@ -271,6 +326,9 @@ export function renderContext(main, { again = false } = {}) {
   // A new visit starts with the groups as they start (groupsFor); a link's group opens.
   // A new visit starts with nothing picked.
   if (!again) Object.assign(page, { client: null, bar: { at: "", spots: new Map() }, line: { at: "", lefts: new Map() }, groups: {}, pick: noPick(), newer: null, slots: {} });
+  // A new visit drops a comparison still on its way.
+  if (!again) comparing.drop();
+  page.compareMenu = null;
   // An Overview card's ask lasts for the visit it opened: its first draw keeps it, any later visit
   // (Back, a rail link) drops it, so it never takes the focus there.
   if (!again && page.reveal) {
@@ -330,7 +388,8 @@ export function renderContext(main, { again = false } = {}) {
   const says = el("div", "ctx-says");
   if (windows.length) {
     const wins = el("div", "ctx-wins");
-    const cards = windows.map((w, i) => windowCard(w, i, index, card, i === 0 && card.chat ? chatButton(card, w) : null));
+    const first = (i) => i === 0 && card.chat;
+    const cards = windows.map((w, i) => windowCard(w, i, index, card, first(i) ? chatButton(card, w) : null, first(i) && canCompare(card, state.project) ? compareButton(card) : null));
     wins.append(cards[0], says, ...cards.slice(1));
     main.append(wins);
     if (card.chat && card.chat.picked) says.append(otherLine(card));

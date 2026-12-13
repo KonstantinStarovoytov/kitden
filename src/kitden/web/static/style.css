@@ -1354,6 +1354,35 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 /* The line on a chat picked from the menu, with the way back. */
 .ctx-other { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 900px; margin: -8px 0 18px; font-size: 13px; color: var(--ink-2); }
 .ctx-win small { grid-column: 2 / 4; font-size: 11px; color: var(--ink-3); }
+/* Compare with… (chat-compare.js) under the chat menu: the models' line makes room for it. */
+.ctx-win:has(> .cmp-box) > small { grid-column: 2; }
+.ctx-win > .cmp-box { grid-column: 3; grid-row: 2; }
+.where-empty { margin: 0; padding: 8px 10px; font-size: 12px; color: var(--ink-2); }
+/* The comparison in Details: a note, the sentence, the counts with Show all, then the rows in the
+   framed list's look: a skill's name, then what each chat showed under its column. Narrow, the
+   column names give way to each cell saying its side, so a skill reads as a stacked pair. */
+.cmp { display: grid; gap: 10px; }
+.cmp-note, .cmp-verdict, .cmp-counts { margin: 0; }
+.cmp-verdict { font-size: 14px; }
+.cmp-note, .cmp-counts { font-size: 12px; color: var(--ink-2); }
+.cmp-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.cmp-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px; }
+.cmp-link:hover { color: var(--route); text-decoration-color: var(--route); }
+.cmp-table { display: flex; flex-direction: column; border: 1px solid var(--wire); border-radius: 8px; overflow: hidden; }
+.cmp-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 10px; align-items: start; padding: 7px 10px; font-size: 12px; }
+.cmp-row + .cmp-row { border-top: 1px solid var(--wire); }
+.cmp-head { font-size: 11px; color: var(--ink-3); }
+.cmp-name { grid-column: 1 / -1; font-weight: 500; overflow-wrap: anywhere; }
+.cmp-cell { display: grid; gap: 2px; min-width: 0; }
+.cmp-side { display: none; color: var(--ink-3); }
+.cmp-why { font-size: 11px; color: var(--ink-3); }
+@media (max-width: 560px) {
+  .cmp-head { display: none; }
+  .cmp-row { grid-template-columns: minmax(0, 1fr); }
+  .cmp-cell { display: block; }
+  .cmp-side { display: inline; }
+  .cmp-why { display: block; }
+}
 .ctx-short { grid-column: 2 / 4; margin-top: 6px; font-size: 12px; color: var(--ink-2); }
 /* The verdict's counting words: a link to the skills they count, with the look of "Limit: …". */
 .ctx-count { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px; }

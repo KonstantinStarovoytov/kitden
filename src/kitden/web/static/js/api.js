@@ -13,6 +13,14 @@ export async function getJson(url) {
   return response.json();
 }
 
+// A read whose refusal says why (Compare with…'s 409): { ok, status, data }, as postJson answers.
+export async function getAnswer(url) {
+  const response = await fetch(url, { credentials: "same-origin" });
+  let data = null;
+  try { data = await response.json(); } catch { data = null; }
+  return { ok: response.ok, status: response.status, data };
+}
+
 // Why a change could not be prepared when the page gave no words: no answer at all (status 0:
 // the page stopped) or a failed one. Plain words, no status code.
 export function notPrepared(status) {

@@ -973,7 +973,7 @@ How to read it:
 
 ## Context
 
-82 cases with a test · 2 with no test yet.
+89 cases with a test · 2 with no test yet.
 
 <details>
 <summary><b>The limit line</b> · 16</summary>
@@ -1949,6 +1949,110 @@ How to read it:
 | 1 | Setup: the sample's last chat moved into a project folder with a very long name | — |
 | 2 | Open Context on Claude Code | The label reads "Last chat · Oct 1 · in " and the long name; the card's title is on one line; the label's words end in "…" and are cut; the label ends inside the card |
 | 3 | Point at the label | Its hover text is the whole label |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Compare two chats</b> · 7</summary>
+
+<details>
+<summary>C83. Twenty then sixteen: four changed rows, and Show all the rest</summary>
+
+**Why:** A person would not see which skills lost their description between two chats.<br>
+**Test:** `test_chat_compare.py::test_twenty_then_sixteen_shows_four_changed_and_show_all_the_rest`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: in project site20 an older chat sent 20 skills in full, a newer one 16 in full and 4 by name only; open Context on Claude Code in site20 | **Compare with…** shows under the chat menu |
+| 2 | Click **Compare with…** and pick the Nov 5 row | Details say "Claude Code", "Earlier" and "Later" with each chat's date and model, and "4 changed"; the rows are s16 to s19, each "Full description" then "Name only"; the columns are named Skill, Earlier, Later |
+| 3 | Click **Show all** | 20 rows |
+| 4 | Click **Show all** again | 4 rows; the chat menu still reads "Last chat · Nov 10" and the address has no chat |
+
+</details>
+<details>
+<summary>C84. The rows that could not be checked, with their reason</summary>
+
+**Why:** A skill whose file changed since would be counted as a change Kitden cannot prove.<br>
+**Test:** `test_chat_compare.py::test_the_rows_that_could_not_be_checked`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: in project lab two chats sent the same two skills, on two models, and one skill's file changed between them; open Context in lab | — |
+| 2 | Compare with the Nov 5 chat | "No confirmed changes", "Models differ.", "0 changed · 1 unknown"; one row, u1, "Unknown" with "File changed since" |
+| 3 | Click **Show all** | 2 rows |
+
+</details>
+<details>
+<summary>C85. Open and close by keyboard; focus and scroll come back</summary>
+
+**Why:** A keyboard user would lose their place after looking at a comparison.<br>
+**Test:** `test_chat_compare.py::test_open_and_close_by_keyboard_puts_focus_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context in site20; scroll a little; focus **Compare with…** and press ArrowDown | **Chats to compare** has focus, with one row |
+| 2 | Press Escape | The menu is gone; focus is on **Compare with…** |
+| 3 | Press ArrowDown, then Enter | Details say "4 changed" |
+| 4 | Press Enter on **Close** | Details are gone; focus is on **Compare with…**; the page is scrolled as before; the chat shown is the same |
+
+</details>
+<details>
+<summary>C86. On a phone each skill is a stacked pair</summary>
+
+**Why:** Two columns would not fit a narrow screen and the page would scroll sideways.<br>
+**Test:** `test_chat_compare.py::test_a_narrow_screen_shows_stacked_pairs`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a window 400 by 860 pixels; open Context in site20 and compare with the Nov 5 chat | 4 rows; each cell says its side: "Earlier: Full description", "Later: Name only", under the skill's name; nothing scrolls sideways |
+
+</details>
+<details>
+<summary>C87. A chat gone since the menu listed it: the reason, and Compare with… again</summary>
+
+**Why:** A missing log would show nothing, or another chat in its place.<br>
+**Test:** `test_chat_compare.py::test_a_log_gone_since_the_menu_listed_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context in site20 and click **Compare with…** | One row |
+| 2 | Setup: delete that chat's log; pick the row | Details are titled "Chat not found in this project" |
+| 3 | Click **Compare with…** in Details | Details close; the menu opens again with no row and says "Needs two Claude Code chats in this project." |
+
+</details>
+<details>
+<summary>C88. An answer that comes after another client is picked is dropped</summary>
+
+**Why:** A slow comparison would open over the page of another client.<br>
+**Test:** `test_chat_compare.py::test_an_answer_after_another_client_is_dropped`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: hold the comparison's answer; open Context in site20 and compare with the first row | — |
+| 2 | Click **Codex**, then let the answer go | No **Compare with…** for Codex here; no comparison opens |
+
+</details>
+<details>
+<summary>C89. Page load asks for no comparison; one chat says what is needed</summary>
+
+**Why:** Opening Context would read every chat, or offer a comparison that cannot work.<br>
+**Test:** `test_chat_compare.py::test_page_load_sends_no_comparison_and_one_chat_says_what_is_needed`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context with All projects | No **Compare with…** |
+| 2 | Open Context in solo, which has one chat, and reload | — |
+| 3 | Click **Compare with…** | No row; "Needs two Claude Code chats in this project." |
+| 4 | Press Escape | Focus is on **Compare with…**; no comparison was asked since the page opened |
 
 </details>
 
