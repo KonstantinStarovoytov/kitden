@@ -509,10 +509,19 @@ function drawWhenRead() {
   };
 }
 
+// `fn(began)` after each read of everything (reload), with when it began (performance.now()): the
+// Kit panel (kits.js) then says its comparison is older than the setup it shows.
+const readListeners = new Set();
+export function onRead(fn) {
+  readListeners.add(fn);
+  return () => readListeners.delete(fn);
+}
+
 // Everything the current place shows, after a scan or a change (the Library's map only on the
 // Library). Nothing is read for a project no longer on the list.
 export async function reload() {
-  freshness.reloadStartedAt = performance.now();
+  const began = performance.now();
+  freshness.reloadStartedAt = began;
   await loadShared();
   const library = state.view === "library";
   // Context draws a plugin's switches from the Library's map, so it reads that map too.
@@ -528,6 +537,7 @@ export async function reload() {
   // The Library's map counts only while the Library shows: it is not read elsewhere.
   freshness.lastReadFailed = Object.keys(data.errors).some((name) => !LIBRARY_READS.includes(name) || state.view === "library");
   if (!freshness.lastReadFailed) freshness.lastGoodRead = Date.now();
+  for (const fn of [...readListeners]) fn(began);
 }
 
 // A page's Retry reads everything again, so the rail's time and its note are right after it.
