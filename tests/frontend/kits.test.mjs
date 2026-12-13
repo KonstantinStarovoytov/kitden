@@ -23,7 +23,7 @@ function node(tag) {
 }
 globalThis.document = { createElement: node, createElementNS: (_, tag) => node(tag) };
 
-const { CHOOSE_PROJECT, FAILED, kitRow, kitSession, kitState, NOT_UTF8, readKitFile, rowsLook, TOO_LARGE } = await import('../../src/kitden/web/static/js/kits.js');
+const { CHOOSE_PROJECT, CONFLICT, FAILED, KIT_MAX, kitRow, kitSession, kitState, NOT_UTF8, PRESENT, readKitFile, rowsLook, TOO_LARGE, WARN } = await import('../../src/kitden/web/static/js/kits.js');
 
 const SOURCE = readFileSync(new URL('../../src/kitden/web/static/js/kits.js', import.meta.url), 'utf8');
 const row = (key, name = key) => ({ ordinal: 1, name, kind: 'skill', key, status: `S-${key}`, reason: `R-${key}.` });
@@ -50,6 +50,18 @@ test('the file is read as bytes and decoded strictly, its text untouched', async
   assert.equal(read, false);
   assert.deepEqual(await readKitFile(new Blob([new Uint8Array(64 * 1024).fill(32)])), { text: ' '.repeat(64 * 1024) });
   assert.equal(await readKitFile(null), null);
+  // A byte order mark is kept, so the server's parser refuses the file as it would any other way.
+  const marked = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode('{}')]);
+  assert.deepEqual(await readKitFile(new Blob([marked])), { text: '\uFEFF{}' });
+});
+
+test('the limit, the words and the status keys are the server ones', () => {
+  const kits = readFileSync(new URL('../../src/kitden/kits.py', import.meta.url), 'utf8');
+  const words = readFileSync(new URL('../../src/kitden/views/words.py', import.meta.url), 'utf8');
+  assert.match(kits, new RegExp(`^MAX_BYTES = ${KIT_MAX / 1024} \\* 1024$`, 'm'));
+  for (const said of [TOO_LARGE, NOT_UTF8]) assert.ok(kits.includes(`KitError("${said}")`), said);
+  const keys = words.slice(words.indexOf('KIT_STATUS'), words.indexOf('KIT_REASON'));
+  for (const key of new Set([...PRESENT, ...CONFLICT, ...WARN])) assert.ok(keys.includes(`"${key}": `), key);
 });
 
 test('the rows say all here, partial or conflict by their keys', () => {
@@ -214,7 +226,7 @@ test('nothing about the Kit is kept: no storage, address or history, no markup, 
 // only; what is shared and left out is drawn from text nodes; any change drops the document; the
 // yes to contact GitHub is its own ask; the download is the server's text.
 const SHARE_SOURCE = readFileSync(new URL('../../src/kitden/web/static/js/kit-share.js', import.meta.url), 'utf8');
-const { kitBlob, kitFields, KIT_FILE, NO_ITEMS, NOT_LISTED, PICKABLE, saveKit, shareItems, shareRow, shareSession, shareState } = await import('../../src/kitden/web/static/js/kit-share.js');
+const { GITHUB, githubNotice, kitBlob, kitFields, KIT_FILE, NO_ITEMS, NOT_LISTED, saveKit, shareItems, shareRow, shareSession, shareState } = await import('../../src/kitden/web/static/js/kit-share.js');
 
 const KIT = '{\n  "version": 1,\n  "items": [\n    {\n      "kind": "skill",\n      "name": "review",\n      "repo": "demo-owner/review-skills",\n      "commit": "c0ffee0000000000000000000000000000000000",\n      "path": "skills/review"\n    }\n  ]\n}\n';
 const MAP = {
@@ -297,7 +309,7 @@ test('the request holds ids only: the items, the picked catalog results, and a y
 });
 
 test('each answer of the export route is one state, in the server words', () => {
-  const excluded = [{ item: ids.private, reason: PICKABLE[0], download: false }];
+  const excluded = [{ item: ids.private, reason: 'No public reference', download: false, pick: true }];
   assert.deepEqual(shareState(made({ kit: KIT, shared: [{ item: ids.review, label: null }], excluded })), { state: 'doc', kit: KIT, shared: [{ item: ids.review, label: null }], excluded });
   assert.deepEqual(shareState(made({ detail: 'None of these items can be shared.', excluded }, 422)), { state: 'none', message: 'None of these items can be shared.', excluded });
   assert.deepEqual(shareState(made({ detail: 'Codex is turned off in Kitden.' }, 409)), { state: 'failed', message: 'Codex is turned off in Kitden.', again: false });
@@ -378,22 +390,33 @@ test('what is shared and left out is drawn from text nodes, in the server words'
   assert.equal(tile.children[0].dataset.icon, 'sparkles');
   assert.deepEqual(words.children.map((n) => n.textContent), [name, 'Skill · Matches this public copy']);
   assert.equal(shareRow({ id: ids.plugin, kind: 'plugin', name: 'team-tools' }, null).children[1].children[1].textContent, 'Plugin');
-  assert.equal(shareRow({ id: ids.private, kind: 'skill', name: 'private' }, PICKABLE[0]).children[1].children[1].textContent, 'Skill · No public reference');
+  assert.equal(shareRow({ id: ids.private, kind: 'skill', name: 'private' }, 'No public reference').children[1].children[1].textContent, 'Skill · No public reference');
   // The fields the file holds, read from the server's text for showing.
   assert.deepEqual(kitFields(KIT), [{ title: 'review', path: 'demo-owner/review-skills', key: 'c0ffee0000000000000000000000000000000000', summary: 'skills/review' }]);
   assert.deepEqual(kitFields('not json'), []);
 });
 
-test('the reasons a catalog result can answer are the server words', () => {
-  const sources = readFileSync(new URL('../../src/kitden/views/kit_sources.py', import.meta.url), 'utf8');
-  for (const reason of PICKABLE) assert.ok(sources.includes(`= "${reason}"`), reason);
+test('choosing again replaces the earlier pick for that item', async () => {
+  const { asks, session } = sharing();
+  await session.target({ project: 'p1', client: 'claude_code' });
+  session.toggle(ids.review);
+  session.choose(ids.review, 'a'.repeat(24));
+  session.choose(ids.review, 'b'.repeat(24));
+  assert.deepEqual(asks.map((a) => a.body.chosen), [{ [ids.review]: 'a'.repeat(24) }, { [ids.review]: 'b'.repeat(24) }]);
 });
 
 test('the page says Kitden will contact GitHub before the button that lets it, and never in the demo', () => {
-  // The notice is drawn before its button, and only a row the server marks gets them.
+  // The notice is drawn before its button, and only a row the server marks gets them; the same
+  // for Choose a public copy…, whose rows the server marks `pick`.
   assert.ok(SHARE_SOURCE.includes('github, getCopy'));
   assert.ok(SHARE_SOURCE.includes('row.download'));
-  assert.match(SHARE_SOURCE, /const offers = \(row\) => !data\.demo && /);
+  assert.match(SHARE_SOURCE, /const offers = \(row\) => !data\.demo && row\.pick === true;/);
+});
+
+test('the GitHub notice is true for one copy and for several', () => {
+  assert.equal(githubNotice(1), GITHUB);
+  assert.equal(githubNotice(1), 'Kitden will contact GitHub to download the public copy.');
+  assert.equal(githubNotice(3), 'Kitden will contact GitHub to download the public copies.');
 });
 
 test('the download is the server text, byte for byte, as kitden-kit.json', async () => {

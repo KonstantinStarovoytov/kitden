@@ -69,6 +69,8 @@ REPEATED = "Another item here has this name"
 RENAMED = "Named differently from the public copy"
 SHADOWED = "Another copy with this name loads instead"
 UNKNOWN_PLACE = "Choose a project Kitden knows."
+# The reasons a catalog result the sender picks (again) can answer.
+PICKABLE = frozenset({NO_REFERENCE, NOT_DOWNLOADED, DIFFERENT, NOT_THIS, SEARCH_AGAIN})
 # The label of a skill shared by the sender's own choice of a catalog result.
 MATCHES = "Matches this public copy"
 REGISTRY = "Official MCP Registry"  # discovery.registry_rows' source

@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-49 cases with a test · 8 with no test yet.
+51 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -958,7 +958,7 @@ How to read it:
 </details>
 
 <details>
-<summary><b>Open a Kit</b> · 9</summary>
+<summary><b>Open a Kit</b> · 10</summary>
 
 <details>
 <summary>L33. A Kit compares with a project and keeps every row</summary>
@@ -1082,11 +1082,25 @@ How to read it:
 | 3 | Press Esc | The drawer closes |
 
 </details>
+<details>
+<summary>L51. A rescan while comparing leaves no old rows</summary>
+
+**Why:** rows of another client or file would stay on screen after a late answer<br>
+**Test:** `test_kits.py::test_a_rescan_while_comparing_leaves_no_old_rows`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open a Kit on atlas; hold the next answer; Codex | The Claude Code rows fade while it loads |
+| 2 | **Rescan**, then let the answer through | "Your setup was read again."; no rows |
+| 3 | **Compare again** | Codex's rows |
+
+</details>
 
 </details>
 
 <details>
-<summary><b>Share setup</b> · 8</summary>
+<summary><b>Share setup</b> · 9</summary>
 
 These run on two sandbox homes made from the test fixtures, with an offline catalog: A shares, B
 compares.
@@ -1203,6 +1217,21 @@ compares.
 | 2 | Press demo-owner/review-skills, then All | No catalog search is asked; no address asked holds the name |
 | 3 | **Search** | One search, with the name |
 | 4 | **Back** | The review, asked again; focus on the row's **Choose a public copy…**; **Back** again: the skill is still ticked |
+
+</details>
+<details>
+<summary>L50. A second press while asking sends nothing, and a late answer leaves no rows</summary>
+
+**Why:** a double press could report a false download failure, or old rows could stay after a rescan<br>
+**Test:** `test_kits.py::test_a_second_press_while_asking_sends_nothing_and_a_late_answer_leaves_no_rows`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In A, tick lint; **Make Kit**; **Choose a public copy…**; pick lint | The GitHub line and **Download from GitHub** |
+| 2 | Hold the answer; **Download from GitHub**, then press it again | It and the row's **Choose a public copy…** are disabled; one request says yes |
+| 3 | **Rescan**, then let the answer through | "Your setup was read again."; no rows, no GitHub line, no Download |
+| 4 | **Make Kit** | lint is shared, "Matches this public copy" |
 
 </details>
 

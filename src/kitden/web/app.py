@@ -184,6 +184,7 @@ from kitden.views.inventory import (
 )
 from kitden.views.kit_sources import (
     NOT_DOWNLOADED,
+    PICKABLE,
     UNKNOWN_PLACE,
     local_scope,
     place_problem,
@@ -2324,11 +2325,13 @@ def create_app(
         except ValueError as error:  # the place went away meanwhile: a fixed text
             return _error(str(error), 409)
         # A download is offered once: after a yes, a copy still not found is not offered again.
+        # `pick`: a catalog result the sender picks can answer the reason. Neither in the demo.
         excluded = [
             {
                 "item": e.item,
                 "reason": e.reason,
                 "download": e.reason == NOT_DOWNLOADED and not stand_ins and fetch is None,
+                "pick": e.reason in PICKABLE and not stand_ins,
             }
             for e in found.excluded
         ]

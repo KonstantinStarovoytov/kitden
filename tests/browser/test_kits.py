@@ -381,6 +381,40 @@ def test_a_rescan_marks_the_rows_and_compare_again_reads_them(page, kit_file):
     expect(panel.get_by_role("button", name="Compare again")).to_be_hidden()
 
 
+def held_first(held: list):
+    """A route handler that holds the first request in `held` and lets the others through."""
+
+    def handle(route):
+        if held:
+            route.continue_()
+        else:
+            held.append(route)
+
+    return handle
+
+
+def test_a_rescan_while_comparing_leaves_no_old_rows(page, kit_file):
+    panel = open_add(page)
+    pick_file(page, panel, kit_file)
+    pick_project(panel, "atlas")
+    expect(rows(panel)).to_have_count(len(ROWS))
+    held: list = []
+    page.route(f"**{COMPARE}", held_first(held))
+    with page.expect_request(lambda r: r.url.endswith(COMPARE)):
+        panel.get_by_role("group", name="Client").get_by_role("button", name="Codex").click()
+    with page.expect_response(lambda r: "/api/overview" in r.url, timeout=15000):
+        page.locator("#rescan").click()
+    assert len(held) == 1
+    with page.expect_response(lambda r: r.url.endswith(COMPARE)):
+        held[0].continue_()
+    # Claude Code's rows are not Codex's: none stay; the answer is stale, so none come.
+    expect(panel.locator(".kit-note")).to_have_text("Your setup was read again.")
+    expect(rows(panel)).to_have_count(0)
+    with page.expect_response(lambda r: r.url.endswith(COMPARE)):
+        panel.get_by_role("button", name="Compare again").click()
+    expect(rows(panel)).to_have_count(len(ROWS))
+
+
 def test_a_narrow_window_compares_in_the_drawer(browser, demo, kit_file):
     context = browser.new_context(viewport={"width": 390, "height": 844})
     page, errors = new_tab(context, demo.url)
@@ -606,7 +640,44 @@ def test_a_skill_is_checked_against_github_only_after_a_yes(browser, sender):
         expect(listed(panel, "Shared").first).to_contain_text("Skill · Matches this public copy")
         expect(panel.get_by_text(GITHUB_NOTICE)).to_be_hidden()
         expect(panel.get_by_role("button", name="Download", exact=True)).to_be_visible()
-        # Asked three times: nothing public, not on this computer yet, then shared.
+        # Refused twice (nothing public, then not on this computer yet); the third ask shared it.
+        assert [status for url, status in refused if url.endswith(EXPORT)] == [422, 422]
+
+
+def test_a_second_press_while_asking_sends_nothing_and_a_late_answer_leaves_no_rows(
+    browser, sender
+):
+    with refusing_tab(browser, sender) as (page, refused):
+        sent = exports(page)
+        panel = open_share(page, sender)
+        tick(panel, "lint")
+        make_kit(page, panel)
+        pick_public_copy(page, panel, "lint", PUBLIC, "lint")
+        held: list = []
+        page.route(f"**{EXPORT}", held_first(held))
+        get = panel.get_by_role("button", name="Download from GitHub")
+        with page.expect_request(lambda r: r.url.endswith(EXPORT)):
+            get.click()
+        # While it loads, neither the GitHub button nor the row's button asks again.
+        expect(get).to_be_disabled()
+        choose = listed(panel, "Left out").first.get_by_role("button", name="Choose a public copy…")
+        expect(choose).to_be_disabled()
+        get.click(force=True)
+        page.wait_for_timeout(300)
+        assert [r.post_data_json.get("download") for r in sent] == [None, None, True]
+        # A rescan while it loads: the answer comes stale, and the rows asked before it go.
+        with page.expect_response(lambda r: "/api/overview" in r.url, timeout=15000):
+            page.locator("#rescan").click()
+        assert len(held) == 1
+        with page.expect_response(lambda r: r.url.endswith(EXPORT)):
+            held[0].continue_()
+        expect(note(panel)).to_have_text("Your setup was read again.")
+        expect(panel.locator(".kit-row")).to_have_count(0)
+        expect(panel.get_by_text(GITHUB_NOTICE)).to_be_hidden()
+        expect(panel.get_by_role("button", name="Download", exact=True)).to_be_hidden()
+        with page.expect_response(lambda r: r.url.endswith(EXPORT)):
+            panel.get_by_role("button", name="Make Kit").click()
+        expect(listed(panel, "Shared").first).to_contain_text("Skill · Matches this public copy")
         assert [status for url, status in refused if url.endswith(EXPORT)] == [422, 422]
 
 

@@ -28,9 +28,9 @@ export const READ_AGAIN = "Your setup was read again.";
 export const KIND_WORDS = { skill: "Skill", plugin: "Plugin", mcp: "MCP server" };
 export const KIND_ICONS = { skill: "sparkles", plugin: "puzzle", mcp: "server" };
 // The server's keys (views/words.py KIT_STATUS): here or the same files, a conflict, or a doubt.
-const PRESENT = ["here", "same"];
-const CONFLICT = ["source", "edits", "copies"];
-const WARN = [...CONFLICT, "unsure"];
+export const PRESENT = ["here", "same"];
+export const CONFLICT = ["source", "edits", "copies"];
+export const WARN = [...CONFLICT, "unsure"];
 
 // The file's text, decoded strictly so bad bytes reach no one as other text: { text }, or
 // { error } with the words to show. A file over 64 KiB is not read at all.
@@ -45,7 +45,8 @@ export async function readKitFile(file) {
   }
   if (bytes.byteLength > KIT_MAX) return { error: TOO_LARGE };
   try {
-    return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+    // A byte order mark stays, so the server's parser answers for it as for any other file.
+    return { text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) };
   } catch {
     return { error: NOT_UTF8 };
   }
@@ -255,6 +256,8 @@ export function openKit(result) {
   const replace = button(REPLACE, () => replaceInput.click(), "btn ghost small add-more");
 
   // Focus that was on a part the state hides or replaces goes to the first row, or to Replace.
+  // An answer that came stale shows no rows: the ones on screen were asked before it.
+  let asking = false;
   const show = (view) => {
     const active = document.activeElement;
     const had = active === action || list.contains(active);
@@ -267,10 +270,11 @@ export function openKit(result) {
       if (rows[0]) rows[0].tabIndex = 0;
       list.replaceChildren(...rows);
       list.dataset.look = view.look;
-    } else if (view.state !== "loading" && !view.stale) {
+    } else if (view.state !== "loading" && (!view.stale || asking)) {
       list.replaceChildren();
       delete list.dataset.look;
     }
+    asking = view.state === "loading";
     note.textContent = view.stale ? READ_AGAIN : view.message || "";
     note.hidden = !note.textContent;
     note.classList.toggle("error", ["invalid", "failed"].includes(view.state));

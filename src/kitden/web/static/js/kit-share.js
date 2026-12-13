@@ -20,6 +20,9 @@ export const BACK = "Back";
 export const CHOOSE_COPY = "Choose a public copy…";
 export const PICK_TITLE = "Choose a public copy";
 export const GITHUB = "Kitden will contact GitHub to download the public copy.";
+export const GITHUB_MANY = "Kitden will contact GitHub to download the public copies.";
+// The notice for `count` copies to download: one yes covers them all.
+export const githubNotice = (count) => (count > 1 ? GITHUB_MANY : GITHUB);
 export const FROM_GITHUB = "Download from GitHub";
 export const SHARED = "Shared";
 export const LEFT_OUT = "Left out";
@@ -28,9 +31,6 @@ export const NOT_LISTED = "Could not read the items.";
 export const NOT_MADE = "Could not make the Kit.";
 export const KIT_FILE = "kitden-kit.json";
 const EXPORT = "/api/kits/export";
-// The server's reasons (views/kit_sources.py NO_REFERENCE, NOT_DOWNLOADED) that a catalog result
-// the sender picks can answer.
-export const PICKABLE = ["No public reference", "This public copy is not on this computer yet"];
 
 // The items a client loads in the project, from the Library's map (/api/library-map): its own
 // plugins and skills, each once, by its first inventory id there. A plugin's parts are not items.
@@ -324,12 +324,15 @@ export function openShare() {
   };
 
   // What the server said of each item, by id: the ticked items are the page's own Library rows.
+  // A row the server marks `pick` can take a catalog result, again after a wrong one.
   const named = (id) => session.items.find((item) => item.id === id) || { id, kind: "", name: id };
-  const offers = (row) => !data.demo && PICKABLE.includes(row.reason);
+  const offers = (row) => !data.demo && row.pick === true;
   const leftRow = (row) => {
     const item = named(row.item);
     return shareRow(item, row.reason, offers(row) ? button(CHOOSE_COPY, () => choose(item), "btn small") : null);
   };
+  // An answer that came stale shows no rows: the ones on screen were asked before it.
+  let asking = false;
   const showReview = (view) => {
     const loading = view.state === "loading";
     for (const list of [shared, left]) {
@@ -337,17 +340,24 @@ export function openShare() {
       list.classList.toggle("kit-stale", Boolean(view.stale));
       list.setAttribute("aria-busy", String(loading));
     }
-    if (!loading && !view.stale) {
-      const sharing = view.state === "doc" ? view.shared : [];
-      const leaving = ["doc", "none"].includes(view.state) ? view.excluded : [];
+    if (!loading && (!view.stale || asking)) {
+      const fresh = !view.stale;
+      const sharing = fresh && view.state === "doc" ? view.shared : [];
+      const leaving = fresh && ["doc", "none"].includes(view.state) ? view.excluded : [];
       shared.replaceChildren(...sharing.map((row) => shareRow(named(row.item), row.label)));
       left.replaceChildren(...leaving.map(leftRow));
       sharedHead.textContent = `${SHARED} · ${sharing.length}`;
       leftHead.textContent = `${LEFT_OUT} · ${leaving.length}`;
-      const rows = view.state === "doc" ? kitFields(view.kit) : [];
+      const rows = fresh && view.state === "doc" ? kitFields(view.kit) : [];
       fields.replaceChildren(...(rows.length ? [technical(rows)] : []));
-      github.hidden = getCopy.hidden = !leaving.some((row) => row.download);
+      const fetching = leaving.filter((row) => row.download).length;
+      github.textContent = githubNotice(fetching);
+      github.hidden = getCopy.hidden = !fetching;
     }
+    asking = loading;
+    // While an ask loads, its buttons cannot ask again.
+    getCopy.disabled = loading;
+    for (const choice of left.querySelectorAll("button")) choice.disabled = loading;
     wait.hidden = !(loading && !shared.children.length && !left.children.length);
     sharedHead.hidden = shared.hidden = !shared.children.length;
     leftHead.hidden = left.hidden = !left.children.length;
