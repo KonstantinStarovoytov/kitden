@@ -438,3 +438,24 @@ def test_a_chat_in_no_known_project_names_none(page):
     card = _card(page)
     assert card["chat"]["id"] == "only"
     assert card.get("chat_project") is None
+
+
+def test_the_policy_files_say_what_the_request_and_the_answer_hold():
+    """PRIVACY.md and the plugin's README name every field of a side and of the request."""
+    root = Path(__file__).parents[2]
+    request = "The request holds the project's id and the two chats' log file names."
+    answer = (
+        "The answer holds each chat's log file name, date, model, window and who started it,"
+        " and each skill's name and how each list showed it"
+    )
+    assert {f.name for f in dataclasses.fields(cc.Side)} == {
+        "chat",
+        "date",
+        "model",
+        "window",
+        "started_by",
+    }
+    for name in ("PRIVACY.md", "plugins/kitden/README.md"):
+        words = " ".join((root / name).read_text().split())
+        assert request in words, name
+        assert answer in words, name
