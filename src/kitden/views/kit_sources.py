@@ -525,6 +525,14 @@ def _local_skill(discovery, origins, item: Item, ref: KitSkill) -> LocalSkill:
     return LocalSkill(readable=True, enabled=enabled, source=source, content=content)
 
 
+def _same(path: Path, folder: Path) -> bool:
+    """Whether `path` is `folder` itself (same file, whatever the case of its name)."""
+    try:
+        return os.path.samefile(path, folder)
+    except OSError:
+        return False
+
+
 def _opened(path: Path) -> bool | None:
     """True when `path` can be listed and entered, False when it cannot, None when it is not
     there. A link is not followed: it counts as not opened."""
@@ -629,7 +637,7 @@ def local_scope(
             continue
         name, own = rows[key].name, _folder(found[0])
         # The copy itself, under any root that links to it, is read.
-        others = [r for r in roots if own is None or _real(r / name) != _real(own)]
+        others = [r for r in roots if own is None or not _same(r / name, own)]
         if any(_unread(root, name) for root in others):
             twins.add(key)
     return LocalScope(skills=skills, complete=complete, unread_twins=frozenset(twins))
