@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-62 cases with a test · 8 with no test yet.
+65 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1238,7 +1238,7 @@ compares.
 </details>
 
 <details>
-<summary><b>Add a Kit's skills</b> · 11</summary>
+<summary><b>Add a Kit's skills</b> · 14</summary>
 
 On the sample served as `kitden open` serves a home, with GitHub answering from a table at one commit (tidy, and fmt with a script and a SKILL.md longer than the page is given), and the sample's broken Cursor file made whole so an add's place is known. The Kit is compared with Codex in atlas, whose `.agents/skills` folder is there already.
 
@@ -1254,9 +1254,9 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Open the Kit (tidy, fmt, a plugin, a server); atlas; Codex | Two check boxes, none ticked; no **Check selected sources** |
 | 2 | Tick tidy and fmt; **Check selected sources** | "2 sources to check." and "Kitden will contact GitHub to check the selected public revisions."; **Technical details** name the repository, commit and folders |
 | 3 | **Cancel** | No source check asked; nothing fetched |
-| 4 | **Check selected sources**, **Check** | One request: the file's text, rows 1 and 2, the project and Codex; only those two folders at that commit are fetched; both rows say "Checked" |
+| 4 | **Check selected sources**, **Check** | One request: the file's text, rows 1 and 2, atlas's id and Codex; GitHub is asked for exactly the file list at that commit and the two skills' files; both rows say "Checked" |
 | 5 | Open fmt's **Details** | "run.sh · Script", "Only the start of SKILL.md is shown.", Codex, the folder in atlas, **Open on GitHub** to the folder at that commit |
-| 6 | **Preview selected** | One batch preview of two `skill.install` rows with the checked ids and the project; "2 changes in preview"; the rows say "In preview" |
+| 6 | **Preview selected** | One batch preview of two `skill.install` rows with the checked ids and atlas's id; "2 changes in preview"; the rows say "In preview" |
 | 7 | **Cancel all** | The rows say "Checked" again; the home is the same, folders and links included |
 
 </details>
@@ -1269,10 +1269,10 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Check and preview tidy and fmt; **Apply all** | **Undo all** shows; the panel says "Your setup was read again."; the ticks are off; no **Preview selected** |
+| 1 | Check and preview tidy and fmt; **Apply all** | While the server reads the setup again, the bar never says stale, lost or "Preview again", and says "Applied"; focus stays on the page; **Undo all** shows; the panel says "Your setup was read again."; the ticks are off; no **Preview selected** |
 | 2 | Compare the home with before | Only tidy and fmt in atlas's `.agents/skills` are new |
 | 3 | **Compare again** | Both rows say "Already here" and cannot be ticked |
-| 4 | Changes → Undo on "Added tidy…" | The home is as before, folders included |
+| 4 | Changes → Undo on "Added tidy…" | The toast says "The previous settings are back."; the home is as before, folders included |
 
 </details>
 <details>
@@ -1296,7 +1296,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Apply tidy and fmt; add a line to tidy's SKILL.md; **Undo all** | The Undo is blocked and says why; the edited file keeps the line |
+| 1 | Apply tidy and fmt; add a line to tidy's SKILL.md; **Undo all** | The toast says "Undo stopped: " and why; the edited file keeps the line |
 
 </details>
 <details>
@@ -1387,8 +1387,48 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Check and preview tidy and fmt; give Cursor a tidy in atlas; **Apply all** | 409 with the server's reason; the bar says "Nothing was changed" and that reason; **Preview again**; both rows still in the tray; nothing written |
+| 1 | Check and preview tidy and fmt; give Cursor a tidy in atlas; **Apply all** | 409 with the server's reason; the bar says "Nothing was changed" and that reason; **Preview again**; both rows still in the tray; only Cursor's tidy is new in the home |
 | 2 | Look at the panel | "Your setup was read again."; the ticks are kept; no **Preview selected** |
+
+</details>
+
+<details>
+<summary>L62. Only the ticked reference is asked from GitHub</summary>
+
+**Why:** a check could fetch a skill the person did not pick<br>
+**Test:** `test_kits.py::test_only_the_ticked_reference_is_asked_from_github`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Kit; atlas; Codex; tick tidy only (fmt is missing too); check | Row 1 only is asked; GitHub is asked for the file list at that commit and tidy's file, nothing with `skills/fmt`; fmt still says "Missing" |
+
+</details>
+<details>
+<summary>L63. A tray filled while the check is out keeps the Kit out</summary>
+
+**Why:** the Kit's adds could join an unrelated change, or a disabled button could promise a preview<br>
+**Test:** `test_kits.py::test_a_tray_filled_while_the_check_is_out_keeps_the_kit_out`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Tick tidy; check, and hold the answer | — |
+| 2 | Delete on a link of the Library map | An unrelated change waits in the tray; the panel stays open |
+| 3 | Let the answer through | tidy says "Checked"; "Apply or cancel the changes in preview first." in place of the buttons: no **Preview selected**, no **Check selected sources**; the tray is as it was |
+
+</details>
+<details>
+<summary>L64. A preview refused for one row says so on that row</summary>
+
+**Why:** a refused row could not be told from the others, or the rest could join without it<br>
+**Test:** `test_kits.py::test_a_preview_refused_for_one_row_says_so_on_that_row`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Check tidy and fmt; tidy's checked copy goes; **Preview selected** | 422 naming tidy's request: "Check this skill's source again." on tidy, which says "Missing"; fmt still "Checked"; nothing joins the tray; **Preview selected** is off |
+| 2 | Untick tidy; check; **Preview selected** | "Add fmt to Codex…" in the tray |
 
 </details>
 
