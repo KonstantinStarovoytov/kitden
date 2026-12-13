@@ -163,7 +163,12 @@ def _path_ok(value: str) -> bool:
     if len(value) > MAX_PATH:
         return False
     parts = value.split("/")
-    return len(parts) <= MAX_PATH_PARTS and all(_name_ok(part) for part in parts)
+    return len(parts) <= MAX_PATH_PARTS and all(_part_ok(part) for part in parts)
+
+
+def _part_ok(part: str) -> bool:
+    # One leading dot is allowed (.claude/skills/x), but never the part .git.
+    return len(part) <= 100 and part.lower() != ".git" and _name_ok(part.removeprefix("."))
 
 
 CHECKS = {

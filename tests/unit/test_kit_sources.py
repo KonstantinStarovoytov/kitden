@@ -990,3 +990,18 @@ def test_only_names_with_no_copy_are_looked_for(sandbox_b, monkeypatch):
     monkeypatch.setattr(kit_sources, "_unread", counted)
     compare(home, project, recipient_kit())
     assert set(asked) == {"absent"}
+
+
+def test_a_public_path_through_a_hidden_folder_is_shared_but_not_through_dot_git(
+    sandbox_a, tmp_path
+):
+    home, _, _ = sandbox_a
+    inventory = build_inventory(home)
+    review = next(i for i in inventory.items if i.name == "review" and i.client == "claude_code")
+    cached = tmp_path / "public"
+    cached.mkdir()
+    (cached / "SKILL.md").write_text("---\nname: review\n---\nBody\n")
+    shared = kit_sources._named(review, cached, "review", (PUBLIC, COMMIT, ".claude/skills/review"))
+    assert shared.ref == KitSkill("review", PUBLIC, COMMIT, ".claude/skills/review")  # type: ignore[union-attr]
+    left = kit_sources._named(review, cached, "review", (PUBLIC, COMMIT, "a/.git/review"))
+    assert left == kit_sources.Exclusion(review.id, kit_sources.CANNOT_WRITE)

@@ -321,6 +321,7 @@ cannot be shared from the page yet. In Library, pick a project, then **Share set
 client and tick items, then **Make Kit**.
 
 - **Shared** lists what the file holds; **Left out** says why each other item is not in it.
+  A skill in a hidden folder such as `.claude/skills` can be shared; a path through `.git` cannot.
 - **Choose a public copy…** on a left-out item puts its name in a catalog search; nothing is
   sent until you press **Search**. Pick the public item it is a copy of, and Kitden checks that
   the files match. **Back** returns to the Kit with your ticks. When that public copy is not on this computer
