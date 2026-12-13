@@ -9,6 +9,7 @@ import zipfile
 import zlib
 from email.message import Message
 from http.client import IncompleteRead
+from pathlib import Path
 from urllib.error import HTTPError
 
 import pytest
@@ -1814,3 +1815,80 @@ def test_the_new_and_changed_kit_words():
     assert discovery.KIT_MORE == "This folder holds more than one skill or a plugin."
     assert KIT_READERS == "Who reads that folder changed."
     assert KIT_PLACE == "The folder this skill goes to changed."
+
+
+# --- Follow-up: limits before a cache hit; a digest or walk that fails is no match ------------
+
+
+def _filled_cache(source, files, path="skills/tidy"):
+    cache = source._cache_folder(KIT_REPO, SHA, path)
+    for name, text in files.items():
+        (cache / name).parent.mkdir(parents=True, exist_ok=True)
+        (cache / name).write_text(text)
+    return cache
+
+
+@pytest.mark.parametrize(
+    ("files", "limit", "reason"),
+    [
+        ({f"skills/tidy/f{n}.md": "x" for n in range(200)}, None, "KIT_TOO_MANY"),
+        ({"skills/tidy/big.md": "x" * 400}, 300, "KIT_TOO_LARGE"),
+    ],
+)
+def test_a_cached_copy_keeps_the_fetch_limits(tmp_path, monkeypatch, files, limit, reason):
+    files = {"skills/tidy/SKILL.md": TIDY, **files}
+    seen = kit_github(monkeypatch, files)
+    if limit is not None:
+        monkeypatch.setattr(discovery, "MAX_BYTES", limit)
+    source = Discovery(tmp_path)
+    _filled_cache(source, files)  # matches the tree exactly
+    assert resolve(source, kit_row()) == getattr(discovery, reason)
+    assert seen == [TREE] and not source._kits
+
+
+def test_a_cached_file_larger_than_the_tree_says_is_not_read(tmp_path, monkeypatch):
+    seen = kit_github(monkeypatch, PINNED)
+    source = Discovery(tmp_path)
+    big = "x" * 5000
+    _filled_cache(source, {**PINNED, "skills/tidy/notes.md": big})
+    read = []
+    real = Path.read_bytes
+
+    def reading(self):
+        data = real(self)
+        read.append(len(data))
+        return data
+
+    monkeypatch.setattr(Path, "read_bytes", reading)
+    assert isinstance(resolve(source, kit_row()), discovery.KitRecord)
+    assert len(big) not in read  # the size differed: fetched again without reading it
+    assert len(seen) == 3
+
+
+def test_a_digest_that_cannot_be_made_is_never_verified(tmp_path, monkeypatch):
+    seen = kit_github(monkeypatch, PINNED)
+    source = Discovery(tmp_path)
+    monkeypatch.setattr(discovery, "digest", lambda folder: (_ for _ in ()).throw(OSError("x")))
+    source.checkout(KIT_REPO, SHA, "skills/tidy", exact=True)
+    assert (KIT_REPO, SHA, "skills/tidy") not in source._verified
+    seen.clear()
+    # Not taken as checked: the next check compares with the tree again.
+    source.checkout(KIT_REPO, SHA, "skills/tidy", exact=True)
+    assert seen == [TREE]
+
+
+def test_a_walk_error_while_comparing_the_cache_is_a_mismatch(tmp_path, monkeypatch):
+    seen = kit_github(monkeypatch, PINNED)
+    source = Discovery(tmp_path)
+    cache = _filled_cache(source, PINNED)
+    walk = discovery.os.walk
+
+    def failing(top, **options):
+        if Path(top) == cache:  # the cache, not the new fetch
+            options["onerror"](PermissionError("cannot list"))
+            return iter(())
+        return walk(top, **options)
+
+    monkeypatch.setattr(discovery.os, "walk", failing)
+    assert isinstance(resolve(source, kit_row()), discovery.KitRecord)
+    assert len(seen) == 3  # not trusted: fetched again

@@ -434,7 +434,7 @@ class Discovery:
         self._kits_lock = threading.Lock()  # resolve may run in several threads at once
         # Sources (repo, commit, folder) whose cached copy a Kit check compared with the pinned
         # tree in this run, with the copy's digest then.
-        self._verified: dict[tuple[str, str, str], str | None] = {}
+        self._verified: dict[tuple[str, str, str], str] = {}
 
     def sources(self) -> list[dict]:
         try:
@@ -816,11 +816,14 @@ class Discovery:
             nodes = _kit_nodes(
                 tree_nodes(repo, commit, "This repository is too large to install."), subfolder
             )
+            _kit_limits(nodes, subfolder)  # before a cached copy is read, too
             if not (folder.is_dir() and _same_files(folder, nodes)):
                 self._fetch(repo, commit, subfolder, folder, nodes)
         finally:
             _GITHUB_ONLY.reset(token)
-        self._verified[source] = _digest(folder)
+        made = _digest(folder)
+        if made is not None:  # a digest that could not be made is never taken as checked
+            self._verified[source] = made
         return folder
 
     def _fetch(
@@ -1051,19 +1054,44 @@ def _kit_nodes(nodes: list[dict], subfolder: str) -> list[dict]:
     return [n for n in inside if n["type"] == "blob"]
 
 
+def _kit_limits(nodes: list[dict], subfolder: str) -> None:
+    """The fetch's count and size limits, on the sizes the tree gives: a folder skill has at
+    most 200 files, a root skill's repository at most 5000, and either at most MAX_BYTES."""
+    sizes = [n.get("size") for n in nodes]
+    total = sum(size for size in sizes if type(size) is int and size >= 0)
+    if len([size for size in sizes if type(size) is int and size >= 0]) != len(sizes):
+        raise ValueError(KIT_INCOMPLETE)
+    if subfolder and len(nodes) > 200:
+        raise ValueError("This skill has too many files to install.")
+    if len(nodes) > 5000 or total > MAX_BYTES:
+        raise ValueError(
+            "This skill is too large to install."
+            if subfolder
+            else "This repository is too large to install."
+        )
+
+
 def _same_files(folder: Path, nodes: list[dict]) -> bool:
     """True when `folder` holds exactly the files `nodes` name (paths from the repository's
-    root), each that blob, and no link or special file."""
+    root), each that blob, and no link or special file. A file whose size is not the tree's is
+    not read; a folder that cannot be listed is a difference."""
     want = {n["path"]: n for n in nodes}
     found: set[str] = set()
+
+    def stop(error: OSError) -> None:
+        raise error
+
     try:
-        for top, dirs, files in os.walk(folder):
+        for top, dirs, files in os.walk(folder, onerror=stop):
             for name in dirs + files:
                 path = Path(top) / name
-                mode = os.lstat(path).st_mode
-                if stat.S_ISREG(mode):
-                    found.add(path.relative_to(folder).as_posix())
-                elif not stat.S_ISDIR(mode):
+                info = os.lstat(path)
+                if stat.S_ISREG(info.st_mode):
+                    rel = path.relative_to(folder).as_posix()
+                    if rel not in want or info.st_size != want[rel].get("size"):
+                        return False
+                    found.add(rel)
+                elif not stat.S_ISDIR(info.st_mode):
                     return False
         return found == set(want) and all(
             _same_blob(want[p], (folder / p).read_bytes()) for p in found
