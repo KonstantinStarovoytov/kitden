@@ -5,6 +5,12 @@
 They are welcome. Say in the pull request that AI helped. You must understand the code you
 send and answer questions about it yourself.
 
+## Kits
+
+A Kit file lists skills, plugins and MCP servers for coding agents. Kitden checks and
+compares it with fixed rules on your computer; no AI model reads it, and nothing in it is
+run or added.
+
 ## Automated reviewers
 
 Two bots review pull requests: `claude` and `luna`. They look for bugs and check the change

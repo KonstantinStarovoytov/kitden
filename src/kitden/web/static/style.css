@@ -589,8 +589,8 @@ div.map .block.page .block-label { color: var(--ink-4); }
 .toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .btn.add { color: var(--route); border-color: color-mix(in srgb, var(--route) 45%, var(--wire)); background: transparent; }
 .btn.add:hover:not(:disabled), .btn.add[aria-expanded="true"] { background: var(--route-soft); }
-/* The page's add button sits beside Map | List, 8 px from it, as tall as it; the two wrap as one. */
-.head-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+/* The page's add button sits beside Map | List, 8 px from it, as tall as it; a narrow head wraps the actions, right-aligned. */
+.head-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-left: auto; }
 .head-actions > .btn.add { padding-block: 6px; }
 .s-via { color: var(--lamp-off); }
 .s-done { color: var(--lamp-on); } .s-done .dot::after { transform: scale(1); }
@@ -1188,6 +1188,29 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 .seg.sm { justify-self: start; }
 .seg.sm button { padding: 3px 8px; font-size: 11px; }
 .add-list { display: flex; flex-direction: column; gap: 8px; }
+/* The Kit panel (kits.js): its project menu (parts.js projectMenu, framed as a control here, its
+   menu as wide as the panel) and client pill over the rows. A row only reads: no hover, no grab, and
+   its name wraps. While a comparison runs, or after the setup was read again, the rows fade. */
+.kit-target { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.kit-where { flex: 1 1 160px; margin-left: 0; max-width: 100%; }
+.kit-where .where-pick { flex: 1; }
+.kit-where .where { flex: 1; max-width: 100%; border: 1px solid var(--wire); background: var(--panel-raised); }
+.kit-where .where-caret { margin-left: auto; }
+.kit-where .where-menu { right: 0; width: auto; }
+.kit-list .res, .kit-list .res:hover { cursor: default; border-color: var(--wire); }
+.kit-list .res .tx b { white-space: normal; overflow-wrap: anywhere; }
+.kit-list .res .tx small { overflow-wrap: anywhere; }
+.kit-list { transition: opacity 200ms ease; }
+.kit-list.kit-wait, .kit-list.kit-stale { opacity: .55; }
+.kit-note { margin: 0; }
+/* A file or an answer the panel cannot use: the Add forms' error tone. */
+.kit-note.error { color: var(--lamp-warn); }
+/* Share setup… (kit-share.js): Download and Back side by side; a left-out row's button sits
+   under its words. */
+.share-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+.kit-list .res .tx > .btn { justify-self: start; margin-top: 4px; }
+/* A Kit row only reads, so its words can be selected (a row that adds cannot be). */
+.kit-list .res:not(.off) { user-select: text; -webkit-user-select: text; }
 .add-list > p { margin: 0; }
 .add-group { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--ink-2); font-size: 11px; font-weight: 600; }
 .res { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--wire); border-radius: 8px; background: var(--panel); cursor: pointer; transition: border-color var(--t-fast) ease, background-color var(--t-fast) ease; }

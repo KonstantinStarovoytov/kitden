@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-32 cases with a test · 8 with no test yet.
+51 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -952,6 +952,286 @@ How to read it:
 |---|---|---|
 | 1 | Open the Library plugin list; click the name in the second plugin row | Details open |
 | 2 | Press Esc | Details close; focus is on that row |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Open a Kit</b> · 10</summary>
+
+<details>
+<summary>L33. A Kit compares with a project and keeps every row</summary>
+
+**Why:** a person would read a shorter or reordered list than the file holds, or the page would compare all projects<br>
+**Test:** `test_kits.py::test_a_kit_compares_with_a_project_and_keeps_every_row`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Library → **+ Add** → **On this computer** → **Open a Kit…**; pick a Kit file of four skills, a plugin and a server | "Compare a Kit" shows "Choose a project."; the project reads "—"; nothing is sent |
+| 2 | Pick atlas in the panel's project menu | Six rows in file order; brandkit says "Multiple copies" and why; the plugin says "Review separately", the server "Check access"; the request is JSON with the file's text as written; no Add, Preview or Install button |
+| 3 | Pick web in the panel's project menu | The rows are compared again; the page's own project is still All projects |
+| 4 | Press **Codex** | The rows are compared for Codex; the tray stays empty |
+
+</details>
+<details>
+<summary>L34. A cancelled pick leaves the add panel as it was</summary>
+
+**Why:** a person who closes the file picker would lose the add panel<br>
+**Test:** `test_kits.py::test_a_cancelled_pick_leaves_the_add_panel_as_it_was`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Press **Open a Kit…** and pick no file | "Add a plugin or skill" and **Open a Kit…** still show; nothing is sent |
+
+</details>
+<details>
+<summary>L35. Keys only: open, pick, read the rows, Esc back</summary>
+
+**Why:** a keyboard user could not compare a Kit or would lose their place<br>
+**Test:** `test_kits.py::test_keys_only_open_pick_read_the_rows_and_escape_back`<br>
+**Browsers:** all three, every night (WebKit moves with Option+Tab, as Safari)
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Tab to **+ Add**, Enter; Tab to **On this computer**, Enter; Tab to **Open a Kit…**, Enter; pick the file | "Compare a Kit" shows |
+| 2 | Tab to the project button, Enter, type "atlas", Enter | Six rows; focus is back on the project button |
+| 3 | Tab into the list; Down, End, Home | Focus moves to release-notes, brandkit, org.example/reviews, release-notes |
+| 4 | Press Esc | The panel closes; focus is on **+ Add** |
+
+</details>
+<details>
+<summary>L36. An older answer never replaces the newer rows</summary>
+
+**Why:** a slow answer for the last client would show rows for a client no longer picked<br>
+**Test:** `test_kits.py::test_an_older_answer_never_replaces_the_newer_rows`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library on atlas by the address; open a Kit and wait for its request (its answer is held) | The panel starts on atlas and shows its progress bar |
+| 2 | Press **Codex** | Codex's rows show |
+| 3 | Check the first answer is still held; let it arrive, then press **Cursor** | Cursor's rows show; the held answer's row was never drawn |
+
+</details>
+<details>
+<summary>L37. Closing drops the Kit, and a new open starts fresh</summary>
+
+**Why:** a stranger's file would stay in the page, the address or the browser's storage<br>
+**Test:** `test_kits.py::test_closing_drops_the_kit_and_a_new_open_starts_fresh`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open a Kit, pick atlas, press **Close** | The panel closes; the address is as before; no name from the Kit is in the address, history or storage |
+| 2 | Open a Kit again | "Choose a project." and no rows |
+
+</details>
+<details>
+<summary>L38. An invalid file says why, and another file replaces it</summary>
+
+**Why:** a person would not know why a file shows nothing, or could not try another<br>
+**Test:** `test_kits.py::test_an_invalid_file_says_why_and_another_file_replaces_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | With atlas picked, open a file that repeats "version" | "The top level repeats a field."; no rows; the route refused it once (422) |
+| 2 | **Replace file…** with bad UTF-8 bytes | "The file is not valid UTF-8."; nothing is sent |
+| 3 | **Replace file…** with the Kit | Six rows; no message |
+
+</details>
+<details>
+<summary>L39. A file over 64 KiB is refused before it is sent</summary>
+
+**Why:** the page would send a file the server must refuse, or say it in other words<br>
+**Test:** `test_kits.py::test_a_file_over_64_kib_is_refused_before_it_is_sent`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | With atlas picked, open a 70 KB file | "The file is larger than 64 KiB."; no rows; nothing is sent |
+
+</details>
+<details>
+<summary>L40. A rescan marks the rows, and Compare again reads them</summary>
+
+**Why:** rows from before a scan would look current<br>
+**Test:** `test_kits.py::test_a_rescan_marks_the_rows_and_compare_again_reads_them`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open a Kit on atlas; press **Rescan** | "Your setup was read again." and **Compare again**; the rows fade and stay |
+| 2 | Press **Compare again** | The rows are read again; the message and the button go |
+
+</details>
+<details>
+<summary>L41. In a narrow window the Kit compares in the drawer</summary>
+
+**Why:** under 1024 px the drawer covers the top bar, so a person could not pick a project<br>
+**Test:** `test_kits.py::test_a_narrow_window_compares_in_the_drawer`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | At 390 px wide, open a Kit | The drawer "Compare a Kit" shows |
+| 2 | Pick atlas in the panel's project menu | Six rows; the drawer stays open; nothing is wider than the window |
+| 3 | Press Esc | The drawer closes |
+
+</details>
+<details>
+<summary>L51. A rescan while comparing leaves no old rows</summary>
+
+**Why:** rows of another client or file would stay on screen after a late answer<br>
+**Test:** `test_kits.py::test_a_rescan_while_comparing_leaves_no_old_rows`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open a Kit on atlas; hold the next answer; Codex | The Claude Code rows fade while it loads |
+| 2 | **Rescan**, then let the answer through | "Your setup was read again."; no rows |
+| 3 | **Compare again** | Codex's rows |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Share setup</b> · 9</summary>
+
+These run on two sandbox homes made from the test fixtures, with an offline catalog: A shares, B
+compares.
+
+<details>
+<summary>L42. Share a public skill and a plugin, and leave a private skill out</summary>
+
+**Why:** a private skill could reach the file, or the saved file could differ from what the server made<br>
+**Test:** `test_kits.py::test_share_a_public_skill_and_plugin_and_leave_a_private_skill_out`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In A, Library on website → **Share setup…** | No item is ticked; **Make Kit** is disabled; nothing is sent |
+| 2 | Tick review, team-tools and the private skill; **Make Kit** | The request holds only the project, client and item ids; "Shared · 1", "Left out · 2"; the private skill says "Skill · No public reference" |
+| 3 | On team-tools, **Choose a public copy…**; demo-owner/review-skills, **Search**, pick it; **Use for team-tools** | The request adds the catalog id and no download; "Shared · 2", "Left out · 1" |
+| 4 | Open **Technical details** | The repository, commit and folder show |
+| 5 | **Download** | `kitden-kit.json`, byte for byte the server's text, with no private name |
+
+</details>
+<details>
+<summary>L43. A skill is checked against GitHub only after a yes</summary>
+
+**Why:** Kitden would contact GitHub without asking<br>
+**Test:** `test_kits.py::test_a_skill_is_checked_against_github_only_after_a_yes`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In A, tick lint; **Make Kit** | "Skill · No public reference"; no GitHub line |
+| 2 | **Choose a public copy…**; pick lint | "This public copy is not on this computer yet"; "Kitden will contact GitHub to download the public copy."; no Download; no request said yes |
+| 3 | **Download from GitHub** | The request says yes; lint is shared, "Matches this public copy"; **Download** shows |
+
+</details>
+<details>
+<summary>L44. With nothing public, each item says why</summary>
+
+**Why:** an empty Kit could be saved, or the demo could offer the catalog it cannot read<br>
+**Test:** `test_kits.py::test_no_public_item_says_so_with_each_reason`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In the demo, Library on atlas → **Share setup…**; tick brandkit and release-notes; **Make Kit** | "None of these items can be shared."; "Left out · 2" with reasons; no **Choose a public copy…**, no GitHub line, no Download; one request |
+
+</details>
+<details>
+<summary>L45. Closing Share setup sends nothing and keeps nothing</summary>
+
+**Why:** a cancelled share would leave names in the address or storage<br>
+**Test:** `test_kits.py::test_closing_share_setup_sends_nothing_and_keeps_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In the demo, all projects → **Share setup…** | "Choose a project." |
+| 2 | Pick atlas in the panel; tick brandkit; **Close** | Nothing was sent; the page stays on All projects; nothing in the address, history or storage |
+| 3 | **Share setup…** again | "Choose a project." and no items |
+
+</details>
+<details>
+<summary>L46. Share and download with keys only; Esc goes back</summary>
+
+**Why:** a keyboard user could not reach the ticks or the download<br>
+**Test:** `test_kits.py::test_keys_only_share_download_and_escape_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Tab to **Share setup…**, Enter; Tab to review, Space | review is ticked |
+| 2 | Tab to **Make Kit**, Enter; Tab to **Download**, Enter | One shared row; `kitden-kit.json` is saved |
+| 3 | Press Esc | The panel closes; focus is on **Share setup…** |
+
+</details>
+<details>
+<summary>L47. A change after the Kit was made asks again</summary>
+
+**Why:** a Kit older than the setup or the ticks could be saved<br>
+**Test:** `test_kits.py::test_a_change_after_the_kit_was_made_asks_again`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In A, make a Kit of review; **Rescan** | "Your setup was read again."; no Download |
+| 2 | **Make Kit** | Fresh rows; **Download** shows |
+| 3 | **Back**; tick lint; **Make Kit** | review is still ticked; two ids are sent; "Left out · 1" |
+| 4 | **Back**; Codex | The items are read again; none ticked; **Make Kit** disabled |
+
+</details>
+<details>
+<summary>L48. A Kit shared in one home is all here in another, and both stay the same</summary>
+
+**Why:** sharing or comparing could write to either setup<br>
+**Test:** `test_kits.py::test_a_kit_shared_in_one_home_is_all_here_in_another_and_both_stay_the_same`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In A, make a Kit of review and the private skill; **Download** | "Left out · 1"; the file is saved |
+| 2 | In B, Library on api → **+ Add** → **On this computer** → **Open a Kit…**; pick the file; Codex | One row, review, "Already here", in the all-here look |
+| 3 | Compare both homes with before | A is the same byte for byte; B too, but for the catalog results + Add's first search keeps; no address asked holds the private skill's name |
+
+</details>
+<details>
+<summary>L49. Choosing a public copy sends the name only on Search</summary>
+
+**Why:** a private skill's name could go to a catalog on one click<br>
+**Test:** `test_kits.py::test_choosing_a_public_copy_sends_the_name_only_on_search`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In A, tick the private skill; **Make Kit**; **Choose a public copy…** | The box holds its name; no **Sources** |
+| 2 | Press demo-owner/review-skills, then All | No catalog search is asked; no address asked holds the name |
+| 3 | **Search** | One search, with the name |
+| 4 | **Back** | The review, asked again; focus on the row's **Choose a public copy…**; **Back** again: the skill is still ticked |
+
+</details>
+<details>
+<summary>L50. A second press while asking sends nothing, and a late answer leaves no rows</summary>
+
+**Why:** a double press could report a false download failure, or old rows could stay after a rescan<br>
+**Test:** `test_kits.py::test_a_second_press_while_asking_sends_nothing_and_a_late_answer_leaves_no_rows`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In A, tick lint; **Make Kit**; **Choose a public copy…**; pick lint | The GitHub line and **Download from GitHub** |
+| 2 | Hold the answer; **Download from GitHub**, then press it again | It and the row's **Choose a public copy…** are disabled; one request says yes |
+| 3 | **Rescan**, then let the answer through | "Your setup was read again."; no rows, no GitHub line, no Download |
+| 4 | **Make Kit** | lint is shared, "Matches this public copy" |
 
 </details>
 

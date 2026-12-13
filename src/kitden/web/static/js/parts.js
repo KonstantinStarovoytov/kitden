@@ -36,8 +36,8 @@ export const FIND_PROJECT = "Find a project…";
 // sub line says "Folder missing", "in <parent>" when another row has the same name, or both.
 // `count`: "3 own rules" when the project has rules of its own. A picked project that left the
 // list stays as a row of its own, at the end of the top part, so the menu never shows All
-// projects for it.
-export function menuItems(projects, picked, text = "") {
+// projects for it. `all: false` leaves All projects out (a panel that needs one real project).
+export function menuItems(projects, picked, text = "", { all: withAll = true } = {}) {
   const find = text.trim().toLowerCase();
   const all = { id: "", name: ALL_PROJECTS, sub: "What applies in every project", count: null, picked: picked === "", other: false };
   const named = projects
@@ -54,7 +54,7 @@ export function menuItems(projects, picked, text = "") {
     named.push({ id: picked, name: "No longer on the list", sub: null, count: null, picked: true, other: false });
   }
   const shown = named.filter((item) => item.name.toLowerCase().includes(find));
-  return [all, ...shown.filter((item) => !item.other), ...shown.filter((item) => item.other)];
+  return [...(withAll ? [all] : []), ...shown.filter((item) => !item.other), ...shown.filter((item) => item.other)];
 }
 
 // The option an arrow, Home or End moves to from option `at` of `count` (-1: none yet), or null
@@ -83,12 +83,12 @@ function optionParts(item, check = false) {
 
 // The picker's button: a folder icon, "Project", the picked project's name and a chevron. The page
 // draws it, switched off, before the project list is read; projectMenu draws it again after.
-export function projectButton(label) {
+export function projectButton(label, prefix = "where") {
   const trigger = el("button", "where");
-  trigger.id = "where";
+  trigger.id = prefix;
   trigger.type = "button";
   const name = el("span", "where-name", label);
-  name.id = "where-picked";
+  name.id = `${prefix}-picked`;
   trigger.append(icon("folder", 14), el("span", "where-word", "Project"), name, icon("chevron-down", 13, "ic where-caret"));
   // The label stays "Project"; the picked name is its description, so a screen reader hears both.
   for (const [key, value] of Object.entries({ "aria-label": "Project", "aria-haspopup": "listbox", "aria-expanded": "false", "aria-describedby": name.id })) {
@@ -100,12 +100,13 @@ export function projectButton(label) {
 // The project picker: its button and a menu under it with a find box and the options. Focus stays
 // in the find box; the arrows move the active option, which `aria-activedescendant` names.
 // `onPick(id)` hears the choice ("" is All projects). `from`: the name the button showed before a
-// pick, so the new name rolls in from it.
-export function projectMenu(projects, picked, onPick, from = null) {
+// pick, so the new name rolls in from it. A second menu on the page (the Kit panel's) gives its own
+// id `prefix`, and `all: false` to offer real projects only; with none picked its name is "—".
+export function projectMenu(projects, picked, onPick, from = null, { prefix = "where", all = true } = {}) {
   const root = el("div", "where-pick");
   root.fading = null; // a promise while the menu fades out, so the page can draw the picker after
-  const label = menuItems(projects, picked).find((item) => item.picked).name;
-  const trigger = projectButton(label);
+  const label = menuItems(projects, picked, "", { all }).find((item) => item.picked)?.name || STATE_WORDS.none;
+  const trigger = projectButton(label, prefix);
   if (from && from !== label && !reducedMotion.matches) {
     const name = trigger.querySelector(".where-name");
     name.classList.add("roll");
@@ -116,7 +117,7 @@ export function projectMenu(projects, picked, onPick, from = null) {
   const menu = el("div", "where-menu");
   menu.hidden = true;
   const list = el("div", "where-list");
-  list.id = "where-list";
+  list.id = `${prefix}-list`;
   list.setAttribute("role", "listbox");
   list.setAttribute("aria-label", "Projects");
   const find = el("input", "where-find");
@@ -135,7 +136,7 @@ export function projectMenu(projects, picked, onPick, from = null) {
   let isOpen = false;
   const row = (item, at) => {
     const node = el("div", "where-option");
-    node.id = `where-option-${at}`;
+    node.id = `${prefix}-option-${at}`;
     node.setAttribute("role", "option");
     node.setAttribute("aria-selected", String(item.picked));
     node.append(...optionParts(item, item.picked));
@@ -158,7 +159,7 @@ export function projectMenu(projects, picked, onPick, from = null) {
   // OTHER_FOLDERS stands over the first other row: a label, not an option, so the keys and
   // `aria-activedescendant` pass it by.
   function draw() {
-    shown = menuItems(projects, picked, find.value);
+    shown = menuItems(projects, picked, find.value, { all });
     options = shown.map(row);
     const nodes = [...options];
     const first = shown.findIndex((item) => item.other);
@@ -168,7 +169,8 @@ export function projectMenu(projects, picked, onPick, from = null) {
       nodes.splice(first, 0, group);
     }
     list.replaceChildren(...nodes);
-    mark(find.value.trim() ? (shown.length > 1 ? 1 : -1) : shown.findIndex((item) => item.picked));
+    const match = all ? 1 : 0; // All projects is first but is not a match
+    mark(find.value.trim() ? (shown.length > match ? match : -1) : shown.findIndex((item) => item.picked));
   }
   // The menu shows first: a hidden list cannot scroll the picked project into view. The active
   // option has a ring only for a keyboard (`.keys`): opened by a key, or after an arrow.

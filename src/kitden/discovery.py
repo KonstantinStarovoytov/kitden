@@ -22,6 +22,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from kitden.changes.actions import SIGN_IN_LATER, NeedsAccess, access_needed
 from kitden.gateways import data_dir
 from kitden.marketplace_link import MARKET_NAME, repo_of
+from kitden.names import NAME
 from kitden.redact import redact
 from kitden.views.skills import _read_skill, front_matter
 
@@ -34,8 +35,6 @@ HOSTS = {
     "www.skills.sh",
     "registry.modelcontextprotocol.io",
 }
-# A skill's or a plugin's folder name.
-NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 # Results sent at a time; the window asks for the next page.
 PAGE = 60
 PUBLIC_REPO = "Use a public GitHub repository: owner/repo."
@@ -679,15 +678,28 @@ class Discovery:
             out["content"] = "Installs through the client's plugin command from " + row["repo"]
         return out
 
-    def checkout(self, repo: str, commit: str, subfolder: str = "") -> Path:
-        # A root skill is one archive read, not one request for every repository file.
-        if subfolder == ".":
-            subfolder = ""
-        folder = (
+    def _cache_folder(self, repo: str, commit: str, subfolder: str) -> Path:
+        return (
             self.root
             / "cache"
             / hashlib.sha256(f"{repo}/{commit}/{subfolder}".encode()).hexdigest()
         )
+
+    def cached(self, repo: str, commit: str, path: str) -> Path | None:
+        """The skill folder at this commit when a preview already downloaded it, else None.
+        Never downloads."""
+        try:
+            inside = safe_path(path)
+        except ValueError:
+            return None
+        folder = self._cache_folder(repo, commit, "" if path == "." else path)
+        return folder / inside if folder.is_dir() else None
+
+    def checkout(self, repo: str, commit: str, subfolder: str = "") -> Path:
+        # A root skill is one archive read, not one request for every repository file.
+        if subfolder == ".":
+            subfolder = ""
+        folder = self._cache_folder(repo, commit, subfolder)
         if folder.is_dir():
             return folder
         content = (
