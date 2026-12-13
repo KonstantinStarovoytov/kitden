@@ -142,10 +142,12 @@ nothing from it.
   matched to a catalog result, so its files can be compared with yours. It is kept in the
   `discovery` folder, as for an add. Never in the demo.
 - To check a skill from a Kit before it is added, only when you ask for the rows you picked
-  (**Check selected sources**, then **Check**), and only for a picked skill that is missing in the
-  project: one request for the repository's file list at the Kit's commit and one for each
-  file in the skill's folder, or one archive for a skill at the repository's root. Every address carries the Kit's repository,
-  folder and commit, nothing from this computer; no sign-in is used. The copy is kept in the
+  (**Check selected sources**, then **Check**), and only for a picked skill that is missing in
+  the project: one request for the repository's file list at the Kit's commit, then one for
+  each file in the skill's folder, or one archive for a skill at the repository's root. A copy
+  Kitden already keeps is compared with the file list instead, once while Kitden runs, and
+  fetched again only if it differs. Every address carries the Kit's repository, folder and
+  commit, nothing from this computer; no sign-in is used. The copy is kept in the
   `discovery` folder, as for an add, and survives a restart; so does the copy an add is made
   from. The Kit file, the chosen project and the check's result are kept in memory only, so
   after a restart the check runs again on the kept copy. An add made from it is an ordinary
