@@ -65,6 +65,16 @@ nothing from it.
 - The `UV` environment variable and your `PATH`, to tell whether Kitden runs from `uvx` and which
   `kitden` command to name in the lines it prints and in the entry it adds to a client.
 - A client you turned off in Kitden is not read, and none of its commands are run.
+- A Kit file (`kitden-kit.json`) you open on the page. Kitden checks it on this computer and
+  compares it with the one project and client you choose: the skills with the Kit's names,
+  Kitden's own change records and the public copies it downloaded before. Comparing does not
+  go online and writes nothing. The file, its contents and the result are not kept, logged or
+  added to Changes.
+- To make a Kit, the items you choose in one project and client, Kitden's change records and
+  its catalog files. The file lists only public references: a skill's name, GitHub repository,
+  commit and folder, a plugin's name and repository, and an Official MCP Registry name. It holds
+  no path, address, command, secret, setting or private name; an item without a public
+  reference is left out, with the reason.
 
 ## What stays on your computer
 
@@ -128,6 +138,9 @@ nothing from it.
   and the secret, if you gave one, go to the service with the token request. The gateway sends
   them again when it refreshes the token. They go nowhere else.
 - To read the catalogs you open and the GitHub sources you add.
+- When you make a Kit and agree to it, to download from GitHub the public copy of a skill you
+  matched to a catalog result, so its files can be compared with yours. It is kept in the
+  `discovery` folder, as for an add. Never in the demo.
 - When you press **Rescan**, to ask the Official MCP Registry about each server in the Kitden
   gateway: one search per server, which carries the server's name. Kitden keeps what the
   registry says of it (its description and the keys it requires). Automatic rescans do not ask.
