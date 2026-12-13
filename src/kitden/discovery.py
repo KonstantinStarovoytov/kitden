@@ -5,10 +5,12 @@ MCP Registry: modelcontextprotocol/registry/docs/reference/api/official-registry
 GitHub: docs.github.com/en/rest/git/trees. No downloaded code is executed here.
 """
 
+import contextvars
 import copy
 import hashlib
 import io
 import json
+import os
 import re
 import shutil
 import stat
@@ -42,6 +44,9 @@ HOSTS = {
     "www.skills.sh",
     "registry.modelcontextprotocol.io",
 }
+# GitHub's own hosts: a Kit fetch starts on them and every redirect must stay on them.
+GITHUB = {"api.github.com", "raw.githubusercontent.com", "codeload.github.com"}
+_GITHUB_ONLY = contextvars.ContextVar("github_only", default=False)
 # Results sent at a time; the window asks for the next page.
 PAGE = 60
 PUBLIC_REPO = "Use a public GitHub repository: owner/repo."
@@ -82,6 +87,8 @@ _KIT_WORDS = {
     "This skill has too many files to install.": KIT_TOO_MANY,
     "Reading this skill took too long. Try a smaller source.": KIT_SLOW,
     "The source contains an unsafe path.": KIT_UNSAFE,
+    KIT_OUTSIDE: KIT_OUTSIDE,
+    KIT_CHANGED: KIT_CHANGED,
 }
 # Every way reading or unpacking an answer can fail: the row gets KIT_INCOMPLETE.
 _BROKEN = (
@@ -130,8 +137,12 @@ def checked_url(url: str) -> str:
 
 
 class CatalogRedirect(HTTPRedirectHandler):
+    """Every hop is a checked address; during a Kit fetch, one on GitHub's own hosts only."""
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         checked_url(newurl)
+        if _GITHUB_ONLY.get() and urlsplit(newurl).hostname not in GITHUB:
+            raise ValueError("This catalog address is not supported.")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -421,6 +432,9 @@ class Discovery:
         # Kit records live in memory only: they hold the recipient's project and selection.
         self._kits: dict[str, KitRecord] = {}
         self._kits_lock = threading.Lock()  # resolve may run in several threads at once
+        # Sources (repo, commit, folder) whose cached copy a Kit check compared with the pinned
+        # tree in this run, with the copy's digest then.
+        self._verified: dict[tuple[str, str, str], str | None] = {}
 
     def sources(self) -> list[dict]:
         try:
@@ -777,14 +791,43 @@ class Discovery:
 
     def checkout(self, repo: str, commit: str, subfolder: str = "", *, exact: bool = False) -> Path:
         """The repository at `commit`, or only `subfolder` of it, in the cache. A cached copy is
-        used as it is. With `exact` (a Kit check), each file of a folder fetch must match its
-        tree node's size and git blob sha1, else nothing is cached."""
+        used as it is.
+
+        With `exact` (a Kit check), the first check of a source in this run asks for the pinned
+        tree, refuses a link, a submodule or two names that differ only by case in it, and
+        compares the copy with it: the same files, each with the tree's size and git blob sha1.
+        A cached copy that differs is not used: the source is fetched again into a clean place.
+        A fetched copy is compared the same way, a folder file by file and a root archive as a
+        whole, or nothing is cached. Every redirect stays on GitHub's own hosts. A source
+        checked in this run is not asked for again; a copy that changed since is refused."""
         # A root skill is one archive read, not one request for every repository file.
         if subfolder == ".":
             subfolder = ""
         folder = self._cache_folder(repo, commit, subfolder)
-        if folder.is_dir():
+        if not exact:
+            return folder if folder.is_dir() else self._fetch(repo, commit, subfolder, folder)
+        source = (repo, commit, subfolder)
+        if source in self._verified and folder.is_dir():
+            if _digest(folder) != self._verified[source]:
+                raise ValueError(KIT_CHANGED)
             return folder
+        token = _GITHUB_ONLY.set(True)
+        try:
+            nodes = _kit_nodes(
+                tree_nodes(repo, commit, "This repository is too large to install."), subfolder
+            )
+            if not (folder.is_dir() and _same_files(folder, nodes)):
+                self._fetch(repo, commit, subfolder, folder, nodes)
+        finally:
+            _GITHUB_ONLY.reset(token)
+        self._verified[source] = _digest(folder)
+        return folder
+
+    def _fetch(
+        self, repo: str, commit: str, subfolder: str, folder: Path, nodes: list[dict] | None = None
+    ) -> Path:
+        """Fetch into a new folder, then put it at `folder` in place of what is there. With
+        `nodes` (a Kit check: the tree's files in `subfolder`) each file must be that blob."""
         content = (
             None if subfolder else download(f"https://codeload.github.com/{repo}/zip/{commit}")
         )
@@ -792,15 +835,22 @@ class Discovery:
         staging = Path(tempfile.mkdtemp(dir=folder.parent))
         try:
             if subfolder:
-                nodes = tree_nodes(repo, commit, "This repository is too large to read completely.")
+                if nodes is None:
+                    tree = tree_nodes(
+                        repo, commit, "This repository is too large to read completely."
+                    )
+                    files = [
+                        n
+                        for n in tree
+                        if n.get("type") == "blob"
+                        and PurePosixPath(safe_path(n["path"])).is_relative_to(
+                            PurePosixPath(subfolder)
+                        )
+                    ]
+                else:
+                    files = nodes
                 total = 0
                 deadline = time.monotonic() + 45
-                files = [
-                    n
-                    for n in nodes
-                    if n.get("type") == "blob"
-                    and PurePosixPath(safe_path(n["path"])).is_relative_to(PurePosixPath(subfolder))
-                ]
                 if len(files) > 200:
                     raise ValueError("This skill has too many files to install.")
                 for item in files:
@@ -810,7 +860,7 @@ class Discovery:
                         raise ValueError("This skill contains symbolic links.")
                     path = safe_path(item["path"])
                     value = download(raw_url(repo, commit, path))
-                    if exact and not _same_blob(item, value):
+                    if nodes is not None and not _same_blob(item, value):
                         raise ValueError(KIT_INCOMPLETE)
                     total += len(value)
                     if total > MAX_BYTES:
@@ -821,6 +871,12 @@ class Discovery:
             else:
                 assert content is not None  # downloaded above when there is no subfolder
                 _unzip(content, staging)
+            if nodes is not None and not _same_files(staging, nodes):
+                raise ValueError(KIT_INCOMPLETE)
+            if folder.is_dir():  # a cached copy that was not the pinned one: never repaired
+                aside = Path(tempfile.mkdtemp(dir=folder.parent))
+                folder.rename(aside / "old")
+                shutil.rmtree(aside)
             staging.rename(folder)
         finally:
             if staging.exists():
@@ -974,6 +1030,53 @@ def _kit_problem(folder: Path, name: str) -> tuple[str | None, str]:
         return None, digest(folder)
     except (CopyRefusedError, OSError):
         return KIT_INCOMPLETE, ""
+
+
+def _kit_nodes(nodes: list[dict], subfolder: str) -> list[dict]:
+    """The files of the pinned tree in `subfolder` (all of it for ""), for a Kit check. A
+    submodule or a link there, or two names that differ only by case, is refused, never
+    dropped."""
+    base = PurePosixPath(subfolder)
+    inside = [n for n in nodes if PurePosixPath(safe_path(n["path"])).is_relative_to(base)]
+    for node in inside:
+        if node.get("type") == "commit" or node.get("mode") == "160000":
+            raise ValueError(KIT_OUTSIDE)  # a submodule: another repository's files
+        if node.get("mode") == "120000":
+            raise ValueError("This skill contains symbolic links.")
+        if node.get("type") not in ("blob", "tree"):
+            raise ValueError(KIT_INCOMPLETE)
+    names = [n["path"].casefold() for n in inside]
+    if len(set(names)) != len(names):
+        raise ValueError("The source contains an unsafe path.")
+    return [n for n in inside if n["type"] == "blob"]
+
+
+def _same_files(folder: Path, nodes: list[dict]) -> bool:
+    """True when `folder` holds exactly the files `nodes` name (paths from the repository's
+    root), each that blob, and no link or special file."""
+    want = {n["path"]: n for n in nodes}
+    found: set[str] = set()
+    try:
+        for top, dirs, files in os.walk(folder):
+            for name in dirs + files:
+                path = Path(top) / name
+                mode = os.lstat(path).st_mode
+                if stat.S_ISREG(mode):
+                    found.add(path.relative_to(folder).as_posix())
+                elif not stat.S_ISDIR(mode):
+                    return False
+        return found == set(want) and all(
+            _same_blob(want[p], (folder / p).read_bytes()) for p in found
+        )
+    except OSError:
+        return False
+
+
+def _digest(folder: Path) -> str | None:
+    try:
+        return digest(folder)
+    except (CopyRefusedError, OSError):
+        return None
 
 
 def _same_blob(node: dict, value: bytes) -> bool:
