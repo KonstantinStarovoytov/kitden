@@ -834,11 +834,11 @@ SCAN_READ_ONLY = "Your agents' settings were not changed: scan only reads them."
 # nothing wrong.
 # The fix Context names: its suggested limit ("Set to 1.1% for Claude Code"); else what its
 # reason says.
-SCAN_FIX_LIMIT = "To make the skills fit, press {fixes}: {kitden} open"
+SCAN_FIX_LIMIT = "To make the skills fit, open Context and press {fixes}: {kitden} open"
 SCAN_FIX_ONE = "{label} for {client}"
 SCAN_FIX_SKILLS = "To make the skills fit, set some skills to Name only or Off: {kitden} open"
 # A limit that leaves some skills with only a name, or no room even for more: no promise of "fit".
-SCAN_FIX_MORE = "To give more skills a description, press {fixes}: {kitden} open"
+SCAN_FIX_MORE = "To give more skills a description, open Context and press {fixes}: {kitden} open"
 SCAN_FIX_OFF = "To make room in the skill list, turn some skills off: {kitden} open"
 SCAN_FIX = "To fix the warnings: {kitden} open"
 SCAN_FIX_UNREAD = (
