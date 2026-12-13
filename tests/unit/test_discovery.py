@@ -1805,3 +1805,12 @@ def test_a_kit_fetch_may_move_between_githubs_own_hosts(tmp_path, monkeypatch):
     monkeypatch.setattr(discovery, "build_opener", _Hop("https://raw.githubusercontent.com/x"))
     folder = Discovery(tmp_path).checkout(KIT_REPO, SHA, "skills/tidy", exact=True)
     assert folder.is_dir()
+
+
+def test_the_new_and_changed_kit_words():
+    from kitden.web.app import KIT_PLACE, KIT_READERS
+
+    assert discovery.KIT_INCOMPLETE == "Could not read this skill in full."
+    assert discovery.KIT_MORE == "This folder holds more than one skill or a plugin."
+    assert KIT_READERS == "Who reads that folder changed."
+    assert KIT_PLACE == "The folder this skill goes to changed."

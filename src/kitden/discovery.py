@@ -60,7 +60,7 @@ DEFAULTS = [
 # Why a Kit skill was not checked. Fixed words: never a name, path or text from the Kit or GitHub.
 KIT_OFFLINE = "Online sources are unavailable here."
 KIT_UNAVAILABLE = "GitHub has no public copy of this skill at this commit."
-KIT_INCOMPLETE = "Could not read this skill in full. Try again."
+KIT_INCOMPLETE = "Could not read this skill in full."
 KIT_NO_SKILL = "This folder has no SKILL.md at this commit."
 KIT_NAME = "The skill's name is not the one in the Kit."
 KIT_OUTSIDE = "This skill uses files outside its folder."

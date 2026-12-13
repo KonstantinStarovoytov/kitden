@@ -360,7 +360,7 @@ KIT_ROWS = f"Choose 1 to {KIT_MAX_ITEMS} different rows."
 NOT_A_SKILL = "Choose a skill."  # a Kit's plugin or server row: only skills are added
 SKILL_TEXT = 20000  # the part of a SKILL.md a review shows, as the catalog's details do
 # A Kit add's Apply when the clients that read its folder are not the ones the preview showed.
-KIT_READERS = "Who reads that folder changed. Preview it again."
+KIT_READERS = "Who reads that folder changed."
 # A Kit add's Apply when the folder it would go to now is not the one the preview showed.
 KIT_PLACE = "The folder this skill goes to changed."
 
