@@ -915,5 +915,6 @@ PAIR_NOT_READ = "Kitden does not read this client's chats"
 PAIR_CLIENT_OFF = "Client off or not found"
 PAIR_UNKNOWN_PROJECT = "Unknown project"
 PAIR_NO_CHAT = "Chat not found in this project"
+PAIR_FOLDERS = "Chat ran in more than one folder"
 # A compare request with a field missing, repeated, empty or not an id.
 COMPARE_REFUSED = "Kitden cannot read this request."

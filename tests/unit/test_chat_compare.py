@@ -857,3 +857,46 @@ def test_codex_a_line_kitden_does_not_know_means_the_list_lost_evidence(home):
     assert found.lost
     same = compare(home, site, right, codex_chat(home, "two", site, lines[:1], RIGHT_AT), "codex")
     assert not same.lost
+
+
+def two_folder_chat(home, site, there, full_there=False):
+    """The left chat: a full list of a in `site` on Nov 5, then on Nov 9 a list from `there`:
+    another full list, or one that adds b."""
+    for name in ("a", "b"):
+        skill(home / ".claude/skills", name, text(name))
+    full = list_entry(["a"], f"- a: {text('a')}", folder=site, at=LEFT_AT)
+    then = "2026-11-09T10:00:00Z"
+    later = list_entry(
+        ["a", "b"] if full_there else ["b"],
+        f"- a: {text('a')}\n- b: {text('b')}" if full_there else f"- b: {text('b')}",
+        folder=there,
+        at=then,
+        isInitial=full_there,
+    )
+    stamp = datetime.fromisoformat(then).timestamp()
+    write_chat(home, "p", "old", [full, assistant(), turn("human", folder=site), later], stamp)
+    claude_chat(home, "new", site, {"a": text("a"), "b": text("b")}, RIGHT_AT)
+
+
+@pytest.mark.parametrize("full_there", [False, True])
+def test_a_chat_whose_lists_came_from_another_folder_is_not_compared(home, full_there):
+    """All projects shows this chat with what the other folder's list added (or its later full
+    list); the project alone holds less. The comparison would judge another list."""
+    site = project(home)
+    other = project(home, "other/place")
+    two_folder_chat(home, site, other, full_there)
+    shown = chats.picked_chat("claude_code", home / ".claude", "old", None)
+    scoped = chats.picked_chat("claude_code", home / ".claude", "old", site)
+    assert shown != scoped  # the card and a scoped read differ
+    assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_FOLDERS)
+
+
+def test_a_chat_whose_list_was_put_together_in_two_folders_of_a_project_is_not_compared(home):
+    site = project(home)
+    (Path(site) / ".git/worktrees/x").mkdir(parents=True)
+    tree = home / "trees/x"
+    tree.mkdir(parents=True)
+    (tree / ".git").write_text(f"gitdir: {site}/.git/worktrees/x\n")
+    (Path(site) / ".git/worktrees/x/gitdir").write_text(f"{tree}/.git\n")
+    two_folder_chat(home, site, str(tree))
+    assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_FOLDERS)

@@ -187,6 +187,10 @@ def resolve_pair(
             # one read is no longer the chat's.
             if _sent(found).lost == "full" or (isinstance(found, CodexSent) and found.outdated):
                 return Unavailable(words.PAIR_NO_CHAT)
+            # The list the card shows in All projects is the chat's read in every folder: a list
+            # put together in two folders, or one another folder's list changes, is not judged.
+            if _sent(found).mixed or picked_chat(which, root, chat, None) != found:
+                return Unavailable(words.PAIR_FOLDERS)
             pair.append(found)
         # Two ids of one log (a link; on a disk that ignores case, `old` and `OLD`).
         one, two = (find(root, chat) for chat in (left, right))

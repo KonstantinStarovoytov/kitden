@@ -53,9 +53,11 @@ class SentList:
     # Evidence for comparing two chats, which Context does not use. `missing`: names the list
     # holds no line for (read as name only above). `repeated`: names a list of added skills
     # holds twice. `lost`: a later list Kitden could not read, "full" or "added"; "" for none.
+    # `mixed`: a list of added skills came from another folder than the full list.
     missing: frozenset[str] = field(default=frozenset(), compare=False)
     repeated: frozenset[str] = field(default=frozenset(), compare=False)
     lost: str = field(default="", compare=False)
+    mixed: bool = field(default=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -251,6 +253,7 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
                         added=result.added | new,
                         missing=(result.missing - new) | missing,
                         repeated=result.repeated | twice,
+                        mixed=result.mixed or entry.get("cwd") != result.folder,
                     )
             elif '"model"' in line and ASSISTANT.search(line):
                 found = MODEL.search(line)  # a regex: no need to parse a large assistant line
