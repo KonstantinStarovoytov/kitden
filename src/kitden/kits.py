@@ -331,7 +331,8 @@ class LocalScope:
     """Plain facts about the chosen project and client. `skills` maps a skill name to every local
     copy with that name (case does not count). `complete` is False when part of the place could
     not be read. `unavailable` is a reason the place cannot be compared at all. `needs_sign_in`
-    holds registry ids known to need sign-in.
+    holds registry ids known to need sign-in. `unread_twins` holds lower-case names with one copy
+    here and maybe another same-name folder Kitden could not read.
 
     For adding a skill later: `target` is the folder an added skill would go to, `readers` the
     clients found here that read that folder, and `readers_known` False when Kitden cannot tell
@@ -343,6 +344,7 @@ class LocalScope:
     complete: bool = True
     unavailable: str | None = None
     needs_sign_in: frozenset[str] = field(default_factory=frozenset)
+    unread_twins: frozenset[str] = field(default_factory=frozenset)
     target: str | None = None
     readers: tuple[str, ...] = ()
     readers_known: bool = False
@@ -372,6 +374,8 @@ def _skill_status(item: KitSkill, scope: LocalScope) -> tuple[str, str]:
         return ("missing", "missing") if scope.complete else ("unsure", "incomplete")
     if len(copies) > 1:
         return "copies", "copies"
+    if want in scope.unread_twins:
+        return "unsure", "incomplete"
     (local,) = copies
     if not local.readable:
         return "unsure", "unread"

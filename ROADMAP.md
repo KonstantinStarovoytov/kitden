@@ -18,10 +18,10 @@ What Kitden does today and what comes next. Ideas and bugs:
   why, for a project and client you pick. **Share setup…** in the Library's head makes the
   file: tick items of one project and client, see what is shared and what is left out and why,
   choose a public copy for an item from the catalogs, read the fields, then download it in the
-  browser. The file is not sent anywhere. A sample is in `docs/kitden-kit.json`. A skills
-  folder Kitden cannot read in full is listed among the problems, and a Kit skill there reads
-  **Cannot verify**, not **Missing**. A Kit's **Missing** skills can be ticked; **Check selected
-  sources** reads them from GitHub at exactly their commit and folder, after a notice, and
+  browser. The file is not sent anywhere. A sample is in `docs/kitden-kit.json` (#355, #354).
+  A skills folder Kitden cannot read in full is listed among the problems, and a Kit skill
+  there reads **Cannot verify**, not **Missing**. A Kit's **Missing** skills can be ticked;
+  **Check selected sources** reads them from GitHub at exactly their commit and folder, after a notice, and
   checks them (their name, no files from outside, no `.git` entry, a free place) for one project
   and client. Each shows what would be added (place, readers, source, files, `SKILL.md`), and
   **Preview selected** puts them in the preview tray for that project only: Apply, Undo and
@@ -30,17 +30,17 @@ What Kitden does today and what comes next. Ideas and bugs:
 - **The README starts with one question:** did your skill description reach the chat? Under
   it the `scan` command, the sample as a second way to try, and an excerpt of real output.
   The guide's "Try the sample" starts on Context: the four cut skills, the suggested limit,
-  then Cancel.
+  then Cancel (#353).
 - **The Overview leads to the cut skills:** the skill list card says how many skills the last
   chat cut ("4 skills appeared by name only in the last chat.") and its **See 4 skills** opens
   Context on them, groups open and the first in focus. It changes nothing: the suggested limit
-  and its cost moved to Context only. The MCP answers and `kitden scan` keep their words.
+  and its cost moved to Context only. The MCP answers and `kitden scan` keep their words (#353).
 - **Context puts the evidence first:** the verdict is always the chat's own result; another
   window's estimate, or one after Apply, is a line under it, marked **Estimate** on its card and
   on the bar. In a narrow window the estimate's card comes after the verdict and the fix. The
   fix says it is for all projects; a project with no chat of its own says so; Codex's "removed
   every description" opens the skills it cut. `kitden scan` now says to open Context and press
-  **Set to …** there.
+  **Set to …** there (#353).
 - **Kitden from pixi:** a copy from `pixi global install kitden` gets `pixi global update kitden`
   on the page, not conda's command, which such a computer seldom has (#344).
 - **Browser tests in three browsers:** every night they run in Google Chrome, Firefox and

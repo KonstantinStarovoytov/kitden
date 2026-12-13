@@ -991,7 +991,7 @@ def test_a_skill_folder_the_inventory_does_not_hold_is_not_missing(sandbox_b):
     assert rows["absent"] == ("Cannot verify", False)
 
 
-def test_only_names_with_no_copy_are_looked_for(sandbox_b, monkeypatch):
+def test_names_with_two_copies_are_not_looked_for(sandbox_b, monkeypatch):
     home, project = sandbox_b
     asked = []
     real = kit_sources._unread
@@ -1002,7 +1002,7 @@ def test_only_names_with_no_copy_are_looked_for(sandbox_b, monkeypatch):
 
     monkeypatch.setattr(kit_sources, "_unread", counted)
     compare(home, project, recipient_kit())
-    assert set(asked) == {"absent"}
+    assert set(asked) == {"absent", "review", "lint", "api-style", "pixel-art"}
 
 
 @pytest.mark.parametrize(
@@ -1281,3 +1281,114 @@ def test_an_untrusted_codex_project_gives_codexs_own_refusal(reader_home):
     assert target_problem(scope, "absent", "absent") == (
         "Codex does not trust untrusted yet, so it would not load the skill there."
     )
+
+
+# --- Fix round 2: one read copy is not proof when a same-name folder was not read ------------
+
+
+def test_one_read_copy_alone_is_not_flagged(sandbox_b):
+    home, project = sandbox_b
+    scope, rows = compare(home, project, recipient_kit())
+    assert scope.unread_twins == frozenset()
+    assert rows["review"] == ("Already here", False)
+
+
+@needs_limits
+def test_an_unopened_twin_in_another_skills_folder_makes_the_copy_unsure(sandbox_b):
+    home, project = sandbox_b
+    twin = project / ".agents/skills/review"
+    write_skill(twin, {"SKILL.md": "---\nname: review\n---\nOther.\n"})
+    with locked(twin):
+        scope, rows = compare(home, project, recipient_kit())
+    assert scope.unread_twins == {"review"}
+    assert rows["review"] == ("Cannot verify", False)
+    # Only that name: the other rows keep their answers.
+    assert rows["lint"] == ("Cannot verify", False)
+    assert rows["pixel-art"] == ("Off", False)
+    assert rows["docker-expert"] == ("Multiple copies", False)
+    # The scan names the locked folder as a problem of the client, so a name with no copy is
+    # not Missing either (see test_an_unopened_category_folder_is_not_missing); not a twin.
+    assert not scope.complete
+    assert "absent" not in scope.unread_twins
+    assert rows["absent"] == ("Cannot verify", False)
+
+
+@needs_limits
+def test_an_unopened_skills_folder_makes_every_one_copy_name_unsure(sandbox_b):
+    home, project = sandbox_b
+    with locked(project / ".agents/skills"):
+        scope, rows = compare(home, project, recipient_kit())
+    assert "review" in scope.unread_twins
+    assert rows["review"] == ("Cannot verify", False)
+
+
+@needs_limits
+def test_two_read_copies_stay_multiple_copies(sandbox_b):
+    home, project = sandbox_b
+    with locked(project / ".agents/skills"):
+        scope, rows = compare(home, project, recipient_kit())
+    assert "docker-expert" not in scope.unread_twins
+    assert rows["docker-expert"] == ("Multiple copies", False)
+
+
+def test_a_copy_installed_as_a_link_is_not_its_own_twin(sandbox_b):
+    home, project = sandbox_b
+    real = home / "elsewhere/tidy"
+    write_skill(real, {"SKILL.md": "---\nname: tidy\n---\nTidy.\n"})
+    (project / ".agents/skills/tidy").symlink_to(real)
+    kit = parse_kit(export_kit([KitSkill("tidy", PUBLIC, COMMIT, "skills/tidy")]))
+    scope, _ = compare(home, project, kit)
+    assert len(scope.skills["tidy"]) == 1
+    assert scope.unread_twins == frozenset()
+
+
+def test_a_twin_the_inventory_does_not_hold_makes_the_copy_unsure(sandbox_b):
+    home, project = sandbox_b
+    held = found(home)  # read before the twin is there, or a scan that skipped it
+    write_skill(project / ".agents/skills/review", {"SKILL.md": "---\nname: review\n---\nHi.\n"})
+    kit = recipient_kit()
+    scope = local_scope(
+        held["inventory"],
+        held["discovery"],
+        held["changes"],
+        str(project),
+        "codex",
+        kit,
+        held["adapters"],
+    )
+    rows = {r.name: (r.status, r.can_proceed) for r in compare_kit(kit, scope)}
+    assert scope.unread_twins == {"review"}
+    assert rows["review"] == ("Cannot verify", False)
+    assert rows["absent"] == ("Missing", True)
+
+
+@needs_limits
+def test_an_unopened_twin_in_the_copys_own_folder_makes_it_unsure(sandbox_b):
+    home, project = sandbox_b
+    skills = project / ".agents/skills"
+    write_skill(skills / "foo", {"SKILL.md": "---\nname: tidy\n---\nTidy.\n"})
+    write_skill(skills / "tidy", {"SKILL.md": "---\nname: tidy\n---\nOther.\n"})
+    kit = parse_kit(export_kit([KitSkill("tidy", PUBLIC, COMMIT, "skills/tidy")]))
+    with locked(skills / "tidy"):
+        scope, rows = compare(home, project, kit)
+    assert len(scope.skills["tidy"]) == 1
+    assert scope.unread_twins == {"tidy"}
+    assert rows["tidy"] == ("Cannot verify", False)
+
+
+def test_one_folder_linked_from_a_second_skills_folder_is_still_here(sandbox_b):
+    home, project = sandbox_b
+    (project / ".agents/skills/review").symlink_to(home / ".agents/skills/review")
+    scope, rows = compare(home, project, recipient_kit())
+    assert len(scope.skills["review"]) == 1
+    assert scope.unread_twins == frozenset()
+    assert rows["review"] == ("Already here", False)
+
+
+def test_a_kit_name_that_differs_only_by_case_is_still_here(sandbox_b):
+    home, project = sandbox_b
+    kit = parse_kit(export_kit([KitSkill("Review", PUBLIC, COMMIT, "skills/review")]))
+    scope, rows = compare(home, project, kit)
+    assert len(scope.skills["Review"]) == 1
+    assert scope.unread_twins == frozenset()
+    assert rows == {"Review": ("Already here", False)}
