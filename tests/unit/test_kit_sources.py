@@ -19,7 +19,14 @@ from kitden.clients.choice import set_client
 from kitden.discovery import Discovery
 from kitden.gateways import data_dir
 from kitden.kits import KitSkill, compare_kit, export_kit, parse_kit
-from kitden.model import ChangeState, FolderRemoval, ItemKind
+from kitden.model import (
+    ChangeState,
+    ClientStatus,
+    FolderRemoval,
+    ItemKind,
+    ReadStatus,
+    UnknownReason,
+)
 from kitden.views import kit_sources
 from kitden.views.inventory import build_inventory, default_adapters
 from kitden.views.kit_sources import (
@@ -514,9 +521,9 @@ def test_sandbox_b_compares_each_kind_of_local_copy(sandbox_b, no_network_or_ins
     assert scope.complete and scope.unavailable is None
     assert rows == {
         "review": ("Already here", False),
-        "lint": ("Local edits", False),
+        "lint": ("Cannot verify", False),  # other files, from nowhere Kitden knows
         "api-style": ("Cannot verify", False),
-        "pixel-art": ("Turned off", False),
+        "pixel-art": ("Off", False),
         "docker-expert": ("Multiple copies", False),
         "absent": ("Missing", True),
         "team-tools": ("Review separately", False),
@@ -584,7 +591,7 @@ def test_one_folder_listed_twice_is_one_copy(sandbox_b):
     listed = [i for i in inventory.items if i.client == "codex" and i.name == "lint"]
     assert len(listed) == 2
     _, rows = compare(home, project, recipient_kit())
-    assert rows["lint"] == ("Local edits", False)
+    assert rows["lint"] == ("Cannot verify", False)
     # A second folder with other files is a second copy.
     shutil.copytree(project / ".agents/skills/lint", home / ".codex/skills/lint")
     _, rows = compare(home, project, recipient_kit())
@@ -761,3 +768,130 @@ def test_apply_all_reuse_needs_a_record_that_ties_the_step_to_its_row(tray_home)
     ]
     for record in unsure:
         assert outcome(record).excluded == (Exclusion(review, NO_REFERENCE),)
+
+
+# --- Carried fixes (Task C3a) ----------------------------------------------------------------
+
+
+def test_an_edited_kitden_install_has_local_edits(sandbox_b):
+    home, project = sandbox_b
+    # review was added by Kitden from this public copy; then its files were edited by hand.
+    (home / ".agents/skills/review/checklist.md").write_text("1. Ship it.\n")
+    _, rows = compare(home, project, recipient_kit())
+    assert rows["review"] == ("Local edits", False)
+
+
+def test_a_catalog_result_file_that_is_not_an_object_leaves_the_item_out(sandbox_a):
+    home, project, _ = sandbox_a
+    lint = item_id(build_inventory(home), "claude_code", "lint")
+    broken = "b" * 24
+    (Discovery(home).root / "results" / f"{broken}.json").write_text("[1, 2]")
+    out = share(home, project, [lint], {lint: broken})
+    assert out.excluded == (Exclusion(lint, kit_sources.SEARCH_AGAIN),)
+
+
+def test_an_unreadable_client_is_said_so(sandbox_a):
+    home, project, _ = sandbox_a
+    inventory = build_inventory(home)
+    inventory.clients = [
+        replace(c, status=ClientStatus.UNREADABLE) if c.id == "claude_code" else c
+        for c in inventory.clients
+    ]
+    said = kit_sources.place_problem(inventory, str(project), "claude_code")
+    assert said == "Claude Code's files could not be read."
+
+
+def test_an_unreadable_copy_that_is_off_is_off(sandbox_b):
+    home, _ = sandbox_b
+    held = found(home)
+    (item,) = [i for i in held["inventory"].items if i.client == "codex" and i.name == "review"]
+    ref = KitSkill("review", PUBLIC, COMMIT, "skills/review")
+    unread = replace(
+        item,
+        source=replace(
+            item.source,
+            read_status=ReadStatus.UNKNOWN,
+            unknown_reason=UnknownReason.NO_ACCESS,
+        ),
+        skill_state="off",
+    )
+    local = kit_sources._local_skill(held["discovery"], {}, unread, ref)
+    assert (local.readable, local.enabled) == (False, False)
+
+
+@pytest.fixture
+def shadowed(sandbox_a):
+    """Claude Code: the user's review wins over a project copy with the same name."""
+    home, project, rows = sandbox_a
+    write_skill(project / ".claude/skills/review", public_files("review"))
+    inventory = build_inventory(home)
+    (loser,) = [
+        i
+        for i in inventory.items
+        if i.client == "claude_code" and i.name == "review" and i.project == str(project)
+    ]
+    return home, project, rows, loser.id
+
+
+def test_a_copy_that_another_copy_hides_is_left_out_with_a_true_reason(shadowed):
+    home, project, _, loser = shadowed
+    winner = next(
+        i.id
+        for i in build_inventory(home).items
+        if i.client == "claude_code" and i.name == "review" and i.project is None
+    )
+    out = share(home, project, [loser, winner])
+    assert out.excluded == (Exclusion(loser, kit_sources.SHADOWED),)
+    assert [c.item for c in out.candidates] == [winner]
+
+
+def test_a_hidden_same_name_copy_makes_multiple_copies(shadowed):
+    home, project, _, _ = shadowed
+    kit = parse_kit(export_kit([KitSkill("review", PUBLIC, COMMIT, "skills/review")]))
+    _, rows = compare(home, project, kit, client="claude_code")
+    assert rows == {"review": ("Multiple copies", False)}
+
+
+def test_a_downloaded_copy_outside_the_cache_folder_is_not_read(sandbox_b, tmp_path, monkeypatch):
+    home, project = sandbox_b
+    source = Discovery(home)
+    folder = source._cache_folder(PUBLIC, COMMIT, "skills/lint")
+    # The cached folder is a link to a folder outside Kitden's cache, holding the local files.
+    outside = tmp_path / "outside"
+    shutil.copytree(folder, outside)
+    shutil.rmtree(folder)
+    write_skill(outside / "skills/lint", {"SKILL.md": "---\nname: lint\n---\nMy own rules.\n"})
+    folder.symlink_to(outside)
+    read = []
+    real = kit_sources.digest
+
+    def counted(where):
+        read.append(str(where))
+        return real(where)
+
+    monkeypatch.setattr(kit_sources, "digest", counted)
+    kit = parse_kit(export_kit([KitSkill("lint", PUBLIC, COMMIT, "skills/lint")]))
+    _, rows = compare(home, project, kit)
+    # Without the check, the same files would read as "Same files".
+    assert rows == {"lint": ("Cannot verify", False)}
+    assert not any(str(outside) in where for where in read)
+
+
+def test_a_stored_row_whose_steps_are_not_a_list_gives_no_origin(tray_home):
+    home = tray_home
+    add_all(home, ["review", "lint"], "claude_code")
+    held = found(home)
+    (change,) = held["changes"]
+    review = item_id(held["inventory"], "claude_code", "review")
+    for steps in (5, "0", {"0": 1}):
+        record = replace(change, rows=[{**r, "steps": steps} for r in change.rows or []])
+        out = share_candidates(
+            held["inventory"],
+            held["adapters"],
+            held["discovery"],
+            [record],
+            str(home / "work/website"),
+            "claude_code",
+            [review],
+        )
+        assert out.excluded == (Exclusion(review, NO_REFERENCE),), steps

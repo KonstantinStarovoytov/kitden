@@ -46,11 +46,28 @@ KIT_STATUS: dict[str, str] = {
     "edits": "Local edits",
     "copies": "Multiple copies",
     "unsure": "Cannot verify",
-    "off": "Turned off",
+    "off": "Off",
     "missing": "Missing",
     "review": "Review separately",
     "access": "Check access",
     "unavailable": "Unavailable",
+}
+# Why a Kit row has its status: one short sentence each.
+KIT_REASON: dict[str, str] = {
+    "here": "The same public version is here.",
+    "same": "Same files. Where they came from is not known.",
+    "source": "Same name, another source.",
+    "edits": "Added from this public copy, then changed.",
+    "differs": "Other files. Where they came from is not known.",
+    "copies": "More than one skill here has this name.",
+    "unread": "Its files could not be read.",
+    "unchecked": "Its files could not be checked.",
+    "incomplete": "Part of this project could not be read.",
+    "off": "A skill with this name is off.",
+    "missing": "No skill with this name here.",
+    "review": "Plugins are not checked here.",
+    "access": "Servers are not checked here.",
+    "sign-in": "Needs sign-in.",
 }
 
 # What Kitden could not read: a whole client, or one file on its first read. An add or a change

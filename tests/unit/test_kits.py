@@ -25,6 +25,7 @@ from kitden.kits import (
     export_kit,
     parse_kit,
 )
+from kitden.views import words
 from kitden.views.words import KIT_STATUS
 
 SAMPLE = Path(__file__).parents[1] / "fixtures" / "kits" / "review-kit.json"
@@ -216,6 +217,34 @@ def test_a_repeated_key_inside_another_top_level_value_is_rejected(caplog):
     rejected(raw, caplog, "repeats a field")
 
 
+# The same key, once spelled plainly and once with a JSON escape (\u0076 is "v").
+ESCAPED = {"version": "\\u0076ersion", "registry": "\\u0072egistry", "x": "\\u0078"}
+
+
+def test_an_escaped_repeat_at_the_top_level_is_rejected(caplog):
+    raw = '{"version": 1, "' + ESCAPED["version"] + '": 1, "items": [' + json.dumps(server()) + "]}"
+    rejected(raw, caplog, "The top level repeats a field.")
+
+
+def test_an_escaped_repeat_in_a_row_is_rejected(caplog):
+    row = (
+        '{"kind": "mcp", "registry": "org.example/a", "'
+        + ESCAPED["registry"]
+        + '": "'
+        + MARK
+        + '"}'
+    )
+    rejected('{"version": 1, "items": [' + row + "]}", caplog, "Row 1 repeats a field.")
+
+
+def test_an_escaped_repeat_in_a_nested_object_is_rejected(caplog):
+    nested = '{"x": 1, "' + ESCAPED["x"] + '": "' + MARK + '"}'
+    row = '{"kind": "skill", "name": {"a": [' + nested + "]}}"
+    rejected('{"version": 1, "items": [' + row + "]}", caplog, "Row 1 repeats a field.")
+    raw = '{"version": ' + nested + ', "items": [' + json.dumps(server()) + "]}"
+    rejected(raw, caplog, "The file repeats a field.")
+
+
 def test_a_repeated_key_is_found_before_any_other_problem(caplog):
     # Row 1 has a bad kind, row 2 a repeated key: the repeat is reported.
     raw = '{"version": 1, "items": [{"kind": 7}, {"kind": "mcp", "kind": "mcp"}]}'
@@ -383,6 +412,7 @@ def test_a_repo_is_exactly_owner_and_repository(repo, caplog):
         "a" * 7,
         " " + "a" * 39,
         "a" * 39 + "\n",
+        "a" * 40 + "\n",
         MARK,
     ],
 )
@@ -629,7 +659,7 @@ def test_status_words_are_the_planned_words():
             "Local edits",
             "Multiple copies",
             "Cannot verify",
-            "Turned off",
+            "Off",
             "Missing",
             "Review separately",
             "Check access",
@@ -675,13 +705,14 @@ def test_the_sample_compared_with_a_small_table_of_observations():
         (copy(source="different"), "Different source"),
         (copy(source="different", content="different"), "Different source"),
         (copy(content="different"), "Local edits"),
-        (copy(source="unknown", content="different"), "Local edits"),
+        # Other files and no proven source: they may come from anywhere.
+        (copy(source="unknown", content="different"), "Cannot verify"),
         (copy(content="unknown"), "Cannot verify"),
         (copy(source="unknown", content="unknown"), "Cannot verify"),
         (copy(readable=False), "Cannot verify"),
         (copy(readable=False, enabled=False), "Cannot verify"),
-        (copy(enabled=False), "Turned off"),
-        (copy(enabled=False, content="different"), "Turned off"),
+        (copy(enabled=False), "Off"),
+        (copy(enabled=False, content="different"), "Off"),
     ],
 )
 def test_one_local_copy(local, status):
@@ -710,8 +741,22 @@ def test_a_server_says_needs_sign_in_only_when_known():
     kit = parse_kit(doc(server("org.example/a"), server("org.example/b")))
     rows = compare_kit(kit, LocalScope(skills={}, needs_sign_in=frozenset({"ORG.example/a"})))
     assert [r.status for r in rows] == ["Check access", "Check access"]
-    assert rows[0].reason == "Needs sign-in"
+    assert rows[0].reason == "Needs sign-in."
     assert "sign-in" not in rows[1].reason
+
+
+def test_reasons_sit_beside_the_status_words_and_read_alike():
+    assert kits.KIT_REASON is words.KIT_REASON
+    for reason in words.KIT_REASON.values():
+        assert reason[0].isupper() and reason.endswith("."), reason
+        assert len(reason) <= 50, reason
+    kit = parse_kit(doc(skill(name="tool")))
+    (row,) = compare_kit(
+        kit, LocalScope(skills={"tool": [copy(source="unknown", content="different")]})
+    )
+    assert row.reason == "Other files. Where they came from is not known."
+    (row,) = compare_kit(kit, LocalScope(skills={"tool": [copy(content="different")]}))
+    assert (row.status, row.reason) == ("Local edits", "Added from this public copy, then changed.")
 
 
 def test_rows_keep_file_order_and_every_item():

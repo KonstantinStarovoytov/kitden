@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any, ClassVar, Literal
 
 from kitden.names import NAME
-from kitden.views.words import KIT_STATUS
+from kitden.views.words import KIT_REASON, KIT_STATUS
 
 VERSION = 1
 MAX_BYTES = 64 * 1024
@@ -347,23 +347,6 @@ class KitRow:
     can_proceed: bool = False
 
 
-REASONS = {
-    "here": "The same public version is here and on.",
-    "same": "The files match. Where they came from is not known.",
-    "source": "A skill with this name comes from another source.",
-    "edits": "A skill with this name has other files.",
-    "copies": "More than one skill here has this name.",
-    "unread": "Its files could not be read.",
-    "unchecked": "Its files could not be checked.",
-    "incomplete": "Part of this place could not be read.",
-    "off": "A skill with this name is turned off.",
-    "missing": "No skill with this name here.",
-    "review": "Plugins are not checked here.",
-    "access": "Servers are not checked here.",
-    "sign-in": "Needs sign-in",
-}
-
-
 def _skill_status(item: KitSkill, scope: LocalScope) -> tuple[str, str]:
     """(status key, reason key) for a skill row, in the order of the plan's table."""
     want = item.name.lower()
@@ -380,7 +363,8 @@ def _skill_status(item: KitSkill, scope: LocalScope) -> tuple[str, str]:
     if local.source == "different":
         return "source", "source"
     if local.content == "different":
-        return "edits", "edits"
+        # Local edits only when the copy is proven to come from this very public reference.
+        return ("edits", "edits") if local.source == "same" else ("unsure", "differs")
     if local.content == "same":
         return ("here", "here") if local.source == "same" else ("same", "same")
     return "unsure", "unchecked"
@@ -391,13 +375,13 @@ def _compare_one(n: int, item: KitItem, scope: LocalScope) -> KitRow:
     if scope.unavailable is not None:
         return KitRow(n, name, item.kind, KIT_STATUS["unavailable"], scope.unavailable)
     if isinstance(item, KitPlugin):
-        return KitRow(n, name, item.kind, KIT_STATUS["review"], REASONS["review"])
+        return KitRow(n, name, item.kind, KIT_STATUS["review"], KIT_REASON["review"])
     if isinstance(item, KitServer):
         sign_in = {x.lower() for x in scope.needs_sign_in}
-        reason = REASONS["sign-in" if item.registry.lower() in sign_in else "access"]
+        reason = KIT_REASON["sign-in" if item.registry.lower() in sign_in else "access"]
         return KitRow(n, name, item.kind, KIT_STATUS["access"], reason)
     status, reason = _skill_status(item, scope)
-    return KitRow(n, name, item.kind, KIT_STATUS[status], REASONS[reason], status == "missing")
+    return KitRow(n, name, item.kind, KIT_STATUS[status], KIT_REASON[reason], status == "missing")
 
 
 def compare_kit(kit: Kit, scope: LocalScope) -> list[KitRow]:

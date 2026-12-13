@@ -63,6 +63,7 @@ SEARCH_AGAIN = "Search the catalog again"
 CANNOT_WRITE = "This reference cannot be shared yet"
 REPEATED = "Another item here has this name"
 RENAMED = "Named differently from the public copy"
+SHADOWED = "Another copy with this name loads instead"
 # The label of a skill shared by the sender's own choice of a catalog result.
 MATCHES = "Matches this public copy"
 REGISTRY = "Official MCP Registry"  # discovery.registry_rows' source
@@ -110,6 +111,8 @@ def place_problem(inventory, project: str, client: str) -> str | None:
     words = CLIENT_WORDS[client]
     if status is ClientStatus.OFF:
         return f"{words} is turned off in Kitden."
+    if status is ClientStatus.UNREADABLE:
+        return f"{words}'s files could not be read."
     if status is not ClientStatus.FOUND:
         return f"{words} is not on this computer."
     known = next((p for p in inventory.projects if p.path == project), None)
@@ -120,11 +123,12 @@ def place_problem(inventory, project: str, client: str) -> str | None:
     return None
 
 
-def _place_items(inventory, project: str, client: str) -> list[Item]:
+def _place_items(inventory, project: str, client: str) -> tuple[list[Item], list[Item]]:
     """What the client loads in this project, turned off or not: its own entries and the ones
-    it takes from outside any project."""
+    it takes from outside any project. Second, the copies another copy with the same name hides
+    (effective.py ranks them: in Claude Code a user skill wins over a project one)."""
     view = effective_view(inventory, client, project)
-    return view.items + view.off
+    return view.items + view.off, [loser for _, loser, _ in view.shadowed]
 
 
 def _folder(item: Item) -> Path | None:
@@ -164,12 +168,24 @@ def _pinned(row: dict) -> tuple[str, str, str] | None:
 
 
 def _row(discovery: Discovery, key: object) -> dict | None:
+    """A kept catalog result, or None. A damaged result file counts as none."""
     if not isinstance(key, str):
         return None
     try:
-        return discovery.get(key)
-    except ValueError:
+        row = discovery.get(key)
+    except (ValueError, TypeError, AttributeError, KeyError):
         return None
+    return row if isinstance(row, dict) else None
+
+
+def _cached(discovery: Discovery, repo: str, commit: str, path: str) -> Path | None:
+    """The downloaded copy at this commit, only when it really sits inside Kitden's cache
+    folder: a link that leads elsewhere counts as not downloaded."""
+    folder = discovery.cached(repo, commit, path)
+    if folder is None:
+        return None
+    cache = Path(_real(discovery.root / "cache"))
+    return folder if Path(_real(folder)).is_relative_to(cache) else None
 
 
 def _asked(change: Change, index: int) -> object:
@@ -187,7 +203,7 @@ def _asked(change: Change, index: int) -> object:
         rows = change.rows
         if len(rows) != len(request) or not all(isinstance(r, dict) for r in rows):
             return None
-        owners = [n for n, row in enumerate(rows) if index in (row.get("steps") or [])]
+        owners = [n for n, row in enumerate(rows) if index in _steps(row)]
         if len(owners) != 1:
             return None
         body = request[owners[0]]
@@ -199,6 +215,12 @@ def _asked(change: Change, index: int) -> object:
     if body.get("action") != SKILL_INSTALL or not isinstance(params, dict):
         return None
     return params.get("discovery")
+
+
+def _steps(row: dict) -> list:
+    """The step indices a stored tray row lists; none when they are not a list."""
+    steps = row.get("steps")
+    return steps if isinstance(steps, list) else []
 
 
 def _catalog_origin(discovery: Discovery, change: Change, index: int) -> _Origin | None:
@@ -290,7 +312,7 @@ def _named(
 
 def _intact(discovery: Discovery, origin: _Origin) -> bool:
     """The downloaded copy at the recorded commit still has the files that were copied."""
-    cached = discovery.cached(origin.repo, origin.commit, origin.path)
+    cached = _cached(discovery, origin.repo, origin.commit, origin.path)
     return cached is not None and _hash(cached) == origin.content_hash
 
 
@@ -304,7 +326,7 @@ def match_public_copy(discovery: Discovery, item: Item, catalog_id: str) -> Cand
     pinned = _pinned(row)
     if pinned is None:
         return Exclusion(item.id, NOT_THIS)
-    cached = discovery.cached(*pinned)
+    cached = _cached(discovery, *pinned)
     if cached is None:
         return Exclusion(item.id, NOT_DOWNLOADED)
     folder = _folder(item)
@@ -325,7 +347,7 @@ def _skill(discovery, origins, item: Item, chosen: str | None) -> Candidate | Ex
     if folder is not None and origin is not None:
         if _hash(folder) != origin.content_hash:
             return Exclusion(item.id, CHANGED)
-        cached = discovery.cached(origin.repo, origin.commit, origin.path)
+        cached = _cached(discovery, origin.repo, origin.commit, origin.path)
         if cached is None or not _intact(discovery, origin):
             return Exclusion(item.id, UNCHECKED)
         return _named(item, cached, origin.name, (origin.repo, origin.commit, origin.path))
@@ -413,7 +435,9 @@ def share_candidates(
     if problem is not None:
         raise ValueError(problem)
     chosen = chosen or {}
-    here = {i.id: i for i in _place_items(inventory, project, client)}
+    loads, hidden = _place_items(inventory, project, client)
+    here = {i.id: i for i in loads}
+    hidden_ids = {i.id for i in hidden} - set(here)
     wanted = [here[i] for i in dict.fromkeys(selected) if i in here]
     folders = {
         _real(f) for i in wanted if i.kind is ItemKind.SKILL and (f := _folder(i)) is not None
@@ -425,8 +449,10 @@ def share_candidates(
     for key in dict.fromkeys(selected):
         item = here.get(key)
         pick = chosen.get(key)
-        if item is None:
-            result: Candidate | Exclusion = Exclusion(key, NOT_HERE)
+        if key in hidden_ids:
+            result: Candidate | Exclusion = Exclusion(key, SHADOWED)
+        elif item is None:
+            result = Exclusion(key, NOT_HERE)
         elif item.kind is ItemKind.SKILL:
             result = _skill(discovery, origins, item, pick)
         elif item.kind is ItemKind.PLUGIN:
@@ -460,22 +486,19 @@ def _complete(inventory, client: str, items: list[Item]) -> bool:
 def _local_skill(discovery, origins, item: Item, ref: KitSkill) -> LocalSkill:
     folder = _folder(item)
     files = _hash(folder) if folder and item.source.read_status is ReadStatus.OK else None
-    if folder is None or files is None:
-        return LocalSkill(
-            readable=False,
-            enabled=item.enabled is not Enabled.OFF,
-            source="unknown",
-            content="unknown",
-        )
     enabled = item.enabled is not Enabled.OFF and item.skill_state != "off"
+    if folder is None or files is None:
+        return LocalSkill(readable=False, enabled=enabled, source="unknown", content="unknown")
     if item.enabled is Enabled.UNKNOWN:
         return LocalSkill(readable=True, enabled=True, source="unknown", content="unknown")
-    cached = discovery.cached(ref.repo, ref.commit, ref.path)
+    cached = _cached(discovery, ref.repo, ref.commit, ref.path)
     public = _hash(cached) if cached is not None else None
     content: Check = "unknown" if public is None else "same" if public == files else "different"
     origin = origins.get(_real(folder))
     source: Check = "unknown"
-    if origin is not None and origin.content_hash == files and _intact(discovery, origin):
+    # Kitden's own record of this copy, still the last change at this folder: the files may be
+    # edited since, which `content` tells.
+    if origin is not None and _intact(discovery, origin):
         mine = (origin.repo.lower(), origin.commit, origin.path)
         source = "same" if mine == (ref.repo.lower(), ref.commit, ref.path) else "different"
     return LocalSkill(readable=True, enabled=enabled, source=source, content=content)
@@ -491,7 +514,9 @@ def local_scope(
     if problem is not None:
         return LocalScope(skills={}, complete=False, unavailable=problem)
     rows = {i.name.lower(): i for i in kit.items if isinstance(i, KitSkill)}
-    items = _place_items(inventory, project, client)
+    loads, hidden = _place_items(inventory, project, client)
+    # A hidden same-name copy still counts: it is a second copy here (Multiple copies).
+    items = loads + hidden
     named: dict[str, Item] = {}  # one copy per real folder: a shared folder is one copy
     for item in items:
         folder = _folder(item)
