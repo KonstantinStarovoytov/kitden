@@ -287,6 +287,22 @@ test('addRowsToTray replaces rows by key and puts them last', async () => {
   assert.deepEqual(calls, []);
 });
 
+test('a Kit add goes to the batch as an ordinary skill add with its id and project only', async () => {
+  // kits.js kitBody: the server's id, one client and the project (task D3's contract).
+  await fresh();
+  state.project = 'p-page';
+  queue(PREVIEW, previewed('c1'));
+  const kit = (n) => ({ action: 'skill.install', targets: [{ client: 'codex' }], params: { discovery: `kit-${String(n).repeat(24)}`, project: 'p1' } });
+  assert.equal(await addRowsToTray([kit(1), kit(2)], { picked: 'p1' }), true);
+  const sent = asked(PREVIEW)[0].body.requests;
+  assert.deepEqual(sent.map(({ kind, targets, params, picked }) => ({ kind, targets, params, picked })), [
+    { kind: 'skill.install', targets: [{ client: 'codex' }], params: { discovery: 'kit-111111111111111111111111', project: 'p1' }, picked: 'p1' },
+    { kind: 'skill.install', targets: [{ client: 'codex' }], params: { discovery: 'kit-222222222222222222222222', project: 'p1' }, picked: 'p1' },
+  ]);
+  assert.deepEqual(Object.keys(sent[0]).sort(), ['detail', 'id', 'kind', 'params', 'picked', 'targets', 'title']);
+  assert.notEqual(keyFor(kit(1)), keyFor(kit(2)));
+});
+
 test('a refused addRowsToTray leaves the tray as it was', async () => {
   await fresh();
   queue(PREVIEW, previewed('c1'), previewed('c2'), refusal('no'));

@@ -449,3 +449,276 @@ test('nothing about the share is kept: no storage, address or history, no markup
   // The server's text is read only to show its fields; the file is the text itself.
   assert.equal(SHARE_SOURCE.match(/JSON\.parse/g).length, 1);
 });
+
+// Pick a Kit's missing skills, check their sources, preview them in the tray (kits.js). Only a
+// missing skill row is ticked, none at first; the GitHub notice and the count come before the one
+// resolve request; each result shows as the server gives it; Preview selected adds the server's ids
+// to the tray only when every ticked row passed and the tray holds nothing else; any change of the
+// document, ticks, place or setup drops the results.
+const { CHECK, CHECK_FAILED, checkCount, CHECKED, CUT, GITHUB_CHECK, kitBody, NOT_SAFETY, OCCUPIED, PREVIEW, resultBlock } = await import('../../src/kitden/web/static/js/kits.js');
+
+const SHA = 'a'.repeat(40);
+const skill = (ordinal, name, key = 'missing') => ({ ordinal, name, kind: 'skill', key, status: `S-${key}`, reason: `R-${key}.`, repo: 'acme/kit-skills', commit: SHA, path: `skills/${name}` });
+const MIXED = [
+  skill(1, 'tidy'), skill(2, 'fmt'), skill(3, 'same', 'here'), skill(4, 'clash', 'source'),
+  { ordinal: 5, name: 'team-tools', kind: 'plugin', key: 'review', status: 'Review separately', reason: 'R.' },
+  { ordinal: 6, name: 'linear', kind: 'mcp', key: 'access', status: 'Check access', reason: 'R.' },
+];
+const passed = (ordinal, name, more = {}) => ({
+  ordinal, name, id: `kit-${String(ordinal).repeat(24)}`, repo: 'acme/kit-skills', commit: SHA, path: `skills/${name}`,
+  description: `About ${name}.`, content: `---\nname: ${name}\n---\n`, content_cut: false,
+  files: [{ path: 'SKILL.md', script: false }, { path: 'run.sh', script: true }],
+  target: `/p1/.agents/skills/${name}`, readers: ['codex', 'cursor'], readers_known: true, ...more,
+});
+const failedRow = (ordinal, name, reason) => ({ ordinal, name, reason });
+
+// A panel's session on stand-ins: the compare and resolve routes, the tray and the demo flag.
+async function picking({ rows = MIXED, demo = false } = {}) {
+  const views = [];
+  const checks = [];
+  const { asks, post } = route();
+  const added = [];
+  const trayKeys = { list: [] };
+  let clock = 10;
+  let refused = '';
+  let adds = true;
+  const session = kitSession({
+    show: (view) => views.push(view), check: (view) => checks.push(view), post, now: () => clock,
+    occupied: (mine) => trayKeys.list.some((key) => !mine.has(key)),
+    add: async (bodies, opts) => { added.push({ bodies, opts }); return adds; },
+    refusal: () => refused, demo: () => demo,
+  });
+  session.target({ project: 'p1', client: 'codex' });
+  session.file({ text: 'KIT TEXT' });
+  asks[0].resolve(answer(rows));
+  await settle();
+  return {
+    views, checks, asks, added, trayKeys, session, last: () => checks.at(-1),
+    at: (time) => { clock = time; }, refuse: (why) => { refused = why; adds = false; },
+  };
+}
+const { keyFor } = await import('../../src/kitden/web/static/js/tray.js');
+const resolves = (asks) => asks.filter((a) => a.url === '/api/kits/resolve');
+
+test('only missing skill rows can be ticked, none at first, and a tick asks nothing', async () => {
+  const p = await picking();
+  assert.deepEqual([p.last().open, p.last().tickable, p.last().picked, p.last().step], [true, [1, 2], [], 'idle']);
+  for (const ordinal of [3, 4, 5, 6, 99]) p.session.toggle(ordinal);
+  assert.deepEqual(p.last().picked, []);
+  p.session.toggle(2);
+  p.session.toggle(1);
+  p.session.toggle(2);
+  p.session.toggle(2);
+  assert.deepEqual(p.last().picked, [1, 2]);
+  assert.equal(p.asks.length, 1);
+});
+
+test('the notice and the count come before the request; Cancel sends none', async () => {
+  const p = await picking();
+  p.session.confirm();
+  assert.equal(p.last().step, 'idle');
+  p.session.toggle(1);
+  p.session.toggle(2);
+  p.session.confirm();
+  assert.deepEqual([p.last().step, p.last().count], ['confirm', 2]);
+  assert.deepEqual([checkCount(1), checkCount(2)], ['1 source to check.', '2 sources to check.']);
+  assert.equal(GITHUB_CHECK, 'Kitden will contact GitHub to check the selected public revisions.');
+  p.session.cancel();
+  assert.equal(p.last().step, 'idle');
+  await p.session.check();
+  assert.equal(resolves(p.asks).length, 0);
+  // Only the press after the notice asks, once: the text as held, the ticked rows, the place.
+  p.session.confirm();
+  p.session.check();
+  p.session.check();
+  assert.equal(p.last().step, 'busy');
+  assert.deepEqual(resolves(p.asks).map((a) => a.body), [{ project: 'p1', client: 'codex', text: 'KIT TEXT', rows: [1, 2] }]);
+  assert.deepEqual(Object.keys(resolves(p.asks)[0].body), ['project', 'client', 'text', 'rows']);
+});
+
+test('the check is never offered in the demo', async () => {
+  const p = await picking({ demo: true });
+  assert.equal(p.last().open, false);
+  p.session.toggle(1);
+  p.session.confirm();
+  await p.session.check();
+  assert.deepEqual([p.last().picked, p.last().step, resolves(p.asks).length], [[], 'idle', 0]);
+});
+
+async function checked(p, ordinals, answerRows, status = 200) {
+  for (const ordinal of ordinals) p.session.toggle(ordinal);
+  p.session.confirm();
+  p.session.check();
+  resolves(p.asks).at(-1).resolve(status === 200 ? answer(answerRows) : { ok: false, status, data: answerRows });
+  await settle();
+}
+
+test('each result is shown as the server gives it; Preview selected waits for every tick to pass', async () => {
+  const p = await picking();
+  const why = 'GitHub has no public copy of this skill at this commit.';
+  await checked(p, [1, 2], [passed(1, 'tidy'), failedRow(2, 'fmt', why)]);
+  assert.deepEqual([p.last().step, p.last().ready], ['done', false]);
+  assert.deepEqual(p.last().results, [passed(1, 'tidy'), failedRow(2, 'fmt', why)]);
+  await p.session.preview();
+  assert.equal(p.added.length, 0);
+  // Unticking the failed row drops every result: the rest is checked again before a preview.
+  p.session.toggle(2);
+  assert.deepEqual([p.last().step, p.last().results, p.last().ready], ['idle', null, false]);
+  p.session.confirm();
+  p.session.check();
+  resolves(p.asks).at(-1).resolve(answer([passed(1, 'tidy')]));
+  await settle();
+  assert.equal(p.last().ready, true);
+  assert.deepEqual(resolves(p.asks).at(-1).body.rows, [1]);
+});
+
+test('Preview selected adds one ordinary skill add per row, with the id and the project', async () => {
+  const p = await picking();
+  await checked(p, [1, 2], [passed(1, 'tidy'), passed(2, 'fmt')]);
+  assert.equal(await p.session.preview(), true);
+  assert.deepEqual(p.added, [{
+    bodies: [
+      { action: 'skill.install', targets: [{ client: 'codex' }], params: { discovery: 'kit-111111111111111111111111', project: 'p1' } },
+      { action: 'skill.install', targets: [{ client: 'codex' }], params: { discovery: 'kit-222222222222222222222222', project: 'p1' } },
+    ],
+    opts: { picked: 'p1' },
+  }]);
+  assert.deepEqual(kitBody(passed(1, 'tidy'), 'codex', 'p1'), p.added[0].bodies[0]);
+});
+
+test('a tray that holds other rows blocks the Kit batch before and after the check, untouched', async () => {
+  const p = await picking();
+  p.trayKeys.list = ['other'];
+  p.session.toggle(1);
+  p.session.confirm();
+  assert.deepEqual([p.last().step, p.last().blocked], ['idle', true]);
+  assert.equal(OCCUPIED, 'Apply or cancel the changes in preview first.');
+  // Cleared: the check goes; the tray fills again while it is out.
+  p.trayKeys.list = [];
+  p.session.refresh();
+  assert.equal(p.last().blocked, false);
+  p.session.confirm();
+  p.session.check();
+  p.trayKeys.list = ['other'];
+  resolves(p.asks).at(-1).resolve(answer([passed(1, 'tidy')]));
+  await settle();
+  assert.deepEqual([p.last().step, p.last().blocked], ['done', true]);
+  assert.equal(await p.session.preview(), false);
+  assert.equal(p.added.length, 0);
+  // The Kit's own rows in the tray do not block it.
+  const p2 = await picking();
+  await checked(p2, [1], [passed(1, 'tidy')]);
+  p2.trayKeys.list = [keyFor(kitBody(passed(1, 'tidy'), 'codex', 'p1'))];
+  p2.session.refresh();
+  assert.equal(p2.last().blocked, false);
+  assert.equal(await p2.session.preview(), true);
+});
+
+test('a refused preview says the server words and asks for a fresh check', async () => {
+  const p = await picking();
+  await checked(p, [1], [passed(1, 'tidy')]);
+  p.refuse("Check this skill's source again.");
+  assert.equal(await p.session.preview(), false);
+  assert.deepEqual([p.last().step, p.last().results, p.last().message, p.last().picked], ['idle', null, "Check this skill's source again.", [1]]);
+});
+
+test('a failed check says the server words, and the rows can be checked again', async () => {
+  const p = await picking();
+  await checked(p, [1], { detail: 'Codex is turned off in Kitden.' }, 409);
+  assert.deepEqual([p.last().step, p.last().message, p.last().picked], ['idle', 'Codex is turned off in Kitden.', [1]]);
+  p.session.confirm();
+  p.session.check();
+  resolves(p.asks).at(-1).resolve({ ok: false, status: 500, data: null });
+  await settle();
+  assert.equal(p.last().message, CHECK_FAILED);
+});
+
+test('a new file, place, tick, compare, read of the setup or check drops the results', async () => {
+  const drops = {
+    file: (p) => p.session.file({ text: 'OTHER' }),
+    project: (p) => p.session.target({ project: 'p2' }),
+    client: (p) => p.session.target({ client: 'cursor' }),
+    tick: (p) => p.session.toggle(2),
+    compare: (p) => p.session.ask(),
+    read: (p) => { p.at(50); p.session.read(40); },
+  };
+  for (const [what, drop] of Object.entries(drops)) {
+    const p = await picking();
+    p.at(30);
+    await checked(p, [1], [passed(1, 'tidy')]);
+    assert.equal(p.last().ready, true, what);
+    drop(p);
+    assert.deepEqual([p.last().step, p.last().results, p.last().ready], ['idle', null, false], what);
+    assert.equal(await p.session.preview(), false, what);
+  }
+  // Ticks stay, except with a new file; while the rows wait or are stale nothing can be ticked.
+  const p = await picking();
+  p.session.toggle(1);
+  p.at(50);
+  p.session.read(40);
+  assert.deepEqual([p.last().open, p.last().picked], [false, [1]]);
+  p.session.toggle(2);
+  p.session.confirm();
+  assert.deepEqual([p.last().picked, p.last().step], [[1], 'idle']);
+  p.session.file({ text: 'OTHER' });
+  assert.deepEqual(p.last().picked, []);
+});
+
+test('an older check answer, or one a read began under, is dropped', async () => {
+  const p = await picking();
+  p.at(30);
+  p.session.toggle(1);
+  p.session.confirm();
+  p.session.check();
+  // A tick and another check: the first answer is old.
+  p.session.toggle(2);
+  p.session.confirm();
+  p.session.check();
+  const [first, second] = resolves(p.asks);
+  first.resolve(answer([passed(1, 'tidy')]));
+  await settle();
+  assert.equal(p.last().step, 'busy');
+  second.resolve(answer([passed(1, 'tidy'), passed(2, 'fmt')]));
+  await settle();
+  assert.deepEqual(p.last().results.map((r) => r.ordinal), [1, 2]);
+  // A read that began while it was out: not shown as current.
+  p.at(60);
+  p.session.toggle(2);
+  p.session.confirm();
+  p.session.check();
+  p.at(70);
+  p.session.read(65);
+  resolves(p.asks).at(-1).resolve(answer([passed(1, 'tidy')]));
+  await settle();
+  assert.deepEqual([p.last().step, p.last().results], ['idle', null]);
+  // After close nothing answers.
+  const q = await picking();
+  q.session.toggle(1);
+  q.session.confirm();
+  q.session.check();
+  const before = q.checks.length;
+  q.session.drop();
+  resolves(q.asks).at(-1).resolve(answer([passed(1, 'tidy')]));
+  await settle();
+  assert.equal(q.checks.length, before);
+});
+
+test('a result is drawn from text nodes, in the server words', () => {
+  const texts = (node) => [node.textContent, ...node.children.flatMap((child) => (typeof child === 'string' ? [child] : texts(child)))].filter(Boolean);
+  const name = '<img src=x onerror=alert(1)>';
+  const bad = resultBlock(failedRow(2, name, 'This skill has an unsafe path.'), 'codex');
+  assert.ok(texts(bad).includes('This skill has an unsafe path.'));
+  const good = resultBlock(passed(1, 'tidy', { content: name, content_cut: false }), 'codex');
+  const all = texts(good);
+  assert.equal(CHECKED, 'Checked');
+  for (const word of ['acme/kit-skills', SHA, 'skills/tidy', 'SKILL.md', 'run.sh', name, '/p1/.agents/skills/tidy', 'Cursor']) {
+    assert.ok(all.some((text) => text.includes(word)), word);
+  }
+  assert.ok(!all.includes(CUT));
+  assert.ok(texts(resultBlock(passed(1, 'tidy', { content_cut: true }), 'codex')).includes(CUT));
+  const link = (function find(node) { return node.tag === 'a' ? node : node.children.map(find).find(Boolean); })(good);
+  assert.equal(link.href, `https://github.com/acme/kit-skills/tree/${SHA}/skills/tidy`);
+  assert.equal(link.rel, 'noopener noreferrer');
+  assert.equal(typeof NOT_SAFETY, 'string');
+  assert.deepEqual([CHECK, PREVIEW], ['Check selected sources', 'Preview selected']);
+});
