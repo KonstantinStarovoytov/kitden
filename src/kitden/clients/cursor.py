@@ -28,7 +28,9 @@ from kitden.clients.base import (
     holds_skill,
     hook_items,
     instruction_items,
+    is_dir,
     is_direct_entry,
+    is_file,
     is_home,
     is_own_skill,
     listed,
@@ -235,8 +237,8 @@ class CursorAdapter(ClientAdapter):
             scan.items += self._claude_plugins(read)
 
         marketplaces = self.home / ".cursor/plugins/marketplaces"
-        for folder in sorted(marketplaces.iterdir()) if marketplaces.is_dir() else []:
-            if folder.is_dir() and not folder.name.startswith("."):
+        for folder in sorted(marketplaces.iterdir()) if is_dir(marketplaces) else []:
+            if is_dir(folder) and not folder.name.startswith("."):
                 scan.items.append(
                     Item(
                         client=CLIENT,
@@ -256,7 +258,7 @@ class CursorAdapter(ClientAdapter):
         in a shape Kitden does not know are a problem of the database, and read as the defaults;
         a database with no switches row is Cursor with its defaults."""
         db = cursor_state_dir(self.home) / STATE_DB
-        if not db.is_file():
+        if not is_file(db):
             return {}, {}
         query = "SELECT key, value FROM ItemTable WHERE key LIKE ? OR key = ?"
         try:
@@ -361,9 +363,9 @@ class CursorAdapter(ClientAdapter):
         local = self.home / ".cursor/plugins/local"
         inside = os.path.realpath(local) + os.sep
         items = []
-        for folder in sorted(local.iterdir()) if local.is_dir() else []:
+        for folder in sorted(local.iterdir()) if is_dir(local) else []:
             manifests = [folder / "plugin.json", folder / ".cursor-plugin/plugin.json"]
-            manifest = next((m for m in manifests if m.is_file()), None)
+            manifest = next((m for m in manifests if is_file(m)), None)
             if folder.name.startswith(".") or manifest is None:
                 continue
             if folder.is_symlink() and not os.path.realpath(folder).startswith(inside):
@@ -418,9 +420,9 @@ class CursorAdapter(ClientAdapter):
         """Without install records, list downloaded plugins; a download may be uninstalled."""
         cache = self.home / ".cursor/plugins/cache"
         items = []
-        for marketplace in sorted(cache.iterdir()) if cache.is_dir() else []:
-            for plugin in sorted(marketplace.iterdir()) if marketplace.is_dir() else []:
-                if plugin.is_dir() and not plugin.name.startswith("."):
+        for marketplace in sorted(cache.iterdir()) if is_dir(cache) else []:
+            for plugin in sorted(marketplace.iterdir()) if is_dir(marketplace) else []:
+                if is_dir(plugin) and not plugin.name.startswith("."):
                     source = Source(
                         kind=SourceKind.PLUGIN,
                         path=str(plugin),

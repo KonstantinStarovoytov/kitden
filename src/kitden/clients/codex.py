@@ -28,11 +28,14 @@ from kitden.clients.base import (
     Reader,
     Scan,
     check_toggle,
+    exists,
     file_source,
     file_step,
     instruction_items,
     is_built_in,
+    is_dir,
     is_direct_entry,
+    is_file,
     is_own_skill,
     marketplace_source,
     mcp_item,
@@ -129,7 +132,7 @@ def _plugin_states_only(listing: Any) -> dict | None:
 def _newest(plugin: Path) -> Path:
     """A cached plugin's files: the plugin folder itself, or its newest version folder."""
     versions = visible_folders(plugin)
-    if (plugin / ".codex-plugin").is_dir() or not versions:
+    if is_dir(plugin / ".codex-plugin") or not versions:
         return plugin
     return max(versions, key=lambda v: v.stat().st_mtime)
 
@@ -307,7 +310,7 @@ class CodexAdapter(ClientAdapter):
 
     def _list_key(self) -> tuple:
         config = self.codex_home / "config.toml"
-        stat = config.stat() if config.exists() else None
+        stat = config.stat() if exists(config) else None
         return (str(self.codex_home), stat.st_mtime_ns if stat else 0, stat.st_size if stat else 0)
 
     def _run_plugin_list(self) -> dict:
@@ -473,7 +476,7 @@ class CodexAdapter(ClientAdapter):
         (toml_edit.pick), so a change to another skill is another entry."""
         config = self.codex_home / "config.toml"
         try:
-            text = config.read_text() if config.is_file() else ""
+            text = config.read_text() if is_file(config) else ""
         except (OSError, UnicodeDecodeError):
             raise ValueError(CHANGE_UNREAD.format(config.name)) from None
         found = toml_edit.get_value(text, ("skills", "config"))
@@ -505,7 +508,7 @@ class CodexAdapter(ClientAdapter):
         out, so the default (2% of the window) applies again. `[[skills.config]]` tables stay."""
         config = self.codex_home / "config.toml"
         try:
-            text = config.read_text() if config.is_file() else ""
+            text = config.read_text() if is_file(config) else ""
             if value is not ABSENT:
                 toml_edit.set_value(text, LIMIT_KEY, value)
         except (OSError, UnicodeDecodeError):
@@ -627,7 +630,7 @@ class CodexAdapter(ClientAdapter):
             kind = as_dict(entry).get("source_type")
             if kind == "local" and isinstance(source, str) and Path(source).is_dir():
                 roots[name] = Path(source)
-            elif kind == "git" and (self.codex_home / ".tmp/marketplaces" / name).is_dir():
+            elif kind == "git" and is_dir(self.codex_home / ".tmp/marketplaces" / name):
                 roots[name] = self.codex_home / ".tmp/marketplaces" / name
         curated = self.codex_home / ".tmp/plugins"
         listed = as_dict(Reader(CLIENT).json(curated / ".agents/plugins/marketplace.json"))
@@ -838,11 +841,11 @@ class CodexAdapter(ClientAdapter):
         """MCP servers a plugin bundles: `mcp.json` (the portable format) or `.mcp.json`, in the
         plugin folder or in one of its version folders (feature 003, research R8)."""
         items: list[Item] = []
-        if not folder.is_dir():
+        if not is_dir(folder):
             return items
-        for place in [folder, *sorted(p for p in folder.iterdir() if p.is_dir())]:
+        for place in [folder, *sorted(p for p in folder.iterdir() if is_dir(p))]:
             names = ("mcp.json", ".mcp.json")
-            mcp_path = next((place / n for n in names if (place / n).is_file()), None)
+            mcp_path = next((place / n for n in names if is_file(place / n)), None)
             if mcp_path is None:
                 continue
             servers = as_dict(read.json(mcp_path)).get("mcpServers")
@@ -860,15 +863,15 @@ class CodexAdapter(ClientAdapter):
         cache = self.codex_home / "plugins/cache"
         folders = [
             (f"{plugin.name}@{marketplace.name}", plugin)
-            for marketplace in (sorted(cache.iterdir()) if cache.is_dir() else [])
-            for plugin in (sorted(marketplace.iterdir()) if marketplace.is_dir() else [])
-            if plugin.is_dir() and not plugin.name.startswith(".")
+            for marketplace in (sorted(cache.iterdir()) if is_dir(cache) else [])
+            for plugin in (sorted(marketplace.iterdir()) if is_dir(marketplace) else [])
+            if is_dir(plugin) and not plugin.name.startswith(".")
         ]
         folders = [(plugin_id, path) for plugin_id, path in folders if plugin_id not in configured]
         states = self._plugin_states() if folders else {}
         items = []
         for plugin_id, plugin in folders:
-            remote = (plugin / REMOTE_INSTALL_RECORD).is_file()
+            remote = is_file(plugin / REMOTE_INSTALL_RECORD)
             name = _display_name(plugin)
             known = plugin_id in states
             source = Source(
