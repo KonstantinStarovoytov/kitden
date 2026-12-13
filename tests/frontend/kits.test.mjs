@@ -209,3 +209,220 @@ test('nothing about the Kit is kept: no storage, address or history, no markup, 
     assert.ok(!SOURCE.includes(word), word);
   }
 });
+
+// Share setup… (kit-share.js): the sender's half. Items start unticked; the request holds ids
+// only; what is shared and left out is drawn from text nodes; any change drops the document; the
+// yes to contact GitHub is its own ask; the download is the server's text.
+const SHARE_SOURCE = readFileSync(new URL('../../src/kitden/web/static/js/kit-share.js', import.meta.url), 'utf8');
+const { kitBlob, kitFields, KIT_FILE, NO_ITEMS, NOT_LISTED, PICKABLE, saveKit, shareItems, shareRow, shareSession, shareState } = await import('../../src/kitden/web/static/js/kit-share.js');
+
+const KIT = '{\n  "version": 1,\n  "items": [\n    {\n      "kind": "skill",\n      "name": "review",\n      "repo": "demo-owner/review-skills",\n      "commit": "c0ffee0000000000000000000000000000000000",\n      "path": "skills/review"\n    }\n  ]\n}\n';
+const MAP = {
+  groups: [
+    { items: [
+      { kind: 'plugin', name: 'team-tools', by: { claude_code: 'on', codex: 'on' }, items: { claude_code: ['p0000000000000a1'], codex: ['p0000000000000b1'] } },
+      { kind: 'hook', name: 'on-save', by: { claude_code: 'on' }, items: { claude_code: ['h0000000000000a1'] } },
+    ] },
+    { items: [
+      { kind: 'skill', name: 'review', by: { claude_code: 'on' }, items: { claude_code: ['s0000000000000a1', 's0000000000000a2'] } },
+      { kind: 'skill', name: 'lint', by: { claude_code: 'off' }, items: { claude_code: ['s0000000000000a3'] } },
+      { kind: 'skill', name: 'private', by: { claude_code: 'on' }, items: { claude_code: ['s0000000000000a4'] } },
+    ] },
+  ],
+};
+const ids = { plugin: 'p0000000000000a1', review: 's0000000000000a1', private: 's0000000000000a4' };
+const made = (data, status = 200) => ({ ok: status === 200, status, data });
+
+// A session on a stand-in route and map read: each ask waits until the test answers it.
+function sharing(map = MAP) {
+  const views = [];
+  const { asks, post } = route();
+  const reads = [];
+  const list = (project) => { reads.push(project); return Promise.resolve(map); };
+  let clock = 10;
+  const session = shareSession({ show: (view) => views.push(view), post, list, now: () => clock });
+  return { views, asks, reads, session, at: (time) => { clock = time; } };
+}
+
+test('the items to share are what the client loads here, once each, plugins and skills only', () => {
+  assert.deepEqual(shareItems(MAP, 'claude_code'), [
+    { id: ids.plugin, kind: 'plugin', name: 'team-tools' },
+    { id: ids.review, kind: 'skill', name: 'review' },
+    { id: ids.private, kind: 'skill', name: 'private' },
+  ]);
+  assert.deepEqual(shareItems(MAP, 'codex').map((item) => item.id), ['p0000000000000b1']);
+  assert.deepEqual(shareItems(null, 'codex'), []);
+});
+
+test('the selection starts empty, and nothing is asked until an item is ticked', async () => {
+  const { views, asks, reads, session } = sharing();
+  await session.target({ project: '', client: 'claude_code' });
+  assert.deepEqual(views.at(-1), { state: 'choose', message: CHOOSE_PROJECT });
+  assert.deepEqual(reads, []);
+  await session.target({ project: 'p1' });
+  assert.deepEqual(reads, ['p1']);
+  assert.deepEqual(views.at(-1).picked, []);
+  assert.equal(views.at(-1).state, 'pick');
+  await session.ask();
+  assert.equal(asks.length, 0);
+  // No items here, or no map: said so.
+  const empty = sharing({ groups: [] });
+  await empty.session.target({ project: 'p1', client: 'claude_code' });
+  assert.deepEqual(empty.views.at(-1), { state: 'empty', message: NO_ITEMS });
+  const seen = [];
+  await shareSession({ show: (v) => seen.push(v), list: () => Promise.reject(new Error('no')) }).target({ project: 'p1', client: 'codex' });
+  assert.deepEqual(seen.at(-1), { state: 'unlisted', message: NOT_LISTED });
+});
+
+test('the request holds ids only: the items, the picked catalog results, and a yes to download', async () => {
+  const { asks, session } = sharing();
+  await session.target({ project: 'p1', client: 'claude_code' });
+  session.toggle(ids.review);
+  session.toggle(ids.plugin);
+  session.toggle('not-an-item-here');
+  session.ask();
+  assert.deepEqual(asks.map((a) => [a.url, a.body]), [['/api/kits/export', { project: 'p1', client: 'claude_code', items: [ids.review, ids.plugin] }]]);
+  session.choose(ids.plugin, 'c'.repeat(24));
+  assert.deepEqual(asks[1].body, { project: 'p1', client: 'claude_code', items: [ids.review, ids.plugin], chosen: { [ids.plugin]: 'c'.repeat(24) } });
+  // The yes after the GitHub notice is its own ask; the next ask has no yes.
+  session.fetch();
+  assert.equal(asks[2].body.download, true);
+  session.ask();
+  assert.equal('download' in asks[3].body, false);
+  // An unticked item takes its picked result with it.
+  session.toggle(ids.plugin);
+  session.ask();
+  assert.deepEqual(asks[4].body, { project: 'p1', client: 'claude_code', items: [ids.review] });
+  for (const ask of asks) for (const value of Object.values(ask.body.chosen || {})) assert.match(value, /^[0-9a-f]{24}$/);
+});
+
+test('each answer of the export route is one state, in the server words', () => {
+  const excluded = [{ item: ids.private, reason: PICKABLE[0], download: false }];
+  assert.deepEqual(shareState(made({ kit: KIT, shared: [{ item: ids.review, label: null }], excluded })), { state: 'doc', kit: KIT, shared: [{ item: ids.review, label: null }], excluded });
+  assert.deepEqual(shareState(made({ detail: 'None of these items can be shared.', excluded }, 422)), { state: 'none', message: 'None of these items can be shared.', excluded });
+  assert.deepEqual(shareState(made({ detail: 'Codex is turned off in Kitden.' }, 409)), { state: 'failed', message: 'Codex is turned off in Kitden.', again: false });
+  assert.deepEqual(shareState(made({ detail: 'Choose 1 to 50 items to share.' }, 400)), { state: 'failed', message: 'Choose 1 to 50 items to share.' });
+  assert.equal(shareState(null).state, 'failed');
+});
+
+test('a tick, Back, another project or client, or a newer ask drops the document; an older answer is dropped', async () => {
+  const { views, asks, reads, session } = sharing();
+  await session.target({ project: 'p1', client: 'claude_code' });
+  session.toggle(ids.review);
+  session.ask();
+  asks[0].resolve(made({ kit: KIT, shared: [{ item: ids.review, label: null }], excluded: [] }));
+  await settle();
+  assert.equal(session.kit, KIT);
+  // A tick: no document, and the answer to the old ask is not shown.
+  session.ask();
+  session.toggle(ids.private);
+  assert.equal(session.kit, null);
+  asks[1].resolve(made({ kit: 'old', shared: [], excluded: [] }));
+  await settle();
+  assert.equal(session.kit, null);
+  assert.ok(!views.some((view) => view.kit === 'old'));
+  // Back drops it too.
+  session.ask();
+  asks[2].resolve(made({ kit: KIT, shared: [], excluded: [] }));
+  await settle();
+  session.back();
+  assert.equal(session.kit, null);
+  // Another client reads the items again and unticks them all.
+  await session.target({ client: 'codex' });
+  assert.deepEqual(reads, ['p1', 'p1']);
+  assert.deepEqual(views.at(-1).picked, []);
+  assert.equal(session.kit, null);
+});
+
+test('a read of the setup after the ask makes the document stale: it is not downloaded', async () => {
+  const { views, asks, session, at } = sharing();
+  await session.target({ project: 'p1', client: 'claude_code' });
+  session.toggle(ids.review);
+  session.ask();
+  asks[0].resolve(made({ kit: KIT, shared: [{ item: ids.review, label: null }], excluded: [] }));
+  await settle();
+  session.read(5);
+  assert.equal(session.kit, KIT);
+  session.read(20);
+  assert.equal(views.at(-1).stale, true);
+  assert.equal(session.kit, null);
+  // One that began while it was asked: stale when it comes.
+  at(30);
+  session.ask();
+  session.read(40);
+  asks[1].resolve(made({ kit: KIT, shared: [], excluded: [] }));
+  await settle();
+  assert.equal(views.at(-1).stale, true);
+  assert.equal(session.kit, null);
+  // Asked again after it: fresh.
+  at(50);
+  session.ask();
+  asks[2].resolve(made({ kit: KIT, shared: [], excluded: [] }));
+  await settle();
+  assert.equal(session.kit, KIT);
+  // Closing drops everything: nothing answers after it.
+  session.ask();
+  session.drop();
+  const before = views.length;
+  asks[3].resolve(made({ kit: KIT, shared: [], excluded: [] }));
+  await settle();
+  assert.equal(views.length, before);
+  assert.equal(session.kit, null);
+});
+
+test('what is shared and left out is drawn from text nodes, in the server words', () => {
+  const name = '<img src=x onerror=alert(1)>';
+  const row = shareRow({ id: ids.review, kind: 'skill', name }, 'Matches this public copy');
+  assert.equal(row.attributes.role, 'listitem');
+  const [tile, words] = row.children;
+  assert.equal(tile.children[0].dataset.icon, 'sparkles');
+  assert.deepEqual(words.children.map((n) => n.textContent), [name, 'Skill · Matches this public copy']);
+  assert.equal(shareRow({ id: ids.plugin, kind: 'plugin', name: 'team-tools' }, null).children[1].children[1].textContent, 'Plugin');
+  assert.equal(shareRow({ id: ids.private, kind: 'skill', name: 'private' }, PICKABLE[0]).children[1].children[1].textContent, 'Skill · No public reference');
+  // The fields the file holds, read from the server's text for showing.
+  assert.deepEqual(kitFields(KIT), [{ title: 'review', path: 'demo-owner/review-skills', key: 'c0ffee0000000000000000000000000000000000', summary: 'skills/review' }]);
+  assert.deepEqual(kitFields('not json'), []);
+});
+
+test('the reasons a catalog result can answer are the server words', () => {
+  const sources = readFileSync(new URL('../../src/kitden/views/kit_sources.py', import.meta.url), 'utf8');
+  for (const reason of PICKABLE) assert.ok(sources.includes(`= "${reason}"`), reason);
+});
+
+test('the page says Kitden will contact GitHub before the button that lets it, and never in the demo', () => {
+  // The notice is drawn before its button, and only a row the server marks gets them.
+  assert.ok(SHARE_SOURCE.includes('github, getCopy'));
+  assert.ok(SHARE_SOURCE.includes('row.download'));
+  assert.match(SHARE_SOURCE, /const offers = \(row\) => !data\.demo && /);
+});
+
+test('the download is the server text, byte for byte, as kitden-kit.json', async () => {
+  assert.equal(await kitBlob(KIT).text(), KIT);
+  assert.deepEqual(new Uint8Array(await kitBlob(KIT).arrayBuffer()), new TextEncoder().encode(KIT));
+  const saved = [];
+  const realURL = globalThis.URL;
+  globalThis.URL = { createObjectURL: (blob) => { saved.push(blob); return 'blob:kit'; }, revokeObjectURL: () => {} };
+  const clicked = [];
+  const body = [];
+  const realCreate = document.createElement;
+  document.createElement = (tag) => Object.assign(node(tag), { click() { clicked.push(this.download); }, remove() {} });
+  document.body = { append: (n) => body.push(n) };
+  try {
+    saveKit(KIT);
+  } finally {
+    document.createElement = realCreate;
+    globalThis.URL = realURL;
+  }
+  assert.deepEqual(clicked, [KIT_FILE]);
+  assert.equal(KIT_FILE, 'kitden-kit.json');
+  assert.equal(body[0].href, 'blob:kit');
+  assert.equal(await saved[0].text(), KIT);
+});
+
+test('nothing about the share is kept: no storage, address or history, no markup', () => {
+  for (const word of ['localStorage', 'sessionStorage', 'history', 'location', 'setState', 'innerHTML', 'insertAdjacentHTML', 'JSON.stringify']) {
+    assert.ok(!SHARE_SOURCE.includes(word), word);
+  }
+  // The server's text is read only to show its fields; the file is the text itself.
+  assert.equal(SHARE_SOURCE.match(/JSON\.parse/g).length, 1);
+});

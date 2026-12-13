@@ -590,7 +590,7 @@ div.map .block.page .block-label { color: var(--ink-4); }
 .btn.add { color: var(--route); border-color: color-mix(in srgb, var(--route) 45%, var(--wire)); background: transparent; }
 .btn.add:hover:not(:disabled), .btn.add[aria-expanded="true"] { background: var(--route-soft); }
 /* The page's add button sits beside Map | List, 8 px from it, as tall as it; the two wrap as one. */
-.head-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.head-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-left: auto; }
 .head-actions > .btn.add { padding-block: 6px; }
 .s-via { color: var(--lamp-off); }
 .s-done { color: var(--lamp-on); } .s-done .dot::after { transform: scale(1); }
@@ -1205,6 +1205,10 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 .kit-note { margin: 0; }
 /* A file or an answer the panel cannot use: the Add forms' error tone. */
 .kit-note.error { color: var(--lamp-warn); }
+/* Share setup… (kit-share.js): Download and Back side by side; a left-out row's button sits
+   under its words. */
+.share-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+.kit-list .res .tx > .btn { justify-self: start; margin-top: 4px; }
 /* A Kit row only reads, so its words can be selected (a row that adds cannot be). */
 .kit-list .res:not(.off) { user-select: text; -webkit-user-select: text; }
 .add-list > p { margin: 0; }

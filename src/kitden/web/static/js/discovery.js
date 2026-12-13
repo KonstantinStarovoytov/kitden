@@ -63,8 +63,12 @@ export function addModes(active, online, local) {
   return group;
 }
 
+// `options.pick` ({ label, use(row) }): the search picks a result instead of adding it (Share
+// setup… picks the public copy of a local item, kit-share.js): a result's details end with one
+// button, `label`, which hands the result to `use`. Nothing is added, dragged or remembered then;
+// `options.title` and `options.query` give the panel's title and the first search.
 export async function openDiscovery(kind = "all", options = {}) {
-  const title = kind === "mcp" ? "Add an MCP server" : "Add a plugin or skill";
+  const title = options.title || (kind === "mcp" ? "Add an MCP server" : "Add a plugin or skill");
   const head = header(kind === "mcp" ? "Gateway" : "Library", title, null);
   const body = el("div", "body discovery");
   const modes = options.local ? addModes("online", () => {}, options.local) : null;
@@ -81,13 +85,13 @@ export async function openDiscovery(kind = "all", options = {}) {
     body.append(el("p", "muted", "This sample stays offline. Choose On this computer to browse its items."));
     return;
   }
-  const saved = sessions.get(kind);
+  const saved = options.pick ? null : sessions.get(kind);
   const model = { source: saved?.source || (kind === "mcp" ? "mcp-registry" : "skills.sh"), kind: saved?.kind || kind };
   let sources = data.sources.filter((source) => sourceFitsPage(source, kind));
   const sourceButtons = el("div", "discovery-choices");
   sourceButtons.setAttribute("role", "group"); sourceButtons.setAttribute("aria-label", "Source");
   const sourceLabel = el("p", "discovery-label", "Search in");
-  const input = el("input"); input.type = "search"; input.value = saved?.query || "";
+  const input = el("input"); input.type = "search"; input.value = saved?.query || options.query || "";
   input.placeholder = kind === "mcp" ? "Search MCP servers…" : "Search plugins and skills…";
   input.setAttribute("aria-label", "Search catalogs");
   const field = el("label", "discovery-search"); field.append(icon("search", 15), input);
@@ -100,14 +104,14 @@ export async function openDiscovery(kind = "all", options = {}) {
   const results = el("div", "add-list discovery-results");
   const inspector = el("section", "discovery-inspector");
   inspector.setAttribute("aria-label", "Item details");
-  inspector.append(el("p", "muted", "Choose an item to see what it does and where to add it."));
+  inspector.append(el("p", "muted", options.pick ? "Choose an item to see its details." : "Choose an item to see what it does and where to add it."));
   const workspace = el("div", "discovery-workspace"); workspace.append(results, inspector);
   let sequence = 0;
   const invalidate = () => {
     inspector.replaceChildren(el("p", "muted", "Choose an item to see its details.")); sequence++; search.disabled = false; status.textContent = ""; results.replaceChildren();
-    sessions.delete(kind);
+    if (!options.pick) sessions.delete(kind);
   };
-  const remember = (answer) => sessions.set(kind, { ...model, query: input.value, answer });
+  const remember = (answer) => options.pick || sessions.set(kind, { ...model, query: input.value, answer });
   const draw = (answer) => {
     results.replaceChildren();
     // The server sends the best first, one page at a time; `total` counts every match.
@@ -258,7 +262,7 @@ export async function openDiscovery(kind = "all", options = {}) {
   if (kind !== "mcp") {
     body.append(filters);
   }
-  body.append(sourceLabel, sourceButtons, more, hint, status, workspace);
+  body.append(sourceLabel, sourceButtons, more, ...(options.pick ? [] : [hint]), status, workspace);
   if (saved?.answer) draw(saved.answer);
   else runSearch();
   input.focus();
@@ -329,6 +333,13 @@ async function itemDetails(row, clients, kind, options, inspector = null, onReso
   if (row.path) details.append(el("p", "muted", `Skill folder: ${row.path}`));
   if (row.content) details.append(el("pre", "diff", row.content));
   body.append(details);
+  // Picked, not added: one button hands the result back.
+  if (options.pick) {
+    body.append(button(options.pick.label, () => options.pick.use(row), "btn primary"));
+    if (inspector) inspector.replaceChildren(body);
+    else openPanel([head, body]);
+    return;
+  }
   if (row.kind !== "mcp") body.append(el("p", "muted", "Review the source before installing. Plugins and skills can run code through your coding client."));
   if (row.held) body.append(el("p", "muted", "Already in the Kitden gateway."));
   else if (row.refusal) body.append(el("p", "muted", row.refusal));
