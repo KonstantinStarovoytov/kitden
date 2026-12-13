@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-48 cases with a test · 8 with no test yet.
+49 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1086,7 +1086,7 @@ How to read it:
 </details>
 
 <details>
-<summary><b>Share setup</b> · 7</summary>
+<summary><b>Share setup</b> · 8</summary>
 
 These run on two sandbox homes made from the test fixtures, with an offline catalog: A shares, B
 compares.
@@ -1102,7 +1102,7 @@ compares.
 |---|---|---|
 | 1 | In A, Library on website → **Share setup…** | No item is ticked; **Make Kit** is disabled; nothing is sent |
 | 2 | Tick review, team-tools and the private skill; **Make Kit** | The request holds only the project, client and item ids; "Shared · 1", "Left out · 2"; the private skill says "Skill · No public reference" |
-| 3 | On team-tools, **Choose a public copy…**; pick it in demo-owner/review-skills; **Use for team-tools** | The request adds the catalog id and no download; "Shared · 2", "Left out · 1" |
+| 3 | On team-tools, **Choose a public copy…**; demo-owner/review-skills, **Search**, pick it; **Use for team-tools** | The request adds the catalog id and no download; "Shared · 2", "Left out · 1" |
 | 4 | Open **Technical details** | The repository, commit and folder show |
 | 5 | **Download** | `kitden-kit.json`, byte for byte the server's text, with no private name |
 
@@ -1187,7 +1187,22 @@ compares.
 |---|---|---|
 | 1 | In A, make a Kit of review and the private skill; **Download** | "Left out · 1"; the file is saved |
 | 2 | In B, Library on api → **+ Add** → **On this computer** → **Open a Kit…**; pick the file; Codex | One row, review, "Already here", in the all-here look |
-| 3 | Compare both homes with before | A is the same byte for byte; B too, but for the catalog results + Add's first search keeps |
+| 3 | Compare both homes with before | A is the same byte for byte; B too, but for the catalog results + Add's first search keeps; no address asked holds the private skill's name |
+
+</details>
+<details>
+<summary>L49. Choosing a public copy sends the name only on Search</summary>
+
+**Why:** a private skill's name could go to a catalog on one click<br>
+**Test:** `test_kits.py::test_choosing_a_public_copy_sends_the_name_only_on_search`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In A, tick the private skill; **Make Kit**; **Choose a public copy…** | The box holds its name; no **Sources** |
+| 2 | Press demo-owner/review-skills, then All | No catalog search is asked; no address asked holds the name |
+| 3 | **Search** | One search, with the name |
+| 4 | **Back** | The review, asked again; focus on the row's **Choose a public copy…**; **Back** again: the skill is still ticked |
 
 </details>
 

@@ -141,6 +141,8 @@ nothing from it.
 - When you make a Kit and agree to it, to download from GitHub the public copy of a skill you
   matched to a catalog result, so its files can be compared with yours. It is kept in the
   `discovery` folder, as for an add. Never in the demo.
+- When you choose a public copy for a Kit item, to search a catalog with the words in the box,
+  when you press Search. The item's name is put in the box; it is not sent before that.
 - When you press **Rescan**, to ask the Official MCP Registry about each server in the Kitden
   gateway: one search per server, which carries the server's name. Kitden keeps what the
   registry says of it (its description and the keys it requires). Automatic rescans do not ask.

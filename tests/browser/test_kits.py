@@ -410,11 +410,13 @@ EXPORT = "/api/kits/export"
 SHARE = "Share setup…"
 
 
-def answering(real):
+def answering(real, urls: list):
     """The sandbox's catalog, and an empty answer from the other catalogs the search panel reads
-    first (skills.sh, Claude plugins), so a search there is no error."""
+    first (skills.sh, Claude plugins), so a search there is no error. Each address asked goes in
+    `urls`."""
 
     def read(url):
+        urls.append(url)
         try:
             return real(url)
         except AssertionError:
@@ -439,7 +441,8 @@ def sandbox_page(make, root, monkeypatch):
             monkeypatch.setattr(module, name, value)
     made_home = make(root, monkeypatch)
     home, project = made_home[0], made_home[1]
-    monkeypatch.setattr(discovery, "read_json", answering(discovery.read_json))
+    urls: list[str] = []
+    monkeypatch.setattr(discovery, "read_json", answering(discovery.read_json, urls))
     # No update check, client version or process list from outside the sandbox. Today's version
     # check is done before the page starts, so the page writes no file of its own for it.
     cached_latest(home, "uv", datetime.now(UTC), canned_download)
@@ -449,7 +452,7 @@ def sandbox_page(make, root, monkeypatch):
     app, port, _, url = made
     try:
         with serving(app, port):
-            yield SimpleNamespace(home=home, project=project, url=url)
+            yield SimpleNamespace(home=home, project=project, url=url, urls=urls)
     finally:
         next(guard, None)  # fails the test when it tried to connect outside
 
@@ -531,6 +534,7 @@ def pick_public_copy(page, panel, item: str, source: str, result: str):
     row.get_by_role("button", name="Choose a public copy…").click()
     expect(panel.get_by_role("heading", name="Choose a public copy")).to_be_visible()
     panel.get_by_role("button", name=source, exact=True).click()
+    panel.get_by_role("button", name="Search", exact=True).click()
     panel.locator(".discovery-results .res", has_text=result).first.click()
     with page.expect_response(lambda r: r.url.endswith(EXPORT)) as answer:
         panel.get_by_role("button", name=f"Use for {item}").click()
@@ -604,6 +608,40 @@ def test_a_skill_is_checked_against_github_only_after_a_yes(browser, sender):
         expect(panel.get_by_role("button", name="Download", exact=True)).to_be_visible()
         # Asked three times: nothing public, not on this computer yet, then shared.
         assert [status for url, status in refused if url.endswith(EXPORT)] == [422, 422]
+
+
+def test_choosing_a_public_copy_sends_the_name_only_on_search(browser, sender):
+    with refusing_tab(browser, sender) as (page, refused):
+        searches: list = []
+        page.on("request", lambda r: "/api/discovery/search" in r.url and searches.append(r))
+        panel = open_share(page, sender)
+        tick(panel, PRIVATE_SKILL)
+        make_kit(page, panel)
+        row = listed(panel, "Left out").filter(has_text=PRIVATE_SKILL)
+        row.get_by_role("button", name="Choose a public copy…").click()
+        expect(panel.get_by_role("heading", name="Choose a public copy")).to_be_visible()
+        box = panel.get_by_role("searchbox", name="Search catalogs")
+        expect(box).to_have_value(PRIVATE_SKILL)
+        expect(panel.get_by_role("button", name="Sources")).to_have_count(0)
+        # A source or a filter sends nothing; only Search does.
+        panel.get_by_role("button", name=PUBLIC, exact=True).click()
+        panel.get_by_role("button", name="All", exact=True).click()
+        page.wait_for_timeout(500)
+        assert searches == []
+        assert not any(PRIVATE_SKILL in url for url in sender.urls)
+        with page.expect_response(lambda r: "/api/discovery/search" in r.url):
+            panel.get_by_role("button", name="Search", exact=True).click()
+        assert [r.post_data_json["query"] for r in searches] == [PRIVATE_SKILL]
+        # Back: the review again, the item still ticked, focus on its button.
+        with page.expect_response(lambda r: r.url.endswith(EXPORT)):
+            panel.get_by_role("button", name="Back", exact=True).click()
+        expect(panel.get_by_role("heading", name="Share setup")).to_be_visible()
+        row = listed(panel, "Left out").filter(has_text=PRIVATE_SKILL)
+        expect(row.get_by_role("button", name="Choose a public copy…")).to_be_focused()
+        panel.get_by_role("button", name="Back", exact=True).click()
+        expect(panel.get_by_role("checkbox", name=re.compile(PRIVATE_SKILL))).to_be_checked()
+        # Nothing here can be shared: each ask is the one 422.
+        assert [(url.endswith(EXPORT), status) for url, status in refused] == [(True, 422)] * 2
 
 
 def test_no_public_item_says_so_with_each_reason(browser, demo):
@@ -742,4 +780,5 @@ def test_a_kit_shared_in_one_home_is_all_here_in_another_and_both_stay_the_same(
         panel.get_by_role("button", name="Close").click()
     # Sharing and comparing read only: both homes are as they were, byte for byte.
     assert files_of(sender.home) == a_before
+    assert not any(PRIVATE_SKILL in url for url in sender.urls + recipient.urls)
     unchanged(recipient.home, b_before)

@@ -1,7 +1,7 @@
 // Share setup… (the Library's head): a kitden-kit.json of public items from one project and one
 // client. The sender ticks items (none at first) and asks; /api/kits/export builds the document and
 // says what is left out and why. The page shows both and downloads the server's exact text as
-// kitden-kit.json, in the browser: nothing is sent anywhere, and the server writes no file. The
+// kitden-kit.json, in the browser: the file is not sent anywhere, and the server writes no file. The
 // request holds ids only. Any change of the items, project or client, or a read of the setup after
 // the ask, drops the document. Nothing about it is stored or put in the address; closing drops it.
 import { getJson, notPrepared, postJson, query } from "./api.js";
@@ -373,11 +373,13 @@ export function openShare() {
     if (pickBody.isConnected) make.focus({ preventScroll: true });
   };
   // A left-out item's public copy, picked from the catalog search in the panel's place; the
-  // panel comes back with it and asks again.
+  // panel comes back with it and asks again. Back comes back without one: the same ask again,
+  // then focus on the item's Choose a public copy… (or Back when it has none).
   const choose = (item) => {
     away = true;
     session.back();
-    return openDiscovery(item.kind, { pick: { label: `Use for ${item.name}`, use: (row) => cameBack(item, row) }, title: PICK_TITLE, query: item.name });
+    const pick = { label: `Use for ${item.name}`, use: (row) => cameBack(item, row), back: () => cameBack(item, null) };
+    return openDiscovery(item.kind, { pick, title: PICK_TITLE, query: item.name });
   };
   const listen = () => {
     panelState.current = { type: "share" };
@@ -387,11 +389,14 @@ export function openShare() {
       if (!away) session.drop();
     });
   };
-  const cameBack = (item, row) => {
+  const cameBack = async (item, row) => {
     away = false;
     openPanel([head, reviewBody]);
     listen();
-    return session.choose(item.id, row.id);
+    if (row) return session.choose(item.id, row.id);
+    await session.ask();
+    const again = left.querySelector(`[data-item="${item.id}"] button`);
+    if (reviewBody.isConnected) (again || back).focus({ preventScroll: true });
   };
 
   const target = kitTarget({

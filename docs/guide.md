@@ -320,11 +320,12 @@ teammate can see what they already have. In Library, pick a project, then **Shar
 Choose a client and tick items, then **Make Kit**.
 
 - **Shared** lists what the file holds; **Left out** says why each other item is not in it.
-- **Choose a public copy…** on a left-out item searches the catalogs for the public item it is a
-  copy of; Kitden checks that the files match. When that public copy is not on this computer
+- **Choose a public copy…** on a left-out item puts its name in a catalog search; nothing is
+  sent until you press **Search**. Pick the public item it is a copy of, and Kitden checks that
+  the files match. **Back** returns to the Kit with your ticks. When that public copy is not on this computer
   yet, Kitden asks first, then downloads it from GitHub to check.
 - **Technical details** show each item's repository, commit and folder before you save.
-  **Download** saves the file in your browser. Nothing is sent anywhere, and nothing is kept
+  **Download** saves the file in your browser. The file is not sent anywhere, and nothing is kept
   when you close the panel. After a rescan, or any change of items, project or client, make the
   Kit again.
 
