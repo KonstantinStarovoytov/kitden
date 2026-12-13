@@ -680,3 +680,55 @@ def test_a_name_the_list_holds_no_line_for_is_unknown(home):
     found = compare_one(home, site, {"a": text("a"), "b": text("b")})
     assert counts(found) == (0, 1, 1)
     assert results(found)["b"] == (unknown(words.UNKNOWN_LIST_INCOMPLETE), FULL, "unknown")
+
+
+def chat_then(home, site, later):
+    """The left chat: a good full list of a and b on Nov 5, then `later` on Nov 9."""
+    for name in ("a", "b", "c", "x"):
+        skill(home / ".claude/skills", name, text(name))
+    content = f"- a: {text('a')}\n- b: {text('b')}"
+    full = list_entry(["a", "b"], content, folder=site, at=LEFT_AT)
+    then = "2026-11-09T10:00:00Z"
+    stamp = datetime.fromisoformat(then).timestamp()
+    entries = [full, assistant(), turn("human", folder=site), later(then)]
+    write_chat(home, "p", "old", entries, stamp)
+
+
+def test_a_later_full_list_kitden_could_not_read_leaves_no_list(home):
+    site = project(home)
+    chat_then(
+        home,
+        site,
+        lambda at: list_entry(["a"], f"- a: {text('a')}", folder=site, at=at, skillCount=3),
+    )
+    claude_chat(home, "new", site, {"a": text("a"), "b": text("b")}, RIGHT_AT)
+    assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+def test_a_later_added_list_kitden_could_not_read_leaves_the_list_incomplete(home):
+    site = project(home)
+    chat_then(
+        home,
+        site,
+        lambda at: list_entry(
+            ["c"], f"- c: {text('c')}", folder=site, at=at, isInitial=False, skillCount=2
+        ),
+    )
+    sent = {"a": text("a"), "b": text("b"), "c": text("c")}
+    found = compare_one(home, site, sent)
+    assert results(found)["c"] == (unknown(words.UNKNOWN_LIST_INCOMPLETE), FULL, "unknown")
+    assert results(found)["a"] == (FULL, FULL, "unchanged")
+
+
+def test_a_name_twice_in_one_added_list_is_unknown(home):
+    site = project(home)
+    chat_then(
+        home,
+        site,
+        lambda at: list_entry(
+            ["x", "x"], "- x: One.\n- x: Two.", folder=site, at=at, isInitial=False
+        ),
+    )
+    found = compare_one(home, site, {"a": text("a"), "b": text("b"), "x": text("x")})
+    assert results(found)["x"][0] == unknown(words.UNKNOWN_REPEATED)
+    assert results(found)["x"][2] == "unknown"

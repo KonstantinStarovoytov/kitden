@@ -51,8 +51,11 @@ class SentList:
     typed: str = field(default="", compare=False)
     chat: str = field(default="", compare=False)  # the log's file name without `.jsonl`
     # Evidence for comparing two chats, which Context does not use. `missing`: names the list
-    # holds no line for (read as name only above).
+    # holds no line for (read as name only above). `repeated`: names a list of added skills
+    # holds twice. `lost`: a later list Kitden could not read, "full" or "added"; "" for none.
     missing: frozenset[str] = field(default=frozenset(), compare=False)
+    repeated: frozenset[str] = field(default=frozenset(), compare=False)
+    lost: str = field(default="", compare=False)
 
 
 @dataclass(frozen=True)
@@ -176,6 +179,7 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
     typed = ""
     model = None  # the last model so far
     answered = True  # a model has answered the last full list
+    lost = ""  # a list after the last full one that Kitden skipped: "full" or "added"
     with path.open(encoding="utf-8", errors="replace") as lines:
         for line in lines:
             if '"turnOrigin"' in line:
@@ -217,6 +221,7 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
                     result = Unreadable(CLIENT, version, at)
                     continue
                 if attachment.get("skillCount") != len(attachment["names"]):  # cut short
+                    lost = "full" if attachment["isInitial"] or lost == "full" else "added"
                     continue
                 skills, shown, missing = _split(attachment["names"], attachment["content"])
                 if attachment["isInitial"]:
@@ -233,8 +238,10 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
                         missing=missing,
                     )
                     answered = False
+                    lost = ""
                 elif isinstance(result, SentList):
                     new = {name for name, _ in skills}
+                    twice = {name for name, _ in skills if attachment["names"].count(name) > 1}
                     kept = {name: text for name, text in result.shown.items() if name not in new}
                     result = replace(
                         result,
@@ -243,6 +250,7 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
                         shown=kept | shown,
                         added=result.added | new,
                         missing=(result.missing - new) | missing,
+                        repeated=result.repeated | twice,
                     )
             elif '"model"' in line and ASSISTANT.search(line):
                 found = MODEL.search(line)  # a regex: no need to parse a large assistant line
@@ -256,7 +264,8 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
     kind = _kind(origins, sdk_entry, marked)
     if mine and (kind != YOU or (marked and not typed)):
         return None
-    return replace(result, kind=kind, typed=typed, chat=path.stem)
+    found = replace(result, kind=kind, typed=typed, chat=path.stem)
+    return replace(found, lost=lost) if isinstance(found, SentList) else found
 
 
 def _time(at: str) -> float:

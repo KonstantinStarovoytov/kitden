@@ -187,6 +187,9 @@ def resolve_pair(
             found = picked_chat(which, root, chat, project)
             if found is None or found.chat != chat or not belongs_to(_sent(found).folder, project):
                 return Unavailable(words.PAIR_NO_CHAT)
+            # A later full list Kitden could not read: the one read is no longer the chat's.
+            if _sent(found).lost == "full":
+                return Unavailable(words.PAIR_NO_CHAT)
             pair.append(found)
         # Two ids of one log (a link; on a disk that ignores case, `old` and `OLD`).
         one, two = (find(root, chat) for chat in (left, right))
@@ -210,7 +213,8 @@ def observe(
 
 def _claude_observed(inventory, home: Path, claude: ClaudeFolder, found: SentList) -> Observed:
     """Claude Code sends each skill of its list, by name at least: a list Kitden reads holds
-    every skill it counts (`skillCount`), so it is complete."""
+    every skill it counts (`skillCount`), so it is complete, unless a later list of added skills
+    could not be read."""
     rows, _, _ = _claude_rows(inventory, home, claude, found)
     # The last full list's time: a list of added skills moves `at` on, and the text of the full
     # list's skills was sent before it.
@@ -218,18 +222,18 @@ def _claude_observed(inventory, home: Path, claude: ClaudeFolder, found: SentLis
     files = _claude_files(home, claude, found.folder)
     settled = _unchanged(files, at_ms)
     cap = _claude_cap(files)
-    # A name the list holds no line for is not a bare name: what was sent is not known.
-    lines = tuple(
-        Seen(
-            r.name,
-            "",
-            unknown(words.UNKNOWN_LIST_INCOMPLETE)
-            if r.name in found.missing
-            else _claude_seen(r, at_ms, settled, cap),
-        )
-        for r in rows
-    )
-    return Observed(lines, True)
+    lines = tuple(Seen(r.name, "", _claude_line(found, r, at_ms, settled, cap)) for r in rows)
+    return Observed(lines, not found.lost)
+
+
+def _claude_line(found: SentList, row: _Row, at_ms: int, settled: bool, cap: int) -> Observation:
+    """A name the list holds no line for is not a bare name: what was sent is not known. A name
+    one list of added skills holds twice: which line counts is not known."""
+    if row.name in found.repeated:
+        return unknown(words.UNKNOWN_REPEATED)
+    if row.name in found.missing:
+        return unknown(words.UNKNOWN_LIST_INCOMPLETE)
+    return _claude_seen(row, at_ms, settled, cap)
 
 
 def _claude_seen(row: _Row, at_ms: int, settled: bool, cap: int) -> Observation:
