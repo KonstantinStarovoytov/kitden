@@ -461,3 +461,7 @@ def test_the_policy_files_say_what_the_request_and_the_answer_hold():
         words = " ".join((root / name).read_text().split())
         assert request in words, name
         assert answer in words, name
+        # A skill's name and the model are as the log writes them: no promise that they never
+        # hold a path.
+        assert "a description or a path" not in words, name
+        assert "as the chat log writes them" in words, name
