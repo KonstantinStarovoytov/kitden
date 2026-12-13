@@ -1011,9 +1011,9 @@ How to read it:
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Pick atlas at the top; open a Kit (its answer is held) | The panel starts on atlas and shows its progress bar |
+| 1 | Open the Library on atlas by the address; open a Kit and wait for its request (its answer is held) | The panel starts on atlas and shows its progress bar |
 | 2 | Press **Codex** | Codex's rows show |
-| 3 | Let the held answer arrive, then press **Cursor** | Cursor's rows show; the held answer's row was never drawn |
+| 3 | Check the first answer is still held; let it arrive, then press **Cursor** | Cursor's rows show; the held answer's row was never drawn |
 
 </details>
 <details>

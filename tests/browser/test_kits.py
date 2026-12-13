@@ -9,7 +9,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from tests.browser.conftest import new_tab
+from tests.browser.conftest import new_tab, origin
 
 pytestmark = pytest.mark.browser
 
@@ -84,6 +84,16 @@ def pick_file(page, panel, path, label="Open a Kit…"):
 
 def rows(panel):
     return panel.get_by_role("list", name="Kit items").get_by_role("listitem")
+
+
+def pick_page_project(page, demo, name: str):
+    """The page's own project, by the address, as Back or a link sets it. The top bar's menu is
+    drawn again while the first reads end, which can close it under a test's press (seen in
+    Firefox); the Kit panel's own menu is tested by pressing it."""
+    projects = page.request.get(f"{origin(demo)}/api/projects").json()
+    project = next(p["id"] for p in projects if p["path"].endswith(f"/{name}"))
+    page.evaluate(f"location.hash = '#library?project={project}'")
+    expect(page.locator("#where-picked")).to_have_text(name)
 
 
 def pick_project(panel, name: str):
@@ -198,7 +208,7 @@ def test_keys_only_open_pick_read_the_rows_and_escape_back(page, kit_file):
     expect(page.get_by_role("button", name=ADD)).to_be_focused()
 
 
-def test_an_older_answer_never_replaces_the_newer_rows(page, kit_file):
+def test_an_older_answer_never_replaces_the_newer_rows(page, demo, kit_file):
     held: list = []
 
     def hold_first(route):
@@ -210,17 +220,22 @@ def test_an_older_answer_never_replaces_the_newer_rows(page, kit_file):
     page.route(f"**{COMPARE}", hold_first)
     # Atlas picked on the page: the panel starts on it and asks at once.
     page.get_by_role("link", name="Library", exact=True).click()
-    page.locator("#where").click()
-    page.get_by_role("option", name=re.compile(r"^atlas\b")).click()
+    pick_page_project(page, demo, "atlas")
     expect(page.locator("#where-picked")).to_have_text("atlas")
     panel = open_add(page)
-    pick_file(page, panel, kit_file)
+    # Wait on the request itself: the progress bar shows in the same task as the fetch, before
+    # the route handler has heard of it.
+    with page.expect_request(lambda r: r.url.endswith(COMPARE)) as first:
+        pick_file(page, panel, kit_file)
+    assert first.value.post_data_json["client"] == "claude_code"
     expect(panel.locator("#kit-where .where-name")).to_have_text("atlas")
     expect(panel.get_by_role("progressbar", name="Comparing")).to_be_visible()
-    assert len(held) == 1
     panel.get_by_role("group", name="Client").get_by_role("button", name="Codex").click()
     expect(rows(panel)).to_have_count(len(ROWS))
     expect(rows(panel).first).to_contain_text("Missing")
+    # Route events come in order: Codex's answer was let through, so the first one was held
+    # before it, and it is still held.
+    assert len(held) == 1 and held[0].request.post_data_json["client"] == "claude_code"
     # Any row the late answer draws is seen.
     page.evaluate(
         """() => { window.sawOld = false; new MutationObserver(() => {
@@ -281,15 +296,14 @@ def refusing_tab(browser, demo):
 
 def test_an_invalid_file_says_why_and_another_file_replaces_it(browser, demo, kit_file, tmp_path):
     with refusing_tab(browser, demo) as (page, refused):
-        invalid_then_replaced(page, kit_file, tmp_path)
+        invalid_then_replaced(page, demo, kit_file, tmp_path)
         assert [(url.endswith(COMPARE), status) for url, status in refused] == [(True, 422)]
 
 
-def invalid_then_replaced(page, kit_file, tmp_path):
+def invalid_then_replaced(page, demo, kit_file, tmp_path):
     sent = asked(page)
     page.get_by_role("link", name="Library", exact=True).click()
-    page.locator("#where").click()
-    page.get_by_role("option", name=re.compile(r"^atlas\b")).click()
+    pick_page_project(page, demo, "atlas")
     panel = open_add(page)
     repeated = tmp_path / "repeated.json"
     repeated.write_text('{"version": 1, "version": 1, "items": []}')
@@ -308,11 +322,10 @@ def invalid_then_replaced(page, kit_file, tmp_path):
     expect(panel.locator(".kit-note")).to_be_hidden()
 
 
-def test_a_file_over_64_kib_is_refused_before_it_is_sent(page, kit_file, tmp_path):
+def test_a_file_over_64_kib_is_refused_before_it_is_sent(page, demo, kit_file, tmp_path):
     sent = asked(page)
     page.get_by_role("link", name="Library", exact=True).click()
-    page.locator("#where").click()
-    page.get_by_role("option", name=re.compile(r"^atlas\b")).click()
+    pick_page_project(page, demo, "atlas")
     panel = open_add(page)
     big = tmp_path / "big.json"
     big.write_text(json.dumps({**KIT, "pad": " " * 70_000}))
