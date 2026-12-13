@@ -45,12 +45,14 @@ A checked skill is added only as an ordinary skill add, through preview, Apply w
 verify and Undo. Its id is kept in memory and holds the source, its files, the client and the
 project. An add with that id must name the same project and client, or it is refused; it never
 becomes an add for all projects. The preview checks the copy and the place against Kitden's
-last read of the setup. Before Apply, Kitden reads the setup again and checks the place, that
-the folder is the one the preview showed, and the clients that read it once more; if they
-changed, nothing is written and the preview stays. The preview and Apply refuse a copy whose
-files are not the checked ones, and a folder that appeared at the target is never overwritten.
-The check covers each file's name and bytes, not its mode: a file in Kitden's copy that was
-made executable later is added that way.
+last read of the setup. Before Apply, Kitden reads the setup again and checks the place and
+the clients that read it once more. The folder's real path saved at preview must still be its
+real path, and the one Kitden would add to now, so a link put in at or above the project after
+the preview stops Apply. If any of this changed, nothing is written and the preview stays. A
+folder replaced by another real folder at the same path is not caught. The preview and Apply
+refuse a copy whose files are not the checked ones, and a folder that appeared at the target is
+never overwritten. The check covers each file's name and bytes, not its mode: a file in
+Kitden's copy that was made executable later is added that way.
 
 ## What happens next
 
