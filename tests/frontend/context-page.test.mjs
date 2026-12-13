@@ -3115,7 +3115,7 @@ test('the evidence comes before the estimates: chat card, its verdict and fix, t
   await fire(hits()[0], 'click');
   const wins = byClass(main, 'ctx-wins')[0];
   assert.deepEqual(wins.children.map((n) => n.className), ['ctx-win on', 'ctx-says', 'ctx-win est']);
-  assert.deepEqual(says().children.map((n) => n.className).slice(0, 2), ['ctx-verdict', 'ctx-fix']);
+  assert.deepEqual(says().children.map((n) => n.className).slice(0, 3), ['ctx-verdict', 'ctx-estslot', 'ctx-fix']);
   // Wide, the estimate stands beside the chat's card; narrow, under the verdict and the fix.
   const css = readFileSync(new URL('style.css', STATIC), 'utf8');
   assert.match(css, /\.ctx-wins > \.ctx-win\.est \{ grid-row: 1; grid-column: 2; \}/);
@@ -3187,4 +3187,22 @@ test('a count whose link does not name every skill it counts lights nothing (as 
   runFrames();
   assert.deepEqual(lit(), []);
   assert.equal(globalThis.document.activeElement, null);
+});
+
+test('the estimate after Apply has a place kept under the verdict while a fix or the handle shows', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  // Nothing waits: the place is there, empty, between the verdict and the fix.
+  show(answer({ ...TIGHT, limit: LIMIT }, CODEX, CURSOR));
+  const slot = () => byClass(main, 'ctx-estslot')[0];
+  assert.equal(slot().children.length, 0);
+  // A change waits: its line fills the same place; the fix stays under it.
+  show(answer({ ...TIGHT, limit: LIMIT, after: AFTER }, CODEX, CURSOR));
+  assert.deepEqual(slot().children.map(text), [AFTER.say]);
+  assert.deepEqual(says().children.map((n) => n.className).slice(0, 3), ['ctx-verdict', 'ctx-estslot', 'ctx-fix']);
+  // No fix and no handle: no place kept.
+  show(answer(TIGHT, CODEX, CURSOR));
+  assert.equal(byClass(main, 'ctx-estslot').length, 0);
+  const css = readFileSync(new URL('style.css', STATIC), 'utf8');
+  assert.match(css, /\.ctx-estslot \{[^}]*min-height: 1\.45em;/);
 });

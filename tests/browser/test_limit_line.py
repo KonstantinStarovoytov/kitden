@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 import pytest
 from playwright.sync_api import expect
 
-from tests.browser.conftest import wait_until
+from tests.browser.conftest import new_tab, wait_until
 from tests.browser.test_map_drag import still_box
 
 pytestmark = pytest.mark.browser
@@ -203,14 +203,6 @@ def test_the_hover_words_stay_off_the_tag_after_a_drag_until_the_pointer_comes_b
     hold = bar_box(page)
     tip = page.locator("#tip")
     tag = page.locator(".ctx-next-tag")
-    # A first change in the preview adds its estimate as a line under the verdict, which moves the
-    # bar down (plan 01 B3). Make one first, so the bar stands still under the pointer below.
-    drag_to(page, handle, hold["x"] + hold["width"] * 0.3)
-    page.mouse.move(*center(page.locator(".ctx-mark")))
-    page.mouse.up()
-    expect(page.locator(".ctx-says")).to_contain_text("After Apply, estimate:")
-    page.mouse.move(0, 0)
-    hold = bar_box(page)
     # Drag to the suggested place and let go with the pointer still on the handle.
     drag_to(page, handle, hold["x"] + hold["width"] * 0.3)
     mark_x, y = center(page.locator(".ctx-mark"))
@@ -644,3 +636,30 @@ class TestLowerPlace:
         wait_until(
             lambda: settings(demo.home).get("skillListingBudgetFraction") == 0.013, seconds=10
         )
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_nothing_under_the_pointer_moves_when_the_estimate_line_comes_and_goes(
+    browser, demo, width
+):
+    """The first change waiting in the preview adds "After Apply, estimate:" under the verdict, in
+    a place kept for it: the fix's Set to and the limit handle stay where they are, on the press
+    and on Cancel, wide and narrow (plan 01 B3)."""
+    context = browser.new_context(viewport={"width": width, "height": 844})
+    page, errors = new_tab(context, demo.url)
+    try:
+        handle = open_context(page)
+        main = page.get_by_role("main")
+        button = main.locator(".ctx-fix").get_by_role("button", name="Set to 1.1%")
+        first = (still_box(button), still_box(handle))
+        button.click()
+        expect(main.locator(".ctx-says")).to_contain_text("After Apply, estimate:")
+        # The handle goes to 1.1% along the bar, as it should; it does not go up or down.
+        assert still_box(button) == first[0]
+        assert still_box(handle)["y"] == first[1]["y"]
+        page.locator("#dock").get_by_role("button", name="Cancel").click()
+        expect(main.locator(".ctx-says")).not_to_contain_text("After Apply, estimate:")
+        assert (still_box(button), still_box(handle)) == first
+        assert errors == []
+    finally:
+        context.close()

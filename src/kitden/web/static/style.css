@@ -1364,6 +1364,11 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .drawer .btn.pending, .drawer .btn.primary.pending { background: var(--preview-fill); border-color: var(--preview-line); color: var(--ink); }
 .ctx-room, .ctx-note { max-width: 900px; margin: -14px 0 22px; font-size: 12px; color: var(--ink-3); }
 .ctx-room { font-size: 13px; color: var(--ink-2); }
+/* The place kept for the estimate lines under the verdict (context.js keepSlot): one line, two in a
+   narrow window, so the fix and the limit handle stay put when a change waits or is cancelled. */
+.ctx-estslot { max-width: 900px; min-height: 1.45em; margin: -14px 0 22px; font-size: 13px; }
+.ctx-estslot > .ctx-room { margin: 0; }
+.ctx-estslot > .ctx-room + .ctx-room { margin-top: 8px; }
 /* The fix under the verdict: its words, then its button. */
 .ctx-fix { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 900px; margin: -14px 0 22px; font-size: 13px; color: var(--ink-2); }
 /* The zoom picture: the window strip, its slice opening into the skill list's bar, the limit line
@@ -1524,7 +1529,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-how summary:hover { color: var(--ink); }
 .ctx-how ul { max-width: 640px; margin: 8px 0 0; padding-left: 16px; }
 .ctx-how li { margin-bottom: 3px; }
-@media (max-width: 700px) { .ctx-wins, .ctx-sides { grid-template-columns: 1fr; } .ctx-wins > .ctx-win.est { grid-row: auto; grid-column: auto; } .chat-tag > span { white-space: normal; } }
+@media (max-width: 700px) { .ctx-wins, .ctx-sides { grid-template-columns: 1fr; } .ctx-wins > .ctx-win.est { grid-row: auto; grid-column: auto; } .ctx-estslot { min-height: 2.9em; } .chat-tag > span { white-space: normal; } }
 
 /* A tab or filter whose rows are slow to come: the old list dims while it waits. */
 .table-scroll.waiting { opacity: 0.5; pointer-events: none; }

@@ -973,10 +973,10 @@ How to read it:
 
 ## Context
 
-81 cases with a test · 2 with no test yet.
+82 cases with a test · 2 with no test yet.
 
 <details>
-<summary><b>The limit line</b> · 15</summary>
+<summary><b>The limit line</b> · 16</summary>
 
 <details>
 <summary>C1. The limit flag opens Details, Set to 1.1% applies, and Undo brings the first state back</summary>
@@ -1038,10 +1038,9 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Open Context on Claude Code. | The **Skill list limit** handle shows |
-| 2 | Drag the handle onto the suggested-place mark and let go, then move the pointer away. | A line under the verdict says "After Apply, estimate:" (the bar moved down for it) |
-| 3 | Drag the handle right, then back onto the suggested-place mark, pointer still on the handle. | The readout says "1.1% · all 20 fit · about 650 more characters per chat" |
-| 4 | Let go and keep the pointer still for a second. | The next-chats tag reads "Next chats: 8,800 characters"; no hover words show |
-| 5 | Move the pointer away and back onto the handle. | Hover words say "Drag the line to set the limit" |
+| 2 | Drag the handle right, then back onto the suggested-place mark, pointer still on the handle. | The readout says "1.1% · all 20 fit · about 650 more characters per chat" |
+| 3 | Let go and keep the pointer still for a second. | The next-chats tag reads "Next chats: 8,800 characters"; no hover words show |
+| 4 | Move the pointer away and back onto the handle. | Hover words say "Drag the line to set the limit" |
 
 </details>
 <details>
@@ -1212,6 +1211,20 @@ How to read it:
 |---|---|---|
 | 1 | Setup: website's settings set the skill list share to 1.5% (and the other sample changes as above) | — |
 | 2 | Open **Context** for the project website | The page says "use 1.5% of the context window" |
+
+</details>
+<details>
+<summary>C82. Set to and the limit handle stay put when the estimate line comes and goes</summary>
+
+**Why:** The first change added a line above the fix and the bar, so a second press missed.<br>
+**Test:** `test_limit_line.py::test_nothing_under_the_pointer_moves_when_the_estimate_line_comes_and_goes`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a 1280-wide window, then a 390-wide one; open Context on Claude Code | The fix's **Set to 1.1%** and the **Skill list limit** handle show |
+| 2 | Press **Set to 1.1%** in the fix | "After Apply, estimate:" shows under the verdict; the button has not moved; the handle went along the bar, not up or down |
+| 3 | Press **Cancel** in the preview | The line is gone; the button and the handle are where they were at first |
 
 </details>
 

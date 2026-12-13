@@ -87,7 +87,7 @@ const SLICE = 2;
 // `pickBar`: the bar that says how many are picked. `lineMoves()`: the limit line is being dragged,
 // by pointer or keys. `hints`: per group drawn, where the line on how to pick several would go.
 const noPick = () => ({ client: null, project: null, keys: new Set(), anchor: null, left: 0 });
-const page = { windows: {}, client: null, open: null, hot: null, marks: new Map(), draft: "{}", bar: { at: "", spots: new Map() }, line: { at: "", lefts: new Map() }, how: false, groups: {}, arrive: null, shown: null, reveal: null, newer: null, heads: new Map(), pick: noPick(), pills: new Map(), pickBar: null, lineMoves: () => false, hints: [] };
+const page = { windows: {}, client: null, open: null, hot: null, marks: new Map(), draft: "{}", bar: { at: "", spots: new Map() }, line: { at: "", lefts: new Map() }, how: false, groups: {}, arrive: null, shown: null, reveal: null, newer: null, heads: new Map(), pick: noPick(), pills: new Map(), pickBar: null, lineMoves: () => false, hints: [], slots: {} };
 
 const fmt = (n) => n.toLocaleString("en-US");
 
@@ -348,15 +348,21 @@ export function renderContext(main, { again = false } = {}) {
   // The limit or the skills changed after the last chat: said under its verdict, with what Kitden
   // expects now. The picture and the sides show that estimate; the verdict and the card stay the
   // chat's fact.
-  if (index === 0 && !after) for (const line of card.changed || []) says.append(sentence(line, "ctx-room"));
+  // These estimate lines stand in a slot kept for them while a fix or the limit handle shows, so
+  // neither moves under the pointer when the first change in the preview adds a line, or Cancel
+  // takes it away. The slot keeps the most it has held for this client and project at this width.
+  const fix = index === 0 ? fixFor(card) : null;
+  const kept = index === 0 && Boolean(fix || controlOf(card));
+  const slot = kept ? el("div", "ctx-estslot") : says;
+  if (index === 0 && !after) for (const line of card.changed || []) slot.append(sentence(line, "ctx-room"));
   if (index > 0) says.append(sentence(shown.result.say, "ctx-room", shown.result.links, card));
-  if (after) says.append(sentence(after.say, "ctx-room", after.links, card));
+  if (after) slot.append(sentence(after.say, "ctx-room", after.links, card));
   // The estimate after Apply next to the same estimate for the setup as it is, when the count
   // does not rebuild the chat: estimate with estimate, not with the chat's own number.
-  if (after && after.before) says.append(sentence(after.before, "ctx-room"));
+  if (after && after.before) slot.append(sentence(after.before, "ctx-room"));
+  if (kept) says.append(slot);
   // The cheapest fix where the problem is named: the suggested limit with its cost, or why there
   // is none (the same words leave "How this is counted").
-  const fix = index === 0 ? fixFor(card) : null;
   if (fix) says.append(fix);
   // Why no share fits everything, when the built-in skills fill most of the list.
   if (index === 0 && card.limit && card.limit.cause) says.append(sentence(card.limit.cause, "ctx-room"));
@@ -389,10 +395,18 @@ export function renderContext(main, { again = false } = {}) {
   if (adds) main.append(adds);
   const how = fix && card.limit.why ? card.how.filter((line) => line !== card.limit.why) : card.how;
   if (how.length) main.append(howFor(how));
+  if (kept) keepSlot(slot, `${card.client}:${state.project}:${innerWidth}`);
   markAll();
   // The pick keeps only the pills drawn now that can still be picked.
   setPick(page.pick.keys, page.pick.anchor, page.pick.left);
   followDraft();
+}
+
+// The estimate slot grows to the most it has held, and never shrinks back while the page shows.
+function keepSlot(slot, key) {
+  const high = Math.max(page.slots[key] || 0, slot.offsetHeight || 0);
+  page.slots[key] = high;
+  if (high) slot.style.minHeight = `${high}px`;
 }
 
 // The zoom picture -----------------------------------------------------------------------------
