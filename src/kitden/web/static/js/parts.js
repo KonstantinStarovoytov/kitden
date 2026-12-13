@@ -335,7 +335,8 @@ export function chatMenu(label, load, picked, onPick, focus = null, { id = "chat
   }
   // The rows are read first; a press while they are read does nothing more.
   async function open(keyed) {
-    if (isOpen || loading) return;
+    // A button busy with its own work (aria-disabled, so it keeps the focus) opens nothing.
+    if (isOpen || loading || trigger.getAttribute("aria-disabled") === "true") return;
     loading = true;
     try {
       rows = await busyWhile(trigger, load(), CHATS_BUSY);

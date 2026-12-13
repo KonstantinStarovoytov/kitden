@@ -76,14 +76,17 @@ test('the one request asks for the client, the project and the two chats, nothin
   assert.equal(compareUrl({ client: 'codex', project: 'x y', left: 'rollout-a', right: 'rollout-b' }), '/api/context/compare?client=codex&project=x%20y&left=rollout-a&right=rollout-b');
 });
 
-test('the control shows only for a read client, a shown chat and one project of its own', () => {
-  const card = { client: 'claude_code', chat: { id: 'new' } };
-  assert.equal(canCompare(card, 'p1'), true);
-  assert.equal(canCompare({ ...card, client: 'codex' }, 'p1'), true);
-  assert.equal(canCompare({ client: 'cursor', chat: null }, 'p1'), false);
-  assert.equal(canCompare(card, ''), false); // All projects: no one project id
-  assert.equal(canCompare({ ...card, chat: null }, 'p1'), false);
-  assert.equal(canCompare({ ...card, elsewhere: 'Another folder’s chat.' }, 'p1'), false);
+test('the control shows only for a read client, a shown chat and the one project it belongs to', () => {
+  const card = { client: 'claude_code', chat: { id: 'new' }, chat_project: 'p1' };
+  assert.equal(canCompare(card), true);
+  assert.equal(canCompare({ ...card, client: 'codex' }), true);
+  assert.equal(canCompare({ client: 'cursor', chat: null, chat_project: 'p1' }), false);
+  // No known project for the shown chat (another folder's chat for a picked project, or a folder
+  // Kitden does not know): no control, also in All projects.
+  assert.equal(canCompare({ ...card, chat_project: null }), false);
+  assert.equal(canCompare({ client: 'claude_code', chat: { id: 'new' } }), false);
+  assert.equal(canCompare({ ...card, chat: null }), false);
+  assert.equal(canCompare({ ...card, elsewhere: 'Another folder’s chat.' }), false);
 });
 
 test('the chats to compare with are the menu rows less the chat shown', () => {
@@ -222,48 +225,90 @@ function held() {
   return { waits, read };
 }
 
-test('one request per pick, drawn when the page is still where it was asked', async () => {
+const tick = () => new Promise((done) => setTimeout(done, 0));
+const PAIR = { client: 'claude_code', project: 'p1', left: 'old', right: 'new' };
+const URL1 = '/api/context/compare?client=claude_code&project=p1&left=old&right=new';
+function asking(now = ['claude_code', 'p1', '', ''], at = { reload: 1 }) {
   const { waits, read } = held();
   const shown = [];
-  const asker = compareAsker({ read, scene: () => ['claude_code', 'p1', '', 1, null], show: (answer) => shown.push(answer) });
-  const going = asker.ask({ client: 'claude_code', project: 'p1', left: 'old', right: 'new' });
-  assert.deepEqual(waits.map((w) => w.url), ['/api/context/compare?client=claude_code&project=p1&left=old&right=new']);
+  const asker = compareAsker({ read, place: () => [...now], reload: () => at.reload, show: (got) => shown.push(got) });
+  return { waits, shown, asker, now, at };
+}
+
+test('one request per pick, drawn when the page is still where it was asked', async () => {
+  const { waits, shown, asker } = asking();
+  const going = asker.ask(PAIR);
+  assert.deepEqual(waits.map((w) => w.url), [URL1]);
   waits[0].done({ ok: true, status: 200, data: twenty() });
   assert.equal(await going, true);
   assert.equal(shown.length, 1);
 });
 
-test('an answer after a client, project or chat change, a rescan or a close is dropped', async () => {
-  for (const change of [0, 1, 2, 3, 4]) {
-    const { waits, read } = held();
-    const now = ['claude_code', 'p1', '', 1, null];
-    const shown = [];
-    const asker = compareAsker({ read, scene: () => [...now], show: (answer) => shown.push(answer) });
-    const going = asker.ask({ client: 'claude_code', project: 'p1', left: 'old', right: 'new' });
-    // 0 another client, 1 another project, 2 another chat, 3 a rescan (a newer reload), 4 the
-    // panel now shows something else (or closed).
-    now[change] = change === 3 ? 2 : change === 4 ? {} : 'other';
+test('an answer after a client, project or chat change or a close is dropped, with no second ask', async () => {
+  for (const change of [0, 1, 2, 3]) {
+    const { waits, shown, asker, now, at } = asking();
+    const going = asker.ask(PAIR);
+    // 0 another client, 1 another project, 2 another chat, 3 the panel shows something else
+    // (or closed). A rescan at the same time changes nothing: the place went first.
+    now[change] = 'other';
+    at.reload = 2;
     waits[0].done({ ok: true, status: 200, data: twenty() });
     assert.equal(await going, false, `change ${change}`);
     assert.equal(shown.length, 0);
+    assert.equal(waits.length, 1, `change ${change}: no second request`);
   }
 });
 
+test('a rescan between the pick and its answer: the same pair is asked once more and shown', async () => {
+  const { waits, shown, asker, at } = asking();
+  const going = asker.ask(PAIR);
+  at.reload = 2;
+  waits[0].done({ ok: true, status: 200, data: { ...twenty(), right: side('stale', 'Nov 1') } });
+  await tick();
+  assert.deepEqual(waits.map((w) => w.url), [URL1, URL1]);
+  waits[1].done({ ok: true, status: 200, data: twenty() });
+  assert.equal(await going, true);
+  assert.deepEqual(shown.map((got) => got.data.right.chat), ['new']);
+});
+
+test('a second rescan during the second wait drops the answer', async () => {
+  const { waits, shown, asker, at } = asking();
+  const going = asker.ask(PAIR);
+  at.reload = 2;
+  waits[0].done({ ok: true, status: 200, data: twenty() });
+  await tick();
+  at.reload = 3;
+  waits[1].done({ ok: true, status: 200, data: twenty() });
+  assert.equal(await going, false);
+  assert.equal(shown.length, 0);
+  assert.equal(waits.length, 2);
+});
+
+test('a rescan then a client, project or chat change during the second wait: dropped', async () => {
+  const { waits, shown, asker, now, at } = asking();
+  const going = asker.ask(PAIR);
+  at.reload = 2;
+  waits[0].done({ ok: true, status: 200, data: twenty() });
+  await tick();
+  now[0] = 'codex';
+  waits[1].done({ ok: true, status: 200, data: twenty() });
+  assert.equal(await going, false);
+  assert.equal(shown.length, 0);
+});
+
 test('out of order: an older answer that comes last is dropped; drop() drops one on its way', async () => {
-  const { waits, read } = held();
-  const shown = [];
-  const asker = compareAsker({ read, scene: () => ['claude_code', 'p1', '', 1, null], show: (got) => shown.push(got.data.right.chat) });
-  const first = asker.ask({ client: 'claude_code', project: 'p1', left: 'old', right: 'one' });
-  const second = asker.ask({ client: 'claude_code', project: 'p1', left: 'old', right: 'two' });
+  const { waits, shown, asker } = asking();
+  const first = asker.ask({ ...PAIR, right: 'one' });
+  const second = asker.ask({ ...PAIR, right: 'two' });
   waits[1].done({ ok: true, status: 200, data: { ...twenty(), right: side('two', 'Nov 11') } });
   waits[0].done({ ok: true, status: 200, data: { ...twenty(), right: side('one', 'Nov 10') } });
   assert.deepEqual([await first, await second], [false, true]);
-  assert.deepEqual(shown, ['two']);
-  const third = asker.ask({ client: 'claude_code', project: 'p1', left: 'old', right: 'three' });
+  assert.deepEqual(shown.map((got) => got.data.right.chat), ['two']);
+  const third = asker.ask({ ...PAIR, right: 'three' });
   asker.drop();
   waits[2].done({ ok: true, status: 200, data: twenty() });
   assert.equal(await third, false);
-  assert.deepEqual(shown, ['two']);
+  assert.equal(shown.length, 1);
 });
 
 test('the words fixed by the plan', () => {

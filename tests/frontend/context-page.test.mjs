@@ -3244,19 +3244,22 @@ const COMPARED = {
   changed: 1, unchanged: 0, unknown: 0, model_differs: false, window_differs: false, earlier: 'left',
 };
 const drawerText = () => text(pages['#drawer']);
+// The shown chat's card, with the one known project it belongs to (the server's chat_project).
+const OWN = () => ({ ...CLAUDE, chat: DEFAULT_CHAT, chat_project: 'p1' });
 
 test('Compare with… shows beside the chat menu only where a comparison can work, and page load asks nothing', async () => {
   await fresh();
   state.selected = { kind: 'client', name: 'claude_code' };
   state.project = 'p1';
-  show(answer({ ...CLAUDE, chat: DEFAULT_CHAT }, CODEX, CURSOR));
+  show(answer(OWN(), CODEX, CURSOR));
   assert.equal(compareButtons().length, 1);
   assert.equal(text(compareButtons()[0]), 'Compare with…');
   assert.equal(compareButtons()[0].dataset.focus, 'compare:claude_code');
   assert.equal(compareButtons()[0].getAttribute('aria-haspopup'), 'listbox');
   assert.ok(cards()[0].contains(compareButtons()[0]));
   assert.equal(asked.filter((a) => a.url.startsWith('/api/context/compare') || a.url.startsWith('/api/chats')).length, 0);
-  // Absent, not disabled: All projects, another folder's chat, no chat, Cursor.
+  // Absent, not disabled: a chat in no known project (also in All projects), another folder's
+  // chat, no chat, Cursor.
   state.project = '';
   show(answer({ ...CLAUDE, chat: DEFAULT_CHAT }, CODEX, CURSOR));
   assert.equal(compareButtons().length, 0);
@@ -3266,7 +3269,7 @@ test('Compare with… shows beside the chat menu only where a comparison can wor
   show(answer(CLAUDE, CODEX, CURSOR));
   assert.equal(compareButtons().length, 0);
   state.selected = { kind: 'client', name: 'cursor' };
-  show(answer({ ...CLAUDE, chat: DEFAULT_CHAT }, CODEX, CURSOR));
+  show(answer(OWN(), CODEX, CURSOR));
   assert.equal(compareButtons().length, 0);
 });
 
@@ -3274,7 +3277,7 @@ test('a chat picked from Compare with… sends one request and opens the compari
   await fresh();
   state.selected = { kind: 'client', name: 'claude_code' };
   state.project = 'p1';
-  show(answer({ ...CLAUDE, chat: DEFAULT_CHAT }, CODEX, CURSOR));
+  show(answer(OWN(), CODEX, CURSOR));
   queue(CHATS_P1, { status: 200, json: { chats: ROWS_P1 } });
   queue(COMPARE_URL, { status: 200, json: COMPARED });
   await fire(compareButtons()[0], 'click');
@@ -3304,7 +3307,7 @@ test('with no other chat, the compare menu says what a comparison needs', async 
   await fresh();
   state.selected = { kind: 'client', name: 'claude_code' };
   state.project = 'p1';
-  show(answer({ ...CLAUDE, chat: DEFAULT_CHAT }, CODEX, CURSOR));
+  show(answer(OWN(), CODEX, CURSOR));
   queue(CHATS_P1, { status: 200, json: { chats: ROWS_P1.slice(0, 1) } });
   await fire(compareButtons()[0], 'click');
   await flush();
@@ -3319,7 +3322,7 @@ test('a pair that cannot be compared shows the reason and Compare with… again'
   await fresh();
   state.selected = { kind: 'client', name: 'claude_code' };
   state.project = 'p1';
-  show(answer({ ...CLAUDE, chat: DEFAULT_CHAT }, CODEX, CURSOR));
+  show(answer(OWN(), CODEX, CURSOR));
   queue(CHATS_P1, { status: 200, json: { chats: ROWS_P1 } });
   queue(COMPARE_URL, { status: 409, json: { detail: 'Chat not found in this project' } });
   await fire(compareButtons()[0], 'click');
@@ -3344,7 +3347,7 @@ test('an answer that comes after another client is picked is dropped', async () 
   await fresh();
   state.selected = { kind: 'client', name: 'claude_code' };
   state.project = 'p1';
-  show(answer({ ...CLAUDE, chat: DEFAULT_CHAT }, { ...CODEX, chat: { ...DEFAULT_CHAT, id: 'rollout-x' } }, CURSOR));
+  show(answer(OWN(), { ...CODEX, chat: { ...DEFAULT_CHAT, id: 'rollout-x' } }, CURSOR));
   queue(CHATS_P1, { status: 200, json: { chats: ROWS_P1 } });
   let release = null;
   queue(COMPARE_URL, () => new Promise((done) => { release = () => done({ status: 200, json: COMPARED }); }));
@@ -3357,4 +3360,80 @@ test('an answer that comes after another client is picked is dropped', async () 
   release();
   await flush();
   assert.equal(isPanelOpen(), false);
+});
+
+test('All projects: Compare with… lists and compares in the shown chat’s own project', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  state.project = '';
+  show(answer(OWN(), CODEX, CURSOR));
+  assert.equal(compareButtons().length, 1);
+  queue(CHATS_P1, { status: 200, json: { chats: ROWS_P1 } });
+  queue(COMPARE_URL, { status: 200, json: COMPARED });
+  asked.length = 0;
+  await fire(compareButtons()[0], 'click');
+  await flush();
+  assert.deepEqual(asked.map((a) => a.url), [CHATS_P1]);
+  await fire(byClass(main, 'where-option')[0], 'click');
+  await flush();
+  assert.deepEqual(asked.map((a) => a.url), [CHATS_P1, COMPARE_URL]);
+  assert.equal(isPanelOpen(), true);
+  assert.equal(state.project, '');
+  closePanel({ instant: true });
+});
+
+test('while a comparison is read, Compare with… stays focusable: aria-disabled, not disabled', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  state.project = 'p1';
+  show(answer(OWN(), CODEX, CURSOR));
+  queue(CHATS_P1, { status: 200, json: { chats: ROWS_P1 } });
+  let release = null;
+  queue(COMPARE_URL, () => new Promise((done) => { release = () => done({ status: 200, json: COMPARED }); }));
+  await fire(compareButtons()[0], 'click');
+  await flush();
+  await fire(byClass(main, 'where-option')[0], 'click');
+  await flush();
+  await new Promise((done) => setTimeout(done, 350));
+  const control = compareButtons()[0];
+  assert.equal(control.getAttribute('aria-disabled'), 'true');
+  assert.equal(control.getAttribute('aria-busy'), 'true');
+  assert.notEqual(control.disabled, true);
+  // A press while it is busy opens nothing.
+  asked.length = 0;
+  await fire(control, 'click');
+  await flush();
+  assert.deepEqual(asked, []);
+  release();
+  await flush();
+  assert.equal(isPanelOpen(), true);
+  assert.equal(compareButtons()[0].getAttribute('aria-disabled'), null);
+  assert.equal(compareButtons()[0].getAttribute('aria-busy'), null);
+  closePanel({ instant: true });
+});
+
+test('a finished comparison closes when another client or another chat is shown', async () => {
+  for (const change of ['client', 'chat']) {
+    await fresh();
+    state.selected = { kind: 'client', name: 'claude_code' };
+    state.project = 'p1';
+    show(answer(OWN(), { ...CODEX, chat: { ...DEFAULT_CHAT, id: 'rollout-x' } }, CURSOR));
+    queue(CHATS_P1, { status: 200, json: { chats: ROWS_P1 } });
+    queue(COMPARE_URL, { status: 200, json: COMPARED });
+    await fire(compareButtons()[0], 'click');
+    await flush();
+    await fire(byClass(main, 'where-option')[0], 'click');
+    await flush();
+    assert.equal(isPanelOpen(), true, change);
+    if (change === 'client') {
+      await fire(chipFor('Codex'), 'click');
+    } else {
+      queue(CHATS_P1, { status: 200, json: { chats: ROWS_P1 } });
+      await fire(tagButtons()[0], 'click');
+      await flush();
+      await fire(byClass(main, 'where-option').find((n) => text(n).startsWith('Nov 1')), 'click');
+    }
+    await flush();
+    assert.equal(isPanelOpen(), false, change);
+  }
 });

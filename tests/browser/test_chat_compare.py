@@ -1,7 +1,8 @@
 """Compare with… on Context, on the medium sample with synthetic chats written in before the page
 starts (fake ids, no real logs): in `site20` the 20-to-16 example of examples/chat-cases.json
 (old: 20 skills in full; new: 16 in full and 4 by name only); in `lab` a skill whose file changed
-between the two chats; in `solo` one chat only."""
+between the two chats; in `solo` one chat only; in `fresh` the newest chat of all, so All projects
+shows it."""
 
 import re
 import time
@@ -25,6 +26,7 @@ from tests.unit.test_chat_compare import (
 pytestmark = pytest.mark.browser
 
 NAMES = [f"s{n:02}" for n in range(20)]
+NEWEST_AT = "2026-11-12T10:00:00Z"
 
 
 def compare_chats(home):
@@ -44,6 +46,9 @@ def compare_chats(home):
     claude_chat(home, "lab-new", lab, both, RIGHT_AT, slug="lab")
     solo = project(home, "work/solo")
     claude_chat(home, "solo-one", solo, {"k1": text("k1")}, RIGHT_AT, slug="solo")
+    fresh = project(home, "work/fresh")
+    claude_chat(home, "fresh-old", fresh, {"k1": text("k1")}, LEFT_AT, slug="fresh")
+    claude_chat(home, "fresh-new", fresh, {"k1": text("k1")}, NEWEST_AT, slug="fresh")
 
 
 @pytest.fixture
@@ -51,17 +56,17 @@ def before_start():
     return compare_chats
 
 
-def context(page, demo, folder: str):
-    """Context on Claude Code in the project `folder`, once its read is in and the page has
-    stopped drawing (as test_chat_menu.context)."""
+def context(page, demo, folder: str | None):
+    """Context on Claude Code in the project `folder` (None: All projects), once its read is in
+    and the page has stopped drawing (as test_chat_menu.context)."""
     progress = page.url.split("#")[0].split("?")[0] + "api/progress"
     deadline = time.monotonic() + 30
     while not all(step["done"] for step in page.request.get(progress).json()["steps"]):
         assert time.monotonic() < deadline, "the first scan did not finish"
         time.sleep(0.1)
-    pid = project_id(page, demo, folder)
+    scope = f"project={project_id(page, demo, folder)}&" if folder else ""
     with page.expect_response(lambda answer: "/api/context" in answer.url):
-        page.evaluate(f"location.hash = '#context?project={pid}&sel=client%3Aclaude_code'")
+        page.evaluate(f"location.hash = '#context?{scope}sel=client%3Aclaude_code'")
     main = page.get_by_role("main")
     control = main.get_by_role("button", name="Compare with…")
     expect(control).to_be_visible()
@@ -184,15 +189,14 @@ def test_a_narrow_screen_shows_stacked_pairs(browser, demo):
 
 def test_a_log_gone_since_the_menu_listed_it(browser, demo):
     tab = browser.new_context(viewport={"width": 1280, "height": 800})
-    # The log goes while the menu is open: the rescan that follows must not reach the page
-    # meanwhile (it would drop the answer, as it should), so this tab hears no live events.
-    tab.route("**/api/events", lambda route: route.abort())
     page, errors = new_tab(tab, demo.url)
     try:
         main, control = context(page, demo, "site20")
         control.click()
         listbox = main.get_by_role("listbox", name="Chats to compare")
         expect(listbox.get_by_role("option")).to_have_count(1)
+        # The log goes while the menu is open: the rescan that follows (held while the menu is
+        # open, run on the pick) asks once more, and the answer is shown.
         (demo.home / ".claude/projects/site20/old.jsonl").unlink()
         listbox.get_by_role("option").first.click()
         panel = page.locator("#drawer")
@@ -208,9 +212,70 @@ def test_a_log_gone_since_the_menu_listed_it(browser, demo):
         expect(main.locator(".where-empty")).to_be_visible()
     finally:
         tab.close()
-    # The 409 is the one refused request, and the blocked event stream fails; some engines log
-    # those in the console (Firefox names the stream).
-    assert [e for e in own_errors(errors) if "/api/events" not in e] == []
+    # The 409 is the one refused request; some engines log it in the console.
+    assert own_errors(errors) == []
+
+
+def test_a_pick_right_after_a_held_refresh_shows_the_comparison(page, demo):
+    main, control = context(page, demo, "site20")
+    control.click()
+    listbox = main.get_by_role("listbox", name="Chats to compare")
+    expect(listbox.get_by_role("option")).to_have_count(1)
+    # A setup file changes while the menu is open: the live refresh waits, and runs on the pick.
+    state = demo.home / ".claude.json"
+    state.write_text(state.read_text())
+    page.wait_for_timeout(1500)
+    asked = []
+    page.on("request", lambda request: "/api/context/compare" in request.url and asked.append(1))
+    listbox.get_by_role("option").first.click()
+    panel = page.locator("#drawer")
+    expect(panel.locator(".cmp-counts")).to_have_text("4 changed")
+    # The first answer was asked before the rescan: it is not shown, and the pair is asked again.
+    assert len(asked) == 2
+
+
+def test_a_slow_comparison_keeps_the_focus_on_compare_with(page, demo):
+    main, control = context(page, demo, "site20")
+    held = []
+    page.route("**/api/context/compare?*", lambda route: held.append(route))
+    try:
+        control.focus()
+        page.keyboard.press("ArrowDown")
+        listbox = main.get_by_role("listbox", name="Chats to compare")
+        expect(listbox).to_be_focused()
+        page.keyboard.press("Enter")
+        deadline = time.monotonic() + 10
+        while not held:
+            assert time.monotonic() < deadline, "the comparison was not asked"
+            page.wait_for_timeout(50)
+        page.wait_for_timeout(800)
+        expect(control).to_have_attribute("aria-busy", "true")
+        expect(control).to_be_focused()
+        held[0].continue_()
+        panel = page.locator("#drawer")
+        expect(panel.locator(".cmp-counts")).to_have_text("4 changed")
+        # Details takes the focus as it always does, from Compare with…, which got it back.
+        expect(panel).to_be_focused()
+        expect(control).not_to_have_attribute("aria-busy", "true")
+        panel.get_by_role("button", name="Close").focus()
+        page.keyboard.press("Enter")
+        expect(panel).to_be_hidden()
+        expect(control).to_be_focused()
+    finally:
+        page.unroute("**/api/context/compare?*")
+
+
+def test_all_projects_compares_in_the_shown_chats_own_project(page, demo):
+    main, control = context(page, demo, None)
+    expect(main.locator(".chat-tag").first).to_have_text("Last chat · Nov 12 · in fresh")
+    control.click()
+    options = main.get_by_role("listbox", name="Chats to compare").get_by_role("option")
+    expect(options).to_have_count(1)
+    expect(options.first).to_have_accessible_name(re.compile(r"^Nov 5, .* · fresh$"))
+    options.first.click()
+    panel = page.locator("#drawer")
+    expect(panel.locator(".cmp-verdict")).to_have_text("The same skills appeared in the same form.")
+    expect(panel.get_by_text("Nov 12", exact=False).first).to_be_visible()
 
 
 def test_an_answer_after_another_client_is_dropped(page, demo):
@@ -234,11 +299,7 @@ def test_an_answer_after_another_client_is_dropped(page, demo):
 def test_page_load_sends_no_comparison_and_one_chat_says_what_is_needed(page, demo):
     asked = []
     page.on("request", lambda request: "/api/context/compare" in request.url and asked.append(1))
-    page.evaluate("location.hash = '#context'")
-    main = page.get_by_role("main")
-    expect(main.locator(".chat-tag").first).to_be_visible()
-    # All projects: no one project, so no Compare with….
-    expect(main.get_by_role("button", name="Compare with…")).to_have_count(0)
+    main, control = context(page, demo, None)
     main, control = context(page, demo, "solo")
     page.reload()
     main, control = context(page, demo, "solo")

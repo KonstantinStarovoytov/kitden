@@ -176,8 +176,8 @@ another chat, with a button back to your last chat. The pick stays in the page's
 and a reload keep it; another client or project goes back to its own last chat. The Overview,
 `kitden scan`, `kitden show` and the MCP answers still read your last chat.
 
-**Compare two chats.** With one project picked, **Compare with…** under the chat menu lists the
-other chats of that client in that project. Pick one to see, skill by skill, how each chat's list
+**Compare two chats.** **Compare with…** under the chat menu lists the other chats of that client
+in the project the shown chat belongs to, also with All projects. Pick one to see, skill by skill, how each chat's list
 showed it: Full description, Name only, Shortened, Not listed or Unknown. The earlier chat is on the
 left ("Earlier"); when Kitden cannot tell which came first, both are named by their dates. At first
 only the skills that changed show; **Show all** adds the rest. **Unknown** means Kitden cannot prove

@@ -31,9 +31,10 @@ export const changedCount = (n) => `${n} changed`;
 export const unknownCount = (n) => `${n} unknown`;
 
 // The control shows only where a comparison can work: a client whose chats Kitden reads, a chat
-// shown, one known project, and that project's own chat (not another folder's).
-export function canCompare(card, project) {
-  return Boolean(NAMES[card.client] && card.chat && card.chat.id && project && !card.elsewhere);
+// shown, and the one known project that chat belongs to (`chat_project`, the server's, also in
+// All projects; none for another folder's chat shown for a picked project).
+export function canCompare(card) {
+  return Boolean(NAMES[card.client] && card.chat && card.chat.id && card.chat_project && !card.elsewhere);
 }
 
 // The chats to compare with: the chat menu's rows (/api/chats), less the chat shown.
@@ -167,19 +168,28 @@ export function unavailableCard(answer, client, again) {
 }
 
 // One comparison asked at a time; its answer is shown only while the page is still where it was
-// asked (`scene()`: client, project, chat, the last reload, what the panel shows) and no newer
-// one was asked. `read(url)` gives { ok, status, data }; `show(answer)` draws it.
-export function compareAsker({ read, scene, show }) {
+// asked (`place()`: client, project, chat, what the panel shows) and no newer one was asked. An
+// answer asked before a rescan (`reload()` moved) is never shown: the same pair is asked once
+// more, and a second rescan meanwhile drops it. `read(url)` gives { ok, status, data };
+// `show(answer, pair)` draws it.
+export function compareAsker({ read, place, reload, show }) {
   let turn = 0;
+  const same = (a, b) => a.length === b.length && a.every((part, i) => part === b[i]);
   return {
     async ask(pair) {
       const mine = ++turn;
-      const before = scene();
-      const answer = await read(compareUrl(pair));
-      const after = scene();
-      if (mine !== turn || before.length !== after.length || before.some((part, i) => part !== after[i])) return false;
-      show(answer, pair);
-      return true;
+      const at = place();
+      let since = reload();
+      for (let again = false; ; again = true) {
+        const answer = await read(compareUrl(pair));
+        if (mine !== turn || !same(at, place())) return false;
+        if (reload() === since) {
+          show(answer, pair);
+          return true;
+        }
+        if (again) return false;
+        since = reload();
+      }
     },
     // Close, or a new visit: an answer on its way is not shown.
     drop() { turn += 1; },

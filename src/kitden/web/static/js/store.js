@@ -431,8 +431,8 @@ export async function loadContext() {
 
 // The chat menu's rows for a client: read only when the menu opens, so opening the page costs
 // nothing more.
-export function loadChats(client) {
-  return getJson(`/api/chats${query({ project: state.project, client })}`);
+export function loadChats(client, project = state.project) {
+  return getJson(`/api/chats${query({ project, client })}`);
 }
 
 async function loadGateway() {

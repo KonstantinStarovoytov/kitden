@@ -1347,7 +1347,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .chat-tag > span, .cmp-tag > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-tag:hover, .chat-tag[aria-expanded="true"], .cmp-tag:hover, .cmp-tag[aria-expanded="true"] { background: var(--dim); color: var(--ink-2); }
 /* While a slow read of the chats runs (parts.js busyWhile): a spinner where the chevron is. */
-.chat-tag.busy:disabled, .cmp-tag.busy:disabled { cursor: progress; }
+.chat-tag.busy:disabled, .cmp-tag.busy { cursor: progress; }
 .chat-tag.busy > .ic, .cmp-tag.busy > .ic { visibility: hidden; }
 .chat-tag.busy::after, .cmp-tag.busy::after { content: ""; position: absolute; right: 6px; top: 0; bottom: 0; margin: auto 0; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent; animation: spin 600ms linear infinite, fade-in 180ms var(--ease-out); }
 .ctx-tagbox > .where-menu { left: auto; right: -6px; transform-origin: top right; text-align: left; }
