@@ -13,6 +13,7 @@ The ids of catalog results stay here: candidates hold the selected local item's 
 import http.client
 import json
 import os
+import stat
 import zipfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -21,7 +22,7 @@ from pathlib import Path
 from kitden.changes.actions import SKILL_INSTALL, folder_readers
 from kitden.changes.batch import BATCH
 from kitden.changes.copy_folder import CopyRefusedError, digest
-from kitden.clients.base import found_clients, skill_name
+from kitden.clients.base import found_clients, is_home, skill_name
 from kitden.clients.cursor import STATE_DB
 from kitden.discovery import KIT_ID, Discovery, kit_key
 from kitden.kits import (
@@ -666,16 +667,40 @@ def local_scope(
         return LocalScope(skills=skills, complete=complete, unread_twins=unread_twins)
     readers, known_readers = _readers(inventory, adapters or {}, project, client)
     refusal = adapter.skill_refusal(project)
+    target = kit_target(adapter, project)
     return LocalScope(
         skills=skills,
         complete=complete,
         unread_twins=unread_twins,
-        target=str(adapter.skills_place(project)),
+        target=None if target is None else str(target),
         readers=readers,
         readers_known=known_readers,
         taken=_taken(inventory, project, readers),
         refusal=refusal,
     )
+
+
+def kit_target(adapter, project: str) -> Path | None:
+    """The skills folder a Kit skill is added to in `project` (a known project that exists),
+    or None when it could lead out of the project: the project's real folder is the home
+    folder, the folder is (by real path) the client's user-wide skills folder, or a part of the
+    path from the project's real folder down to it is a link. Resolve, preview and Apply all
+    use this."""
+    place = adapter.skills_place(project)
+    real = Path(_real(project))
+    if is_home(real, adapter.home) or _real(place) == _real(adapter.user_skills()):
+        return None
+    walk = real
+    for part in Path(adapter.skills_folder).parts:
+        walk = walk / part
+        try:
+            if stat.S_ISLNK(os.lstat(walk).st_mode):
+                return None
+        except FileNotFoundError:
+            break  # not made yet: an add makes it
+        except OSError:
+            return None
+    return place if _real(place) == str(real / adapter.skills_folder) else None
 
 
 def _readers(

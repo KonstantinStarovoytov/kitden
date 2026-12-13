@@ -5,6 +5,7 @@ import contextlib
 import html
 import importlib
 import json
+import os
 import re
 import secrets
 import sys
@@ -360,6 +361,8 @@ NOT_A_SKILL = "Choose a skill."  # a Kit's plugin or server row: only skills are
 SKILL_TEXT = 20000  # the part of a SKILL.md a review shows, as the catalog's details do
 # A Kit add's Apply when the clients that read its folder are not the ones the preview showed.
 KIT_READERS = "Who reads that folder changed. Preview it again."
+# A Kit add's Apply when the folder it would go to now is not the one the preview showed.
+KIT_PLACE = "The folder this skill goes to changed."
 
 
 async def bounded_body(request: Request, limit: int) -> bytes | None:
@@ -1896,22 +1899,31 @@ def create_app(
 
     def _kit_apply_problem(change: Change, adds: list[dict]) -> str | None:
         """Why a Kit add's place is no longer the one its preview showed, else None: the record
-        and the place are checked again (_kit_place_now), and the clients that read the folder
-        must be the ones the preview named."""
+        and the place are checked again (_kit_place_now), the folder it goes to now must be the
+        one the previewed step writes to (by real path; the skill's own folder is not there
+        yet, so its parent and its name), and the clients that read the folder must be the ones
+        the preview named."""
         for body in adds:
             key = str(body["params"]["discovery"])
             given = body.get("targets")
             targets = given if isinstance(given, list) else []
             try:
-                _, _, scope = _kit_place_now(targets, body["params"])
+                record, _, scope = _kit_place_now(targets, body["params"])
             except ValueError as error:
                 return str(error)
-            shown = [
-                s.copy.readers
+            copies = [
+                s.copy
                 for s in change.steps
                 if s.copy is not None and Path(s.copy.source).parent.name == key
             ]
-            if not shown or any(sorted(r) != sorted(scope.readers) for r in shown):
+            place = os.path.realpath(str(scope.target))
+            if any(
+                (os.path.realpath(Path(c.target).parent), Path(c.target).name)
+                != (place, record.name)
+                for c in copies
+            ):
+                return KIT_PLACE
+            if not copies or any(sorted(c.readers) != sorted(scope.readers) for c in copies):
                 return KIT_READERS
         return None
 

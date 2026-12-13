@@ -9,13 +9,14 @@ from starlette.testclient import TestClient
 from kitden.changes.client_cli import CommandResult
 from kitden.changes.copy_folder import digest
 from kitden.clients.choice import set_client
+from kitden.clients.codex import CodexAdapter
 from kitden.clients.cursor import REACTIVE_KEY
 from kitden.discovery import KIT_AGAIN, Discovery, row_key
 from kitden.kits import KitSkill
 from kitden.views.inventory import build_inventory
-from kitden.views.kit_sources import NAME_TAKEN, READERS_UNKNOWN, TARGET_UNREAD
+from kitden.views.kit_sources import NAME_TAKEN, READERS_UNKNOWN, TARGET_UNKNOWN, TARGET_UNREAD
 from kitden.views.words import KIT_REASON, KIT_STATUS
-from kitden.web.app import KIT_READERS, State, create_app
+from kitden.web.app import KIT_PLACE, KIT_READERS, State, create_app
 from tests.conftest import make_home, write_cursor_fixture_state
 from tests.unit.test_api_kits import (
     KIT_FILES,
@@ -770,6 +771,87 @@ def test_a_place_that_changed_after_preview_stops_apply(kit_home, client, change
         # The draft stays previewed: it can be applied after a new preview, or cancelled.
         assert page.get(f"/api/changes/{preview['id']}").json()["state"] == "previewed"
         assert _do(page, preview["id"], "cancel")["state"] == "cancelled"
+
+
+def _know_project(kit, folder):
+    """Claude Code and Codex know `folder` as a trusted project."""
+    edit_json(kit.home / ".claude.json", lambda d: d["projects"].setdefault(str(folder), {}))
+    config = kit.home / ".codex/config.toml"
+    config.write_text(config.read_text() + f'\n[projects."{folder}"]\ntrust_level = "trusted"\n')
+
+
+def _link_folder(link, to):
+    """`link` becomes a link to `to`; what was at `link` moves there first."""
+    to.parent.mkdir(parents=True, exist_ok=True)
+    if link.exists():
+        link.rename(to)
+    to.mkdir(parents=True, exist_ok=True)
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(to, target_is_directory=True)
+
+
+@pytest.mark.parametrize("client", ["codex", "claude_code"])
+def test_a_kit_skill_is_never_added_to_a_home_project(kit_home, client):
+    _know_project(kit_home, kit_home.home)
+    before = outside_kitden(kit_home.home)
+    with kit_page(kit_home) as page:
+        project = project_id(kit_home.home, kit_home.home)
+        (row,) = resolve(page, kit_text(skill_row("tidy")), [1], client, project).json()["rows"]
+    assert row == {"ordinal": 1, "name": "tidy", "reason": TARGET_UNKNOWN}
+    assert outside_kitden(kit_home.home) == before
+
+
+@pytest.mark.parametrize(
+    ("client", "link", "to"),
+    [
+        # The final review's probe: the project's skills folder is the user's own.
+        ("claude_code", ".claude/skills", ".claude/skills"),
+        # A linked parent leads to another root.
+        ("codex", ".agents", "elsewhere"),
+        ("claude_code", ".claude", "elsewhere"),
+    ],
+)
+def test_a_linked_skills_folder_or_parent_gets_no_kit_add(kit_home, client, link, to):
+    _link_folder(kit_home.project / link, kit_home.home / to)
+    before = outside_kitden(kit_home.home)
+    with kit_page(kit_home) as page:
+        (row,) = resolve(page, kit_text(skill_row("tidy")), [1], client).json()["rows"]
+    assert row == {"ordinal": 1, "name": "tidy", "reason": TARGET_UNKNOWN}
+    assert outside_kitden(kit_home.home) == before
+    assert not (kit_home.home / ".claude/skills/tidy").exists()
+
+
+@pytest.mark.parametrize("swap", ["preview", "apply"])
+def test_a_link_made_after_the_check_stops_the_add(kit_home, swap):
+    elsewhere = kit_home.home / "elsewhere"
+    with kit_page(kit_home) as page:
+        key = _checked(page)
+        project = project_id(kit_home.home, kit_home.project)
+        preview = _kit_add(page, key, project).json() if swap == "apply" else None
+        _link_folder(kit_home.project / ".agents", elsewhere)
+        before = outside_kitden(kit_home.home)
+        if preview is None:
+            made = _kit_add(page, key, project)
+            assert (made.status_code, made.json()) == (422, {"detail": TARGET_UNKNOWN})
+        else:
+            made = page.post(f"/api/changes/{preview['id']}/apply", headers=POST)
+            assert (made.status_code, made.json()) == (409, {"detail": TARGET_UNKNOWN})
+            assert page.get(f"/api/changes/{preview['id']}").json()["state"] == "previewed"
+    assert outside_kitden(kit_home.home) == before
+    assert not (elsewhere / "skills/tidy").exists()
+
+
+def test_apply_stops_when_the_place_differs_from_the_previewed_one(kit_home, monkeypatch):
+    with kit_page(kit_home) as page:
+        key = _checked(page)
+        preview = _kit_add(page, key, project_id(kit_home.home, kit_home.project)).json()
+        assert "id" in preview, preview
+        # Codex would now add to another folder of the same project than the preview showed.
+        monkeypatch.setattr(CodexAdapter, "skills_folder", ".agents/other")
+        before = outside_kitden(kit_home.home)
+        made = page.post(f"/api/changes/{preview['id']}/apply", headers=POST)
+        assert (made.status_code, made.json()) == (409, {"detail": KIT_PLACE})
+    assert outside_kitden(kit_home.home) == before
 
 
 @needs_limits
