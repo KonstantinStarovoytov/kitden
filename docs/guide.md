@@ -22,9 +22,9 @@ which clients. Under it stand cards in two groups:
   **Connect**, which adds that change to the preview.
 
 Each card has at most one button. Most add a change to the preview, which you review and
-**Apply**; some open the page where you fix it. When Context suggests a limit, the skill list
-card's button adds
-that limit, and its line says what it costs. **Keep one…** on a copies card opens the item in the
+**Apply**; some open the page where you fix it. The skill list card says how many skills the last
+chat cut, and its **See 4 skills** opens Context on them: their groups open and the first gets
+focus. It changes nothing; the suggested limit and its cost are on Context. **Keep one…** on a copies card opens the item in the
 Library with its **Details**, which list each copy with its folder; **Keep this one…** beside a
 copy removes the others. It shows only in the plain case: every copy is a skill in your own
 folders that the client reads, not a plugin's or a project's copy, it is on and no settings file
@@ -180,7 +180,7 @@ description than your limit now, or 4% is set already), the same place says why:
 skills to **Name only** or **Off**. Where even at 4% the names alone fill the list, it says so:
 then turn some skills off. Codex gets the same help: when no limit up to 10,000 tokens, the most
 Codex allows, fits every description but 10,000 leaves fewer skills out, Kitden suggests it and
-says how many it still leaves out and cuts short; the Overview's card says the same. A skill's
+says how many it still leaves out and cuts short. A skill's
 **Details** name the same fix, and so does `kitden scan`.
 The strip at the top is the whole context window. Kitden measures the skill list in it, not
 the system prompt, instruction files, hooks or the chat.

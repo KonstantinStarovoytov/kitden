@@ -13,6 +13,10 @@ What Kitden does today and what comes next. Ideas and bugs:
   it the `scan` command, the sample as a second way to try, and an excerpt of real output.
   The guide's "Try the sample" starts on Context: the four cut skills, the suggested limit,
   then Cancel.
+- **The Overview leads to the cut skills:** the skill list card says how many skills the last
+  chat cut ("4 skills appeared by name only in the last chat.") and its **See 4 skills** opens
+  Context on them, groups open and the first in focus. It changes nothing: the suggested limit
+  and its cost moved to Context only. The MCP answers and `kitden scan` keep their words.
 - **Kitden from pixi:** a copy from `pixi global install kitden` gets `pixi global update kitden`
   on the page, not conda's command, which such a computer seldom has (#344).
 - **Browser tests in three browsers:** every night they run in Google Chrome, Firefox and

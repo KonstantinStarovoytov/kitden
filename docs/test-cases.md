@@ -15,10 +15,10 @@ How to read it:
 
 ## Overview
 
-11 cases with a test · 4 with no test yet.
+13 cases with a test · 4 with no test yet.
 
 <details>
-<summary><b>Cards, worst first</b> · 6</summary>
+<summary><b>Cards, worst first</b> · 8</summary>
 
 <details>
 <summary>O1. After Apply the skill list card says the new limit and leaves Needs attention</summary>
@@ -29,7 +29,7 @@ How to read it:
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Open Kitden; on the "Skill list in Claude Code" card click **Set to 1.1%**. | — |
+| 1 | Open Context on Claude Code; in the fix click **Set to 1.1%**. | — |
 | 2 | Click **Apply**. | **Undo** shows |
 | 3 | Go to Overview. | The "Skill list in Claude Code" card says "The limit was changed after this chat: it is 1.1% now."; the **Needs attention** group does not hold that card |
 
@@ -48,17 +48,17 @@ How to read it:
 
 </details>
 <details>
-<summary>O3. The first card is the skill list, and its button sets the suggested limit</summary>
+<summary>O3. The first card is the skill list, and its button leads to its skills</summary>
 
-**Why:** the biggest problem would hide below smaller ones and its fix would be a page away<br>
-**Test:** `test_worst_first.py::test_the_first_card_is_the_skill_list_with_its_fix`<br>
+**Why:** the biggest problem would hide below smaller ones, and a person would change a setting before they saw which skills it is about<br>
+**Test:** `test_worst_first.py::test_the_first_card_is_the_skill_list_and_leads_to_its_skills`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with dup-a, dup-b, dup-c and dup-d in ~/.claude/skills and ~/.cursor/skills | — |
-| 2 | Open the Overview | The first card under Needs attention says "Skill list in Claude Code" and "Set to 1.1% fits them: about" |
-| 3 | Press **Set to 1.1%** on that card | The card shows **In preview** |
+| 2 | Open the Overview | The first card under Needs attention says "Skill list in Claude Code" and "4 skills appeared by name only in the last chat."; it does not say "Set to 1.1%" |
+| 3 | Press **See 4 skills** on that card | Context opens; its fix has **Set to 1.1%** |
 
 </details>
 <details>
@@ -87,6 +87,33 @@ How to read it:
 |---|---|---|
 | 1 | Setup: the medium sample with dup-a, dup-b, dup-c and dup-d in ~/.claude/skills and ~/.cursor/skills | — |
 | 2 | Open the Overview | The "Could not read mcp.json" card says "In project website" and has a **Copy path** button |
+
+</details>
+<details>
+<summary>O12. See 4 skills opens Context on the four skills and changes nothing</summary>
+
+**Why:** A person would have to find the cut skills on Context by hand, or change a setting before seeing them.<br>
+**Test:** `test_verdict_link.py::test_see_on_the_overview_shows_the_four_skills_on_context`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: one run with the mouse, one with Enter and reduced motion on; Kitden names 4 skills behind Context's count, in 2 groups | — |
+| 2 | On the "Skill list in Claude Code" card press **See 4 skills** (click, or focus and Enter) | Context opens on Claude Code (`#context?sel=client%3Aclaude_code`); the 2 groups that hold the skills are open; the 4 pills are lit; the first has focus and is in view; with reduced motion it has no animation |
+| 3 | — | **Set to 1.1%** is offered in the fix; the preview has no **Apply**; the page sent no change or preview request |
+
+</details>
+<details>
+<summary>O13. A rescan after See 4 skills does not show the skills again</summary>
+
+**Why:** Every rescan would take the focus back to the first skill.<br>
+**Test:** `test_verdict_link.py::test_a_rescan_after_see_does_not_show_the_skills_again`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Overview; press **See 4 skills** | The first lit pill has focus |
+| 2 | Put focus on **4 of 20 skills showed only a name** in the verdict; press **Rescan** without moving the focus | The page reads Context again; the count link keeps the focus |
 
 </details>
 <details>
@@ -1284,7 +1311,7 @@ How to read it:
 
 </details>
 <details>
-<summary>C22. At Codex's top limit there is one window, one sentence on Context and Overview, and only the set limit after Apply</summary>
+<summary>C22. At Codex's top limit there is one window, one sentence on Context, and only the set limit after Apply</summary>
 
 **Why:** A Codex user with many skills would be told the top limit fixes everything, or see two limits.<br>
 **Test:** `test_codex_top_limit.py::test_one_window_one_sentence_and_the_label_of_the_limit_set`<br>
@@ -1293,7 +1320,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: 150 long Codex skills, and a Codex chat that sent only names. Open Context and click **Codex**. | **Codex** is pressed; the page says "Estimate: On a 272K window"; only one window card shows; the page says "10,000 tokens: no skill is left out, N of N cut short" |
-| 2 | Go to Overview. | The "Skill list in Codex" card says the same "10,000 tokens: no skill is left out, N of N cut short" and not "leaves none out" |
+| 2 | Go to Overview. | The "Skill list in Codex" card says "N skills were shortened in the last chat." and not "leaves none out"; its button is **Open in Context** |
 | 3 | Go back to Context on Codex and click **Set to 10,000 tokens**. | **Codex** is pressed; the Changes tray says "Set the skill list limit of Codex to 10,000 tokens" |
 | 4 | Click **Apply**. | **Undo** shows; config.toml holds skills.max_context_tokens 10000; the page says "the limit is 10,000 tokens now"; still one window card; no "Default limit" |
 | 5 | Click **Undo**. | config.toml is as before |
@@ -1834,8 +1861,8 @@ How to read it:
 |---|---|---|
 | 1 | Open Context on Claude Code | The label reads "Last chat · Oct 1 · in atlas" |
 | 2 | Pick the Sep 23 row in the chat menu | The label reads "Chat · Sep 23 · in sandbox" |
-| 3 | Go to the Overview | The **Skill list in Claude Code** card says "4 skills showed only a name in your last Claude Code chat" |
-| 4 | Pick the website project | The card still says "4 skills showed only a name in your last Claude Code chat" |
+| 3 | Go to the Overview | The **Skill list in Claude Code** card says "4 skills appeared by name only in the last chat." |
+| 4 | Pick the website project | The card still says "4 skills appeared by name only in the last chat." |
 
 </details>
 <details>
