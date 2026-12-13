@@ -165,13 +165,19 @@ def test_text_that_is_not_json_is_rejected(raw, caplog):
 
 
 def test_a_deep_nest_is_rejected(caplog):
+    # Python 3.14 reads these nests and a later rule refuses them. Python 3.13 runs out of
+    # depth while reading, which is "not valid JSON". Either way: one fixed message.
+    def refused(raw, says):
+        message = rejected(raw, caplog, "")
+        assert message in (says, "The file is not valid JSON."), message
+
     deep = "[" * 30_000 + "]" * 30_000
-    rejected(deep, caplog, "The file must be one JSON object.")
+    refused(deep, "The file must be one JSON object.")
     raw = '{"version": 1, "items": [{"kind": "skill", "name": ' + deep + "}]}"
-    rejected(raw, caplog, "Row 1 must have exactly the fields kind, name, repo, commit and path.")
+    refused(raw, "Row 1 must have exactly the fields kind, name, repo, commit and path.")
     deep = '{"a": ' * 9_000 + "1" + "}" * 9_000
     raw = '{"version": 1, "items": [{"kind": "mcp", "registry": ' + deep + "}]}"
-    rejected(raw, caplog, "Row 1: registry must be text.")
+    refused(raw, "Row 1: registry must be text.")
 
 
 def test_a_decoder_that_runs_out_of_depth_is_not_json(caplog, monkeypatch):
