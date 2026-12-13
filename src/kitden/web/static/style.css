@@ -1318,7 +1318,15 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-client { display: flex; align-items: center; gap: 7px; padding: 4px 10px 4px 5px; border: 1px solid var(--wire); border-radius: 7px; background: transparent; color: var(--ink-3); font: inherit; font-size: 11px; font-weight: 500; cursor: pointer; transition: background-color var(--t-fast) ease, border-color var(--t-fast) ease, color var(--t-fast) ease; }
 .ctx-client:hover { color: var(--ink); }
 .ctx-client.on { background: var(--route-soft); border-color: var(--route); color: var(--ink); }
-.ctx-wins { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 900px; margin: 0 0 18px; }
+.ctx-wins { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; max-width: 900px; }
+.ctx-wins > .ctx-win { margin-bottom: 18px; }
+/* The evidence first: the chat's card, then its verdict (`.ctx-says`), then an estimate's card. Wide,
+   the estimate stands beside the chat's card; narrow (below), under the verdict and the fix. */
+.ctx-wins > .ctx-win.est { grid-row: 1; grid-column: 2; }
+.ctx-says { grid-column: 1 / -1; min-width: 0; }
+/* An estimate's card is quieter than the chat's: no fill, a lighter title. */
+.ctx-win.est:not(.on) { background: transparent; }
+.ctx-win.est b { font-weight: 500; color: var(--ink-2); }
 .ctx-win { position: relative; display: grid; grid-template-columns: auto 1fr minmax(0, auto); column-gap: 9px; align-items: center; text-align: left; padding: 12px 14px; background: var(--panel); border: 1px solid var(--wire); border-radius: 10px; color: var(--ink); font: inherit; cursor: pointer; transition: background-color var(--t-fast) ease, border-color var(--t-fast) ease; }
 /* The card's one click target, over the whole card; it paints above the card's own parts. The
    ring of a key's focus is drawn on the card. */
@@ -1356,6 +1364,11 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .drawer .btn.pending, .drawer .btn.primary.pending { background: var(--preview-fill); border-color: var(--preview-line); color: var(--ink); }
 .ctx-room, .ctx-note { max-width: 900px; margin: -14px 0 22px; font-size: 12px; color: var(--ink-3); }
 .ctx-room { font-size: 13px; color: var(--ink-2); }
+/* The place kept for the estimate lines under the verdict (context.js keepSlot): one line, two in a
+   narrow window, so the fix and the limit handle stay put when a change waits or is cancelled. */
+.ctx-estslot { max-width: 900px; min-height: 1.45em; margin: -14px 0 22px; font-size: 13px; }
+.ctx-estslot > .ctx-room { margin: 0; }
+.ctx-estslot > .ctx-room + .ctx-room { margin-top: 8px; }
 /* The fix under the verdict: its words, then its button. */
 .ctx-fix { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 900px; margin: -14px 0 22px; font-size: 13px; color: var(--ink-2); }
 /* The zoom picture: the window strip, its slice opening into the skill list's bar, the limit line
@@ -1516,7 +1529,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-how summary:hover { color: var(--ink); }
 .ctx-how ul { max-width: 640px; margin: 8px 0 0; padding-left: 16px; }
 .ctx-how li { margin-bottom: 3px; }
-@media (max-width: 700px) { .ctx-wins, .ctx-sides { grid-template-columns: 1fr; } .chat-tag > span { white-space: normal; } }
+@media (max-width: 700px) { .ctx-wins, .ctx-sides { grid-template-columns: 1fr; } .ctx-wins > .ctx-win.est { grid-row: auto; grid-column: auto; } .ctx-estslot { min-height: 2.9em; } .chat-tag > span { white-space: normal; } }
 
 /* A tab or filter whose rows are slow to come: the old list dims while it waits. */
 .table-scroll.waiting { opacity: 0.5; pointer-events: none; }

@@ -120,6 +120,18 @@ CONTEXT_CARD_LINES = {
     "cut": "{skills} {were} cut short in your last {client} chat",
     "out": "{skills} {were} left out of your last {client} chat",
 }
+# The same card's line on the Overview page, which names the client in its title and leads to
+# the skills ("See 4 skills"); the MCP answers and the scan keep CONTEXT_CARD_LINES. "{cut}": how
+# many more Codex sent with no description ("both") or part of one ("both_cut") when it also left
+# some out.
+OVERVIEW_CARD_LINES = {
+    "name": "{skills} appeared by name only in the last chat.",
+    "cut": "{skills} {were} shortened in the last chat.",
+    "out": "{skills} {were} left out of the last chat.",
+    "both": "{skills} {were} left out of the last chat and {cut} appeared by name only.",
+    "both_cut": "{skills} {were} left out of the last chat and {cut} shortened.",
+}
+SEE_SKILLS = ("See 1 skill", "See {n} skills")
 
 # The Overview card for MCP servers that did not connect in a client's last chat: its name (one
 # server, more), its line, each server's reason, and the tail after the first three servers.
@@ -261,6 +273,8 @@ CONTEXT_LIMIT_SET = {
 # A config.toml value above the most Codex allows.
 CODEX_MOST = "Codex lets this list use {n} tokens at most."
 NO_CHAT = "No {client} chat yet. Open one chat, and Kitden will show what {client} sent."
+# Context only, over the verdict: a picked project with no chat of its own shows another folder's.
+NO_CHAT_HERE = "No chat in this project yet. This chat was in {folder}."
 # "{client}" is "Claude Code 2.2.0", or "this version of Claude Code" when the log names none.
 CANNOT_READ_LOG = (
     "Kitden cannot read chat logs of {client} yet, so it shows no result and no estimate."
@@ -824,11 +838,11 @@ SCAN_READ_ONLY = "Your agents' settings were not changed: scan only reads them."
 # nothing wrong.
 # The fix Context names: its suggested limit ("Set to 1.1% for Claude Code"); else what its
 # reason says.
-SCAN_FIX_LIMIT = "To make the skills fit, press {fixes}: {kitden} open"
+SCAN_FIX_LIMIT = "To make the skills fit, open Context and press {fixes}: {kitden} open"
 SCAN_FIX_ONE = "{label} for {client}"
 SCAN_FIX_SKILLS = "To make the skills fit, set some skills to Name only or Off: {kitden} open"
 # A limit that leaves some skills with only a name, or no room even for more: no promise of "fit".
-SCAN_FIX_MORE = "To give more skills a description, press {fixes}: {kitden} open"
+SCAN_FIX_MORE = "To give more skills a description, open Context and press {fixes}: {kitden} open"
 SCAN_FIX_OFF = "To make room in the skill list, turn some skills off: {kitden} open"
 SCAN_FIX = "To fix the warnings: {kitden} open"
 SCAN_FIX_UNREAD = (

@@ -43,7 +43,7 @@ def off_now(page) -> list[str]:
 
 def test_a_plugins_switch_waiting_in_the_preview_counts_in_the_verdict_and_on_the_line(page, demo):
     handle = open_context(page)
-    verdict = page.locator(".ctx-verdict")
+    verdict = page.locator(".ctx-says")
     expect(handle).to_have_attribute("aria-valuetext", "1% now · 4 of 20 show only a name")
     turn_off_from_context(page)
     expect(verdict).to_contain_text("After Apply, estimate: On a 200K window, 1 of 18 skills")
@@ -86,7 +86,7 @@ class TestCounted:
         assert off_now(page) == []
         turn_off_from_context(page)
         about = "about 1 of 18 skills would show only a name. Kitden counted them"
-        verdict = page.locator(".ctx-verdict")
+        verdict = page.locator(".ctx-says")
         expect(verdict).to_contain_text(f"After Apply, estimate: On a 200K window, {about}")
         expect(handle).to_have_attribute(
             "aria-valuetext", "1% now · about 1 of 18 show only a name"

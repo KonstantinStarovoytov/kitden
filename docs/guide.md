@@ -22,9 +22,11 @@ which clients. Under it stand cards in two groups:
   **Connect**, which adds that change to the preview.
 
 Each card has at most one button. Most add a change to the preview, which you review and
-**Apply**; some open the page where you fix it. When Context suggests a limit, the skill list
-card's button adds
-that limit, and its line says what it costs. **Keep one…** on a copies card opens the item in the
+**Apply**; some open the page where you fix it. The skill list card says how many skills the last
+chat cut, and its **See 4 skills** opens Context on them: their groups open and the first gets
+focus. It changes nothing; the suggested limit and its cost are on Context. When Codex removed
+every description, the card says the skills appeared by name only and opens Context.
+**Keep one…** on a copies card opens the item in the
 Library with its **Details**, which list each copy with its folder; **Keep this one…** beside a
 copy removes the others. It shows only in the plain case: every copy is a skill in your own
 folders that the client reads, not a plugin's or a project's copy, it is on and no settings file
@@ -149,8 +151,9 @@ went in whole: your last chat in the picked project, else the latest chat there 
 scheduled task or a script started (the window card says so: "Last chat · Nov 29 · in atlas ·
 started by an agent"), then the same two in any folder. With **All projects**, the window card
 names the folder of that chat. With a
-project picked that has no chat of its own, Context shows your last chat in any folder, and the
-window card names its folder ("Last chat · Nov 6 · in atlas"); each skill's state is the picked
+project picked that has no chat of its own, Context shows your last chat in any folder, the
+window card names its folder ("Last chat · Nov 6 · in atlas"), and a line above the verdict says
+"No chat in this project yet. This chat was in atlas."; each skill's state is the picked
 project's, as in the Library. The list is still that chat's: a skill only the picked project has
 is not on it, so the estimate can be a little short until you start a chat there. Kitden keeps
 none of the log and sends nothing. Cursor gets no verdict, because Kitden cannot see what Cursor
@@ -159,7 +162,9 @@ sends.
 When a Codex skill's file is gone or changed since the chat, Kitden reads the skill of that name
 Codex loads now, or works out from Codex's own rule that the skill went whole: one sent clearly
 shorter than the longest, or in a list under its limit, was not cut. For the rest, the verdict
-counts them ("Kitden cannot tell for the other 2"), and the count opens them.
+counts them ("Kitden cannot tell for the other 2"), and the count opens them. When Codex left
+skills out, it also removed every other description: those words open the skills it cut to
+nothing, so the page names the same skills as the Overview's card.
 
 **To look at another chat,** press the window card's label ("Last chat · Nov 29 · in kitden"). It
 opens a list of your recent chats for that client: the chat you wrote in last first, then up to ten
@@ -171,16 +176,23 @@ another chat, with a button back to your last chat. The pick stays in the page's
 and a reload keep it; another client or project goes back to its own last chat. The Overview,
 `kitden scan`, `kitden show` and the MCP answers still read your last chat.
 
-**The fix is under the verdict:** the suggested limit, what it costs in every chat, and its **Set
-to …** button. When no share up to 4% of the window fits every description, Kitden suggests 4% and
-says how many skills would still show only a name ("about" how many, when your last chat does not
-match Kitden's copy of Claude Code's rule and Kitden only counts); when Claude Code's built-in
-skills take most of the list, the line under it says how much. When Kitden offers no new limit (4% gives no more skills a
-description than your limit now, or 4% is set already), the same place says why: then set some
+**The verdict is always the chat's own result.** An estimate never takes its place: picking
+another window's card, or a change waiting in the preview ("After Apply, estimate: …"), adds a
+line under it, and the card, the line and the bar's name ("Skill list, estimate") say
+**Estimate**. In a narrow window the chat's card, its verdict and the fix come first, then the
+other window's card.
+
+**The fix is under the verdict:** the suggested limit, what it costs in every chat, that it is
+for all projects, and its **Set to …** button. When no share up to 4% of the window fits every
+description, Kitden suggests 4% and says how many skills would still show only a name ("about"
+how many, when your last chat does not match Kitden's copy of Claude Code's rule and Kitden only
+counts); when Claude Code's built-in skills take most of the list, the line under it says how
+much. When Kitden offers no new limit (4% gives no more skills a description than your limit
+now, or 4% is set already), the same place says why: then set some
 skills to **Name only** or **Off**. Where even at 4% the names alone fill the list, it says so:
 then turn some skills off. Codex gets the same help: when no limit up to 10,000 tokens, the most
 Codex allows, fits every description but 10,000 leaves fewer skills out, Kitden suggests it and
-says how many it still leaves out and cuts short; the Overview's card says the same. A skill's
+says how many it still leaves out and cuts short. A skill's
 **Details** name the same fix, and so does `kitden scan`.
 The strip at the top is the whole context window. Kitden measures the skill list in it, not
 the system prompt, instruction files, hooks or the chat.
@@ -369,7 +381,8 @@ skills that did not. Under it one line says what the agent has on this computer,
 computer: 2 plugins, 4 skills`. The last lines name the first warnings, count the notes as the
 page does and say what to do next, in a line you can run: after `uvx`, which installs nothing,
 the line starts with `uvx`. When skills did not fit, the line with their fix comes before the
-notes, which it then calls the other notes ("4 other notes (nothing to fix)"). The page lists
+notes, which it then calls the other notes ("4 other notes (nothing to fix)"); it says to open
+Context and press the suggested **Set to …** there. The page lists
 the notes.
 `kitden show findings --client CLIENT` prints every finding of one client, and `kitden scan
 --json` prints everything the page shows.
@@ -384,13 +397,24 @@ uvx --python 3.13 kitden demo
 
 Kitden opens in your browser on temporary sample files. If it does not, open the link printed
 in Terminal. Your settings and secrets are not read or changed, even when you press Apply.
-The demo starts no real clients or MCP servers. The first run downloads Kitden; the demo
-itself stays offline.
+The demo starts no real clients or MCP servers. The first run downloads Kitden, so it needs a
+connection; the demo itself stays offline.
+
+First, see which skills a chat cut:
+
+1. Open **Context → Claude Code**. In the sample's last chat, four skills showed only a name:
+   brandkit, release-notes, shared-style and superpowers:planning.
+2. Open **release-notes**. Its description is grey: the chat got only its name.
+3. Press the label on the bar, **Limit: 8,000 characters · 1%**. Details show the suggested
+   limit, 1.1%, what it costs in every chat, and that it is for all projects. Press **Set to
+   1.1%**: it waits in the preview.
+4. Press **Cancel** in the preview. Nothing was written; the sample is as it was.
+
+Then add something, and take it back:
 
 1. In **Library → List**, find **superpowers** and press **+** under **Codex**.
 2. Review and **Apply**. Codex now has a copy in the sample setup.
 3. Open **Changes → Undo** to remove that copy again.
-4. Open **Context**: in the sample's last Claude Code chat, four skills showed only a name.
 
 Press **Ctrl+C** in Terminal to stop and delete the sample.
 

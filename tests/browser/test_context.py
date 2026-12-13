@@ -62,6 +62,10 @@ def test_a_project_with_no_chat_of_its_own_shows_the_last_chat_there_is(page, de
     main = page.get_by_role("main")
     window = window_card(main, re.compile(r"^200K window, Last chat"))
     expect(window).to_contain_text("in atlas")
+    # Plan 01 B3: the page says the project has no chat of its own, before the verdict.
+    note = main.locator(".ctx-says > .ctx-other")
+    expect(note).to_have_text("No chat in this project yet. This chat was in atlas.")
+    assert note.bounding_box()["y"] < main.locator(".ctx-verdict").bounding_box()["y"]
     expect(main.get_by_text("4 of 20 skills showed only a name")).to_be_visible()
     expect(main).not_to_contain_text("No Claude Code chat yet")
     page.evaluate(f"location.hash = '#overview?project={website}'")

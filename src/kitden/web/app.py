@@ -165,7 +165,7 @@ from kitden.views.after import after_words
 from kitden.views.catalog import catalog, market_servers
 from kitden.views.changes_view import came_back, change_entries
 from kitden.views.commands import commands_for
-from kitden.views.context_view import chat_menu, context_view
+from kitden.views.context_view import chat_menu, context_view, elsewhere
 from kitden.views.effective import project_views
 from kitden.views.explain import explain, with_page_fields
 from kitden.views.findings import find_findings, finding_dict
@@ -1298,7 +1298,7 @@ def create_app(
             return _error("Kitden cannot read the draft.", 422)
         # A chat picked from the chat menu, by its id; an id Kitden cannot find shows the default.
         chat = request.query_params.get("chat", "")
-        clients = _context_clients(path, draft, chat)
+        clients = [elsewhere(c, path) for c in _context_clients(path, draft, chat)]
         return JSONResponse({"project": project, "clients": clients})
 
     def _draft_limits(limits) -> bool:

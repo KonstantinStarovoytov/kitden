@@ -1,7 +1,7 @@
 """Codex's top limit (round 5, N2 and N3): the medium sample with 150 long skills more in
 ~/.agents/skills, in a Codex chat that sent only names. No limit fits every description; 10,000
 tokens, the most Codex allows, leaves none out and cuts every one short. Context shows one
-window, and the Overview's card says Context's own sentence."""
+window and says it; the Overview's card says how many were shortened and opens Context."""
 
 import re
 import tomllib
@@ -47,11 +47,13 @@ def test_one_window_one_sentence_and_the_label_of_the_limit_set(page, demo):
     expect(main).to_contain_text("Estimate: On a 272K window")
     expect(windows).to_have_count(1)
     expect(main).to_contain_text(OFFER)
-    # The Overview's card says the same sentence, not that the cut ones are fixed.
+    # The Overview's card says what the chat did, not that the cut ones are fixed. The chat sent
+    # only names, so Context's count names no skills: the card opens Context (slice B).
     page.evaluate("location.hash = '#overview'")
     card = page.locator("[data-card]").filter(has_text="Skill list in Codex")
-    expect(card).to_contain_text(OFFER)
+    expect(card).to_contain_text(re.compile(r"\d+ skills appeared by name only in the last chat\."))
     expect(card).not_to_contain_text("leaves none out")
+    expect(card.get_by_role("button", name="Open in Context")).to_be_visible()
     open_codex(page)
     main.get_by_role("button", name="Set to 10,000 tokens").click()
     dock = page.locator("#dock")

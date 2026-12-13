@@ -593,9 +593,11 @@ def test_scan_last_line_names_the_fix_context_names(bare, capsys):
     from tests.unit.test_skill_limit import cut_chat
 
     cut_chat(bare)
-    assert _summary(bare, capsys)[-3] == (
-        "To make the skills fit, press Set to 1.1% for Claude Code: kitden open"
-    )
+    # The page's Overview has no Set button any more: the line names Context first (plan 01 B3).
+    assert _summary(bare, capsys)[-4:-2] == [
+        "To make the skills fit, open Context and press Set to 1.1% for Claude Code:",
+        "kitden open",
+    ]
 
 
 def test_scan_last_line_does_not_promise_fit_where_the_limit_leaves_some(bare, capsys):
@@ -604,9 +606,10 @@ def test_scan_last_line_does_not_promise_fit_where_the_limit_leaves_some(bare, c
     from tests.unit.test_skill_limit import manifold_chat
 
     manifold_chat(bare, [f"s{i:02}" for i in range(40)])
-    assert _summary(bare, capsys)[-3] == (
-        "To give more skills a description, press Set to 4% for Claude Code: kitden open"
-    )
+    assert _summary(bare, capsys)[-4:-2] == [
+        "To give more skills a description, open Context and press Set to 4% for",
+        "Claude Code: kitden open",
+    ]
 
 
 def test_scan_last_line_where_the_names_fill_four_percent_says_turn_some_off(bare, capsys):
@@ -649,8 +652,9 @@ def test_with_skills_to_fix_the_fix_comes_before_the_other_notes(bare, capsys):
     from tests.unit.test_skill_limit import cut_chat
 
     cut_chat(bare)
-    assert _summary(bare, capsys)[-3:] == [
-        "To make the skills fit, press Set to 1.1% for Claude Code: kitden open",
+    assert _summary(bare, capsys)[-4:] == [
+        "To make the skills fit, open Context and press Set to 1.1% for Claude Code:",
+        "kitden open",
         "2 other notes (nothing to fix): kitden open",
         "Your agents' settings were not changed: scan only reads them.",
     ]

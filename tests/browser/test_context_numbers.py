@@ -142,7 +142,9 @@ def test_the_estimate_turns_off_only_the_one_of_two_skills_of_one_name(page, dem
     details = page.get_by_role("complementary", name="Details")
     details.get_by_role("button", name="Off", exact=True).click()
     main = page.locator("main")
-    expect(main.locator(".ctx-verdict")).to_contain_text("After Apply, estimate:")
+    # The estimate after Apply is a line under the verdict, which stays the chat's (plan 01 B3).
+    expect(main.locator(".ctx-says")).to_contain_text("After Apply, estimate:")
+    expect(main.locator(".ctx-verdict")).to_contain_text("In your last chat on Oct 1")
     # The draft names the skill turned off by its key, and only that one.
     draft = json.loads(parse_qs(urlsplit(drafts[-1]).query)["draft"][0])
     assert draft == {"claude_code": {key: "off"}}
@@ -205,9 +207,10 @@ def test_codex_own_skills_have_a_switch(page, demo):
 
 
 def test_after_apply_the_overview_card_says_a_new_chat_shows_it(page, demo):
-    # Row 5 (05-P3): the card stayed and still counted as needing attention.
-    card = page.locator("[data-card]").filter(has_text="Skill list in Claude Code")
-    card.get_by_role("button", name="Set to 1.1%", exact=True).click()
+    # Row 5 (05-P3): the card stayed and still counted as needing attention. The limit is set on
+    # Context (slice B: the Overview card only leads there).
+    open_context(page)
+    page.locator(".ctx-fix").get_by_role("button", name="Set to 1.1%").click()
     page.locator("#dock").get_by_role("button", name="Apply").click()
     expect(page.get_by_role("button", name="Undo")).to_be_visible()
     page.evaluate("location.hash = '#overview'")

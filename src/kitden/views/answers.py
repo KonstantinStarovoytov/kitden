@@ -108,7 +108,8 @@ def _first(said: list[str]) -> list[str]:
 
 def page_problems(inventory: Inventory, home: Path, folder: str) -> list[dict[str, Any]]:
     """The page's first cards, as findings: each client whose last chat did not fit its skill
-    list, with those skills, and each file Kitden could not read. In the Overview's words."""
+    list, with those skills, and each file Kitden could not read. In the words of
+    `skill_list_cards` (the client and its suggested limit), not the Overview page's own cards."""
     contexts = context_answer(inventory, home, folder, anywhere=True)["clients"]
     misfits = {
         c["client"]: (c["windows"][0]["result"]["misfit"] or {}).get("names", [])

@@ -704,3 +704,22 @@ test('under reduced motion everything lands at once', async () => {
     reduced = false;
   }
 });
+
+test("the skill list card's See opens Context on its client and asks to show its skills; nothing goes to the preview", async () => {
+  const see = { id: 'list', group: 'attention', icon: 'gauge', name: 'Skill list in Claude Code', line: '4 skills appeared by name only in the last chat.', clients: ['claude_code'], action: { label: 'See 4 skills', go: { view: 'context', sel: 'client:claude_code' }, reveal: { chat: 'c1' } }, focus: { clients: ['claude_code'], block: 'library' } };
+  const { askedReveal } = await import('../../src/kitden/web/static/js/context.js');
+  show({ ...MODEL, cards: [see, ...CARDS] }, { again: true });
+  asked.length = 0;
+  const press = cardButton('list');
+  assert.equal(words(press), 'See 4 skills');
+  assert.equal(press.className, 'btn primary');
+  fire(press, 'click');
+  await flush();
+  assert.equal(state.view, 'context');
+  assert.deepEqual(state.selected, { kind: 'client', name: 'claude_code' });
+  assert.deepEqual(askedReveal(), { client: 'claude_code', project: state.project, chat: 'c1' });
+  assert.equal(asked.some((url) => url.startsWith('/api/batch') || url.startsWith('/api/changes/')), false);
+  assert.equal(tray.rows.length, 0);
+  state.view = 'overview';
+  state.selected = null;
+});

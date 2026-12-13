@@ -1,9 +1,11 @@
 // Overview: what needs attention and what can improve, one card each
 // with one action, the notes folded under them, and the "Your setup" map beside them. A card's
-// button only adds a row to the tray. The card leaves once that change is applied and checked
-// and the page has read the result; an Undo brings it back.
+// button adds a row to the tray, or opens a page ("See 4 skills" opens Context on the cut skills).
+// A card whose change is applied and checked leaves once the page has read the result; an Undo
+// brings it back.
 import { getJson, query } from "./api.js";
 import { chooseButton, offLine } from "./clients-choice.js";
+import { revealSkills } from "./context.js";
 import { previewButton, syncTrayIn } from "./details.js";
 import { $, button, el, icon, joinWords, plural, reportError } from "./dom.js";
 import { SETUP_NOTE } from "./gateway-details.js";
@@ -16,7 +18,7 @@ import { animateTo, countUp, D, rise, riseHead, rollTo } from "./motion.js";
 import { toast } from "./panel.js";
 import { banner, folderName, mark, scopeBar, setHint, skeleton, STATE_WORDS, staleNote, versionWords } from "./parts.js";
 import { current, currentError, data, go, goTo, libraryChoice, loadMap, parseSel, projectPath, retry, state } from "./store.js";
-import { CONTEXT_NOTE, keyFor, onTray } from "./tray.js";
+import { keyFor, onTray } from "./tray.js";
 
 const TITLE = "Overview";
 const HINT = "Hover a card to see it on the map · a button adds a preview · click Kitden gateway or Library to open it";
@@ -260,19 +262,20 @@ function foldCardNode(card, group, shown, section) {
   return box;
 }
 
-// A change for the tray ("Connect", "Update", a new skill list limit: the button says "In
-// preview" while it waits there), a page to open ("Keep one…", "Open in Gateway"), a fold to open,
-// or a path to copy ("Copy path": the card shows no path). "…" only on a button that opens
-// something to choose in.
+// A change for the tray ("Connect", "Update": the button says "In preview" while it waits there),
+// a page to open ("Keep one…", "Open in Gateway"; "See 4 skills" opens Context and shows the skills
+// the last chat cut, `reveal`), a fold to open, or a path to copy ("Copy path": the card shows no
+// path). "…" only on a button that opens something to choose in.
 function actionButton({ id, action }, look) {
   if (!action) return null;
-  const notes = { setup_server: SETUP_NOTE, skill: CONTEXT_NOTE };
+  const notes = { setup_server: SETUP_NOTE };
   let node;
   if (action.body) node = previewButton(action.label, action.body, { note: notes[action.body.action.split(".")[0]] || null, look });
   else if (action.fold) {
     node = button(action.label, () => {}, look);
     node.setAttribute("aria-expanded", "false");
   } else if (action.copy) node = button(action.label, () => copyText(action.copy, node), "btn");
+  else if (action.reveal) node = button(action.label, () => revealSkills(parseSel(action.go.sel).name, action.reveal.chat), look);
   else node = button(action.label, () => openPlace(action.go), look);
   node.dataset.focus = `card:${id}`;
   return node;

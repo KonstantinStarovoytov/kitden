@@ -144,7 +144,7 @@ def test_after_the_limit_is_raised_the_bar_shows_what_would_fit_now(page, demo):
 def test_the_limit_line_counts_the_changes_waiting_in_the_preview(page, demo):
     handle = open_context(page)
     main = page.get_by_role("main")
-    verdict = page.locator(".ctx-verdict")
+    verdict = page.locator(".ctx-says")
     expect(handle).to_have_attribute("aria-valuetext", "1% now · 4 of 20 show only a name")
     # Off: the verdict, the boxes and the line count 19.
     states = pick(page, "release-notes")
@@ -165,7 +165,7 @@ def test_the_limit_line_counts_the_changes_waiting_in_the_preview(page, demo):
 
 def test_the_handle_stays_when_the_preview_makes_everything_fit_and_the_limit_waits_too(page, demo):
     handle = open_context(page)
-    verdict = page.locator(".ctx-verdict")
+    verdict = page.locator(".ctx-says")
     states = pick(page, "dataviz")
     switch(states, "Off")
     expect(verdict).to_contain_text("every skill would keep its description")
@@ -220,7 +220,7 @@ class TestCodexAdded:
         # Off in the preview, they leave the estimate again.
         for name in ("later1", "later2"):
             switch(pick(page, name), "Off")
-        verdict = page.locator(".ctx-verdict")
+        verdict = page.locator(".ctx-says")
         expect(verdict).to_contain_text("every skill would keep its full description")
         expect(handle).to_have_attribute("aria-valuetext", re.compile(r"now · all 3 fit"))
         wait_until(lambda: boxes(page) == [3, 0])

@@ -23,7 +23,7 @@ def test_a_plugin_turned_off_from_its_header_counts_in_the_estimate_at_once(page
     expect(group.locator(".ctx-gmeta")).to_contain_text("2 skills")
     switch = group.get_by_role("button", name="Turn off superpowers")
     switch.click()
-    expect(page.locator(".ctx-verdict")).to_contain_text(
+    expect(page.locator(".ctx-says")).to_contain_text(
         "After Apply, estimate: On a 200K window, 1 of 18 skills"
     )
     expect(handle).to_have_attribute("aria-valuetext", "1% now · 1 of 18 show only a name")

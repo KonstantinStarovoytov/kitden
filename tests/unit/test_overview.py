@@ -17,7 +17,14 @@ from kitden.views.findings import find_findings
 from kitden.views.gateway_view import gateway_view
 from kitden.views.inventory import build_inventory
 from kitden.views.load_map import load_map
-from kitden.views.overview import FOLD_FROM, GATEWAY_IS, note_count, overview, tool_cards
+from kitden.views.overview import (
+    FOLD_FROM,
+    GATEWAY_IS,
+    note_count,
+    overview,
+    skill_list_cards,
+    tool_cards,
+)
 from kitden.views.project_rows import project_rows
 from kitden.views.setup_server import kitden_on, setup_server_state
 from tests.conftest import cursor_db, make_home, write_cursor_fixture_state
@@ -669,6 +676,25 @@ def _context_cards(home, project=None, **kwargs):
     return [c for c in data["cards"] if c["icon"] == "gauge"]
 
 
+def _shared_cards(home, project=None):
+    """The same cards as the MCP answers and the scan read them (`skill_list_cards`): their words
+    keep the suggested limit and its cost."""
+    inventory = build_inventory(home)
+    folder = str(project) if project else None
+    return skill_list_cards(context_view(inventory, home, home / ".codex", folder, {})["clients"])
+
+
+def _see(client, n, chat):
+    """The page card's one press: Context on that client, showing its `n` skills of that chat."""
+    label = "See 1 skill" if n == 1 else f"See {n} skills"
+    go = {"view": "context", "sel": f"client:{client}"}
+    return {"label": label, "go": go, "reveal": {"chat": chat}}
+
+
+def _chat_id(home, client):
+    return view(home)[client]["chat"]["id"]
+
+
 def _claude_chat_with_names_only(home, folder="/work/a"):
     """A chat of four skills where two showed only a name (a budget of 2,100 characters)."""
     for name in ("alpha", "beta", "gamma", "delta"):
@@ -702,12 +728,17 @@ def test_a_claude_list_that_showed_only_names_gets_a_card(tmp_path):
     _claude_chat_with_names_only(home)
     [card] = _context_cards(home)
     assert card["group"] == "attention"
+    # The page names the two skills and leads to them; Context says why no limit is offered.
+    assert card["line"] == "2 skills appeared by name only in the last chat."
+    assert card["clients"] == ["claude_code"]
+    assert card["action"] == _see("claude_code", 2, _chat_id(home, "claude_code"))
+    # The MCP answers and the scan keep their words.
+    [shared] = _shared_cards(home)
     assert (
-        card["line"]
+        shared["line"]
         == "2 skills showed only a name in your last Claude Code chat. " + words.LIMIT_NOT_FIXED
     )
-    assert card["clients"] == ["claude_code"]
-    assert card["action"] == {
+    assert shared["action"] == {
         "label": "Open in Context",
         "go": {"view": "context", "sel": "client:claude_code"},
     }
@@ -717,14 +748,18 @@ def test_a_codex_list_that_was_cut_gets_a_card(tmp_path):
     home = _context_home(tmp_path)
     _codex_chat(home, "cut")
     [card] = _context_cards(home)
-    # Context's suggested limit is the card's one press, with its cost (05-P3).
+    # The page leads to the two skills; the limit and its cost stay on Context.
+    assert card["line"] == "2 skills were shortened in the last chat."
+    assert card["clients"] == ["codex"]
+    assert card["action"] == _see("codex", 2, _chat_id(home, "codex"))
+    [card] = _shared_cards(home)
+    # The MCP answers keep Context's suggested limit, with its cost (05-P3).
     # The cost counts the skills' file paths, which differ from one machine to the next.
     assert re.fullmatch(
         r"2 skills were cut short in your last Codex chat\. Set to 500 tokens fits them: about "
         r"\d+ more tokens in every chat\.",
         card["line"],
     ), card["line"]
-    assert card["clients"] == ["codex"]
     assert card["action"] == {
         "label": "Set to 500 tokens",
         "body": {
@@ -756,22 +791,31 @@ def test_codexs_top_limit_says_on_the_overview_what_context_says(tmp_path):
         "now": None,
         "changed": [],
     }
+    [shared] = skill_list_cards([card])
+    say = limit["offer"]["say"]
+    assert say == "10,000 tokens: no skill is left out, 300 of 300 cut short"
+    assert shared["line"] == (
+        f"104 skills were cut short in your last Codex chat. {say}. {limit['offer']['cost']}."
+    )
+    assert shared["action"]["label"] == "Set to 10,000 tokens"
+    # The page has no count to show here: it opens Context, which says it.
     home = _context_home(tmp_path)
     data = overview(build_inventory(home), None, context_cards=[card])
     [gauge] = [c for c in data["cards"] if c["icon"] == "gauge"]
-    say = limit["offer"]["say"]
-    assert say == "10,000 tokens: no skill is left out, 300 of 300 cut short"
-    assert gauge["line"] == (
-        f"104 skills were cut short in your last Codex chat. {say}. {limit['offer']['cost']}."
-    )
-    assert gauge["action"]["label"] == "Set to 10,000 tokens"
+    assert gauge["line"] == "104 skills appeared by name only in the last chat."
+    assert gauge["action"]["label"] == "Open in Context"
 
 
 def test_a_codex_list_that_left_a_skill_out_says_so(tmp_path):
     home = _context_home(tmp_path)
     _codex_chat(home, "out")
     [card] = _context_cards(home)
-    assert card["line"].startswith("1 skill was left out of your last Codex chat. Set to ")
+    # The chat left gamma out and sent alpha and beta with no description: as Context says, Codex
+    # removed every description, so the card says they appeared by name only.
+    assert card["line"] == "1 skill was left out of the last chat and 2 appeared by name only."
+    assert card["action"] == _see("codex", 3, _chat_id(home, "codex"))
+    [shared] = _shared_cards(home)
+    assert shared["line"].startswith("1 skill was left out of your last Codex chat. Set to ")
 
 
 def test_a_list_that_fits_gets_no_card(tmp_path):
@@ -811,7 +855,7 @@ def test_a_picked_project_gets_the_card_of_its_own_last_chat(tmp_path):
     project.mkdir()
     _claude_chat_with_names_only(home, folder=str(project))
     assert [c["line"] for c in _context_cards(home, project)] == [
-        "2 skills showed only a name in your last Claude Code chat. " + words.LIMIT_NOT_FIXED
+        "2 skills appeared by name only in the last chat."
     ]
     # Another project has no chat of its own.
     other = tmp_path / "other"
@@ -827,10 +871,8 @@ def test_the_page_passes_the_context_cards_to_the_overview(tmp_path):
     with page_for(home) as page:
         cards = page.get("/api/overview").json()["cards"]
     [card] = [c for c in cards if c["icon"] == "gauge"]
-    assert (
-        card["line"]
-        == "2 skills showed only a name in your last Claude Code chat. " + words.LIMIT_NOT_FIXED
-    )
+    assert card["line"] == "2 skills appeared by name only in the last chat."
+    assert card["action"]["label"] == "See 2 skills"
 
 
 def test_a_server_that_did_not_connect_comes_after_the_skill_list_card(tmp_path):
@@ -1010,7 +1052,7 @@ def test_after_apply_the_skill_list_card_says_a_new_chat_shows_it_and_needs_no_a
     home = _context_home(tmp_path)
     cut_chat(home)
     [card] = _context_cards(home)
-    assert card["group"] == "attention" and card["action"]["label"] == "Set to 1.1%"
+    assert card["group"] == "attention" and card["action"]["label"] == "See 1 skill"
     write_json(home / ".claude/settings.json", {"skillListingBudgetFraction": 0.011})
     [card] = _context_cards(home)
     assert card["group"] == "improve"
@@ -1031,6 +1073,9 @@ def test_a_counted_four_percent_says_about_how_many_on_the_card(tmp_path):
     home = _context_home(tmp_path)
     forty_counted_chat(home)
     [card] = _context_cards(home)
+    assert card["action"]["label"] == "See 34 skills"
+    assert card["line"] == "34 skills appeared by name only in the last chat."
+    [card] = _shared_cards(home)
     assert card["action"]["label"] == "Set to 4%"
     assert card["line"] == (
         "34 skills showed only a name in your last Claude Code chat. Set to 4% leaves about 14 "
@@ -1104,6 +1149,138 @@ def test_a_largest_share_that_leaves_some_says_so_on_the_card():
     )
 
 
+def test_the_medium_sample_card_leads_to_its_four_skills(tmp_path):
+    # Slice B: the first press on the Overview shows the affected skills, not a new setting.
+    home = build_demo_home(tmp_path, "medium")
+    inventory = build_inventory(home)
+    clients = context_view(inventory, home, home / ".codex", None, {})["clients"]
+    [cc] = [c for c in clients if c["client"] == "claude_code"]
+    [card] = [
+        c for c in overview(inventory, None, context_cards=clients)["cards"] if c["icon"] == "gauge"
+    ]
+    assert card["name"] == "Skill list in Claude Code"
+    assert card["line"] == "4 skills appeared by name only in the last chat."
+    assert card["action"] == _see("claude_code", 4, cc["chat"]["id"])
+    assert card["group"] == "attention" and card["clients"] == ["claude_code"]
+    # The MCP answers still read the shared card, with Context's limit and its cost.
+    [shared] = skill_list_cards(clients)
+    assert shared["id"] == card["id"]
+    assert shared["line"].startswith(
+        "4 skills showed only a name in your last Claude Code chat. Set to 1.1% fits them: "
+    )
+    assert shared["action"]["label"] == "Set to 1.1%"
+
+
+def _misfit_card(client, result, **extra):
+    """A Context client card whose last chat did not fit, as the server gives it."""
+    return {
+        "client": client,
+        "lamp": "warn",
+        "fact": {"chat_kind": "you"},
+        "chat": {"id": "chat-1"},
+        "windows": [{"result": result}],
+        "limit": {"offer": None, "why": "No limit helps."},
+        "now": None,
+        "changed": [],
+    } | extra
+
+
+def _page_card(context):
+    from kitden.views.overview import skill_list_page_cards
+
+    [card] = skill_list_page_cards([context])
+    return card
+
+
+def test_skills_left_out_and_cut_short_count_once_each():
+    # Codex left two out and sent two with no description (its rule: once one is left out, every
+    # description goes); one key is in both lists only by mistake of a log.
+    result = {
+        "misfit": {"kind": "out", "n": 2, "names": ["a", "b"]},
+        "links": [{"words": "2 of 6 skills", "skills": ["a", "b"]}],
+        "kept": {"c": 0, "d": 0},
+    }
+    card = _page_card(_misfit_card("codex", result))
+    assert card["line"] == "2 skills were left out of the last chat and 2 appeared by name only."
+    assert card["action"] == _see("codex", 4, "chat-1")
+    one = _page_card(
+        _misfit_card("codex", result | {"kept": {"a": 0, "c": 0}, "links": [result["links"][0]]})
+    )
+    assert one["line"] == "2 skills were left out of the last chat and 1 appeared by name only."
+    assert one["action"]["label"] == "See 3 skills"
+    # A log that kept part of a description says so: those were shortened, not removed.
+    part = _page_card(_misfit_card("codex", result | {"kept": {"c": 40, "d": 0}}))
+    assert part["line"] == "2 skills were left out of the last chat and 2 shortened."
+
+
+def test_one_skill_by_name_only():
+    result = {
+        "misfit": {"kind": "name", "n": 1, "names": ["a"]},
+        "links": [{"words": "1 of 3 skills showed only a name", "skills": ["a"]}],
+    }
+    card = _page_card(_misfit_card("claude_code", result))
+    assert card["line"] == "1 skill appeared by name only in the last chat."
+    assert card["action"] == _see("claude_code", 1, "chat-1")
+
+
+def test_a_count_with_no_link_opens_context_with_its_reason():
+    # Codex removed every description: the verdict has no count of skills to show. The card says
+    # what Context says: the agent saw only the names.
+    result = {"misfit": {"kind": "cut", "n": 5, "names": list("abcde")}, "links": [], "kept": {}}
+    card = _page_card(_misfit_card("codex", result))
+    assert card["line"] == "5 skills appeared by name only in the last chat. No limit helps."
+    assert card["action"] == {
+        "label": "Open in Context",
+        "go": {"view": "context", "sel": "client:codex"},
+    }
+    # A link that does not hold every skill the count names is not enough either.
+    short = {"misfit": {"kind": "name", "n": 3}, "links": [{"words": "x", "skills": ["a"]}]}
+    assert _page_card(_misfit_card("claude_code", short))["action"]["label"] == "Open in Context"
+
+
+def test_an_agents_chat_says_so_and_still_leads_to_its_skills():
+    result = {
+        "misfit": {"kind": "name", "n": 2, "names": ["a", "b"]},
+        "links": [{"words": "2 of 4 skills showed only a name", "skills": ["a", "b"]}],
+    }
+    card = _page_card(_misfit_card("claude_code", result, fact={"chat_kind": "agent"}))
+    assert card["line"] == (
+        "2 skills appeared by name only in the last chat. That chat was started by an agent."
+    )
+    assert card["action"]["label"] == "See 2 skills"
+
+
+def test_a_project_whose_chat_cannot_be_read_gets_no_card_and_no_reveal(tmp_path):
+    # The project's last chat is in a shape Kitden cannot read: no count, nothing to show.
+    from tests.unit.test_context_claude_log import list_entry, write_chat
+
+    home = _context_home(tmp_path)
+    project = tmp_path / "proj"
+    project.mkdir()
+    skill(home / ".claude/skills", "alpha", "Does alpha.")
+    entry = list_entry("alpha", "- alpha: A.", version="2.2.0", folder=str(project))
+    write_chat(home, "p", "chat", [entry], 100)
+    inventory = build_inventory(home)
+    clients = context_view(inventory, home, home / ".codex", str(project), {})["clients"]
+    [cc] = [c for c in clients if c["client"] == "claude_code"]
+    assert (cc["lamp"], cc["windows"]) == ("none", [])
+    cards = overview(inventory, str(project), context_cards=clients)["cards"]
+    assert [c for c in cards if c["icon"] == "gauge"] == []
+    assert not [c for c in cards if (c["action"] or {}).get("reveal")]
+
+
+def test_a_changed_setup_keeps_contexts_words_on_the_page():
+    # Changed after the chat with nothing to offer: the card says what Context says, and opens it.
+    result = {
+        "misfit": {"kind": "name", "n": 2, "names": ["a", "b"]},
+        "links": [{"words": "2 of 4", "skills": ["a", "b"]}],
+    }
+    changed = ["The limit was changed after this chat: it is 4% now.", "Estimate: 2 still."]
+    card = _page_card(_misfit_card("claude_code", result, changed=changed))
+    assert card["line"] == " ".join(changed)
+    assert card["action"]["label"] == "Open in Context"
+
+
 def test_a_skill_and_a_server_of_one_name_are_two_note_rows():
     """sentry the skill loads from another client; sentry the server is in two clients. One
     row would say both of one thing (02-R07): each kind is its own row."""
@@ -1119,3 +1296,25 @@ def test_a_skill_and_a_server_of_one_name_are_two_note_rows():
         kinds=("mcp_server",),
     )
     assert note_count([skill, server]) == 2
+
+
+def test_skills_kitden_cannot_tell_for_are_not_counted_as_cut():
+    """Codex cut one skill Kitden knows, and sent two whose full size it does not know (their
+    files are gone): the card counts only the known one. A count whose link misses a skill it
+    counts opens Context, with Context's reason."""
+    result = {
+        "misfit": {"kind": "cut", "n": 1, "names": ["a"]},
+        "links": [
+            {"words": "1 of 3 descriptions was cut to 40 characters", "skills": ["a"]},
+            {"words": "2 more", "skills": ["b", "c"]},
+        ],
+        "kept": {"a": 40},
+    }
+    card = _page_card(_misfit_card("codex", result))
+    assert card["line"] == "1 skill was shortened in the last chat."
+    assert card["action"] == _see("codex", 1, "chat-1")
+    missing = result | {"misfit": {"kind": "cut", "n": 2, "names": ["a", "x"]}}
+    card = _page_card(_misfit_card("codex", missing))
+    assert card["line"] == "2 skills were shortened in the last chat. No limit helps."
+    assert card["action"]["label"] == "Open in Context"
+    assert "reveal" not in card["action"]

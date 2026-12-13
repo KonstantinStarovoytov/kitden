@@ -25,14 +25,16 @@ def before_start():
     return write
 
 
-def test_the_first_card_is_the_skill_list_with_its_fix(page, demo):
-    # 02-N06, 05-P3: the skill list card came after the file and copy cards, and only opened
-    # Context. Now it is first, and its button is the suggested limit.
+def test_the_first_card_is_the_skill_list_and_leads_to_its_skills(page, demo):
+    # 02-N06: the skill list card came after the file and copy cards. Now it is first. Slice B:
+    # its button shows the four skills on Context; the suggested limit waits there, with its cost.
     first = page.locator(".ov-group[data-group=attention] .ov-cards > *").first
     expect(first).to_contain_text("Skill list in Claude Code")
-    expect(first).to_contain_text("Set to 1.1% fits them: about")
-    first.get_by_role("button", name="Set to 1.1%", exact=True).click()
-    expect(first.get_by_role("button", name="In preview")).to_be_visible()
+    expect(first).to_contain_text("4 skills appeared by name only in the last chat.")
+    expect(first).not_to_contain_text("Set to 1.1%")
+    first.get_by_role("button", name="See 4 skills", exact=True).click()
+    expect(page).to_have_url(re.compile(r"#context"))
+    expect(page.locator(".ctx-fix").get_by_role("button", name="Set to 1.1%")).to_be_visible()
 
 
 def test_many_copy_cards_fold_into_one_row(page, demo):
