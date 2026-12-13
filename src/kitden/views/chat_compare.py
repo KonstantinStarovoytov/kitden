@@ -154,7 +154,7 @@ def compare_chats(
         sum(r.result == "unchanged" for r in rows),
         sum(r.result == "unknown" for r in rows),
         any(_lost(f) for f in pair),
-        _differ(left_list.model, right_list.model),
+        _differ(*(_model(f) for f in pair)),
         _differ(*window),
         _earlier(left_list, right_list),
     )
@@ -358,6 +358,13 @@ def _lost(found: Found) -> bool:
     return found.lost if isinstance(found, CodexSent) else bool(found.lost)
 
 
+def _model(found: Found) -> str | None:
+    """The model the list was sent with; for Codex, None when a later turn may have set it."""
+    if isinstance(found, CodexSent) and found.model_moved:
+        return None
+    return _sent(found).model
+
+
 def _sent(found: Found) -> SentList:
     return found.list if isinstance(found, CodexSent) else found
 
@@ -369,7 +376,7 @@ def _side(found: Found) -> Side:
     sent = _sent(found)
     claude = sent.client == "claude_code"
     told = sent.kind != YOU or (claude and bool(sent.typed))
-    model = _model_name(sent.model) if claude else sent.model
+    model = _model_name(sent.model) if claude else _model(found)
     return Side(
         sent.chat,
         _when(sent.typed or sent.at, clock=True)[0],
@@ -385,11 +392,16 @@ def _differ(a: object, b: object) -> bool:
 
 def _earlier(left: SentList, right: SentList) -> Literal["left", "right"] | None:
     """The chat whose list was last changed before the other's last full list was sent; None
-    when neither was, a time does not read, or the dates the sides show (`typed or at`) read the
-    other way."""
+    when neither was, a time does not read, a Claude Code full list has no time of its own (it
+    would take a later list's), a list's span runs backwards, or the dates the sides show
+    (`typed or at`) read the other way."""
+    if any(s.client == "claude_code" and not s.full for s in (left, right)):
+        return None
     spans = [(_time(s.full or s.at), _time(s.at)) for s in (left, right)]
     shown = [_time(s.typed or s.at) for s in (left, right)]
     if not all(t for span in spans for t in span) or not all(shown):
+        return None
+    if any(start > end for start, end in spans):
         return None
     if spans[0][1] < spans[1][0] and shown[0] < shown[1]:
         return "left"

@@ -900,3 +900,34 @@ def test_a_chat_whose_list_was_put_together_in_two_folders_of_a_project_is_not_c
     (Path(site) / ".git/worktrees/x/gitdir").write_text(f"{tree}/.git\n")
     two_folder_chat(home, site, str(tree))
     assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_FOLDERS)
+
+
+@pytest.mark.parametrize("full_at", ["2026-11-09T10:00:00Z", ""])
+def test_no_order_from_a_span_that_runs_backwards_or_borrows_a_time(home, full_at):
+    """The full list is after its added list, or has no time and would take the added list's."""
+    site = project(home)
+    full = list_entry(["a"], "- a", folder=site, at=full_at)
+    added = list_entry(["b"], "- b", folder=site, at="2026-11-06T10:00:00Z", isInitial=False)
+    write_chat(home, "p", "odd", [full, assistant(), added], 100)
+    claude_chat(home, "new", site, {"a": None}, RIGHT_AT)
+    found = compare(home, site, "odd", "new")
+    assert isinstance(found, cc.Comparison)
+    assert found.earlier is None
+
+
+def test_codex_a_model_a_later_turn_may_have_set_is_left_out(home):
+    site = project(home)
+    a = skill(home / ".agents/skills", "a", text("a")).resolve()
+    block = f"<skills_instructions>\n- a: {text('a')} (file: {a})\n</skills_instructions>"
+    stamp = datetime.fromisoformat(LEFT_AT).timestamp()
+    for name, models in (
+        ("one", ["gpt-6-astra", "gpt-6-astra"]),
+        ("two", ["gpt-6-astra", "gpt-7"]),
+    ):
+        entries = [meta(folder=site), codex_turn(models[0]), codex_list(block, at=LEFT_AT)]
+        write_log(home / ".codex", name, [*entries, codex_turn(models[1])], stamp)
+    right = codex_chat(home, "new", site, [f"- a: {text('a')} (file: {a})"], RIGHT_AT)
+    assert compare(home, site, "rollout-one", right, "codex").left.model == "gpt-6-astra"
+    found = compare(home, site, "rollout-two", right, "codex")
+    assert found.left.model is None
+    assert not found.model_differs

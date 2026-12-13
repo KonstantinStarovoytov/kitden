@@ -62,8 +62,11 @@ class CodexSent:
     # Evidence for comparing two chats, which Context does not use. `lost`: the list has `- `
     # lines Kitden does not know, which it skipped. `outdated`: a later skills block has no
     # skill line (empty, or only an omitted count), so this list is no longer the chat's.
+    # `model_moved`: turns after the list name another model than the one the list was sent
+    # with (or than each other), so the list's model may be a later turn's.
     lost: bool = field(default=False, compare=False)
     outdated: bool = field(default=False, compare=False)
+    model_moved: bool = field(default=False, compare=False)
 
     @property
     def at(self) -> str:
@@ -192,6 +195,8 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
     found: tuple[str, _Listed] | None = None  # list entry's date, its lines
     odd: str | None = None  # when the last list was sent, if its shape is one Kitden does not know
     outdated = False  # a later skills block has no skill line
+    then: str | None = None  # the model when the list was sent
+    later: set[str] = set()  # the models of the turns after it
     with path.open(encoding="utf-8", errors="replace") as lines:
         for line in lines:
             if meta is None:
@@ -227,6 +232,8 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
                 elif entry.get("type") == "turn_context":
                     value = payload.get("model") if isinstance(payload, dict) else None
                     model = value if isinstance(value, str) else model
+                    if isinstance(value, str) and found is not None:
+                        later.add(value)
                 elif entry.get("type") == "response_item":
                     listed = _entries(entry)
                     at = str(entry.get("timestamp", ""))
@@ -234,6 +241,7 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
                         found, odd = None, at
                     elif listed.lines:
                         found, odd, outdated = (at, listed), None, False
+                        then, later = model, set()
                     elif listed.block and found is not None:
                         outdated = True
     if meta is None:
@@ -257,8 +265,9 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
     paths = tuple(file for _, _, file, _ in listed.lines)
     shown = tuple(shown for _, _, _, shown in listed.lines)
     window = next(iter(windows)) if len(windows) == 1 else None
+    moved = len(later | ({then} if then else set())) > 1
     return CodexSent(
-        sent, paths, shown, listed.roots, window, listed.omitted, listed.lost, outdated
+        sent, paths, shown, listed.roots, window, listed.omitted, listed.lost, outdated, moved
     )
 
 
