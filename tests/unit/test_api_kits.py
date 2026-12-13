@@ -21,7 +21,7 @@ from kitden.model import ItemKind, Scope
 from kitden.views.effective import effective_view
 from kitden.views.inventory import build_inventory
 from kitden.views.kit_sources import MATCHES, NO_REFERENCE, NOT_DOWNLOADED, local_scope
-from kitden.views.words import KIT_STATUS
+from kitden.views.words import KIT_REASON, KIT_STATUS
 from kitden.web.app import KIT_BODY, KIT_IDS_BODY, create_app
 from tests.unit.test_kit_sources import (
     COMMIT,
@@ -31,8 +31,10 @@ from tests.unit.test_kit_sources import (
     PUBLIC,
     found,
     item_id,
+    locked,
     make_sandbox_a,
     make_sandbox_b,
+    needs_limits,
     snapshot,
     write_skill,
 )
@@ -498,6 +500,21 @@ def test_b_sees_missing_and_local_edits(sender, recipient):
     recipient.post("/api/rescan", headers=POST)
     rows = {r["name"]: r["status"] for r in compare(recipient, kit).json()["rows"]}
     assert rows == {"review": "Local edits", "lint": "Missing"}
+
+
+@needs_limits
+def test_an_unopened_same_name_folder_makes_already_here_unsure(sender, recipient):
+    item = ids(sender.home)
+    kit = export(sender, [item["review"]]).json()["kit"]
+    assert [r["status"] for r in compare(recipient, kit).json()["rows"]] == ["Already here"]
+    twin = recipient.project / ".agents/skills/review"
+    write_skill(twin, {"SKILL.md": "---\nname: review\n---\nOther.\n"})
+    with locked(twin):
+        recipient.post("/api/rescan", headers=POST)
+        rows = compare(recipient, kit).json()["rows"]
+    assert [(r["status"], r["reason"]) for r in rows] == [
+        (KIT_STATUS["unsure"], KIT_REASON["incomplete"])
+    ]
 
 
 # --- Demo -------------------------------------------------------------------------------------
