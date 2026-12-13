@@ -66,11 +66,14 @@ def check_chat(
     chat: str,
     since: str,
     names: list[str],
+    copied: list[str],
     limit: bool,
 ) -> Checked | Unavailable:
     """The chat with this id, of this client and known project, when its last full list was
-    sent after `since` (the change's verified time); or why it does not count. Later messages
-    in a chat, or a newer log file, do not make an older list new."""
+    sent after the second of `since` (the change's verified time, written to the second: a list
+    in that second may have come before the write); or why it does not count. Later messages in
+    a chat, or a newer log file, do not make an older list new. `copied`: the names that are
+    folders the change copied in, which a list may name otherwise."""
     root = claude.config if client == "claude_code" else codex_home
     found = resolve_chat(inventory, home, root, client, project, chat)
     if isinstance(found, Unavailable):
@@ -78,10 +81,11 @@ def check_chat(
             return Unavailable(words.CHECK_NO_LIST)
         return found
     sent = _sent(found)
-    if _time(sent.full or sent.at) <= _time(since):
+    start = _time(since)
+    if not start or _time(sent.full or sent.at) < start + 1:
         return Unavailable(words.CHECK_NO_NEW_LIST)
     observed = observe(inventory, home, codex_home, claude, found)
-    rows = tuple(Named(name, _seen_as(observed, name)) for name in names)
+    rows = tuple(Named(name, _seen_as(observed, name, name in copied)) for name in names)
     counts = None
     if limit:
         found_words = Counter(line.observation.word for line in observed.lines)
@@ -89,12 +93,16 @@ def check_chat(
     return Checked(client, _side(found), rows, counts, observed.complete)
 
 
-def _seen_as(observed: Observed, name: str) -> Observation:
+def _seen_as(observed: Observed, name: str, copy: bool) -> Observation:
     """As Compare tells one side: the line's own word; a name on two lines cannot be matched;
-    a name the list does not hold is Not listed only in a whole list."""
+    a name the list does not hold is Not listed only in a whole list. A copied folder's name the
+    list does not hold cannot be matched: the list names a skill by its `name:`, which Kitden
+    does not read again."""
     lines = [line for line in observed.lines if line.name == name]
     if len(lines) > 1:
         return unknown(words.UNKNOWN_REPEATED)
+    if not lines and copy:
+        return unknown(words.UNKNOWN_NO_MATCH)
     return lines[0].observation if lines else _absent(observed)
 
 

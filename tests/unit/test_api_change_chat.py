@@ -10,9 +10,10 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from kitden.changes.engine import Engine
+from kitden.changes.backup import ChangeStore
+from kitden.changes.engine import Engine, _record
 from kitden.clients.choice import set_client
-from kitden.model import Project
+from kitden.model import Change, ChangeState, FileEdit, Project, Scope, Step
 from kitden.system import data_dir
 from kitden.views import words
 from kitden.views.inventory import build_inventory
@@ -38,8 +39,8 @@ MARKER = "PRIVATE-4f1a"
 REFUSED = "Kitden cannot read this request."
 
 
-def _client(base):
-    home = make_home(base, "claude_code/2.1.283", "codex/0.159.2")
+def _client(base, home=None):
+    home = home or make_home(base, "claude_code/2.1.283", "codex/0.159.2")
     app = create_app(lambda: build_inventory(home), token="tok", port=47800, home=home, run=_no_run)
     c = TestClient(app, base_url=ORIGIN, follow_redirects=False)
     c.__enter__()
@@ -313,29 +314,114 @@ def test_a_client_turned_off_since(page):
     unavailable(ask(page, change, **query(site, chat, "codex")), words.PAIR_CLIENT_OFF)
 
 
-def test_an_added_skill_names_its_readers_and_cursors_chats_are_not_read(tmp_path, monkeypatch):
-    """A catalog skill copied into Claude Code's folder, which Cursor reads too."""
+def _install_tidy(page, renamed=None) -> tuple[str, str]:
+    """The catalog's `tidy` copied into Claude Code's folder (Cursor reads it too); with
+    `renamed`, its SKILL.md says that `name:` while its folder stays `tidy`. The project's
+    folder and the change's id."""
+    home = page.home
+    site = project(home)
+    if renamed:
+        md = home / ".claude/plugins/marketplaces/claude-plugins-official"
+        md = md / "plugins/toolbox/skills/tidy/SKILL.md"
+        md.write_text(md.read_text().replace("name: tidy", f"name: {renamed}"))
+    page.post("/api/rescan", headers=POST)
+    body = {"action": "skill.install", "targets": [{"client": "claude_code"}]}
+    body["params"] = {"skill": TIDY}
+    change = page.post("/api/changes/preview", json=body, headers=POST).json()["id"]
+    assert page.post(f"/api/changes/{change}/apply", headers=POST).json()["state"] == "verified"
+    return site, change
+
+
+def test_an_added_skill_is_offered_for_the_clients_whose_chats_kitden_reads(tmp_path, monkeypatch):
     page = install_client(tmp_path, monkeypatch)
     try:
-        home = page.home
-        site = project(home)
-        page.post("/api/rescan", headers=POST)
-        body = {"action": "skill.install", "targets": [{"client": "claude_code"}]}
-        body["params"] = {"skill": TIDY}
-        change = page.post("/api/changes/preview", json=body, headers=POST).json()["id"]
-        assert page.post(f"/api/changes/{change}/apply", headers=POST).json()["state"] == "verified"
+        site, change = _install_tidy(page)
         offer = _offer(page, change)
-        assert (offer["clients"], offer["skills"], offer["project"]) == (
-            ["claude_code", "cursor"],
+        assert (offer["clients"], offer["skills"], offer["copied"], offer["project"]) == (
+            ["claude_code"],
+            ["tidy"],
             ["tidy"],
             None,
         )
-        claude_chat(home, "later", site, {"tidy": None}, _at(offer["since"], 2))
+        claude_chat(page.home, "later", site, {"tidy": None}, _at(offer["since"], 2))
         got = ask(page, change, **query(site))
         assert got.json()["rows"] == [row("tidy", words.SEEN_NAME_ONLY)]
-        unavailable(ask(page, change, **query(site, client="cursor")), words.PAIR_NOT_READ)
+        unavailable(ask(page, change, **query(site, client="cursor")), words.CHECK_OTHER_CLIENT)
     finally:
         page.__exit__(None, None, None)
+
+
+def test_a_copy_listed_by_another_name_is_unknown_never_not_listed(tmp_path, monkeypatch):
+    """Claude Code lists a skill by its `name:`; the change knows only the folder's name."""
+    page = install_client(tmp_path, monkeypatch)
+    try:
+        site, change = _install_tidy(page, renamed="tidy-up")
+        offer = _offer(page, change)
+        assert offer["copied"] == ["tidy"]
+        sent = {"tidy-up": text("tidy-up"), "other": None}
+        claude_chat(page.home, "later", site, sent, _at(offer["since"], 2))
+        body = ask(page, change, **query(site)).json()
+        assert body["complete"] is True
+        assert body["rows"] == [row("tidy", words.SEEN_UNKNOWN, words.UNKNOWN_NO_MATCH)]
+    finally:
+        page.__exit__(None, None, None)
+
+
+def _kept(home, change, time):
+    """A verified change as Kitden keeps it: its record and its log line, read at start."""
+    store = ChangeStore(data_dir(home))
+    store.save(change.id, _record(change))
+    steps = [{"client": s.client, "name": s.name, "scope": str(s.scope)} for s in change.steps]
+    line = {"id": change.id, "time": time, "action": change.action, "state": "verified"}
+    store.log(line | {"target": change.target, "rows": None, "steps": steps})
+
+
+def test_a_change_for_every_project_but_one_is_not_checked_in_that_one(tmp_path):
+    """`others`: the change goes to every project but the picked one, whose own definition wins
+    there (views/review.py change_target). The page offers no such skill change today, so the
+    record is written as Kitden keeps it."""
+    home = make_home(tmp_path, "claude_code/2.1.283", "codex/0.159.2")
+    site, other = project(home), project(home, "other/place")
+    skill(home / ".claude/skills", "b", text("b"))
+    edit = FileEdit(str(home / ".claude/settings.json"), "json", ("skillOverrides", "b"), "off")
+    step = Step(client="claude_code", scope=Scope.USER, name="b", edit=edit)
+    target = {"scope": "others", "project": site, "others_unchanged": False}
+    change = Change("skill.rule", ChangeState.VERIFIED, steps=[step], target=target)
+    since = "2026-12-01T10:00:05+00:00"
+    _kept(home, change, since)
+    page = _client(tmp_path, home)
+    try:
+        offer = _offer(page, change.id)
+        assert (offer["project"], offer["not_in"]) == (None, pid(site))
+        at = _at(since, 2)
+        claude_chat(home, "later", site, {"b": text("b")}, at)
+        claude_chat(home, "there", other, {"a": text("a")}, at, slug="q")
+        unavailable(ask(page, change.id, **query(site)), words.CHECK_NOT_THIS_PROJECT)
+        got = ask(page, change.id, **query(other, "there"))
+        assert got.status_code == 200, got.text
+        assert got.json()["rows"] == [row("b", words.SEEN_NOT_LISTED)]
+    finally:
+        page.__exit__(None, None, None)
+
+
+@pytest.mark.parametrize(
+    ("offset", "counts"),
+    [(0, False), (0.5, False), (0.999, False), (1, True), (2, True)],
+)
+def test_a_list_in_the_second_of_the_verification_does_not_count(page, offset, counts):
+    """`since` is written to the second: a list in that second may have come before the
+    change was written."""
+    site = _setup(page)
+    change = _switch(page, "claude_code", ["b"])
+    since = _offer(page, change)["since"]
+    when = datetime.fromisoformat(since) + timedelta(seconds=offset)
+    at = when.strftime("%Y-%m-%dT%H:%M:%S.") + f"{when.microsecond // 1000:03d}Z"
+    claude_chat(page.home, "later", site, {"b": None}, at)
+    got = ask(page, change, **query(site))
+    if counts:
+        assert got.status_code == 200, got.text
+    else:
+        unavailable(got, words.CHECK_NO_NEW_LIST)
 
 
 # The change itself

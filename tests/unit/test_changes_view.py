@@ -13,6 +13,7 @@ from kitden.model import (
     ChangeState,
     FileEdit,
     FolderCopy,
+    FolderRemoval,
     Item,
     ItemKind,
     Project,
@@ -489,7 +490,9 @@ def test_a_verified_skill_switch_is_offered_with_its_verified_time():
         "clients": ["claude_code"],
         "project": None,
         "skills": ["deploy"],
+        "copied": [],
         "limit": False,
+        "not_in": None,
     }
     assert link is False
     # Never the preview's time, which the id holds.
@@ -564,7 +567,9 @@ def test_a_limit_change_is_offered_with_no_skill_named():
         "clients": ["claude_code"],
         "project": None,
         "skills": [],
+        "copied": [],
         "limit": True,
+        "not_in": None,
     }
 
 
@@ -572,8 +577,9 @@ def test_a_skill_added_to_a_project_names_the_projects_id_and_its_readers():
     change = _change("skill.install", [_copy_step("deploy", SITE)], target=IN_SITE)
     offer, _ = _offer([change], _lines(change, ("verified", VERIFIED)), [SITE])[MADE]
     assert offer["project"] == Project(SITE, True).id
-    assert offer["clients"] == ["claude_code", "cursor"]
-    assert offer["skills"] == ["deploy"]
+    # Cursor reads the folder, but Kitden does not read Cursor's chats: not offered.
+    assert offer["clients"] == ["claude_code"]
+    assert offer["skills"] == offer["copied"] == ["deploy"]
 
 
 def test_a_tray_change_offers_only_its_skill_rows():
@@ -596,3 +602,31 @@ def test_the_offer_holds_no_path():
     change = _change("skill.install", [_copy_step("deploy", SITE)], target=IN_SITE)
     offer, _ = _offer([change], _lines(change, ("verified", VERIFIED)), [SITE])[MADE]
     assert "/" not in json.dumps({k: v for k, v in offer.items() if k != "since"})
+
+
+def test_a_change_for_every_project_but_one_names_that_one():
+    """`others`: the picked project's own definition wins there, so the change does not
+    reach it."""
+    others = {"scope": "others", "project": SITE, "others_unchanged": False}
+    change = _change("skill.rule", [_skill_rule("deploy")], target=others)
+    offer, link = _offer([change], _lines(change, ("verified", VERIFIED)), [SITE])[MADE]
+    assert (offer["project"], offer["not_in"], link) == (None, Project(SITE, True).id, False)
+
+
+def test_a_change_that_reaches_only_cursor_is_not_offered():
+    change = _change("skill.install", [_copy_step("deploy", readers=["cursor"])])
+    assert _offer([change], _lines(change, ("verified", VERIFIED)))[MADE] == (None, False)
+
+
+def test_a_removed_or_switched_skill_is_not_a_copy():
+    removal = FolderRemoval(path="/h/.claude/skills/old", readers=["claude_code"])
+    gone = Step(client="claude_code", scope=Scope.USER, name="old", removal=removal)
+    change = _change("skill.remove", [gone])
+    offer, _ = _offer([change], _lines(change, ("verified", VERIFIED)))[MADE]
+    assert (offer["skills"], offer["copied"]) == (["old"], [])
+
+
+def test_a_verified_time_kitden_cannot_read_gives_the_link_only():
+    change = _change("skill.rule", [_skill_rule("deploy")])
+    lines = _lines(change, ("verified", "not a time"))
+    assert _offer([change], lines)[MADE] == (None, True)

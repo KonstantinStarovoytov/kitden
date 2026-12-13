@@ -219,6 +219,7 @@ from kitden.views.words import (
     CHATS_ONLY,
     CHECK_NOT_IN_PLACE,
     CHECK_NOT_OFFERED,
+    CHECK_NOT_THIS_PROJECT,
     CHECK_OTHER_CLIENT,
     CHECK_OTHER_PROJECT,
     COMPARE_REFUSED,
@@ -2211,8 +2212,9 @@ def create_app(
             return _error(CHECK_OTHER_CLIENT, 409)
         if offer["project"] is not None and offer["project"] != project["id"]:
             return _error(CHECK_OTHER_PROJECT, 409)
-        if home is None:
-            return _error("Open Kitden on a setup first.", 400)
+        if offer["not_in"] == project["id"]:
+            return _error(CHECK_NOT_THIS_PROJECT, 409)
+        assert home is not None  # the change engine is built only with a home folder
         codex_home = getattr(adapters.get("codex"), "codex_home", None) or home / ".codex"
         found = check_chat(
             state.inventory,
@@ -2224,6 +2226,7 @@ def create_app(
             chat,
             offer["since"],
             offer["skills"],
+            offer["copied"],
             offer["limit"],
         )
         if isinstance(found, Unavailable):

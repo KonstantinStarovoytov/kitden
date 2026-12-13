@@ -190,9 +190,14 @@ def resolve_pair(
     return pair[0], pair[1]
 
 
+def reads_chats(client: str) -> bool:
+    """Whether Kitden reads this client's chats (Cursor's it does not)."""
+    return client in CHATS_READ
+
+
 def readable(inventory, home: Path, client: str, project: str) -> Unavailable | None:
     """Why Kitden cannot read this client's chats in this project, or None."""
-    if client not in CHATS_READ:
+    if not reads_chats(client):
         return Unavailable(words.PAIR_NOT_READ)
     if client not in found_columns(inventory) or client in off_clients(home):
         return Unavailable(words.PAIR_CLIENT_OFF)

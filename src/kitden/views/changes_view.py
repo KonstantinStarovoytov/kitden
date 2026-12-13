@@ -25,6 +25,7 @@ from kitden.local_gateway.settings import CLIENT as KITDEN
 from kitden.local_gateway.views import rule_of
 from kitden.model import CLIENTS, Change, ChangeState, Item, ItemKind, Scope, Step
 from kitden.redact import masked_command, redact_text
+from kitden.views.chat_compare import reads_chats
 from kitden.views.effective import client_order
 
 # Steps whose client is not one the person uses: Kitden's own settings.
@@ -40,6 +41,9 @@ TAKES_OUT = (REMOVE_DIRECT, GATEWAY_MOVE)
 SERVER_TABLES = ("mcpServers", "mcp_servers")
 # The change kinds that change which skills a client lists, or how: Check a new chat (plan F).
 SKILL_KINDS = {SKILL_INSTALL, SKILL_REMOVE, SKILL_RULE, PLUGIN_SKILLS, SKILL_LIMIT}
+# The kinds whose skill is a folder Kitden copied in: the list names it by its `name:`, which
+# may not be the folder's name.
+COPY_KINDS = {SKILL_INSTALL, PLUGIN_SKILLS}
 # Where a change's steps go (views/review.py change_target) when it is in no one project.
 EVERY_PROJECT = ("all", "others")
 
@@ -242,30 +246,37 @@ def _chat_check(lines: list[dict], change: Change | None, inventory) -> dict:
     link = {"chat_check": None, "context_link": True}
     since = next((ln.get("time") for ln in reversed(lines) if ln.get("state") == "verified"), None)
     target = change.target if change is not None else None
-    if change is None or not isinstance(since, str) or not target:
+    if change is None or not _readable_time(since) or not target:
         return link
     steps = _skill_steps(change)
-    if not steps:
+    readers = {c for _, s in steps for c in (step_readers(s) or [s.client]) if reads_chats(c)}
+    if not readers:
         return none
-    project = None
-    if target.get("scope") == "project":
-        ids = {p.path: p.id for p in inventory.projects}
-        project = ids.get(str(target.get("project")))
-        if project is None:
-            return link
-    elif target.get("scope") not in EVERY_PROJECT:
+    ids = {p.path: p.id for p in inventory.projects}
+    scope, named = target.get("scope"), ids.get(str(target.get("project")))
+    if (scope == "project" and named is None) or scope not in ("project", *EVERY_PROJECT):
         return link
-    readers = {c for _, s in steps for c in (step_readers(s) or [s.client])}
     return {
         "chat_check": {
             "since": since,
-            "clients": sorted(readers - NOT_CLIENTS, key=client_order),
-            "project": project,
+            "clients": sorted(readers, key=client_order),
+            "project": named if scope == "project" else None,
             "skills": list(dict.fromkeys(s.name for kind, s in steps if kind != SKILL_LIMIT)),
+            "copied": list(dict.fromkeys(s.name for k, s in steps if k in COPY_KINDS and s.copy)),
             "limit": any(kind == SKILL_LIMIT for kind, _ in steps),
+            # `others`: the picked project keeps its own definition, so the change is not there.
+            "not_in": named if scope == "others" else None,
         },
         "context_link": False,
     }
+
+
+def _readable_time(time) -> bool:
+    try:
+        datetime.fromisoformat(time)
+    except (TypeError, ValueError):
+        return False
+    return True
 
 
 def chat_check_of(change_id: str, log: list[dict], engine, inventory) -> dict:
