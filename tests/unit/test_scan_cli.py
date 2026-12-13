@@ -607,8 +607,8 @@ def test_scan_last_line_does_not_promise_fit_where_the_limit_leaves_some(bare, c
 
     manifold_chat(bare, [f"s{i:02}" for i in range(40)])
     assert _summary(bare, capsys)[-4:-2] == [
-        "To give more skills a description, open Context and press Set to 4% for Claude",
-        "Code: kitden open",
+        "To give more skills a description, open Context and press Set to 4% for",
+        "Claude Code: kitden open",
     ]
 
 

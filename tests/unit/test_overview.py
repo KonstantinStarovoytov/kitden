@@ -810,8 +810,9 @@ def test_a_codex_list_that_left_a_skill_out_says_so(tmp_path):
     home = _context_home(tmp_path)
     _codex_chat(home, "out")
     [card] = _context_cards(home)
-    # The chat left gamma out and sent alpha and beta with no description: cut short to nothing.
-    assert card["line"] == "1 skill was left out of the last chat and 2 shortened."
+    # The chat left gamma out and sent alpha and beta with no description: as Context says, Codex
+    # removed every description, so the card says they appeared by name only.
+    assert card["line"] == "1 skill was left out of the last chat and 2 appeared by name only."
     assert card["action"] == _see("codex", 3, _chat_id(home, "codex"))
     [shared] = _shared_cards(home)
     assert shared["line"].startswith("1 skill was left out of your last Codex chat. Set to ")
@@ -1192,20 +1193,24 @@ def _page_card(context):
 
 
 def test_skills_left_out_and_cut_short_count_once_each():
-    # Codex left two out and cut two short; one key is in both lists only by mistake of a log.
+    # Codex left two out and sent two with no description (its rule: once one is left out, every
+    # description goes); one key is in both lists only by mistake of a log.
     result = {
         "misfit": {"kind": "out", "n": 2, "names": ["a", "b"]},
         "links": [{"words": "2 of 6 skills", "skills": ["a", "b"]}],
-        "kept": {"c": 40, "d": 40},
+        "kept": {"c": 0, "d": 0},
     }
     card = _page_card(_misfit_card("codex", result))
-    assert card["line"] == "2 skills were left out of the last chat and 2 shortened."
+    assert card["line"] == "2 skills were left out of the last chat and 2 appeared by name only."
     assert card["action"] == _see("codex", 4, "chat-1")
     one = _page_card(
-        _misfit_card("codex", result | {"kept": {"a": 1, "c": 40}, "links": [result["links"][0]]})
+        _misfit_card("codex", result | {"kept": {"a": 0, "c": 0}, "links": [result["links"][0]]})
     )
-    assert one["line"] == "2 skills were left out of the last chat and 1 shortened."
+    assert one["line"] == "2 skills were left out of the last chat and 1 appeared by name only."
     assert one["action"]["label"] == "See 3 skills"
+    # A log that kept part of a description says so: those were shortened, not removed.
+    part = _page_card(_misfit_card("codex", result | {"kept": {"c": 40, "d": 0}}))
+    assert part["line"] == "2 skills were left out of the last chat and 2 shortened."
 
 
 def test_one_skill_by_name_only():

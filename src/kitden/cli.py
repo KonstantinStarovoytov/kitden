@@ -354,7 +354,9 @@ def _print_summary(
                     limit = (card.get("limit") or {}) if card else {}
                     offer = limit.get("offer")
                     if offer:
-                        fixes.append(words.SCAN_FIX_ONE.format(label=offer["label"], client=name))
+                        fixes.append(
+                            words.SCAN_FIX_ONE.format(label=offer["label"], client=_whole(name))
+                        )
                         some = some or bool(offer.get("leaves") or offer.get("top"))
                     full = full or bool(limit.get("names_fill"))
                     lines += _wrap(_first_few(names, FEW_NAMES, ", "), "    ", "    ")

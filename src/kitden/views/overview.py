@@ -372,7 +372,11 @@ def _lead_to_skills(context: dict) -> dict:
     # Codex cut every description to nothing: its verdict has no link, and says the agent saw
     # only the names.
     kind = "name" if misfit["kind"] == "cut" and not result.get("links") else misfit["kind"]
-    said = OVERVIEW_CARD_LINES["both" if cut else kind]
+    # Left some out: by Codex's rule every other description went too (rules.codex_rule), as
+    # Context says; a log that kept part of one says shortened.
+    if cut:
+        kind = "both_cut" if any((result.get("kept") or {}).values()) else "both"
+    said = OVERVIEW_CARD_LINES[kind]
     line = said.format(skills=skills, were=were, cut=cut)
     whose = (context.get("fact") or {}).get("chat_kind")
     limit = context.get("limit") or {}
