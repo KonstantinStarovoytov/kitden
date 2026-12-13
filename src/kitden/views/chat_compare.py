@@ -343,12 +343,14 @@ def _differ(a: object, b: object) -> bool:
 
 def _earlier(left: SentList, right: SentList) -> Literal["left", "right"] | None:
     """The chat whose list was last changed before the other's last full list was sent; None
-    when neither was, or a time does not read."""
+    when neither was, a time does not read, or the dates the sides show (`typed or at`) read the
+    other way."""
     spans = [(_time(s.full or s.at), _time(s.at)) for s in (left, right)]
-    if not all(t for span in spans for t in span):
+    shown = [_time(s.typed or s.at) for s in (left, right)]
+    if not all(t for span in spans for t in span) or not all(shown):
         return None
-    if spans[0][1] < spans[1][0]:
+    if spans[0][1] < spans[1][0] and shown[0] < shown[1]:
         return "left"
-    if spans[1][1] < spans[0][0]:
+    if spans[1][1] < spans[0][0] and shown[1] < shown[0]:
         return "right"
     return None

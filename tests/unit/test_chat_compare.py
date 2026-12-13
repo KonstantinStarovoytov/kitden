@@ -567,6 +567,20 @@ def test_order_is_not_known_when_the_chats_overlap(home):
     assert compare(home, site, "long", "mid").earlier is None
 
 
+def test_order_is_not_known_when_the_dates_shown_read_the_other_way(home):
+    """`long` sent its list on Nov 5 and was typed in on Nov 12; `short` is of Nov 10. The lists
+    are in order, the dates shown are not: the sides are named by their dates only."""
+    site = project(home)
+    full = list_entry(["a"], "- a", folder=site, at=LEFT_AT)
+    typed = turn("human", folder=site, at="2026-11-12T10:00:00Z")
+    write_chat(home, "p", "long", [full, assistant(), typed], 100)
+    claude_chat(home, "short", site, {"a": None}, RIGHT_AT)
+    found = compare(home, site, "long", "short")
+    assert found.left.date.startswith("Nov 12") and found.right.date.startswith("Nov 10")
+    assert found.earlier is None
+    assert compare(home, site, "short", "long").earlier is None
+
+
 def test_codex_sides_give_the_window_from_the_log_and_say_when_it_differs(home):
     site = project(home)
     a = skill(home / ".agents/skills", "a", text("a")).resolve()
