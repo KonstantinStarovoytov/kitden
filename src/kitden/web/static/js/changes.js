@@ -2,14 +2,17 @@
 // Changes, docs/mockup/overview-changes-notes.md §4–§7). A row shows the time, the title, the
 // clients, the state and Undo; a press opens the change's Details beside the list. Undo is
 // today's Undo (review.js); Redo… only adds a fresh preview to the tray. Paths, backups and
-// commands are only under Technical details.
+// commands are only under Technical details. Check a new chat (chat-check.js) reads one later chat
+// for an applied skill change.
+import { checkControl } from "./chat-check.js";
 import { detailsCard, keepFrom, showInPreview, technical } from "./details.js";
 import { button, el, icon, joinWords, plural } from "./dom.js";
 import { loadLibraryFor } from "./library.js";
+import { SHOW_IN_CONTEXT } from "./library-details.js";
 import { animateTo, D, rise, riseHead, rollTo, STRIKE } from "./motion.js";
-import { floatsAt, loadPanel, openPanel, panelState, redoChange, redoStands, undoChange } from "./panel.js";
+import { closePanel, floatsAt, loadPanel, openPanel, panelState, redoChange, redoStands, undoChange } from "./panel.js";
 import { ALL_PROJECTS, backupNote, banner, changeTitle, CLIENT_NAMES, failedWord, kitdenHouse, mark, pastTitle, setHint, skeleton } from "./parts.js";
-import { data, goTo, libraryChoice, parseSel, retry } from "./store.js";
+import { data, go, goTo, libraryChoice, loadChanges, parseSel, render, retry, state } from "./store.js";
 import { keyFor } from "./tray.js";
 
 const LEDE = "Every change made from this page. Each one has a backup; Undo puts the previous file back.";
@@ -328,12 +331,13 @@ function showChange(entry) {
   drawChange(entry.id);
 }
 
-// The card from the change as the page has it now; drawn again after Apply all or an Undo.
-function drawChange(id) {
+// The card from the change as the page has it now; drawn again after Apply all or an Undo. `note`:
+// a sentence for its status line (why a chat check stopped).
+function drawChange(id, note = null) {
   const entry = (data.changes || []).find((e) => e.id === id);
   if (!entry) return;
   panelState.current = { type: "change", id };
-  const content = changeCard(entry);
+  const content = changeCard(entry, note);
   openPanel(content);
   keepFrom(() => drawChange(id), content);
 }
@@ -341,9 +345,17 @@ function drawChange(id) {
 // The kind and title with the day and time under it, the facts, every tray row's title when there
 // were several, the backup's secret note and the servers that are back, the actions, and the
 // paths under Technical details.
-function changeCard(entry) {
+function changeCard(entry, note = null) {
   const status = el("p", "gone-note");
   status.setAttribute("role", "status");
+  if (note) status.textContent = note;
+  const check = checkControl(entry, { changeGone: (detail) => checkAgain(entry.id, detail), answered: () => checkAgain(entry.id) });
+  const after = [entry.map || note ? status : null, contextLink(entry), check && check.area].filter(Boolean);
+  let below = after[0] || null;
+  if (after.length > 1) {
+    below = el("div", "change-after");
+    below.append(...after);
+  }
   const tech = techRowsOf(entry.technical);
   return detailsCard({
     kind: "Change",
@@ -352,8 +364,8 @@ function changeCard(entry) {
     facts: changeFacts(entry),
     list: rowTitles(entry.rows),
     why: whyLines(entry),
-    actions: changeActions(entry, status),
-    after: entry.map ? status : null,
+    actions: changeActions(entry, status, check),
+    after: below,
     technical: tech.length ? technical(tech) : null,
   });
 }
@@ -410,10 +422,11 @@ function rowTitles(rows) {
 
 // Undo on an applied change, See it on the map when the change touched one item, and Redo… on an
 // undone change that kept its request, while no later applied change made the same one.
-function changeActions(entry, status) {
+function changeActions(entry, status, check) {
   const actions = [];
   if (canUndo(entry)) actions.push({ label: "Undo", run: () => undoChange(entry) });
   if (entry.map) actions.push({ label: "See it on the map", run: () => seeOnMap(entry.map, status) });
+  if (check) actions.push({ label: "Check a new chat", node: check.menu });
   if (entry.state === "undone" && redoStands(entry)) actions.push({ label: "Redo…", node: redoButton(entry) });
   return actions;
 }
@@ -428,6 +441,31 @@ function redoButton(entry) {
   node.dataset.focus = `action:${label}`;
   showInPreview(node, words, label, keyFor(entry.redo[0]));
   return node;
+}
+
+// An applied skill change whose record cannot say when or where it was checked: an ordinary link to
+// Context, where the chats are.
+function contextLink(entry) {
+  if (!entry.context_link) return null;
+  return button(SHOW_IN_CONTEXT, () => {
+    closePanel({ keepSelection: true, focus: false });
+    go("context");
+  }, "lnk");
+}
+
+// After a chat check: the entries are read again once. Details that still show this change are
+// drawn again when it is no longer the same applied change (Undo, or no check any more), with
+// `detail`, the server's sentence about the change, in their status line.
+async function checkAgain(id, detail = null) {
+  const was = (data.changes || []).find((e) => e.id === id);
+  await loadChanges();
+  if (state.view !== "changes") return;
+  render();
+  const now = (data.changes || []).find((e) => e.id === id);
+  const shows = panelState.current && panelState.current.type === "change" && panelState.current.id === id;
+  if (!shows) return;
+  const same = was && now && now.state === was.state && Boolean(now.chat_check) && JSON.stringify(now.chat_check) === JSON.stringify(was.chat_check);
+  if (detail || !same) drawChange(id, detail);
 }
 
 // The Gateway's map or the Library with the item the change touched selected; it opens its

@@ -317,7 +317,7 @@ function afterOf(...nodes) {
 // it, each with a link that opens its group there. The Context page's read is asked for once when
 // it is not there yet (an Apply drops it, store.js reload), one read at a time; these Details are
 // drawn again quietly when it comes.
-const SHOW_IN_CONTEXT = "Show in Context";
+export const SHOW_IN_CONTEXT = "Show in Context";
 let contextAsked = null;
 function takesNode(item, id) {
   const model = current("context");

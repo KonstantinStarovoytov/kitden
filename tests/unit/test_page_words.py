@@ -3174,3 +3174,25 @@ def test_the_project_menu_says_other_folders():
     assert said.OTHER_FOLDERS == "Other folders"
     assert 'export const OTHER_FOLDERS = "Other folders";' in script("words.js")
     assert '"Other folders"' not in script("parts.js")
+
+
+def test_check_a_new_chat_reads_the_servers_sentences_as_they_are():
+    """Check a new chat (chat-check.js) tells the 409s about the change from those about the chat,
+    and says "Start a new chat…" for one only, by the server's own words."""
+    page = script("chat-check.js")
+    about_change = (
+        said.CHECK_NOT_IN_PLACE,
+        said.CHECK_NOT_OFFERED,
+        said.CHECK_OTHER_CLIENT,
+        said.CHECK_NOT_THIS_PROJECT,
+        said.CHECK_OTHER_PROJECT,
+    )
+    block = page.split("export const ABOUT_CHANGE = [", 1)[1].split("];", 1)[0]
+    assert re.findall(r'"([^"]+)"', block) == list(about_change)
+    assert f'export const NO_NEW_LIST = "{said.CHECK_NO_NEW_LIST}";' in page
+    assert f'incomplete: "{said.UNKNOWN_LIST_INCOMPLETE}",' in page
+    seen = (said.SEEN_FULL, said.SEEN_NAME_ONLY, said.SEEN_SHORTENED, said.SEEN_NOT_LISTED)
+    assert "const SEEN = [" + ", ".join(f'"{w}"' for w in (*seen, said.SEEN_UNKNOWN)) + "];" in page
+    shown = " ".join(re.findall(r'"([^"]*)"', page)).lower()
+    for word in ("restored", "fixed", "works", "failed", "ran ", "decided"):
+        assert word not in shown, word

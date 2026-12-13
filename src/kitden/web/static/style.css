@@ -1399,6 +1399,22 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .cmp-cell { display: grid; gap: 2px; min-width: 0; }
 .cmp-side { display: none; color: var(--ink-3); }
 .cmp-why { font-size: 11px; color: var(--ink-3); }
+/* Check a new chat (chat-check.js) in a change's Details: the button is the chat menu's, in the
+   actions' look; the picks and the answer sit under the actions, a line apart from the facts. */
+.ctx-tagbox.chatcheck-box { display: grid; justify-items: start; align-self: stretch; font-size: inherit; color: inherit; text-align: left; }
+/* In Details the list opens in the flow, under its button: Details scroll, and nothing is cut. */
+.chatcheck-box > .where-menu { position: static; justify-self: stretch; width: auto; max-width: none; margin-top: 6px; transform-origin: top left; }
+.change-after { display: grid; gap: 8px; align-self: stretch; }
+.chatcheck { display: grid; gap: 10px; align-self: stretch; padding-top: 10px; border-top: 1px solid var(--wire); }
+.chatcheck[hidden], .chatcheck-pick:empty, .chatcheck-answer:empty, .chatcheck:has(> .chatcheck-pick:empty):has(> .chatcheck-answer:empty) { display: none; }
+.chatcheck-pick, .chatcheck-clients { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.chatcheck-client { gap: 6px; }
+.chatcheck-client .client-mark, .chatcheck-client .mono-mark { --tile: 16px; border-radius: 4px; }
+.chatcheck-client[aria-pressed="true"] { border-color: var(--focus); background: var(--route-soft); color: var(--ink); }
+.chatcheck-head, .chatcheck-say { margin: 0; }
+.chatcheck-head { font-size: 12px; color: var(--ink-2); }
+.chatcheck-say { font-size: 13px; }
+.chatcheck-answer:focus:not(:focus-visible) { outline: none; }
 @media (max-width: 560px) {
   .cmp-head { display: none; }
   .cmp-row { grid-template-columns: minmax(0, 1fr); }

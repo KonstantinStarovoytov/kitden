@@ -360,6 +360,11 @@ export async function loadShared() {
   if (sharedRead === read) sharedRead = null;
 }
 
+// The Changes list alone, read again (Check a new chat, after its answer).
+export function loadChanges() {
+  return guarded("changes", "/api/changes", (v) => { data.changes = v; });
+}
+
 // Run `read` once a shared read that is running has answered (at once when none runs), and
 // not at all for a project no longer on the list.
 export function afterShared(read) {
