@@ -101,7 +101,8 @@ outside it is given whole. When `kitden show item` finds nothing, it names the f
 not read.
 
 The page that `open` starts can also make and compare a Kit file (`kitden-kit.json`), a list
-of public skills, plugins and servers; `kitden show` and the MCP server do not read Kits. The
+of public skills, plugins and servers (the page makes one from skills and plugins; servers
+cannot be shared from it yet); `kitden show` and the MCP server do not read Kits. The
 page compares a Kit on this computer, with only the project and client you choose, and keeps
 nothing of it.
 
