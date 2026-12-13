@@ -23,7 +23,7 @@ from kitden.changes.batch import BATCH
 from kitden.changes.copy_folder import CopyRefusedError, digest
 from kitden.clients.base import found_clients, skill_name
 from kitden.clients.cursor import STATE_DB
-from kitden.discovery import Discovery
+from kitden.discovery import KIT_ID, Discovery, kit_key
 from kitden.kits import (
     COMMIT,
     Check,
@@ -103,6 +103,11 @@ class Exclusion:
 class Shareable:
     candidates: tuple[Candidate, ...]
     excluded: tuple[Exclusion, ...]
+
+
+# The Kit compared, for an add made from it (Discovery.kit_record): its skill rows, the client
+# and the project, which with the copy's files give the record's id.
+KitPlace = tuple[Sequence[KitSkill], str, str]
 
 
 @dataclass(frozen=True)
@@ -238,16 +243,38 @@ def _steps(row: dict) -> list:
     return steps if isinstance(steps, list) else []
 
 
-def _catalog_origin(discovery: Discovery, change: Change, index: int) -> _Origin | None:
+def _kit_origin(change: Change, index: int, kit: KitPlace | None) -> _Origin | None:
+    """The public source of a recorded copy added from a Kit record, which is kept in memory
+    only: the copy's folder and its request name the record's id, and only one of the compared
+    Kit's skill rows, with the copied files, this client and this project, gives that id."""
+    copy = change.steps[index].copy
+    key = Path(copy.source).parent.name if copy else None
+    if kit is None or copy is None or not isinstance(copy.content_hash, str):
+        return None
+    if _asked(change, index) != key:
+        return None
+    rows, client, project = kit
+    for row in rows:
+        if kit_key(row, copy.content_hash, client, project) == key:
+            return _Origin(row.repo, row.commit, row.path, copy.content_hash, row.name)
+    return None
+
+
+def _catalog_origin(
+    discovery: Discovery, change: Change, index: int, kit: KitPlace | None = None
+) -> _Origin | None:
     """The public source of one recorded skill copy (step `index`): the catalog result it was
     prepared from (discovery.skill keeps it in <discovery>/skills/<result id>/<name>), and the
-    result its request named, which is that one or the skills.sh result it was picked from."""
+    result its request named, which is that one or the skills.sh result it was picked from.
+    Or the Kit row it was added from (`kit`: the Kit being compared, _kit_origin)."""
     copy = change.steps[index].copy
     if copy is None:
         return None
     source = Path(copy.source)
     if _real(source.parent.parent) != _real(discovery.root / "skills"):
         return None
+    if KIT_ID.fullmatch(source.parent.name):
+        return _kit_origin(change, index, kit)
     row = _row(discovery, source.parent.name)
     pinned = _pinned(row) if row else None
     if row is None or pinned is None or not isinstance(copy.content_hash, str):
@@ -265,7 +292,7 @@ def _catalog_origin(discovery: Discovery, change: Change, index: int) -> _Origin
 
 
 def recorded_origins(
-    discovery: Discovery, changes: Iterable[Change], folders: set[str]
+    discovery: Discovery, changes: Iterable[Change], folders: set[str], kit: KitPlace | None = None
 ) -> dict[str, _Origin | None]:
     """Real folder path -> its proven public source, for the given real folder paths only.
 
@@ -294,7 +321,7 @@ def recorded_origins(
         if place in unsure or tied:
             out[place] = None
         else:
-            out[place] = _catalog_origin(discovery, change, index)
+            out[place] = _catalog_origin(discovery, change, index, kit)
     return out
 
 
@@ -598,7 +625,8 @@ def local_scope(
         folder = _folder(item)
         if item.kind is ItemKind.SKILL and item.name.lower() in rows:
             named.setdefault(_real(folder) if folder else item.id, item)
-    origins = recorded_origins(discovery, changes, set(named))
+    kit_rows = tuple(rows.values())
+    origins = recorded_origins(discovery, changes, set(named), (kit_rows, client, project))
     skills: dict[str, list[LocalSkill]] = {}
     for item in named.values():
         ref = rows[item.name.lower()]

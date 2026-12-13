@@ -623,11 +623,16 @@ class Engine:
             if copy.target in seen:
                 raise ChangeRefusedError(f"{copy.target} would be written twice in one change")
             seen.add(copy.target)
+            # Only a Kit skill's add names its files before the preview: the ones its source
+            # check read. Apply checks the source against the same hash.
+            checked = copy.content_hash
             try:
                 files = list_files(copy.source)
                 copy.content_hash = digest(copy.source)
             except (CopyRefusedError, OSError) as error:
                 raise ChangeRefusedError(f"{step.name}: {error}") from None
+            if checked is not None and copy.content_hash != checked:
+                raise ChangeRefusedError(f"{copy.source} changed since its source was checked")
             if not files:
                 raise ChangeRefusedError(f"{copy.source} holds no files")
             copy.masked_diff = "\n".join(f"+{f}" for f in files)

@@ -26,6 +26,21 @@ add trusts it, and gets the same Kit checks. While Kitden runs, a copy whose fil
 after a check is refused; after a restart it is checked again as it is. A pinned commit fixes
 which files you get, not whether they are safe: read them before you add them.
 
+The check runs only when the page asks `POST /api/kits/resolve` with the Kit's text, the row
+numbers picked (1 to 50, each once), one client that is on and one known project. It takes
+nothing else: no path, command, address or change. Kitden reads the Kit again, compares it with
+that project again and checks only a skill row that is **Missing** there and whose place is
+free: no skill with that name for any client that reads the folder, nothing at that path, every
+such client known, and for Codex a trusted project. Every other row gets a fixed reason.
+
+A checked skill is added only as an ordinary skill add, through preview, Apply with a backup,
+verify and Undo. Its id is kept in memory and holds the source, its files, the client and the
+project. An add with that id must name the same project and client, or it is refused; it never
+becomes an add for all projects. Before the preview the copy and the place are checked again.
+The preview and Apply refuse a copy whose files are not the checked ones, and a folder that
+appeared at the target is never overwritten. The check covers each file's name and bytes, not
+its mode: a file in Kitden's copy that was made executable later is added that way.
+
 ## What happens next
 
 Kitden has one maintainer. You get an answer within 7 days. A confirmed problem is fixed in a

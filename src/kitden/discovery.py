@@ -25,7 +25,7 @@ from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from kitden.changes.actions import SIGN_IN_LATER, NeedsAccess, access_needed
-from kitden.changes.copy_folder import CopyRefusedError, digest
+from kitden.changes.copy_folder import CopyRefusedError, copy_folder, digest, remove_folder
 from kitden.gateways import data_dir
 from kitden.kits import KitSkill
 from kitden.marketplace_link import MARKET_NAME, repo_of
@@ -66,6 +66,11 @@ KIT_TOO_LARGE = "This skill is too large."
 KIT_TOO_MANY = "This skill has too many files."
 KIT_SLOW = "Reading this skill took too long."
 KIT_UNSAFE = "This skill has an unsafe path."
+# A skill.install whose Kit record this run does not hold, or no longer for the same copy,
+# client and project (after a restart, or a changed copy): the page checks the source again.
+KIT_AGAIN = "Check this skill's source again."
+# A Kit record's id: never a catalog result's (those are 24 hex digits alone).
+KIT_ID = re.compile(r"kit-[0-9a-f]{24}")
 # The fetch's own refusals that a Kit row shows, in Kit words. Any other text is KIT_INCOMPLETE.
 _KIT_WORDS = {
     "This skill contains symbolic links.": KIT_LINKS,
@@ -106,6 +111,14 @@ class KitRecord:
     client: str
     project: str
     folder: Path  # the checked public copy in the discovery cache
+
+
+def kit_key(skill: KitSkill, made: str, client: str, project: str) -> str:
+    """The id of a Kit record: only this reference, these files (`made`, their digest), this
+    client and this project give it. Kit installs are told apart by it after a restart."""
+    reference = [skill.repo, skill.commit, skill.path, skill.name]
+    row = {"kit": reference, "digest": made, "client": client, "project": project}
+    return "kit-" + row_key(row)
 
 
 def checked_url(url: str) -> str:
@@ -862,8 +875,7 @@ class Discovery:
         problem, made = _kit_problem(folder, skill.name)
         if problem is not None:
             return problem
-        reference = [skill.repo, skill.commit, skill.path, skill.name]
-        key = row_key({"kit": reference, "digest": made, "client": client, "project": project})
+        key = kit_key(skill, made, client, project)
         record = KitRecord(
             key, skill.repo, skill.commit, skill.path, skill.name, made, client, project, folder
         )
@@ -885,6 +897,20 @@ class Discovery:
             return None
         problem, made = _kit_problem(record.folder, record.name)
         return record if problem is None and made == record.digest else None
+
+    def kit_copy(self, record: KitRecord) -> Path:
+        """The folder a Kit skill is added from: its checked copy under the Kit's name, in
+        <discovery>/skills/<record id>/<name>. One with other files is made again from the
+        checked copy."""
+        prepared = self.root / "skills" / record.id / record.name
+        try:
+            same = digest(prepared) == record.digest
+        except (CopyRefusedError, OSError):
+            same = False
+        if not same:
+            remove_folder(prepared)
+            copy_folder(record.folder, prepared)
+        return prepared
 
     def plugin(self, row: dict) -> dict:
         repo = row["repo"]

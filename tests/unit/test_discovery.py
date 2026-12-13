@@ -1331,7 +1331,7 @@ def test_a_kit_record_answers_only_for_its_own_client_and_project(tmp_path, monk
     kit_github(monkeypatch, {"skills/tidy/SKILL.md": TIDY})
     record = resolve(source, kit_row(), "codex", MARKER)
     assert isinstance(record, discovery.KitRecord)
-    assert re.fullmatch(r"[a-f0-9]{24}", record.id) and record.id != regular
+    assert re.fullmatch(r"kit-[a-f0-9]{24}", record.id) and record.id != regular
     assert source.kit_record(record.id, "codex", MARKER) == record
     # Another client or project, a regular result's id and an unknown id: no.
     assert source.kit_record(record.id, "cursor", MARKER) is None
