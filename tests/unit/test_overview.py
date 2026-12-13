@@ -1244,6 +1244,25 @@ def test_an_agents_chat_says_so_and_still_leads_to_its_skills():
     assert card["action"]["label"] == "See 2 skills"
 
 
+def test_a_project_whose_chat_cannot_be_read_gets_no_card_and_no_reveal(tmp_path):
+    # The project's last chat is in a shape Kitden cannot read: no count, nothing to show.
+    from tests.unit.test_context_claude_log import list_entry, write_chat
+
+    home = _context_home(tmp_path)
+    project = tmp_path / "proj"
+    project.mkdir()
+    skill(home / ".claude/skills", "alpha", "Does alpha.")
+    entry = list_entry("alpha", "- alpha: A.", version="2.2.0", folder=str(project))
+    write_chat(home, "p", "chat", [entry], 100)
+    inventory = build_inventory(home)
+    clients = context_view(inventory, home, home / ".codex", str(project), {})["clients"]
+    [cc] = [c for c in clients if c["client"] == "claude_code"]
+    assert (cc["lamp"], cc["windows"]) == ("none", [])
+    cards = overview(inventory, str(project), context_cards=clients)["cards"]
+    assert [c for c in cards if c["icon"] == "gauge"] == []
+    assert not [c for c in cards if (c["action"] or {}).get("reveal")]
+
+
 def test_a_changed_setup_keeps_contexts_words_on_the_page():
     # Changed after the chat with nothing to offer: the card says what Context says, and opens it.
     result = {

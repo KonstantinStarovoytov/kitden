@@ -3034,3 +3034,26 @@ test('a skill with a change waiting in the preview keeps it when it is shown', a
     tray.rows = [];
   }
 });
+
+test('Codex left one out and cut two short: See lights all three, the first focused', async () => {
+  await fresh();
+  const result = { ...CODEX_PICKS.windows[0].result, misfit: { kind: 'out', n: 1 }, links: [{ words: '1 of 4 skills', skills: ['a'] }], kept: { b: 10, c: 10 } };
+  const three = ['a', 'b', 'c', 'd'].map((name) => skill(name, 100, 0, { switch: ['on', 'off'], group: 'own' }));
+  const codex = { ...CODEX_PICKS, chat: { id: 'k1', picked: false, say: null, back: null }, skills: three, groups: [ownGroup(['a', 'b', 'c', 'd'])], windows: [{ ...CODEX_PICKS.windows[0], result }] };
+  pressSee({ status: 200, json: answer(SEEN, codex, CURSOR) }, { client: 'codex', chat: 'k1' });
+  await flush();
+  runFrames();
+  assert.deepEqual(lit(), ['a', 'b', 'c']);
+  assert.equal(globalThis.document.activeElement, pillOf('a'));
+});
+
+test('a reveal for a client whose chat could not be read lights nothing and says nothing of a newer chat', async () => {
+  await fresh();
+  const unread = { ...SEEN, lamp: 'none', fact: null, chat: null, windows: [], message: 'Kitden cannot read chat logs of Claude Code 2.2.0 yet, so it shows no result and no estimate.' };
+  pressSee({ status: 200, json: answer(unread, CODEX, CURSOR) });
+  await flush();
+  runFrames();
+  assert.equal(askedReveal(), null);
+  assert.equal(globalThis.document.activeElement, null);
+  assert.equal(byClass(main, 'ctx-note').map(text).includes(NEWER), false);
+});

@@ -231,6 +231,9 @@ function takeReveal(card) {
   const read = data.scope.context === ask.project && data.contextChat === "" && (data.readAt.context || 0) >= ask.at;
   if (!read) return;
   page.reveal = null;
+  // No chat Kitden can read now (an unreadable log, or none): nothing to show, and no chat to
+  // call newer.
+  if (!card.windows.length || !card.fact) return;
   page.windows[card.client] = 0;
   if ((card.chat ? card.chat.id : null) !== ask.chat) {
     page.newer = card.client;
