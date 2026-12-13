@@ -1,6 +1,7 @@
 """Two chats of one client and project compared skill by skill (plan E1), on sandbox homes with
 synthetic chat logs and fake ids. The outcomes follow examples/chat-cases.json."""
 
+import errno
 import json
 import os
 from dataclasses import asdict
@@ -748,19 +749,26 @@ def test_a_shorter_text_that_is_no_cut_of_the_file_is_unknown(home):
 
 
 def test_a_skill_file_whose_time_does_not_read_is_unknown(home, monkeypatch):
+    """The scan found the file; then its time does not read: it was removed while it was read.
+    (On Python 3.13 `is_file` reads the time too, so the file is not read at all: Unknown for
+    the same reason.)"""
     site = project(home)
     path = skill(home / ".claude/skills", "a", text("a"))
     claude_chat(home, "old", site, {"a": text("a")}, LEFT_AT)
     claude_chat(home, "new", site, {"a": text("a")}, RIGHT_AT)
+    inventory = build_inventory(home)
     stat = Path.stat
 
     def no_time(self, *args, **kw):
         if self == path:
-            raise PermissionError("no time")
+            raise FileNotFoundError(errno.ENOENT, "removed")
         return stat(self, *args, **kw)
 
     monkeypatch.setattr(Path, "stat", no_time)
-    got = results(compare(home, site, "old", "new"))["a"]
+    found = cc.compare_chats(
+        inventory, home, home / ".codex", claude_folder(home), "claude_code", site, "old", "new"
+    )
+    got = results(found)["a"]
     assert got == (unknown(words.UNKNOWN_NO_FILE), unknown(words.UNKNOWN_NO_FILE), "unknown")
 
 
