@@ -1442,6 +1442,8 @@ html.map-entrance::view-transition-new(page) { animation: none; }
    action and Details pick there. */
 .library-list .tg-row.item > .tg-name { container-type: inline-size; }
 @container (max-width: 176.98px) { .tg-name .kit-pick { display: none; } }
+/* A flag (up to about 190 px) takes the name's room: a flagged row shows the button only from 380 px. */
+@container (max-width: 379.98px) { .tg-name .flag ~ .kit-pick { display: none; } }
 @media (max-width: 519.98px) { .tg-name .kit-pick { display: none; } }
 /* The line on a chat picked from the menu, with the way back. */
 .ctx-other { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 900px; margin: -8px 0 18px; font-size: 13px; color: var(--ink-2); }

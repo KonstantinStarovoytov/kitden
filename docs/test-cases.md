@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-90 cases with a test · 8 with no test yet.
+91 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1501,7 +1501,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 21</summary>
+<summary><b>Kit draft</b> · 22</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1561,6 +1561,18 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as L73; **UI & design** | **Add 4 to Kit**; all four rows show a Kit button, and each name is as wide as without it |
+
+</details>
+<details>
+<summary>L90. A flagged row shows its Kit button only where its name keeps its room</summary>
+
+**Why:** a flag ("Codex loads it 2 times") takes the name's room, so at 768 px the button left the name a few letters<br>
+**Test:** `test_kit_draft.py::test_a_flagged_rows_kit_button_shows_only_where_its_name_keeps_its_room`<br>
+**Browsers:** all three, every night, 768 and 1280 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **UI & design**; a row carries a flag | At 768 px the row shows no Kit button; it shows only where the name cell is 380 px or more, and there the name keeps its room |
 
 </details>
 <details>

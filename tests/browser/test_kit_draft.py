@@ -349,6 +349,46 @@ def test_a_rows_kit_button_shows_only_where_the_name_keeps_its_room_three_client
     assert kit_buttons_shown(main) == [width >= 768] * 4
 
 
+FLAGGED = """(row, [text, kind]) => {
+  const flag = document.createElement('span');
+  flag.className = kind ? `flag ${kind}` : 'flag';
+  flag.textContent = text;
+  row.querySelector('.words.name').after(flag);
+  const name = row.querySelector('.words.name');
+  const pick = row.querySelector('.kit-pick');
+  const shown = getComputedStyle(pick).display !== 'none';
+  const room = name.getBoundingClientRect().width;
+  const cell = row.querySelector('.tg-name');
+  const box = parseFloat(getComputedStyle(cell).width);
+  const [parent, next] = [pick.parentNode, pick.nextSibling];
+  pick.remove();
+  const alone = name.getBoundingClientRect().width;
+  parent.insertBefore(pick, next);
+  flag.remove();
+  return { shown, room, alone, cell: box };
+}"""
+
+
+@pytest.mark.parametrize("width", [768, 1280])
+def test_a_flagged_rows_kit_button_shows_only_where_its_name_keeps_its_room(page, demo, width):
+    """A row with a flag (the name, its flags, "Skill", then the button): where the name cell is
+    narrow the row shows no button, and Details still pick it; where it shows, the name keeps
+    its room."""
+    main = choose_claude_code(page, width)
+    row = main.locator('[role="row"][data-row^="item:"]:has(.kit-pick)').first
+    for text, kind in (
+        ("Codex loads it 2 times", ""),
+        ("From the last good read at 14:02", "info"),
+    ):
+        seen = row.evaluate(FLAGGED, [text, kind])
+        if seen["shown"]:
+            assert seen["room"] >= min(seen["alone"], 96) - 0.5, (text, seen)
+        # Shown only where the name cell is 380 px or more (at 768 px it is 252).
+        assert seen["shown"] == (seen["cell"] >= 380), (text, seen)
+        if width == 768:
+            assert not seen["shown"], (text, seen)
+
+
 @pytest.fixture
 def codex_only(tmp_path, monkeypatch):
     """The Atlas sandbox: Codex only."""
