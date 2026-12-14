@@ -292,13 +292,6 @@ function progress(label) {
   return node;
 }
 
-// The entry beside the Library's actions.
-export function shareEntry() {
-  const open = button(SHARE, () => openShare(), "btn");
-  open.dataset.focus = "share:open";
-  return open;
-}
-
 // The panel: the place and the items to tick, then, a step on, what is shared and left out, the
 // fields, Download and Back.
 export function openShare() {
