@@ -181,7 +181,7 @@ from kitden.views.after import after_words
 from kitden.views.catalog import catalog, market_servers
 from kitden.views.changes_view import came_back, change_entries, chat_check_of, chat_reach
 from kitden.views.chat_check import check_chat
-from kitden.views.chat_compare import Unavailable, compare_chats
+from kitden.views.chat_compare import Unavailable, compare_chats, reads_chats
 from kitden.views.commands import commands_for
 from kitden.views.context_view import chat_menu, context_view, elsewhere
 from kitden.views.effective import project_views
@@ -240,6 +240,7 @@ from kitden.views.words import (
     KEPT_UNREAD,
     NO_ADD_UNREAD,
     ONLY_IN_PROJECT,
+    PAIR_NOT_READ,
     join_words,
 )
 from kitden.watch import Watcher
@@ -2336,6 +2337,8 @@ def create_app(
         offer = chat_check_of(change_id, log, changes, state.inventory)["chat_check"]
         if offer is None:
             return _error(CHECK_NOT_OFFERED, 409)
+        if not reads_chats(client):  # Cursor: its chats are never read, whatever the change
+            return _error(PAIR_NOT_READ, 409)
         if client not in offer["clients"]:
             return _error(CHECK_OTHER_CLIENT, 409)
         if offer["project"] is not None and offer["project"] != project["id"]:

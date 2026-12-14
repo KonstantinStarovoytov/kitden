@@ -350,7 +350,7 @@ def test_an_added_skill_is_offered_for_the_clients_whose_chats_kitden_reads(tmp_
         claude_chat(page.home, "later", site, {"tidy": None}, _at(offer["since"], 2))
         got = ask(page, change, **query(site))
         assert got.json()["rows"] == [row("tidy", words.SEEN_NAME_ONLY)]
-        unavailable(ask(page, change, **query(site, client="cursor")), words.CHECK_OTHER_CLIENT)
+        unavailable(ask(page, change, **query(site, client="cursor")), words.PAIR_NOT_READ)
     finally:
         page.__exit__(None, None, None)
 
@@ -445,7 +445,8 @@ def test_a_list_that_names_a_skill_with_no_line_is_not_checked(page):
     change = _switch(page, "claude_code", ["b"])
     at = _at(_offer(page, change)["since"], 2)
     _later(page, site, change, list_entry(["a", "b"], f"- a: {text('a')}", folder=site, at=at))
-    unavailable(ask(page, change, **query(site)), words.PAIR_NO_CHAT)
+    # Picked from this project's list: the chat is there, its list is what Kitden cannot read.
+    unavailable(ask(page, change, **query(site)), words.CHECK_NO_LIST)
 
 
 @pytest.mark.parametrize("line", ["- b:", "- b:   "])
@@ -455,7 +456,7 @@ def test_a_colon_with_no_text_is_not_checked(page, line):
     at = _at(_offer(page, change)["since"], 2)
     content = f"- a: {text('a')}\n{line}"
     _later(page, site, change, list_entry(["a", "b"], content, folder=site, at=at))
-    unavailable(ask(page, change, **query(site)), words.PAIR_NO_CHAT)
+    unavailable(ask(page, change, **query(site)), words.CHECK_NO_LIST)
 
 
 def test_a_chat_whose_lists_came_from_two_folders_is_not_checked(page):

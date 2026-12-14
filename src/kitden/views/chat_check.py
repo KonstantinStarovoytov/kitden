@@ -15,6 +15,7 @@ from kitden.clients.claude_folder import ClaudeFolder
 from kitden.context.chats import picked_chat
 from kitden.context.claude_log import SentList, _time, find_claude_chat
 from kitden.context.codex_log import CodexSent, find_codex_log
+from kitden.local_gateway.project import belongs_to
 from kitden.views import words
 from kitden.views.chat_compare import (
     Found,
@@ -23,6 +24,7 @@ from kitden.views.chat_compare import (
     Side,
     Unavailable,
     _absent,
+    _logs,
     _sent,
     _side,
     _when,
@@ -99,7 +101,7 @@ def check_chat(
     root = claude.config if client == "claude_code" else codex_home
     found = resolve_chat(inventory, home, root, client, project, chat)
     if isinstance(found, Unavailable):
-        if found.reason == words.PAIR_NO_CHAT and _no_list(client, root, chat):
+        if found.reason == words.PAIR_NO_CHAT and _no_list(client, root, chat, project):
             return Unavailable(words.CHECK_NO_LIST)
         return found
     sent = _sent(found)
@@ -159,11 +161,17 @@ def _matched(inventory, home: Path, claude: ClaudeFolder, found: Found) -> dict[
     return {r.name: r.path for r in rows if r.path}
 
 
-def _no_list(client: str, root: Path, chat: str) -> bool:
-    """The chat's log is there, but Kitden reads no skill list in it, in any folder."""
+def _no_list(client: str, root: Path, chat: str, project: str) -> bool:
+    """The chat's one log is there, and Kitden reads no list in it in any folder, or the lists it
+    has are in this project and do not read cleanly: a chat picked from this project's list."""
     which = "claude_code" if client == "claude_code" else "codex"
     find = find_claude_chat if which == "claude_code" else find_codex_log
     try:
-        return find(root, chat) is not None and picked_chat(which, root, chat, None) is None
+        if find(root, chat) is None or len(_logs(client, root, chat)) != 1:
+            return False
+        everywhere = picked_chat(which, root, chat, None)
     except OSError:
         return False
+    if everywhere is None:
+        return True
+    return isinstance(everywhere, Found) and belongs_to(_sent(everywhere).folder, project)
