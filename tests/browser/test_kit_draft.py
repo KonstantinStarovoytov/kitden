@@ -365,7 +365,10 @@ FLAGGED = """(row, [text, kind]) => {
   const shown = getComputedStyle(pick).display !== 'none';
   const room = name.getBoundingClientRect().width;
   const cell = row.querySelector('.tg-name');
-  const box = parseFloat(getComputedStyle(cell).width);
+  // The container query measures the cell without its padding.
+  const style = getComputedStyle(cell);
+  const box = cell.getBoundingClientRect().width
+    - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
   const [parent, next] = [pick.parentNode, pick.nextSibling];
   pick.remove();
   const alone = name.getBoundingClientRect().width;
@@ -389,7 +392,7 @@ def test_a_flagged_rows_kit_button_shows_only_where_its_name_keeps_its_room(page
         seen = row.evaluate(FLAGGED, [text, kind])
         if seen["shown"]:
             assert seen["room"] >= min(seen["alone"], 96) - 0.5, (text, seen)
-        # Shown only where the name cell is 380 px or more (at 768 px it is 252).
+        # Shown only where the name cell, without its padding, is 380 px or more.
         assert seen["shown"] == (seen["cell"] >= 380), (text, seen)
         if width == 768:
             assert not seen["shown"], (text, seen)
