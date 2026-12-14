@@ -650,23 +650,27 @@ def _read_notes(inventory, project: str | None, homes: list[Path]) -> list[str]:
     project here, as its own files are the user's. A client not read at all has no line (its
     column says it), nor a file whose items are kept from the last good read (its cells say it).
     """
-    folders = [
-        (p.path, Path(p.path))
-        for p in inventory.projects
-        if not any(is_home(Path(p.path), h) for h in homes)
-    ]
     kept = {i.source.path for i in inventory.items if i.stale_at}
     lines: list[str] = []
     for problem in inventory.problems:
         if not problem.path or problem.path in kept:
             continue
-        path = Path(problem.path)
-        inside = [(name, f) for name, f in folders if path.is_relative_to(f)]
-        owner = max(inside, key=lambda pair: len(pair[1].parts))[0] if inside else None
-        line = NOT_SHOWN.format(path.name)
-        if owner in (None, project) and line not in lines:
+        line = NOT_SHOWN.format(Path(problem.path).name)
+        if problem_project(inventory, problem.path, homes) in (None, project) and line not in lines:
             lines.append(line)
     return lines
+
+
+def problem_project(inventory, path: str, homes: list[Path]) -> str | None:
+    """The known project a file Kitden could not read belongs to: the deepest one it is
+    inside, or None when it is inside none. The home folder is not a project here, as its own
+    files are the user's."""
+    inside = [
+        p.path
+        for p in inventory.projects
+        if Path(path).is_relative_to(p.path) and not any(is_home(Path(p.path), h) for h in homes)
+    ]
+    return max(inside, key=lambda f: len(Path(f).parts)) if inside else None
 
 
 def _add_file(adapters, client: str, add: dict, project: str | None) -> str | None:

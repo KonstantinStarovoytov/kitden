@@ -5,22 +5,31 @@ MCP Registry: modelcontextprotocol/registry/docs/reference/api/official-registry
 GitHub: docs.github.com/en/rest/git/trees. No downloaded code is executed here.
 """
 
+import contextvars
 import copy
 import hashlib
 import io
 import json
+import os
 import re
 import shutil
 import stat
 import tempfile
+import threading
 import time
 import zipfile
+import zlib
+from dataclasses import dataclass
+from http.client import HTTPException
 from pathlib import Path, PurePosixPath
+from urllib.error import HTTPError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from kitden.changes.actions import SIGN_IN_LATER, NeedsAccess, access_needed
+from kitden.changes.copy_folder import CopyRefusedError, copy_folder, digest, remove_folder
 from kitden.gateways import data_dir
+from kitden.kits import KitSkill
 from kitden.marketplace_link import MARKET_NAME, repo_of
 from kitden.names import NAME
 from kitden.redact import redact
@@ -35,6 +44,9 @@ HOSTS = {
     "www.skills.sh",
     "registry.modelcontextprotocol.io",
 }
+# GitHub's own hosts: a Kit fetch starts on them and every redirect must stay on them.
+GITHUB = {"api.github.com", "raw.githubusercontent.com", "codeload.github.com"}
+_GITHUB_ONLY = contextvars.ContextVar("github_only", default=False)
 # Results sent at a time; the window asks for the next page.
 PAGE = 60
 PUBLIC_REPO = "Use a public GitHub repository: owner/repo."
@@ -45,6 +57,78 @@ DEFAULTS = [
 ]
 
 
+# Why a Kit skill was not checked. Fixed words: never a name, path or text from the Kit or GitHub.
+KIT_OFFLINE = "Online sources are unavailable here."
+KIT_UNAVAILABLE = "GitHub has no public copy of this skill at this commit."
+KIT_INCOMPLETE = "Could not read this skill in full."
+KIT_NO_SKILL = "This folder has no SKILL.md at this commit."
+KIT_NAME = "The skill's name is not the one in the Kit."
+KIT_OUTSIDE = "This skill uses files outside its folder."
+KIT_GIT = "This skill contains a .git entry."
+KIT_MORE = "This folder holds more than one skill or a plugin."
+KIT_CHANGED = "Kitden's saved copy of this skill changed."
+KIT_LINKS = "This skill contains symbolic links."
+KIT_TOO_LARGE = "This skill is too large."
+KIT_TOO_MANY = "This skill has too many files."
+KIT_SLOW = "Reading this skill took too long."
+KIT_UNSAFE = "This skill has an unsafe path."
+# A skill.install whose Kit record this run does not hold, or no longer for the same copy,
+# client and project (after a restart, or a changed copy): the page checks the source again.
+KIT_AGAIN = "Check this skill's source again."
+# A Kit record's id: never a catalog result's (those are 24 hex digits alone).
+KIT_ID = re.compile(r"kit-[0-9a-f]{24}")
+# The fetch's own refusals that a Kit row shows, in Kit words. Any other text is KIT_INCOMPLETE.
+_KIT_WORDS = {
+    "This skill contains symbolic links.": KIT_LINKS,
+    "This repository contains symbolic links. Use its marketplace instead.": KIT_LINKS,
+    "This source is too large. Choose a smaller repository.": KIT_TOO_LARGE,
+    "This repository is too large to install.": KIT_TOO_LARGE,
+    "This skill is too large to install.": KIT_TOO_LARGE,
+    "This skill has too many files to install.": KIT_TOO_MANY,
+    "Reading this skill took too long. Try a smaller source.": KIT_SLOW,
+    "The source contains an unsafe path.": KIT_UNSAFE,
+    KIT_OUTSIDE: KIT_OUTSIDE,
+    KIT_CHANGED: KIT_CHANGED,
+}
+# Every way reading or unpacking an answer can fail: the row gets KIT_INCOMPLETE.
+_BROKEN = (
+    OSError,
+    HTTPException,
+    KeyError,
+    TypeError,
+    AttributeError,
+    zipfile.BadZipFile,
+    zlib.error,
+    EOFError,
+    NotImplementedError,
+    RuntimeError,
+)
+
+
+@dataclass(frozen=True)
+class KitRecord:
+    """A Kit skill checked at its commit for one client and project. Only
+    Discovery.resolve_kit_skill makes one that a later step can find."""
+
+    id: str
+    repo: str
+    commit: str
+    path: str
+    name: str
+    digest: str  # copy_folder.digest of the checked folder
+    client: str
+    project: str
+    folder: Path  # the checked public copy in the discovery cache
+
+
+def kit_key(skill: KitSkill, made: str, client: str, project: str) -> str:
+    """The id of a Kit record: only this reference, these files (`made`, their digest), this
+    client and this project give it. Kit installs are told apart by it after a restart."""
+    reference = [skill.repo, skill.commit, skill.path, skill.name]
+    row = {"kit": reference, "digest": made, "client": client, "project": project}
+    return "kit-" + row_key(row)
+
+
 def checked_url(url: str) -> str:
     parts = urlsplit(url)
     if parts.scheme != "https" or parts.hostname not in HOSTS or parts.username or parts.port:
@@ -53,8 +137,12 @@ def checked_url(url: str) -> str:
 
 
 class CatalogRedirect(HTTPRedirectHandler):
+    """Every hop is a checked address; during a Kit fetch, one on GitHub's own hosts only."""
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         checked_url(newurl)
+        if _GITHUB_ONLY.get() and urlsplit(newurl).hostname not in GITHUB:
+            raise ValueError("This catalog address is not supported.")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -341,6 +429,12 @@ class Discovery:
         self.results: dict[str, dict] = {}
         self.trees: dict[str, tuple[str, list[str]]] = {}
         self.files: dict[str, dict] = {}
+        # Kit records live in memory only: they hold the recipient's project and selection.
+        self._kits: dict[str, KitRecord] = {}
+        self._kits_lock = threading.Lock()  # resolve may run in several threads at once
+        # Sources (repo, commit, folder) whose cached copy a Kit check compared with the pinned
+        # tree in this run, with the copy's digest then.
+        self._verified: dict[tuple[str, str, str], str] = {}
 
     def sources(self) -> list[dict]:
         try:
@@ -695,13 +789,48 @@ class Discovery:
         folder = self._cache_folder(repo, commit, "" if path == "." else path)
         return folder / inside if folder.is_dir() else None
 
-    def checkout(self, repo: str, commit: str, subfolder: str = "") -> Path:
+    def checkout(self, repo: str, commit: str, subfolder: str = "", *, exact: bool = False) -> Path:
+        """The repository at `commit`, or only `subfolder` of it, in the cache. A cached copy is
+        used as it is.
+
+        With `exact` (a Kit check), the first check of a source in this run asks for the pinned
+        tree, refuses a link, a submodule or two names that differ only by case in it, and
+        compares the copy with it: the same files, each with the tree's size and git blob sha1.
+        A cached copy that differs is not used: the source is fetched again into a clean place.
+        A fetched copy is compared the same way, a folder file by file and a root archive as a
+        whole, or nothing is cached. Every redirect stays on GitHub's own hosts. A source
+        checked in this run is not asked for again; a copy that changed since is refused."""
         # A root skill is one archive read, not one request for every repository file.
         if subfolder == ".":
             subfolder = ""
         folder = self._cache_folder(repo, commit, subfolder)
-        if folder.is_dir():
+        if not exact:
+            return folder if folder.is_dir() else self._fetch(repo, commit, subfolder, folder)
+        source = (repo, commit, subfolder)
+        if source in self._verified and folder.is_dir():
+            if _digest(folder) != self._verified[source]:
+                raise ValueError(KIT_CHANGED)
             return folder
+        token = _GITHUB_ONLY.set(True)
+        try:
+            nodes = _kit_nodes(
+                tree_nodes(repo, commit, "This repository is too large to install."), subfolder
+            )
+            _kit_limits(nodes, subfolder)  # before a cached copy is read, too
+            if not (folder.is_dir() and _same_files(folder, nodes)):
+                self._fetch(repo, commit, subfolder, folder, nodes)
+        finally:
+            _GITHUB_ONLY.reset(token)
+        made = _digest(folder)
+        if made is not None:  # a digest that could not be made is never taken as checked
+            self._verified[source] = made
+        return folder
+
+    def _fetch(
+        self, repo: str, commit: str, subfolder: str, folder: Path, nodes: list[dict] | None = None
+    ) -> Path:
+        """Fetch into a new folder, then put it at `folder` in place of what is there. With
+        `nodes` (a Kit check: the tree's files in `subfolder`) each file must be that blob."""
         content = (
             None if subfolder else download(f"https://codeload.github.com/{repo}/zip/{commit}")
         )
@@ -709,15 +838,22 @@ class Discovery:
         staging = Path(tempfile.mkdtemp(dir=folder.parent))
         try:
             if subfolder:
-                nodes = tree_nodes(repo, commit, "This repository is too large to read completely.")
+                if nodes is None:
+                    tree = tree_nodes(
+                        repo, commit, "This repository is too large to read completely."
+                    )
+                    files = [
+                        n
+                        for n in tree
+                        if n.get("type") == "blob"
+                        and PurePosixPath(safe_path(n["path"])).is_relative_to(
+                            PurePosixPath(subfolder)
+                        )
+                    ]
+                else:
+                    files = nodes
                 total = 0
                 deadline = time.monotonic() + 45
-                files = [
-                    n
-                    for n in nodes
-                    if n.get("type") == "blob"
-                    and PurePosixPath(safe_path(n["path"])).is_relative_to(PurePosixPath(subfolder))
-                ]
                 if len(files) > 200:
                     raise ValueError("This skill has too many files to install.")
                 for item in files:
@@ -727,6 +863,8 @@ class Discovery:
                         raise ValueError("This skill contains symbolic links.")
                     path = safe_path(item["path"])
                     value = download(raw_url(repo, commit, path))
+                    if nodes is not None and not _same_blob(item, value):
+                        raise ValueError(KIT_INCOMPLETE)
                     total += len(value)
                     if total > MAX_BYTES:
                         raise ValueError("This skill is too large to install.")
@@ -736,6 +874,12 @@ class Discovery:
             else:
                 assert content is not None  # downloaded above when there is no subfolder
                 _unzip(content, staging)
+            if nodes is not None and not _same_files(staging, nodes):
+                raise ValueError(KIT_INCOMPLETE)
+            if folder.is_dir():  # a cached copy that was not the pinned one: never repaired
+                aside = Path(tempfile.mkdtemp(dir=folder.parent))
+                folder.rename(aside / "old")
+                shutil.rmtree(aside)
             staging.rename(folder)
         finally:
             if staging.exists():
@@ -768,6 +912,65 @@ class Discovery:
             "id": row["id"],
             "commit": commit,
         }
+
+    def resolve_kit_skill(
+        self, skill: KitSkill, client: str, project: str, *, online: bool
+    ) -> KitRecord | str:
+        """Check one Kit skill at exactly its commit and folder, for one client and project: the
+        record, or a fixed reason. Reads through `checkout` (the commit is in every address,
+        never a branch); a cached copy is checked the same way. Pass online=False in the demo
+        and under stand-ins: nothing is fetched then."""
+        if not online:
+            return KIT_OFFLINE
+        try:
+            copy = self.checkout(skill.repo, skill.commit, skill.path, exact=True)
+        except HTTPError as error:
+            return KIT_UNAVAILABLE if error.code in (404, 422) else KIT_INCOMPLETE
+        except ValueError as error:
+            # Only known fixed words pass; a decode error's text could hold fetched bytes.
+            return _KIT_WORDS.get(str(error), KIT_INCOMPLETE)
+        except _BROKEN:
+            return KIT_INCOMPLETE
+        folder = copy / safe_path(skill.path)
+        problem, made = _kit_problem(folder, skill.name)
+        if problem is not None:
+            return problem
+        key = kit_key(skill, made, client, project)
+        record = KitRecord(
+            key, skill.repo, skill.commit, skill.path, skill.name, made, client, project, folder
+        )
+        with self._kits_lock:
+            # The cache is never fetched again: a copy whose bytes changed since a check in
+            # this run is refused.
+            if any(r.digest != made for r in self._kits.values() if r.folder == folder):
+                return KIT_CHANGED
+            self._kits[record.id] = record
+        return record
+
+    def kit_record(self, key: str, client: str, project: str) -> KitRecord | None:
+        """The Kit record `key` when resolve_kit_skill made it for this client and project and
+        its copy is still the one checked, else None (a catalog result, an unknown id, another
+        scope, or a copy that changed since)."""
+        with self._kits_lock:
+            record = self._kits.get(key)
+        if record is None or (record.client, record.project) != (client, project):
+            return None
+        problem, made = _kit_problem(record.folder, record.name)
+        return record if problem is None and made == record.digest else None
+
+    def kit_copy(self, record: KitRecord) -> Path:
+        """The folder a Kit skill is added from: its checked copy under the Kit's name, in
+        <discovery>/skills/<record id>/<name>. One with other files is made again from the
+        checked copy."""
+        prepared = self.root / "skills" / record.id / record.name
+        try:
+            same = digest(prepared) == record.digest
+        except (CopyRefusedError, OSError):
+            same = False
+        if not same:
+            remove_folder(prepared)
+            copy_folder(record.folder, prepared)
+        return prepared
 
     def plugin(self, row: dict) -> dict:
         repo = row["repo"]
@@ -803,6 +1006,115 @@ class Discovery:
             "formats": formats,
             "plugin": f"{row['name']}@{name}",
         }
+
+
+def _kit_problem(folder: Path, name: str) -> tuple[str | None, str]:
+    """Why a fetched or cached Kit skill folder cannot be used as `name`, else None, and the
+    folder's digest. An entry named .git, at any depth and in any case, is git's own data, not
+    part of a skill: refused, never dropped. So is a SKILL.md below the root (Codex loads it as
+    a second skill) and a .claude-plugin entry (Claude Code loads the folder as a plugin,
+    docs/clients.md), at any depth and in any case."""
+    try:
+        entries = list(folder.rglob("*"))
+        if any(p.name.lower() == ".git" for p in entries):
+            return KIT_GIT, ""
+        if any(
+            p.name.lower() == ".claude-plugin"
+            or (p.name.lower() == "skill.md" and p.parent != folder)
+            for p in entries
+        ):
+            return KIT_MORE, ""
+        if not (folder / "SKILL.md").is_file():
+            return KIT_NO_SKILL, ""
+        if front_matter(folder / "SKILL.md").get("name") != name:
+            return KIT_NAME, ""
+        if not _read_skill(folder)["self_contained"]:
+            return KIT_OUTSIDE, ""
+        return None, digest(folder)
+    except (CopyRefusedError, OSError):
+        return KIT_INCOMPLETE, ""
+
+
+def _kit_nodes(nodes: list[dict], subfolder: str) -> list[dict]:
+    """The files of the pinned tree in `subfolder` (all of it for ""), for a Kit check. A
+    submodule or a link there, or two names that differ only by case, is refused, never
+    dropped."""
+    base = PurePosixPath(subfolder)
+    inside = [n for n in nodes if PurePosixPath(safe_path(n["path"])).is_relative_to(base)]
+    for node in inside:
+        if node.get("type") == "commit" or node.get("mode") == "160000":
+            raise ValueError(KIT_OUTSIDE)  # a submodule: another repository's files
+        if node.get("mode") == "120000":
+            raise ValueError("This skill contains symbolic links.")
+        if node.get("type") not in ("blob", "tree"):
+            raise ValueError(KIT_INCOMPLETE)
+    names = [n["path"].casefold() for n in inside]
+    if len(set(names)) != len(names):
+        raise ValueError("The source contains an unsafe path.")
+    return [n for n in inside if n["type"] == "blob"]
+
+
+def _kit_limits(nodes: list[dict], subfolder: str) -> None:
+    """The fetch's count and size limits, on the sizes the tree gives: a folder skill has at
+    most 200 files, a root skill's repository at most 5000, and either at most MAX_BYTES."""
+    sizes = [n.get("size") for n in nodes]
+    total = sum(size for size in sizes if type(size) is int and size >= 0)
+    if len([size for size in sizes if type(size) is int and size >= 0]) != len(sizes):
+        raise ValueError(KIT_INCOMPLETE)
+    if subfolder and len(nodes) > 200:
+        raise ValueError("This skill has too many files to install.")
+    if len(nodes) > 5000 or total > MAX_BYTES:
+        raise ValueError(
+            "This skill is too large to install."
+            if subfolder
+            else "This repository is too large to install."
+        )
+
+
+def _same_files(folder: Path, nodes: list[dict]) -> bool:
+    """True when `folder` holds exactly the files `nodes` name (paths from the repository's
+    root), each that blob, and no link or special file. A file whose size is not the tree's is
+    not read; a folder that cannot be listed is a difference."""
+    want = {n["path"]: n for n in nodes}
+    found: set[str] = set()
+
+    def stop(error: OSError) -> None:
+        raise error
+
+    try:
+        for top, dirs, files in os.walk(folder, onerror=stop):
+            for name in dirs + files:
+                path = Path(top) / name
+                info = os.lstat(path)
+                if stat.S_ISREG(info.st_mode):
+                    rel = path.relative_to(folder).as_posix()
+                    if rel not in want or info.st_size != want[rel].get("size"):
+                        return False
+                    found.add(rel)
+                elif not stat.S_ISDIR(info.st_mode):
+                    return False
+        return found == set(want) and all(
+            _same_blob(want[p], (folder / p).read_bytes()) for p in found
+        )
+    except OSError:
+        return False
+
+
+def _digest(folder: Path) -> str | None:
+    try:
+        return digest(folder)
+    except (CopyRefusedError, OSError):
+        return None
+
+
+def _same_blob(node: dict, value: bytes) -> bool:
+    """True when `value` is the blob the tree node names: its size and git sha1 match. A node
+    without them does not match."""
+    size, sha = node.get("size"), node.get("sha")
+    if not isinstance(size, int) or size != len(value) or not isinstance(sha, str):
+        return False
+    header = b"blob %d\0" % len(value)
+    return hashlib.sha1(header + value, usedforsecurity=False).hexdigest() == sha
 
 
 def _unzip(content: bytes, target: Path) -> None:

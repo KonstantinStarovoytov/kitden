@@ -65,6 +65,10 @@ class Reader:
         self.problems: list[Source] = []
 
     def problem(self, path: Path, reason: UnknownReason) -> None:
+        """Note a place that could not be read, once: a place read twice in one scan (the
+        home folder as a project) is one problem."""
+        if any(p.path == str(path) and p.unknown_reason is reason for p in self.problems):
+            return
         self.problems.append(
             Source(
                 kind=SourceKind.FILE,
@@ -114,28 +118,87 @@ def file_source(
     return Source(kind=kind, path=str(path), owner_client=owner, key_path=key_path)
 
 
-def skill_name(skill_md: Path) -> str:
-    """The `name:` from SKILL.md front matter, or the folder name."""
+def skill_name(skill_md: Path, read: Reader | None = None) -> str:
+    """The `name:` from SKILL.md front matter, or the folder name. A SKILL.md that cannot be
+    read is a problem of `read`: its skill may have another name."""
     try:
         head = skill_md.read_text(errors="replace").split("---", 2)
-    except OSError:
+    except OSError as error:
+        unread(read, skill_md, error)
         return skill_md.parent.name
     if len(head) == 3 and (m := re.search(r"^name:\s*(.+?)\s*$", head[1], re.M)):
         return m.group(1).strip("'\"")
     return skill_md.parent.name
 
 
-def skills_in(folder: Path) -> list[tuple[str, Path, Path | None]]:
-    """(name, real SKILL.md path, link path if the skill folder or its SKILL.md is a symlink)."""
-    if not folder.is_dir():
+def unread(read: Reader | None, path: Path, error: OSError) -> None:
+    """Note in `read` a place where a skill may sit that could not be read."""
+    if read is not None:
+        denied = isinstance(error, PermissionError)
+        read.problem(path, UnknownReason.NO_ACCESS if denied else UnknownReason.NOT_READ_IN_FULL)
+
+
+def listed(folder: Path, read: Reader | None = None) -> list[Path]:
+    """The entries of a skills folder, sorted; none when it is missing or not a folder. One
+    that cannot be listed is a problem of `read`."""
+    try:
+        return sorted(folder.iterdir())
+    except (FileNotFoundError, NotADirectoryError):
         return []
+    except OSError as error:
+        unread(read, folder, error)
+        return []
+
+
+def is_file(path: Path) -> bool:
+    """`path` is a file Kitden can reach. Python 3.13 raises for one inside a closed folder,
+    where 3.14 answers no."""
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
+def is_dir(path: Path) -> bool:
+    """`path` is a folder Kitden can reach: see `is_file`."""
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
+def exists(path: Path) -> bool:
+    """`path` is there and Kitden can reach it: see `is_file`."""
+    try:
+        return path.exists()
+    except OSError:
+        return False
+
+
+def holds_skill(entry: Path, read: Reader | None = None) -> bool:
+    """`entry` is a folder, or a link to one, with a SKILL.md file in it. A folder that cannot
+    be opened is a problem of `read`."""
+    try:
+        found = (entry / "SKILL.md").stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError as error:
+        unread(read, entry, error)
+        return False
+    return stat.S_ISREG(found.st_mode)
+
+
+def skills_in(folder: Path, read: Reader | None = None) -> list[tuple[str, Path, Path | None]]:
+    """(name, real SKILL.md path, link path if the skill folder or its SKILL.md is a symlink).
+    A place a skill may sit that cannot be read is a problem of `read`; a folder with no
+    SKILL.md and a hidden folder are not."""
     found = []
-    for entry in sorted(folder.iterdir()):
-        skill_md = entry / "SKILL.md"
-        if entry.name.startswith(".") or not skill_md.is_file():
+    for entry in listed(folder, read):
+        if entry.name.startswith(".") or not holds_skill(entry, read):
             continue
+        skill_md = entry / "SKILL.md"
         link = entry if entry.is_symlink() or skill_md.is_symlink() else None
-        found.append((skill_name(skill_md), Path(os.path.realpath(skill_md)), link))
+        found.append((skill_name(skill_md, read), Path(os.path.realpath(skill_md)), link))
     return found
 
 
@@ -170,11 +233,13 @@ def skill_items(
     kind: SourceKind = SourceKind.FOLDER,
     project: str | None = None,
     enabled: Enabled = Enabled.ON,
-    find: Callable[[Path], list[tuple[str, Path, Path | None]]] = skills_in,
+    find: Callable[[Path, Reader | None], list[tuple[str, Path, Path | None]]] = skills_in,
+    read: Reader | None = None,
 ) -> list[Item]:
-    """One skill item for each skill that `find` sees in the folder."""
+    """One skill item for each skill that `find` sees in the folder. What it could not read
+    is a problem of `read`."""
     items = []
-    for name, real, link in find(folder):
+    for name, real, link in find(folder, read):
         source = Source(
             kind=kind, path=str(real), owner_client=owner, link_path=str(link) if link else None
         )
@@ -200,12 +265,12 @@ def expand(folder: Path, category: str, glob: str = "*.md") -> list[tuple[Path, 
     (`frontend/component.md` -> `frontend:component`). Hidden files and folders are skipped.
     Symlinked sub-folders are not followed, so a link loop cannot hang the scan.
     """
-    if not folder.is_dir():
+    if not is_dir(folder):
         return []
     found = []
     for path in sorted(folder.rglob(glob)):
         parts = path.relative_to(folder).with_suffix("").parts
-        if path.is_file() and not any(p.startswith(".") for p in parts):
+        if is_file(path) and not any(p.startswith(".") for p in parts):
             found.append((path, category, ":".join(parts)))
     return found
 
@@ -227,7 +292,7 @@ def instruction_items(
     (path, category, name); without a name the item is named by the file name."""
     items = []
     for path, category, *name in files:
-        if not path.is_file():
+        if not is_file(path):
             continue
         items.append(
             Item(
@@ -367,8 +432,8 @@ def hook_items(
 
 def visible_folders(parent: Path) -> list[Path]:
     """The folders in `parent` that are not hidden, sorted; none when it is missing."""
-    found = parent.iterdir() if parent.is_dir() else []
-    return sorted(p for p in found if p.is_dir() and not p.name.startswith("."))
+    found = parent.iterdir() if is_dir(parent) else []
+    return sorted(p for p in found if is_dir(p) and not p.name.startswith("."))
 
 
 def need_folder(project: str | None) -> None:
@@ -460,7 +525,7 @@ class ClientAdapter(ABC):
     def detect(self) -> Client:
         version = self._read_version()
         root = self.user_root()
-        found = version is not None or root.exists()
+        found = version is not None or exists(root)
         return Client(
             id=self.id,
             display_name=self.display_name,
@@ -591,6 +656,15 @@ class ClientAdapter(ABC):
         """Remove one installed plugin with the client's own command."""
         raise ValueError(f"{item.name} cannot be removed here")
 
+    def skill_refusal(self, project: str | None = None) -> str | None:
+        """Why this client would not take an added skill in `project`; None when it would."""
+        return None
+
+    def skills_place(self, project: str | None = None) -> Path:
+        """The folder an added skill goes to: the user's own skills folder, or the same folder
+        inside `project`."""
+        return self.user_skills() if project is None else Path(project) / self.skills_folder
+
     def skill_copy_step(self, folder: Path, readers: list[str], project: str | None = None) -> Step:
         """Copy a skill folder into this client's skills folder, or into the same folder
         inside `project` (a file the project shares).
@@ -601,9 +675,8 @@ class ClientAdapter(ABC):
             raise ValueError(f"{self.id} has no skills folder")
         if project is not None:
             need_folder(project)
-        place = self.user_skills() if project is None else Path(project) / self.skills_folder
-        target = place / folder.name
-        if target.exists() or target.is_symlink():
+        target = self.skills_place(project) / folder.name
+        if exists(target) or target.is_symlink():
             raise ValueError(f"{self.display_name} already has a skill named {folder.name}")
         copy = FolderCopy(
             source=str(folder), target=str(target), readers=list(readers), project=project

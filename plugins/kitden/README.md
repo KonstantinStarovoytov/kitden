@@ -104,7 +104,10 @@ The page that `open` starts can also make and compare a Kit file (`kitden-kit.js
 of public skills, plugins and servers (the page makes one from skills and plugins; servers
 cannot be shared from it yet); `kitden show` and the MCP server do not read Kits. The
 page compares a Kit on this computer, with only the project and client you choose, and keeps
-nothing of it.
+nothing of it. It can add a Kit's missing skills to that project: it checks them on GitHub at
+the Kit's commit only when you ask, then adds them through preview, Apply and Undo. For a Codex
+project it also looks for `.git` in each folder above the project, and reads the skill names in
+`.agents/skills` there up to the repository root, never in the home folder or above.
 
 `kitden show` does not go online. The page that `open` starts does, as
 [PRIVACY.md](../../PRIVACY.md#when-kitden-goes-online) says. The install, or a run through `uvx`

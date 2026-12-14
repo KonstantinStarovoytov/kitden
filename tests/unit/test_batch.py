@@ -241,3 +241,28 @@ def test_removing_a_server_clashes_with_a_move_that_needs_it(tmp_path):
     assert clash([move], remove) == REMOVES.format(
         other="Move files into the gateway", server="files"
     )
+
+
+def test_redo_keeps_a_kit_rows_record_id_and_project_as_sent():
+    from kitden.changes.batch import kept_request
+
+    key = "kit-" + "0123456789abcdef01234567"
+    params = {"discovery": key, "project": "0123456789abcdef"}
+    asked = {
+        "id": "r1",
+        "kind": "skill.install",
+        "title": "Add tidy",
+        "detail": "",
+        "targets": [{"client": "codex"}],
+        "params": params,
+        "picked": None,
+    }
+    assert requests_in({"requests": [asked]}) == [asked]
+    assert kept_request([asked]) == [
+        {
+            "action": "skill.install",
+            "targets": [{"client": "codex"}],
+            "params": params,
+            "picked": None,
+        }
+    ]
