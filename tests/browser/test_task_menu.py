@@ -143,3 +143,32 @@ def test_a_correction_in_details_moves_the_counts_and_use_automatic_brings_them_
     assert files_of(demo.home) == before
     assert change_states(page, demo) == changes
     assert page.locator("#dock").inner_text() == dock
+
+
+@pytest.mark.parametrize("width", [320, 390])
+def test_the_open_menu_stays_inside_a_narrow_window(page, demo, width):
+    page.set_viewport_size({"width": width, "height": 800})
+    button = settled(page, "#library?kind=plugin&view=list")
+    menu = page.locator("#main .task-pick > .where-menu")
+    for label in ("Task", "UI & design", "Code review"):
+        if label != "Task":
+            choose(page, button, label)
+        expect(button).to_have_text(label)
+        button.focus()
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("listbox", name="Tasks")).to_be_focused()
+        deadline = time.monotonic() + 5
+        while menu.evaluate("(node) => node.getAnimations().length"):
+            assert time.monotonic() < deadline, "the menu kept moving"
+            page.wait_for_timeout(50)
+        box = menu.bounding_box()
+        # Inside the window and inside the page's own scroll box, which has not moved sideways.
+        content = page.evaluate(
+            "((c) => ({scrollLeft: c.scrollLeft, left: c.getBoundingClientRect().left,"
+            " clientWidth: c.clientWidth}))(document.getElementById('content'))"
+        )
+        right = content["left"] + content["clientWidth"]
+        assert box["x"] >= 0 and box["x"] + box["width"] <= min(width, right), (label, box, content)
+        assert content["scrollLeft"] == 0, (label, content)
+        page.keyboard.press("Escape")
+        expect(menu).to_be_hidden()

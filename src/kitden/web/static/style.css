@@ -1399,6 +1399,12 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 /* Library's Task menu (the chat menu's look) in the List's toolbar: it opens to the right, over the sticky column heads. */
 .ctx-tagbox.task-pick { z-index: 3; font-size: inherit; color: inherit; text-align: left; }
 .task-pick > .where-menu { left: 0; right: auto; width: 240px; transform-origin: top left; }
+/* Narrow: the menu spans the toolbar, under the button, so it stays inside the window. */
+@media (max-width: 520px) {
+  .toolbar:has(> .task-pick) { position: relative; }
+  .ctx-tagbox.task-pick { position: static; }
+  .task-pick > .where-menu { top: auto; right: 0; width: auto; max-width: none; margin-top: 6px; }
+}
 /* The line on a chat picked from the menu, with the way back. */
 .ctx-other { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 900px; margin: -8px 0 18px; font-size: 13px; color: var(--ink-2); }
 .ctx-win small { grid-column: 2 / 4; font-size: 11px; color: var(--ink-3); }

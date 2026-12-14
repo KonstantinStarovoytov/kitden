@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-67 cases with a test · 8 with no test yet.
+69 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1449,7 +1449,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Task menu</b> · 2</summary>
+<summary><b>Task menu</b> · 3</summary>
 
 <details>
 <summary>L66. Keys only: pick a task, Esc, and Clear task keeps the search</summary>
@@ -1481,6 +1481,20 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 3 | Press **Docs** | **Docs** is pressed; the menu's Docs count is one more, Testing the same |
 | 4 | Press **Use automatic** | **Docs** is not pressed; focus is on **UI & design**; every count is as in step 1 |
 | 5 | — | Files in the home, the Changes list and the preview tray are the same as before step 2 |
+
+</details>
+<details>
+<summary>L68. The open menu stays inside a narrow window</summary>
+
+**Why:** in a phone-wide window the menu would stick out and push the page sideways<br>
+**Test:** `test_task_menu.py::test_the_open_menu_stays_inside_a_narrow_window`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: as L66, in a window 320 px wide (then 390 px). Open Library → List; focus **Task**, Enter | The menu is inside the window; the page does not scroll sideways |
+| 2 | Esc; pick **UI & design**, then open the menu again | The same |
+| 3 | Esc; pick **Code review**, then open the menu again | The same |
 
 </details>
 
