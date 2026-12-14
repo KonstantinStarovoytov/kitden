@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-69 cases with a test · 8 with no test yet.
+70 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1495,6 +1495,31 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup: as L66, in a window 320 px wide (then 390 px). Open Library → List; focus **Task**, Enter | The menu is inside the window; the page does not scroll sideways |
 | 2 | Esc; pick **UI & design**, then open the menu again | The same |
 | 3 | Esc; pick **Code review**, then open the menu again | The same |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Kit draft</b> · 1</summary>
+
+<details>
+<summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
+
+**Why:** a person could not gather one task's skills for a Kit, or a pick would install, post or lose the rows' keys<br>
+**Test:** `test_kit_draft.py::test_keys_build_a_kit_from_two_tasks`<br>
+**Browsers:** all three, every night, 390 and 1280 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with frontend-design, a11y-check, ui-review, design-tokens, pr-review, test-plan, webapp-testing, write-docs and changelog in ~/.claude/skills. Open Library → List in atlas | **Share setup…** shows; no row has a Kit button |
+| 2 | Pick **UI & design**; Enter on **Choose project and client…**, then on **Claude Code** and **Choose** | **Add 4 to kit**; Claude Code's column head says **Kit** |
+| 3 | Enter on **Add 4 to kit** | It says **All added**; **Kit · 4** shows; "4 skills added to the Kit" is said |
+| 4 | Pick **Testing**; arrows to test-plan, Tab, Enter | a11y-check's button is pressed; **Kit · 5**; test-plan's button is pressed |
+| 5 | Enter on **Kit · 5**; Enter on test-plan's remove | 5 picks listed, then 4; focus is on another pick's remove |
+| 6 | Esc | The list closes; focus is on **Kit · 4** |
+| 7 | Focus the first row; Down; Enter | Focus moves down; that row's Details open |
+| 8 | — | The page sent nothing but reads |
 
 </details>
 
