@@ -1939,7 +1939,7 @@ def test_a_pick_removed_while_a_public_copy_is_chosen_is_asked_again(browser, at
         panel, use = to_catalog("a11y-check")
         by_keys(line)
         by_keys(main.locator('[data-focus="kit:clear"]'))
-        expect(main.locator(".kit-line")).to_have_count(0)
+        expect(main.locator(".kit-open")).to_have_count(0)
         use.click()
         expect(panel.get_by_role("heading", name="Review kit")).to_have_count(0)
         expect(panel.get_by_role("button", name="Download", exact=True)).to_have_count(0)

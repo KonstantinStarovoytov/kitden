@@ -6,7 +6,7 @@
 // only adds a row to the tray.
 import { getJson, query } from "./api.js";
 import { chooseButton, offLine, showChoice } from "./clients-choice.js";
-import { addedWords, draftOf, draftPicks, dropDraft, hasPicks, holdDraft, KIT_WORDS, kitAction, kitBlocked, kitLine, kitRows, onDraft, reviewDraft, rowButton, skippedNote, switchLine } from "./kit-draft.js";
+import { addedWords, draftOf, draftPicks, dropDraft, hasPicks, holdDraft, KIT_WORDS, kitAction, kitBlocked, kitLine, kitRows, onDraft, placeLine, reviewDraft, rowButton, skippedNote, switchLine } from "./kit-draft.js";
 import { KIT_ITEMS, openShare, SHARE, SHARE_TITLE } from "./kit-share.js";
 import { clientsHere, startProject } from "./kits.js";
 import { button, el, focusTreeRow, gridCell, gridKeys, icon, joinWords, plural, treeRow } from "./dom.js";
@@ -632,11 +632,13 @@ function markKitRows(rows, kit) {
   }
 }
 
-// Above the rows: the question, or the Kit line; then, with a task on, the room left and the rows
-// skipped.
+// Above the rows: the question, or the Kit line (with a task on, also before the first pick); then,
+// with a task on, the room left and the rows skipped.
 function kitLines(kit) {
   const out = [];
+  const where = (draft) => `${projectLabel(draft.project)} · ${CLIENT_NAMES[draft.client] || draft.client}`;
   if (kit.state === "ask") out.push(switchLine(() => answerKit("yes"), () => answerKit("no")));
+  else if (!kit.picks && kit.state === "ok" && kit.filtered) out.push(placeLine(where(kit.draft)));
   else if (kit.picks && kit.draft) {
     const { draft } = kit;
     // Review kit while the picks can be sent; it waits while a read of the setup runs.
@@ -647,7 +649,7 @@ function kitLines(kit) {
       if (!kitFree()) review.setAttribute("aria-disabled", "true");
     }
     const line = kitLine({
-      picks: draftPicks(), where: `${projectLabel(draft.project)} · ${CLIENT_NAMES[draft.client] || draft.client}`,
+      picks: draftPicks(), where: where(draft),
       open: kitOpen, gone: goneFrom(draft), lost: kit.state === "lost", review, onOpen: () => { kitOpen = !kitOpen; render(); focusKit("kit:line"); },
       onRemove: removePick, onClear: () => { draft.session.clear(); focusSlot(); },
     });

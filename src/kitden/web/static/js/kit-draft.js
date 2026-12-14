@@ -27,6 +27,7 @@ export const KIT_WORDS = {
   resume: "Resume kit",
   gone: STATE_WORDS.missing,
   lost: "Its project or client is not here any more.",
+  from: (where) => `From ${where}`,
   review: "Review kit",
   edit: "Edit kit",
 };
@@ -204,6 +205,16 @@ export function kitLine({ picks, where, open, gone, lost = false, review = null,
   list.append(items);
   if (!lost) list.append(clear);
   line.append(list);
+  return line;
+}
+
+// The Kit line with a task on and no pick yet: only where the picks come from. It holds the
+// line's room, so no row moves on the first pick or the last removal.
+export function placeLine(where) {
+  const line = el("div", "kit-line");
+  line.setAttribute("role", "group");
+  line.setAttribute("aria-label", "Kit");
+  line.append(el("span", "muted kit-place", KIT_WORDS.from(where)));
   return line;
 }
 

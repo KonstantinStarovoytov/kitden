@@ -170,7 +170,7 @@ def test_keys_build_a_kit_from_two_tasks(page, demo, width):
     # Clear kit, and the last pick's remove, give focus to the share slot.
     press(page, line)
     press(page, main.locator('[data-focus="kit:clear"]'))
-    expect(main.locator(".kit-line")).to_have_count(0)
+    expect(main.locator(".kit-open")).to_have_count(0)
     expect(add).to_be_focused()
     if wide:
         walk_to(page, main, "test-plan")
@@ -183,7 +183,7 @@ def test_keys_build_a_kit_from_two_tasks(page, demo, width):
     press(page, line)
     for _ in range(left):
         press(page, main.locator(".kit-chips .kit-x").first)
-    expect(main.locator(".kit-line")).to_have_count(0)
+    expect(main.locator(".kit-open")).to_have_count(0)
     expect(add).to_be_focused()
 
     # The rows still move with the arrows and open their Details with Enter.
@@ -240,6 +240,64 @@ def test_the_kits_client_keeps_its_whole_name_in_its_column_head(page, demo, wid
     expect(
         page.locator("#drawer").get_by_role("heading", name="Choose project and client")
     ).to_be_visible()
+
+
+UNDER = """([x, y]) => {
+  const hit = document.elementFromPoint(x, y);
+  const pick = hit && hit.closest('.kit-pick');
+  return pick ? pick.getAttribute('aria-label') : String(hit && hit.className);
+}"""
+
+
+def pressed(main) -> list[str]:
+    return [
+        b.get_attribute("aria-label") or ""
+        for b in main.locator('.kit-pick[aria-pressed="true"]').all()
+    ]
+
+
+def list_top(main) -> float:
+    return main.locator('[role="treegrid"]').evaluate("n => n.getBoundingClientRect().top")
+
+
+@pytest.mark.parametrize("motion", ["no-preference", "reduce"])
+@pytest.mark.parametrize("width", [768, 1280])
+def test_two_presses_on_one_spot_never_pick_the_neighbour(page, demo, width, motion):
+    """The first pick and the last removal move no row: two presses at one point, 165 ms or
+    320 ms apart, both land on the same row's button, so the Kit holds that skill or nothing."""
+    page.emulate_media(reduced_motion=motion)
+    main = choose_claude_code(page, width)
+    # The List's own motion after the client was chosen ends first.
+    page.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running')")
+    target = main.get_by_role("button", name="Add ui-review to kit")
+    box = target.bounding_box()
+    assert box
+    spot = [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2]
+    zero = list_top(main)
+
+    def twice(gap: int) -> None:
+        for _ in range(2):
+            assert "ui-review" in page.evaluate(UNDER, spot), page.evaluate(UNDER, spot)
+            page.mouse.click(*spot)
+            page.wait_for_timeout(gap)
+        page.wait_for_timeout(400)  # any motion ends
+        assert "ui-review" in page.evaluate(UNDER, spot), page.evaluate(UNDER, spot)
+        assert set(pressed(main)) <= {"Remove ui-review from kit"}, pressed(main)
+
+    for gap in (165, 320):
+        # The first pick, then its removal.
+        twice(gap)
+        expect(main.locator(".kit-open")).to_have_count(0)
+        assert list_top(main) == zero
+        # One pick in, then the last removal and a pick again.
+        page.mouse.click(*spot)
+        expect(main.locator('[data-focus="kit:line"]')).to_have_text("Kit · 1")
+        page.wait_for_timeout(400)
+        assert list_top(main) == zero
+        twice(gap)
+        expect(main.locator('[data-focus="kit:line"]')).to_have_text("Kit · 1")
+        page.mouse.click(*spot)
+        expect(main.locator(".kit-open")).to_have_count(0)
 
 
 @pytest.mark.parametrize("width", [1280, 1600])

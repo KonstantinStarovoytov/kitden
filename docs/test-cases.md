@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-83 cases with a test · 8 with no test yet.
+84 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1501,7 +1501,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 14</summary>
+<summary><b>Kit draft</b> · 15</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1520,8 +1520,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 6 | Esc | The list closes; focus is on **Kit · N** |
 | 7 | Enter on **Kit · N**, then Esc at once | The list opens, then closes; focus stays on **Kit · N** |
 | 8 | — | The Kit's action, **Kit · N** and every shown row button are inside the window |
-| 9 | Open the list; Enter on **Clear kit** | The line goes; focus is on the Kit's action |
-| 10 | Add again (from 520 px test-plan's row button, at 390 px the Kit's action); open the list; remove each | The line goes; focus is on the Kit's action |
+| 9 | Open the list; Enter on **Clear kit** | **Kit · N** goes; focus is on the Kit's action |
+| 10 | Add again (from 520 px test-plan's row button, at 390 px the Kit's action); open the list; remove each | **Kit · N** goes; focus is on the Kit's action |
 | 11 | Focus the first row; Down; Enter | Focus moves down; that row's Details open |
 | 12 | — | The page sent nothing but reads |
 
@@ -1704,6 +1704,20 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as L70; Enter on **Add 4 to kit** | The right edge of **Review kit** is the List's right edge |
+
+</details>
+<details>
+<summary>L83. Two presses on one spot never pick the neighbour</summary>
+
+**Why:** the first pick pushed the rows down, so a second press at the same spot picked the next skill<br>
+**Test:** `test_kit_draft.py::test_two_presses_on_one_spot_never_pick_the_neighbour`<br>
+**Browsers:** all three, every night, 768 and 1280 px wide, with and without reduced motion
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L70 | "From atlas · Claude Code" over the rows |
+| 2 | Two clicks on ui-review's Kit button at one spot, 165 ms apart (then 320 ms) | Both land on ui-review's button; the Kit holds ui-review or nothing; the List's top did not move |
+| 3 | One click, then two more at the same spot | The same, for the last removal |
 
 </details>
 

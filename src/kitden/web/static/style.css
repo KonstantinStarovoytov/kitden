@@ -1417,11 +1417,13 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 /* The Kit's client: its tile is the button, 24 px to press in the tile's 18 px of room, with a small folder on its corner. */
 .btn.kit-client { position: relative; flex: none; width: 24px; height: 24px; min-height: 24px; margin: -3px; padding: 0; justify-content: center; color: var(--route); }
 .btn.kit-client > .ic { position: absolute; right: -2px; bottom: -2px; padding: 1px; border-radius: 3px; background: var(--canvas); }
-.kit-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; max-width: 912px; margin: -4px 0 12px; font-size: 12px; }
+/* The line keeps one height from no pick to the first: the place gives way (cut, never wrapped)
+   before Kit · N and Review kit, and the line is a small button's height without them. */
+.kit-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 26px; max-width: 912px; margin: -4px 0 12px; font-size: 12px; }
 .kit-line .btn.kit-open { gap: 6px; }
 .kit-line .kit-review { margin-left: auto; }
 .kit-line .btn.kit-open[aria-expanded="true"] > .ic:last-child { transform: rotate(180deg); }
-.kit-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-place { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kit-picks { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; max-height: 132px; overflow-y: auto; }
 .kit-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: 100%; margin: 0; padding: 0; list-style: none; }
 .kit-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 2px 1px 8px; border: 1px solid var(--wire); border-radius: 12px; }

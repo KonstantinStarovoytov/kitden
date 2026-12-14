@@ -1058,8 +1058,9 @@ function kitList({ columns = CODEX_ONLY, more = [] } = {}) {
   };
 }
 const mapped = (id, name, kit) => ({ id, name, kind: 'skill', by: { codex: 'on' }, through: {}, items: { codex: [`c-${name}`] }, here: {}, source: 'Your skills', technical: {}, kit });
-function kitMap({ without = [], more = [] } = {}) {
-  const items = EXAMPLE.filter(([name]) => !without.includes(name)).map(([name]) => mapped(`r-${name}`, name, { codex: { id: `c-${name}` } }));
+// `why`: a skill's copy the server no longer lets go in, with its reason (still in `items`).
+function kitMap({ without = [], more = [], why = {} } = {}) {
+  const items = EXAMPLE.filter(([name]) => !without.includes(name)).map(([name]) => mapped(`r-${name}`, name, { codex: why[name] ? { why: why[name] } : { id: `c-${name}` } }));
   return { clients: MAP.clients, skill_rules: {}, groups: [
     { key: 'skills', name: 'Your skills', icon: 'user-round', kind: 'skills', items: [...items, ...more] },
     { key: 'built_in_codex', name: 'Built into Codex', icon: 'package-open', kind: 'built_in', items: [mapped('r-skill-creator', 'skill-creator', { codex: { why: 'Built into Codex' } })] },
@@ -1115,7 +1116,7 @@ test('the plan example: UI & design adds 4, Testing adds 2 more, again adds noth
     await showKit();
     await pickTask('UI & design');
     assert.equal(slot().textContent, 'Add 4 to kit');
-    assert.equal(kitLineNode(), null);
+    assert.deepEqual(texts(kitLineNode()), ['From atlas · Codex']);
     assert.equal(kitButton('a11y-check').getAttribute('aria-label'), 'Add a11y-check to kit');
     renders = 0;
     await press(slot());
@@ -1142,6 +1143,31 @@ test('the plan example: UI & design adds 4, Testing adds 2 more, again adds noth
     assert.equal(slot().textContent, 'No skills to add');
     const skipped = walk(main).find((n) => n.classList.contains('kit-skipped'));
     assert.deepEqual(texts(skipped), ['1 skipped', 'skill-creator · Built into Codex']);
+  } finally {
+    await endKit();
+  }
+});
+
+test('with a task on and a known place the Kit line stands before the first pick, saying only where from', async () => {
+  try {
+    await showKit();
+    await pickTask('Testing');
+    assert.deepEqual(texts(kitLineNode()), ['From atlas · Codex']);
+    assert.equal(node(main, 'kit:line'), null);
+    assert.equal(node(main, 'kit:review'), null);
+    await press(kitButton('test-plan'));
+    assert.deepEqual(texts(kitLineNode()), ['Kit · 1', 'atlas · Codex', 'Review kit']);
+    // The last removal brings the place back, in the same line.
+    await press(kitButton('test-plan'));
+    assert.deepEqual(texts(kitLineNode()), ['From atlas · Codex']);
+    // No task: no line.
+    await pickTask('All items');
+    assert.equal(kitLineNode(), null);
+    // Several clients and none chosen: the place is not known, no line.
+    dropDraft();
+    await showKit({ list: kitList({ columns: COLUMNS }) });
+    await pickTask('Testing');
+    assert.equal(kitLineNode(), null);
   } finally {
     await endKit();
   }
@@ -1316,7 +1342,7 @@ test('the Kit line lists every pick, removes one, Clear kit keeps the task, the 
     await press(node(main, 'kit:line'));
     await press(node(main, 'kit:clear'));
     assert.deepEqual(picked(), []);
-    assert.equal(kitLineNode(), null);
+    assert.deepEqual(texts(kitLineNode()), ['From atlas · Codex']);
     assert.equal(taskWords(), 'Testing');
     // Clearing the task keeps the picks; the line stays in the mixed List.
     await press(kitButton('test-plan'));
