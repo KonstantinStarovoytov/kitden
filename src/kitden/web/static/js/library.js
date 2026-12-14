@@ -517,11 +517,13 @@ function kitHere(answer, shown, counts) {
   const draft = draftOf();
   const filtered = Boolean(counts) && task !== "all";
   const picks = hasPicks();
+  // A question the page asked itself (`why`) goes once its reason does: the person went back.
+  if (kitAsk && kitAsk.why && kitBlocked(draft, { ...kitPlace(answer.columns), asking: false }) !== kitAsk.why) kitAsk = null;
   let scope = "choose";
   if (picks) {
     const why = kitBlocked(draft, kitPlace(answer.columns));
-    if (why === "project") kitAsk = { yes: () => dropDraft(), no: () => switchProject(draft.project) };
-    else if (why === "hidden") kitAsk = { yes: () => dropDraft(), no: () => chooseHidden(hiddenClients().filter((id) => id !== draft.client), []) };
+    if (why === "project") kitAsk = { why, yes: () => dropDraft(), no: () => switchProject(draft.project) };
+    else if (why === "hidden") kitAsk = { why, yes: () => dropDraft(), no: () => chooseHidden(hiddenClients().filter((id) => id !== draft.client), []) };
     scope = why === "lost" ? "lost" : kitAsk ? "ask" : "ok";
   } else if (draft && draft.project === startProject() && clients.includes(draft.client) && (!draft.implicit || clients.length === 1)) scope = "ok";
   else if (startProject() && clients.length === 1) {

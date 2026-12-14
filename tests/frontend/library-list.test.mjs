@@ -1484,6 +1484,34 @@ test('another project with picks asks first; Cancel goes back to the old one', a
   }
 });
 
+test("back in the Kit's project, the question the page asked goes: the Kit line, Review kit and the picks are there", async () => {
+  const projects = [{ id: 'a', path: '/home/work/atlas' }, { id: 'b', path: '/home/work/web' }];
+  const redraw = async (project) => {
+    Object.assign(state, { project });
+    await loadLibrary();
+    main.replaceChildren();
+    renderLibrary(main);
+  };
+  try {
+    await showKit();
+    await pickTask('UI & design');
+    await press(slot());
+    data.projects = projects;
+    await redraw('b');
+    assert.ok(texts(kitLineNode()).includes('Clear this Kit and switch?'));
+    // Back, as the browser's Back or the top bar does it: nothing is switched any more.
+    await redraw('a');
+    assert.equal(texts(main).includes('Clear this Kit and switch?'), false);
+    assert.ok(texts(kitLineNode()).includes('Kit · 4'));
+    assert.equal(node(main, 'kit:review').textContent, 'Review kit');
+    assert.equal(picked().length, 4);
+  } finally {
+    Object.assign(state, { project: 'a' });
+    data.projects = [{ id: 'a', path: '/home/work/atlas' }];
+    await endKit();
+  }
+});
+
 test('Share setup… with a draft offers to resume it or clear it first', async () => {
   const drawer = pages['#drawer'];
   try {
