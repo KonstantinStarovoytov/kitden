@@ -64,6 +64,10 @@ The search box at the top, "Search skills, plugins, servers and tools…", searc
 setup from any tab: a server or a tool opens the Gateway with the matches, anything else the
 Library. In the List, **+** in a client's column adds the item there (point at it for what it
 adds); **Add missing plugins and skills…** shows only when one client lacks something another has.
+**Task** narrows Installed to skills for one task: UI & design, Code review, Testing, Docs,
+Automation, or **Other** for none of them. Kitden guesses a skill's tasks from its name and
+description. To correct a guess, use **Tasks** in the skill's Details; **Use automatic** goes back
+to the guess. The correction stays in this browser and changes no file.
 On the map, a group of two or more starts folded as a stack of cards. Press a stack to open it;
 a big group shows five at a time, with the rest in the stack below. **Collapse** folds it again.
 When you select a client, a stack that holds some of its items shows those in front and says how

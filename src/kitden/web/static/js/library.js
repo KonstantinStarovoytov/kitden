@@ -13,7 +13,8 @@ import { addHeadButton, headActions, glidePill, modeSwitch, switchedNow } from "
 import { CALM, afterDrawn, afterOldPage, animate, entrance, glide, reducedMotion, rise } from "./motion.js";
 import { projectNote } from "./offer.js";
 import { isPanelOpen, openInfo, panelState, previewButton, projectLabel, review } from "./panel.js";
-import { banner, CLIENT_NAMES, flag, folderName, lookFor, mark, morphSocket, scopeBar, setHint, shownClients, skeleton, socket, sourceLines, staleNote } from "./parts.js";
+import { filterByTask, fixedTasks, taskLabel, taskMenuRows, TASK_WORDS } from "./library-tasks.js";
+import { banner, chatMenu, CLIENT_NAMES, flag, folderName, lookFor, mark, morphSocket, scopeBar, setHint, shownClients, skeleton, socket, sourceLines, staleNote } from "./parts.js";
 import { afterShared, arrival, current, currentError, data, freshness, go, libraryShows, projectPath, render, retry, sameSel, setState, state, takeArrival } from "./store.js";
 import { cellWaits, markedRows, onTray } from "./tray.js";
 
@@ -388,7 +389,7 @@ function renderList(main) {
   const fresh = cache.key === key && cache.at >= freshness.reloadStartedAt;
   const failed = cache.errorKey === key ? cache.error : null;
   // Before any early return: an empty List after a project switch still moves its Details on.
-  followProject();
+  followProject(Boolean(answer || failed));
   if (answer && !answer.columns.length) {
     main.append(noClients());
     return;
@@ -396,7 +397,11 @@ function renderList(main) {
   // The Map's line (library-map.js): here too, once rows or none are read.
   const off = answer ? offLine(data.clients) : null;
   if (off) main.append(off);
-  const tools = toolbar(answer);
+  // A selection that arrived (from another place, Back, Forward or a link) opens once its rows
+  // and the map read its Details are drawn from are in; its group unfolds for it.
+  const arrived = answer && fresh && mapRead() ? arrivalIn(answer) : null;
+  const { shown, counts } = byTask(answer, asked, arrived);
+  const tools = toolbar(answer, counts);
   main.append(tools);
   const show = tools.querySelector(".seg");
   if (show) glide(show, show.querySelector('[aria-pressed="true"]'), "library-show", { duration: 280 });
@@ -410,12 +415,10 @@ function renderList(main) {
   if (hidden) main.append(hidden);
   for (const note of answer.notes) main.append(el("p", "note", note));
   main.append(sourceBox());
-  // A selection that arrived (from another place, Back, Forward or a link) opens once its rows
-  // and the map read its Details are drawn from are in; its group unfolds for it.
-  const arrived = fresh && mapRead() ? arrivalIn(answer) : null;
-  const rows = listRows(answer, searchOpen(answer, asked.q), onList.folded);
+  const rows = listRows(shown, searchOpen(shown, asked.q), onList.folded);
   if (!rows.length) {
-    main.append(emptyState(asked));
+    // A task that keeps nothing of a List that has rows: Clear task, and the search stays.
+    main.append(shown !== answer && answer.groups.length ? noTaskRows() : emptyState(asked));
     finish(rows);
     return;
   }
@@ -439,10 +442,11 @@ function mapRead() {
 
 // Another project drawn in place: Details a row opened follow the same item, drawn for that
 // project, or close when it is gone (library-details.js). It waits for the map read of that
-// project, which the Details are drawn from (app.js reads it beside the List's rows).
-function followProject() {
+// project, which the Details are drawn from (app.js reads it beside the List's rows), and for
+// the List's rows of it or their failure (`rows`), which a skill's Tasks are drawn from.
+function followProject(rows) {
   const failed = Boolean(currentError("libraryMap"));
-  if (onList.project === state.project || (!current("libraryMap") && !failed)) return;
+  if (onList.project === state.project || !rows || (!current("libraryMap") && !failed)) return;
   const had = onList.project !== null && onList.selected;
   onList.project = state.project;
   if (!had) return;
@@ -452,9 +456,73 @@ function followProject() {
   libraryDetails(id, { follow: true });
 }
 
-// Installed | Differences, "Needs attention" when something does (Overview links use it), and
-// "Add missing plugins and skills…".
-function toolbar(answer) {
+// The Task menu's choice ("all": All items). It lives in this tab's memory only: not in the
+// address, not in storage. Differences and the Map leave it out and keep it for Installed.
+let task = "all";
+
+// The answer as Installed shows it for the task, and each choice's count (none in Differences:
+// `shown` is the answer). A skill's tasks are the person's own where Details corrected them. A
+// link to a row the task hides clears the task, so the row opens.
+function byTask(answer, asked, arrived) {
+  if (!answer || asked.show === "diff") return { shown: answer, counts: null };
+  const tasksOf = fixedTasks(answer, asked.project);
+  let listed = filterByTask(answer, task, tasksOf);
+  if (arrived && task !== "all" && !holdsRow(listed.answer, arrived)) {
+    task = "all";
+    listed = filterByTask(answer, task, tasksOf);
+  }
+  return { shown: listed.answer, counts: listed.counts };
+}
+
+// The List's skill a row's Details show (`id`: "item:<id>"), the answer it is in and that
+// answer's project; null on the Map, or when the List of this project has none (not read yet,
+// or not a top-level skill).
+export function listSkill(id) {
+  if (libraryMode() === "map") return null;
+  const answer = cache.answer && cache.asked.project === state.project ? cache.answer : null;
+  if (!answer || !id || !id.startsWith("item:")) return null;
+  const entry = answer.groups.flatMap((group) => group.items).find((item) => `item:${item.id}` === id);
+  return entry && entry.kind === "skill" ? { entry, answer, project: cache.asked.project } : null;
+}
+
+// A row id (a group's or an item's) the answer draws. A plugin's part is never in a task.
+const holdsRow = (answer, id) => answer.groups.some((group) => groupId(group) === id || group.items.some((item) => `item:${item.id}` === id));
+
+// A task change draws the List again from the answer it has: no request.
+function pickTask(choice) {
+  task = choice;
+  render();
+}
+
+// The Task menu: one choice at a time, each with its count; the button says the task when one is
+// on, pressed.
+function taskMenu(counts) {
+  const rows = () => taskMenuRows(counts, task).map((row) => ({ ...row, icon: null }));
+  const box = chatMenu(taskLabel(task), rows, task, pickTask, "filter:task", { id: "task", name: "Tasks", className: "btn small toggle" });
+  box.classList.add("task-pick");
+  if (task !== "all") {
+    box.firstElementChild.classList.add("chosen");
+    box.firstElementChild.setAttribute("aria-label", `${TASK_WORDS.menu}: ${taskLabel(task)}`);
+  }
+  return box;
+}
+
+// A task with no rows here. Clear task goes away in the redraw: focus moves to the Task menu.
+function noTaskRows() {
+  const box = el("div", "empty");
+  const clear = button(TASK_WORDS.clear, () => {
+    pickTask("all");
+    const menu = document.querySelector('#main [data-focus="filter:task"]');
+    if (menu) menu.focus();
+  });
+  box.append(el("strong", null, TASK_WORDS.empty), clear);
+  return box;
+}
+
+// Installed | Differences, the Task menu (Installed only: `counts`), "Needs attention" when
+// something does (Overview links use it), and "Add missing plugins and skills…", which a task
+// hides: it is about the whole project, not the task's rows.
+function toolbar(answer, counts = null) {
   const bar = el("div", "toolbar");
   const seg = el("div", "seg");
   seg.setAttribute("role", "group");
@@ -466,6 +534,7 @@ function toolbar(answer) {
     seg.append(b);
   }
   bar.append(seg);
+  if (counts) bar.append(taskMenu(counts));
   if (answer && (answer.attention || state.attention)) {
     // No number: it counts rows, and the Overview's "need your attention" counts cards.
     const toggle = button("Needs attention", () => choose({ attention: !state.attention, selected: null }), "btn small toggle");
@@ -476,7 +545,7 @@ function toolbar(answer) {
   // One review that adds what one client loads in the project and another lacks; under All
   // projects, what one client has for all projects and another lacks. Only when it has something
   // to add (the server asks the review: none with one client).
-  if (!answer || !answer.missing) return bar;
+  if (!answer || !answer.missing || (counts && task !== "all")) return bar;
   const missing = button(ADD_MISSING, () => review({ action: "project.align", targets: [], params: { project: state.project || null, chosen: null } }), "btn small");
   missing.dataset.focus = "add:missing";
   bar.append(missing);
@@ -605,7 +674,9 @@ export function listRows(answer, open = new Set(), folded = new Set()) {
     const id = groupId(group);
     const details = group.kind === "marketplace";
     const expanded = !folded.has(id);
-    rows.push({ id, key: id, parent: null, depth: 0, kind: "group", name: group.name, meta: group.note || null, flags: [], cells: null, sel: details ? { kind: "marketplace", name: group.name } : null, expanded, group: !details, icon: group.icon });
+    // While a task is on, a group says how many of its rows the task keeps, folded or not.
+    const meta = group.note || (group.matches ? plural(group.matches, "skill", "skills") : null);
+    rows.push({ id, key: id, parent: null, depth: 0, kind: "group", name: group.name, meta, flags: [], cells: null, sel: details ? { kind: "marketplace", name: group.name } : null, expanded, group: !details, icon: group.icon });
     if (!expanded) continue;
     for (const item of group.items) {
       const itemId = `item:${item.id}`;

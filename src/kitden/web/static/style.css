@@ -594,7 +594,7 @@ div.map .block.page .block-label { color: var(--ink-4); }
 .head-actions > .btn.add { padding-block: 6px; }
 .s-via { color: var(--lamp-off); }
 .s-done { color: var(--lamp-on); } .s-done .dot::after { transform: scale(1); }
-.btn.toggle[aria-pressed="true"] { background: var(--route-soft); border-color: color-mix(in srgb, var(--route) 40%, var(--wire)); color: var(--route); font-weight: 600; }
+.btn.toggle[aria-pressed="true"], .btn.toggle.chosen { background: var(--route-soft); border-color: color-mix(in srgb, var(--route) 40%, var(--wire)); color: var(--route); font-weight: 600; }
 /* One quiet line each above the List: a marketplace an add brings in first, a source still read, hidden columns. */
 .page > .note, .page > .source-lines > .note, .page > .more { margin: 0 0 8px; color: var(--ink-3); font-size: 12px; }
 /* A source line that goes fades and keeps its place until the page draws again. */
@@ -1396,6 +1396,15 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .chat-tag.busy > .ic, .cmp-tag.busy > .ic { visibility: hidden; }
 .chat-tag.busy::after, .cmp-tag.busy::after { content: ""; position: absolute; right: 6px; top: 0; bottom: 0; margin: auto 0; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent; animation: spin 600ms linear infinite, fade-in 180ms var(--ease-out); }
 .ctx-tagbox > .where-menu { left: auto; right: -6px; transform-origin: top right; text-align: left; }
+/* Library's Task menu (the chat menu's look) in the List's toolbar: it opens to the right, over the sticky column heads. */
+.ctx-tagbox.task-pick { z-index: 3; font-size: inherit; color: inherit; text-align: left; }
+.task-pick > .where-menu { left: 0; right: auto; width: 240px; transform-origin: top left; }
+/* Narrow: the menu spans the toolbar, under the button, so it stays inside the window. */
+@media (max-width: 520px) {
+  .toolbar:has(> .task-pick) { position: relative; }
+  .ctx-tagbox.task-pick { position: static; }
+  .task-pick > .where-menu { top: auto; right: 0; width: auto; max-width: none; margin-top: 6px; }
+}
 /* The line on a chat picked from the menu, with the way back. */
 .ctx-other { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 900px; margin: -8px 0 18px; font-size: 13px; color: var(--ink-2); }
 .ctx-win small { grid-column: 2 / 4; font-size: 11px; color: var(--ink-3); }

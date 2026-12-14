@@ -127,6 +127,9 @@ nothing from it.
 - The page keeps a few small choices in your browser's own storage for `127.0.0.1`: the theme,
   the columns you hid in the Library, which hints you have seen and which restart notes you
   dismissed, and, while an update runs, the old version number. They never leave your browser.
+  Tasks you set for a skill in the Library are kept the same way: the task ids under a short code
+  made from the skill's name and, for a project's own skill, from the project too. The name
+  itself, a path or a description is not kept.
 
 ## When Kitden goes online
 

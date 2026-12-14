@@ -28,3 +28,6 @@ export const PICK_BAR = { selected: (n) => `${n} selected`, off: "Turn off", on:
 // On Context: the picked skills that cannot be turned off from the page.
 export const leftOut = (n) => `${n} can't be picked: ${n === 1 ? "its Details say" : "their Details say"} why`;
 export const CONTEXT_PICK_TIP = "One row in the preview for each skill, applied together. Escape lets them go.";
+// The Library's Task menu: each task's id, as views/tasks.py sends it on a skill, and its label.
+// The labels live here only.
+export const TASKS = [["ui-design", "UI & design"], ["code-review", "Code review"], ["testing", "Testing"], ["docs", "Docs"], ["automation", "Automation"]];

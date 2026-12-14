@@ -8,17 +8,20 @@ import { getJson, query } from "./api.js";
 import { $, button, el, icon, joinWords, plural } from "./dom.js";
 import { detailsCard, IN_PREVIEW, previewLook } from "./details.js";
 import { focusAfterStep, headTile, iconTile, lamp, openCard, pressOnce, projectChecklist, stepHead, tickRow, tiles } from "./gateway-details.js";
+import { listSkill } from "./library.js";
 import { initLibraryAdd } from "./library-add.js";
 import { addBody, decidedHere, lampOf, libraryThing, onLibrarySelect } from "./library-map.js";
+import { setTaskFix, taskFixes, taskKeys, unsureSkills } from "./library-tasks.js";
 import { copyBodies, offBodies, onBodies, removeBodies } from "./library-rules.js";
 import { closePanel, drawQuietly, followTray, isPanelOpen, keepFrom, panelState, review, stepTo, swapContent, technical } from "./panel.js";
 import { ALL_PROJECTS, byClientOrder, CLIENT_NAMES, folderName, mark, menuItems, ORIGIN_WORDS, SKILL_STATE_WORDS, STATE_WORDS } from "./parts.js";
 import { openContextGroup } from "./context.js";
 import { takesLine } from "./context-groups.js";
-import { current, data, loadContext, projectPath, state } from "./store.js";
+import { current, data, loadContext, projectPath, render, state } from "./store.js";
 import { say } from "./toast.js";
 import { inTray, keyFor, ruleState, trayRow } from "./tray.js";
 import { skillSwitch } from "./skill-switch.js";
+import { TASKS } from "./words.js";
 
 export const OFF_ALL = "Turn off for all projects…";
 const OFF_SOME = "Turn off in some projects…";
@@ -310,6 +313,67 @@ function afterOf(...nodes) {
   if (shown.length < 2) return shown[0] || null;
   const box = el("div");
   box.append(...shown);
+  return box;
+}
+
+// Tasks: the Task menu's tasks a List skill is in (library-tasks.js), and Other for none of them.
+// A press replaces Kitden's own guess in this browser only; Use automatic goes back to it. The
+// List's counts and rows follow at once, with no request; no skill, client or Kit file changes.
+// A skill Kitden cannot tell from another of its name keeps the guess, and says why. Null for
+// what is not a skill of the List (`id`: the row's "item:<id>").
+const TASK_CHOICES = [...TASKS, ["other", "Other"]];
+const USE_AUTOMATIC = "Use automatic";
+const UNSURE_TASKS = "Automatic: another skill has this name.";
+export function tasksNode(id) {
+  const found = listSkill(id);
+  if (!found) return null;
+  const { entry, answer, project } = found;
+  const box = el("div", "skill-switch");
+  box.append(el("p", "sw-scope", "Tasks"));
+  const key = taskKeys(answer, project).get(entry);
+  const own = () => Object.hasOwn(taskFixes(), key);
+  const shown = () => (own() ? taskFixes()[key] : entry.tasks || []);
+  const unsure = unsureSkills(answer).has(entry.id);
+  if (unsure || !key) {
+    const labels = TASKS.filter(([task]) => (entry.tasks || []).includes(task)).map(([, label]) => label);
+    box.append(el("p", null, labels.length ? labels.join(", ") : "Other"));
+    if (unsure) box.append(el("p", "sw-scope", UNSURE_TASKS));
+    return box;
+  }
+  const choices = el("div", "chips");
+  choices.setAttribute("role", "group");
+  choices.setAttribute("aria-label", "Tasks");
+  const toggles = TASK_CHOICES.map(([task, label]) => {
+    const node = button(label, () => pick(task), "btn small toggle");
+    node.dataset.task = task;
+    return node;
+  });
+  const automatic = button(USE_AUTOMATIC, () => {
+    setTaskFix(key, null);
+    changed();
+    toggles[0].focus();
+  }, "btn ghost small");
+  choices.append(...toggles, automatic);
+  box.append(choices);
+  // Other is on with no task; a task turns it off, and Other takes every task off.
+  function pick(task) {
+    const now = shown();
+    if (task === "other" && !now.length) return;
+    const next = task === "other" ? [] : now.includes(task) ? now.filter((one) => one !== task) : [...now, task];
+    setTaskFix(key, next);
+    changed();
+  }
+  function show() {
+    const now = shown();
+    for (const node of toggles) node.setAttribute("aria-pressed", String(node.dataset.task === "other" ? !now.length : now.includes(node.dataset.task)));
+    automatic.hidden = !own();
+  }
+  // The List draws again from the answer it has.
+  function changed() {
+    show();
+    render();
+  }
+  show();
   return box;
 }
 
@@ -653,6 +717,7 @@ function showLibrary(id, { step = null } = {}) {
   }
   const card = cardOf(thing, context(thing.answer), id);
   const block = thing.block;
+  if (block && block.kind === "skill") card.text = tasksNode(id);
   if (block && (block.kind === "plugin" || block.kind === "skill")) card.after = afterOf(card.after, takesNode(block.item, id));
   // A skill inside a plugin: what it takes, found by its plugin and its own name.
   if (block && block.kind === "part" && block.label.words === "Skill") {

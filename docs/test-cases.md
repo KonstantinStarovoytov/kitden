@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-65 cases with a test · 8 with no test yet.
+69 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1443,6 +1443,58 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Check tidy and fmt; tidy's checked copy goes; **Preview selected** | "Check this skill's source again." on tidy |
 | 2 | **Check selected sources** with both still ticked; **Check** | tidy and fmt say "Checked" |
 | 3 | **Preview selected** | "2 changes in preview" in the tray |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Task menu</b> · 3</summary>
+
+<details>
+<summary>L66. Keys only: pick a task, Esc, and Clear task keeps the search</summary>
+
+**Why:** a person could not find the skills for one task, or would lose the search when a task has none<br>
+**Test:** `test_task_menu.py::test_keys_pick_a_task_escape_and_clear_task`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with test-plan and webapp-testing in ~/.claude/skills. Open Library → List | The **Task** button shows; brandkit is listed |
+| 2 | Focus **Task**, Enter; arrows to **Testing**, Enter | The button says "Testing"; test-plan and webapp-testing show, brandkit does not; no new read of the List |
+| 3 | Enter, then Esc | The menu closes; focus is on the button; it still says "Testing" |
+| 4 | Pick **Other**, then search for test-plan | "No skills to show" and **Clear task** |
+| 5 | Focus **Clear task**, Enter | The button says "Task"; only test-plan shows; the search stays; focus is on the button |
+
+</details>
+<details>
+<summary>L67. A skill's tasks corrected in Details, then automatic again</summary>
+
+**Why:** a person could not fix a wrong guess, or the fix would change files or the preview<br>
+**Test:** `test_task_menu.py::test_a_correction_in_details_moves_the_counts_and_use_automatic_brings_them_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: as L66. Open Library → List; open the **Task** menu | Note each choice's count |
+| 2 | Open test-plan's Details | **Tasks** has **Testing** pressed; no **Use automatic** |
+| 3 | Press **Docs** | **Docs** is pressed; the menu's Docs count is one more, Testing the same |
+| 4 | Press **Use automatic** | **Docs** is not pressed; focus is on **UI & design**; every count is as in step 1 |
+| 5 | — | Files in the home, the Changes list and the preview tray are the same as before step 2 |
+
+</details>
+<details>
+<summary>L68. The open menu stays inside a narrow window</summary>
+
+**Why:** in a phone-wide window the menu would stick out and push the page sideways<br>
+**Test:** `test_task_menu.py::test_the_open_menu_stays_inside_a_narrow_window`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: as L66, in a window 320 px wide (then 390 px). Open Library → List; focus **Task**, Enter | The menu is inside the window; the page does not scroll sideways |
+| 2 | Esc; pick **UI & design**, then open the menu again | The same |
+| 3 | Esc; pick **Code review**, then open the menu again | The same |
 
 </details>
 

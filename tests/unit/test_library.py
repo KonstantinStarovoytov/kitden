@@ -1,6 +1,7 @@
 """The Library: what each client has on this computer and what it can add, in one list."""
 
 import json
+import re
 import shutil
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -1423,3 +1424,90 @@ def test_the_list_shows_codex_own_skills_in_their_own_group(tmp_path):
     }
     creator = next(i for i in groups["skills"]["items"] if i["name"] == "skill-creator")
     assert creator["cells"]["codex"]["add"] is not None
+
+
+# The Task menu's tasks -------------------------------------------------------------------------
+
+
+def test_the_list_gives_tasks_on_top_level_skills_only(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    _skill_with(home / ".claude/skills", "changelog", "Drafts notes; runs release automation.")
+    _skill_with(home / ".claude/skills", "notes", "Runs an accessibility audit.")
+    answer = _list(home)
+    entries = [i for g in answer["groups"] for i in g["items"]]
+    skills = [i for i in entries if i["kind"] == "skill"]
+    others = [i for i in entries if i["kind"] != "skill"]
+    assert skills and others
+    assert all(isinstance(i["tasks"], list) for i in skills)
+    assert not [i["name"] for i in others if "tasks" in i]
+    parts = [p for i in entries for p in i.get("parts", [])]
+    assert parts and not [p["name"] for p in parts if "tasks" in p]
+    named = _items(answer)
+    # The description is read with the name when the row is surely the same skill.
+    assert named["changelog"]["tasks"] == ["docs", "automation"]
+    assert named["notes"]["tasks"] == ["testing"]
+    # No description leaves the server: only the small task ids do.
+    said = json.dumps(answer)
+    assert "release automation" not in said and "accessibility audit" not in said
+    assert '"description"' not in said
+    # A skill's id is the row key, a hash: the page keeps a task correction by it, so it must
+    # never show a name or a path (library-tasks.js keeps only such ids).
+    assert all(re.fullmatch(r"[0-9a-f]{16}", i["id"]) for i in skills)
+    assert not [i["name"] for i in skills if i["name"] in i["id"]]
+
+
+def test_a_name_two_sources_share_gets_tasks_from_the_name_alone(tmp_path):
+    # Codex's own skill-creator and the user's: which description belongs to which row is not
+    # sure, so neither is read.
+    home = own_skills_home(tmp_path, ".claude/skills")
+    for folder in (home / ".claude/skills", home / ".codex/skills/.system"):
+        _skill_with(folder, "skill-creator", "Drafts a code review for a skill.")
+    _skill_with(home / ".claude/skills", "notes", "Drafts a code review.")
+    answer = _list(home)
+    creators = [i for g in answer["groups"] for i in g["items"] if i["name"] == "skill-creator"]
+    assert len(creators) == 2
+    assert [i["tasks"] for i in creators] == [[], []]
+    assert _items(answer)["notes"]["tasks"] == ["code-review"]
+
+
+def test_tasks_read_no_file(tmp_path, monkeypatch):
+    # The tasks come from what the list already holds: with them, the List opens no more files
+    # than without them (each run after a first one, so every cache is warm).
+    import builtins
+    import io
+
+    import kitden.views.library as library_view
+
+    home = build_demo_home(tmp_path, "medium")
+    _skill_with(home / ".claude/skills", "changelog", "Runs release automation.")
+    inventory = build_inventory(home)
+    adapters = {a.id: a for a in default_adapters(home)}
+    opened: list[str] = []
+    real_open = builtins.open
+
+    def counting(file, *args, **kwargs):
+        opened.append(str(file))
+        return real_open(file, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", counting)
+    monkeypatch.setattr(io, "open", counting)
+
+    def opens(tasks, description) -> list[str]:
+        with monkeypatch.context() as patch:
+            patch.setattr(library_view, "skill_tasks", tasks)
+            patch.setattr(library_view, "_own_description", description)
+            library_list(inventory, adapters, None)
+            opened.clear()
+            library_list(inventory, adapters, None)
+        return sorted(opened)
+
+    # "Without" leaves out both the matching and the choice of description, so a read added to
+    # either shows up as a difference.
+    real = (library_view.skill_tasks, library_view._own_description)
+    without = opens(lambda name, description="": [], lambda row: "")
+    assert without, "the List reads files on each run"
+    assert opens(*real) == without
+
+
+def _skill_with(folder: Path, name: str, description: str) -> None:
+    _write(folder / name / "SKILL.md", f"---\nname: {name}\ndescription: {description}\n---\n")

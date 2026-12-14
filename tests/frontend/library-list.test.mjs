@@ -58,6 +58,7 @@ function element(tagName) {
     replaceChildren(...nodes) { for (const n of [...node.children]) detach(n); node.append(...nodes); },
     contains(other) { for (let at = other; at; at = at.parentNode) if (at === node) return true; return false; },
     focus() { globalThis.document.activeElement = node; },
+    scrollIntoView() {},
     matches: () => false,
     closest(selector) {
       for (let at = node; at; at = at.parentNode) {
@@ -168,9 +169,9 @@ const hows = [];
 onLibrarySelect((id, how) => { selected.push(id); hows.push(how); });
 
 // Draw the List once its rows are read.
-async function showList({ show = 'mine', attention = false, q = '', project = '', list = LIST } = {}) {
+async function showList({ show = 'mine', attention = false, q = '', project = '', list = LIST, projects = [{ id: 'a', path: '/home/work/atlas' }] } = {}) {
   answers['/api/library-list'] = list;
-  Object.assign(data, { libraryMap: MAP, projects: [{ id: 'a', path: '/home/work/atlas' }] });
+  Object.assign(data, { libraryMap: MAP, projects });
   data.scope.libraryMap = project;
   Object.assign(state, { view: 'library', mode: 'list', kind: 'plugin', show, attention, q, project, selected: null, category: '' });
   freshness.reloadStartedAt = performance.now();
@@ -663,4 +664,374 @@ test("a plugin's name with markup is drawn as text", async () => {
   const name = walk(rowOf('item:m1')).find((n) => n.classList.contains('name'));
   assert.equal(name.textContent, '<b>x</b>');
   assert.ok(!walk(rowOf('item:m1')).some((n) => n.tagName === 'b' || n.tagName === 'B'));
+});
+
+// The Task menu ----------------------------------------------------------------------------------
+
+const { filterByTask, taskMenuRows } = await import('../../src/kitden/web/static/js/library-tasks.js');
+
+// Skills with the tasks the server gave them (views/tasks.py), a plugin with a skill inside, a
+// built-in and a hook. a11y-check is in two tasks; skill-creator and imagegen in none.
+const on3 = () => ({ claude_code: cell('on'), codex: cell('on'), cursor: cell('none') });
+const skill = (id, name, tasks, fields = {}) => item(id, 'skill', name, on3(), { source: 'Claude Code', tasks, ...fields });
+const TASK_LIST = {
+  columns: COLUMNS,
+  attention: 0,
+  missing: true,
+  notes: [],
+  groups: [
+    { key: 'marketplace:demo-market', name: 'demo-market', icon: 'store', kind: 'marketplace', note: 'A note about the marketplace.', items: [LIST.groups[0].items[0]] },
+    { key: 'skills', name: 'Your skills', icon: 'user-round', kind: 'skills', items: [
+      skill('fd', 'frontend-design', ['ui-design']),
+      skill('a11y', 'a11y-check', ['ui-design', 'testing']),
+      skill('tp', 'test-plan', ['testing']),
+      skill('wd', 'write-docs', ['docs']),
+      skill('sc', 'skill-creator', []),
+    ] },
+    { key: 'built_in_codex', name: 'Built into Codex', icon: 'package-open', kind: 'built_in', items: [
+      skill('img', 'imagegen', [], { source: 'Built into Codex' }),
+    ] },
+    LIST.groups[2],
+  ],
+};
+const ids = (answer) => answer.groups.flatMap((g) => g.items.map((i) => i.id));
+
+test('filterByTask keeps the skills of one task and counts every choice before it', () => {
+  const before = JSON.stringify(TASK_LIST);
+  const { answer, counts } = filterByTask(TASK_LIST, 'testing');
+  // Overlapping tasks: a11y-check is in UI & design and in Testing.
+  assert.deepEqual(ids(answer), ['a11y', 'tp']);
+  assert.deepEqual(counts, { all: 8, skills: 6, 'ui-design': 2, 'code-review': 0, testing: 2, docs: 1, automation: 0, other: 2 });
+  assert.deepEqual(ids(filterByTask(TASK_LIST, 'ui-design').answer), ['fd', 'a11y']);
+  // Other: the skills with no task, the built-in too. All skills: every top-level skill, no
+  // plugin, part or hook.
+  assert.deepEqual(ids(filterByTask(TASK_LIST, 'other').answer), ['sc', 'img']);
+  assert.deepEqual(ids(filterByTask(TASK_LIST, 'skills').answer), ['fd', 'a11y', 'tp', 'wd', 'sc', 'img']);
+  // Empty groups go, and a kept group's note too; each kept group says how many it holds.
+  assert.deepEqual(answer.groups.map((g) => [g.key, g.note ?? null, g.matches]), [['skills', null, 2]]);
+  // All items is the answer itself; the original is never changed.
+  assert.equal(filterByTask(TASK_LIST, 'all').answer, TASK_LIST);
+  assert.equal(JSON.stringify(TASK_LIST), before);
+});
+
+test('filterByTask counts distinct rows and takes the tasks from tasksOf', () => {
+  // The same row in two groups counts once.
+  const twice = { ...TASK_LIST, groups: [...TASK_LIST.groups, { key: 'project', name: 'Only this project', icon: 'folder', kind: 'project', items: [skill('a11y', 'a11y-check', ['ui-design', 'testing'])] }] };
+  const { counts } = filterByTask(twice, 'testing');
+  assert.equal(counts.testing, 2);
+  assert.equal(counts.skills, 6);
+  // A caller's own tasks win over the server's (corrections in Details use this).
+  const mine = filterByTask(TASK_LIST, 'docs', (entry) => (entry.id === 'sc' ? ['docs'] : entry.tasks));
+  assert.deepEqual(ids(mine.answer), ['wd', 'sc']);
+  assert.equal(mine.counts.other, 1);
+});
+
+test('taskMenuRows hides empty choices but the active one and All items', () => {
+  const { counts } = filterByTask(TASK_LIST, 'all');
+  const rows = (choice, c = counts) => taskMenuRows(c, choice).map((r) => `${r.label} ${r.count}`);
+  assert.deepEqual(rows('all'), ['All items 8', 'All skills 6', 'UI & design 2', 'Testing 2', 'Docs 1', 'Other 2']);
+  assert.deepEqual(rows('automation'), ['All items 8', 'All skills 6', 'UI & design 2', 'Testing 2', 'Docs 1', 'Automation 0', 'Other 2']);
+  const none = { all: 1, skills: 0, 'ui-design': 0, 'code-review': 0, testing: 0, docs: 0, automation: 0, other: 0 };
+  assert.deepEqual(rows('all', none), ['All items 1']);
+  assert.deepEqual(rows('other', none), ['All items 1', 'Other 0']);
+});
+
+// The menu on the page: open it, and the options it shows.
+const taskButton = () => node(main, 'filter:task');
+const taskWords = () => texts(taskButton()).join(' ');
+async function openTasks() {
+  if (taskButton().getAttribute('aria-expanded') !== 'true') taskButton().listeners.click[0]();
+  await flush();
+  const menu = taskButton().parentNode.children.at(-1);
+  return menu.children.at(-1).children;
+}
+const optionWords = (option) => walk(option).filter((n) => ['where-label', 'where-count'].some((c) => n.classList.contains(c))).map((n) => n.textContent).join(' ');
+async function pickTask(label) {
+  const option = (await openTasks()).find((n) => optionWords(n).startsWith(`${label} `));
+  option.listeners.click[0]();
+  await flush();
+}
+async function showTasks(options = {}) {
+  setRenderer(() => { main.replaceChildren(); renderLibrary(main); });
+  tick(5); // a new read: the List's answer changed
+  return showList({ list: TASK_LIST, ...options });
+}
+
+test('the Task menu narrows Installed with no request, and All items brings the list back', async () => {
+  try {
+    await showTasks();
+    assert.equal(taskWords(), 'Task');
+    assert.equal(taskButton().getAttribute('aria-haspopup'), 'listbox');
+    assert.ok(node(main, 'add:missing'));
+    assert.deepEqual((await openTasks()).map(optionWords), ['All items 8', 'All skills 6', 'UI & design 2', 'Testing 2', 'Docs 1', 'Other 2']);
+    const hash = hashFor(state);
+    asked.length = 0;
+    await pickTask('Testing');
+    // No request, no new address: the choice lives in this tab only.
+    assert.deepEqual(asked, []);
+    assert.equal(hashFor(state), hash);
+    assert.deepEqual(rowIds(), ['group:skills', 'item:a11y', 'item:tp']);
+    // The group says how many it holds; the button shows the task, pressed.
+    assert.equal(walk(rowOf('group:skills')).find((n) => n.classList.contains('meta')).textContent, '2 skills');
+    assert.equal(taskWords(), 'Testing');
+    assert.ok(taskButton().classList.contains('chosen'));
+    // The project-wide add is hidden while a task is on: it is not about the results.
+    assert.equal(node(main, 'add:missing'), null);
+    assert.ok(main.children[0].children.at(-1).children.some((n) => n.textContent === 'Share setup…'));
+    await pickTask('All items');
+    assert.deepEqual(asked, []);
+    assert.equal(taskWords(), 'Task');
+    assert.ok(rowIds().includes('item:p2'));
+    assert.ok(node(main, 'add:missing'));
+  } finally {
+    setRenderer(() => {});
+  }
+});
+
+test('a folded group still counts, and says its count while folded', async () => {
+  try {
+    await showTasks();
+    await pickTask('UI & design');
+    rowOf('group:skills').listeners.click[0]({ target: rowOf('group:skills') });
+    renderLibrary((main.replaceChildren(), main));
+    assert.deepEqual(rowIds(), ['group:skills']);
+    assert.equal(walk(rowOf('group:skills')).find((n) => n.classList.contains('meta')).textContent, '2 skills');
+    assert.ok((await openTasks()).map(optionWords).includes('UI & design 2'));
+    rowOf('group:skills').listeners.click[0]({ target: rowOf('group:skills') });
+    await pickTask('All items');
+  } finally {
+    setRenderer(() => {});
+  }
+});
+
+test('counts follow the search, Needs attention and hidden clients, and the task stays', async () => {
+  try {
+    await showTasks();
+    await pickTask('Docs');
+    // A search the server answered: write-docs is gone, so Docs has nothing. It stays in the
+    // menu as the active choice, and Clear task keeps the search.
+    const found = { ...TASK_LIST, groups: [TASK_LIST.groups[1]].map((g) => ({ ...g, items: g.items.filter((i) => i.name.includes('test')) })) };
+    await showTasks({ list: found, q: 'test' });
+    assert.deepEqual((await openTasks()).map(optionWords), ['All items 1', 'All skills 1', 'Testing 1', 'Docs 0']);
+    const empty = walk(main).find((n) => n.classList.contains('empty'));
+    assert.ok(texts(empty).includes('No skills to show'));
+    asked.length = 0;
+    walk(empty).find((n) => n.textContent === 'Clear task').listeners.click[0]();
+    await flush();
+    assert.deepEqual(asked, []);
+    assert.equal(state.q, 'test');
+    assert.deepEqual(rowIds(), ['group:skills', 'item:tp']);
+    // Needs attention, as the server answered it: only a11y-check has a warning.
+    const warned = { ...TASK_LIST, groups: [{ ...TASK_LIST.groups[1], items: [TASK_LIST.groups[1].items[1]] }] };
+    await showTasks({ list: warned, attention: true });
+    assert.deepEqual((await openTasks()).map(optionWords), ['All items 1', 'All skills 1', 'UI & design 1', 'Testing 1']);
+    await showTasks();
+    // A hidden client asks again (the server leaves out what only it has); the task stays and
+    // its counts follow the new answer.
+    await pickTask('Testing');
+    answers['/api/library-list'] = { ...TASK_LIST, columns: COLUMNS.map((c) => ({ ...c, hidden: c.id === 'cursor' })), groups: TASK_LIST.groups.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'tp') })) };
+    asked.length = 0;
+    // A store that keeps the choice, as a browser's does.
+    const kept = new Map();
+    globalThis.localStorage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) };
+    node(main, 'hide:cursor').listeners.click[0]();
+    await flush();
+    assert.ok(asked.some((url) => url.includes('hidden=cursor')));
+    assert.equal(taskWords(), 'Testing');
+    assert.deepEqual(rowIds(), ['group:skills', 'item:a11y']);
+    assert.ok((await openTasks()).map(optionWords).includes('Testing 1'));
+    await pickTask('All items');
+  } finally {
+    globalThis.localStorage = { getItem: () => null, setItem() {} };
+    state.q = '';
+    setRenderer(() => {});
+  }
+});
+
+test('counts follow a project switch, and the task stays', async () => {
+  try {
+    await showTasks();
+    await pickTask('Testing');
+    // Another project's answer: a11y-check is not there.
+    const atlas = { ...TASK_LIST, groups: TASK_LIST.groups.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'a11y') })) };
+    await showTasks({ list: atlas, project: 'a' });
+    assert.equal(taskWords(), 'Testing');
+    assert.deepEqual(rowIds(), ['group:skills', 'item:tp']);
+    assert.deepEqual((await openTasks()).map(optionWords), ['All items 7', 'All skills 5', 'UI & design 1', 'Testing 1', 'Docs 1', 'Other 2']);
+    await pickTask('All items');
+  } finally {
+    setRenderer(() => {});
+  }
+});
+
+test('a search that finds nothing at all says so with Clear search, also with a task on', async () => {
+  try {
+    await showTasks();
+    await pickTask('Docs');
+    // Clearing the task would bring no row back: the page's usual words stay.
+    await showTasks({ list: { ...TASK_LIST, groups: [] }, q: 'zzz' });
+    const empty = walk(main).find((n) => n.classList.contains('empty'));
+    assert.deepEqual(texts(empty), ['Nothing matches “zzz”', 'Clear search']);
+    assert.equal(taskWords(), 'Docs');
+    await showTasks();
+    await pickTask('All items');
+  } finally {
+    state.q = '';
+    setRenderer(() => {});
+  }
+});
+
+test('a correction in Details changes the counts and rows at once, and Use automatic brings them back, with no request', async () => {
+  const { tasksNode } = await import('../../src/kitden/web/static/js/library-details.js');
+  // Skills by the server's row keys (a hash), as a correction is kept by.
+  const TP = '0a1b2c3d4e5f6071';
+  const SC = '0a1b2c3d4e5f6072';
+  const list = { ...TASK_LIST, groups: [{ ...TASK_LIST.groups[1], items: [skill(TP, 'test-plan', ['testing']), skill(SC, 'skill-creator', [])] }] };
+  const kept = new Map();
+  try {
+    globalThis.localStorage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) };
+    await showTasks({ list });
+    await pickTask('Testing');
+    assert.deepEqual(rowIds(), ['group:skills', `item:${TP}`]);
+    asked.length = 0;
+    const box = tasksNode(`item:${SC}`);
+    const tap = async (label) => { walk(box).find((n) => n.tagName === 'BUTTON' && n.textContent === label).listeners.click[0](); await flush(); };
+    await tap('Testing');
+    assert.deepEqual(rowIds(), ['group:skills', `item:${TP}`, `item:${SC}`]);
+    assert.equal(walk(rowOf('group:skills')).find((n) => n.classList.contains('meta')).textContent, '2 skills');
+    assert.deepEqual((await openTasks()).map(optionWords), ['All items 2', 'All skills 2', 'Testing 2']);
+    await tap('Use automatic');
+    assert.deepEqual(rowIds(), ['group:skills', `item:${TP}`]);
+    assert.deepEqual((await openTasks()).map(optionWords), ['All items 2', 'All skills 2', 'Testing 1', 'Other 1']);
+    assert.deepEqual(asked, []);
+    await pickTask('All items');
+  } finally {
+    globalThis.localStorage = { getItem: () => null, setItem() {} };
+    setRenderer(() => {});
+  }
+});
+
+test("a correction for one project's own skill moves no other project's counts", async () => {
+  const { tasksNode } = await import('../../src/kitden/web/static/js/library-details.js');
+  const TP = '0a1b2c3d4e5f6071';
+  // test-plan is each project's own skill: the same row key in atlas and web.
+  const own = { ...TASK_LIST, groups: [{ key: 'project', name: 'Only this project', icon: 'folder', kind: 'project', items: [skill(TP, 'test-plan', ['testing'])] }] };
+  const kept = new Map();
+  const menu = async () => (await openTasks()).map(optionWords);
+  const projects = [{ id: 'a', path: '/home/work/atlas' }, { id: 'b', path: '/home/work/web' }];
+  try {
+    // A correction for the user's test-plan does not reach a project's own one.
+    kept.set('kitden-skill-tasks', JSON.stringify({ v: 1, skills: { [TP]: ['docs'] } }));
+    globalThis.localStorage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) };
+    await showTasks({ list: own, project: 'a', projects });
+    assert.deepEqual(await menu(), ['All items 1', 'All skills 1', 'Testing 1']);
+    const box = tasksNode(`item:${TP}`);
+    walk(box).find((n) => n.tagName === 'BUTTON' && n.textContent === 'Docs').listeners.click[0]();
+    await flush();
+    assert.deepEqual(await menu(), ['All items 1', 'All skills 1', 'Testing 1', 'Docs 1']);
+    await showTasks({ list: own, project: 'b', projects });
+    assert.deepEqual(await menu(), ['All items 1', 'All skills 1', 'Testing 1']);
+    await showTasks({ list: own, project: 'a', projects });
+    assert.deepEqual(await menu(), ['All items 1', 'All skills 1', 'Testing 1', 'Docs 1']);
+  } finally {
+    globalThis.localStorage = { getItem: () => null, setItem() {} };
+    setRenderer(() => {});
+  }
+});
+
+test('Differences and the Map leave the task out, and Installed brings it back', async () => {
+  try {
+    await showTasks();
+    await pickTask('Testing');
+    await showTasks({ show: 'diff' });
+    assert.equal(taskButton(), null);
+    assert.ok(rowIds().includes('item:p2'));
+    state.mode = 'map';
+    main.replaceChildren();
+    renderLibrary(main);
+    assert.equal(taskButton(), null);
+    state.mode = 'list';
+    await showTasks();
+    assert.equal(taskWords(), 'Testing');
+    assert.deepEqual(rowIds(), ['group:skills', 'item:a11y', 'item:tp']);
+    await pickTask('All items');
+  } finally {
+    setRenderer(() => {});
+  }
+});
+
+test('a link to a row the task hides clears the task, so the row opens', async () => {
+  const { arrival } = await import('../../src/kitden/web/static/js/store.js');
+  try {
+    await showTasks();
+    await pickTask('Docs');
+    selected.length = 0;
+    state.selected = { kind: 'plugin', name: 'superpowers@demo-market' };
+    arrival.pending = true;
+    main.replaceChildren();
+    renderLibrary(main);
+    assert.deepEqual(selected, ['item:p2']);
+    assert.equal(taskWords(), 'Task');
+    // A link to a row the task shows keeps it.
+    await pickTask('Docs');
+    state.selected = { kind: 'skill', name: 'write-docs' };
+    arrival.pending = true;
+    main.replaceChildren();
+    renderLibrary(main);
+    assert.equal(selected.at(-1), 'item:wd');
+    assert.equal(taskWords(), 'Docs');
+    await pickTask('All items');
+  } finally {
+    state.selected = null;
+    setRenderer(() => {});
+  }
+});
+
+// After Back or Forward across a project change, the new project's map can be in before its rows.
+// A skill's open Details follow once both are in, so they are drawn with its Tasks.
+test("a skill's Details follow a project change once its rows are in, so they keep Tasks", async () => {
+  const { listSkill } = await import('../../src/kitden/web/static/js/library.js');
+  const { panelState } = await import('../../src/kitden/web/static/js/panel.js');
+  const skills = { key: 'skills', name: 'Your skills', icon: 'user-round', kind: 'skills', items: [
+    { id: 'tp', name: 'test-plan', kind: 'skill', by: { claude_code: 'on' }, through: {}, items: {}, here: {}, source: 'Your skills', technical: {} },
+  ] };
+  const map = { ...MAP, groups: [...MAP.groups, skills] };
+  const before = globalThis.fetch;
+  // What the List could draw Tasks from at each Details draw.
+  const drawn = [];
+  onLibrarySelect((id, how) => { selected.push(id); hows.push(how); drawn.push(Boolean(listSkill(id))); });
+  try {
+    await showTasks();
+    data.libraryMap = map;
+    selected.length = 0;
+    hows.length = 0;
+    rowOf('item:tp').listeners.click[0]({ target: rowOf('item:tp') });
+    pages['#drawer'].classList.add('open');
+    panelState.current = { type: 'library', id: 'item:tp' };
+    drawn.length = 0;
+    // Project atlas: its map is in at once, its rows come later.
+    let answer = null;
+    globalThis.fetch = (url) => {
+      if (!String(url).startsWith('/api/library-list')) return before(url);
+      return new Promise((done) => { answer = () => done({ ok: true, status: 200, json: async () => TASK_LIST }); });
+    };
+    Object.assign(state, { project: 'a' });
+    data.scope.libraryMap = 'a';
+    main.replaceChildren();
+    renderLibrary(main);
+    assert.deepEqual(drawn, [], 'Details wait for the rows');
+    answer();
+    await flush();
+    assert.deepEqual([selected.at(-1), hows.at(-1)], ['item:tp', { follow: true }]);
+    assert.deepEqual(drawn, [true]);
+  } finally {
+    globalThis.fetch = before;
+    onLibrarySelect((id, how) => { selected.push(id); hows.push(how); });
+    Object.assign(state, { project: '' });
+    data.libraryMap = MAP;
+    data.scope.libraryMap = '';
+    pages['#drawer'].classList.remove('open');
+    panelState.current = null;
+    setRenderer(() => {});
+  }
 });

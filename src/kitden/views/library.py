@@ -28,6 +28,7 @@ from kitden.views.library_map import ACCOUNT, cursor_imports, library_map
 from kitden.views.load_map import MARKS, Row, load_map
 from kitden.views.match import Copies, catalog_keys, plugin_copies, plugin_keys, source_keys
 from kitden.views.skills import project_skills, skill_catalog
+from kitden.views.tasks import skill_tasks
 from kitden.views.words import (
     ACCOUNT_ONLY_CLAUDE,
     CLIENT_UNREAD,
@@ -1114,12 +1115,25 @@ def _account_rows(tables: dict[str, list[dict]], shown: set[str], t: _Tables, it
     return out
 
 
+def _own_description(row: dict | None) -> str:
+    """The skill table row's description when it surely is this skill's: no other source has a
+    skill of its name, and no client loads another skill of that name there (Needs review).
+    Else "": the name alone says the skill's tasks."""
+    if row is None or row["kind"] != "skill" or row["same_name"]:
+        return ""
+    if any(cell["state"] == "review" for cell in row["cells"].values()):
+        return ""
+    return row["description"]
+
+
 def _item_groups(
     answer: dict, tables: dict[str, list[dict]], t: _Tables, found_items
 ) -> list[dict]:
     """The Library map's groups and items, each item with the cells of its row in the plugin,
     skill or hook table, and a plugin's parts; the plugins Claude Code keeps in the account join
-    "From your Claude account" (`_account_rows`). An item only hidden clients have is left out."""
+    "From your Claude account" (`_account_rows`). An item only hidden clients have is left out.
+    A skill has `tasks`: the Task menu's ids for it (views/tasks.py), from its name and, when
+    surely its own, its description; the description itself stays here."""
     rows = {r["key"]: r for kind in ("plugin", "skill", "hook") for r in tables[kind]}
     skills = {(r["source"], r["name"]): r for r in tables["skill"]}
     out = []
@@ -1144,6 +1158,8 @@ def _item_groups(
             }
             if item["kind"] == "plugin":
                 entry["parts"] = _parts(item, cells, skills)
+            if item["kind"] == "skill":
+                entry["tasks"] = skill_tasks(item["name"], _own_description(row))
             items.append(entry)
         keys = ("key", "name", "icon", "kind")
         out.append({**{k: group[k] for k in keys}, "items": items})
