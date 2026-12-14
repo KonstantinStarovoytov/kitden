@@ -4,20 +4,25 @@ import json
 from datetime import datetime
 from types import SimpleNamespace
 
+import pytest
+
 from kitden.changes.json_splice import ABSENT
 from kitden.gateways import data_dir
 from kitden.model import (
     Change,
     ChangeState,
     FileEdit,
+    FolderCopy,
+    FolderRemoval,
     Item,
     ItemKind,
+    Project,
     Scope,
     Source,
     SourceKind,
     Step,
 )
-from kitden.views.changes_view import _map, change_entries
+from kitden.views.changes_view import _map, change_entries, chat_reach
 from tests.unit.test_api_batch import (
     POST,
     _apply,
@@ -403,3 +408,222 @@ def test_changes_and_overview_say_when_a_server_is_back(tmp_path):
         "label": "Open in Gateway",
         "go": {"view": "gateway", "sel": "direct:n8n"},
     }
+
+
+# Check a new chat (plan F1): what an entry offers, from the record and the log alone
+
+SITE = "/h/work/site"
+MADE = "20261201T095900Z-a1a1a1"  # previewed at 09:59:00
+APPLIED = "2026-12-01T10:00:02+00:00"
+VERIFIED = "2026-12-01T10:00:05+00:00"
+ALL = {"scope": "all", "project": None, "others_unchanged": False}
+IN_SITE = {"scope": "project", "project": SITE, "others_unchanged": True}
+CLAUDE_SETTINGS = "/h/.claude/settings.json"
+
+
+def _skill_rule(name, client="claude_code", key="skillOverrides", path=CLAUDE_SETTINGS):
+    edit = FileEdit(path=path, fmt="json", key=(key, name), after="off")
+    return Step(client=client, scope=Scope.USER, name=name, edit=edit)
+
+
+def _limit_step():
+    edit = FileEdit(path=CLAUDE_SETTINGS, fmt="json", key=("skillListingBudgetFraction",), after=2)
+    return Step(
+        client="claude_code", scope=Scope.USER, name="skillListingBudgetFraction", edit=edit
+    )
+
+
+def _copy_step(name, project=None, readers=("claude_code", "cursor")):
+    target = f"{project or '/h'}/.claude/skills/{name}"
+    copy = FolderCopy(
+        source=f"/h/src/{name}", target=target, readers=list(readers), project=project
+    )
+    scope = Scope.PROJECT if project else Scope.USER
+    return Step(client="claude_code", scope=scope, name=name, copy=copy)
+
+
+def _change(action, steps, state="verified", target=ALL, rows=None, change_id=MADE):
+    return Change(
+        action=action,
+        state=ChangeState(state),
+        id=change_id,
+        steps=steps,
+        target=target,
+        rows=rows,
+    )
+
+
+def _lines(change, *states):
+    """The log lines a change writes, oldest first: (state, time) pairs."""
+    steps = [
+        {"client": s.client, "name": s.name, "scope": str(s.scope), "reaches": None}
+        for s in change.steps
+    ]
+    return [
+        _line(
+            change.id,
+            time,
+            state,
+            action=change.action,
+            target=change.target,
+            rows=change.rows,
+            steps=steps,
+        )
+        for state, time in states
+    ]
+
+
+def _offer(records, lines, projects=()):
+    """Each entry's (chat_check, context_link), by id; `lines` oldest first."""
+    engine = SimpleNamespace(changes={r.id: r for r in records})
+    inventory = SimpleNamespace(items=[], projects=[Project(p, True) for p in projects])
+    entries = change_entries(list(reversed(lines)), engine, inventory)
+    return {e["id"]: (e["chat_check"], e["context_link"]) for e in entries}
+
+
+def test_a_verified_skill_switch_is_offered_with_its_verified_time():
+    change = _change("skill.rule", [_skill_rule("deploy")])
+    lines = _lines(change, ("verified", VERIFIED))
+    offer, link = _offer([change], lines)[MADE]
+    assert offer == {
+        "since": VERIFIED,
+        "clients": ["claude_code"],
+        "project": None,
+        "not_in": None,
+    }
+    assert link is False
+    # What each client's chats are checked for stays on the server.
+    assert chat_reach(change)["claude_code"].names == ("deploy",)
+    # Never the preview's time, which the id holds.
+    assert not offer["since"].startswith("2026-12-01T09:59")
+
+
+@pytest.mark.parametrize(
+    "states",
+    [
+        (),  # previewed only: nothing logged
+        (("stale", APPLIED),),
+        (("cancelled", APPLIED),),
+        (("restored", APPLIED),),  # failed, put back
+        (("verified", VERIFIED), ("undone", "2026-12-01T11:00:00+00:00")),
+        (("verified", VERIFIED), ("undo_blocked", "2026-12-01T11:00:00+00:00")),
+    ],
+)
+def test_only_a_change_in_place_is_offered(states):
+    last = states[-1][0] if states else "previewed"
+    change = _change("skill.rule", [_skill_rule("deploy")], state=last)
+    lines = _lines(change, *states)
+    assert _offer([change], lines).get(MADE, (None, False)) == (None, False)
+
+
+def test_after_redo_the_redos_own_verified_time():
+    first = _change("skill.rule", [_skill_rule("deploy")], state="undone")
+    redo = _change("skill.rule", [_skill_rule("deploy")], change_id="20261202T080000Z-b2b2b2")
+    later = "2026-12-02T08:00:09+00:00"
+    lines = [
+        *_lines(first, ("verified", VERIFIED), ("undone", "2026-12-01T11:00:00+00:00")),
+        *_lines(redo, ("verified", later)),
+    ]
+    offers = _offer([first, redo], lines)
+    assert offers[MADE] == (None, False)
+    assert offers[redo.id][0]["since"] == later
+
+
+def test_an_mcp_change_is_not_offered():
+    edit = FileEdit(path=CURSOR_FILE, fmt="json", key=("mcpServers", "neon"), after=ABSENT)
+    change = _change("mcp.remove_direct", [Step("cursor", Scope.USER, "neon", edit=edit)])
+    assert _offer([change], _lines(change, ("verified", VERIFIED)))[MADE] == (None, False)
+
+
+def test_a_plugin_switched_in_a_project_names_no_skill_and_is_not_offered():
+    step = _skill_rule("lint@tools", key="enabledPlugins")
+    change = _change("skill.rule", [step], target=IN_SITE)
+    assert _offer([change], _lines(change, ("verified", VERIFIED)), [SITE])[MADE] == (None, False)
+
+
+def test_an_old_record_gets_the_link_to_context_only():
+    change = _change("skill.rule", [_skill_rule("deploy")])
+    lines = _lines(change, ("verified", VERIFIED))
+    # No record kept (an old change, or its folder pruned).
+    assert _offer([], lines)[MADE] == (None, True)
+    # A log line from before Kitden kept where the steps go.
+    old = [{**line, "target": None} for line in lines]
+    assert _offer([_change("skill.rule", change.steps, target=None)], old)[MADE] == (None, True)
+    # Steps in several projects: no one project to check.
+    mixed = {"scope": "mixed", "project": None, "others_unchanged": False}
+    many = _change("skill.rule", change.steps, target=mixed)
+    assert _offer([many], _lines(many, ("verified", VERIFIED)))[MADE] == (None, True)
+    # A project Kitden no longer knows.
+    gone = _change("skill.rule", change.steps, target=IN_SITE)
+    assert _offer([gone], _lines(gone, ("verified", VERIFIED)))[MADE] == (None, True)
+
+
+def test_a_limit_change_is_offered_with_no_skill_named():
+    change = _change("skill.limit", [_limit_step()])
+    offer, _ = _offer([change], _lines(change, ("verified", VERIFIED)))[MADE]
+    assert offer == {
+        "since": VERIFIED,
+        "clients": ["claude_code"],
+        "project": None,
+        "not_in": None,
+    }
+    reach = chat_reach(change)["claude_code"]
+    assert (reach.names, reach.limit) == ((), True)
+
+
+def test_a_skill_added_to_a_project_names_the_projects_id_and_its_readers():
+    change = _change("skill.install", [_copy_step("deploy", SITE)], target=IN_SITE)
+    offer, _ = _offer([change], _lines(change, ("verified", VERIFIED)), [SITE])[MADE]
+    assert offer["project"] == Project(SITE, True).id
+    # Cursor reads the folder, but Kitden does not read Cursor's chats: not offered.
+    assert offer["clients"] == ["claude_code"]
+    reach = chat_reach(change)["claude_code"]
+    assert (reach.names, reach.copied) == (("deploy",), frozenset({"deploy"}))
+
+
+def test_a_tray_change_offers_only_its_skill_rows():
+    rows = [
+        {"id": "r1", "kind": "skill.rule", "title": "Turn off deploy", "steps": [0]},
+        {"id": "r2", "kind": "gateway.rule", "title": "Turn off read", "steps": [1]},
+        {"id": "r3", "kind": "skill.limit", "title": "Limit", "steps": [2]},
+    ]
+    gateway = Step("kitden", Scope.USER, "files", edit=FileEdit("/h/k.json", "json", ("x",), 1))
+    change = _change("batch", [_skill_rule("deploy"), gateway, _limit_step()], rows=rows)
+    offer, _ = _offer([change], _lines(change, ("verified", VERIFIED)))[MADE]
+    assert offer["clients"] == ["claude_code"]
+    reach = chat_reach(change)["claude_code"]
+    assert (reach.names, reach.limit) == (("deploy",), True)
+
+
+def test_the_offer_holds_no_path():
+    change = _change("skill.install", [_copy_step("deploy", SITE)], target=IN_SITE)
+    offer, _ = _offer([change], _lines(change, ("verified", VERIFIED)), [SITE])[MADE]
+    assert "/" not in json.dumps({k: v for k, v in offer.items() if k != "since"})
+
+
+def test_a_change_for_every_project_but_one_names_that_one():
+    """`others`: the picked project's own definition wins there, so the change does not
+    reach it."""
+    others = {"scope": "others", "project": SITE, "others_unchanged": False}
+    change = _change("skill.rule", [_skill_rule("deploy")], target=others)
+    offer, link = _offer([change], _lines(change, ("verified", VERIFIED)), [SITE])[MADE]
+    assert (offer["project"], offer["not_in"], link) == (None, Project(SITE, True).id, False)
+
+
+def test_a_change_that_reaches_only_cursor_is_not_offered():
+    change = _change("skill.install", [_copy_step("deploy", readers=["cursor"])])
+    assert _offer([change], _lines(change, ("verified", VERIFIED)))[MADE] == (None, False)
+
+
+def test_a_removed_or_switched_skill_is_not_a_copy():
+    removal = FolderRemoval(path="/h/.claude/skills/old", readers=["claude_code"])
+    gone = Step(client="claude_code", scope=Scope.USER, name="old", removal=removal)
+    change = _change("skill.remove", [gone])
+    reach = chat_reach(change)["claude_code"]
+    assert (reach.names, reach.copied) == (("old",), frozenset())
+
+
+def test_a_verified_time_kitden_cannot_read_gives_the_link_only():
+    change = _change("skill.rule", [_skill_rule("deploy")])
+    lines = _lines(change, ("verified", "not a time"))
+    assert _offer([change], lines)[MADE] == (None, True)

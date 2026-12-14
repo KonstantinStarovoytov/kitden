@@ -61,9 +61,13 @@ export function sidesOf(answer) {
   const known = answer.earlier === "left" || answer.earlier === "right";
   return order.map((key, i) => {
     const side = answer[key];
-    const parts = [side.date, side.model, STARTED[side.started_by]];
-    return { key, name: known ? [COMPARE.earlier, COMPARE.later][i] : side.date, line: parts.filter(Boolean).join(" · ") };
+    return { key, name: known ? [COMPARE.earlier, COMPARE.later][i] : side.date, line: sideLine(side) };
   });
+}
+
+// One chat as a side says it: its date, model and who started it (no window number).
+export function sideLine(side) {
+  return [side.date, side.model, STARTED[side.started_by]].filter(Boolean).join(" · ");
 }
 
 // The note when the two chats ran on other models or windows; null when neither differs.
@@ -143,7 +147,7 @@ export function compareCard(answer) {
   return { kind: COMPARE.kind, title: NAMES[answer.client] || answer.client, facts, list: box };
 }
 
-function headRow(sides) {
+export function headRow(sides) {
   const row = el("div", "cmp-row cmp-head");
   row.setAttribute("role", "row");
   row.append(gridCell("columnheader", "sr-only", COMPARE.skill), ...sides.map((side) => gridCell("columnheader", null, side.name)));
@@ -153,7 +157,7 @@ function headRow(sides) {
 // A skill's row: its name, then what each chat showed, in the order of the sides. An Unknown says
 // its reason under it. Narrow, each cell says its side's name too (style.css), so a row reads as a
 // stacked pair.
-function skillRow(row, sides) {
+export function skillRow(row, sides) {
   const node = el("div", `cmp-row ${row.result}`);
   node.setAttribute("role", "row");
   node.append(gridCell("rowheader", "cmp-name", row.name));
@@ -176,8 +180,8 @@ export function unavailableCard(answer, client, again) {
 // asked (`place()`: client, project, chat, what the panel shows) and no newer one was asked. An
 // answer asked before a rescan (`reload()` moved) is never shown: the same pair is asked once
 // more, and a second rescan meanwhile drops it. `read(url)` gives { ok, status, data };
-// `show(answer, pair)` draws it.
-export function compareAsker({ read, place, reload, show }) {
+// `show(answer, pair)` draws it. `url(pair)` is the address asked (Check a new chat asks its own).
+export function compareAsker({ read, place, reload, show, url = compareUrl }) {
   let turn = 0;
   const same = (a, b) => a.length === b.length && a.every((part, i) => part === b[i]);
   return {
@@ -186,7 +190,7 @@ export function compareAsker({ read, place, reload, show }) {
       const at = place();
       let since = reload();
       for (let again = false; ; again = true) {
-        const answer = await read(compareUrl(pair));
+        const answer = await read(url(pair));
         if (mine !== turn || !same(at, place())) return false;
         if (reload() === since) {
           show(answer, pair);

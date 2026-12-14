@@ -88,8 +88,10 @@ def _unquote(value: str) -> str:
     return value
 
 
-def front_matter(skill_md: Path) -> dict[str, str]:
-    """The `key: value` lines between the `---` fences of SKILL.md, as plain text.
+def front_matter(skill_md: Path, comments: bool = False) -> dict[str, str]:
+    """The `key: value` lines between the `---` fences of SKILL.md, as plain text. With
+    `comments`, a one-line value loses a comment after it (` # ...`), as YAML reads it; Context's
+    estimates keep it (the chat comparison reads it so).
 
     A block value (`description: >` followed by indented lines) is joined into one line, and so
     is a quoted value that goes on over several lines.
@@ -116,7 +118,7 @@ def front_matter(skill_md: Path) -> dict[str, str]:
             key, value = match.group(1), match.group(2).strip()
             block = [] if value in BLOCK_MARKS else None
             if block is None:
-                out[key] = _unquote(value)
+                out[key] = _unquote(_no_comment(value) if comments else value)
             quoted = value if value[:1] in ('"', "'") and out.get(key) == value else ""
         elif key and block is not None:
             block.append(line.strip())

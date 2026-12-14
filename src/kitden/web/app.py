@@ -179,8 +179,9 @@ from kitden.update.run import Outcome, write_marker
 from kitden.update.run import upgrade as run_upgrade
 from kitden.views.after import after_words
 from kitden.views.catalog import catalog, market_servers
-from kitden.views.changes_view import came_back, change_entries
-from kitden.views.chat_compare import Unavailable, compare_chats
+from kitden.views.changes_view import came_back, change_entries, chat_check_of, chat_reach
+from kitden.views.chat_check import check_chat
+from kitden.views.chat_compare import Unavailable, compare_chats, reads_chats
 from kitden.views.commands import commands_for
 from kitden.views.context_view import chat_menu, context_view, elsewhere
 from kitden.views.effective import project_views
@@ -229,11 +230,17 @@ from kitden.views.skills import (
 from kitden.views.words import (
     CHANGE_UNREAD,
     CHATS_ONLY,
+    CHECK_NOT_IN_PLACE,
+    CHECK_NOT_OFFERED,
+    CHECK_NOT_THIS_PROJECT,
+    CHECK_OTHER_CLIENT,
+    CHECK_OTHER_PROJECT,
     COMPARE_REFUSED,
     INSTALL_FIRST,
     KEPT_UNREAD,
     NO_ADD_UNREAD,
     ONLY_IN_PROJECT,
+    PAIR_NOT_READ,
     join_words,
 )
 from kitden.watch import Watcher
@@ -2298,6 +2305,65 @@ def create_app(
             return JSONResponse([])
         return JSONResponse(change_entries(engine.store.entries(), engine, state.inventory))
 
+    async def change_chat(request: Request) -> JSONResponse:
+        """Check a new chat (plan F): one later chat, picked by its id, for a verified change that
+        changes a skill list. Read only: it never applies, undoes or writes anything. Each field
+        once, ids only; nothing of the request goes into an answer or a log."""
+        try:
+            project = _project(request)
+        except _UnknownProject:
+            return _error("Unknown project.", 404)
+        return await asyncio.to_thread(_change_chat, request, project)
+
+    def _change_chat(request: Request, project: dict | None) -> JSONResponse:
+        params = request.query_params
+        given = [params.getlist(k) for k in ("client", "project", "chat")]
+        if project is None or any(len(v) != 1 or not v[0] for v in given):
+            return _error(COMPARE_REFUSED, 422)
+        client, _, chat = (v[0] for v in given)
+        if client not in CLIENTS or not chat_id_ok(chat):
+            return _error(COMPARE_REFUSED, 422)
+        changes = change_engine()
+        change_id = request.path_params["change_id"]
+        log = changes.store.entries()  # newest line first
+        record = changes.changes.get(change_id)
+        lines = [line for line in log if line.get("id") == change_id]
+        if record is None and not lines:
+            return _error("Unknown change.", 404)
+        # Read now: an Undo since the page offered the check means the change is not in place.
+        now = str(record.state) if record is not None else lines[0].get("state")
+        if now != str(ChangeState.VERIFIED):
+            return _error(CHECK_NOT_IN_PLACE, 409)
+        offer = chat_check_of(change_id, log, changes, state.inventory)["chat_check"]
+        if offer is None:
+            return _error(CHECK_NOT_OFFERED, 409)
+        if not reads_chats(client):  # Cursor: its chats are never read, whatever the change
+            return _error(PAIR_NOT_READ, 409)
+        if client not in offer["clients"]:
+            return _error(CHECK_OTHER_CLIENT, 409)
+        if offer["project"] is not None and offer["project"] != project["id"]:
+            return _error(CHECK_OTHER_PROJECT, 409)
+        if offer["not_in"] == project["id"]:
+            return _error(CHECK_NOT_THIS_PROJECT, 409)
+        assert home is not None  # the change engine is built only with a home folder
+        assert record is not None  # an offer comes only from a record
+        codex_home = getattr(adapters.get("codex"), "codex_home", None) or home / ".codex"
+        found = check_chat(
+            state.inventory,
+            home,
+            codex_home,
+            user_folder(adapters, home),
+            client,
+            project["path"],
+            chat,
+            offer["since"],
+            # Only the steps this client reads: another client's rows are not its chats'.
+            chat_reach(record)[client],
+        )
+        if isinstance(found, Unavailable):
+            return _error(found.reason, 409)
+        return JSONResponse(asdict(found))
+
     async def restarts(request: Request) -> JSONResponse:
         """The clients that still run from before an Apply that asked for a restart (one `ps`
         a call). The sample page has no real change to restart for."""
@@ -2733,6 +2799,7 @@ def create_app(
             Route("/api/sign-in/cancel", sign_in_cancel, methods=["POST"]),
             Route("/sign-in/done", sign_in_done),
             Route("/api/changes/{change_id}", _with_changes(change_view)),
+            Route("/api/changes/{change_id}/chat", _with_changes(change_chat)),
             Route(
                 "/api/changes/{change_id}/{verb}", _with_changes(change_action), methods=["POST"]
             ),

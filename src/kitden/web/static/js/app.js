@@ -15,7 +15,7 @@ import { startLogo } from "./logo.js";
 import { startTips } from "./tips.js";
 import { drawChip } from "./map-page.js";
 import { renderOverview } from "./overview.js";
-import { closeForProject, closePanel, holdPanel, initPanel, isPanelOpen } from "./panel.js";
+import { closeForProject, closePanel, holding, holdPanel, initPanel, isPanelOpen } from "./panel.js";
 import { callout, demoTag, foldShownHints, GONE_PROJECT, projectButton, projectMenu, scanLine, setHint, versionsOpened } from "./parts.js";
 import {
   arrival, busy, current, data, followHash, freshness, go, isOldAddress, loadContext, loadShared, onIdle, parseHash, projectGone, readForSearch, readLibraryMap, reload, searchPlace, setRenderer, setState,
@@ -213,19 +213,9 @@ async function rescan() {
 }
 
 // A live rescan redraws the page and open Details (review.js detailsAgain), except while a change
-// runs, someone types in a form (on the page or in Details), Details show a step (a redraw
-// would take them back from it), or a menu on the page is open (Context's chat menu: a redraw
-// would replace it, its active row and the focus): then it waits, and runs once they are done
-// if nothing newer was loaded meanwhile. Closing the menu moves focus, which catches up.
+// runs or the panel holds it (panel.js holding): then it waits, and runs once they are done if
+// nothing newer was loaded meanwhile. Closing a menu moves focus, which catches up.
 let missedAt = 0;
-
-function holding() {
-  const active = document.activeElement;
-  const field = active && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName);
-  const typing = field && ($("#main").contains(active) || $("#drawer").contains(active));
-  const menu = $('#main [aria-haspopup="listbox"][aria-expanded="true"]');
-  return Boolean(typing || (isPanelOpen() && $("#drawer .step-back")) || menu);
-}
 
 function liveRefresh() {
   if (busy.change || holding()) {

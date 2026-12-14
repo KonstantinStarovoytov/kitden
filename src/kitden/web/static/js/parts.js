@@ -265,7 +265,7 @@ export function projectMenu(projects, picked, onPick, from = null, { prefix = "w
 const CHATS_BUSY = 300;
 
 // A chat's icon in the menu, by who started it.
-const CHAT_ICONS = { you: "message-square", agent: "bot", scheduled: "clock", sdk: "terminal", script: "terminal" };
+const CHAT_ICONS = { you: "message-square", agent: "bot", scheduled: "clock", sdk: "terminal", script: "terminal", project: "folder" };
 
 // Context's chat menu, on the first window card: the card's tag ("Last chat · Nov 29 · in kitden")
 // is its button, and the list of the client's recent chats opens under it, with the look of the
@@ -277,8 +277,9 @@ const CHAT_ICONS = { you: "message-square", agent: "bot", scheduled: "clock", sd
 // `focus`: the button's `data-focus`, so the page can put focus back on it after a redraw. Compare
 // with… is a second menu of the same kind: `id` keeps its list's ids apart, `name` names its list,
 // `empty` is said in the menu when it lists no row, `className` is its button's look. The box's
-// `openMenu(keyed)` opens it as a press does.
-export function chatMenu(label, load, picked, onPick, focus = null, { id = "chat", name = "Chats", empty = null, className = "chat-tag" } = {}) {
+// `openMenu(keyed)` opens it as a press does. `before()`, when given, runs first on each open; false
+// keeps the menu shut (Check a new chat asks for a client or project first).
+export function chatMenu(label, load, picked, onPick, focus = null, { id = "chat", name = "Chats", empty = null, className = "chat-tag", before = null } = {}) {
   const root = el("span", "ctx-tagbox");
   const trigger = el("button", className);
   trigger.type = "button";
@@ -335,19 +336,27 @@ export function chatMenu(label, load, picked, onPick, focus = null, { id = "chat
       list.removeAttribute("aria-activedescendant");
     }
   }
-  // The rows are read first; a press while they are read does nothing more.
+  // The rows are read first; a press while they are read does nothing more. A `load` that answers
+  // null read rows for a choice that is no longer the current one: they are read again.
   async function open(keyed) {
     // A button busy with its own work (aria-disabled, so it keeps the focus) opens nothing.
     if (isOpen || loading || trigger.getAttribute("aria-disabled") === "true") return;
+    if (before && !before()) return;
     loading = true;
+    let got;
     try {
-      rows = await busyWhile(trigger, load(), CHATS_BUSY);
+      got = await busyWhile(trigger, load(), CHATS_BUSY);
     } catch (error) {
       reportError(error);
       return;
     } finally {
       loading = false;
     }
+    if (got === null) {
+      open(keyed);
+      return;
+    }
+    rows = got;
     isOpen = true;
     menu.hidden = false;
     menu.classList.toggle("keys", keyed);

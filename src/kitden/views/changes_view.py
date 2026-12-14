@@ -10,15 +10,23 @@ import os
 from datetime import UTC, datetime
 from pathlib import Path
 
-from kitden.changes.actions import GATEWAY_MOVE
+from kitden.changes.actions import (
+    GATEWAY_MOVE,
+    PLUGIN_SKILLS,
+    SKILL_INSTALL,
+    SKILL_LIMIT,
+    SKILL_RULE,
+)
 from kitden.changes.batch import kitden_server
-from kitden.changes.engine import PUT_BACK
+from kitden.changes.engine import PUT_BACK, step_readers
 from kitden.changes.json_splice import ABSENT
-from kitden.clients.base import REMOVE_DIRECT
+from kitden.clients.base import REMOVE_DIRECT, SKILL_REMOVE
 from kitden.local_gateway.settings import CLIENT as KITDEN
 from kitden.local_gateway.views import rule_of
-from kitden.model import CLIENTS, Change, Item, ItemKind, Scope, Step
+from kitden.model import CLIENTS, Change, ChangeState, Item, ItemKind, Scope, Step
 from kitden.redact import masked_command, redact_text
+from kitden.views.chat_check import Reach
+from kitden.views.chat_compare import reads_chats
 from kitden.views.effective import client_order
 
 # Steps whose client is not one the person uses: Kitden's own settings.
@@ -32,6 +40,13 @@ TITLE_STEP = ("client", "name", "scope", "reaches", "keeps")
 TAKES_OUT = (REMOVE_DIRECT, GATEWAY_MOVE)
 # The tables of MCP entries in the clients' files.
 SERVER_TABLES = ("mcpServers", "mcp_servers")
+# The change kinds that change which skills a client lists, or how: Check a new chat (plan F).
+SKILL_KINDS = {SKILL_INSTALL, SKILL_REMOVE, SKILL_RULE, PLUGIN_SKILLS, SKILL_LIMIT}
+# The kinds whose skill is a folder Kitden copied in: the list names it by its `name:`, which
+# may not be the folder's name.
+COPY_KINDS = {SKILL_INSTALL, PLUGIN_SKILLS}
+# Where a change's steps go (views/review.py change_target) when it is in no one project.
+EVERY_PROJECT = ("all", "others")
 
 
 def _made(change_id: str) -> str | None:
@@ -196,7 +211,119 @@ def _entry(change_id: str, lines: list[dict], change: Change | None, inventory) 
         "map": _map(change, request, len(rows), inventory),
         "technical": _technical(steps, change, last.get("error")),
         "came_back": [],  # filled in by change_entries
+        **_chat_check(lines, change, inventory),
     }
+
+
+def _kinds(action: str, rows: list[dict] | None, count: int) -> list[str]:
+    """Each step's kind: its tray row's kind, else the change's action."""
+    by_step = {i: row.get("kind") for row in rows or [] for i in row.get("steps") or []}
+    return [k if isinstance(k := by_step.get(i), str) else action for i in range(count)]
+
+
+def _skill_steps(change: Change) -> list[tuple[str, Step]]:
+    """The steps that change a skill list, with their kind. A plugin's key in a project
+    (`enabledPlugins`) names no skill, so it is not one."""
+    kinds = _kinds(change.action, change.rows, len(change.steps))
+    return [
+        (kind, step)
+        for kind, step in zip(kinds, change.steps, strict=True)
+        if kind in SKILL_KINDS and not (step.edit and step.edit.key[:1] == ("enabledPlugins",))
+    ]
+
+
+def chat_reach(change: Change) -> dict[str, Reach]:
+    """Per client whose chats Kitden reads, what the change's skill steps it reads named: each
+    step counts for the clients that read the place it wrote (a copy's or removal's readers,
+    else the step's own client), never for another."""
+    steps: dict[str, list[tuple[str, Step]]] = {}
+    for kind, step in _skill_steps(change):
+        for client in step_readers(step) or [step.client]:
+            if reads_chats(client):
+                steps.setdefault(client, []).append((kind, step))
+    target = change.target or {}
+    folder = target.get("project") if target.get("scope") == "project" else None
+    return {client: _reach(client, mine, folder) for client, mine in steps.items()}
+
+
+def _reach(client: str, steps: list[tuple[str, Step]], folder: str | None) -> Reach:
+    files: dict[str, set[str]] = {}
+    for kind, step in steps:
+        if kind != SKILL_LIMIT and (path := _skill_file(step)):
+            files.setdefault(step.name, set()).add(os.path.realpath(path))
+    return Reach(
+        names=tuple(dict.fromkeys(s.name for kind, s in steps if kind != SKILL_LIMIT)),
+        copied=frozenset(s.name for kind, s in steps if kind in COPY_KINDS and s.copy),
+        limit=any(kind == SKILL_LIMIT for kind, _ in steps),
+        files={name: frozenset(paths) for name, paths in files.items()},
+        kept=frozenset(s.name for _, s in steps if s.removal and client in s.removal.keeps),
+        folder=folder,
+    )
+
+
+def _skill_file(step: Step) -> str | None:
+    """The SKILL.md a step wrote: a copy's, a removed folder's, or a Codex rule's `path`."""
+    if step.copy is not None:
+        return str(Path(step.copy.target) / "SKILL.md")
+    if step.removal is not None:
+        return str(Path(step.removal.path) / "SKILL.md")
+    after = step.edit.after if step.edit is not None else None
+    path = after.get("path") if isinstance(after, dict) else None
+    return path if isinstance(path, str) and path else None
+
+
+def _chat_check(lines: list[dict], change: Change | None, inventory) -> dict:
+    """What Check a new chat needs, from the record and the log (plan F): `chat_check` for a
+    verified change that changes a skill list, or None; `context_link` when such a change's
+    record cannot say it (no record, no verified time, no one project), so the page links to
+    Context instead. `since`: the verified line's time, never the preview's. No path."""
+    none = {"chat_check": None, "context_link": False}
+    last = lines[-1]
+    if last.get("state") != str(ChangeState.VERIFIED):
+        return none
+    kinds = _kinds(str(last.get("action")), last.get("rows"), len(last.get("steps") or []))
+    if not SKILL_KINDS.intersection(kinds):
+        return none
+    link = {"chat_check": None, "context_link": True}
+    since = next((ln.get("time") for ln in reversed(lines) if ln.get("state") == "verified"), None)
+    target = change.target if change is not None else None
+    if change is None or not _readable_time(since) or not target:
+        return link
+    # The skills each client's chats are checked for stay on the server (`chat_reach`).
+    readers = chat_reach(change)
+    if not readers:
+        return none
+    ids = {p.path: p.id for p in inventory.projects}
+    scope, named = target.get("scope"), ids.get(str(target.get("project")))
+    if (scope == "project" and named is None) or scope not in ("project", *EVERY_PROJECT):
+        return link
+    return {
+        "chat_check": {
+            "since": since,
+            "clients": sorted(readers, key=client_order),
+            "project": named if scope == "project" else None,
+            # `others`: the picked project keeps its own definition, so the change is not there.
+            "not_in": named if scope == "others" else None,
+        },
+        "context_link": False,
+    }
+
+
+def _readable_time(time) -> bool:
+    try:
+        datetime.fromisoformat(time)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def chat_check_of(change_id: str, log: list[dict], engine, inventory) -> dict:
+    """One change's `chat_check` and `context_link`, as its entry has them; `log` newest line
+    first. Both empty for an id the log does not hold."""
+    lines = [line for line in reversed(log) if line.get("id") == change_id]
+    if not lines:
+        return {"chat_check": None, "context_link": False}
+    return _chat_check(lines, engine.changes.get(change_id), inventory)
 
 
 def _taken_out(change: Change) -> list[Step]:

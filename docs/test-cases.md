@@ -3268,7 +3268,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Apply and Undo
 
-9 cases with a test · 5 with no test yet.
+13 cases with a test · 5 with no test yet.
 
 <details>
 <summary><b>Apply after a restart</b> · 2</summary>
@@ -3432,6 +3432,66 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 2 | Open **Changes**; click "Turned off superpowers" | Details say **Undone** |
 | 3 | Focus **Redo…** and press Enter | **Apply** shows in the tray; settings.json still has superpowers on |
 | 4 | Press **Apply** | Changes are recorded as verified and undone; settings.json has superpowers off |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Check a new chat</b> · 4</summary>
+
+<details>
+<summary>A10. A later chat shows each skill beside the change's unchanged state</summary>
+
+**Why:** the person could not see how a changed skill appeared in a new chat, or the check could change what the change says<br>
+**Test:** `test_chat_check.py::test_a_later_chat_shows_each_skill_beside_an_unchanged_state`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: chk-a and chk-b in ~/.claude/skills, the project site; both set to Name only in site by preview and Apply; a later chat (Opus 5.5) lists chk-a by name only and chk-b in full | — |
+| 2 | Open **Changes** | Details of the change show **Check a new chat** and "Applied and checked" |
+| 3 | Click **Check a new chat**; pick the Opus 5.5 row | The list **Chats** opened with no row picked; the answer says "Claude Code · … · Opus 5.5" and has focus; chk-a "Name only", chk-b "Full description"; the facts and the timeline are as before; one GET request; nothing in the address or storage |
+
+</details>
+<details>
+<summary>A11. An older chat with a newer message says to start a new chat</summary>
+
+**Why:** an old chat a person typed in after the change would pass for a new list<br>
+**Test:** `test_chat_check.py::test_an_older_chat_with_newer_activity_says_to_start_a_new_chat`<br>
+**Browsers:** all three, every night; the browser's own console line for the refused request is ignored
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: as A10, and an older chat (Sonnet 4.6) whose list was sent an hour before the change, with a message typed after it | — |
+| 2 | Open **Changes**; click **Check a new chat**; pick the Sonnet 4.6 row | "No skill list since the change" and, right under it, "Start a new chat in this project, then check again."; the change still says "Applied and checked", with no amber |
+
+</details>
+<details>
+<summary>A12. Undo during a check drops its answer</summary>
+
+**Why:** an answer for a change that was undone meanwhile would show next to the undone change<br>
+**Test:** `test_chat_check.py::test_undo_during_a_check_drops_the_answer`<br>
+**Browsers:** all three, every night; the browser's own console line for the refused request is ignored
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: as A10; hold the check's answer | — |
+| 2 | Open **Changes**; **Check a new chat**; pick the Opus 5.5 row; press **Undo** in Details | Details say "Undone" |
+| 3 | Let the answer go | No answer, no **Check a new chat**, no "Change not in place" |
+
+</details>
+<details>
+<summary>A13. The answer fits a narrow window and both themes</summary>
+
+**Why:** the rows could scroll sideways or be cut in the drawer<br>
+**Test:** `test_chat_check.py::test_the_answer_fits_every_width_and_theme`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: as A10, a window 1280 wide in dark, then 400 wide in light and in dark | — |
+| 2 | Open **Changes** (narrow: click the selected row); **Check a new chat**; pick the Opus 5.5 row | Two rows, no cell repeats the chat's date; neither the page nor Details scroll sideways |
 
 </details>
 

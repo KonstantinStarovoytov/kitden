@@ -9,7 +9,7 @@ absence), no pending change."""
 
 import os
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Literal
 
@@ -30,6 +30,7 @@ from kitden.views.context_view import (
     _when,
 )
 from kitden.views.match import plugin_at
+from kitden.views.skills import front_matter, list_text
 
 CHATS_READ = ("claude_code", "codex")  # the clients whose chats Kitden reads
 MODEL_MAX = 64  # a side's model is display text from the log: never longer than this
@@ -163,35 +164,21 @@ def compare_chats(
 def resolve_pair(
     inventory, home: Path, root: Path, client: str, project: str, left: str, right: str
 ) -> tuple[Found, Found] | Unavailable:
-    """The two chats, each found by its id exactly (`picked_chat`), with its last list in the
-    project: its folder or one of its worktrees. A chat that is gone, in another folder, of
-    another client or not one Kitden can read is never replaced by another chat. `root`: Claude
-    Code's own folder, or the Codex home."""
-    if client not in CHATS_READ:
-        return Unavailable(words.PAIR_NOT_READ)
-    if client not in found_columns(inventory) or client in off_clients(home):
-        return Unavailable(words.PAIR_CLIENT_OFF)
-    if project not in {p.path for p in inventory.projects}:
-        return Unavailable(words.PAIR_UNKNOWN_PROJECT)
+    """The two chats, each found by its id exactly (`_found`). Two ids of one log are the same
+    chat. `root`: Claude Code's own folder, or the Codex home."""
+    refused = readable(inventory, home, client, project)
+    if refused is not None:
+        return refused
     if left == right:
         return Unavailable(words.PAIR_SAME_CHAT)
-    which = "claude_code" if client == "claude_code" else "codex"
-    logs = claude_logs if which == "claude_code" else codex_logs
     pair = []
     try:  # a log removed while it is read is no chat
         for chat in (left, right):
-            found = picked_chat(which, root, chat, project)
-            if found is None or found.chat != chat or not belongs_to(_sent(found).folder, project):
-                return Unavailable(words.PAIR_NO_CHAT)
-            # The list the card shows in All projects is the chat's read in every folder.
-            everywhere = picked_chat(which, root, chat, None)
-            if not (_clean(found) and _clean(everywhere)):
-                return Unavailable(words.PAIR_NO_CHAT)
-            if _sent(found).mixed or not _same_read(found, everywhere):
-                return Unavailable(words.PAIR_FOLDERS)
+            found = _found(client, root, chat, project)
+            if isinstance(found, Unavailable):
+                return found
             pair.append(found)
-        # One log per id: with two, which one the chat is is not known (the newest is no proof).
-        one, two = (logs(root, chat) for chat in (left, right))
+        one, two = (_logs(client, root, chat) for chat in (left, right))
         if len(one) != 1 or len(two) != 1:
             return Unavailable(words.PAIR_NO_CHAT)
         # Two ids of one log (a link; on a disk that ignores case, `old` and `OLD`).
@@ -200,6 +187,65 @@ def resolve_pair(
     except OSError:
         return Unavailable(words.PAIR_NO_CHAT)
     return pair[0], pair[1]
+
+
+def reads_chats(client: str) -> bool:
+    """Whether Kitden reads this client's chats (Cursor's it does not)."""
+    return client in CHATS_READ
+
+
+def readable(inventory, home: Path, client: str, project: str) -> Unavailable | None:
+    """Why Kitden cannot read this client's chats in this project, or None."""
+    if not reads_chats(client):
+        return Unavailable(words.PAIR_NOT_READ)
+    if client not in found_columns(inventory) or client in off_clients(home):
+        return Unavailable(words.PAIR_CLIENT_OFF)
+    if project not in {p.path for p in inventory.projects}:
+        return Unavailable(words.PAIR_UNKNOWN_PROJECT)
+    return None
+
+
+def resolve_chat(
+    inventory, home: Path, root: Path, client: str, project: str, chat: str
+) -> Found | Unavailable:
+    """One chat, by the rule the comparison uses for each of its two (`_found`), and only when
+    one log answers to its id."""
+    refused = readable(inventory, home, client, project)
+    if refused is not None:
+        return refused
+    try:  # a log removed while it is read is no chat
+        found = _found(client, root, chat, project)
+        if isinstance(found, Unavailable):
+            return found
+        if len(_logs(client, root, chat)) != 1:
+            return Unavailable(words.PAIR_NO_CHAT)
+    except OSError:
+        return Unavailable(words.PAIR_NO_CHAT)
+    return found
+
+
+def _found(client: str, root: Path, chat: str, project: str) -> Found | Unavailable:
+    """The chat with this id exactly (`picked_chat`), with its last list in the project: its
+    folder or one of its worktrees, read cleanly (`_clean`) and the same read in every folder
+    (`_same_read`). A chat that is gone, in another folder, of another client or not one Kitden
+    can read is never replaced by another chat. May raise OSError."""
+    which = "claude_code" if client == "claude_code" else "codex"
+    found = picked_chat(which, root, chat, project)
+    if found is None or found.chat != chat or not belongs_to(_sent(found).folder, project):
+        return Unavailable(words.PAIR_NO_CHAT)
+    # The list the card shows in All projects is the chat's read in every folder.
+    everywhere = picked_chat(which, root, chat, None)
+    if everywhere is None or not (_clean(found) and _clean(everywhere)):
+        return Unavailable(words.PAIR_NO_CHAT)
+    if _sent(found).mixed or _sent(everywhere).mixed or not _same_read(found, everywhere):
+        return Unavailable(words.PAIR_FOLDERS)
+    return found
+
+
+def _logs(client: str, root: Path, chat: str) -> list[Path]:
+    """The log files that answer to this id: one per id, or which one the chat is is not known
+    (the newest is no proof)."""
+    return (claude_logs if client == "claude_code" else codex_logs)(root, chat)
 
 
 def _clean(found: Found | None) -> bool:
@@ -238,8 +284,25 @@ def _claude_observed(inventory, home: Path, claude: ClaudeFolder, found: SentLis
     # The cap the full list had is not in the log, and today's settings are no record of it;
     # it was at least the longest text that list sent (one cap for every description).
     least = max((len(r.sent) for r in rows if r.sent is not None and not r.added), default=0)
-    lines = tuple(Seen(r.name, "", _claude_seen(r, at_ms, least)) for r in rows)
+    lines = tuple(Seen(r.name, "", _claude_seen(_as_yaml(r), at_ms, least)) for r in rows)
     return Observed(lines, True)
+
+
+def _as_yaml(row: _Row, codex: bool = False) -> _Row:
+    """The row with its file's texts as YAML reads them: Context's reading keeps a comment after a
+    one-line description (` # ...`), which is no part of the text a client sends."""
+    if not row.path or row.full is None:
+        return row
+    kept, read = front_matter(Path(row.path)), front_matter(Path(row.path), comments=True)
+    keys = ("description", "when_to_use")
+    if all(kept.get(k) == read.get(k) for k in keys):
+        return row
+    plain = read.get("description", "")
+    if codex:
+        # A short description (`_codex_description`) is read without its comment already.
+        return replace(row, full=plain) if row.full == kept.get("description", "") else row
+    when = read.get("when_to_use", "")
+    return replace(row, plain=plain, full=list_text({"description": plain, "when_to_use": when}))
 
 
 def _claude_seen(row: _Row, at_ms: int, least: int) -> Observation:
@@ -289,7 +352,13 @@ def _codex_observed(inventory, found: CodexSent) -> Observed:
     from Codex's code at one commit, not checked for older versions)."""
     rows, _, _, _ = _codex_rows(inventory, found)
     at_ms = int(_time(found.at) * 1000)
-    lines = tuple(Seen(r.name, r.path, _codex_seen(r, at_ms)) for r in rows)
+    # A name a lost line also starts with is on two lines, one of them unread.
+    lines = tuple(
+        Seen(r.name, r.path, _codex_seen(_as_yaml(r, codex=True), at_ms))
+        if r.name not in found.lost_names
+        else Seen(r.name, r.path, unknown(words.UNKNOWN_REPEATED))
+        for r in rows
+    )
     return Observed(lines, False)
 
 
