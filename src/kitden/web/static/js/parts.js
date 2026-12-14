@@ -321,7 +321,7 @@ export function chatMenu(label, load, picked, onPick, focus = null, { id = "chat
     const text = el("span", "where-tx");
     text.append(el("span", "where-label", item.label));
     if (item.sub) text.append(el("span", "where-sub", item.sub));
-    if (item.icon !== null) node.append(icon(item.icon || CHAT_ICONS[item.kind] || "message-square", 14));
+    if (item.icon !== null) node.append(icon(CHAT_ICONS[item.kind] || "message-square", 14));
     node.append(text);
     if (item.count !== undefined) node.append(el("span", "where-count", String(item.count)));
     if (item.id === picked) node.append(icon("check", 14, "ic where-check"));

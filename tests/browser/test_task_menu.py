@@ -1,6 +1,6 @@
 """The Library List's Task menu, by keys only, on the medium sample with two testing skills added:
 a task narrows Installed with no request, Escape closes the menu, and Clear task keeps the
-search."""
+search and gives focus to the Task menu."""
 
 import time
 from pathlib import Path
@@ -89,5 +89,6 @@ def test_keys_pick_a_task_escape_and_clear_task(page, demo):
     clear.focus()
     page.keyboard.press("Enter")
     expect(page.locator('#main [data-focus="filter:task"]')).to_have_text("Task")
+    expect(page.locator('#main [data-focus="filter:task"]')).to_be_focused()
     assert names(page) == ["test-plan"]
     assert "q=test-plan" in page.url

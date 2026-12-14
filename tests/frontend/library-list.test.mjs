@@ -848,6 +848,39 @@ test('counts follow the search, Needs attention and hidden clients, and the task
   }
 });
 
+test('counts follow a project switch, and the task stays', async () => {
+  try {
+    await showTasks();
+    await pickTask('Testing');
+    // Another project's answer: a11y-check is not there.
+    const atlas = { ...TASK_LIST, groups: TASK_LIST.groups.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'a11y') })) };
+    await showTasks({ list: atlas, project: 'a' });
+    assert.equal(taskWords(), 'Testing');
+    assert.deepEqual(rowIds(), ['group:skills', 'item:tp']);
+    assert.deepEqual((await openTasks()).map(optionWords), ['All items 7', 'All skills 5', 'UI & design 1', 'Testing 1', 'Docs 1', 'Other 2']);
+    await pickTask('All items');
+  } finally {
+    setRenderer(() => {});
+  }
+});
+
+test('a search that finds nothing at all says so with Clear search, also with a task on', async () => {
+  try {
+    await showTasks();
+    await pickTask('Docs');
+    // Clearing the task would bring no row back: the page's usual words stay.
+    await showTasks({ list: { ...TASK_LIST, groups: [] }, q: 'zzz' });
+    const empty = walk(main).find((n) => n.classList.contains('empty'));
+    assert.deepEqual(texts(empty), ['Nothing matches “zzz”', 'Clear search']);
+    assert.equal(taskWords(), 'Docs');
+    await showTasks();
+    await pickTask('All items');
+  } finally {
+    state.q = '';
+    setRenderer(() => {});
+  }
+});
+
 test('Differences and the Map leave the task out, and Installed brings it back', async () => {
   try {
     await showTasks();

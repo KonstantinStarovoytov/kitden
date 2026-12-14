@@ -1487,18 +1487,21 @@ def test_tasks_read_no_file(tmp_path, monkeypatch):
     monkeypatch.setattr(builtins, "open", counting)
     monkeypatch.setattr(io, "open", counting)
 
-    def opens(tasks) -> list[str]:
+    def opens(tasks, description) -> list[str]:
         with monkeypatch.context() as patch:
             patch.setattr(library_view, "skill_tasks", tasks)
+            patch.setattr(library_view, "_own_description", description)
             library_list(inventory, adapters, None)
             opened.clear()
             library_list(inventory, adapters, None)
         return sorted(opened)
 
-    real = library_view.skill_tasks
-    without = opens(lambda name, description="": [])
+    # "Without" leaves out both the matching and the choice of description, so a read added to
+    # either shows up as a difference.
+    real = (library_view.skill_tasks, library_view._own_description)
+    without = opens(lambda name, description="": [], lambda row: "")
     assert without, "the List reads files on each run"
-    assert opens(real) == without
+    assert opens(*real) == without
 
 
 def _skill_with(folder: Path, name: str, description: str) -> None:

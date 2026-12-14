@@ -484,7 +484,7 @@ function pickTask(choice) {
 // on, pressed.
 function taskMenu(counts) {
   const rows = () => taskMenuRows(counts, task).map((row) => ({ ...row, icon: null }));
-  const box = chatMenu(taskLabel(task), rows, task, pickTask, "filter:task", { id: "task", name: "Tasks", className: "btn small toggle task-tag" });
+  const box = chatMenu(taskLabel(task), rows, task, pickTask, "filter:task", { id: "task", name: "Tasks", className: "btn small toggle" });
   box.classList.add("task-pick");
   if (task !== "all") {
     box.firstElementChild.classList.add("chosen");
@@ -493,10 +493,15 @@ function taskMenu(counts) {
   return box;
 }
 
-// A task with no rows here.
+// A task with no rows here. Clear task goes away in the redraw: focus moves to the Task menu.
 function noTaskRows() {
   const box = el("div", "empty");
-  box.append(el("strong", null, TASK_WORDS.empty), button(TASK_WORDS.clear, () => pickTask("all")));
+  const clear = button(TASK_WORDS.clear, () => {
+    pickTask("all");
+    const menu = document.querySelector('#main [data-focus="filter:task"]');
+    if (menu) menu.focus();
+  });
+  box.append(el("strong", null, TASK_WORDS.empty), clear);
   return box;
 }
 
