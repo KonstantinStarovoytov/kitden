@@ -2,12 +2,14 @@
 
 import json
 import logging
+import threading
 
 import pytest
 from starlette.testclient import TestClient
 
 from kitden.changes.client_cli import CommandResult
 from kitden.changes.copy_folder import digest
+from kitden.changes.engine import Engine
 from kitden.clients.choice import set_client
 from kitden.clients.codex import CodexAdapter
 from kitden.clients.cursor import REACTIVE_KEY
@@ -16,6 +18,7 @@ from kitden.kits import KitSkill
 from kitden.views.inventory import build_inventory
 from kitden.views.kit_sources import NAME_TAKEN, READERS_UNKNOWN, TARGET_UNKNOWN, TARGET_UNREAD
 from kitden.views.words import KIT_REASON, KIT_STATUS
+from kitden.web import app as app_module
 from kitden.web.app import KIT_PLACE, KIT_READERS, State, create_app
 from tests.conftest import make_home, write_cursor_fixture_state
 from tests.unit.test_api_kits import (
@@ -771,6 +774,56 @@ def test_a_place_that_changed_after_preview_stops_apply(kit_home, client, change
         # The draft stays previewed: it can be applied after a new preview, or cancelled.
         assert page.get(f"/api/changes/{preview['id']}").json()["state"] == "previewed"
         assert _do(page, preview["id"], "cancel")["state"] == "cancelled"
+
+
+def test_a_same_name_skill_added_while_apply_waits_its_turn_stops_it(kit_home, monkeypatch):
+    # Apply of `first` holds the lock and, like another change, adds tidy for Cursor, a reader
+    # of the folder. The tidy add, previewed and waiting its turn, must check after that.
+    checked = threading.Event()  # the tidy add's place was checked
+    holding = threading.Event()  # `first` is in the engine, the lock held
+    real_problem = app_module.target_problem
+    real_apply = Engine.apply
+
+    def watched(scope, name, folder):
+        if name == "tidy":
+            checked.set()
+        return real_problem(scope, name, folder)
+
+    def first_apply(engine, change_id):
+        if change_id == first["id"]:
+            holding.set()
+            checked.wait(timeout=2)  # the old order checks now; the right one only after this
+            write_skill(
+                kit_home.home / ".cursor/skills/tidy", {"SKILL.md": "---\nname: tidy\n---\n"}
+            )
+        return real_apply(engine, change_id)
+
+    monkeypatch.setattr(app_module, "target_problem", watched)
+    monkeypatch.setattr(Engine, "apply", first_apply)
+    added = kit_home.project / ".agents/skills/tidy"
+    with kit_page(kit_home) as page:
+        project = project_id(kit_home.home, kit_home.project)
+        tidy = _kit_add(page, _checked(page), project).json()
+        first = _kit_add(page, _checked(page, name="fmt"), project).json()
+        assert "id" in tidy and "id" in first, (tidy, first)
+        checked.clear()
+        answers: dict[str, object] = {}
+
+        def post(change):
+            made = page.post(f"/api/changes/{change['id']}/apply", headers=POST)
+            answers[change["id"]] = (made.status_code, made.json())
+
+        one = threading.Thread(target=post, args=(first,))
+        one.start()
+        assert holding.wait(timeout=30)
+        two = threading.Thread(target=post, args=(tidy,))
+        two.start()
+        for thread in (one, two):
+            thread.join(timeout=30)
+            assert not thread.is_alive()
+        assert answers[tidy["id"]] == (409, {"detail": NAME_TAKEN})
+        assert not added.exists()
+        assert page.get(f"/api/changes/{tidy['id']}").json()["state"] == "previewed"
 
 
 def _know_project(kit, folder):
