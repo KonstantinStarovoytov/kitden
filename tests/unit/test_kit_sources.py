@@ -1324,6 +1324,84 @@ def test_an_untrusted_codex_project_gives_codexs_own_refusal(reader_home):
     )
 
 
+# --- Codex reads `.agents/skills` up to the repository root ----------------------------------
+
+
+def _repo(folder: Path, git: str = "folder") -> None:
+    """Make `folder` a repository root: a `.git` folder, or a `.git` file as a worktree has."""
+    if git == "folder":
+        (folder / ".git").mkdir(parents=True)
+    else:
+        (folder / ".git").write_text("gitdir: /elsewhere\n")
+
+
+def _skill_at(folder: Path, name: str = "foo") -> None:
+    write_skill(folder / ".agents/skills" / name, {"SKILL.md": f"---\nname: {name}\n---\nHi.\n"})
+
+
+@pytest.mark.parametrize("git", ["folder", "file"])
+@pytest.mark.parametrize("known", [False, True])
+def test_a_codex_skill_above_the_project_in_its_repository_takes_the_name(reader_home, git, known):
+    home, project = reader_home  # work/api, in the repository work
+    _repo(home / "work", git)
+    _skill_at(home / "work")
+    if known:
+        _trust(home, home / "work")
+    assert target_problem(scope_of(home, project, "codex"), "foo", "foo") == NAME_TAKEN
+    assert target_problem(scope_of(home, project, "codex"), "Foo", "Foo") == NAME_TAKEN
+
+
+def test_a_skill_above_the_repository_root_does_not_count(reader_home):
+    home, _ = reader_home
+    project = home / "work/mono/svc"
+    project.mkdir(parents=True)
+    _trust(home, project)
+    _repo(home / "work/mono")
+    _skill_at(home / "work", "foo")  # above the root
+    _skill_at(home / "work/mono", "bar")  # the root itself
+    scope = scope_of(home, project, "codex")
+    assert target_problem(scope, "foo", "foo") is None
+    assert target_problem(scope, "bar", "bar") == NAME_TAKEN
+
+
+def test_a_project_that_is_its_repository_root_reads_nothing_above(reader_home):
+    home, project = reader_home
+    _repo(project)
+    _repo(home / "work")
+    _skill_at(home / "work")
+    assert target_problem(scope_of(home, project, "codex"), "foo", "foo") is None
+
+
+def test_a_project_in_no_repository_reads_nothing_above(reader_home):
+    home, project = reader_home
+    _skill_at(home / "work")
+    assert target_problem(scope_of(home, project, "codex"), "foo", "foo") is None
+
+
+def test_the_home_folder_is_never_a_repository_root_above_a_project(reader_home):
+    home, project = reader_home
+    _repo(home)
+    _skill_at(home / "work")
+    assert target_problem(scope_of(home, project, "codex"), "foo", "foo") is None
+
+
+@needs_limits
+def test_an_unread_skills_folder_above_the_project_leaves_no_free_target(reader_home):
+    home, project = reader_home
+    _repo(home / "work")
+    _skill_at(home / "work", "other")
+    with locked(home / "work/.agents/skills"):
+        scope = scope_of(home, project, "codex")
+    assert target_problem(scope, "foo", "foo") == TARGET_UNREAD
+
+
+def test_claude_codes_answer_for_a_codex_skill_above_is_unchanged(reader_home):
+    home, project = reader_home
+    _repo(home / "work")
+    _skill_at(home / "work")
+    assert target_problem(scope_of(home, project, "claude_code"), "foo", "foo") is None
+
+
 # --- Fix round 2: one read copy is not proof when a same-name folder was not read ------------
 
 

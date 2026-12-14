@@ -869,6 +869,17 @@ def test_a_same_name_skill_another_reader_loads_is_refused(kit_home):
     assert made.json()["rows"] == [{"ordinal": 1, "name": "fmt", "reason": NAME_TAKEN}]
 
 
+def test_a_same_name_skill_codex_reads_above_the_project_is_refused(kit_home):
+    root = kit_home.project.parent  # the repository the project sits in
+    (root / ".git").mkdir()
+    write_skill(root / ".agents/skills/fmt", {"SKILL.md": "---\nname: fmt\n---\nMine.\n"})
+    text = kit_text(skill_row("fmt"))
+    with kit_page(kit_home) as page:
+        made = resolve(page, text, [1])
+    assert made.json()["rows"] == [{"ordinal": 1, "name": "fmt", "reason": NAME_TAKEN}]
+    assert kit_home.seen == []
+
+
 def test_unknown_readers_are_refused(kit_home):
     set_client(kit_home.home, "cursor", on=False)
     text = kit_text(skill_row("fmt"))

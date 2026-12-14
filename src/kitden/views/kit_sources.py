@@ -23,6 +23,7 @@ from kitden.changes.actions import SKILL_INSTALL, folder_readers
 from kitden.changes.batch import BATCH
 from kitden.changes.copy_folder import CopyRefusedError, digest
 from kitden.clients.base import found_clients, is_home, skill_name
+from kitden.clients.codex import names_above
 from kitden.clients.cursor import STATE_DB
 from kitden.discovery import KIT_ID, Discovery, kit_key
 from kitden.kits import (
@@ -688,7 +689,7 @@ def local_scope(
         target=None if target is None else str(target),
         readers=readers,
         readers_known=known_readers,
-        taken=_taken(inventory, project, readers, homes),
+        taken=_taken(inventory, project, readers, homes, adapters or {}),
         refusal=refusal,
     )
 
@@ -747,10 +748,11 @@ def _readers(
 
 
 def _taken(
-    inventory, project: str, readers: Sequence[str], homes: list[Path]
+    inventory, project: str, readers: Sequence[str], homes: list[Path], adapters: Mapping
 ) -> frozenset[str] | None:
     """Every skill name the readers have in this project, on or off: their own, inherited, the
-    organization's and plugins'. None when part of a reader's place could not be read."""
+    organization's and plugins', and for Codex those in the folders above up to the repository
+    root (codex.names_above). None when part of a reader's place could not be read."""
     names: set[str] = set()
     for reader in readers:
         items = [
@@ -761,6 +763,12 @@ def _taken(
         if not _complete(inventory, reader, items, project, homes):
             return None
         names |= {i.name.lower() for i in items if i.kind is ItemKind.SKILL}
+        codex = adapters.get("codex") if reader == "codex" else None
+        if codex is not None:
+            above = names_above(project, codex.home)
+            if above is None:
+                return None
+            names |= above
     return frozenset(names)
 
 

@@ -226,6 +226,32 @@ def _stopped(read: Reader | None, folder: Path) -> None:
         read.problem(folder, UnknownReason.NOT_READ_IN_FULL)
 
 
+def names_above(project: str, home: Path) -> frozenset[str] | None:
+    """The skill names, lower-cased, in `.agents/skills` of each folder above `project` up to
+    its repository root, which Codex reads for the project too (docs/clients.md, Codex skills
+    row, learn.chatgpt.com/docs/build-skills). The root is the nearest folder from the project
+    up that holds `.git`; a project that holds it, or no root before the home folder or `/`,
+    reads nothing above. None when a folder there could not be read in full."""
+    folder = Path(os.path.realpath(project))
+    stop = os.path.realpath(home)
+    above: list[Path] = []
+    while True:
+        try:
+            os.lstat(folder / ".git")
+            break
+        except (FileNotFoundError, NotADirectoryError):
+            pass
+        except OSError:
+            return None
+        folder = folder.parent
+        if folder == folder.parent or Path(stop).is_relative_to(folder):
+            return frozenset()
+        above.append(folder)
+    read = Reader(CLIENT)
+    names = {name.lower() for f in above for name, _, _ in _skills_in(f / ".agents/skills", read)}
+    return None if read.problems else frozenset(names)
+
+
 def skills_off(config: dict) -> set[str]:
     """The SKILL.md paths that config.toml's `[[skills.config]]` turns off. When several entries
     name one path, the last one wins (checked 2026-11-26, Codex's config reference)."""
