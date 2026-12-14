@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-69 cases with a test · 8 with no test yet.
+92 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1495,6 +1495,337 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup: as L66, in a window 320 px wide (then 390 px). Open Library → List; focus **Task**, Enter | The menu is inside the window; the page does not scroll sideways |
 | 2 | Esc; pick **UI & design**, then open the menu again | The same |
 | 3 | Esc; pick **Code review**, then open the menu again | The same |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Kit draft</b> · 23</summary>
+
+<details>
+<summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
+
+**Why:** a person could not gather one task's skills for a Kit, or a pick would install, post or lose the rows' keys<br>
+**Test:** `test_kit_draft.py::test_keys_build_a_kit_from_two_tasks`<br>
+**Browsers:** all three, every night, 390, 520 and 1280 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with frontend-design, a11y-check, ui-review, design-tokens, pr-review, test-plan, webapp-testing, write-docs and changelog in ~/.claude/skills. Open Library → List in atlas | **Share setup…** shows; no row has a Kit button |
+| 2 | Pick **UI & design**; Enter on **Choose project and client…**, then on **Claude Code** and **Choose** | **Add 4 to Kit**; Claude Code's tile in its column head carries a small folder and is the button "Change the Kit's client" |
+| 3 | Enter on **Add 4 to Kit** | It says **All added**; **Kit · 4** shows; "4 skills added to the Kit" is said |
+| 4 | Pick **Testing**. At 1280 px: arrows to test-plan, Tab, Enter. At 390 and 520 px: arrows to test-plan, Enter; Tab to **Add to Kit**, Enter; Esc | At 1280 px: a11y-check's button is pressed; **Kit · 5**; test-plan's button is pressed. At 390 and 520 px: no row has a Kit button to see or reach; **Kit · 5**; focus on **Remove from Kit** |
+| 5 | Enter on **Kit · N**; Enter on test-plan's remove | Every pick listed, then one fewer; focus is on another pick's remove |
+| 6 | Esc | The list closes; focus is on **Kit · N** |
+| 7 | Enter on **Kit · N**, then Esc at once | The list opens, then closes; focus stays on **Kit · N** |
+| 8 | — | The Kit's action, **Kit · N** and every shown row button are inside the window |
+| 9 | Open the list; Enter on **Clear Kit** | **Kit · N** goes; focus is on the Kit's action |
+| 10 | Add again (at 1280 px test-plan's row button, else the Kit's action); open the list; remove each | **Kit · N** goes; focus is on the Kit's action |
+| 11 | Focus the first row; Down; Enter | Focus moves down; that row's Details open |
+| 12 | — | The page sent nothing but reads |
+
+</details>
+<details>
+<summary>L70. The Kit's client keeps its whole name in its column head</summary>
+
+**Why:** the Kit's mark could cut the chosen client's name<br>
+**Test:** `test_kit_draft.py::test_the_kits_client_keeps_its_whole_name_in_its_column_head`<br>
+**Browsers:** all three, every night, 390, 768 and 1280 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L69. Pick **UI & design**; choose **Claude Code** for the Kit | "Claude Code" is not cut; its tile is a 24 px button inside the head |
+| 2 | Enter on the tile | **Choose project and client** opens |
+
+</details>
+<details>
+<summary>L71. With three clients a row's Kit button shows only where the name keeps its room</summary>
+
+**Why:** with three clients at 520 px the row button left frontend-design 24 px of its 95<br>
+**Test:** `test_kit_draft.py::test_a_rows_kit_button_shows_only_where_the_name_keeps_its_room_three_clients`<br>
+**Browsers:** all three, every night, 520 and 768 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L70 | At 520 px no row shows a Kit button. At 768 px all four do, and each name is as wide as without it, or 96 px at least |
+
+</details>
+<details>
+<summary>L88. With one client a row's Kit button shows from 520 px</summary>
+
+**Why:** the rule for three clients must not take the button from a List that has room for it<br>
+**Test:** `test_kit_draft.py::test_a_rows_kit_button_shows_only_where_the_name_keeps_its_room_one_client`<br>
+**Browsers:** all three, every night, 520 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **UI & design** | **Add 4 to Kit**; all four rows show a Kit button, and each name is as wide as without it |
+
+</details>
+<details>
+<summary>L90. A flagged row shows its Kit button only where its name keeps its room</summary>
+
+**Why:** a flag ("Codex loads it 2 times") takes the name's room, so at 768 px the button left the name a few letters<br>
+**Test:** `test_kit_draft.py::test_a_flagged_rows_kit_button_shows_only_where_its_name_keeps_its_room`<br>
+**Browsers:** all three, every night, 768 and 1280 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **UI & design**; a row carries a flag | At 768 px the row shows no Kit button; it shows only where the name cell is 380 px or more, and there the name keeps its room |
+
+</details>
+<details>
+<summary>L72. At 390 px: Review Kit by keys, Edit Kit, then Resume Kit from the Map</summary>
+
+**Why:** a narrow window could push Review Kit off screen, or lose focus on the way back<br>
+**Test:** `test_kit_draft.py::test_at_390_px_keys_review_the_kit_and_resume_it_from_the_map`<br>
+**Browsers:** all three, every night, 390 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L70; Enter on **Add 4 to Kit** | **Kit · 4**; **Review Kit** is inside the window, above the rows |
+| 2 | Enter on **Review Kit**; Enter on **Edit Kit** | One export; **Review Kit** shows, then focus is back on **Review Kit**; still **Kit · 4** |
+| 3 | Open the Map; **Share setup…**; **Resume Kit** | The List draws; focus is on **Kit · 4**, which is open |
+
+</details>
+<details>
+<summary>L73. All skills adds nine, and their review has eight ready</summary>
+
+**Why:** a Kit of a whole project could send early, or count wrong<br>
+**Test:** `test_kits.py::test_all_skills_adds_nine_and_their_review_has_eight_ready`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: Codex with nine skills from one public source, design-tokens edited, plus a built-in. Library → List in atlas | **All skills · 10** |
+| 2 | **All skills**; **Add 9 to Kit** | **Kit · 9**; nothing sent |
+| 3 | **Review Kit** | One export; "8 ready · 1 left out"; design-tokens: "Skill · Changed since it was added" |
+
+</details>
+<details>
+<summary>L74. The ten-skill run: review and download five references</summary>
+
+**Why:** the plan's whole run could lose picks, send task data, or change the setup<br>
+**Test:** `test_kits.py::test_the_ten_skill_run_reviews_and_downloads_five_references`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73 | No Kit line |
+| 2 | **UI & design**, **Add 4 to Kit**; **Testing**, **Add 2 more** | **Kit · 6** |
+| 3 | Search; open **Kit · 6** | All six listed, in the order added |
+| 4 | **Review Kit** | One export with the project, the client and the six ids in order; "5 ready · 1 left out" |
+| 5 | **Edit Kit** | The same List, search and task; focus on **Review Kit** |
+| 6 | **Review Kit**; **Download** | `kitden-kit.json` holds five references and no task; no request has the download flag |
+| 7 | Correct a skill's tasks in Details; **Use automatic** | The counts move, then come back |
+| 8 | — | Client files and Changes are as they were |
+| 9 | — | The address and the page's storage hold none of the picks' ids |
+
+</details>
+<details>
+<summary>L75. A review with nothing to share says why and offers no Download</summary>
+
+**Why:** a refused Kit could offer an empty file or lose the picks<br>
+**Test:** `test_kits.py::test_a_review_with_nothing_to_share_says_why_and_offers_no_download`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; add only design-tokens; **Review Kit** | 422: "None of these items can be shared."; its reason under **Left out**; no **Download** |
+| 2 | **Edit Kit** | Focus on **Review Kit**; **Kit · 1** |
+
+</details>
+<details>
+<summary>L76. An obsolete review answer never offers Download</summary>
+
+**Why:** a late answer could offer a file of old picks<br>
+**Test:** `test_kits.py::test_an_obsolete_review_answer_never_offers_download`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **Testing**, add; **Review Kit** and hold the answer; **Edit Kit**; let it come | No review shows |
+| 2 | Again; remove a pick while it waits | The review closes; the late answer shows nothing |
+| 3 | Again; rescan while it waits | "Your setup was read again."; no rows, no **Download** |
+| 4 | **Review Kit** in the review | **Download** shows; four exports in all, none with the download flag |
+
+</details>
+<details>
+<summary>L77. A pick removed while a public copy is chosen is asked again</summary>
+
+**Why:** the review could come back with old rows and a Download that does nothing<br>
+**Test:** `test_kits.py::test_a_pick_removed_while_a_public_copy_is_chosen_is_asked_again`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **Testing**, add; **Review Kit**, its answer offering a public copy for test-plan | "2 ready · 1 left out"; test-plan has **Choose a public copy…** |
+| 2 | **Choose a public copy…**; search the source; open test-plan; remove test-plan from the Kit by keys; **Use for test-plan** | One more export, of the two picks left; "2 ready"; no test-plan row; **Download** shows |
+| 3 | **Edit Kit**; the same for a11y-check, but **Clear Kit** before **Use for a11y-check** | The review closes; no export |
+
+</details>
+<details>
+<summary>L78. Resume Kit focuses Kit · N once a held List is in</summary>
+
+**Why:** focus could land nowhere, or jump to the Kit line after the person left<br>
+**Test:** `test_kits.py::test_resume_kit_focuses_kit_line_once_a_held_list_is_in`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **Testing**, add; **Differences**; hold the List's read; **Share setup…**; **Resume Kit** | Kit · N has no focus yet |
+| 2 | Let the read come | Focus is on **Kit · 3**, which is open |
+| 3 | Again, but open the Overview before the read comes; then the List | The List draws; **Kit · 3** has no focus |
+
+</details>
+<details>
+<summary>L79. At 390 px: a same-name skill is added from its Details by keys</summary>
+
+**Why:** a skill another source has by name could not be picked in a narrow window<br>
+**Test:** `test_kit_draft.py::test_at_390_px_keys_add_a_same_name_skill_from_its_details`<br>
+**Browsers:** all three, every night, 390 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73, plus test-runner in two plugins of one Codex marketplace, with the user's copy the same as the first; **Testing** | **Add 3 to Kit**: test-runner is left out |
+| 2 | Enter on it | **Kit · 3** |
+| 3 | Arrows to test-runner; Enter; Tab to **Add to Kit**; Enter | "Another source has a skill with this name"; **Kit · 4**; focus on **Remove from Kit** |
+
+</details>
+<details>
+<summary>L80. At 390 px: a long name in Kit · N keeps its remove in the window</summary>
+
+**Why:** a long name could push its remove, and the next pick, out of sight<br>
+**Test:** `test_kit_draft.py::test_at_390_px_a_long_name_in_the_kit_keeps_its_remove_in_the_window`<br>
+**Browsers:** all three, every night, 390 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L79, with a UI skill of a 61-character name; **UI & design**; Enter on **Add 5 to Kit**; Enter on **Kit · 5** | Five picks; each, with its remove, inside the window; the long name is cut |
+| 2 | Enter on the long name's remove | **Kit · 4** |
+
+</details>
+<details>
+<summary>L81. The project menu shows whole in Share setup… and the Kit's chooser</summary>
+
+**Why:** the Kit line's style could cut the project menu to a sliver, so no project could be seen or pressed<br>
+**Test:** `test_kit_draft.py::test_the_project_menu_shows_whole_in_share_setup_and_the_kit_chooser`<br>
+**Browsers:** all three, every night, 390 and 1280 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L69, under All projects. **Share setup…**; Enter on the project menu | The first project row is what a pointer at its centre hits |
+| 2 | Esc twice; pick **UI & design**; **Choose project and client…**; Enter on the project menu | The same |
+| 3 | Esc; Enter on the project menu; Down; Enter | The project is picked; focus stays on the project menu |
+
+</details>
+<details>
+<summary>L82. Review Kit ends where the List ends</summary>
+
+**Why:** in a wide window the Kit line ran past the List it belongs to<br>
+**Test:** `test_kit_draft.py::test_review_kit_ends_where_the_list_ends`<br>
+**Browsers:** all three, every night, 1280 and 1600 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L70; Enter on **Add 4 to Kit** | The right edge of **Review Kit** is the List's right edge |
+
+</details>
+<details>
+<summary>L83. Two presses on one spot never pick the neighbour</summary>
+
+**Why:** the first pick pushed the rows down, so a second press at the same spot picked the next skill<br>
+**Test:** `test_kit_draft.py::test_two_presses_on_one_spot_never_pick_the_neighbour`<br>
+**Browsers:** all three, every night, 768 and 1280 px wide, with and without reduced motion
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L70 | "From atlas · Claude Code" over the rows |
+| 2 | Two clicks on ui-review's Kit button at one spot, 165 ms apart (then 320 ms) | Both land on ui-review's button; the Kit holds ui-review or nothing; the List's top did not move |
+| 3 | One click, then two more at the same spot | The same, for the last removal |
+
+</details>
+<details>
+<summary>L84. A view on its way takes no Kit add</summary>
+
+**Why:** while Differences was loading, the old List's **Add 3 to Kit** still added<br>
+**Test:** `test_kits.py::test_a_view_on_its_way_takes_no_kit_add`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **Testing**; Enter on the last row's Kit button | **Kit · 1** |
+| 2 | **Differences**, its List held; click **Add 3 to Kit**, then Enter on it; click a row's Kit button, then Enter on it | Still **Kit · 1** |
+| 3 | Enter on the last row's button again | The pick is removed |
+| 4 | Let the List come; **Installed** | **Add 3 to Kit**; no pick |
+
+</details>
+<details>
+<summary>L85. A rescan drops the document before its reads end</summary>
+
+**Why:** while a rescan's reads were on their way, **Download** still saved the document made before it<br>
+**Test:** `test_kits.py::test_a_rescan_drops_the_document_before_its_reads_end`<br>
+**Browsers:** all three, every night; through **Review Kit** and through **Share setup…**
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **Testing**, add; **Review Kit** (or **Share setup…**, tick the three, **Make Kit**) | "3 ready"; **Download** |
+| 2 | Edit test-plan; hold the reads of projects; **Rescan**; click where **Download** was; focus it, Enter, Space | No download; **Download** is hidden |
+| 3 | **Review Kit** in the review, by mouse and by Enter | It waits: no export; the review stays |
+| 4 | Let the reads come; **Review Kit** (or **Make Kit**); **Download** | "2 ready · 1 left out"; the file is the answer's text, without test-plan |
+
+</details>
+<details>
+<summary>L86. The 50th pick and its removal move no row</summary>
+
+**Why:** the line "50 selected, the most a Kit holds." came and went between the Kit line and the rows, so a second press at the same spot picked the neighbour<br>
+**Test:** `test_kit_draft.py::test_the_fiftieth_pick_and_its_removal_move_no_row`<br>
+**Browsers:** all three, every night, 768 and 1280 px wide, with and without reduced motion
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73, plus 47 skills of no task. **Other**; Enter on **Add 47 to Kit**; **Testing**; Enter on a11y-check's and test-plan's buttons | **Kit · 49** |
+| 2 | Two clicks on webapp-testing's button at one spot, 165 ms apart (then 320 ms) | **Kit · 50**, then **Kit · 49**; both land on webapp-testing's button; the List's top did not move |
+| 3 | One more click there | "50 selected, the most a Kit holds." on the Kit line; the List's top did not move |
+
+</details>
+<details>
+<summary>L87. A pick that no longer fits is named on the Kit line</summary>
+
+**Why:** with **Kit · N** shut, the only sign of a pick gone after a rescan was that **Review Kit** was gone<br>
+**Test:** `test_kits.py::test_a_pick_that_no_longer_fits_is_named_on_the_line`<br>
+**Browsers:** all three, every night, 390 and 1280 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **Testing**; Enter on **Add 3 to Kit** | **Review Kit** |
+| 2 | Delete test-plan's folder; **Rescan** | "test-plan · Not installed" where **Review Kit** stood, and said; **Kit · 3** stays shut; the line's height and the List's top did not change |
+
+</details>
+<details>
+<summary>L89. At 50 picks the room words show from their start</summary>
+
+**Why:** in a narrow window the room words came after the place and were cut out of sight<br>
+**Test:** `test_kit_draft.py::test_the_room_words_start_where_they_show_at_50_picks`<br>
+**Browsers:** all three, every night, 320, 390 and 1280 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L86. **Other**; Enter on **Add 47 to Kit**; **Testing**; Enter on **Add 3 to Kit** | **Kit · 50**; "50 selected, the most a Kit holds." stands first on the line and its start is in view; the place follows; the title holds both; "3 skills added to the Kit. 50 selected, the most a Kit holds." is said |
+
+</details>
+<details>
+<summary>L91. A review made while the server's scan ran goes stale when the scan ends</summary>
+
+**Why:** its document was read from the old setup, and an open menu holds back the page's read after the scan<br>
+**Test:** `test_kits.py::test_a_review_made_while_the_server_scan_ran_goes_stale_when_it_ends`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **Testing**; **Add 3 to Kit**; **Review Kit** | "3 ready"; **Download** |
+| 2 | Open the Task menu; the server's scan ends | **Download** goes; **Review Kit** in the review |
 
 </details>
 

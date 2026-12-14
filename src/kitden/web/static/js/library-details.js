@@ -8,7 +8,7 @@ import { getJson, query } from "./api.js";
 import { $, button, el, icon, joinWords, plural } from "./dom.js";
 import { detailsCard, IN_PREVIEW, previewLook } from "./details.js";
 import { focusAfterStep, headTile, iconTile, lamp, openCard, pressOnce, projectChecklist, stepHead, tickRow, tiles } from "./gateway-details.js";
-import { listSkill } from "./library.js";
+import { kitDetails, listSkill } from "./library.js";
 import { initLibraryAdd } from "./library-add.js";
 import { addBody, decidedHere, lampOf, libraryThing, onLibrarySelect } from "./library-map.js";
 import { setTaskFix, taskFixes, taskKeys, unsureSkills } from "./library-tasks.js";
@@ -717,7 +717,7 @@ function showLibrary(id, { step = null } = {}) {
   }
   const card = cardOf(thing, context(thing.answer), id);
   const block = thing.block;
-  if (block && block.kind === "skill") card.text = tasksNode(id);
+  if (block && block.kind === "skill") card.text = afterOf(tasksNode(id), kitDetails(id));
   if (block && (block.kind === "plugin" || block.kind === "skill")) card.after = afterOf(card.after, takesNode(block.item, id));
   // A skill inside a plugin: what it takes, found by its plugin and its own name.
   if (block && block.kind === "part" && block.label.words === "Skill") {

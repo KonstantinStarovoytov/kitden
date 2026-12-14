@@ -464,15 +464,22 @@ function markGatewayData() {
 // reload ran without it since it was last read, and the read worked. `turn` counts the reads and
 // the reloads that skip it: an answer to an older turn is dropped, so it never replaces or marks
 // newer data.
-const libraryMapRead = { fresh: false, running: null, turn: 0 };
+// `at`: when the read whose answer is kept began (performance.now()).
+const libraryMapRead = { fresh: false, running: null, turn: 0, at: -1 };
 const LIBRARY_READS = ["libraryMap"];
 
 export async function loadLibraryMap() {
   const { project } = state;
   const turn = ++libraryMapRead.turn;
   const outdated = () => turn !== libraryMapRead.turn;
-  const worked = await guarded("libraryMap", `/api/library-map${query({ project })}`, (v) => { data.libraryMap = v; }, project, outdated);
+  const began = performance.now();
+  const worked = await guarded("libraryMap", `/api/library-map${query({ project })}`, (v) => { data.libraryMap = v; libraryMapRead.at = began; }, project, outdated);
   if (!outdated()) libraryMapRead.fresh = worked;
+}
+
+// The Library's map of the project shown, read since the last reload began; else null.
+export function libraryMapNow() {
+  return libraryMapRead.at >= freshness.reloadStartedAt ? current("libraryMap") : null;
 }
 
 // Read the Library's map when it may be out of date (one read at a time); null when it is not.
@@ -528,11 +535,23 @@ export function onRead(fn) {
   return () => readListeners.delete(fn);
 }
 
+// `fn(at)` as a scan or a read of everything starts (performance.now()): a Kit review on screen
+// is then older than the setup (kit-share.js kitReview), before the read ends.
+const startListeners = new Set();
+export function onReadStart(fn) {
+  startListeners.add(fn);
+  return () => startListeners.delete(fn);
+}
+export function readStarts(at = performance.now()) {
+  for (const fn of [...startListeners]) fn(at);
+}
+
 // Everything the current place shows, after a scan or a change (the Library's map only on the
 // Library). Nothing is read for a project no longer on the list.
 export async function reload() {
   const began = performance.now();
   freshness.reloadStartedAt = began;
+  readStarts(began);
   await loadShared();
   const library = state.view === "library";
   // Context draws a plugin's switches from the Library's map, so it reads that map too.

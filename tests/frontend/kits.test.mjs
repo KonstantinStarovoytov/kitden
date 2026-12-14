@@ -450,6 +450,83 @@ test('nothing about the share is kept: no storage, address or history, no markup
   assert.equal(SHARE_SOURCE.match(/JSON\.parse/g).length, 1);
 });
 
+// The Library's Kit draft (kit-draft.js) uses the same session: a place held with no read, then
+// atomic add-many, remove and clear. One call is one update and no request.
+const { KIT_ITEMS } = await import('../../src/kitden/web/static/js/kit-share.js');
+const pick = (n) => ({ id: `s${String(n).padStart(15, '0')}`, kind: 'skill', name: `skill-${n}` });
+
+test('the draft holds its place with no read; add-many is one update and no request, in order', async () => {
+  const { views, asks, reads, session } = sharing();
+  session.hold({ project: 'p1', client: 'codex' });
+  assert.deepEqual(reads, []);
+  views.length = 0;
+  assert.equal(session.addMany([pick(1), pick(2), pick(1), pick(3)]), true);
+  assert.equal(views.length, 1);
+  assert.deepEqual(session.picked, [pick(1).id, pick(2).id, pick(3).id]);
+  assert.deepEqual(views[0].picked, session.picked);
+  // Again, with one new: one more update; with none new: none, and no change.
+  assert.equal(session.addMany([pick(2), pick(4)]), true);
+  assert.equal(session.addMany([pick(4), pick(1)]), false);
+  assert.equal(views.length, 2);
+  assert.deepEqual(session.picked, [1, 2, 3, 4].map((n) => pick(n).id));
+  assert.deepEqual(session.items.map((item) => item.name), ['skill-1', 'skill-2', 'skill-3', 'skill-4']);
+  assert.equal(asks.length, 0);
+  // The ask carries the picks in order.
+  session.ask();
+  assert.deepEqual(asks[0].body, { project: 'p1', client: 'codex', items: session.picked });
+});
+
+test('remove takes the pick and its public-copy choice; clear takes all; neither asks', async () => {
+  const { views, asks, session } = sharing();
+  session.hold({ project: 'p1', client: 'codex' });
+  session.addMany([pick(1), pick(2), pick(3)]);
+  session.choose(pick(2).id, 'c'.repeat(24));
+  asks.length = 0;
+  views.length = 0;
+  session.remove(pick(2).id);
+  session.remove('not-picked');
+  assert.equal(views.length, 1);
+  assert.deepEqual(session.picked, [pick(1).id, pick(3).id]);
+  session.ask();
+  assert.equal('chosen' in asks[0].body, false);
+  views.length = 0;
+  session.clear();
+  session.clear();
+  assert.equal(views.length, 1);
+  assert.deepEqual(session.picked, []);
+  assert.equal(asks.length, 1);
+});
+
+test('the 50 limit: a union over it adds nothing; exactly 50 is taken; one more is not', () => {
+  assert.equal(KIT_ITEMS, 50);
+  const { session } = sharing();
+  session.hold({ project: 'p1', client: 'codex' });
+  session.addMany(Array.from({ length: 49 }, (_, n) => pick(n)));
+  assert.equal(session.addMany([pick(100), pick(101)]), false);
+  assert.equal(session.picked.length, 49);
+  assert.equal(session.addMany([pick(100), pick(0)]), true);
+  assert.equal(session.picked.length, 50);
+  assert.equal(session.addMany([pick(102)]), false);
+  // Removal works at the limit, and then one add fits.
+  session.remove(pick(0).id);
+  assert.equal(session.addMany([pick(102)]), true);
+  assert.equal(session.picked.length, 50);
+});
+
+test('a new place drops every pick: ids never go to another target', () => {
+  const { session } = sharing();
+  session.hold({ project: 'p1', client: 'codex' });
+  session.addMany([pick(1)]);
+  session.hold({ project: 'p2', client: 'codex' });
+  assert.deepEqual(session.picked, []);
+  assert.deepEqual(session.items, []);
+});
+
+test('the Kit limit is the server one', () => {
+  const kits = readFileSync(new URL('../../src/kitden/kits.py', import.meta.url), 'utf8');
+  assert.match(kits, new RegExp(`^MAX_ITEMS = ${KIT_ITEMS}$`, 'm'));
+});
+
 // Pick a Kit's missing skills, check their sources, preview them in the tray (kits.js). Only a
 // missing skill row is ticked, none at first; the GitHub notice and the count come before the one
 // resolve request; each result shows as the server gives it; Preview selected adds the server's ids
@@ -795,4 +872,36 @@ test('Check selected sources is offered before a check and again after a refused
   // A row the check or the tray refused ("Check this skill's source again."): no dead end.
   assert.equal(offersCheck({ step: 'done', ready: false, previewing: false }), true);
   assert.equal(offersCheck({ step: 'done', ready: false, previewing: true }), false);
+});
+
+// The review the draft and Share setup… share (kit-share.js): the count line, and leaving it.
+const { readyWords } = await import('../../src/kitden/web/static/js/kit-share.js');
+
+test('the count line says what is ready and what is left out', () => {
+  assert.equal(readyWords(5, 1), '5 ready · 1 left out');
+  assert.equal(readyWords(8, 0), '8 ready');
+});
+
+test('leaving the review drops its document and any late answer; the picks stay', async () => {
+  const { views, asks, session } = sharing();
+  session.hold({ project: 'p1', client: 'codex' });
+  session.addMany([pick(1), pick(2)]);
+  session.ask();
+  views.length = 0;
+  session.forget();
+  asks[0].resolve(made({ kit: KIT, shared: [{ item: pick(1).id, label: null }], excluded: [] }));
+  await settle();
+  // Nothing is shown and nothing can be downloaded; the picks are as they were; nothing is asked.
+  assert.deepEqual(views, []);
+  assert.equal(session.kit, null);
+  assert.deepEqual(session.picked, [pick(1).id, pick(2).id]);
+  assert.equal(asks.length, 1);
+  // A document shown, then left: it can no longer be downloaded.
+  session.ask();
+  asks[1].resolve(made({ kit: KIT, shared: [{ item: pick(1).id, label: null }], excluded: [] }));
+  await settle();
+  assert.equal(session.kit, KIT);
+  session.forget();
+  assert.equal(session.kit, null);
+  assert.equal(views.filter((view) => view.state === 'pick').length, 0);
 });

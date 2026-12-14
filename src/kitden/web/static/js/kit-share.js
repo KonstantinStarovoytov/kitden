@@ -10,7 +10,7 @@ import { openDiscovery } from "./discovery.js";
 import { button, el, icon, reportError } from "./dom.js";
 import { CHOOSE_PROJECT, clientsHere, KIND_ICONS, KIND_WORDS, kitTarget, READ_AGAIN, startProject, TRY_AGAIN } from "./kits.js";
 import { header, openPanel, panelState, stepTo, whenGone } from "./panel.js";
-import { data, onRead } from "./store.js";
+import { data, onRead, onReadStart } from "./store.js";
 
 export const SHARE = "Share setup…";
 export const SHARE_TITLE = "Share setup";
@@ -30,7 +30,11 @@ export const NO_ITEMS = "No plugins or skills here.";
 export const NOT_LISTED = "Could not read the items.";
 export const NOT_MADE = "Could not make the Kit.";
 export const KIT_FILE = "kitden-kit.json";
+// The count line over a review: "5 ready · 1 left out", from the server's two lists.
+export const readyWords = (shared, left) => (left ? `${shared} ready · ${left} left out` : `${shared} ready`);
 const EXPORT = "/api/kits/export";
+// The most items a Kit holds (kits.py MAX_ITEMS).
+export const KIT_ITEMS = 50;
 
 // The items a client loads in the project, from the Library's map (/api/library-map): its own
 // plugins and skills, each once, by its first inventory id there. A plugin's parts are not items.
@@ -52,7 +56,8 @@ const readItems = (project) => getJson(`/api/library-map${query({ project })}`);
 
 // The state an answer of the export route gives: the document with what is shared and left out;
 // none can be shared (422, with the left-out rows); or a failure in the server's words, which may be
-// tried again, except for a place the route cannot use (409).
+// tried again, except for a place the route cannot use (409). A 404 is `lost`: like a 409, the project
+// or client may be gone.
 export function shareState(answer) {
   const got = answer && answer.data;
   const said = got && typeof got.detail === "string" ? got.detail : null;
@@ -62,6 +67,7 @@ export function shareState(answer) {
   if (!answer || answer.status === 0) return { state: "failed", message: notPrepared(0) };
   if (answer.status === 422 && got && Array.isArray(got.excluded)) return { state: "none", message: said || NOT_MADE, excluded: got.excluded };
   if (answer.status === 409) return { state: "failed", message: said || NOT_MADE, again: false };
+  if (answer.status === 404) return { state: "failed", message: said || NOT_MADE, lost: true };
   return { state: "failed", message: said || NOT_MADE };
 }
 
@@ -70,6 +76,8 @@ export function shareState(answer) {
 // Library's map. Another project or client reads the items again and unticks all; a tick, Back or
 // a newer ask drops the document, and an answer to an older ask is dropped. `read(began)`: a read
 // of the setup that began after the ask marks the document stale; it cannot be downloaded then.
+// The Library's Kit draft (kit-draft.js) holds its place with no read (`hold`) and changes its
+// picks with `addMany`, `remove` and `clear`: each is one update, never a request.
 export function shareSession({ show, post = postJson, list = readItems, now = () => performance.now() }) {
   let project = "";
   let client = "";
@@ -132,6 +140,43 @@ export function shareSession({ show, post = postJson, list = readItems, now = ()
       return read();
     },
     list: read,
+    // A place for the draft: every pick goes, and nothing is read.
+    hold(next) {
+      turn += 1;
+      ({ project, client } = next);
+      items = [];
+      picked.clear();
+      chosen.clear();
+      last = null;
+    },
+    // Add the items (`{ id, kind, name }`) not picked yet, in order, all or none: none when the
+    // picks would pass KIT_ITEMS. True when some were added.
+    addMany(list) {
+      const fresh = [...new Map(list.filter((item) => !picked.has(item.id)).map((item) => [item.id, item])).values()];
+      if (!fresh.length || picked.size + fresh.length > KIT_ITEMS) return false;
+      items = [...(items || []).filter((item) => !fresh.some((one) => one.id === item.id)), ...fresh];
+      for (const item of fresh) picked.add(item.id);
+      turn += 1;
+      choosing();
+      return true;
+    },
+    remove(id) {
+      if (!picked.has(id)) return;
+      picked.delete(id);
+      chosen.delete(id);
+      turn += 1;
+      choosing();
+    },
+    clear() {
+      if (!picked.size) return;
+      picked.clear();
+      chosen.clear();
+      turn += 1;
+      choosing();
+    },
+    get picked() {
+      return [...picked];
+    },
     toggle(id) {
       if (!items || !items.some((item) => item.id === id)) return;
       if (picked.has(id)) {
@@ -152,6 +197,12 @@ export function shareSession({ show, post = postJson, list = readItems, now = ()
     back() {
       turn += 1;
       if (items) choosing();
+    },
+    // The review is left (Edit Kit, closed, or the catalog opened in its place): its document goes
+    // and a late answer is dropped. The picks stay, and nothing is shown.
+    forget() {
+      turn += 1;
+      last = null;
     },
     read(began) {
       if (!last || began <= askedAt) return;
@@ -251,39 +302,26 @@ function progress(label) {
   return node;
 }
 
-// The entry beside the Library's actions.
-export function shareEntry() {
-  const open = button(SHARE, () => openShare(), "btn");
-  open.dataset.focus = "share:open";
-  return open;
-}
-
-// The panel: the place and the items to tick, then, a step on, what is shared and left out, the
-// fields, Download and Back.
-export function openShare() {
-  const head = header("Library", SHARE_TITLE, null);
-  const clients = clientsHere();
-  const project = startProject();
-  const client = clients[0] || "";
+// A Kit's review in the panel, for both ways in: Share setup…'s step after its ticks, and the
+// Library's Review Kit (kit-draft.js). `session` is a shareSession whose review views come to
+// `show`. It shows the server's count line, what is shared and left out with each reason, the
+// fields, Download (the current document only, on a press) and `back` ([label, fn]: Back to the
+// ticks, or Edit Kit to the List). Choose a public copy… opens the catalog in the panel's place and
+// comes back here. `head` is the panel's header: `listen()` once it shows, and while it shows a
+// read of the setup makes the document stale; once it is gone (closed, or other content came, but
+// not the catalog), `gone` runs. A scan or a read that starts makes the document stale at once,
+// and an ask on its way comes stale. `ask` is the review's own ask (Try again, and `remake` after a
+// rescan), which waits while `waits()`; `lost`, when given, runs on a lost place, which then has no
+// Try again.
+export function kitReview({ session, head, back, gone, ask = () => session.ask(), remake = MAKE, lost = null, waits = () => false }) {
   // A catalog result is being picked in the panel's place: leaving is not closing.
   let away = false;
   let stopReading = () => {};
-
-  const pickBody = el("div", "body add-body kit-body");
-  const pickNote = el("p", "muted kit-note");
-  pickNote.setAttribute("aria-live", "polite");
-  const listAgain = button(TRY_AGAIN, () => session.list(), "btn ghost small");
-  const listWait = progress("Reading items");
-  const picks = el("div", "picks");
-  picks.setAttribute("role", "group");
-  picks.setAttribute("aria-label", "Items");
-  const make = button(MAKE, () => toReview(), "btn primary share-make");
-  let drawnItems = null;
-
-  const reviewBody = el("div", "body add-body kit-body");
+  const body = el("div", "body add-body kit-body");
   const note = el("p", "muted kit-note");
   note.setAttribute("aria-live", "polite");
-  const action = button(TRY_AGAIN, () => session.ask(), "btn ghost small");
+  const action = button(TRY_AGAIN, () => (waits() ? null : ask()), "btn ghost small");
+  const hold = () => (waits() ? action.setAttribute("aria-disabled", "true") : action.removeAttribute("aria-disabled"));
   const wait = progress("Making the Kit");
   const sharedHead = el("div", "add-group");
   const shared = rowList(SHARED);
@@ -296,8 +334,115 @@ export function openShare() {
   const download = button(DOWNLOAD, () => {
     if (session.kit !== null) saveKit(session.kit);
   }, "btn primary");
-  const back = button(BACK, () => toPick(), "btn");
-  foot.append(download, back);
+  const leave = button(back[0], back[1], "btn");
+  foot.append(download, leave);
+
+  // What the server said of each item, by id: the items are the page's own Library rows. A row
+  // the server marks `pick` can take a catalog result, again after a wrong one.
+  const named = (id) => session.items.find((item) => item.id === id) || { id, kind: "", name: id };
+  const offers = (row) => !data.demo && row.pick === true;
+  const leftRow = (row) => {
+    const item = named(row.item);
+    return shareRow(item, row.reason, offers(row) ? button(CHOOSE_COPY, () => choose(item), "btn small") : null);
+  };
+  // An answer that came stale shows no rows: the ones on screen were asked before it.
+  let asking = false;
+  const show = (view) => {
+    const loading = view.state === "loading";
+    for (const list of [shared, left]) {
+      list.classList.toggle("kit-wait", loading);
+      list.classList.toggle("kit-stale", Boolean(view.stale));
+      list.setAttribute("aria-busy", String(loading));
+    }
+    let count = "";
+    if (!loading && (!view.stale || asking)) {
+      const fresh = !view.stale;
+      const sharing = fresh && view.state === "doc" ? view.shared : [];
+      const leaving = fresh && ["doc", "none"].includes(view.state) ? view.excluded : [];
+      shared.replaceChildren(...sharing.map((row) => shareRow(named(row.item), row.label)));
+      left.replaceChildren(...leaving.map(leftRow));
+      sharedHead.textContent = `${SHARED} · ${sharing.length}`;
+      leftHead.textContent = `${LEFT_OUT} · ${leaving.length}`;
+      const rows = fresh && view.state === "doc" ? kitFields(view.kit) : [];
+      fields.replaceChildren(...(rows.length ? [technical(rows)] : []));
+      const fetching = leaving.filter((row) => row.download).length;
+      github.textContent = githubNotice(fetching);
+      github.hidden = getCopy.hidden = !fetching;
+      if (fresh && view.state === "doc") count = readyWords(sharing.length, leaving.length);
+    }
+    asking = loading;
+    // While an ask loads, its buttons cannot ask again.
+    getCopy.disabled = loading;
+    for (const choice of left.querySelectorAll("button")) choice.disabled = loading;
+    wait.hidden = !(loading && !shared.children.length && !left.children.length);
+    sharedHead.hidden = shared.hidden = !shared.children.length;
+    leftHead.hidden = left.hidden = !left.children.length;
+    note.textContent = view.stale ? READ_AGAIN : view.message || count;
+    note.hidden = !note.textContent;
+    note.classList.toggle("error", view.state === "failed");
+    const gonePlace = Boolean(lost && view.state === "failed" && (view.lost || view.again === false));
+    action.textContent = view.stale ? remake : TRY_AGAIN;
+    action.hidden = !(view.stale || (view.state === "failed" && view.again !== false && !gonePlace));
+    download.hidden = !(view.state === "doc" && !view.stale);
+    if (view.stale) github.hidden = getCopy.hidden = true;
+    hold();
+    if (gonePlace) lost();
+  };
+
+  // A left-out item's public copy, picked from the catalog search in the panel's place; the
+  // panel comes back with it and asks again. Back comes back without one: the review's ask again,
+  // then focus on the item's Choose a public copy… (or the way back when it has none).
+  const choose = (item) => {
+    away = true;
+    session.forget();
+    const pick = { label: `Use for ${item.name}`, use: (row) => cameBack(item, row), back: () => cameBack(item, null) };
+    return openDiscovery(item.kind, { pick, title: PICK_TITLE, query: item.name });
+  };
+  const listen = () => {
+    panelState.current = { type: "share" };
+    const starts = onReadStart((at) => {
+      session.read(at);
+      hold();
+    });
+    const ends = onRead(hold);
+    stopReading = () => { starts(); ends(); };
+    whenGone(head, () => {
+      stopReading();
+      if (!away) gone();
+    });
+  };
+  const cameBack = async (item, row) => {
+    away = false;
+    openPanel([head, body]);
+    listen();
+    // A pick that left the Kit meanwhile takes no copy: the picks there are now are asked.
+    if (row && session.picked.includes(item.id)) return session.choose(item.id, row.id);
+    await ask();
+    const again = left.querySelector(`[data-item="${item.id}"] button`);
+    if (body.isConnected) (again || leave).focus({ preventScroll: true });
+  };
+
+  body.append(note, action, wait, sharedHead, shared, leftHead, left, github, getCopy, fields, foot);
+  return { body, show, listen };
+}
+
+// Share setup…: the place and the items to tick, then, a step on, the review (kitReview) with Back.
+export function openShare() {
+  const head = header("Library", SHARE_TITLE, null);
+  const clients = clientsHere();
+  const project = startProject();
+  const client = clients[0] || "";
+
+  const pickBody = el("div", "body add-body kit-body");
+  const pickNote = el("p", "muted kit-note");
+  pickNote.setAttribute("aria-live", "polite");
+  const listAgain = button(TRY_AGAIN, () => session.list(), "btn ghost small");
+  const listWait = progress("Reading items");
+  const picks = el("div", "picks");
+  picks.setAttribute("role", "group");
+  picks.setAttribute("aria-label", "Items");
+  const make = button(MAKE, () => toReview(), "btn primary share-make");
+  let drawnItems = null;
 
   const showPick = (view) => {
     pickNote.textContent = view.message || "";
@@ -323,90 +468,20 @@ export function openShare() {
     make.disabled = !(view.picked && view.picked.length);
   };
 
-  // What the server said of each item, by id: the ticked items are the page's own Library rows.
-  // A row the server marks `pick` can take a catalog result, again after a wrong one.
-  const named = (id) => session.items.find((item) => item.id === id) || { id, kind: "", name: id };
-  const offers = (row) => !data.demo && row.pick === true;
-  const leftRow = (row) => {
-    const item = named(row.item);
-    return shareRow(item, row.reason, offers(row) ? button(CHOOSE_COPY, () => choose(item), "btn small") : null);
-  };
-  // An answer that came stale shows no rows: the ones on screen were asked before it.
-  let asking = false;
-  const showReview = (view) => {
-    const loading = view.state === "loading";
-    for (const list of [shared, left]) {
-      list.classList.toggle("kit-wait", loading);
-      list.classList.toggle("kit-stale", Boolean(view.stale));
-      list.setAttribute("aria-busy", String(loading));
-    }
-    if (!loading && (!view.stale || asking)) {
-      const fresh = !view.stale;
-      const sharing = fresh && view.state === "doc" ? view.shared : [];
-      const leaving = fresh && ["doc", "none"].includes(view.state) ? view.excluded : [];
-      shared.replaceChildren(...sharing.map((row) => shareRow(named(row.item), row.label)));
-      left.replaceChildren(...leaving.map(leftRow));
-      sharedHead.textContent = `${SHARED} · ${sharing.length}`;
-      leftHead.textContent = `${LEFT_OUT} · ${leaving.length}`;
-      const rows = fresh && view.state === "doc" ? kitFields(view.kit) : [];
-      fields.replaceChildren(...(rows.length ? [technical(rows)] : []));
-      const fetching = leaving.filter((row) => row.download).length;
-      github.textContent = githubNotice(fetching);
-      github.hidden = getCopy.hidden = !fetching;
-    }
-    asking = loading;
-    // While an ask loads, its buttons cannot ask again.
-    getCopy.disabled = loading;
-    for (const choice of left.querySelectorAll("button")) choice.disabled = loading;
-    wait.hidden = !(loading && !shared.children.length && !left.children.length);
-    sharedHead.hidden = shared.hidden = !shared.children.length;
-    leftHead.hidden = left.hidden = !left.children.length;
-    note.textContent = view.stale ? READ_AGAIN : view.message || "";
-    note.hidden = !note.textContent;
-    note.classList.toggle("error", view.state === "failed");
-    action.textContent = view.stale ? MAKE : TRY_AGAIN;
-    action.hidden = !(view.stale || (view.state === "failed" && view.again !== false));
-    download.hidden = !(view.state === "doc" && !view.stale);
-    if (view.stale) github.hidden = getCopy.hidden = true;
-  };
   const PICKING = ["choose", "listing", "unlisted", "empty", "pick"];
-  const session = shareSession({ show: (view) => (PICKING.includes(view.state) ? showPick(view) : showReview(view)) });
+  let review = null;
+  const session = shareSession({ show: (view) => (PICKING.includes(view.state) ? showPick(view) : review.show(view)) });
+  review = kitReview({ session, head, back: [BACK, () => toPick()], gone: () => session.drop() });
 
   const toReview = async () => {
     const asked = session.ask();
-    await stepTo([head, reviewBody]);
+    await stepTo([head, review.body]);
     await asked;
   };
   const toPick = async () => {
     session.back();
     await stepTo([head, pickBody], "back");
     if (pickBody.isConnected) make.focus({ preventScroll: true });
-  };
-  // A left-out item's public copy, picked from the catalog search in the panel's place; the
-  // panel comes back with it and asks again. Back comes back without one: the same ask again,
-  // then focus on the item's Choose a public copy… (or Back when it has none).
-  const choose = (item) => {
-    away = true;
-    session.back();
-    const pick = { label: `Use for ${item.name}`, use: (row) => cameBack(item, row), back: () => cameBack(item, null) };
-    return openDiscovery(item.kind, { pick, title: PICK_TITLE, query: item.name });
-  };
-  const listen = () => {
-    panelState.current = { type: "share" };
-    stopReading = onRead((began) => session.read(began));
-    whenGone(head, () => {
-      stopReading();
-      if (!away) session.drop();
-    });
-  };
-  const cameBack = async (item, row) => {
-    away = false;
-    openPanel([head, reviewBody]);
-    listen();
-    if (row) return session.choose(item.id, row.id);
-    await session.ask();
-    const again = left.querySelector(`[data-item="${item.id}"] button`);
-    if (reviewBody.isConnected) (again || back).focus({ preventScroll: true });
   };
 
   const target = kitTarget({
@@ -415,9 +490,8 @@ export function openShare() {
     onClient: (id) => session.target({ client: id }).catch(reportError),
   });
   pickBody.append(target.node, pickNote, listAgain, listWait, picks, make);
-  reviewBody.append(note, action, wait, sharedHead, shared, leftHead, left, github, getCopy, fields, foot);
   openPanel([head, pickBody]);
   target.place();
-  listen();
+  review.listen();
   return session.target({ project, client });
 }

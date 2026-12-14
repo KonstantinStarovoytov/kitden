@@ -47,6 +47,9 @@ const RULES = [
   [/^Open a Kit…$/, () => "Compares a kitden-kit.json with one project. It only reads: nothing is added or kept."],
   [/^Replace file…$/, () => "Compares another Kit file with the same project and client."],
   [/^Share setup…$/, () => "Makes a kitden-kit.json of the public items you pick, saved on this computer. The file is not sent anywhere."],
+  [/^Choose project and client…$/, () => "A Kit holds skills of one project and one client. Nothing is installed."],
+  // The Kit builder's bulk action, in each of its words, and Review Kit.
+  [/^(Add \d+ to Kit|Add \d+ more|All added|No skills to add|Review Kit)$/, () => "Gathers skills for a Kit file. Nothing is installed."],
   [/^Choose a public copy…$/, () => "Search a catalog for the public item this one is a copy of. Kitden checks that they match."],
   [/^Add a marketplace…$/, () => "A marketplace is a list of plugins at an address, such as a GitHub repository."],
   [/^Update (to Kitden|the Kitden entry|.+'s Kitden entry)…$/, () => "The client's entry still starts an older Kitden. This points it at the one you run now."],

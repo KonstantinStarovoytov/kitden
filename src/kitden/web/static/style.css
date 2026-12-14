@@ -1405,6 +1405,46 @@ html.map-entrance::view-transition-new(page) { animation: none; }
   .ctx-tagbox.task-pick { position: static; }
   .task-pick > .where-menu { top: auto; right: 0; width: auto; max-width: none; margin-top: 6px; }
 }
+/* The Library's Kit draft (kit-draft.js): a row's quiet folder-plus at the end of its name cell (a
+   tick, pressed, once picked); the Kit line over the rows, no wider than the List (.treegrid), the
+   room left before its place, its open list capped and scrolling inside; the skipped rows; the
+   Kit's client in its column head. A control that waits keeps focus and looks off. */
+.tg-name .kit-pick { flex: none; margin-left: auto; width: 26px; padding: 0; justify-content: center; color: var(--ink-3); }
+.tg-name .kit-pick.on { background: var(--route-soft); color: var(--route); }
+/* The name cell clips what sticks out, so the ring sits inside the button. */
+.tg-name .kit-pick:focus-visible { outline-offset: -2px; }
+.btn[aria-disabled="true"].kit-pick, #main .head-actions .btn[aria-disabled="true"], .kit-line .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+/* The Kit's client: its tile is the button, 24 px to press in the tile's 18 px of room, with a small folder on its corner. */
+.btn.kit-client { position: relative; flex: none; width: 24px; height: 24px; min-height: 24px; margin: -3px; padding: 0; justify-content: center; color: var(--route); }
+.btn.kit-client > .ic { position: absolute; right: -2px; bottom: -2px; padding: 1px; border-radius: 3px; background: var(--canvas); }
+/* The line keeps one height from no pick to the first: the place gives way (cut, never wrapped)
+   before Kit · N and Review Kit, and the line is a small button's height without them. */
+.kit-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 26px; max-width: 912px; margin: -4px 0 12px; font-size: 12px; }
+.kit-line .btn.kit-open { gap: 6px; }
+.kit-line .kit-review { margin-left: auto; }
+.kit-line .btn.kit-open[aria-expanded="true"] > .ic:last-child { transform: rotate(180deg); }
+.kit-place { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A pick that no longer lets go in, named where Review Kit would stand: one line, cut when long. */
+.kit-out { flex: 0 1 auto; min-width: 0; max-width: 60%; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lamp-warn); }
+.kit-picks { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; max-height: 132px; overflow-y: auto; }
+.kit-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: 100%; margin: 0; padding: 0; list-style: none; }
+.kit-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 2px 1px 8px; border: 1px solid var(--wire); border-radius: 12px; }
+.kit-chip .kit-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.kit-chip.gone .kit-name { text-decoration: line-through; color: var(--ink-3); }
+.kit-chip .btn.kit-x { width: 20px; min-height: 20px; padding: 0; justify-content: center; }
+.kit-room { margin-right: 10px; }
+.kit-skipped { margin: -6px 0 10px; font-size: 12px; color: var(--ink-3); }
+.kit-skipped summary { cursor: pointer; width: fit-content; }
+.kit-skipped ul { margin: 4px 0 0; padding-left: 18px; }
+/* A row shows its Kit button only where the name keeps its room: 96 px, beside the caret, "Skill"
+   and the button (a name cell's content under 177 px has none to spare, as with three clients
+   under 768 px), and never under 520 px, where the List scrolls sideways. Kit · N, the bulk
+   action and Details pick there. */
+.library-list .tg-row.item > .tg-name { container-type: inline-size; }
+@container (max-width: 176.98px) { .tg-name .kit-pick { display: none; } }
+/* A flag (up to about 190 px) takes the name's room: a flagged row shows the button only from 380 px. */
+@container (max-width: 379.98px) { .tg-name .flag ~ .kit-pick { display: none; } }
+@media (max-width: 519.98px) { .tg-name .kit-pick { display: none; } }
 /* The line on a chat picked from the menu, with the way back. */
 .ctx-other { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 900px; margin: -8px 0 18px; font-size: 13px; color: var(--ink-2); }
 .ctx-win small { grid-column: 2 / 4; font-size: 11px; color: var(--ink-3); }

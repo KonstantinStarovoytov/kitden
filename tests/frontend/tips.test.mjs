@@ -68,3 +68,13 @@ test('an icon whose name is written beside it gets no hover words', () => {
   // Alone, as a client tile among others, its name is the hover words.
   assert.equal(wordsOf({ ...icon, parentElement: { textContent: '' } }), 'Kitden gateway');
 });
+
+test('the Kit place tip says what a Kit holds and that nothing is installed', () => {
+  assert.equal(tipFor('Choose project and client…'), 'A Kit holds skills of one project and one client. Nothing is installed.');
+});
+
+test('the Kit builder tip: the bulk action and Review Kit gather skills and install nothing', () => {
+  const words = 'Gathers skills for a Kit file. Nothing is installed.';
+  for (const label of ['Add 4 to Kit', 'Add 2 more', 'All added', 'No skills to add', 'Review Kit']) assert.equal(tipFor(label), words, label);
+  assert.equal(tipFor('Add 4 to the tray'), null);
+});

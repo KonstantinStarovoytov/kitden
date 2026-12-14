@@ -18,7 +18,7 @@ import { renderOverview } from "./overview.js";
 import { closeForProject, closePanel, holding, holdPanel, initPanel, isPanelOpen } from "./panel.js";
 import { callout, demoTag, foldShownHints, GONE_PROJECT, projectButton, projectMenu, scanLine, setHint, versionsOpened } from "./parts.js";
 import {
-  arrival, busy, current, data, followHash, freshness, go, isOldAddress, loadContext, loadShared, onIdle, parseHash, projectGone, readForSearch, readLibraryMap, reload, searchPlace, setRenderer, setState,
+  arrival, busy, current, data, followHash, freshness, go, isOldAddress, loadContext, loadShared, onIdle, parseHash, projectGone, readForSearch, readLibraryMap, readStarts, reload, searchPlace, setRenderer, setState,
   setSwitcher, state, switchProject,
 } from "./store.js";
 import { refreshRestarts, startRestarts } from "./restarts.js";
@@ -205,6 +205,7 @@ function switchTheme(event) {
 
 async function rescan() {
   if ($("#rescan").dataset.working) return;
+  readStarts();
   await busyWhile($("#rescan"), (async () => {
     await postJson("/api/rescan");
     await refresh();
@@ -310,7 +311,10 @@ function listen() {
       try { showScan(JSON.parse(event.data)); } catch { /* a broken message changes nothing */ }
     });
     // While the first scan's line runs, it already says that a scan runs: no sweep on top.
-    events.addEventListener("rescan_started", () => { if (!scanning) $("#topbar").classList.add("scanning"); });
+    events.addEventListener("rescan_started", () => {
+      readStarts();
+      if (!scanning) $("#topbar").classList.add("scanning");
+    });
     // How many steps of a running change are done; the tray's Apply counts them.
     events.addEventListener("change_progress", (event) => {
       let detail = null;
@@ -324,8 +328,10 @@ function listen() {
     // reads them again.
     events.addEventListener("versions", () => document.dispatchEvent(new CustomEvent("kitden:versions")));
     // The tray asks whether its files changed since the preview (checkTrayStale), also while
-    // someone types: only the page's redraw waits.
+    // someone types: only the page's redraw waits. A Kit document made while the scan ran is
+    // from the old setup: it goes stale now, not when the deferred read starts.
     events.addEventListener("rescan_finished", () => {
+      readStarts();
       $("#topbar").classList.remove("scanning");
       checkTrayStale().catch(reportError);
       liveRefresh();

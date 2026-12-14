@@ -66,6 +66,18 @@ PROJECT = {
     "kind": "project",
 }
 KINDS = {ItemKind.PLUGIN: "plugin", ItemKind.SKILL: "skill", ItemKind.HOOK: "hook"}
+# Why a skill's copy cannot go into the Library's Kit draft for a client (`kit_copy`). The
+# shadowed words are the Kit export's own (kit_sources.SHADOWED).
+KIT_WHY = {
+    "built_in": SOURCE_BUILT_IN_CODEX,
+    "off": "Turned off here",
+    "unknown": "Kitden does not know whether it loads here",
+    "other": "Another skill with this name loads here",
+    "shadowed": "Another copy with this name loads instead",
+    "twice": "It loads more than once here",
+    "unresolved": "Kitden cannot tell which copy loads here",
+}
+CELL_WHY = {"off": "off", "unk": "unknown", "review": "other"}
 
 
 def cursor_imports(adapters, found: list[str]) -> bool:
@@ -191,6 +203,32 @@ def _links(row: Row, own: set[str], by_id: dict[str, Item], via: bool):
             through[client] = owner
         deciding[client] = items[:1] if cell.state == "off" else items
     return by, through, ids, deciding
+
+
+def kit_copy(state: str, held: list[str], loaded: set[str], shadowed: set[str]) -> dict:
+    """The one copy (`id`) a Kit draft takes of a skill for a client, or why none (`why`):
+    `state` is the client's cell, `held` its item ids in the row, and `loaded` and `shadowed` the
+    ids the client loads in the project and those another copy of the name hides there."""
+    if state in CELL_WHY:
+        return {"why": KIT_WHY[CELL_WHY[state]]}
+    mine = [i for i in held if i in loaded]
+    if len(mine) == 1:
+        return {"id": mine[0]}
+    if mine:
+        return {"why": KIT_WHY["twice"]}
+    return {"why": KIT_WHY["shadowed" if set(held) & shadowed else "unresolved"]}
+
+
+def _kit(row: Row, ids: dict[str, list[str]], by_id: dict[str, Item], views: dict) -> dict:
+    """Per client that has the skill here, `kit_copy`; one of Codex's own skills never goes."""
+    out = {}
+    for client, held in ids.items():
+        if any(is_built_in(by_id[i]) for i in held):
+            out[client] = {"why": KIT_WHY["built_in"]}
+        else:
+            loaded, shadowed = views.get(client, (set(), set()))
+            out[client] = kit_copy(row.cells[client].state, held, loaded, shadowed)
+    return out
 
 
 def _via_claude_code(row: Row, offers: dict[str, dict], cursor_imports: bool, found) -> bool:
@@ -623,11 +661,18 @@ def library_map(inventory, adapters, project: str | None) -> dict:
     home = next((a.home.resolve() for a in adapters.values()), None)
 
     # A skill's own state (Name only) as the client reads it there, a project's local file too.
+    views = {client: effective_view(inventory, client, project) for client in found}
     states = {
         i.id: i.skill_state
-        for client in found
-        for i in effective_view(inventory, client, project).items
+        for view in views.values()
+        for i in view.items
         if i.kind is ItemKind.SKILL
+    }
+    # With a project picked, what each client loads there and what loses to another copy: the
+    # copy a Kit draft takes (`kit`).
+    kit_views = {
+        client: ({i.id for i in view.items}, {loser.id for _, loser, _ in view.shadowed})
+        for client, view in views.items()
     }
     groups: dict[str, dict] = {}
     named: dict[str, str] = {}  # a plugin entry's id -> the name its client gives it
@@ -679,6 +724,8 @@ def library_map(inventory, adapters, project: str | None) -> dict:
             names = [Path(p.path).name for p in inventory.projects if p.id in entry["off_in"]]
             if project is None and names:
                 entry["off_folders"] = {"claude_code": names}
+            if project is not None:
+                entry["kit"] = _kit(row, ids, by_id, kit_views)
             said = [states.get(i.id, i.skill_state) for i in own]
             said = [state for state in said if state and state != "off"]
             if said:

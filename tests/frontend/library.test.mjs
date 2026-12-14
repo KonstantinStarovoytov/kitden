@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 
 // library.js needs only these from a browser to load. The stub element knows classes,
 // attributes, children and listeners; the tests read what a cell draws.
@@ -533,10 +534,17 @@ test("a project's own skill adds its change at once, into the project", async ()
     data.projects = null;
   }
 });
-test('the scope line needs a project and rows', () => {
-  assert.equal(scopeLine('p1', [{}]), 'Adding puts an item in all projects.');
+test('the scope line needs a project and a "+" in sight', () => {
+  const plus = [{ cells: { codex: cell({ add: add({}) }) } }];
+  assert.equal(scopeLine('p1', plus), 'Adding puts an item in all projects.');
   assert.equal(scopeLine('p1', []), null);
-  assert.equal(scopeLine(null, [{}]), null);
+  assert.equal(scopeLine(null, plus), null);
+  // No "+" in the List: nothing to say where it goes.
+  assert.equal(scopeLine('p1', [{}]), null);
+  assert.equal(scopeLine('p1', [{ cells: { codex: cell() } }]), null);
+  // A "+" only in a hidden column is not in sight.
+  assert.equal(scopeLine('p1', plus, ['claude_code']), null);
+  assert.equal(scopeLine('p1', plus, ['codex']), 'Adding puts an item in all projects.');
 });
 
 test('a cell kept from the last good read is marked and says when', () => {
@@ -587,4 +595,90 @@ test('an Unknown cell in preview keeps its reason', async () => {
     globalThis.document = page;
     globalThis.fetch = asked;
   }
+});
+
+// The Kit draft's own rules (kit-draft.js), without a page: which rows go in, with which id, and
+// the bulk action's words.
+const { kitAction, kitCopy, kitRows, roomWords, KIT_WORDS } = await import('../../src/kitden/web/static/js/kit-draft.js');
+const kitCell = (state) => ({ state, items: [] });
+const kitEntry = (id, name, cells, fields = {}) => ({ id, kind: 'skill', name, same_name: false, cells, ...fields });
+const kitMapped = (id, kit) => ({ id, kind: 'skill', kit });
+
+test('each skill row goes in by the exact id the map names for the client, once, folded groups too', () => {
+  const answer = { groups: [
+    { key: 'skills', items: [
+      kitEntry('r1', 'frontend-design', { codex: kitCell('on'), cursor: kitCell('on') }),
+      { id: 'p1', kind: 'plugin', name: 'tools', cells: { codex: kitCell('on') } },
+      kitEntry('r2', 'twin', { codex: kitCell('on') }, { same_name: true }),
+    ] },
+    // The same row in a second group counts once; a folded group's rows are in the answer too.
+    { key: 'project', items: [kitEntry('r1', 'frontend-design', { codex: kitCell('on') }), kitEntry('r3', 'only-cursor', { codex: kitCell('none'), cursor: kitCell('on') })] },
+  ] };
+  const map = { groups: [{ items: [
+    kitMapped('r1', { codex: { id: 'codex-copy' }, cursor: { id: 'cursor-copy' } }),
+    kitMapped('r2', { codex: { id: 'twin-copy' } }),
+    kitMapped('r3', { cursor: { id: 'c3' } }),
+  ] }] };
+  const rows = kitRows(answer, map, 'codex');
+  assert.deepEqual(rows.map((row) => [row.entry.id, row.id || null, row.why || null]), [
+    ['r1', 'codex-copy', null],
+    ['r2', null, 'Another source has a skill with this name'],
+    ['r3', null, 'Not in Codex'],
+  ]);
+  // A same-name skill's copy is known: Details may add it on its own.
+  assert.equal(rows[1].alone, 'twin-copy');
+  // Each client's own id: never another client's.
+  assert.equal(kitRows(answer, map, 'cursor')[0].id, 'cursor-copy');
+});
+
+test('a row the map cannot name, or the List does not show on, gives why', () => {
+  const entry = kitEntry('r1', 'x', { codex: kitCell('on') });
+  assert.deepEqual(kitCopy(entry, undefined, 'codex'), { why: 'Kitden cannot tell which copy loads here' });
+  assert.deepEqual(kitCopy(entry, kitMapped('r1', { codex: { why: 'Built into Codex' } }), 'codex'), { why: 'Built into Codex' });
+  const review = kitEntry('r1', 'x', { codex: kitCell('review') });
+  assert.deepEqual(kitCopy(review, kitMapped('r1', { codex: { id: 'a' } }), 'codex'), { why: 'Another skill with this name loads here' });
+  const unknown = kitEntry('r1', 'x', { codex: kitCell('unk') });
+  assert.deepEqual(kitCopy(unknown, kitMapped('r1', { codex: { id: 'a' } }), 'codex'), { why: 'Kitden cannot tell which copy loads here' });
+});
+
+test('the bulk action says how many it adds, all added or none to add, and never adds part of a set', () => {
+  const rows = ['a', 'b', 'c', 'd'].map((id) => ({ entry: { name: id }, id }));
+  const skip = { entry: { name: 'skill-creator' }, why: 'Built into Codex' };
+  assert.deepEqual(kitAction([...rows, skip], []).add.map((item) => item.id), ['a', 'b', 'c', 'd']);
+  assert.equal(kitAction(rows, []).label, 'Add 4 to Kit');
+  assert.equal(kitAction(rows, ['a']).label, 'Add 3 more');
+  assert.equal(kitAction(rows, ['a', 'b', 'c', 'd']).label, KIT_WORDS.allAdded);
+  assert.equal(kitAction([skip], []).label, KIT_WORDS.none);
+  assert.deepEqual(kitAction([...rows, skip], []).skipped, [skip]);
+  // The limit counts before export: over it, nothing, and the room left is said.
+  const full = Array.from({ length: 48 }, (_, n) => `x${n}`);
+  assert.deepEqual(kitAction(rows.slice(0, 3), full), { label: 'Add 3 to Kit', add: [], room: '48 selected. Choose up to 2 more.', skipped: [] });
+  assert.equal(kitAction(rows.slice(0, 2), full).add.length, 2);
+  assert.equal(roomWords(50), '50 selected, the most a Kit holds.');
+});
+
+test('nothing of the draft is kept or logged: no storage, address, history or console', () => {
+  const source = readFileSync(new URL('../../src/kitden/web/static/js/kit-draft.js', import.meta.url), 'utf8');
+  for (const word of ['localStorage', 'sessionStorage', 'history', 'location', 'setState', 'console', 'innerHTML', 'postJson', 'getJson', 'fetch(']) {
+    assert.ok(!source.includes(word), word);
+  }
+});
+
+// Whether the draft's picks may be sent for review: only for its own place, as the page shows it now.
+const { kitBlocked } = await import('../../src/kitden/web/static/js/kit-draft.js');
+
+test('the draft is blocked from review while a question waits, its place is gone or hidden, or a read runs', () => {
+  const draft = { project: 'a', client: 'codex' };
+  const here = { projects: [{ id: 'a' }, { id: 'b' }], project: 'a', clients: ['codex', 'cursor'], hidden: [], asking: false, current: true };
+  assert.equal(kitBlocked(draft, here), null);
+  assert.equal(kitBlocked(draft, { ...here, asking: true }), 'ask');
+  // Its project is not known any more; its client is neither shown nor hidden (gone, or unread).
+  assert.equal(kitBlocked(draft, { ...here, projects: [{ id: 'b' }] }), 'lost');
+  assert.equal(kitBlocked(draft, { ...here, clients: ['cursor'] }), 'lost');
+  // The page shows another project, or hides its client: the switch question comes first.
+  assert.equal(kitBlocked(draft, { ...here, project: 'b' }), 'project');
+  assert.equal(kitBlocked(draft, { ...here, clients: ['cursor'], hidden: ['codex'] }), 'hidden');
+  // A read of the setup is under way: the ids on screen may be old.
+  assert.equal(kitBlocked(draft, { ...here, current: false }), 'reading');
+  assert.equal(kitBlocked(null, here), 'lost');
 });
