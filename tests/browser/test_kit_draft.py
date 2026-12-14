@@ -277,11 +277,13 @@ def test_at_390_px_keys_review_the_kit_and_resume_it_from_the_map(browser, demo)
 
 
 TWIN = "test-runner"
+LONG = "frontend-design-system-accessibility-review-and-ui-checklists"
 
 
 def make_atlas_twin(root, monkeypatch):
     """The Atlas sandbox, plus a skill two plugins of one Codex marketplace have by name: Codex
-    loads the user's copy, which is the first plugin's, so its exact copy is known."""
+    loads the user's copy, which is the first plugin's, so its exact copy is known. And a
+    UI skill with a 61-character name."""
     home, project, extra = make_atlas(root, monkeypatch)
     text = f"---\nname: {TWIN}\ndescription: Runs the tests, from alpha.\n---\n"
     own = home / ".agents/skills" / TWIN / "SKILL.md"
@@ -299,6 +301,9 @@ def make_atlas_twin(root, monkeypatch):
     config = home / ".codex/config.toml"
     added = f'\n[marketplaces.team]\nsource_type = "local"\nsource = "{market}"\n'
     config.write_text(config.read_text() + added)
+    long = home / ".agents/skills" / LONG / "SKILL.md"
+    long.parent.mkdir(parents=True)
+    long.write_text(f"---\nname: {LONG}\ndescription: Checks a page's design.\n---\n")
     return home, project, extra
 
 
@@ -341,3 +346,28 @@ def test_at_390_px_keys_add_a_same_name_skill_from_its_details(browser, atlas_tw
         press(page, line)
         expect(main.locator(".kit-chips .kit-name")).to_contain_text([TWIN])
         assert posts == [], "a Kit pick posts nothing"
+
+
+def test_at_390_px_a_long_name_in_the_kit_keeps_its_remove_in_the_window(browser, atlas_twin):
+    """Kit · N's list in a narrow window: a 61-character name is cut, and every pick's remove
+    stays inside the window."""
+    with open_tab(browser, atlas_twin.url) as page:
+        page.set_viewport_size({"width": 390, "height": 900})
+        main = page.locator("#main")
+        atlas_list(page, atlas_twin)
+        press_task(page, "UI & design")
+        add = main.locator('[data-focus="kit:add"]')
+        expect(add).to_have_text("Add 5 to kit")
+        press(page, add)
+        line = main.locator('[data-focus="kit:line"]')
+        press(page, line)
+        expect(main.locator(".kit-chip")).to_have_count(5)
+        for chip in main.locator(".kit-chip").all():
+            box = chip.bounding_box()
+            remove = chip.locator(".kit-x").bounding_box()
+            assert box and remove and box["x"] >= 0 and box["x"] + box["width"] <= 390, box
+            assert remove["x"] + remove["width"] <= 390, remove
+        name = main.locator(".kit-chip .kit-name", has_text=LONG)
+        assert name.evaluate("n => n.scrollWidth > n.clientWidth")
+        press(page, main.get_by_role("button", name=f"Remove {LONG} from kit"))
+        expect(line).to_have_text("Kit · 4")

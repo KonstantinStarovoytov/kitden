@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-80 cases with a test · 8 with no test yet.
+81 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1501,7 +1501,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 11</summary>
+<summary><b>Kit draft</b> · 12</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1666,6 +1666,19 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as L73, plus test-runner in two plugins of one Codex marketplace, with the user's copy the same as the first; **Testing** | **Add 3 to kit**: test-runner is left out |
 | 2 | Enter on it | **Kit · 3** |
 | 3 | Arrows to test-runner; Enter; Tab to **Add to kit**; Enter | "Another source has a skill with this name"; **Kit · 4**; focus on **Remove from kit** |
+
+</details>
+<details>
+<summary>L80. At 390 px: a long name in Kit · N keeps its remove in the window</summary>
+
+**Why:** a long name could push its remove, and the next pick, out of sight<br>
+**Test:** `test_kit_draft.py::test_at_390_px_a_long_name_in_the_kit_keeps_its_remove_in_the_window`<br>
+**Browsers:** all three, every night, 390 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L79, with a UI skill of a 61-character name; **UI & design**; Enter on **Add 5 to kit**; Enter on **Kit · 5** | Five picks; each, with its remove, inside the window; the long name is cut |
+| 2 | Enter on the long name's remove | **Kit · 4** |
 
 </details>
 
