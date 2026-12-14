@@ -7,7 +7,7 @@
 // What the List asks it: `kitRows` (each skill row the task keeps, with the copy it would add or
 // why none), `kitAction` (the bulk action's words and what it adds), `draftOf` / `holdDraft` /
 // `dropDraft` (the draft for a place), `kitBlocked` (whether its picks may be sent now),
-// `reviewDraft` (Review kit) and the nodes below. What it tells the List: `onDraft(fn)` runs after
+// `reviewDraft` (Review Kit) and the nodes below. What it tells the List: `onDraft(fn)` runs after
 // each change of the picks, once per change.
 import { button, el, icon, plural } from "./dom.js";
 import { KIT_ITEMS, kitReview, shareSession } from "./kit-share.js";
@@ -20,16 +20,16 @@ export const KIT_WORDS = {
   chooseTitle: "Choose project and client",
   allAdded: "All added",
   none: "No skills to add",
-  clear: "Clear kit",
+  clear: "Clear Kit",
   switch: "Clear this Kit and switch?",
   clearSwitch: "Clear and switch",
   cancel: "Cancel",
-  resume: "Resume kit",
+  resume: "Resume Kit",
   gone: STATE_WORDS.missing,
   lost: "Its project or client is not here any more.",
   from: (where) => `From ${where}`,
-  review: "Review kit",
-  edit: "Edit kit",
+  review: "Review Kit",
+  edit: "Edit Kit",
 };
 // Why a skill row cannot go in. The server says it for a copy it knows (library_map.py KIT_WHY);
 // these are what only the List knows.
@@ -44,7 +44,7 @@ export const KIT_WHY = {
 let draft = null;
 let heard = () => {};
 export const onDraft = (fn) => { heard = fn; };
-// The review shown now (Review kit), or null. Its lifetime is the panel's, not the draft's:
+// The review shown now (Review Kit), or null. Its lifetime is the panel's, not the draft's:
 // leaving the review keeps the picks, and a change of the picks closes the review asked before it.
 let reviewing = null;
 const reviewShown = () => Boolean(reviewing && reviewing.body.isConnected);
@@ -89,7 +89,7 @@ export function kitBlocked(kit, { projects, project, clients, hidden, asking, cu
   return current ? null : "reading";
 }
 
-// Review kit: the panel shows the review of the picks and asks /api/kits/export once. Edit kit
+// Review Kit: the panel shows the review of the picks and asks /api/kits/export once. Edit Kit
 // closes it; the List under it, with its search, task, scroll and focus, was not drawn again.
 // `free` says whether the picks may be sent now: an ask while the draft is blocked, or has no
 // picks left, closes the review instead; while its place is read (`waits`), the ask waits.
@@ -146,7 +146,7 @@ export function kitAction(rows, picked, limit = KIT_ITEMS) {
   // A same-name skill picked on its own in Details is in, not skipped.
   const skipped = rows.filter((row) => !row.id && !(row.alone && have.has(row.alone)));
   if (!fresh.length) return { label: items.length ? KIT_WORDS.allAdded : KIT_WORDS.none, add: [], room: have.size >= limit ? roomWords(have.size, limit) : null, skipped };
-  const label = fresh.length < items.length ? `Add ${fresh.length} more` : `Add ${fresh.length} to kit`;
+  const label = fresh.length < items.length ? `Add ${fresh.length} more` : `Add ${fresh.length} to Kit`;
   const over = have.size + fresh.length > limit;
   return { label, add: over ? [] : fresh, room: over ? roomWords(have.size, limit) : null, skipped };
 }
@@ -161,7 +161,7 @@ export const addedWords = (count) => `${plural(count, "skill", "skills")} added 
 export function rowButton(name, picked, waits, press) {
   const node = button("", press, picked ? "btn ghost small kit-pick on" : "btn ghost small kit-pick");
   node.append(icon(picked ? "check" : "folder-plus", 14));
-  node.setAttribute("aria-label", picked ? `Remove ${name} from kit` : `Add ${name} to kit`);
+  node.setAttribute("aria-label", picked ? `Remove ${name} from Kit` : `Add ${name} to Kit`);
   node.setAttribute("aria-pressed", String(picked));
   if (waits && !picked) node.setAttribute("aria-disabled", "true");
   return node;
@@ -183,10 +183,10 @@ export function outWords(picks, gone) {
 }
 
 // The Kit line above the rows: Kit · N opens a list of every pick (those the task hides too), each
-// with its remove, and Clear kit; the place shows beside it, with `room` (the room left) after it,
-// and `review` (Review kit) at the end, when given. `gone`: the picks that no longer let go in,
-// with why; the first is named where Review kit would stand. `lost`: its place is not here any
-// more, said on the line with Clear kit beside it.
+// with its remove, and Clear Kit; the place shows beside it, with `room` (the room left) after it,
+// and `review` (Review Kit) at the end, when given. `gone`: the picks that no longer let go in,
+// with why; the first is named where Review Kit would stand. `lost`: its place is not here any
+// more, said on the line with Clear Kit beside it.
 export function kitLine({ picks, where, room = null, open, gone, lost = false, review = null, onOpen, onRemove, onClear }) {
   const line = el("div", "kit-line");
   line.setAttribute("role", "group");
@@ -222,7 +222,7 @@ export function kitLine({ picks, where, room = null, open, gone, lost = false, r
     if (gone.has(pick.id)) chip.append(el("span", "muted", gone.get(pick.id)));
     const remove = button("", () => onRemove(pick.id), "btn ghost small kit-x");
     remove.append(icon("x", 12));
-    remove.setAttribute("aria-label", `Remove ${pick.name} from kit`);
+    remove.setAttribute("aria-label", `Remove ${pick.name} from Kit`);
     remove.dataset.focus = `kit:remove:${pick.id}`;
     chip.append(remove);
     items.append(chip);

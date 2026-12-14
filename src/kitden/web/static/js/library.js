@@ -423,7 +423,7 @@ function renderList(main, share = null) {
   }
   if (kit) main.append(...kitLines(kit));
   if (detailsToggle) detailsToggle();
-  // Resume kit's focus, once its control is drawn; leaving the Library or a panel opened first drops it.
+  // Resume Kit's focus, once its control is drawn; leaving the Library or a panel opened first drops it.
   if (kitFocus && (kitFocus.visit !== visits.n || isPanelOpen())) kitFocus = null;
   if (kitFocus && focusKit(kitFocus.key)) kitFocus = null;
   const show = tools.querySelector(".seg");
@@ -505,7 +505,7 @@ function byTask(answer, asked, arrived) {
 // would drop the picks asks first (`kitAsk`).
 let kitOpen = false;
 let kitAsk = null;
-// A Kit control to focus once the List has drawn it (Resume kit may come from Differences or the
+// A Kit control to focus once the List has drawn it (Resume Kit may come from Differences or the
 // Map), in this visit of the Library only: { key, visit }.
 let kitFocus = null;
 // The words last said for the picks that no longer let go in, so they are said once.
@@ -519,7 +519,7 @@ function kitClients(columns) {
 }
 
 // The Kit here: `state` "ok" (adds go to `draft`), "choose" (no place yet), "ask" (a question
-// waits), or "lost" (the draft's project or client is not here any more: no review, only Clear kit).
+// waits), or "lost" (the draft's project or client is not here any more: no review, only Clear Kit).
 // With "ok" and a task on, `rows` are the task's skill rows with their copy, `action` the bulk
 // action, and `ready` whether the List and the map on screen are the ones asked for now.
 function kitHere(answer, shown, counts) {
@@ -569,8 +569,8 @@ const reviewFree = () => kitFree() && !picksOut(draftOf()).size;
 // A read of the setup runs, so the review's own ask waits for it.
 const kitReading = () => Boolean(cache.answer) && kitBlocked(draftOf(), kitPlace(cache.answer.columns)) === "reading";
 
-// Review kit, checked again at the press.
-// Safari does not focus a clicked button: focus it first, so Edit kit gives focus back to it.
+// Review Kit, checked again at the press.
+// Safari does not focus a clicked button: focus it first, so Edit Kit gives focus back to it.
 function reviewKit() {
   if (!hasPicks() || !reviewFree()) return;
   focusKit("kit:review");
@@ -667,7 +667,7 @@ function kitLines(kit) {
   else if (!kit.picks && kit.state === "ok" && kit.filtered) out.push(placeLine(where(kit.draft), room));
   else if (kit.picks && kit.draft) {
     const { draft } = kit;
-    // Review kit while the picks can be sent; it waits while a read of the setup runs. A pick that
+    // Review Kit while the picks can be sent; it waits while a read of the setup runs. A pick that
     // no longer lets go in keeps it away, and closes a review shown, until it is removed.
     const outs = picksOut(draft);
     if (outs.size) closeReview();
@@ -807,7 +807,7 @@ async function chooseTarget(project, client) {
 }
 
 // Share setup…: with a draft, it offers to resume the draft or to clear it first, so it never
-// opens beside one. A draft begun while the panel is open is a set of its own: Review kit then
+// opens beside one. A draft begun while the panel is open is a set of its own: Review Kit then
 // takes the panel's place, and the panel's ticks go.
 function shareButton() {
   const open = button(SHARE, () => (hasPicks() ? resumeOrClear() : openShare()), "btn");
@@ -863,7 +863,7 @@ export function kitDetails(id) {
 // of the place), so it never says an old state.
 let detailsToggle = null;
 
-// Add to kit / Remove from kit for `id` in `draft`. It reads the draft at each press and each
+// Add to Kit / Remove from Kit for `id` in `draft`. It reads the draft at each press and each
 // draw: a draft dropped or replaced since takes nothing, and the toggle waits; an add waits for
 // `ready()`.
 function kitToggle(id, name, draft, ready) {
@@ -875,8 +875,8 @@ function kitToggle(id, name, draft, ready) {
   }, "btn small");
   const show = () => {
     const on = mine() && draft.session.picked.includes(id);
-    toggle.textContent = on ? "Remove from kit" : "Add to kit";
-    toggle.setAttribute("aria-label", on ? `Remove ${name} from kit` : `Add ${name} to kit`);
+    toggle.textContent = on ? "Remove from Kit" : "Add to Kit";
+    toggle.setAttribute("aria-label", on ? `Remove ${name} from Kit` : `Add ${name} to Kit`);
     if (!on && !(mine() && ready())) toggle.setAttribute("aria-disabled", "true");
     else toggle.removeAttribute("aria-disabled");
   };

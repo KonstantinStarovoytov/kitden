@@ -1513,14 +1513,14 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with frontend-design, a11y-check, ui-review, design-tokens, pr-review, test-plan, webapp-testing, write-docs and changelog in ~/.claude/skills. Open Library → List in atlas | **Share setup…** shows; no row has a Kit button |
-| 2 | Pick **UI & design**; Enter on **Choose project and client…**, then on **Claude Code** and **Choose** | **Add 4 to kit**; Claude Code's tile in its column head carries a small folder and is the button "Change the Kit's client" |
-| 3 | Enter on **Add 4 to kit** | It says **All added**; **Kit · 4** shows; "4 skills added to the Kit" is said |
-| 4 | Pick **Testing**. At 1280 px: arrows to test-plan, Tab, Enter. At 390 and 520 px: arrows to test-plan, Enter; Tab to **Add to kit**, Enter; Esc | At 1280 px: a11y-check's button is pressed; **Kit · 5**; test-plan's button is pressed. At 390 and 520 px: no row has a Kit button to see or reach; **Kit · 5**; focus on **Remove from kit** |
+| 2 | Pick **UI & design**; Enter on **Choose project and client…**, then on **Claude Code** and **Choose** | **Add 4 to Kit**; Claude Code's tile in its column head carries a small folder and is the button "Change the Kit's client" |
+| 3 | Enter on **Add 4 to Kit** | It says **All added**; **Kit · 4** shows; "4 skills added to the Kit" is said |
+| 4 | Pick **Testing**. At 1280 px: arrows to test-plan, Tab, Enter. At 390 and 520 px: arrows to test-plan, Enter; Tab to **Add to Kit**, Enter; Esc | At 1280 px: a11y-check's button is pressed; **Kit · 5**; test-plan's button is pressed. At 390 and 520 px: no row has a Kit button to see or reach; **Kit · 5**; focus on **Remove from Kit** |
 | 5 | Enter on **Kit · N**; Enter on test-plan's remove | Every pick listed, then one fewer; focus is on another pick's remove |
 | 6 | Esc | The list closes; focus is on **Kit · N** |
 | 7 | Enter on **Kit · N**, then Esc at once | The list opens, then closes; focus stays on **Kit · N** |
 | 8 | — | The Kit's action, **Kit · N** and every shown row button are inside the window |
-| 9 | Open the list; Enter on **Clear kit** | **Kit · N** goes; focus is on the Kit's action |
+| 9 | Open the list; Enter on **Clear Kit** | **Kit · N** goes; focus is on the Kit's action |
 | 10 | Add again (at 1280 px test-plan's row button, else the Kit's action); open the list; remove each | **Kit · N** goes; focus is on the Kit's action |
 | 11 | Focus the first row; Down; Enter | Focus moves down; that row's Details open |
 | 12 | — | The page sent nothing but reads |
@@ -1560,21 +1560,21 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L73; **UI & design** | **Add 4 to kit**; all four rows show a Kit button, and each name is as wide as without it |
+| 1 | Setup as L73; **UI & design** | **Add 4 to Kit**; all four rows show a Kit button, and each name is as wide as without it |
 
 </details>
 <details>
-<summary>L72. At 390 px: Review kit by keys, Edit kit, then Resume kit from the Map</summary>
+<summary>L72. At 390 px: Review Kit by keys, Edit Kit, then Resume Kit from the Map</summary>
 
-**Why:** a narrow window could push Review kit off screen, or lose focus on the way back<br>
+**Why:** a narrow window could push Review Kit off screen, or lose focus on the way back<br>
 **Test:** `test_kit_draft.py::test_at_390_px_keys_review_the_kit_and_resume_it_from_the_map`<br>
 **Browsers:** all three, every night, 390 px wide
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L70; Enter on **Add 4 to kit** | **Kit · 4**; **Review kit** is inside the window, above the rows |
-| 2 | Enter on **Review kit**; Enter on **Edit kit** | One export; **Review kit** shows, then focus is back on **Review kit**; still **Kit · 4** |
-| 3 | Open the Map; **Share setup…**; **Resume kit** | The List draws; focus is on **Kit · 4**, which is open |
+| 1 | Setup as L70; Enter on **Add 4 to Kit** | **Kit · 4**; **Review Kit** is inside the window, above the rows |
+| 2 | Enter on **Review Kit**; Enter on **Edit Kit** | One export; **Review Kit** shows, then focus is back on **Review Kit**; still **Kit · 4** |
+| 3 | Open the Map; **Share setup…**; **Resume Kit** | The List draws; focus is on **Kit · 4**, which is open |
 
 </details>
 <details>
@@ -1587,8 +1587,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: Codex with nine skills from one public source, design-tokens edited, plus a built-in. Library → List in atlas | **All skills · 10** |
-| 2 | **All skills**; **Add 9 to kit** | **Kit · 9**; nothing sent |
-| 3 | **Review kit** | One export; "8 ready · 1 left out"; design-tokens: "Skill · Changed since it was added" |
+| 2 | **All skills**; **Add 9 to Kit** | **Kit · 9**; nothing sent |
+| 3 | **Review Kit** | One export; "8 ready · 1 left out"; design-tokens: "Skill · Changed since it was added" |
 
 </details>
 <details>
@@ -1601,11 +1601,11 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as L73 | No Kit line |
-| 2 | **UI & design**, **Add 4 to kit**; **Testing**, **Add 2 more** | **Kit · 6** |
+| 2 | **UI & design**, **Add 4 to Kit**; **Testing**, **Add 2 more** | **Kit · 6** |
 | 3 | Search; open **Kit · 6** | All six listed, in the order added |
-| 4 | **Review kit** | One export with the project, the client and the six ids in order; "5 ready · 1 left out" |
-| 5 | **Edit kit** | The same List, search and task; focus on **Review kit** |
-| 6 | **Review kit**; **Download** | `kitden-kit.json` holds five references and no task; no request has the download flag |
+| 4 | **Review Kit** | One export with the project, the client and the six ids in order; "5 ready · 1 left out" |
+| 5 | **Edit Kit** | The same List, search and task; focus on **Review Kit** |
+| 6 | **Review Kit**; **Download** | `kitden-kit.json` holds five references and no task; no request has the download flag |
 | 7 | Correct a skill's tasks in Details; **Use automatic** | The counts move, then come back |
 | 8 | — | Client files and Changes are as they were |
 | 9 | — | The address and the page's storage hold none of the picks' ids |
@@ -1620,8 +1620,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L73; add only design-tokens; **Review kit** | 422: "None of these items can be shared."; its reason under **Left out**; no **Download** |
-| 2 | **Edit kit** | Focus on **Review kit**; **Kit · 1** |
+| 1 | Setup as L73; add only design-tokens; **Review Kit** | 422: "None of these items can be shared."; its reason under **Left out**; no **Download** |
+| 2 | **Edit Kit** | Focus on **Review Kit**; **Kit · 1** |
 
 </details>
 <details>
@@ -1633,10 +1633,10 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L73; **Testing**, add; **Review kit** and hold the answer; **Edit kit**; let it come | No review shows |
+| 1 | Setup as L73; **Testing**, add; **Review Kit** and hold the answer; **Edit Kit**; let it come | No review shows |
 | 2 | Again; remove a pick while it waits | The review closes; the late answer shows nothing |
 | 3 | Again; rescan while it waits | "Your setup was read again."; no rows, no **Download** |
-| 4 | **Review kit** in the review | **Download** shows; four exports in all, none with the download flag |
+| 4 | **Review Kit** in the review | **Download** shows; four exports in all, none with the download flag |
 
 </details>
 <details>
@@ -1648,13 +1648,13 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L73; **Testing**, add; **Review kit**, its answer offering a public copy for test-plan | "2 ready · 1 left out"; test-plan has **Choose a public copy…** |
+| 1 | Setup as L73; **Testing**, add; **Review Kit**, its answer offering a public copy for test-plan | "2 ready · 1 left out"; test-plan has **Choose a public copy…** |
 | 2 | **Choose a public copy…**; search the source; open test-plan; remove test-plan from the Kit by keys; **Use for test-plan** | One more export, of the two picks left; "2 ready"; no test-plan row; **Download** shows |
-| 3 | **Edit kit**; the same for a11y-check, but **Clear kit** before **Use for a11y-check** | The review closes; no export |
+| 3 | **Edit Kit**; the same for a11y-check, but **Clear Kit** before **Use for a11y-check** | The review closes; no export |
 
 </details>
 <details>
-<summary>L78. Resume kit focuses Kit · N once a held List is in</summary>
+<summary>L78. Resume Kit focuses Kit · N once a held List is in</summary>
 
 **Why:** focus could land nowhere, or jump to the Kit line after the person left<br>
 **Test:** `test_kits.py::test_resume_kit_focuses_kit_line_once_a_held_list_is_in`<br>
@@ -1662,7 +1662,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L73; **Testing**, add; **Differences**; hold the List's read; **Share setup…**; **Resume kit** | Kit · N has no focus yet |
+| 1 | Setup as L73; **Testing**, add; **Differences**; hold the List's read; **Share setup…**; **Resume Kit** | Kit · N has no focus yet |
 | 2 | Let the read come | Focus is on **Kit · 3**, which is open |
 | 3 | Again, but open the Overview before the read comes; then the List | The List draws; **Kit · 3** has no focus |
 
@@ -1676,9 +1676,9 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L73, plus test-runner in two plugins of one Codex marketplace, with the user's copy the same as the first; **Testing** | **Add 3 to kit**: test-runner is left out |
+| 1 | Setup as L73, plus test-runner in two plugins of one Codex marketplace, with the user's copy the same as the first; **Testing** | **Add 3 to Kit**: test-runner is left out |
 | 2 | Enter on it | **Kit · 3** |
-| 3 | Arrows to test-runner; Enter; Tab to **Add to kit**; Enter | "Another source has a skill with this name"; **Kit · 4**; focus on **Remove from kit** |
+| 3 | Arrows to test-runner; Enter; Tab to **Add to Kit**; Enter | "Another source has a skill with this name"; **Kit · 4**; focus on **Remove from Kit** |
 
 </details>
 <details>
@@ -1690,7 +1690,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L79, with a UI skill of a 61-character name; **UI & design**; Enter on **Add 5 to kit**; Enter on **Kit · 5** | Five picks; each, with its remove, inside the window; the long name is cut |
+| 1 | Setup as L79, with a UI skill of a 61-character name; **UI & design**; Enter on **Add 5 to Kit**; Enter on **Kit · 5** | Five picks; each, with its remove, inside the window; the long name is cut |
 | 2 | Enter on the long name's remove | **Kit · 4** |
 
 </details>
@@ -1709,7 +1709,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>L82. Review kit ends where the List ends</summary>
+<summary>L82. Review Kit ends where the List ends</summary>
 
 **Why:** in a wide window the Kit line ran past the List it belongs to<br>
 **Test:** `test_kit_draft.py::test_review_kit_ends_where_the_list_ends`<br>
@@ -1717,7 +1717,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L70; Enter on **Add 4 to kit** | The right edge of **Review kit** is the List's right edge |
+| 1 | Setup as L70; Enter on **Add 4 to Kit** | The right edge of **Review Kit** is the List's right edge |
 
 </details>
 <details>
@@ -1737,16 +1737,16 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 <details>
 <summary>L84. A view on its way takes no Kit add</summary>
 
-**Why:** while Differences was loading, the old List's **Add 3 to kit** still added<br>
+**Why:** while Differences was loading, the old List's **Add 3 to Kit** still added<br>
 **Test:** `test_kits.py::test_a_view_on_its_way_takes_no_kit_add`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as L73; **Testing**; Enter on the last row's Kit button | **Kit · 1** |
-| 2 | **Differences**, its List held; click **Add 3 to kit**, then Enter on it; click a row's Kit button, then Enter on it | Still **Kit · 1** |
+| 2 | **Differences**, its List held; click **Add 3 to Kit**, then Enter on it; click a row's Kit button, then Enter on it | Still **Kit · 1** |
 | 3 | Enter on the last row's button again | The pick is removed |
-| 4 | Let the List come; **Installed** | **Add 3 to kit**; no pick |
+| 4 | Let the List come; **Installed** | **Add 3 to Kit**; no pick |
 
 </details>
 <details>
@@ -1754,14 +1754,14 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 **Why:** while a rescan's reads were on their way, **Download** still saved the document made before it<br>
 **Test:** `test_kits.py::test_a_rescan_drops_the_document_before_its_reads_end`<br>
-**Browsers:** all three, every night; through **Review kit** and through **Share setup…**
+**Browsers:** all three, every night; through **Review Kit** and through **Share setup…**
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L73; **Testing**, add; **Review kit** (or **Share setup…**, tick the three, **Make Kit**) | "3 ready"; **Download** |
+| 1 | Setup as L73; **Testing**, add; **Review Kit** (or **Share setup…**, tick the three, **Make Kit**) | "3 ready"; **Download** |
 | 2 | Edit test-plan; hold the reads of projects; **Rescan**; click where **Download** was; focus it, Enter, Space | No download; **Download** is hidden |
-| 3 | **Review kit** in the review, by mouse and by Enter | It waits: no export; the review stays |
-| 4 | Let the reads come; **Review kit** (or **Make Kit**); **Download** | "2 ready · 1 left out"; the file is the answer's text, without test-plan |
+| 3 | **Review Kit** in the review, by mouse and by Enter | It waits: no export; the review stays |
+| 4 | Let the reads come; **Review Kit** (or **Make Kit**); **Download** | "2 ready · 1 left out"; the file is the answer's text, without test-plan |
 
 </details>
 <details>
@@ -1773,7 +1773,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L73, plus 47 skills of no task. **Other**; Enter on **Add 47 to kit**; **Testing**; Enter on a11y-check's and test-plan's buttons | **Kit · 49** |
+| 1 | Setup as L73, plus 47 skills of no task. **Other**; Enter on **Add 47 to Kit**; **Testing**; Enter on a11y-check's and test-plan's buttons | **Kit · 49** |
 | 2 | Two clicks on webapp-testing's button at one spot, 165 ms apart (then 320 ms) | **Kit · 50**, then **Kit · 49**; both land on webapp-testing's button; the List's top did not move |
 | 3 | One more click there | "50 selected, the most a Kit holds." on the Kit line; the List's top did not move |
 
@@ -1781,14 +1781,14 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 <details>
 <summary>L87. A pick that no longer fits is named on the Kit line</summary>
 
-**Why:** with **Kit · N** shut, the only sign of a pick gone after a rescan was that **Review kit** was gone<br>
+**Why:** with **Kit · N** shut, the only sign of a pick gone after a rescan was that **Review Kit** was gone<br>
 **Test:** `test_kits.py::test_a_pick_that_no_longer_fits_is_named_on_the_line`<br>
 **Browsers:** all three, every night, 390 and 1280 px wide
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L73; **Testing**; Enter on **Add 3 to kit** | **Review kit** |
-| 2 | Delete test-plan's folder; **Rescan** | "test-plan · Not installed" where **Review kit** stood, and said; **Kit · 3** stays shut; the line's height and the List's top did not change |
+| 1 | Setup as L73; **Testing**; Enter on **Add 3 to Kit** | **Review Kit** |
+| 2 | Delete test-plan's folder; **Rescan** | "test-plan · Not installed" where **Review Kit** stood, and said; **Kit · 3** stays shut; the line's height and the List's top did not change |
 
 </details>
 

@@ -198,7 +198,7 @@ export function shareSession({ show, post = postJson, list = readItems, now = ()
       turn += 1;
       if (items) choosing();
     },
-    // The review is left (Edit kit, closed, or the catalog opened in its place): its document goes
+    // The review is left (Edit Kit, closed, or the catalog opened in its place): its document goes
     // and a late answer is dropped. The picks stay, and nothing is shown.
     forget() {
       turn += 1;
@@ -303,10 +303,10 @@ function progress(label) {
 }
 
 // A Kit's review in the panel, for both ways in: Share setup…'s step after its ticks, and the
-// Library's Review kit (kit-draft.js). `session` is a shareSession whose review views come to
+// Library's Review Kit (kit-draft.js). `session` is a shareSession whose review views come to
 // `show`. It shows the server's count line, what is shared and left out with each reason, the
 // fields, Download (the current document only, on a press) and `back` ([label, fn]: Back to the
-// ticks, or Edit kit to the List). Choose a public copy… opens the catalog in the panel's place and
+// ticks, or Edit Kit to the List). Choose a public copy… opens the catalog in the panel's place and
 // comes back here. `head` is the panel's header: `listen()` once it shows, and while it shows a
 // read of the setup makes the document stale; once it is gone (closed, or other content came, but
 // not the catalog), `gone` runs. A scan or a read that starts makes the document stale at once,

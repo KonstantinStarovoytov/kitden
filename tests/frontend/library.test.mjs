@@ -645,14 +645,14 @@ test('the bulk action says how many it adds, all added or none to add, and never
   const rows = ['a', 'b', 'c', 'd'].map((id) => ({ entry: { name: id }, id }));
   const skip = { entry: { name: 'skill-creator' }, why: 'Built into Codex' };
   assert.deepEqual(kitAction([...rows, skip], []).add.map((item) => item.id), ['a', 'b', 'c', 'd']);
-  assert.equal(kitAction(rows, []).label, 'Add 4 to kit');
+  assert.equal(kitAction(rows, []).label, 'Add 4 to Kit');
   assert.equal(kitAction(rows, ['a']).label, 'Add 3 more');
   assert.equal(kitAction(rows, ['a', 'b', 'c', 'd']).label, KIT_WORDS.allAdded);
   assert.equal(kitAction([skip], []).label, KIT_WORDS.none);
   assert.deepEqual(kitAction([...rows, skip], []).skipped, [skip]);
   // The limit counts before export: over it, nothing, and the room left is said.
   const full = Array.from({ length: 48 }, (_, n) => `x${n}`);
-  assert.deepEqual(kitAction(rows.slice(0, 3), full), { label: 'Add 3 to kit', add: [], room: '48 selected. Choose up to 2 more.', skipped: [] });
+  assert.deepEqual(kitAction(rows.slice(0, 3), full), { label: 'Add 3 to Kit', add: [], room: '48 selected. Choose up to 2 more.', skipped: [] });
   assert.equal(kitAction(rows.slice(0, 2), full).add.length, 2);
   assert.equal(roomWords(50), '50 selected, the most a Kit holds.');
 });

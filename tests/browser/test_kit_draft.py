@@ -102,7 +102,7 @@ def test_keys_build_a_kit_from_two_tasks(page, demo, width):
     press(page, drawer.get_by_role("button", name="Claude Code", exact=True))
     press(page, drawer.get_by_role("button", name="Choose", exact=True))
     add = main.locator('[data-focus="kit:add"]')
-    expect(add).to_have_text("Add 4 to kit")
+    expect(add).to_have_text("Add 4 to Kit")
     expect(main.locator('[data-focus="kit:client"]')).to_be_visible()
 
     press(page, add)
@@ -115,15 +115,15 @@ def test_keys_build_a_kit_from_two_tasks(page, demo, width):
     # button to see or reach, and the skill's Details add it.
     choose(page, main.locator('[data-focus="filter:task"]'), "Testing")
     if wide:
-        a11y = main.get_by_role("button", name="Remove a11y-check from kit")
+        a11y = main.get_by_role("button", name="Remove a11y-check from Kit")
         expect(a11y).to_have_attribute("aria-pressed", "true")
         walk_to(page, main, "test-plan")
         page.keyboard.press("Tab")
-        pick = main.get_by_role("button", name="Add test-plan to kit")
+        pick = main.get_by_role("button", name="Add test-plan to Kit")
         expect(pick).to_be_focused()
         page.keyboard.press("Enter")
         expect(line).to_have_text("Kit · 5")
-        picked = main.get_by_role("button", name="Remove test-plan from kit")
+        picked = main.get_by_role("button", name="Remove test-plan from Kit")
         expect(picked).to_have_attribute("aria-pressed", "true")
     else:
         assert main.locator(".kit-pick").count() > 0
@@ -133,12 +133,12 @@ def test_keys_build_a_kit_from_two_tasks(page, demo, width):
         assert "kit-pick" not in page.evaluate("document.activeElement.className")
         walk_to(page, main, "test-plan")
         page.keyboard.press("Enter")
-        pick = drawer.get_by_role("button", name="Add test-plan to kit")
+        pick = drawer.get_by_role("button", name="Add test-plan to Kit")
         stands_still(page, pick)
-        tab_to(page, "a.getAttribute('aria-label') === 'Add test-plan to kit'")
+        tab_to(page, "a.getAttribute('aria-label') === 'Add test-plan to Kit'")
         page.keyboard.press("Enter")
         expect(line).to_have_text("Kit · 5")
-        expect(drawer.get_by_role("button", name="Remove test-plan from kit")).to_be_focused()
+        expect(drawer.get_by_role("button", name="Remove test-plan from Kit")).to_be_focused()
         page.keyboard.press("Escape")
     picks = 5
 
@@ -146,7 +146,7 @@ def test_keys_build_a_kit_from_two_tasks(page, demo, width):
     press(page, line)
     expect(line).to_have_attribute("aria-expanded", "true")
     expect(main.locator(".kit-chip")).to_have_count(picks)
-    press(page, main.locator(".kit-chips").get_by_role("button", name="Remove test-plan from kit"))
+    press(page, main.locator(".kit-chips").get_by_role("button", name="Remove test-plan from Kit"))
     expect(line).to_have_text(f"Kit · {picks - 1}")
     expect(main.locator(".kit-chip")).to_have_count(picks - 1)
     assert page.evaluate("document.activeElement.dataset.focus").startswith("kit:remove:")
@@ -167,7 +167,7 @@ def test_keys_build_a_kit_from_two_tasks(page, demo, width):
         box = control.bounding_box()
         assert box and box["x"] >= 0 and box["x"] + box["width"] <= width, control
 
-    # Clear kit, and the last pick's remove, give focus to the share slot.
+    # Clear Kit, and the last pick's remove, give focus to the share slot.
     press(page, line)
     press(page, main.locator('[data-focus="kit:clear"]'))
     expect(main.locator(".kit-open")).to_have_count(0)
@@ -269,7 +269,7 @@ def test_two_presses_on_one_spot_never_pick_the_neighbour(page, demo, width, mot
     main = choose_claude_code(page, width)
     # The List's own motion after the client was chosen ends first.
     page.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running')")
-    target = main.get_by_role("button", name="Add ui-review to kit")
+    target = main.get_by_role("button", name="Add ui-review to Kit")
     box = target.bounding_box()
     assert box
     spot = [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2]
@@ -282,7 +282,7 @@ def test_two_presses_on_one_spot_never_pick_the_neighbour(page, demo, width, mot
             page.wait_for_timeout(gap)
         page.wait_for_timeout(400)  # any motion ends
         assert "ui-review" in page.evaluate(UNDER, spot), page.evaluate(UNDER, spot)
-        assert set(pressed(main)) <= {"Remove ui-review from kit"}, pressed(main)
+        assert set(pressed(main)) <= {"Remove ui-review from Kit"}, pressed(main)
 
     for gap in (165, 320):
         # The first pick, then its removal.
@@ -363,13 +363,13 @@ def test_a_rows_kit_button_shows_only_where_the_name_keeps_its_room_one_client(b
         main = page.locator("#main")
         atlas_list(page, codex_only)
         press_task(page, "UI & design")
-        expect(main.locator('[data-focus="kit:add"]')).to_have_text("Add 4 to kit")
+        expect(main.locator('[data-focus="kit:add"]')).to_have_text("Add 4 to Kit")
         assert kit_buttons_shown(main) == [True] * 4
 
 
 def test_at_390_px_keys_review_the_kit_and_resume_it_from_the_map(browser, demo):
-    """Narrow, rows have no Kit button: the bulk action adds; Review kit stays inside the
-    window above the rows, and Edit kit gives focus back to it. Resume kit from
+    """Narrow, rows have no Kit button: the bulk action adds; Review Kit stays inside the
+    window above the rows, and Edit Kit gives focus back to it. Resume Kit from
     the Map focuses Kit · N once the List is drawn."""
     # The demo has no public skills: the export route refuses with a 422, which the console logs.
     with refusing_tab(browser, demo) as (page, refused):
@@ -380,24 +380,24 @@ def test_at_390_px_keys_review_the_kit_and_resume_it_from_the_map(browser, demo)
         line = main.locator('[data-focus="kit:line"]')
         expect(line).to_have_text("Kit · 4")
 
-        # Review kit: inside the window, above the rows; Edit kit gives focus back.
+        # Review Kit: inside the window, above the rows; Edit Kit gives focus back.
         review = main.locator('[data-focus="kit:review"]')
         box, rows = review.bounding_box(), main.locator(".table-scroll").bounding_box()
         assert box and rows and box["x"] >= 0 and box["x"] + box["width"] <= 390
         assert box["y"] + box["height"] <= rows["y"]
         with page.expect_response(lambda r: r.url.endswith("/api/kits/export")):
             press(page, review)
-        expect(drawer.get_by_role("heading", name="Review kit")).to_be_visible()
-        press(page, drawer.get_by_role("button", name="Edit kit"))
+        expect(drawer.get_by_role("heading", name="Review Kit")).to_be_visible()
+        press(page, drawer.get_by_role("button", name="Edit Kit"))
         expect(review).to_be_focused()
         expect(line).to_have_text("Kit · 4")
 
-        # Resume kit from the Map: the List draws, then Kit · N takes focus.
+        # Resume Kit from the Map: the List draws, then Kit · N takes focus.
         page.evaluate("location.hash = location.hash.replace('view=list', 'view=map')")
         share = main.locator('[data-focus="share:open"]')
         expect(share).to_be_visible()
         press(page, share)
-        press(page, drawer.get_by_role("button", name="Resume kit"))
+        press(page, drawer.get_by_role("button", name="Resume Kit"))
         expect(line).to_be_focused()
         expect(line).to_have_attribute("aria-expanded", "true")
     assert [status for url, status in refused if url.endswith("/api/kits/export")] == [422]
@@ -493,7 +493,7 @@ def test_at_390_px_keys_add_a_same_name_skill_from_its_details(browser, atlas_tw
         atlas_list(page, atlas_twin)
         press_task(page, "Testing")
         add = main.locator('[data-focus="kit:add"]')
-        expect(add).to_have_text("Add 3 to kit")
+        expect(add).to_have_text("Add 3 to Kit")
         press(page, add)
         line = main.locator('[data-focus="kit:line"]')
         expect(line).to_have_text("Kit · 3")
@@ -502,18 +502,18 @@ def test_at_390_px_keys_add_a_same_name_skill_from_its_details(browser, atlas_tw
         page.keyboard.press("Enter")
         details = page.locator("#drawer")
         expect(details).to_contain_text("Another source has a skill with this name")
-        pick = details.get_by_role("button", name=f"Add {TWIN} to kit")
+        pick = details.get_by_role("button", name=f"Add {TWIN} to Kit")
         # Details may be drawn again as the page's late reads come in: wait until they stand still.
         for _ in range(20):
             pick.evaluate("node => { node.dataset.seen = '1'; }")
             page.wait_for_timeout(500)
             if pick.evaluate("node => node.dataset.seen === '1'"):
                 break
-        tab_to(page, f"a.getAttribute('aria-label') === 'Add {TWIN} to kit'")
+        tab_to(page, f"a.getAttribute('aria-label') === 'Add {TWIN} to Kit'")
         expect(pick).to_be_focused()
         page.keyboard.press("Enter")
         expect(line).to_have_text("Kit · 4")
-        expect(details.get_by_role("button", name=f"Remove {TWIN} from kit")).to_be_focused()
+        expect(details.get_by_role("button", name=f"Remove {TWIN} from Kit")).to_be_focused()
         page.keyboard.press("Escape")
         press(page, line)
         expect(main.locator(".kit-chips .kit-name")).to_contain_text([TWIN])
@@ -529,7 +529,7 @@ def test_at_390_px_a_long_name_in_the_kit_keeps_its_remove_in_the_window(browser
         atlas_list(page, atlas_twin)
         press_task(page, "UI & design")
         add = main.locator('[data-focus="kit:add"]')
-        expect(add).to_have_text("Add 5 to kit")
+        expect(add).to_have_text("Add 5 to Kit")
         press(page, add)
         line = main.locator('[data-focus="kit:line"]')
         press(page, line)
@@ -541,7 +541,7 @@ def test_at_390_px_a_long_name_in_the_kit_keeps_its_remove_in_the_window(browser
             assert remove["x"] + remove["width"] <= 390, remove
         name = main.locator(".kit-chip .kit-name", has_text=LONG)
         assert name.evaluate("n => n.scrollWidth > n.clientWidth")
-        press(page, main.get_by_role("button", name=f"Remove {LONG} from kit"))
+        press(page, main.get_by_role("button", name=f"Remove {LONG} from Kit"))
         expect(line).to_have_text("Kit · 4")
 
 
@@ -575,17 +575,17 @@ def test_the_fiftieth_pick_and_its_removal_move_no_row(browser, atlas_full, widt
         atlas_list(page, atlas_full)
         press_task(page, "Other")
         add = main.locator('[data-focus="kit:add"]')
-        expect(add).to_have_text("Add 47 to kit")
+        expect(add).to_have_text("Add 47 to Kit")
         press(page, add)
         expect(line).to_have_text("Kit · 47")
         press_task(page, "Testing")
         for name in ("a11y-check", "test-plan"):
-            press(page, main.get_by_role("button", name=f"Add {name} to kit"))
+            press(page, main.get_by_role("button", name=f"Add {name} to Kit"))
         expect(line).to_have_text("Kit · 49")
         page.wait_for_function(
             "() => document.getAnimations().every(a => a.playState !== 'running')"
         )
-        target = main.get_by_role("button", name="Add webapp-testing to kit")
+        target = main.get_by_role("button", name="Add webapp-testing to Kit")
         box = target.bounding_box()
         assert box
         spot = [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2]

@@ -78,7 +78,7 @@ nothing from it.
   no local path, address, command, secret, setting or private name; an item without a public
   reference is left out, with the reason. Skills you gather for a Kit in the Library's
   List stay in that tab's memory only: they are not written or logged, a reload ends them, and
-  only the review that **Review kit** opens sends their ids, to Kitden on this computer. The Kit
+  only the review that **Review Kit** opens sends their ids, to Kitden on this computer. The Kit
   file is saved only when you press **Download**.
 
 ## What stays on your computer

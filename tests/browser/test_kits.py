@@ -1515,11 +1515,11 @@ def test_a_row_refused_at_preview_can_be_checked_again_at_once(browser, kit_site
         dock.get_by_role("button", name="Cancel").click()
 
 
-# --- Review kit: the plan's ten-skill run ------------------------------------------------------
+# --- Review Kit: the plan's ten-skill run ------------------------------------------------------
 # A sandbox home with Codex only and a fake Atlas project. Nine skills were added through Kitden
 # from one offline public repository, so each has its own valid public reference; design-tokens was
 # edited afterwards; skill-creator is built into Codex. The Library's Kit draft picks by task and
-# Review kit asks /api/kits/export, as Share setup… does.
+# Review Kit asks /api/kits/export, as Share setup… does.
 
 ATLAS_REPO = "demo-owner/atlas-skills"
 ATLAS_COMMIT = "a7145" + "0" * 35
@@ -1650,11 +1650,11 @@ def press_task(page, label: str) -> None:
 
 
 def review_kit(page):
-    """Review kit, once its answer is in: the panel and the response."""
+    """Review Kit, once its answer is in: the panel and the response."""
     with page.expect_response(lambda r: r.url.endswith(EXPORT)) as answer:
         page.locator('#main [data-focus="kit:review"]').click()
     panel = page.locator("#drawer")
-    expect(panel.get_by_role("heading", name="Review kit")).to_be_visible()
+    expect(panel.get_by_role("heading", name="Review Kit")).to_be_visible()
     expect(panel.locator(".kit-list.kit-wait")).to_have_count(0)
     return panel, answer.value
 
@@ -1672,7 +1672,7 @@ def test_all_skills_adds_nine_and_their_review_has_eight_ready(browser, atlas):
         assert counts(page, button)["All skills"] == 10
         press_task(page, "All skills")
         add = page.locator('#main [data-focus="kit:add"]')
-        expect(add).to_have_text("Add 9 to kit")
+        expect(add).to_have_text("Add 9 to Kit")
         add.click()
         expect(page.locator('#main [data-focus="kit:line"]')).to_have_text("Kit · 9")
         assert sent == []
@@ -1705,12 +1705,12 @@ def test_the_ten_skill_run_reviews_and_downloads_five_references(browser, atlas,
 
         # 2. UI & design adds four; Testing shows three, one picked; Add 2 more makes six.
         press_task(page, "UI & design")
-        expect(add).to_have_text("Add 4 to kit")
+        expect(add).to_have_text("Add 4 to Kit")
         add.click()
         expect(line).to_have_text("Kit · 4")
         press_task(page, "Testing")
         expect(main.locator('[role="row"][data-row^="item:"]')).to_have_count(3)
-        expect(main.get_by_role("button", name="Remove a11y-check from kit")).to_have_attribute(
+        expect(main.get_by_role("button", name="Remove a11y-check from Kit")).to_have_attribute(
             "aria-pressed", "true"
         )
         expect(add).to_have_text("Add 2 more")
@@ -1748,15 +1748,15 @@ def test_the_ten_skill_run_reviews_and_downloads_five_references(browser, atlas,
             "client": "codex",
             "items": [copies[name] for name in six],
         }
-        # Edit kit: back to the same List, focus on Review kit.
-        panel.get_by_role("button", name="Edit kit").click()
+        # Edit Kit: back to the same List, focus on Review Kit.
+        panel.get_by_role("button", name="Edit Kit").click()
         review = main.locator('[data-focus="kit:review"]')
         expect(review).to_be_focused()
         expect(button).to_have_text("Task")
         expect(page.locator("#q")).to_have_value("")
         line.click()
         main.locator(".kit-chips").get_by_role(
-            "button", name="Remove design-tokens from kit"
+            "button", name="Remove design-tokens from Kit"
         ).click()
         expect(line).to_have_text("Kit · 5")
         panel, made = review_kit(page)
@@ -1774,11 +1774,11 @@ def test_the_ten_skill_run_reviews_and_downloads_five_references(browser, atlas,
         assert {
             (i["kind"], i["name"], i["repo"], i["commit"], i["path"]) for i in kit["items"]
         } == {("skill", name, ATLAS_REPO, ATLAS_COMMIT, f"skills/{name}") for name in five}
-        # No task in the file; one request per Review kit, none with the download flag.
+        # No task in the file; one request per Review Kit, none with the download flag.
         assert "ui-design" not in saved.read_text() and "task" not in saved.read_text()
         assert len(sent) == 2
         assert all(set(r.post_data_json) == {"project", "client", "items"} for r in sent)
-        panel.get_by_role("button", name="Edit kit").click()
+        panel.get_by_role("button", name="Edit Kit").click()
 
         # 4. A correction in Details moves the counts; Use automatic brings them back.
         main.locator('[role="row"][data-row^="item:"] .words.name', has_text="write-docs").click()
@@ -1814,7 +1814,7 @@ def test_a_review_with_nothing_to_share_says_why_and_offers_no_download(browser,
     with refusing_tab(browser, atlas) as (page, refused):
         atlas_list(page, atlas)
         press_task(page, "UI & design")
-        page.get_by_role("button", name="Add design-tokens to kit").click()
+        page.get_by_role("button", name="Add design-tokens to Kit").click()
         panel, answer = review_kit(page)
         assert answer.status == 422
         expect(note(panel)).to_have_text("None of these items can be shared.")
@@ -1822,7 +1822,7 @@ def test_a_review_with_nothing_to_share_says_why_and_offers_no_download(browser,
             "Skill · Changed since it was added"
         )
         expect(panel.get_by_role("button", name="Download", exact=True)).to_be_hidden()
-        panel.get_by_role("button", name="Edit kit").click()
+        panel.get_by_role("button", name="Edit Kit").click()
         expect(page.locator('#main [data-focus="kit:review"]')).to_be_focused()
         expect(page.locator('#main [data-focus="kit:line"]')).to_have_text("Kit · 1")
         assert [status for url, status in refused if url.endswith(EXPORT)] == [422]
@@ -1839,17 +1839,17 @@ def test_an_obsolete_review_answer_never_offers_download(browser, atlas):
         main.locator('[data-focus="kit:add"]').click()
         review = main.locator('[data-focus="kit:review"]')
 
-        # An answer that comes after Edit kit is dropped.
+        # An answer that comes after Edit Kit is dropped.
         held: list = []
         page.route(f"**{EXPORT}", held_first(held))
         with page.expect_request(lambda r: r.url.endswith(EXPORT)):
             review.click()
-        panel.get_by_role("button", name="Edit kit").click()
-        expect(panel.get_by_role("heading", name="Review kit")).to_have_count(0)
+        panel.get_by_role("button", name="Edit Kit").click()
+        expect(panel.get_by_role("heading", name="Review Kit")).to_have_count(0)
         with page.expect_response(lambda r: r.url.endswith(EXPORT)):
             held[0].continue_()
         page.wait_for_timeout(300)
-        expect(panel.get_by_role("heading", name="Review kit")).to_have_count(0)
+        expect(panel.get_by_role("heading", name="Review Kit")).to_have_count(0)
 
         # A pick removed while the answer waits closes the review; its answer is dropped.
         page.unroute(f"**{EXPORT}")
@@ -1857,12 +1857,12 @@ def test_an_obsolete_review_answer_never_offers_download(browser, atlas):
         page.route(f"**{EXPORT}", held_first(held))
         with page.expect_request(lambda r: r.url.endswith(EXPORT)):
             review.click()
-        main.get_by_role("button", name="Remove test-plan from kit").click()
-        expect(panel.get_by_role("heading", name="Review kit")).to_have_count(0)
+        main.get_by_role("button", name="Remove test-plan from Kit").click()
+        expect(panel.get_by_role("heading", name="Review Kit")).to_have_count(0)
         with page.expect_response(lambda r: r.url.endswith(EXPORT)):
             held[0].continue_()
         page.wait_for_timeout(300)
-        expect(panel.get_by_role("heading", name="Review kit")).to_have_count(0)
+        expect(panel.get_by_role("heading", name="Review Kit")).to_have_count(0)
 
         # A rescan while it loads: the answer comes stale, with no rows and no Download.
         page.unroute(f"**{EXPORT}")
@@ -1879,7 +1879,7 @@ def test_an_obsolete_review_answer_never_offers_download(browser, atlas):
         expect(download).to_be_hidden()
         # Asked again, the fresh answer can be downloaded.
         with page.expect_response(lambda r: r.url.endswith(EXPORT)):
-            panel.get_by_role("button", name="Review kit").click()
+            panel.get_by_role("button", name="Review Kit").click()
         expect(download).to_be_visible()
         assert len(sent) == 4
         assert not any(r.post_data_json.get("download") for r in sent)
@@ -1899,7 +1899,7 @@ def test_a_pick_removed_while_a_public_copy_is_chosen_is_asked_again(browser, at
         copies = codex_copies(page, atlas)
 
         def to_catalog(name: str):
-            """Review kit, with an answer that offers a public copy for `name`; then its catalog."""
+            """Review Kit, with an answer that offers a public copy for `name`; then its catalog."""
 
             def offer_copy(route):
                 answer = route.fetch().json()
@@ -1928,17 +1928,17 @@ def test_a_pick_removed_while_a_public_copy_is_chosen_is_asked_again(browser, at
 
         # The pick leaves the Kit while the catalog is open; Use for test-plan asks again.
         panel, use = to_catalog("test-plan")
-        by_keys(main.get_by_role("button", name="Remove test-plan from kit"))
+        by_keys(main.get_by_role("button", name="Remove test-plan from Kit"))
         expect(line).to_have_text("Kit · 2")
         with page.expect_response(lambda r: r.url.endswith(EXPORT), timeout=10000):
             use.click()
-        expect(panel.get_by_role("heading", name="Review kit")).to_be_visible()
+        expect(panel.get_by_role("heading", name="Review Kit")).to_be_visible()
         expect(note(panel)).to_have_text("2 ready")
         expect(panel.locator(".kit-row", has_text="test-plan")).to_have_count(0)
         expect(panel.get_by_role("button", name="Download", exact=True)).to_be_visible()
         assert sent[-1].post_data_json["items"] == [copies["a11y-check"], copies["webapp-testing"]]
         assert len(sent) == 2
-        panel.get_by_role("button", name="Edit kit").click()
+        panel.get_by_role("button", name="Edit Kit").click()
 
         # The Kit cleared while the catalog is open: Use closes the review and asks nothing.
         panel, use = to_catalog("a11y-check")
@@ -1946,7 +1946,7 @@ def test_a_pick_removed_while_a_public_copy_is_chosen_is_asked_again(browser, at
         by_keys(main.locator('[data-focus="kit:clear"]'))
         expect(main.locator(".kit-open")).to_have_count(0)
         use.click()
-        expect(panel.get_by_role("heading", name="Review kit")).to_have_count(0)
+        expect(panel.get_by_role("heading", name="Review Kit")).to_have_count(0)
         expect(panel.get_by_role("button", name="Download", exact=True)).to_have_count(0)
         assert len(sent) == 3
 
@@ -1956,7 +1956,7 @@ def focused(page) -> str:
 
 
 def test_resume_kit_focuses_kit_line_once_a_held_list_is_in(browser, atlas):
-    """Resume kit from Differences: Kit · N takes focus once the List read is in, not before; a
+    """Resume Kit from Differences: Kit · N takes focus once the List read is in, not before; a
     List drawn after the person left for another view takes no focus."""
     with open_tab(browser, atlas.url) as page:
         main = page.locator("#main")
@@ -1973,11 +1973,11 @@ def test_resume_kit_focuses_kit_line_once_a_held_list_is_in(browser, atlas):
             held: list = []
             page.route("**/api/library-list*", held_first(held))
             main.locator('[data-focus="share:open"]').click()
-            drawer.get_by_role("button", name="Resume kit").click()
+            drawer.get_by_role("button", name="Resume Kit").click()
             wait_until(lambda: held, 10)
             return held
 
-        # The List's answer comes after Resume kit: then Kit · N takes focus.
+        # The List's answer comes after Resume Kit: then Kit · N takes focus.
         held = resume_held()
         assert focused(page) != "kit:line"
         with page.expect_response(lambda r: "/api/library-list" in r.url):
@@ -2006,7 +2006,7 @@ def test_a_view_on_its_way_takes_no_kit_add(browser, atlas):
         atlas_list(page, atlas)
         press_task(page, "Testing")
         add = main.locator('[data-focus="kit:add"]')
-        expect(add).to_have_text("Add 3 to kit")
+        expect(add).to_have_text("Add 3 to Kit")
         row = main.locator(".kit-pick").first
         box = row.bounding_box()
         assert box
@@ -2038,14 +2038,14 @@ def test_a_view_on_its_way_takes_no_kit_add(browser, atlas):
         page.unroute("**/api/library-list*show=diff*")
         expect(main.locator(".kit-line")).to_have_count(0)
         main.get_by_role("button", name="Installed").click()
-        expect(add).to_have_text("Add 3 to kit")
+        expect(add).to_have_text("Add 3 to Kit")
         expect(line).to_have_count(0)
 
 
 @pytest.mark.parametrize("way", ["review kit", "share setup"])
 def test_a_rescan_drops_the_document_before_its_reads_end(browser, atlas, tmp_path, way):
     """A document on screen, then Rescan with the setup's reads held: Download saves nothing, by
-    mouse or by keys, until a review asked after the reads gives the new document. Review kit
+    mouse or by keys, until a review asked after the reads gives the new document. Review Kit
     pressed in the review while the place is read waits: no export, the panel stays."""
     with open_tab(browser, atlas.url) as page:
         sent = exports(page)
@@ -2088,22 +2088,22 @@ def test_a_rescan_drops_the_document_before_its_reads_end(browser, atlas, tmp_pa
         assert saved == []
         expect(download).to_be_hidden()
         if way == "review kit":
-            # Review kit in the review while the place is read: it waits.
+            # Review Kit in the review while the place is read: it waits.
             asks = len(sent)
-            again = panel.get_by_role("button", name="Review kit")
+            again = panel.get_by_role("button", name="Review Kit")
             expect(again).to_have_attribute("aria-disabled", "true")
             spot = again.bounding_box()
             assert spot
             page.mouse.click(spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2)
             again.focus()
             page.keyboard.press("Enter")
-            expect(panel.get_by_role("heading", name="Review kit")).to_be_visible()
+            expect(panel.get_by_role("heading", name="Review Kit")).to_be_visible()
             assert len(sent) == asks
         free.append(True)
         for route in held:
             route.continue_()
         # Asked again once the reads are in: the new document, without test-plan.
-        remake = "Review kit" if way == "review kit" else "Make Kit"
+        remake = "Review Kit" if way == "review kit" else "Make Kit"
         if way == "review kit":
             # It waits, said to a screen reader, until the reads are in.
             expect(again).not_to_have_attribute("aria-disabled", "true", timeout=15000)
@@ -2123,7 +2123,7 @@ def test_a_rescan_drops_the_document_before_its_reads_end(browser, atlas, tmp_pa
 
 @pytest.mark.parametrize("width", [390, 1280])
 def test_a_pick_that_no_longer_fits_is_named_on_the_line(browser, atlas, width):
-    """A picked skill gone after a rescan: its name and why stand where Review kit stood, in the
+    """A picked skill gone after a rescan: its name and why stand where Review Kit stood, in the
     line's own height, and are said once; the list of picks stays shut."""
     import shutil
 
