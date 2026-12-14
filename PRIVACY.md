@@ -69,7 +69,9 @@ nothing from it.
   compares it with the one project and client you choose: the skills with the Kit's names,
   Kitden's own change records and the public copies it downloaded before. Comparing does not
   go online and writes nothing. The file, its contents and the result are not kept, logged or
-  added to Changes.
+  added to Changes. For a Codex project, Kitden also looks for `.git` in each folder above the
+  project, and reads the skill names in `.agents/skills` there up to the repository root, never
+  in the home folder or above, so a Kit skill is not added twice. It keeps none of it.
 - To make a Kit, the items you choose in one project and client, Kitden's change records and
   its catalog files. The file lists only public references: a skill's name, GitHub repository,
   commit and folder, a plugin's name and repository, and an Official MCP Registry name. It holds
