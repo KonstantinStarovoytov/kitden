@@ -2,13 +2,17 @@
 except for one public copy the sender asks Kitden to download. Sandbox homes, offline catalog."""
 
 import asyncio
+import dataclasses
 import http.client
 import itertools
 import json
 import logging
 import os
+import re
+import shutil
 from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from starlette.testclient import TestClient
@@ -17,14 +21,33 @@ from kitden import discovery
 from kitden.changes.engine import Engine
 from kitden.clients.choice import set_client
 from kitden.demo import build_demo_home, demo_build
-from kitden.discovery import Discovery, row_key
-from kitden.kits import compare_kit, parse_kit
+from kitden.discovery import (
+    KIT_CHANGED,
+    KIT_NAME,
+    KIT_OFFLINE,
+    KIT_OUTSIDE,
+    KIT_UNAVAILABLE,
+    Discovery,
+    row_key,
+)
+from kitden.gateways import data_dir
+from kitden.kits import KitPlugin, KitServer, KitSkill, compare_kit, export_kit, parse_kit
 from kitden.model import ItemKind, Scope
 from kitden.views.effective import effective_view
 from kitden.views.inventory import build_inventory
-from kitden.views.kit_sources import MATCHES, NO_REFERENCE, NOT_DOWNLOADED, local_scope
+from kitden.views.kit_sources import (
+    MATCHES,
+    NAME_TAKEN,
+    NO_REFERENCE,
+    NOT_DOWNLOADED,
+    READERS_UNKNOWN,
+    TARGET_TAKEN,
+    local_scope,
+)
 from kitden.views.words import KIT_REASON, KIT_STATUS
 from kitden.web.app import KIT_BODY, KIT_IDS_BODY, create_app
+from tests.conftest import make_home, write_cursor_fixture_state
+from tests.unit.test_discovery import KIT_REPO, NEWER, SHA, TIDY, kit_github
 from tests.unit.test_kit_sources import (
     COMMIT,
     MARK,
@@ -45,6 +68,7 @@ ORIGIN = "http://127.0.0.1:47800"
 POST = {"Origin": ORIGIN, "X-Tool-Request": "1"}
 SESSION = "kit-session"
 SAMPLE = Path(__file__).parents[1] / "fixtures" / "kits" / "review-kit.json"
+REAL_READ_JSON = discovery.read_json
 
 
 @contextmanager
@@ -345,10 +369,18 @@ def test_the_route_and_the_parser_give_the_same_comparison(
     direct = [(r.ordinal, r.name, r.kind, r.status, r.reason) for r in compare_kit(kit, scope)]
     assert plain(made.json()["rows"]) == direct
     assert set(made.json()) == {"rows"}
-    assert set(made.json()["rows"][0]) == {"ordinal", "name", "kind", "key", "status", "reason"}
+    shape = {"ordinal", "name", "kind", "key", "status", "reason"}
     # The key tells the page the state; the words stay the server's.
     for row in made.json()["rows"]:
         assert row["key"] in KIT_STATUS and KIT_STATUS[row["key"]] == row["status"]
+        # A skill row carries its source reference as the parser accepted it; others carry none.
+        item = kit.items[row["ordinal"] - 1]
+        if isinstance(item, KitSkill):
+            assert set(row) == shape | {"repo", "commit", "path"}
+            assert (row["repo"], row["commit"], row["path"]) == (item.repo, item.commit, item.path)
+        else:
+            assert set(row) == shape
+    assert {r["kind"] for r in made.json()["rows"]} >= {"skill", "plugin", "mcp"}
     assert snapshot(recipient.home) == before
     # Only the test client's own line: the server logs nothing about the file.
     assert all(r.name.startswith("httpx") for r in caplog.records)
@@ -393,7 +425,14 @@ def test_compare_takes_text_only(recipient):
 # --- Both: guards and the place -------------------------------------------------------------
 
 
-ROUTES = ("/api/kits/export", "/api/kits/compare")
+ROUTES = ("/api/kits/export", "/api/kits/compare", "/api/kits/resolve")
+
+
+def place_body(path: str, text: str) -> dict:
+    """What each route takes besides the project and client."""
+    if path.endswith("export"):
+        return {"items": ["0" * 16]}
+    return {"text": text, "rows": [1]} if path.endswith("resolve") else {"text": text}
 
 
 @pytest.mark.parametrize("path", ROUTES)
@@ -433,7 +472,7 @@ def test_a_repeated_or_unknown_request_field_is_refused(recipient, path):
 @pytest.mark.parametrize("path", ROUTES)
 def test_a_project_must_be_one_known_project(recipient, path):
     text = SAMPLE.read_text()
-    extra = {"items": ["0" * 16]} if path.endswith("export") else {"text": text}
+    extra = place_body(path, text)
     for project, status in (("", 400), (None, 400), ("0" * 16, 404), (MARK, 404)):
         body = {"project": project, "client": "codex", **extra}
         made = recipient.post(path, json=body, headers=POST)
@@ -447,7 +486,7 @@ def test_a_client_must_be_on_and_here(recipient, path, monkeypatch):
 
     monkeypatch.setattr(kit_sources, "digest", lambda _: pytest.fail("nothing is read"))
     text = SAMPLE.read_text()
-    extra = {"items": ["0" * 16]} if path.endswith("export") else {"text": text}
+    extra = place_body(path, text)
     project = project_id(recipient.home, recipient.project)
 
     def ask(client):
@@ -509,7 +548,9 @@ def raw_post(app, path: str, chunks, headers: dict[str, str]) -> tuple[int, int]
     return start["status"], pulled[0]
 
 
-@pytest.mark.parametrize(("path", "limit"), [(ROUTES[0], KIT_IDS_BODY), (ROUTES[1], KIT_BODY)])
+@pytest.mark.parametrize(
+    ("path", "limit"), [(ROUTES[0], KIT_IDS_BODY), (ROUTES[1], KIT_BODY), (ROUTES[2], KIT_BODY)]
+)
 def test_a_large_body_is_refused_before_it_is_read(recipient, path, limit):
     app = recipient.app_
     # Said up front: refused before any of it is read.
@@ -654,3 +695,353 @@ def test_the_sample_kit_in_the_docs_is_a_real_export(sender, no_network_or_insta
     assert parse_kit(kit).items
     for marker in (MARK, PRIVATE_REPO, PRIVATE_SKILL, str(sender.home), "/Users/"):
         assert marker not in kit
+
+
+# --- Resolve: check the selected rows' public sources -----------------------------------------
+
+OLD = "c" * 40  # a commit GitHub does not have (any more)
+FMT = "---\nname: fmt\ndescription: Format code.\n---\nRun fmt.\n"
+KIT_FILES = {
+    "skills/tidy/SKILL.md": TIDY,
+    "skills/tidy/notes.md": "More.\n",
+    "skills/fmt/SKILL.md": FMT,
+    "skills/wrong/SKILL.md": "---\nname: not-wrong\n---\nWrong name.\n",
+    "skills/outside/SKILL.md": "---\nname: outside\n---\nSee ../shared/rules.md first.\n",
+}
+# The branch moved on: only a newer commit has this folder.
+MOVED = {"skills/moved/SKILL.md": "---\nname: moved\n---\nNewer.\n"}
+TIDY_REVIEW = {
+    "repo": KIT_REPO,
+    "commit": SHA,
+    "path": "skills/tidy",
+    "description": "Tidy files.",
+    "content": TIDY,
+    "content_cut": False,
+    "files": [{"path": "SKILL.md", "script": False}, {"path": "notes.md", "script": False}],
+    "readers": ["codex", "cursor"],
+    "readers_known": True,
+}
+NOT_A_SKILL = "Choose a skill."
+ROWS_WORDS = "Choose 1 to 50 different rows."
+
+
+def skill_row(name: str, commit: str = SHA, path: str | None = None) -> KitSkill:
+    return KitSkill(name, KIT_REPO, commit, path or f"skills/{name}")
+
+
+def kit_text(*rows) -> str:
+    return export_kit(rows)
+
+
+def ordinal(text: str, name: str) -> int:
+    for n, item in enumerate(parse_kit(text).items, 1):
+        if getattr(item, "name", getattr(item, "registry", None)) == name:
+            return n
+    raise AssertionError(name)
+
+
+def make_kit_home(tmp_path: Path, monkeypatch) -> SimpleNamespace:
+    """Claude Code, Codex and Cursor, the trusted project work/api, and GitHub at fixed commits
+    (test_discovery's table): every address asked for is in `seen`."""
+    home = make_home(tmp_path, "claude_code/2.1.283", "codex/0.159.2", "cursor/3.21.16")
+    write_cursor_fixture_state(home)
+    seen = kit_github(monkeypatch, KIT_FILES, also={NEWER: MOVED})
+    return SimpleNamespace(home=home, project=home / "work/api", seen=seen)
+
+
+@pytest.fixture
+def kit_home(tmp_path, monkeypatch):
+    return make_kit_home(tmp_path, monkeypatch)
+
+
+def resolve(page, text, rows, client="codex", project=None):
+    body = {
+        "project": project_id(page.home, page.project) if project is None else project,
+        "client": client,
+        "text": text,
+        "rows": rows,
+    }
+    return page.post("/api/kits/resolve", json=body, headers=POST)
+
+
+def outside_kitden(home: Path) -> dict:
+    """The home tree but Kitden's own folder and the folders made to hold it (`.local/share`
+    on Linux): every folder, every link as a link (never followed), and every file with its size
+    and time."""
+    own = data_dir(home)
+    tree: dict[str, tuple] = {}
+    for p in sorted(home.rglob("*")):
+        if p.is_relative_to(own) or own.is_relative_to(p):
+            continue
+        if p.is_symlink():
+            tree[str(p)] = ("link", os.readlink(p))
+        elif p.is_dir():
+            tree[str(p)] = ("folder",)
+        else:
+            tree[str(p)] = ("file", p.lstat().st_size, p.lstat().st_mtime_ns)
+    return tree
+
+
+@contextmanager
+def kit_page(kit):
+    with page_for(kit.home) as page:
+        page.home, page.project = kit.home, kit.project
+        yield page
+
+
+def test_resolve_checks_only_the_selected_missing_skills(kit_home, caplog):
+    caplog.set_level(logging.DEBUG)
+    text = kit_text(skill_row("tidy"), skill_row("fmt"), KitPlugin("team-tools", KIT_REPO))
+    before = outside_kitden(kit_home.home)
+    with kit_page(kit_home) as page:
+        made = resolve(page, text, [ordinal(text, "tidy")])
+    assert made.status_code == 200, made.text
+    (row,) = made.json()["rows"]
+    assert re.fullmatch(r"kit-[0-9a-f]{24}", row.pop("id"))
+    target = str(kit_home.project / ".agents/skills/tidy")
+    assert row == {
+        "ordinal": ordinal(text, "tidy"),
+        "name": "tidy",
+        **TIDY_REVIEW,
+        "target": target,
+    }
+    # Only the selected row's folder, at its commit; nothing for fmt, no branch, no default.
+    assert kit_home.seen and all(SHA in url for url in kit_home.seen)
+    assert not any("fmt" in url for url in kit_home.seen)
+    # Nothing outside Kitden's own folder changed; the Kit itself is not kept or logged.
+    assert outside_kitden(kit_home.home) == before
+    assert text not in caplog.text and "team-tools" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("row", "reason"),
+    [
+        (KitPlugin("team-tools", KIT_REPO), NOT_A_SKILL),
+        (KitServer("org.example/reviews"), NOT_A_SKILL),
+        (skill_row("pixel-art"), KIT_STATUS["off"]),  # Codex has it turned off
+        (skill_row("docker-expert"), KIT_STATUS["copies"]),
+        (skill_row("api-style"), KIT_STATUS["unsure"]),  # other files, from nowhere known
+    ],
+)
+def test_a_row_that_is_not_a_missing_skill_is_refused_and_never_fetched(kit_home, row, reason):
+    text = kit_text(row, skill_row("tidy"))
+    name = getattr(row, "name", getattr(row, "registry", None))
+    with kit_page(kit_home) as page:
+        made = resolve(page, text, [ordinal(text, name)])
+    assert made.status_code == 200, made.text
+    assert made.json()["rows"] == [{"ordinal": ordinal(text, name), "name": name, "reason": reason}]
+    assert kit_home.seen == []
+
+
+def test_a_skill_from_another_source_is_refused(tmp_path, monkeypatch):
+    home, project = make_sandbox_b(tmp_path, monkeypatch)  # review added from the catalog
+    monkeypatch.setattr(discovery, "read_json", REAL_READ_JSON)
+    seen = kit_github(monkeypatch, {"skills/review/SKILL.md": "---\nname: review\n---\n"})
+    text = kit_text(skill_row("review"))
+    with page_for(home) as page:
+        page.home, page.project = home, project
+        made = resolve(page, text, [1])
+    assert made.json()["rows"] == [{"ordinal": 1, "name": "review", "reason": KIT_STATUS["source"]}]
+    assert seen == []
+
+
+@pytest.mark.parametrize("kind", ["file", "folder", "dangling link"])
+def test_a_taken_target_path_is_refused(kit_home, kind):
+    taken = kit_home.project / ".agents/skills/fmt"
+    if kind == "file":
+        taken.write_text("not a skill")
+    elif kind == "folder":
+        taken.mkdir()
+    else:
+        taken.symlink_to(kit_home.home / "nowhere")
+    text = kit_text(skill_row("fmt"))
+    with kit_page(kit_home) as page:
+        made = resolve(page, text, [1])
+    assert made.json()["rows"] == [{"ordinal": 1, "name": "fmt", "reason": TARGET_TAKEN}]
+    assert kit_home.seen == []
+
+
+def test_a_same_name_skill_another_reader_loads_is_refused(kit_home):
+    write_skill(kit_home.home / ".cursor/skills/fmt", {"SKILL.md": "---\nname: fmt\n---\nMine.\n"})
+    text = kit_text(skill_row("fmt"))
+    with kit_page(kit_home) as page:
+        made = resolve(page, text, [1])
+    assert made.json()["rows"] == [{"ordinal": 1, "name": "fmt", "reason": NAME_TAKEN}]
+
+
+def test_a_same_name_skill_codex_reads_above_the_project_is_refused(kit_home):
+    root = kit_home.project.parent  # the repository the project sits in
+    (root / ".git").mkdir()
+    write_skill(root / ".agents/skills/fmt", {"SKILL.md": "---\nname: fmt\n---\nMine.\n"})
+    text = kit_text(skill_row("fmt"))
+    with kit_page(kit_home) as page:
+        made = resolve(page, text, [1])
+    assert made.json()["rows"] == [{"ordinal": 1, "name": "fmt", "reason": NAME_TAKEN}]
+    assert kit_home.seen == []
+
+
+def test_unknown_readers_are_refused(kit_home):
+    set_client(kit_home.home, "cursor", on=False)
+    text = kit_text(skill_row("fmt"))
+    with kit_page(kit_home) as page:
+        made = resolve(page, text, [1])
+    assert made.json()["rows"] == [{"ordinal": 1, "name": "fmt", "reason": READERS_UNKNOWN}]
+    assert kit_home.seen == []
+
+
+def test_an_untrusted_codex_project_gets_codexs_own_refusal(kit_home):
+    kit_home.project = kit_home.home / "work/untrusted"
+    text = kit_text(skill_row("fmt"))
+    with kit_page(kit_home) as page:
+        made = resolve(page, text, [1])
+    refusal = "Codex does not trust untrusted yet, so it would not load the skill there."
+    assert made.json()["rows"] == [{"ordinal": 1, "name": "fmt", "reason": refusal}]
+    assert kit_home.seen == []
+
+
+@pytest.mark.parametrize(
+    ("row", "reason"),
+    [
+        (skill_row("pinned", commit=OLD), KIT_UNAVAILABLE),  # no such revision
+        (skill_row("moved", commit=OLD), KIT_UNAVAILABLE),  # the branch moved on
+        (skill_row("wrong"), KIT_NAME),
+        (skill_row("outside"), KIT_OUTSIDE),
+    ],
+)
+def test_a_source_that_fails_its_check_gets_its_fixed_reason(kit_home, row, reason):
+    text = kit_text(row)
+    with kit_page(kit_home) as page:
+        made = resolve(page, text, [1])
+    assert made.json()["rows"] == [{"ordinal": 1, "name": row.name, "reason": reason}]
+    # The pinned commit only: never the newer one or the default branch.
+    assert kit_home.seen and not any(NEWER in u or "/commits/" in u for u in kit_home.seen)
+
+
+def test_a_changed_copy_is_refused(kit_home):
+    text = kit_text(skill_row("tidy"))
+    with kit_page(kit_home) as page:
+        first = resolve(page, text, [1]).json()["rows"][0]
+        assert "id" in first
+        cache = Discovery(kit_home.home).cached(KIT_REPO, SHA, "skills/tidy")
+        assert cache is not None
+        (cache / "notes.md").write_text("Changed.\n")
+        made = resolve(page, text, [1])
+    assert made.json()["rows"] == [{"ordinal": 1, "name": "tidy", "reason": KIT_CHANGED}]
+
+
+def test_a_project_that_is_gone_is_refused(kit_home):
+    shutil.rmtree(kit_home.project)
+    text = kit_text(skill_row("tidy"))
+    with kit_page(kit_home) as page:
+        made = resolve(page, text, [1])
+    assert (made.status_code, made.json()) == (
+        409,
+        {"detail": "This project is no longer on this computer."},
+    )
+    assert kit_home.seen == []
+
+
+@pytest.mark.parametrize(
+    "rows", [None, [], [1, 1], [0], [3], [-1], [True], ["1"], [1.0], list(range(1, 52)), 1]
+)
+def test_rows_must_be_distinct_row_numbers_of_the_kit(kit_home, rows):
+    text = kit_text(skill_row("tidy"), skill_row("fmt"))
+    with kit_page(kit_home) as page:
+        body = {"project": project_id(kit_home.home, kit_home.project), "client": "codex"}
+        made = page.post(
+            "/api/kits/resolve", json={**body, "text": text, "rows": rows}, headers=POST
+        )
+    assert (made.status_code, made.json()) == (400, {"detail": ROWS_WORDS})
+    assert kit_home.seen == []
+
+
+def test_resolve_takes_nothing_but_the_kit_the_rows_and_the_place(kit_home):
+    text = kit_text(skill_row("tidy"))
+    with kit_page(kit_home) as page:
+        project = project_id(kit_home.home, kit_home.project)
+        body = {"project": project, "client": "codex", "text": text, "rows": [1]}
+        for extra in ("target", "command", "url", "discovery", "steps", "change", "path"):
+            made = page.post("/api/kits/resolve", json={**body, extra: "x"}, headers=POST)
+            assert (made.status_code, made.json()) == (400, {"detail": "The request is not valid."})
+        assert page.post("/api/kits/resolve", json={**body, "text": 7}, headers=POST).json() == {
+            "detail": "Choose a Kit file."
+        }
+        made = page.post("/api/kits/resolve", json={**body, "text": "{}"}, headers=POST)
+        assert made.status_code == 422 and "{}" not in made.text
+    assert kit_home.seen == []
+
+
+def test_a_failing_row_is_answered_beside_a_passing_one(kit_home):
+    text = kit_text(skill_row("tidy"), skill_row("wrong"), KitPlugin("team-tools", KIT_REPO))
+    asked = [ordinal(text, "team-tools"), ordinal(text, "tidy"), ordinal(text, "wrong")]
+    with kit_page(kit_home) as page:
+        rows = resolve(page, text, asked).json()["rows"]
+    assert [r["ordinal"] for r in rows] == asked
+    assert [r.get("reason") for r in rows] == [NOT_A_SKILL, None, KIT_NAME]
+    assert ["id" in r for r in rows] == [False, True, False]
+
+
+def test_asking_twice_is_safe(kit_home):
+    text = kit_text(skill_row("tidy"), skill_row("fmt"))
+    with kit_page(kit_home) as page:
+        first = resolve(page, text, [1, 2]).json()["rows"]
+        fetched = list(kit_home.seen)
+        again = resolve(page, text, [2, 1]).json()["rows"]
+    # The same records again, under the same ids.
+    assert [r["id"] for r in again] == [r["id"] for r in reversed(first)]
+    assert kit_home.seen == fetched  # the second time reads the cache only
+    root = Discovery(kit_home.home).root
+    assert not (root / "skills").exists()  # resolve prepares nothing to install
+    assert not [p for p in (root / "cache").iterdir() if p.name.startswith("tmp")]
+
+
+def test_two_rows_with_one_source_are_one_fetch(kit_home):
+    text = kit_text(skill_row("tidy"), skill_row("tidy-too", path="skills/tidy"))
+    with kit_page(kit_home) as page:
+        rows = resolve(page, text, [1, 2]).json()["rows"]
+    assert [r.get("reason") for r in rows] == [None, KIT_NAME]
+    tree = f"https://api.github.com/repos/{KIT_REPO}/git/trees/{SHA}?recursive=1"
+    assert kit_home.seen.count(tree) == 1
+
+
+def test_the_demo_resolves_nothing_online(demo, monkeypatch):
+    def refuse(*args, **kwargs):
+        raise AssertionError("nothing leaves the demo")
+
+    monkeypatch.setattr(discovery, "download", refuse)
+    monkeypatch.setattr(discovery, "read_json", refuse)
+    inventory = demo_build(demo.home)()
+    project = next(p for p in inventory.projects if p.exists)
+    text = kit_text(KitSkill("zq-not-in-the-demo", KIT_REPO, SHA, "skills/x"))
+    body = {"project": project.id, "client": "claude_code", "text": text, "rows": [1]}
+    made = demo.post("/api/kits/resolve", json=body, headers=POST)
+    assert made.status_code == 200, made.text
+    (row,) = made.json()["rows"]
+    assert "id" not in row and row["reason"]  # the sample's place is not all readable
+    # Even where every local check passes, the demo checks no source online.
+    real = local_scope
+
+    def readable(*args):
+        scope = real(*args)
+        return dataclasses.replace(
+            scope, complete=True, taken=frozenset(), readers_known=True, refusal=None
+        )
+
+    monkeypatch.setattr("kitden.web.app.local_scope", readable)
+    made = demo.post("/api/kits/resolve", json=body, headers=POST)
+    assert made.json()["rows"] == [
+        {"ordinal": 1, "name": "zq-not-in-the-demo", "reason": KIT_OFFLINE}
+    ]
+
+
+@pytest.mark.parametrize(("extra", "cut"), [(-1, False), (0, False), (1, True)])
+def test_a_long_skill_md_is_cut_and_says_so(tmp_path, monkeypatch, extra, cut):
+    head = "---\nname: long\ndescription: Long.\n---\n"
+    text = head + "x" * (20000 - len(head) + extra)
+    assert len(text) == 20000 + extra
+    kit = make_kit_home(tmp_path, monkeypatch)
+    kit_github(monkeypatch, {"skills/long/SKILL.md": text})
+    with kit_page(kit) as page:
+        (row,) = resolve(page, kit_text(skill_row("long")), [1]).json()["rows"]
+    assert row["content"] == text[:20000]
+    assert row["content_cut"] is cut

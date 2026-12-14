@@ -4,11 +4,12 @@ other chat. Reads only; never at start, in a scan, the CLI or MCP.
 
 Only what a chat's log shows counts. A skill's file today tells whether its description was
 whole or shortened only when the file has not changed since that chat; else the skill is
-Unknown, with a fixed reason. No estimate, no setting of today, no pending change."""
+Unknown, with a fixed reason. No estimate, no setting or config file of today (nor its
+absence), no pending change."""
 
 import os
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -16,26 +17,16 @@ from kitden.clients.base import found_columns
 from kitden.clients.choice import off_clients
 from kitden.clients.claude_folder import ClaudeFolder
 from kitden.context.chats import picked_chat
-from kitden.context.claude_log import YOU, SentList, _time, find_claude_chat
-from kitden.context.codex_log import CodexSent, find_codex_log
-from kitden.context.rules import codex_table
+from kitden.context.claude_log import YOU, SentList, _time, claude_logs
+from kitden.context.codex_log import CodexSent, codex_logs
+from kitden.context.rules import codex_catalog
 from kitden.local_gateway.project import belongs_to
 from kitden.views import words
 from kitden.views.context_view import (
-    _cap_then,
-    _claude_cap,
-    _claude_files,
     _claude_rows,
-    _codex_fact,
-    _codex_kind,
-    _codex_least,
     _codex_rows,
-    _keyed,
-    _longer_now,
     _model_name,
     _Row,
-    _seen,
-    _unchanged,
     _when,
 )
 from kitden.views.match import plugin_at
@@ -72,8 +63,9 @@ class Seen:
 
 @dataclass(frozen=True)
 class Observed:
-    """A chat's list, line by line, and whether it is known to hold every skill the chat had: a
-    skill missing from such a list was Not listed; from another one, Unknown."""
+    """A chat's list, line by line, and whether it is known to hold every skill the chat had (a
+    Claude Code list, never a Codex one): a skill missing from such a list was Not listed; from
+    another one, Unknown."""
 
     lines: tuple[Seen, ...]
     complete: bool
@@ -111,6 +103,8 @@ class Comparison:
     changed: int
     unchanged: int
     unknown: int
+    # A Codex list lost lines Kitden could not read: the page then never says nothing changed.
+    lost: bool
     model_differs: bool  # both chats name a model, and not the same one
     window_differs: bool  # both chats' logs give a window, and not the same one
     # Which chat's list came wholly before the other's; None when that is not known.
@@ -158,7 +152,8 @@ def compare_chats(
         sum(r.result == "changed" for r in rows),
         sum(r.result == "unchanged" for r in rows),
         sum(r.result == "unknown" for r in rows),
-        _differ(left_list.model, right_list.model),
+        any(_lost(f) for f in pair),
+        _differ(*(_model(f) for f in pair)),
         _differ(*window),
         _earlier(left_list, right_list),
     )
@@ -167,23 +162,25 @@ def compare_chats(
 def resolve_pair(
     inventory, home: Path, root: Path, client: str, project: str, left: str, right: str
 ) -> tuple[Found, Found] | Unavailable:
-    """The two chats, each found by its id exactly (`resolve_chat`). Two ids of one log are the
-    same chat. `root`: Claude Code's own folder, or the Codex home."""
+    """The two chats, each found by its id exactly (`_found`). Two ids of one log are the same
+    chat. `root`: Claude Code's own folder, or the Codex home."""
     refused = readable(inventory, home, client, project)
     if refused is not None:
         return refused
     if left == right:
         return Unavailable(words.PAIR_SAME_CHAT)
-    pair = [resolve_chat(inventory, home, root, client, project, chat) for chat in (left, right)]
-    if isinstance(pair[0], Unavailable) or isinstance(pair[1], Unavailable):
-        return Unavailable(words.PAIR_NO_CHAT)
-    find = find_claude_chat if client == "claude_code" else find_codex_log
+    pair = []
     try:  # a log removed while it is read is no chat
-        # Two ids of one log (a link; on a disk that ignores case, `old` and `OLD`).
-        one, two = (find(root, chat) for chat in (left, right))
-        if one is None or two is None:
+        for chat in (left, right):
+            found = _found(client, root, chat, project)
+            if isinstance(found, Unavailable):
+                return found
+            pair.append(found)
+        one, two = (_logs(client, root, chat) for chat in (left, right))
+        if len(one) != 1 or len(two) != 1:
             return Unavailable(words.PAIR_NO_CHAT)
-        if os.path.samefile(one, two):
+        # Two ids of one log (a link; on a disk that ignores case, `old` and `OLD`).
+        if os.path.samefile(one[0], two[0]):
             return Unavailable(words.PAIR_SAME_CHAT)
     except OSError:
         return Unavailable(words.PAIR_NO_CHAT)
@@ -209,20 +206,61 @@ def readable(inventory, home: Path, client: str, project: str) -> Unavailable | 
 def resolve_chat(
     inventory, home: Path, root: Path, client: str, project: str, chat: str
 ) -> Found | Unavailable:
-    """The chat with this id exactly (`picked_chat`), with its last list in the project: its
-    folder or one of its worktrees. A chat that is gone, in another folder, of another client or
-    not one Kitden can read is never replaced by another chat."""
+    """One chat, by the rule the comparison uses for each of its two (`_found`), and only when
+    one log answers to its id."""
     refused = readable(inventory, home, client, project)
     if refused is not None:
         return refused
-    which = "claude_code" if client == "claude_code" else "codex"
     try:  # a log removed while it is read is no chat
-        found = picked_chat(which, root, chat, project)
-        if found is None or found.chat != chat or not belongs_to(_sent(found).folder, project):
+        found = _found(client, root, chat, project)
+        if isinstance(found, Unavailable):
+            return found
+        if len(_logs(client, root, chat)) != 1:
             return Unavailable(words.PAIR_NO_CHAT)
     except OSError:
         return Unavailable(words.PAIR_NO_CHAT)
     return found
+
+
+def _found(client: str, root: Path, chat: str, project: str) -> Found | Unavailable:
+    """The chat with this id exactly (`picked_chat`), with its last list in the project: its
+    folder or one of its worktrees, read cleanly (`_clean`) and the same read in every folder
+    (`_same_read`). A chat that is gone, in another folder, of another client or not one Kitden
+    can read is never replaced by another chat. May raise OSError."""
+    which = "claude_code" if client == "claude_code" else "codex"
+    found = picked_chat(which, root, chat, project)
+    if found is None or found.chat != chat or not belongs_to(_sent(found).folder, project):
+        return Unavailable(words.PAIR_NO_CHAT)
+    # The list the card shows in All projects is the chat's read in every folder.
+    everywhere = picked_chat(which, root, chat, None)
+    if not (_clean(found) and _clean(everywhere)):
+        return Unavailable(words.PAIR_NO_CHAT)
+    if _sent(found).mixed or not _same_read(found, everywhere):
+        return Unavailable(words.PAIR_FOLDERS)
+    return found
+
+
+def _logs(client: str, root: Path, chat: str) -> list[Path]:
+    """The log files that answer to this id: one per id, or which one the chat is is not known
+    (the newest is no proof)."""
+    return (claude_logs if client == "claude_code" else codex_logs)(root, chat)
+
+
+def _clean(found: Found | None) -> bool:
+    """The rule: a chat is compared only when Kitden read every skill list of it cleanly
+    (`SentList.unclean`, `CodexSent.unclean`), and no later Codex block left its list out."""
+    if found is None:
+        return False
+    if isinstance(found, CodexSent):
+        return not (found.unclean or found.outdated)
+    return not found.unclean
+
+
+def _same_read(scoped: Found, everywhere: Found | None) -> bool:
+    """The two reads of a chat hold the same evidence, field by field: the skills and their
+    texts, and the flags and times behind them, which the records' own equality leaves out. A
+    list put together in two folders, or one another folder changes, is not judged."""
+    return everywhere is not None and asdict(scoped) == asdict(everywhere)
 
 
 def observe(
@@ -230,31 +268,31 @@ def observe(
 ) -> Observed:
     """How the chat's list showed each skill, from the rows Context reads the chat into."""
     if isinstance(found, CodexSent):
-        return _codex_observed(inventory, codex_home, found)
+        return _codex_observed(inventory, found)
     return _claude_observed(inventory, home, claude, found)
 
 
 def _claude_observed(inventory, home: Path, claude: ClaudeFolder, found: SentList) -> Observed:
-    """Claude Code sends each skill of its list, by name at least: a list Kitden reads holds
-    every skill it counts (`skillCount`), so it is complete."""
+    """Claude Code sends each skill of its list, by name at least: a list Kitden read cleanly
+    (`_clean`) holds every skill it counts (`skillCount`), so it is complete."""
     rows, _, _ = _claude_rows(inventory, home, claude, found)
-    # The last full list's time: a list of added skills moves `at` on, and the text of the full
-    # list's skills was sent before it.
-    at_ms = int(_time(found.full or found.at) * 1000)
-    files = _claude_files(home, claude, found.folder)
-    settled = _unchanged(files, at_ms)
-    cap = _claude_cap(files)
-    lines = tuple(Seen(r.name, "", _claude_seen(r, at_ms, settled, cap)) for r in rows)
+    # The last full list's own time: a list of added skills moves `at` on, and the text of the
+    # full list's skills was sent before it.
+    at_ms = int(_time(found.full) * 1000)
+    # The cap the full list had is not in the log, and today's settings are no record of it;
+    # it was at least the longest text that list sent (one cap for every description).
+    least = max((len(r.sent) for r in rows if r.sent is not None and not r.added), default=0)
+    lines = tuple(Seen(r.name, "", _claude_seen(r, at_ms, least)) for r in rows)
     return Observed(lines, True)
 
 
-def _claude_seen(row: _Row, at_ms: int, settled: bool, cap: int) -> Observation:
-    """As Context's `_seen` tells it, from the skill's file when it has not changed since. With
-    a settings file changed since, the cap the chat had is not known: a description sent
-    shorter than its file is then Unknown (the length alone is no proof: quotes may be written
-    apart). With settings unchanged, a text sent shorter than the file under the cap is not the
-    whole description either. A file with no description (a when_to_use alone does not count):
-    the client sent the start of the skill's body, which Kitden does not read."""
+def _claude_seen(row: _Row, at_ms: int, least: int) -> Observation:
+    """From the skill's file when it has not changed since: Full when the text sent is the
+    file's text, Shortened when it is a cut of it (the file's start); any other text is
+    Unknown. One cap holds for every description of a list, and it was at least `least`, the
+    longest text that list sent: a cut shorter than that is no cap cut, and is Unknown too. A
+    file with no description (a when_to_use alone does not count): the client sent the start of
+    the skill's body, which Kitden does not read."""
     if row.sent is None:
         return NAME_ONLY
     if row.full is None or not row.path:
@@ -262,45 +300,59 @@ def _claude_seen(row: _Row, at_ms: int, settled: bool, cap: int) -> Observation:
     # The description alone (`plain`): `full` also holds when_to_use.
     if not row.plain:
         return unknown(words.UNKNOWN_NO_DESCRIPTION)
-    if not _unchanged([Path(row.path)], at_ms):
-        return unknown(words.UNKNOWN_FILE_CHANGED)
-    if not settled and len(row.sent) < len(row.full):
-        return unknown(words.UNKNOWN_SETTINGS_CHANGED)
-    # A text that should have been sent whole: the file under the cap, or a skill added during
-    # the chat, which had no cap (`_seen`). A file over the cap was cut: Shortened below.
-    whole = row.added or len(row.full) <= cap
-    if whole and _longer_now(row, len(row.full) if row.added else cap):
+    since = _settled(row.path, at_ms)
+    if since is not True:
+        return unknown(words.UNKNOWN_NO_FILE if since is None else words.UNKNOWN_FILE_CHANGED)
+    if row.sent == row.full:
+        return FULL
+    if not _cut(row.sent, row.full):
+        return unknown(words.UNKNOWN_OTHER_TEXT)
+    # No cap cut: shorter than another text of the same full list (so also a file under the
+    # cap), or a skill added during the chat, which had no cap.
+    if row.added or len(row.sent) < least:
         return unknown(words.UNKNOWN_SHORTER)
-    seen = _seen(row.full, row.sent, 0, None if row.added else _cap_then(cap, row.sent))
-    return FULL if seen is None else SHORTENED
+    return SHORTENED
 
 
-def _codex_observed(inventory, codex_home: Path, found: CodexSent) -> Observed:
+def _settled(path: str, at_ms: int) -> bool | None:
+    """The file has not changed since the chat; None when its time does not read."""
+    try:
+        return Path(path).stat().st_mtime * 1000 <= at_ms
+    except OSError:
+        return None
+
+
+def _cut(sent: str, full: str) -> bool:
+    """The text sent is a real cut of the file's: shorter, and its start."""
+    return len(sent) < len(full) and full.startswith(sent)
+
+
+def _codex_observed(inventory, found: CodexSent) -> Observed:
     """Never complete. A list that says it left skills out does not say which, and that a list
     with no such count holds every skill is not established (docs/clients.md: the count is read
     from Codex's code at one commit, not checked for older versions)."""
-    rows, _, _, names_only = _codex_rows(inventory, found)
-    _keyed(rows)
+    rows, _, _, _ = _codex_rows(inventory, found)
     at_ms = int(_time(found.at) * 1000)
-    table = codex_table(found.roots, any(line.startswith("[") for line in found.shown))
-    least = _codex_least(codex_home, found, at_ms)
-    proved = _codex_fact(rows, names_only, "", table, budget=least)["proved"]
-    lines = tuple(Seen(r.name, r.path, _codex_seen(r, proved, at_ms)) for r in rows)
+    lines = tuple(Seen(r.name, r.path, _codex_seen(r, at_ms)) for r in rows)
     return Observed(lines, False)
 
 
-def _codex_seen(row: _Row, proved: set[str], at_ms: int) -> Observation:
-    """As Context tells a line: whole when Codex's rule shows it (`proved`), else by its file
-    when that has not changed since."""
+def _codex_seen(row: _Row, at_ms: int) -> Observation:
+    """By the file the line names, when it has not changed since: Full when the text sent is
+    the file's as Codex lists it (`codex_catalog`), Shortened when it is a cut of that; any
+    other text is Unknown. Without that file (gone, or only a newer copy or another skill's
+    file now) the text is Unknown: Context's estimate from the list alone is no proof."""
     if row.sent == "":
         return NAME_ONLY
-    if row.key in proved:
+    if row.full is None or row.moved or not row.path:
+        return unknown(words.UNKNOWN_NO_FILE)
+    since = _settled(row.path, at_ms)
+    if since is not True:
+        return unknown(words.UNKNOWN_NO_FILE if since is None else words.UNKNOWN_FILE_CHANGED)
+    listed = codex_catalog(row.full)
+    if row.sent == listed:
         return FULL
-    if row.then is None:
-        return unknown(words.UNKNOWN_FILE_CHANGED if row.changed else words.UNKNOWN_NO_FILE)
-    if not _unchanged([Path(row.file)], at_ms):
-        return unknown(words.UNKNOWN_FILE_CHANGED)
-    return FULL if _codex_kind(len(row.sent or ""), len(row.then)) == "full" else SHORTENED
+    return SHORTENED if _cut(row.sent or "", listed) else unknown(words.UNKNOWN_OTHER_TEXT)
 
 
 def compare_rows(left: Observed, right: Observed) -> tuple[Row, ...]:
@@ -345,6 +397,19 @@ def _result(a: Observation, b: Observation) -> Literal["changed", "unchanged", "
     return "unchanged" if a.word == b.word else "changed"
 
 
+def _lost(found: Found) -> bool:
+    """The chat's list as read lost lines: Codex lines with a skill line's mark that Kitden
+    could not read. A Claude Code list that lost any is not compared (`_clean`)."""
+    return isinstance(found, CodexSent) and found.lost
+
+
+def _model(found: Found) -> str | None:
+    """The model the list was sent with; for Codex, None when a later turn may have set it."""
+    if isinstance(found, CodexSent) and found.model_moved:
+        return None
+    return _sent(found).model
+
+
 def _sent(found: Found) -> SentList:
     return found.list if isinstance(found, CodexSent) else found
 
@@ -356,7 +421,7 @@ def _side(found: Found) -> Side:
     sent = _sent(found)
     claude = sent.client == "claude_code"
     told = sent.kind != YOU or (claude and bool(sent.typed))
-    model = _model_name(sent.model) if claude else sent.model
+    model = _model_name(sent.model) if claude else _model(found)
     return Side(
         sent.chat,
         _when(sent.typed or sent.at, clock=True)[0],
@@ -372,11 +437,11 @@ def _differ(a: object, b: object) -> bool:
 
 def _earlier(left: SentList, right: SentList) -> Literal["left", "right"] | None:
     """The chat whose list was last changed before the other's last full list was sent; None
-    when neither was, a time does not read, or the dates the sides show (`typed or at`) read the
-    other way."""
+    when neither was, a date the sides show (`typed or at`) does not read, or those dates read
+    the other way. Every list's own time reads and runs forward (`_clean`)."""
     spans = [(_time(s.full or s.at), _time(s.at)) for s in (left, right)]
     shown = [_time(s.typed or s.at) for s in (left, right)]
-    if not all(t for span in spans for t in span) or not all(shown):
+    if not all(shown):
         return None
     if spans[0][1] < spans[1][0] and shown[0] < shown[1]:
         return "left"

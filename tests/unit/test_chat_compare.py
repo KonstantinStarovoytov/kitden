@@ -1,6 +1,7 @@
 """Two chats of one client and project compared skill by skill (plan E1), on sandbox homes with
 synthetic chat logs and fake ids. The outcomes follow examples/chat-cases.json."""
 
+import errno
 import json
 import os
 from dataclasses import asdict
@@ -15,6 +16,7 @@ from kitden.context import chats, claude_log
 from kitden.views import chat_compare as cc
 from kitden.views import words
 from kitden.views.inventory import build_inventory
+from kitden.views.skills import list_text, read_skill
 from tests.unit.test_context_claude_log import assistant, list_entry, turn, write_chat
 from tests.unit.test_context_codex_log import meta, write_log
 from tests.unit.test_context_codex_log import skills as codex_list
@@ -23,6 +25,7 @@ from tests.unit.test_true_removals import _snapshot
 
 LEFT_AT = "2026-11-05T10:00:00Z"
 RIGHT_AT = "2026-11-10T10:00:00Z"
+LATER_AT = "2026-11-09T10:00:00Z"  # a later list of the left chat
 BEFORE = datetime(2026, 11, 1, tzinfo=UTC).timestamp()  # skill files last changed then
 BETWEEN = datetime(2026, 11, 7, tzinfo=UTC).timestamp()
 
@@ -315,17 +318,9 @@ def test_a_description_cut_at_the_cap_is_shortened(home):
     site = project(home)
     long = "The long skill does a great many careful things."
     skill(home / ".claude/skills", "long", long)
-    settings = home / ".claude/settings.json"
-    settings.write_text(json.dumps({"skillListingMaxDescChars": 20}))
-    os.utime(settings, (BEFORE, BEFORE))
     claude_chat(home, "old", site, {"long": long[:20]}, LEFT_AT)
     found = compare_one(home, site, {"long": long[:20]})
     assert results(found)["long"][:2] == (SHORT, SHORT)
-    # Settings changed since the chat: the cap it had is not known.
-    os.utime(settings, (BETWEEN, BETWEEN))
-    assert results(compare(home, site, "old", "new"))["long"][0] == unknown(
-        words.UNKNOWN_SETTINGS_CHANGED
-    )
 
 
 def chat_with_an_added_list(home, site, sent):
@@ -338,9 +333,9 @@ def chat_with_an_added_list(home, site, sent):
     write_chat(home, "p", "old", [full, assistant(), turn("human", folder=site), added], stamp)
 
 
-def test_a_cap_raised_after_the_full_list_is_no_proof_for_its_text(home):
-    """The cap was 20 when the full list was sent and 100 from Nov 7; a later added list does not
-    make today's cap the chat's."""
+def test_a_cap_raised_after_the_full_list_does_not_change_its_word(home):
+    """The cap was 20 when the full list was sent and 100 from Nov 7: the text sent is a cut of
+    the unchanged file, whatever today's cap."""
     site = project(home)
     long = "The long skill does a great many careful things."
     skill(home / ".claude/skills", "long", long)
@@ -349,7 +344,7 @@ def test_a_cap_raised_after_the_full_list_is_no_proof_for_its_text(home):
     os.utime(settings, (BETWEEN, BETWEEN))
     chat_with_an_added_list(home, site, {"long": long[:20]})
     found = compare_one(home, site, {"long": long[:20]})
-    assert results(found)["long"][0] == unknown(words.UNKNOWN_SETTINGS_CHANGED)
+    assert results(found)["long"][0] == SHORT
 
 
 def test_a_file_changed_after_the_full_list_is_no_proof_for_its_text(home):
@@ -365,16 +360,15 @@ def test_a_file_changed_after_the_full_list_is_no_proof_for_its_text(home):
 
 
 def test_a_text_shorter_than_its_unchanged_file_under_the_cap_is_unknown(home):
-    """The file and settings have not changed since, the file is under the cap, yet the chat
-    sent less of it: the log does not show the whole description."""
+    """The same list sent another text longer than this file, so its cap let this file through
+    whole; yet the chat sent less of it: the log does not show the whole description."""
     site = project(home)
     long = "The long skill does a great many careful things."
+    longer = "The longer skill does even more careful things, and every one of them well."
     skill(home / ".claude/skills", "long", long)
-    settings = home / ".claude/settings.json"
-    settings.write_text(json.dumps({"skillListingMaxDescChars": 100}))
-    os.utime(settings, (BEFORE, BEFORE))
-    claude_chat(home, "old", site, {"long": long[:20]}, LEFT_AT)
-    found = compare_one(home, site, {"long": long})
+    skill(home / ".claude/skills", "b", longer)
+    claude_chat(home, "old", site, {"long": long[:20], "b": longer}, LEFT_AT)
+    found = compare_one(home, site, {"long": long, "b": longer})
     assert results(found)["long"] == (unknown(words.UNKNOWN_SHORTER), FULL, "unknown")
 
 
@@ -663,4 +657,514 @@ def test_the_unknown_words_say_no_more_than_is_known():
     assert words.UNKNOWN_LIST_INCOMPLETE == "List may be incomplete"
     assert words.UNKNOWN_SOURCE_CHANGED == "Other file"
     assert words.UNKNOWN_SHORTER == "Shorter than the file"
+    assert words.UNKNOWN_OTHER_TEXT == "Not the file's text"
     assert words.UNKNOWN_NO_DESCRIPTION == "No description in the file"
+
+
+# What the log does not prove (second review)
+
+
+def test_a_name_the_list_holds_no_line_for_leaves_no_comparison(home):
+    """The list names two skills and holds a line for one: the other is not a bare name."""
+    site = project(home)
+    for name in ("a", "b"):
+        skill(home / ".claude/skills", name, text(name))
+    entry = list_entry(["a", "b"], f"- a: {text('a')}", folder=site, at=LEFT_AT)
+    stamp = datetime.fromisoformat(LEFT_AT).timestamp()
+    write_chat(home, "p", "old", [entry, assistant(), turn("human", folder=site)], stamp)
+    found = compare_one(home, site, {"a": text("a"), "b": text("b")})
+    assert found == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+def chat_then(home, site, *later):
+    """The left chat `old`: a good full list of a and b on Nov 5, typed in then, and `later`."""
+    for name in ("a", "b", "c", "x"):
+        skill(home / ".claude/skills", name, text(name))
+    content = f"- a: {text('a')}\n- b: {text('b')}"
+    full = list_entry(["a", "b"], content, folder=site, at=LEFT_AT)
+    first = [full, assistant(), turn("human", folder=site, at=LEFT_AT)]
+    write_chat(home, "p", "old", [*first, *later], datetime.fromisoformat(LATER_AT).timestamp())
+
+
+def test_a_later_full_list_kitden_could_not_read_leaves_no_list(home):
+    site = project(home)
+    chat_then(home, site, list_entry(["a"], "- a", folder=site, at=LATER_AT, skillCount=3))
+    claude_chat(home, "new", site, {"a": text("a"), "b": text("b")}, RIGHT_AT)
+    assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+def test_a_later_added_list_kitden_could_not_read_leaves_no_comparison(home):
+    site = project(home)
+    added = list_entry(["c"], "- c", folder=site, at=LATER_AT, isInitial=False, skillCount=2)
+    chat_then(home, site, added)
+    sent = {"a": text("a"), "b": text("b"), "c": text("c")}
+    assert compare_one(home, site, sent) == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+@pytest.mark.parametrize("initial", [False, True])
+def test_a_name_twice_in_one_list_leaves_no_comparison(home, initial):
+    site = project(home)
+    twice = list_entry(["x", "x"], "- x: One.\n- x: Two.", folder=site, at=LATER_AT)
+    chat_then(home, site, twice | {"attachment": twice["attachment"] | {"isInitial": initial}})
+    found = compare_one(home, site, {"a": text("a"), "b": text("b"), "x": text("x")})
+    assert found == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+def test_a_text_of_the_same_length_but_not_the_files_is_unknown(home):
+    site = project(home)
+    skill(home / ".claude/skills", "a", "Does a well.")
+    claude_chat(home, "old", site, {"a": "Does b well."}, LEFT_AT)
+    found = compare_one(home, site, {"a": "Does a well."})
+    assert results(found)["a"] == (unknown(words.UNKNOWN_OTHER_TEXT), FULL, "unknown")
+
+
+def test_a_shorter_text_that_is_no_cut_of_the_file_is_unknown(home):
+    """Cap 20 and a longer file: a text of 20 that is not the file's start is no cut of it."""
+    site = project(home)
+    long = "The long skill does a great many careful things."
+    skill(home / ".claude/skills", "long", long)
+    settings = home / ".claude/settings.json"
+    settings.write_text(json.dumps({"skillListingMaxDescChars": 20}))
+    os.utime(settings, (BEFORE, BEFORE))
+    claude_chat(home, "old", site, {"long": "Another text, twenty"}, LEFT_AT)
+    found = compare_one(home, site, {"long": long[:20]})
+    assert results(found)["long"] == (unknown(words.UNKNOWN_OTHER_TEXT), SHORT, "unknown")
+
+
+def test_a_skill_file_whose_time_does_not_read_is_unknown(home, monkeypatch):
+    """The scan found the file; then its time does not read: it was removed while it was read.
+    (On Python 3.13 `is_file` reads the time too, so the file is not read at all: Unknown for
+    the same reason.)"""
+    site = project(home)
+    path = skill(home / ".claude/skills", "a", text("a"))
+    claude_chat(home, "old", site, {"a": text("a")}, LEFT_AT)
+    claude_chat(home, "new", site, {"a": text("a")}, RIGHT_AT)
+    inventory = build_inventory(home)
+    stat = Path.stat
+
+    def no_time(self, *args, **kw):
+        if self == path:
+            raise FileNotFoundError(errno.ENOENT, "removed")
+        return stat(self, *args, **kw)
+
+    monkeypatch.setattr(Path, "stat", no_time)
+    found = cc.compare_chats(
+        inventory, home, home / ".codex", claude_folder(home), "claude_code", site, "old", "new"
+    )
+    got = results(found)["a"]
+    assert got == (unknown(words.UNKNOWN_NO_FILE), unknown(words.UNKNOWN_NO_FILE), "unknown")
+
+
+def test_codex_a_text_of_the_same_length_but_not_the_files_is_unknown(home):
+    site = project(home)
+    a = skill(home / ".agents/skills", "a", "Does a well.").resolve()
+    left = codex_chat(home, "old", site, [f"- a: Does b well. (file: {a})"], LEFT_AT)
+    right = codex_chat(home, "new", site, [f"- a: Does a well. (file: {a})"], RIGHT_AT)
+    got = results(compare(home, site, left, right, "codex"))
+    assert got["a"] == (unknown(words.UNKNOWN_OTHER_TEXT), FULL, "unknown")
+
+
+def settings_now(home, how):
+    """Today's settings file: none, one older than the chats, or one changed since them."""
+    settings = home / ".claude/settings.json"
+    if how is None:
+        return
+    settings.write_text(json.dumps({"skillListingMaxDescChars": 20}))
+    when = BEFORE if how == "old" else BETWEEN
+    os.utime(settings, (when, when))
+
+
+@pytest.mark.parametrize("how", [None, "old", "new"])
+def test_todays_settings_file_does_not_decide_a_past_chat(home, how):
+    site = project(home)
+    long = "The long skill does a great many careful things."
+    skill(home / ".claude/skills", "long", long)
+    skill(home / ".claude/skills", "a", text("a"))
+    settings_now(home, how)
+    claude_chat(home, "old", site, {"long": long[:20], "a": text("a")}, LEFT_AT)
+    found = compare_one(home, site, {"long": None, "a": text("a")})
+    assert results(found) == {
+        "long": (SHORT, NAME, "changed"),
+        "a": (FULL, FULL, "unchanged"),
+    }
+
+
+@pytest.mark.parametrize("config", [False, True])
+def test_codex_todays_config_does_not_decide_a_past_chat(home, config):
+    """A line whose file is gone: only the log could tell it went whole, and it does not."""
+    site = project(home)
+    if config:
+        path = home / ".codex/config.toml"
+        path.write_text('model = "gpt-6-astra"\n')
+        os.utime(path, (BEFORE, BEFORE))
+    gone = home / ".agents/skills/gone/SKILL.md"
+    left = codex_chat(
+        home, "old", site, [f"- gone: {text('gone')} (file: {gone})"], LEFT_AT, window=258_400
+    )
+    right = codex_chat(home, "new", site, [f"- gone: (file: {gone})"], RIGHT_AT, window=258_400)
+    got = results(compare(home, site, left, right, "codex"))
+    assert got["gone"] == (unknown(words.UNKNOWN_NO_FILE), NAME, "unknown")
+
+
+def codex_then(home, site, later_lines):
+    """The left Codex chat: a list of a on Nov 5, then a block of `later_lines` on Nov 9."""
+    a = skill(home / ".agents/skills", "a", text("a")).resolve()
+    first = "<skills_instructions>\n" + f"- a: {text('a')} (file: {a})" + "\n</skills_instructions>"
+    then = "<skills_instructions>\n" + "\n".join(later_lines) + "\n</skills_instructions>"
+    entries = [
+        meta(folder=site),
+        codex_turn(),
+        codex_list(first, at=LEFT_AT),
+        codex_list(then, at="2026-11-09T10:00:00Z"),
+    ]
+    write_log(home / ".codex", "old", entries, datetime.fromisoformat(RIGHT_AT).timestamp())
+    right = codex_chat(home, "new", site, [f"- a: {text('a')} (file: {a})"], RIGHT_AT)
+    return "rollout-old", right
+
+
+@pytest.mark.parametrize(
+    "later", [["- 3 additional skills omitted from this bounded skills list."], []]
+)
+def test_codex_a_later_block_with_no_skill_lines_leaves_no_list(home, later):
+    site = project(home)
+    left, right = codex_then(home, site, later)
+    assert compare(home, site, left, right, "codex") == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+# The bullets of the "How to use skills" part of a Codex skills block, as the second review
+# read them in Codex 0.177.4's program (not checked by Kitden; docs/clients.md).
+HOW_TO_USE = [
+    "- Discovery: the list above is the skills available in this session.",
+    "- Trigger rules: use a skill when the task matches its description.",
+    "- Missing/blocked: if a named skill is not in the list, say so briefly.",
+    "- How to use a skill (progressive disclosure): open its SKILL.md first.",
+    "- Context hygiene: keep the context small.",
+    "- Safety and fallback: if a skill cannot be applied cleanly, say so.",
+    "- Root aliases: a path may start with an alias of a root.",
+]
+
+
+def test_codex_bullets_that_are_no_skill_line_lose_nothing(home):
+    site = project(home)
+    a = skill(home / ".agents/skills", "a", text("a")).resolve()
+    lines = [f"- a: {text('a')} (file: {a})", *HOW_TO_USE]
+    left = codex_chat(home, "old", site, lines, LEFT_AT)
+    right = codex_chat(home, "new", site, lines, RIGHT_AT)
+    found = compare(home, site, left, right, "codex")
+    assert counts(found) == (0, 1, 0)
+    assert not found.lost  # the page can say "The same skills appeared in the same form."
+
+
+def test_codex_a_line_kitden_does_not_know_means_the_list_lost_evidence(home):
+    """A line with a skill line's mark (`(file:`) that Kitden cannot read."""
+    site = project(home)
+    a = skill(home / ".agents/skills", "a", text("a")).resolve()
+    lines = [f"- a: {text('a')} (file: {a})", "- b (file: /x/b/SKILL.md) of a shape not known"]
+    left = codex_chat(home, "old", site, lines, LEFT_AT)
+    right = codex_chat(home, "new", site, lines[:1], RIGHT_AT)
+    found = compare(home, site, left, right, "codex")
+    assert counts(found) == (0, 1, 0)
+    assert found.lost
+    same = compare(home, site, right, codex_chat(home, "two", site, lines[:1], RIGHT_AT), "codex")
+    assert not same.lost
+
+
+def two_folder_chat(home, site, there, full_there=False):
+    """The left chat: a full list of a in `site` on Nov 5, then on Nov 9 a list from `there`:
+    another full list, or one that adds b."""
+    for name in ("a", "b"):
+        skill(home / ".claude/skills", name, text(name))
+    full = list_entry(["a"], f"- a: {text('a')}", folder=site, at=LEFT_AT)
+    then = "2026-11-09T10:00:00Z"
+    later = list_entry(
+        ["a", "b"] if full_there else ["b"],
+        f"- a: {text('a')}\n- b: {text('b')}" if full_there else f"- b: {text('b')}",
+        folder=there,
+        at=then,
+        isInitial=full_there,
+    )
+    stamp = datetime.fromisoformat(then).timestamp()
+    write_chat(home, "p", "old", [full, assistant(), turn("human", folder=site), later], stamp)
+    claude_chat(home, "new", site, {"a": text("a"), "b": text("b")}, RIGHT_AT)
+
+
+@pytest.mark.parametrize("full_there", [False, True])
+def test_a_chat_whose_lists_came_from_another_folder_is_not_compared(home, full_there):
+    """All projects shows this chat with what the other folder's list added (or its later full
+    list); the project alone holds less. The comparison would judge another list."""
+    site = project(home)
+    other = project(home, "other/place")
+    two_folder_chat(home, site, other, full_there)
+    shown = chats.picked_chat("claude_code", home / ".claude", "old", None)
+    scoped = chats.picked_chat("claude_code", home / ".claude", "old", site)
+    assert shown != scoped  # the card and a scoped read differ
+    assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_FOLDERS)
+
+
+def test_a_chat_whose_list_was_put_together_in_two_folders_of_a_project_is_not_compared(home):
+    site = project(home)
+    (Path(site) / ".git/worktrees/x").mkdir(parents=True)
+    tree = home / "trees/x"
+    tree.mkdir(parents=True)
+    (tree / ".git").write_text(f"gitdir: {site}/.git/worktrees/x\n")
+    (Path(site) / ".git/worktrees/x/gitdir").write_text(f"{tree}/.git\n")
+    two_folder_chat(home, site, str(tree))
+    assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_FOLDERS)
+
+
+@pytest.mark.parametrize("full_at", ["2026-11-09T10:00:00Z", "", "not a time"])
+def test_a_list_that_runs_backwards_or_borrows_a_time_leaves_no_comparison(home, full_at):
+    """The full list is after its added list, or has no time and would take the added list's."""
+    site = project(home)
+    full = list_entry(["a"], "- a", folder=site, at=full_at)
+    added = list_entry(["b"], "- b", folder=site, at="2026-11-06T10:00:00Z", isInitial=False)
+    write_chat(home, "p", "odd", [full, assistant(), added], 100)
+    claude_chat(home, "new", site, {"a": None}, RIGHT_AT)
+    assert compare(home, site, "odd", "new") == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+def test_codex_a_model_a_later_turn_may_have_set_is_left_out(home):
+    site = project(home)
+    a = skill(home / ".agents/skills", "a", text("a")).resolve()
+    block = f"<skills_instructions>\n- a: {text('a')} (file: {a})\n</skills_instructions>"
+    stamp = datetime.fromisoformat(LEFT_AT).timestamp()
+    for name, models in (
+        ("one", ["gpt-6-astra", "gpt-6-astra"]),
+        ("two", ["gpt-6-astra", "gpt-7"]),
+    ):
+        entries = [meta(folder=site), codex_turn(models[0]), codex_list(block, at=LEFT_AT)]
+        write_log(home / ".codex", name, [*entries, codex_turn(models[1])], stamp)
+    right = codex_chat(home, "new", site, [f"- a: {text('a')} (file: {a})"], RIGHT_AT)
+    assert compare(home, site, "rollout-one", right, "codex").left.model == "gpt-6-astra"
+    found = compare(home, site, "rollout-two", right, "codex")
+    assert found.left.model is None
+    assert not found.model_differs
+
+
+def test_two_logs_with_one_id_are_not_compared(home):
+    """Two files answer to the id: the comparison never picks the newest."""
+    site = project(home)
+    claude_chat(home, "old", site, {"a": text("a")}, LEFT_AT)
+    claude_chat(home, "old", site, {"a": None}, "2026-11-06T10:00:00Z", slug="q")
+    claude_chat(home, "new", site, {"a": text("a")}, RIGHT_AT)
+    assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_NO_CHAT)
+    assert compare(home, site, "new", "old") == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+def test_codex_two_logs_with_one_id_are_not_compared(home):
+    site = project(home)
+    a = skill(home / ".agents/skills", "a", text("a")).resolve()
+    line = [f"- a: {text('a')} (file: {a})"]
+    left = codex_chat(home, "old", site, line, LEFT_AT)
+    block = "<skills_instructions>\n" + line[0] + "\n</skills_instructions>"
+    entries = [meta(folder=site), codex_turn(), codex_list(block, at=LEFT_AT)]
+    write_log(home / ".codex", "old", entries, 100, day="2026/11/09")
+    right = codex_chat(home, "new", site, line, RIGHT_AT)
+    assert compare(home, site, left, right, "codex") == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+def test_a_cut_shorter_than_another_text_of_its_list_is_no_cap_cut(home):
+    """One cap for every description, at least 40 here (a 40-character text went whole): a
+    20-character cut of a 48-character file is no cap cut."""
+    site = project(home)
+    long = "The long skill does a great many careful things."
+    forty = "Does b with care, and does it every time"
+    skill(home / ".claude/skills", "long", long)
+    skill(home / ".claude/skills", "b", forty)
+    claude_chat(home, "old", site, {"long": long[:20], "b": forty}, LEFT_AT)
+    found = compare_one(home, site, {"long": None, "b": forty})
+    assert results(found)["long"] == (unknown(words.UNKNOWN_SHORTER), NAME, "unknown")
+    assert counts(found) == (0, 1, 1)
+
+
+def test_a_cut_alone_in_its_list_is_shortened(home):
+    """The scenario before the wave: the chat sent 20 of a 48-character file, the only text of
+    its list. The log shows the file's start, and nothing in it contradicts a cap of 20."""
+    site = project(home)
+    long = "The long skill does a great many careful things."
+    skill(home / ".claude/skills", "long", long)
+    claude_chat(home, "old", site, {"long": long[:20]}, LEFT_AT)
+    found = compare_one(home, site, {"long": long})
+    assert results(found)["long"] == (SHORT, FULL, "changed")
+
+
+# Compared only when every skill list of each chat was read cleanly (third review)
+
+
+@pytest.mark.parametrize("initial", [True, False])
+def test_a_list_kitden_skipped_in_another_folder_leaves_no_comparison(home, initial):
+    """A later list from another folder with a bad count: a replacement or an addition."""
+    site = project(home)
+    other = project(home, "other/place")
+    content = f"- a: {text('a')}\n- b: {text('b')}"
+    bad = list_entry(
+        ["a", "b"], content, folder=other, at=LATER_AT, isInitial=initial, skillCount=3
+    )
+    chat_then(home, site, bad)
+    claude_chat(home, "new", site, {"a": None, "b": text("b")}, RIGHT_AT)
+    assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+def test_a_turn_typed_in_another_folder_leaves_no_comparison(home):
+    """The two reads give two dates: only the project's read would give an order."""
+    site = project(home)
+    other = project(home, "other/place")
+    chat_then(home, site, turn("human", folder=other, at="2026-11-12T10:00:00Z"))
+    claude_chat(home, "new", site, {"a": text("a"), "b": text("b")}, RIGHT_AT)
+    assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_FOLDERS)
+
+
+def test_a_skipped_added_list_that_names_a_listed_skill_again_leaves_no_comparison(home):
+    """The addition sent a by name only, and its count is wrong: a's Full is no longer known."""
+    site = project(home)
+    added = list_entry(["a"], "- a", folder=site, at=LATER_AT, isInitial=False, skillCount=2)
+    chat_then(home, site, added)
+    claude_chat(home, "new", site, {"a": None, "b": text("b")}, RIGHT_AT)
+    assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+@pytest.mark.parametrize("line", ["- a:", "- a:   "])
+def test_a_colon_with_no_text_leaves_no_comparison(home, line):
+    site = project(home)
+    skill(home / ".claude/skills", "a", text("a"))
+    entry = list_entry(["a"], line, folder=site, at=LEFT_AT)
+    write_chat(home, "p", "old", [entry, assistant(), turn("human", folder=site, at=LEFT_AT)], 100)
+    claude_chat(home, "new", site, {"a": text("a")}, RIGHT_AT)
+    assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+def test_a_line_for_a_name_the_list_does_not_announce_leaves_no_comparison(home):
+    """The list names a and b; its lines are a and c."""
+    site = project(home)
+    entry = list_entry(["a", "b"], "- a\n- c", folder=site, at=LEFT_AT)
+    write_chat(home, "p", "old", [entry, assistant(), turn("human", folder=site, at=LEFT_AT)], 100)
+    claude_chat(home, "new", site, {"a": None, "b": None, "c": None}, RIGHT_AT)
+    assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+def test_a_full_list_with_no_time_of_its_own_leaves_no_comparison(home):
+    """It would borrow the later addition's time, and a's file (Nov 7) would pass as unchanged."""
+    site = project(home)
+    skill(home / ".claude/skills", "a", text("a"), when=BETWEEN)
+    full = list_entry(["a"], f"- a: {text('a')}", folder=site, at="")
+    added = list_entry(["x"], "- x", folder=site, at=LATER_AT, isInitial=False)
+    write_chat(home, "p", "old", [full, assistant(), turn("human", folder=site), added], 100)
+    claude_chat(home, "new", site, {"a": None}, RIGHT_AT)
+    assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+def test_added_lists_whose_times_run_backwards_leave_no_comparison(home):
+    """The full list on Nov 5, additions on Nov 12 and Nov 9; the other chat is of Nov 10."""
+    site = project(home)
+    later = [
+        list_entry(["x"], "- x", folder=site, at="2026-11-12T10:00:00Z", isInitial=False),
+        list_entry(["c"], "- c", folder=site, at=LATER_AT, isInitial=False),
+    ]
+    chat_then(home, site, *later)
+    claude_chat(home, "new", site, {"a": text("a"), "b": text("b")}, RIGHT_AT)
+    assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_NO_CHAT)
+
+
+def codex_gone(home, site, lines):
+    """A left Codex chat whose list holds `lines`, and a right one that sends `gone` by name."""
+    gone = home / ".agents/skills/gone/SKILL.md"
+    left = codex_chat(home, "old", site, [line.format(gone=gone) for line in lines], LEFT_AT)
+    right = codex_chat(home, "new", site, [f"- gone: (file: {gone})"], RIGHT_AT)
+    return results(compare(home, site, left, right, "codex"))
+
+
+def test_codex_a_text_at_the_cap_is_not_full_without_its_file(home):
+    site = project(home)
+    got = codex_gone(home, site, ["- gone: " + "w" * 1024 + " (file: {gone})"])
+    assert got["gone"] == (unknown(words.UNKNOWN_NO_FILE), NAME, "unknown")
+
+
+def test_codex_a_text_shorter_than_another_is_not_full_without_its_file(home):
+    site = project(home)
+    long = "Turns rough notes into a tidy plan with steps and owners."
+    b = skill(home / ".agents/skills", "b", long).resolve()
+    lines = ["- gone: Short text. (file: {gone})", f"- b: {long} (file: {b})"]
+    got = codex_gone(home, site, lines)
+    assert got["gone"] == (unknown(words.UNKNOWN_NO_FILE), NAME, "unknown")
+
+
+def test_codex_a_plugins_replaced_file_is_not_the_chats_file(home):
+    """The chat's version of the plugin is gone; its new version has a file of the same text,
+    dated before the chat."""
+    site = project(home)
+    cache = home / ".codex/plugins/cache/market/tools"
+    skill(cache / "1.1.0/skills", "a", text("a"))
+    logged = cache / "1.0.0/skills/a/SKILL.md"
+    left = codex_chat(home, "old", site, [f"- tools:a: {text('a')} (file: {logged})"], LEFT_AT)
+    right = codex_chat(home, "new", site, [f"- tools:a: (file: {logged})"], RIGHT_AT)
+    got = results(compare(home, site, left, right, "codex"))
+    assert got["tools:a"] == (unknown(words.UNKNOWN_NO_FILE), NAME, "unknown")
+
+
+def test_an_ordinary_pair_reads_the_same_skills_in_the_same_form(home):
+    """Plain, name only, when_to_use, folded, quoted, cut at the cap, and a skill added during
+    the chat by a clean list: both chats sent the same."""
+    site = project(home)
+    folder = home / ".claude/skills"
+    files = {
+        "plain": "description: Does plain well.\n",
+        "bare": "description: Sent by name only.\n",
+        "when": "description: Does when well.\nwhen_to_use: When it is time.\n",
+        "folded": "description: >\n  Folds two\n  lines.\n",
+        "quoted": 'description: "Quoted: with a colon."\n',
+        "long": "description: The long skill does a great many careful things.\n",
+        "extra": "description: Added during the chat.\n",
+    }
+    for name, front in files.items():
+        path = folder / name / "SKILL.md"
+        path.parent.mkdir(parents=True)
+        path.write_text(f"---\nname: {name}\n{front}---\nBody.\n")
+        os.utime(path, (BEFORE, BEFORE))
+    sent = {n: list_text(read_skill(folder / n)) for n in files}
+    cap = max(len(t) for n, t in sent.items() if n not in ("long", "extra"))
+    assert len(sent["long"]) > cap
+    sent |= {"bare": None, "long": sent["long"][:cap]}
+    extra = sent.pop("extra")
+    for chat, at, then in (("old", LEFT_AT, LATER_AT), ("new", RIGHT_AT, "2026-11-11T10:00:00Z")):
+        content = "\n".join(f"- {n}: {t}" if t is not None else f"- {n}" for n, t in sent.items())
+        entries = [
+            list_entry(list(sent), content, folder=site, at=at),
+            assistant(),
+            turn("human", folder=site, at=at),
+            list_entry(["extra"], f"- extra: {extra}", folder=site, at=then, isInitial=False),
+        ]
+        write_chat(home, "p", chat, entries, datetime.fromisoformat(then).timestamp())
+    found = compare(home, site, "old", "new")
+    assert isinstance(found, cc.Comparison)
+    assert (counts(found), found.lost) == ((0, 7, 0), False)
+    got = results(found)
+    assert (got["long"][0], got["bare"][0], got["extra"][0]) == (SHORT, NAME, FULL)
+    assert {got[n][0] for n in ("plain", "when", "folded", "quoted")} == {FULL}
+
+
+@pytest.mark.parametrize(
+    "line", ["- a:    (file: {a})", "- a [r]: ", "- a:    (executor package: p/a)"]
+)
+def test_codex_a_colon_with_no_text_leaves_no_comparison(home, line):
+    site = project(home)
+    a = skill(home / ".agents/skills", "a", text("a")).resolve()
+    roots = [f"- `r` = `{a.parent.parent}`"]
+    left = codex_chat(home, "old", site, [*roots, line.format(a=a)], LEFT_AT)
+    right = codex_chat(home, "new", site, [*roots, f"- a: (file: {a})"], RIGHT_AT)
+    assert compare(home, site, left, right, "codex") == cc.Unavailable(words.PAIR_NO_CHAT)
+    # A name-only line has nothing after its colon, or no colon.
+    for name_only in (f"- a: (file: {a})", "- a [r]"):
+        left = codex_chat(home, "old", site, [*roots, name_only], LEFT_AT)
+        assert isinstance(compare(home, site, left, right, "codex"), cc.Comparison)
+
+
+@pytest.mark.parametrize("times", [("",), ("not a time",), ("2026-11-09T10:00:00Z", LEFT_AT)])
+def test_codex_a_list_with_no_time_or_blocks_that_run_backwards_leave_no_comparison(home, times):
+    """The list used has no time of its own, or the last block is dated before the one before."""
+    site = project(home)
+    a = skill(home / ".agents/skills", "a", text("a")).resolve()
+    block = f"<skills_instructions>\n- a: {text('a')} (file: {a})\n</skills_instructions>"
+    entries = [meta(folder=site), codex_turn(), *(codex_list(block, at=at) for at in times)]
+    write_log(home / ".codex", "old", entries, datetime.fromisoformat(RIGHT_AT).timestamp())
+    right = codex_chat(home, "new", site, [f"- a: {text('a')} (file: {a})"], RIGHT_AT)
+    assert compare(home, site, "rollout-old", right, "codex") == cc.Unavailable(words.PAIR_NO_CHAT)

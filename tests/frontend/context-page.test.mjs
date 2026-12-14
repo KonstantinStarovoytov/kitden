@@ -3470,3 +3470,47 @@ test('Back to another chat on Context closes the comparison', async () => {
   show(answer({ ...OWN(), chat: { ...PICKED_CHAT, id: 'old' } }, CODEX, CURSOR), { again: true });
   assert.equal(isPanelOpen(), false);
 });
+
+test('an answer for another client or other chats than were asked is not drawn', async () => {
+  for (const wrong of [{ client: 'codex' }, { left: { ...COMPARED.left, chat: 'x' } }, { right: { ...COMPARED.right, chat: 'x' } }]) {
+    await fresh();
+    state.selected = { kind: 'client', name: 'claude_code' };
+    state.project = 'p1';
+    show(answer(OWN(), CODEX, CURSOR));
+    queue(CHATS_P1, { status: 200, json: { chats: ROWS_P1 } });
+    queue(COMPARE_URL, { status: 200, json: { ...COMPARED, ...wrong } });
+    await fire(compareButtons()[0], 'click');
+    await flush();
+    await fire(byClass(main, 'where-option')[0], 'click');
+    await flush();
+    assert.equal(isPanelOpen(), false, JSON.stringify(wrong));
+  }
+});
+
+test('a rescan that shows the same chat with a new list (another date) closes the comparison', async () => {
+  await compared();
+  show(answer({ ...OWN(), fact: { ...CLAUDE.fact, date: 'Nov 9' } }, CODEX, CURSOR), { again: true });
+  assert.equal(isPanelOpen(), false);
+});
+
+test('leaving Context drops a comparison on its way, also when the person comes back to the same pick', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'claude_code' };
+  state.project = 'p1';
+  show(answer(OWN(), CODEX, CURSOR));
+  queue(CHATS_P1, { status: 200, json: { chats: ROWS_P1 } });
+  let release = null;
+  queue(COMPARE_URL, () => new Promise((done) => { release = () => done({ status: 200, json: COMPARED }); }));
+  await fire(compareButtons()[0], 'click');
+  await flush();
+  await fire(byClass(main, 'where-option')[0], 'click');
+  await flush();
+  // Away and back before the answer comes; Context's own read shows the same chat.
+  queue('/api/context?project=p1', { status: 200, json: answer(OWN(), CODEX, CURSOR) });
+  go('overview');
+  go('context', { selected: { kind: 'client', name: 'claude_code' } });
+  await flush();
+  release();
+  await flush();
+  assert.equal(isPanelOpen(), false);
+});

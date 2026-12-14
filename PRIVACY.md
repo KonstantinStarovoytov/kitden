@@ -35,7 +35,7 @@ nothing from it.
   size of its context window, and, when a skill file of the chat is gone, the same file in the
   plugin version Codex uses now or the skill of that name it loads now, and whether a skill's
   `agents/openai.yaml` keeps it off the list. For a skill built into
-  Claude Code, which has no file, the description an earlier chat sent, from the newest chat files. To find the chat you wrote in last, it reads which turns of a chat a person typed (the mark, its time and folder), not what was typed. While Kitden runs it remembers, in memory only, which chats you typed in, so it need not search a chat file twice. On Context, the chat list shows the date and time, the model and the folder's name of up to ten recent chats per client, read from the same chat files; the page's address holds only the picked chat's log file name, never a path, and nothing is kept. To compare two of those chats, Kitden reads both chat files only when asked. The request holds the project's id and the two chats' log file names. The answer holds each chat's log file name, date, model, window and who started it, and each skill's name and how each list showed it, never a prompt, a description or a path; nothing is kept. To check one later chat after an applied skill change, Kitden reads that chat file only when asked. The request holds the change's id, the client, the project's id and the chat's log file name. The answer holds the chat's log file name, date, model, window and who started it, and each skill the change named with how the list showed it, or for a limit change how many skills the list showed each way; nothing is kept.
+  Claude Code, which has no file, the description an earlier chat sent, from the newest chat files. To find the chat you wrote in last, it reads which turns of a chat a person typed (the mark, its time and folder), not what was typed. While Kitden runs it remembers, in memory only, which chats you typed in, so it need not search a chat file twice. On Context, the chat list shows the date and time, the model and the folder's name of up to ten recent chats per client, read from the same chat files; the page's address holds only the picked chat's log file name, never a path, and nothing is kept. To compare two of those chats, Kitden reads both chat files only when asked. The request holds the project's id and the two chats' log file names. The answer holds each chat's log file name, date, model, window and who started it, and each skill's name and how each list showed it, never a prompt or a description. The skill names and the model are as the chat log writes them; nothing is kept. To check one later chat after an applied skill change, Kitden reads that chat file only when asked. The request holds the change's id, the client, the project's id and the chat's log file name. The answer holds the chat's log file name, date, model, window and who started it, and each skill the change named with how the list showed it, or for a limit change how many skills the list showed each way; nothing is kept.
   For the MCP tools of your last Claude Code chat: the names of the tools the chat listed, the size of the tools it sent in full (their descriptions are read only to count their length), and the servers that did not connect with the client's error code. Kitden takes nothing from the system prompt in the same record. Context and `kitden show context` show the counts, the sizes and the servers' names, not the tools' names.
   Kitden uses them to size the skill list and the MCP tools and keeps none of it on disk. The page, `kitden show context`,
   `kitden show setup` and `findings`, the MCP server's `show_setup` and `list_findings`, and
@@ -69,7 +69,9 @@ nothing from it.
   compares it with the one project and client you choose: the skills with the Kit's names,
   Kitden's own change records and the public copies it downloaded before. Comparing does not
   go online and writes nothing. The file, its contents and the result are not kept, logged or
-  added to Changes.
+  added to Changes. For a Codex project, Kitden also looks for `.git` in each folder above the
+  project, and reads the skill names in `.agents/skills` there up to the repository root, never
+  in the home folder or above, so a Kit skill is not added twice. It keeps none of it.
 - To make a Kit, the items you choose in one project and client, Kitden's change records and
   its catalog files. The file lists only public references: a skill's name, GitHub repository,
   commit and folder, a plugin's name and repository, and an Official MCP Registry name. It holds
@@ -141,6 +143,18 @@ nothing from it.
 - When you make a Kit and agree to it, to download from GitHub the public copy of a skill you
   matched to a catalog result, so its files can be compared with yours. It is kept in the
   `discovery` folder, as for an add. Never in the demo.
+- To check a skill from a Kit before it is added, only when you ask for the rows you picked
+  (**Check selected sources**, then **Check**), and only for a picked skill that is missing in
+  the project: one request for the repository's file list at the Kit's commit, then one for
+  each file in the skill's folder, or one archive for a skill at the repository's root. A copy
+  Kitden already keeps is compared with the file list instead, once while Kitden runs, and
+  fetched again only if it differs. Every address carries the Kit's repository, folder and
+  commit, nothing from this computer; no sign-in is used. The copy is kept in the
+  `discovery` folder, as for an add, and survives a restart; so does the copy an add is made
+  from. The Kit file, the chosen project and the check's result are kept in memory only, so
+  after a restart the check runs again on the kept copy. An add made from it is an ordinary
+  change: its record keeps the check's id and the project, as any add keeps its request. Never
+  in the demo.
 - When you choose a public copy for a Kit item, to search a catalog with the words in the box.
   The item's name is put in the box; nothing is sent until you first press Search. After that
   the search follows what you type, as in **+ Add**.

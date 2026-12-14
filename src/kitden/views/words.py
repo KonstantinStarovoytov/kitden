@@ -902,8 +902,8 @@ SEEN_UNKNOWN = "Unknown"
 # Why a skill's side is Unknown. Fixed words: no id, path or log text goes in them.
 UNKNOWN_NO_FILE = "No file to check"
 UNKNOWN_FILE_CHANGED = "File changed since"
-UNKNOWN_SETTINGS_CHANGED = "Settings changed since"
 UNKNOWN_SHORTER = "Shorter than the file"
+UNKNOWN_OTHER_TEXT = "Not the file's text"
 UNKNOWN_NO_DESCRIPTION = "No description in the file"
 UNKNOWN_LIST_INCOMPLETE = "List may be incomplete"
 UNKNOWN_REPEATED = "Listed more than once"
@@ -915,6 +915,7 @@ PAIR_NOT_READ = "Kitden does not read this client's chats"
 PAIR_CLIENT_OFF = "Client off or not found"
 PAIR_UNKNOWN_PROJECT = "Unknown project"
 PAIR_NO_CHAT = "Chat not found in this project"
+PAIR_FOLDERS = "Chat ran in more than one folder"
 # A compare request with a field missing, repeated, empty or not an id.
 COMPARE_REFUSED = "Kitden cannot read this request."
 # Why one later chat cannot be checked for a change (Check a new chat, plan F); with the

@@ -13,8 +13,8 @@ which clients. Under it stand cards in two groups:
 
 - **Needs attention:** something that costs you now. The most costly comes first: a skill list
   that did not fit in the last chat, then a change that came undone, then other problems such as
-  a file Kitden could not read (its **Copy path** gives the file's path), and last a plugin or
-  skill a client loads more than once.
+  a file or a skills folder Kitden could not read (its **Copy path** gives the path), and last
+  a plugin or skill a client loads more than once.
 - **Can improve:** something you may want. One card says how many servers can move into the
   gateway, as many as the **Move in…** buttons on the Gateway's List, and its **Open in Gateway**
   opens that List; a server outside the gateway is
@@ -182,7 +182,7 @@ showed it: Full description, Name only, Shortened, Not listed or Unknown. The ea
 left ("Earlier"); when Kitden cannot tell which came first, both are named by their dates. At first
 only the skills that changed show; **Show all** adds the rest. **Unknown** means Kitden cannot prove
 what that chat showed, for example the skill's file changed since or Codex's list may be
-incomplete; those rows are counted apart, never as a change. The comparison reads only the two chat
+incomplete; those rows are counted apart, never as a change. A chat is compared only when Kitden read every skill list of it cleanly, in one folder; otherwise the page gives a short reason, such as "Chat not found in this project". The comparison reads only the two chat
 logs on this computer, when you pick, and changes nothing. With one chat in the project the menu
 says so; the comparison needs two.
 

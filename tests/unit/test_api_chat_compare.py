@@ -112,6 +112,7 @@ def test_twenty_full_then_sixteen_full_and_four_by_name_only(page):
         "changed",
         "unchanged",
         "unknown",
+        "lost",
         "model_differs",
         "window_differs",
         "earlier",
@@ -134,6 +135,7 @@ def test_twenty_full_then_sixteen_full_and_four_by_name_only(page):
     }
     assert body["earlier"] == "left"
     assert body["model_differs"] is False and body["window_differs"] is False
+    assert body["lost"] is False
     # Exactly what compare_chats answers, nothing added.
     home = page.home
     direct = cc.compare_chats(
@@ -459,3 +461,7 @@ def test_the_policy_files_say_what_the_request_and_the_answer_hold():
         words = " ".join((root / name).read_text().split())
         assert request in words, name
         assert answer in words, name
+        # A skill's name and the model are as the log writes them: no promise that they never
+        # hold a path.
+        assert "a description or a path" not in words, name
+        assert "as the chat log writes them" in words, name

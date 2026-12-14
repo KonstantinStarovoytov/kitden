@@ -8,7 +8,7 @@
 // after Apply. Several skills can be picked (Cmd or Ctrl and a press, Shift for a run in a group)
 // and turned off or on together: that too only adds their rows to the tray, one per skill.
 import { getAnswer } from "./api.js";
-import { canCompare, COMPARE, compareAsker, compareCard, needsTwo, otherChats, unavailableCard } from "./chat-compare.js";
+import { answersPair, canCompare, COMPARE, compareAsker, compareCard, needsTwo, otherChats, unavailableCard } from "./chat-compare.js";
 import { detailsCard, followTray, keepFrom } from "./details.js";
 import { chooseButton, offLine } from "./clients-choice.js";
 import { FOLD_ABOVE, groupLine, groupsOf, sideOf, turnedOn, verdictParts } from "./context-groups.js";
@@ -20,7 +20,7 @@ import { banner, chatMenu, CLIENT_NAMES, folderName, mark, skeleton, STATE_WORDS
 import { dragPick, pickKeys } from "./pick.js";
 import { ALL_PROJECTS_SCOPE, skillRuleBody, skillSwitch } from "./skill-switch.js";
 import { context as libraryContext, OFF_ALL, ON_ALL, pluginSwitches, skillDetails } from "./library-details.js";
-import { current, currentError, data, dropChat, freshness, go, goTo, loadChats, loadContext, projectPath, readLibraryMap, render, retry, setContextDraft, setState, state, takeArrival } from "./store.js";
+import { current, currentError, data, dropChat, freshness, go, goTo, loadChats, loadContext, projectPath, readLibraryMap, render, retry, setContextDraft, setState, state, takeArrival, visits } from "./store.js";
 import { addRowsToTray, addToTray, CONTEXT_NOTE, inTray, keyFor, onTray, ruleState, takeOut, tray, trayRow } from "./tray.js";
 import { CONTEXT_PICK_TIP, leftOut, PICK_BAR } from "./words.js";
 
@@ -180,17 +180,19 @@ function compareButton(card) {
   const box = chatMenu(COMPARE.button, load, null, (left) => askCompare({ client: card.client, project, left, right }), `compare:${card.client}`, words);
   box.classList.add("cmp-box");
   page.compareMenu = box;
-  page.compareAt = `${card.client}|${project}|${right}`;
+  // The chat's date too: a rescan that shows the same chat with a new list is another chat shown.
+  page.compareAt = `${card.client}|${project}|${right}|${(card.fact && card.fact.date) || ""}`;
   paintCompareBusy();
   return box;
 }
 
 // The answer is drawn only while Context still shows the client, project and chat it was asked
 // for and the panel shows what it showed then (a close or other Details drop it); a newer ask or
-// a new visit drops it too. A reload begun meanwhile (a rescan, Retry, an Apply) asks once more.
+// a new visit drops it too, also one that came back to the same pick before the answer did
+// (`visits`). A reload begun meanwhile (a rescan, Retry, an Apply) asks once more.
 const comparing = compareAsker({
   read: getAnswer,
-  place: () => [state.view, page.client, state.project, state.chat, page.compareAt, panelState.current ? JSON.stringify(panelState.current) : ""],
+  place: () => [visits.n, state.view, page.client, state.project, state.chat, page.compareAt, panelState.current ? JSON.stringify(panelState.current) : ""],
   reload: () => freshness.reloadStartedAt,
   show: showCompare,
 });
@@ -232,11 +234,12 @@ function closeOtherComparison() {
   if (shown && shown.type === "context-compare" && shown.at !== page.compareAt) closePanel({ keepSelection: true, focus: false });
 }
 
-// 200: the comparison; 409: the server's reason and Compare with… again. Any other answer is a
-// request the page should not have sent: reported as a failed read.
+// 200: the comparison of the client and the two chats asked for; 409: the server's reason and
+// Compare with… again. Any other answer is a request the page should not have sent: reported as a
+// failed read.
 function showCompare(got, pair) {
   let card = null;
-  if (got.ok && got.data) card = compareCard(got.data);
+  if (got.ok && got.data && answersPair(got.data, pair)) card = compareCard(got.data);
   else if (got.status === 409 && got.data && got.data.detail) card = unavailableCard(got.data, pair.client, compareAgain);
   if (!card) {
     reportError(new Error(`/api/context/compare: ${got.status}`));

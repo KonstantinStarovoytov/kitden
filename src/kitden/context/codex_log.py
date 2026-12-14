@@ -4,11 +4,19 @@ import json
 import os
 import re
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypeGuard
 
-from kitden.context.claude_log import YOU, SentList, Unreadable, _changed_last, chat_id_ok, newest
+from kitden.context.claude_log import (
+    YOU,
+    SentList,
+    Unreadable,
+    _changed_last,
+    _time,
+    chat_id_ok,
+    newest,
+)
 from kitden.local_gateway.project import belongs_to
 
 CLIENT = "codex"
@@ -37,6 +45,12 @@ SHORT = re.compile(r"^- (?P<name>[^`\[\]]+?) \[(?P<root>[A-Za-z]\w*)\](?:: (?P<d
 # The last line of a list that left skills out: `- 3 additional skills omitted from this bounded
 # skills list.` checked 2026-12-07 (codex-rs/ext/skills/src/render.rs omission_marker, at ba6b138)
 OMITTED = re.compile(r"^- (?P<n>\d+) additional skills? omitted from this bounded skills list\.$")
+# What marks a line as a skill's, in the shapes above: a `file:` path or a package locator in
+# parentheses, or a root in brackets. A `- ` line with none (the block's other bullets) says
+# nothing about skills; one with a mark that does not read is a skill line Kitden lost.
+SKILL_MARK = re.compile(
+    r"\((?:file|executor package|cloud package|custom resource): | \[[A-Za-z]\w*\](?::|$)"
+)
 # A person's chat: `user`, or `chatgpt_handoff` for a chat handed over from ChatGPT.
 # `codex exec` runs are marked `user` too, but their `source` is `exec`: scripts, read as not
 # the user's chat (SCRIPT).
@@ -59,6 +73,17 @@ class CodexSent:
     # the log has none, or two.
     window: int | None = None
     omitted: int = 0  # how many skills the list says it left out (`OMITTED`)
+    # Evidence for comparing two chats, which Context does not use. `lost`: the list has `- `
+    # lines Kitden does not know, which it skipped. `outdated`: a later skills block has no
+    # skill line (empty, or only an omitted count), so this list is no longer the chat's.
+    # `model_moved`: turns after the list name another model than the one the list was sent
+    # with (or than each other), so the list's model may be a later turn's. `unclean`: a line
+    # of the list has a colon with no text (`_blank`), the list has no time of its own, or a
+    # skills block's time is before the one's before it.
+    lost: bool = field(default=False, compare=False)
+    outdated: bool = field(default=False, compare=False)
+    model_moved: bool = field(default=False, compare=False)
+    unclean: bool = field(default=False, compare=False)
 
     @property
     def at(self) -> str:
@@ -104,6 +129,9 @@ class _Listed:
     lines: list[tuple[str, str, str, str]]  # name, sent text, path resolved, path as shown
     roots: tuple[str, ...]
     omitted: int = 0
+    block: bool = False  # a skills block was there, with lines or not
+    lost: bool = False  # it has `- ` lines Kitden does not know
+    blank: bool = False  # a skill line has a colon with no text (`_blank`)
 
 
 def _folder(name: str) -> str:
@@ -122,6 +150,15 @@ def _line(text: str, roots: dict[str, str]) -> tuple[str, str, str, str] | None:
         path = f"{m['root']}/{_folder(m['name'])}/SKILL.md"
         return m["name"], m["desc"] or "", _resolve(path, roots), f"[{m['root']}]"
     return None
+
+
+def _blank(text: str) -> bool:
+    """A skill line with only spaces after its colon: a name-only line has nothing there
+    (`- name: (file: path)`, `- name [root]`)."""
+    if m := ENTRY.match(text) or PACKAGE.match(text):
+        return m["desc"] != "" and not m["desc"].strip()
+    m = SHORT.match(text)
+    return m is not None and m["desc"] is not None and not m["desc"].strip()
 
 
 def _entries(entry: dict) -> _Listed | None:
@@ -144,7 +181,15 @@ def _entries(entry: dict) -> _Listed | None:
             )
             if not found and other:
                 return None
-            return _Listed(found, rows, counts[-1] if counts else 0)
+            lost = any(
+                ln.startswith("- ")
+                and not ROOT.match(ln)
+                and SKILL_MARK.search(ln)
+                and _line(ln, roots) is None
+                for ln in lines
+            )
+            blank = any(_blank(ln) for ln in lines)
+            return _Listed(found, rows, counts[-1] if counts else 0, True, lost, blank)
     return _Listed([], ())
 
 
@@ -177,6 +222,11 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
     windows: set[int] = set()
     found: tuple[str, _Listed] | None = None  # list entry's date, its lines
     odd: str | None = None  # when the last list was sent, if its shape is one Kitden does not know
+    outdated = False  # a later skills block has no skill line
+    then: str | None = None  # the model when the list was sent
+    later: set[str] = set()  # the models of the turns after it
+    last = 0.0  # the time of the skills block before
+    backwards = False  # a skills block's time is before the one's before it
     with path.open(encoding="utf-8", errors="replace") as lines:
         for line in lines:
             if meta is None:
@@ -212,13 +262,21 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
                 elif entry.get("type") == "turn_context":
                     value = payload.get("model") if isinstance(payload, dict) else None
                     model = value if isinstance(value, str) else model
+                    if isinstance(value, str) and found is not None:
+                        later.add(value)
                 elif entry.get("type") == "response_item":
                     listed = _entries(entry)
                     at = str(entry.get("timestamp", ""))
+                    if listed is None or listed.block:
+                        backwards = backwards or _time(at) < last
+                        last = max(last, _time(at))
                     if listed is None:
                         found, odd = None, at
                     elif listed.lines:
-                        found, odd = (at, listed), None
+                        found, odd, outdated = (at, listed), None, False
+                        then, later = model, set()
+                    elif listed.block and found is not None:
+                        outdated = True
     if meta is None:
         return None
     version = meta.get("cli_version")
@@ -240,7 +298,20 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
     paths = tuple(file for _, _, file, _ in listed.lines)
     shown = tuple(shown for _, _, _, shown in listed.lines)
     window = next(iter(windows)) if len(windows) == 1 else None
-    return CodexSent(sent, paths, shown, listed.roots, window, listed.omitted)
+    moved = len(later | ({then} if then else set())) > 1
+    unclean = backwards or not _time(at) or listed.blank
+    return CodexSent(
+        sent,
+        paths,
+        shown,
+        listed.roots,
+        window,
+        listed.omitted,
+        listed.lost,
+        outdated,
+        moved,
+        unclean,
+    )
 
 
 def last_codex_list(
@@ -258,12 +329,15 @@ def last_codex_list(
     return newest(logs, lambda path: _read_log(path, folder, mine))
 
 
+def codex_logs(codex_home: Path, chat: str) -> list[Path]:
+    """Every log with this id, on any day; none for an id that is not one."""
+    return list((codex_home / "sessions").glob(f"*/*/*/{chat}.jsonl")) if chat_id_ok(chat) else []
+
+
 def find_codex_log(codex_home: Path, chat: str) -> Path | None:
     """The log with this id (its file name without `.jsonl`); the one changed last when two
     days have one. None for an id that is not one (`chat_id_ok`) or no such log."""
-    if not chat_id_ok(chat):
-        return None
-    return _changed_last((codex_home / "sessions").glob(f"*/*/*/{chat}.jsonl"))
+    return _changed_last(codex_logs(codex_home, chat))
 
 
 def _whole(value: object) -> TypeGuard[int]:

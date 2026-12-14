@@ -28,11 +28,14 @@ from kitden.clients.base import (
     Reader,
     Scan,
     check_toggle,
+    exists,
     file_source,
     file_step,
     instruction_items,
     is_built_in,
+    is_dir,
     is_direct_entry,
+    is_file,
     is_own_skill,
     marketplace_source,
     mcp_item,
@@ -42,6 +45,7 @@ from kitden.clients.base import (
     skill_items,
     skill_name,
     toggle_action,
+    unread,
     visible_folders,
 )
 from kitden.clients.versions import version_command
@@ -128,7 +132,7 @@ def _plugin_states_only(listing: Any) -> dict | None:
 def _newest(plugin: Path) -> Path:
     """A cached plugin's files: the plugin folder itself, or its newest version folder."""
     versions = visible_folders(plugin)
-    if (plugin / ".codex-plugin").is_dir() or not versions:
+    if is_dir(plugin / ".codex-plugin") or not versions:
         return plugin
     return max(versions, key=lambda v: v.stat().st_mtime)
 
@@ -153,7 +157,7 @@ def _on(value: Any) -> Enabled:
     return Enabled.OFF if value is False else Enabled.ON
 
 
-def _skills_in(folder: Path) -> list[tuple[str, Path, Path | None]]:
+def _skills_in(folder: Path, read: Reader | None = None) -> list[tuple[str, Path, Path | None]]:
     """Skills in `folder`, sub-folders too, as Codex's own walk finds them: (name, real SKILL.md
     path, the skill's folder as found when a link leads to it).
 
@@ -164,6 +168,10 @@ def _skills_in(folder: Path) -> list[tuple[str, Path, Path | None]]:
     folder, which Codex reads: its folder is all the others' too. A folder that a link leads to is
     searched after the real ones, so a skill found both ways is its real folder. Codex's own
     `.system` folder is hidden too; `_user_skills` reads it on its own.
+
+    A folder or SKILL.md that cannot be read is a problem of `read`, and so is a walk stopped by
+    the folder or entry limit (one for the skills folder): Kitden may not follow Codex's order
+    exactly. The depth limit is Codex's own, so a folder past it is no problem.
     """
     found: list[tuple[str, Path, Path | None]] = []
     real = deque([(folder, 0, False)])  # folder, levels down, whether a link leads to it
@@ -179,15 +187,20 @@ def _skills_in(folder: Path) -> list[tuple[str, Path, Path | None]]:
         try:
             with os.scandir(place) as listed:
                 inside = sorted(listed, key=lambda e: e.name)
-        except OSError:
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError as error:
+            unread(read, place, error)
             continue
         for entry in inside:
             entries += 1
             if entries > MAX_SKILL_ENTRIES:
+                _stopped(read, folder)
                 return found
             try:
                 is_folder, is_link = entry.is_dir(), entry.is_symlink()
-            except OSError:
+            except OSError as error:
+                unread(read, place / entry.name, error)
                 continue
             if is_folder:
                 if depth < MAX_SKILL_DEPTH and not entry.name.startswith("."):
@@ -195,8 +208,48 @@ def _skills_in(folder: Path) -> list[tuple[str, Path, Path | None]]:
                     queue.append((place / entry.name, depth + 1, linked or is_link))
             elif entry.name == "SKILL.md" and depth and not is_link and entry.is_file():
                 skill_md = Path(path) / entry.name
-                found.append((skill_name(skill_md), skill_md, place if linked else None))
+                name = skill_name(skill_md)
+                if name == skill_md.parent.name:
+                    # Perhaps not read: read it again where the walk found it, so a problem
+                    # names that place and not where a link leads.
+                    skill_name(place / entry.name, read)
+                found.append((name, skill_md, place if linked else None))
+    left = [p for p, _, _ in (*real, *links) if os.path.realpath(p) not in seen]
+    if left:
+        _stopped(read, folder)
     return found
+
+
+def _stopped(read: Reader | None, folder: Path) -> None:
+    """A limit stopped the walk of this skills folder."""
+    if read is not None:
+        read.problem(folder, UnknownReason.NOT_READ_IN_FULL)
+
+
+def names_above(project: str, home: Path) -> frozenset[str] | None:
+    """The skill names, lower-cased, in `.agents/skills` of each folder above `project` up to
+    its repository root, which Codex reads for the project too (docs/clients.md, Codex skills
+    row, learn.chatgpt.com/docs/build-skills). The root is the nearest folder from the project
+    up that holds `.git`; a project that holds it, or no root before the home folder or `/`,
+    reads nothing above. None when a folder there could not be read in full."""
+    folder = Path(os.path.realpath(project))
+    stop = os.path.realpath(home)
+    above: list[Path] = []
+    while True:
+        try:
+            os.lstat(folder / ".git")
+            break
+        except (FileNotFoundError, NotADirectoryError):
+            pass
+        except OSError:
+            return None
+        folder = folder.parent
+        if folder == folder.parent or Path(stop).is_relative_to(folder):
+            return frozenset()
+        above.append(folder)
+    read = Reader(CLIENT)
+    names = {name.lower() for f in above for name, _, _ in _skills_in(f / ".agents/skills", read)}
+    return None if read.problems else frozenset(names)
 
 
 def skills_off(config: dict) -> set[str]:
@@ -283,7 +336,7 @@ class CodexAdapter(ClientAdapter):
 
     def _list_key(self) -> tuple:
         config = self.codex_home / "config.toml"
-        stat = config.stat() if config.exists() else None
+        stat = config.stat() if exists(config) else None
         return (str(self.codex_home), stat.st_mtime_ns if stat else 0, stat.st_size if stat else 0)
 
     def _run_plugin_list(self) -> dict:
@@ -449,7 +502,7 @@ class CodexAdapter(ClientAdapter):
         (toml_edit.pick), so a change to another skill is another entry."""
         config = self.codex_home / "config.toml"
         try:
-            text = config.read_text() if config.is_file() else ""
+            text = config.read_text() if is_file(config) else ""
         except (OSError, UnicodeDecodeError):
             raise ValueError(CHANGE_UNREAD.format(config.name)) from None
         found = toml_edit.get_value(text, ("skills", "config"))
@@ -481,7 +534,7 @@ class CodexAdapter(ClientAdapter):
         out, so the default (2% of the window) applies again. `[[skills.config]]` tables stay."""
         config = self.codex_home / "config.toml"
         try:
-            text = config.read_text() if config.is_file() else ""
+            text = config.read_text() if is_file(config) else ""
             if value is not ABSENT:
                 toml_edit.set_value(text, LIMIT_KEY, value)
         except (OSError, UnicodeDecodeError):
@@ -581,12 +634,15 @@ class CodexAdapter(ClientAdapter):
         settings = as_dict(as_dict(config.get("projects")).get(project))
         return settings.get("trust_level") == "trusted"
 
-    def skill_copy_step(self, folder: Path, readers: list[str], project: str | None = None) -> Step:
+    def skill_refusal(self, project: str | None = None) -> str | None:
         if project is not None and not self.trusts(project):
             name = Path(project).name
-            raise ValueError(
-                f"Codex does not trust {name} yet, so it would not load the skill there."
-            )
+            return f"Codex does not trust {name} yet, so it would not load the skill there."
+        return None
+
+    def skill_copy_step(self, folder: Path, readers: list[str], project: str | None = None) -> Step:
+        if refusal := self.skill_refusal(project):
+            raise ValueError(refusal)
         return super().skill_copy_step(folder, readers, project)
 
     def marketplace_roots(self) -> dict[str, Path]:
@@ -600,7 +656,7 @@ class CodexAdapter(ClientAdapter):
             kind = as_dict(entry).get("source_type")
             if kind == "local" and isinstance(source, str) and Path(source).is_dir():
                 roots[name] = Path(source)
-            elif kind == "git" and (self.codex_home / ".tmp/marketplaces" / name).is_dir():
+            elif kind == "git" and is_dir(self.codex_home / ".tmp/marketplaces" / name):
                 roots[name] = self.codex_home / ".tmp/marketplaces" / name
         curated = self.codex_home / ".tmp/plugins"
         listed = as_dict(Reader(CLIENT).json(curated / ".agents/plugins/marketplace.json"))
@@ -673,7 +729,7 @@ class CodexAdapter(ClientAdapter):
         disabled_skills = skills_off(config)
         scan.skill_rules = skills_named(config)
         all_own_off = bundled_off(config)
-        for item in self._user_skills():
+        for item in self._user_skills(read):
             if all_own_off and is_built_in(item):
                 # No switch: `[skills.bundled]` wins over a `[[skills.config]]` entry.
                 item = replace(item, enabled=Enabled.OFF, change_hint=CODEX_BUNDLED_OFF)
@@ -698,7 +754,7 @@ class CodexAdapter(ClientAdapter):
         scan.problems = read.problems
         return scan
 
-    def _user_skills(self) -> list[Item]:
+    def _user_skills(self, read: Reader) -> list[Item]:
         """The skills of both user folders and Codex's own `skills/.system`. Codex loads a
         SKILL.md once, however many links lead to it (checked 2026-11-25,
         codex-rs/ext/skills/src/loader/host_merge.rs): a skill in one folder that the other links
@@ -710,7 +766,9 @@ class CodexAdapter(ClientAdapter):
             (self.codex_home / "skills/.system", SourceKind.BUILT_IN),
         )
         for folder, kind in folders:
-            for item in skill_items(CLIENT, folder, Scope.USER, CLIENT, kind=kind, find=_skills_in):
+            for item in skill_items(
+                CLIENT, folder, Scope.USER, CLIENT, kind=kind, find=_skills_in, read=read
+            ):
                 kept = by_path.get(item.source.path)
                 linked = kept is not None and kept.source.link_path and not item.source.link_path
                 if kept is None or linked or is_built_in(item):
@@ -782,6 +840,7 @@ class CodexAdapter(ClientAdapter):
                 CLIENT,
                 project=str(root),
                 find=_skills_in,
+                read=read,
             ):
                 items.append(
                     replace(item, enabled=Enabled.OFF) if item.source.path in off else item
@@ -808,11 +867,11 @@ class CodexAdapter(ClientAdapter):
         """MCP servers a plugin bundles: `mcp.json` (the portable format) or `.mcp.json`, in the
         plugin folder or in one of its version folders (feature 003, research R8)."""
         items: list[Item] = []
-        if not folder.is_dir():
+        if not is_dir(folder):
             return items
-        for place in [folder, *sorted(p for p in folder.iterdir() if p.is_dir())]:
+        for place in [folder, *sorted(p for p in folder.iterdir() if is_dir(p))]:
             names = ("mcp.json", ".mcp.json")
-            mcp_path = next((place / n for n in names if (place / n).is_file()), None)
+            mcp_path = next((place / n for n in names if is_file(place / n)), None)
             if mcp_path is None:
                 continue
             servers = as_dict(read.json(mcp_path)).get("mcpServers")
@@ -830,15 +889,15 @@ class CodexAdapter(ClientAdapter):
         cache = self.codex_home / "plugins/cache"
         folders = [
             (f"{plugin.name}@{marketplace.name}", plugin)
-            for marketplace in (sorted(cache.iterdir()) if cache.is_dir() else [])
-            for plugin in (sorted(marketplace.iterdir()) if marketplace.is_dir() else [])
-            if plugin.is_dir() and not plugin.name.startswith(".")
+            for marketplace in (sorted(cache.iterdir()) if is_dir(cache) else [])
+            for plugin in (sorted(marketplace.iterdir()) if is_dir(marketplace) else [])
+            if is_dir(plugin) and not plugin.name.startswith(".")
         ]
         folders = [(plugin_id, path) for plugin_id, path in folders if plugin_id not in configured]
         states = self._plugin_states() if folders else {}
         items = []
         for plugin_id, plugin in folders:
-            remote = (plugin / REMOTE_INSTALL_RECORD).is_file()
+            remote = is_file(plugin / REMOTE_INSTALL_RECORD)
             name = _display_name(plugin)
             known = plugin_id in states
             source = Source(
