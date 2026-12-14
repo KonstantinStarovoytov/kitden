@@ -345,12 +345,13 @@ client and tick items, then **Make Kit**.
   when you close the panel. After a rescan, or any change of items, project or client, make the
   Kit again.
 
-**Gather skills by task.** In Library → List, pick a task, then **Choose project and client…**.
-A Kit holds skills of one project and one client; nothing is installed. Add the task's skills, or
-single rows, and **Kit · N** lists your picks. **Review kit** shows the same Shared and Left out
-lists, for example "5 ready · 1 left out", and **Download** saves the file only when you press it.
-**Edit kit** returns to the List with your picks, search and task as they were. The file holds no
-task.
+**Gather skills by task.** In Library → List, pick a task. A Kit holds skills of one project and
+one client; when Kitden cannot tell which, **Choose project and client…** asks. Add the task's
+skills, or single rows, and **Kit · N** lists your picks from every task. Nothing is installed.
+**Review kit** shows the same Shared and Left out lists, for example "5 ready · 1 left out", and
+**Download** saves the file only when you press it. **Edit kit** returns to the List with your
+picks, search and task as they were. The picks stay in this tab only; a reload ends them. The
+file holds no task.
 
 [docs/kitden-kit.json](kitden-kit.json) is a sample Kit with one skill, one plugin and one
 server.

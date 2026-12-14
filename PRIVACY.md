@@ -76,7 +76,9 @@ nothing from it.
   its catalog files. The file lists only public references: a skill's name, GitHub repository,
   commit and folder, a plugin's name and repository, and an Official MCP Registry name. It holds
   no local path, address, command, secret, setting or private name; an item without a public
-  reference is left out, with the reason.
+  reference is left out, with the reason. Skills you gather for a Kit in the Library's
+  List stay in that tab's memory only: they are not written or logged, a reload ends them, and
+  only **Review kit** sends their ids, to Kitden on this computer.
 
 ## What stays on your computer
 

@@ -51,6 +51,9 @@ What Kitden does today and what comes next. Ideas and bugs:
   skills, apart from "Applied and checked" (#360).
 - **Find skills by task:** **Task** in Library → List narrows Installed to one task, with a count
   for each; a skill's Details correct its tasks, kept in this browser only (#363).
+- **Build a Kit by task:** in Library → List, add a task's skills, all at once or one by one, to a
+  Kit for one project and client; **Review kit** shows what is shared and left out, and
+  **Download** saves the file. Nothing is installed, and the picks stay in the tab (#362).
 - **Kitden from pixi:** a copy from `pixi global install kitden` gets `pixi global update kitden`
   on the page, not conda's command, which such a computer seldom has (#344).
 - **Browser tests in three browsers:** every night they run in Google Chrome, Firefox and
