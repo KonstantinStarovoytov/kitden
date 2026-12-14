@@ -615,7 +615,7 @@ function kitLines(kit) {
     const line = kitLine({
       picks: draftPicks(), where: `${projectLabel(draft.project)} · ${CLIENT_NAMES[draft.client] || draft.client}`,
       open: kitOpen, gone: goneFrom(draft), onOpen: () => { kitOpen = !kitOpen; render(); focusKit("kit:line"); },
-      onRemove: removePick, onClear: () => draft.session.clear(),
+      onRemove: removePick, onClear: () => { draft.session.clear(); focusSlot(); },
     });
     if (kit.state === "lost") line.append(el("span", "muted", KIT_WORDS.lost));
     out.push(line);
@@ -634,18 +634,24 @@ function goneFrom(draft) {
   return new Set(draftPicks().map((pick) => pick.id).filter((id) => !here.has(id)));
 }
 
-// A removal from the Kit line: focus goes on to the next pick's remove, else to Kit · N.
+// A removal from the Kit line: focus goes on to the next pick's remove; after the last, the line
+// is gone and focus goes to the share slot.
 function removePick(id) {
   const ids = draftPicks().map((pick) => pick.id);
   const next = ids[ids.indexOf(id) + 1] || ids[ids.indexOf(id) - 1];
   draftOf().session.remove(id);
-  focusKit(next ? `kit:remove:${next}` : "kit:line");
+  if (next) focusKit(`kit:remove:${next}`);
+  else focusSlot();
 }
 
 function focusKit(key) {
   const node = typeof document.querySelector === "function" ? document.querySelector(`#main [data-focus="${key}"]`) : null;
   if (node) node.focus();
+  return Boolean(node);
 }
+
+// The share slot, whichever it is now: the Kit's action, or Share setup….
+const focusSlot = () => focusKit("kit:add") || focusKit("kit:choose") || focusKit("share:open");
 
 // Clear this Kit and switch? Its answer: yes drops the picks and goes on; no keeps the old place.
 function askFirst(yes) {

@@ -1294,9 +1294,12 @@ test('the Kit line lists every pick, removes one, Clear kit keeps the task, the 
     await press(node(main, 'kit:remove:c-ui-review'));
     assert.deepEqual(chips(), ['frontend-design', 'a11y-check', 'design-tokens']);
     assert.ok(texts(kitLineNode()).includes('Kit · 3'));
-    // Escape closes the list.
-    const list = walk(kitLineNode()).find((n) => n.classList.contains('kit-picks'));
-    list.listeners.keydown[0]({ key: 'Escape', preventDefault() {} });
+    // Escape on the line closes the list, from Kit · N too; with the list shut it does nothing.
+    const escape = () => kitLineNode().listeners.keydown[0]({ key: 'Escape', preventDefault() {} });
+    escape();
+    await flush();
+    assert.equal(node(main, 'kit:line').getAttribute('aria-expanded'), 'false');
+    escape();
     await flush();
     assert.equal(node(main, 'kit:line').getAttribute('aria-expanded'), 'false');
     await press(node(main, 'kit:line'));

@@ -133,6 +133,12 @@ export function kitLine({ picks, where, open, gone, onOpen, onRemove, onClear })
   toggle.setAttribute("aria-expanded", String(open));
   toggle.dataset.focus = "kit:line";
   line.append(toggle, el("span", "muted kit-where", where));
+  // Escape anywhere on the line, Kit · N included, closes the open list.
+  line.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !open) return;
+    event.preventDefault();
+    onOpen();
+  });
   if (!open) return line;
   const list = el("div", "kit-picks");
   const items = el("ul", "kit-chips");
@@ -151,11 +157,6 @@ export function kitLine({ picks, where, open, gone, onOpen, onRemove, onClear })
   const clear = button(KIT_WORDS.clear, onClear, "btn ghost small");
   clear.dataset.focus = "kit:clear";
   list.append(items, clear);
-  list.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") return;
-    event.preventDefault();
-    onOpen();
-  });
   line.append(list);
   return line;
 }

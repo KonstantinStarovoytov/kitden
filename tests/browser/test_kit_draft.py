@@ -111,6 +111,33 @@ def test_keys_build_a_kit_from_two_tasks(page, demo, width):
     expect(line).to_have_attribute("aria-expanded", "false")
     expect(line).to_be_focused()
 
+    # Escape also closes the list while focus is still on Kit · N.
+    page.keyboard.press("Enter")
+    expect(line).to_have_attribute("aria-expanded", "true")
+    expect(line).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(line).to_have_attribute("aria-expanded", "false")
+    expect(line).to_be_focused()
+
+    # The Kit's controls and each row's button stay inside the window.
+    for control in [add, line, *main.locator(".kit-pick").all()]:
+        box = control.bounding_box()
+        assert box and box["x"] >= 0 and box["x"] + box["width"] <= width, control
+
+    # Clear kit, and the last pick's remove, give focus to the share slot.
+    press(page, line)
+    press(page, main.locator('[data-focus="kit:clear"]'))
+    expect(main.locator(".kit-line")).to_have_count(0)
+    expect(add).to_be_focused()
+    walk_to(page, main, "test-plan")
+    page.keyboard.press("Tab")
+    page.keyboard.press("Enter")
+    expect(line).to_have_text("Kit · 1")
+    press(page, line)
+    press(page, main.locator(".kit-chips").get_by_role("button", name="Remove test-plan from kit"))
+    expect(main.locator(".kit-line")).to_have_count(0)
+    expect(add).to_be_focused()
+
     # The rows still move with the arrows and open their Details with Enter.
     first = main.locator('[role="row"][data-row^="item:"]').first
     first.focus()
