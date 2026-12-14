@@ -1274,7 +1274,9 @@ test('the 50 limit: exactly 50 is taken; 48 + 3 adds none and says the room; a r
     await press(slot());
     assert.equal(picked().length, 50);
     await pickTask('Testing');
-    assert.ok(texts(main).includes('50 selected, the most a Kit holds.'));
+    // The room left is said in the Kit line's own row, so no row moves for it.
+    assert.ok(texts(kitLineNode()).includes('50 selected, the most a Kit holds.'));
+    assert.equal(walk(main).filter((n) => n.classList.contains('kit-room')).length, 1);
     assert.equal(kitButton('test-plan').getAttribute('aria-disabled'), 'true');
     await press(kitButton('test-plan'));
     assert.equal(picked().length, 50);
@@ -1287,7 +1289,7 @@ test('the 50 limit: exactly 50 is taken; 48 + 3 adds none and says the room; a r
     assert.equal(picked().length, 48);
     // 48 + 3 is past the limit: none is added, and the room is said.
     assert.equal(slot().textContent, 'Add 3 to kit');
-    assert.ok(texts(main).includes('48 selected. Choose up to 2 more.'));
+    assert.ok(texts(kitLineNode()).includes('48 selected. Choose up to 2 more.'));
     await press(slot());
     assert.equal(picked().length, 48);
     await press(kitButton('a11y-check'));

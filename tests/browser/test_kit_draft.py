@@ -502,3 +502,64 @@ def test_at_390_px_a_long_name_in_the_kit_keeps_its_remove_in_the_window(browser
         assert name.evaluate("n => n.scrollWidth > n.clientWidth")
         press(page, main.get_by_role("button", name=f"Remove {LONG} from kit"))
         expect(line).to_have_text("Kit · 4")
+
+
+def make_atlas_full(root, monkeypatch):
+    """The Atlas sandbox, plus 47 skills of no task (Other): with Testing's three, 50 and more."""
+    home, project, extra = make_atlas(root, monkeypatch)
+    for at in range(47):
+        name = f"batch-{at:02d}"
+        skill = home / ".agents/skills" / name / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text(f"---\nname: {name}\ndescription: Step {at}.\n---\n")
+    return home, project, extra
+
+
+@pytest.fixture
+def atlas_full(tmp_path, monkeypatch):
+    with sandbox_page(make_atlas_full, tmp_path / "atlas", monkeypatch) as served:
+        yield served
+
+
+@pytest.mark.parametrize("motion", ["no-preference", "reduce"])
+@pytest.mark.parametrize("width", [768, 1280])
+def test_the_fiftieth_pick_and_its_removal_move_no_row(browser, atlas_full, width, motion):
+    """The room left is said on the Kit line itself: at the 50th pick and at the first removal
+    from 50, two presses on one spot land on the same row's button, and the List stays put."""
+    with open_tab(browser, atlas_full.url) as page:
+        page.emulate_media(reduced_motion=motion)
+        page.set_viewport_size({"width": width, "height": 900})
+        main = page.locator("#main")
+        line = main.locator('[data-focus="kit:line"]')
+        atlas_list(page, atlas_full)
+        press_task(page, "Other")
+        add = main.locator('[data-focus="kit:add"]')
+        expect(add).to_have_text("Add 47 to kit")
+        press(page, add)
+        expect(line).to_have_text("Kit · 47")
+        press_task(page, "Testing")
+        for name in ("a11y-check", "test-plan"):
+            press(page, main.get_by_role("button", name=f"Add {name} to kit"))
+        expect(line).to_have_text("Kit · 49")
+        page.wait_for_function(
+            "() => document.getAnimations().every(a => a.playState !== 'running')"
+        )
+        target = main.get_by_role("button", name="Add webapp-testing to kit")
+        box = target.bounding_box()
+        assert box
+        spot = [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2]
+        top = list_top(main)
+        for gap in (165, 320):
+            # The 50th pick, then its removal, at one spot.
+            for count in (50, 49):
+                assert "webapp-testing" in page.evaluate(UNDER, spot), page.evaluate(UNDER, spot)
+                page.mouse.click(*spot)
+                page.wait_for_timeout(gap)
+                expect(line).to_have_text(f"Kit · {count}")
+            page.wait_for_timeout(400)
+            assert list_top(main) == top
+            assert "webapp-testing" in page.evaluate(UNDER, spot), page.evaluate(UNDER, spot)
+        # At 50 the room is said on the Kit line.
+        page.mouse.click(*spot)
+        expect(main.locator(".kit-line")).to_contain_text("50 selected, the most a Kit holds.")
+        assert list_top(main) == top

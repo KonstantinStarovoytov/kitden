@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-86 cases with a test · 8 with no test yet.
+87 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1501,7 +1501,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 17</summary>
+<summary><b>Kit draft</b> · 18</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1748,6 +1748,20 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 2 | Edit test-plan; hold the reads of projects; **Rescan**; click where **Download** was; focus it, Enter, Space | No download; **Download** is hidden |
 | 3 | **Review kit** in the review, by mouse and by Enter | It waits: no export; the review stays |
 | 4 | Let the reads come; **Review kit** (or **Make Kit**); **Download** | "2 ready · 1 left out"; the file is the answer's text, without test-plan |
+
+</details>
+<details>
+<summary>L86. The 50th pick and its removal move no row</summary>
+
+**Why:** the line "50 selected, the most a Kit holds." came and went between the Kit line and the rows, so a second press at the same spot picked the neighbour<br>
+**Test:** `test_kit_draft.py::test_the_fiftieth_pick_and_its_removal_move_no_row`<br>
+**Browsers:** all three, every night, 768 and 1280 px wide, with and without reduced motion
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73, plus 47 skills of no task. **Other**; Enter on **Add 47 to kit**; **Testing**; Enter on a11y-check's and test-plan's buttons | **Kit · 49** |
+| 2 | Two clicks on webapp-testing's button at one spot, 165 ms apart (then 320 ms) | **Kit · 50**, then **Kit · 49**; both land on webapp-testing's button; the List's top did not move |
+| 3 | One more click there | "50 selected, the most a Kit holds." on the Kit line; the List's top did not move |
 
 </details>
 

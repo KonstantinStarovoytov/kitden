@@ -647,13 +647,15 @@ function markKitRows(rows, kit) {
   }
 }
 
-// Above the rows: the question, or the Kit line (with a task on, also before the first pick); then,
-// with a task on, the room left and the rows skipped.
+// Above the rows: the question, or the Kit line (with a task on, also before the first pick), which
+// says the room left near the limit in its own row, so no row moves for it; then, with a task on,
+// the rows skipped.
 function kitLines(kit) {
   const out = [];
   const where = (draft) => `${projectLabel(draft.project)} · ${CLIENT_NAMES[draft.client] || draft.client}`;
+  const room = kit.action ? kit.action.room : null;
   if (kit.state === "ask") out.push(switchLine(() => answerKit("yes"), () => answerKit("no")));
-  else if (!kit.picks && kit.state === "ok" && kit.filtered) out.push(placeLine(where(kit.draft)));
+  else if (!kit.picks && kit.state === "ok" && kit.filtered) out.push(placeLine(where(kit.draft), room));
   else if (kit.picks && kit.draft) {
     const { draft } = kit;
     // Review kit while the picks can be sent; it waits while a read of the setup runs. A pick that
@@ -667,14 +669,13 @@ function kitLines(kit) {
       if (!kitFree()) review.setAttribute("aria-disabled", "true");
     }
     const line = kitLine({
-      picks: draftPicks(), where: where(draft),
+      picks: draftPicks(), where: where(draft), room,
       open: kitOpen, gone: outs, lost: kit.state === "lost", review, onOpen: () => { kitOpen = !kitOpen; render(); focusKit("kit:line"); },
       onRemove: removePick, onClear: () => { draft.session.clear(); focusSlot(); },
     });
     out.push(line);
   }
   if (!kit.action) return out;
-  if (kit.action.room) out.push(el("p", "muted kit-room", kit.action.room));
   if (kit.action.skipped.length) out.push(skippedNote(kit.action.skipped));
   return out;
 }

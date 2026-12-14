@@ -167,11 +167,18 @@ export function rowButton(name, picked, waits, press) {
   return node;
 }
 
+// The place on the Kit line, and after it, in the same row, the room left near the limit.
+function placeText(where, room) {
+  const node = el("span", "muted kit-place", where);
+  if (room) node.append(el("span", "kit-room", room));
+  return node;
+}
+
 // The Kit line above the rows: Kit · N opens a list of every pick (those the task hides too), each
-// with its remove, and Clear kit; the place shows beside it, and `review` (Review kit) at the end,
-// when given. `gone`: the picks that no longer let go in, with why. `lost`: its place is not here
-// any more, said on the line with Clear kit beside it.
-export function kitLine({ picks, where, open, gone, lost = false, review = null, onOpen, onRemove, onClear }) {
+// with its remove, and Clear kit; the place shows beside it, with `room` (the room left) after it,
+// and `review` (Review kit) at the end, when given. `gone`: the picks that no longer let go in,
+// with why. `lost`: its place is not here any more, said on the line with Clear kit beside it.
+export function kitLine({ picks, where, room = null, open, gone, lost = false, review = null, onOpen, onRemove, onClear }) {
   const line = el("div", "kit-line");
   line.setAttribute("role", "group");
   line.setAttribute("aria-label", "Kit");
@@ -179,7 +186,7 @@ export function kitLine({ picks, where, open, gone, lost = false, review = null,
   toggle.append(icon("folder", 14), el("span", null, `Kit · ${picks.length}`), icon("chevron-down", 12));
   toggle.setAttribute("aria-expanded", String(open));
   toggle.dataset.focus = "kit:line";
-  line.append(toggle, el("span", "muted kit-place", where));
+  line.append(toggle, placeText(where, room));
   const clear = button(KIT_WORDS.clear, onClear, "btn ghost small");
   clear.dataset.focus = "kit:clear";
   if (lost) line.append(el("span", "muted", KIT_WORDS.lost), clear);
@@ -211,13 +218,14 @@ export function kitLine({ picks, where, open, gone, lost = false, review = null,
   return line;
 }
 
-// The Kit line with a task on and no pick yet: only where the picks come from. It holds the
-// line's room, so no row moves on the first pick or the last removal.
-export function placeLine(where) {
+// The Kit line with a task on and no pick yet: only where the picks come from (and the room left,
+// when the task holds more than a Kit). It holds the line's room, so no row moves on the first
+// pick or the last removal.
+export function placeLine(where, room = null) {
   const line = el("div", "kit-line");
   line.setAttribute("role", "group");
   line.setAttribute("aria-label", "Kit");
-  line.append(el("span", "muted kit-place", KIT_WORDS.from(where)));
+  line.append(placeText(KIT_WORDS.from(where), room));
   return line;
 }
 
