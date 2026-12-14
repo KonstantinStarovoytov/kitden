@@ -278,7 +278,8 @@ const CHAT_ICONS = { you: "message-square", agent: "bot", scheduled: "clock", sd
 // with… is a second menu of the same kind: `id` keeps its list's ids apart, `name` names its list,
 // `empty` is said in the menu when it lists no row, `className` is its button's look. The box's
 // `openMenu(keyed)` opens it as a press does. `before()`, when given, runs first on each open; false
-// keeps the menu shut (Check a new chat asks for a client or project first).
+// keeps the menu shut (Check a new chat asks for a client or project first). A row with `icon: null`
+// has none (Library's Task menu), and one with `count` says it at its end.
 export function chatMenu(label, load, picked, onPick, focus = null, { id = "chat", name = "Chats", empty = null, className = "chat-tag", before = null } = {}) {
   const root = el("span", "ctx-tagbox");
   const trigger = el("button", className);
@@ -320,7 +321,9 @@ export function chatMenu(label, load, picked, onPick, focus = null, { id = "chat
     const text = el("span", "where-tx");
     text.append(el("span", "where-label", item.label));
     if (item.sub) text.append(el("span", "where-sub", item.sub));
-    node.append(icon(CHAT_ICONS[item.kind] || "message-square", 14), text);
+    if (item.icon !== null) node.append(icon(item.icon || CHAT_ICONS[item.kind] || "message-square", 14));
+    node.append(text);
+    if (item.count !== undefined) node.append(el("span", "where-count", String(item.count)));
     if (item.id === picked) node.append(icon("check", 14, "ic where-check"));
     node.addEventListener("click", () => pick(item));
     return node;

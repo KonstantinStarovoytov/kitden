@@ -1423,3 +1423,83 @@ def test_the_list_shows_codex_own_skills_in_their_own_group(tmp_path):
     }
     creator = next(i for i in groups["skills"]["items"] if i["name"] == "skill-creator")
     assert creator["cells"]["codex"]["add"] is not None
+
+
+# The Task menu's tasks -------------------------------------------------------------------------
+
+
+def test_the_list_gives_tasks_on_top_level_skills_only(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    _skill_with(home / ".claude/skills", "changelog", "Drafts notes; runs release automation.")
+    _skill_with(home / ".claude/skills", "notes", "Writes Playwright checks.")
+    answer = _list(home)
+    entries = [i for g in answer["groups"] for i in g["items"]]
+    skills = [i for i in entries if i["kind"] == "skill"]
+    others = [i for i in entries if i["kind"] != "skill"]
+    assert skills and others
+    assert all(isinstance(i["tasks"], list) for i in skills)
+    assert not [i["name"] for i in others if "tasks" in i]
+    parts = [p for i in entries for p in i.get("parts", [])]
+    assert parts and not [p["name"] for p in parts if "tasks" in p]
+    named = _items(answer)
+    # The description is read with the name when the row is surely the same skill.
+    assert named["changelog"]["tasks"] == ["docs", "automation"]
+    assert named["notes"]["tasks"] == ["testing"]
+    # No description leaves the server: only the small task ids do.
+    said = json.dumps(answer)
+    assert "release automation" not in said and "Playwright" not in said
+    assert '"description"' not in said
+
+
+def test_a_name_two_sources_share_gets_tasks_from_the_name_alone(tmp_path):
+    # Codex's own skill-creator and the user's: which description belongs to which row is not
+    # sure, so neither is read.
+    home = own_skills_home(tmp_path, ".claude/skills")
+    for folder in (home / ".claude/skills", home / ".codex/skills/.system"):
+        _skill_with(folder, "skill-creator", "Writes the docs for a skill.")
+    _skill_with(home / ".claude/skills", "notes", "Writes the docs.")
+    answer = _list(home)
+    creators = [i for g in answer["groups"] for i in g["items"] if i["name"] == "skill-creator"]
+    assert len(creators) == 2
+    assert [i["tasks"] for i in creators] == [[], []]
+    assert _items(answer)["notes"]["tasks"] == ["docs"]
+
+
+def test_tasks_read_no_file(tmp_path, monkeypatch):
+    # The tasks come from what the list already holds: with them, the List opens no more files
+    # than without them (each run after a first one, so every cache is warm).
+    import builtins
+    import io
+
+    import kitden.views.library as library_view
+
+    home = build_demo_home(tmp_path, "medium")
+    _skill_with(home / ".claude/skills", "changelog", "Runs release automation.")
+    inventory = build_inventory(home)
+    adapters = {a.id: a for a in default_adapters(home)}
+    opened: list[str] = []
+    real_open = builtins.open
+
+    def counting(file, *args, **kwargs):
+        opened.append(str(file))
+        return real_open(file, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", counting)
+    monkeypatch.setattr(io, "open", counting)
+
+    def opens(tasks) -> list[str]:
+        with monkeypatch.context() as patch:
+            patch.setattr(library_view, "skill_tasks", tasks)
+            library_list(inventory, adapters, None)
+            opened.clear()
+            library_list(inventory, adapters, None)
+        return sorted(opened)
+
+    real = library_view.skill_tasks
+    without = opens(lambda name, description="": [])
+    assert without, "the List reads files on each run"
+    assert opens(real) == without
+
+
+def _skill_with(folder: Path, name: str, description: str) -> None:
+    _write(folder / name / "SKILL.md", f"---\nname: {name}\ndescription: {description}\n---\n")
