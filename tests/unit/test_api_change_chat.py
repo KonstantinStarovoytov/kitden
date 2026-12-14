@@ -890,22 +890,41 @@ def test_codex_two_blocks_that_disagree_about_a_skill_give_no_word(page):
     assert got.json()["rows"] == [row("d", words.SEEN_UNKNOWN, words.UNKNOWN_REPEATED)]
 
 
-def test_the_comparison_reads_a_name_with_a_lost_line_as_unknown(page):
+def _compared(page, site, left, right):
+    params = {"client": "codex", "project": pid(site), "left": left, "right": right}
+    got = page.get("/api/context/compare", params=params)
+    assert got.status_code == 200, got.text
+    return got.json()["rows"]
+
+
+@pytest.mark.parametrize("name", ["d", "plug:d", "my skill"])
+def test_the_comparison_reads_a_name_with_a_lost_line_as_unknown(page, name):
+    """A plugin's skill keeps its `plugin:` part; a name may hold spaces."""
     home = page.home
     site = project(home)
     mine = skill(home / ".agents/skills", "d", text("d")).resolve()
     page.post("/api/rescan", headers=POST)
-    whole = [f"- d: {text('d')} (file: {mine})"]
+    whole = [f"- {name}: {text('d')} (file: {mine})"]
     codex_chat(home, "x", site, whole, "2026-12-01T10:00:00.000Z")
-    lost = [*whole, f"- d: Other. (file: {mine}) and more"]
+    lost = [*whole, f"- {name}: Other. (file: {mine}) and more"]
     codex_chat(home, "y", site, lost, "2026-12-01T11:00:00.000Z")
-    got = page.get(
-        "/api/context/compare",
-        params={"client": "codex", "project": pid(site), "left": "rollout-x", "right": "rollout-y"},
-    )
-    assert got.status_code == 200, got.text
-    [only] = got.json()["rows"]
+    [only] = _compared(page, site, "rollout-x", "rollout-y")
+    assert only["name"] == name
     assert only["right"] == {"word": words.SEEN_UNKNOWN, "reason": words.UNKNOWN_REPEATED}
+    assert only["left"]["word"] == words.SEEN_FULL
+
+
+@pytest.mark.parametrize("name", ["d", "plug:d", "my skill"])
+def test_a_healthy_codex_pair_still_compares(page, name):
+    home = page.home
+    site = project(home)
+    mine = skill(home / ".agents/skills", "d", text("d")).resolve()
+    page.post("/api/rescan", headers=POST)
+    whole = [f"- {name}: {text('d')} (file: {mine})", f"- other: (file: {mine}) and more"]
+    codex_chat(home, "x", site, whole[:1], "2026-12-01T10:00:00.000Z")
+    codex_chat(home, "y", site, whole, "2026-12-01T11:00:00.000Z")
+    [only] = _compared(page, site, "rollout-x", "rollout-y")
+    assert (only["left"]["word"], only["right"]["word"]) == (words.SEEN_FULL, words.SEEN_FULL)
 
 
 def test_the_answer_shows_the_time_of_the_list_it_was_read_from(page):

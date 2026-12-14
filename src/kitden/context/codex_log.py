@@ -51,8 +51,10 @@ OMITTED = re.compile(r"^- (?P<n>\d+) additional skills? omitted from this bounde
 SKILL_MARK = re.compile(
     r"\((?:file|executor package|cloud package|custom resource): | \[[A-Za-z]\w*\](?::|$)"
 )
-# The start of a lost skill line, for its name: Kitden cannot read the rest of it.
-LOST_NAME = re.compile(r"^- (?P<name>[^`\s][^:\[(]*?)(?:: | \[| ?\()")
+# The start of a lost skill line, for its name: Kitden cannot read the rest of it. As in `ENTRY`,
+# the name ends at the first ": " (a plugin's `plugin:skill` keeps its colon, a name may hold
+# spaces), or before a root in brackets or a path in parentheses.
+LOST_NAME = re.compile(r"^- (?P<name>[^`\s].*?)(?:: | \[| ?\()")
 OPEN, CLOSE = "<skills_instructions>", "</skills_instructions>"
 # A person's chat: `user`, or `chatgpt_handoff` for a chat handed over from ChatGPT.
 # `codex exec` runs are marked `user` too, but their `source` is `exec`: scripts, read as not
