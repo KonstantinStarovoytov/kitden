@@ -10,7 +10,14 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.browser.conftest import open_tab
-from tests.browser.test_kits import atlas_list, make_atlas, press_task, refusing_tab, sandbox_page
+from tests.browser.test_kits import (
+    atlas_list,
+    make_atlas,
+    press_task,
+    refusing_tab,
+    sandbox_page,
+    tab_to,
+)
 from tests.browser.test_task_menu import choose, settled
 
 pytestmark = pytest.mark.browser
@@ -334,10 +341,13 @@ def test_at_390_px_keys_add_a_same_name_skill_from_its_details(browser, atlas_tw
         details = page.locator("#drawer")
         expect(details).to_contain_text("Another source has a skill with this name")
         pick = details.get_by_role("button", name=f"Add {TWIN} to kit")
-        for _ in range(40):
-            if pick.evaluate("node => node === document.activeElement"):
+        # Details may be drawn again as the page's late reads come in: wait until they stand still.
+        for _ in range(20):
+            pick.evaluate("node => { node.dataset.seen = '1'; }")
+            page.wait_for_timeout(500)
+            if pick.evaluate("node => node.dataset.seen === '1'"):
                 break
-            page.keyboard.press("Tab")
+        tab_to(page, f"a.getAttribute('aria-label') === 'Add {TWIN} to kit'")
         expect(pick).to_be_focused()
         page.keyboard.press("Enter")
         expect(line).to_have_text("Kit · 4")
