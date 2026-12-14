@@ -104,7 +104,8 @@ class Comparison:
     changed: int
     unchanged: int
     unknown: int
-    # A Codex list lost lines Kitden could not read: the page then never says nothing changed.
+    # A Codex list lost lines Kitden could not read, or says it left skills out: the page then
+    # never says nothing changed.
     lost: bool
     model_differs: bool  # both chats name a model, and not the same one
     window_differs: bool  # both chats' logs give a window, and not the same one
@@ -423,8 +424,9 @@ def _result(a: Observation, b: Observation) -> Literal["changed", "unchanged", "
 
 def _lost(found: Found) -> bool:
     """The chat's list as read lost lines: Codex lines with a skill line's mark that Kitden
-    could not read. A Claude Code list that lost any is not compared (`_clean`)."""
-    return isinstance(found, CodexSent) and found.lost
+    could not read, or skills the list itself says it left out (its omitted count). A Claude
+    Code list that lost any is not compared (`_clean`)."""
+    return isinstance(found, CodexSent) and (found.lost or found.omitted > 0)
 
 
 def _model(found: Found) -> str | None:

@@ -869,6 +869,21 @@ def test_codex_a_line_kitden_does_not_know_means_the_list_lost_evidence(home):
     assert not same.lost
 
 
+def test_codex_lists_that_left_skills_out_never_read_as_the_same_form(home):
+    """Both lists hold the same lines and say one more skill was left out: which, is not known."""
+    site = project(home)
+    a = skill(home / ".agents/skills", "a", text("a")).resolve()
+    whole = [f"- a: {text('a')} (file: {a})"]
+    cut = [*whole, "- 1 additional skill omitted from this bounded skills list."]
+    left = codex_chat(home, "old", site, cut, LEFT_AT)
+    right = codex_chat(home, "new", site, cut, RIGHT_AT)
+    found = compare(home, site, left, right, "codex")
+    assert counts(found) == (0, 1, 0)
+    assert found.lost  # the page says "No confirmed changes", not the same form
+    one = compare(home, site, left, codex_chat(home, "two", site, whole, RIGHT_AT), "codex")
+    assert one.lost
+
+
 def two_folder_chat(home, site, there, full_there=False):
     """The left chat: a full list of a in `site` on Nov 5, then on Nov 9 a list from `there`:
     another full list, or one that adds b."""
