@@ -2125,6 +2125,8 @@ def test_a_review_made_while_the_server_scan_ran_goes_stale_when_it_ends(browser
     """A document made while the server's scan ran was read from the old setup: when the scan
     ends it is dropped, even while an open menu holds back the page's own read."""
     with open_tab(browser, atlas.url) as page:
+        # The first load settles before the reload, so no read of it is cut off midway.
+        atlas_list(page, atlas)
         held: list = []
         page.route("**/api/events", lambda r: held.append(r))
         page.reload()
