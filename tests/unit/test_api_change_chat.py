@@ -666,10 +666,14 @@ def test_the_policy_files_say_what_the_check_asks_and_answers():
         " name."
     )
     answer = "and each skill the change named with how the list showed it, or for a limit change"
+    menu = "On Context, and in an applied change's Details on Changes, the chat list shows"
+    dated = "The answer holds the chat's log file name, the time of the skill list read,"
     for name in ("PRIVACY.md", "plugins/kitden/README.md"):
         text = " ".join((root / name).read_text().split())
         assert request in text, name
         assert answer in text, name
+        assert menu in text, name
+        assert dated in text, name
 
 
 # Each client's own steps, and the changed skill's own file
