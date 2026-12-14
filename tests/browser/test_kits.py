@@ -1874,7 +1874,7 @@ def test_an_obsolete_review_answer_never_offers_download(browser, atlas):
         expect(download).to_be_hidden()
         # Asked again, the fresh answer can be downloaded.
         with page.expect_response(lambda r: r.url.endswith(EXPORT)):
-            panel.get_by_role("button", name="Make Kit").click()
+            panel.get_by_role("button", name="Review kit").click()
         expect(download).to_be_visible()
         assert len(sent) == 4
         assert not any(r.post_data_json.get("download") for r in sent)

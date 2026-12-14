@@ -1575,11 +1575,17 @@ const drawer = pages['#drawer'];
 function exportRoute() {
   const before = globalThis.fetch;
   const asks = [];
+  // The page's shared read (clients, projects, changes) answers with what the page has, or
+  // `route.projects` once a test sets it.
+  const route = { asks, projects: null, restore: () => { globalThis.fetch = before; } };
+  const shared = { '/api/clients': () => data.clients || [], '/api/projects': () => route.projects || data.projects, '/api/changes': () => data.changes || [] };
   globalThis.fetch = (url, init = {}) => {
+    const path = String(url).split('?')[0];
+    if (shared[path]) { asked.push(url); return Promise.resolve({ ok: true, status: 200, json: async () => shared[path]() }); }
     if (!String(url).startsWith('/api/kits/export')) return before(url, init);
     return new Promise((done) => asks.push({ body: JSON.parse(init.body), answer: (status, json) => done({ ok: status === 200, status, json: async () => json }) }));
   };
-  return { asks, restore: () => { globalThis.fetch = before; } };
+  return route;
 }
 const inDrawer = (label) => walk(drawer).find((n) => n.tagName === 'BUTTON' && n.textContent === label) || null;
 const reviewNode = () => node(main, 'kit:review');
@@ -1727,6 +1733,102 @@ test('a 409 says the server words with no retry; a failed read can be tried agai
     assert.equal(inDrawer('Download').hidden, false);
     assert.equal(picked().length, 6);
   } finally {
+    await endReview(route);
+  }
+});
+
+const LOST = 'Its project or client is not here any more.';
+const settleReads = async () => { for (let i = 0; i < 6; i += 1) await flush(); };
+
+test('a 409 at review reads the place again: the Kit line says the place is lost; no second export', async () => {
+  const route = exportRoute();
+  try {
+    await sixPicks();
+    await press(reviewNode());
+    route.projects = [{ id: 'b', path: '/home/work/web' }];
+    asked.length = 0;
+    route.asks[0].answer(409, { detail: 'Choose a project Kitden knows.' });
+    await settleReads();
+    assert.ok(asked.some((url) => String(url).startsWith('/api/projects')));
+    // Its project is gone, so its List is not read (afterShared).
+    assert.equal(asked.some((url) => String(url).startsWith('/api/library-list')), false);
+    assert.ok(texts(kitLineNode()).includes(LOST));
+    assert.equal(reviewNode(), null);
+    assert.equal(inDrawer('Try again').hidden, true);
+    assert.equal(route.asks.length, 1);
+    assert.equal(picked().length, 6);
+  } finally {
+    data.projects = [{ id: 'a', path: '/home/work/atlas' }];
+    await endReview(route);
+  }
+});
+
+test('a 404 at review is a lost place too: no Try again, the read starts, no second export', async () => {
+  const route = exportRoute();
+  try {
+    await sixPicks();
+    await press(reviewNode());
+    asked.length = 0;
+    route.asks[0].answer(404, { detail: 'Not found' });
+    await settleReads();
+    assert.equal(inDrawer('Try again').hidden, true);
+    assert.equal(inDrawer('Download').hidden, true);
+    assert.ok(asked.some((url) => String(url).startsWith('/api/projects')));
+    assert.equal(route.asks.length, 1);
+    assert.equal(picked().length, 6);
+  } finally {
+    await endReview(route);
+  }
+});
+
+test("the review's own ask does nothing and the review closes while the draft is blocked", async () => {
+  const route = exportRoute();
+  try {
+    await sixPicks();
+    await press(reviewNode());
+    route.asks[0].answer(500, { detail: 'Could not read the setup.' });
+    await flush();
+    const again = inDrawer('Try again');
+    assert.equal(again.hidden, false);
+    // Its project is gone from the list the page holds now.
+    data.projects = [{ id: 'b', path: '/home/work/web' }];
+    await press(again);
+    assert.equal(route.asks.length, 1);
+    const { isPanelOpen } = await import('../../src/kitden/web/static/js/panel.js');
+    assert.equal(isPanelOpen(), false);
+    assert.equal(picked().length, 6);
+  } finally {
+    data.projects = [{ id: 'a', path: '/home/work/atlas' }];
+    await endReview(route);
+  }
+});
+
+test('a late review answer after a rescan comes stale: no rows, no Download; Review kit asks again', async () => {
+  const route = exportRoute();
+  const { reload } = await import('../../src/kitden/web/static/js/store.js');
+  const before = globalThis.fetch;
+  const errors = { ...data.errors };
+  try {
+    await sixPicks();
+    await press(reviewNode());
+    // A rescan while the answer waits: every other read fails fast here, so the read ends.
+    tick(5);
+    globalThis.fetch = (url, init) => (String(url).startsWith('/api/kits/export') || ['/api/clients', '/api/projects', '/api/changes'].includes(String(url).split('?')[0]) ? before(url, init) : Promise.reject(new Error('offline')));
+    await reload();
+    globalThis.fetch = before;
+    route.asks[0].answer(200, docAnswer);
+    await flush();
+    assert.ok(texts(drawer).includes('Your setup was read again.'));
+    assert.equal(inDrawer('Download').hidden, true);
+    assert.equal(walk(drawer).some((n) => n.classList.contains('kit-row')), false);
+    const again = inDrawer('Review kit');
+    assert.ok(again);
+    assert.equal(inDrawer('Make Kit'), null);
+  } finally {
+    globalThis.fetch = before;
+    for (const key of Object.keys(data.errors)) delete data.errors[key];
+    Object.assign(data.errors, errors);
+    freshness.lastReadFailed = false;
     await endReview(route);
   }
 });

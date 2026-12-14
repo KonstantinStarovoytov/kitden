@@ -1623,7 +1623,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as L73; **Testing**, add; **Review kit** and hold the answer; **Edit kit**; let it come | No review shows |
 | 2 | Again; remove a pick while it waits | The review closes; the late answer shows nothing |
 | 3 | Again; rescan while it waits | "Your setup was read again."; no rows, no **Download** |
-| 4 | **Make Kit** | **Download** shows; four exports in all, none with the download flag |
+| 4 | **Review kit** in the review | **Download** shows; four exports in all, none with the download flag |
 
 </details>
 

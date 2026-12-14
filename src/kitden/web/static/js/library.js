@@ -18,7 +18,7 @@ import { closePanel, isPanelOpen, openInfo, panelState, previewButton, projectLa
 import { filterByTask, fixedTasks, taskLabel, taskMenuRows, TASK_WORDS } from "./library-tasks.js";
 import { kindPill } from "./add-panel.js";
 import { banner, chatMenu, CLIENT_NAMES, flag, folderName, lookFor, mark, morphSocket, projectMenu, scopeBar, setHint, shownClients, skeleton, socket, sourceLines, staleNote } from "./parts.js";
-import { afterShared, arrival, current, currentError, data, freshness, go, libraryMapNow, libraryShows, projectPath, render, retry, sameSel, setState, state, switchProject, takeArrival } from "./store.js";
+import { afterShared, arrival, current, currentError, data, freshness, go, libraryMapNow, libraryShows, loadShared, projectPath, render, retry, sameSel, setState, state, switchProject, takeArrival } from "./store.js";
 import { say } from "./toast.js";
 import { cellWaits, markedRows, onTray } from "./tray.js";
 
@@ -554,7 +554,14 @@ const kitFree = () => Boolean(cache.answer) && !kitBlocked(draftOf(), kitPlace(c
 function reviewKit() {
   if (!hasPicks() || !kitFree()) return;
   focusKit("kit:review");
-  reviewDraft();
+  reviewDraft({ free: kitFree, lost: readPlaceAgain });
+}
+
+// The export route did not know the draft's place (409, 404): the projects and the List are read
+// again, so the Kit line says whether its project or client is gone.
+async function readPlaceAgain() {
+  await Promise.all([loadShared(), loadLibrary()]);
+  render();
 }
 
 // The List and the map on screen are the ones for the project, search and filters asked now.

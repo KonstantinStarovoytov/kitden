@@ -56,7 +56,8 @@ const readItems = (project) => getJson(`/api/library-map${query({ project })}`);
 
 // The state an answer of the export route gives: the document with what is shared and left out;
 // none can be shared (422, with the left-out rows); or a failure in the server's words, which may be
-// tried again, except for a place the route cannot use (409).
+// tried again, except for a place the route cannot use (409). A 404 is `lost`: like a 409, the project
+// or client may be gone.
 export function shareState(answer) {
   const got = answer && answer.data;
   const said = got && typeof got.detail === "string" ? got.detail : null;
@@ -66,6 +67,7 @@ export function shareState(answer) {
   if (!answer || answer.status === 0) return { state: "failed", message: notPrepared(0) };
   if (answer.status === 422 && got && Array.isArray(got.excluded)) return { state: "none", message: said || NOT_MADE, excluded: got.excluded };
   if (answer.status === 409) return { state: "failed", message: said || NOT_MADE, again: false };
+  if (answer.status === 404) return { state: "failed", message: said || NOT_MADE, lost: true };
   return { state: "failed", message: said || NOT_MADE };
 }
 
@@ -307,15 +309,16 @@ function progress(label) {
 // ticks, or Edit kit to the List). Choose a public copy… opens the catalog in the panel's place and
 // comes back here. `head` is the panel's header: `listen()` once it shows, and while it shows a
 // read of the setup makes the document stale; once it is gone (closed, or other content came, but
-// not the catalog), `gone` runs.
-export function kitReview({ session, head, back, gone }) {
+// not the catalog), `gone` runs. `ask` is the review's own ask (Try again, and `remake` after a
+// rescan); `lost`, when given, runs on a lost place, which then has no Try again.
+export function kitReview({ session, head, back, gone, ask = () => session.ask(), remake = MAKE, lost = null }) {
   // A catalog result is being picked in the panel's place: leaving is not closing.
   let away = false;
   let stopReading = () => {};
   const body = el("div", "body add-body kit-body");
   const note = el("p", "muted kit-note");
   note.setAttribute("aria-live", "polite");
-  const action = button(TRY_AGAIN, () => session.ask(), "btn ghost small");
+  const action = button(TRY_AGAIN, () => ask(), "btn ghost small");
   const wait = progress("Making the Kit");
   const sharedHead = el("div", "add-group");
   const shared = rowList(SHARED);
@@ -374,10 +377,12 @@ export function kitReview({ session, head, back, gone }) {
     note.textContent = view.stale ? READ_AGAIN : view.message || count;
     note.hidden = !note.textContent;
     note.classList.toggle("error", view.state === "failed");
-    action.textContent = view.stale ? MAKE : TRY_AGAIN;
-    action.hidden = !(view.stale || (view.state === "failed" && view.again !== false));
+    const gonePlace = Boolean(lost && view.state === "failed" && (view.lost || view.again === false));
+    action.textContent = view.stale ? remake : TRY_AGAIN;
+    action.hidden = !(view.stale || (view.state === "failed" && view.again !== false && !gonePlace));
     download.hidden = !(view.state === "doc" && !view.stale);
     if (view.stale) github.hidden = getCopy.hidden = true;
+    if (gonePlace) lost();
   };
 
   // A left-out item's public copy, picked from the catalog search in the panel's place; the
