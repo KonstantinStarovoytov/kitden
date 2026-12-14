@@ -9,7 +9,7 @@ absence), no pending change."""
 
 import os
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Literal
 
@@ -30,6 +30,7 @@ from kitden.views.context_view import (
     _when,
 )
 from kitden.views.match import plugin_at
+from kitden.views.skills import front_matter, list_text
 
 CHATS_READ = ("claude_code", "codex")  # the clients whose chats Kitden reads
 MODEL_MAX = 64  # a side's model is display text from the log: never longer than this
@@ -282,8 +283,25 @@ def _claude_observed(inventory, home: Path, claude: ClaudeFolder, found: SentLis
     # The cap the full list had is not in the log, and today's settings are no record of it;
     # it was at least the longest text that list sent (one cap for every description).
     least = max((len(r.sent) for r in rows if r.sent is not None and not r.added), default=0)
-    lines = tuple(Seen(r.name, "", _claude_seen(r, at_ms, least)) for r in rows)
+    lines = tuple(Seen(r.name, "", _claude_seen(_as_yaml(r), at_ms, least)) for r in rows)
     return Observed(lines, True)
+
+
+def _as_yaml(row: _Row, codex: bool = False) -> _Row:
+    """The row with its file's texts as YAML reads them: Context's reading keeps a comment after a
+    one-line description (` # ...`), which is no part of the text a client sends."""
+    if not row.path or row.full is None:
+        return row
+    kept, read = front_matter(Path(row.path)), front_matter(Path(row.path), comments=True)
+    keys = ("description", "when_to_use")
+    if all(kept.get(k) == read.get(k) for k in keys):
+        return row
+    plain = read.get("description", "")
+    if codex:
+        # A short description (`_codex_description`) is read without its comment already.
+        return replace(row, full=plain) if row.full == kept.get("description", "") else row
+    when = read.get("when_to_use", "")
+    return replace(row, plain=plain, full=list_text({"description": plain, "when_to_use": when}))
 
 
 def _claude_seen(row: _Row, at_ms: int, least: int) -> Observation:
@@ -335,7 +353,7 @@ def _codex_observed(inventory, found: CodexSent) -> Observed:
     at_ms = int(_time(found.at) * 1000)
     # A name a lost line also starts with is on two lines, one of them unread.
     lines = tuple(
-        Seen(r.name, r.path, _codex_seen(r, at_ms))
+        Seen(r.name, r.path, _codex_seen(_as_yaml(r, codex=True), at_ms))
         if r.name not in found.lost_names
         else Seen(r.name, r.path, unknown(words.UNKNOWN_REPEATED))
         for r in rows

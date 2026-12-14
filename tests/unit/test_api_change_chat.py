@@ -24,6 +24,7 @@ from tests.unit.test_api_chat_compare import _own_files
 from tests.unit.test_api_skill_install import TIDY, _no_run
 from tests.unit.test_api_skill_install import _client as install_client
 from tests.unit.test_chat_compare import (
+    BEFORE,
     _fresh,  # noqa: F401 - fixture: no chat cache from another test
     claude_chat,
     codex_chat,
@@ -918,3 +919,38 @@ def test_the_answer_shows_the_time_of_the_list_it_was_read_from(page):
     got = ask(page, change, **query(site)).json()
     assert got["chat"]["date"] == _when(after, clock=True)[0]
     assert got["chat"]["date"] != _when(before, clock=True)[0]
+
+
+# A description with a YAML comment after it
+
+
+def _commented(folder, name) -> Path:
+    path = folder / name / "SKILL.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"---\nname: {name}\ndescription: {text(name)}  # a note\n---\nBody.\n")
+    os.utime(path, (BEFORE, BEFORE))
+    return path
+
+
+def test_a_comment_after_a_description_is_no_part_of_it(page):
+    home = page.home
+    site = _setup(page, names=("a", "b"))
+    _commented(home / ".claude/skills", "c")
+    page.post("/api/rescan", headers=POST)
+    change = _switch(page, "claude_code", ["c"], state="off")
+    since = _offer(page, change)["since"]
+    sent = {"a": text("a"), "b": text("b"), "c": text("c")}
+    claude_chat(home, "later", site, sent, _at(since, 2))
+    assert ask(page, change, **query(site)).json()["rows"] == [row("c", words.SEEN_FULL)]
+
+
+def test_codex_a_comment_after_a_description_is_no_part_of_it(page):
+    home = page.home
+    site = project(home)
+    path = _commented(home / ".agents/skills", "d").resolve()
+    page.post("/api/rescan", headers=POST)
+    change = _switch(page, "codex", ["d"], state="off")
+    since = _offer(page, change)["since"]
+    chat = codex_chat(home, "x", site, [f"- d: {text('d')} (file: {path})"], _at(since, 2))
+    got = ask(page, change, **query(site, chat, "codex"))
+    assert got.json()["rows"] == [row("d", words.SEEN_FULL)]
