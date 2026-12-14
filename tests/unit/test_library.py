@@ -1432,7 +1432,7 @@ def test_the_list_shows_codex_own_skills_in_their_own_group(tmp_path):
 def test_the_list_gives_tasks_on_top_level_skills_only(tmp_path):
     home = build_demo_home(tmp_path, "medium")
     _skill_with(home / ".claude/skills", "changelog", "Drafts notes; runs release automation.")
-    _skill_with(home / ".claude/skills", "notes", "Writes Playwright checks.")
+    _skill_with(home / ".claude/skills", "notes", "Runs an accessibility audit.")
     answer = _list(home)
     entries = [i for g in answer["groups"] for i in g["items"]]
     skills = [i for i in entries if i["kind"] == "skill"]
@@ -1448,7 +1448,7 @@ def test_the_list_gives_tasks_on_top_level_skills_only(tmp_path):
     assert named["notes"]["tasks"] == ["testing"]
     # No description leaves the server: only the small task ids do.
     said = json.dumps(answer)
-    assert "release automation" not in said and "Playwright" not in said
+    assert "release automation" not in said and "accessibility audit" not in said
     assert '"description"' not in said
     # A skill's id is the row key, a hash: the page keeps a task correction by it, so it must
     # never show a name or a path (library-tasks.js keeps only such ids).
@@ -1461,13 +1461,13 @@ def test_a_name_two_sources_share_gets_tasks_from_the_name_alone(tmp_path):
     # sure, so neither is read.
     home = own_skills_home(tmp_path, ".claude/skills")
     for folder in (home / ".claude/skills", home / ".codex/skills/.system"):
-        _skill_with(folder, "skill-creator", "Writes the docs for a skill.")
-    _skill_with(home / ".claude/skills", "notes", "Writes the docs.")
+        _skill_with(folder, "skill-creator", "Drafts a code review for a skill.")
+    _skill_with(home / ".claude/skills", "notes", "Drafts a code review.")
     answer = _list(home)
     creators = [i for g in answer["groups"] for i in g["items"] if i["name"] == "skill-creator"]
     assert len(creators) == 2
     assert [i["tasks"] for i in creators] == [[], []]
-    assert _items(answer)["notes"]["tasks"] == ["docs"]
+    assert _items(answer)["notes"]["tasks"] == ["code-review"]
 
 
 def test_tasks_read_no_file(tmp_path, monkeypatch):

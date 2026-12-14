@@ -5,7 +5,8 @@ menu. The page has the tasks' labels (web/static/js/words.js TASKS); the server 
 import re
 
 # Each task's words and phrases, in the menu's order. A phrase matches only as whole words side
-# by side, so a broad word alone (code, review, app, design) never makes a match.
+# by side, so a broad word alone (code, review, app, design) never makes a match. A single word
+# counts in the name only: a description says words like "test" or "ui" in passing.
 TASK_WORDS: dict[str, tuple[str, ...]] = {
     "ui-design": ("ui", "frontend", "design tokens", "a11y", "accessibility"),
     "code-review": ("code review", "pr review", "ui review", "pull request review"),
@@ -27,11 +28,15 @@ def _holds(words: list[str], phrase: tuple[str, ...]) -> bool:
 
 
 def skill_tasks(name: str, description: str = "") -> list[str]:
-    """Every task whose word or phrase is in the skill's name or in its description, in the
-    menu's order. A phrase does not run from the name into the description."""
-    texts = (_words(name), _words(description))
+    """Every task whose word or phrase is in the skill's name, or whose phrase of two or more
+    words is in its description, in the menu's order. A phrase does not run from the name into
+    the description."""
+    named, described = _words(name), _words(description)
     return [
         task
         for task, phrases in _PHRASES.items()
-        if any(_holds(words, phrase) for words in texts for phrase in phrases)
+        if any(
+            _holds(named, phrase) or (len(phrase) > 1 and _holds(described, phrase))
+            for phrase in phrases
+        )
     ]

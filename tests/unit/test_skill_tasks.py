@@ -33,7 +33,7 @@ def test_matching_folds_case_and_splits_on_separators():
     assert skill_tasks("Write_DOCS") == ["docs"]
     assert skill_tasks("run.Playwright") == ["testing"]
     assert skill_tasks("pull_request-review") == ["code-review"]
-    assert skill_tasks("notes", "Keeps the README short.") == ["docs"]
+    assert skill_tasks("notes", "Runs the Release_Automation.") == ["automation"]
 
 
 def test_whole_words_and_phrases_only():
@@ -45,15 +45,41 @@ def test_whole_words_and_phrases_only():
 
 
 def test_all_matches_are_kept_and_name_and_description_count_alone():
-    assert skill_tasks("ci-docs", "Accessibility audit of the UI.") == [
+    assert skill_tasks("ci-docs-ui", "Runs an accessibility audit.") == [
         "ui-design",
         "testing",
         "docs",
         "automation",
     ]
     # A phrase does not run from the end of the name into the description.
-    assert skill_tasks("release", "automation") == ["automation"]
+    assert skill_tasks("release", "automation runs") == []
     assert skill_tasks("pr", "review the code") == []
+
+
+# A single word of the table counts in the name only: in a description it is often said in
+# passing. Each of these once got a task it is not for from such a word.
+@pytest.mark.parametrize(
+    ("name", "description", "tasks"),
+    [
+        ("systematic-debugging", "Use on any test failure.", []),
+        ("finishing-a-development-branch", "Use when all tests pass.", []),
+        ("skill-creator", "Run evals to test a skill.", []),
+        ("run", "Confirms a change works in the app, not just tests.", []),
+        ("planning", "Splits work into small tasks, each with its own test.", []),
+        ("webapp-testing", "Tests web apps and helps when debugging UI behavior.", ["testing"]),
+        ("doc-coauthoring", "Guides people through a structured workflow.", []),
+        ("client-fact", "Adds a fact to docs/clients.md.", []),
+    ],
+)
+def test_a_single_word_in_the_description_gives_no_task(name, description, tasks):
+    assert skill_tasks(name, description) == tasks
+
+
+def test_a_phrase_in_the_description_gives_its_task():
+    assert skill_tasks("token-sync", "Keeps the design tokens of every screen in step.") == [
+        "ui-design"
+    ]
+    assert skill_tasks("merge-gate", "Asks for a code review before a merge.") == ["code-review"]
 
 
 def test_the_page_names_the_same_tasks_in_the_same_order():
