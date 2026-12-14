@@ -1406,9 +1406,9 @@ html.map-entrance::view-transition-new(page) { animation: none; }
   .task-pick > .where-menu { top: auto; right: 0; width: auto; max-width: none; margin-top: 6px; }
 }
 /* The Library's Kit draft (kit-draft.js): a row's quiet folder-plus at the end of its name cell (a
-   tick, pressed, once picked); the Kit line over the rows, its open list capped and scrolling
-   inside; the skipped rows and the room left; the Kit's client in its column head. A control that
-   waits keeps focus and looks off. */
+   tick, pressed, once picked); the Kit line over the rows, no wider than the List (.treegrid), its
+   open list capped and scrolling inside; the skipped rows and the room left; the Kit's client in
+   its column head. A control that waits keeps focus and looks off. */
 .tg-name .kit-pick { flex: none; margin-left: auto; width: 26px; padding: 0; justify-content: center; color: var(--ink-3); }
 .tg-name .kit-pick.on { background: var(--route-soft); color: var(--route); }
 /* The name cell clips what sticks out, so the ring sits inside the button. */
@@ -1417,7 +1417,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 /* The Kit's client: its tile is the button, 24 px to press in the tile's 18 px of room, with a small folder on its corner. */
 .btn.kit-client { position: relative; flex: none; width: 24px; height: 24px; min-height: 24px; margin: -3px; padding: 0; justify-content: center; color: var(--route); }
 .btn.kit-client > .ic { position: absolute; right: -2px; bottom: -2px; padding: 1px; border-radius: 3px; background: var(--canvas); }
-.kit-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: -4px 0 12px; font-size: 12px; }
+.kit-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; max-width: 912px; margin: -4px 0 12px; font-size: 12px; }
 .kit-line .btn.kit-open { gap: 6px; }
 .kit-line .kit-review { margin-left: auto; }
 .kit-line .btn.kit-open[aria-expanded="true"] > .ic:last-child { transform: rotate(180deg); }

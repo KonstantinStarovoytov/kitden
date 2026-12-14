@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-82 cases with a test · 8 with no test yet.
+83 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1501,7 +1501,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 13</summary>
+<summary><b>Kit draft</b> · 14</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1692,6 +1692,18 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as L69, under All projects. **Share setup…**; Enter on the project menu | The first project row is what a pointer at its centre hits |
 | 2 | Esc twice; pick **UI & design**; **Choose project and client…**; Enter on the project menu | The same |
+
+</details>
+<details>
+<summary>L82. Review kit ends where the List ends</summary>
+
+**Why:** in a wide window the Kit line ran past the List it belongs to<br>
+**Test:** `test_kit_draft.py::test_review_kit_ends_where_the_list_ends`<br>
+**Browsers:** all three, every night, 1280 and 1600 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L70; Enter on **Add 4 to kit** | The right edge of **Review kit** is the List's right edge |
 
 </details>
 

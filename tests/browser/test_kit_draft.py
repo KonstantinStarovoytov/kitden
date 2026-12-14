@@ -242,6 +242,18 @@ def test_the_kits_client_keeps_its_whole_name_in_its_column_head(page, demo, wid
     ).to_be_visible()
 
 
+@pytest.mark.parametrize("width", [1280, 1600])
+def test_review_kit_ends_where_the_list_ends(page, demo, width):
+    """The Kit line is no wider than the List it belongs to."""
+    main = choose_claude_code(page, width)
+    press(page, main.locator('[data-focus="kit:add"]'))
+    review = main.locator('[data-focus="kit:review"]')
+    expect(review).to_be_visible()
+    end = review.evaluate("n => n.getBoundingClientRect().right")
+    table = main.locator('[role="treegrid"]').evaluate("n => n.getBoundingClientRect().right")
+    assert abs(end - table) < 1, (end, table)
+
+
 @pytest.mark.parametrize("width", [520, 560])
 def test_a_rows_kit_button_leaves_the_name_its_room_from_520_px(page, demo, width):
     """From 520 px the button shows; the name keeps its floor and the two never overlap."""
