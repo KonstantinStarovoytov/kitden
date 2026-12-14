@@ -577,8 +577,9 @@ function reviewKit() {
   reviewDraft({ free: reviewFree, waits: kitReading, lost: readPlaceAgain });
 }
 
-// The export route did not know the draft's place (409, 404): the projects and the List are read
-// again, so the Kit line says whether its project or client is gone.
+// The export route did not know the draft's place (409, 404): the projects, clients and Changes
+// are read again (the List only when the one in hand is not current), so the Kit line says
+// whether its project or client is gone.
 async function readPlaceAgain() {
   await Promise.all([loadShared(), loadLibrary()]);
   render();
@@ -805,8 +806,9 @@ async function chooseTarget(project, client) {
   return apply();
 }
 
-// Share setup…: with a draft, it offers to resume the draft or to clear it first, so there is
-// never a second set of picks.
+// Share setup…: with a draft, it offers to resume the draft or to clear it first, so it never
+// opens beside one. A draft begun while the panel is open is a set of its own: Review kit then
+// takes the panel's place, and the panel's ticks go.
 function shareButton() {
   const open = button(SHARE, () => (hasPicks() ? resumeOrClear() : openShare()), "btn");
   open.dataset.focus = "share:open";
