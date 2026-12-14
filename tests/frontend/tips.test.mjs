@@ -68,3 +68,7 @@ test('an icon whose name is written beside it gets no hover words', () => {
   // Alone, as a client tile among others, its name is the hover words.
   assert.equal(wordsOf({ ...icon, parentElement: { textContent: '' } }), 'Kitden gateway');
 });
+
+test('the Kit place tip says what a Kit holds and that nothing is installed', () => {
+  assert.equal(tipFor('Choose project and client…'), 'A Kit holds skills of one project and one client. Nothing is installed.');
+});
