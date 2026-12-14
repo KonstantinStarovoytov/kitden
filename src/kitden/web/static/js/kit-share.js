@@ -31,6 +31,8 @@ export const NOT_LISTED = "Could not read the items.";
 export const NOT_MADE = "Could not make the Kit.";
 export const KIT_FILE = "kitden-kit.json";
 const EXPORT = "/api/kits/export";
+// The most items a Kit holds (kits.py MAX_ITEMS).
+export const KIT_ITEMS = 50;
 
 // The items a client loads in the project, from the Library's map (/api/library-map): its own
 // plugins and skills, each once, by its first inventory id there. A plugin's parts are not items.
@@ -70,6 +72,8 @@ export function shareState(answer) {
 // Library's map. Another project or client reads the items again and unticks all; a tick, Back or
 // a newer ask drops the document, and an answer to an older ask is dropped. `read(began)`: a read
 // of the setup that began after the ask marks the document stale; it cannot be downloaded then.
+// The Library's Kit draft (kit-draft.js) holds its place with no read (`hold`) and changes its
+// picks with `addMany`, `remove` and `clear`: each is one update, never a request.
 export function shareSession({ show, post = postJson, list = readItems, now = () => performance.now() }) {
   let project = "";
   let client = "";
@@ -132,6 +136,43 @@ export function shareSession({ show, post = postJson, list = readItems, now = ()
       return read();
     },
     list: read,
+    // A place for the draft: every pick goes, and nothing is read.
+    hold(next) {
+      turn += 1;
+      ({ project, client } = next);
+      items = [];
+      picked.clear();
+      chosen.clear();
+      last = null;
+    },
+    // Add the items (`{ id, kind, name }`) not picked yet, in order, all or none: none when the
+    // picks would pass KIT_ITEMS. True when some were added.
+    addMany(list) {
+      const fresh = [...new Map(list.filter((item) => !picked.has(item.id)).map((item) => [item.id, item])).values()];
+      if (!fresh.length || picked.size + fresh.length > KIT_ITEMS) return false;
+      items = [...(items || []).filter((item) => !fresh.some((one) => one.id === item.id)), ...fresh];
+      for (const item of fresh) picked.add(item.id);
+      turn += 1;
+      choosing();
+      return true;
+    },
+    remove(id) {
+      if (!picked.has(id)) return;
+      picked.delete(id);
+      chosen.delete(id);
+      turn += 1;
+      choosing();
+    },
+    clear() {
+      if (!picked.size) return;
+      picked.clear();
+      chosen.clear();
+      turn += 1;
+      choosing();
+    },
+    get picked() {
+      return [...picked];
+    },
     toggle(id) {
       if (!items || !items.some((item) => item.id === id)) return;
       if (picked.has(id)) {

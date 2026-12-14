@@ -464,15 +464,22 @@ function markGatewayData() {
 // reload ran without it since it was last read, and the read worked. `turn` counts the reads and
 // the reloads that skip it: an answer to an older turn is dropped, so it never replaces or marks
 // newer data.
-const libraryMapRead = { fresh: false, running: null, turn: 0 };
+// `at`: when the read whose answer is kept began (performance.now()).
+const libraryMapRead = { fresh: false, running: null, turn: 0, at: -1 };
 const LIBRARY_READS = ["libraryMap"];
 
 export async function loadLibraryMap() {
   const { project } = state;
   const turn = ++libraryMapRead.turn;
   const outdated = () => turn !== libraryMapRead.turn;
-  const worked = await guarded("libraryMap", `/api/library-map${query({ project })}`, (v) => { data.libraryMap = v; }, project, outdated);
+  const began = performance.now();
+  const worked = await guarded("libraryMap", `/api/library-map${query({ project })}`, (v) => { data.libraryMap = v; libraryMapRead.at = began; }, project, outdated);
   if (!outdated()) libraryMapRead.fresh = worked;
+}
+
+// The Library's map of the project shown, read since the last reload began; else null.
+export function libraryMapNow() {
+  return libraryMapRead.at >= freshness.reloadStartedAt ? current("libraryMap") : null;
 }
 
 // Read the Library's map when it may be out of date (one read at a time); null when it is not.
