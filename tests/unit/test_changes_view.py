@@ -22,7 +22,7 @@ from kitden.model import (
     SourceKind,
     Step,
 )
-from kitden.views.changes_view import _map, change_entries
+from kitden.views.changes_view import _map, change_entries, chat_reach
 from tests.unit.test_api_batch import (
     POST,
     _apply,
@@ -489,12 +489,11 @@ def test_a_verified_skill_switch_is_offered_with_its_verified_time():
         "since": VERIFIED,
         "clients": ["claude_code"],
         "project": None,
-        "skills": ["deploy"],
-        "copied": [],
-        "limit": False,
         "not_in": None,
     }
     assert link is False
+    # What each client's chats are checked for stays on the server.
+    assert chat_reach(change)["claude_code"].names == ("deploy",)
     # Never the preview's time, which the id holds.
     assert not offer["since"].startswith("2026-12-01T09:59")
 
@@ -566,11 +565,10 @@ def test_a_limit_change_is_offered_with_no_skill_named():
         "since": VERIFIED,
         "clients": ["claude_code"],
         "project": None,
-        "skills": [],
-        "copied": [],
-        "limit": True,
         "not_in": None,
     }
+    reach = chat_reach(change)["claude_code"]
+    assert (reach.names, reach.limit) == ((), True)
 
 
 def test_a_skill_added_to_a_project_names_the_projects_id_and_its_readers():
@@ -579,7 +577,8 @@ def test_a_skill_added_to_a_project_names_the_projects_id_and_its_readers():
     assert offer["project"] == Project(SITE, True).id
     # Cursor reads the folder, but Kitden does not read Cursor's chats: not offered.
     assert offer["clients"] == ["claude_code"]
-    assert offer["skills"] == offer["copied"] == ["deploy"]
+    reach = chat_reach(change)["claude_code"]
+    assert (reach.names, reach.copied) == (("deploy",), frozenset({"deploy"}))
 
 
 def test_a_tray_change_offers_only_its_skill_rows():
@@ -591,11 +590,9 @@ def test_a_tray_change_offers_only_its_skill_rows():
     gateway = Step("kitden", Scope.USER, "files", edit=FileEdit("/h/k.json", "json", ("x",), 1))
     change = _change("batch", [_skill_rule("deploy"), gateway, _limit_step()], rows=rows)
     offer, _ = _offer([change], _lines(change, ("verified", VERIFIED)))[MADE]
-    assert (offer["skills"], offer["limit"], offer["clients"]) == (
-        ["deploy"],
-        True,
-        ["claude_code"],
-    )
+    assert offer["clients"] == ["claude_code"]
+    reach = chat_reach(change)["claude_code"]
+    assert (reach.names, reach.limit) == (("deploy",), True)
 
 
 def test_the_offer_holds_no_path():
@@ -622,8 +619,8 @@ def test_a_removed_or_switched_skill_is_not_a_copy():
     removal = FolderRemoval(path="/h/.claude/skills/old", readers=["claude_code"])
     gone = Step(client="claude_code", scope=Scope.USER, name="old", removal=removal)
     change = _change("skill.remove", [gone])
-    offer, _ = _offer([change], _lines(change, ("verified", VERIFIED)))[MADE]
-    assert (offer["skills"], offer["copied"]) == (["old"], [])
+    reach = chat_reach(change)["claude_code"]
+    assert (reach.names, reach.copied) == (("old",), frozenset())
 
 
 def test_a_verified_time_kitden_cannot_read_gives_the_link_only():

@@ -623,7 +623,7 @@ test('on the way in the day labels and rows rise in order, 40 ms apart', async (
 // Check a new chat (plan F2) --------------------------------------------------------------------
 
 // A verified skill switch the server offers a chat check for (views/changes_view.py chat_check).
-const OFFER = { since: '2026-12-14T10:00:00+00:00', clients: ['claude_code'], project: 'p1', skills: ['tidy', 'lint'], copied: [], limit: false, not_in: null };
+const OFFER = { since: '2026-12-14T10:00:00+00:00', clients: ['claude_code'], project: 'p1', not_in: null };
 const switched = (id = 'k1', over = {}) => change(id, TODAY, { chat_check: OFFER, context_link: false, map: null, takes_effect: [], ...over });
 const CHATS = '/api/chats?project=p1&client=claude_code';
 const LATER = { id: 'later', label: 'Dec 14, 11:00 · Opus 5.5 · site', sub: 'you wrote here last', kind: 'you', default: true };
@@ -768,7 +768,7 @@ test('two clients and no project: the client and the project are asked first, th
 
 test('a limit change shows the counts as given; a list that may be incomplete says so', async () => {
   await fresh();
-  show([switched('k1', { chat_check: { ...OFFER, skills: [], limit: true } })]);
+  show([switched('k1', { chat_check: OFFER })]);
   await checkWith({ status: 200, json: { ...ANSWER, rows: [], counts: { 'Name only': 3, 'Full description': 12 }, complete: false } });
   const answer = byClass(drawer, 'chatcheck-answer')[0];
   assert.equal(text(byClass(answer, 'cmp-counts')[0]), 'Full description: 12 · Name only: 3');

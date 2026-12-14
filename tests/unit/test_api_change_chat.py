@@ -210,7 +210,7 @@ def test_a_limit_change_gives_the_counts_of_the_new_list(page):
     site = _setup(page)
     change = _limit(page)
     offer = _offer(page, change)
-    assert (offer["skills"], offer["limit"]) == ([], True)
+    assert set(offer) == {"since", "clients", "project", "not_in"}
     sent = {"a": text("a"), "b": None, "c": None}
     claude_chat(page.home, "later", site, sent, _at(offer["since"], 2))
     body = ask(page, change, **query(site)).json()
@@ -341,12 +341,7 @@ def test_an_added_skill_is_offered_for_the_clients_whose_chats_kitden_reads(tmp_
     try:
         site, change = _install_tidy(page)
         offer = _offer(page, change)
-        assert (offer["clients"], offer["skills"], offer["copied"], offer["project"]) == (
-            ["claude_code"],
-            ["tidy"],
-            ["tidy"],
-            None,
-        )
+        assert (offer["clients"], offer["project"]) == (["claude_code"], None)
         claude_chat(page.home, "later", site, {"tidy": None}, _at(offer["since"], 2))
         got = ask(page, change, **query(site))
         assert got.json()["rows"] == [row("tidy", words.SEEN_NAME_ONLY)]
@@ -361,7 +356,6 @@ def test_a_copy_listed_by_another_name_is_unknown_never_not_listed(tmp_path, mon
     try:
         site, change = _install_tidy(page, renamed="tidy-up")
         offer = _offer(page, change)
-        assert offer["copied"] == ["tidy"]
         sent = {"tidy-up": text("tidy-up"), "other": None}
         claude_chat(page.home, "later", site, sent, _at(offer["since"], 2))
         body = ask(page, change, **query(site)).json()

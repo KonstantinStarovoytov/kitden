@@ -289,7 +289,7 @@ def _chat_check(lines: list[dict], change: Change | None, inventory) -> dict:
     target = change.target if change is not None else None
     if change is None or not _readable_time(since) or not target:
         return link
-    steps = _skill_steps(change)
+    # The skills each client's chats are checked for stay on the server (`chat_reach`).
     readers = chat_reach(change)
     if not readers:
         return none
@@ -302,9 +302,6 @@ def _chat_check(lines: list[dict], change: Change | None, inventory) -> dict:
             "since": since,
             "clients": sorted(readers, key=client_order),
             "project": named if scope == "project" else None,
-            "skills": list(dict.fromkeys(s.name for kind, s in steps if kind != SKILL_LIMIT)),
-            "copied": list(dict.fromkeys(s.name for k, s in steps if k in COPY_KINDS and s.copy)),
-            "limit": any(kind == SKILL_LIMIT for kind, _ in steps),
             # `others`: the picked project keeps its own definition, so the change is not there.
             "not_in": named if scope == "others" else None,
         },
