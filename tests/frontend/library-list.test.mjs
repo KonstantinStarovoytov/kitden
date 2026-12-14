@@ -169,9 +169,9 @@ const hows = [];
 onLibrarySelect((id, how) => { selected.push(id); hows.push(how); });
 
 // Draw the List once its rows are read.
-async function showList({ show = 'mine', attention = false, q = '', project = '', list = LIST } = {}) {
+async function showList({ show = 'mine', attention = false, q = '', project = '', list = LIST, projects = [{ id: 'a', path: '/home/work/atlas' }] } = {}) {
   answers['/api/library-list'] = list;
-  Object.assign(data, { libraryMap: MAP, projects: [{ id: 'a', path: '/home/work/atlas' }] });
+  Object.assign(data, { libraryMap: MAP, projects });
   data.scope.libraryMap = project;
   Object.assign(state, { view: 'library', mode: 'list', kind: 'plugin', show, attention, q, project, selected: null, category: '' });
   freshness.reloadStartedAt = performance.now();
@@ -905,6 +905,34 @@ test('a correction in Details changes the counts and rows at once, and Use autom
     assert.deepEqual((await openTasks()).map(optionWords), ['All items 2', 'All skills 2', 'Testing 1', 'Other 1']);
     assert.deepEqual(asked, []);
     await pickTask('All items');
+  } finally {
+    globalThis.localStorage = { getItem: () => null, setItem() {} };
+    setRenderer(() => {});
+  }
+});
+
+test("a correction for one project's own skill moves no other project's counts", async () => {
+  const { tasksNode } = await import('../../src/kitden/web/static/js/library-details.js');
+  const TP = '0a1b2c3d4e5f6071';
+  // test-plan is each project's own skill: the same row key in atlas and web.
+  const own = { ...TASK_LIST, groups: [{ key: 'project', name: 'Only this project', icon: 'folder', kind: 'project', items: [skill(TP, 'test-plan', ['testing'])] }] };
+  const kept = new Map();
+  const menu = async () => (await openTasks()).map(optionWords);
+  const projects = [{ id: 'a', path: '/home/work/atlas' }, { id: 'b', path: '/home/work/web' }];
+  try {
+    // A correction for the user's test-plan does not reach a project's own one.
+    kept.set('kitden-skill-tasks', JSON.stringify({ v: 1, skills: { [TP]: ['docs'] } }));
+    globalThis.localStorage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) };
+    await showTasks({ list: own, project: 'a', projects });
+    assert.deepEqual(await menu(), ['All items 1', 'All skills 1', 'Testing 1']);
+    const box = tasksNode(`item:${TP}`);
+    walk(box).find((n) => n.tagName === 'BUTTON' && n.textContent === 'Docs').listeners.click[0]();
+    await flush();
+    assert.deepEqual(await menu(), ['All items 1', 'All skills 1', 'Testing 1', 'Docs 1']);
+    await showTasks({ list: own, project: 'b', projects });
+    assert.deepEqual(await menu(), ['All items 1', 'All skills 1', 'Testing 1']);
+    await showTasks({ list: own, project: 'a', projects });
+    assert.deepEqual(await menu(), ['All items 1', 'All skills 1', 'Testing 1', 'Docs 1']);
   } finally {
     globalThis.localStorage = { getItem: () => null, setItem() {} };
     setRenderer(() => {});

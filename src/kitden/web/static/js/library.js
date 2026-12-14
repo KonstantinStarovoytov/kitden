@@ -464,7 +464,7 @@ let task = "all";
 // link to a row the task hides clears the task, so the row opens.
 function byTask(answer, asked, arrived) {
   if (!answer || asked.show === "diff") return { shown: answer, counts: null };
-  const tasksOf = fixedTasks(answer);
+  const tasksOf = fixedTasks(answer, asked.project);
   let listed = filterByTask(answer, task, tasksOf);
   if (arrived && task !== "all" && !holdsRow(listed.answer, arrived)) {
     task = "all";
@@ -473,13 +473,14 @@ function byTask(answer, asked, arrived) {
   return { shown: listed.answer, counts: listed.counts };
 }
 
-// The List's skill a row's Details show (`id`: "item:<id>"), and the answer it is in; null when
+// The List's skill a row's Details show (`id`: "item:<id>"), the answer it is in and that
+// answer's project; null when
 // the List of this project has none (not read yet, or not a top-level skill).
 export function listSkill(id) {
   const answer = cache.answer && cache.asked.project === state.project ? cache.answer : null;
   if (!answer || !id || !id.startsWith("item:")) return null;
   const entry = answer.groups.flatMap((group) => group.items).find((item) => `item:${item.id}` === id);
-  return entry && entry.kind === "skill" ? { entry, answer } : null;
+  return entry && entry.kind === "skill" ? { entry, answer, project: cache.asked.project } : null;
 }
 
 // A row id (a group's or an item's) the answer draws. A plugin's part is never in a task.

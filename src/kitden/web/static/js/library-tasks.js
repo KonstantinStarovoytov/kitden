@@ -56,8 +56,8 @@ export function taskMenuRows(counts, choice) {
 // Corrections ------------------------------------------------------------------------------------
 // A person's own tasks for a skill, set in its Details (library-details.js tasksNode). They stay in
 // this browser only, under one key: `{ v: 1, skills: { <id>: [task ids] } }`, where `[]` is Other.
-// The id is the server's row key (views/load_map.py row_key, a hash of 16 characters): never a name or
-// a path, so an entry whose id is anything else gets no correction. Storage that refuses a write
+// A skill's key (taskKeys) is the server's row key (views/load_map.py row_key, a hash of 16
+// characters), never a name or a path; an entry whose id is anything else gets no correction. Storage that refuses a write
 // keeps them in memory for the tab; a damaged value, another version or an unknown task id is
 // left out.
 export const TASK_FIXES_KEY = "kitden-skill-tasks";
@@ -132,9 +132,42 @@ export function unsureSkills(answer) {
   return unsure;
 }
 
-// filterByTask's `tasksOf` with the corrections: a skill's own tasks where it has one, else the
-// server's.
-export function fixedTasks(answer, fixes = taskFixes()) {
+// A short hash made in the browser: 16 hex characters from two 32-bit FNV-1a hashes. An identity,
+// not a secret.
+function shortHash(text) {
+  let a = 0x811c9dc5;
+  let b = 0x050c5d1f;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    a = Math.imul(a ^ code, 0x01000193);
+    b = Math.imul(b ^ code, 0x5bd1e995);
+  }
+  return [a, b].map((part) => (part >>> 0).toString(16).padStart(8, "0")).join("");
+}
+
+// The key each skill's correction is kept by, by entry (null: none). The row key stands for a
+// name, which is the same skill wherever the user's own skills load; a project's own skill (the
+// group "Only this project", views/library_map.py PROJECT, drawn only with that project picked)
+// gets a hash of the project and its row key, so another project's skill of that name is not it.
+export function taskKeys(answer, project) {
+  const keys = new Map();
+  for (const group of answer.groups) {
+    for (const entry of group.items) {
+      let key = entry.kind === "skill" && fixableId(entry.id) ? entry.id : null;
+      if (key && group.kind === "project") key = project ? shortHash(`${project}\u001f${key}`) : null;
+      keys.set(entry, key);
+    }
+  }
+  return keys;
+}
+
+// filterByTask's `tasksOf` with the corrections for the List of `project`: a skill's own tasks
+// where it has one, else the server's.
+export function fixedTasks(answer, project, fixes = taskFixes()) {
   const unsure = unsureSkills(answer);
-  return (entry) => (Object.hasOwn(fixes, entry.id) && !unsure.has(entry.id) ? fixes[entry.id] : serverTasks(entry));
+  const keys = taskKeys(answer, project);
+  return (entry) => {
+    const key = keys.get(entry);
+    return key && !unsure.has(entry.id) && Object.hasOwn(fixes, key) ? fixes[key] : serverTasks(entry);
+  };
 }

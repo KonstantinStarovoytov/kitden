@@ -11,7 +11,7 @@ import { focusAfterStep, headTile, iconTile, lamp, openCard, pressOnce, projectC
 import { listSkill } from "./library.js";
 import { initLibraryAdd } from "./library-add.js";
 import { addBody, decidedHere, lampOf, libraryThing, onLibrarySelect } from "./library-map.js";
-import { fixableId, setTaskFix, taskFixes, unsureSkills } from "./library-tasks.js";
+import { setTaskFix, taskFixes, taskKeys, unsureSkills } from "./library-tasks.js";
 import { copyBodies, offBodies, onBodies, removeBodies } from "./library-rules.js";
 import { closePanel, drawQuietly, followTray, isPanelOpen, keepFrom, panelState, review, stepTo, swapContent, technical } from "./panel.js";
 import { ALL_PROJECTS, byClientOrder, CLIENT_NAMES, folderName, mark, menuItems, ORIGIN_WORDS, SKILL_STATE_WORDS, STATE_WORDS } from "./parts.js";
@@ -327,13 +327,14 @@ const UNSURE_TASKS = "Automatic: another skill has this name.";
 export function tasksNode(id) {
   const found = listSkill(id);
   if (!found) return null;
-  const { entry, answer } = found;
+  const { entry, answer, project } = found;
   const box = el("div", "skill-switch");
   box.append(el("p", "sw-scope", "Tasks"));
-  const own = () => Object.hasOwn(taskFixes(), entry.id);
-  const shown = () => (own() ? taskFixes()[entry.id] : entry.tasks || []);
+  const key = taskKeys(answer, project).get(entry);
+  const own = () => Object.hasOwn(taskFixes(), key);
+  const shown = () => (own() ? taskFixes()[key] : entry.tasks || []);
   const unsure = unsureSkills(answer).has(entry.id);
-  if (unsure || !fixableId(entry.id)) {
+  if (unsure || !key) {
     const labels = TASKS.filter(([task]) => (entry.tasks || []).includes(task)).map(([, label]) => label);
     box.append(el("p", null, labels.length ? labels.join(", ") : "Other"));
     if (unsure) box.append(el("p", "sw-scope", UNSURE_TASKS));
@@ -348,7 +349,7 @@ export function tasksNode(id) {
     return node;
   });
   const automatic = button(USE_AUTOMATIC, () => {
-    setTaskFix(entry.id, null);
+    setTaskFix(key, null);
     changed();
     toggles[0].focus();
   }, "btn ghost small");
@@ -359,7 +360,7 @@ export function tasksNode(id) {
     const now = shown();
     if (task === "other" && !now.length) return;
     const next = task === "other" ? [] : now.includes(task) ? now.filter((one) => one !== task) : [...now, task];
-    setTaskFix(entry.id, next);
+    setTaskFix(key, next);
     changed();
   }
   function show() {

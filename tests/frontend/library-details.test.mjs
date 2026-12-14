@@ -973,10 +973,10 @@ function storage(text = null, { denied = false } = {}) {
 }
 const pageStorage = globalThis.localStorage;
 // The List read for All projects, as the Library page has it before Details open.
-async function readList(list = TASKS_LIST, kept = storage()) {
+async function readList(list = TASKS_LIST, kept = storage(), project = '') {
   globalThis.localStorage = kept;
   listAnswer = list;
-  Object.assign(state, { view: 'library', mode: 'list', kind: 'plugin', show: 'mine', attention: false, q: '', project: '', selected: null });
+  Object.assign(state, { view: 'library', mode: 'list', kind: 'plugin', show: 'mine', attention: false, q: '', project, selected: null });
   now += 5;
   freshness.reloadStartedAt = performance.now();
   await loadLibrary();
@@ -1133,6 +1133,52 @@ test("storage holds only the skill's row key and task ids, never its name or a p
     assert.equal(kept.kept.get(TASK_FIXES_KEY), `{"v":1,"skills":{"${ID.plan}":["testing","docs"]}}`);
     // An id that is not the server's row key is never stored: no correction there.
     assert.deepEqual(taskButtons(details.tasksNode('item:test-plan-by-name')), []);
+  } finally {
+    globalThis.localStorage = pageStorage;
+  }
+});
+
+// A project's own skill (the group "Only this project", views/library_map.py PROJECT): the same
+// row key as another project's skill of that name, or the user's.
+const projectList = (...items) => ({ ...listOf(), groups: [{ key: 'project', name: 'Only this project', icon: 'folder', kind: 'project', items }] });
+const DEPLOY = projectList(entry(ID.plan, 'test-plan', ['testing']));
+
+test("a personal skill's correction does not move a project's own skill of that name", async () => {
+  try {
+    const kept = storage(JSON.stringify({ v: 1, skills: { [ID.plan]: ['docs'] } }));
+    await readList(DEPLOY, kept, 'atlas');
+    const box = details.tasksNode(`item:${ID.plan}`);
+    assert.deepEqual(pressed(box), ['Testing']);
+    assert.equal(useAutomatic(box).hidden, true);
+    assert.deepEqual(DEPLOY.groups[0].items.map(fixedTasks(DEPLOY, 'atlas')), [['testing']]);
+  } finally {
+    globalThis.localStorage = pageStorage;
+  }
+});
+
+test("a project's own skill keeps its correction in that project only, after a redraw and a reload", async () => {
+  try {
+    const kept = await readList(DEPLOY, storage(), 'atlas');
+    await tap(details.tasksNode(`item:${ID.plan}`), 'Docs');
+    const text = kept.kept.get(TASK_FIXES_KEY);
+    // A key of the project and the skill together, made in the browser: no name, path, project
+    // id or the row key itself.
+    for (const word of ['test-plan', '/', 'atlas', ID.plan]) assert.ok(!text.includes(word), word);
+    assert.match(text, /^\{"v":1,"skills":\{"[0-9a-f]{16}":\["testing","docs"\]\}\}$/);
+    // Another project's own skill of that name: automatic, nothing to undo.
+    await readList(DEPLOY, kept, 'web');
+    const there = details.tasksNode(`item:${ID.plan}`);
+    assert.deepEqual(pressed(there), ['Testing']);
+    assert.equal(useAutomatic(there).hidden, true);
+    assert.deepEqual(DEPLOY.groups[0].items.map(fixedTasks(DEPLOY, 'web')), [['testing']]);
+    // Back in atlas, drawn again, and with the value read afresh from storage.
+    await readList(DEPLOY, kept, 'atlas');
+    assert.deepEqual(pressed(details.tasksNode(`item:${ID.plan}`)), ['Testing', 'Docs']);
+    await readList(DEPLOY, storage(text), 'atlas');
+    assert.deepEqual(pressed(details.tasksNode(`item:${ID.plan}`)), ['Testing', 'Docs']);
+    assert.deepEqual(DEPLOY.groups[0].items.map(fixedTasks(DEPLOY, 'atlas')), [['testing', 'docs']]);
+    // The user's own skill of that name stays as the server says.
+    assert.deepEqual(TASKS_LIST.groups[0].items.map(fixedTasks(TASKS_LIST, '')), [['testing'], []]);
   } finally {
     globalThis.localStorage = pageStorage;
   }
