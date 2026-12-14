@@ -318,10 +318,13 @@ function markChoice(node) {
 }
 
 // A filter: read its rows first, so the list changes once, already full. The last
-// choice wins when several are pressed before their rows are in.
+// choice wins when several are pressed before their rows are in. Until it has settled
+// (`viewMoving`), the List on screen is on its way out: the Kit adds nothing from it.
 let choosing = 0;
+let viewMoving = false;
 async function choose(params, pressed = null) {
   const mine = ++choosing;
+  viewMoving = true;
   markChoice(pressed);
   const ready = read(params);
   if (!(await raceSlow(ready, SWAP_WAIT_MS))) {
@@ -329,7 +332,9 @@ async function choose(params, pressed = null) {
     if (list) list.classList.add("waiting");
     await ready;
   }
-  if (mine === choosing) go("library", params);
+  if (mine !== choosing) return;
+  viewMoving = false;
+  go("library", params);
 }
 
 // For a caller that draws the page itself once the List is read (a reload, a change or a
@@ -569,8 +574,10 @@ async function readPlaceAgain() {
   render();
 }
 
-// The List and the map on screen are the ones for the project, search and filters asked now.
+// The List and the map on screen are the ones for the project, search and filters asked now, and
+// no other view is on its way.
 function kitReady() {
+  if (viewMoving) return false;
   const listNow = cache.key === cacheKey() && cache.at >= freshness.reloadStartedAt && cache.asked.project === state.project;
   return listNow && Boolean(libraryMapNow());
 }

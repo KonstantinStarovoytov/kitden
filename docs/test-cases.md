@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-84 cases with a test · 8 with no test yet.
+85 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1501,7 +1501,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 15</summary>
+<summary><b>Kit draft</b> · 16</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1718,6 +1718,21 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as L70 | "From atlas · Claude Code" over the rows |
 | 2 | Two clicks on ui-review's Kit button at one spot, 165 ms apart (then 320 ms) | Both land on ui-review's button; the Kit holds ui-review or nothing; the List's top did not move |
 | 3 | One click, then two more at the same spot | The same, for the last removal |
+
+</details>
+<details>
+<summary>L84. A view on its way takes no Kit add</summary>
+
+**Why:** while Differences was loading, the old List's **Add 3 to kit** still added<br>
+**Test:** `test_kits.py::test_a_view_on_its_way_takes_no_kit_add`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **Testing**; Enter on the last row's Kit button | **Kit · 1** |
+| 2 | **Differences**, its List held; click **Add 3 to kit**, then Enter on it; click a row's Kit button, then Enter on it | Still **Kit · 1** |
+| 3 | Enter on the last row's button again | The pick is removed |
+| 4 | Let the List come; **Installed** | **Add 3 to kit**; no pick |
 
 </details>
 

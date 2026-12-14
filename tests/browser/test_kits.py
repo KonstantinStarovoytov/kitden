@@ -1990,3 +1990,48 @@ def test_resume_kit_focuses_kit_line_once_a_held_list_is_in(browser, atlas):
         atlas_list(page, atlas)
         expect(line).to_be_visible()
         assert focused(page) != "kit:line"
+
+
+def test_a_view_on_its_way_takes_no_kit_add(browser, atlas):
+    """Installed → Differences while that List is held: the old bulk action and row buttons add
+    nothing, by mouse or by Enter, until the choice settles, and a removal still works; back on
+    Installed nothing was added."""
+    with open_tab(browser, atlas.url) as page:
+        main = page.locator("#main")
+        atlas_list(page, atlas)
+        press_task(page, "Testing")
+        add = main.locator('[data-focus="kit:add"]')
+        expect(add).to_have_text("Add 3 to kit")
+        row = main.locator(".kit-pick").first
+        box = row.bounding_box()
+        assert box
+        picked = main.locator(".kit-pick").last
+        picked.focus()
+        page.keyboard.press("Enter")
+        line = main.locator('[data-focus="kit:line"]')
+        expect(line).to_have_text("Kit · 1")
+        held: list = []
+        page.route("**/api/library-list*show=diff*", held_first(held))
+        main.get_by_role("button", name="Differences").click()
+        wait_until(lambda: held, 10)
+        expect(main.get_by_role("button", name="Differences")).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        add.click()
+        add.focus()
+        page.keyboard.press("Enter")
+        page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        row.focus()
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(300)
+        expect(line).to_have_text("Kit · 1")
+        picked.focus()
+        page.keyboard.press("Enter")
+        expect(line).to_have_count(0)
+        with page.expect_response(lambda r: "show=diff" in r.url):
+            held[0].continue_()
+        page.unroute("**/api/library-list*show=diff*")
+        expect(main.locator(".kit-line")).to_have_count(0)
+        main.get_by_role("button", name="Installed").click()
+        expect(add).to_have_text("Add 3 to kit")
+        expect(line).to_have_count(0)
