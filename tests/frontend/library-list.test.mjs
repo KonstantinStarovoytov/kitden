@@ -1654,6 +1654,37 @@ test("back in the Kit's project, the question the page asked goes: the Kit line,
   }
 });
 
+test('the question the page raises itself is said once', async () => {
+  const projects = [{ id: 'a', path: '/home/work/atlas' }, { id: 'b', path: '/home/work/web' }];
+  const said = pages['#said'];
+  const redraw = async (project) => {
+    Object.assign(state, { project });
+    await loadLibrary();
+    main.replaceChildren();
+    renderLibrary(main);
+    await new Promise((done) => setTimeout(done, 5));
+  };
+  try {
+    await showKit();
+    await pickTask('UI & design');
+    await press(slot());
+    data.projects = projects;
+    said.textContent = '';
+    await redraw('b');
+    assert.equal(said.textContent, 'Clear this Kit and switch?');
+    // Drawn again while it waits: not said again.
+    said.textContent = '';
+    main.replaceChildren();
+    renderLibrary(main);
+    await new Promise((done) => setTimeout(done, 5));
+    assert.equal(said.textContent, '');
+  } finally {
+    Object.assign(state, { project: 'a' });
+    data.projects = [{ id: 'a', path: '/home/work/atlas' }];
+    await endKit();
+  }
+});
+
 test('Share setup… with a draft offers to resume it or clear it first', async () => {
   const drawer = pages['#drawer'];
   try {

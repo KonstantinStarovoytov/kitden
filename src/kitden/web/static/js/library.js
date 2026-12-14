@@ -534,6 +534,8 @@ function kitHere(answer, shown, counts) {
     const why = kitBlocked(draft, kitPlace(answer.columns));
     if (why === "project") kitAsk = { why, yes: () => dropDraft(), no: () => switchProject(draft.project) };
     else if (why === "hidden") kitAsk = { why, yes: () => dropDraft(), no: () => chooseHidden(hiddenClients().filter((id) => id !== draft.client), []) };
+    // The page asks it itself here, with no press to answer: said once as it appears.
+    if (why === "project" || why === "hidden") say(KIT_WORDS.switch);
     scope = why === "lost" ? "lost" : kitAsk ? "ask" : "ok";
   } else if (draft && draft.project === startProject() && clients.includes(draft.client) && (!draft.implicit || clients.length === 1)) scope = "ok";
   else if (startProject() && clients.length === 1) {
