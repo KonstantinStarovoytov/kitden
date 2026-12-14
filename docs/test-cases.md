@@ -3253,7 +3253,7 @@ compares.
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: as A10, and an older chat (Sonnet 4.6) whose list was sent an hour before the change, with a message typed after it | — |
-| 2 | Open **Changes**; click **Check a new chat**; pick the Sonnet 4.6 row | "No skill list since the change" and "Start a new chat in this project, then check again."; the change still says "Applied and checked", with no amber |
+| 2 | Open **Changes**; click **Check a new chat**; pick the Sonnet 4.6 row | "No skill list since the change" and, right under it, "Start a new chat in this project, then check again."; the change still says "Applied and checked", with no amber |
 
 </details>
 <details>
@@ -3280,7 +3280,7 @@ compares.
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: as A10, a window 1280 wide in dark, then 400 wide in light and in dark | — |
-| 2 | Open **Changes** (narrow: click the selected row); **Check a new chat**; pick the Opus 5.5 row | Two rows; neither the page nor Details scroll sideways |
+| 2 | Open **Changes** (narrow: click the selected row); **Check a new chat**; pick the Opus 5.5 row | Two rows, no cell repeats the chat's date; neither the page nor Details scroll sideways |
 
 </details>
 

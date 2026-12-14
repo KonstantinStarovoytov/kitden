@@ -408,7 +408,8 @@ Kitden printed in the terminal.
 
 **Check a new chat.** After a skill change is applied, its Details on Changes offer **Check a new
 chat**: pick a chat you started after the change, and Kitden says how that chat's skill list showed
-each changed skill. This is evidence from one chat log. "Applied and checked" means Kitden read the
+each changed skill. Like the comparison, it reads only a chat whose skill lists Kitden read
+cleanly, in one folder. This is evidence from one chat log. "Applied and checked" means Kitden read the
 settings again; the chat's answer never changes that.
 
 **Removing a skill's folder.** The review says, for each client that reads the folder, whether it
