@@ -63,6 +63,7 @@ def stands_still(page, node) -> None:
         page.wait_for_timeout(500)
         if node.evaluate("node => node.dataset.seen === '1'"):
             return
+    pytest.fail("Details were still being drawn again after 10 s")
 
 
 def walk_to(page, main, name: str) -> None:
@@ -280,7 +281,9 @@ def test_two_presses_on_one_spot_never_pick_the_neighbour(page, demo, width, mot
             assert "ui-review" in page.evaluate(UNDER, spot), page.evaluate(UNDER, spot)
             page.mouse.click(*spot)
             page.wait_for_timeout(gap)
-        page.wait_for_timeout(400)  # any motion ends
+        page.wait_for_function(
+            "() => document.getAnimations().every(a => a.playState !== 'running')"
+        )
         assert "ui-review" in page.evaluate(UNDER, spot), page.evaluate(UNDER, spot)
         assert set(pressed(main)) <= {"Remove ui-review from Kit"}, pressed(main)
 
@@ -292,7 +295,9 @@ def test_two_presses_on_one_spot_never_pick_the_neighbour(page, demo, width, mot
         # One pick in, then the last removal and a pick again.
         page.mouse.click(*spot)
         expect(main.locator('[data-focus="kit:line"]')).to_have_text("Kit · 1")
-        page.wait_for_timeout(400)
+        page.wait_for_function(
+            "() => document.getAnimations().every(a => a.playState !== 'running')"
+        )
         assert list_top(main) == zero
         twice(gap)
         expect(main.locator('[data-focus="kit:line"]')).to_have_text("Kit · 1")
@@ -637,7 +642,9 @@ def test_the_fiftieth_pick_and_its_removal_move_no_row(browser, atlas_full, widt
                 page.mouse.click(*spot)
                 page.wait_for_timeout(gap)
                 expect(line).to_have_text(f"Kit · {count}")
-            page.wait_for_timeout(400)
+            page.wait_for_function(
+                "() => document.getAnimations().every(a => a.playState !== 'running')"
+            )
             assert list_top(main) == top
             assert "webapp-testing" in page.evaluate(UNDER, spot), page.evaluate(UNDER, spot)
         # At 50 the room is said on the Kit line.
