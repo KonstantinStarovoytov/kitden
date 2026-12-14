@@ -1069,3 +1069,17 @@ test('an answer that names another client or chat than the one asked is not draw
     assert.equal(byClass(drawer, 'chatcheck-head').length, 0);
   }
 });
+
+test('two projects with one folder name are told apart by their parent folder', async () => {
+  await fresh();
+  data.projects = [{ id: 'p1', path: '/w/site', parent: 'w' }, { id: 'p2', path: '/x/site', parent: 'x' }];
+  show([switched('k1', { chat_check: { ...OFFER, project: null } })]);
+  await fire(checkButton(), 'click');
+  await flush();
+  const projectMenu = walk(area()).find((n) => n.tagName === 'BUTTON' && text(n) === 'Choose a project');
+  await fire(projectMenu, 'click');
+  await flush();
+  assert.deepEqual(options().map(text), ['sitein w', 'sitein x']);
+  assert.doesNotMatch(options().map(text).join(''), /\/w\/site|\/x\/site/);
+  data.projects = null;
+});

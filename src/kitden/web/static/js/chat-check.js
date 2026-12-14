@@ -167,7 +167,8 @@ export function checkControl(entry, { changeGone, answered, again = false }) {
   // The known projects, less the one the change does not reach: the page's own list.
   let projectTrigger = null;
   function projectMenu() {
-    const rows = (data.projects || []).filter((p) => p.id !== offer.not_in).map((p) => ({ id: p.id, label: folderName(p.path), kind: "project" }));
+    // Two projects of one folder name say their parent folder, as the page's project menu does.
+    const rows = (data.projects || []).filter((p) => p.id !== offer.not_in).map((p) => ({ id: p.id, label: folderName(p.path), sub: p.parent ? `in ${p.parent}` : null, kind: "project" }));
     const shown = rows.find((row) => row.id === pick.project);
     const box = chatMenu(shown ? shown.label : CHECK.project, async () => rows, pick.project, pickProject, "check-project", { id: "check-project", name: CHECK.projects });
     box.classList.add("chatcheck-box", "chatcheck-project");
