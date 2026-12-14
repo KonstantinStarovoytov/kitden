@@ -83,9 +83,9 @@ def test_keys_pick_a_task_escape_and_clear_task(page, demo):
     expect(button).to_be_focused()
     expect(button).to_have_text("Testing")
 
-    # Docs has nothing that matches the search: Clear task shows the search's rows.
-    choose(page, button, "Docs")
-    expect(button).to_have_text("Docs")
+    # Other has nothing that matches the search: Clear task shows the search's rows.
+    choose(page, button, "Other")
+    expect(button).to_have_text("Other")
     button = settled(page, "#library?kind=plugin&view=list&q=test-plan")
     clear = page.get_by_role("button", name="Clear task")
     expect(page.locator("#main .empty")).to_contain_text("No skills to show")

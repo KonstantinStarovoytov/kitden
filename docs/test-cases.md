@@ -1463,7 +1463,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup: the medium sample with test-plan and webapp-testing in ~/.claude/skills. Open Library → List | The **Task** button shows; brandkit is listed |
 | 2 | Focus **Task**, Enter; arrows to **Testing**, Enter | The button says "Testing"; test-plan and webapp-testing show, brandkit does not; no new read of the List |
 | 3 | Enter, then Esc | The menu closes; focus is on the button; it still says "Testing" |
-| 4 | Pick **Docs**, then search for test-plan | "No skills to show" and **Clear task** |
+| 4 | Pick **Other**, then search for test-plan | "No skills to show" and **Clear task** |
 | 5 | Focus **Clear task**, Enter | The button says "Task"; only test-plan shows; the search stays; focus is on the button |
 
 </details>
