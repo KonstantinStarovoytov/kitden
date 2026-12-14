@@ -1802,6 +1802,11 @@ def test_the_ten_skill_run_reviews_and_downloads_five_references(browser, atlas,
         # Client files and the recorded changes are as they were; nothing waits in the tray.
         assert page.request.get(f"{origin(atlas)}/api/changes").json() == changes
         expect(page.locator("#dock")).not_to_contain_text("in preview")
+        # The address and the page's storage hold none of the picks' ids.
+        kept = page.evaluate(
+            "JSON.stringify([location.href, {...localStorage}, {...sessionStorage}])"
+        )
+        assert not [name for name in six if copies[name] in kept], kept
     assert client_files(atlas.home) == before
 
 

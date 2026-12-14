@@ -1608,6 +1608,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 6 | **Review kit**; **Download** | `kitden-kit.json` holds five references and no task; no request has the download flag |
 | 7 | Correct a skill's tasks in Details; **Use automatic** | The counts move, then come back |
 | 8 | — | Client files and Changes are as they were |
+| 9 | — | The address and the page's storage hold none of the picks' ids |
 
 </details>
 <details>
