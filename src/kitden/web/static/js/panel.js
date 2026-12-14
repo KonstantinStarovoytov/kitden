@@ -64,6 +64,19 @@ export function isPanelOpen() {
   return $("#drawer").classList.contains("open");
 }
 
+// Whether a live redraw waits (app.js liveRefresh): someone types in a form (on the page or in
+// Details), Details show a step (a redraw would take them back from it), or a menu is open on the
+// page or in Details (Context's chat menu, Changes' Check a new chat: a redraw would replace it,
+// its active row and the focus).
+const OPEN_LIST = '[aria-haspopup="listbox"][aria-expanded="true"]';
+export function holding() {
+  const active = document.activeElement;
+  const field = active && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName);
+  const typing = field && ($("#main").contains(active) || $("#drawer").contains(active));
+  const menu = ["#main", "#drawer"].some((at) => $(at) && $(at).querySelector(OPEN_LIST));
+  return Boolean(typing || (isPanelOpen() && $("#drawer .step-back")) || menu);
+}
+
 // New content for an open panel; focus stays inside it (the old buttons are gone), and does not
 // scroll it (WebKit would, after a redraw kept its scroll place). Beside the page focus may be on
 // the page, and a redraw does not take it from there. It also takes the place of content a

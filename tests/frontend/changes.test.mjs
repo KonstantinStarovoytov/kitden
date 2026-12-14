@@ -58,7 +58,13 @@ function element(tagName) {
     matches: () => false,
     closest: () => null,
     get childNodes() { return node.children; },
-    querySelector: (selector) => (selector === ':scope > summary' ? node.children.find((n) => n.tagName === 'SUMMARY') || null : null),
+    querySelector(selector) {
+      if (selector === ':scope > summary') return node.children.find((n) => n.tagName === 'SUMMARY') || null;
+      // Attributes only, as `[name="value"][...]`.
+      const pairs = [...selector.matchAll(/\[([\w-]+)="([^"]*)"\]/g)];
+      if (!pairs.length || pairs.map((m) => m[0]).join('') !== selector) return null;
+      return walk(node).find((n) => pairs.every(([, name, value]) => n.getAttribute(name) === value)) || null;
+    },
     querySelectorAll(selector) {
       const key = selector.match(/^\[data-(\w+)\]$/);
       return key ? walk(node).filter((n) => n.dataset[key[1]] !== undefined) : [];
@@ -118,7 +124,8 @@ const quietly = async (fn) => {
 const changesJs = await import('../../src/kitden/web/static/js/changes.js');
 const { backupWords, cameBackWords, dayWords, renderChanges, weekCount } = changesJs;
 const { changeTitle } = await import('../../src/kitden/web/static/js/parts.js');
-const { closePanel, hideToast, isPanelOpen, redoChange } = await import('../../src/kitden/web/static/js/panel.js');
+const { closePanel, hideToast, holding, isPanelOpen, redoChange } = await import('../../src/kitden/web/static/js/panel.js');
+const { detailsAgain } = await import('../../src/kitden/web/static/js/review.js');
 const { STRIKE } = await import('../../src/kitden/web/static/js/motion.js');
 const { arrival, data, setRenderer, state } = await import('../../src/kitden/web/static/js/store.js');
 const { cancelTray, keyFor, onTray, tray } = await import('../../src/kitden/web/static/js/tray.js');
@@ -968,4 +975,58 @@ test('checking asks only GET addresses: never Apply, Undo, Redo or a preview', a
     assert.doesNotMatch(call.url, /apply|undo|redo|preview|cancel/);
   }
   assert.deepEqual(tray.rows, []);
+});
+
+// A rescan draws Details again (app.js liveRefresh, review.js detailsAgain) ------------------------
+
+test('a rescan keeps a shown answer: the same chat is asked once more, nothing to pick again', async () => {
+  await fresh();
+  show([switched()]);
+  await checkWith({ status: 200, json: ANSWER });
+  assert.equal(byClass(drawer, 'chatcheck-head').length, 1);
+  queue(CHECK_URL, { status: 200, json: ANSWER });
+  queue('/api/changes', { status: 200, json: structuredClone(data.changes) });
+  await detailsAgain();
+  await flush();
+  assert.deepEqual(checks().map((a) => a.url), [CHECK_URL, CHECK_URL]);
+  assert.equal(options().length, 0, 'no menu to pick from');
+  assert.equal(text(byClass(drawer, 'chatcheck-head')[0]), 'Claude Code · Dec 14, 11:00 · Opus 5.5');
+});
+
+test('a rescan during a check: the check is asked again and answers', async () => {
+  await fresh();
+  show([switched()]);
+  const slow = held({ status: 200, json: ANSWER });
+  queue(CHECK_URL, slow.reply);
+  await checkWith(null);
+  queue(CHECK_URL, { status: 200, json: ANSWER });
+  queue('/api/changes', { status: 200, json: structuredClone(data.changes) });
+  await detailsAgain();
+  await flush();
+  slow.release();
+  await flush();
+  assert.equal(byClass(drawer, 'chatcheck-head').length, 1);
+  assert.equal(checks().length, 2);
+});
+
+test('an open chat list in Details holds a rescan', async () => {
+  await fresh();
+  show([switched()]);
+  assert.equal(holding(), false);
+  queue(CHATS, { status: 200, json: { chats: [LATER, OLDER_CHAT] } });
+  await fire(checkButton(), 'click');
+  await flush();
+  assert.ok(options().length);
+  assert.equal(holding(), true);
+});
+
+test('Details of the change in another state or with another time drop the check', async () => {
+  await fresh();
+  show([switched()]);
+  await checkWith({ status: 200, json: ANSWER });
+  data.changes = [switched('k1', { chat_check: { ...OFFER, since: '2026-12-14T12:00:00+00:00' } })];
+  await detailsAgain();
+  await flush();
+  assert.equal(byClass(drawer, 'chatcheck-head').length, 0);
+  assert.equal(checks().length, 1);
 });

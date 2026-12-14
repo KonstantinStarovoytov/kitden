@@ -87,11 +87,20 @@ onTray((tray) => {
   if (live) live.close();
 });
 
+// The picks of the check in Details, so the same Details drawn again (a rescan) keep it: the change's
+// id, state and time, and the client, project and chat. In the page's memory only.
+let kept = null;
+
 // The control and its area for one entry, or null when the server offers no check. `changeGone(
 // detail)`: a 409 about the change. `answered()`: an answer was drawn (the entry is read again).
-export function checkControl(entry, { changeGone, answered }) {
+// `again`: the same Details drawn again; the check picked for the same change, in the same state
+// and with the same time, is carried over and asked once more.
+export function checkControl(entry, { changeGone, answered, again = false }) {
   const offer = entry.chat_check;
   if (!offer) return null;
+  const key = `${entry.id}|${entry.state}|${offer.since}`;
+  const carried = again && kept && kept.key === key ? kept : null;
+  kept = carried;
   const pick = { client: offer.clients.length === 1 ? offer.clients[0] : null, project: offer.project, chat: null };
   const area = el("div", "chatcheck");
   area.hidden = true;
@@ -157,14 +166,18 @@ export function checkControl(entry, { changeGone, answered }) {
   function pickClient(client) {
     if (pick.client !== client) forget();
     pick.client = client;
+    remember();
     afterPick();
   }
 
   function pickProject(id) {
     if (pick.project !== id) forget();
     pick.project = id;
+    remember();
     afterPick();
   }
+
+  const remember = () => { kept = { key, ...pick }; };
 
   // With the client and the project known, the chat menu opens at once; else the next pick has focus.
   function afterPick() {
@@ -184,6 +197,7 @@ export function checkControl(entry, { changeGone, answered }) {
     forget();
     area.hidden = true;
     if (live === me) live = null;
+    if (kept && kept.key === key) kept = null;
   }
 
   // An answer is drawn only while Details show this change, in the same state, and the pick is the
@@ -217,6 +231,7 @@ export function checkControl(entry, { changeGone, answered }) {
   function ask(chat) {
     live = me;
     pick.chat = chat;
+    remember();
     answer.replaceChildren();
     area.hidden = false;
     const work = asker.ask({ client: pick.client, project: pick.project, chat });
@@ -248,6 +263,20 @@ export function checkControl(entry, { changeGone, answered }) {
     const active = document.activeElement;
     if (!active || active === document.body || active === trigger || area.contains(active)) answer.focus();
     answered();
+  }
+
+  // The same Details drawn again: the picks as they were, and the chat asked once more once the
+  // area is on the page.
+  if (carried) {
+    live = me;
+    if (offer.clients.includes(carried.client)) pick.client = carried.client;
+    if (!offer.project && carried.project !== offer.not_in) pick.project = carried.project;
+    if (offer.clients.length > 1 || !offer.project) drawPicks(false);
+    if (carried.chat && ready()) {
+      pick.chat = carried.chat;
+      area.hidden = false;
+      setTimeout(() => { if (area.isConnected && live === me) ask(carried.chat); }, 0);
+    }
   }
 
   return { menu, area };

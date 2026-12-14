@@ -331,25 +331,26 @@ function showChange(entry) {
   drawChange(entry.id);
 }
 
-// The card from the change as the page has it now; drawn again after Apply all or an Undo. `note`:
-// a sentence for its status line (why a chat check stopped).
-function drawChange(id, note = null) {
+// The card from the change as the page has it now; drawn again after Apply all, an Undo or a rescan
+// (`again`: the same Details, which keep their chat check). `note`: a sentence for its status line
+// (why a chat check stopped).
+function drawChange(id, note = null, again = false) {
   const entry = (data.changes || []).find((e) => e.id === id);
   if (!entry) return;
   panelState.current = { type: "change", id };
-  const content = changeCard(entry, note);
+  const content = changeCard(entry, note, again);
   openPanel(content);
-  keepFrom(() => drawChange(id), content);
+  keepFrom(() => drawChange(id, null, true), content);
 }
 
 // The kind and title with the day and time under it, the facts, every tray row's title when there
 // were several, the backup's secret note and the servers that are back, the actions, and the
 // paths under Technical details.
-function changeCard(entry, note = null) {
+function changeCard(entry, note = null, again = false) {
   const status = el("p", "gone-note");
   status.setAttribute("role", "status");
   if (note) status.textContent = note;
-  const check = checkControl(entry, { changeGone: (detail) => checkAgain(entry.id, detail), answered: () => checkAgain(entry.id) });
+  const check = checkControl(entry, { changeGone: (detail) => checkAgain(entry.id, detail), answered: () => checkAgain(entry.id), again });
   const after = [entry.map || note ? status : null, contextLink(entry), check && check.area].filter(Boolean);
   let below = after[0] || null;
   if (after.length > 1) {
