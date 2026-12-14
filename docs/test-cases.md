@@ -1513,7 +1513,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with frontend-design, a11y-check, ui-review, design-tokens, pr-review, test-plan, webapp-testing, write-docs and changelog in ~/.claude/skills. Open Library → List in atlas | **Share setup…** shows; no row has a Kit button |
-| 2 | Pick **UI & design**; Enter on **Choose project and client…**, then on **Claude Code** and **Choose** | **Add 4 to kit**; Claude Code's column head says **Kit** |
+| 2 | Pick **UI & design**; Enter on **Choose project and client…**, then on **Claude Code** and **Choose** | **Add 4 to kit**; Claude Code's tile in its column head carries a small folder and is the button "Change the Kit's client" |
 | 3 | Enter on **Add 4 to kit** | It says **All added**; **Kit · 4** shows; "4 skills added to the Kit" is said |
 | 4 | Pick **Testing**. At 1280 px: arrows to test-plan, Tab, Enter. At 390 and 520 px: arrows to test-plan, Enter; Tab to **Add to kit**, Enter; Esc | At 1280 px: a11y-check's button is pressed; **Kit · 5**; test-plan's button is pressed. At 390 and 520 px: no row has a Kit button to see or reach; **Kit · 5**; focus on **Remove from kit** |
 | 5 | Enter on **Kit · N**; Enter on test-plan's remove | Every pick listed, then one fewer; focus is on another pick's remove |
