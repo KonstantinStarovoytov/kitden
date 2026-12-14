@@ -1030,3 +1030,42 @@ test('Details of the change in another state or with another time drop the check
   assert.equal(byClass(drawer, 'chatcheck-head').length, 0);
   assert.equal(checks().length, 1);
 });
+
+// The menu and the answer belong to the client and project asked --------------------------------
+
+test('a chat list read for one client that comes after another client was picked is read again', async () => {
+  await fresh();
+  const offer = { ...OFFER, clients: ['claude_code', 'codex'] };
+  show([switched('k1', { chat_check: offer })]);
+  await fire(checkButton(), 'click');
+  await flush();
+  const slow = held({ status: 200, json: { chats: [LATER] } });
+  queue(CHATS, slow.reply);
+  await fire(byClass(area(), 'chatcheck-client')[0], 'click');
+  await flush();
+  const CODEX_CHATS = '/api/chats?project=p1&client=codex';
+  const THEIRS = { ...LATER, id: 'rollout-x', label: 'Dec 14, 12:00 · GPT · site', sub: null };
+  queue(CODEX_CHATS, { status: 200, json: { chats: [THEIRS] } });
+  await fire(byClass(area(), 'chatcheck-client')[1], 'click');
+  await flush();
+  slow.release();
+  await flush();
+  assert.deepEqual(options().map(text), [THEIRS.label]);
+  const url = '/api/changes/k1/chat?client=codex&project=p1&chat=rollout-x';
+  queue(url, { status: 200, json: { ...ANSWER, client: 'codex', chat: { ...ANSWER.chat, chat: 'rollout-x' } } });
+  queue('/api/changes', { status: 200, json: structuredClone(data.changes) });
+  await fire(options()[0], 'click');
+  await flush();
+  assert.deepEqual(checks().map((a) => a.url), [url]);
+  assert.match(drawerWords(), /Codex · Dec 14, 11:00/);
+});
+
+test('an answer that names another client or chat than the one asked is not drawn', async () => {
+  for (const json of [{ ...ANSWER, client: 'codex' }, { ...ANSWER, chat: { ...ANSWER.chat, chat: 'older' } }]) {
+    await fresh();
+    show([switched()]);
+    await quietly(() => checkWith({ status: 200, json }));
+    await flush();
+    assert.equal(byClass(drawer, 'chatcheck-head').length, 0);
+  }
+});

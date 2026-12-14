@@ -336,20 +336,27 @@ export function chatMenu(label, load, picked, onPick, focus = null, { id = "chat
       list.removeAttribute("aria-activedescendant");
     }
   }
-  // The rows are read first; a press while they are read does nothing more.
+  // The rows are read first; a press while they are read does nothing more. A `load` that answers
+  // null read rows for a choice that is no longer the current one: they are read again.
   async function open(keyed) {
     // A button busy with its own work (aria-disabled, so it keeps the focus) opens nothing.
     if (isOpen || loading || trigger.getAttribute("aria-disabled") === "true") return;
     if (before && !before()) return;
     loading = true;
+    let got;
     try {
-      rows = await busyWhile(trigger, load(), CHATS_BUSY);
+      got = await busyWhile(trigger, load(), CHATS_BUSY);
     } catch (error) {
       reportError(error);
       return;
     } finally {
       loading = false;
     }
+    if (got === null) {
+      open(keyed);
+      return;
+    }
+    rows = got;
     isOpen = true;
     menu.hidden = false;
     menu.classList.toggle("keys", keyed);

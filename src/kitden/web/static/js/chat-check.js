@@ -111,9 +111,22 @@ export function checkControl(entry, { changeGone, answered, again = false }) {
   answer.setAttribute("aria-label", CHECK.button);
   area.append(picks, answer);
   const ready = () => Boolean(pick.client && pick.project);
-  const load = () => loadChats(pick.client, pick.project).then((got) => got.chats);
+  // The chat list and its pick belong to the client and project it was read for: a list read for
+  // an earlier choice is read again, and a pick from it is not asked.
+  const choice = () => `${pick.client}|${pick.project}`;
+  let listFor = null;
+  const load = async () => {
+    const asked = choice();
+    const got = await loadChats(pick.client, pick.project);
+    if (asked !== choice()) return null;
+    listFor = asked;
+    return got.chats;
+  };
   const words = { id: "check", empty: CHECK.again, className: "btn", before };
-  const menu = chatMenu(CHECK.button, load, null, (chat) => ask(chat), `check:${entry.id}`, words);
+  const onChat = (chat) => {
+    if (listFor === choice()) ask(chat);
+  };
+  const menu = chatMenu(CHECK.button, load, null, onChat, `check:${entry.id}`, words);
   menu.classList.add("chatcheck-box");
   const trigger = menu.children[0];
   const me = { close };
@@ -247,8 +260,14 @@ export function checkControl(entry, { changeGone, answered, again = false }) {
 
   // 200: the rows; a 409 about the chat: its sentence; a 409 about the change: changes.js reads
   // the entries again. Any other answer is a failed read.
-  function show(got) {
+  function show(got, asked) {
     const detail = got.status === 409 && got.data && got.data.detail;
+    // An answer about another client or chat than the one asked is no answer to it.
+    const other = got.ok && got.data && (got.data.client !== asked.client || !got.data.chat || got.data.chat.chat !== asked.chat);
+    if (other) {
+      reportError(new Error("/api/changes/chat: another chat"));
+      return;
+    }
     if (detail && ABOUT_CHANGE.includes(detail)) {
       close();
       changeGone(detail);
