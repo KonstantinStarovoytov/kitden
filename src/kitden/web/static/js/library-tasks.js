@@ -56,7 +56,7 @@ export function taskMenuRows(counts, choice) {
 // Corrections ------------------------------------------------------------------------------------
 // A person's own tasks for a skill, set in its Details (library-details.js tasksNode). They stay in
 // this browser only, under one key: `{ v: 1, skills: { <id>: [task ids] } }`, where `[]` is Other.
-// The id is the server's row key (views/load_map.py row_key, a 16-letter hash): never a name or
+// The id is the server's row key (views/load_map.py row_key, a hash of 16 characters): never a name or
 // a path, so an entry whose id is anything else gets no correction. Storage that refuses a write
 // keeps them in memory for the tab; a damaged value, another version or an unknown task id is
 // left out.
