@@ -1412,7 +1412,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .tg-name .kit-pick { flex: none; margin-left: auto; width: 26px; padding: 0; justify-content: center; color: var(--ink-3); }
 .tg-name .kit-pick.on { background: var(--route-soft); color: var(--route); }
 .btn[aria-disabled="true"].kit-pick, #main .head-actions .btn[aria-disabled="true"], .kit-line .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
-.btn.kit-client { flex: none; gap: 4px; padding: 0 6px; color: var(--route); }
+.btn.kit-client { flex: none; width: 24px; padding: 0; justify-content: center; color: var(--route); }
 .kit-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: -4px 0 12px; font-size: 12px; }
 .kit-line .btn.kit-open { gap: 6px; }
 .kit-line .btn.kit-open[aria-expanded="true"] > .ic:last-child { transform: rotate(180deg); }

@@ -1386,6 +1386,10 @@ test('several clients: the slot asks for the client only; Cancel changes nothing
     await press(choice('Cancel'));
     assert.equal(slot().textContent, 'Choose project and client…');
     await press(slot());
+    // Choose waits until a client is picked.
+    assert.equal(choice('Choose').getAttribute('aria-disabled'), 'true');
+    await press(choice('Choose'));
+    assert.equal(slot().textContent, 'Choose project and client…');
     await press(choice('Codex'));
     await press(choice('Choose'));
     main.replaceChildren();
@@ -1395,6 +1399,7 @@ test('several clients: the slot asks for the client only; Cancel changes nothing
     const head = grid().children[0];
     const mark = node(head, 'kit:client');
     assert.ok(mark && head.children[2].contains(mark));
+    assert.equal(mark.getAttribute('aria-label'), "Change the Kit's client");
     await press(slot());
     // Another client with picks: the question first; Cancel keeps all.
     await press(mark);

@@ -660,10 +660,11 @@ async function answerKit(choice) {
   render();
 }
 
-// The column head of the Kit's client, in a List of several: "Kit", which changes the client.
+// The column head of the Kit's client, in a List of several: a folder that changes the client. An
+// icon only, so the client's name keeps its room.
 function kitClientMark() {
-  const node = button("Kit", () => openChooser({ client: true }), "btn ghost small kit-client");
-  node.prepend(icon("folder", 12));
+  const node = button("", () => openChooser({ client: true }), "btn ghost small kit-client");
+  node.append(icon("folder", 12));
   node.setAttribute("aria-label", "Change the Kit's client");
   node.title = "Change the Kit's client";
   node.dataset.focus = "kit:client";
@@ -681,18 +682,21 @@ function openChooser({ client: again = false } = {}) {
   const body = el("div", "body kit-body");
   if (!project) {
     const where = el("div", "where-box kit-where");
-    const draw = () => where.replaceChildren(projectMenu(data.projects || [], project, (id) => { project = id; draw(); }, null, { prefix: "kit-where", all: false }));
+    const draw = () => where.replaceChildren(projectMenu(data.projects || [], project, (id) => { project = id; draw(); ready(); }, null, { prefix: "kit-where", all: false }));
     draw();
     body.append(where);
   }
   let pill = null;
   if (!client) {
-    pill = kindPill(clientsHere().map((id) => [id, CLIENT_NAMES[id] || id]), (id) => { client = id; }, { start: "", key: "kit-client" });
+    pill = kindPill(clientsHere().map((id) => [id, CLIENT_NAMES[id] || id]), (id) => { client = id; ready(); }, { start: "", key: "kit-client" });
     pill.node.setAttribute("role", "group");
     pill.node.setAttribute("aria-label", "Client");
     body.append(pill.node);
   }
+  // Choose waits, focusable, until both are known.
   const choose = button("Choose", () => chooseTarget(project, client), "btn primary");
+  const ready = () => (project && client ? choose.removeAttribute("aria-disabled") : choose.setAttribute("aria-disabled", "true"));
+  ready();
   const cancel = button(KIT_WORDS.cancel, () => closePanel(), "btn");
   openInfo("Library", KIT_WORDS.chooseTitle, body, [choose, cancel], { mono: false });
   if (pill) pill.place();
