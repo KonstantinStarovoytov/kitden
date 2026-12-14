@@ -287,6 +287,33 @@ test('addRowsToTray replaces rows by key and puts them last', async () => {
   assert.deepEqual(calls, []);
 });
 
+test('a Kit add goes to the batch as an ordinary skill add with its id and project only', async () => {
+  // kits.js kitBody: the server's id, one client and the project (task D3's contract).
+  await fresh();
+  state.project = 'p-page';
+  queue(PREVIEW, previewed('c1'));
+  const kit = (n) => ({ action: 'skill.install', targets: [{ client: 'codex' }], params: { discovery: `kit-${String(n).repeat(24)}`, project: 'p1' } });
+  assert.equal(await addRowsToTray([kit(1), kit(2)], { picked: 'p1' }), true);
+  const sent = asked(PREVIEW)[0].body.requests;
+  assert.deepEqual(sent.map(({ kind, targets, params, picked }) => ({ kind, targets, params, picked })), [
+    { kind: 'skill.install', targets: [{ client: 'codex' }], params: { discovery: 'kit-111111111111111111111111', project: 'p1' }, picked: 'p1' },
+    { kind: 'skill.install', targets: [{ client: 'codex' }], params: { discovery: 'kit-222222222222222222222222', project: 'p1' }, picked: 'p1' },
+  ]);
+  assert.deepEqual(Object.keys(sent[0]).sort(), ['detail', 'id', 'kind', 'params', 'picked', 'targets', 'title']);
+  assert.notEqual(keyFor(kit(1)), keyFor(kit(2)));
+});
+
+test('a refused addRowsToTray names the row the server named, by its key', async () => {
+  await fresh();
+  queue(PREVIEW, (sent) => refusal('Check this skill\'s source again.', sent.requests[1].id));
+  assert.equal(await addRowsToTray([add('a'), add('b')]), false);
+  assert.deepEqual(tray.refused, { reason: 'Check this skill\'s source again.', key: keyFor(add('b')) });
+  // No row named, or one that is not in this ask: the reason only.
+  queue(PREVIEW, refusal('no'));
+  assert.equal(await addRowsToTray([add('a')]), false);
+  assert.deepEqual(tray.refused, { reason: 'no' });
+});
+
 test('a refused addRowsToTray leaves the tray as it was', async () => {
   await fresh();
   queue(PREVIEW, previewed('c1'), previewed('c2'), refusal('no'));
@@ -331,7 +358,7 @@ test('a refused add does not join', async () => {
   assert.deepEqual(tray.rows, rows);
   assert.equal(tray.change, change);
   assert.equal(tray.phase, 'ready');
-  assert.deepEqual(tray.refused, { reason });
+  assert.deepEqual(tray.refused, { reason, key: keyFor(add('neon')) }); // the row the server named
   assert.equal(inTray(keyFor(add('neon'))), false);
   assert.equal(asked('/api/changes/c1/cancel').length, 0); // the change still stands
   // The next add clears it.

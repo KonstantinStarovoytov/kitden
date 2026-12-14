@@ -288,6 +288,11 @@ test('barWords says Nothing was changed only when true', () => {
     head: 'Nothing was changed', line: "This tab's link expired. Open the link Kitden printed in the terminal.", cancel: 'Cancel',
     apply: null, applyWaits: false, retry: false, changes: false,
   });
+  // Refused before anything was written, the preview still held: the server's words, as given.
+  assert.deepEqual(failed({ state: 'previewed', error: 'Who reads that folder changed.' }), {
+    head: 'Nothing was changed', line: 'Who reads that folder changed.', cancel: 'Cancel',
+    apply: 'Preview again', applyWaits: false, retry: true, changes: false,
+  });
   // The engine put every file back: its words end with the sentence that says so.
   const back = failed({ state: 'restored', error: 'It did not check out. The original settings were restored.' }, [row('a'), row('b')]);
   assert.deepEqual(back, {

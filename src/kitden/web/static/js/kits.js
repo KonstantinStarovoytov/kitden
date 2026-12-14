@@ -1,15 +1,19 @@
 // Open a Kit… (the Library's add panel, On this computer): compare a kitden-kit.json with one
 // project and one client, read-only. The file's text goes to /api/kits/compare as it is; the page
 // shows each row as the server gives it (name, kind, status and reason, in file order) and uses
-// its `key` only to tell the states apart. Nothing is staged or applied, and nothing about the
-// Kit is stored or put in the address: its text lives in this panel's memory and goes when the
-// panel closes. The file's name is never read.
+// its `key` only to tell the states apart. Missing skill rows can be ticked; after a notice, one
+// request checks their public sources on GitHub (/api/kits/resolve), and Preview selected adds the
+// checked ones to the preview tray as ordinary skill adds. Nothing about the Kit is stored or put
+// in the address: its text lives in this panel's memory and goes when the panel closes. The
+// file's name is never read.
 import { kindPill } from "./add-panel.js";
+import { IN_PREVIEW } from "./details.js";
 import { notPrepared, postJson } from "./api.js";
-import { button, el, icon, reportError } from "./dom.js";
-import { header, openPanel, panelState, whenGone } from "./panel.js";
+import { button, el, icon, joinWords, reportError, shortPath } from "./dom.js";
+import { header, openPanel, panelState, technical, whenGone } from "./panel.js";
 import { CLIENT_NAMES, projectMenu, shownClients } from "./parts.js";
 import { data, onRead, state } from "./store.js";
+import { addRowsToTray, keyFor, onTray, shownInTray, tray } from "./tray.js";
 
 export const OPEN_KIT = "Open a Kit…";
 export const KIT_TITLE = "Compare a Kit";
@@ -31,6 +35,35 @@ export const KIND_ICONS = { skill: "sparkles", plugin: "puzzle", mcp: "server" }
 export const PRESENT = ["here", "same"];
 export const CONFLICT = ["source", "edits", "copies"];
 export const WARN = [...CONFLICT, "unsure"];
+
+// Picking missing skills and checking their sources. The two labels are the plan's.
+export const CHECK = "Check selected sources";
+export const PREVIEW = "Preview selected";
+export const CONFIRM = "Check";
+export const CANCEL = "Cancel";
+export const checkCount = (count) => (count === 1 ? "1 source to check." : `${count} sources to check.`);
+export const GITHUB_CHECK = "Kitden will contact GitHub to check the selected public revisions.";
+export const CHECKED = "Checked";
+export const NOT_SAFETY = "A check shows which files would be added, not whether they are safe.";
+export const CUT = "Only the start of SKILL.md is shown.";
+export const OCCUPIED = "Apply or cancel the changes in preview first.";
+export const CHECK_FAILED = "Could not check the sources.";
+export const OPEN_SOURCE = "Open on GitHub";
+
+// Check selected sources: before a check, and after one where a ticked row did not pass or was
+// refused later, so a row that asks to be checked again has the button for it.
+export const offersCheck = (view) => view.step === "idle" || (view.step === "done" && !view.ready && !view.previewing);
+
+// Only a skill the comparison calls Missing can be ticked.
+export const canTick = (row) => row.kind === "skill" && row.key === "missing";
+
+// The ordinary skill add of a checked row (the D3 contract): the server's id, one client and the
+// project, nothing else.
+export const kitBody = (row, client, project) => ({ action: "skill.install", targets: [{ client }], params: { discovery: row.id, project } });
+
+// Whether the tray holds a row that is not one of `keys`, and why it last refused an add.
+const trayHoldsOthers = (keys) => tray.rows.some((row) => !keys.has(row.key));
+const trayRefusal = () => tray.refused;
 
 // The file's text, decoded strictly so bad bytes reach no one as other text: { text }, or
 // { error } with the words to show. A file over 64 KiB is not read at all.
@@ -80,7 +113,18 @@ export function kitState(answer) {
 // `read(began)`: a read of the setup that began after the shown rows were asked marks them stale,
 // also when it began while they were still being asked: they are stale when they come.
 // `drop()` forgets the text; nothing answers after it.
-export function kitSession({ show, post = postJson, now = () => performance.now() }) {
+// The source check of the ticked rows: `check(view)` hears its state, { open (ticks can be used),
+// tickable, picked (ordinals), count, step ("idle", "confirm", "busy" or "done"), results (the
+// resolve rows), message, blocked (the tray holds other rows), ready (every tick passed),
+// previewing (Preview selected is out) }. `occupied(keys)` says the tray holds a row whose key is
+// not one of `keys`; `add(bodies, opts)` is addRowsToTray and `refusal()` the tray's notice
+// ({reason, key?}: a new one each time it refuses); `demo()` is true in
+// `kitden demo`. Results belong to one text, tick set, project, client and read of the setup:
+// any change of these drops them, and an answer to an older check is dropped.
+export function kitSession({
+  show, post = postJson, now = () => performance.now(), check = () => {},
+  occupied = trayHoldsOthers, add = addRowsToTray, refusal = trayRefusal, demo = () => Boolean(data.demo),
+}) {
   let text = null;
   let project = "";
   let client = "";
@@ -88,9 +132,40 @@ export function kitSession({ show, post = postJson, now = () => performance.now(
   let askedAt = 0;
   let late = false;
   let last = null;
+  // The source check: the ticked rows (by ordinal), its step, the results and a message.
+  const picked = new Set();
+  let step = "idle";
+  let results = null;
+  let message = "";
+  let checkTurn = 0;
+  let checkedAt = 0;
+  let previewing = false;
+  const fresh = () => Boolean(last && last.state === "rows" && !last.stale);
+  const tickable = () => (last && last.state === "rows" ? last.rows.filter(canTick).map((row) => row.ordinal) : []);
+  const open = () => fresh() && !demo();
+  const passedRows = () => (results || []).filter((row) => row.id);
+  const mine = () => new Set(passedRows().map((row) => keyFor(kitBody(row, client, project))));
+  const ready = () => !previewing && step === "done" && picked.size > 0 && [...picked].every((ordinal) => passedRows().some((row) => row.ordinal === ordinal));
+  const tell = () => {
+    const ordinals = [...picked].sort((a, b) => a - b);
+    check({ open: open(), tickable: tickable(), picked: ordinals, count: ordinals.length, step, results, message, blocked: occupied(mine()), ready: ready(), previewing });
+  };
+  const forget = (said = "") => {
+    checkTurn += 1;
+    step = "idle";
+    results = null;
+    message = said;
+  };
   const say = (view) => {
     last = view;
+    // Results belong to the rows they were checked against: any other state drops them.
+    if (!fresh()) forget();
+    else {
+      const can = tickable();
+      for (const ordinal of [...picked]) if (!can.includes(ordinal)) picked.delete(ordinal);
+    }
     show(view);
+    tell();
   };
   async function ask() {
     const mine = ++turn;
@@ -112,9 +187,34 @@ export function kitSession({ show, post = postJson, now = () => performance.now(
     const view = kitState(answer);
     say(late && view.state === "rows" ? { ...view, stale: true } : view);
   }
+  async function resolve() {
+    if (step !== "confirm" || !open() || !picked.size) return;
+    const mine = ++checkTurn;
+    checkedAt = now();
+    step = "busy";
+    message = "";
+    tell();
+    const rows = [...picked].sort((a, b) => a - b);
+    let answer = null;
+    try {
+      answer = await post("/api/kits/resolve", { project, client, text, rows });
+    } catch {
+      answer = null;
+    }
+    if (mine !== checkTurn || text === null) return;
+    if (answer && answer.ok && answer.data && Array.isArray(answer.data.rows)) {
+      step = "done";
+      results = answer.data.rows;
+    } else {
+      const said = answer && answer.data && typeof answer.data.detail === "string" ? answer.data.detail : null;
+      forget(said || (answer && answer.status === 0 ? notPrepared(0) : CHECK_FAILED));
+    }
+    tell();
+  }
   return {
     ask,
     file(result) {
+      picked.clear();
       if (result.error) {
         text = null;
         turn += 1;
@@ -129,7 +229,13 @@ export function kitSession({ show, post = postJson, now = () => performance.now(
       return ask();
     },
     read(began) {
-      if (!last || began <= askedAt) return;
+      if (!last) return;
+      // A check asked before this read began is not current any more, also one still out.
+      if (began > checkedAt && step !== "idle" && step !== "confirm") {
+        forget();
+        tell();
+      }
+      if (began <= askedAt) return;
       if (last.state === "loading") late = true;
       else if (last.state === "rows" && !last.stale) say({ ...last, stale: true });
     },
@@ -137,10 +243,75 @@ export function kitSession({ show, post = postJson, now = () => performance.now(
       text = null;
       last = null;
       turn += 1;
+      checkTurn += 1;
+      picked.clear();
     },
     get held() {
       return text !== null;
     },
+    get project() {
+      return project;
+    },
+    get client() {
+      return client;
+    },
+    // A tick or an untick of a missing skill row: the results go.
+    toggle(ordinal) {
+      if (!open() || !tickable().includes(ordinal)) return;
+      if (picked.has(ordinal)) picked.delete(ordinal);
+      else picked.add(ordinal);
+      forget();
+      tell();
+    },
+    // Check selected sources: the notice first; a tray with other rows in it stops here.
+    confirm() {
+      if (!open() || !picked.size || step === "busy") return;
+      forget();
+      if (!occupied(new Set())) step = "confirm";
+      tell();
+    },
+    cancel() {
+      if (step !== "confirm") return;
+      step = "idle";
+      tell();
+    },
+    // The yes after the notice: one request for the ticked rows.
+    check: resolve,
+    // Preview selected: one skill add per passed row joins the tray, unless it holds other rows.
+    // A refusal that names one row puts the server's words on that row and keeps the others; one
+    // that names none drops the results with the words. Rows the tray did not take for another
+    // cause (a change is being written) keep their results, with no words.
+    async preview() {
+      if (!ready() || occupied(mine())) {
+        tell();
+        return false;
+      }
+      const at = checkTurn;
+      const rows = [...picked].sort((a, b) => a - b).map((ordinal) => passedRows().find((row) => row.ordinal === ordinal));
+      const bodies = rows.map((row) => kitBody(row, client, project));
+      const before = refusal();
+      previewing = true;
+      tell();
+      let joined = false;
+      try {
+        joined = await add(bodies, { picked: project });
+      } finally {
+        previewing = false;
+      }
+      const notice = refusal();
+      if (!joined && at === checkTurn && text !== null && notice && notice !== before) {
+        const index = notice.key ? bodies.findIndex((body) => keyFor(body) === notice.key) : -1;
+        if (index < 0) forget(notice.reason || "");
+        else {
+          const { ordinal, name } = rows[index];
+          results = results.map((row) => (row.ordinal === ordinal ? { ordinal, name, reason: notice.reason } : row));
+        }
+      }
+      if (text !== null) tell();
+      return joined;
+    },
+    // The tray changed: say again whether it holds other rows.
+    refresh: tell,
   };
 }
 
@@ -159,6 +330,52 @@ export function kitRow(row) {
   node.append(tile, words, el("span", WARN.includes(row.key) ? "st warn" : "st", row.status));
   return node;
 }
+
+// The public source of a row at its commit, opened only when pressed.
+export const sourceUrl = (row) => `https://github.com/${row.repo}/tree/${row.commit}${row.path === "." ? "" : `/${row.path}`}`;
+
+function fact(label, value, className = null, title = null) {
+  const node = el("div", "kit-fact");
+  const shown = el("span", className, value);
+  if (title) shown.title = title;
+  node.append(el("span", "kit-label", label), shown);
+  return node;
+}
+
+// What a check said of one row, text only: a failed row's reason as the server gives it; for a
+// passed one, under Details, where it would be added, who reads that folder, the source with its
+// link, the files and the SKILL.md text.
+export function resultBlock(result, client) {
+  const box = el("div", "kit-result");
+  if (!result.id) {
+    box.append(el("small", "kit-why", result.reason));
+    return box;
+  }
+  const more = el("details", "kit-more");
+  more.append(el("summary", null, "Details"));
+  if (result.description) more.append(el("p", "muted", result.description));
+  const readers = (result.readers || []).map((id) => CLIENT_NAMES[id] || id);
+  more.append(
+    fact("Adds to", shortPath(result.target), "mono", result.target),
+    fact("Read by", joinWords(readers.length ? readers : [CLIENT_NAMES[client] || client])),
+    fact("Source", result.repo),
+    fact("Commit", result.commit, "mono"),
+    fact("Folder", result.path, "mono"),
+  );
+  const link = el("a", null, OPEN_SOURCE);
+  link.href = sourceUrl(result);
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  const files = el("ul", "kit-files");
+  for (const file of result.files || []) files.append(el("li", "mono", file.script ? `${file.path} · Script` : file.path));
+  more.append(link, el("div", "kit-label", "Files"), files, el("pre", "diff", result.content || ""));
+  if (result.content_cut) more.append(el("p", "muted", CUT));
+  box.append(more);
+  return box;
+}
+
+// The references of the ticked rows, as the comparison gives them, under Technical details.
+export const refsBlock = (rows) => technical(rows.map((row) => ({ title: row.name, path: row.repo, key: row.commit, summary: row.path })));
 
 // Up, Down, Home and End move through the rows; the list is one stop for Tab.
 function rowKeys(list) {
@@ -232,8 +449,24 @@ export function kitTarget({ prefix, project, client, clients, onProject, onClien
 // The project a Kit panel starts on: the page's, when one is picked and known; else none yet.
 export const startProject = () => (state.project && (data.projects || []).some((p) => p.id === state.project) ? state.project : "");
 
+// A missing skill's tick: a check box after the status, named by the skill.
+function tickBox(row, press) {
+  const node = el("button", "kit-tick");
+  node.type = "button";
+  node.setAttribute("role", "checkbox");
+  node.setAttribute("aria-checked", "false");
+  node.setAttribute("aria-label", row.name);
+  node.dataset.focus = `kit:tick:${row.ordinal}`;
+  const box = el("span", "chk");
+  box.append(icon("check", 12));
+  node.append(box);
+  node.addEventListener("click", () => press(row.ordinal));
+  return node;
+}
+
 // The Kit panel for a read file (`result` from readKitFile): the project (the page's when one is
-// picked, else none yet) and the client pill over the rows, and "Replace file…" under them.
+// picked, else none yet) and the client pill over the rows, the source check under them, and
+// "Replace file…" last.
 export function openKit(result) {
   if (!result) return;
   const project = startProject();
@@ -255,6 +488,46 @@ export function openKit(result) {
   const replaceInput = fileInput(async (file) => session.file(await readKitFile(file)));
   const replace = button(REPLACE, () => replaceInput.click(), "btn ghost small add-more");
 
+  // The source check: its words, the references before the ask, a progress bar while it runs,
+  // and its buttons.
+  const checkBox = el("div", "kit-check");
+  const checkNote = el("p", "muted kit-say");
+  checkNote.setAttribute("aria-live", "polite");
+  const refs = el("div");
+  const checking = el("div", "catalog-progress");
+  checking.setAttribute("role", "progressbar");
+  checking.setAttribute("aria-label", "Checking sources");
+  checking.hidden = true;
+  const acts = el("div", "kit-acts");
+  const checkButton = button(CHECK, () => session.confirm(), "btn small");
+  checkButton.dataset.focus = "kit:check";
+  const confirm = button(CONFIRM, () => session.check(), "btn primary small");
+  confirm.dataset.focus = "kit:confirm";
+  const cancel = button(CANCEL, () => session.cancel(), "btn small");
+  cancel.dataset.focus = "kit:cancel";
+  const previewButton = button(PREVIEW, () => previewSelected(), "btn primary small");
+  previewButton.dataset.focus = "kit:preview";
+  acts.append(checkButton, confirm, cancel, previewButton);
+  checkBox.append(checkNote, refs, checking, acts);
+
+  // Each drawn row by its ordinal: the node, its status, its tick and its result.
+  let drawn = new Map();
+  const drawRows = (rows) => {
+    drawn = new Map();
+    const nodes = rows.map((row) => {
+      const node = kitRow(row);
+      const part = { row, node, status: node.querySelector(".st"), tick: null, shown: null, block: null };
+      if (canTick(row) && !data.demo) {
+        part.tick = tickBox(row, (ordinal) => session.toggle(ordinal));
+        node.append(part.tick);
+      }
+      drawn.set(row.ordinal, part);
+      return node;
+    });
+    if (nodes[0]) nodes[0].tabIndex = 0;
+    list.replaceChildren(...nodes);
+  };
+
   // Focus that was on a part the state hides or replaces goes to the first row, or to Replace.
   // An answer that came stale shows no rows: the ones on screen were asked before it.
   let asking = false;
@@ -266,12 +539,11 @@ export function openKit(result) {
     list.setAttribute("aria-busy", String(view.state === "loading"));
     wait.hidden = !(view.state === "loading" && !list.children.length);
     if (view.state === "rows" && !view.stale) {
-      const rows = view.rows.map(kitRow);
-      if (rows[0]) rows[0].tabIndex = 0;
-      list.replaceChildren(...rows);
+      drawRows(view.rows);
       list.dataset.look = view.look;
     } else if (view.state !== "loading" && (!view.stale || asking)) {
       list.replaceChildren();
+      drawn = new Map();
       delete list.dataset.look;
     }
     asking = view.state === "loading";
@@ -282,14 +554,80 @@ export function openKit(result) {
     action.hidden = !(view.stale || (view.state === "failed" && view.again !== false));
     if (had && (action.hidden || !action.isConnected) && !list.contains(document.activeElement)) (list.children[0] || replace).focus();
   };
-  const session = kitSession({ show });
+
+  // The check's state on the rows and under them. A row checked and passed says Checked (or In
+  // preview while its add waits in the tray) and has its Details; a failed one, the server's reason.
+  let last = null;
+  // While the check runs its button is off, and a browser drops focus from it: when it ends,
+  // focus that was there, or went to the page, goes on.
+  let wasBusy = false;
+  const inPreview = (row) => shownInTray(keyFor(kitBody(row, session.client, session.project)));
+  const drawCheck = (view) => {
+    last = view;
+    const active = document.activeElement;
+    const lost = wasBusy && view.step !== "busy" && !view.previewing && (!active || active === document.body);
+    wasBusy = view.step === "busy" || view.previewing;
+    const had = checkBox.contains(active) ? active : lost ? checkBox : null;
+    const results = new Map((view.results || []).map((row) => [row.ordinal, row]));
+    for (const part of drawn.values()) {
+      const found = results.get(part.row.ordinal) || null;
+      if (part.tick) {
+        const on = view.picked.includes(part.row.ordinal);
+        part.tick.classList.toggle("on", on);
+        part.tick.setAttribute("aria-checked", String(on));
+        part.tick.disabled = !view.open || view.step === "busy";
+      }
+      if (found !== part.shown) {
+        if (part.block) part.block.remove();
+        part.block = found ? resultBlock(found, session.client) : null;
+        if (part.block) part.node.append(part.block);
+        part.shown = found;
+      }
+      part.status.textContent = found && found.id ? (inPreview(found) ? IN_PREVIEW : CHECKED) : part.row.status;
+    }
+    const some = view.open && view.picked.length > 0;
+    const blocked = some && view.blocked;
+    const asks = ["confirm", "busy"].includes(view.step);
+    const done = view.step === "done";
+    const waiting = done && view.picked.every((ordinal) => results.get(ordinal) && results.get(ordinal).id && inPreview(results.get(ordinal)));
+    const words = blocked ? [OCCUPIED] : asks ? [checkCount(view.count), GITHUB_CHECK] : done ? [NOT_SAFETY] : view.message ? [view.message] : [];
+    checkNote.textContent = some || view.message ? words.join(" ") : "";
+    checkNote.hidden = !checkNote.textContent;
+    checkNote.classList.toggle("error", !blocked && !asks && !done && Boolean(view.message));
+    refs.replaceChildren(...(some && asks ? [refsBlock(view.picked.map((ordinal) => drawn.get(ordinal).row))] : []));
+    checking.hidden = view.step !== "busy";
+    checkButton.hidden = !(some && !blocked && offersCheck(view));
+    confirm.hidden = cancel.hidden = !(some && !blocked && asks);
+    confirm.disabled = cancel.disabled = view.step === "busy";
+    previewButton.hidden = !(some && done && !waiting && !blocked);
+    previewButton.disabled = !view.ready || blocked;
+    checkBox.hidden = checkNote.hidden && checkButton.hidden && confirm.hidden && previewButton.hidden;
+    // Focus on a part that went goes to the next step's button, else to the list.
+    if (had && (had === checkBox || had.hidden || !had.isConnected)) {
+      const next = [confirm, previewButton, checkButton].find((node) => !node.hidden);
+      (next || list.querySelector('[tabindex="0"]') || replace).focus({ preventScroll: true });
+    }
+  };
+
+  // Preview selected: the adds join the tray; focus goes to its Apply.
+  const previewSelected = async () => {
+    const joined = await session.preview();
+    const apply = document.querySelector('#dock [data-focus="tray:apply"]');
+    if (joined && apply && body.isConnected) apply.focus({ preventScroll: true });
+  };
+
+  const session = kitSession({ show, check: drawCheck });
+  const stopTray = onTray(() => {
+    if (last) session.refresh();
+  });
 
   const target = kitTarget({
     prefix: "kit", project, client, clients,
     onProject: (id) => session.target({ project: id }).catch(reportError),
     onClient: (id) => session.target({ client: id }).catch(reportError),
   });
-  body.append(target.node, note, action, wait, list, replace, replaceInput);
+  checkBox.hidden = true;
+  body.append(target.node, note, action, wait, list, checkBox, replace, replaceInput);
 
   const head = header("Library", KIT_TITLE, null);
   panelState.current = { type: "kit" };
@@ -299,6 +637,7 @@ export function openKit(result) {
   whenGone(head, () => {
     session.drop();
     stopReading();
+    stopTray();
   });
   session.target({ project, client }).catch(reportError);
   return session.file(result);

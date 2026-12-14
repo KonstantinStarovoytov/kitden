@@ -259,6 +259,17 @@ test('Apply again after a lost answer reads the change back, never shows the ser
   assert.deepEqual(await changeOutcome('c1', 'apply'), { after: null, failure: LOST });
 });
 
+test('an Apply the server refused before writing keeps its preview and says why', async () => {
+  // A 409 with words, and the change is still previewed: nothing was written.
+  const why = 'Who reads that folder changed.';
+  const calls = server(() => Response.json({ detail: why }, { status: 409 }), () => Response.json({ id: 'c1', state: 'previewed' }));
+  assert.deepEqual(await changeOutcome('c1', 'apply'), { after: { id: 'c1', state: 'previewed', error: why }, failure: null });
+  assert.deepEqual(calls, [apply, read]);
+  // Still previewed but no words: the page cannot say why, so it says what it always said.
+  server(() => new Response('', { status: 409 }), () => Response.json({ id: 'c1', state: 'previewed' }));
+  assert.deepEqual(await quietly(() => changeOutcome('c1', 'apply')), { after: null, failure: LOST });
+});
+
 test('an Apply answer with no readable body is read back, not called a failure', async () => {
   const answers = [
     () => { throw new TypeError('fetch failed'); },

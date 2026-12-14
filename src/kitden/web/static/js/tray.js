@@ -15,6 +15,8 @@ const ENDED = {
 export const LOST = "Could not confirm the result. Check Changes before trying again.";
 // The end of an Apply whose preview the server no longer has.
 export const GONE = "gone";
+// An Apply the server refused before writing: the change is still in preview.
+export const PREVIEWED = "previewed";
 // The end of an Apply the server refused for this tab's link (401: Kitden restarted with a new
 // link, security.py), so nothing was written; and what an Undo then says.
 export const EXPIRED = "expired";
@@ -54,7 +56,13 @@ export async function changeOutcome(id, verb, body) {
   // nothing was written.
   if (result.status === 404 && verb === "apply") return { after: { id, state: GONE }, failure: null };
   // 409 with no change: it had moved on already, for example by an Apply whose answer was lost.
-  if (result.status === 409) return readOutcome(id, verb);
+  // One still in preview was refused before anything was written: the server's words say why.
+  if (result.status === 409) {
+    const read = await readChange(id);
+    const said = typeof result.data.detail === "string" ? result.data.detail : "";
+    if (verb === "apply" && said && read && read.state === PREVIEWED) return { after: { id, state: PREVIEWED, error: said }, failure: null };
+    return { after: read && ENDED[verb].includes(read.state) ? read : null, failure: LOST };
+  }
   return { after: null, failure: result.data.detail || `${name} failed (${result.status}).` };
 }
 
@@ -273,7 +281,7 @@ async function previewRows(rows) {
   const detail = data && typeof data.detail === "string" ? data.detail : "";
   const reason = detail || notPrepared(result.status);
   if (data && data.needs && data.row) return { reason, row: data.row, needs: data.needs };
-  return { reason };
+  return data && typeof data.row === "string" ? { reason, row: data.row } : { reason };
 }
 
 // Ask for a preview of `rows` (the ones that do not wait, by default). An answer to an older
@@ -359,7 +367,8 @@ function empty() {
 
 // Add a change to the tray (a row with the same key is replaced and goes last; until its answer it
 // keeps the old row's words, so the bar does not go and come back). True when it joined: false
-// when the server refused it (`tray.refused` says why, and the tray is as it was), or when it
+// when the server refused it (`tray.refused` says why, with the `key` of the row the server
+// named if it is one of these, and the tray is as it was), or when it
 // cannot join now: a change is being written, or has just been applied. `picked` is the project
 // it is asked in: the one picked now, or the old row's when a row's own review asks again.
 // `goes`: what goes with the change, said on its row ("Turns off all of plug: 2 skills.").
@@ -410,7 +419,9 @@ async function joinTray(made) {
     // The ask for these rows was dropped by this one: ask for them again.
     await repreview({ reason: answer.reason });
   } else {
-    Object.assign(tray, { phase: was, refused: { reason: answer.reason } });
+    // The row the server named, by its key, when it is one of these.
+    const named = rows.find((row) => row.id === answer.row);
+    Object.assign(tray, { phase: was, refused: named ? { reason: answer.reason, key: named.key } : { reason: answer.reason } });
     notify();
   }
   return false;
