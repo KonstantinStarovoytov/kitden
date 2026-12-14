@@ -2151,6 +2151,44 @@ test('Details add nothing while Clear this Kit and switch? waits or the Kit is l
   }
 });
 
+test('while the question waits or the Kit is lost, Choose project and client… waits and opens nothing', async () => {
+  const list = kitList({ columns: COLUMNS });
+  try {
+    const kept = new Map();
+    globalThis.localStorage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) };
+    await showKit({ list });
+    await pickTask('Testing');
+    await press(slot());
+    await press(inDrawer('Codex'));
+    await press(inDrawer('Choose'));
+    main.replaceChildren();
+    renderLibrary(main);
+    await press(slot());
+    // Hiding the Kit's client asks first: the slot waits.
+    await press(node(main, 'hide:codex'));
+    assert.ok(texts(kitLineNode()).includes('Clear this Kit and switch?'));
+    assert.equal(slot().textContent, 'Choose project and client…');
+    assert.equal(slot().getAttribute('aria-disabled'), 'true');
+    drawer.replaceChildren();
+    await press(slot());
+    assert.equal(inDrawer('Choose'), null);
+    await press(node(main, 'kit:cancel'));
+    // Its project gone: the same.
+    data.projects = [{ id: 'b', path: '/home/work/web' }];
+    main.replaceChildren();
+    renderLibrary(main);
+    assert.ok(texts(kitLineNode()).includes('Its project or client is not here any more.'));
+    assert.equal(slot().getAttribute('aria-disabled'), 'true');
+    await press(slot());
+    assert.equal(inDrawer('Choose'), null);
+  } finally {
+    globalThis.localStorage = { getItem: () => null, setItem() {} };
+    data.projects = [{ id: 'a', path: '/home/work/atlas' }];
+    drawer.replaceChildren();
+    await endKit();
+  }
+});
+
 test('a pick outside the task on is checked too; an open review closes when a pick stops being eligible', async () => {
   const route = exportRoute();
   try {

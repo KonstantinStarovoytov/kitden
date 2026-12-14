@@ -600,11 +600,14 @@ function kitNow() {
 }
 
 // The share slot: the bulk action with a task on, Choose project and client… with no place yet, or
-// Share setup….
+// Share setup…. While Clear this Kit and switch? waits or the Kit is lost, Choose waits too: the
+// line has the one answer.
 function kitSlot(kit) {
   if (kit.state !== "ok") {
-    const choose = button(KIT_WORDS.choose, () => openChooser(), "btn");
+    const waits = kit.state === "ask" || kit.state === "lost";
+    const choose = button(KIT_WORDS.choose, () => (waits ? null : openChooser()), "btn");
     choose.dataset.focus = "kit:choose";
+    if (waits) choose.setAttribute("aria-disabled", "true");
     return choose;
   }
   const { action, ready } = kit;
