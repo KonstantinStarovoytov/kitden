@@ -180,8 +180,8 @@ function compareButton(card) {
   const box = chatMenu(COMPARE.button, load, null, (left) => askCompare({ client: card.client, project, left, right }), `compare:${card.client}`, words);
   box.classList.add("cmp-box");
   page.compareMenu = box;
-  // The chat's date too: a rescan that shows the same chat with a new list is another chat shown.
-  page.compareAt = `${card.client}|${project}|${right}|${(card.fact && card.fact.date) || ""}`;
+  // The list's time too: a rescan that shows the same chat with a new list is another chat shown.
+  page.compareAt = `${card.client}|${project}|${right}|${(card.fact && card.fact.date) || ""}|${card.chat.listed || ""}`;
   paintCompareBusy();
   return box;
 }

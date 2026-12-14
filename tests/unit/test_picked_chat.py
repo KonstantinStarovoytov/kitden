@@ -53,12 +53,16 @@ def test_context_shows_the_picked_chat(page):  # noqa: F811
         "picked": True,
         "say": "Another chat, not your last one.",
         "back": "Back to your last chat",
+        "listed": got["chat"]["listed"],
     }
+    assert got["chat"]["listed"].startswith("2026-11-27T")  # the time of the list shown
     assert got["fact"]["chat_kind"] == "agent"
     # Not picked: the default, as before.
     plain = card(page, atlas)
     assert plain["windows"][0]["tag"] == "Last chat · Nov 26"
     assert plain["windows"][0]["result"]["say"].startswith("In your last chat on Nov 26, ")
+    listed = plain["chat"].pop("listed")
+    assert listed.startswith("2026-11-26T") and listed != got["chat"]["listed"]
     assert plain["chat"] == {"id": "yours", "picked": False, "say": None, "back": None}
 
 
