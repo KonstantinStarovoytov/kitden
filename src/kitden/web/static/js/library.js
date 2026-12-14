@@ -785,19 +785,20 @@ function resumeOrClear() {
   openInfo("Library", SHARE_TITLE, body, [resume, clear], { mono: false });
 }
 
-// A skill's Details while the Kit is in use (a task on, or picks): why it cannot go in, or, for a
-// skill another source has by name too, its own add when its exact copy is known. Null when its
-// row has the Kit button, or there is no Kit here.
+// A skill's Details while the Kit is in use (a task on, or picks): why it cannot go in, or its add
+// and remove. A skill whose row has the Kit button gets them here too, at every width (under 520 px
+// rows show none); a skill another source has by name too gets its own, when its exact copy is
+// known. Null when there is no Kit here, or its row would have no Kit button.
 export function kitDetails(id) {
   const found = listSkill(id);
   const draft = draftOf();
   if (!found || !draft || draft.project !== state.project || (task === "all" && !hasPicks())) return null;
   const [row] = kitRows({ groups: [{ items: [found.entry] }] }, libraryMapNow() || current("libraryMap"), draft.client);
-  if (row.id) return null;
+  const name = found.entry.name;
+  if (row.id) return rowKitDetails(row.id, name);
   const box = el("div", "skill-switch");
   box.append(el("p", "sw-scope", "Kit"), el("p", null, row.why));
   if (!row.alone) return box;
-  const name = found.entry.name;
   const on = () => draft.session.picked.includes(row.alone);
   const toggle = button("", () => {
     if (on()) draft.session.remove(row.alone);
@@ -810,6 +811,27 @@ export function kitDetails(id) {
   };
   show();
   box.append(toggle);
+  return box;
+}
+
+// The Details of a skill whose row has the Kit button: the same add or remove, and it waits as
+// the row's does.
+function rowKitDetails(id, name) {
+  const kit = kitNow();
+  if (!kit || !kit.rows.some((row) => row.id === id)) return null;
+  const box = el("div", "skill-switch");
+  const toggle = button("", () => { togglePick(id, name); show(); }, "btn small");
+  const show = () => {
+    const picks = draftPicks().map((pick) => pick.id);
+    const on = picks.includes(id);
+    toggle.textContent = on ? "Remove from kit" : "Add to kit";
+    toggle.setAttribute("aria-label", on ? `Remove ${name} from kit` : `Add ${name} to kit`);
+    const now = kitNow();
+    if (!on && (!now || !now.ready || picks.length >= KIT_ITEMS)) toggle.setAttribute("aria-disabled", "true");
+    else toggle.removeAttribute("aria-disabled");
+  };
+  show();
+  box.append(el("p", "sw-scope", "Kit"), toggle);
   return box;
 }
 

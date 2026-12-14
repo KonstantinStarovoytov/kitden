@@ -55,6 +55,16 @@ def shown_row(page) -> str:
     return page.evaluate("document.activeElement.querySelector('.words.name')?.textContent || ''")
 
 
+def stands_still(page, node) -> None:
+    """Details may be drawn again as the page's late reads come in: wait until `node` stays."""
+    expect(node).to_be_visible()
+    for _ in range(20):
+        node.evaluate("node => { node.dataset.seen = '1'; }")
+        page.wait_for_timeout(500)
+        if node.evaluate("node => node.dataset.seen === '1'"):
+            return
+
+
 def walk_to(page, main, name: str) -> None:
     """Focus the List's first item row, then go down with the arrows to the row `name`."""
     main.locator('[role="row"][data-row^="item:"]').first.focus()
@@ -102,7 +112,7 @@ def test_keys_build_a_kit_from_two_tasks(page, demo, width):
     expect(page.locator("#said")).to_have_text("4 skills added to the Kit")
 
     # Testing keeps the picks. Wide, a row's own button adds one more; narrow, rows have no
-    # button to see or reach, and the bulk action adds the rest.
+    # button to see or reach, and the skill's Details add it.
     choose(page, main.locator('[data-focus="filter:task"]'), "Testing")
     if wide:
         a11y = main.get_by_role("button", name="Remove a11y-check from kit")
@@ -121,10 +131,16 @@ def test_keys_build_a_kit_from_two_tasks(page, demo, width):
         walk_to(page, main, "test-plan")
         page.keyboard.press("Tab")
         assert "kit-pick" not in page.evaluate("document.activeElement.className")
-        expect(add).to_have_text("Add 2 more")
-        press(page, add)
-        expect(line).to_have_text("Kit · 6")
-    picks = 5 if wide else 6
+        walk_to(page, main, "test-plan")
+        page.keyboard.press("Enter")
+        pick = drawer.get_by_role("button", name="Add test-plan to kit")
+        stands_still(page, pick)
+        tab_to(page, "a.getAttribute('aria-label') === 'Add test-plan to kit'")
+        page.keyboard.press("Enter")
+        expect(line).to_have_text("Kit · 5")
+        expect(drawer.get_by_role("button", name="Remove test-plan from kit")).to_be_focused()
+        page.keyboard.press("Escape")
+    picks = 5
 
     # The Kit line: open, remove one, Escape closes and gives focus back to Kit · N.
     press(page, line)

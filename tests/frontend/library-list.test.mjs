@@ -1605,8 +1605,6 @@ test("Details say why a skill cannot go in, and add a same-name skill's known co
     assert.equal(kitDetails('item:r-skill-creator'), null);
     await pickTask('All skills');
     assert.deepEqual(texts(kitDetails('item:r-skill-creator')), ['Kit', 'Built into Codex']);
-    // A row with its own button needs nothing here.
-    assert.equal(kitDetails('item:r-test-plan'), null);
     const box = kitDetails('item:r-twin');
     assert.deepEqual(texts(box), ['Kit', 'Another source has a skill with this name', 'Add to kit']);
     const add = walk(box).find((n) => n.tagName === 'BUTTON');
@@ -1618,6 +1616,64 @@ test("Details say why a skill cannot go in, and add a same-name skill's known co
     assert.equal(slot().textContent, 'Add 9 to kit');
     await press(add);
     assert.deepEqual(picked(), []);
+  } finally {
+    await endKit();
+  }
+});
+
+test('Details add and remove any skill whose row has the Kit button, at every width; no task, no add', async () => {
+  const { kitDetails } = await import('../../src/kitden/web/static/js/library.js');
+  const toggleOf = (id) => walk(kitDetails(id) || element('DIV')).find((n) => n.tagName === 'BUTTON') || null;
+  try {
+    await showKit();
+    // No task and no picks: nothing about the Kit.
+    assert.equal(kitDetails('item:r-test-plan'), null);
+    await pickTask('Testing');
+    assert.deepEqual(texts(kitDetails('item:r-test-plan')), ['Kit', 'Add to kit']);
+    const add = toggleOf('item:r-test-plan');
+    assert.equal(add.getAttribute('aria-label'), 'Add test-plan to kit');
+    await press(add);
+    assert.deepEqual(picked(), ['test-plan']);
+    assert.equal(add.textContent, 'Remove from kit');
+    assert.equal(add.getAttribute('aria-label'), 'Remove test-plan from kit');
+    assert.equal(kitButton('test-plan').getAttribute('aria-pressed'), 'true');
+    await press(add);
+    assert.deepEqual(picked(), []);
+    // A skill the task hides has no row button here: no add in its Details either.
+    assert.equal(kitDetails('item:r-write-docs'), null);
+  } finally {
+    await endKit();
+  }
+});
+
+test('at 48 picks with 3 matching, Details add two one by one; at 50 every add waits and a removal works', async () => {
+  const { kitDetails } = await import('../../src/kitden/web/static/js/library.js');
+  const many = (n) => Array.from({ length: n }, (_, at) => kitSkill(`extra-${at}`, ['automation']));
+  const manyMapped = (n) => Array.from({ length: n }, (_, at) => mapped(`r-extra-${at}`, `extra-${at}`, { codex: { id: `c-extra-${at}` } }));
+  const toggleOf = (name) => walk(kitDetails(`item:r-${name}`)).find((n) => n.tagName === 'BUTTON');
+  try {
+    await showKit({ list: kitList({ more: many(47) }), map: kitMap({ more: manyMapped(47) }) });
+    // Automation: changelog and the 47 extras.
+    await pickTask('Automation');
+    await press(slot());
+    assert.equal(picked().length, 48);
+    await pickTask('Testing');
+    assert.equal(slot().textContent, 'Add 3 to kit');
+    await press(toggleOf('test-plan'));
+    await press(toggleOf('a11y-check'));
+    assert.equal(picked().length, 50);
+    // At 50: no add anywhere, each says it waits; removal still works.
+    const third = toggleOf('webapp-testing');
+    assert.equal(third.getAttribute('aria-disabled'), 'true');
+    await press(third);
+    assert.equal(kitButton('webapp-testing').getAttribute('aria-disabled'), 'true');
+    await press(kitButton('webapp-testing'));
+    await press(slot());
+    assert.equal(picked().length, 50);
+    assert.equal(picked().includes('webapp-testing'), false);
+    await press(toggleOf('test-plan'));
+    assert.equal(picked().length, 49);
+    assert.equal(picked().includes('test-plan'), false);
   } finally {
     await endKit();
   }
@@ -1946,6 +2002,8 @@ test('Details add nothing while Clear this Kit and switch? waits or the Kit is l
     assert.ok(texts(kitLineNode()).includes('Clear this Kit and switch?'));
     await press(twinAdd());
     assert.equal(picked().includes('twin'), false);
+    // A skill with a row button has none in its Details while rows have none.
+    assert.equal(kitDetails('item:r-test-plan'), null);
     await press(node(main, 'kit:cancel'));
     // Its project gone: the add does nothing either.
     data.projects = [{ id: 'b', path: '/home/work/web' }];
@@ -1955,6 +2013,7 @@ test('Details add nothing while Clear this Kit and switch? waits or the Kit is l
     const lost = twinAdd();
     if (lost) await press(lost);
     assert.equal(picked().includes('twin'), false);
+    assert.equal(walk(kitDetails('item:r-test-plan') || element('DIV')).some((n) => n.tagName === 'BUTTON'), false);
     // Back in place, it adds.
     data.projects = [{ id: 'a', path: '/home/work/atlas' }];
     main.replaceChildren();
