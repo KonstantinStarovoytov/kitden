@@ -707,16 +707,24 @@ def _pick(
     """The chat Context shows, the card's `chat` and the verdict's first words. A chat picked from
     the menu (`chat`, its id) is shown when it is another chat Kitden can read; else the default,
     with no word about it. With the default from the picked folder, the picked chat's list is the
-    one it sent there; else the last it sent anywhere, as the menu lists it."""
+    one it sent there; else the last it sent anywhere, as the menu lists it. `listed` is when the
+    list shown was sent: the page tells a later list of the same chat by it."""
     own = default.list.folder if isinstance(default, CodexSent) else default.folder
     here = folder is not None and belongs_to(own, folder)
     found = picked_chat(client, root, chat, folder if here else None) if chat else None
     yours = default.kind == YOU
     if found is None or found.chat == default.chat:
         lead = words.LEAD_YOURS if yours else words.LEAD_LAST_HERE
-        return default, {"id": default.chat, "picked": False, "say": None, "back": None}, lead
+        card = {"id": default.chat, "picked": False, "say": None, "back": None}
+        return default, {**card, "listed": _listed(default)}, lead
     say, back = words.OTHER_CHAT["you" if yours else "other"]
-    return found, {"id": found.chat, "picked": True, "say": say, "back": back}, words.LEAD_THIS
+    card = {"id": found.chat, "picked": True, "say": say, "back": back, "listed": _listed(found)}
+    return found, card, words.LEAD_THIS
+
+
+def _listed(found: SentList | CodexSent) -> str:
+    """When the list shown was sent (its last part, for a list skills were added to)."""
+    return found.list.at if isinstance(found, CodexSent) else found.at
 
 
 def _this_chat(text: str | None, picked: bool) -> str | None:

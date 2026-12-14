@@ -3493,6 +3493,12 @@ test('a rescan that shows the same chat with a new list (another date) closes th
   assert.equal(isPanelOpen(), false);
 });
 
+test('a rescan that shows the same chat with a later list of the same day closes the comparison', async () => {
+  await compared();
+  show(answer({ ...OWN(), chat: { ...DEFAULT_CHAT, listed: '2026-11-10T15:00:00Z' } }, CODEX, CURSOR), { again: true });
+  assert.equal(isPanelOpen(), false);
+});
+
 test('leaving Context drops a comparison on its way, also when the person comes back to the same pick', async () => {
   await fresh();
   state.selected = { kind: 'client', name: 'claude_code' };
