@@ -1407,7 +1407,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 }
 /* The Library's Kit draft (kit-draft.js): a row's quiet folder-plus at the end of its name cell (a
    tick, pressed, once picked); the Kit line over the rows, no wider than the List (.treegrid), the
-   room left after its place, its open list capped and scrolling inside; the skipped rows; the
+   room left before its place, its open list capped and scrolling inside; the skipped rows; the
    Kit's client in its column head. A control that waits keeps focus and looks off. */
 .tg-name .kit-pick { flex: none; margin-left: auto; width: 26px; padding: 0; justify-content: center; color: var(--ink-3); }
 .tg-name .kit-pick.on { background: var(--route-soft); color: var(--route); }
@@ -1432,7 +1432,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-chip .kit-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .kit-chip.gone .kit-name { text-decoration: line-through; color: var(--ink-3); }
 .kit-chip .btn.kit-x { width: 20px; min-height: 20px; padding: 0; justify-content: center; }
-.kit-room { margin-left: 10px; }
+.kit-room { margin-right: 10px; }
 .kit-skipped { margin: -6px 0 10px; font-size: 12px; color: var(--ink-3); }
 .kit-skipped summary { cursor: pointer; width: fit-content; }
 .kit-skipped ul { margin: 4px 0 0; padding-left: 18px; }

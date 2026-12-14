@@ -604,3 +604,34 @@ def test_the_fiftieth_pick_and_its_removal_move_no_row(browser, atlas_full, widt
         page.mouse.click(*spot)
         expect(main.locator(".kit-line")).to_contain_text("50 selected, the most a Kit holds.")
         assert list_top(main) == top
+
+
+ROOM_SEEN = """() => {
+  const place = document.querySelector('#main .kit-line .kit-place');
+  const room = place.querySelector('.kit-room');
+  const a = place.getBoundingClientRect(), b = room.getBoundingClientRect();
+  const seen = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+  return { seen, start: b.left - a.left, title: place.title };
+}"""
+
+
+@pytest.mark.parametrize("width", [320, 390, 1280])
+def test_the_room_words_start_where_they_show_at_50_picks(browser, atlas_full, width):
+    """At 50 picks the room words stand at the start of the place text, so their start shows in
+    a narrow window; the title holds them and the place in full; they are said once."""
+    with open_tab(browser, atlas_full.url) as page:
+        page.set_viewport_size({"width": width, "height": 900})
+        main = page.locator("#main")
+        line = main.locator('[data-focus="kit:line"]')
+        atlas_list(page, atlas_full)
+        press_task(page, "Other")
+        press(page, main.locator('[data-focus="kit:add"]'))
+        expect(line).to_have_text("Kit · 47")
+        press_task(page, "Testing")
+        press(page, main.locator('[data-focus="kit:add"]'))
+        expect(line).to_have_text("Kit · 50")
+        words = "50 selected, the most a Kit holds."
+        room = page.evaluate(ROOM_SEEN)
+        assert room["start"] <= 0.5 and room["seen"] >= 40, room
+        assert room["title"] == f"{words} atlas · Codex", room
+        expect(page.locator("#said")).to_have_text(f"3 skills added to the Kit. {words}")

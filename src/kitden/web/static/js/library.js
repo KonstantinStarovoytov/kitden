@@ -510,6 +510,8 @@ let kitAsk = null;
 let kitFocus = null;
 // The words last said for the picks that no longer let go in, so they are said once.
 let outSaid = null;
+// The room words last said, so they are said once as they appear.
+let roomSaid = null;
 onDraft(() => render());
 
 // The clients a Kit can be for here: shown in the List, on this computer, and read.
@@ -626,7 +628,11 @@ function kitSlot(kit) {
 function addAll() {
   const kit = kitNow();
   if (!kit || !kit.ready || !kit.action.add.length) return;
-  if (kit.draft.session.addMany(kit.action.add)) say(addedWords(kit.action.add.length));
+  const before = roomSaid;
+  if (!kit.draft.session.addMany(kit.action.add)) return;
+  // The draw for the add may bring the room words in: they are said with it, not lost under it.
+  const words = addedWords(kit.action.add.length);
+  say(roomSaid && roomSaid !== before ? `${words}. ${roomSaid}` : words);
 }
 
 // A row's button: its own id in or out. An add waits for a current List and map and for room.
@@ -663,6 +669,8 @@ function kitLines(kit) {
   const out = [];
   const where = (draft) => `${projectLabel(draft.project)} · ${CLIENT_NAMES[draft.client] || draft.client}`;
   const room = kit.action ? kit.action.room : null;
+  if (room && room !== roomSaid) say(room);
+  roomSaid = room;
   if (kit.state === "ask") out.push(switchLine(() => answerKit("yes"), () => answerKit("no")));
   else if (!kit.picks && kit.state === "ok" && kit.filtered) out.push(placeLine(where(kit.draft), room));
   else if (kit.picks && kit.draft) {

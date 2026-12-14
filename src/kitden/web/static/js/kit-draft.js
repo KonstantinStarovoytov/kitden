@@ -167,10 +167,13 @@ export function rowButton(name, picked, waits, press) {
   return node;
 }
 
-// The place on the Kit line, and after it, in the same row, the room left near the limit.
+// The place on the Kit line. Near the limit the room left stands first, in the place's spot, so its
+// start shows in a narrow window; the title holds both in full.
 function placeText(where, room) {
-  const node = el("span", "muted kit-place", where);
-  if (room) node.append(el("span", "kit-room", room));
+  if (!room) return el("span", "muted kit-place", where);
+  const node = el("span", "muted kit-place");
+  node.append(el("span", "kit-room", room), el("span", null, where));
+  node.title = `${room} ${where}`;
   return node;
 }
 

@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-89 cases with a test · 8 with no test yet.
+90 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1501,7 +1501,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 20</summary>
+<summary><b>Kit draft</b> · 21</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1789,6 +1789,18 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as L73; **Testing**; Enter on **Add 3 to Kit** | **Review Kit** |
 | 2 | Delete test-plan's folder; **Rescan** | "test-plan · Not installed" where **Review Kit** stood, and said; **Kit · 3** stays shut; the line's height and the List's top did not change |
+
+</details>
+<details>
+<summary>L89. At 50 picks the room words show from their start</summary>
+
+**Why:** in a narrow window the room words came after the place and were cut out of sight<br>
+**Test:** `test_kit_draft.py::test_the_room_words_start_where_they_show_at_50_picks`<br>
+**Browsers:** all three, every night, 320, 390 and 1280 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L86. **Other**; Enter on **Add 47 to Kit**; **Testing**; Enter on **Add 3 to Kit** | **Kit · 50**; "50 selected, the most a Kit holds." stands first on the line and its start is in view; the place follows; the title holds both; "3 skills added to the Kit. 50 selected, the most a Kit holds." is said |
 
 </details>
 

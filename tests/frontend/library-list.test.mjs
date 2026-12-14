@@ -1273,10 +1273,24 @@ test('the 50 limit: exactly 50 is taken; 48 + 3 adds none and says the room; a r
     assert.equal(slot().textContent, 'Add 50 to Kit');
     await press(slot());
     assert.equal(picked().length, 50);
+    // The room words come with the add that brings them, said once.
+    await new Promise((done) => setTimeout(done, 5));
+    assert.equal(pages['#said'].textContent, '50 skills added to the Kit. 50 selected, the most a Kit holds.');
+    pages['#said'].textContent = '';
     await pickTask('Testing');
     // The room left is said in the Kit line's own row, so no row moves for it.
     assert.ok(texts(kitLineNode()).includes('50 selected, the most a Kit holds.'));
     assert.equal(walk(main).filter((n) => n.classList.contains('kit-room')).length, 1);
+    // The room words come first, where the place stood, so their start always shows; the title
+    // holds them and the place in full. They are said once as they appear.
+    const place = walk(kitLineNode()).find((n) => n.classList.contains('kit-place'));
+    assert.ok(place.children[0].classList.contains('kit-room'));
+    assert.equal(place.title, `50 selected, the most a Kit holds. ${place.children[1].textContent}`);
+    assert.ok(place.children[1].textContent.includes('Codex'));
+    main.replaceChildren();
+    renderLibrary(main);
+    await new Promise((done) => setTimeout(done, 5));
+    assert.equal(pages['#said'].textContent, '');
     assert.equal(kitButton('test-plan').getAttribute('aria-disabled'), 'true');
     await press(kitButton('test-plan'));
     assert.equal(picked().length, 50);
