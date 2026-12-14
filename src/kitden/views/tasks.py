@@ -22,6 +22,11 @@ def _words(text: str) -> list[str]:
     return re.findall(r"[^\W_]+", text.casefold())
 
 
+def _sentences(text: str) -> list[list[str]]:
+    """Each sentence's words: a phrase does not run past the end of a sentence."""
+    return [_words(sentence) for sentence in re.split(r"[.!?](?:\s|$)", text)]
+
+
 def _holds(words: list[str], phrase: tuple[str, ...]) -> bool:
     size = len(phrase)
     return any(tuple(words[at : at + size]) == phrase for at in range(len(words) - size + 1))
@@ -29,14 +34,15 @@ def _holds(words: list[str], phrase: tuple[str, ...]) -> bool:
 
 def skill_tasks(name: str, description: str = "") -> list[str]:
     """Every task whose word or phrase is in the skill's name, or whose phrase of two or more
-    words is in its description, in the menu's order. A phrase does not run from the name into
-    the description."""
-    named, described = _words(name), _words(description)
+    words is in one sentence of its description, in the menu's order. A phrase does not run
+    from the name into the description."""
+    named, described = _words(name), _sentences(description)
     return [
         task
         for task, phrases in _PHRASES.items()
         if any(
-            _holds(named, phrase) or (len(phrase) > 1 and _holds(described, phrase))
+            _holds(named, phrase)
+            or (len(phrase) > 1 and any(_holds(words, phrase) for words in described))
             for phrase in phrases
         )
     ]

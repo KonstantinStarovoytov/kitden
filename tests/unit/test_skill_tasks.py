@@ -82,6 +82,12 @@ def test_a_phrase_in_the_description_gives_its_task():
     assert skill_tasks("merge-gate", "Asks for a code review before a merge.") == ["code-review"]
 
 
+def test_a_phrase_stays_inside_one_sentence():
+    assert skill_tasks("notes", "Writes code. Review it after.") == []
+    assert skill_tasks("notes", "Writes code! Review it after.") == []
+    assert skill_tasks("notes", "Writes code review notes.") == ["code-review"]
+
+
 def test_the_page_names_the_same_tasks_in_the_same_order():
     # words.js TASKS holds the labels; the server sends only these ids.
     text = WORDS_JS.read_text()
