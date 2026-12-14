@@ -777,7 +777,8 @@ test('the Task menu narrows Installed with no request, and All items brings the 
     assert.ok(taskButton().classList.contains('chosen'));
     // The project-wide add is hidden while a task is on: it is not about the results.
     assert.equal(node(main, 'add:missing'), null);
-    assert.ok(main.children[0].children.at(-1).children.some((n) => n.textContent === 'Share setup…'));
+    // With a task on and no Kit place (All projects), the share slot asks for one.
+    assert.ok(main.children[0].children.at(-1).children.some((n) => n.textContent === 'Choose project and client…'));
     await pickTask('All items');
     assert.deepEqual(asked, []);
     assert.equal(taskWords(), 'Task');
@@ -1033,5 +1034,496 @@ test("a skill's Details follow a project change once its rows are in, so they ke
     pages['#drawer'].classList.remove('open');
     panelState.current = null;
     setRenderer(() => {});
+  }
+});
+
+// The Kit draft in the List (kit-draft.js): the plan's ten example skills in project a, Codex the
+// only client shown. Each skill's map entry names Codex's copy; skill-creator is built in.
+const { draftPicks, dropDraft } = await import('../../src/kitden/web/static/js/kit-draft.js');
+const { loadLibraryMap } = await import('../../src/kitden/web/static/js/store.js');
+const EXAMPLE = [
+  ['frontend-design', ['ui-design']], ['a11y-check', ['ui-design', 'testing']], ['ui-review', ['ui-design', 'code-review']],
+  ['design-tokens', ['ui-design']], ['pr-review', ['code-review']], ['test-plan', ['testing']], ['webapp-testing', ['testing']],
+  ['write-docs', ['docs']], ['changelog', ['docs', 'automation']],
+];
+const CODEX_ONLY = [{ id: 'codex', name: 'Codex', mark: 'codex', hidden: false, note: null }];
+const kitSkill = (name, tasks, fields = {}) => item(`r-${name}`, 'skill', name, { claude_code: cell('none'), codex: cell('on'), cursor: cell('none') }, { source: 'Your skills', tasks, ...fields });
+function kitList({ columns = CODEX_ONLY, more = [] } = {}) {
+  return {
+    columns, attention: 0, missing: true, notes: [],
+    groups: [
+      { key: 'skills', name: 'Your skills', icon: 'user-round', kind: 'skills', items: [...EXAMPLE.map(([name, tasks]) => kitSkill(name, tasks)), ...more] },
+      { key: 'built_in_codex', name: 'Built into Codex', icon: 'package-open', kind: 'built_in', items: [kitSkill('skill-creator', [], { source: 'Built into Codex' })] },
+    ],
+  };
+}
+const mapped = (id, name, kit) => ({ id, name, kind: 'skill', by: { codex: 'on' }, through: {}, items: { codex: [`c-${name}`] }, here: {}, source: 'Your skills', technical: {}, kit });
+function kitMap({ without = [], more = [] } = {}) {
+  const items = EXAMPLE.filter(([name]) => !without.includes(name)).map(([name]) => mapped(`r-${name}`, name, { codex: { id: `c-${name}` } }));
+  return { clients: MAP.clients, skill_rules: {}, groups: [
+    { key: 'skills', name: 'Your skills', icon: 'user-round', kind: 'skills', items: [...items, ...more] },
+    { key: 'built_in_codex', name: 'Built into Codex', icon: 'package-open', kind: 'built_in', items: [mapped('r-skill-creator', 'skill-creator', { codex: { why: 'Built into Codex' } })] },
+  ] };
+}
+let renders = 0;
+async function showKit({ list = kitList(), map = kitMap(), project = 'a' } = {}) {
+  setRenderer(() => { renders += 1; main.replaceChildren(); renderLibrary(main); });
+  tick(5);
+  await showList({ list, project });
+  answers['/api/library-map'] = map;
+  await loadLibraryMap();
+  main.replaceChildren();
+  renderLibrary(main);
+  asked.length = 0;
+}
+const slot = () => main.children[0].children.at(-1).children.find((n) => ['share:open', 'kit:add', 'kit:choose'].includes(n.dataset.focus));
+const kitButton = (name) => walk(main).find((n) => n.classList.contains('kit-pick') && n.parentNode === walk(rowOf(`item:r-${name}`)).find((m) => m.classList.contains('tg-name')));
+const press = async (n) => { n.listeners.click[0]({ target: n }); await flush(); };
+const kitLineNode = () => walk(main).find((n) => n.classList.contains('kit-line')) || null;
+const picked = () => draftPicks().map((pick) => pick.name);
+async function endKit() {
+  dropDraft();
+  await showKit();
+  await pickTask('All items');
+  setRenderer(() => {});
+}
+
+test('the idle List shows nothing of the Kit: Share setup… stays and no row has a Kit button', async () => {
+  try {
+    await showKit();
+    assert.equal(slot().textContent, 'Share setup…');
+    assert.equal(walk(main).some((n) => n.classList.contains('kit-pick')), false);
+    assert.equal(kitLineNode(), null);
+  } finally {
+    await endKit();
+  }
+});
+
+test('the plan example: UI & design adds 4, Testing adds 2 more, again adds nothing; no request', async () => {
+  try {
+    await showKit();
+    await pickTask('UI & design');
+    assert.equal(slot().textContent, 'Add 4 to kit');
+    assert.equal(kitLineNode(), null);
+    assert.equal(kitButton('a11y-check').getAttribute('aria-label'), 'Add a11y-check to kit');
+    renders = 0;
+    await press(slot());
+    // One update and no request: nothing is installed, applied or exported.
+    assert.equal(renders, 1);
+    assert.deepEqual(asked, []);
+    assert.deepEqual(picked(), ['frontend-design', 'a11y-check', 'ui-review', 'design-tokens']);
+    assert.equal(slot().textContent, 'All added');
+    assert.ok(texts(kitLineNode()).includes('Kit · 4'));
+    assert.ok(texts(kitLineNode()).some((t) => t.includes('Codex')));
+    await pickTask('Testing');
+    assert.deepEqual(rowIds(), ['group:skills', 'item:r-a11y-check', 'item:r-test-plan', 'item:r-webapp-testing']);
+    assert.equal(kitButton('a11y-check').getAttribute('aria-label'), 'Remove a11y-check from kit');
+    assert.equal(kitButton('a11y-check').getAttribute('aria-pressed'), 'true');
+    assert.equal(slot().textContent, 'Add 2 more');
+    await press(slot());
+    assert.equal(picked().length, 6);
+    assert.equal(slot().textContent, 'All added');
+    await press(slot());
+    assert.equal(picked().length, 6);
+    assert.deepEqual(asked, []);
+    // A task with only the built-in: nothing to add, and the skipped row says why.
+    await pickTask('Other');
+    assert.equal(slot().textContent, 'No skills to add');
+    const skipped = walk(main).find((n) => n.classList.contains('kit-skipped'));
+    assert.deepEqual(texts(skipped), ['1 skipped', 'skill-creator · Built into Codex']);
+  } finally {
+    await endKit();
+  }
+});
+
+test('All skills adds 9 of 10: the built-in is left out and said in the skipped summary', async () => {
+  try {
+    await showKit();
+    await pickTask('All skills');
+    assert.equal(slot().textContent, 'Add 9 to kit');
+    assert.equal(kitButton('skill-creator'), undefined);
+    assert.ok(texts(walk(main).find((n) => n.classList.contains('kit-skipped'))).includes('1 skipped'));
+    await press(slot());
+    assert.equal(picked().length, 9);
+    assert.ok(!picked().includes('skill-creator'));
+  } finally {
+    await endKit();
+  }
+});
+
+test('mixed rows: only an exact, eligible copy gets a button; a same-name skill and an off one are skipped', async () => {
+  const more = [
+    kitSkill('twin', ['testing'], { same_name: true }),
+    kitSkill('sleepy', ['testing'], { cells: { claude_code: cell('none'), codex: cell('off'), cursor: cell('none') } }),
+  ];
+  const map = kitMap({ more: [mapped('r-twin', 'twin', { codex: { id: 'c-twin' } }), mapped('r-sleepy', 'sleepy', { codex: { why: 'Turned off here' } })] });
+  try {
+    await showKit({ list: kitList({ more }), map });
+    await pickTask('Testing');
+    assert.equal(slot().textContent, 'Add 3 to kit');
+    assert.equal(kitButton('twin'), undefined);
+    assert.equal(kitButton('sleepy'), undefined);
+    const skipped = walk(main).find((n) => n.classList.contains('kit-skipped'));
+    assert.deepEqual(texts(skipped), ['2 skipped', 'twin · Another source has a skill with this name', 'sleepy · Turned off here']);
+    await press(slot());
+    assert.deepEqual(picked(), ['a11y-check', 'test-plan', 'webapp-testing']);
+  } finally {
+    await endKit();
+  }
+});
+
+test('a folded group still counts: its skills are added', async () => {
+  try {
+    await showKit();
+    await pickTask('UI & design');
+    rowOf('group:skills').listeners.click[0]({ target: rowOf('group:skills') });
+    main.replaceChildren();
+    renderLibrary(main);
+    assert.deepEqual(rowIds(), ['group:skills']);
+    assert.equal(slot().textContent, 'Add 4 to kit');
+    await press(slot());
+    assert.equal(picked().length, 4);
+    rowOf('group:skills').listeners.click[0]({ target: rowOf('group:skills') });
+  } finally {
+    await endKit();
+  }
+});
+
+test('a row button toggles its own id only; a double click picks and unpicks it', async () => {
+  try {
+    await showKit();
+    await pickTask('Testing');
+    await press(kitButton('test-plan'));
+    assert.deepEqual(picked(), ['test-plan']);
+    assert.equal(kitButton('test-plan').getAttribute('aria-label'), 'Remove test-plan from kit');
+    await press(kitButton('webapp-testing'));
+    await press(kitButton('test-plan'));
+    await press(kitButton('test-plan'));
+    assert.deepEqual(picked(), ['webapp-testing', 'test-plan']);
+    assert.deepEqual(asked, []);
+  } finally {
+    await endKit();
+  }
+});
+
+test('the 50 limit: exactly 50 is taken; 48 + 3 adds none and says the room; a row add at 50 does nothing', async () => {
+  const many = (n) => Array.from({ length: n }, (_, at) => kitSkill(`extra-${at}`, ['automation']));
+  const manyMapped = (n) => Array.from({ length: n }, (_, at) => mapped(`r-extra-${at}`, `extra-${at}`, { codex: { id: `c-extra-${at}` } }));
+  const removeFromLine = async (id) => {
+    if (node(main, 'kit:line').getAttribute('aria-expanded') !== 'true') await press(node(main, 'kit:line'));
+    await press(node(main, `kit:remove:${id}`));
+  };
+  try {
+    await showKit({ list: kitList({ more: many(49) }), map: kitMap({ more: manyMapped(49) }) });
+    // Automation: changelog and the 49 extras, exactly 50.
+    await pickTask('Automation');
+    assert.equal(slot().textContent, 'Add 50 to kit');
+    await press(slot());
+    assert.equal(picked().length, 50);
+    await pickTask('Testing');
+    assert.ok(texts(main).includes('50 selected, the most a Kit holds.'));
+    assert.equal(kitButton('test-plan').getAttribute('aria-disabled'), 'true');
+    await press(kitButton('test-plan'));
+    assert.equal(picked().length, 50);
+    // Removals work at the limit; then one row add fits.
+    await removeFromLine('c-extra-0');
+    await press(kitButton('test-plan'));
+    assert.equal(picked().length, 50);
+    await removeFromLine('c-test-plan');
+    await removeFromLine('c-extra-1');
+    assert.equal(picked().length, 48);
+    // 48 + 3 is past the limit: none is added, and the room is said.
+    assert.equal(slot().textContent, 'Add 3 to kit');
+    assert.ok(texts(main).includes('48 selected. Choose up to 2 more.'));
+    await press(slot());
+    assert.equal(picked().length, 48);
+    await press(kitButton('a11y-check'));
+    await removeFromLine('c-extra-2');
+    // 48 + 2: exactly 50.
+    assert.equal(slot().textContent, 'Add 2 more');
+    await press(slot());
+    assert.equal(picked().length, 50);
+  } finally {
+    await endKit();
+  }
+});
+
+test('an add while a search is pending does nothing; it works once the List of that search is in', async () => {
+  try {
+    await showKit();
+    await pickTask('Testing');
+    const stale = slot();
+    const row = kitButton('test-plan');
+    // The person typed: the List on screen is the last search's.
+    state.q = 'web';
+    await press(stale);
+    await press(row);
+    assert.deepEqual(picked(), []);
+    main.replaceChildren();
+    renderLibrary(main);
+    assert.equal(slot().getAttribute('aria-disabled'), 'true');
+    assert.equal(kitButton('test-plan').getAttribute('aria-disabled'), 'true');
+    // Its rows come in: adds work again.
+    const found = kitList();
+    found.groups = [{ ...found.groups[0], items: found.groups[0].items.filter((i) => i.name.includes('web')) }];
+    answers['/api/library-list'] = found;
+    await loadLibrary();
+    main.replaceChildren();
+    renderLibrary(main);
+    assert.equal(slot().textContent, 'Add 1 to kit');
+    await press(slot());
+    assert.deepEqual(picked(), ['webapp-testing']);
+  } finally {
+    state.q = '';
+    await endKit();
+  }
+});
+
+test('the Kit line lists every pick, removes one, Clear kit keeps the task, the last remove hides it', async () => {
+  try {
+    await showKit();
+    await pickTask('UI & design');
+    await press(slot());
+    await pickTask('Testing');
+    await press(node(main, 'kit:line'));
+    assert.equal(node(main, 'kit:line').getAttribute('aria-expanded'), 'true');
+    // All picks, those the task hides too, each with its spoken remove.
+    const chips = () => walk(kitLineNode()).filter((n) => n.classList.contains('kit-chip')).map((n) => texts(n)[0]);
+    assert.deepEqual(chips(), ['frontend-design', 'a11y-check', 'ui-review', 'design-tokens']);
+    assert.equal(node(main, 'kit:remove:c-ui-review').getAttribute('aria-label'), 'Remove ui-review from kit');
+    await press(node(main, 'kit:remove:c-ui-review'));
+    assert.deepEqual(chips(), ['frontend-design', 'a11y-check', 'design-tokens']);
+    assert.ok(texts(kitLineNode()).includes('Kit · 3'));
+    // Escape closes the list.
+    const list = walk(kitLineNode()).find((n) => n.classList.contains('kit-picks'));
+    list.listeners.keydown[0]({ key: 'Escape', preventDefault() {} });
+    await flush();
+    assert.equal(node(main, 'kit:line').getAttribute('aria-expanded'), 'false');
+    await press(node(main, 'kit:line'));
+    await press(node(main, 'kit:clear'));
+    assert.deepEqual(picked(), []);
+    assert.equal(kitLineNode(), null);
+    assert.equal(taskWords(), 'Testing');
+    // Clearing the task keeps the picks; the line stays in the mixed List.
+    await press(kitButton('test-plan'));
+    await pickTask('All items');
+    assert.deepEqual(picked(), ['test-plan']);
+    assert.ok(texts(kitLineNode()).includes('Kit · 1'));
+    await press(node(main, 'kit:line'));
+    await press(node(main, 'kit:remove:c-test-plan'));
+    assert.equal(kitLineNode(), null);
+  } finally {
+    await endKit();
+  }
+});
+
+test('the bulk change is said once', async () => {
+  const said = pages['#said'];
+  try {
+    await showKit();
+    await pickTask('UI & design');
+    said.textContent = '';
+    await press(slot());
+    await new Promise((done) => setTimeout(done, 5));
+    assert.equal(said.textContent, '4 skills added to the Kit');
+  } finally {
+    await endKit();
+  }
+});
+
+test('Details, Differences and the Map keep the draft; the line comes back on Installed', async () => {
+  try {
+    await showKit();
+    await pickTask('UI & design');
+    await press(slot());
+    rowOf('item:r-ui-review').listeners.click[0]({ target: rowOf('item:r-ui-review') });
+    await showKit({ list: { ...kitList(), groups: kitList().groups } });
+    assert.equal(picked().length, 4);
+    await showList({ show: 'diff', list: kitList(), project: 'a' });
+    assert.equal(kitLineNode(), null);
+    state.mode = 'map';
+    main.replaceChildren();
+    renderLibrary(main);
+    assert.equal(kitLineNode(), null);
+    assert.equal(slot().textContent, 'Share setup…');
+    state.mode = 'list';
+    await showKit();
+    assert.ok(texts(kitLineNode()).includes('Kit · 4'));
+  } finally {
+    state.mode = 'list';
+    await endKit();
+  }
+});
+
+test('a scan that drops a picked skill keeps the pick and flags it', async () => {
+  try {
+    await showKit();
+    await pickTask('Testing');
+    await press(slot());
+    await showKit({ map: kitMap({ without: ['test-plan'] }) });
+    assert.equal(picked().length, 3);
+    await press(node(main, 'kit:line'));
+    const gone = walk(kitLineNode()).filter((n) => n.classList.contains('gone')).map((n) => texts(n));
+    assert.deepEqual(gone, [['test-plan', 'Not installed']]);
+  } finally {
+    await endKit();
+  }
+});
+
+test('several clients: the slot asks for the client only; Cancel changes nothing; the choice is marked', async () => {
+  const list = kitList({ columns: COLUMNS });
+  const drawer = pages['#drawer'];
+  try {
+    await showKit({ list });
+    await pickTask('UI & design');
+    assert.equal(slot().textContent, 'Choose project and client…');
+    assert.equal(walk(main).some((n) => n.classList.contains('kit-pick')), false);
+    await press(slot());
+    // The project is picked already: only the client is asked.
+    assert.equal(walk(drawer).some((n) => n.dataset.focus === 'kit-where'), false);
+    const choice = (label) => walk(drawer).find((n) => n.tagName === 'BUTTON' && n.textContent === label);
+    assert.ok(choice('Claude Code') && choice('Codex') && choice('Cursor'));
+    await press(choice('Cancel'));
+    assert.equal(slot().textContent, 'Choose project and client…');
+    await press(slot());
+    await press(choice('Codex'));
+    await press(choice('Choose'));
+    main.replaceChildren();
+    renderLibrary(main);
+    assert.equal(slot().textContent, 'Add 4 to kit');
+    // The chosen client's column says so, and changes it.
+    const head = grid().children[0];
+    const mark = node(head, 'kit:client');
+    assert.ok(mark && head.children[2].contains(mark));
+    await press(slot());
+    // Another client with picks: the question first; Cancel keeps all.
+    await press(mark);
+    await press(choice('Cursor'));
+    await press(choice('Choose'));
+    assert.ok(texts(kitLineNode()).includes('Clear this Kit and switch?'));
+    await press(node(main, 'kit:cancel'));
+    assert.equal(picked().length, 4);
+    await press(node(grid().children[0], 'kit:client'));
+    await press(choice('Cursor'));
+    await press(choice('Choose'));
+    await press(node(main, 'kit:switch'));
+    assert.deepEqual(picked(), []);
+    assert.ok(node(grid().children[0].children[3], 'kit:client'));
+  } finally {
+    drawer.replaceChildren();
+    await endKit();
+  }
+});
+
+test("hiding the Kit's client asks first; Cancel keeps the column and the picks", async () => {
+  const list = kitList({ columns: COLUMNS });
+  try {
+    // A store that keeps the choice, as a browser's does.
+    const kept = new Map();
+    globalThis.localStorage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) };
+    await showKit({ list });
+    await pickTask('UI & design');
+    await press(slot());
+    await press(walk(pages['#drawer']).find((n) => n.tagName === 'BUTTON' && n.textContent === 'Codex'));
+    await press(walk(pages['#drawer']).find((n) => n.tagName === 'BUTTON' && n.textContent === 'Choose'));
+    main.replaceChildren();
+    renderLibrary(main);
+    await press(slot());
+    asked.length = 0;
+    await press(node(main, 'hide:codex'));
+    assert.ok(texts(kitLineNode()).includes('Clear this Kit and switch?'));
+    assert.deepEqual(asked, []);
+    await press(node(main, 'kit:cancel'));
+    assert.equal(picked().length, 4);
+    await press(node(main, 'hide:codex'));
+    await press(node(main, 'kit:switch'));
+    assert.deepEqual(picked(), []);
+    assert.ok(asked.some((url) => url.startsWith('/api/library-list')));
+  } finally {
+    globalThis.localStorage = { getItem: () => null, setItem() {} };
+    pages['#drawer'].replaceChildren();
+    await endKit();
+  }
+});
+
+test('another project with picks asks first; Cancel goes back to the old one', async () => {
+  const projects = [{ id: 'a', path: '/home/work/atlas' }, { id: 'b', path: '/home/work/web' }];
+  try {
+    await showKit();
+    await pickTask('UI & design');
+    await press(slot());
+    data.projects = projects;
+    Object.assign(state, { project: 'b' });
+    await loadLibrary();
+    main.replaceChildren();
+    renderLibrary(main);
+    assert.ok(texts(kitLineNode()).includes('Clear this Kit and switch?'));
+    // No add for the old picks in the new place.
+    assert.equal(walk(main).some((n) => n.classList.contains('kit-pick')), false);
+    await press(node(main, 'kit:cancel'));
+    assert.equal(state.project, 'a');
+    assert.equal(picked().length, 4);
+    Object.assign(state, { project: 'b' });
+    await loadLibrary();
+    main.replaceChildren();
+    renderLibrary(main);
+    await press(node(main, 'kit:switch'));
+    assert.deepEqual(picked(), []);
+    assert.equal(state.project, 'b');
+  } finally {
+    Object.assign(state, { project: 'a' });
+    await endKit();
+  }
+});
+
+test('Share setup… with a draft offers to resume it or clear it first', async () => {
+  const drawer = pages['#drawer'];
+  try {
+    await showKit();
+    await pickTask('UI & design');
+    await press(slot());
+    await pickTask('All items');
+    assert.equal(slot().textContent, 'Share setup…');
+    await press(slot());
+    const choice = (label) => walk(drawer).find((n) => n.tagName === 'BUTTON' && n.textContent === label);
+    assert.ok(choice('Resume kit'));
+    await press(choice('Resume kit'));
+    assert.equal(picked().length, 4);
+    assert.equal(node(main, 'kit:line').getAttribute('aria-expanded'), 'true');
+    await press(slot());
+    await press(choice('Clear kit'));
+    assert.deepEqual(picked(), []);
+    assert.ok(walk(drawer).some((n) => n.textContent === 'Share setup'));
+  } finally {
+    drawer.replaceChildren();
+    await endKit();
+  }
+});
+
+test("Details say why a skill cannot go in, and add a same-name skill's known copy on its own", async () => {
+  const { kitDetails } = await import('../../src/kitden/web/static/js/library.js');
+  const more = [kitSkill('twin', ['testing'], { same_name: true })];
+  const map = kitMap({ more: [mapped('r-twin', 'twin', { codex: { id: 'c-twin' } })] });
+  try {
+    await showKit({ list: kitList({ more }), map });
+    // No task and no picks: nothing about the Kit.
+    assert.equal(kitDetails('item:r-skill-creator'), null);
+    await pickTask('All skills');
+    assert.deepEqual(texts(kitDetails('item:r-skill-creator')), ['Kit', 'Built into Codex']);
+    // A row with its own button needs nothing here.
+    assert.equal(kitDetails('item:r-test-plan'), null);
+    const box = kitDetails('item:r-twin');
+    assert.deepEqual(texts(box), ['Kit', 'Another source has a skill with this name', 'Add to kit']);
+    const add = walk(box).find((n) => n.tagName === 'BUTTON');
+    assert.equal(add.getAttribute('aria-label'), 'Add twin to kit');
+    await press(add);
+    assert.deepEqual(picked(), ['twin']);
+    assert.equal(add.textContent, 'Remove from kit');
+    // The bulk action still leaves it out.
+    assert.equal(slot().textContent, 'Add 9 to kit');
+    await press(add);
+    assert.deepEqual(picked(), []);
+  } finally {
+    await endKit();
   }
 });

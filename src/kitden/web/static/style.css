@@ -1405,6 +1405,27 @@ html.map-entrance::view-transition-new(page) { animation: none; }
   .ctx-tagbox.task-pick { position: static; }
   .task-pick > .where-menu { top: auto; right: 0; width: auto; max-width: none; margin-top: 6px; }
 }
+/* The Library's Kit draft (kit-draft.js): a row's quiet folder-plus at the end of its name cell (a
+   tick, pressed, once picked); the Kit line over the rows, its open list capped and scrolling
+   inside; the skipped rows and the room left; the Kit's client in its column head. A control that
+   waits keeps focus and looks off. */
+.tg-name .kit-pick { flex: none; margin-left: auto; width: 26px; padding: 0; justify-content: center; color: var(--ink-3); }
+.tg-name .kit-pick.on { background: var(--route-soft); color: var(--route); }
+.btn[aria-disabled="true"].kit-pick, #main .head-actions .btn[aria-disabled="true"], .kit-line .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.btn.kit-client { flex: none; gap: 4px; padding: 0 6px; color: var(--route); }
+.kit-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: -4px 0 12px; font-size: 12px; }
+.kit-line .btn.kit-open { gap: 6px; }
+.kit-line .btn.kit-open[aria-expanded="true"] > .ic:last-child { transform: rotate(180deg); }
+.kit-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-picks { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; max-height: 132px; overflow-y: auto; }
+.kit-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.kit-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 2px 1px 8px; border: 1px solid var(--wire); border-radius: 12px; }
+.kit-chip .kit-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.kit-chip.gone .kit-name { text-decoration: line-through; color: var(--ink-3); }
+.kit-chip .btn.kit-x { width: 20px; min-height: 20px; padding: 0; justify-content: center; }
+.kit-room, .kit-skipped { margin: -6px 0 10px; font-size: 12px; color: var(--ink-3); }
+.kit-skipped summary { cursor: pointer; width: fit-content; }
+.kit-skipped ul { margin: 4px 0 0; padding-left: 18px; }
 /* The line on a chat picked from the menu, with the way back. */
 .ctx-other { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 900px; margin: -8px 0 18px; font-size: 13px; color: var(--ink-2); }
 .ctx-win small { grid-column: 2 / 4; font-size: 11px; color: var(--ink-3); }

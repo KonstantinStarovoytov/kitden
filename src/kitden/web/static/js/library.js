@@ -6,16 +6,20 @@
 // only adds a row to the tray.
 import { getJson, query } from "./api.js";
 import { chooseButton, offLine, showChoice } from "./clients-choice.js";
-import { shareEntry } from "./kit-share.js";
+import { addedWords, draftOf, draftPicks, dropDraft, hasPicks, holdDraft, KIT_WORDS, kitAction, kitLine, kitRows, onDraft, rowButton, skippedNote, switchLine } from "./kit-draft.js";
+import { KIT_ITEMS, openShare, SHARE, SHARE_TITLE } from "./kit-share.js";
+import { clientsHere, startProject } from "./kits.js";
 import { button, el, focusTreeRow, gridCell, gridKeys, icon, joinWords, plural, treeRow } from "./dom.js";
 import { LEDE, leaveLibraryMap, letGoLibraryMap, libraryDetails, libraryMode, libraryThing, pressLibraryAdd, renderLibraryMap, setListOnly } from "./library-map.js";
 import { addHeadButton, headActions, glidePill, modeSwitch, switchedNow } from "./map-page.js";
 import { CALM, afterDrawn, afterOldPage, animate, entrance, glide, reducedMotion, rise } from "./motion.js";
 import { projectNote } from "./offer.js";
-import { isPanelOpen, openInfo, panelState, previewButton, projectLabel, review } from "./panel.js";
+import { closePanel, isPanelOpen, openInfo, panelState, previewButton, projectLabel, review } from "./panel.js";
 import { filterByTask, fixedTasks, taskLabel, taskMenuRows, TASK_WORDS } from "./library-tasks.js";
-import { banner, chatMenu, CLIENT_NAMES, flag, folderName, lookFor, mark, morphSocket, scopeBar, setHint, shownClients, skeleton, socket, sourceLines, staleNote } from "./parts.js";
-import { afterShared, arrival, current, currentError, data, freshness, go, libraryShows, projectPath, render, retry, sameSel, setState, state, takeArrival } from "./store.js";
+import { kindPill } from "./add-panel.js";
+import { banner, chatMenu, CLIENT_NAMES, flag, folderName, lookFor, mark, morphSocket, projectMenu, scopeBar, setHint, shownClients, skeleton, socket, sourceLines, staleNote } from "./parts.js";
+import { afterShared, arrival, current, currentError, data, freshness, go, libraryMapNow, libraryShows, projectPath, render, retry, sameSel, setState, state, switchProject, takeArrival } from "./store.js";
+import { say } from "./toast.js";
 import { cellWaits, markedRows, onTray } from "./tray.js";
 
 // What the List shows: what is installed, or only what differs between the clients.
@@ -360,14 +364,16 @@ export function renderLibrary(main, { again = false } = {}) {
   const add = addHeadButton("+ Add", "add:plugins", pressLibraryAdd);
   add.title = ADD_WORDS;
   add.setAttribute("aria-label", ADD_WORDS);
-  // "Share setup…" makes a Kit of public items (kit-share.js); it stands before "+ Add".
-  head.append(headActions(chooseButton(), shareEntry(), add, seg));
+  // "Share setup…" makes a Kit of public items (kit-share.js); it stands before "+ Add". With a
+  // task on, the List puts the Kit draft's action in its place.
+  const share = shareButton();
+  head.append(headActions(chooseButton(), share, add, seg));
   main.append(head);
   let found = null;
   if (mode === "map") found = renderLibraryMap(main, { head, again, switched });
   else {
     leaveLibraryMap();
-    renderList(main);
+    renderList(main, share);
     if (switched) rise([...main.children].slice(1), { delay: afterOldPage() });
   }
   glidePill(seg, seg.querySelector('[aria-pressed="true"]'), "library-view");
@@ -375,7 +381,7 @@ export function renderLibrary(main, { again = false } = {}) {
 }
 
 // The List: the Map's lede and scope bar, then the filters and the rows.
-function renderList(main) {
+function renderList(main, share = null) {
   main.append(...[el("p", "lede", LEDE), scopeBar(folderName(projectPath()))].filter(Boolean));
   setHint(LIST_HINT);
 
@@ -403,6 +409,12 @@ function renderList(main) {
   const { shown, counts } = byTask(answer, asked, arrived);
   const tools = toolbar(answer, counts);
   main.append(tools);
+  const kit = answer && asked.show !== "diff" ? kitHere(answer, shown, counts) : null;
+  if (kit && kit.filtered && share && share.parentNode) {
+    share.parentNode.insertBefore(kitSlot(kit), share);
+    share.remove();
+  }
+  if (kit) main.append(...kitLines(kit));
   const show = tools.querySelector(".seg");
   if (show) glide(show, show.querySelector('[aria-pressed="true"]'), "library-show", { duration: 280 });
 
@@ -416,6 +428,7 @@ function renderList(main) {
   for (const note of answer.notes) main.append(el("p", "note", note));
   main.append(sourceBox());
   const rows = listRows(shown, searchOpen(shown, asked.q), onList.folded);
+  if (kit) markKitRows(rows, kit);
   if (!rows.length) {
     // A task that keeps nothing of a List that has rows: Clear task, and the search stays.
     main.append(shown !== answer && answer.groups.length ? noTaskRows() : emptyState(asked));
@@ -426,7 +439,7 @@ function renderList(main) {
   if (line) main.append(el("p", "group-note", line));
   // A hidden column is still in `columns`, marked; it is not drawn.
   const columns = answer.columns.filter((c) => !c.hidden);
-  const grid = listGrid(rows, columns);
+  const grid = listGrid(rows, columns, kit && kit.mark ? kit.draft.client : null);
   const scroller = el("div", "table-scroll");
   scroller.append(grid);
   main.append(scroller);
@@ -472,6 +485,286 @@ function byTask(answer, asked, arrived) {
     listed = filterByTask(answer, task, tasksOf);
   }
   return { shown: listed.answer, counts: listed.counts };
+}
+
+// The Kit draft (kit-draft.js) in Installed. With a task on and a known place (one project, one
+// client), each skill row that can go in has its folder-plus and the share slot adds them all; after
+// the first pick, the Kit line sits above the rows, also with no task. The place is the draft's;
+// with none, the project picked and the only client shown, or the person chooses it. A change that
+// would drop the picks asks first (`kitAsk`).
+let kitOpen = false;
+let kitAsk = null;
+onDraft(() => render());
+
+// The clients a Kit can be for here: shown in the List, on this computer, and read.
+function kitClients(columns) {
+  const here = clientsHere();
+  return columns.filter((c) => !c.hidden && !c.note && here.includes(c.id)).map((c) => c.id);
+}
+
+// The Kit here: `state` "ok" (adds go to `draft`), "choose" (no place yet), "ask" (a question
+// waits), or "lost" (the draft's project or client is not here any more: no review, only Clear kit).
+// With "ok" and a task on, `rows` are the task's skill rows with their copy, `action` the bulk
+// action, and `ready` whether the List and the map on screen are the ones asked for now.
+function kitHere(answer, shown, counts) {
+  const clients = kitClients(answer.columns);
+  const draft = draftOf();
+  const filtered = Boolean(counts) && task !== "all";
+  const picks = hasPicks();
+  let scope = "choose";
+  if (picks) {
+    const known = (data.projects || []).some((p) => p.id === draft.project);
+    const hidden = answer.columns.some((c) => c.id === draft.client && c.hidden);
+    if (kitAsk) scope = "ask";
+    else if (!known) scope = "lost";
+    else if (draft.project !== state.project) {
+      kitAsk = { yes: () => dropDraft(), no: () => switchProject(draft.project) };
+      scope = "ask";
+    } else if (clients.includes(draft.client)) scope = "ok";
+    else if (hidden) {
+      kitAsk = { yes: () => dropDraft(), no: () => chooseHidden(hiddenClients().filter((id) => id !== draft.client), []) };
+      scope = "ask";
+    } else scope = "lost";
+  } else if (draft && draft.project === startProject() && clients.includes(draft.client) && (!draft.implicit || clients.length === 1)) scope = "ok";
+  else if (startProject() && clients.length === 1) {
+    holdDraft(state.project, clients[0]).implicit = true;
+    scope = "ok";
+  }
+  if (!picks) kitOpen = false;
+  const kit = { state: scope, draft: draftOf(), filtered, picks, mark: scope === "ok" && clients.length > 1 && (filtered || picks) };
+  if (scope !== "ok" || !filtered) return kit;
+  kit.rows = kitRows(shown, libraryMapNow() || current("libraryMap"), kit.draft.client);
+  kit.action = kitAction(kit.rows, draftPicks().map((pick) => pick.id));
+  kit.ready = kitReady();
+  return kit;
+}
+
+// The List and the map on screen are the ones for the project, search and filters asked now.
+function kitReady() {
+  const listNow = cache.key === cacheKey() && cache.at >= freshness.reloadStartedAt && cache.asked.project === state.project;
+  return listNow && Boolean(libraryMapNow());
+}
+
+// The Kit as it is now, worked out again at a press: the List and task may have changed since the
+// page was drawn.
+function kitNow() {
+  const answer = cache.answer && cache.asked.project === state.project ? cache.answer : null;
+  if (!answer || state.show === "diff" || libraryMode() === "map") return null;
+  const { shown, counts } = byTask(answer, cache.asked, null);
+  const kit = kitHere(answer, shown, counts);
+  return kit.state === "ok" && kit.filtered ? kit : null;
+}
+
+// The share slot: the bulk action with a task on, Choose project and client… with no place yet, or
+// Share setup….
+function kitSlot(kit) {
+  if (kit.state !== "ok") {
+    const choose = button(KIT_WORDS.choose, () => openChooser(), "btn");
+    choose.dataset.focus = "kit:choose";
+    return choose;
+  }
+  const { action, ready } = kit;
+  const add = button(action.label, addAll, "btn");
+  add.prepend(icon("folder-plus", 14));
+  add.dataset.focus = "kit:add";
+  if (!ready || !action.add.length) add.setAttribute("aria-disabled", "true");
+  return add;
+}
+
+// The bulk add: every row the task keeps that can go in and is not in yet, or none.
+function addAll() {
+  const kit = kitNow();
+  if (!kit || !kit.ready || !kit.action.add.length) return;
+  if (kit.draft.session.addMany(kit.action.add)) say(addedWords(kit.action.add.length));
+}
+
+// A row's button: its own id in or out. An add waits for a current List and map and for room.
+function togglePick(id, name) {
+  const draft = draftOf();
+  if (!draft) return;
+  if (draft.session.picked.includes(id)) {
+    draft.session.remove(id);
+    return;
+  }
+  const kit = kitNow();
+  if (!kit || !kit.ready || kit.draft !== draft || !kit.rows.some((row) => row.id === id)) return;
+  draft.session.addMany([{ id, kind: "skill", name }]);
+}
+
+// Each row that can go in gets its Kit button: on when picked, waiting while the List or the map is
+// not current or the Kit is full.
+function markKitRows(rows, kit) {
+  if (!kit.rows) return;
+  const picked = new Set(draftPicks().map((pick) => pick.id));
+  const ids = new Map(kit.rows.filter((row) => row.id).map((row) => [`item:${row.entry.id}`, row.id]));
+  for (const row of rows) {
+    const id = ids.get(row.id);
+    if (!id) continue;
+    const on = picked.has(id);
+    row.kit = { id, picked: on, waits: !kit.ready || (!on && picked.size >= KIT_ITEMS) };
+  }
+}
+
+// Above the rows: the question, or the Kit line; then, with a task on, the room left and the rows
+// skipped.
+function kitLines(kit) {
+  const out = [];
+  if (kit.state === "ask") out.push(switchLine(() => answerKit("yes"), () => answerKit("no")));
+  else if (kit.picks && kit.draft) {
+    const { draft } = kit;
+    const line = kitLine({
+      picks: draftPicks(), where: `${projectLabel(draft.project)} · ${CLIENT_NAMES[draft.client] || draft.client}`,
+      open: kitOpen, gone: goneFrom(draft), onOpen: () => { kitOpen = !kitOpen; render(); focusKit("kit:line"); },
+      onRemove: removePick, onClear: () => draft.session.clear(),
+    });
+    if (kit.state === "lost") line.append(el("span", "muted", KIT_WORDS.lost));
+    out.push(line);
+  }
+  if (!kit.action) return out;
+  if (kit.action.room) out.push(el("p", "muted kit-room", kit.action.room));
+  if (kit.action.skipped.length) out.push(skippedNote(kit.action.skipped));
+  return out;
+}
+
+// The picks the map no longer has for the draft's client: kept, and flagged.
+function goneFrom(draft) {
+  const map = libraryMapNow();
+  if (!map || draft.project !== state.project) return new Set();
+  const here = new Set(map.groups.flatMap((group) => group.items).flatMap((item) => (item.items || {})[draft.client] || []));
+  return new Set(draftPicks().map((pick) => pick.id).filter((id) => !here.has(id)));
+}
+
+// A removal from the Kit line: focus goes on to the next pick's remove, else to Kit · N.
+function removePick(id) {
+  const ids = draftPicks().map((pick) => pick.id);
+  const next = ids[ids.indexOf(id) + 1] || ids[ids.indexOf(id) - 1];
+  draftOf().session.remove(id);
+  focusKit(next ? `kit:remove:${next}` : "kit:line");
+}
+
+function focusKit(key) {
+  const node = typeof document.querySelector === "function" ? document.querySelector(`#main [data-focus="${key}"]`) : null;
+  if (node) node.focus();
+}
+
+// Clear this Kit and switch? Its answer: yes drops the picks and goes on; no keeps the old place.
+function askFirst(yes) {
+  kitAsk = { yes: async () => { dropDraft(); await yes(); }, no: () => {} };
+  render();
+  focusKit("kit:switch");
+}
+async function answerKit(choice) {
+  const asked = kitAsk;
+  kitAsk = null;
+  if (asked) await asked[choice]();
+  render();
+}
+
+// The column head of the Kit's client, in a List of several: "Kit", which changes the client.
+function kitClientMark() {
+  const node = button("Kit", () => openChooser({ client: true }), "btn ghost small kit-client");
+  node.prepend(icon("folder", 12));
+  node.setAttribute("aria-label", "Change the Kit's client");
+  node.title = "Change the Kit's client";
+  node.dataset.focus = "kit:client";
+  return node;
+}
+
+// Choose project and client…: asks only for what is missing (`client`: the client again). On
+// Choose the Library goes to that project, shows that client and reads again; nothing is added.
+// Cancel changes nothing.
+function openChooser({ client: again = false } = {}) {
+  const columns = (cache.answer && cache.answer.columns) || [];
+  const shown = kitClients(columns);
+  let project = startProject();
+  let client = !again && shown.length === 1 ? shown[0] : "";
+  const body = el("div", "body kit-body");
+  if (!project) {
+    const where = el("div", "where-box kit-where");
+    const draw = () => where.replaceChildren(projectMenu(data.projects || [], project, (id) => { project = id; draw(); }, null, { prefix: "kit-where", all: false }));
+    draw();
+    body.append(where);
+  }
+  let pill = null;
+  if (!client) {
+    pill = kindPill(clientsHere().map((id) => [id, CLIENT_NAMES[id] || id]), (id) => { client = id; }, { start: "", key: "kit-client" });
+    pill.node.setAttribute("role", "group");
+    pill.node.setAttribute("aria-label", "Client");
+    body.append(pill.node);
+  }
+  const choose = button("Choose", () => chooseTarget(project, client), "btn primary");
+  const cancel = button(KIT_WORDS.cancel, () => closePanel(), "btn");
+  openInfo("Library", KIT_WORDS.chooseTitle, body, [choose, cancel], { mono: false });
+  if (pill) pill.place();
+}
+
+async function chooseTarget(project, client) {
+  if (!project || !client) return;
+  closePanel();
+  const draft = draftOf();
+  const apply = async () => {
+    if (hiddenClients().includes(client)) setHidden(hiddenClients().filter((id) => id !== client));
+    holdDraft(project, client).implicit = false;
+    if (project !== state.project) await switchProject(project);
+    else await loadLibrary();
+    render();
+  };
+  if (hasPicks() && (draft.project !== project || draft.client !== client)) return askFirst(apply);
+  return apply();
+}
+
+// Share setup…: with a draft, it offers to resume the draft or to clear it first, so there is
+// never a second set of picks.
+function shareButton() {
+  const open = button(SHARE, () => (hasPicks() ? resumeOrClear() : openShare()), "btn");
+  open.dataset.focus = "share:open";
+  return open;
+}
+
+function resumeOrClear() {
+  const draft = draftOf();
+  const body = el("div", "body");
+  body.append(el("p", null, `Kit · ${draftPicks().length} · ${projectLabel(draft.project)} · ${CLIENT_NAMES[draft.client] || draft.client}`));
+  const resume = button(KIT_WORDS.resume, () => {
+    closePanel();
+    kitOpen = true;
+    if (state.view === "library" && libraryMode() === "list" && state.show !== "diff") render();
+    else go("library", { mode: "list", show: "mine" });
+    focusKit("kit:line");
+  }, "btn primary");
+  const clear = button(KIT_WORDS.clear, () => {
+    dropDraft();
+    return openShare();
+  }, "btn");
+  openInfo("Library", SHARE_TITLE, body, [resume, clear], { mono: false });
+}
+
+// A skill's Details while the Kit is in use (a task on, or picks): why it cannot go in, or, for a
+// skill another source has by name too, its own add when its exact copy is known. Null when its
+// row has the Kit button, or there is no Kit here.
+export function kitDetails(id) {
+  const found = listSkill(id);
+  const draft = draftOf();
+  if (!found || !draft || draft.project !== state.project || (task === "all" && !hasPicks())) return null;
+  const [row] = kitRows({ groups: [{ items: [found.entry] }] }, libraryMapNow() || current("libraryMap"), draft.client);
+  if (row.id) return null;
+  const box = el("div", "skill-switch");
+  box.append(el("p", "sw-scope", "Kit"), el("p", null, row.why));
+  if (!row.alone) return box;
+  const name = found.entry.name;
+  const on = () => draft.session.picked.includes(row.alone);
+  const toggle = button("", () => {
+    if (on()) draft.session.remove(row.alone);
+    else if (kitReady() && draft.session.picked.length < KIT_ITEMS) draft.session.addMany([{ id: row.alone, kind: "skill", name }]);
+    show();
+  }, "btn small");
+  const show = () => {
+    toggle.textContent = on() ? "Remove from kit" : "Add to kit";
+    toggle.setAttribute("aria-label", on() ? `Remove ${name} from kit` : `Add ${name} to kit`);
+  };
+  show();
+  box.append(toggle);
+  return box;
 }
 
 // The List's skill a row's Details show (`id`: "item:<id>"), the answer it is in and that
@@ -574,7 +867,8 @@ export function hideButton(column, shown) {
   if (!shown.some((c) => !c.note && c.id !== column.id)) return null;
   const at = shown.findIndex((c) => c.id === column.id);
   const next = shown[at + 1];
-  const node = button("−", () => chooseHidden([...new Set([...hiddenClients(), column.id])], [next && `hide:${next.id}`, "hidden:show"]), "btn ghost small hide-col");
+  const hide = () => chooseHidden([...new Set([...hiddenClients(), column.id])], [next && `hide:${next.id}`, "hidden:show"]);
+  const node = button("−", () => (hasPicks() && draftOf().client === column.id ? askFirst(hide) : hide()), "btn ghost small hide-col");
   node.setAttribute("aria-label", `Hide ${column.name}`);
   node.dataset.focus = `hide:${column.id}`;
   return node;
@@ -727,7 +1021,7 @@ function letGoList() {
 
 // The tree grid: a head row with Name and the clients, then a row each. The arrows move, Right
 // opens and Left folds, Enter opens Details (dom.js gridKey).
-function listGrid(rows, columns) {
+function listGrid(rows, columns, kitClient = null) {
   if (!rows.some((r) => r.id === onList.current)) onList.current = rows[0].id;
   const showing = isPanelOpen() && panelState.current && panelState.current.type === "library" ? panelState.current.id : null;
   if (onList.selected !== showing) onList.selected = null;
@@ -735,7 +1029,7 @@ function listGrid(rows, columns) {
   grid.setAttribute("role", "treegrid");
   grid.setAttribute("aria-label", "Plugins and skills by client");
   grid.style.setProperty("--tg-cols", `minmax(0, 1fr) repeat(${columns.length}, ${CELL_W}px)`);
-  grid.append(headRow(columns));
+  grid.append(headRow(columns, kitClient));
   onList.nodes = new Map();
   onList.rows = new Map(rows.map((row) => [row.id, row]));
   setListOnly(rows.filter((row) => row.account).map(accountBlock));
@@ -750,7 +1044,7 @@ function listGrid(rows, columns) {
 
 // Name, then each client: its tile, its name and its "−"; a client Kitden could not read says so
 // under its name.
-function headRow(columns) {
+function headRow(columns, kitClient = null) {
   const head = el("div", "tg-head");
   head.setAttribute("role", "row");
   head.append(gridCell("columnheader", null, "Name"));
@@ -759,6 +1053,7 @@ function headRow(columns) {
     const who = el("span", "who");
     who.append(mark(column.id), el("span", null, column.name));
     th.append(who);
+    if (column.id === kitClient) th.append(kitClientMark());
     const hide = hideButton(column, columns);
     if (hide) th.append(hide);
     if (column.note) th.append(el("span", "muted", column.note));
@@ -781,6 +1076,13 @@ function listRow(row, columns, { current, selected }) {
     const meta = el("span", "meta", row.meta);
     if (row.kind === "group") meta.title = row.meta;
     name.append(meta);
+  }
+  if (row.kit) {
+    const { id, picked, waits } = row.kit;
+    const pick = rowButton(row.name, picked, waits, () => togglePick(id, row.name));
+    pick.dataset.focus = `kit:${row.id}`;
+    pick.tabIndex = current ? 0 : -1;
+    name.append(pick);
   }
   node.append(name);
   if (row.kind === "group") name.setAttribute("aria-colspan", String(columns.length + 1));
@@ -827,7 +1129,7 @@ function finish(rows) {
 const cellKey = (cell) => `${cell.state}|${cell.where || ""}|${cell.add ? cell.add.label : ""}`;
 
 // Move the Tab key, and focus, to another row (and to the buttons in its client cells).
-const cellButtons = (node) => [...node.children].slice(1).flatMap((cell) => [...cell.children].filter((control) => control.tagName === "BUTTON"));
+const cellButtons = (node) => [...node.children].flatMap((cell) => [...cell.children].filter((control) => control.tagName === "BUTTON"));
 function focusRow(id) {
   onList.current = id;
   focusTreeRow(onList.nodes.values(), id, cellButtons);

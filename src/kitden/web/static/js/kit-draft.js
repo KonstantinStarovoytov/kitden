@@ -1,0 +1,184 @@
+// The Kit draft (Library → List → Installed): skills picked from the filtered List for one project
+// and one client, to share as a Kit. One draft, in this tab's memory only: not in the address, in
+// storage or in a log; a reload ends it. A pick asks the server nothing, queues no install and
+// calls no Apply. Its picks are a Share setup… session's (kit-share.js shareSession), so its review
+// asks /api/kits/export like the panel does.
+//
+// What the List asks it: `kitRows` (each skill row the task keeps, with the copy it would add or
+// why none), `kitAction` (the bulk action's words and what it adds), `draftOf` / `holdDraft` /
+// `dropDraft` (the draft for a place), and the nodes below. What it tells the List: `onDraft(fn)`
+// runs after each change of the picks, once per change.
+import { button, el, icon, plural } from "./dom.js";
+import { KIT_ITEMS, shareSession } from "./kit-share.js";
+import { CLIENT_NAMES } from "./parts.js";
+import { onRead } from "./store.js";
+import { STATE_WORDS } from "./words.js";
+
+export const KIT_WORDS = {
+  choose: "Choose project and client…",
+  chooseTitle: "Choose project and client",
+  allAdded: "All added",
+  none: "No skills to add",
+  clear: "Clear kit",
+  switch: "Clear this Kit and switch?",
+  clearSwitch: "Clear and switch",
+  cancel: "Cancel",
+  resume: "Resume kit",
+  gone: STATE_WORDS.missing,
+  lost: "Its project or client is not here any more.",
+};
+// Why a skill row cannot go in. The server says it for a copy it knows (library_map.py KIT_WHY);
+// these are what only the List knows.
+export const KIT_WHY = {
+  missing: (client) => `Not in ${CLIENT_NAMES[client] || client}`,
+  same: "Another source has a skill with this name",
+  other: "Another skill with this name loads here",
+  unresolved: "Kitden cannot tell which copy loads here",
+};
+
+// The one draft: its place and its session. `heard` runs after a change of its picks.
+let draft = null;
+let heard = () => {};
+export const onDraft = (fn) => { heard = fn; };
+// A read of the setup after a review was asked makes that review stale (kit-share.js).
+onRead((began) => { if (draft) draft.session.read(began); });
+
+export const draftOf = () => draft;
+export const draftPicks = () => (draft ? draft.session.picked.map((id) => draft.session.items.find((item) => item.id === id) || { id, kind: "skill", name: id }) : []);
+export const hasPicks = () => draftPicks().length > 0;
+
+// The draft for this place: the same one when the place is the same, else a new empty one. The
+// ids of another place never come along.
+export function holdDraft(project, client) {
+  if (draft && draft.project === project && draft.client === client) return draft;
+  const session = shareSession({ show: () => heard() });
+  session.hold({ project, client });
+  draft = { project, client, session };
+  return draft;
+}
+
+export function dropDraft() {
+  if (draft) draft.session.drop();
+  draft = null;
+}
+
+// Each skill row the List keeps (`answer`: the filtered answer), once, in list order, folded groups
+// too, joined with the map's entry of the same row key: { entry, id } with the exact inventory id
+// for `client`, or { entry, why }. A skill another source has by name too is left out of the bulk
+// action; `alone` is its copy when it is known, which Details may add on its own.
+export function kitRows(answer, map, client) {
+  const mapped = new Map(((map && map.groups) || []).flatMap((group) => group.items || []).map((item) => [item.id, item]));
+  const seen = new Set();
+  const rows = [];
+  for (const group of (answer && answer.groups) || []) {
+    for (const entry of group.items) {
+      if (entry.kind !== "skill" || seen.has(entry.id)) continue;
+      seen.add(entry.id);
+      rows.push({ entry, ...kitCopy(entry, mapped.get(entry.id), client) });
+    }
+  }
+  return rows;
+}
+
+export function kitCopy(entry, mapped, client) {
+  const cell = (entry.cells || {})[client];
+  const copies = mapped && mapped.kit;
+  const kit = copies ? copies[client] : null;
+  if (!cell || cell.state === "none" || (copies && !kit)) return { why: KIT_WHY.missing(client) };
+  if (!kit) return { why: KIT_WHY.unresolved };
+  if (kit.why) return { why: kit.why };
+  if (cell.state !== "on") return { why: cell.state === "review" ? KIT_WHY.other : KIT_WHY.unresolved };
+  if (entry.same_name) return { why: KIT_WHY.same, alone: kit.id };
+  return { id: kit.id };
+}
+
+// The bulk action for `rows` with `picked` (ids) in the draft: its words, the items it adds (none
+// past the limit: no part is added) and, past it, the room left; and the rows it skips.
+export function kitAction(rows, picked, limit = KIT_ITEMS) {
+  const items = [];
+  for (const row of rows) if (row.id && !items.some((item) => item.id === row.id)) items.push({ id: row.id, kind: "skill", name: row.entry.name });
+  const have = new Set(picked);
+  const fresh = items.filter((item) => !have.has(item.id));
+  const skipped = rows.filter((row) => !row.id);
+  if (!fresh.length) return { label: items.length ? KIT_WORDS.allAdded : KIT_WORDS.none, add: [], room: have.size >= limit ? roomWords(have.size, limit) : null, skipped };
+  const label = fresh.length < items.length ? `Add ${fresh.length} more` : `Add ${fresh.length} to kit`;
+  const over = have.size + fresh.length > limit;
+  return { label, add: over ? [] : fresh, room: over ? roomWords(have.size, limit) : null, skipped };
+}
+
+export const roomWords = (count, limit = KIT_ITEMS) => (count < limit ? `${count} selected. Choose up to ${limit - count} more.` : `${count} selected, the most a Kit holds.`);
+
+// The words said once after a bulk add.
+export const addedWords = (count) => `${plural(count, "skill", "skills")} added to the Kit`;
+
+// A row's quiet folder-plus, a tick once picked; it adds or removes only its own id. `waits`: the
+// List or the map is not current, so an add does nothing (a removal still works).
+export function rowButton(name, picked, waits, press) {
+  const node = button("", press, picked ? "btn ghost small kit-pick on" : "btn ghost small kit-pick");
+  node.append(icon(picked ? "check" : "folder-plus", 14));
+  node.setAttribute("aria-label", picked ? `Remove ${name} from kit` : `Add ${name} to kit`);
+  node.setAttribute("aria-pressed", String(picked));
+  if (waits && !picked) node.setAttribute("aria-disabled", "true");
+  return node;
+}
+
+// The Kit line above the rows: Kit · N opens a list of every pick (those the task hides too), each
+// with its remove, and Clear kit; the place shows beside it. `gone`: picks no longer in the setup.
+export function kitLine({ picks, where, open, gone, onOpen, onRemove, onClear }) {
+  const line = el("div", "kit-line");
+  line.setAttribute("role", "group");
+  line.setAttribute("aria-label", "Kit");
+  const toggle = button("", onOpen, "btn small toggle kit-open");
+  toggle.append(icon("folder", 14), el("span", null, `Kit · ${picks.length}`), icon("chevron-down", 12));
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.dataset.focus = "kit:line";
+  line.append(toggle, el("span", "muted kit-where", where));
+  if (!open) return line;
+  const list = el("div", "kit-picks");
+  const items = el("ul", "kit-chips");
+  items.setAttribute("aria-label", "Kit skills");
+  for (const pick of picks) {
+    const chip = el("li", gone.has(pick.id) ? "kit-chip gone" : "kit-chip");
+    chip.append(el("span", "kit-name", pick.name));
+    if (gone.has(pick.id)) chip.append(el("span", "muted", KIT_WORDS.gone));
+    const remove = button("", () => onRemove(pick.id), "btn ghost small kit-x");
+    remove.append(icon("x", 12));
+    remove.setAttribute("aria-label", `Remove ${pick.name} from kit`);
+    remove.dataset.focus = `kit:remove:${pick.id}`;
+    chip.append(remove);
+    items.append(chip);
+  }
+  const clear = button(KIT_WORDS.clear, onClear, "btn ghost small");
+  clear.dataset.focus = "kit:clear";
+  list.append(items, clear);
+  list.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    onOpen();
+  });
+  line.append(list);
+  return line;
+}
+
+// The question before a change that would drop the picks: Clear and switch, or Cancel.
+export function switchLine(yes, no) {
+  const line = el("div", "kit-line kit-ask");
+  line.setAttribute("role", "group");
+  line.setAttribute("aria-label", "Kit");
+  const clear = button(KIT_WORDS.clearSwitch, yes, "btn small");
+  clear.dataset.focus = "kit:switch";
+  const cancel = button(KIT_WORDS.cancel, no, "btn ghost small");
+  cancel.dataset.focus = "kit:cancel";
+  line.append(el("strong", null, KIT_WORDS.switch), clear, cancel);
+  return line;
+}
+
+// The skipped rows, in a short summary that opens: each name and why.
+export function skippedNote(skipped) {
+  const box = el("details", "kit-skipped");
+  box.append(el("summary", null, `${skipped.length} skipped`));
+  const list = el("ul");
+  for (const row of skipped) list.append(el("li", null, `${row.entry.name} · ${row.why}`));
+  box.append(list);
+  return box;
+}
