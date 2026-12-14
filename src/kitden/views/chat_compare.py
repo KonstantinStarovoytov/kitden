@@ -9,7 +9,7 @@ absence), no pending change."""
 
 import os
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -183,13 +183,11 @@ def resolve_pair(
             found = picked_chat(which, root, chat, project)
             if found is None or found.chat != chat or not belongs_to(_sent(found).folder, project):
                 return Unavailable(words.PAIR_NO_CHAT)
-            # A later list Kitden could not read, or a later Codex block with no skill line: the
-            # one read is no longer the chat's.
-            if _sent(found).lost == "full" or (isinstance(found, CodexSent) and found.outdated):
+            # The list the card shows in All projects is the chat's read in every folder.
+            everywhere = picked_chat(which, root, chat, None)
+            if not (_clean(found) and _clean(everywhere)):
                 return Unavailable(words.PAIR_NO_CHAT)
-            # The list the card shows in All projects is the chat's read in every folder: a list
-            # put together in two folders, or one another folder's list changes, is not judged.
-            if _sent(found).mixed or picked_chat(which, root, chat, None) != found:
+            if _sent(found).mixed or not _same_read(found, everywhere):
                 return Unavailable(words.PAIR_FOLDERS)
             pair.append(found)
         # One log per id: with two, which one the chat is is not known (the newest is no proof).
@@ -204,6 +202,23 @@ def resolve_pair(
     return pair[0], pair[1]
 
 
+def _clean(found: Found | None) -> bool:
+    """The rule: a chat is compared only when Kitden read every skill list of it cleanly
+    (`SentList.unclean`, `CodexSent.unclean`), and no later Codex block left its list out."""
+    if found is None:
+        return False
+    if isinstance(found, CodexSent):
+        return not (found.unclean or found.outdated)
+    return not found.unclean
+
+
+def _same_read(scoped: Found, everywhere: Found | None) -> bool:
+    """The two reads of a chat hold the same evidence, field by field: the skills and their
+    texts, and the flags and times behind them, which the records' own equality leaves out. A
+    list put together in two folders, or one another folder changes, is not judged."""
+    return everywhere is not None and asdict(scoped) == asdict(everywhere)
+
+
 def observe(
     inventory, home: Path, codex_home: Path, claude: ClaudeFolder, found: Found
 ) -> Observed:
@@ -214,28 +229,17 @@ def observe(
 
 
 def _claude_observed(inventory, home: Path, claude: ClaudeFolder, found: SentList) -> Observed:
-    """Claude Code sends each skill of its list, by name at least: a list Kitden reads holds
-    every skill it counts (`skillCount`), so it is complete, unless a later list of added skills
-    could not be read."""
+    """Claude Code sends each skill of its list, by name at least: a list Kitden read cleanly
+    (`_clean`) holds every skill it counts (`skillCount`), so it is complete."""
     rows, _, _ = _claude_rows(inventory, home, claude, found)
-    # The last full list's time: a list of added skills moves `at` on, and the text of the full
-    # list's skills was sent before it.
-    at_ms = int(_time(found.full or found.at) * 1000)
+    # The last full list's own time: a list of added skills moves `at` on, and the text of the
+    # full list's skills was sent before it.
+    at_ms = int(_time(found.full) * 1000)
     # The cap the full list had is not in the log, and today's settings are no record of it;
     # it was at least the longest text that list sent (one cap for every description).
     least = max((len(r.sent) for r in rows if r.sent is not None and not r.added), default=0)
-    lines = tuple(Seen(r.name, "", _claude_line(found, r, at_ms, least)) for r in rows)
-    return Observed(lines, not found.lost)
-
-
-def _claude_line(found: SentList, row: _Row, at_ms: int, least: int) -> Observation:
-    """A name the list holds no line for is not a bare name: what was sent is not known. A name
-    one list of added skills holds twice: which line counts is not known."""
-    if row.name in found.repeated:
-        return unknown(words.UNKNOWN_REPEATED)
-    if row.name in found.missing:
-        return unknown(words.UNKNOWN_LIST_INCOMPLETE)
-    return _claude_seen(row, at_ms, least)
+    lines = tuple(Seen(r.name, "", _claude_seen(r, at_ms, least)) for r in rows)
+    return Observed(lines, True)
 
 
 def _claude_seen(row: _Row, at_ms: int, least: int) -> Observation:
@@ -355,9 +359,9 @@ def _result(a: Observation, b: Observation) -> Literal["changed", "unchanged", "
 
 
 def _lost(found: Found) -> bool:
-    """The chat's list as read lost lines: Codex lines of a shape Kitden does not know, or a
-    Claude Code list of added skills it could not read."""
-    return found.lost if isinstance(found, CodexSent) else bool(found.lost)
+    """The chat's list as read lost lines: Codex lines with a skill line's mark that Kitden
+    could not read. A Claude Code list that lost any is not compared (`_clean`)."""
+    return isinstance(found, CodexSent) and found.lost
 
 
 def _model(found: Found) -> str | None:
@@ -394,16 +398,11 @@ def _differ(a: object, b: object) -> bool:
 
 def _earlier(left: SentList, right: SentList) -> Literal["left", "right"] | None:
     """The chat whose list was last changed before the other's last full list was sent; None
-    when neither was, a time does not read, a Claude Code full list has no time of its own (it
-    would take a later list's), a list's span runs backwards, or the dates the sides show
-    (`typed or at`) read the other way."""
-    if any(s.client == "claude_code" and not s.full for s in (left, right)):
-        return None
+    when neither was, a date the sides show (`typed or at`) does not read, or those dates read
+    the other way. Every list's own time reads and runs forward (`_clean`)."""
     spans = [(_time(s.full or s.at), _time(s.at)) for s in (left, right)]
     shown = [_time(s.typed or s.at) for s in (left, right)]
-    if not all(t for span in spans for t in span) or not all(shown):
-        return None
-    if any(start > end for start, end in spans):
+    if not all(shown):
         return None
     if spans[0][1] < spans[1][0] and shown[0] < shown[1]:
         return "left"

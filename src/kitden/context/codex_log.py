@@ -8,7 +8,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypeGuard
 
-from kitden.context.claude_log import YOU, SentList, Unreadable, _changed_last, chat_id_ok, newest
+from kitden.context.claude_log import (
+    YOU,
+    SentList,
+    Unreadable,
+    _changed_last,
+    _time,
+    chat_id_ok,
+    newest,
+)
 from kitden.local_gateway.project import belongs_to
 
 CLIENT = "codex"
@@ -69,10 +77,13 @@ class CodexSent:
     # lines Kitden does not know, which it skipped. `outdated`: a later skills block has no
     # skill line (empty, or only an omitted count), so this list is no longer the chat's.
     # `model_moved`: turns after the list name another model than the one the list was sent
-    # with (or than each other), so the list's model may be a later turn's.
+    # with (or than each other), so the list's model may be a later turn's. `unclean`: a line
+    # of the list has a colon with no text (`_blank`), the list has no time of its own, or a
+    # skills block's time is before the one's before it.
     lost: bool = field(default=False, compare=False)
     outdated: bool = field(default=False, compare=False)
     model_moved: bool = field(default=False, compare=False)
+    unclean: bool = field(default=False, compare=False)
 
     @property
     def at(self) -> str:
@@ -120,6 +131,7 @@ class _Listed:
     omitted: int = 0
     block: bool = False  # a skills block was there, with lines or not
     lost: bool = False  # it has `- ` lines Kitden does not know
+    blank: bool = False  # a skill line has a colon with no text (`_blank`)
 
 
 def _folder(name: str) -> str:
@@ -138,6 +150,15 @@ def _line(text: str, roots: dict[str, str]) -> tuple[str, str, str, str] | None:
         path = f"{m['root']}/{_folder(m['name'])}/SKILL.md"
         return m["name"], m["desc"] or "", _resolve(path, roots), f"[{m['root']}]"
     return None
+
+
+def _blank(text: str) -> bool:
+    """A skill line with only spaces after its colon: a name-only line has nothing there
+    (`- name: (file: path)`, `- name [root]`)."""
+    if m := ENTRY.match(text) or PACKAGE.match(text):
+        return m["desc"] != "" and not m["desc"].strip()
+    m = SHORT.match(text)
+    return m is not None and m["desc"] is not None and not m["desc"].strip()
 
 
 def _entries(entry: dict) -> _Listed | None:
@@ -167,7 +188,8 @@ def _entries(entry: dict) -> _Listed | None:
                 and _line(ln, roots) is None
                 for ln in lines
             )
-            return _Listed(found, rows, counts[-1] if counts else 0, True, lost)
+            blank = any(_blank(ln) for ln in lines)
+            return _Listed(found, rows, counts[-1] if counts else 0, True, lost, blank)
     return _Listed([], ())
 
 
@@ -203,6 +225,8 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
     outdated = False  # a later skills block has no skill line
     then: str | None = None  # the model when the list was sent
     later: set[str] = set()  # the models of the turns after it
+    last = 0.0  # the time of the skills block before
+    backwards = False  # a skills block's time is before the one's before it
     with path.open(encoding="utf-8", errors="replace") as lines:
         for line in lines:
             if meta is None:
@@ -243,6 +267,9 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
                 elif entry.get("type") == "response_item":
                     listed = _entries(entry)
                     at = str(entry.get("timestamp", ""))
+                    if listed is None or listed.block:
+                        backwards = backwards or _time(at) < last
+                        last = max(last, _time(at))
                     if listed is None:
                         found, odd = None, at
                     elif listed.lines:
@@ -272,8 +299,18 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
     shown = tuple(shown for _, _, _, shown in listed.lines)
     window = next(iter(windows)) if len(windows) == 1 else None
     moved = len(later | ({then} if then else set())) > 1
+    unclean = backwards or not _time(at) or listed.blank
     return CodexSent(
-        sent, paths, shown, listed.roots, window, listed.omitted, listed.lost, outdated, moved
+        sent,
+        paths,
+        shown,
+        listed.roots,
+        window,
+        listed.omitted,
+        listed.lost,
+        outdated,
+        moved,
+        unclean,
     )
 
 

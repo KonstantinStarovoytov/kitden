@@ -27,6 +27,8 @@ HUMAN = re.compile(rb'"turnOrigin"\s*:\s*"human"')
 STAMP = re.compile(rb'"timestamp"\s*:\s*"([^"]*)"')
 ASSISTANT = re.compile(r'"type"\s*:\s*"assistant"')
 MODEL = re.compile(r'"model"\s*:\s*"([^"]*)"')
+# A line of a list's content in the shape of a skill's (`_find_entry`), whatever the name.
+LINE = re.compile(r"^- [^\s:()]+(?: \([^\s()]+\))?(?=:|\n|\Z)", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -50,13 +52,12 @@ class SentList:
     # or the log has no marks.
     typed: str = field(default="", compare=False)
     chat: str = field(default="", compare=False)  # the log's file name without `.jsonl`
-    # Evidence for comparing two chats, which Context does not use. `missing`: names the list
-    # holds no line for (read as name only above). `repeated`: names a list of added skills
-    # holds twice. `lost`: a later list Kitden could not read, "full" or "added"; "" for none.
-    # `mixed`: a list of added skills came from another folder than the full list.
-    missing: frozenset[str] = field(default=frozenset(), compare=False)
-    repeated: frozenset[str] = field(default=frozenset(), compare=False)
-    lost: str = field(default="", compare=False)
+    # Evidence for comparing two chats, which Context does not use. `unclean`: a list of the
+    # chat as read (`_read_chat`) was not read cleanly: skipped or not parsed, a name with no
+    # line or a line of no name (`_split`), a colon with no text, a name twice, or no time of its
+    # own or one before the list's before it. `mixed`: a list of added skills came from another
+    # folder than the full list.
+    unclean: bool = field(default=False, compare=False)
     mixed: bool = field(default=False, compare=False)
 
 
@@ -90,10 +91,12 @@ def _find_entry(content: str, name: str, at: int) -> re.Match[str] | None:
 
 def _split(
     names: list[str], content: str
-) -> tuple[tuple[tuple[str, str | None], ...], dict[str, str], frozenset[str]]:
-    """The skills, the shown names that are more than the name, and the names with no line
-    (read as name only). Entries start at `- <name>` for each name, in order; a `- ` line in a
-    description stays."""
+) -> tuple[tuple[tuple[str, str | None], ...], dict[str, str], bool]:
+    """The skills, the shown names that are more than the name, and whether the list reads
+    cleanly. Entries start at `- <name>` for each name, in order; a `- ` line in a description
+    stays, and a name with no line is read as name only. Clean: every name once, each with its
+    own line; no line of a name's shape (`LINE`) that starts no entry; no text after a bare name;
+    no colon with no text after it."""
     found = []
     at = 0
     for name in names:
@@ -103,19 +106,23 @@ def _split(
             at = entry.end()
     skills = []
     shown = {}
-    missing = set()
+    clean = len(set(names)) == len(names)
     for i, name in enumerate(names):
         entry = found[i]
         if entry is None:
             skills.append((name, None))
-            missing.add(name)
+            clean = False
             continue
         stop = next((e.start() for e in found[i + 1 :] if e is not None), len(content))
         rest = content[entry.end() : stop].removesuffix("\n")
-        skills.append((name, rest[1:].removeprefix(" ") if rest.startswith(":") else None))
+        text = rest[1:].removeprefix(" ") if rest.startswith(":") else None
+        skills.append((name, text))
+        clean = clean and (text.strip() != "" if text is not None else rest == "")
         if entry["shown"] != name:
             shown[name] = entry["shown"]
-    return tuple(skills), shown, frozenset(missing)
+    starts = {e.start() for e in found if e is not None}
+    clean = clean and all(m.start() in starts for m in LINE.finditer(content))
+    return tuple(skills), shown, clean
 
 
 def _added(skills: tuple, added: tuple) -> tuple[tuple[str, str | None], ...]:
@@ -181,7 +188,8 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
     typed = ""
     model = None  # the last model so far
     answered = True  # a model has answered the last full list
-    lost = ""  # a list after the last full one that Kitden skipped: "full" or "added"
+    unclean = False  # a list read was not read cleanly (`SentList.unclean`)
+    last = 0.0  # the time of the list before
     with path.open(encoding="utf-8", errors="replace") as lines:
         for line in lines:
             if '"turnOrigin"' in line:
@@ -204,6 +212,7 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
                 try:
                     entry = json.loads(line)
                 except ValueError:  # a line still being written
+                    unclean = True
                     continue
                 attachment = entry.get("attachment") if isinstance(entry, dict) else None
                 if not isinstance(attachment, dict) or attachment.get("type") != "skill_listing":
@@ -219,13 +228,19 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
                 version = entry.get("version")
                 version = version if isinstance(version, str) else ""
                 at = str(entry.get("timestamp", ""))
+                unclean = unclean or not _time(at) or _time(at) < last
+                last = max(last, _time(at))
                 if not _known_shape(attachment):
                     result = Unreadable(CLIENT, version, at)
+                    unclean = True
                     continue
-                if attachment.get("skillCount") != len(attachment["names"]):  # cut short
-                    lost = "full" if attachment["isInitial"] or lost == "full" else "added"
+                # Cut short, or added skills with no full list before them: skipped.
+                cut = attachment.get("skillCount") != len(attachment["names"])
+                if cut or not (attachment["isInitial"] or isinstance(result, SentList)):
+                    unclean = True
                     continue
-                skills, shown, missing = _split(attachment["names"], attachment["content"])
+                skills, shown, clean = _split(attachment["names"], attachment["content"])
+                unclean = unclean or not clean
                 if attachment["isInitial"]:
                     result = SentList(
                         CLIENT,
@@ -237,13 +252,10 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
                         skills,
                         shown,
                         full=at,
-                        missing=missing,
                     )
                     answered = False
-                    lost = ""
                 elif isinstance(result, SentList):
                     new = {name for name, _ in skills}
-                    twice = {name for name, _ in skills if attachment["names"].count(name) > 1}
                     kept = {name: text for name, text in result.shown.items() if name not in new}
                     result = replace(
                         result,
@@ -251,8 +263,6 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
                         skills=_added(result.skills, skills),
                         shown=kept | shown,
                         added=result.added | new,
-                        missing=(result.missing - new) | missing,
-                        repeated=result.repeated | twice,
                         mixed=result.mixed or entry.get("cwd") != result.folder,
                     )
             elif '"model"' in line and ASSISTANT.search(line):
@@ -268,7 +278,7 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
     if mine and (kind != YOU or (marked and not typed)):
         return None
     found = replace(result, kind=kind, typed=typed, chat=path.stem)
-    return replace(found, lost=lost) if isinstance(found, SentList) else found
+    return replace(found, unclean=unclean) if isinstance(found, SentList) else found
 
 
 def _time(at: str) -> float:
