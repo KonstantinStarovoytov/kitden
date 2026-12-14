@@ -1508,6 +1508,38 @@ test('Share setup… with a draft offers to resume it or clear it first', async 
   }
 });
 
+test('Resume kit gives focus to Kit · N once the List has drawn it', async () => {
+  const drawer = pages['#drawer'];
+  // The page's focus lookup by `data-focus`, on the fake DOM.
+  const find = document.querySelector;
+  const focused = [];
+  document.querySelector = (selector) => {
+    const key = /data-focus="([^"]+)"/.exec(selector)?.[1];
+    if (!key) return find(selector);
+    const hit = walk(main).find((n) => n.dataset.focus === key) || null;
+    if (hit) focused.push([key, Boolean(node(main, 'kit:line'))]);
+    return hit;
+  };
+  try {
+    await showKit();
+    await pickTask('UI & design');
+    await press(slot());
+    await pickTask('All items');
+    await press(slot());
+    const resume = walk(drawer).find((n) => n.tagName === 'BUTTON' && n.textContent === 'Resume kit');
+    await press(resume);
+    const line = node(main, 'kit:line');
+    assert.equal(line.getAttribute('aria-expanded'), 'true');
+    assert.equal(document.activeElement, line);
+    assert.deepEqual(focused.at(-1), ['kit:line', true]);
+    await press(line);
+  } finally {
+    document.querySelector = find;
+    drawer.replaceChildren();
+    await endKit();
+  }
+});
+
 test("Details say why a skill cannot go in, and add a same-name skill's known copy on its own", async () => {
   const { kitDetails } = await import('../../src/kitden/web/static/js/library.js');
   const more = [kitSkill('twin', ['testing'], { same_name: true })];

@@ -550,8 +550,11 @@ function kitPlace(columns) {
 const kitFree = () => Boolean(cache.answer) && !kitBlocked(draftOf(), kitPlace(cache.answer.columns));
 
 // Review kit, checked again at the press.
+// Safari does not focus a clicked button: focus it first, so Edit kit gives focus back to it.
 function reviewKit() {
-  if (hasPicks() && kitFree()) reviewDraft();
+  if (!hasPicks() || !kitFree()) return;
+  focusKit("kit:review");
+  reviewDraft();
 }
 
 // The List and the map on screen are the ones for the project, search and filters asked now.
