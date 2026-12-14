@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-91 cases with a test · 8 with no test yet.
+92 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1501,7 +1501,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 22</summary>
+<summary><b>Kit draft</b> · 23</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1813,6 +1813,19 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as L86. **Other**; Enter on **Add 47 to Kit**; **Testing**; Enter on **Add 3 to Kit** | **Kit · 50**; "50 selected, the most a Kit holds." stands first on the line and its start is in view; the place follows; the title holds both; "3 skills added to the Kit. 50 selected, the most a Kit holds." is said |
+
+</details>
+<details>
+<summary>L91. A review made while the server's scan ran goes stale when the scan ends</summary>
+
+**Why:** its document was read from the old setup, and an open menu holds back the page's read after the scan<br>
+**Test:** `test_kits.py::test_a_review_made_while_the_server_scan_ran_goes_stale_when_it_ends`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **Testing**; **Add 3 to Kit**; **Review Kit** | "3 ready"; **Download** |
+| 2 | Open the Task menu; the server's scan ends | **Download** goes; **Review Kit** in the review |
 
 </details>
 

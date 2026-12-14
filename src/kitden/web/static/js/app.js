@@ -328,8 +328,10 @@ function listen() {
     // reads them again.
     events.addEventListener("versions", () => document.dispatchEvent(new CustomEvent("kitden:versions")));
     // The tray asks whether its files changed since the preview (checkTrayStale), also while
-    // someone types: only the page's redraw waits.
+    // someone types: only the page's redraw waits. A Kit document made while the scan ran is
+    // from the old setup: it goes stale now, not when the deferred read starts.
     events.addEventListener("rescan_finished", () => {
+      readStarts();
       $("#topbar").classList.remove("scanning");
       checkTrayStale().catch(reportError);
       liveRefresh();

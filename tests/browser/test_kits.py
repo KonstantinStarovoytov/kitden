@@ -2121,6 +2121,36 @@ def test_a_rescan_drops_the_document_before_its_reads_end(browser, atlas, tmp_pa
         }
 
 
+def test_a_review_made_while_the_server_scan_ran_goes_stale_when_it_ends(browser, atlas):
+    """A document made while the server's scan ran was read from the old setup: when the scan
+    ends it is dropped, even while an open menu holds back the page's own read."""
+    with open_tab(browser, atlas.url) as page:
+        held: list = []
+        page.route("**/api/events", lambda r: held.append(r))
+        page.reload()
+        main = page.locator("#main")
+        panel = page.locator("#drawer")
+        download = panel.get_by_role("button", name="Download", exact=True)
+        atlas_list(page, atlas)
+        press_task(page, "Testing")
+        main.locator('[data-focus="kit:add"]').click()
+        review_kit(page)
+        expect(note(panel)).to_have_text("3 ready")
+        expect(download).to_be_visible()
+        # An open menu in the List holds back the page's read after the scan.
+        page.locator('#main [data-focus="filter:task"]').focus()
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("listbox", name="Tasks")).to_be_visible()
+        assert held, "the page's event stream"
+        held[-1].fulfill(
+            status=200,
+            headers={"Content-Type": "text/event-stream"},
+            body="retry: 600000\nevent: rescan_finished\ndata: {}\n\n",
+        )
+        expect(download).to_be_hidden()
+        expect(panel.get_by_role("button", name="Review Kit")).to_be_visible()
+
+
 @pytest.mark.parametrize("width", [390, 1280])
 def test_a_pick_that_no_longer_fits_is_named_on_the_line(browser, atlas, width):
     """A picked skill gone after a rescan: its name and why stand where Review Kit stood, in the
