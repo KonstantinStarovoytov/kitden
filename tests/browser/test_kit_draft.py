@@ -77,9 +77,9 @@ def walk_to(page, main, name: str) -> None:
 
 @pytest.mark.parametrize("width", [390, 520, 1280])
 def test_keys_build_a_kit_from_two_tasks(page, demo, width):
-    """From 520 px up a row's own button adds a skill; under 520 px rows have none, and the bulk
-    action and the Kit line do it all."""
-    wide = width >= 520
+    """Where a name has room (three clients: from 768 px) a row's own button adds a skill;
+    elsewhere rows have none, and the bulk action, the Kit line and Details do it all."""
+    wide = width >= 768
     page.set_viewport_size({"width": width, "height": 900})
     posts: list[str] = []
     page.on("request", lambda request: request.method != "GET" and posts.append(request.url))
@@ -312,25 +312,59 @@ def test_review_kit_ends_where_the_list_ends(page, demo, width):
     assert abs(end - table) < 1, (end, table)
 
 
-@pytest.mark.parametrize("width", [520, 560])
-def test_a_rows_kit_button_leaves_the_name_its_room_from_520_px(page, demo, width):
-    """From 520 px the button shows; the name keeps its floor and the two never overlap."""
+# A Kit row's name with its button and without it (the button taken out for a moment), and
+# whether the button shows.
+ROOM = """row => {
+  const name = row.querySelector('.words.name');
+  const pick = row.querySelector('.kit-pick');
+  const shown = getComputedStyle(pick).display !== 'none';
+  const room = name.getBoundingClientRect().width;
+  const [cell, next] = [pick.parentNode, pick.nextSibling];
+  pick.remove();
+  const alone = name.getBoundingClientRect().width;
+  cell.insertBefore(pick, next);
+  return [shown, room, alone];
+}"""
+
+
+def kit_buttons_shown(main) -> list[bool]:
+    """Whether each Kit row shows its button; where it does, the name keeps the room it had
+    without it, or 96 px at least."""
+    shown = []
+    for row in main.locator('[role="row"][data-row^="item:"]:has(.kit-pick)').all():
+        visible, room, alone = row.evaluate(ROOM)
+        if visible:
+            assert room >= min(alone, 96) - 0.5, (row.inner_text(), room, alone)
+        shown.append(visible)
+    return shown
+
+
+@pytest.mark.parametrize("width", [520, 768])
+def test_a_rows_kit_button_shows_only_where_the_name_keeps_its_room_three_clients(
+    page, demo, width
+):
+    """Three clients: at 520 px a name has no room to spare and no row shows the button; at
+    768 px each does, and each name keeps its room."""
     main = choose_claude_code(page, width)
-    rows = main.locator('[role="row"][data-row^="item:"]:has(.kit-pick)')
-    assert rows.count() == 4
-    for row in rows.all():
-        name, pick = row.locator(".words.name"), row.locator(".kit-pick")
-        expect(pick).to_be_visible()
-        floor = name.evaluate("n => parseFloat(getComputedStyle(n).minWidth)")
-        assert name.evaluate("n => n.clientWidth") >= floor - 1
-        a, b, cell = (
-            name.bounding_box(),
-            pick.bounding_box(),
-            row.locator(".tg-name").bounding_box(),
-        )
-        assert a and b and cell
-        assert a["x"] + a["width"] <= b["x"]
-        assert b["x"] + b["width"] <= cell["x"] + cell["width"] + 0.5
+    assert kit_buttons_shown(main) == [width >= 768] * 4
+
+
+@pytest.fixture
+def codex_only(tmp_path, monkeypatch):
+    """The Atlas sandbox: Codex only."""
+    with sandbox_page(make_atlas, tmp_path / "atlas", monkeypatch) as served:
+        yield served
+
+
+def test_a_rows_kit_button_shows_only_where_the_name_keeps_its_room_one_client(browser, codex_only):
+    """One client at 520 px: the name has room, so each row shows the button."""
+    with open_tab(browser, codex_only.url) as page:
+        page.set_viewport_size({"width": 520, "height": 900})
+        main = page.locator("#main")
+        atlas_list(page, codex_only)
+        press_task(page, "UI & design")
+        expect(main.locator('[data-focus="kit:add"]')).to_have_text("Add 4 to kit")
+        assert kit_buttons_shown(main) == [True] * 4
 
 
 def test_at_390_px_keys_review_the_kit_and_resume_it_from_the_map(browser, demo):

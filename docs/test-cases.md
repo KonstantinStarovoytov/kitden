@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-88 cases with a test · 8 with no test yet.
+89 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1501,7 +1501,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 19</summary>
+<summary><b>Kit draft</b> · 20</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1515,13 +1515,13 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup: the medium sample with frontend-design, a11y-check, ui-review, design-tokens, pr-review, test-plan, webapp-testing, write-docs and changelog in ~/.claude/skills. Open Library → List in atlas | **Share setup…** shows; no row has a Kit button |
 | 2 | Pick **UI & design**; Enter on **Choose project and client…**, then on **Claude Code** and **Choose** | **Add 4 to kit**; Claude Code's column head says **Kit** |
 | 3 | Enter on **Add 4 to kit** | It says **All added**; **Kit · 4** shows; "4 skills added to the Kit" is said |
-| 4 | Pick **Testing**. From 520 px: arrows to test-plan, Tab, Enter. At 390 px: arrows to test-plan, Enter; Tab to **Add to kit**, Enter; Esc | From 520 px: a11y-check's button is pressed; **Kit · 5**; test-plan's button is pressed. At 390 px: no row has a Kit button to see or reach; **Kit · 5**; focus on **Remove from kit** |
+| 4 | Pick **Testing**. At 1280 px: arrows to test-plan, Tab, Enter. At 390 and 520 px: arrows to test-plan, Enter; Tab to **Add to kit**, Enter; Esc | At 1280 px: a11y-check's button is pressed; **Kit · 5**; test-plan's button is pressed. At 390 and 520 px: no row has a Kit button to see or reach; **Kit · 5**; focus on **Remove from kit** |
 | 5 | Enter on **Kit · N**; Enter on test-plan's remove | Every pick listed, then one fewer; focus is on another pick's remove |
 | 6 | Esc | The list closes; focus is on **Kit · N** |
 | 7 | Enter on **Kit · N**, then Esc at once | The list opens, then closes; focus stays on **Kit · N** |
 | 8 | — | The Kit's action, **Kit · N** and every shown row button are inside the window |
 | 9 | Open the list; Enter on **Clear kit** | **Kit · N** goes; focus is on the Kit's action |
-| 10 | Add again (from 520 px test-plan's row button, at 390 px the Kit's action); open the list; remove each | **Kit · N** goes; focus is on the Kit's action |
+| 10 | Add again (at 1280 px test-plan's row button, else the Kit's action); open the list; remove each | **Kit · N** goes; focus is on the Kit's action |
 | 11 | Focus the first row; Down; Enter | Focus moves down; that row's Details open |
 | 12 | — | The page sent nothing but reads |
 
@@ -1540,15 +1540,27 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>L71. A row's Kit button leaves the name its room from 520 px</summary>
+<summary>L71. With three clients a row's Kit button shows only where the name keeps its room</summary>
 
-**Why:** from 520 px the row button could squeeze the name to nothing or cover it<br>
-**Test:** `test_kit_draft.py::test_a_rows_kit_button_leaves_the_name_its_room_from_520_px`<br>
-**Browsers:** all three, every night, 520 and 560 px wide
+**Why:** with three clients at 520 px the row button left frontend-design 24 px of its 95<br>
+**Test:** `test_kit_draft.py::test_a_rows_kit_button_shows_only_where_the_name_keeps_its_room_three_clients`<br>
+**Browsers:** all three, every night, 520 and 768 px wide
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L70 | Four rows show a Kit button; each name keeps its least width and ends before the button |
+| 1 | Setup as L70 | At 520 px no row shows a Kit button. At 768 px all four do, and each name is as wide as without it, or 96 px at least |
+
+</details>
+<details>
+<summary>L88. With one client a row's Kit button shows from 520 px</summary>
+
+**Why:** the rule for three clients must not take the button from a List that has room for it<br>
+**Test:** `test_kit_draft.py::test_a_rows_kit_button_shows_only_where_the_name_keeps_its_room_one_client`<br>
+**Browsers:** all three, every night, 520 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **UI & design** | **Add 4 to kit**; all four rows show a Kit button, and each name is as wide as without it |
 
 </details>
 <details>

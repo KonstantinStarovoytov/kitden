@@ -1436,7 +1436,12 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-skipped { margin: -6px 0 10px; font-size: 12px; color: var(--ink-3); }
 .kit-skipped summary { cursor: pointer; width: fit-content; }
 .kit-skipped ul { margin: 4px 0 0; padding-left: 18px; }
-/* Under 520 px a name has no room to spare: rows show no Kit button; the bulk action, Kit · N and Details pick. */
+/* A row shows its Kit button only where the name keeps its room: 96 px, beside the caret, "Skill"
+   and the button (a name cell's content under 177 px has none to spare, as with three clients
+   under 768 px), and never under 520 px, where the List scrolls sideways. Kit · N, the bulk
+   action and Details pick there. */
+.library-list .tg-row.item > .tg-name { container-type: inline-size; }
+@container (max-width: 176.98px) { .tg-name .kit-pick { display: none; } }
 @media (max-width: 519.98px) { .tg-name .kit-pick { display: none; } }
 /* The line on a chat picked from the menu, with the way back. */
 .ctx-other { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 900px; margin: -8px 0 18px; font-size: 13px; color: var(--ink-2); }
