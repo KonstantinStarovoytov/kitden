@@ -1202,15 +1202,37 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 .kit-list .res .tx small { overflow-wrap: anywhere; }
 .kit-list { transition: opacity 200ms ease; }
 .kit-list.kit-wait, .kit-list.kit-stale { opacity: .55; }
-.kit-note { margin: 0; }
+.kit-note, .kit-say { margin: 0; }
 /* A file or an answer the panel cannot use: the Add forms' error tone. */
-.kit-note.error { color: var(--lamp-warn); }
+.kit-note.error, .kit-say.error { color: var(--lamp-warn); }
 /* Share setup… (kit-share.js): Download and Back side by side; a left-out row's button sits
    under its words. */
 .share-foot { display: flex; flex-wrap: wrap; gap: 8px; }
 .kit-list .res .tx > .btn { justify-self: start; margin-top: 4px; }
 /* A Kit row only reads, so its words can be selected (a row that adds cannot be). */
 .kit-list .res:not(.off) { user-select: text; -webkit-user-select: text; }
+/* A missing skill's tick sits after its status; a checked row's result under its words. */
+.kit-tick { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: -4px -4px -4px 0; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+.kit-tick:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.kit-tick:disabled { cursor: default; opacity: .5; }
+.kit-tick.on .chk { background: var(--route); border-color: var(--route); }
+.kit-tick.on .chk .ic { opacity: 1; transform: none; }
+.kit-row:has(.kit-result) { flex-wrap: wrap; }
+.kit-result { display: grid; gap: 4px; flex: 1 0 100%; min-width: 0; padding-left: 38px; }
+.kit-result .kit-why { color: var(--lamp-warn); }
+.kit-more > summary { cursor: pointer; font-size: 11px; color: var(--ink-2); }
+.kit-more { display: grid; gap: 4px; min-width: 0; }
+.kit-more[open] > summary { margin-bottom: 4px; }
+.kit-more p, .kit-more pre { margin: 0; }
+.kit-more a { justify-self: start; font-size: 11px; }
+.kit-more pre { max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.kit-fact { display: grid; grid-template-columns: 64px 1fr; gap: 8px; font-size: 11px; }
+.kit-fact > :last-child, .kit-files li { overflow-wrap: anywhere; min-width: 0; }
+.kit-label { color: var(--ink-3); font-size: 11px; }
+.kit-files { margin: 0; padding-left: 16px; font-size: 11px; }
+.kit-files li.mono, .kit-fact .mono { font-size: 11px; }
+.kit-check { display: grid; gap: 8px; }
+.kit-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .add-list > p { margin: 0; }
 .add-group { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--ink-2); font-size: 11px; font-weight: 600; }
 .res { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--wire); border-radius: 8px; background: var(--panel); cursor: pointer; transition: border-color var(--t-fast) ease, background-color var(--t-fast) ease; }

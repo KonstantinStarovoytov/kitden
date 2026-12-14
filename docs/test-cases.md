@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-51 cases with a test · 8 with no test yet.
+65 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1232,6 +1232,217 @@ compares.
 | 2 | Hold the answer; **Download from GitHub**, then press it again | It and the row's **Choose a public copy…** are disabled; one request says yes |
 | 3 | **Rescan**, then let the answer through | "Your setup was read again."; no rows, no GitHub line, no Download |
 | 4 | **Make Kit** | lint is shared, "Matches this public copy" |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Add a Kit's skills</b> · 15</summary>
+
+On the sample served as `kitden open` serves a home, with GitHub answering from a table at one commit (tidy, and fmt with a script and a SKILL.md longer than the page is given). The sample's broken Cursor file is in another project and does not stop an add. The Kit is compared with Codex in atlas, whose `.agents/skills` folder is there already.
+
+<details>
+<summary>L51. A checked Kit previews in the tray, and Cancel writes nothing</summary>
+
+**Why:** a tick could go online, a check could fetch more than was picked, or a preview could write<br>
+**Test:** `test_kits.py::test_a_checked_kit_previews_in_the_tray_and_cancel_writes_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Kit (tidy, fmt, a plugin, a server); atlas; Codex | Two check boxes, none ticked; no **Check selected sources** |
+| 2 | Tick tidy and fmt; **Check selected sources** | "2 sources to check." and "Kitden will contact GitHub to check the selected public revisions."; **Technical details** name the repository, commit and folders |
+| 3 | **Cancel** | No source check asked; nothing fetched |
+| 4 | **Check selected sources**, **Check** | One request: the file's text, rows 1 and 2, atlas's id and Codex; GitHub is asked for exactly the file list at that commit and the two skills' files; both rows say "Checked" |
+| 5 | Open fmt's **Details** | "run.sh · Script", "Only the start of SKILL.md is shown.", Codex, the folder in atlas, **Open on GitHub** to the folder at that commit |
+| 6 | **Preview selected** | One batch preview of two `skill.install` rows with the checked ids and atlas's id; "2 changes in preview"; the rows say "In preview" |
+| 7 | **Cancel all** | The rows say "Checked" again; the home is the same, folders and links included |
+
+</details>
+<details>
+<summary>L52. A Kit add applies, the page reads again, and Undo restores the home</summary>
+
+**Why:** an add could reach another project, offer a second install, or leave something behind after Undo<br>
+**Test:** `test_kits.py::test_a_kit_add_applies_reads_again_and_undo_restores_the_home`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Check and preview tidy and fmt; **Apply all** | While the server reads the setup again, the bar never says stale, lost or "Preview again", and says "Applied"; focus stays on the page; **Undo all** shows; the panel says "Your setup was read again."; the ticks are off; no **Preview selected** |
+| 2 | Compare the home with before | Only tidy and fmt in atlas's `.agents/skills` are new |
+| 3 | **Compare again** | Both rows say "Already here" and cannot be ticked |
+| 4 | Changes → Undo on "Added tidy…" | The toast says "The previous settings are back."; the home is as before, folders included |
+
+</details>
+<details>
+<summary>L53. A failed second step is put back and said as the engine says</summary>
+
+**Why:** the bar could claim a change it did not make, or hide that a step failed<br>
+**Test:** `test_kits.py::test_a_failed_second_step_is_put_back_and_said_as_the_engine_says`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Check and preview tidy and fmt; writing fmt fails; **Apply all** | The change is "restored" and its error ends with "The original settings were restored."; the bar says "Nothing was changed", "… did not go through." and "Kitden put the files back."; **Try again**; the home is as before |
+
+</details>
+<details>
+<summary>L54. Undo keeps a newer edit of the added skill</summary>
+
+**Why:** Undo could delete what the person wrote after the add<br>
+**Test:** `test_kits.py::test_undo_keeps_a_newer_edit_of_the_added_skill`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Apply tidy and fmt; add a line to tidy's SKILL.md; **Undo all** | The toast says "Undo stopped: " and why; the edited file keeps the line |
+
+</details>
+<details>
+<summary>L55. The demo never checks a source</summary>
+
+**Why:** the demo would promise an online check it cannot make<br>
+**Test:** `test_kits.py::test_the_demo_never_checks_a_source`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In the demo, open a Kit; atlas; focus a row | No check box, no **Check selected sources**, no word of GitHub; no source check asked |
+
+</details>
+<details>
+<summary>L56. An occupied tray is kept, and the Kit waits for it</summary>
+
+**Why:** an unrelated change could be applied together with the Kit's adds<br>
+**Test:** `test_kits.py::test_an_occupied_tray_is_kept_and_the_kit_waits_for_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Add a row from **On this computer**; open the Kit; atlas; Codex; tick tidy | "Apply or cancel the changes in preview first."; no **Check selected sources**; nothing asked; the tray is as it was |
+| 2 | **Cancel** in the tray; check tidy | "Checked"; **Preview selected** can be pressed |
+
+</details>
+<details>
+<summary>L57. A failed row beside a passed one waits to be unticked</summary>
+
+**Why:** one bad source could block the others, or go to the tray<br>
+**Test:** `test_kits.py::test_a_failed_row_beside_a_passed_one_waits_to_be_unticked`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | fmt at a commit GitHub does not have; tick and check tidy and fmt | fmt says "GitHub has no public copy of this skill at this commit."; tidy "Checked"; **Preview selected** is off |
+| 2 | Untick fmt; check again | The reason goes; row 1 only is asked; **Preview selected** adds only tidy |
+
+</details>
+<details>
+<summary>L58. A rescan after the check drops the results</summary>
+
+**Why:** a preview could be made from a check older than the setup<br>
+**Test:** `test_kits.py::test_a_rescan_after_the_check_drops_the_results`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Check tidy; **Rescan** | "Your setup was read again."; tidy says "Missing"; no **Preview selected**; its tick is kept but off |
+| 2 | **Compare again** | tidy is still ticked; **Check selected sources** shows |
+
+</details>
+<details>
+<summary>L59. Keys only: tick, check, preview and cancel</summary>
+
+**Why:** a keyboard user could not add a Kit's skill, or would lose their place<br>
+**Test:** `test_kits.py::test_keys_only_tick_check_preview_and_cancel`<br>
+**Browsers:** all three, every night (WebKit moves with Option+Tab, as Safari)
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Space on tidy's check box; Tab to **Check selected sources**, Enter | Focus on **Check**; Tab: **Cancel**; Enter: back on **Check selected sources** |
+| 2 | Enter, Enter | The check runs; focus on **Preview selected** |
+| 3 | Enter | The tray holds tidy; focus on its **Apply** |
+| 4 | Shift+Tab, Enter | **Cancel**: the tray is empty; tidy says "Checked" |
+| 5 | Escape | The panel closes |
+
+</details>
+<details>
+<summary>L60. A mixed Kit lets only its missing skills be ticked</summary>
+
+**Why:** a plugin, a server, a skill already here or a same-name conflict could be added<br>
+**Test:** `test_kits.py::test_a_mixed_kit_lets_only_its_missing_skills_be_ticked`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | A Kit of tidy, fmt, api-style (the same files as its public copy Kitden holds), code-review (two copies here), a plugin and a server | api-style says "Same files", code-review "Multiple copies"; only tidy and fmt have a check box; nothing is asked |
+
+</details>
+<details>
+<summary>L61. A refused Apply keeps the draft and says why</summary>
+
+**Why:** an add could go to a place that changed after its preview, or the bar could say to check Changes when nothing was written<br>
+**Test:** `test_kits.py::test_a_refused_apply_keeps_the_draft_and_says_why`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Check and preview tidy and fmt; give Cursor a tidy in atlas; **Apply all** | 409 with the server's reason; the bar says "Nothing was changed" and that reason; **Preview again**; both rows still in the tray; only Cursor's tidy is new in the home |
+| 2 | Look at the panel | "Your setup was read again."; the ticks are kept; no **Preview selected** |
+
+</details>
+
+<details>
+<summary>L62. Only the ticked reference is asked from GitHub</summary>
+
+**Why:** a check could fetch a skill the person did not pick<br>
+**Test:** `test_kits.py::test_only_the_ticked_reference_is_asked_from_github`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Kit; atlas; Codex; tick tidy only (fmt is missing too); check | Row 1 only is asked; GitHub is asked for the file list at that commit and tidy's file, nothing with `skills/fmt`; fmt still says "Missing" |
+
+</details>
+<details>
+<summary>L63. A tray filled while the check is out keeps the Kit out</summary>
+
+**Why:** the Kit's adds could join an unrelated change, or a disabled button could promise a preview<br>
+**Test:** `test_kits.py::test_a_tray_filled_while_the_check_is_out_keeps_the_kit_out`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Tick tidy; check, and hold the answer | — |
+| 2 | Delete on a link of the Library map | An unrelated change waits in the tray; the panel stays open |
+| 3 | Let the answer through | tidy says "Checked"; "Apply or cancel the changes in preview first." in place of the buttons: no **Preview selected**, no **Check selected sources**; the tray is as it was |
+
+</details>
+<details>
+<summary>L64. A preview refused for one row says so on that row</summary>
+
+**Why:** a refused row could not be told from the others, or the rest could join without it<br>
+**Test:** `test_kits.py::test_a_preview_refused_for_one_row_says_so_on_that_row`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Check tidy and fmt; tidy's checked copy goes; **Preview selected** | 422 naming tidy's request: "Check this skill's source again." on tidy, which says "Missing"; fmt still "Checked"; nothing joins the tray; **Preview selected** is off |
+| 2 | Untick tidy; check; **Preview selected** | "Add fmt to Codex…" in the tray |
+
+</details>
+<details>
+<summary>L65. A row refused at preview can be checked again at once</summary>
+
+**Why:** the row asked to check its source again with no button to do it<br>
+**Test:** `test_kits.py::test_a_row_refused_at_preview_can_be_checked_again_at_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Check tidy and fmt; tidy's checked copy goes; **Preview selected** | "Check this skill's source again." on tidy |
+| 2 | **Check selected sources** with both still ticked; **Check** | tidy and fmt say "Checked" |
+| 3 | **Preview selected** | "2 changes in preview" in the tray |
 
 </details>
 
