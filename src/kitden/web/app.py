@@ -2164,18 +2164,8 @@ def create_app(
             if held:
                 names = join_words([CLIENT_WORDS[c] for c in dict.fromkeys(held)])
                 return _error(f"Turn {names} on to {verb} this.", 422)
-        change = change_engine().changes[change_id]
-        # A Kit add's place is checked again before Apply, on a fresh read of the setup (the
-        # preview used the last one): the draft stays, nothing is written.
-        adds = _kit_adds(change) if verb == "apply" else []
-        if adds and change.state is ChangeState.PREVIEWED:
-            await state.rescan()
-            problem = await asyncio.to_thread(_kit_apply_problem, change, adds)
-            if problem is not None:
-                return _error(problem, 409)
-        if verb == "apply":
-            # The tray sends the titles it shows now; the rows keep them (changes/batch.py).
-            retitle(change_engine().changes[change_id], (await _body(request)).get("titles"))
+        # The tray sends the titles it shows now; the rows keep them (changes/batch.py).
+        titles = (await _body(request)).get("titles") if verb == "apply" else None
         loop = asyncio.get_running_loop()
         # A tray change names the row of each step (`row`); a row is done only once the whole
         # change is verified.
@@ -2192,6 +2182,18 @@ def create_app(
             loop.call_soon_threadsafe(events.publish, "change_progress", data)
 
         async with write_lock:
+            # A Kit add's place is checked again right before Apply, on a fresh read of the
+            # setup and under the lock, so no other change lands between the check and the
+            # copy: the draft stays, nothing is written.
+            change = change_engine().changes[change_id]
+            adds = _kit_adds(change) if verb == "apply" else []
+            if adds and change.state is ChangeState.PREVIEWED:
+                await state.rescan()
+                problem = await asyncio.to_thread(_kit_apply_problem, change, adds)
+                if problem is not None:
+                    return _error(problem, 409)
+            if verb == "apply":
+                retitle(change, titles)
             change_engine().on_progress = progress
             try:
                 change = await asyncio.to_thread(method, change_id)
