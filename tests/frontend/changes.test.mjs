@@ -857,6 +857,25 @@ test('while a check is read the button stays focusable: aria-disabled, not disab
   assert.equal(checkButton().getAttribute('aria-disabled'), null);
 });
 
+test('a second chat picked at once: the older answer does not end the newer busy state', async () => {
+  await fresh();
+  show([switched()]);
+  const first = held({ status: 200, json: ANSWER });
+  queue('/api/changes/k1/chat?client=claude_code&project=p1&chat=older', first.reply);
+  await checkWith(null, { pick: 1 });
+  const second = held({ status: 200, json: ANSWER });
+  queue(CHECK_URL, second.reply);
+  await checkWith(null);
+  first.release();
+  await flush();
+  await new Promise((done) => setTimeout(done, 350));
+  assert.equal(checkButton().getAttribute('aria-busy'), 'true');
+  queue('/api/changes', { status: 200, json: [switched()] });
+  second.release();
+  await flush();
+  assert.equal(checkButton().getAttribute('aria-busy'), null);
+});
+
 test('Undo during a check: the answer is dropped and the check area closes', async () => {
   await fresh();
   show([switched()]);

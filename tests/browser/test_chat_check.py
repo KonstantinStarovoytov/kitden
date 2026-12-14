@@ -181,6 +181,10 @@ def test_an_older_chat_with_newer_activity_says_to_start_a_new_chat(browser, dem
         pick(page, details, "Sonnet 4.6")
         answer = details.locator(".chatcheck-answer")
         expect(answer).to_have_text("No skill list since the change" + AGAIN)
+        # The two sentences read as one: no more room between them than between the answer's
+        # parts.
+        say, again = (answer.locator(s).bounding_box() for s in (".chatcheck-say", ".why"))
+        assert say and again and again["y"] - (say["y"] + say["height"]) <= 10
         expect(details.locator(".facts")).to_contain_text("Applied and checked")
         expect(page.locator(".row.selected .state")).not_to_have_class(re.compile("warn"))
     finally:
@@ -234,6 +238,11 @@ def test_the_answer_fits_every_width_and_theme(browser, demo, width, theme):
             .filter(has=page.get_by_role("rowheader"))
         )
         expect(rows).to_have_count(2)
+        # One chat: its date is the column's header and the line above, never in every cell.
+        sides = details.locator(".chatcheck-answer .cmp-side")
+        expect(sides).to_have_count(2)
+        for i in range(2):
+            expect(sides.nth(i)).to_be_hidden()
         wide = "e => e.scrollWidth <= e.clientWidth"
         assert page.evaluate(f"({wide})(document.documentElement)")
         assert details.evaluate(wide)

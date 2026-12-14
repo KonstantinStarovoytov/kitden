@@ -1414,6 +1414,9 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .chatcheck-head, .chatcheck-say { margin: 0; }
 .chatcheck-head { font-size: 12px; color: var(--ink-2); }
 .chatcheck-say { font-size: 13px; }
+.chatcheck-answer > .why { margin: 0; }
+/* One chat: the line above names its date, so no cell repeats it (in a narrow window either). */
+.chatcheck-answer .cmp-side { display: none; }
 .chatcheck-answer:focus:not(:focus-visible) { outline: none; }
 @media (max-width: 560px) {
   .cmp-head { display: none; }

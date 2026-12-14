@@ -212,6 +212,8 @@ export function checkControl(entry, { changeGone, answered }) {
     trigger.classList.toggle("busy", on);
   }
 
+  // Only the latest check ends the busy state.
+  let latest = 0;
   function ask(chat) {
     live = me;
     pick.chat = chat;
@@ -220,7 +222,10 @@ export function checkControl(entry, { changeGone, answered }) {
     const work = asker.ask({ client: pick.client, project: pick.project, chat });
     clearTimeout(timer);
     timer = setTimeout(() => paintBusy(true), 300);
-    const done = () => paintBusy(false);
+    const mine = ++latest;
+    const done = () => {
+      if (mine === latest) paintBusy(false);
+    };
     work.then(done, done);
     work.catch(reportError);
   }
