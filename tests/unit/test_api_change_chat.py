@@ -13,7 +13,7 @@ from starlette.testclient import TestClient
 from kitden.changes.backup import ChangeStore
 from kitden.changes.engine import Engine, _record
 from kitden.clients.choice import set_client
-from kitden.model import Change, ChangeState, FileEdit, Project, Scope, Step
+from kitden.model import Change, ChangeState, FileEdit, FolderRemoval, Project, Scope, Step
 from kitden.system import data_dir
 from kitden.views import words
 from kitden.views.inventory import build_inventory
@@ -665,3 +665,116 @@ def test_the_policy_files_say_what_the_check_asks_and_answers():
         text = " ".join((root / name).read_text().split())
         assert request in text, name
         assert answer in text, name
+
+
+# Each client's own steps, and the changed skill's own file
+
+
+def _tray(page, *requests) -> str:
+    """Preview and Apply several tray rows as one change; its id."""
+    rows = [{"id": f"r{i}", "title": "Row", **r} for i, r in enumerate(requests)]
+    answer = page.post("/api/batch/preview", json={"requests": rows}, headers=POST)
+    assert answer.status_code == 200, answer.text
+    change = answer.json()["id"]
+    applied = page.post(f"/api/changes/{change}/apply", headers=POST)
+    assert applied.json()["state"] == "verified", applied.text
+    return change
+
+
+def _rule_row(page, client, name, state):
+    item = _item(page, client, name)
+    params = {"scope": "all", "state": state}
+    return {"kind": "skill.rule", "targets": [{"client": client, "item": item}], "params": params}
+
+
+def test_a_tray_for_two_clients_checks_each_client_only_for_its_own_rows(page):
+    """Claude Code's b to Name only, Codex's d off and Claude Code's limit, in one Apply. Each
+    client has its own skill of the other's name."""
+    home = page.home
+    site = _setup(page, names=("b", "d"))
+    skill(home / ".agents/skills", "b", text("b"))
+    path = skill(home / ".agents/skills", "d", text("d")).resolve()
+    page.post("/api/rescan", headers=POST)
+    limit = {"kind": "skill.limit", "targets": [{"client": "claude_code"}]}
+    change = _tray(
+        page,
+        _rule_row(page, "claude_code", "b", "name-only"),
+        _rule_row(page, "codex", "d", "off"),
+        limit | {"params": {"fraction": 0.015}},
+    )
+    offer = _offer(page, change)
+    assert offer["clients"] == ["claude_code", "codex"]
+    at = _at(offer["since"], 2)
+    claude_chat(home, "later", site, {"b": None, "d": text("d")}, at)
+    got = ask(page, change, **query(site)).json()
+    assert got["rows"] == [row("b", words.SEEN_NAME_ONLY)]
+    assert got["counts"] == {words.SEEN_FULL: 1, words.SEEN_NAME_ONLY: 1}
+    bpath = (home / ".agents/skills/b/SKILL.md").resolve()
+    lines = [f"- b: {text('b')} (file: {bpath})", f"- d: {text('d')} (file: {path})"]
+    chat = codex_chat(home, "x", site, lines, at)
+    got = ask(page, change, **query(site, chat, "codex")).json()
+    assert got["rows"] == [row("d", words.SEEN_FULL)]
+    assert got["counts"] is None
+
+
+def _codex_off(page, site) -> tuple[str, str]:
+    """The user's Codex skill d turned off; the change's id and its verified time."""
+    skill(page.home / ".agents/skills", "d", text("d"))
+    page.post("/api/rescan", headers=POST)
+    change = _switch(page, "codex", ["d"], state="off")
+    return change, _offer(page, change)["since"]
+
+
+def test_codex_a_line_that_names_another_file_is_not_the_changed_skill(page):
+    home = page.home
+    site = project(home)
+    change, since = _codex_off(page, site)
+    other = skill(Path(site) / ".agents/skills", "d", text("d")).resolve()
+    chat = codex_chat(home, "x", site, [f"- d: {text('d')} (file: {other})"], _at(since, 2))
+    got = ask(page, change, **query(site, chat, "codex"))
+    assert got.json()["rows"] == [row("d", words.SEEN_UNKNOWN, words.UNKNOWN_SOURCE_CHANGED)]
+
+
+def test_codex_a_line_that_names_the_changed_file_keeps_its_word(page):
+    home = page.home
+    site = project(home)
+    change, since = _codex_off(page, site)
+    mine = (home / ".agents/skills/d/SKILL.md").resolve()
+    chat = codex_chat(home, "x", site, [f"- d: (file: {mine})"], _at(since, 2))
+    got = ask(page, change, **query(site, chat, "codex"))
+    assert got.json()["rows"] == [row("d", words.SEEN_NAME_ONLY)]
+
+
+def test_a_copy_whose_name_is_another_skills_line_is_not_matched(tmp_path, monkeypatch):
+    """The copy says `name: tidy-up`; the list's `tidy` is some other skill."""
+    page = install_client(tmp_path, monkeypatch)
+    try:
+        site, change = _install_tidy(page, renamed="tidy-up")
+        since = _offer(page, change)["since"]
+        sent = {"tidy-up": None, "tidy": None}
+        claude_chat(page.home, "later", site, sent, _at(since, 2))
+        body = ask(page, change, **query(site)).json()
+        assert body["rows"] == [row("tidy", words.SEEN_UNKNOWN, words.UNKNOWN_NO_MATCH)]
+    finally:
+        page.__exit__(None, None, None)
+
+
+def test_a_removed_skill_whose_name_stays_in_the_project_is_not_matched(tmp_path):
+    """The user's b removed; the project keeps its own b, which the later list shows."""
+    home = make_home(tmp_path, "claude_code/2.1.283", "codex/0.159.2")
+    site = project(home)
+    skill(Path(site) / ".claude/skills", "b", text("b"))
+    gone = str(home / ".claude/skills/b")
+    removal = FolderRemoval(path=gone, readers=["claude_code"])
+    step = Step(client="claude_code", scope=Scope.USER, name="b", removal=removal)
+    target = {"scope": "all", "project": None, "others_unchanged": False}
+    change = Change("skill.remove", ChangeState.VERIFIED, steps=[step], target=target)
+    since = "2026-12-01T10:00:05+00:00"
+    _kept(home, change, since)
+    page = _client(tmp_path, home)
+    try:
+        claude_chat(home, "later", site, {"b": text("b")}, _at(since, 2))
+        got = ask(page, change.id, **query(site))
+        assert got.json()["rows"] == [row("b", words.SEEN_UNKNOWN, words.UNKNOWN_NO_MATCH)]
+    finally:
+        page.__exit__(None, None, None)

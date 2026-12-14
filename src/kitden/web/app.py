@@ -179,7 +179,7 @@ from kitden.update.run import Outcome, write_marker
 from kitden.update.run import upgrade as run_upgrade
 from kitden.views.after import after_words
 from kitden.views.catalog import catalog, market_servers
-from kitden.views.changes_view import came_back, change_entries, chat_check_of
+from kitden.views.changes_view import came_back, change_entries, chat_check_of, chat_reach
 from kitden.views.chat_check import check_chat
 from kitden.views.chat_compare import Unavailable, compare_chats
 from kitden.views.commands import commands_for
@@ -2343,6 +2343,7 @@ def create_app(
         if offer["not_in"] == project["id"]:
             return _error(CHECK_NOT_THIS_PROJECT, 409)
         assert home is not None  # the change engine is built only with a home folder
+        assert record is not None  # an offer comes only from a record
         codex_home = getattr(adapters.get("codex"), "codex_home", None) or home / ".codex"
         found = check_chat(
             state.inventory,
@@ -2353,9 +2354,8 @@ def create_app(
             project["path"],
             chat,
             offer["since"],
-            offer["skills"],
-            offer["copied"],
-            offer["limit"],
+            # Only the steps this client reads: another client's rows are not its chats'.
+            chat_reach(record)[client],
         )
         if isinstance(found, Unavailable):
             return _error(found.reason, 409)

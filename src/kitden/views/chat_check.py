@@ -6,16 +6,18 @@ would read: every skill list read cleanly, in one folder. Reads only, on request
 One observation, no baseline: never "restored", never that a skill ran or that the change
 caused anything. Whether the change's settings were verified is the Changes page's own state."""
 
+import os
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from kitden.clients.claude_folder import ClaudeFolder
 from kitden.context.chats import picked_chat
-from kitden.context.claude_log import _time, find_claude_chat
+from kitden.context.claude_log import SentList, _time, find_claude_chat
 from kitden.context.codex_log import find_codex_log
 from kitden.views import words
 from kitden.views.chat_compare import (
+    Found,
     Observation,
     Observed,
     Side,
@@ -27,6 +29,7 @@ from kitden.views.chat_compare import (
     resolve_chat,
     unknown,
 )
+from kitden.views.context_view import _claude_rows
 
 SEEN_WORDS = (
     words.SEEN_FULL,
@@ -35,6 +38,20 @@ SEEN_WORDS = (
     words.SEEN_NOT_LISTED,
     words.SEEN_UNKNOWN,
 )
+
+
+@dataclass(frozen=True)
+class Reach:
+    """What one client's chats can show of a change: only the steps that client reads. `files`:
+    per name, the SKILL.md files the steps wrote, copied in or removed (none for a Claude Code
+    rule, which goes by the name). `kept`: names whose removal leaves this client another copy
+    (the record's `keeps`). Server side only: the page never gets a path."""
+
+    names: tuple[str, ...] = ()
+    copied: frozenset[str] = frozenset()
+    limit: bool = False
+    files: dict[str, frozenset[str]] = field(default_factory=dict)
+    kept: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -66,9 +83,7 @@ def check_chat(
     project: str,
     chat: str,
     since: str,
-    names: list[str],
-    copied: list[str],
-    limit: bool,
+    reach: Reach,
 ) -> Checked | Unavailable:
     """The chat with this id, of this client and known project, when its last full list was
     sent after the second of `since` (the change's verified time, written to the second: a list
@@ -86,25 +101,48 @@ def check_chat(
     if not start or _time(sent.full or sent.at) < start + 1:
         return Unavailable(words.CHECK_NO_NEW_LIST)
     observed = observe(inventory, home, codex_home, claude, found)
-    rows = tuple(Named(name, _seen_as(observed, name, name in copied)) for name in names)
+    matched = _matched(inventory, home, claude, found)
+    rows = tuple(Named(name, _seen_as(observed, name, reach, matched)) for name in reach.names)
     counts = None
-    if limit:
+    if reach.limit:
         found_words = Counter(line.observation.word for line in observed.lines)
         counts = {w: found_words[w] for w in SEEN_WORDS if found_words[w]}
     return Checked(client, _side(found), rows, counts, observed.complete)
 
 
-def _seen_as(observed: Observed, name: str, copy: bool) -> Observation:
-    """As Compare tells one side: the line's own word; a name on two lines (Codex) cannot be
-    matched; a name the list does not hold is Not listed only in a whole list. A copied folder's
-    name the list does not hold cannot be matched: the list names a skill by its `name:`, which
-    Kitden does not read again."""
+def _seen_as(observed: Observed, name: str, reach: Reach, matched: dict[str, str]) -> Observation:
+    """As Compare tells one side, and only for a line that is the changed skill: the line's own
+    word; a name on two lines (Codex) cannot be matched; a name the list does not hold is Not
+    listed only in a whole list. A copied folder's name the list does not hold cannot be
+    matched: the list names a skill by its `name:`, which Kitden does not read again. A line
+    whose own file (Codex) is not the one the change wrote names another file; a Claude Code
+    line of a copied or removed folder counts only when Kitden finds that very file under its
+    name (`matched`), and never when the record says another copy stays."""
     lines = [line for line in observed.lines if line.name == name]
     if len(lines) > 1:
         return unknown(words.UNKNOWN_REPEATED)
-    if not lines and copy:
+    if not lines:
+        return unknown(words.UNKNOWN_NO_MATCH) if name in reach.copied else _absent(observed)
+    line, files = lines[0], reach.files.get(name)
+    if line.source:
+        if files and _real(line.source) not in files:
+            return unknown(words.UNKNOWN_SOURCE_CHANGED)
+    elif name in reach.kept or (files and _real(matched.get(name, "")) not in files):
         return unknown(words.UNKNOWN_NO_MATCH)
-    return lines[0].observation if lines else _absent(observed)
+    return line.observation
+
+
+def _real(path: str) -> str:
+    return os.path.realpath(path) if path else ""
+
+
+def _matched(inventory, home: Path, claude: ClaudeFolder, found: Found) -> dict[str, str]:
+    """Claude Code: the SKILL.md Kitden finds for each name of the list in the chat's folder, as
+    Context reads it (none for Codex, whose lines name their own file)."""
+    if not isinstance(found, SentList):
+        return {}
+    rows, _, _ = _claude_rows(inventory, home, claude, found)
+    return {r.name: r.path for r in rows if r.path}
 
 
 def _no_list(client: str, root: Path, chat: str) -> bool:

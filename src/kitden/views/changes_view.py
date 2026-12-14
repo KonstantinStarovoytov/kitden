@@ -25,6 +25,7 @@ from kitden.local_gateway.settings import CLIENT as KITDEN
 from kitden.local_gateway.views import rule_of
 from kitden.model import CLIENTS, Change, ChangeState, Item, ItemKind, Scope, Step
 from kitden.redact import masked_command, redact_text
+from kitden.views.chat_check import Reach
 from kitden.views.chat_compare import reads_chats
 from kitden.views.effective import client_order
 
@@ -231,6 +232,43 @@ def _skill_steps(change: Change) -> list[tuple[str, Step]]:
     ]
 
 
+def chat_reach(change: Change) -> dict[str, Reach]:
+    """Per client whose chats Kitden reads, what the change's skill steps it reads named: each
+    step counts for the clients that read the place it wrote (a copy's or removal's readers,
+    else the step's own client), never for another."""
+    steps: dict[str, list[tuple[str, Step]]] = {}
+    for kind, step in _skill_steps(change):
+        for client in step_readers(step) or [step.client]:
+            if reads_chats(client):
+                steps.setdefault(client, []).append((kind, step))
+    return {client: _reach(client, mine) for client, mine in steps.items()}
+
+
+def _reach(client: str, steps: list[tuple[str, Step]]) -> Reach:
+    files: dict[str, set[str]] = {}
+    for kind, step in steps:
+        if kind != SKILL_LIMIT and (path := _skill_file(step)):
+            files.setdefault(step.name, set()).add(os.path.realpath(path))
+    return Reach(
+        names=tuple(dict.fromkeys(s.name for kind, s in steps if kind != SKILL_LIMIT)),
+        copied=frozenset(s.name for kind, s in steps if kind in COPY_KINDS and s.copy),
+        limit=any(kind == SKILL_LIMIT for kind, _ in steps),
+        files={name: frozenset(paths) for name, paths in files.items()},
+        kept=frozenset(s.name for _, s in steps if s.removal and client in s.removal.keeps),
+    )
+
+
+def _skill_file(step: Step) -> str | None:
+    """The SKILL.md a step wrote: a copy's, a removed folder's, or a Codex rule's `path`."""
+    if step.copy is not None:
+        return str(Path(step.copy.target) / "SKILL.md")
+    if step.removal is not None:
+        return str(Path(step.removal.path) / "SKILL.md")
+    after = step.edit.after if step.edit is not None else None
+    path = after.get("path") if isinstance(after, dict) else None
+    return path if isinstance(path, str) and path else None
+
+
 def _chat_check(lines: list[dict], change: Change | None, inventory) -> dict:
     """What Check a new chat needs, from the record and the log (plan F): `chat_check` for a
     verified change that changes a skill list, or None; `context_link` when such a change's
@@ -249,7 +287,7 @@ def _chat_check(lines: list[dict], change: Change | None, inventory) -> dict:
     if change is None or not _readable_time(since) or not target:
         return link
     steps = _skill_steps(change)
-    readers = {c for _, s in steps for c in (step_readers(s) or [s.client]) if reads_chats(c)}
+    readers = chat_reach(change)
     if not readers:
         return none
     ids = {p.path: p.id for p in inventory.projects}
