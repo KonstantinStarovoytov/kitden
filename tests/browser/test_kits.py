@@ -2162,6 +2162,12 @@ def test_a_review_made_while_the_server_scan_ran_goes_stale_when_it_ends(browser
         expect(panel.get_by_role("button", name="Review Kit")).to_be_visible()
 
 
+LINE_AND_LIST = """() => [
+  document.querySelector('#main .kit-line').getBoundingClientRect().height,
+  document.querySelector('#main [role="treegrid"]').getBoundingClientRect().top,
+]"""
+
+
 @pytest.mark.parametrize("width", [390, 1280])
 def test_a_pick_that_no_longer_fits_is_named_on_the_line(browser, atlas, width):
     """A picked skill gone after a rescan: its name and why stand where Review Kit stood, in the
@@ -2171,14 +2177,12 @@ def test_a_pick_that_no_longer_fits_is_named_on_the_line(browser, atlas, width):
     with open_tab(browser, atlas.url) as page:
         page.set_viewport_size({"width": width, "height": 900})
         main = page.locator("#main")
-        line = main.locator(".kit-line")
         atlas_list(page, atlas)
         press_task(page, "Testing")
         main.locator('[data-focus="kit:add"]').focus()
         page.keyboard.press("Enter")
         expect(main.locator('[data-focus="kit:review"]')).to_be_visible()
-        height = line.evaluate("n => n.getBoundingClientRect().height")
-        top = main.locator('[role="treegrid"]').evaluate("n => n.getBoundingClientRect().top")
+        height, top = page.evaluate(LINE_AND_LIST)
         shutil.rmtree(atlas.home / ".agents/skills/test-plan")
         page.locator("#rescan").click()
         out = main.locator(".kit-line .kit-out")
@@ -2186,6 +2190,5 @@ def test_a_pick_that_no_longer_fits_is_named_on_the_line(browser, atlas, width):
         expect(page.locator("#said")).to_have_text("test-plan · Not installed")
         expect(main.locator('[data-focus="kit:review"]')).to_have_count(0)
         expect(main.locator('[data-focus="kit:line"]')).to_have_attribute("aria-expanded", "false")
-        assert line.evaluate("n => n.getBoundingClientRect().height") == height
-        grid = main.locator('[role="treegrid"]')
-        assert grid.evaluate("n => n.getBoundingClientRect().top") == top
+        # Measured in one step on the page as drawn now: a node taken first may be redrawn away.
+        assert page.evaluate(LINE_AND_LIST) == [height, top]
