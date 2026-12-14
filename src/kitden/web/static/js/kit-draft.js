@@ -165,8 +165,9 @@ export function rowButton(name, picked, waits, press) {
 
 // The Kit line above the rows: Kit · N opens a list of every pick (those the task hides too), each
 // with its remove, and Clear kit; the place shows beside it, and `review` (Review kit) at the end,
-// when given. `gone`: picks no longer in the setup.
-export function kitLine({ picks, where, open, gone, review = null, onOpen, onRemove, onClear }) {
+// when given. `gone`: picks no longer in the setup. `lost`: its place is not here any more, said on
+// the line with Clear kit beside it.
+export function kitLine({ picks, where, open, gone, lost = false, review = null, onOpen, onRemove, onClear }) {
   const line = el("div", "kit-line");
   line.setAttribute("role", "group");
   line.setAttribute("aria-label", "Kit");
@@ -175,6 +176,9 @@ export function kitLine({ picks, where, open, gone, review = null, onOpen, onRem
   toggle.setAttribute("aria-expanded", String(open));
   toggle.dataset.focus = "kit:line";
   line.append(toggle, el("span", "muted kit-place", where));
+  const clear = button(KIT_WORDS.clear, onClear, "btn ghost small");
+  clear.dataset.focus = "kit:clear";
+  if (lost) line.append(el("span", "muted", KIT_WORDS.lost), clear);
   if (review) line.append(review);
   // Escape anywhere on the line, Kit · N included, closes the open list.
   line.addEventListener("keydown", (event) => {
@@ -197,9 +201,8 @@ export function kitLine({ picks, where, open, gone, review = null, onOpen, onRem
     chip.append(remove);
     items.append(chip);
   }
-  const clear = button(KIT_WORDS.clear, onClear, "btn ghost small");
-  clear.dataset.focus = "kit:clear";
-  list.append(items, clear);
+  list.append(items);
+  if (!lost) list.append(clear);
   line.append(list);
   return line;
 }

@@ -648,10 +648,9 @@ function kitLines(kit) {
     }
     const line = kitLine({
       picks: draftPicks(), where: `${projectLabel(draft.project)} · ${CLIENT_NAMES[draft.client] || draft.client}`,
-      open: kitOpen, gone: goneFrom(draft), review, onOpen: () => { kitOpen = !kitOpen; render(); focusKit("kit:line"); },
+      open: kitOpen, gone: goneFrom(draft), lost: kit.state === "lost", review, onOpen: () => { kitOpen = !kitOpen; render(); focusKit("kit:line"); },
       onRemove: removePick, onClear: () => { draft.session.clear(); focusSlot(); },
     });
-    if (kit.state === "lost") line.append(el("span", "muted", KIT_WORDS.lost));
     out.push(line);
   }
   if (!kit.action) return out;

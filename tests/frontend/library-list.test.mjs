@@ -1751,6 +1751,14 @@ test('Review kit is on the Kit line only while the draft can be reviewed; picks 
     assert.equal(reviewNode(), null);
     assert.ok(texts(kitLineNode()).includes('Its project or client is not here any more.'));
     assert.equal(route.asks.length, 0);
+    // Clear kit is on the line itself, with Kit · N shut.
+    assert.equal(node(main, 'kit:line').getAttribute('aria-expanded'), 'false');
+    const clear = node(main, 'kit:clear');
+    assert.ok(clear && clear.parentNode === kitLineNode(), 'Clear kit on the lost line');
+    await press(node(main, 'kit:line'));
+    assert.equal(walk(main).filter((n) => n.dataset.focus === 'kit:clear').length, 1);
+    await press(node(main, 'kit:clear'));
+    assert.deepEqual(picked(), []);
   } finally {
     data.projects = [{ id: 'a', path: '/home/work/atlas' }];
     await endReview(route);
