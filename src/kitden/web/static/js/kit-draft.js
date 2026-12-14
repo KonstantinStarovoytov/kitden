@@ -168,8 +168,8 @@ export function rowButton(name, picked, waits, press) {
 
 // The Kit line above the rows: Kit · N opens a list of every pick (those the task hides too), each
 // with its remove, and Clear kit; the place shows beside it, and `review` (Review kit) at the end,
-// when given. `gone`: the picks that no longer let go in, with why. `lost`: its place is not here any more, said on
-// the line with Clear kit beside it.
+// when given. `gone`: the picks that no longer let go in, with why. `lost`: its place is not here
+// any more, said on the line with Clear kit beside it.
 export function kitLine({ picks, where, open, gone, lost = false, review = null, onOpen, onRemove, onClear }) {
   const line = el("div", "kit-line");
   line.setAttribute("role", "group");
