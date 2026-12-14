@@ -10,7 +10,7 @@ from kitden.changes.engine import writable, writable_roots
 from kitden.clients.claude_code import ORG_OFF
 from kitden.clients.codex import REMOTE_HINT
 from kitden.demo import build_demo_home, demo_adapters, demo_build
-from kitden.model import Project, Scope
+from kitden.model import Enabled, Project, Scope
 from kitden.views.context_view import context_view
 from kitden.views.explain import brief
 from kitden.views.inventory import build_inventory, default_adapters
@@ -926,3 +926,119 @@ def test_a_codex_own_skill_is_never_kept_or_removed_as_a_copy(tmp_path):
     copies = mine["copies"]["codex"]["list"]
     assert [c["where"] for c in copies if c["remove"]] == ["~/.codex/skills"]
     assert all(c["keep"] is None for c in copies)
+
+
+# The Library's Kit draft takes one exact copy per client: the skill's `kit` names it, or says
+# why there is none. Only with a project picked, and only on skills.
+
+
+def _skill(home: Path, folder: str, name: str, words: str = "A skill.") -> None:
+    path = home / folder / name / "SKILL.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"---\nname: {name}\ndescription: {words}\n---\n\n# {name}\n")
+
+
+def test_a_skill_names_the_copy_a_kit_takes_for_each_client(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    atlas = str(home / "work/atlas")
+    items = _items(_map(home, atlas))
+    brandkit = items["brandkit"]
+    assert brandkit["kit"] == {
+        "claude_code": {"id": brandkit["items"]["claude_code"][0]},
+        "cursor": {"id": brandkit["items"]["cursor"][0]},
+    }
+    # Each client's own copy: never one id for two clients.
+    assert brandkit["kit"]["claude_code"] != brandkit["kit"]["cursor"]
+    assert items["code-review"]["kit"]["codex"] == {"id": items["code-review"]["items"]["codex"][0]}
+    assert items["api-style"]["kit"]["codex"] == {"id": items["api-style"]["items"]["codex"][0]}
+    # Under All projects there is no Kit place, and a plugin never has one.
+    assert not any("kit" in i for i in _items(_map(home)).values())
+    assert not any("kit" in i for i in items.values() if i["kind"] != "skill")
+
+
+def test_a_built_in_skill_is_never_a_kit_copy_while_a_users_one_of_its_name_is(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    _skill(home, ".codex/skills/.system", "skill-creator")
+    _skill(home, ".codex/skills", "skill-creator", "Makes a new skill from a description.")
+    answer = _map(home, str(home / "work/atlas"))
+    entries = [i for g in answer["groups"] for i in g["items"] if i["name"] == "skill-creator"]
+    built_in = next(i for i in entries if i["source"] == SOURCE_BUILT_IN_CODEX)
+    mine = next(i for i in entries if i["source"] != SOURCE_BUILT_IN_CODEX)
+    assert built_in["kit"] == {"codex": {"why": "Built into Codex"}}
+    assert mine["kit"]["codex"] == {"id": mine["items"]["codex"][0]}
+    # Codex's own skills, on or off, are built in first.
+    items = _items(answer)
+    assert items["skill-installer"]["kit"] == {"codex": {"why": "Built into Codex"}}
+    assert items["imagegen"]["kit"] == {"codex": {"why": "Built into Codex"}}
+
+
+def test_a_shadowed_copy_is_never_the_kit_copy(tmp_path):
+    # atlas has its own Claude Code copy of brandkit; the user's copy wins there.
+    home = build_demo_home(tmp_path, "medium")
+    atlas = home / "work/atlas"
+    _skill(atlas, ".claude/skills", "brandkit")
+    inventory, adapters = _read(home)
+    mine = next(
+        i
+        for i in inventory.items
+        if i.name == "brandkit" and i.client == "claude_code" and i.project is None
+    )
+    theirs = next(
+        i
+        for i in inventory.items
+        if i.name == "brandkit" and i.client == "claude_code" and i.project
+    )
+    kit = _items(library_map(inventory, adapters, str(atlas)))["brandkit"]["kit"]
+    assert kit["claude_code"] == {"id": mine.id}
+    assert theirs.id not in str(kit)
+
+
+def test_a_copy_that_only_loses_says_another_copy_loads_instead():
+    from kitden.views.library_map import KIT_WHY, kit_copy
+
+    assert kit_copy("on", ["a"], loaded=set(), shadowed={"a"}) == {"why": KIT_WHY["shadowed"]}
+    from kitden.views.kit_sources import SHADOWED
+
+    assert KIT_WHY["shadowed"] == SHADOWED
+    assert kit_copy("on", ["a", "b"], loaded={"a", "b"}, shadowed=set()) == {
+        "why": KIT_WHY["twice"]
+    }
+    assert kit_copy("on", ["a", "b"], loaded={"b"}, shadowed={"a"}) == {"id": "b"}
+    assert kit_copy("on", ["a"], loaded=set(), shadowed=set()) == {"why": KIT_WHY["unresolved"]}
+
+
+def test_a_skill_a_client_loads_twice_is_no_kit_copy_there(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    _skill(home, ".agents/skills", "release-notes")
+    notes = _items(_map(home, str(home / "work/atlas")))["release-notes"]
+    assert len(notes["items"]["cursor"]) == 2
+    assert notes["kit"]["cursor"] == {"why": "It loads more than once here"}
+    assert notes["kit"]["claude_code"] == {"id": notes["items"]["claude_code"][0]}
+
+
+def test_an_off_unknown_or_other_skill_is_no_kit_copy(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    atlas = home / "work/atlas"
+    _write(atlas / ".claude/settings.local.json", {"skillOverrides": {"brandkit": "off"}})
+    # Codex has a skill named release-notes with files of its own: not the one the others load.
+    _skill(home, ".codex/skills", "release-notes", "Something else entirely.")
+    inventory, adapters = _read(home)
+    shared = next(
+        i for i in inventory.items if i.name == "shared-style" and i.client == "claude_code"
+    )
+    inventory = replace(
+        inventory,
+        items=[replace(i, enabled=Enabled.UNKNOWN) if i is shared else i for i in inventory.items],
+    )
+    items = _items(library_map(inventory, adapters, str(atlas)))
+    assert items["brandkit"]["kit"]["claude_code"] == {"why": "Turned off here"}
+    assert items["shared-style"]["kit"]["claude_code"] == {
+        "why": "Kitden does not know whether it loads here"
+    }
+    notes = items["release-notes"]
+    odd = [
+        c
+        for c, why in notes["kit"].items()
+        if why == {"why": "Another skill with this name loads here"}
+    ]
+    assert odd == ["codex"], notes["kit"]
