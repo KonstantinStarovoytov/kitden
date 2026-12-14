@@ -25,6 +25,7 @@ from tests.unit.test_true_removals import _snapshot
 
 LEFT_AT = "2026-11-05T10:00:00Z"
 RIGHT_AT = "2026-11-10T10:00:00Z"
+LATER_AT = "2026-11-09T10:00:00Z"  # a later list of the left chat
 BEFORE = datetime(2026, 11, 1, tzinfo=UTC).timestamp()  # skill files last changed then
 BETWEEN = datetime(2026, 11, 7, tzinfo=UTC).timestamp()
 
@@ -675,38 +676,27 @@ def test_a_name_the_list_holds_no_line_for_leaves_no_comparison(home):
     assert found == cc.Unavailable(words.PAIR_NO_CHAT)
 
 
-def chat_then(home, site, later):
-    """The left chat: a good full list of a and b on Nov 5, then `later` on Nov 9."""
+def chat_then(home, site, *later):
+    """The left chat `old`: a good full list of a and b on Nov 5, typed in then, and `later`."""
     for name in ("a", "b", "c", "x"):
         skill(home / ".claude/skills", name, text(name))
     content = f"- a: {text('a')}\n- b: {text('b')}"
     full = list_entry(["a", "b"], content, folder=site, at=LEFT_AT)
-    then = "2026-11-09T10:00:00Z"
-    stamp = datetime.fromisoformat(then).timestamp()
-    entries = [full, assistant(), turn("human", folder=site), later(then)]
-    write_chat(home, "p", "old", entries, stamp)
+    first = [full, assistant(), turn("human", folder=site, at=LEFT_AT)]
+    write_chat(home, "p", "old", [*first, *later], datetime.fromisoformat(LATER_AT).timestamp())
 
 
 def test_a_later_full_list_kitden_could_not_read_leaves_no_list(home):
     site = project(home)
-    chat_then(
-        home,
-        site,
-        lambda at: list_entry(["a"], f"- a: {text('a')}", folder=site, at=at, skillCount=3),
-    )
+    chat_then(home, site, list_entry(["a"], "- a", folder=site, at=LATER_AT, skillCount=3))
     claude_chat(home, "new", site, {"a": text("a"), "b": text("b")}, RIGHT_AT)
     assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_NO_CHAT)
 
 
 def test_a_later_added_list_kitden_could_not_read_leaves_no_comparison(home):
     site = project(home)
-    chat_then(
-        home,
-        site,
-        lambda at: list_entry(
-            ["c"], f"- c: {text('c')}", folder=site, at=at, isInitial=False, skillCount=2
-        ),
-    )
+    added = list_entry(["c"], "- c", folder=site, at=LATER_AT, isInitial=False, skillCount=2)
+    chat_then(home, site, added)
     sent = {"a": text("a"), "b": text("b"), "c": text("c")}
     assert compare_one(home, site, sent) == cc.Unavailable(words.PAIR_NO_CHAT)
 
@@ -714,13 +704,8 @@ def test_a_later_added_list_kitden_could_not_read_leaves_no_comparison(home):
 @pytest.mark.parametrize("initial", [False, True])
 def test_a_name_twice_in_one_list_leaves_no_comparison(home, initial):
     site = project(home)
-    chat_then(
-        home,
-        site,
-        lambda at: list_entry(
-            ["x", "x"], "- x: One.\n- x: Two.", folder=site, at=at, isInitial=initial
-        ),
-    )
+    twice = list_entry(["x", "x"], "- x: One.\n- x: Two.", folder=site, at=LATER_AT)
+    chat_then(home, site, twice | {"attachment": twice["attachment"] | {"isInitial": initial}})
     found = compare_one(home, site, {"a": text("a"), "b": text("b"), "x": text("x")})
     assert found == cc.Unavailable(words.PAIR_NO_CHAT)
 
@@ -1005,18 +990,6 @@ def test_a_cut_alone_in_its_list_is_shortened(home):
 
 # Compared only when every skill list of each chat was read cleanly (third review)
 
-LATER_AT = "2026-11-09T10:00:00Z"
-
-
-def left_chat(home, site, entries, at=LATER_AT):
-    """The left chat `old`: a full list of a and b on Nov 5, typed in then, and `entries`."""
-    for name in ("a", "b", "c", "x"):
-        skill(home / ".claude/skills", name, text(name))
-    content = f"- a: {text('a')}\n- b: {text('b')}"
-    full = list_entry(["a", "b"], content, folder=site, at=LEFT_AT)
-    first = [full, assistant(), turn("human", folder=site, at=LEFT_AT)]
-    write_chat(home, "p", "old", [*first, *entries], datetime.fromisoformat(at).timestamp())
-
 
 @pytest.mark.parametrize("initial", [True, False])
 def test_a_list_kitden_skipped_in_another_folder_leaves_no_comparison(home, initial):
@@ -1027,7 +1000,7 @@ def test_a_list_kitden_skipped_in_another_folder_leaves_no_comparison(home, init
     bad = list_entry(
         ["a", "b"], content, folder=other, at=LATER_AT, isInitial=initial, skillCount=3
     )
-    left_chat(home, site, [bad])
+    chat_then(home, site, bad)
     claude_chat(home, "new", site, {"a": None, "b": text("b")}, RIGHT_AT)
     assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_NO_CHAT)
 
@@ -1036,7 +1009,7 @@ def test_a_turn_typed_in_another_folder_leaves_no_comparison(home):
     """The two reads give two dates: only the project's read would give an order."""
     site = project(home)
     other = project(home, "other/place")
-    left_chat(home, site, [turn("human", folder=other, at="2026-11-12T10:00:00Z")])
+    chat_then(home, site, turn("human", folder=other, at="2026-11-12T10:00:00Z"))
     claude_chat(home, "new", site, {"a": text("a"), "b": text("b")}, RIGHT_AT)
     assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_FOLDERS)
 
@@ -1045,7 +1018,7 @@ def test_a_skipped_added_list_that_names_a_listed_skill_again_leaves_no_comparis
     """The addition sent a by name only, and its count is wrong: a's Full is no longer known."""
     site = project(home)
     added = list_entry(["a"], "- a", folder=site, at=LATER_AT, isInitial=False, skillCount=2)
-    left_chat(home, site, [added])
+    chat_then(home, site, added)
     claude_chat(home, "new", site, {"a": None, "b": text("b")}, RIGHT_AT)
     assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_NO_CHAT)
 
@@ -1087,7 +1060,7 @@ def test_added_lists_whose_times_run_backwards_leave_no_comparison(home):
         list_entry(["x"], "- x", folder=site, at="2026-11-12T10:00:00Z", isInitial=False),
         list_entry(["c"], "- c", folder=site, at=LATER_AT, isInitial=False),
     ]
-    left_chat(home, site, later)
+    chat_then(home, site, *later)
     claude_chat(home, "new", site, {"a": text("a"), "b": text("b")}, RIGHT_AT)
     assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_NO_CHAT)
 

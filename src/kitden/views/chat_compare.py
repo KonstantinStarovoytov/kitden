@@ -63,8 +63,9 @@ class Seen:
 
 @dataclass(frozen=True)
 class Observed:
-    """A chat's list, line by line, and whether it is known to hold every skill the chat had: a
-    skill missing from such a list was Not listed; from another one, Unknown."""
+    """A chat's list, line by line, and whether it is known to hold every skill the chat had (a
+    Claude Code list, never a Codex one): a skill missing from such a list was Not listed; from
+    another one, Unknown."""
 
     lines: tuple[Seen, ...]
     complete: bool
@@ -102,7 +103,7 @@ class Comparison:
     changed: int
     unchanged: int
     unknown: int
-    # A list lost lines Kitden could not read: the page then never says nothing changed.
+    # A Codex list lost lines Kitden could not read: the page then never says nothing changed.
     lost: bool
     model_differs: bool  # both chats name a model, and not the same one
     window_differs: bool  # both chats' logs give a window, and not the same one
