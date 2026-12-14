@@ -1173,6 +1173,22 @@ test('with a task on and a known place the Kit line stands before the first pick
   }
 });
 
+test('the note on where an Add goes shows only with a "+" in sight, so none stands under the Kit line', async () => {
+  const notes = () => walk(main).filter((n) => n.classList.contains('group-note')).map((n) => n.textContent);
+  try {
+    await showKit();
+    await pickTask('Testing');
+    assert.deepEqual(notes(), []);
+    // One "+" in a shown cell brings it back.
+    const plus = cell('none', { add: add({ action: 'skill.install', skill: 'fresh' }) });
+    const more = [kitSkill('fresh', ['testing'], { cells: { claude_code: cell('none'), codex: plus, cursor: cell('none') } })];
+    await showKit({ list: kitList({ more }) });
+    assert.deepEqual(notes(), ['Adding puts an item in all projects.']);
+  } finally {
+    await endKit();
+  }
+});
+
 test('All skills adds 9 of 10: the built-in is left out and said in the skipped summary', async () => {
   try {
     await showKit();

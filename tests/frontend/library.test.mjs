@@ -534,10 +534,17 @@ test("a project's own skill adds its change at once, into the project", async ()
     data.projects = null;
   }
 });
-test('the scope line needs a project and rows', () => {
-  assert.equal(scopeLine('p1', [{}]), 'Adding puts an item in all projects.');
+test('the scope line needs a project and a "+" in sight', () => {
+  const plus = [{ cells: { codex: cell({ add: add({}) }) } }];
+  assert.equal(scopeLine('p1', plus), 'Adding puts an item in all projects.');
   assert.equal(scopeLine('p1', []), null);
-  assert.equal(scopeLine(null, [{}]), null);
+  assert.equal(scopeLine(null, plus), null);
+  // No "+" in the List: nothing to say where it goes.
+  assert.equal(scopeLine('p1', [{}]), null);
+  assert.equal(scopeLine('p1', [{ cells: { codex: cell() } }]), null);
+  // A "+" only in a hidden column is not in sight.
+  assert.equal(scopeLine('p1', plus, ['claude_code']), null);
+  assert.equal(scopeLine('p1', plus, ['codex']), 'Adding puts an item in all projects.');
 });
 
 test('a cell kept from the last good read is marked and says when', () => {

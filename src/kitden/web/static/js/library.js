@@ -116,10 +116,12 @@ export function addName(row, client, add, project) {
   return `${to}${project ? " for all projects" : ""}`;
 }
 
-// A quiet line above the List: in a project, where an Add goes.
-export function scopeLine(project, rows) {
-  if (!project || rows.length === 0) return null;
-  const adds = rows.flatMap((r) => Object.values(r.cells || {}).map((c) => c.add).filter(Boolean));
+// A quiet line above the List: in a project, where an Add goes; only while an Add ("+") is in
+// sight, in the rows drawn and the columns shown (`shown`: their ids, all when not given).
+export function scopeLine(project, rows, shown = null) {
+  if (!project) return null;
+  const adds = rows.flatMap((r) => Object.entries(r.cells || {}).filter(([client]) => !shown || shown.includes(client)).map(([, c]) => c.add).filter(Boolean));
+  if (!adds.length) return null;
   const own = "This project's own skills add into this project.";
   if (adds.length && adds.every((add) => add.project_only)) return own;
   const line = adds.some((add) => add.project_place)
@@ -443,10 +445,10 @@ function renderList(main, share = null) {
     finish(rows);
     return;
   }
-  const line = scopeLine(state.project, rows.filter((r) => r.cells));
-  if (line) main.append(el("p", "group-note", line));
   // A hidden column is still in `columns`, marked; it is not drawn.
   const columns = answer.columns.filter((c) => !c.hidden);
+  const line = scopeLine(state.project, rows.filter((r) => r.cells), columns.map((c) => c.id));
+  if (line) main.append(el("p", "group-note", line));
   const grid = listGrid(rows, columns, kit && kit.mark ? kit.draft.client : null);
   const scroller = el("div", "table-scroll");
   scroller.append(grid);
