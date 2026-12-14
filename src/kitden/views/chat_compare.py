@@ -333,7 +333,13 @@ def _codex_observed(inventory, found: CodexSent) -> Observed:
     from Codex's code at one commit, not checked for older versions)."""
     rows, _, _, _ = _codex_rows(inventory, found)
     at_ms = int(_time(found.at) * 1000)
-    lines = tuple(Seen(r.name, r.path, _codex_seen(r, at_ms)) for r in rows)
+    # A name a lost line also starts with is on two lines, one of them unread.
+    lines = tuple(
+        Seen(r.name, r.path, _codex_seen(r, at_ms))
+        if r.name not in found.lost_names
+        else Seen(r.name, r.path, unknown(words.UNKNOWN_REPEATED))
+        for r in rows
+    )
     return Observed(lines, False)
 
 

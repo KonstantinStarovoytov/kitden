@@ -51,6 +51,9 @@ OMITTED = re.compile(r"^- (?P<n>\d+) additional skills? omitted from this bounde
 SKILL_MARK = re.compile(
     r"\((?:file|executor package|cloud package|custom resource): | \[[A-Za-z]\w*\](?::|$)"
 )
+# The start of a lost skill line, for its name: Kitden cannot read the rest of it.
+LOST_NAME = re.compile(r"^- (?P<name>[^`\s][^:\[(]*?)(?:: | \[| ?\()")
+OPEN, CLOSE = "<skills_instructions>", "</skills_instructions>"
 # A person's chat: `user`, or `chatgpt_handoff` for a chat handed over from ChatGPT.
 # `codex exec` runs are marked `user` too, but their `source` is `exec`: scripts, read as not
 # the user's chat (SCRIPT).
@@ -84,6 +87,8 @@ class CodexSent:
     outdated: bool = field(default=False, compare=False)
     model_moved: bool = field(default=False, compare=False)
     unclean: bool = field(default=False, compare=False)
+    # The names a lost line starts with, where they read: such a name is on two lines.
+    lost_names: tuple[str, ...] = field(default=(), compare=False)
 
     @property
     def at(self) -> str:
@@ -132,6 +137,7 @@ class _Listed:
     block: bool = False  # a skills block was there, with lines or not
     lost: bool = False  # it has `- ` lines Kitden does not know
     blank: bool = False  # a skill line has a colon with no text (`_blank`)
+    lost_names: tuple[str, ...] = ()  # the names those lines start with
 
 
 def _folder(name: str) -> str:
@@ -161,36 +167,56 @@ def _blank(text: str) -> bool:
     return m is not None and m["desc"] is not None and not m["desc"].strip()
 
 
+def _blocks(content: object) -> list[str] | None:
+    """The text inside each skills block of a message, in order; None when a block does not
+    close. Text outside a block is not the list."""
+    found = []
+    for part in content if isinstance(content, list) else []:
+        text = part.get("text") if isinstance(part, dict) else None
+        at = text.find(OPEN) if isinstance(text, str) else -1
+        while isinstance(text, str) and at != -1:
+            end = text.find(CLOSE, at)
+            if end == -1:
+                return None
+            found.append(text[at + len(OPEN) : end])
+            at = text.find(OPEN, end)
+    return found
+
+
 def _entries(entry: dict) -> _Listed | None:
     """Each line of the list in a developer message, and its roots lines; no lines if it has no
-    list. None when the list has `- ` lines and Kitden knows none of them: a new shape."""
+    list. Only lines inside a closed skills block count, every block's; two blocks that both
+    name a skill give it two lines. None when the list has `- ` lines and Kitden knows none of
+    them, or a block does not close: a new shape."""
     payload = entry.get("payload")
     if not isinstance(payload, dict) or payload.get("role") != "developer":
         return _Listed([], ())
-    content = payload.get("content")
-    for part in content if isinstance(content, list) else []:
-        text = part.get("text") if isinstance(part, dict) else None
-        if isinstance(text, str) and "<skills_instructions>" in text:
-            lines = text.splitlines()
-            rows = tuple(ln for ln in lines if ROOT.match(ln))
-            roots = {m["alias"]: m["folder"] for m in map(ROOT.match, rows) if m}
-            found = [line for line in (_line(ln, roots) for ln in lines) if line]
-            counts = [int(m["n"]) for m in map(OMITTED.match, lines) if m]
-            other = any(
-                ln.startswith("- ") and not ROOT.match(ln) and not OMITTED.match(ln) for ln in lines
-            )
-            if not found and other:
-                return None
-            lost = any(
-                ln.startswith("- ")
-                and not ROOT.match(ln)
-                and SKILL_MARK.search(ln)
-                and _line(ln, roots) is None
-                for ln in lines
-            )
-            blank = any(_blank(ln) for ln in lines)
-            return _Listed(found, rows, counts[-1] if counts else 0, True, lost, blank)
-    return _Listed([], ())
+    blocks = _blocks(payload.get("content"))
+    if blocks is None:
+        return None
+    if not blocks:
+        return _Listed([], ())
+    lines = [ln for block in blocks for ln in block.splitlines()]
+    rows = tuple(ln for ln in lines if ROOT.match(ln))
+    roots = {m["alias"]: m["folder"] for m in map(ROOT.match, rows) if m}
+    found = [line for line in (_line(ln, roots) for ln in lines) if line]
+    counts = [int(m["n"]) for m in map(OMITTED.match, lines) if m]
+    other = any(
+        ln.startswith("- ") and not ROOT.match(ln) and not OMITTED.match(ln) for ln in lines
+    )
+    if not found and other:
+        return None
+    lost = [
+        ln
+        for ln in lines
+        if ln.startswith("- ")
+        and not ROOT.match(ln)
+        and SKILL_MARK.search(ln)
+        and _line(ln, roots) is None
+    ]
+    names = tuple(m["name"] for m in map(LOST_NAME.match, lost) if m)
+    blank = any(_blank(ln) for ln in lines)
+    return _Listed(found, rows, counts[-1] if counts else 0, True, bool(lost), blank, names)
 
 
 def _resolve(path: str, roots: dict[str, str]) -> str:
@@ -311,6 +337,7 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
         outdated,
         moved,
         unclean,
+        listed.lost_names,
     )
 
 

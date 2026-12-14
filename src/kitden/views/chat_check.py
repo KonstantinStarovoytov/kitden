@@ -14,7 +14,7 @@ from pathlib import Path
 from kitden.clients.claude_folder import ClaudeFolder
 from kitden.context.chats import picked_chat
 from kitden.context.claude_log import SentList, _time, find_claude_chat
-from kitden.context.codex_log import find_codex_log
+from kitden.context.codex_log import CodexSent, find_codex_log
 from kitden.views import words
 from kitden.views.chat_compare import (
     Found,
@@ -109,6 +109,9 @@ def check_chat(
     observed = observe(inventory, home, codex_home, claude, found)
     matched = _matched(inventory, home, claude, found)
     rows = tuple(Named(name, _seen_as(observed, name, reach, matched)) for name in reach.names)
+    if isinstance(found, CodexSent) and found.lost:
+        # Kitden read the list only in part: no word from it is sure.
+        rows = tuple(Named(r.name, unknown(words.UNKNOWN_LIST_INCOMPLETE)) for r in rows)
     counts = None
     if reach.limit:
         found_words = Counter(line.observation.word for line in observed.lines)

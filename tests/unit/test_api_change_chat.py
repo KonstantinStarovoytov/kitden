@@ -31,6 +31,8 @@ from tests.unit.test_chat_compare import (
     text,
 )
 from tests.unit.test_context_claude_log import assistant, list_entry, turn, write_chat
+from tests.unit.test_context_codex_log import meta, write_log
+from tests.unit.test_context_codex_log import turn as codex_turn
 from tests.unit.test_true_removals import _snapshot
 
 ORIGIN = "http://127.0.0.1:47800"
@@ -832,3 +834,68 @@ def test_a_chat_whose_full_lists_came_from_two_folders_is_not_checked(page):
     here = list_entry(["a", "b"], f"- a: {text('a')}\n- b", folder=site, at=_at(since, 3))
     _later(page, site, change, there, assistant(), here)
     unavailable(ask(page, change, **query(site)), words.PAIR_FOLDERS)
+
+
+# How a Codex list is read
+
+
+def _codex_log(home, site, text_, at, name="x") -> str:
+    """A Codex chat whose developer message is `text_`, parts split at `|||`."""
+    parts = [{"type": "input_text", "text": t} for t in text_.split("|||")]
+    payload = {"type": "message", "role": "developer", "content": parts}
+    message = {"timestamp": at, "type": "response_item", "payload": payload}
+    stamp = datetime.fromisoformat(at).timestamp()
+    write_log(home / ".codex", name, [meta(folder=site), codex_turn(), message], stamp)
+    return f"rollout-{name}"
+
+
+def test_codex_a_skill_line_after_the_block_is_not_read(page):
+    home = page.home
+    site = project(home)
+    change, since = _codex_off(page, site)
+    mine = (home / ".agents/skills/d/SKILL.md").resolve()
+    after = f"<skills_instructions>\n</skills_instructions>\n- d: {text('d')} (file: {mine})"
+    chat = _codex_log(home, site, after, _at(since, 2))
+    unavailable(ask(page, change, **query(site, chat, "codex")), words.CHECK_NO_LIST)
+
+
+def test_codex_a_list_with_a_line_kitden_cannot_read_gives_no_word(page):
+    """A whole line for d, and a second line of d Kitden cannot read."""
+    home = page.home
+    site = project(home)
+    change, since = _codex_off(page, site)
+    mine = (home / ".agents/skills/d/SKILL.md").resolve()
+    lines = [f"- d: {text('d')} (file: {mine})", f"- d: Other. (file: {mine}) and more"]
+    chat = codex_chat(home, "x", site, lines, _at(since, 2))
+    got = ask(page, change, **query(site, chat, "codex"))
+    assert got.json()["rows"] == [row("d", words.SEEN_UNKNOWN, words.UNKNOWN_LIST_INCOMPLETE)]
+
+
+def test_codex_two_blocks_that_disagree_about_a_skill_give_no_word(page):
+    home = page.home
+    site = project(home)
+    change, since = _codex_off(page, site)
+    mine = (home / ".agents/skills/d/SKILL.md").resolve()
+    one = f"<skills_instructions>\n- d: {text('d')} (file: {mine})\n</skills_instructions>"
+    two = f"<skills_instructions>\n- d: (file: {mine})\n</skills_instructions>"
+    chat = _codex_log(home, site, f"{one}|||{two}", _at(since, 2))
+    got = ask(page, change, **query(site, chat, "codex"))
+    assert got.json()["rows"] == [row("d", words.SEEN_UNKNOWN, words.UNKNOWN_REPEATED)]
+
+
+def test_the_comparison_reads_a_name_with_a_lost_line_as_unknown(page):
+    home = page.home
+    site = project(home)
+    mine = skill(home / ".agents/skills", "d", text("d")).resolve()
+    page.post("/api/rescan", headers=POST)
+    whole = [f"- d: {text('d')} (file: {mine})"]
+    codex_chat(home, "x", site, whole, "2026-12-01T10:00:00.000Z")
+    lost = [*whole, f"- d: Other. (file: {mine}) and more"]
+    codex_chat(home, "y", site, lost, "2026-12-01T11:00:00.000Z")
+    got = page.get(
+        "/api/context/compare",
+        params={"client": "codex", "project": pid(site), "left": "rollout-x", "right": "rollout-y"},
+    )
+    assert got.status_code == 200, got.text
+    [only] = got.json()["rows"]
+    assert only["right"] == {"word": words.SEEN_UNKNOWN, "reason": words.UNKNOWN_REPEATED}
