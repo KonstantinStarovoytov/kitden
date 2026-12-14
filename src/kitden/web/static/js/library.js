@@ -863,8 +863,9 @@ export function kitDetails(id) {
 // of the place), so it never says an old state.
 let detailsToggle = null;
 
-// Add to kit / Remove from kit for `id` in `draft`. It reads the draft at each press and each draw:
-// a draft dropped or replaced since takes nothing, and the toggle waits; an add waits for `ready()`.
+// Add to kit / Remove from kit for `id` in `draft`. It reads the draft at each press and each
+// draw: a draft dropped or replaced since takes nothing, and the toggle waits; an add waits for
+// `ready()`.
 function kitToggle(id, name, draft, ready) {
   const mine = () => draftOf() === draft;
   const toggle = button("", () => {
