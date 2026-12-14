@@ -143,3 +143,19 @@ def test_guide_names_the_search_words_and_what_a_move_in_gives():
     guide = " ".join((ROOT / "docs/guide.md").read_text().split())
     assert '"Search skills, plugins, servers and tools…"' in guide
     assert "can move into the gateway" in guide
+
+
+def test_privacy_says_what_a_skills_stored_task_code_is_made_of():
+    # The code is a hash of the skill's name (and a project's, for its own skill): a guessed name
+    # can be checked against it, so the policy does not say "no skill name".
+    text = " ".join((ROOT / "PRIVACY.md").read_text().split())
+    assert (
+        "the task ids under a short code made from the skill's name and, for a project's own"
+        " skill, from the project too."
+    ) in text
+
+
+def test_design_says_the_task_menus_counts_follow_corrections():
+    text = (ROOT / "docs/design.md").read_text()
+    assert "each with its count of rows;" in text
+    assert "as the server answered" not in text
