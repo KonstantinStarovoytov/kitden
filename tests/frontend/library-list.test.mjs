@@ -1449,6 +1449,39 @@ test('a pick a scan turned off stays on the line with its reason, and Review kit
   }
 });
 
+test('a pick that no longer fits is named on the line where Review kit stood, said once, with the list shut', async () => {
+  const said = pages['#said'];
+  const out = () => walk(kitLineNode()).find((n) => n.classList.contains('kit-out')) || null;
+  try {
+    await showKit();
+    await pickTask('Testing');
+    await press(slot());
+    assert.equal(out(), null);
+    said.textContent = '';
+    await showKit({ map: kitMap({ why: { 'test-plan': 'Turned off here' } }) });
+    await new Promise((done) => setTimeout(done, 5));
+    assert.equal(node(main, 'kit:line').getAttribute('aria-expanded'), 'false');
+    assert.equal(out().textContent, 'test-plan · Turned off here');
+    assert.equal(out().parentNode, kitLineNode());
+    assert.equal(said.textContent, 'test-plan · Turned off here');
+    // Drawn again with the same pick out: not said again.
+    said.textContent = '';
+    main.replaceChildren();
+    renderLibrary(main);
+    await new Promise((done) => setTimeout(done, 5));
+    assert.equal(said.textContent, '');
+    // Several: the first, and how many more.
+    await showKit({ map: kitMap({ why: { 'test-plan': 'Turned off here', 'webapp-testing': 'Turned off here' }, without: ['a11y-check'] }) });
+    assert.equal(out().textContent, 'a11y-check · Not installed and 2 more');
+    // All fit again: Review kit is back in its place.
+    await showKit();
+    assert.equal(out(), null);
+    assert.equal(node(main, 'kit:review').textContent, 'Review kit');
+  } finally {
+    await endKit();
+  }
+});
+
 test('a same-name skill added from its Details is not counted as skipped', async () => {
   const { kitDetails } = await import('../../src/kitden/web/static/js/library.js');
   const more = [kitSkill('twin', ['testing'], { same_name: true })];

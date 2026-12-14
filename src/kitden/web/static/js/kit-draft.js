@@ -174,10 +174,19 @@ function placeText(where, room) {
   return node;
 }
 
+// The words for the picks that no longer let go in (`gone`, in pick order): the first with why, and
+// how many more. Null when there is none.
+export function outWords(picks, gone) {
+  const first = picks.find((pick) => gone.has(pick.id));
+  if (!first) return null;
+  return `${first.name} · ${gone.get(first.id)}${gone.size > 1 ? ` and ${gone.size - 1} more` : ""}`;
+}
+
 // The Kit line above the rows: Kit · N opens a list of every pick (those the task hides too), each
 // with its remove, and Clear kit; the place shows beside it, with `room` (the room left) after it,
 // and `review` (Review kit) at the end, when given. `gone`: the picks that no longer let go in,
-// with why. `lost`: its place is not here any more, said on the line with Clear kit beside it.
+// with why; the first is named where Review kit would stand. `lost`: its place is not here any
+// more, said on the line with Clear kit beside it.
 export function kitLine({ picks, where, room = null, open, gone, lost = false, review = null, onOpen, onRemove, onClear }) {
   const line = el("div", "kit-line");
   line.setAttribute("role", "group");
@@ -191,6 +200,12 @@ export function kitLine({ picks, where, room = null, open, gone, lost = false, r
   clear.dataset.focus = "kit:clear";
   if (lost) line.append(el("span", "muted", KIT_WORDS.lost), clear);
   if (review) line.append(review);
+  const out = lost ? null : outWords(picks, gone);
+  if (out) {
+    const node = el("span", "kit-out", out);
+    node.title = out;
+    line.append(node);
+  }
   // Escape anywhere on the line, Kit · N included, closes the open list.
   line.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || !open) return;

@@ -6,7 +6,7 @@
 // only adds a row to the tray.
 import { getJson, query } from "./api.js";
 import { chooseButton, offLine, showChoice } from "./clients-choice.js";
-import { addedWords, closeReview, draftOf, draftPicks, dropDraft, hasPicks, holdDraft, KIT_WHY, KIT_WORDS, kitAction, kitBlocked, kitLine, kitRows, onDraft, placeLine, reviewDraft, rowButton, skippedNote, switchLine } from "./kit-draft.js";
+import { addedWords, closeReview, draftOf, draftPicks, dropDraft, hasPicks, holdDraft, KIT_WHY, KIT_WORDS, kitAction, kitBlocked, kitLine, kitRows, onDraft, outWords, placeLine, reviewDraft, rowButton, skippedNote, switchLine } from "./kit-draft.js";
 import { KIT_ITEMS, openShare, SHARE, SHARE_TITLE } from "./kit-share.js";
 import { clientsHere, startProject } from "./kits.js";
 import { button, el, focusTreeRow, gridCell, gridKeys, icon, joinWords, plural, treeRow } from "./dom.js";
@@ -507,6 +507,8 @@ let kitAsk = null;
 // A Kit control to focus once the List has drawn it (Resume kit may come from Differences or the
 // Map), in this visit of the Library only: { key, visit }.
 let kitFocus = null;
+// The words last said for the picks that no longer let go in, so they are said once.
+let outSaid = null;
 onDraft(() => render());
 
 // The clients a Kit can be for here: shown in the List, on this computer, and read.
@@ -662,6 +664,10 @@ function kitLines(kit) {
     // no longer lets go in keeps it away, and closes a review shown, until it is removed.
     const outs = picksOut(draft);
     if (outs.size) closeReview();
+    // The first that no longer lets go in is named on the line; said once as it appears.
+    const named = kit.state === "lost" ? null : outWords(draftPicks(), outs);
+    if (named && named !== outSaid) say(named);
+    outSaid = named;
     let review = null;
     if (kit.state === "ok" && !outs.size) {
       review = button(KIT_WORDS.review, reviewKit, "btn primary small kit-review");

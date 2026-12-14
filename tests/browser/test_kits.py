@@ -2114,3 +2114,32 @@ def test_a_rescan_drops_the_document_before_its_reads_end(browser, atlas, tmp_pa
             "a11y-check",
             "webapp-testing",
         }
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_a_pick_that_no_longer_fits_is_named_on_the_line(browser, atlas, width):
+    """A picked skill gone after a rescan: its name and why stand where Review kit stood, in the
+    line's own height, and are said once; the list of picks stays shut."""
+    import shutil
+
+    with open_tab(browser, atlas.url) as page:
+        page.set_viewport_size({"width": width, "height": 900})
+        main = page.locator("#main")
+        line = main.locator(".kit-line")
+        atlas_list(page, atlas)
+        press_task(page, "Testing")
+        main.locator('[data-focus="kit:add"]').focus()
+        page.keyboard.press("Enter")
+        expect(main.locator('[data-focus="kit:review"]')).to_be_visible()
+        height = line.evaluate("n => n.getBoundingClientRect().height")
+        top = main.locator('[role="treegrid"]').evaluate("n => n.getBoundingClientRect().top")
+        shutil.rmtree(atlas.home / ".agents/skills/test-plan")
+        page.locator("#rescan").click()
+        out = main.locator(".kit-line .kit-out")
+        expect(out).to_have_text("test-plan · Not installed", timeout=15000)
+        expect(page.locator("#said")).to_have_text("test-plan · Not installed")
+        expect(main.locator('[data-focus="kit:review"]')).to_have_count(0)
+        expect(main.locator('[data-focus="kit:line"]')).to_have_attribute("aria-expanded", "false")
+        assert line.evaluate("n => n.getBoundingClientRect().height") == height
+        grid = main.locator('[role="treegrid"]')
+        assert grid.evaluate("n => n.getBoundingClientRect().top") == top

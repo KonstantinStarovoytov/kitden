@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-87 cases with a test · 8 with no test yet.
+88 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1501,7 +1501,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 18</summary>
+<summary><b>Kit draft</b> · 19</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1762,6 +1762,19 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as L73, plus 47 skills of no task. **Other**; Enter on **Add 47 to kit**; **Testing**; Enter on a11y-check's and test-plan's buttons | **Kit · 49** |
 | 2 | Two clicks on webapp-testing's button at one spot, 165 ms apart (then 320 ms) | **Kit · 50**, then **Kit · 49**; both land on webapp-testing's button; the List's top did not move |
 | 3 | One more click there | "50 selected, the most a Kit holds." on the Kit line; the List's top did not move |
+
+</details>
+<details>
+<summary>L87. A pick that no longer fits is named on the Kit line</summary>
+
+**Why:** with **Kit · N** shut, the only sign of a pick gone after a rescan was that **Review kit** was gone<br>
+**Test:** `test_kits.py::test_a_pick_that_no_longer_fits_is_named_on_the_line`<br>
+**Browsers:** all three, every night, 390 and 1280 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **Testing**; Enter on **Add 3 to kit** | **Review kit** |
+| 2 | Delete test-plan's folder; **Rescan** | "test-plan · Not installed" where **Review kit** stood, and said; **Kit · 3** stays shut; the line's height and the List's top did not change |
 
 </details>
 
