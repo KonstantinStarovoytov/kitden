@@ -53,8 +53,11 @@ def walk_to(page, main, name: str) -> None:
     raise AssertionError(f"no row {name}")
 
 
-@pytest.mark.parametrize("width", [390, 1280])
+@pytest.mark.parametrize("width", [390, 520, 1280])
 def test_keys_build_a_kit_from_two_tasks(page, demo, width):
+    """From 520 px up a row's own button adds a skill; under 520 px rows have none, and the bulk
+    action and the Kit line do it all."""
+    wide = width >= 520
     page.set_viewport_size({"width": width, "height": 900})
     posts: list[str] = []
     page.on("request", lambda request: request.method != "GET" and posts.append(request.url))
@@ -86,26 +89,38 @@ def test_keys_build_a_kit_from_two_tasks(page, demo, width):
     expect(line).to_have_text("Kit · 4")
     expect(page.locator("#said")).to_have_text("4 skills added to the Kit")
 
-    # Testing keeps the picks; a row's own button adds one more.
+    # Testing keeps the picks. Wide, a row's own button adds one more; narrow, rows have no
+    # button to see or reach, and the bulk action adds the rest.
     choose(page, main.locator('[data-focus="filter:task"]'), "Testing")
-    a11y = main.get_by_role("button", name="Remove a11y-check from kit")
-    expect(a11y).to_have_attribute("aria-pressed", "true")
-    walk_to(page, main, "test-plan")
-    page.keyboard.press("Tab")
-    pick = main.get_by_role("button", name="Add test-plan to kit")
-    expect(pick).to_be_focused()
-    page.keyboard.press("Enter")
-    expect(line).to_have_text("Kit · 5")
-    picked = main.get_by_role("button", name="Remove test-plan from kit")
-    expect(picked).to_have_attribute("aria-pressed", "true")
+    if wide:
+        a11y = main.get_by_role("button", name="Remove a11y-check from kit")
+        expect(a11y).to_have_attribute("aria-pressed", "true")
+        walk_to(page, main, "test-plan")
+        page.keyboard.press("Tab")
+        pick = main.get_by_role("button", name="Add test-plan to kit")
+        expect(pick).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(line).to_have_text("Kit · 5")
+        picked = main.get_by_role("button", name="Remove test-plan from kit")
+        expect(picked).to_have_attribute("aria-pressed", "true")
+    else:
+        assert main.locator(".kit-pick").count() > 0
+        assert all(not b.is_visible() for b in main.locator(".kit-pick").all())
+        walk_to(page, main, "test-plan")
+        page.keyboard.press("Tab")
+        assert "kit-pick" not in page.evaluate("document.activeElement.className")
+        expect(add).to_have_text("Add 2 more")
+        press(page, add)
+        expect(line).to_have_text("Kit · 6")
+    picks = 5 if wide else 6
 
     # The Kit line: open, remove one, Escape closes and gives focus back to Kit · N.
     press(page, line)
     expect(line).to_have_attribute("aria-expanded", "true")
-    expect(main.locator(".kit-chip")).to_have_count(5)
+    expect(main.locator(".kit-chip")).to_have_count(picks)
     press(page, main.locator(".kit-chips").get_by_role("button", name="Remove test-plan from kit"))
-    expect(line).to_have_text("Kit · 4")
-    expect(main.locator(".kit-chip")).to_have_count(4)
+    expect(line).to_have_text(f"Kit · {picks - 1}")
+    expect(main.locator(".kit-chip")).to_have_count(picks - 1)
     assert page.evaluate("document.activeElement.dataset.focus").startswith("kit:remove:")
     page.keyboard.press("Escape")
     expect(line).to_have_attribute("aria-expanded", "false")
@@ -119,8 +134,8 @@ def test_keys_build_a_kit_from_two_tasks(page, demo, width):
     expect(line).to_have_attribute("aria-expanded", "false")
     expect(line).to_be_focused()
 
-    # The Kit's controls and each row's button stay inside the window.
-    for control in [add, line, *main.locator(".kit-pick").all()]:
+    # The Kit's controls and each shown row button stay inside the window.
+    for control in [add, line, *(main.locator(".kit-pick").all() if wide else [])]:
         box = control.bounding_box()
         assert box and box["x"] >= 0 and box["x"] + box["width"] <= width, control
 
@@ -129,12 +144,17 @@ def test_keys_build_a_kit_from_two_tasks(page, demo, width):
     press(page, main.locator('[data-focus="kit:clear"]'))
     expect(main.locator(".kit-line")).to_have_count(0)
     expect(add).to_be_focused()
-    walk_to(page, main, "test-plan")
-    page.keyboard.press("Tab")
-    page.keyboard.press("Enter")
-    expect(line).to_have_text("Kit · 1")
+    if wide:
+        walk_to(page, main, "test-plan")
+        page.keyboard.press("Tab")
+        page.keyboard.press("Enter")
+    else:
+        press(page, add)
+    left = 1 if wide else 3
+    expect(line).to_have_text(f"Kit · {left}")
     press(page, line)
-    press(page, main.locator(".kit-chips").get_by_role("button", name="Remove test-plan from kit"))
+    for _ in range(left):
+        press(page, main.locator(".kit-chips .kit-x").first)
     expect(main.locator(".kit-line")).to_have_count(0)
     expect(add).to_be_focused()
 

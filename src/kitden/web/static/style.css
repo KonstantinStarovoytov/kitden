@@ -1411,6 +1411,8 @@ html.map-entrance::view-transition-new(page) { animation: none; }
    waits keeps focus and looks off. */
 .tg-name .kit-pick { flex: none; margin-left: auto; width: 26px; padding: 0; justify-content: center; color: var(--ink-3); }
 .tg-name .kit-pick.on { background: var(--route-soft); color: var(--route); }
+/* The name cell clips what sticks out, so the ring sits inside the button. */
+.tg-name .kit-pick:focus-visible { outline-offset: -2px; }
 .btn[aria-disabled="true"].kit-pick, #main .head-actions .btn[aria-disabled="true"], .kit-line .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 .btn.kit-client { flex: none; width: 24px; padding: 0; justify-content: center; color: var(--route); }
 .kit-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: -4px 0 12px; font-size: 12px; }
@@ -1426,6 +1428,8 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-room, .kit-skipped { margin: -6px 0 10px; font-size: 12px; color: var(--ink-3); }
 .kit-skipped summary { cursor: pointer; width: fit-content; }
 .kit-skipped ul { margin: 4px 0 0; padding-left: 18px; }
+/* Under 520 px a name has no room to spare: rows show no Kit button; the bulk action, Kit · N and Details pick. */
+@media (max-width: 519.98px) { .tg-name .kit-pick { display: none; } }
 /* The line on a chat picked from the menu, with the way back. */
 .ctx-other { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 900px; margin: -8px 0 18px; font-size: 13px; color: var(--ink-2); }
 .ctx-win small { grid-column: 2 / 4; font-size: 11px; color: var(--ink-3); }
