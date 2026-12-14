@@ -1,6 +1,7 @@
 """One later chat checked for a verified skill change (plan F): how that chat's list showed the
 skills the change named, or for a limit change how many lines it showed each way. Read the way
-Compare reads a chat (views/chat_compare.py). Reads only, on request.
+Compare reads a chat (views/chat_compare.py `resolve_chat`, `observe`), and only a chat Compare
+would read: every skill list read cleanly, in one folder. Reads only, on request.
 
 One observation, no baseline: never "restored", never that a skill ran or that the change
 caused anything. Whether the change's settings were verified is the Changes page's own state."""
@@ -94,10 +95,10 @@ def check_chat(
 
 
 def _seen_as(observed: Observed, name: str, copy: bool) -> Observation:
-    """As Compare tells one side: the line's own word; a name on two lines cannot be matched;
-    a name the list does not hold is Not listed only in a whole list. A copied folder's name the
-    list does not hold cannot be matched: the list names a skill by its `name:`, which Kitden
-    does not read again."""
+    """As Compare tells one side: the line's own word; a name on two lines (Codex) cannot be
+    matched; a name the list does not hold is Not listed only in a whole list. A copied folder's
+    name the list does not hold cannot be matched: the list names a skill by its `name:`, which
+    Kitden does not read again."""
     lines = [line for line in observed.lines if line.name == name]
     if len(lines) > 1:
         return unknown(words.UNKNOWN_REPEATED)

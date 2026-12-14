@@ -424,6 +424,77 @@ def test_a_list_in_the_second_of_the_verification_does_not_count(page, offset, c
         unavailable(got, words.CHECK_NO_NEW_LIST)
 
 
+# The comparison's rule: a chat is checked only when the comparison would read it
+
+
+def _later(page, site, change, *entries):
+    """The chat `later`: `entries`, then a reply and a turn typed in `site`, all after the
+    change."""
+    at = _at(_offer(page, change)["since"], 2)
+    tail = [assistant(), turn("human", folder=site, at=at)]
+    stamp = datetime.fromisoformat(at).timestamp()
+    write_chat(page.home, "p", "later", [*entries, *tail], stamp)
+
+
+def test_a_list_that_names_a_skill_with_no_line_is_not_checked(page):
+    site = _setup(page)
+    change = _switch(page, "claude_code", ["b"])
+    at = _at(_offer(page, change)["since"], 2)
+    _later(page, site, change, list_entry(["a", "b"], f"- a: {text('a')}", folder=site, at=at))
+    unavailable(ask(page, change, **query(site)), words.PAIR_NO_CHAT)
+
+
+@pytest.mark.parametrize("line", ["- b:", "- b:   "])
+def test_a_colon_with_no_text_is_not_checked(page, line):
+    site = _setup(page)
+    change = _switch(page, "claude_code", ["b"])
+    at = _at(_offer(page, change)["since"], 2)
+    content = f"- a: {text('a')}\n{line}"
+    _later(page, site, change, list_entry(["a", "b"], content, folder=site, at=at))
+    unavailable(ask(page, change, **query(site)), words.PAIR_NO_CHAT)
+
+
+def test_a_chat_whose_lists_came_from_two_folders_is_not_checked(page):
+    """A full list in the project, then one from another folder that adds b."""
+    home = page.home
+    site = _setup(page)
+    other = project(home, "other/place")
+    page.post("/api/rescan", headers=POST)
+    change = _switch(page, "claude_code", ["b"])
+    since = _offer(page, change)["since"]
+    full = list_entry(["a"], f"- a: {text('a')}", folder=site, at=_at(since, 2))
+    added = list_entry(["b"], "- b", folder=other, at=_at(since, 3), isInitial=False)
+    _later(page, site, change, full, added)
+    unavailable(ask(page, change, **query(site)), words.PAIR_FOLDERS)
+
+
+def test_two_logs_with_one_id_are_not_checked(page):
+    """Which file the chat is is not known: the newest is no proof."""
+    site = _setup(page)
+    change = _switch(page, "claude_code", ["b"])
+    since = _offer(page, change)["since"]
+    claude_chat(page.home, "later", site, {"b": None}, _at(since, 2))
+    claude_chat(page.home, "later", site, {"b": text("b")}, _at(since, 3), slug="q")
+    unavailable(ask(page, change, **query(site)), words.PAIR_NO_CHAT)
+
+
+def test_codex_a_skill_whose_file_is_gone_is_unknown_never_full(page):
+    """The text was sent at Codex's 1,024 cap, which Context reads as whole; without the
+    chat's own file the check does not."""
+    home = page.home
+    site = project(home)
+    path = skill(home / ".agents/skills", "d", text("d")).resolve()
+    page.post("/api/rescan", headers=POST)
+    change = _switch(page, "codex", ["d"], state="off")
+    since = _offer(page, change)["since"]
+    path.unlink()
+    line = "- d: " + "w" * 1024 + f" (file: {path})"
+    chat = codex_chat(home, "x", site, [line], _at(since, 2))
+    got = ask(page, change, **query(site, chat, "codex"))
+    assert got.status_code == 200, got.text
+    assert got.json()["rows"] == [row("d", words.SEEN_UNKNOWN, words.UNKNOWN_NO_FILE)]
+
+
 # The change itself
 
 
