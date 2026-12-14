@@ -1508,20 +1508,20 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 **Why:** a person could not gather one task's skills for a Kit, or a pick would install, post or lose the rows' keys<br>
 **Test:** `test_kit_draft.py::test_keys_build_a_kit_from_two_tasks`<br>
-**Browsers:** all three, every night, 390 and 1280 px wide
+**Browsers:** all three, every night, 390, 520 and 1280 px wide
 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with frontend-design, a11y-check, ui-review, design-tokens, pr-review, test-plan, webapp-testing, write-docs and changelog in ~/.claude/skills. Open Library → List in atlas | **Share setup…** shows; no row has a Kit button |
 | 2 | Pick **UI & design**; Enter on **Choose project and client…**, then on **Claude Code** and **Choose** | **Add 4 to kit**; Claude Code's column head says **Kit** |
 | 3 | Enter on **Add 4 to kit** | It says **All added**; **Kit · 4** shows; "4 skills added to the Kit" is said |
-| 4 | Pick **Testing**; arrows to test-plan, Tab, Enter | a11y-check's button is pressed; **Kit · 5**; test-plan's button is pressed |
-| 5 | Enter on **Kit · 5**; Enter on test-plan's remove | 5 picks listed, then 4; focus is on another pick's remove |
-| 6 | Esc | The list closes; focus is on **Kit · 4** |
-| 7 | Enter on **Kit · 4**, then Esc at once | The list opens, then closes; focus stays on **Kit · 4** |
-| 8 | — | The Kit's action, **Kit · 4** and every row's Kit button are inside the window |
+| 4 | Pick **Testing**. From 520 px: arrows to test-plan, Tab, Enter. At 390 px: Enter on **Add 2 more** | From 520 px: a11y-check's button is pressed; **Kit · 5**; test-plan's button is pressed. At 390 px: no row has a Kit button to see or reach; **Kit · 6** |
+| 5 | Enter on **Kit · N**; Enter on test-plan's remove | Every pick listed, then one fewer; focus is on another pick's remove |
+| 6 | Esc | The list closes; focus is on **Kit · N** |
+| 7 | Enter on **Kit · N**, then Esc at once | The list opens, then closes; focus stays on **Kit · N** |
+| 8 | — | The Kit's action, **Kit · N** and every shown row button are inside the window |
 | 9 | Open the list; Enter on **Clear kit** | The line goes; focus is on the Kit's action |
-| 10 | Add test-plan by its row button; open the list; remove it | The line goes; focus is on the Kit's action |
+| 10 | Add again (from 520 px test-plan's row button, at 390 px the Kit's action); open the list; remove each | The line goes; focus is on the Kit's action |
 | 11 | Focus the first row; Down; Enter | Focus moves down; that row's Details open |
 | 12 | — | The page sent nothing but reads |
 
