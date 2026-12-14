@@ -1092,6 +1092,42 @@ def test_added_lists_whose_times_run_backwards_leave_no_comparison(home):
     assert compare(home, site, "old", "new") == cc.Unavailable(words.PAIR_NO_CHAT)
 
 
+def codex_gone(home, site, lines):
+    """A left Codex chat whose list holds `lines`, and a right one that sends `gone` by name."""
+    gone = home / ".agents/skills/gone/SKILL.md"
+    left = codex_chat(home, "old", site, [line.format(gone=gone) for line in lines], LEFT_AT)
+    right = codex_chat(home, "new", site, [f"- gone: (file: {gone})"], RIGHT_AT)
+    return results(compare(home, site, left, right, "codex"))
+
+
+def test_codex_a_text_at_the_cap_is_not_full_without_its_file(home):
+    site = project(home)
+    got = codex_gone(home, site, ["- gone: " + "w" * 1024 + " (file: {gone})"])
+    assert got["gone"] == (unknown(words.UNKNOWN_NO_FILE), NAME, "unknown")
+
+
+def test_codex_a_text_shorter_than_another_is_not_full_without_its_file(home):
+    site = project(home)
+    long = "Turns rough notes into a tidy plan with steps and owners."
+    b = skill(home / ".agents/skills", "b", long).resolve()
+    lines = ["- gone: Short text. (file: {gone})", f"- b: {long} (file: {b})"]
+    got = codex_gone(home, site, lines)
+    assert got["gone"] == (unknown(words.UNKNOWN_NO_FILE), NAME, "unknown")
+
+
+def test_codex_a_plugins_replaced_file_is_not_the_chats_file(home):
+    """The chat's version of the plugin is gone; its new version has a file of the same text,
+    dated before the chat."""
+    site = project(home)
+    cache = home / ".codex/plugins/cache/market/tools"
+    skill(cache / "1.1.0/skills", "a", text("a"))
+    logged = cache / "1.0.0/skills/a/SKILL.md"
+    left = codex_chat(home, "old", site, [f"- tools:a: {text('a')} (file: {logged})"], LEFT_AT)
+    right = codex_chat(home, "new", site, [f"- tools:a: (file: {logged})"], RIGHT_AT)
+    got = results(compare(home, site, left, right, "codex"))
+    assert got["tools:a"] == (unknown(words.UNKNOWN_NO_FILE), NAME, "unknown")
+
+
 def test_an_ordinary_pair_reads_the_same_skills_in_the_same_form(home):
     """Plain, name only, when_to_use, folded, quoted, cut at the cap, and a skill added during
     the chat by a clean list: both chats sent the same."""

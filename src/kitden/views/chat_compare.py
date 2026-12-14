@@ -24,9 +24,7 @@ from kitden.local_gateway.project import belongs_to
 from kitden.views import words
 from kitden.views.context_view import (
     _claude_rows,
-    _codex_proved,
     _codex_rows,
-    _keyed,
     _model_name,
     _Row,
     _when,
@@ -286,31 +284,26 @@ def _cut(sent: str, full: str) -> bool:
 def _codex_observed(inventory, found: CodexSent) -> Observed:
     """Never complete. A list that says it left skills out does not say which, and that a list
     with no such count holds every skill is not established (docs/clients.md: the count is read
-    from Codex's code at one commit, not checked for older versions). Whole by Codex's rule
-    only where the list alone shows it (`_codex_proved` with no limit): the limit the chat had
-    is not in its log, and today's config.toml is no record of it."""
-    rows, _, _, names_only = _codex_rows(inventory, found)
-    _keyed(rows)
+    from Codex's code at one commit, not checked for older versions)."""
+    rows, _, _, _ = _codex_rows(inventory, found)
     at_ms = int(_time(found.at) * 1000)
-    proved = _codex_proved(rows, 0, None, names_only)
-    lines = tuple(Seen(r.name, r.path, _codex_seen(r, proved, at_ms)) for r in rows)
+    lines = tuple(Seen(r.name, r.path, _codex_seen(r, at_ms)) for r in rows)
     return Observed(lines, False)
 
 
-def _codex_seen(row: _Row, proved: set[str], at_ms: int) -> Observation:
-    """As Context tells a line: whole when Codex's rule shows it (`proved`), else by its file
-    when that has not changed since: Full when the text sent is the file's as Codex lists it
-    (`codex_catalog`), Shortened when it is a cut of that; any other text is Unknown."""
+def _codex_seen(row: _Row, at_ms: int) -> Observation:
+    """By the file the line names, when it has not changed since: Full when the text sent is
+    the file's as Codex lists it (`codex_catalog`), Shortened when it is a cut of that; any
+    other text is Unknown. Without that file (gone, or only a newer copy or another skill's
+    file now) the text is Unknown: Context's estimate from the list alone is no proof."""
     if row.sent == "":
         return NAME_ONLY
-    if row.key in proved:
-        return FULL
-    if row.then is None:
-        return unknown(words.UNKNOWN_FILE_CHANGED if row.changed else words.UNKNOWN_NO_FILE)
-    since = _settled(row.file, at_ms)
+    if row.full is None or row.moved or not row.path:
+        return unknown(words.UNKNOWN_NO_FILE)
+    since = _settled(row.path, at_ms)
     if since is not True:
         return unknown(words.UNKNOWN_NO_FILE if since is None else words.UNKNOWN_FILE_CHANGED)
-    listed = codex_catalog(row.then)
+    listed = codex_catalog(row.full)
     if row.sent == listed:
         return FULL
     return SHORTENED if _cut(row.sent or "", listed) else unknown(words.UNKNOWN_OTHER_TEXT)
