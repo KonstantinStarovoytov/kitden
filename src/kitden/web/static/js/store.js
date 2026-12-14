@@ -201,7 +201,12 @@ function writeHash(addEntry = false) {
 // map or List), so its change only fades the old page out (style.css).
 // The Library's map rises the same way; its List does not.
 const RISES_ON_ITS_OWN = (s) => s.view === "gateway" || (s.view === "library" && s.mode !== "list");
+// Each change of place counts here, so work a page began can tell the person left it, also when
+// they came back before it ended (context.js: a comparison on its way).
+export const visits = { n: 0 };
+
 function show(moving) {
+  if (moving) visits.n += 1;
   if (moving) transition(() => { renderPlace(); document.getElementById("content").scrollTop = 0; }, RISES_ON_ITS_OWN(state) ? "map-entrance" : "place-change");
   else renderPlace();
   if (moving && state.view === "library") openLibraryMap();
@@ -432,8 +437,8 @@ export async function loadContext() {
 
 // The chat menu's rows for a client: read only when the menu opens, so opening the page costs
 // nothing more.
-export function loadChats(client) {
-  return getJson(`/api/chats${query({ project: state.project, client })}`);
+export function loadChats(client, project = state.project) {
+  return getJson(`/api/chats${query({ project, client })}`);
 }
 
 async function loadGateway() {

@@ -44,6 +44,8 @@ What Kitden does today and what comes next. Ideas and bugs:
   fix says it is for all projects; a project with no chat of its own says so; Codex's "removed
   every description" opens the skills it cut. `kitden scan` now says to open Context and press
   **Set to …** there (#353).
+- **Compare two chats:** on Context, **Compare with…** shows which skills appeared in another
+  form in another chat of the same project; a skill Kitden cannot check is counted apart (#359).
 - **Kitden from pixi:** a copy from `pixi global install kitden` gets `pixi global update kitden`
   on the page, not conda's command, which such a computer seldom has (#344).
 - **Browser tests in three browsers:** every night they run in Google Chrome, Firefox and

@@ -12,7 +12,7 @@ import sys
 import time
 import webbrowser
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -113,6 +113,7 @@ from kitden.clients.base import (
 from kitden.clients.choice import clients_on, off_clients, set_client
 from kitden.clients.claude_code import user_folder
 from kitden.command import installed_command
+from kitden.context.claude_log import chat_id_ok
 from kitden.discovery import (
     KIT_AGAIN,
     KIT_ID,
@@ -127,7 +128,7 @@ from kitden.gateways import data_dir
 from kitden.kits import MAX_BYTES as KIT_MAX_BYTES
 from kitden.kits import MAX_ITEMS as KIT_MAX_ITEMS
 from kitden.kits import Kit, KitError, KitSkill, compare_kit, export_kit, parse_kit
-from kitden.local_gateway.project import project_chain, project_chains
+from kitden.local_gateway.project import belongs_to, chat_project, project_chain, project_chains
 from kitden.local_gateway.settings import CLIENT as KITDEN
 from kitden.local_gateway.settings import (
     catalog_note,
@@ -179,6 +180,7 @@ from kitden.update.run import upgrade as run_upgrade
 from kitden.views.after import after_words
 from kitden.views.catalog import catalog, market_servers
 from kitden.views.changes_view import came_back, change_entries
+from kitden.views.chat_compare import Unavailable, compare_chats
 from kitden.views.commands import commands_for
 from kitden.views.context_view import chat_menu, context_view, elsewhere
 from kitden.views.effective import project_views
@@ -227,6 +229,7 @@ from kitden.views.skills import (
 from kitden.views.words import (
     CHANGE_UNREAD,
     CHATS_ONLY,
+    COMPARE_REFUSED,
     INSTALL_FIRST,
     KEPT_UNREAD,
     NO_ADD_UNREAD,
@@ -1370,8 +1373,25 @@ def create_app(
             return _error("Kitden cannot read the draft.", 422)
         # A chat picked from the chat menu, by its id; an id Kitden cannot find shows the default.
         chat = request.query_params.get("chat", "")
-        clients = [elsewhere(c, path) for c in _context_clients(path, draft, chat)]
+        clients = [
+            _with_chat_project(elsewhere(c, path), path)
+            for c in _context_clients(path, draft, chat)
+        ]
         return JSONResponse({"project": project, "clients": clients})
+
+    def _with_chat_project(card: dict, path: str | None) -> dict:
+        """The card with `chat_project`: the id of the one known project the shown chat's folder
+        belongs to (`belongs_to`, as the compare route checks it), for Compare with… also in All
+        projects. None for a chat in no known project or another folder's chat shown for a
+        picked project. Claude Code records a worktree as a project of its own: the picked
+        project wins, then the worktree's main checkout, then the folder itself."""
+        folder = (card.get("fact") or {}).get("folder") if card.get("chat") else None
+        if not folder or (path is not None and not belongs_to(folder, path)):
+            return card
+        known = [p for p in state.data["projects"] if belongs_to(folder, p["path"])]
+        main = path or chat_project(folder)
+        own = [p for p in known if p["path"] == main] or [p for p in known if p["path"] == folder]
+        return card | {"chat_project": own[0]["id"]} if len(own) == 1 else card
 
     def _draft_limits(limits) -> bool:
         """Each limit is a number (not true or false) or "default"; the view checks the rest."""
@@ -1410,6 +1430,26 @@ def create_app(
             codex_home = getattr(adapters.get("codex"), "codex_home", None) or home / ".codex"
             rows = chat_menu(home, codex_home, user_folder(adapters, home), client, path)
         return JSONResponse({"project": project, "client": client, "chats": rows})
+
+    def _compare(request, project, path):
+        """Two chats of one client and known project, compared skill by skill (plan E2): read
+        only on this request. Each field once, an id and never a path; compare_chats checks the
+        pair again and says why it cannot compare them."""
+        params = request.query_params
+        given = [params.getlist(k) for k in ("client", "project", "left", "right")]
+        if path is None or any(len(v) != 1 or not v[0] for v in given):
+            return _error(COMPARE_REFUSED, 422)
+        client, _, left, right = (v[0] for v in given)
+        if client not in CLIENTS or not (chat_id_ok(left) and chat_id_ok(right)):
+            return _error(COMPARE_REFUSED, 422)
+        if home is None:
+            return _error("Open Kitden on a setup first.", 400)
+        codex_home = getattr(adapters.get("codex"), "codex_home", None) or home / ".codex"
+        claude = user_folder(adapters, home)
+        found = compare_chats(state.inventory, home, codex_home, claude, client, path, left, right)
+        if isinstance(found, Unavailable):
+            return _error(found.reason, 409)
+        return JSONResponse(asdict(found))
 
     def _gateway_view(request, project, path):
         held, problem = _kitden(path)
@@ -2714,6 +2754,7 @@ def create_app(
             Route("/api/gateway-view", _read_model(_gateway_view)),
             Route("/api/context", _read_model(_context)),
             Route("/api/chats", _read_model(_chats)),
+            Route("/api/context/compare", _read_model(_compare)),
             Route("/api/events", stream),
             Route("/api/progress", progress),
             Route("/api/about", about),
