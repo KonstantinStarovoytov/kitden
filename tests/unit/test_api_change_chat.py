@@ -16,6 +16,7 @@ from kitden.clients.choice import set_client
 from kitden.model import Change, ChangeState, FileEdit, FolderRemoval, Project, Scope, Step
 from kitden.system import data_dir
 from kitden.views import words
+from kitden.views.context_view import _when
 from kitden.views.inventory import build_inventory
 from kitden.web.app import create_app
 from tests.conftest import make_home
@@ -899,3 +900,21 @@ def test_the_comparison_reads_a_name_with_a_lost_line_as_unknown(page):
     assert got.status_code == 200, got.text
     [only] = got.json()["rows"]
     assert only["right"] == {"word": words.SEEN_UNKNOWN, "reason": words.UNKNOWN_REPEATED}
+
+
+def test_the_answer_shows_the_time_of_the_list_it_was_read_from(page):
+    """A chat typed in before the change, whose full list came after it (resumed)."""
+    home = page.home
+    site = _setup(page)
+    change = _switch(page, "claude_code", ["b"])
+    since = _offer(page, change)["since"]
+    before, after = _at(since, -60), _at(since, 2)
+    entries = [
+        turn("human", folder=site, at=before),
+        list_entry(["a", "b"], f"- a: {text('a')}\n- b", folder=site, at=after),
+        assistant(),
+    ]
+    write_chat(home, "p", "later", entries, datetime.fromisoformat(after).timestamp())
+    got = ask(page, change, **query(site)).json()
+    assert got["chat"]["date"] == _when(after, clock=True)[0]
+    assert got["chat"]["date"] != _when(before, clock=True)[0]

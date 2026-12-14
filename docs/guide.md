@@ -407,8 +407,8 @@ new link, this tab's link has expired: **Apply** says nothing was changed, and y
 Kitden printed in the terminal.
 
 **Check a new chat.** After a skill change is applied, its Details on Changes offer **Check a new
-chat**: pick a chat you started after the change, and Kitden says how that chat's skill list showed
-each changed skill. Like the comparison, it reads only a chat whose skill lists Kitden read
+chat**: pick a chat, and Kitden reads its skill list sent after the change and says how that list
+showed each changed skill; the answer gives the list's time. Like the comparison, it reads only a chat whose skill lists Kitden read
 cleanly, in one folder. This is evidence from one chat log. "Applied and checked" means Kitden read the
 settings again; the chat's answer never changes that.
 

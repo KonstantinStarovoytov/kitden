@@ -8,7 +8,7 @@ caused anything. Whether the change's settings were verified is the Changes page
 
 import os
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from kitden.clients.claude_folder import ClaudeFolder
@@ -25,6 +25,7 @@ from kitden.views.chat_compare import (
     _absent,
     _sent,
     _side,
+    _when,
     observe,
     resolve_chat,
     unknown,
@@ -68,7 +69,8 @@ class Named:
 
 @dataclass(frozen=True)
 class Checked:
-    """`counts`: for a limit change, how many lines of the list showed each word; else None.
+    """`chat`: the chat as the comparison shows a side, dated by the time of the full list read.
+    `counts`: for a limit change, how many lines of the list showed each word; else None.
     `complete`: the list is known to hold every skill the chat had (Claude Code)."""
 
     client: str
@@ -116,7 +118,10 @@ def check_chat(
     if reach.limit:
         found_words = Counter(line.observation.word for line in observed.lines)
         counts = {w: found_words[w] for w in SEEN_WORDS if found_words[w]}
-    return Checked(client, _side(found), rows, counts, observed.complete)
+    # The chat's date is the full list's own time, the list the answer is read from: a chat
+    # typed in before the change can send a full list after it (resumed).
+    side = replace(_side(found), date=_when(sent.full or sent.at, clock=True)[0])
+    return Checked(client, side, rows, counts, observed.complete)
 
 
 def _seen_as(observed: Observed, name: str, reach: Reach, matched: dict[str, str]) -> Observation:
