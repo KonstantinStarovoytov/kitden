@@ -873,3 +873,35 @@ test('Check selected sources is offered before a check and again after a refused
   assert.equal(offersCheck({ step: 'done', ready: false, previewing: false }), true);
   assert.equal(offersCheck({ step: 'done', ready: false, previewing: true }), false);
 });
+
+// The review the draft and Share setup… share (kit-share.js): the count line, and leaving it.
+const { readyWords } = await import('../../src/kitden/web/static/js/kit-share.js');
+
+test('the count line says what is ready and what is left out', () => {
+  assert.equal(readyWords(5, 1), '5 ready · 1 left out');
+  assert.equal(readyWords(8, 0), '8 ready');
+});
+
+test('leaving the review drops its document and any late answer; the picks stay', async () => {
+  const { views, asks, session } = sharing();
+  session.hold({ project: 'p1', client: 'codex' });
+  session.addMany([pick(1), pick(2)]);
+  session.ask();
+  views.length = 0;
+  session.forget();
+  asks[0].resolve(made({ kit: KIT, shared: [{ item: pick(1).id, label: null }], excluded: [] }));
+  await settle();
+  // Nothing is shown and nothing can be downloaded; the picks are as they were; nothing is asked.
+  assert.deepEqual(views, []);
+  assert.equal(session.kit, null);
+  assert.deepEqual(session.picked, [pick(1).id, pick(2).id]);
+  assert.equal(asks.length, 1);
+  // A document shown, then left: it can no longer be downloaded.
+  session.ask();
+  asks[1].resolve(made({ kit: KIT, shared: [{ item: pick(1).id, label: null }], excluded: [] }));
+  await settle();
+  assert.equal(session.kit, KIT);
+  session.forget();
+  assert.equal(session.kit, null);
+  assert.equal(views.filter((view) => view.state === 'pick').length, 0);
+});

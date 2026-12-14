@@ -1,17 +1,18 @@
 // The Kit draft (Library → List → Installed): skills picked from the filtered List for one project
 // and one client, to share as a Kit. One draft, in this tab's memory only: not in the address, in
 // storage or in a log; a reload ends it. A pick asks the server nothing, queues no install and
-// calls no Apply. Its picks are a Share setup… session's (kit-share.js shareSession), so its review
-// asks /api/kits/export like the panel does.
+// calls no Apply. Its picks are a Share setup… session's (kit-share.js shareSession), and Review
+// kit shows the same review as that panel (kitReview): one export request per press.
 //
 // What the List asks it: `kitRows` (each skill row the task keeps, with the copy it would add or
 // why none), `kitAction` (the bulk action's words and what it adds), `draftOf` / `holdDraft` /
-// `dropDraft` (the draft for a place), and the nodes below. What it tells the List: `onDraft(fn)`
-// runs after each change of the picks, once per change.
+// `dropDraft` (the draft for a place), `kitBlocked` (whether its picks may be sent now),
+// `reviewDraft` (Review kit) and the nodes below. What it tells the List: `onDraft(fn)` runs after
+// each change of the picks, once per change.
 import { button, el, icon, plural } from "./dom.js";
-import { KIT_ITEMS, shareSession } from "./kit-share.js";
+import { KIT_ITEMS, kitReview, shareSession } from "./kit-share.js";
+import { closePanel, header, openPanel, projectLabel } from "./panel.js";
 import { CLIENT_NAMES } from "./parts.js";
-import { onRead } from "./store.js";
 import { STATE_WORDS } from "./words.js";
 
 export const KIT_WORDS = {
@@ -26,6 +27,8 @@ export const KIT_WORDS = {
   resume: "Resume kit",
   gone: STATE_WORDS.missing,
   lost: "Its project or client is not here any more.",
+  review: "Review kit",
+  edit: "Edit kit",
 };
 // Why a skill row cannot go in. The server says it for a copy it knows (library_map.py KIT_WHY);
 // these are what only the List knows.
@@ -40,8 +43,11 @@ export const KIT_WHY = {
 let draft = null;
 let heard = () => {};
 export const onDraft = (fn) => { heard = fn; };
-// A read of the setup after a review was asked makes that review stale (kit-share.js).
-onRead((began) => { if (draft) draft.session.read(began); });
+// The review shown now (Review kit), or null. Its lifetime is the panel's, not the draft's:
+// leaving the review keeps the picks, and a change of the picks closes the review asked before it.
+let reviewing = null;
+const reviewShown = () => Boolean(reviewing && reviewing.body.isConnected);
+const endReview = () => { if (reviewShown()) closePanel({ focus: false }); };
 
 export const draftOf = () => draft;
 export const draftPicks = () => (draft ? draft.session.picked.map((id) => draft.session.items.find((item) => item.id === id) || { id, kind: "skill", name: id }) : []);
@@ -51,15 +57,46 @@ export const hasPicks = () => draftPicks().length > 0;
 // ids of another place never come along.
 export function holdDraft(project, client) {
   if (draft && draft.project === project && draft.client === client) return draft;
-  const session = shareSession({ show: () => heard() });
+  const session = shareSession({ show: (view) => {
+    if (view.state !== "pick") return reviewing && reviewing.show(view);
+    endReview();
+    heard();
+  } });
   session.hold({ project, client });
   draft = { project, client, session };
   return draft;
 }
 
 export function dropDraft() {
+  endReview();
   if (draft) draft.session.drop();
   draft = null;
+}
+
+// Why the draft's picks cannot be sent for review now, or null when they can. `here` is the page
+// now: the known projects, the project shown, the clients a Kit can be for (shown and read), the
+// hidden ones, whether Clear this Kit and switch? waits, and whether the map on screen is current.
+// "ask": the question waits; "lost": its project is not known, or its client is neither shown nor
+// hidden; "project" or "hidden": the page shows another project or hides its client (the List
+// asks first); "reading": a read of the setup runs, so the ids on screen may be old.
+export function kitBlocked(kit, { projects, project, clients, hidden, asking, current }) {
+  if (asking) return "ask";
+  if (!kit || !projects.some((p) => p.id === kit.project)) return "lost";
+  if (kit.project !== project) return "project";
+  if (!clients.includes(kit.client)) return hidden.includes(kit.client) ? "hidden" : "lost";
+  return current ? null : "reading";
+}
+
+// Review kit: the panel shows the review of the picks and asks /api/kits/export once. Edit kit
+// closes it; the List under it, with its search, task, scroll and focus, was not drawn again.
+export function reviewDraft() {
+  if (!hasPicks() || reviewShown()) return;
+  const { project, client, session } = draft;
+  const head = header("Library", KIT_WORDS.review, `${projectLabel(project)} · ${CLIENT_NAMES[client] || client}`);
+  reviewing = kitReview({ session, head, back: [KIT_WORDS.edit, () => closePanel()], gone: () => { reviewing = null; session.forget(); } });
+  openPanel([head, reviewing.body]);
+  reviewing.listen();
+  session.ask();
 }
 
 // Each skill row the List keeps (`answer`: the filtered answer), once, in list order, folded groups
@@ -123,8 +160,9 @@ export function rowButton(name, picked, waits, press) {
 }
 
 // The Kit line above the rows: Kit · N opens a list of every pick (those the task hides too), each
-// with its remove, and Clear kit; the place shows beside it. `gone`: picks no longer in the setup.
-export function kitLine({ picks, where, open, gone, onOpen, onRemove, onClear }) {
+// with its remove, and Clear kit; the place shows beside it, and `review` (Review kit) at the end,
+// when given. `gone`: picks no longer in the setup.
+export function kitLine({ picks, where, open, gone, review = null, onOpen, onRemove, onClear }) {
   const line = el("div", "kit-line");
   line.setAttribute("role", "group");
   line.setAttribute("aria-label", "Kit");
@@ -133,6 +171,7 @@ export function kitLine({ picks, where, open, gone, onOpen, onRemove, onClear })
   toggle.setAttribute("aria-expanded", String(open));
   toggle.dataset.focus = "kit:line";
   line.append(toggle, el("span", "muted kit-where", where));
+  if (review) line.append(review);
   // Escape anywhere on the line, Kit · N included, closes the open list.
   line.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || !open) return;

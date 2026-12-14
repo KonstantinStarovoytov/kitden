@@ -6,7 +6,7 @@
 // only adds a row to the tray.
 import { getJson, query } from "./api.js";
 import { chooseButton, offLine, showChoice } from "./clients-choice.js";
-import { addedWords, draftOf, draftPicks, dropDraft, hasPicks, holdDraft, KIT_WORDS, kitAction, kitLine, kitRows, onDraft, rowButton, skippedNote, switchLine } from "./kit-draft.js";
+import { addedWords, draftOf, draftPicks, dropDraft, hasPicks, holdDraft, KIT_WORDS, kitAction, kitBlocked, kitLine, kitRows, onDraft, reviewDraft, rowButton, skippedNote, switchLine } from "./kit-draft.js";
 import { KIT_ITEMS, openShare, SHARE, SHARE_TITLE } from "./kit-share.js";
 import { clientsHere, startProject } from "./kits.js";
 import { button, el, focusTreeRow, gridCell, gridKeys, icon, joinWords, plural, treeRow } from "./dom.js";
@@ -415,6 +415,10 @@ function renderList(main, share = null) {
     share.remove();
   }
   if (kit) main.append(...kitLines(kit));
+  if (kitFocus && answer) {
+    focusKit(kitFocus);
+    kitFocus = null;
+  }
   const show = tools.querySelector(".seg");
   if (show) glide(show, show.querySelector('[aria-pressed="true"]'), "library-show", { duration: 280 });
 
@@ -494,6 +498,8 @@ function byTask(answer, asked, arrived) {
 // would drop the picks asks first (`kitAsk`).
 let kitOpen = false;
 let kitAsk = null;
+// A Kit control to focus once the List has drawn it (Resume kit may come from another view).
+let kitFocus = null;
 onDraft(() => render());
 
 // The clients a Kit can be for here: shown in the List, on this computer, and read.
@@ -513,18 +519,10 @@ function kitHere(answer, shown, counts) {
   const picks = hasPicks();
   let scope = "choose";
   if (picks) {
-    const known = (data.projects || []).some((p) => p.id === draft.project);
-    const hidden = answer.columns.some((c) => c.id === draft.client && c.hidden);
-    if (kitAsk) scope = "ask";
-    else if (!known) scope = "lost";
-    else if (draft.project !== state.project) {
-      kitAsk = { yes: () => dropDraft(), no: () => switchProject(draft.project) };
-      scope = "ask";
-    } else if (clients.includes(draft.client)) scope = "ok";
-    else if (hidden) {
-      kitAsk = { yes: () => dropDraft(), no: () => chooseHidden(hiddenClients().filter((id) => id !== draft.client), []) };
-      scope = "ask";
-    } else scope = "lost";
+    const why = kitBlocked(draft, kitPlace(answer.columns));
+    if (why === "project") kitAsk = { yes: () => dropDraft(), no: () => switchProject(draft.project) };
+    else if (why === "hidden") kitAsk = { yes: () => dropDraft(), no: () => chooseHidden(hiddenClients().filter((id) => id !== draft.client), []) };
+    scope = why === "lost" ? "lost" : kitAsk ? "ask" : "ok";
   } else if (draft && draft.project === startProject() && clients.includes(draft.client) && (!draft.implicit || clients.length === 1)) scope = "ok";
   else if (startProject() && clients.length === 1) {
     holdDraft(state.project, clients[0]).implicit = true;
@@ -537,6 +535,23 @@ function kitHere(answer, shown, counts) {
   kit.action = kitAction(kit.rows, draftPicks().map((pick) => pick.id));
   kit.ready = kitReady();
   return kit;
+}
+
+// The page as the draft's blocked check reads it (kit-draft.js kitBlocked).
+function kitPlace(columns) {
+  return {
+    projects: data.projects || [], project: state.project, clients: kitClients(columns),
+    hidden: columns.filter((c) => c.hidden).map((c) => c.id), asking: Boolean(kitAsk), current: Boolean(libraryMapNow()),
+  };
+}
+
+// Whether the draft's picks may be sent now: none while a read runs, a question waits or its place
+// is not the one shown.
+const kitFree = () => Boolean(cache.answer) && !kitBlocked(draftOf(), kitPlace(cache.answer.columns));
+
+// Review kit, checked again at the press.
+function reviewKit() {
+  if (hasPicks() && kitFree()) reviewDraft();
 }
 
 // The List and the map on screen are the ones for the project, search and filters asked now.
@@ -612,9 +627,16 @@ function kitLines(kit) {
   if (kit.state === "ask") out.push(switchLine(() => answerKit("yes"), () => answerKit("no")));
   else if (kit.picks && kit.draft) {
     const { draft } = kit;
+    // Review kit while the picks can be sent; it waits while a read of the setup runs.
+    let review = null;
+    if (kit.state === "ok") {
+      review = button(KIT_WORDS.review, reviewKit, "btn primary small kit-review");
+      review.dataset.focus = "kit:review";
+      if (!kitFree()) review.setAttribute("aria-disabled", "true");
+    }
     const line = kitLine({
       picks: draftPicks(), where: `${projectLabel(draft.project)} · ${CLIENT_NAMES[draft.client] || draft.client}`,
-      open: kitOpen, gone: goneFrom(draft), onOpen: () => { kitOpen = !kitOpen; render(); focusKit("kit:line"); },
+      open: kitOpen, gone: goneFrom(draft), review, onOpen: () => { kitOpen = !kitOpen; render(); focusKit("kit:line"); },
       onRemove: removePick, onClear: () => { draft.session.clear(); focusSlot(); },
     });
     if (kit.state === "lost") line.append(el("span", "muted", KIT_WORDS.lost));
@@ -738,9 +760,9 @@ function resumeOrClear() {
   const resume = button(KIT_WORDS.resume, () => {
     closePanel();
     kitOpen = true;
+    kitFocus = "kit:line";
     if (state.view === "library" && libraryMode() === "list" && state.show !== "diff") render();
     else go("library", { mode: "list", show: "mine" });
-    focusKit("kit:line");
   }, "btn primary");
   const clear = button(KIT_WORDS.clear, () => {
     dropDraft();
@@ -765,7 +787,7 @@ export function kitDetails(id) {
   const on = () => draft.session.picked.includes(row.alone);
   const toggle = button("", () => {
     if (on()) draft.session.remove(row.alone);
-    else if (kitReady() && draft.session.picked.length < KIT_ITEMS) draft.session.addMany([{ id: row.alone, kind: "skill", name }]);
+    else if (kitFree() && kitReady() && draft.session.picked.length < KIT_ITEMS) draft.session.addMany([{ id: row.alone, kind: "skill", name }]);
     show();
   }, "btn small");
   const show = () => {

@@ -1535,3 +1535,247 @@ test("Details say why a skill cannot go in, and add a same-name skill's known co
     await endKit();
   }
 });
+
+// Review kit (kit-draft.js reviewDraft, kit-share.js kitReview): the draft's picks go to the
+// export route once per press, and the panel shows the server's answer. Each ask waits until the
+// test answers it.
+const drawer = pages['#drawer'];
+function exportRoute() {
+  const before = globalThis.fetch;
+  const asks = [];
+  globalThis.fetch = (url, init = {}) => {
+    if (!String(url).startsWith('/api/kits/export')) return before(url, init);
+    return new Promise((done) => asks.push({ body: JSON.parse(init.body), answer: (status, json) => done({ ok: status === 200, status, json: async () => json }) }));
+  };
+  return { asks, restore: () => { globalThis.fetch = before; } };
+}
+const inDrawer = (label) => walk(drawer).find((n) => n.tagName === 'BUTTON' && n.textContent === label) || null;
+const reviewNode = () => node(main, 'kit:review');
+const PICKS = ['frontend-design', 'a11y-check', 'ui-review', 'design-tokens', 'test-plan', 'webapp-testing'];
+const KIT_TEXT = '{"version": 1, "items": []}\n';
+const docAnswer = { kit: KIT_TEXT, shared: PICKS.filter((name) => name !== 'design-tokens').map((name) => ({ item: `c-${name}`, label: null })), excluded: [{ item: 'c-design-tokens', reason: 'Changed since it was added', download: false, pick: false }] };
+// The six picks of the plan's run: UI & design, then Testing.
+async function sixPicks() {
+  await showKit();
+  await pickTask('UI & design');
+  await press(slot());
+  await pickTask('Testing');
+  await press(slot());
+}
+async function endReview(route) {
+  route.restore();
+  const { closePanel } = await import('../../src/kitden/web/static/js/panel.js');
+  closePanel({ focus: false });
+  drawer.replaceChildren();
+  await endKit();
+}
+
+test('Review kit is on the Kit line only while the draft can be reviewed; picks send nothing', async () => {
+  const route = exportRoute();
+  try {
+    await showKit();
+    await pickTask('UI & design');
+    assert.equal(reviewNode(), null);
+    await press(slot());
+    assert.equal(reviewNode().textContent, 'Review kit');
+    assert.ok(kitLineNode().contains(reviewNode()));
+    // With no task the line, and Review kit, stay.
+    await pickTask('All items');
+    assert.equal(reviewNode().textContent, 'Review kit');
+    // While a read of the setup runs, the ids on screen may be old: it waits and sends nothing.
+    tick(5);
+    freshness.reloadStartedAt = performance.now();
+    main.replaceChildren();
+    renderLibrary(main);
+    await flush();
+    assert.equal(reviewNode().getAttribute('aria-disabled'), 'true');
+    await press(reviewNode());
+    assert.equal(route.asks.length, 0);
+    await loadLibraryMap();
+    main.replaceChildren();
+    renderLibrary(main);
+    assert.equal(reviewNode().getAttribute('aria-disabled'), null);
+    // Its project gone: no review, only Clear kit.
+    data.projects = [{ id: 'b', path: '/home/work/web' }];
+    main.replaceChildren();
+    renderLibrary(main);
+    assert.equal(reviewNode(), null);
+    assert.ok(texts(kitLineNode()).includes('Its project or client is not here any more.'));
+    assert.equal(route.asks.length, 0);
+  } finally {
+    data.projects = [{ id: 'a', path: '/home/work/atlas' }];
+    await endReview(route);
+  }
+});
+
+test('Review kit asks once with the place and the picks in order; the answer shows N ready · M left out; Download only on a press', async () => {
+  const route = exportRoute();
+  const saved = [];
+  const realCreate = document.createElement;
+  const realURL = globalThis.URL;
+  try {
+    await sixPicks();
+    assert.equal(route.asks.length, 0);
+    await press(reviewNode());
+    assert.deepEqual(route.asks.map((a) => a.body), [{ project: 'a', client: 'codex', items: PICKS.map((name) => `c-${name}`) }]);
+    assert.ok(walk(drawer).some((n) => n.textContent === 'Review kit'));
+    assert.equal(inDrawer('Download').hidden, true);
+    route.asks[0].answer(200, docAnswer);
+    await flush();
+    const words = texts(drawer);
+    assert.ok(words.includes('5 ready · 1 left out'), words.join(' | '));
+    assert.ok(words.includes('design-tokens') && words.includes('Skill · Changed since it was added'));
+    assert.ok(words.includes('webapp-testing'));
+    assert.equal(inDrawer('Download').hidden, false);
+    assert.ok(inDrawer('Edit kit'));
+    assert.equal(route.asks.length, 1);
+    // Download saves the server's text, on the press only; it asks nothing.
+    globalThis.URL = { createObjectURL: (blob) => { saved.push(blob); return 'blob:kit'; }, revokeObjectURL: () => {} };
+    document.createElement = (tag) => Object.assign(realCreate(tag), { click() { saved.push(this.download); } });
+    await press(inDrawer('Download'));
+    assert.equal(saved[1], 'kitden-kit.json');
+    assert.equal(await saved[0].text(), KIT_TEXT);
+    assert.equal(route.asks.length, 1);
+    // A second press of Review kit while the review shows asks nothing more.
+    await press(reviewNode());
+    assert.equal(route.asks.length, 1);
+  } finally {
+    document.createElement = realCreate;
+    globalThis.URL = realURL;
+    await endReview(route);
+  }
+});
+
+test('a 422 shows the server words and what is left out, no Download; Edit kit keeps the picks', async () => {
+  const route = exportRoute();
+  try {
+    await sixPicks();
+    await press(reviewNode());
+    route.asks[0].answer(422, { detail: 'None of these items can be shared.', excluded: PICKS.map((name) => ({ item: `c-${name}`, reason: 'No public reference', download: false, pick: false })) });
+    await flush();
+    const words = texts(drawer);
+    assert.ok(words.includes('None of these items can be shared.'));
+    assert.equal(words.filter((t) => t === 'Skill · No public reference').length, 6);
+    assert.equal(inDrawer('Download').hidden, true);
+    // The server may refuse the set with no row left out: its words still show.
+    await press(inDrawer('Edit kit'));
+    assert.equal(drawer.classList.contains('open'), false);
+    assert.equal(picked().length, 6);
+    await press(reviewNode());
+    route.asks[1].answer(422, { detail: 'These items cannot be shared together.', excluded: [] });
+    await flush();
+    assert.ok(texts(drawer).includes('These items cannot be shared together.'));
+    assert.equal(inDrawer('Download').hidden, true);
+    assert.equal(route.asks.length, 2);
+  } finally {
+    await endReview(route);
+  }
+});
+
+test('a 409 says the server words with no retry; a failed read can be tried again; the draft stays', async () => {
+  const route = exportRoute();
+  try {
+    await sixPicks();
+    await press(reviewNode());
+    route.asks[0].answer(409, { detail: 'Choose a project Kitden knows.' });
+    await flush();
+    assert.ok(texts(drawer).includes('Choose a project Kitden knows.'));
+    assert.equal(inDrawer('Try again').hidden, true);
+    assert.equal(inDrawer('Download').hidden, true);
+    await press(inDrawer('Edit kit'));
+    await press(reviewNode());
+    route.asks[1].answer(500, { detail: 'Could not read the setup.' });
+    await flush();
+    assert.equal(inDrawer('Try again').hidden, false);
+    await press(inDrawer('Try again'));
+    assert.equal(route.asks.length, 3);
+    assert.deepEqual(route.asks[2].body, route.asks[0].body);
+    route.asks[2].answer(200, docAnswer);
+    await flush();
+    assert.equal(inDrawer('Download').hidden, false);
+    assert.equal(picked().length, 6);
+  } finally {
+    await endReview(route);
+  }
+});
+
+test('a late answer after Edit kit, or after the picks changed, is dropped: Download never comes', async () => {
+  const route = exportRoute();
+  try {
+    await sixPicks();
+    const review = reviewNode();
+    review.focus();
+    await press(review);
+    // Edit kit: the panel closes, the List is as it was, focus is back on Review kit.
+    const rendered = renders;
+    await press(inDrawer('Edit kit'));
+    assert.equal(drawer.classList.contains('open'), false);
+    assert.equal(renders, rendered);
+    assert.equal(document.activeElement, review);
+    route.asks[0].answer(200, docAnswer);
+    await flush();
+    assert.equal(drawer.classList.contains('open'), false);
+    const { draftOf } = await import('../../src/kitden/web/static/js/kit-draft.js');
+    assert.equal(draftOf().session.kit, null);
+    assert.equal(picked().length, 6);
+    // A pick removed while the review waits: the review closes, and its answer is dropped.
+    await press(reviewNode());
+    assert.equal(drawer.classList.contains('open'), true);
+    draftOf().session.remove('c-design-tokens');
+    await flush();
+    assert.equal(drawer.classList.contains('open'), false);
+    route.asks[1].answer(200, docAnswer);
+    await flush();
+    assert.equal(draftOf().session.kit, null);
+    assert.equal(picked().length, 5);
+    assert.equal(route.asks.length, 2);
+  } finally {
+    await endReview(route);
+  }
+});
+
+test('Details add nothing while Clear this Kit and switch? waits or the Kit is lost', async () => {
+  const { kitDetails } = await import('../../src/kitden/web/static/js/library.js');
+  const more = [kitSkill('twin', ['testing'], { same_name: true })];
+  const map = kitMap({ more: [mapped('r-twin', 'twin', { codex: { id: 'c-twin' } })] });
+  const list = kitList({ columns: COLUMNS, more });
+  const twinAdd = () => walk(kitDetails('item:r-twin')).find((n) => n.tagName === 'BUTTON');
+  try {
+    const kept = new Map();
+    globalThis.localStorage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) };
+    await showKit({ list, map });
+    await pickTask('Testing');
+    await press(slot());
+    await press(inDrawer('Codex'));
+    await press(inDrawer('Choose'));
+    main.replaceChildren();
+    renderLibrary(main);
+    await press(slot());
+    assert.equal(picked().length, 3);
+    // Hiding the Kit's client asks first: while the question waits, the add does nothing.
+    await press(node(main, 'hide:codex'));
+    assert.ok(texts(kitLineNode()).includes('Clear this Kit and switch?'));
+    await press(twinAdd());
+    assert.equal(picked().includes('twin'), false);
+    await press(node(main, 'kit:cancel'));
+    // Its project gone: the add does nothing either.
+    data.projects = [{ id: 'b', path: '/home/work/web' }];
+    main.replaceChildren();
+    renderLibrary(main);
+    assert.ok(texts(kitLineNode()).includes('Its project or client is not here any more.'));
+    const lost = twinAdd();
+    if (lost) await press(lost);
+    assert.equal(picked().includes('twin'), false);
+    // Back in place, it adds.
+    data.projects = [{ id: 'a', path: '/home/work/atlas' }];
+    main.replaceChildren();
+    renderLibrary(main);
+    await press(twinAdd());
+    assert.equal(picked().includes('twin'), true);
+  } finally {
+    globalThis.localStorage = { getItem: () => null, setItem() {} };
+    data.projects = [{ id: 'a', path: '/home/work/atlas' }];
+    drawer.replaceChildren();
+    await endKit();
+  }
+});

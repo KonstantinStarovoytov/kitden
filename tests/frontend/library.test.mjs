@@ -656,3 +656,22 @@ test('nothing of the draft is kept or logged: no storage, address, history or co
     assert.ok(!source.includes(word), word);
   }
 });
+
+// Whether the draft's picks may be sent for review: only for its own place, as the page shows it now.
+const { kitBlocked } = await import('../../src/kitden/web/static/js/kit-draft.js');
+
+test('the draft is blocked from review while a question waits, its place is gone or hidden, or a read runs', () => {
+  const draft = { project: 'a', client: 'codex' };
+  const here = { projects: [{ id: 'a' }, { id: 'b' }], project: 'a', clients: ['codex', 'cursor'], hidden: [], asking: false, current: true };
+  assert.equal(kitBlocked(draft, here), null);
+  assert.equal(kitBlocked(draft, { ...here, asking: true }), 'ask');
+  // Its project is not known any more; its client is neither shown nor hidden (gone, or unread).
+  assert.equal(kitBlocked(draft, { ...here, projects: [{ id: 'b' }] }), 'lost');
+  assert.equal(kitBlocked(draft, { ...here, clients: ['cursor'] }), 'lost');
+  // The page shows another project, or hides its client: the switch question comes first.
+  assert.equal(kitBlocked(draft, { ...here, project: 'b' }), 'project');
+  assert.equal(kitBlocked(draft, { ...here, clients: ['cursor'], hidden: ['codex'] }), 'hidden');
+  // A read of the setup is under way: the ids on screen may be old.
+  assert.equal(kitBlocked(draft, { ...here, current: false }), 'reading');
+  assert.equal(kitBlocked(null, here), 'lost');
+});
