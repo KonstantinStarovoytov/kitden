@@ -510,6 +510,8 @@ let kitAsk = null;
 let kitFocus = null;
 // The words last said for the picks that no longer let go in, so they are said once.
 let outSaid = null;
+// The marks of the last read of the map, kept while the next read runs.
+let lastOuts = new Map();
 // The room words last said, so they are said once as they appear.
 let roomSaid = null;
 onDraft(() => render());
@@ -677,7 +679,10 @@ function kitLines(kit) {
     const { draft } = kit;
     // Review Kit while the picks can be sent; it waits while a read of the setup runs. A pick that
     // no longer lets go in keeps it away, and closes a review shown, until it is removed.
-    const outs = picksOut(draft);
+    // While a read runs there is no map: the last marks stay (of the picks still in).
+    const ids = new Set(draftPicks().map((pick) => pick.id));
+    const outs = libraryMapNow() ? picksOut(draft) : new Map([...lastOuts].filter(([id]) => ids.has(id)));
+    lastOuts = outs;
     if (outs.size) closeReview();
     // The first that no longer lets go in is named on the line; said once as it appears.
     const named = kit.state === "lost" ? null : outWords(draftPicks(), outs);

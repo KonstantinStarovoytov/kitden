@@ -1484,6 +1484,19 @@ test('a pick that no longer fits is named on the line where Review Kit stood, sa
     renderLibrary(main);
     await new Promise((done) => setTimeout(done, 5));
     assert.equal(said.textContent, '');
+    // Drawn while a read runs (no map yet): the pick stays named and is not said again.
+    tick(5);
+    freshness.reloadStartedAt = performance.now();
+    main.replaceChildren();
+    renderLibrary(main);
+    await flush();
+    assert.equal(out().textContent, 'test-plan · Turned off here');
+    assert.equal(node(main, 'kit:review'), null);
+    await loadLibraryMap();
+    main.replaceChildren();
+    renderLibrary(main);
+    await new Promise((done) => setTimeout(done, 5));
+    assert.equal(said.textContent, '');
     // Several: the first, and how many more.
     await showKit({ map: kitMap({ why: { 'test-plan': 'Turned off here', 'webapp-testing': 'Turned off here' }, without: ['a11y-check'] }) });
     assert.equal(out().textContent, 'a11y-check · Not installed and 2 more');
