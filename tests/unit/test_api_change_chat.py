@@ -817,3 +817,18 @@ def test_a_change_to_the_users_own_files_is_checked_in_a_linked_checkout(page):
     claude_chat(home, "tree", tree, {"a": text("a"), "b": None}, at, slug="t")
     got = ask(page, change, **query(site, "tree"))
     assert got.json()["rows"] == [row("b", words.SEEN_NAME_ONLY)]
+
+
+def test_a_chat_whose_full_lists_came_from_two_folders_is_not_checked(page):
+    """A full list in another folder, then a full list in the project: the last one does not
+    make the chat the project's alone."""
+    home = page.home
+    site = _setup(page)
+    other = project(home, "other/place")
+    page.post("/api/rescan", headers=POST)
+    change = _switch(page, "claude_code", ["b"])
+    since = _offer(page, change)["since"]
+    there = list_entry(["a"], f"- a: {text('a')}", folder=other, at=_at(since, 2))
+    here = list_entry(["a", "b"], f"- a: {text('a')}\n- b", folder=site, at=_at(since, 3))
+    _later(page, site, change, there, assistant(), here)
+    unavailable(ask(page, change, **query(site)), words.PAIR_FOLDERS)

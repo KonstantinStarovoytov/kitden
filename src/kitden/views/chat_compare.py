@@ -233,9 +233,9 @@ def _found(client: str, root: Path, chat: str, project: str) -> Found | Unavaila
         return Unavailable(words.PAIR_NO_CHAT)
     # The list the card shows in All projects is the chat's read in every folder.
     everywhere = picked_chat(which, root, chat, None)
-    if not (_clean(found) and _clean(everywhere)):
+    if everywhere is None or not (_clean(found) and _clean(everywhere)):
         return Unavailable(words.PAIR_NO_CHAT)
-    if _sent(found).mixed or not _same_read(found, everywhere):
+    if _sent(found).mixed or _sent(everywhere).mixed or not _same_read(found, everywhere):
         return Unavailable(words.PAIR_FOLDERS)
     return found
 

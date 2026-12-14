@@ -190,6 +190,10 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
     answered = True  # a model has answered the last full list
     unclean = False  # a list read was not read cleanly (`SentList.unclean`)
     last = 0.0  # the time of the list before
+    # The folder of the first list read, and whether a later list came from another one: a new
+    # full list does not make the chat one folder's.
+    first: object = None
+    moved = False
     with path.open(encoding="utf-8", errors="replace") as lines:
         for line in lines:
             if '"turnOrigin"' in line:
@@ -224,6 +228,8 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
                 # from more than one folder when its folder changes. Keep the picked folder's.
                 if place is not None and not place.holds(entry.get("cwd")):
                     continue
+                first = entry.get("cwd") if first is None else first
+                moved = moved or entry.get("cwd") != first
                 entrypoint = entry.get("entrypoint")
                 version = entry.get("version")
                 version = version if isinstance(version, str) else ""
@@ -278,7 +284,9 @@ def _read_chat(path: Path, folder: str | None, mine: bool = False) -> SentList |
     if mine and (kind != YOU or (marked and not typed)):
         return None
     found = replace(result, kind=kind, typed=typed, chat=path.stem)
-    return replace(found, unclean=unclean) if isinstance(found, SentList) else found
+    if isinstance(found, SentList):
+        return replace(found, unclean=unclean, mixed=found.mixed or moved)
+    return found
 
 
 def _time(at: str) -> float:
