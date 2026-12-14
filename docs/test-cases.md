@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-81 cases with a test · 8 with no test yet.
+82 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1501,7 +1501,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 12</summary>
+<summary><b>Kit draft</b> · 13</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1679,6 +1679,19 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as L79, with a UI skill of a 61-character name; **UI & design**; Enter on **Add 5 to kit**; Enter on **Kit · 5** | Five picks; each, with its remove, inside the window; the long name is cut |
 | 2 | Enter on the long name's remove | **Kit · 4** |
+
+</details>
+<details>
+<summary>L81. The project menu shows whole in Share setup… and the Kit's chooser</summary>
+
+**Why:** the Kit line's style could cut the project menu to a sliver, so no project could be seen or pressed<br>
+**Test:** `test_kit_draft.py::test_the_project_menu_shows_whole_in_share_setup_and_the_kit_chooser`<br>
+**Browsers:** all three, every night, 390 and 1280 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L69, under All projects. **Share setup…**; Enter on the project menu | The first project row is what a pointer at its centre hits |
+| 2 | Esc twice; pick **UI & design**; **Choose project and client…**; Enter on the project menu | The same |
 
 </details>
 

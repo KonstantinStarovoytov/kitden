@@ -283,6 +283,41 @@ def test_at_390_px_keys_review_the_kit_and_resume_it_from_the_map(browser, demo)
     assert [status for url, status in refused if url.endswith("/api/kits/export")] == [422]
 
 
+AT_ITS_CENTRE = """node => {
+  const box = node.getBoundingClientRect();
+  const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+  return Boolean(hit) && node.contains(hit);
+}"""
+
+
+def first_project_is_in_sight(page, opener) -> None:
+    """Open the project menu by keys: its first project row is what a pointer at its centre hits."""
+    press(page, opener)
+    first = page.locator("#drawer .where-menu [role='option']").first
+    expect(first).to_be_visible()
+    page.wait_for_timeout(300)  # the menu's own opening motion
+    assert first.evaluate(AT_ITS_CENTRE), first.inner_text()
+    page.keyboard.press("Escape")
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_the_project_menu_shows_whole_in_share_setup_and_the_kit_chooser(page, demo, width):
+    """Under All projects the project menu of Share setup… and of Choose project and client…
+    is not cut by the Kit line's place text: its first row can be pressed where it is seen."""
+    page.set_viewport_size({"width": width, "height": 900})
+    main = page.locator("#main")
+    drawer = page.locator("#drawer")
+    button = settled(page, "#library?kind=plugin&view=list")
+    press(page, main.locator('[data-focus="share:open"]'))
+    expect(drawer.get_by_role("heading", name="Share setup")).to_be_visible()
+    first_project_is_in_sight(page, drawer.locator("#share-where"))
+    page.keyboard.press("Escape")
+    expect(drawer.get_by_role("heading", name="Share setup")).to_have_count(0)
+    choose(page, button, "UI & design")
+    press(page, main.get_by_role("button", name="Choose project and client…"))
+    first_project_is_in_sight(page, drawer.locator("#kit-where"))
+
+
 TWIN = "test-runner"
 LONG = "frontend-design-system-accessibility-review-and-ui-checklists"
 

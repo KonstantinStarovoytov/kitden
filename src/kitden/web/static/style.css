@@ -1421,7 +1421,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-line .btn.kit-open { gap: 6px; }
 .kit-line .kit-review { margin-left: auto; }
 .kit-line .btn.kit-open[aria-expanded="true"] > .ic:last-child { transform: rotate(180deg); }
-.kit-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kit-picks { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; max-height: 132px; overflow-y: auto; }
 .kit-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: 100%; margin: 0; padding: 0; list-style: none; }
 .kit-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 2px 1px 8px; border: 1px solid var(--wire); border-radius: 12px; }

@@ -174,7 +174,7 @@ export function kitLine({ picks, where, open, gone, review = null, onOpen, onRem
   toggle.append(icon("folder", 14), el("span", null, `Kit · ${picks.length}`), icon("chevron-down", 12));
   toggle.setAttribute("aria-expanded", String(open));
   toggle.dataset.focus = "kit:line";
-  line.append(toggle, el("span", "muted kit-where", where));
+  line.append(toggle, el("span", "muted kit-place", where));
   if (review) line.append(review);
   // Escape anywhere on the line, Kit · N included, closes the open list.
   line.addEventListener("keydown", (event) => {
