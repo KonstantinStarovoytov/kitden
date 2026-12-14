@@ -200,7 +200,19 @@ def test_undo_during_a_check_drops_the_answer(browser, demo):
         _, since, site = switch_in_site(page, demo)
         write_chats(demo.home, site, since)
         held = []
-        page.route("**/api/changes/*/chat?*", lambda route: held.append(route))
+        # The first check is held; any later one (the page may ask again after a reload) goes on.
+        page.route(
+            "**/api/changes/*/chat?*",
+            lambda route: route.continue_() if held else held.append(route),
+        )
+        checks = {"asked": 0, "done": 0}
+
+        def count(key):
+            return lambda request: "/chat?" in request.url and checks.update({key: checks[key] + 1})
+
+        page.on("request", count("asked"))
+        page.on("requestfinished", count("done"))
+        page.on("requestfailed", count("done"))
         details = changes(page)
         pick(page, details, "Opus 5.5")
         deadline = time.monotonic() + 10
@@ -209,8 +221,15 @@ def test_undo_during_a_check_drops_the_answer(browser, demo):
             page.wait_for_timeout(50)
         details.get_by_role("button", name="Undo", exact=True).click()
         expect(details.locator(".facts")).to_contain_text("Undone")
-        held[0].continue_()
-        page.wait_for_timeout(500)
+        # Every check asked has its answer on the page, and the page has handled it.
+        with page.expect_response("**/api/changes/*/chat?*"):
+            held[0].continue_()
+        deadline = time.monotonic() + 10
+        while checks["done"] < checks["asked"]:
+            assert time.monotonic() < deadline, "a check did not answer"
+            page.wait_for_timeout(20)
+        page.evaluate("new Promise((done) => setTimeout(done, 0))")
+        page.evaluate("new Promise((done) => setTimeout(done, 0))")
         expect(details.locator(".chatcheck-head")).to_have_count(0)
         expect(details.get_by_role("button", name="Check a new chat")).to_have_count(0)
         expect(details.get_by_text("Change not in place")).to_have_count(0)
