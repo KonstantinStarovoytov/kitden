@@ -241,10 +241,12 @@ def chat_reach(change: Change) -> dict[str, Reach]:
         for client in step_readers(step) or [step.client]:
             if reads_chats(client):
                 steps.setdefault(client, []).append((kind, step))
-    return {client: _reach(client, mine) for client, mine in steps.items()}
+    target = change.target or {}
+    folder = target.get("project") if target.get("scope") == "project" else None
+    return {client: _reach(client, mine, folder) for client, mine in steps.items()}
 
 
-def _reach(client: str, steps: list[tuple[str, Step]]) -> Reach:
+def _reach(client: str, steps: list[tuple[str, Step]], folder: str | None) -> Reach:
     files: dict[str, set[str]] = {}
     for kind, step in steps:
         if kind != SKILL_LIMIT and (path := _skill_file(step)):
@@ -255,6 +257,7 @@ def _reach(client: str, steps: list[tuple[str, Step]]) -> Reach:
         limit=any(kind == SKILL_LIMIT for kind, _ in steps),
         files={name: frozenset(paths) for name, paths in files.items()},
         kept=frozenset(s.name for _, s in steps if s.removal and client in s.removal.keeps),
+        folder=folder,
     )
 
 

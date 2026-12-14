@@ -45,13 +45,17 @@ class Reach:
     """What one client's chats can show of a change: only the steps that client reads. `files`:
     per name, the SKILL.md files the steps wrote, copied in or removed (none for a Claude Code
     rule, which goes by the name). `kept`: names whose removal leaves this client another copy
-    (the record's `keeps`). Server side only: the page never gets a path."""
+    (the record's `keeps`). `folder`: the one checkout a project change wrote in (its local
+    settings or skills folder), where alone the change is: not in the project's other
+    worktrees. None for a change to the user's own files. Server side only: the page never gets
+    a path."""
 
     names: tuple[str, ...] = ()
     copied: frozenset[str] = frozenset()
     limit: bool = False
     files: dict[str, frozenset[str]] = field(default_factory=dict)
     kept: frozenset[str] = frozenset()
+    folder: str | None = None
 
 
 @dataclass(frozen=True)
@@ -97,6 +101,8 @@ def check_chat(
             return Unavailable(words.CHECK_NO_LIST)
         return found
     sent = _sent(found)
+    if reach.folder is not None and _real(str(sent.folder or "")) != _real(reach.folder):
+        return Unavailable(words.CHECK_NOT_THIS_PROJECT)
     start = _time(since)
     if not start or _time(sent.full or sent.at) < start + 1:
         return Unavailable(words.CHECK_NO_NEW_LIST)

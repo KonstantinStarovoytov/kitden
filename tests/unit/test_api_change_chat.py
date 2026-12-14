@@ -778,3 +778,42 @@ def test_a_removed_skill_whose_name_stays_in_the_project_is_not_matched(tmp_path
         assert got.json()["rows"] == [row("b", words.SEEN_UNKNOWN, words.UNKNOWN_NO_MATCH)]
     finally:
         page.__exit__(None, None, None)
+
+
+# A change written inside one checkout
+
+
+def _linked(home, site) -> str:
+    """A linked git worktree of `site`, as git keeps it."""
+    (Path(site) / ".git/worktrees/x").mkdir(parents=True)
+    tree = home / "trees/x"
+    tree.mkdir(parents=True)
+    (tree / ".git").write_text(f"gitdir: {site}/.git/worktrees/x\n")
+    (Path(site) / ".git/worktrees/x/gitdir").write_text(f"{tree}/.git\n")
+    return str(tree)
+
+
+def test_a_change_in_one_checkout_is_not_checked_in_a_linked_one(page):
+    home = page.home
+    site = _setup(page)
+    (Path(site) / ".claude").mkdir()
+    tree = _linked(home, site)
+    page.post("/api/rescan", headers=POST)
+    change = _switch(page, "claude_code", ["b"], site=site)
+    at = _at(_offer(page, change)["since"], 2)
+    claude_chat(home, "tree", tree, {"a": text("a")}, at, slug="t")
+    unavailable(ask(page, change, **query(site, "tree")), words.CHECK_NOT_THIS_PROJECT)
+    claude_chat(home, "later", site, {"a": text("a"), "b": None}, at)
+    assert ask(page, change, **query(site)).json()["rows"] == [row("b", words.SEEN_NAME_ONLY)]
+
+
+def test_a_change_to_the_users_own_files_is_checked_in_a_linked_checkout(page):
+    home = page.home
+    site = _setup(page)
+    tree = _linked(home, site)
+    page.post("/api/rescan", headers=POST)
+    change = _switch(page, "claude_code", ["b"])
+    at = _at(_offer(page, change)["since"], 2)
+    claude_chat(home, "tree", tree, {"a": text("a"), "b": None}, at, slug="t")
+    got = ask(page, change, **query(site, "tree"))
+    assert got.json()["rows"] == [row("b", words.SEEN_NAME_ONLY)]
