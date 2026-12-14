@@ -1513,3 +1513,368 @@ def test_a_row_refused_at_preview_can_be_checked_again_at_once(browser, kit_site
         dock = page.locator("#dock")
         expect(dock).to_contain_text("2 changes in preview")
         dock.get_by_role("button", name="Cancel").click()
+
+
+# --- Review kit: the plan's ten-skill run ------------------------------------------------------
+# A sandbox home with Codex only and a fake Atlas project. Nine skills were added through Kitden
+# from one offline public repository, so each has its own valid public reference; design-tokens was
+# edited afterwards; skill-creator is built into Codex. The Library's Kit draft picks by task and
+# Review kit asks /api/kits/export, as Share setup… does.
+
+ATLAS_REPO = "demo-owner/atlas-skills"
+ATLAS_COMMIT = "a7145" + "0" * 35
+ATLAS_SKILLS = {
+    "frontend-design": "Builds pages and components for the web.",
+    "a11y-check": "Checks a page against the accessibility rules.",
+    "ui-review": "Reads a screen and says what to change.",
+    "design-tokens": "Keeps colours, type and spacing in one place.",
+    "pr-review": "Reads a change before it is merged.",
+    "test-plan": "Writes the plan of what to check.",
+    "webapp-testing": "Drives a web app in a browser.",
+    "write-docs": "Writes the guide for a feature.",
+    "changelog": "Writes what changed, for release automation.",
+}
+ATLAS_FILES = {
+    f"skills/{name}/SKILL.md": f"---\nname: {name}\ndescription: {words}\n---\n\n# {name}\n"
+    for name, words in ATLAS_SKILLS.items()
+}
+LIST_HASH = "#library?kind=plugin&view=list"
+
+
+def atlas_catalog(monkeypatch):
+    """The public repository of the nine skills, answered from ATLAS_FILES."""
+
+    def read(url):
+        if url == f"https://api.github.com/repos/{ATLAS_REPO}/commits/HEAD":
+            return {"sha": ATLAS_COMMIT}
+        if url == f"https://api.github.com/repos/{ATLAS_REPO}/git/trees/{ATLAS_COMMIT}?recursive=1":
+            return {"tree": [{"path": p, "type": "blob", "mode": "100644"} for p in ATLAS_FILES]}
+        raise AssertionError(url)
+
+    def fetch(url):
+        for path, text in ATLAS_FILES.items():
+            if url == discovery.raw_url(ATLAS_REPO, ATLAS_COMMIT, path):
+                return text.encode()
+        raise AssertionError(url)
+
+    monkeypatch.setattr(discovery, "read_json", read)
+    monkeypatch.setattr(discovery, "download", fetch)
+
+
+def make_atlas(root: Path, monkeypatch):
+    """Codex only, the ten skills and the Atlas project; nothing else of the fixture's skills."""
+    import shutil
+
+    from starlette.testclient import TestClient
+
+    from tests.conftest import make_home
+    from tests.unit.test_kit_sources import ORIGIN, POST
+
+    atlas_catalog(monkeypatch)
+    home = make_home(root, "codex/0.159.2")
+    for folder in (".agents/skills", ".codex/skills", "work/api/.agents/skills"):
+        shutil.rmtree(home / folder, ignore_errors=True)
+    atlas = home / "work/atlas"
+    atlas.mkdir(parents=True)
+    config = home / ".codex/config.toml"
+    config.write_text(config.read_text() + f'\n[projects."{atlas}"]\ntrust_level = "trusted"\n')
+    discovery.Discovery(home).add_source(ATLAS_REPO)
+    app = create_app(lambda: build_inventory(home), token="tok", port=47800, home=home)
+    with TestClient(app, base_url=ORIGIN) as client:
+        client.get("/?token=tok")
+        for name in ATLAS_SKILLS:
+            search = {"source": ATLAS_REPO, "query": name, "kind": "skill"}
+            found = client.post("/api/discovery/search", json=search, headers=POST).json()
+            row = next(r for r in found["results"] if r["name"] == name)
+            body = {
+                "action": "skill.install",
+                "targets": [{"client": "codex"}],
+                "params": {"skill": name, "discovery": row["id"]},
+            }
+            change = client.post("/api/changes/preview", json=body, headers=POST).json()
+            done = client.post(f"/api/changes/{change['id']}/apply", headers=POST).json()
+            assert done["state"] == "verified", done
+    tokens = home / ".agents/skills/design-tokens/SKILL.md"
+    tokens.write_text(tokens.read_text() + "A local edit.\n")
+    built = home / ".codex/skills/.system/skill-creator/SKILL.md"
+    built.parent.mkdir(parents=True)
+    built.write_text(
+        "---\nname: skill-creator\ndescription: Makes a new skill from a description.\n---\n"
+    )
+    return home, atlas, None
+
+
+@pytest.fixture
+def atlas(tmp_path, monkeypatch):
+    with sandbox_page(make_atlas, tmp_path / "atlas", monkeypatch) as served:
+        yield served
+
+
+def client_files(home: Path) -> dict:
+    """Every file under the home but Kitden's own folder: the clients' files."""
+    own = data_dir(home).relative_to(home).as_posix()
+    return {k: v for k, v in files_of(home).items() if not k.startswith(f"{own}/")}
+
+
+def atlas_id(page, site) -> str:
+    projects = page.request.get(f"{origin(site)}/api/projects").json()
+    return next(p["id"] for p in projects if p["path"].endswith("/work/atlas"))
+
+
+def codex_copies(page, site) -> dict:
+    """Each skill's id of the copy Codex loads in Atlas, from the Library's map."""
+    map_ = page.request.get(f"{origin(site)}/api/library-map?project={atlas_id(page, site)}")
+    entries = [i for g in map_.json()["groups"] for i in g["items"] if i["kind"] == "skill"]
+    return {i["name"]: i["kit"]["codex"].get("id") for i in entries}
+
+
+def atlas_list(page, site):
+    """Library → List → Installed on Atlas, settled, and its Task button."""
+    from tests.browser.test_task_menu import settled
+
+    return settled(page, f"{LIST_HASH}&project={atlas_id(page, site)}")
+
+
+def press_task(page, label: str) -> None:
+    """The Task menu by keys: Enter, the arrows to `label`, Enter."""
+    page.locator('#main [data-focus="filter:task"]').focus()
+    page.keyboard.press("Enter")
+    listbox = page.get_by_role("listbox", name="Tasks")
+    expect(listbox).to_be_focused()
+    labels = listbox.locator(".where-label").all_inner_texts()
+    picked = listbox.locator('[aria-selected="true"] .where-label').inner_text()
+    steps = labels.index(label) - labels.index(picked)
+    for _ in range(abs(steps)):
+        page.keyboard.press("ArrowDown" if steps > 0 else "ArrowUp")
+    page.keyboard.press("Enter")
+
+
+def review_kit(page):
+    """Review kit, once its answer is in: the panel and the response."""
+    with page.expect_response(lambda r: r.url.endswith(EXPORT)) as answer:
+        page.locator('#main [data-focus="kit:review"]').click()
+    panel = page.locator("#drawer")
+    expect(panel.get_by_role("heading", name="Review kit")).to_be_visible()
+    expect(panel.locator(".kit-list.kit-wait")).to_have_count(0)
+    return panel, answer.value
+
+
+def picks_shown(page) -> list[str]:
+    return page.locator("#main .kit-chips .kit-name").all_inner_texts()
+
+
+def test_all_skills_adds_nine_and_their_review_has_eight_ready(browser, atlas):
+    from tests.browser.test_task_menu import counts
+
+    with open_tab(browser, atlas.url) as page:
+        sent = exports(page)
+        button = atlas_list(page, atlas)
+        assert counts(page, button)["All skills"] == 10
+        press_task(page, "All skills")
+        add = page.locator('#main [data-focus="kit:add"]')
+        expect(add).to_have_text("Add 9 to kit")
+        add.click()
+        expect(page.locator('#main [data-focus="kit:line"]')).to_have_text("Kit · 9")
+        assert sent == []
+        panel, answer = review_kit(page)
+        expect(note(panel)).to_have_text("8 ready · 1 left out")
+        left = listed(panel, "Left out")
+        expect(left).to_have_count(1)
+        expect(left.first).to_contain_text("design-tokens")
+        expect(left.first).to_contain_text("Skill · Changed since it was added")
+        expect(listed(panel, "Shared")).to_have_count(8)
+        assert answer.status == 200 and len(sent) == 1
+
+
+def test_the_ten_skill_run_reviews_and_downloads_five_references(browser, atlas, tmp_path):
+    from tests.browser.test_task_menu import counts
+
+    before, changes = client_files(atlas.home), None
+    with open_tab(browser, atlas.url) as page:
+        sent = exports(page)
+        changes = page.request.get(f"{origin(atlas)}/api/changes").json()
+        main = page.locator("#main")
+        button = atlas_list(page, atlas)
+        line = main.locator('[data-focus="kit:line"]')
+        add = main.locator('[data-focus="kit:add"]')
+        # 1. The idle List: no Kit line.
+        expect(main.locator(".kit-line")).to_have_count(0)
+        automatic = counts(page, button)
+        assert automatic["All skills"] == 10
+        copies = codex_copies(page, atlas)
+
+        # 2. UI & design adds four; Testing shows three, one picked; Add 2 more makes six.
+        press_task(page, "UI & design")
+        expect(add).to_have_text("Add 4 to kit")
+        add.click()
+        expect(line).to_have_text("Kit · 4")
+        press_task(page, "Testing")
+        expect(main.locator('[role="row"][data-row^="item:"]')).to_have_count(3)
+        expect(main.get_by_role("button", name="Remove a11y-check from kit")).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        expect(add).to_have_text("Add 2 more")
+        add.click()
+        expect(line).to_have_text("Kit · 6")
+        expect(add).to_have_text("All added")
+        add.focus()
+        page.keyboard.press("Enter")
+        expect(line).to_have_text("Kit · 6")
+
+        # 3. A search keeps the picks: all six are listed and removable.
+        page.locator("#q").fill("test-plan")
+        expect(main.locator('[role="row"][data-row^="item:"] .words.name')).to_have_text(
+            ["test-plan"]
+        )
+        line.click()
+        # In the order they were added: the List's order under each task.
+        six = ["a11y-check", "design-tokens", "frontend-design", "ui-review", "test-plan"]
+        six.append("webapp-testing")
+        assert picks_shown(page) == six
+        expect(main.locator(".kit-chips .kit-x")).to_have_count(6)
+        line.click()
+        page.locator("#q").fill("")
+        press_task(page, "All items")
+        expect(button).to_have_text("Task")
+        expect(line).to_have_text("Kit · 6")
+        assert sent == [], "a pick asks the export route nothing"
+
+        panel, _ = review_kit(page)
+        expect(note(panel)).to_have_text("5 ready · 1 left out")
+        expect(listed(panel, "Left out").first).to_contain_text("design-tokens")
+        # The place and the six ids in the order they were picked; no choice, no download flag.
+        assert sent[-1].post_data_json == {
+            "project": atlas_id(page, atlas),
+            "client": "codex",
+            "items": [copies[name] for name in six],
+        }
+        # Edit kit: back to the same List, focus on Review kit.
+        panel.get_by_role("button", name="Edit kit").click()
+        review = main.locator('[data-focus="kit:review"]')
+        expect(review).to_be_focused()
+        expect(button).to_have_text("Task")
+        expect(page.locator("#q")).to_have_value("")
+        line.click()
+        main.locator(".kit-chips").get_by_role(
+            "button", name="Remove design-tokens from kit"
+        ).click()
+        expect(line).to_have_text("Kit · 5")
+        panel, made = review_kit(page)
+        expect(note(panel)).to_have_text("5 ready")
+        expect(listed(panel, "Left out")).to_have_count(0)
+        with page.expect_download() as saving:
+            panel.get_by_role("button", name="Download", exact=True).click()
+        assert saving.value.suggested_filename == "kitden-kit.json"
+        saved = tmp_path / "kitden-kit.json"
+        saving.value.save_as(saved)
+        assert saved.read_bytes() == made.json()["kit"].encode()
+        kit = json.loads(saved.read_text())
+        assert set(kit) == {"version", "items"}
+        five = {"frontend-design", "a11y-check", "ui-review", "test-plan", "webapp-testing"}
+        assert {
+            (i["kind"], i["name"], i["repo"], i["commit"], i["path"]) for i in kit["items"]
+        } == {("skill", name, ATLAS_REPO, ATLAS_COMMIT, f"skills/{name}") for name in five}
+        # No task in the file; one request per Review kit, none with the download flag.
+        assert "ui-design" not in saved.read_text() and "task" not in saved.read_text()
+        assert len(sent) == 2
+        assert all(set(r.post_data_json) == {"project", "client", "items"} for r in sent)
+        panel.get_by_role("button", name="Edit kit").click()
+
+        # 4. A correction in Details moves the counts; Use automatic brings them back.
+        main.locator('[role="row"][data-row^="item:"] .words.name', has_text="write-docs").click()
+        tasks = page.get_by_role("complementary", name="Details").get_by_role("group", name="Tasks")
+        docs = tasks.get_by_role("button", name="Docs")
+        expect(docs).to_have_attribute("aria-pressed", "true")
+        tasks.get_by_role("button", name="Testing").click()
+        docs.click()
+        expect(tasks.get_by_role("button", name="Testing")).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        expect(docs).to_have_attribute("aria-pressed", "false")
+        corrected = counts(page, button)
+        assert corrected["Testing"] == automatic["Testing"] + 1
+        assert corrected["Docs"] == automatic["Docs"] - 1
+        tasks.get_by_role("button", name="Use automatic").click()
+        expect(tasks.get_by_role("button", name="Testing")).to_have_attribute(
+            "aria-pressed", "false"
+        )
+        assert counts(page, button) == automatic
+        # Client files and the recorded changes are as they were; nothing waits in the tray.
+        assert page.request.get(f"{origin(atlas)}/api/changes").json() == changes
+        expect(page.locator("#dock")).not_to_contain_text("in preview")
+    assert client_files(atlas.home) == before
+
+
+def test_a_review_with_nothing_to_share_says_why_and_offers_no_download(browser, atlas):
+    with refusing_tab(browser, atlas) as (page, refused):
+        atlas_list(page, atlas)
+        press_task(page, "UI & design")
+        page.get_by_role("button", name="Add design-tokens to kit").click()
+        panel, answer = review_kit(page)
+        assert answer.status == 422
+        expect(note(panel)).to_have_text("None of these items can be shared.")
+        expect(listed(panel, "Left out").first).to_contain_text(
+            "Skill · Changed since it was added"
+        )
+        expect(panel.get_by_role("button", name="Download", exact=True)).to_be_hidden()
+        panel.get_by_role("button", name="Edit kit").click()
+        expect(page.locator('#main [data-focus="kit:review"]')).to_be_focused()
+        expect(page.locator('#main [data-focus="kit:line"]')).to_have_text("Kit · 1")
+        assert [status for url, status in refused if url.endswith(EXPORT)] == [422]
+
+
+def test_an_obsolete_review_answer_never_offers_download(browser, atlas):
+    with open_tab(browser, atlas.url) as page:
+        sent = exports(page)
+        main = page.locator("#main")
+        panel = page.locator("#drawer")
+        download = panel.get_by_role("button", name="Download", exact=True)
+        atlas_list(page, atlas)
+        press_task(page, "Testing")
+        main.locator('[data-focus="kit:add"]').click()
+        review = main.locator('[data-focus="kit:review"]')
+
+        # An answer that comes after Edit kit is dropped.
+        held: list = []
+        page.route(f"**{EXPORT}", held_first(held))
+        with page.expect_request(lambda r: r.url.endswith(EXPORT)):
+            review.click()
+        panel.get_by_role("button", name="Edit kit").click()
+        expect(panel.get_by_role("heading", name="Review kit")).to_have_count(0)
+        with page.expect_response(lambda r: r.url.endswith(EXPORT)):
+            held[0].continue_()
+        page.wait_for_timeout(300)
+        expect(panel.get_by_role("heading", name="Review kit")).to_have_count(0)
+
+        # A pick removed while the answer waits closes the review; its answer is dropped.
+        page.unroute(f"**{EXPORT}")
+        held = []
+        page.route(f"**{EXPORT}", held_first(held))
+        with page.expect_request(lambda r: r.url.endswith(EXPORT)):
+            review.click()
+        main.get_by_role("button", name="Remove test-plan from kit").click()
+        expect(panel.get_by_role("heading", name="Review kit")).to_have_count(0)
+        with page.expect_response(lambda r: r.url.endswith(EXPORT)):
+            held[0].continue_()
+        page.wait_for_timeout(300)
+        expect(panel.get_by_role("heading", name="Review kit")).to_have_count(0)
+
+        # A rescan while it loads: the answer comes stale, with no rows and no Download.
+        page.unroute(f"**{EXPORT}")
+        held = []
+        page.route(f"**{EXPORT}", held_first(held))
+        with page.expect_request(lambda r: r.url.endswith(EXPORT)):
+            review.click()
+        with page.expect_response(lambda r: "/api/overview" in r.url, timeout=15000):
+            page.locator("#rescan").click()
+        with page.expect_response(lambda r: r.url.endswith(EXPORT)):
+            held[0].continue_()
+        expect(note(panel)).to_have_text("Your setup was read again.")
+        expect(panel.locator(".kit-row")).to_have_count(0)
+        expect(download).to_be_hidden()
+        # Asked again, the fresh answer can be downloaded.
+        with page.expect_response(lambda r: r.url.endswith(EXPORT)):
+            panel.get_by_role("button", name="Make Kit").click()
+        expect(download).to_be_visible()
+        assert len(sent) == 4
+        assert not any(r.post_data_json.get("download") for r in sent)

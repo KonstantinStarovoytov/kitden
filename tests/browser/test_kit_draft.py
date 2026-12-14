@@ -6,6 +6,7 @@ open their Details with Enter. Nothing is posted, so no Kit is made and nothing 
 import pytest
 from playwright.sync_api import expect
 
+from tests.browser.test_kits import refusing_tab
 from tests.browser.test_task_menu import choose, settled
 
 pytestmark = pytest.mark.browser
@@ -169,3 +170,103 @@ def test_keys_build_a_kit_from_two_tasks(page, demo, width):
     expect(drawer).to_contain_text(name)
 
     assert posts == [], "a Kit pick posts nothing"
+
+
+def choose_claude_code(page, width: int):
+    """The List on atlas at `width`, UI & design on, and Claude Code chosen as the Kit's client."""
+    page.set_viewport_size({"width": width, "height": 900})
+    atlas = next(
+        p["id"]
+        for p in page.evaluate("fetch('/api/projects').then(r => r.json())")
+        if p["path"].endswith("/work/atlas")
+    )
+    main = page.locator("#main")
+    choose(page, settled(page, f"#library?kind=plugin&view=list&project={atlas}"), "UI & design")
+    press(page, main.get_by_role("button", name="Choose project and client…"))
+    drawer = page.locator("#drawer")
+    press(page, drawer.get_by_role("button", name="Claude Code", exact=True))
+    press(page, drawer.get_by_role("button", name="Choose", exact=True))
+    expect(main.locator('[data-focus="kit:client"]')).to_be_visible()
+    return main
+
+
+@pytest.mark.parametrize("width", [390, 768, 1280])
+def test_the_kits_client_keeps_its_whole_name_in_its_column_head(page, demo, width):
+    main = choose_claude_code(page, width)
+    mark = main.locator('[data-focus="kit:client"]')
+    head = main.locator('.tg-head .col-head:has([data-focus="kit:client"])')
+    name = head.locator(".who > span:last-child")
+    expect(name).to_have_text("Claude Code")
+    assert name.evaluate("n => n.scrollWidth <= n.clientWidth"), name.evaluate(
+        "n => [n.scrollWidth, n.clientWidth]"
+    )
+    cell, box = head.bounding_box(), mark.bounding_box()
+    assert (
+        cell
+        and box
+        and cell["x"] <= box["x"]
+        and box["x"] + box["width"] <= cell["x"] + cell["width"]
+    )
+    assert box["width"] >= 24 and box["height"] >= 24
+    # The mark still changes the client, by keys.
+    press(page, mark)
+    expect(
+        page.locator("#drawer").get_by_role("heading", name="Choose project and client")
+    ).to_be_visible()
+
+
+@pytest.mark.parametrize("width", [520, 560])
+def test_a_rows_kit_button_leaves_the_name_its_room_from_520_px(page, demo, width):
+    """From 520 px the button shows; the name keeps its floor and the two never overlap."""
+    main = choose_claude_code(page, width)
+    rows = main.locator('[role="row"][data-row^="item:"]:has(.kit-pick)')
+    assert rows.count() == 4
+    for row in rows.all():
+        name, pick = row.locator(".words.name"), row.locator(".kit-pick")
+        expect(pick).to_be_visible()
+        floor = name.evaluate("n => parseFloat(getComputedStyle(n).minWidth)")
+        assert name.evaluate("n => n.clientWidth") >= floor - 1
+        a, b, cell = (
+            name.bounding_box(),
+            pick.bounding_box(),
+            row.locator(".tg-name").bounding_box(),
+        )
+        assert a and b and cell
+        assert a["x"] + a["width"] <= b["x"]
+        assert b["x"] + b["width"] <= cell["x"] + cell["width"] + 0.5
+
+
+def test_at_390_px_keys_review_the_kit_and_resume_it_from_the_map(browser, demo):
+    """Narrow, rows have no Kit button: the bulk action adds; Review kit stays inside the
+    window above the rows, and Edit kit gives focus back to it. Resume kit from
+    the Map focuses Kit · N once the List is drawn."""
+    # The demo has no public skills: the export route refuses with a 422, which the console logs.
+    with refusing_tab(browser, demo) as (page, refused):
+        main = choose_claude_code(page, 390)
+        drawer = page.locator("#drawer")
+        add = main.locator('[data-focus="kit:add"]')
+        press(page, add)
+        line = main.locator('[data-focus="kit:line"]')
+        expect(line).to_have_text("Kit · 4")
+
+        # Review kit: inside the window, above the rows; Edit kit gives focus back.
+        review = main.locator('[data-focus="kit:review"]')
+        box, rows = review.bounding_box(), main.locator(".table-scroll").bounding_box()
+        assert box and rows and box["x"] >= 0 and box["x"] + box["width"] <= 390
+        assert box["y"] + box["height"] <= rows["y"]
+        with page.expect_response(lambda r: r.url.endswith("/api/kits/export")):
+            press(page, review)
+        expect(drawer.get_by_role("heading", name="Review kit")).to_be_visible()
+        press(page, drawer.get_by_role("button", name="Edit kit"))
+        expect(review).to_be_focused()
+        expect(line).to_have_text("Kit · 4")
+
+        # Resume kit from the Map: the List draws, then Kit · N takes focus.
+        page.evaluate("location.hash = location.hash.replace('view=list', 'view=map')")
+        share = main.locator('[data-focus="share:open"]')
+        expect(share).to_be_visible()
+        press(page, share)
+        press(page, drawer.get_by_role("button", name="Resume kit"))
+        expect(line).to_be_focused()
+        expect(line).to_have_attribute("aria-expanded", "true")
+    assert [status for url, status in refused if url.endswith("/api/kits/export")] == [422]

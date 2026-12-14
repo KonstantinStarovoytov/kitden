@@ -688,11 +688,11 @@ async function answerKit(choice) {
   render();
 }
 
-// The column head of the Kit's client, in a List of several: a folder that changes the client. An
-// icon only, so the client's name keeps its room.
-function kitClientMark() {
+// The column head of the Kit's client, in a List of several: its tile, with a small folder on it,
+// is the button that changes the client. It takes the tile's place, so the name keeps its room.
+function kitClientMark(client) {
   const node = button("", () => openChooser({ client: true }), "btn ghost small kit-client");
-  node.append(icon("folder", 12));
+  node.append(mark(client), icon("folder", 10));
   node.setAttribute("aria-label", "Change the Kit's client");
   node.title = "Change the Kit's client";
   node.dataset.focus = "kit:client";
@@ -1083,9 +1083,8 @@ function headRow(columns, kitClient = null) {
   for (const column of columns) {
     const th = gridCell("columnheader", "col-head");
     const who = el("span", "who");
-    who.append(mark(column.id), el("span", null, column.name));
+    who.append(column.id === kitClient ? kitClientMark(column.id) : mark(column.id), el("span", null, column.name));
     th.append(who);
-    if (column.id === kitClient) th.append(kitClientMark());
     const hide = hideButton(column, columns);
     if (hide) th.append(hide);
     if (column.note) th.append(el("span", "muted", column.note));

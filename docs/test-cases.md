@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-70 cases with a test · 8 with no test yet.
+77 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1501,7 +1501,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 1</summary>
+<summary><b>Kit draft</b> · 8</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1524,6 +1524,106 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 10 | Add again (from 520 px test-plan's row button, at 390 px the Kit's action); open the list; remove each | The line goes; focus is on the Kit's action |
 | 11 | Focus the first row; Down; Enter | Focus moves down; that row's Details open |
 | 12 | — | The page sent nothing but reads |
+
+</details>
+<details>
+<summary>L70. The Kit's client keeps its whole name in its column head</summary>
+
+**Why:** the Kit's mark could cut the chosen client's name<br>
+**Test:** `test_kit_draft.py::test_the_kits_client_keeps_its_whole_name_in_its_column_head`<br>
+**Browsers:** all three, every night, 390, 768 and 1280 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L69. Pick **UI & design**; choose **Claude Code** for the Kit | "Claude Code" is not cut; its tile is a 24 px button inside the head |
+| 2 | Enter on the tile | **Choose project and client** opens |
+
+</details>
+<details>
+<summary>L71. A row's Kit button leaves the name its room from 520 px</summary>
+
+**Why:** from 520 px the row button could squeeze the name to nothing or cover it<br>
+**Test:** `test_kit_draft.py::test_a_rows_kit_button_leaves_the_name_its_room_from_520_px`<br>
+**Browsers:** all three, every night, 520 and 560 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L70 | Four rows show a Kit button; each name keeps its least width and ends before the button |
+
+</details>
+<details>
+<summary>L72. At 390 px: Review kit by keys, Edit kit, then Resume kit from the Map</summary>
+
+**Why:** a narrow window could push Review kit off screen, or lose focus on the way back<br>
+**Test:** `test_kit_draft.py::test_at_390_px_keys_review_the_kit_and_resume_it_from_the_map`<br>
+**Browsers:** all three, every night, 390 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L70; Enter on **Add 4 to kit** | **Kit · 4**; **Review kit** is inside the window, above the rows |
+| 2 | Enter on **Review kit**; Enter on **Edit kit** | One export; **Review kit** shows, then focus is back on **Review kit**; still **Kit · 4** |
+| 3 | Open the Map; **Share setup…**; **Resume kit** | The List draws; focus is on **Kit · 4**, which is open |
+
+</details>
+<details>
+<summary>L73. All skills adds nine, and their review has eight ready</summary>
+
+**Why:** a Kit of a whole project could send early, or count wrong<br>
+**Test:** `test_kits.py::test_all_skills_adds_nine_and_their_review_has_eight_ready`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: Codex with nine skills from one public source, design-tokens edited, plus a built-in. Library → List in atlas | **All skills · 10** |
+| 2 | **All skills**; **Add 9 to kit** | **Kit · 9**; nothing sent |
+| 3 | **Review kit** | One export; "8 ready · 1 left out"; design-tokens: "Skill · Changed since it was added" |
+
+</details>
+<details>
+<summary>L74. The ten-skill run: review and download five references</summary>
+
+**Why:** the plan's whole run could lose picks, send task data, or change the setup<br>
+**Test:** `test_kits.py::test_the_ten_skill_run_reviews_and_downloads_five_references`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73 | No Kit line |
+| 2 | **UI & design**, **Add 4 to kit**; **Testing**, **Add 2 more** | **Kit · 6** |
+| 3 | Search; open **Kit · 6** | All six listed, in the order added |
+| 4 | **Review kit** | One export with the project, the client and the six ids in order; "5 ready · 1 left out" |
+| 5 | **Edit kit** | The same List, search and task; focus on **Review kit** |
+| 6 | **Review kit**; **Download** | `kitden-kit.json` holds five references and no task; no request has the download flag |
+| 7 | Correct a skill's tasks in Details; **Use automatic** | The counts move, then come back |
+| 8 | — | Client files and Changes are as they were |
+
+</details>
+<details>
+<summary>L75. A review with nothing to share says why and offers no Download</summary>
+
+**Why:** a refused Kit could offer an empty file or lose the picks<br>
+**Test:** `test_kits.py::test_a_review_with_nothing_to_share_says_why_and_offers_no_download`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; add only design-tokens; **Review kit** | 422: "None of these items can be shared."; its reason under **Left out**; no **Download** |
+| 2 | **Edit kit** | Focus on **Review kit**; **Kit · 1** |
+
+</details>
+<details>
+<summary>L76. An obsolete review answer never offers Download</summary>
+
+**Why:** a late answer could offer a file of old picks<br>
+**Test:** `test_kits.py::test_an_obsolete_review_answer_never_offers_download`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **Testing**, add; **Review kit** and hold the answer; **Edit kit**; let it come | No review shows |
+| 2 | Again; remove a pick while it waits | The review closes; the late answer shows nothing |
+| 3 | Again; rescan while it waits | "Your setup was read again."; no rows, no **Download** |
+| 4 | **Make Kit** | **Download** shows; four exports in all, none with the download flag |
 
 </details>
 
