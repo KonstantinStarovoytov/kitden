@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-66 cases with a test · 8 with no test yet.
+67 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1449,7 +1449,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Task menu</b> · 1</summary>
+<summary><b>Task menu</b> · 2</summary>
 
 <details>
 <summary>L66. Keys only: pick a task, Esc, and Clear task keeps the search</summary>
@@ -1464,7 +1464,23 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 2 | Focus **Task**, Enter; arrows to **Testing**, Enter | The button says "Testing"; test-plan and webapp-testing show, brandkit does not; no new read of the List |
 | 3 | Enter, then Esc | The menu closes; focus is on the button; it still says "Testing" |
 | 4 | Pick **Docs**, then search for test-plan | "No skills to show" and **Clear task** |
-| 5 | Focus **Clear task**, Enter | The button says "Task"; only test-plan shows; the search stays |
+| 5 | Focus **Clear task**, Enter | The button says "Task"; only test-plan shows; the search stays; focus is on the button |
+
+</details>
+<details>
+<summary>L67. A skill's tasks corrected in Details, then automatic again</summary>
+
+**Why:** a person could not fix a wrong guess, or the fix would change files or the preview<br>
+**Test:** `test_task_menu.py::test_a_correction_in_details_moves_the_counts_and_use_automatic_brings_them_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: as L66. Open Library → List; open the **Task** menu | Note each choice's count |
+| 2 | Open test-plan's Details | **Tasks** has **Testing** pressed; no **Use automatic** |
+| 3 | Press **Docs** | **Docs** is pressed; the menu's Docs count is one more, Testing the same |
+| 4 | Press **Use automatic** | **Docs** is not pressed; focus is on **UI & design**; every count is as in step 1 |
+| 5 | — | Files in the home, the Changes list and the preview tray are the same as before step 2 |
 
 </details>
 

@@ -1,12 +1,15 @@
 """The Library List's Task menu, by keys only, on the medium sample with two testing skills added:
 a task narrows Installed with no request, Escape closes the menu, and Clear task keeps the
-search and gives focus to the Task menu."""
+search and gives focus to the Task menu. A correction in a skill's Details moves the counts, and
+Use automatic brings them back."""
 
 import time
 from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
+
+from tests.browser.conftest import change_states
 
 pytestmark = pytest.mark.browser
 
@@ -92,3 +95,51 @@ def test_keys_pick_a_task_escape_and_clear_task(page, demo):
     expect(page.locator('#main [data-focus="filter:task"]')).to_be_focused()
     assert names(page) == ["test-plan"]
     assert "q=test-plan" in page.url
+
+
+def files_of(home: Path) -> dict:
+    """Every file under the sample's home, with its bytes."""
+    return {
+        str(p.relative_to(home)): p.read_bytes()
+        for p in sorted(home.rglob("*"))
+        if p.is_file() and not p.is_symlink()
+    }
+
+
+def counts(page, button) -> dict[str, int]:
+    """The Task menu's choices and their counts, read with the menu open; it closes again."""
+    button.click()
+    listbox = page.get_by_role("listbox", name="Tasks")
+    expect(listbox).to_be_visible()
+    labels = listbox.locator(".where-label").all_inner_texts()
+    numbers = listbox.locator(".where-count").all_inner_texts()
+    button.click()
+    expect(listbox).to_be_hidden()
+    return dict(zip(labels, map(int, numbers), strict=True))
+
+
+def test_a_correction_in_details_moves_the_counts_and_use_automatic_brings_them_back(page, demo):
+    button = settled(page, "#library?kind=plugin&view=list")
+    before = files_of(demo.home)
+    changes = change_states(page, demo)
+    dock = page.locator("#dock").inner_text()
+    automatic = counts(page, button)
+
+    page.locator('#main [role="row"][data-row^="item:"] .words.name', has_text="test-plan").click()
+    tasks = page.get_by_role("complementary", name="Details").get_by_role("group", name="Tasks")
+    expect(tasks.get_by_role("button", name="Testing")).to_have_attribute("aria-pressed", "true")
+    expect(tasks.get_by_role("button", name="Use automatic")).to_be_hidden()
+    tasks.get_by_role("button", name="Docs").click()
+    expect(tasks.get_by_role("button", name="Docs")).to_have_attribute("aria-pressed", "true")
+    corrected = counts(page, button)
+    assert corrected["Docs"] == automatic.get("Docs", 0) + 1
+    assert corrected["Testing"] == automatic["Testing"]
+
+    tasks.get_by_role("button", name="Use automatic").click()
+    expect(tasks.get_by_role("button", name="Docs")).to_have_attribute("aria-pressed", "false")
+    expect(tasks.get_by_role("button", name="UI & design")).to_be_focused()
+    assert counts(page, button) == automatic
+    # A correction lives in this browser only: no client file, change or preview row.
+    assert files_of(demo.home) == before
+    assert change_states(page, demo) == changes
+    assert page.locator("#dock").inner_text() == dock

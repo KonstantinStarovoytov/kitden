@@ -1,6 +1,7 @@
 """The Library: what each client has on this computer and what it can add, in one list."""
 
 import json
+import re
 import shutil
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -1449,6 +1450,10 @@ def test_the_list_gives_tasks_on_top_level_skills_only(tmp_path):
     said = json.dumps(answer)
     assert "release automation" not in said and "Playwright" not in said
     assert '"description"' not in said
+    # A skill's id is the row key, a hash: the page keeps a task correction by it, so it must
+    # never show a name or a path (library-tasks.js keeps only such ids).
+    assert all(re.fullmatch(r"[0-9a-f]{16}", i["id"]) for i in skills)
+    assert not [i["name"] for i in skills if i["name"] in i["id"]]
 
 
 def test_a_name_two_sources_share_gets_tasks_from_the_name_alone(tmp_path):

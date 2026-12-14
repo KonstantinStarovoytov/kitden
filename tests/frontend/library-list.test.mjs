@@ -881,6 +881,36 @@ test('a search that finds nothing at all says so with Clear search, also with a 
   }
 });
 
+test('a correction in Details changes the counts and rows at once, and Use automatic brings them back, with no request', async () => {
+  const { tasksNode } = await import('../../src/kitden/web/static/js/library-details.js');
+  // Skills by the server's row keys (a hash), as a correction is kept by.
+  const TP = '0a1b2c3d4e5f6071';
+  const SC = '0a1b2c3d4e5f6072';
+  const list = { ...TASK_LIST, groups: [{ ...TASK_LIST.groups[1], items: [skill(TP, 'test-plan', ['testing']), skill(SC, 'skill-creator', [])] }] };
+  const kept = new Map();
+  try {
+    globalThis.localStorage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) };
+    await showTasks({ list });
+    await pickTask('Testing');
+    assert.deepEqual(rowIds(), ['group:skills', `item:${TP}`]);
+    asked.length = 0;
+    const box = tasksNode(`item:${SC}`);
+    const tap = async (label) => { walk(box).find((n) => n.tagName === 'BUTTON' && n.textContent === label).listeners.click[0](); await flush(); };
+    await tap('Testing');
+    assert.deepEqual(rowIds(), ['group:skills', `item:${TP}`, `item:${SC}`]);
+    assert.equal(walk(rowOf('group:skills')).find((n) => n.classList.contains('meta')).textContent, '2 skills');
+    assert.deepEqual((await openTasks()).map(optionWords), ['All items 2', 'All skills 2', 'Testing 2']);
+    await tap('Use automatic');
+    assert.deepEqual(rowIds(), ['group:skills', `item:${TP}`]);
+    assert.deepEqual((await openTasks()).map(optionWords), ['All items 2', 'All skills 2', 'Testing 1', 'Other 1']);
+    assert.deepEqual(asked, []);
+    await pickTask('All items');
+  } finally {
+    globalThis.localStorage = { getItem: () => null, setItem() {} };
+    setRenderer(() => {});
+  }
+});
+
 test('Differences and the Map leave the task out, and Installed brings it back', async () => {
   try {
     await showTasks();

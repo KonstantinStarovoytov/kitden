@@ -101,6 +101,8 @@ globalThis.document = {
 // server does when it finds no clients.
 const sent = [];
 const commandsAsked = [];
+// What /api/library-list answers: the List's rows, which a skill's Tasks read.
+let listAnswer = {};
 const COMMANDS = {
   'cc-sp': [{ label: 'Update in Claude Code', command: 'claude plugin update superpowers@demo-market', note: null }],
   'cu-sp': [{ label: 'Use in Cursor', command: null, note: 'Cursor loads Claude Code plugins.' }],
@@ -114,16 +116,17 @@ globalThis.fetch = (url, init = {}) => {
     : url === '/api/batch/preview'
     ? { id: `c${sent.length}`, action: 'batch', state: 'previewed', error: null, target: { scope: 'all' }, undo_note: null, steps: body.requests.map(() => ({ client: 'claude_code', name: 'x' })), rows: body.requests.map((request, index) => ({ id: request.id, kind: request.kind, title: request.title, detail: '', project: null, steps: [index], target: { scope: 'all' }, after: [], undo_note: null })) }
     : url.startsWith('/api/context') ? { project: null, clients: [] }
+    : url.startsWith('/api/library-list') ? listAnswer
     : {};
   return Promise.resolve({ ok: true, status: 200, json: async () => json });
 };
 
-const { renderLibrary } = await import('../../src/kitden/web/static/js/library.js');
+const { loadLibrary, renderLibrary } = await import('../../src/kitden/web/static/js/library.js');
 const details = await import('../../src/kitden/web/static/js/library-details.js');
 const { offBodies } = await import('../../src/kitden/web/static/js/library-rules.js');
-const { libraryTree } = await import('../../src/kitden/web/static/js/library-map.js');
+const { libraryDetails, libraryTree } = await import('../../src/kitden/web/static/js/library-map.js');
 const { closePanel, closeForProject, initPanel, isPanelOpen, panelState } = await import('../../src/kitden/web/static/js/panel.js');
-const { data, state } = await import('../../src/kitden/web/static/js/store.js');
+const { data, freshness, state } = await import('../../src/kitden/web/static/js/store.js');
 const { setHint } = await import('../../src/kitden/web/static/js/parts.js');
 const { reducedMotion } = await import('../../src/kitden/web/static/js/motion.js');
 const { addToTray, cancelTray, keyFor, ruleState, tray } = await import('../../src/kitden/web/static/js/tray.js');
@@ -951,4 +954,186 @@ test("with a project picked, a project's copy is named as that project's, and on
   assert.ok(!texts(details.skillCard(px, c()).list).includes(details.PICK_ALL_TO_REMOVE));
   const removable = { ...px, can: { ...px.can, remove: ['codex'] } };
   assert.ok(!texts(details.skillCard(removable, details.context(MEDIUM, 'a', 'atlas')).list).includes(details.PICK_ALL_TO_REMOVE));
+});
+
+// Tasks in a skill's Details ---------------------------------------------------------------------
+
+const { fixedTasks, taskFixes, TASK_FIXES_KEY } = await import('../../src/kitden/web/static/js/library-tasks.js');
+
+// The List's rows (views/library.py library_list): a skill's id is the server's row key, a hash.
+const ID = { plan: '0a1b2c3d4e5f6071', creator: '0a1b2c3d4e5f6072', twin: '0a1b2c3d4e5f6073', other: '0a1b2c3d4e5f6074' };
+const listCell = (state) => ({ state, where: null, origin: null, route: null, stale_at: null, items: [], word: null, add: null, reason: null });
+const entry = (id, name, tasks, fields = {}) => ({ id, kind: 'skill', name, source: 'Your skills', same_name: false, lookup: name, flags: [], count: null, cells: { claude_code: listCell('on') }, tasks, ...fields });
+const listOf = (...items) => ({ columns: [{ id: 'claude_code', name: 'Claude Code', mark: 'claude', hidden: false, note: null }], attention: 0, notes: [], groups: [{ key: 'skills', name: 'Your skills', icon: 'user-round', kind: 'skills', items }] });
+const TASKS_LIST = listOf(entry(ID.plan, 'test-plan', ['testing']), entry(ID.creator, 'skill-creator', []));
+// A browser's storage, kept in a Map; `denied` throws on every write, as a blocked one does.
+function storage(text = null, { denied = false } = {}) {
+  const kept = new Map(text === null ? [] : [[TASK_FIXES_KEY, text]]);
+  return { kept, getItem: (key) => (kept.has(key) ? kept.get(key) : null), setItem: (key, value) => { if (denied) throw new Error('denied'); kept.set(key, String(value)); } };
+}
+const pageStorage = globalThis.localStorage;
+// The List read for All projects, as the Library page has it before Details open.
+async function readList(list = TASKS_LIST, kept = storage()) {
+  globalThis.localStorage = kept;
+  listAnswer = list;
+  Object.assign(state, { view: 'library', mode: 'list', kind: 'plugin', show: 'mine', attention: false, q: '', project: '', selected: null });
+  now += 5;
+  freshness.reloadStartedAt = performance.now();
+  await loadLibrary();
+  return kept;
+}
+const taskButtons = (box) => walk(box).filter((n) => n.tagName === 'BUTTON');
+const pressed = (box) => taskButtons(box).filter((n) => n.getAttribute('aria-pressed') === 'true').map((n) => n.textContent);
+const useAutomatic = (box) => taskButtons(box).find((n) => n.textContent === 'Use automatic');
+async function tap(box, label) {
+  press(taskButtons(box).find((n) => n.textContent === label));
+  await flush();
+}
+const stored = (kept) => JSON.parse(kept.kept.get(TASK_FIXES_KEY)).skills;
+
+test("a skill's Tasks show the automatic result: its tasks, or Other with none", async () => {
+  try {
+    await readList();
+    const box = details.tasksNode(`item:${ID.plan}`);
+    assert.equal(walk(box).find((n) => n.getAttribute('role') === 'group').getAttribute('aria-label'), 'Tasks');
+    assert.deepEqual(taskButtons(box).map((n) => n.textContent), ['UI & design', 'Code review', 'Testing', 'Docs', 'Automation', 'Other', 'Use automatic']);
+    assert.deepEqual(pressed(box), ['Testing']);
+    assert.equal(useAutomatic(box).hidden, true);
+    assert.deepEqual(pressed(details.tasksNode(`item:${ID.creator}`)), ['Other']);
+    // Not a skill of the List: no Tasks.
+    assert.equal(details.tasksNode('item:p2'), null);
+  } finally {
+    globalThis.localStorage = pageStorage;
+  }
+});
+
+test("a skill's Details have Tasks; a plugin's have none", async () => {
+  try {
+    await readList();
+    const sample = { ...MEDIUM, groups: [MEDIUM.groups[0], { ...MEDIUM.groups[1], items: [own(ID.plan, 'test-plan', 'skill', { by: { claude_code: 'on' }, items: { claude_code: ['cc-tp'] } })] }] };
+    await showMap(sample);
+    state.mode = 'list';
+    libraryDetails(`item:${ID.plan}`);
+    await flush();
+    assert.ok(walk(drawer).some((n) => n.getAttribute('aria-label') === 'Tasks'));
+    libraryDetails('item:p2');
+    await flush();
+    assert.ok(!walk(drawer).some((n) => n.getAttribute('aria-label') === 'Tasks'));
+  } finally {
+    await reset();
+    globalThis.localStorage = pageStorage;
+  }
+});
+
+test('a choice replaces the automatic tasks, and Other is exclusive both ways', async () => {
+  try {
+    const kept = await readList();
+    const box = details.tasksNode(`item:${ID.plan}`);
+    await tap(box, 'Docs');
+    assert.deepEqual(pressed(box), ['Testing', 'Docs']);
+    assert.deepEqual(stored(kept), { [ID.plan]: ['testing', 'docs'] });
+    assert.equal(useAutomatic(box).hidden, false);
+    // Other clears the tasks; a task clears Other.
+    await tap(box, 'Other');
+    assert.deepEqual(pressed(box), ['Other']);
+    assert.deepEqual(stored(kept), { [ID.plan]: [] });
+    await tap(box, 'Automation');
+    assert.deepEqual(pressed(box), ['Automation']);
+    // The last task taken off leaves Other.
+    await tap(box, 'Automation');
+    assert.deepEqual(pressed(box), ['Other']);
+    // The List's filter takes the choice over the server's tasks.
+    const tasksOf = fixedTasks(TASKS_LIST);
+    assert.deepEqual(tasksOf(TASKS_LIST.groups[0].items[0]), []);
+    assert.deepEqual(tasksOf(TASKS_LIST.groups[0].items[1]), []);
+    // Drawn again, the Details show the choice.
+    assert.deepEqual(pressed(details.tasksNode(`item:${ID.plan}`)), ['Other']);
+  } finally {
+    globalThis.localStorage = pageStorage;
+  }
+});
+
+test('Use automatic brings the automatic tasks back and takes the entry out of storage', async () => {
+  try {
+    const kept = await readList(TASKS_LIST, storage(JSON.stringify({ v: 1, skills: { [ID.plan]: ['docs'], [ID.other]: ['testing'] } })));
+    const box = details.tasksNode(`item:${ID.plan}`);
+    assert.deepEqual(pressed(box), ['Docs']);
+    await tap(box, 'Use automatic');
+    assert.deepEqual(pressed(box), ['Testing']);
+    assert.equal(useAutomatic(box).hidden, true);
+    // Another skill's correction stays.
+    assert.deepEqual(stored(kept), { [ID.other]: ['testing'] });
+    // Focus goes to the first task, as Use automatic hides.
+    assert.equal(document.activeElement, taskButtons(box)[0]);
+  } finally {
+    globalThis.localStorage = pageStorage;
+  }
+});
+
+test('storage that refuses a write keeps the correction for this tab', async () => {
+  try {
+    const kept = await readList(TASKS_LIST, storage(null, { denied: true }));
+    await tap(details.tasksNode(`item:${ID.plan}`), 'Docs');
+    assert.equal(kept.kept.size, 0);
+    assert.deepEqual(pressed(details.tasksNode(`item:${ID.plan}`)), ['Testing', 'Docs']);
+    assert.deepEqual(taskFixes(kept), { [ID.plan]: ['testing', 'docs'] });
+    // A page with no storage at all keeps it the same way.
+    await readList(TASKS_LIST, null);
+    await tap(details.tasksNode(`item:${ID.creator}`), 'Docs');
+    assert.deepEqual(pressed(details.tasksNode(`item:${ID.creator}`)), ['Docs']);
+  } finally {
+    globalThis.localStorage = pageStorage;
+  }
+});
+
+test('a damaged value, another version and unknown task ids are left out, never thrown on', () => {
+  const read = (text) => taskFixes(storage(text));
+  assert.deepEqual(read(null), {});
+  assert.deepEqual(read('not json'), {});
+  assert.deepEqual(read('[]'), {});
+  assert.deepEqual(read('null'), {});
+  assert.deepEqual(read(JSON.stringify({ v: 2, skills: { [ID.plan]: ['docs'] } })), {});
+  assert.deepEqual(read(JSON.stringify({ skills: { [ID.plan]: ['docs'] } })), {});
+  assert.deepEqual(read(JSON.stringify({ v: 1, skills: [] })), {});
+  assert.deepEqual(read(JSON.stringify({ v: 1, skills: { [ID.plan]: 'docs' } })), {});
+  // Unknown ids go; a list of only unknown ids says nothing; a key that is not a row key goes.
+  const mixed = { [ID.plan]: ['docs', 'nope', 7], [ID.creator]: ['nope'], [ID.other]: [], 'test-plan': ['docs'], '/home/u/.claude/skills/x': ['docs'] };
+  assert.deepEqual(read(JSON.stringify({ v: 1, skills: mixed })), { [ID.plan]: ['docs'], [ID.other]: [] });
+  // A store that throws on reading is an empty one.
+  assert.deepEqual(taskFixes({ getItem() { throw new Error('denied'); }, setItem() {} }), {});
+});
+
+test("a skill Kitden cannot tell from another of its name keeps its automatic tasks and says why", async () => {
+  try {
+    const unsure = listOf(
+      entry(ID.plan, 'test-plan', ['testing'], { same_name: true }),
+      entry(ID.creator, 'skill-creator', [], { cells: { claude_code: listCell('review') } }),
+      entry(ID.twin, 'webapp-testing', ['testing']),
+    );
+    unsure.groups.push({ key: 'project', name: 'Only this project', icon: 'folder', kind: 'project', items: [entry(ID.twin, 'webapp-testing', ['testing'])] });
+    const kept = await readList(unsure, storage(JSON.stringify({ v: 1, skills: { [ID.plan]: ['docs'], [ID.creator]: ['docs'], [ID.twin]: ['docs'] } })));
+    for (const [id, shown] of [[ID.plan, 'Testing'], [ID.creator, 'Other'], [ID.twin, 'Testing']]) {
+      const box = details.tasksNode(`item:${id}`);
+      assert.deepEqual(taskButtons(box), []);
+      assert.deepEqual(texts(box), ['Tasks', shown, 'Automatic: another skill has this name.']);
+    }
+    // The stored correction is not used for them.
+    const tasksOf = fixedTasks(unsure);
+    assert.deepEqual(unsure.groups.flatMap((g) => g.items).map(tasksOf), [['testing'], [], ['testing'], ['testing']]);
+    assert.ok(kept.kept.get(TASK_FIXES_KEY).includes(ID.plan));
+  } finally {
+    globalThis.localStorage = pageStorage;
+  }
+});
+
+test("storage holds only the skill's row key and task ids, never its name or a path", async () => {
+  try {
+    const kept = await readList(listOf(entry(ID.plan, 'test-plan', ['testing']), entry('test-plan-by-name', 'test-plan-by-name', ['testing'])));
+    await tap(details.tasksNode(`item:${ID.plan}`), 'Docs');
+    assert.equal(kept.kept.get(TASK_FIXES_KEY), `{"v":1,"skills":{"${ID.plan}":["testing","docs"]}}`);
+    // An id that is not the server's row key is never stored: no correction there.
+    assert.deepEqual(taskButtons(details.tasksNode('item:test-plan-by-name')), []);
+  } finally {
+    globalThis.localStorage = pageStorage;
+  }
 });

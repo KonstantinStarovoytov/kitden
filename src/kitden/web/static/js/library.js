@@ -13,7 +13,7 @@ import { addHeadButton, headActions, glidePill, modeSwitch, switchedNow } from "
 import { CALM, afterDrawn, afterOldPage, animate, entrance, glide, reducedMotion, rise } from "./motion.js";
 import { projectNote } from "./offer.js";
 import { isPanelOpen, openInfo, panelState, previewButton, projectLabel, review } from "./panel.js";
-import { filterByTask, taskLabel, taskMenuRows, TASK_WORDS } from "./library-tasks.js";
+import { filterByTask, fixedTasks, taskLabel, taskMenuRows, TASK_WORDS } from "./library-tasks.js";
 import { banner, chatMenu, CLIENT_NAMES, flag, folderName, lookFor, mark, morphSocket, scopeBar, setHint, shownClients, skeleton, socket, sourceLines, staleNote } from "./parts.js";
 import { afterShared, arrival, current, currentError, data, freshness, go, libraryShows, projectPath, render, retry, sameSel, setState, state, takeArrival } from "./store.js";
 import { cellWaits, markedRows, onTray } from "./tray.js";
@@ -460,15 +460,26 @@ function followProject() {
 let task = "all";
 
 // The answer as Installed shows it for the task, and each choice's count (none in Differences:
-// `shown` is the answer). A link to a row the task hides clears the task, so the row opens.
+// `shown` is the answer). A skill's tasks are the person's own where Details corrected them. A
+// link to a row the task hides clears the task, so the row opens.
 function byTask(answer, asked, arrived) {
   if (!answer || asked.show === "diff") return { shown: answer, counts: null };
-  let listed = filterByTask(answer, task);
+  const tasksOf = fixedTasks(answer);
+  let listed = filterByTask(answer, task, tasksOf);
   if (arrived && task !== "all" && !holdsRow(listed.answer, arrived)) {
     task = "all";
-    listed = filterByTask(answer, task);
+    listed = filterByTask(answer, task, tasksOf);
   }
   return { shown: listed.answer, counts: listed.counts };
+}
+
+// The List's skill a row's Details show (`id`: "item:<id>"), and the answer it is in; null when
+// the List of this project has none (not read yet, or not a top-level skill).
+export function listSkill(id) {
+  const answer = cache.answer && cache.asked.project === state.project ? cache.answer : null;
+  if (!answer || !id || !id.startsWith("item:")) return null;
+  const entry = answer.groups.flatMap((group) => group.items).find((item) => `item:${item.id}` === id);
+  return entry && entry.kind === "skill" ? { entry, answer } : null;
 }
 
 // A row id (a group's or an item's) the answer draws. A plugin's part is never in a task.
