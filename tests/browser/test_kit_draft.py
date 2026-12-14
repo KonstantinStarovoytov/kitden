@@ -436,6 +436,13 @@ def test_the_project_menu_shows_whole_in_share_setup_and_the_kit_chooser(page, d
     choose(page, button, "UI & design")
     press(page, main.get_by_role("button", name="Choose project and client…"))
     first_project_is_in_sight(page, drawer.locator("#kit-where"))
+    # A project picked by keys: the menu is drawn again with it, and focus stays on its button.
+    press(page, drawer.locator("#kit-where"))
+    expect(drawer.locator(".where-menu [role='option']").first).to_be_visible()
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    expect(drawer.locator("#kit-where")).not_to_have_text("Choose a project")
+    expect(drawer.locator("#kit-where")).to_be_focused()
 
 
 TWIN = "test-runner"

@@ -1704,6 +1704,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as L69, under All projects. **Share setup…**; Enter on the project menu | The first project row is what a pointer at its centre hits |
 | 2 | Esc twice; pick **UI & design**; **Choose project and client…**; Enter on the project menu | The same |
+| 3 | Esc; Enter on the project menu; Down; Enter | The project is picked; focus stays on the project menu |
 
 </details>
 <details>

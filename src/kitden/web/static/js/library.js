@@ -762,7 +762,12 @@ function openChooser({ client: again = false } = {}) {
   const body = el("div", "body kit-body");
   if (!project) {
     const where = el("div", "where-box kit-where");
-    const draw = () => where.replaceChildren(projectMenu(data.projects || [], project, (id) => { project = id; draw(); ready(); }, null, { prefix: "kit-where", all: false }));
+    // Drawn again with the project picked; focus stays on its button (as kits.js kitTarget does).
+    const draw = () => {
+      const had = where.contains(document.activeElement);
+      where.replaceChildren(projectMenu(data.projects || [], project, (id) => { project = id; draw(); ready(); }, null, { prefix: "kit-where", all: false }));
+      if (had) where.querySelector(".where").focus({ preventScroll: true });
+    };
     draw();
     body.append(where);
   }
