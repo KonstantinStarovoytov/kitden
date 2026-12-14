@@ -9,7 +9,8 @@ send and answer questions about it yourself.
 
 A Kit file lists skills, plugins and MCP servers for coding agents. Kitden checks and
 compares it with fixed rules on your computer; no AI model reads it, and nothing in it is
-run or added.
+run. A skill from it is added only after its source is checked and you review and apply the
+change.
 
 ## Automated reviewers
 

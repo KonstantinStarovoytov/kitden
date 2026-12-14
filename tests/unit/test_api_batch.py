@@ -5,15 +5,26 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+import pytest
 from starlette.testclient import TestClient
 
 from kitden.changes.batch import LEAVES, NEEDS, REMOVES, SAME_ID
 from kitden.changes.client_cli import CommandResult
 from kitden.demo import DemoRunner, build_demo_home, demo_build
+from kitden.discovery import KIT_AGAIN, Discovery
 from kitden.gateways import data_dir
 from kitden.local_gateway.settings import SETTINGS_FILE, TOOLS_FILE
 from kitden.web.app import create_app
 from tests.unit.test_api_changes import _app_client, _home
+from tests.unit.test_api_kits import (
+    kit_page,
+    kit_text,
+    make_kit_home,
+    project_id,
+    resolve,
+    skill_row,
+)
+from tests.unit.test_discovery import KIT_REPO, SHA
 
 ORIGIN = "http://127.0.0.1:47800"
 POST = {"Origin": ORIGIN, "X-Tool-Request": "1"}
@@ -492,3 +503,87 @@ def test_apply_all_with_a_rule_and_a_disable_on_one_settings_file(tmp_path):
         undone = _apply(page, change["id"], "undo")
         assert undone.status_code == 200 and undone.json()["state"] == "undone"
         assert settings.read_bytes() == before
+
+
+# --- A skill from a Kit in the tray: the same Apply all, Undo all and Redo… -------------------
+
+
+@pytest.fixture
+def kit_home(tmp_path, monkeypatch):
+    return make_kit_home(tmp_path, monkeypatch)
+
+
+def _kit_row(key, project, row_id="kit", client="codex"):
+    params = {"discovery": key, **({} if project is None else {"project": project})}
+    return {
+        "id": row_id,
+        "kind": "skill.install",
+        "title": "Add tidy",
+        "targets": [{"client": client}],
+        "params": params,
+    }
+
+
+def _redo(page, change_id):
+    """What Redo… sends: the change's kept requests, back in the tray as rows."""
+    entries = page.get("/api/changes").json()
+    (entry,) = [e for e in entries if e["id"] == change_id]
+    rows = [
+        {"id": f"redo{n}", "kind": body["action"], "title": "Again", **body}
+        for n, body in enumerate(entry["redo"])
+    ]
+    for row in rows:
+        row.pop("action")
+    return rows
+
+
+def test_a_kit_row_applies_and_undoes_beside_another_row_and_redo_checks_it_again(kit_home):
+    added = kit_home.project / ".agents/skills/tidy"
+    other = kit_home.home / ".agents/skills/fmt"
+    with kit_page(kit_home) as page:
+        project = project_id(kit_home.home, kit_home.project)
+        text = kit_text(skill_row("tidy"), skill_row("fmt"))
+        rows = resolve(page, text, [1, 2]).json()["rows"]
+        key = next(r["id"] for r in rows if r["name"] == "tidy")
+        # An ordinary catalog add of fmt for all projects, from a kept result.
+        source = Discovery(kit_home.home)
+        fmt = {
+            "kind": "skill",
+            "name": "fmt",
+            "repo": KIT_REPO,
+            "commit": SHA,
+            "path": "skills/fmt",
+        }
+        catalog = source._remember(dict(fmt))["id"]
+        plain = {**_kit_row(catalog, None, "fmt"), "title": "Add fmt"}
+        made = _preview(page, _kit_row(key, project), plain)
+        assert made.status_code == 200, made.text
+        change = made.json()
+        assert [r["target"]["scope"] for r in change["rows"]] == ["project", "all"]
+        assert _apply(page, change["id"]).json()["state"] == "verified"
+        assert added.is_dir() and other.is_dir()
+        assert _apply(page, change["id"], "undo").json()["state"] == "undone"
+        assert not added.exists() and not other.exists()
+        # Redo…: the kept rows preview again, the Kit row bound to its record as before.
+        again = _redo(page, change["id"])
+        assert again[0]["params"] == {"discovery": key, "project": project}
+        made = _preview(page, *again)
+        assert made.status_code == 200, made.text
+        _apply(page, made.json()["id"], "cancel")
+        # Redo… without the project is refused for the Kit row, and names it.
+        again[0]["params"].pop("project")
+        made = _preview(page, *again)
+        assert made.json() == {"detail": "Choose a project.", "row": "redo0"}
+    # Redo… after a restart: the record is gone, so its source is checked again first.
+    with kit_page(kit_home) as page:
+        made = _preview(page, *_redo(page, change["id"]))
+    assert made.json() == {"detail": KIT_AGAIN, "row": "redo0"}
+    assert not added.exists()
+
+
+def test_a_kit_row_and_a_row_for_the_same_folder_cannot_join(kit_home):
+    with kit_page(kit_home) as page:
+        project = project_id(kit_home.home, kit_home.project)
+        key = resolve(page, kit_text(skill_row("tidy")), [1]).json()["rows"][0]["id"]
+        made = _check(page, _kit_row(key, project, "one"), _kit_row(key, project, "two"))
+    assert made["ok"] is False and made["row"] == "two"
