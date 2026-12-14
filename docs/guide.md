@@ -182,7 +182,7 @@ showed it: Full description, Name only, Shortened, Not listed or Unknown. The ea
 left ("Earlier"); when Kitden cannot tell which came first, both are named by their dates. At first
 only the skills that changed show; **Show all** adds the rest. **Unknown** means Kitden cannot prove
 what that chat showed, for example the skill's file changed since or Codex's list may be
-incomplete; those rows are counted apart, never as a change. A chat whose later list Kitden could not read, or that ran in more than one folder, is not compared; the page gives a short reason (for a list it could not read, "Chat not found in this project"). The comparison reads only the two chat
+incomplete; those rows are counted apart, never as a change. A chat is compared only when Kitden read every skill list of it cleanly, in one folder; otherwise the page gives a short reason, such as "Chat not found in this project". The comparison reads only the two chat
 logs on this computer, when you pick, and changes nothing. With one chat in the project the menu
 says so; the comparison needs two.
 
