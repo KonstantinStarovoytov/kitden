@@ -54,3 +54,12 @@ def test_every_hand_case_is_pointed_to_and_written_out():
     development = (ROOT / "docs/development.md").read_text()
     assert set(re.findall(r"\bH\d+\b", development)) <= set(cases)
     assert pointed == set(cases), (pointed, cases)
+
+
+def test_each_section_says_how_many_cases_it_holds():
+    for section in re.split(r"^## ", _text(), flags=re.M)[1:]:
+        said = re.search(r"^(\d+) cases? with a test", section, re.M)
+        if not said:
+            continue
+        cases = re.findall(r"^<summary>[A-Z]+\d+\. ", section, re.M)
+        assert int(said.group(1)) == len(cases), section.splitlines()[0]
