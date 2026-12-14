@@ -1518,8 +1518,12 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 4 | Pick **Testing**; arrows to test-plan, Tab, Enter | a11y-check's button is pressed; **Kit · 5**; test-plan's button is pressed |
 | 5 | Enter on **Kit · 5**; Enter on test-plan's remove | 5 picks listed, then 4; focus is on another pick's remove |
 | 6 | Esc | The list closes; focus is on **Kit · 4** |
-| 7 | Focus the first row; Down; Enter | Focus moves down; that row's Details open |
-| 8 | — | The page sent nothing but reads |
+| 7 | Enter on **Kit · 4**, then Esc at once | The list opens, then closes; focus stays on **Kit · 4** |
+| 8 | — | The Kit's action, **Kit · 4** and every row's Kit button are inside the window |
+| 9 | Open the list; Enter on **Clear kit** | The line goes; focus is on the Kit's action |
+| 10 | Add test-plan by its row button; open the list; remove it | The line goes; focus is on the Kit's action |
+| 11 | Focus the first row; Down; Enter | Focus moves down; that row's Details open |
+| 12 | — | The page sent nothing but reads |
 
 </details>
 
