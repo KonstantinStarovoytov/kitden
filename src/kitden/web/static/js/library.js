@@ -698,6 +698,8 @@ async function answerKit(choice) {
   kitAsk = null;
   if (asked) await asked[choice]();
   render();
+  // The two buttons went in the redraw: focus goes to the Kit line, else to the share slot.
+  if (!focusKit("kit:line")) focusSlot();
 }
 
 // The column head of the Kit's client, in a List of several: its tile, with a small folder on it,

@@ -1087,6 +1087,17 @@ async function endKit() {
   await pickTask('All items');
   setRenderer(() => {});
 }
+// The page's focus lookup by `data-focus` (focusKit), on the fake DOM; the returned function puts
+// the plain one back.
+function lookUpFocus() {
+  const find = document.querySelector;
+  document.querySelector = (selector) => {
+    const key = /data-focus="([^"]+)"/.exec(selector)?.[1];
+    return key ? walk(main).find((n) => n.dataset.focus === key) || null : find(selector);
+  };
+  return () => { document.querySelector = find; };
+}
+const focusedKey = () => document.activeElement && document.activeElement.dataset.focus;
 
 test('the idle List shows nothing of the Kit: Share setup… stays and no row has a Kit button', async () => {
   try {
@@ -1376,6 +1387,7 @@ test('a scan that drops a picked skill keeps the pick and flags it', async () =>
 test('several clients: the slot asks for the client only; Cancel changes nothing; the choice is marked', async () => {
   const list = kitList({ columns: COLUMNS });
   const drawer = pages['#drawer'];
+  const plain = lookUpFocus();
   try {
     await showKit({ list });
     await pickTask('UI & design');
@@ -1411,13 +1423,16 @@ test('several clients: the slot asks for the client only; Cancel changes nothing
     assert.ok(texts(kitLineNode()).includes('Clear this Kit and switch?'));
     await press(node(main, 'kit:cancel'));
     assert.equal(picked().length, 4);
+    assert.equal(focusedKey(), 'kit:line');
     await press(node(grid().children[0], 'kit:client'));
     await press(choice('Cursor'));
     await press(choice('Choose'));
     await press(node(main, 'kit:switch'));
     assert.deepEqual(picked(), []);
     assert.ok(node(grid().children[0].children[3], 'kit:client'));
+    assert.equal(document.activeElement, slot());
   } finally {
+    plain();
     drawer.replaceChildren();
     await endKit();
   }
@@ -1425,6 +1440,7 @@ test('several clients: the slot asks for the client only; Cancel changes nothing
 
 test("hiding the Kit's client asks first; Cancel keeps the column and the picks", async () => {
   const list = kitList({ columns: COLUMNS });
+  const plain = lookUpFocus();
   try {
     // A store that keeps the choice, as a browser's does.
     const kept = new Map();
@@ -1443,11 +1459,14 @@ test("hiding the Kit's client asks first; Cancel keeps the column and the picks"
     assert.deepEqual(asked, []);
     await press(node(main, 'kit:cancel'));
     assert.equal(picked().length, 4);
+    assert.equal(focusedKey(), 'kit:line');
     await press(node(main, 'hide:codex'));
     await press(node(main, 'kit:switch'));
     assert.deepEqual(picked(), []);
     assert.ok(asked.some((url) => url.startsWith('/api/library-list')));
+    assert.equal(document.activeElement, slot());
   } finally {
+    plain();
     globalThis.localStorage = { getItem: () => null, setItem() {} };
     pages['#drawer'].replaceChildren();
     await endKit();
@@ -1456,6 +1475,10 @@ test("hiding the Kit's client asks first; Cancel keeps the column and the picks"
 
 test('another project with picks asks first; Cancel goes back to the old one', async () => {
   const projects = [{ id: 'a', path: '/home/work/atlas' }, { id: 'b', path: '/home/work/web' }];
+  const plain = lookUpFocus();
+  const { setSwitcher } = await import('../../src/kitden/web/static/js/store.js');
+  // As the page's own switch does (app.js refresh): the new project's List is read first.
+  setSwitcher(() => loadLibrary());
   try {
     await showKit();
     await pickTask('UI & design');
@@ -1471,6 +1494,7 @@ test('another project with picks asks first; Cancel goes back to the old one', a
     await press(node(main, 'kit:cancel'));
     assert.equal(state.project, 'a');
     assert.equal(picked().length, 4);
+    assert.equal(focusedKey(), 'kit:line');
     Object.assign(state, { project: 'b' });
     await loadLibrary();
     main.replaceChildren();
@@ -1478,7 +1502,10 @@ test('another project with picks asks first; Cancel goes back to the old one', a
     await press(node(main, 'kit:switch'));
     assert.deepEqual(picked(), []);
     assert.equal(state.project, 'b');
+    assert.equal(document.activeElement, slot());
   } finally {
+    plain();
+    setSwitcher(async () => {});
     Object.assign(state, { project: 'a' });
     await endKit();
   }
