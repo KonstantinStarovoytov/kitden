@@ -474,9 +474,10 @@ function byTask(answer, asked, arrived) {
 }
 
 // The List's skill a row's Details show (`id`: "item:<id>"), the answer it is in and that
-// answer's project; null when
-// the List of this project has none (not read yet, or not a top-level skill).
+// answer's project; null on the Map, or when the List of this project has none (not read yet,
+// or not a top-level skill).
 export function listSkill(id) {
+  if (libraryMode() === "map") return null;
   const answer = cache.answer && cache.asked.project === state.project ? cache.answer : null;
   if (!answer || !id || !id.startsWith("item:")) return null;
   const entry = answer.groups.flatMap((group) => group.items).find((item) => `item:${item.id}` === id);

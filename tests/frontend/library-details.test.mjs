@@ -1025,6 +1025,25 @@ test("a skill's Details have Tasks; a plugin's have none", async () => {
   }
 });
 
+// Tasks belong to the List, where the Task menu is: on the Map a skill's Details have none, also
+// when the List was read before.
+test("a skill's Details on the Map have no Tasks", async () => {
+  try {
+    await readList();
+    const sample = { ...MEDIUM, groups: [MEDIUM.groups[0], { ...MEDIUM.groups[1], items: [own(ID.plan, 'test-plan', 'skill', { by: { claude_code: 'on' }, items: { claude_code: ['cc-tp'] } })] }] };
+    await showMap(sample);
+    assert.equal(state.mode, 'map');
+    assert.equal(details.tasksNode(`item:${ID.plan}`), null);
+    libraryDetails(`item:${ID.plan}`);
+    await flush();
+    assert.ok(walk(drawer).some((n) => n.textContent === 'test-plan'));
+    assert.ok(!walk(drawer).some((n) => n.getAttribute('aria-label') === 'Tasks'));
+  } finally {
+    await reset();
+    globalThis.localStorage = pageStorage;
+  }
+});
+
 test('a choice replaces the automatic tasks, and Other is exclusive both ways', async () => {
   try {
     const kept = await readList();
