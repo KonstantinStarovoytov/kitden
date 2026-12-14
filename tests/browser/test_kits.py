@@ -589,7 +589,7 @@ def test_share_a_public_skill_and_plugin_and_leave_a_private_skill_out(browser, 
         make_kit(page, panel)
         assert set(sent[-1].post_data_json) == {"project", "client", "items"}
         assert all(re.fullmatch("[0-9a-f]{16}", i) for i in sent[-1].post_data_json["items"])
-        expect(panel.locator(".add-group", has_text="Shared")).to_have_text("Shared · 1")
+        expect(panel.locator(".add-group", has_text="In file")).to_have_text("In file · 1")
         expect(panel.locator(".add-group", has_text="Left out")).to_have_text("Left out · 2")
         expect(listed(panel, "Left out").filter(has_text=PRIVATE_SKILL)).to_contain_text(
             "Skill · No public reference"
@@ -598,7 +598,7 @@ def test_share_a_public_skill_and_plugin_and_leave_a_private_skill_out(browser, 
         made = pick_public_copy(page, panel, "team-tools", PUBLIC, "team-tools")
         assert sent[-1].post_data_json["chosen"] and "download" not in sent[-1].post_data_json
         kit = made.json()["kit"]
-        expect(panel.locator(".add-group", has_text="Shared")).to_have_text("Shared · 2")
+        expect(panel.locator(".add-group", has_text="In file")).to_have_text("In file · 2")
         expect(panel.locator(".add-group", has_text="Left out")).to_have_text("Left out · 1")
         left = listed(panel, "Left out")
         expect(left).to_have_count(1)
@@ -637,7 +637,7 @@ def test_a_skill_is_checked_against_github_only_after_a_yes(browser, sender):
         with page.expect_response(lambda r: r.url.endswith(EXPORT)) as answer:
             panel.get_by_role("button", name="Download from GitHub").click()
         assert answer.value.ok and answer.value.request.post_data_json["download"] is True
-        expect(listed(panel, "Shared").first).to_contain_text("Skill · Matches this public copy")
+        expect(listed(panel, "In file").first).to_contain_text("Skill · Matches this public copy")
         expect(panel.get_by_text(GITHUB_NOTICE)).to_be_hidden()
         expect(panel.get_by_role("button", name="Download", exact=True)).to_be_visible()
         # Refused twice (nothing public, then not on this computer yet); the third ask shared it.
@@ -677,7 +677,7 @@ def test_a_second_press_while_asking_sends_nothing_and_a_late_answer_leaves_no_r
         expect(panel.get_by_role("button", name="Download", exact=True)).to_be_hidden()
         with page.expect_response(lambda r: r.url.endswith(EXPORT)):
             panel.get_by_role("button", name="Make Kit").click()
-        expect(listed(panel, "Shared").first).to_contain_text("Skill · Matches this public copy")
+        expect(listed(panel, "In file").first).to_contain_text("Skill · Matches this public copy")
         assert [status for url, status in refused if url.endswith(EXPORT)] == [422, 422]
 
 
@@ -780,7 +780,7 @@ def test_keys_only_share_download_and_escape_back(browser, sender):
         tab_to(page, "a.textContent === 'Make Kit'")
         with page.expect_response(lambda r: r.url.endswith(EXPORT)):
             page.keyboard.press("Enter")
-        expect(listed(panel, "Shared")).to_have_count(1)
+        expect(listed(panel, "In file")).to_have_count(1)
         tab_to(page, "a.textContent === 'Download'")
         with page.expect_download() as saving:
             page.keyboard.press("Enter")
@@ -799,7 +799,7 @@ def test_a_change_after_the_kit_was_made_asks_again(browser, sender):
         download = panel.get_by_role("button", name="Download", exact=True)
         expect(download).to_be_visible()
         # A rescan: the Kit is older than the setup now; it cannot be saved until made again.
-        listed(panel, "Shared").first.evaluate("n => { n.dataset.old = '1'; }")
+        listed(panel, "In file").first.evaluate("n => { n.dataset.old = '1'; }")
         with page.expect_response(lambda r: "/api/overview" in r.url, timeout=15000):
             page.locator("#rescan").click()
         expect(note(panel)).to_have_text("Your setup was read again.")
@@ -1682,7 +1682,7 @@ def test_all_skills_adds_nine_and_their_review_has_eight_ready(browser, atlas):
         expect(left).to_have_count(1)
         expect(left.first).to_contain_text("design-tokens")
         expect(left.first).to_contain_text("Skill · Changed since it was added")
-        expect(listed(panel, "Shared")).to_have_count(8)
+        expect(listed(panel, "In file")).to_have_count(8)
         assert answer.status == 200 and len(sent) == 1
 
 

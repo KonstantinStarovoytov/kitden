@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-92 cases with a test · 8 with no test yet.
+95 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1115,8 +1115,8 @@ compares.
 | # | Step | Expect |
 |---|---|---|
 | 1 | In A, Library on website → **Share setup…** | No item is ticked; **Make Kit** is disabled; nothing is sent |
-| 2 | Tick review, team-tools and the private skill; **Make Kit** | The request holds only the project, client and item ids; "Shared · 1", "Left out · 2"; the private skill says "Skill · No public reference" |
-| 3 | On team-tools, **Choose a public copy…**; demo-owner/review-skills, **Search**, pick it; **Use for team-tools** | The request adds the catalog id and no download; "Shared · 2", "Left out · 1" |
+| 2 | Tick review, team-tools and the private skill; **Make Kit** | The request holds only the project, client and item ids; "Left out · 2", "In file · 1"; the private skill says "Skill · No public reference" |
+| 3 | On team-tools, **Choose a public copy…**; demo-owner/review-skills, **Search**, pick it; **Use for team-tools** | The request adds the catalog id and no download; "Left out · 1", "In file · 2" |
 | 4 | Open **Technical details** | The repository, commit and folder show |
 | 5 | **Download** | `kitden-kit.json`, byte for byte the server's text, with no private name |
 
@@ -1501,7 +1501,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 23</summary>
+<summary><b>Kit draft</b> · 26</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1826,6 +1826,52 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as L73; **Testing**; **Add 3 to Kit**; **Review Kit** | "3 ready"; **Download** |
 | 2 | Open the Task menu; the server's scan ends | **Download** goes; **Review Kit** in the review |
+
+</details>
+<details>
+<summary>L92. The Kit's action stands next to Task</summary>
+
+**Why:** the action stood about 610 px from **Task**, many Tabs away, and the head moved when it took **Share setup…**'s place<br>
+**Test:** `test_kit_draft.py::test_the_bulk_action_stands_next_to_task`<br>
+**Browsers:** all three, every night, 390 and 1280 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L69. Note where **+ Add**, **Map** and **List** stand | — |
+| 2 | Pick **UI & design** by keys; Tab | Focus is on **Choose project and client…**; **Share setup…** is not shown; the head buttons have not moved |
+| 3 | Enter; **Claude Code**; **Choose**; focus **Task**, Tab | **Add 4 to Kit** has focus |
+| 4 | **Rescan** | The List is drawn again; **Add 4 to Kit** keeps focus and is still one Tab from **Task** |
+| 5 | — | At 1280 px its centre is within 200 px of **Task**'s. At 390 px it is under **Task**, inside the window, above the List, over no row |
+| 6 | Enter | **All added**; **Kit · 4**; the Kit line and the List have not moved; nor has the head |
+| 7 | **All items** | **Share setup…** shows; no Kit action; the head buttons are where they were |
+
+</details>
+<details>
+<summary>L93. The review shows what is left out first</summary>
+
+**Why:** with 49 ready, the one left out sat under them, out of sight<br>
+**Test:** `test_kit_draft.py::test_the_review_shows_what_is_left_out_first`<br>
+**Browsers:** all three, every night, 1280 × 800
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L86. **Other**, **Add 47 to Kit**; **Testing**, **Add 3 to Kit**; **Review Kit**, its answer giving 49 ready and one left out | "49 ready · 1 left out"; "Left out · 1" stands over "In file · 49"; the left-out row and its reason are in the panel's view, not scrolled |
+
+</details>
+<details>
+<summary>L94. Pick skills by task… from Share setup…</summary>
+
+**Why:** a person in **Share setup…** could not tell that the List gathers skills by task<br>
+**Test:** `test_kit_draft.py::test_pick_skills_by_task_from_share_setup`<br>
+**Browsers:** all three, every night; by mouse and by keys
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L69. Library's Map in atlas; **Share setup…** | **Pick skills by task…** shows |
+| 2 | Tick an item, then untick it | It hides, then shows again |
+| 3 | **Pick skills by task…** | The panel closes; Library → List in atlas; the **Task** menu is open and has focus |
+| 4 | Esc | The menu closes; focus is on **Task**; the same List and rows |
+| 5 | **UI & design** | **Add 4 to Kit**; "From atlas · Claude Code": the panel's client is the Kit's |
 
 </details>
 

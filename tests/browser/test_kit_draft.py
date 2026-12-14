@@ -16,6 +16,7 @@ from tests.browser.test_kits import (
     press_task,
     refusing_tab,
     sandbox_page,
+    tab_key,
     tab_to,
 )
 from tests.browser.test_task_menu import choose, settled
@@ -686,3 +687,211 @@ def test_the_room_words_start_where_they_show_at_50_picks(browser, atlas_full, w
         assert room["start"] <= 0.5 and room["seen"] >= 40, room
         assert room["title"] == f"{words} atlas · Codex", room
         expect(page.locator("#said")).to_have_text(f"3 skills added to the Kit. {words}")
+
+
+# The bulk action next to Task, the review with what is left out first, and Pick skills by task…
+# from Share setup….
+
+HEAD_BOXES = """() => Object.fromEntries([...document.querySelectorAll(
+  '#main .head-actions [data-focus]:not([data-focus="share:open"])'
+)].map(n => {
+  const b = n.getBoundingClientRect();
+  return [n.dataset.focus, [b.x, b.y, b.width]];
+}))"""
+
+# The action, the Task button, the Kit line, the List and its rows, read at once on the page drawn.
+TOOLBAR = """() => {
+  const box = (n) => n.getBoundingClientRect();
+  const action = document.querySelector('#main .toolbar > .kit-bulk');
+  const a = box(action), task = box(document.querySelector('#main [data-focus="filter:task"]'));
+  const rows = [...document.querySelectorAll('#main [role="row"]')].map(box);
+  return {
+    afterTask: action.previousElementSibling.classList.contains('task-pick'),
+    distance: Math.hypot(
+      a.x + a.width / 2 - task.x - task.width / 2,
+      a.y + a.height / 2 - task.y - task.height / 2,
+    ),
+    top: a.top, bottom: a.bottom, left: a.left, right: a.right, taskBottom: task.bottom,
+    line: box(document.querySelector('#main .kit-line')).top,
+    table: box(document.querySelector('#main .table-scroll')).top,
+    overlaps: rows.some(
+      r => r.bottom > a.top && r.top < a.bottom && r.right > a.left && r.left < a.right,
+    ),
+  };
+}"""
+
+STILL = "() => document.getAnimations().every(a => a.playState !== 'running')"
+
+
+def redrawn(page, selector: str, cause: str) -> None:
+    """Mark the node at `selector`, run `cause`, then wait until the page has drawn it again."""
+    page.locator(selector).evaluate("n => { n.dataset.old = '1'; }")
+    page.evaluate(cause)
+    page.wait_for_function(
+        f"() => {{ const n = document.querySelector('{selector}'); return n && !n.dataset.old; }}",
+        timeout=15000,
+    )
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_the_bulk_action_stands_next_to_task(page, demo, width):
+    """With a task on the Kit's action comes right after Task, one Tab on, also after a rescan;
+    the head keeps its buttons in place; narrow, the action has a row of its own above the List;
+    its words change and the Kit line and the List stay put."""
+    page.set_viewport_size({"width": width, "height": 900})
+    atlas = next(
+        p["id"]
+        for p in page.evaluate("fetch('/api/projects').then(r => r.json())")
+        if p["path"].endswith("/work/atlas")
+    )
+    main = page.locator("#main")
+    drawer = page.locator("#drawer")
+    task = settled(page, f"#library?kind=plugin&view=list&project={atlas}")
+    head = page.evaluate(HEAD_BOXES)
+    assert "add:plugins" in head and "view:list" in head, head
+
+    choose(page, task, "UI & design")
+    expect(task).to_be_focused()
+    page.keyboard.press(tab_key(page))
+    expect(main.locator('[data-focus="kit:choose"]')).to_be_focused()
+    expect(main.locator(".head-actions .kept-place")).to_be_hidden()
+    assert page.evaluate(HEAD_BOXES) == head
+
+    page.keyboard.press("Enter")
+    press(page, drawer.get_by_role("button", name="Claude Code", exact=True))
+    press(page, drawer.get_by_role("button", name="Choose", exact=True))
+    add = main.locator('[data-focus="kit:add"]')
+    expect(add).to_have_text("Add 4 to Kit")
+    task.focus()
+    page.keyboard.press(tab_key(page))
+    expect(add).to_be_focused()
+
+    # A rescan draws the List again: the action keeps focus, and is still one Tab from Task.
+    redrawn(page, '#main [data-focus="kit:add"]', "document.getElementById('rescan').click()")
+    expect(add).to_be_focused()
+    task.focus()
+    page.keyboard.press(tab_key(page))
+    expect(add).to_be_focused()
+
+    page.wait_for_function(STILL)
+    before = page.evaluate(TOOLBAR)
+    assert before["afterTask"], before
+    assert not before["overlaps"], before
+    if width >= 1280:
+        assert before["distance"] <= 200, before
+    else:
+        assert before["top"] >= before["taskBottom"], before
+        assert before["bottom"] <= before["table"], before
+        assert before["left"] >= 0 and before["right"] <= width, before
+
+    page.keyboard.press("Enter")
+    expect(add).to_have_text("All added")
+    expect(main.locator('[data-focus="kit:line"]')).to_have_text("Kit · 4")
+    page.wait_for_function(STILL)
+    after = page.evaluate(TOOLBAR)
+    assert (after["line"], after["table"]) == (before["line"], before["table"]), (before, after)
+    assert page.evaluate(HEAD_BOXES) == head
+
+    # No task: the head as it was, Share setup… in it.
+    press_task(page, "All items")
+    expect(main.locator('[data-focus="share:open"]')).to_be_visible()
+    expect(main.locator(".kit-bulk")).to_have_count(0)
+    assert page.evaluate(HEAD_BOXES) == head
+    print(f"width {width}: centres {before['distance']:.1f} px apart; head {head}")
+
+
+def fifty(route) -> None:
+    """The export's answer for the picks: all but the last in the file, the last left out."""
+    items = route.request.post_data_json["items"]
+    route.fulfill(
+        json={
+            "kit": '{"version": 1, "items": []}\n',
+            "shared": [{"item": i, "label": None} for i in items[:-1]],
+            "excluded": [{"item": items[-1], "reason": "No public reference", "pick": False}],
+        }
+    )
+
+
+# The left-out row and the panel's scroll box, read at once on the panel drawn.
+IN_VIEW = """() => {
+  const body = document.querySelector('#drawer .body');
+  const left = document.querySelector('#drawer [role="list"][aria-label="Left out"]');
+  const row = left.querySelector('[role="listitem"]');
+  const r = row.getBoundingClientRect(), b = body.getBoundingClientRect();
+  return {
+    inside: r.top >= b.top && r.bottom <= b.bottom, scrolled: body.scrollTop,
+    row: [r.top, r.bottom], body: [b.top, b.bottom],
+  };
+}"""
+
+
+def test_the_review_shows_what_is_left_out_first(browser, atlas_full):
+    """49 ready and one left out at 1280 × 800: the left-out row and its reason are in view
+    without scrolling; the ready group is "In file · 49"."""
+    with open_tab(browser, atlas_full.url) as page:
+        page.set_viewport_size({"width": 1280, "height": 800})
+        page.route("**/api/kits/export", fifty)
+        main = page.locator("#main")
+        atlas_list(page, atlas_full)
+        press_task(page, "Other")
+        press(page, main.locator('[data-focus="kit:add"]'))
+        press_task(page, "Testing")
+        press(page, main.locator('[data-focus="kit:add"]'))
+        expect(main.locator('[data-focus="kit:line"]')).to_have_text("Kit · 50")
+        main.locator('[data-focus="kit:review"]').click()
+        panel = page.locator("#drawer")
+        expect(panel.locator(".kit-note[aria-live]")).to_have_text("49 ready · 1 left out")
+        expect(panel.locator(".add-group")).to_have_text(["Left out · 1", "In file · 49"])
+        row = panel.get_by_role("list", name="Left out").get_by_role("listitem")
+        expect(row).to_contain_text("Skill · No public reference")
+        page.wait_for_function(STILL)
+        seen = page.evaluate(IN_VIEW)
+        assert seen["inside"] and seen["scrolled"] == 0, seen
+
+
+@pytest.mark.parametrize("way", ["mouse", "keys"])
+def test_pick_skills_by_task_from_share_setup(page, demo, way):
+    """From the default Map, Share setup… → Pick skills by task… shows the List with the Task menu
+    open and focused, the picker's project and client kept; Escape leaves the List as it is. A
+    tick hides the action."""
+    from tests.browser.test_task_menu import names
+
+    page.set_viewport_size({"width": 1280, "height": 900})
+    atlas = next(
+        p["id"]
+        for p in page.evaluate("fetch('/api/projects').then(r => r.json())")
+        if p["path"].endswith("/work/atlas")
+    )
+    main = page.locator("#main")
+    drawer = page.locator("#drawer")
+    page.evaluate(f"location.hash = '#library?kind=plugin&view=map&project={atlas}'")
+    expect(main.locator('[data-focus="view:map"]')).to_have_attribute("aria-pressed", "true")
+    share = main.locator('[data-focus="share:open"]')
+    by_task = drawer.get_by_role("button", name="Pick skills by task…")
+    go = (lambda node: node.click()) if way == "mouse" else (lambda node: press(page, node))
+
+    go(share)
+    expect(by_task).to_be_visible()
+    first = drawer.get_by_role("checkbox").first
+    go(first)
+    expect(by_task).to_be_hidden()
+    go(first)
+    expect(by_task).to_be_visible()
+    go(by_task)
+
+    listbox = page.get_by_role("listbox", name="Tasks")
+    expect(listbox).to_be_focused()
+    expect(drawer.get_by_role("heading", name="Share setup")).to_have_count(0)
+    assert "view=list" in page.url and f"project={atlas}" in page.url
+    rows = names(page)
+    page.keyboard.press("Escape")
+    expect(listbox).to_be_hidden()
+    task = main.locator('[data-focus="filter:task"]')
+    expect(task).to_be_focused()
+    expect(task).to_have_text("Task")
+    assert "view=list" in page.url and names(page) == rows
+
+    # The picker's client is the Kit's: a task brings its action, not Choose project and client….
+    choose(page, task, "UI & design")
+    expect(main.locator('[data-focus="kit:add"]')).to_have_text("Add 4 to Kit")
+    expect(main.locator(".kit-line")).to_have_text("From atlas · Claude Code")

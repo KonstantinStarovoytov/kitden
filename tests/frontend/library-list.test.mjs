@@ -777,8 +777,9 @@ test('the Task menu narrows Installed with no request, and All items brings the 
     assert.ok(taskButton().classList.contains('chosen'));
     // The project-wide add is hidden while a task is on: it is not about the results.
     assert.equal(node(main, 'add:missing'), null);
-    // With a task on and no Kit place (All projects), the share slot asks for one.
-    assert.ok(main.children[0].children.at(-1).children.some((n) => n.textContent === 'Choose project and client…'));
+    // With a task on and no Kit place (All projects), the Kit's action after Task asks for one.
+    const bar = taskButton().parentNode.parentNode;
+    assert.equal(bar.children[bar.children.indexOf(taskButton().parentNode) + 1].textContent, 'Choose project and client…');
     await pickTask('All items');
     assert.deepEqual(asked, []);
     assert.equal(taskWords(), 'Task');
@@ -1077,7 +1078,8 @@ async function showKit({ list = kitList(), map = kitMap(), project = 'a' } = {})
   renderLibrary(main);
   asked.length = 0;
 }
-const slot = () => main.children[0].children.at(-1).children.find((n) => ['share:open', 'kit:add', 'kit:choose'].includes(n.dataset.focus));
+// The share slot: the Kit's action in the toolbar with a task on, else Share setup… in the head.
+const slot = () => walk(main).find((n) => ['share:open', 'kit:add', 'kit:choose'].includes(n.dataset.focus));
 const kitButton = (name) => walk(main).find((n) => n.classList.contains('kit-pick') && n.parentNode === walk(rowOf(`item:r-${name}`)).find((m) => m.classList.contains('tg-name')));
 const press = async (n) => { n.listeners.click[0]({ target: n }); await flush(); };
 const kitLineNode = () => walk(main).find((n) => n.classList.contains('kit-line')) || null;
@@ -1106,6 +1108,39 @@ test('the idle List shows nothing of the Kit: Share setup… stays and no row ha
     assert.equal(slot().textContent, 'Share setup…');
     assert.equal(walk(main).some((n) => n.classList.contains('kit-pick')), false);
     assert.equal(kitLineNode(), null);
+  } finally {
+    await endKit();
+  }
+});
+
+test('with a task on the bulk action stands right after Task; the head keeps Share setup…\'s place, empty', async () => {
+  const head = () => main.children[0].children.at(-1);
+  const share = () => head().children.find((n) => n.textContent === 'Share setup…');
+  const after = () => {
+    const bar = walk(main).find((n) => n.classList.contains('toolbar'));
+    return bar.children[bar.children.findIndex((n) => n.classList.contains('task-pick')) + 1] || null;
+  };
+  try {
+    await showKit();
+    const words = head().children.map((n) => n.textContent);
+    await pickTask('UI & design');
+    assert.equal(after().dataset.focus, 'kit:add');
+    assert.equal(after().textContent, 'Add 4 to Kit');
+    // The head is as it was, Share setup… kept in its place but not shown, focused or found.
+    assert.deepEqual(head().children.map((n) => n.textContent), words);
+    assert.ok(share().classList.contains('kept-place'));
+    assert.equal(share().dataset.focus, undefined);
+    assert.equal(walk(head()).some((n) => (n.dataset.focus || '').startsWith('kit:')), false);
+    // Several clients and none chosen: Choose project and client… stands there.
+    dropDraft();
+    await showKit({ list: kitList({ columns: COLUMNS }) });
+    await pickTask('Testing');
+    assert.deepEqual([after().dataset.focus, after().textContent], ['kit:choose', 'Choose project and client…']);
+    // No task: the head as it always was.
+    await pickTask('All items');
+    assert.equal(share().classList.contains('kept-place'), false);
+    assert.equal(share().dataset.focus, 'share:open');
+    assert.equal(walk(main).some((n) => ['kit:add', 'kit:choose'].includes(n.dataset.focus)), false);
   } finally {
     await endKit();
   }
@@ -2091,6 +2126,21 @@ test("the review's own ask does nothing and the review closes while the draft is
     assert.equal(picked().length, 6);
   } finally {
     data.projects = [{ id: 'a', path: '/home/work/atlas' }];
+    await endReview(route);
+  }
+});
+
+test('the review names what is left out first, then what is in the file', async () => {
+  const route = exportRoute();
+  try {
+    await sixPicks();
+    await press(reviewNode());
+    route.asks[0].answer(200, docAnswer);
+    await flush();
+    const groups = walk(drawer).filter((n) => n.classList.contains('add-group') || n.getAttribute('role') === 'list');
+    assert.deepEqual(groups.map((n) => n.textContent || n.getAttribute('aria-label')), ['Left out · 1', 'Left out', 'In file · 5', 'In file']);
+    assert.ok(texts(drawer).includes('5 ready · 1 left out'));
+  } finally {
     await endReview(route);
   }
 });

@@ -332,9 +332,10 @@ See [online sources](discovery.md) for formats and limits.
 A Kit is a small `kitden-kit.json` that names public skills, plugins and MCP servers, so a
 teammate can see what they already have. **Share setup…** shares skills and plugins; servers
 cannot be shared from the page yet. In Library, pick a project, then **Share setup…**. Choose a
-client and tick items, then **Make Kit**.
+client and tick items, then **Make Kit**. Or, before you tick any, **Pick skills by task…** to
+gather them in the List instead.
 
-- **Shared** lists what the file holds; **Left out** says why each other item is not in it.
+- **Left out** says why an item is not in the file; **In file** lists what it holds.
   A skill in a hidden folder such as `.claude/skills` can be shared; a path through `.git` cannot.
 - **Choose a public copy…** on a left-out item puts its name in a catalog search; nothing is
   sent until you press **Search**. Pick the public item it is a copy of, and Kitden checks that
@@ -347,8 +348,9 @@ client and tick items, then **Make Kit**.
 
 **Gather skills by task.** In Library → List, pick a task. A Kit holds skills of one project and
 one client; when Kitden cannot tell which, **Choose project and client…** asks. Add the task's
-skills, or single rows, and **Kit · N** lists your picks from every task. Nothing is installed.
-**Review Kit** shows the same Shared and Left out lists, for example "5 ready · 1 left out", and
+skills with the button next to **Task**, or single rows, and **Kit · N** lists your picks from
+every task. Nothing is installed.
+**Review Kit** shows the same Left out and In file lists, for example "5 ready · 1 left out", and
 **Download** saves the file only when you press it. **Edit Kit** returns to the List with your
 picks, search and task as they were. The picks stay in this tab only; a reload ends them. The
 file holds no task.
