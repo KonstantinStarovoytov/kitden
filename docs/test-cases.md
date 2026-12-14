@@ -1253,7 +1253,7 @@ compares.
 
 ## Context
 
-92 cases with a test · 2 with no test yet.
+94 cases with a test · 2 with no test yet.
 
 <details>
 <summary><b>The limit line</b> · 16</summary>

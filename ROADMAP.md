@@ -34,7 +34,7 @@ What Kitden does today and what comes next. Ideas and bugs:
   every description" opens the skills it cut. `kitden scan` now says to open Context and press
   **Set to …** there (#353).
 - **Compare two chats:** on Context, **Compare with…** shows which skills appeared in another
-  form in another chat of the same project; a skill Kitden cannot check is counted apart.
+  form in another chat of the same project; a skill Kitden cannot check is counted apart (#359).
 - **Check a new chat after a change:** for an applied skill change, **Check a new chat** in
   its Details on Changes reads one later chat you pick and says how its list showed the changed
   skills, apart from "Applied and checked" (#352).

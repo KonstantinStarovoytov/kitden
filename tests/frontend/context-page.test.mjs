@@ -3482,7 +3482,7 @@ test('an answer for another client or other chats than were asked is not drawn',
     await fire(compareButtons()[0], 'click');
     await flush();
     await fire(byClass(main, 'where-option')[0], 'click');
-    await flush();
+    await quietly(flush); // the page reports the answer it will not draw
     assert.equal(isPanelOpen(), false, JSON.stringify(wrong));
   }
 });
