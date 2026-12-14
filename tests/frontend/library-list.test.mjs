@@ -986,3 +986,52 @@ test('a link to a row the task hides clears the task, so the row opens', async (
     setRenderer(() => {});
   }
 });
+
+// After Back or Forward across a project change, the new project's map can be in before its rows.
+// A skill's open Details follow once both are in, so they are drawn with its Tasks.
+test("a skill's Details follow a project change once its rows are in, so they keep Tasks", async () => {
+  const { listSkill } = await import('../../src/kitden/web/static/js/library.js');
+  const { panelState } = await import('../../src/kitden/web/static/js/panel.js');
+  const skills = { key: 'skills', name: 'Your skills', icon: 'user-round', kind: 'skills', items: [
+    { id: 'tp', name: 'test-plan', kind: 'skill', by: { claude_code: 'on' }, through: {}, items: {}, here: {}, source: 'Your skills', technical: {} },
+  ] };
+  const map = { ...MAP, groups: [...MAP.groups, skills] };
+  const before = globalThis.fetch;
+  // What the List could draw Tasks from at each Details draw.
+  const drawn = [];
+  onLibrarySelect((id, how) => { selected.push(id); hows.push(how); drawn.push(Boolean(listSkill(id))); });
+  try {
+    await showTasks();
+    data.libraryMap = map;
+    selected.length = 0;
+    hows.length = 0;
+    rowOf('item:tp').listeners.click[0]({ target: rowOf('item:tp') });
+    pages['#drawer'].classList.add('open');
+    panelState.current = { type: 'library', id: 'item:tp' };
+    drawn.length = 0;
+    // Project atlas: its map is in at once, its rows come later.
+    let answer = null;
+    globalThis.fetch = (url) => {
+      if (!String(url).startsWith('/api/library-list')) return before(url);
+      return new Promise((done) => { answer = () => done({ ok: true, status: 200, json: async () => TASK_LIST }); });
+    };
+    Object.assign(state, { project: 'a' });
+    data.scope.libraryMap = 'a';
+    main.replaceChildren();
+    renderLibrary(main);
+    assert.deepEqual(drawn, [], 'Details wait for the rows');
+    answer();
+    await flush();
+    assert.deepEqual([selected.at(-1), hows.at(-1)], ['item:tp', { follow: true }]);
+    assert.deepEqual(drawn, [true]);
+  } finally {
+    globalThis.fetch = before;
+    onLibrarySelect((id, how) => { selected.push(id); hows.push(how); });
+    Object.assign(state, { project: '' });
+    data.libraryMap = MAP;
+    data.scope.libraryMap = '';
+    pages['#drawer'].classList.remove('open');
+    panelState.current = null;
+    setRenderer(() => {});
+  }
+});

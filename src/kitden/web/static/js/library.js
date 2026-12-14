@@ -389,7 +389,7 @@ function renderList(main) {
   const fresh = cache.key === key && cache.at >= freshness.reloadStartedAt;
   const failed = cache.errorKey === key ? cache.error : null;
   // Before any early return: an empty List after a project switch still moves its Details on.
-  followProject();
+  followProject(Boolean(answer || failed));
   if (answer && !answer.columns.length) {
     main.append(noClients());
     return;
@@ -442,10 +442,11 @@ function mapRead() {
 
 // Another project drawn in place: Details a row opened follow the same item, drawn for that
 // project, or close when it is gone (library-details.js). It waits for the map read of that
-// project, which the Details are drawn from (app.js reads it beside the List's rows).
-function followProject() {
+// project, which the Details are drawn from (app.js reads it beside the List's rows), and for
+// the List's rows of it or their failure (`rows`), which a skill's Tasks are drawn from.
+function followProject(rows) {
   const failed = Boolean(currentError("libraryMap"));
-  if (onList.project === state.project || (!current("libraryMap") && !failed)) return;
+  if (onList.project === state.project || !rows || (!current("libraryMap") && !failed)) return;
   const had = onList.project !== null && onList.selected;
   onList.project = state.project;
   if (!had) return;
