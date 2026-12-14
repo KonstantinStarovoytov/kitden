@@ -1410,6 +1410,44 @@ test('a scan that drops a picked skill keeps the pick and flags it', async () =>
   }
 });
 
+test('a pick a scan turned off stays on the line with its reason, and Review kit waits until it is removed', async () => {
+  const chips = () => walk(kitLineNode()).filter((n) => n.classList.contains('kit-chip')).map((n) => texts(n));
+  try {
+    await showKit();
+    await pickTask('Testing');
+    await press(slot());
+    assert.equal(node(main, 'kit:review').textContent, 'Review kit');
+    // The same copy, read again, is turned off: kept, said, and not sent.
+    await showKit({ map: kitMap({ why: { 'test-plan': 'Turned off here' } }) });
+    assert.equal(picked().length, 3);
+    assert.equal(Boolean(node(main, 'kit:review')), false, 'no Review kit');
+    await press(node(main, 'kit:line'));
+    assert.deepEqual(chips(), [['a11y-check'], ['test-plan', 'Turned off here'], ['webapp-testing']]);
+    await press(node(main, 'kit:remove:c-test-plan'));
+    assert.deepEqual(picked(), ['a11y-check', 'webapp-testing']);
+    assert.equal(node(main, 'kit:review').textContent, 'Review kit');
+  } finally {
+    await endKit();
+  }
+});
+
+test('a same-name skill added from its Details is not counted as skipped', async () => {
+  const { kitDetails } = await import('../../src/kitden/web/static/js/library.js');
+  const more = [kitSkill('twin', ['testing'], { same_name: true })];
+  const map = kitMap({ more: [mapped('r-twin', 'twin', { codex: { id: 'c-twin' } })] });
+  const skipped = () => texts(walk(main).find((n) => n.classList.contains('kit-skipped')) || element('DIV'));
+  try {
+    await showKit({ list: kitList({ more }), map });
+    await pickTask('Testing');
+    assert.deepEqual(skipped(), ['1 skipped', 'twin · Another source has a skill with this name']);
+    await press(walk(kitDetails('item:r-twin')).find((n) => n.tagName === 'BUTTON'));
+    assert.deepEqual(picked(), ['twin']);
+    assert.deepEqual(skipped(), []);
+  } finally {
+    await endKit();
+  }
+});
+
 test('several clients: the slot asks for the client only; Cancel changes nothing; the choice is marked', async () => {
   const list = kitList({ columns: COLUMNS });
   const drawer = pages['#drawer'];
@@ -2059,5 +2097,28 @@ test('Details add nothing while Clear this Kit and switch? waits or the Kit is l
     data.projects = [{ id: 'a', path: '/home/work/atlas' }];
     drawer.replaceChildren();
     await endKit();
+  }
+});
+
+test('a pick outside the task on is checked too; an open review closes when a pick stops being eligible', async () => {
+  const route = exportRoute();
+  try {
+    await showKit();
+    await pickTask('UI & design');
+    await press(slot());
+    await pickTask('Testing');
+    await press(node(main, 'kit:review'));
+    assert.equal(drawer.classList.contains('open'), true);
+    // design-tokens, which Testing hides, now loads another copy here.
+    await showKit({ map: kitMap({ why: { 'design-tokens': 'Another skill with this name loads here' } }) });
+    assert.equal(drawer.classList.contains('open'), false);
+    assert.equal(picked().length, 4);
+    assert.equal(Boolean(node(main, 'kit:review')), false, 'no Review kit');
+    await press(node(main, 'kit:line'));
+    const marked = walk(kitLineNode()).filter((n) => n.classList.contains('gone')).map((n) => texts(n));
+    assert.deepEqual(marked, [['design-tokens', 'Another skill with this name loads here']]);
+    assert.equal(route.asks.length, 1);
+  } finally {
+    await endReview(route);
   }
 });

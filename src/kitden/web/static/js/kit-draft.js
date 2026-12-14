@@ -49,6 +49,7 @@ export const onDraft = (fn) => { heard = fn; };
 let reviewing = null;
 const reviewShown = () => Boolean(reviewing && reviewing.body.isConnected);
 const endReview = () => { if (reviewShown()) closePanel({ focus: false }); };
+export const closeReview = endReview;
 
 export const draftOf = () => draft;
 export const draftPicks = () => (draft ? draft.session.picked.map((id) => draft.session.items.find((item) => item.id === id) || { id, kind: "skill", name: id }) : []);
@@ -141,7 +142,8 @@ export function kitAction(rows, picked, limit = KIT_ITEMS) {
   for (const row of rows) if (row.id && !items.some((item) => item.id === row.id)) items.push({ id: row.id, kind: "skill", name: row.entry.name });
   const have = new Set(picked);
   const fresh = items.filter((item) => !have.has(item.id));
-  const skipped = rows.filter((row) => !row.id);
+  // A same-name skill picked on its own in Details is in, not skipped.
+  const skipped = rows.filter((row) => !row.id && !(row.alone && have.has(row.alone)));
   if (!fresh.length) return { label: items.length ? KIT_WORDS.allAdded : KIT_WORDS.none, add: [], room: have.size >= limit ? roomWords(have.size, limit) : null, skipped };
   const label = fresh.length < items.length ? `Add ${fresh.length} more` : `Add ${fresh.length} to kit`;
   const over = have.size + fresh.length > limit;
@@ -166,7 +168,7 @@ export function rowButton(name, picked, waits, press) {
 
 // The Kit line above the rows: Kit · N opens a list of every pick (those the task hides too), each
 // with its remove, and Clear kit; the place shows beside it, and `review` (Review kit) at the end,
-// when given. `gone`: picks no longer in the setup. `lost`: its place is not here any more, said on
+// when given. `gone`: the picks that no longer let go in, with why. `lost`: its place is not here any more, said on
 // the line with Clear kit beside it.
 export function kitLine({ picks, where, open, gone, lost = false, review = null, onOpen, onRemove, onClear }) {
   const line = el("div", "kit-line");
@@ -194,7 +196,7 @@ export function kitLine({ picks, where, open, gone, lost = false, review = null,
   for (const pick of picks) {
     const chip = el("li", gone.has(pick.id) ? "kit-chip gone" : "kit-chip");
     chip.append(el("span", "kit-name", pick.name));
-    if (gone.has(pick.id)) chip.append(el("span", "muted", KIT_WORDS.gone));
+    if (gone.has(pick.id)) chip.append(el("span", "muted", gone.get(pick.id)));
     const remove = button("", () => onRemove(pick.id), "btn ghost small kit-x");
     remove.append(icon("x", 12));
     remove.setAttribute("aria-label", `Remove ${pick.name} from kit`);

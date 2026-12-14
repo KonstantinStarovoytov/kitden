@@ -6,7 +6,7 @@
 // only adds a row to the tray.
 import { getJson, query } from "./api.js";
 import { chooseButton, offLine, showChoice } from "./clients-choice.js";
-import { addedWords, draftOf, draftPicks, dropDraft, hasPicks, holdDraft, KIT_WORDS, kitAction, kitBlocked, kitLine, kitRows, onDraft, placeLine, reviewDraft, rowButton, skippedNote, switchLine } from "./kit-draft.js";
+import { addedWords, closeReview, draftOf, draftPicks, dropDraft, hasPicks, holdDraft, KIT_WHY, KIT_WORDS, kitAction, kitBlocked, kitLine, kitRows, onDraft, placeLine, reviewDraft, rowButton, skippedNote, switchLine } from "./kit-draft.js";
 import { KIT_ITEMS, openShare, SHARE, SHARE_TITLE } from "./kit-share.js";
 import { clientsHere, startProject } from "./kits.js";
 import { button, el, focusTreeRow, gridCell, gridKeys, icon, joinWords, plural, treeRow } from "./dom.js";
@@ -551,12 +551,15 @@ function kitPlace(columns) {
 // is not the one shown.
 const kitFree = () => Boolean(cache.answer) && !kitBlocked(draftOf(), kitPlace(cache.answer.columns));
 
+// Whether the picks may go to review now: free, and each still lets go in (picksOut).
+const reviewFree = () => kitFree() && !picksOut(draftOf()).size;
+
 // Review kit, checked again at the press.
 // Safari does not focus a clicked button: focus it first, so Edit kit gives focus back to it.
 function reviewKit() {
-  if (!hasPicks() || !kitFree()) return;
+  if (!hasPicks() || !reviewFree()) return;
   focusKit("kit:review");
-  reviewDraft({ free: kitFree, lost: readPlaceAgain });
+  reviewDraft({ free: reviewFree, lost: readPlaceAgain });
 }
 
 // The export route did not know the draft's place (409, 404): the projects and the List are read
@@ -641,16 +644,19 @@ function kitLines(kit) {
   else if (!kit.picks && kit.state === "ok" && kit.filtered) out.push(placeLine(where(kit.draft)));
   else if (kit.picks && kit.draft) {
     const { draft } = kit;
-    // Review kit while the picks can be sent; it waits while a read of the setup runs.
+    // Review kit while the picks can be sent; it waits while a read of the setup runs. A pick that
+    // no longer lets go in keeps it away, and closes a review shown, until it is removed.
+    const outs = picksOut(draft);
+    if (outs.size) closeReview();
     let review = null;
-    if (kit.state === "ok") {
+    if (kit.state === "ok" && !outs.size) {
       review = button(KIT_WORDS.review, reviewKit, "btn primary small kit-review");
       review.dataset.focus = "kit:review";
       if (!kitFree()) review.setAttribute("aria-disabled", "true");
     }
     const line = kitLine({
       picks: draftPicks(), where: where(draft),
-      open: kitOpen, gone: goneFrom(draft), lost: kit.state === "lost", review, onOpen: () => { kitOpen = !kitOpen; render(); focusKit("kit:line"); },
+      open: kitOpen, gone: outs, lost: kit.state === "lost", review, onOpen: () => { kitOpen = !kitOpen; render(); focusKit("kit:line"); },
       onRemove: removePick, onClear: () => { draft.session.clear(); focusSlot(); },
     });
     out.push(line);
@@ -661,12 +667,21 @@ function kitLines(kit) {
   return out;
 }
 
-// The picks the map no longer has for the draft's client: kept, and flagged.
-function goneFrom(draft) {
+// The picks the map, read fresh and not filtered, no longer lets go in for the draft's project and
+// client, each with why: gone from the setup, or its exact copy no longer the one the map names
+// (turned off, unknown, another copy loads). Kept, and marked; never dropped or swapped.
+function picksOut(draft) {
   const map = libraryMapNow();
-  if (!map || draft.project !== state.project) return new Set();
-  const here = new Set(map.groups.flatMap((group) => group.items).flatMap((item) => (item.items || {})[draft.client] || []));
-  return new Set(draftPicks().map((pick) => pick.id).filter((id) => !here.has(id)));
+  const out = new Map();
+  if (!draft || !map || draft.project !== state.project) return out;
+  const items = map.groups.flatMap((group) => group.items);
+  for (const { id } of draftPicks()) {
+    const item = items.find((one) => ((one.items || {})[draft.client] || []).includes(id));
+    const kit = item && item.kit ? item.kit[draft.client] : null;
+    if (kit && kit.id === id) continue;
+    out.set(id, !item ? KIT_WORDS.gone : (kit && kit.why) || KIT_WHY.unresolved);
+  }
+  return out;
 }
 
 // A removal from the Kit line: focus goes on to the next pick's remove; after the last, the line
