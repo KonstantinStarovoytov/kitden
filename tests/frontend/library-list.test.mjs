@@ -2189,6 +2189,59 @@ test('while the question waits or the Kit is lost, Choose project and client… 
   }
 });
 
+test('an open Details toggle follows the draft: a removal on the Kit line flips it; a dropped draft takes no add', async () => {
+  const { kitDetails } = await import('../../src/kitden/web/static/js/library.js');
+  const { draftOf } = await import('../../src/kitden/web/static/js/kit-draft.js');
+  const more = [kitSkill('twin', ['testing'], { same_name: true })];
+  const map = kitMap({ more: [mapped('r-twin', 'twin', { codex: { id: 'c-twin' } })] });
+  const toggleIn = (box) => walk(box).find((n) => n.tagName === 'BUTTON');
+  const removeOnLine = async (id) => {
+    if (node(main, 'kit:line').getAttribute('aria-expanded') !== 'true') await press(node(main, 'kit:line'));
+    await press(node(main, `kit:remove:${id}`));
+  };
+  try {
+    const kept = new Map();
+    globalThis.localStorage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) };
+    await showKit({ list: kitList({ columns: COLUMNS, more }), map });
+    await pickTask('Testing');
+    await press(slot());
+    await press(inDrawer('Codex'));
+    await press(inDrawer('Choose'));
+    main.replaceChildren();
+    renderLibrary(main);
+    // Each kind of toggle, drawn once, as the one open Details keep it.
+    const plain = toggleIn(kitDetails('item:r-test-plan'));
+    await press(plain);
+    assert.equal(plain.textContent, 'Remove from kit');
+    await removeOnLine('c-test-plan');
+    assert.equal(plain.textContent, 'Add to kit');
+    await press(plain);
+    const twin = toggleIn(kitDetails('item:r-twin'));
+    await press(twin);
+    assert.deepEqual(picked(), ['test-plan', 'twin']);
+    await removeOnLine('c-twin');
+    assert.equal(twin.textContent, 'Add to kit');
+    await press(twin);
+    assert.deepEqual(picked(), ['test-plan', 'twin']);
+    // Clear and switch drops the draft: the open toggle says so and waits; no toggle drawn for
+    // it adds to it.
+    await press(node(main, 'hide:codex'));
+    await press(node(main, 'kit:switch'));
+    assert.equal(draftOf(), null);
+    assert.equal(twin.textContent, 'Add to kit');
+    assert.equal(twin.getAttribute('aria-disabled'), 'true');
+    for (const toggle of [plain, twin]) {
+      await press(toggle);
+      assert.equal(toggle.textContent, 'Add to kit');
+    }
+    assert.equal(draftOf(), null);
+  } finally {
+    globalThis.localStorage = { getItem: () => null, setItem() {} };
+    drawer.replaceChildren();
+    await endKit();
+  }
+});
+
 test('a pick outside the task on is checked too; an open review closes when a pick stops being eligible', async () => {
   const route = exportRoute();
   try {

@@ -422,6 +422,7 @@ function renderList(main, share = null) {
     share.remove();
   }
   if (kit) main.append(...kitLines(kit));
+  if (detailsToggle) detailsToggle();
   // Resume kit's focus, once its control is drawn; leaving the Library or a panel opened first drops it.
   if (kitFocus && (kitFocus.visit !== visits.n || isPanelOpen())) kitFocus = null;
   if (kitFocus && focusKit(kitFocus.key)) kitFocus = null;
@@ -829,7 +830,7 @@ function resumeOrClear() {
 }
 
 // A skill's Details while the Kit is in use (a task on, or picks): why it cannot go in, or its add
-// and remove. A skill whose row has the Kit button gets them here too, at every width (under 520 px
+// and remove. A skill whose row has the Kit button gets them here too, at every width (narrow,
 // rows show none); a skill another source has by name too gets its own, when its exact copy is
 // known. Null when there is no Kit here, or its row would have no Kit button.
 export function kitDetails(id) {
@@ -838,44 +839,45 @@ export function kitDetails(id) {
   if (!found || !draft || draft.project !== state.project || (task === "all" && !hasPicks())) return null;
   const [row] = kitRows({ groups: [{ items: [found.entry] }] }, libraryMapNow() || current("libraryMap"), draft.client);
   const name = found.entry.name;
-  if (row.id) return rowKitDetails(row.id, name);
+  const room = () => draft.session.picked.length < KIT_ITEMS;
+  if (row.id) {
+    // As the row's button: it waits as that does.
+    const kit = kitNow();
+    if (!kit || !kit.rows.some((one) => one.id === row.id)) return null;
+    const box = el("div", "skill-switch");
+    const ready = () => { const now = kitNow(); return Boolean(now) && now.ready && now.draft === draft && now.rows.some((one) => one.id === row.id) && room(); };
+    box.append(el("p", "sw-scope", "Kit"), kitToggle(row.id, name, draft, ready));
+    return box;
+  }
   const box = el("div", "skill-switch");
   box.append(el("p", "sw-scope", "Kit"), el("p", null, row.why));
-  if (!row.alone) return box;
-  const on = () => draft.session.picked.includes(row.alone);
-  const toggle = button("", () => {
-    if (on()) draft.session.remove(row.alone);
-    else if (kitFree() && kitReady() && draft.session.picked.length < KIT_ITEMS) draft.session.addMany([{ id: row.alone, kind: "skill", name }]);
-    show();
-  }, "btn small");
-  const show = () => {
-    toggle.textContent = on() ? "Remove from kit" : "Add to kit";
-    toggle.setAttribute("aria-label", on() ? `Remove ${name} from kit` : `Add ${name} to kit`);
-  };
-  show();
-  box.append(toggle);
+  if (row.alone) box.append(kitToggle(row.alone, name, draft, () => kitFree() && kitReady() && room()));
   return box;
 }
 
-// The Details of a skill whose row has the Kit button: the same add or remove, and it waits as
-// the row's does.
-function rowKitDetails(id, name) {
-  const kit = kitNow();
-  if (!kit || !kit.rows.some((row) => row.id === id)) return null;
-  const box = el("div", "skill-switch");
-  const toggle = button("", () => { togglePick(id, name); show(); }, "btn small");
+// The open Details' Kit toggle, shown again after each draw of the List (a change of the picks or
+// of the place), so it never says an old state.
+let detailsToggle = null;
+
+// Add to kit / Remove from kit for `id` in `draft`. It reads the draft at each press and each draw:
+// a draft dropped or replaced since takes nothing, and the toggle waits; an add waits for `ready()`.
+function kitToggle(id, name, draft, ready) {
+  const mine = () => draftOf() === draft;
+  const toggle = button("", () => {
+    if (mine() && draft.session.picked.includes(id)) draft.session.remove(id);
+    else if (mine() && ready()) draft.session.addMany([{ id, kind: "skill", name }]);
+    show();
+  }, "btn small");
   const show = () => {
-    const picks = draftPicks().map((pick) => pick.id);
-    const on = picks.includes(id);
+    const on = mine() && draft.session.picked.includes(id);
     toggle.textContent = on ? "Remove from kit" : "Add to kit";
     toggle.setAttribute("aria-label", on ? `Remove ${name} from kit` : `Add ${name} to kit`);
-    const now = kitNow();
-    if (!on && (!now || !now.ready || picks.length >= KIT_ITEMS)) toggle.setAttribute("aria-disabled", "true");
+    if (!on && !(mine() && ready())) toggle.setAttribute("aria-disabled", "true");
     else toggle.removeAttribute("aria-disabled");
   };
   show();
-  box.append(el("p", "sw-scope", "Kit"), toggle);
-  return box;
+  detailsToggle = show;
+  return toggle;
 }
 
 // The List's skill a row's Details show (`id`: "item:<id>"), the answer it is in and that
