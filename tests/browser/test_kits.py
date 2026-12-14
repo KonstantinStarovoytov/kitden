@@ -2007,6 +2007,10 @@ def test_a_view_on_its_way_takes_no_kit_add(browser, atlas):
         press_task(page, "Testing")
         add = main.locator('[data-focus="kit:add"]')
         expect(add).to_have_text("Add 3 to Kit")
+        # The rows stop moving before a spot is taken from them.
+        page.wait_for_function(
+            "() => document.getAnimations().every(a => a.playState !== 'running')"
+        )
         row = main.locator(".kit-pick").first
         box = row.bounding_box()
         assert box
@@ -2018,7 +2022,12 @@ def test_a_view_on_its_way_takes_no_kit_add(browser, atlas):
         held: list = []
         page.route("**/api/library-list*show=diff*", held_first(held))
         main.get_by_role("button", name="Differences").click()
-        wait_until(lambda: held, 10)
+        # The page's own wait lets the route handler run (a plain sleep does not).
+        for _ in range(100):
+            if held:
+                break
+            page.wait_for_timeout(100)
+        assert held, "the Differences List"
         expect(main.get_by_role("button", name="Differences")).to_have_attribute(
             "aria-pressed", "true"
         )

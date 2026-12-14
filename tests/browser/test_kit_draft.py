@@ -312,6 +312,7 @@ def test_review_kit_ends_where_the_list_ends(page, demo, width):
     press(page, main.locator('[data-focus="kit:add"]'))
     review = main.locator('[data-focus="kit:review"]')
     expect(review).to_be_visible()
+    page.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running')")
     end = review.evaluate("n => n.getBoundingClientRect().right")
     table = main.locator('[role="treegrid"]').evaluate("n => n.getBoundingClientRect().right")
     assert abs(end - table) < 1, (end, table)
