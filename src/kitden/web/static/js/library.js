@@ -18,7 +18,7 @@ import { closePanel, isPanelOpen, openInfo, panelState, previewButton, projectLa
 import { filterByTask, fixedTasks, taskLabel, taskMenuRows, TASK_WORDS } from "./library-tasks.js";
 import { kindPill } from "./add-panel.js";
 import { banner, chatMenu, CLIENT_NAMES, flag, folderName, lookFor, mark, morphSocket, projectMenu, scopeBar, setHint, shownClients, skeleton, socket, sourceLines, staleNote } from "./parts.js";
-import { afterShared, arrival, current, currentError, data, freshness, go, libraryMapNow, libraryShows, loadShared, projectPath, render, retry, sameSel, setState, state, switchProject, takeArrival } from "./store.js";
+import { afterShared, arrival, current, currentError, data, freshness, go, libraryMapNow, libraryShows, loadShared, projectPath, render, retry, sameSel, setState, state, switchProject, takeArrival, visits } from "./store.js";
 import { say } from "./toast.js";
 import { cellWaits, markedRows, onTray } from "./tray.js";
 
@@ -415,10 +415,9 @@ function renderList(main, share = null) {
     share.remove();
   }
   if (kit) main.append(...kitLines(kit));
-  if (kitFocus && answer) {
-    focusKit(kitFocus);
-    kitFocus = null;
-  }
+  // Resume kit's focus, once its control is drawn; leaving the Library or a panel opened first drops it.
+  if (kitFocus && (kitFocus.visit !== visits.n || isPanelOpen())) kitFocus = null;
+  if (kitFocus && focusKit(kitFocus.key)) kitFocus = null;
   const show = tools.querySelector(".seg");
   if (show) glide(show, show.querySelector('[aria-pressed="true"]'), "library-show", { duration: 280 });
 
@@ -498,7 +497,8 @@ function byTask(answer, asked, arrived) {
 // would drop the picks asks first (`kitAsk`).
 let kitOpen = false;
 let kitAsk = null;
-// A Kit control to focus once the List has drawn it (Resume kit may come from another view).
+// A Kit control to focus once the List has drawn it (Resume kit may come from Differences or the
+// Map), in this visit of the Library only: { key, visit }.
 let kitFocus = null;
 onDraft(() => render());
 
@@ -770,7 +770,7 @@ function resumeOrClear() {
   const resume = button(KIT_WORDS.resume, () => {
     closePanel();
     kitOpen = true;
-    kitFocus = "kit:line";
+    kitFocus = { key: "kit:line", visit: visits.n };
     if (state.view === "library" && libraryMode() === "list" && state.show !== "diff") render();
     else go("library", { mode: "list", show: "mine" });
   }, "btn primary");

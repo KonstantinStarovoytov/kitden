@@ -89,13 +89,13 @@ export function kitBlocked(kit, { projects, project, clients, hidden, asking, cu
 
 // Review kit: the panel shows the review of the picks and asks /api/kits/export once. Edit kit
 // closes it; the List under it, with its search, task, scroll and focus, was not drawn again.
-// `free` says whether the picks may be sent now: an ask while the draft is blocked closes the
-// review instead. `lost` runs on a 409 or 404, so the page reads its place again.
+// `free` says whether the picks may be sent now: an ask while the draft is blocked, or has no
+// picks left, closes the review instead. `lost` runs on a 409 or 404, so the page reads its place again.
 export function reviewDraft({ free = () => true, lost = () => {} } = {}) {
   if (!hasPicks() || reviewShown()) return;
   const { project, client, session } = draft;
   const head = header("Library", KIT_WORDS.review, `${projectLabel(project)} · ${CLIENT_NAMES[client] || client}`);
-  const ask = () => (free() ? session.ask() : endReview());
+  const ask = () => (free() && hasPicks() ? session.ask() : endReview());
   const gone = () => { reviewing = null; session.forget(); };
   reviewing = kitReview({ session, head, back: [KIT_WORDS.edit, () => closePanel()], gone, ask, remake: KIT_WORDS.review, lost });
   openPanel([head, reviewing.body]);

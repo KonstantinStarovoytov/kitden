@@ -1878,3 +1878,115 @@ def test_an_obsolete_review_answer_never_offers_download(browser, atlas):
         expect(download).to_be_visible()
         assert len(sent) == 4
         assert not any(r.post_data_json.get("download") for r in sent)
+
+
+def test_a_pick_removed_while_a_public_copy_is_chosen_is_asked_again(browser, atlas):
+    """Choose a public copy… is open when its pick leaves the Kit: coming back asks again for the
+    picks there are now, or, with none left, closes the review; no old row or dead Download."""
+    with open_tab(browser, atlas.url) as page:
+        sent = exports(page)
+        main = page.locator("#main")
+        line = main.locator('[data-focus="kit:line"]')
+        atlas_list(page, atlas)
+        press_task(page, "Testing")
+        main.locator('[data-focus="kit:add"]').click()
+        expect(line).to_have_text("Kit · 3")
+        copies = codex_copies(page, atlas)
+
+        def to_catalog(name: str):
+            """Review kit, with an answer that offers a public copy for `name`; then its catalog."""
+
+            def offer_copy(route):
+                answer = route.fetch().json()
+                item = copies[name]
+                answer["shared"] = [row for row in answer["shared"] if row["item"] != item]
+                left = {"item": item, "reason": "No public reference", "download": False}
+                answer["excluded"] = [{**left, "pick": True}]
+                route.fulfill(json=answer)
+
+            page.route(f"**{EXPORT}", offer_copy)
+            panel, _ = review_kit(page)
+            page.unroute(f"**{EXPORT}")
+            row = listed(panel, "Left out").filter(has_text=name)
+            row.get_by_role("button", name="Choose a public copy…").click()
+            expect(panel.get_by_role("heading", name="Choose a public copy")).to_be_visible()
+            panel.get_by_role("button", name=ATLAS_REPO, exact=True).click()
+            panel.get_by_role("button", name="Search", exact=True).click()
+            panel.locator(".discovery-results .res", has_text=name).first.click()
+            use = panel.get_by_role("button", name=f"Use for {name}")
+            expect(use).to_be_visible()
+            return panel, use
+
+        def by_keys(locator):
+            locator.focus()
+            page.keyboard.press("Enter")
+
+        # The pick leaves the Kit while the catalog is open; Use for test-plan asks again.
+        panel, use = to_catalog("test-plan")
+        by_keys(main.get_by_role("button", name="Remove test-plan from kit"))
+        expect(line).to_have_text("Kit · 2")
+        with page.expect_response(lambda r: r.url.endswith(EXPORT), timeout=10000):
+            use.click()
+        expect(panel.get_by_role("heading", name="Review kit")).to_be_visible()
+        expect(note(panel)).to_have_text("2 ready")
+        expect(panel.locator(".kit-row", has_text="test-plan")).to_have_count(0)
+        expect(panel.get_by_role("button", name="Download", exact=True)).to_be_visible()
+        assert sent[-1].post_data_json["items"] == [copies["a11y-check"], copies["webapp-testing"]]
+        assert len(sent) == 2
+        panel.get_by_role("button", name="Edit kit").click()
+
+        # The Kit cleared while the catalog is open: Use closes the review and asks nothing.
+        panel, use = to_catalog("a11y-check")
+        by_keys(line)
+        by_keys(main.locator('[data-focus="kit:clear"]'))
+        expect(main.locator(".kit-line")).to_have_count(0)
+        use.click()
+        expect(panel.get_by_role("heading", name="Review kit")).to_have_count(0)
+        expect(panel.get_by_role("button", name="Download", exact=True)).to_have_count(0)
+        assert len(sent) == 3
+
+
+def focused(page) -> str:
+    return page.evaluate("document.activeElement?.dataset?.focus || ''")
+
+
+def test_resume_kit_focuses_kit_line_once_a_held_list_is_in(browser, atlas):
+    """Resume kit from Differences: Kit · N takes focus once the List read is in, not before; a
+    List drawn after the person left for another view takes no focus."""
+    with open_tab(browser, atlas.url) as page:
+        main = page.locator("#main")
+        drawer = page.locator("#drawer")
+        line = main.locator('[data-focus="kit:line"]')
+        atlas_list(page, atlas)
+        press_task(page, "Testing")
+        main.locator('[data-focus="kit:add"]').click()
+        expect(line).to_have_text("Kit · 3")
+
+        def resume_held():
+            main.get_by_role("button", name="Differences").click()
+            expect(main.locator(".kit-line")).to_have_count(0)
+            held: list = []
+            page.route("**/api/library-list*", held_first(held))
+            main.locator('[data-focus="share:open"]').click()
+            drawer.get_by_role("button", name="Resume kit").click()
+            wait_until(lambda: held, 10)
+            return held
+
+        # The List's answer comes after Resume kit: then Kit · N takes focus.
+        held = resume_held()
+        assert focused(page) != "kit:line"
+        with page.expect_response(lambda r: "/api/library-list" in r.url):
+            held[0].continue_()
+        expect(line).to_be_focused()
+        expect(line).to_have_attribute("aria-expanded", "true")
+        page.unroute("**/api/library-list*")
+
+        # Left for another view before the answer: the List drawn later takes no focus.
+        held = resume_held()
+        page.get_by_role("link", name="Overview", exact=True).click()
+        with page.expect_response(lambda r: "/api/library-list" in r.url):
+            held[0].continue_()
+        page.unroute("**/api/library-list*")
+        atlas_list(page, atlas)
+        expect(line).to_be_visible()
+        assert focused(page) != "kit:line"

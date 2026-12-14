@@ -1,12 +1,16 @@
 """The Library List's Kit draft, by keys only, on the medium sample with the plan's nine example
 skills in Claude Code: a task's skills go in at once, a row's own button adds one more, the Kit
 line opens, removes a pick and closes with Escape, and the rows still move with the arrows and
-open their Details with Enter. Nothing is posted, so no Kit is made and nothing is installed."""
+open their Details with Enter. On the Atlas sandbox, a same-name skill is added from its Details.
+Nothing is posted, so no Kit is made and nothing is installed."""
+
+import json
 
 import pytest
 from playwright.sync_api import expect
 
-from tests.browser.test_kits import refusing_tab
+from tests.browser.conftest import open_tab
+from tests.browser.test_kits import atlas_list, make_atlas, press_task, refusing_tab, sandbox_page
 from tests.browser.test_task_menu import choose, settled
 
 pytestmark = pytest.mark.browser
@@ -270,3 +274,70 @@ def test_at_390_px_keys_review_the_kit_and_resume_it_from_the_map(browser, demo)
         expect(line).to_be_focused()
         expect(line).to_have_attribute("aria-expanded", "true")
     assert [status for url, status in refused if url.endswith("/api/kits/export")] == [422]
+
+
+TWIN = "test-runner"
+
+
+def make_atlas_twin(root, monkeypatch):
+    """The Atlas sandbox, plus a skill two plugins of one Codex marketplace have by name: Codex
+    loads the user's copy, which is the first plugin's, so its exact copy is known."""
+    home, project, extra = make_atlas(root, monkeypatch)
+    text = f"---\nname: {TWIN}\ndescription: Runs the tests, from alpha.\n---\n"
+    own = home / ".agents/skills" / TWIN / "SKILL.md"
+    own.parent.mkdir(parents=True)
+    own.write_text(text)
+    market = home / "market"
+    for plugin in ("alpha", "beta"):
+        skill = market / "plugins" / plugin / "skills" / TWIN / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text(text.replace("alpha", plugin))
+    listed = market / ".agents/plugins/marketplace.json"
+    listed.parent.mkdir(parents=True)
+    plugins = [{"name": p, "source": f"./plugins/{p}"} for p in ("alpha", "beta")]
+    listed.write_text(json.dumps({"name": "team", "plugins": plugins}))
+    config = home / ".codex/config.toml"
+    added = f'\n[marketplaces.team]\nsource_type = "local"\nsource = "{market}"\n'
+    config.write_text(config.read_text() + added)
+    return home, project, extra
+
+
+@pytest.fixture
+def atlas_twin(tmp_path, monkeypatch):
+    with sandbox_page(make_atlas_twin, tmp_path / "atlas", monkeypatch) as served:
+        yield served
+
+
+def test_at_390_px_keys_add_a_same_name_skill_from_its_details(browser, atlas_twin):
+    """A skill another source has by name stays out of the bulk action; its Details add its known
+    copy, by keys, in a narrow window."""
+    with open_tab(browser, atlas_twin.url) as page:
+        page.set_viewport_size({"width": 390, "height": 900})
+        posts: list[str] = []
+        page.on("request", lambda r: r.method != "GET" and posts.append(r.url))
+        main = page.locator("#main")
+        atlas_list(page, atlas_twin)
+        press_task(page, "Testing")
+        add = main.locator('[data-focus="kit:add"]')
+        expect(add).to_have_text("Add 3 to kit")
+        press(page, add)
+        line = main.locator('[data-focus="kit:line"]')
+        expect(line).to_have_text("Kit · 3")
+
+        walk_to(page, main, TWIN)
+        page.keyboard.press("Enter")
+        details = page.locator("#drawer")
+        expect(details).to_contain_text("Another source has a skill with this name")
+        pick = details.get_by_role("button", name=f"Add {TWIN} to kit")
+        for _ in range(40):
+            if pick.evaluate("node => node === document.activeElement"):
+                break
+            page.keyboard.press("Tab")
+        expect(pick).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(line).to_have_text("Kit · 4")
+        expect(details.get_by_role("button", name=f"Remove {TWIN} from kit")).to_be_focused()
+        page.keyboard.press("Escape")
+        press(page, line)
+        expect(main.locator(".kit-chips .kit-name")).to_contain_text([TWIN])
+        assert posts == [], "a Kit pick posts nothing"

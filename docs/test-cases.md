@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-77 cases with a test · 8 with no test yet.
+80 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1501,7 +1501,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 8</summary>
+<summary><b>Kit draft</b> · 11</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1624,6 +1624,48 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 2 | Again; remove a pick while it waits | The review closes; the late answer shows nothing |
 | 3 | Again; rescan while it waits | "Your setup was read again."; no rows, no **Download** |
 | 4 | **Review kit** in the review | **Download** shows; four exports in all, none with the download flag |
+
+</details>
+<details>
+<summary>L77. A pick removed while a public copy is chosen is asked again</summary>
+
+**Why:** the review could come back with old rows and a Download that does nothing<br>
+**Test:** `test_kits.py::test_a_pick_removed_while_a_public_copy_is_chosen_is_asked_again`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **Testing**, add; **Review kit**, its answer offering a public copy for test-plan | "2 ready · 1 left out"; test-plan has **Choose a public copy…** |
+| 2 | **Choose a public copy…**; search the source; open test-plan; remove test-plan from the Kit by keys; **Use for test-plan** | One more export, of the two picks left; "2 ready"; no test-plan row; **Download** shows |
+| 3 | **Edit kit**; the same for a11y-check, but **Clear kit** before **Use for a11y-check** | The review closes; no export |
+
+</details>
+<details>
+<summary>L78. Resume kit focuses Kit · N once a held List is in</summary>
+
+**Why:** focus could land nowhere, or jump to the Kit line after the person left<br>
+**Test:** `test_kits.py::test_resume_kit_focuses_kit_line_once_a_held_list_is_in`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **Testing**, add; **Differences**; hold the List's read; **Share setup…**; **Resume kit** | Kit · N has no focus yet |
+| 2 | Let the read come | Focus is on **Kit · 3**, which is open |
+| 3 | Again, but open the Overview before the read comes; then the List | The List draws; **Kit · 3** has no focus |
+
+</details>
+<details>
+<summary>L79. At 390 px: a same-name skill is added from its Details by keys</summary>
+
+**Why:** a skill another source has by name could not be picked in a narrow window<br>
+**Test:** `test_kit_draft.py::test_at_390_px_keys_add_a_same_name_skill_from_its_details`<br>
+**Browsers:** all three, every night, 390 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73, plus test-runner in two plugins of one Codex marketplace, with the user's copy the same as the first; **Testing** | **Add 3 to kit**: test-runner is left out |
+| 2 | Enter on it | **Kit · 3** |
+| 3 | Arrows to test-runner; Enter; Tab to **Add to kit**; Enter | "Another source has a skill with this name"; **Kit · 4**; focus on **Remove from kit** |
 
 </details>
 

@@ -386,7 +386,7 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
   };
 
   // A left-out item's public copy, picked from the catalog search in the panel's place; the
-  // panel comes back with it and asks again. Back comes back without one: the same ask again,
+  // panel comes back with it and asks again. Back comes back without one: the review's ask again,
   // then focus on the item's Choose a public copy… (or the way back when it has none).
   const choose = (item) => {
     away = true;
@@ -406,8 +406,9 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
     away = false;
     openPanel([head, body]);
     listen();
-    if (row) return session.choose(item.id, row.id);
-    await session.ask();
+    // A pick that left the Kit meanwhile takes no copy: the picks there are now are asked.
+    if (row && session.picked.includes(item.id)) return session.choose(item.id, row.id);
+    await ask();
     const again = left.querySelector(`[data-item="${item.id}"] button`);
     if (body.isConnected) (again || leave).focus({ preventScroll: true });
   };
