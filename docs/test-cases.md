@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-85 cases with a test · 8 with no test yet.
+86 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1501,7 +1501,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 16</summary>
+<summary><b>Kit draft</b> · 17</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1733,6 +1733,21 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 2 | **Differences**, its List held; click **Add 3 to kit**, then Enter on it; click a row's Kit button, then Enter on it | Still **Kit · 1** |
 | 3 | Enter on the last row's button again | The pick is removed |
 | 4 | Let the List come; **Installed** | **Add 3 to kit**; no pick |
+
+</details>
+<details>
+<summary>L85. A rescan drops the document before its reads end</summary>
+
+**Why:** while a rescan's reads were on their way, **Download** still saved the document made before it<br>
+**Test:** `test_kits.py::test_a_rescan_drops_the_document_before_its_reads_end`<br>
+**Browsers:** all three, every night; through **Review kit** and through **Share setup…**
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **Testing**, add; **Review kit** (or **Share setup…**, tick the three, **Make Kit**) | "3 ready"; **Download** |
+| 2 | Edit test-plan; hold the reads of projects; **Rescan**; click where **Download** was; focus it, Enter, Space | No download; **Download** is hidden |
+| 3 | **Review kit** in the review, by mouse and by Enter | It waits: no export; the review stays |
+| 4 | Let the reads come; **Review kit** (or **Make Kit**); **Download** | "2 ready · 1 left out"; the file is the answer's text, without test-plan |
 
 </details>
 

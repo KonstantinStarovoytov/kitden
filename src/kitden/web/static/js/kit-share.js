@@ -10,7 +10,7 @@ import { openDiscovery } from "./discovery.js";
 import { button, el, icon, reportError } from "./dom.js";
 import { CHOOSE_PROJECT, clientsHere, KIND_ICONS, KIND_WORDS, kitTarget, READ_AGAIN, startProject, TRY_AGAIN } from "./kits.js";
 import { header, openPanel, panelState, stepTo, whenGone } from "./panel.js";
-import { data, onRead } from "./store.js";
+import { data, onRead, onReadStart } from "./store.js";
 
 export const SHARE = "Share setup…";
 export const SHARE_TITLE = "Share setup";
@@ -309,16 +309,19 @@ function progress(label) {
 // ticks, or Edit kit to the List). Choose a public copy… opens the catalog in the panel's place and
 // comes back here. `head` is the panel's header: `listen()` once it shows, and while it shows a
 // read of the setup makes the document stale; once it is gone (closed, or other content came, but
-// not the catalog), `gone` runs. `ask` is the review's own ask (Try again, and `remake` after a
-// rescan); `lost`, when given, runs on a lost place, which then has no Try again.
-export function kitReview({ session, head, back, gone, ask = () => session.ask(), remake = MAKE, lost = null }) {
+// not the catalog), `gone` runs. A scan or a read that starts makes the document stale at once,
+// and an ask on its way comes stale. `ask` is the review's own ask (Try again, and `remake` after a
+// rescan), which waits while `waits()`; `lost`, when given, runs on a lost place, which then has no
+// Try again.
+export function kitReview({ session, head, back, gone, ask = () => session.ask(), remake = MAKE, lost = null, waits = () => false }) {
   // A catalog result is being picked in the panel's place: leaving is not closing.
   let away = false;
   let stopReading = () => {};
   const body = el("div", "body add-body kit-body");
   const note = el("p", "muted kit-note");
   note.setAttribute("aria-live", "polite");
-  const action = button(TRY_AGAIN, () => ask(), "btn ghost small");
+  const action = button(TRY_AGAIN, () => (waits() ? null : ask()), "btn ghost small");
+  const hold = () => (waits() ? action.setAttribute("aria-disabled", "true") : action.removeAttribute("aria-disabled"));
   const wait = progress("Making the Kit");
   const sharedHead = el("div", "add-group");
   const shared = rowList(SHARED);
@@ -382,6 +385,7 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
     action.hidden = !(view.stale || (view.state === "failed" && view.again !== false && !gonePlace));
     download.hidden = !(view.state === "doc" && !view.stale);
     if (view.stale) github.hidden = getCopy.hidden = true;
+    hold();
     if (gonePlace) lost();
   };
 
@@ -396,7 +400,12 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
   };
   const listen = () => {
     panelState.current = { type: "share" };
-    stopReading = onRead((began) => session.read(began));
+    const starts = onReadStart((at) => {
+      session.read(at);
+      hold();
+    });
+    const ends = onRead(hold);
+    stopReading = () => { starts(); ends(); };
     whenGone(head, () => {
       stopReading();
       if (!away) gone();

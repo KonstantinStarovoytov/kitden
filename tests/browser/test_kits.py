@@ -2035,3 +2035,82 @@ def test_a_view_on_its_way_takes_no_kit_add(browser, atlas):
         main.get_by_role("button", name="Installed").click()
         expect(add).to_have_text("Add 3 to kit")
         expect(line).to_have_count(0)
+
+
+@pytest.mark.parametrize("way", ["review kit", "share setup"])
+def test_a_rescan_drops_the_document_before_its_reads_end(browser, atlas, tmp_path, way):
+    """A document on screen, then Rescan with the setup's reads held: Download saves nothing, by
+    mouse or by keys, until a review asked after the reads gives the new document. Review kit
+    pressed in the review while the place is read waits: no export, the panel stays."""
+    with open_tab(browser, atlas.url) as page:
+        sent = exports(page)
+        saved: list = []
+        page.on("download", lambda d: saved.append(d))
+        main = page.locator("#main")
+        panel = page.locator("#drawer")
+        download = panel.get_by_role("button", name="Download", exact=True)
+        atlas_list(page, atlas)
+        if way == "review kit":
+            press_task(page, "Testing")
+            main.locator('[data-focus="kit:add"]').click()
+            review_kit(page)
+        else:
+            main.locator('[data-focus="share:open"]').click()
+            for name in ("a11y-check", "test-plan", "webapp-testing"):
+                tick(panel, name)
+            make_kit(page, panel)
+        expect(note(panel)).to_have_text("3 ready")
+        box = download.bounding_box()
+        assert box
+        # A local edit the next scan reads: test-plan can no longer be shared.
+        skill = atlas.home / ".agents/skills/test-plan/SKILL.md"
+        skill.write_text(skill.read_text() + "A local edit.\n")
+        held: list = []
+        free: list = []
+        page.route("**/api/projects*", lambda r: r.continue_() if free else held.append(r))
+        page.locator("#rescan").click()
+        for _ in range(150):
+            if held:
+                break
+            page.wait_for_timeout(100)
+        assert held, "the reads after the scan"
+        page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        # By keys too: the button as it was, focused, then Enter and Space.
+        panel.locator(".share-foot button", has_text="Download").evaluate("n => n.focus()")
+        page.keyboard.press("Enter")
+        page.keyboard.press("Space")
+        page.wait_for_timeout(300)
+        assert saved == []
+        expect(download).to_be_hidden()
+        if way == "review kit":
+            # Review kit in the review while the place is read: it waits.
+            asks = len(sent)
+            again = panel.get_by_role("button", name="Review kit")
+            expect(again).to_have_attribute("aria-disabled", "true")
+            spot = again.bounding_box()
+            assert spot
+            page.mouse.click(spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2)
+            again.focus()
+            page.keyboard.press("Enter")
+            expect(panel.get_by_role("heading", name="Review kit")).to_be_visible()
+            assert len(sent) == asks
+        free.append(True)
+        for route in held:
+            route.continue_()
+        # Asked again once the reads are in: the new document, without test-plan.
+        remake = "Review kit" if way == "review kit" else "Make Kit"
+        if way == "review kit":
+            # It waits, said to a screen reader, until the reads are in.
+            expect(again).not_to_have_attribute("aria-disabled", "true", timeout=15000)
+        with page.expect_response(lambda r: r.url.endswith(EXPORT)) as made:
+            panel.get_by_role("button", name=remake).click()
+        expect(note(panel)).to_have_text("2 ready · 1 left out")
+        with page.expect_download() as saving:
+            download.click()
+        file = tmp_path / "kit.json"
+        saving.value.save_as(file)
+        assert file.read_bytes() == made.value.json()["kit"].encode()
+        assert {i["name"] for i in json.loads(file.read_text())["items"]} == {
+            "a11y-check",
+            "webapp-testing",
+        }

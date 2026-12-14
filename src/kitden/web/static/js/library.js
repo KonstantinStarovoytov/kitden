@@ -561,12 +561,15 @@ const kitFree = () => Boolean(cache.answer) && !kitBlocked(draftOf(), kitPlace(c
 // Whether the picks may go to review now: free, and each still lets go in (picksOut).
 const reviewFree = () => kitFree() && !picksOut(draftOf()).size;
 
+// A read of the setup runs, so the review's own ask waits for it.
+const kitReading = () => Boolean(cache.answer) && kitBlocked(draftOf(), kitPlace(cache.answer.columns)) === "reading";
+
 // Review kit, checked again at the press.
 // Safari does not focus a clicked button: focus it first, so Edit kit gives focus back to it.
 function reviewKit() {
   if (!hasPicks() || !reviewFree()) return;
   focusKit("kit:review");
-  reviewDraft({ free: reviewFree, lost: readPlaceAgain });
+  reviewDraft({ free: reviewFree, waits: kitReading, lost: readPlaceAgain });
 }
 
 // The export route did not know the draft's place (409, 404): the projects and the List are read
