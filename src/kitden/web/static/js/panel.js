@@ -86,6 +86,13 @@ export function swapContent(content) {
   put(content);
 }
 
+// Content put into the panel carries no animation left from an earlier step: a node shown again
+// (the head, a picker) would stay held at the end of its way out. It is done once the nodes are in
+// the drawer: a browser lists no animation for a node that is out of the page.
+function release(content) {
+  for (const node of content) for (const animation of node.getAnimations?.() ?? []) animation.cancel();
+}
+
 // New content belongs to the project picked now (a step to another project too).
 function put(content) {
   const drawer = $("#drawer");
@@ -93,6 +100,7 @@ function put(content) {
   drawn += 1;
   openedIn = state.project;
   drawer.replaceChildren(...content);
+  release(content);
   if (isPanelOpen() && (had || (!floating && !isQuiet())) && !drawer.contains(document.activeElement)) drawer.focus({ preventScroll: true });
   heard();
 }
@@ -266,6 +274,7 @@ export function openPanel(content, { instant = false, float = FLOATS.includes(st
   settleLeaving(drawer);
   drawn += 1;
   drawer.replaceChildren(...content);
+  release(content);
   rememberOpener();
   wantsFloat = float;
   place(float && isWide());
