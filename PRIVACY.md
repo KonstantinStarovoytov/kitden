@@ -71,14 +71,16 @@ nothing from it.
   go online and writes nothing. The file, its contents and the result are not kept, logged or
   added to Changes. A Kit with files also holds the text of the skills it carries. Checking
   one of them keeps one copy of its files in `discovery/skills/<id>/` in Kitden's folder, kept
-  like the copy a catalog add makes. For a Codex project, Kitden also looks for `.git` in each folder above the
-  project, and reads the skill names in `.agents/skills` there up to the repository root, never
-  in the home folder or above, so a Kit skill is not added twice. It keeps none of it.
+  like the copy a catalog add makes. For a Codex project, Kitden also looks for `.git` in each
+  folder above the project, and reads the skill names in `.agents/skills` there up to the
+  repository root, never in the home folder or above, so a Kit skill is not added twice. It
+  keeps none of it.
 - To make a Kit, the items you choose in one project and client, Kitden's change records and
-  its catalog files. The file lists only public references: a skill's name, GitHub repository,
-  commit and folder, a plugin's name and repository, and an Official MCP Registry name. It holds
-  no local path, address, command, secret, setting or private name; an item without a public
-  reference is left out, with the reason. Skills you gather for a Kit in the Library's
+  its catalog files. Made without files, the file lists only public references: a skill's
+  name, GitHub repository, commit and folder, a plugin's name and repository, and an Official
+  MCP Registry name. It holds no local path, address, command, secret, setting or private name;
+  an item without a public reference is left out, with the reason. A Kit made with files also holds the text of your own
+  skills that were packed. Skills you gather for a Kit in the Library's
   List stay in that tab's memory only: they are not written or logged, a reload ends them, and
   only the review that **Review Kit** opens sends their ids, to Kitden on this computer. The Kit
   file is saved only when you press **Download**.

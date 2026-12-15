@@ -1967,6 +1967,16 @@ def test_package_record_publishes_one_checked_copy(tmp_path, monkeypatch):
     assert source.kit_record(record.id, "codex", "p1") is None
     with pytest.raises(discovery.CopyRefusedError):
         source.kit_copy(record)
+    # A folder with no skill at the place: refused the same way, and kept.
+    other = packed_skill("other", "---\nname: other\n---\nOther.\n")
+    place = (
+        source.root
+        / "skills"
+        / discovery.package_key("other", files_digest(other.files), "codex", "p1")
+    )
+    (place / "other").mkdir(parents=True)
+    assert source.package_record(other, "codex", "p1") == discovery.KIT_CHANGED
+    assert (place / "other").is_dir() and not any((place / "other").iterdir())
     # A linked skills folder is not followed.
     linked = Discovery(tmp_path / "other")
     elsewhere = tmp_path / "elsewhere"

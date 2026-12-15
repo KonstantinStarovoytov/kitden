@@ -2733,6 +2733,8 @@ def create_app(
         """One skill a Kit file carries: its checked copy, or why not. Only a Missing skill
         with a free place is written, and never online."""
         assert discovery is not None
+        if stand_ins:  # the demo writes no copy
+            return {}, stand_ins.NOT_IN_DEMO
         reason = row.status if row.key != "missing" else None
         reason = reason or target_problem(scope, skill.name, skill.name)
         if reason is not None:

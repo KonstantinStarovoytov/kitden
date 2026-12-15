@@ -107,7 +107,7 @@ page compares a Kit on this computer, with only the project and client you choos
 nothing of it. It can add a Kit's missing skills to that project: it checks them on GitHub at
 the Kit's commit only when you ask, then adds them through preview, Apply and Undo. A Kit file
 may also carry the text of someone's own skills; such a skill is checked on this computer only,
-and its files are kept in Kitden's folder until added. For a Codex
+and one checked copy of its files stays in Kitden's folder, like a catalog add's copy. For a Codex
 project it also looks for `.git` in each folder above the project, and reads the skill names in
 `.agents/skills` there up to the repository root, never in the home folder or above.
 

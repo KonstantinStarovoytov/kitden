@@ -12,8 +12,8 @@ Say what you did, what happened and which version you run (`kitden --version`).
 A Kit file (`kitden-kit.json`) comes from someone else. Kitden reads it on this computer with a
 strict check: a file over its size limit (64 KiB, or 2 MiB for a Kit with files), with a field
 it does not know, a repeated key or a value that breaks a rule is refused whole, and the error
-never repeats a value from the file. The rules are in [docs/kit-format.md](docs/kit-format.md). Comparing a
-Kit reads only this computer and changes nothing. A way around this check is a security
+never repeats a value from the file. The rules are in [docs/kit-format.md](docs/kit-format.md).
+Comparing a Kit reads only this computer and changes nothing. A way around this check is a security
 problem: report it as above.
 
 Before a Kit skill can be added, Kitden reads it from GitHub at exactly the Kit's commit and

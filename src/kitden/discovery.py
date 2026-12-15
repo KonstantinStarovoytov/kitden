@@ -1025,7 +1025,7 @@ class Discovery:
         if any(p.is_symlink() for p in chain):
             return KIT_INCOMPLETE
         if os.path.lexists(target):
-            return _files_problem(target, skill.name, made)
+            return _files_problem(target, skill.name, made) and KIT_CHANGED
         new = not os.path.lexists(skills / key)
         (skills / key).mkdir(parents=True, exist_ok=True)
         if any(p.is_symlink() for p in chain[:2]):

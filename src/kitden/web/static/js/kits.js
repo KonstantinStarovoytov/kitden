@@ -54,8 +54,8 @@ export const OPEN_SOURCE = "Open on GitHub";
 // refused later, so a row that asks to be checked again has the button for it.
 export const offersCheck = (view) => view.step === "idle" || (view.step === "done" && !view.ready && !view.previewing);
 
-// Only a skill the comparison calls Missing can be ticked.
-export const canTick = (row) => row.kind === "skill" && row.key === "missing";
+// Only a skill the comparison calls Missing can be ticked; not yet one a Kit file carries.
+export const canTick = (row) => row.kind === "skill" && row.key === "missing" && !row.has_files;
 
 // The ordinary skill add of a checked row (the D3 contract): the server's id, one client and the
 // project, nothing else.

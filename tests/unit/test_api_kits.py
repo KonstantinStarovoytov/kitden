@@ -21,7 +21,7 @@ from kitden import discovery
 from kitden.changes.copy_folder import CopyRefusedError
 from kitden.changes.engine import Engine
 from kitden.clients.choice import set_client
-from kitden.demo import build_demo_home, demo_build
+from kitden.demo import NOT_IN_DEMO, build_demo_home, demo_build
 from kitden.demo.sample import PUBLIC_SKILL
 from kitden.discovery import (
     KIT_AGAIN,
@@ -1431,6 +1431,27 @@ def test_a_hostile_package_writes_nothing(recipient):
         made = resolve(recipient, raw, [1])
         assert (made.status_code, made.json()) == (422, {"detail": says})
     assert (client_bytes(recipient), cache_listing(recipient.home)) == before
+
+
+def test_the_demo_writes_no_file_skill(demo):
+    inventory = demo_build(demo.home)()
+    project = next(p for p in inventory.projects if p.exists)
+    before = cache_listing(demo.home)
+    real = local_scope
+
+    def readable(*args):  # every local check passes
+        scope = real(*args)
+        return dataclasses.replace(
+            scope, complete=True, taken=frozenset(), readers_known=True, refusal=None
+        )
+
+    body = {"project": project.id, "client": "claude_code", "text": package_text(NOTES)}
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("kitden.web.app.local_scope", readable)
+        made = demo.post("/api/kits/resolve", json={**body, "rows": [1]}, headers=POST)
+    assert made.status_code == 200, made.text
+    assert made.json()["rows"] == [{"ordinal": 1, "name": "notes", "reason": NOT_IN_DEMO}]
+    assert cache_listing(demo.home) == before
 
 
 def test_the_kit_body_leaves_room_for_a_2_mib_package(recipient):
