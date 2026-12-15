@@ -729,6 +729,7 @@ def test_status_words_are_the_planned_words():
             "Review separately",
             "Check access",
             "Unavailable",
+            "Yours differs",
         ]
     )
 

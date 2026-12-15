@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from kitden.redact import SECRET, redact, redact_line, redact_text
+from kitden.redact import SECRET, likely_secret, redact, redact_line, redact_text
 
 GITHUB_LIKE = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
 
@@ -208,3 +208,27 @@ def test_tokens_inside_longer_strings_are_hidden():
 )
 def test_redact_line_hides_secrets_in_free_text(line, want):
     assert redact_line(line) == want
+
+
+@pytest.mark.parametrize(
+    ("text", "secret"),
+    [
+        ("ghp_" + "a" * 36, True),
+        ("sk-ant-" + "a" * 40, True),
+        ("https://bob:hunter2@example.com", True),
+        ("-----BEGIN OPENSSH PRIVATE KEY-----", True),
+        ("password: hunter2hunter2", True),
+        ("Authorization: Bearer abcdefgh12345678", True),
+        ('{"apiKey": "abc123secretvalue"}', True),
+        ("task-accessibility-checklist", False),
+        ("Use basic understanding of tokens.", False),
+        ("ssh://git@github.com/a/b", False),
+        ("api_key=${API_KEY}", False),
+        ("token: <your token>", False),
+        ("password: your-password-here", False),
+        ("secret: {{ secrets.KEY }}", False),
+        ("TOKEN=ChangeMe-later-on", False),
+    ],
+)
+def test_likely_secret(text, secret):
+    assert likely_secret(text) is secret

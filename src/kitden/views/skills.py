@@ -103,6 +103,11 @@ def front_matter(skill_md: Path, comments: bool = False) -> dict[str, str]:
         text = skill_md.read_text()
     except (OSError, UnicodeDecodeError):
         return {}
+    return front_matter_text(text, comments)
+
+
+def front_matter_text(text: str, comments: bool = False) -> dict[str, str]:
+    """`front_matter` of SKILL.md's text."""
     parts = text.split("---", 2)
     if len(parts) < 3 or parts[0].strip():
         return {}

@@ -122,13 +122,20 @@ def skill_name(skill_md: Path, read: Reader | None = None) -> str:
     """The `name:` from SKILL.md front matter, or the folder name. A SKILL.md that cannot be
     read is a problem of `read`: its skill may have another name."""
     try:
-        head = skill_md.read_text(errors="replace").split("---", 2)
+        text = skill_md.read_text(errors="replace")
     except OSError as error:
         unread(read, skill_md, error)
         return skill_md.parent.name
+    name = name_in_text(text)
+    return skill_md.parent.name if name is None else name
+
+
+def name_in_text(text: str) -> str | None:
+    """The `name:` that `skill_name` reads from SKILL.md's text, or None."""
+    head = text.split("---", 2)
     if len(head) == 3 and (m := re.search(r"^name:\s*(.+?)\s*$", head[1], re.M)):
         return m.group(1).strip("'\"")
-    return skill_md.parent.name
+    return None
 
 
 def unread(read: Reader | None, path: Path, error: OSError) -> None:

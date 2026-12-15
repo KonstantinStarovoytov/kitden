@@ -162,6 +162,27 @@ def redact_line(line: str) -> str:
     return line
 
 
+# For text that leaves this computer (a Kit's name, a shared skill's files): a token shape that
+# starts a word, a URL's user:password, a private key block, or a secret field with a real value.
+_SECRET_SHAPES = (
+    *(re.compile(r"(?<![A-Za-z0-9_-])" + shape.pattern) for shape in _TOKEN_SHAPES[:3]),
+    re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s/@:]+:[^\s/@]+@"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+)
+_SECRET_FIELD = re.compile(
+    r"(?i)(?:password|passwd|api[_-]?key|secret|token|authorization)[\"']?\s*[:=]\s*[\"']?"
+    r"(?:(?:bearer|basic|token)\s+)?(?P<value>\S{8,})"
+)
+_PLACEHOLDER = re.compile(r"(?i)[$<{]|your|my|example|xxx|changeme")
+
+
+def likely_secret(text: str) -> bool:
+    """True when `text` likely holds a secret value. Some harmless text may count too."""
+    if any(shape.search(text) for shape in _SECRET_SHAPES):
+        return True
+    return any(not _PLACEHOLDER.match(m.group("value")) for m in _SECRET_FIELD.finditer(text))
+
+
 def masked_command(command: list[str]) -> list[str]:
     """A client command as the page, the change record and the log keep it: an argument that
     holds an entry as JSON (`claude mcp add-json <name> <json>`) is redacted. The command that

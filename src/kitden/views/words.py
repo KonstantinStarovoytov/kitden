@@ -51,6 +51,7 @@ KIT_STATUS: dict[str, str] = {
     "review": "Review separately",
     "access": "Check access",
     "unavailable": "Unavailable",
+    "yours": "Yours differs",
 }
 # Why a Kit row has its status: one short sentence each.
 KIT_REASON: dict[str, str] = {
@@ -68,6 +69,8 @@ KIT_REASON: dict[str, str] = {
     "review": "Plugins are not checked here.",
     "access": "Servers are not checked here.",
     "sign-in": "Needs sign-in.",
+    "yours": "Your copy has other files. It stays as it is.",
+    "files-same": "The same files are here.",
 }
 
 # What Kitden could not read: a whole client, or one file on its first read. An add or a change
