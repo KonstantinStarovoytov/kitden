@@ -54,6 +54,9 @@ What Kitden does today and what comes next. Ideas and bugs:
 - **Build a Kit by task:** in Library → List, add a task's skills, all at once or one by one, to a
   Kit for one project and client; **Review Kit** shows what is shared and left out, and
   **Download** saves the file. Nothing is installed, and the picks stay in the tab (#365).
+- **A Kit is quicker to build:** **Add N to Kit** stands next to **Task**; **Review Kit** lists
+  what is left out first; **Share setup…** offers **Pick skills by task…**; an added skill drops
+  onto the stack beside **Kit · N**.
 - **Kitden from pixi:** a copy from `pixi global install kitden` gets `pixi global update kitden`
   on the page, not conda's command, which such a computer seldom has (#344).
 - **Browser tests in three browsers:** every night they run in Google Chrome, Firefox and

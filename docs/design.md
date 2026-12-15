@@ -311,8 +311,9 @@ Calm beats bouncy: a tool that edits files must feel steady.
 The Kit add cue (Patterns) is the one exception to these rules and to the Tokens and Conventions
 below, chosen by the owner on 2026-12-15: it also animates the chip's `clip-path` and edge colour
 and a row button's fill, runs `--spring` from a script on a sheet that moves, takes about a second
-(1.6 s for the chip's edge), moves the stack, the chip, its number and the added rows for one add,
-and steps its rows 121 ms apart, the sixth 606 ms after the first. Nothing else may.
+at the pace 0.33 (1.6 s for the chip's edge), moves the stack, the chip, its number and the added
+rows for one add, and steps its rows 121 ms apart, the sixth 606 ms after the first. Nothing else
+may.
 
 ### Tokens
 
