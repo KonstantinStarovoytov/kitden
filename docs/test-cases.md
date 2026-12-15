@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-98 cases with a test · 8 with no test yet.
+101 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1501,7 +1501,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 29</summary>
+<summary><b>Kit draft</b> · 32</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1887,7 +1887,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as L69, Claude Code chosen, UI & design on. Add ui-review; wait for the page to rest | **Kit · 1** |
 | 2 | Add a11y-check (by mouse, or Enter on its button), or press **Add 3 more** | One drop runs on the stack's top layer, its base time 320 ms divided by `KIT_PACE` (970 ms at 0.33); **Kit · 2** or **Kit · 4**; by keys, focus stays on the row's button |
 | 3 | Wait for the page to rest | No drop runs |
-| 4 | Mouse and keys: add two more, one right after the other | One drop runs, not two |
+| 4 | Mouse and keys: add two more, one right after the other | One drop runs, not two (L99) |
 
 </details>
 
@@ -1919,6 +1919,50 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as L95. Focus the add (a row's, or **Add 3 more** after one pick), note the boxes | — |
 | 2 | Enter; read every frame for 1.8 s | The row's button, the Kit line and the first row keep their boxes; focus stays; the chip's number is the count of pressed rows at every frame |
 | 3 | First pick only: every frame | The chip's shown right edge stays 10 px or more left of "atlas · Claude Code" |
+
+</details>
+
+<details>
+<summary>L98. An added row shows its tick at once</summary>
+
+**Why:** a row could look unpicked while it is picked, and a press on it would then remove it<br>
+**Test:** `test_kit_motion.py::test_an_added_row_shows_its_tick_at_once`<br>
+**Browsers:** all three, every night; one add, and a bulk add after one pick
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L95. Add ui-review, or add it, wait for the page to rest and press **Add 3 more** | **Kit · 1** or **Kit · 4** |
+| 2 | Read the rows with their animations held at the press | In every added row the plus is gone and the tick is there |
+| 3 | The same, held 250 ms after the press | Every added row's tick is whole, the last row's too |
+
+</details>
+
+<details>
+<summary>L99. A burst of adds lets one drop finish</summary>
+
+**Why:** each add of a burst could start the drop again, so the eye sees restart after restart<br>
+**Test:** `test_kit_motion.py::test_a_burst_of_adds_carries_one_drop_on`<br>
+**Browsers:** all three, every night; a second add 150 ms after the first, and one after the first drop has ended
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L95. Add ui-review; wait for the page to rest | **Kit · 1** |
+| 2 | Add a11y-check; 150 ms later add design-tokens | **Kit · 3**; one drop runs, at the time the first one had reached |
+| 3 | Instead, add design-tokens after the first drop has ended | One drop runs, just started |
+
+</details>
+
+<details>
+<summary>L100. The first pick's slide finishes through a second add</summary>
+
+**Why:** a second add while the place's words slide could make them and the chip jump to rest<br>
+**Test:** `test_kit_motion.py::test_the_first_picks_slide_finishes_through_a_second_add`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L95. Add ui-review; read where "atlas · Claude Code" starts every frame until rest | The largest step between two frames, for the next steps |
+| 2 | Remove it; wait for the page to rest. Add ui-review, and a11y-check 150 ms later; read every frame | **Kit · 2**; no step larger than step 1's (plus 1 px); the chip's shown right edge stays 10 px or more left of the words |
 
 </details>
 

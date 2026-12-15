@@ -447,6 +447,8 @@ export function openShare({ byTask = null } = {}) {
   picks.setAttribute("aria-label", "Items");
   const make = button(MAKE, () => toReview(), "btn primary share-make");
   const toTask = byTask ? button(BY_TASK, () => byTask(place.project, place.client), "btn ghost small kit-by-task") : null;
+  // An action, as the bulk add: its icon in the small button.
+  if (toTask) toTask.prepend(icon("stack-add", 14));
   let drawnItems = null;
 
   const showPick = (view) => {

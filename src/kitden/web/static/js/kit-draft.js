@@ -260,10 +260,12 @@ export function placeLine(where, room = null) {
 }
 
 // The Kit's one motion (docs/design.md, Kit add): an add drops a sheet onto the stack beside
-// Kit · N. Every time is a base time written in kitMotion, divided by KIT_PACE: the owner chose
-// a third of the base speed. Tune the pace here only.
+// Kit · N. Every time of the line's cue is a base time written in kitMotion, divided by KIT_PACE:
+// the owner chose a third of the base speed. The rows' ticks are not paced: they show the state, so
+// all start at the press and are drawn within KIT_ROW_MS. Tune the two here only.
 export const KIT_PACE = 0.33;
 export const kitMs = (ms) => ms / KIT_PACE;
+export const KIT_ROW_MS = 200;
 
 // Whether the stack drops a sheet for a change of the picks from `was` to `now` (ids): only when
 // some came in (a row's button, by pointer or keys, the bulk action, Add to Kit in Details), and
@@ -271,6 +273,10 @@ export const kitMs = (ms) => ms / KIT_PACE;
 export const stackDrops = (was, now, still) => !still && now.some((id) => !was.includes(id));
 
 const FROM = KIT_WORDS.from("");
+// The cue that runs now: the drop's animation, and on a first pick the slide's (the chip's unroll)
+// with where the words started. An add drawn while one runs carries it on from there.
+let running = { drop: null, slide: null, from: null };
+const runs = (animation) => Boolean(animation && animation.playState === "running");
 const kitMain = () => (typeof document.querySelector === "function" ? document.querySelector("#main") : null);
 
 // Where the place's own words start on the Kit line now ("atlas · Codex", after "From "), or null.
@@ -293,16 +299,28 @@ export function kitMotion(was, now, before) {
   const main = kitMain();
   if (reducedMotion.matches || !main || !main.querySelector) return;
   const chip = main.querySelector('[data-focus="kit:line"]');
-  const play = (node, frames, { dur, delay = 0, ease = CALM, fill = "backwards" }) => animateTo(node, frames, { dur: kitMs(dur), delay: kitMs(delay), ease, fill });
+  // A part of the cue, at the pace; `since` (real ms) starts it that far on. It gives its animation.
+  const play = (node, frames, { dur, delay = 0, ease = CALM, fill = "backwards", since = 0 }) => {
+    animateTo(node, frames, { dur: kitMs(dur), delay: kitMs(delay), ease, fill });
+    const animation = node && node.getAnimations ? node.getAnimations().at(-1) : null;
+    if (animation && since) animation.currentTime = since;
+    return animation;
+  };
   // The first pick and the last removal: the place's words move to where they stand now, and on the
   // first pick the chip unrolls from its left edge on the same time and curve, so the two never meet.
-  if (!was.length !== !now.length) {
+  // An add drawn while that slide runs carries it on: the words from where they started, at its time.
+  const first = !was.length !== !now.length;
+  const slideOn = !first && now.length > was.length && runs(running.slide);
+  if (first || slideOn) {
+    const since = slideOn ? running.slide.currentTime : 0;
+    const from = slideOn ? running.from : before;
     const after = placeStart();
     const place = main.querySelector(".kit-line .kit-place");
-    if (before !== null && after !== null && before !== after) play(place, [{ transform: `translateX(${before - after}px)` }, { transform: "none" }], { dur: 280 });
+    if (from !== null && after !== null && from !== after) play(place, [{ transform: `translateX(${from - after}px)` }, { transform: "none" }], { dur: 280, since });
+    running = { ...running, slide: null, from };
     if (chip && now.length) {
-      play(chip, [{ clipPath: "inset(0 100% 0 0 round 7px)" }, { clipPath: "inset(0 0% 0 0 round 7px)" }], { dur: 280 });
-      play(main.querySelector('[data-focus="kit:review"]'), [{ opacity: 0 }, { opacity: 1 }], { dur: 220 });
+      running.slide = play(chip, [{ clipPath: "inset(0 100% 0 0 round 7px)" }, { clipPath: "inset(0 0% 0 0 round 7px)" }], { dur: 280, since });
+      play(main.querySelector('[data-focus="kit:review"]'), [{ opacity: 0 }, { opacity: 1 }], { dur: 220, since });
     }
   }
   if (!chip) return;
@@ -327,25 +345,25 @@ export function kitMotion(was, now, before) {
   });
   if (!stackDrops(was, now, reducedMotion.matches)) return;
   // The top sheet drops on from above, tilted, and settles; the two under it give and come back.
-  play(layers[0], [{ transform: "translateY(-8px) rotate(-9deg)", opacity: 0 }, { opacity: 1, offset: 0.35 }, { transform: "none", opacity: 1 }], { dur: 320, ease: spring });
-  for (const layer of layers.slice(1)) play(layer, [{ transform: "none" }, { transform: "translateY(1.6px)" }, { transform: "none" }], { dur: 260, delay: 110 });
+  // An add while a drop runs carries that drop on from where it was, with the chip's swell and border.
+  const since = runs(running.drop) ? running.drop.currentTime : 0;
+  running.drop = play(layers[0], [{ transform: "translateY(-8px) rotate(-9deg)", opacity: 0 }, { opacity: 1, offset: 0.35 }, { transform: "none", opacity: 1 }], { dur: 320, ease: spring, since });
+  for (const layer of layers.slice(1)) play(layer, [{ transform: "none" }, { transform: "translateY(1.6px)" }, { transform: "none" }], { dur: 260, delay: 110, since });
   // The chip swells a little, its border warm, and cools. It swells from its right edge, so it never
   // comes nearer the place's words.
   const swell = (scale) => ({ transform: scale, transformOrigin: "100% 50%" });
-  play(chip, [swell("none"), { ...swell("scale(1.03)"), offset: 0.3 }, swell("none")], { dur: 320, ease: "ease-out" });
+  play(chip, [swell("none"), { ...swell("scale(1.03)"), offset: 0.3 }, swell("none")], { dur: 320, ease: "ease-out", since });
   const route = getComputedStyle(document.documentElement).getPropertyValue("--route").trim();
-  if (route) play(chip, [{ borderColor: route }, {}], { dur: 520, ease: "ease-out" });
-  // In each added row the add glyph shrinks away and the tick draws itself, 40 ms apart, six steps at most.
+  if (route) play(chip, [{ borderColor: route }, {}], { dur: 520, ease: "ease-out", since });
+  // Each added row shows its tick at once, all together and at no pace: the add glyph is gone, the
+  // tick draws itself along its stroke and the row's fill comes in, within KIT_ROW_MS.
   const added = new Set(now.filter((id) => !was.includes(id)));
-  [...main.querySelectorAll(".kit-pick.on")].filter((pick) => added.has(pick.dataset.kit)).forEach((pick, index) => {
-    const step = Math.min(index, 5) * 40;
-    const tick = pick.querySelector(".kit-glyph-on");
-    const path = tick.querySelector("path");
+  [...main.querySelectorAll(".kit-pick.on")].filter((pick) => added.has(pick.dataset.kit)).forEach((pick) => {
+    const path = pick.querySelector(".kit-glyph-on path");
     const length = path.getTotalLength ? path.getTotalLength() : 24;
-    play(pick, [{ backgroundColor: "transparent" }, {}], { dur: 200, delay: step });
-    play(pick.querySelector(".kit-glyph-add"), [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.5)" }], { dur: 120, delay: step });
-    play(tick, [{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "none" }], { dur: 300, delay: step + 40, ease: spring });
-    play(path, [{ strokeDasharray: `${length} ${length}`, strokeDashoffset: -length }, { strokeDasharray: `${length} ${length}`, strokeDashoffset: 0 }], { dur: 260, delay: step + 60 });
+    const dash = `${length} ${length}`;
+    animateTo(pick, [{ backgroundColor: "transparent" }, {}], { dur: KIT_ROW_MS });
+    animateTo(path, [{ strokeDasharray: dash, strokeDashoffset: -length }, { strokeDasharray: dash, strokeDashoffset: 0 }], { dur: KIT_ROW_MS });
   });
 }
 

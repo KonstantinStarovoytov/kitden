@@ -1040,7 +1040,7 @@ test("a skill's Details follow a project change once its rows are in, so they ke
 
 // The Kit draft in the List (kit-draft.js): the plan's ten example skills in project a, Codex the
 // only client shown. Each skill's map entry names Codex's copy; skill-creator is built in.
-const { draftOf, draftPicks, dropDraft, holdDraft, KIT_PACE, kitMs, stackDrops } = await import('../../src/kitden/web/static/js/kit-draft.js');
+const { draftOf, draftPicks, dropDraft, holdDraft, KIT_PACE, KIT_ROW_MS, kitMs, stackDrops } = await import('../../src/kitden/web/static/js/kit-draft.js');
 const { loadLibraryMap } = await import('../../src/kitden/web/static/js/store.js');
 const EXAMPLE = [
   ['frontend-design', ['ui-design']], ['a11y-check', ['ui-design', 'testing']], ['ui-review', ['ui-design', 'code-review']],
@@ -1261,9 +1261,11 @@ test('the Kit\'s stack drops a sheet only on an add that went in, never under re
   // Reduced motion: none.
   assert.equal(stackDrops(['a'], ['a', 'b'], true), false);
   assert.equal(stackDrops([], ['a', 'b'], true), false);
-  // The pace: every time of the cue is the mockup's own divided by one constant.
+  // The pace: every time of the stack's cue is its base time divided by one constant.
   assert.equal(KIT_PACE, 0.33);
   assert.equal(Math.round(kitMs(320)), 970);
+  // The rows' ticks are not paced: all start at the press and are drawn within 200 ms.
+  assert.equal(KIT_ROW_MS, 200);
 });
 
 test('the note on where an Add goes shows only with a "+" in sight, so none stands under the Kit line', async () => {
@@ -1718,6 +1720,8 @@ test('Pick skills by task… for another place with picks asks first; Cancel kee
     // The picker stays open beside the page (a wide window) while a task's skills go in.
     await press(slot());
     assert.ok(byTaskButton());
+    // It reads as an action: the bulk add's icon, in the button's small form.
+    assert.deepEqual(icons(byTaskButton()), ['stack-add']);
     await pickTask('UI & design');
     await press(slot());
     assert.equal(picked().length, 4);

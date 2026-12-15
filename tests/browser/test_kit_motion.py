@@ -3,6 +3,8 @@ keys or in bulk; a removal, Clear Kit, a rescan and reduced motion drop none. Wh
 row or control changes its box and focus stays; on the first pick the chip unrolls clear of
 the place text, and the number on the chip is the picks' at every frame."""
 
+import itertools
+
 import pytest
 from playwright.sync_api import expect
 
@@ -127,7 +129,7 @@ def test_an_add_drops_one_sheet_onto_the_stack(page, demo, way):
     assert rolls == ["in", "out"], rolls
     page.wait_for_function(STILL)
     assert page.evaluate(DROPS) == []
-    # A fast second add restarts the drop: one runs, not two.
+    # A fast second add carries the drop on: one runs, not two.
     if way != "bulk":
         main.get_by_role("button", name="Add design-tokens to Kit").click()
         main.get_by_role("button", name="Add frontend-design to Kit").click()
@@ -200,3 +202,152 @@ def test_the_cue_moves_no_box_keeps_focus_and_shows_the_picks(page, demo, pick):
         # At rest the gap is the line's own 10 px; Firefox reads it a few thousandths short.
         assert len(gaps) > 20 and min(gaps) >= 10 - 0.01, (min(gaps), gaps[:10])
     page.wait_for_function(STILL)
+
+
+# Every row's glyphs, read with each of the rows' Kit animations held at `ms` after it started:
+# the add glyph's and the tick's opacity, and how much of the tick's stroke is still to draw.
+ROWS_AT = """(ms) => {
+  for (const a of document.getAnimations()) {
+    const t = a.effect && a.effect.target;
+    if (!(a instanceof CSSTransition) && t && t.isConnected && t.closest('#main .kit-pick')) {
+      a.pause();
+      a.currentTime = ms;
+    }
+  }
+  return [...document.querySelectorAll('#main .kit-pick[aria-pressed="true"]')].map(pick => ({
+    // left: how much of the tick's stroke is still to draw.
+    label: pick.getAttribute('aria-label'),
+    add: Number(getComputedStyle(pick.querySelector('.kit-glyph-add')).opacity),
+    tick: Number(getComputedStyle(pick.querySelector('.kit-glyph-on')).opacity),
+    left: Math.abs(parseFloat(
+      getComputedStyle(pick.querySelector('.kit-glyph-on path')).strokeDashoffset) || 0),
+  }));
+}"""
+
+
+@pytest.mark.parametrize("way", ["one", "bulk"])
+def test_an_added_row_shows_its_tick_at_once(page, demo, way):
+    """The rows' ticks are not paced: the add glyph is gone from the first frame, and at 250 ms
+    after the press every added row's tick is whole, the last row's too."""
+    main = ready(page)
+    line = main.locator('[data-focus="kit:line"]')
+    if way == "bulk":
+        main.get_by_role("button", name="Add ui-review to Kit").click()
+        expect(line).to_have_text("Kit · 1")
+        page.wait_for_function(STILL)
+        press(page, main.locator('[data-focus="kit:add"]'))
+    else:
+        main.get_by_role("button", name="Add ui-review to Kit").click()
+    first = page.evaluate(ROWS_AT, 0)
+    later = page.evaluate(ROWS_AT, 250)
+    assert len(later) == (4 if way == "bulk" else 1), later
+    assert all(row["add"] == 0 and row["tick"] == 1 for row in first), first
+    assert all(row["add"] == 0 and row["tick"] == 1 and row["left"] < 0.01 for row in later), later
+
+
+# Add `first`, wait `gap` ms (or until all is still), then add `second`, all on the page: the
+# drops' currentTime just before the second add and just after it.
+BURST = """async ([first, second, gap]) => {
+  const pick = (name) => [...document.querySelectorAll('#main .kit-pick')]
+    .find(n => n.getAttribute('aria-label').endsWith(` ${name} to Kit`));
+  const drops = () => document.getAnimations().filter(a => {
+    const t = a.effect && a.effect.target;
+    return t && t.isConnected && t.matches('#main .kit-stack > path:first-child');
+  }).map(a => a.currentTime);
+  const frame = () => new Promise(r => requestAnimationFrame(r));
+  // A press runs its work a microtask later (dom.js button).
+  const done = async () => { await null; await null; };
+  pick(first).click();
+  await done();
+  const start = performance.now();
+  if (gap === null) {
+    while (document.getAnimations().some(a => a.playState === 'running')) await frame();
+  } else {
+    while (performance.now() - start < gap) await frame();
+  }
+  const was = drops();
+  pick(second).click();
+  await done();
+  return { was, now: drops() };
+}"""
+
+
+@pytest.mark.parametrize("gap", [150, None])
+def test_a_burst_of_adds_carries_one_drop_on(page, demo, gap):
+    """An add while the drop still runs carries that drop on from where it was; an add after it
+    has ended drops a new sheet."""
+    main = ready(page)
+    main.get_by_role("button", name="Add ui-review to Kit").click()
+    expect(main.locator('[data-focus="kit:line"]')).to_have_text("Kit · 1")
+    page.wait_for_function(STILL)
+    burst = page.evaluate(BURST, ["a11y-check", "design-tokens", gap])
+    expect(main.locator('[data-focus="kit:line"]')).to_have_text("Kit · 3")
+    if gap is None:
+        assert burst["was"] == [], burst
+        assert len(burst["now"]) == 1 and burst["now"][0] < 50, burst
+    else:
+        assert len(burst["was"]) == 1 and burst["was"][0] >= 100, burst
+        assert len(burst["now"]) == 1 and abs(burst["now"][0] - burst["was"][0]) <= 1, burst
+
+
+# The first pick, and when `again` is a number a second add that many ms later; then each frame
+# for `ms`: where the place's words start, and the gap from the chip's shown edge to them.
+SLIDE = """async ([again, ms]) => {
+  const pick = (name) => [...document.querySelectorAll('#main .kit-pick')]
+    .find(n => n.getAttribute('aria-label').endsWith(` ${name} to Kit`));
+  const read = () => {
+    const chip = document.querySelector('#main [data-focus="kit:line"]');
+    const place = document.querySelector('#main .kit-line .kit-place');
+    const text = place && (place.lastElementChild || place).firstChild;
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 1);
+    const left = range.getBoundingClientRect().left;
+    if (!chip) return { left, gap: null };
+    const m = /inset\\(([^)]*)\\)/.exec(getComputedStyle(chip).clipPath);
+    const right = m ? m[1].split(' round')[0].trim().split(/\\s+/) : [];
+    const inset = right.length ? right[right.length === 1 ? 0 : 1] : '0px';
+    const b = chip.getBoundingClientRect();
+    const cut = inset.endsWith('%') ? b.width * parseFloat(inset) / 100 : parseFloat(inset) || 0;
+    return { left, gap: left - (b.right - cut) };
+  };
+  // Read from the first frame after the press: before it the line says other words.
+  const out = [];
+  pick('ui-review').click();
+  const start = performance.now();
+  let added = again === null;
+  while (performance.now() - start < ms) {
+    await new Promise(r => requestAnimationFrame(r));
+    if (!added && performance.now() - start >= again) {
+      pick('a11y-check').click();
+      added = true;
+    }
+    out.push(read());
+  }
+  return out;
+}"""
+
+
+def test_the_first_picks_slide_finishes_through_a_second_add(page, demo):
+    """A second add inside the first pick's slide: the words go on to their place from where they
+    were, no step larger than the slide's own, and the chip's shown edge stays 10 px clear."""
+    main = ready(page)
+    line = main.locator('[data-focus="kit:line"]')
+
+    def steps(frames):
+        lefts = [f["left"] for f in frames]
+        return [abs(b - a) for a, b in itertools.pairwise(lefts)]
+
+    alone = page.evaluate(SLIDE, [None, 1400])
+    expect(line).to_have_text("Kit · 1")
+    page.wait_for_function(STILL)
+    largest = max(steps(alone))
+    assert largest > 1, alone[:10]
+    main.get_by_role("button", name="Remove ui-review from Kit").click()
+    expect(main.locator(".kit-open, [data-focus='kit:line']")).to_have_count(0)
+    page.wait_for_function(STILL)
+    burst = page.evaluate(SLIDE, [150, 1400])
+    expect(line).to_have_text("Kit · 2")
+    assert max(steps(burst)) <= largest + 1, (largest, steps(burst))
+    gaps = [f["gap"] for f in burst if f["gap"] is not None]
+    assert len(gaps) > 20 and min(gaps) >= 10 - 0.01, (min(gaps), gaps[:12])
