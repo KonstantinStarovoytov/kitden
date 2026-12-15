@@ -8,9 +8,10 @@
 // why none), `kitAction` (the bulk action's words and what it adds), `draftOf` / `holdDraft` /
 // `dropDraft` (the draft for a place), `kitBlocked` (whether its picks may be sent now),
 // `reviewDraft` (Review Kit) and the nodes below. What it tells the List: `onDraft(fn)` runs after
-// each change of the picks, once per change.
+// each change of the picks, once per change, with the picks before and after.
 import { button, el, icon, plural } from "./dom.js";
 import { KIT_ITEMS, kitReview, shareSession } from "./kit-share.js";
+import { animateTo, CALM, D, reducedMotion } from "./motion.js";
 import { closePanel, header, openPanel, projectLabel } from "./panel.js";
 import { CLIENT_NAMES } from "./parts.js";
 import { STATE_WORDS } from "./words.js";
@@ -59,10 +60,13 @@ export const hasPicks = () => draftPicks().length > 0;
 // ids of another place never come along.
 export function holdDraft(project, client) {
   if (draft && draft.project === project && draft.client === client) return draft;
+  let shown = [];
   const session = shareSession({ show: (view) => {
     if (view.state !== "pick") return reviewing && reviewing.show(view);
     endReview();
-    heard();
+    const was = shown;
+    shown = view.picked;
+    heard(was, shown);
   } });
   session.hold({ project, client });
   draft = { project, client, session };
@@ -156,11 +160,12 @@ export const roomWords = (count, limit = KIT_ITEMS) => (count < limit ? `${count
 // The words said once after a bulk add.
 export const addedWords = (count) => `${plural(count, "skill", "skills")} added to the Kit`;
 
-// A row's quiet folder-plus, a tick once picked; it adds or removes only its own id. `waits`: the
-// List or the map is not current, so an add does nothing (a removal still works).
+// A row's quiet plus over two layers, a tick once picked (both drawn, one shown, so an add can
+// turn one into the other); it adds or removes only its own id. `waits`: the List or the map is
+// not current, so an add does nothing (a removal still works).
 export function rowButton(name, picked, waits, press) {
   const node = button("", press, picked ? "btn ghost small kit-pick on" : "btn ghost small kit-pick");
-  node.append(icon(picked ? "check" : "folder-plus", 14));
+  node.append(icon("stack-add", 14, "ic kit-glyph-add"), icon("check", 14, "ic kit-glyph-on"));
   node.setAttribute("aria-label", picked ? `Remove ${name} from Kit` : `Add ${name} to Kit`);
   node.setAttribute("aria-pressed", String(picked));
   if (waits && !picked) node.setAttribute("aria-disabled", "true");
@@ -195,7 +200,14 @@ export function kitLine({ picks, where, room = null, open, gone, lost = false, r
   line.setAttribute("role", "group");
   line.setAttribute("aria-label", "Kit");
   const toggle = button("", onOpen, "btn small toggle kit-open");
-  toggle.append(icon("folder", 14), el("span", null, `Kit · ${picks.length}`), icon("chevron-down", 12));
+  // A stack of three layers: those above the count are dim. The number rolls (kitMotion).
+  const stack = icon("layers", 14, "ic kit-stack");
+  stack.dataset.n = String(Math.min(picks.length, 3));
+  const count = el("span", null, "Kit · ");
+  const roll = el("span", "kit-roll");
+  roll.append(el("span", null, String(picks.length)));
+  count.append(roll);
+  toggle.append(stack, count, icon("chevron-down", 12));
   toggle.setAttribute("aria-expanded", String(open));
   toggle.dataset.focus = "kit:line";
   line.append(toggle, placeText(where, room));
@@ -245,6 +257,117 @@ export function placeLine(where, room = null) {
   line.setAttribute("aria-label", "Kit");
   line.append(placeText(KIT_WORDS.from(where), room));
   return line;
+}
+
+// The Kit's one motion (docs/design.md, Kit add): an add drops a sheet onto the stack beside
+// Kit · N. Every time of the line's cue is a base time written in kitMotion, divided by KIT_PACE:
+// the owner chose a third of the base speed. The rows' ticks are not paced: they show the state, so
+// all start at the press and are drawn within KIT_ROW_MS. Tune the two here only.
+export const KIT_PACE = 0.33;
+export const kitMs = (ms) => ms / KIT_PACE;
+export const KIT_ROW_MS = 200;
+
+// Whether the stack drops a sheet for a change of the picks from `was` to `now` (ids): only when
+// some came in (a row's button, by pointer or keys, the bulk action, Add to Kit in Details), and
+// never under reduced motion (`still`). A removal, Clear Kit, a redraw or a refused add drop none.
+export const stackDrops = (was, now, still) => !still && now.some((id) => !was.includes(id));
+
+const FROM = KIT_WORDS.from("");
+// The cue that runs now: the drop's animation, and on a first pick the slide's (the chip's unroll)
+// with where the words started. An add drawn while one runs carries it on from there.
+let running = { drop: null, slide: null, from: null };
+const runs = (animation) => Boolean(animation && animation.playState === "running");
+const kitMain = () => (typeof document.querySelector === "function" ? document.querySelector("#main") : null);
+
+// Where the place's own words start on the Kit line now ("atlas · Codex", after "From "), or null.
+export function placeStart() {
+  const place = kitMain() && kitMain().querySelector(".kit-line .kit-place");
+  const text = place && (place.lastElementChild || place).firstChild;
+  if (!text || text.nodeType !== 3 || !document.createRange) return null;
+  const at = text.data.startsWith(FROM) ? FROM.length : 0;
+  if (at >= text.data.length) return null;
+  const range = document.createRange();
+  range.setStart(text, at);
+  range.setEnd(text, at + 1);
+  return range.getBoundingClientRect().left;
+}
+
+// The cue on the page just drawn for a change of the picks from `was` to `now`; `before` is where
+// the place's words started before the draw (placeStart). The state is already there: this only
+// shows it, with transforms, opacity, clip-path, colour and the tick's stroke, never layout.
+export function kitMotion(was, now, before) {
+  const main = kitMain();
+  // A change that is not an add (a removal, Clear Kit, a change of place, a redraw) shows all at
+  // rest: no cue runs on the page after it, so none is carried on.
+  if (now.length <= was.length) running = { drop: null, slide: null, from: null };
+  if (reducedMotion.matches || !main || !main.querySelector) return;
+  const chip = main.querySelector('[data-focus="kit:line"]');
+  // A part of the cue, at the pace; `since` (real ms) starts it that far on. It gives its animation.
+  const play = (node, frames, { dur, delay = 0, ease = CALM, fill = "backwards", since = 0 }) => {
+    animateTo(node, frames, { dur: kitMs(dur), delay: kitMs(delay), ease, fill });
+    const animation = node && node.getAnimations ? node.getAnimations().at(-1) : null;
+    if (animation && since) animation.currentTime = since;
+    return animation;
+  };
+  // The first pick and the last removal: the place's words move to where they stand now, and on the
+  // first pick the chip unrolls from its left edge on the same time and curve, so the two never meet.
+  // An add drawn while that slide runs carries it on: the words from where they started, at its time.
+  const first = !was.length !== !now.length;
+  const slideOn = !first && now.length > was.length && runs(running.slide);
+  if (first || slideOn) {
+    const since = slideOn ? running.slide.currentTime : 0;
+    const from = slideOn ? running.from : before;
+    const after = placeStart();
+    const place = main.querySelector(".kit-line .kit-place");
+    if (from !== null && after !== null && from !== after) play(place, [{ transform: `translateX(${from - after}px)` }, { transform: "none" }], { dur: 280, since });
+    running = { ...running, slide: null, from };
+    if (chip && now.length) {
+      running.slide = play(chip, [{ clipPath: "inset(0 100% 0 0 round 7px)" }, { clipPath: "inset(0 0% 0 0 round 7px)" }], { dur: 280, since });
+      play(main.querySelector('[data-focus="kit:review"]'), [{ opacity: 0 }, { opacity: 1 }], { dur: 220, since });
+    }
+  }
+  if (!chip) return;
+  const spring = getComputedStyle(document.documentElement).getPropertyValue("--spring").trim() || CALM;
+  const layers = [...chip.querySelector(".kit-stack").children];
+  // The number rolls: the old one leaves up, the new one comes from below (down on a removal).
+  if (was.length && was.length !== now.length) {
+    const roll = chip.querySelector(".kit-roll");
+    const old = el("span", null, String(was.length));
+    old.setAttribute("aria-hidden", "true");
+    roll.prepend(old);
+    const up = now.length > was.length ? 1 : -1;
+    play(old, [{ transform: "none", opacity: 1 }, { transform: `translateY(${-70 * up}%)`, opacity: 0 }], { dur: 200, fill: "forwards" });
+    play(roll.lastElementChild, [{ transform: `translateY(${70 * up}%)`, opacity: 0 }, { transform: "none", opacity: 1 }], { dur: 260 });
+    // Removed by time: a hidden tab may never end an animation.
+    setTimeout(() => old.remove(), D(kitMs(200)));
+  }
+  // A layer that lights up or dims with the count.
+  [1, 2].forEach((at) => {
+    const lit = (count) => count > at;
+    if (was.length && lit(was.length) !== lit(now.length)) play(layers[at], [{ opacity: lit(was.length) ? 1 : 0.3 }, { opacity: lit(now.length) ? 1 : 0.3 }], { dur: 180, ease: "ease" });
+  });
+  if (!stackDrops(was, now, reducedMotion.matches)) return;
+  // The top sheet drops on from above, tilted, and settles; the two under it give and come back.
+  // An add while a drop runs carries that drop on from where it was, with the chip's swell and border.
+  const since = runs(running.drop) ? running.drop.currentTime : 0;
+  running.drop = play(layers[0], [{ transform: "translateY(-8px) rotate(-9deg)", opacity: 0 }, { opacity: 1, offset: 0.35 }, { transform: "none", opacity: 1 }], { dur: 320, ease: spring, since });
+  for (const layer of layers.slice(1)) play(layer, [{ transform: "none" }, { transform: "translateY(1.6px)" }, { transform: "none" }], { dur: 260, delay: 110, since });
+  // The chip swells a little, its border warm, and cools. It swells from its right edge, so it never
+  // comes nearer the place's words.
+  const swell = (scale) => ({ transform: scale, transformOrigin: "100% 50%" });
+  play(chip, [swell("none"), { ...swell("scale(1.03)"), offset: 0.3 }, swell("none")], { dur: 320, ease: "ease-out", since });
+  const route = getComputedStyle(document.documentElement).getPropertyValue("--route").trim();
+  if (route) play(chip, [{ borderColor: route }, {}], { dur: 520, ease: "ease-out", since });
+  // Each added row shows its state at once, all together and at no pace: the add glyph is gone from
+  // the first frame, the tick draws itself along its stroke and the row's fill comes in, within KIT_ROW_MS.
+  const added = new Set(now.filter((id) => !was.includes(id)));
+  [...main.querySelectorAll(".kit-pick.on")].filter((pick) => added.has(pick.dataset.kit)).forEach((pick) => {
+    const path = pick.querySelector(".kit-glyph-on path");
+    const length = path.getTotalLength ? path.getTotalLength() : 24;
+    const dash = `${length} ${length}`;
+    animateTo(pick, [{ backgroundColor: "transparent" }, {}], { dur: KIT_ROW_MS });
+    animateTo(path, [{ strokeDasharray: dash, strokeDashoffset: -length }, { strokeDasharray: dash, strokeDashoffset: 0 }], { dur: KIT_ROW_MS });
+  });
 }
 
 // The question before a change that would drop the picks: Clear and switch, or Cancel.

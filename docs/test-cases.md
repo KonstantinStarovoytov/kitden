@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-93 cases with a test · 8 with no test yet.
+103 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1115,8 +1115,8 @@ compares.
 | # | Step | Expect |
 |---|---|---|
 | 1 | In A, Library on website → **Share setup…** | No item is ticked; **Make Kit** is disabled; nothing is sent |
-| 2 | Tick review, team-tools and the private skill; **Make Kit** | The request holds only the project, client and item ids; "Shared · 1", "Left out · 2"; the private skill says "Skill · No public reference" |
-| 3 | On team-tools, **Choose a public copy…**; demo-owner/review-skills, **Search**, pick it; **Use for team-tools** | The request adds the catalog id and no download; "Shared · 2", "Left out · 1" |
+| 2 | Tick review, team-tools and the private skill; **Make Kit** | The request holds only the project, client and item ids; "Left out · 2", "In file · 1"; the private skill says "Skill · No public reference" |
+| 3 | On team-tools, **Choose a public copy…**; demo-owner/review-skills, **Search**, pick it; **Use for team-tools** | The request adds the catalog id and no download; "Left out · 1", "In file · 2" |
 | 4 | Open **Technical details** | The repository, commit and folder show |
 | 5 | **Download** | `kitden-kit.json`, byte for byte the server's text, with no private name |
 
@@ -1515,7 +1515,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 23</summary>
+<summary><b>Kit draft</b> · 33</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1527,7 +1527,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with frontend-design, a11y-check, ui-review, design-tokens, pr-review, test-plan, webapp-testing, write-docs and changelog in ~/.claude/skills. Open Library → List in atlas | **Share setup…** shows; no row has a Kit button |
-| 2 | Pick **UI & design**; Enter on **Choose project and client…**, then on **Claude Code** and **Choose** | **Add 4 to Kit**; Claude Code's tile in its column head carries a small folder and is the button "Change the Kit's client" |
+| 2 | Pick **UI & design**; Enter on **Choose project and client…**, then on **Claude Code** and **Choose** | **Add 4 to Kit**; Claude Code's tile in its column head carries a small stack and is the button "Change the Kit's client" |
 | 3 | Enter on **Add 4 to Kit** | It says **All added**; **Kit · 4** shows; "4 skills added to the Kit" is said |
 | 4 | Pick **Testing**. At 1280 px: arrows to test-plan, Tab, Enter. At 390 and 520 px: arrows to test-plan, Enter; Tab to **Add to Kit**, Enter; Esc | At 1280 px: a11y-check's button is pressed; **Kit · 5**; test-plan's button is pressed. At 390 and 520 px: no row has a Kit button to see or reach; **Kit · 5**; focus on **Remove from Kit** |
 | 5 | Enter on **Kit · N**; Enter on test-plan's remove | Every pick listed, then one fewer; focus is on another pick's remove |
@@ -1840,6 +1840,157 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as L73; **Testing**; **Add 3 to Kit**; **Review Kit** | "3 ready"; **Download** |
 | 2 | Open the Task menu; the server's scan ends | **Download** goes; **Review Kit** in the review |
+
+</details>
+<details>
+<summary>L93. The Kit's action stands next to Task</summary>
+
+**Why:** the action stood about 610 px from **Task**, many Tabs away, and the head moved when it took **Share setup…**'s place<br>
+**Test:** `test_kit_draft.py::test_the_bulk_action_stands_next_to_task`<br>
+**Browsers:** all three, every night, 390 and 1280 px wide
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L69. Note where **+ Add**, **Map** and **List** stand | — |
+| 2 | Pick **UI & design** by keys; Tab | Focus is on **Choose project and client…**; **Share setup…** is not shown; the head buttons have not moved |
+| 3 | Enter; **Claude Code**; **Choose**; focus **Task**, Tab | **Add 4 to Kit** has focus |
+| 4 | **Rescan** | The List is drawn again; **Add 4 to Kit** keeps focus and is still one Tab from **Task** |
+| 5 | — | At 1280 px its centre is within 200 px of **Task**'s. At 390 px it is under **Task**, inside the window, above the List, over no row |
+| 6 | Enter | **All added**; **Kit · 4**; the Kit line and the List have not moved; nor has the head |
+| 7 | **All items** | **Share setup…** shows; no Kit action; the head buttons are where they were |
+
+</details>
+<details>
+<summary>L94. The review shows what is left out first</summary>
+
+**Why:** with 49 ready, the one left out sat under them, out of sight<br>
+**Test:** `test_kit_draft.py::test_the_review_shows_what_is_left_out_first`<br>
+**Browsers:** all three, every night, 1280 × 800
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L86. **Other**, **Add 47 to Kit**; **Testing**, **Add 3 to Kit**; **Review Kit**, its answer giving 49 ready and one left out | "49 ready · 1 left out"; "Left out · 1" stands over "In file · 49"; the left-out row and its reason are in the panel's view, not scrolled |
+
+</details>
+<details>
+<summary>L95. Pick skills by task… from Share setup…</summary>
+
+**Why:** a person in **Share setup…** could not tell that the List gathers skills by task<br>
+**Test:** `test_kit_draft.py::test_pick_skills_by_task_from_share_setup`<br>
+**Browsers:** all three, every night; by mouse and by keys
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L69. Library's Map under All projects; **Share setup…**; atlas in its project menu | **Pick skills by task…** shows; the page is still on All projects |
+| 2 | Tick an item, then untick it | It hides, then shows again |
+| 3 | **Pick skills by task…** | The panel closes; Library → List in atlas (in the address); the **Task** menu is open and has focus |
+| 4 | Esc | The menu closes; focus is on **Task**; the same List and rows |
+| 5 | **UI & design** | **Add 4 to Kit**; "From atlas · Claude Code": the panel's client is the Kit's |
+
+</details>
+
+<details>
+<summary>L96. An add drops one sheet onto the Kit's stack</summary>
+
+**Why:** an add could show no sign of where it went, or one press could start the motion twice<br>
+**Test:** `test_kit_motion.py::test_an_add_drops_one_sheet_onto_the_stack`<br>
+**Browsers:** all three, every night; by mouse, by keys and by the bulk action
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L69, Claude Code chosen, UI & design on. Add ui-review; wait for the page to rest | **Kit · 1** |
+| 2 | Add a11y-check (by mouse, or Enter on its button), or press **Add 3 more** | One drop runs on the stack's top layer, its base time 320 ms divided by `KIT_PACE` (970 ms at 0.33); **Kit · 2** or **Kit · 4**; by keys, focus stays on the row's button |
+| 3 | Wait for the page to rest | No drop runs |
+| 4 | Mouse and keys: add two more, one right after the other | One drop runs, not two (L100) |
+
+</details>
+
+<details>
+<summary>L97. No drop on a removal, Clear Kit, a rescan or reduced motion</summary>
+
+**Why:** the motion could tell of an add that did not happen<br>
+**Test:** `test_kit_motion.py::test_no_drop_on_removal_clear_kit_rescan_or_reduced_motion`<br>
+**Browsers:** all three, every night; with motion and with reduced motion
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L96. **Add 4 to Kit** | **Kit · 4**. Reduced motion: nothing on the Kit line or a row's button moves |
+| 2 | Remove ui-review from its row | **Kit · 3**; the number rolls, nothing drops. Reduced motion: nothing moves |
+| 3 | **Rescan** | The List is drawn again; nothing on the Kit line moves |
+| 4 | **Kit · 3**, **Clear Kit** | The chip goes; nothing drops |
+
+</details>
+
+<details>
+<summary>L98. The Kit's motion moves no box, keeps focus and never hides the count</summary>
+
+**Why:** the motion could shift a row under the pointer, take focus, or run the chip over the place's words<br>
+**Test:** `test_kit_motion.py::test_the_cue_moves_no_box_keeps_focus_and_shows_the_picks`<br>
+**Browsers:** all three, every night; the first pick, and a bulk add after it
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L96. Focus the add (a row's, or **Add 3 more** after one pick), note the boxes | — |
+| 2 | Enter; read every frame for 1.8 s | The row's button, the Kit line and the first row keep their boxes; focus stays; the chip's number is the count of pressed rows at every frame |
+| 3 | First pick only: every frame | The chip's shown right edge stays 10 px or more left of "atlas · Claude Code" |
+
+</details>
+
+<details>
+<summary>L99. An added row shows its tick at once</summary>
+
+**Why:** a row could look unpicked while it is picked, and a press on it would then remove it<br>
+**Test:** `test_kit_motion.py::test_an_added_row_shows_its_tick_at_once`<br>
+**Browsers:** all three, every night; one add, and a bulk add after one pick
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L96. Add ui-review, or add it, wait for the page to rest and press **Add 3 more** | **Kit · 1** or **Kit · 4** |
+| 2 | Read the rows with their animations held at the press | In every added row the plus is gone and the tick starts to draw |
+| 3 | The same, held 250 ms after the press | Every added row's tick is whole, the last row's too |
+
+</details>
+
+<details>
+<summary>L100. A burst of adds lets one drop finish</summary>
+
+**Why:** each add of a burst could start the drop again, so the eye sees restart after restart<br>
+**Test:** `test_kit_motion.py::test_a_burst_of_adds_carries_one_drop_on`<br>
+**Browsers:** all three, every night; a second add 150 ms after the first, and one after the first drop has ended
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L96. Add ui-review; wait for the page to rest | **Kit · 1** |
+| 2 | Add a11y-check; 150 ms later add design-tokens | **Kit · 3**; one drop runs, at the time the first one had reached |
+| 3 | Instead, add design-tokens after the first drop has ended | One drop runs, just started |
+
+</details>
+
+<details>
+<summary>L101. The first pick's slide finishes through a second add</summary>
+
+**Why:** a second add while the place's words slide could make them and the chip jump to rest<br>
+**Test:** `test_kit_motion.py::test_the_first_picks_slide_finishes_through_a_second_add`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L96. Add ui-review; read where "atlas · Claude Code" starts every frame until rest | The largest step between two frames, for the next steps |
+| 2 | Remove it; wait for the page to rest. Add ui-review, and a11y-check 150 ms later; read every frame | **Kit · 2**; no step larger than step 1's (plus 1 px); the chip's shown right edge stays 10 px or more left of the words |
+
+</details>
+
+<details>
+<summary>L102. An add after a removal starts its own drop</summary>
+
+**Why:** an add right after a removal could carry on a drop that is no longer shown, so the sheet jumps back mid-fall<br>
+**Test:** `test_kit_motion.py::test_an_add_after_a_removal_starts_its_own_drop`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L96. Add ui-review; 150 ms later remove it, and add it again at once | **Kit · 1** |
+| 2 | Read the stack's drop and the first pick's slide | Both start from the beginning, not where the first drop had got to |
 
 </details>
 

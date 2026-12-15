@@ -17,6 +17,7 @@ export const SHARE_TITLE = "Share setup";
 export const MAKE = "Make Kit";
 export const DOWNLOAD = "Download";
 export const BACK = "Back";
+export const BY_TASK = "Pick skills by task…";
 export const CHOOSE_COPY = "Choose a public copy…";
 export const PICK_TITLE = "Choose a public copy";
 export const GITHUB = "Kitden will contact GitHub to download the public copy.";
@@ -24,7 +25,8 @@ export const GITHUB_MANY = "Kitden will contact GitHub to download the public co
 // The notice for `count` copies to download: one yes covers them all.
 export const githubNotice = (count) => (count > 1 ? GITHUB_MANY : GITHUB);
 export const FROM_GITHUB = "Download from GitHub";
-export const SHARED = "Shared";
+// The ready group: what the file holds. It is local and not sent, so not "Shared".
+export const IN_FILE = "In file";
 export const LEFT_OUT = "Left out";
 export const NO_ITEMS = "No plugins or skills here.";
 export const NOT_LISTED = "Could not read the items.";
@@ -304,7 +306,8 @@ function progress(label) {
 
 // A Kit's review in the panel, for both ways in: Share setup…'s step after its ticks, and the
 // Library's Review Kit (kit-draft.js). `session` is a shareSession whose review views come to
-// `show`. It shows the server's count line, what is shared and left out with each reason, the
+// `show`. It shows the server's count line, what is left out with each reason, then what is in the
+// file (left out first, so it is seen without scrolling), the
 // fields, Download (the current document only, on a press) and `back` ([label, fn]: Back to the
 // ticks, or Edit Kit to the List). Choose a public copy… opens the catalog in the panel's place and
 // comes back here. `head` is the panel's header: `listen()` once it shows, and while it shows a
@@ -324,7 +327,7 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
   const hold = () => (waits() ? action.setAttribute("aria-disabled", "true") : action.removeAttribute("aria-disabled"));
   const wait = progress("Making the Kit");
   const sharedHead = el("div", "add-group");
-  const shared = rowList(SHARED);
+  const shared = rowList(IN_FILE);
   const leftHead = el("div", "add-group");
   const left = rowList(LEFT_OUT);
   const github = el("p", "muted kit-note", GITHUB);
@@ -361,7 +364,7 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
       const leaving = fresh && ["doc", "none"].includes(view.state) ? view.excluded : [];
       shared.replaceChildren(...sharing.map((row) => shareRow(named(row.item), row.label)));
       left.replaceChildren(...leaving.map(leftRow));
-      sharedHead.textContent = `${SHARED} · ${sharing.length}`;
+      sharedHead.textContent = `${IN_FILE} · ${sharing.length}`;
       leftHead.textContent = `${LEFT_OUT} · ${leaving.length}`;
       const rows = fresh && view.state === "doc" ? kitFields(view.kit) : [];
       fields.replaceChildren(...(rows.length ? [technical(rows)] : []));
@@ -422,16 +425,17 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
     if (body.isConnected) (again || leave).focus({ preventScroll: true });
   };
 
-  body.append(note, action, wait, sharedHead, shared, leftHead, left, github, getCopy, fields, foot);
+  body.append(note, action, wait, leftHead, left, github, getCopy, sharedHead, shared, fields, foot);
   return { body, show, listen };
 }
 
 // Share setup…: the place and the items to tick, then, a step on, the review (kitReview) with Back.
-export function openShare() {
+// While nothing is ticked, Pick skills by task… hands the place shown to `byTask(project, client)`.
+export function openShare({ byTask = null } = {}) {
   const head = header("Library", SHARE_TITLE, null);
   const clients = clientsHere();
-  const project = startProject();
-  const client = clients[0] || "";
+  const place = { project: startProject(), client: clients[0] || "" };
+  const { project, client } = place;
 
   const pickBody = el("div", "body add-body kit-body");
   const pickNote = el("p", "muted kit-note");
@@ -442,6 +446,9 @@ export function openShare() {
   picks.setAttribute("role", "group");
   picks.setAttribute("aria-label", "Items");
   const make = button(MAKE, () => toReview(), "btn primary share-make");
+  const toTask = byTask ? button(BY_TASK, () => byTask(place.project, place.client), "btn ghost small kit-by-task") : null;
+  // An action, as the bulk add: its icon in the small button.
+  if (toTask) toTask.prepend(icon("stack-add", 14));
   let drawnItems = null;
 
   const showPick = (view) => {
@@ -466,6 +473,7 @@ export function openShare() {
     }
     make.hidden = view.state !== "pick";
     make.disabled = !(view.picked && view.picked.length);
+    if (toTask) toTask.hidden = Boolean(view.picked && view.picked.length);
   };
 
   const PICKING = ["choose", "listing", "unlisted", "empty", "pick"];
@@ -486,10 +494,16 @@ export function openShare() {
 
   const target = kitTarget({
     prefix: "share", project, client, clients,
-    onProject: (id) => session.target({ project: id }).catch(reportError),
-    onClient: (id) => session.target({ client: id }).catch(reportError),
+    onProject: (id) => {
+      place.project = id;
+      return session.target({ project: id }).catch(reportError);
+    },
+    onClient: (id) => {
+      place.client = id;
+      return session.target({ client: id }).catch(reportError);
+    },
   });
-  pickBody.append(target.node, pickNote, listAgain, listWait, picks, make);
+  pickBody.append(...[target.node, toTask, pickNote, listAgain, listWait, picks, make].filter(Boolean));
   openPanel([head, pickBody]);
   target.place();
   review.listen();

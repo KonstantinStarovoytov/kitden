@@ -18,6 +18,10 @@ test('every action label has hover words, or is known to say it all', () => {
   assert.deepEqual(labels.filter((label) => !tipFor(label) && !SAYS_IT_ALL.has(label)), []);
 });
 
+test("Pick skills by task… says the Kit builder's words, no new ones", () => {
+  assert.equal(tipFor('Pick skills by task…'), tipFor('Add 4 to Kit'));
+});
+
 test('hover words never repeat a plain label', () => {
   for (const label of ['Close', 'Done', 'Cancel', 'Cancel all', 'Details', 'More', 'Map', 'List', 'Remove', 'Preview', 'Sign in', 'Show all', 'Try again', 'Take it out', 'Add to Codex…']) {
     assert.equal(tipFor(label), null, label);
