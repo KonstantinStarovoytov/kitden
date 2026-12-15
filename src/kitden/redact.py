@@ -169,18 +169,33 @@ _SECRET_SHAPES = (
     re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s/@:]+:[^\s/@]+@"),
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
 )
-_SECRET_FIELD = re.compile(
-    r"(?i)(?:password|passwd|api[_-]?key|secret|token|authorization)[\"']?\s*[:=]\s*[\"']?"
-    r"(?:(?:bearer|basic|token)\s+)?(?P<value>\S{8,})"
+# A field name, then `:` or `=`, then the rest of its line.
+_FIELD = re.compile(r"(?<![A-Za-z0-9_-])(?P<name>[A-Za-z0-9_-]+)[\"']?\s*[:=](?P<rest>[^\n]*)")
+_FIELD_WORD = re.compile(
+    r"(?i)password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|authorization"
 )
-_PLACEHOLDER = re.compile(r"(?i)[$<{]|your|my|example|xxx|changeme")
+_REFERENCE_START = ("$", "<", "{", "process.env", "os.environ", "env.")
+
+
+def _secret_word(word: str) -> bool:
+    """8 or more characters with a letter and a digit, and not a reference to a value."""
+    return (
+        len(word) >= 8
+        and any(c.isalpha() for c in word)
+        and any(c.isdigit() for c in word)
+        and not word.startswith(_REFERENCE_START)
+    )
 
 
 def likely_secret(text: str) -> bool:
     """True when `text` likely holds a secret value. Some harmless text may count too."""
     if any(shape.search(text) for shape in _SECRET_SHAPES):
         return True
-    return any(not _PLACEHOLDER.match(m.group("value")) for m in _SECRET_FIELD.finditer(text))
+    return any(
+        _FIELD_WORD.search(m.group("name"))
+        and any(_secret_word(w) for w in re.split(r"[\s\"'`]+", m.group("rest")))
+        for m in _FIELD.finditer(text)
+    )
 
 
 def masked_command(command: list[str]) -> list[str]:

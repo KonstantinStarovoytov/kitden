@@ -31,8 +31,10 @@ MAX_NAME = 60
 EXTENSIONS = frozenset({".md", ".markdown", ".txt", ".json", ".yaml", ".yml", ".csv"})
 TOP = ("format", "version", "kit", "skills")
 FILE_FIELDS = ("path", "size", "sha256", "text")
-# Bidi controls: they can make a name read as another.
-BIDI = frozenset([*range(0x202A, 0x202F), *range(0x2066, 0x206A)])
+# Bidi controls (they can make a name read as another) and the byte order mark.
+HIDDEN = frozenset([*range(0x202A, 0x202F), *range(0x2066, 0x206A), 0xFEFF])
+# Control, line break, lone surrogate, private use and unassigned characters.
+NOT_IN_NAME = ("Cc", "Zl", "Zp", "Cs", "Co", "Cn")
 
 
 @dataclass(frozen=True)
@@ -74,10 +76,10 @@ def clean_name(text: str) -> str:
 
 def name_problem(text: str) -> str | None:
     """Why a Kit's name cannot be used: "control", "length" or "secret"; None when it can."""
-    if any(unicodedata.category(c) in ("Cc", "Zl", "Zp") or ord(c) in BIDI for c in text):
+    if any(unicodedata.category(c) in NOT_IN_NAME or ord(c) in HIDDEN for c in text):
         return "control"
     name = clean_name(text)
-    if not 1 <= len(name) <= MAX_NAME:
+    if not 1 <= len(name) <= MAX_NAME or not any(c.isalnum() for c in name):
         return "length"
     return "secret" if likely_secret(name) else None
 
@@ -95,6 +97,11 @@ def _plain(text: str) -> bool:
         text.encode()
         return True
     return False
+
+
+def _lines(text: str) -> str:
+    """Line ends as a file read from disk has them (`read_text` turns \\r\\n and \\r into \\n)."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def path_ok(path: str) -> bool:
@@ -135,6 +142,7 @@ def declared_name(skill_md_text: str) -> tuple[Literal["none", "one", "unclear"]
     """The `name:` in SKILL.md's front matter. "unclear" when there are two, when it is blank,
     or when Kitden's two readers of it (`clients.base.skill_name` and `views.skills
     .front_matter`, with and without comments) would read it differently."""
+    skill_md_text = _lines(skill_md_text)
     head = skill_md_text.split("---", 2)
     if len(head) == 3:
         keys = [m.group(1) for line in head[1].splitlines() if (m := KEY_LINE.match(line))]
@@ -195,10 +203,11 @@ _COMMAND = re.compile(r"(?:^|\s)!`|^\s*```!", re.M)
 def runs_commands(skill: PackageSkill) -> bool:
     """True when Claude Code would run a command from this skill once it is used."""
     for f in skill.files:
-        head = f.text.split("---", 2)
+        text = _lines(f.text)
+        head = text.split("---", 2)
         if f.path == "SKILL.md" and len(head) == 3 and _HOOKS.search(head[1]):
             return True
-        if PurePosixPath(f.path).suffix.lower() in (".md", ".markdown") and _COMMAND.search(f.text):
+        if PurePosixPath(f.path).suffix.lower() in (".md", ".markdown") and _COMMAND.search(text):
             return True
     return False
 

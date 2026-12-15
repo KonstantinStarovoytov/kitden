@@ -60,20 +60,23 @@ line break at the end.
 - The whole file is at most 2 MiB, holds at most 100 files, and at most 50 items: Kit rows and
   skills together.
 - No field appears twice in any object.
-- `name`: 1 to 60 characters after trimming spaces; no control characters, line breaks or
-  text-direction marks; nothing that looks like a password or token.
+- `name`: 1 to 60 characters after trimming spaces, with at least one letter or digit; no
+  control characters, line breaks, text-direction marks, byte order mark, or private-use,
+  unassigned or lone surrogate characters; nothing that looks like a password or token. That
+  check is a guess and can miss a secret.
 - A skill's name: letters, digits, `.`, `_` and `-`, starting with a letter or digit, up to 100
   characters, not ending in `.`. No two skills share a name, ignoring case, and a skill does not
   share a name with a skill row of `kit`.
 - A path: relative, with `/` between parts, at most 512 characters and 12 parts. Each part
   follows the skill-name rule, may start with one `.`, and is not `.git`.
 - A file type is one of `.md`, `.markdown`, `.txt`, `.json`, `.yaml`, `.yml`, `.csv`.
-- `text` holds no NUL character.
+- `text` holds no NUL character and no lone surrogate.
 - Each skill has exactly one `SKILL.md`, at its top. No other file or folder is named
   `skill.md` in any case, and no part is `.claude-plugin`.
 - Two paths may not differ only in case, at any level (`Docs/a.md` and `docs/b.md`), and a
   file may not also be a folder (`a.md` and `a.md/b.md`).
-- If `SKILL.md` has a `name:` in its front matter, it has exactly one, equal to the skill's name.
+- If `SKILL.md` has a `name:` in its front matter, it has exactly one, equal to the skill's name,
+  and every Kitden reader reads it the same way (so `name: x # note` is refused).
 
 A file that breaks any rule is refused as a whole, with a short reason.
 

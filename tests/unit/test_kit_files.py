@@ -438,3 +438,37 @@ def test_the_format_page_example_reads():
     doc = read_kit_document(example)
     assert [s.name for s in doc.skills] == ["notes"] and doc.name == "Notes"
     assert len(page.splitlines()) < 90
+
+
+# --- Fix round 1 ----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text", ["intro---\rname: other\r---\rBody\n", "x\n---\rname: other\r---\n"]
+)
+def test_a_name_after_lone_carriage_returns_is_read_as_on_disk(text, caplog):
+    assert declared_name(text) != ("none", None)
+    assert (
+        refused(one(file_row("SKILL.md", text)), caplog) == "Skill 1: SKILL.md names another skill."
+    )
+
+
+def test_hooks_after_lone_carriage_returns_run_commands():
+    text = "---\rdescription: d\rhooks:\r  a: b\r---\r"
+    assert runs_commands(PackageSkill("x", (package_file("SKILL.md", text),)))
+
+
+@pytest.mark.parametrize(
+    ("name", "problem"),
+    [
+        ("\ud800", "control"),  # a lone surrogate cannot be written back
+        ("﻿Notes", "control"),  # JavaScript trim drops it; Python strip does not
+        ("￿", "control"),  # unassigned
+        ("a", "control"),  # private use
+        ("​", "length"),  # nothing visible
+        ("-- --", "length"),
+    ],
+)
+def test_names_that_cannot_travel(name, problem, caplog):
+    assert name_problem(name) == problem
+    assert refused(package(name=name), caplog) == "name is not valid."

@@ -228,6 +228,14 @@ def test_redact_line_hides_secrets_in_free_text(line, want):
         ("password: your-password-here", False),
         ("secret: {{ secrets.KEY }}", False),
         ("TOKEN=ChangeMe-later-on", False),
+        ("SECRET_KEY = 'ab12cd34ef56'", True),
+        ("aws_secret_access_key = wJalrXUtnFEMI7K7MDENG", True),
+        ('private_key: "a1b2c3d4e5f6"', True),
+        ('"apiKey": "k9k9k9k9k9"', True),
+        ("password: required", False),
+        ("token=automatic", False),
+        ("apiKey: process.env.API_KEY", False),
+        ("max_tokens: 4096", False),
     ],
 )
 def test_likely_secret(text, secret):
