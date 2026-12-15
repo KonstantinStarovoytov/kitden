@@ -12,7 +12,7 @@
         "ref": "release"
       },
       "displayName": "Kitden",
-      "description": "Ask what your coding agents load and whether your skills fit. Uses the Kitden program and offers to install it.",
+      "description": "Ask what your coding agents load and whether your skills fit. Uses the Kitden program, which you install yourself.",
       "keywords": ["mcp", "setup", "claude-code", "codex", "cursor"]
     }
   ]
