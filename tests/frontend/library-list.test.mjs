@@ -1040,7 +1040,7 @@ test("a skill's Details follow a project change once its rows are in, so they ke
 
 // The Kit draft in the List (kit-draft.js): the plan's ten example skills in project a, Codex the
 // only client shown. Each skill's map entry names Codex's copy; skill-creator is built in.
-const { draftOf, draftPicks, dropDraft } = await import('../../src/kitden/web/static/js/kit-draft.js');
+const { draftOf, draftPicks, dropDraft, holdDraft, KIT_PACE, kitMs, stackDrops } = await import('../../src/kitden/web/static/js/kit-draft.js');
 const { loadLibraryMap } = await import('../../src/kitden/web/static/js/store.js');
 const EXAMPLE = [
   ['frontend-design', ['ui-design']], ['a11y-check', ['ui-design', 'testing']], ['ui-review', ['ui-design', 'code-review']],
@@ -1083,6 +1083,13 @@ const slot = () => walk(main).find((n) => ['share:open', 'kit:add', 'kit:choose'
 const kitButton = (name) => walk(main).find((n) => n.classList.contains('kit-pick') && n.parentNode === walk(rowOf(`item:r-${name}`)).find((m) => m.classList.contains('tg-name')));
 const press = async (n) => { n.listeners.click[0]({ target: n }); await flush(); };
 const kitLineNode = () => walk(main).find((n) => n.classList.contains('kit-line')) || null;
+// Kit · N as it reads: the words, then the number (a number rolling out is hidden from a reader).
+const kitCount = () => {
+  const toggle = node(main, 'kit:line');
+  return toggle ? walk(toggle).filter((n) => n.getAttribute('aria-hidden') !== 'true').map((n) => n.textContent).join('') : null;
+};
+// The icons a node draws, by name.
+const icons = (n) => walk(n).filter((m) => m.tagName === 'svg').map((m) => m.dataset.icon);
 const picked = () => draftPicks().map((pick) => pick.name);
 async function endKit() {
   dropDraft();
@@ -1160,7 +1167,7 @@ test('the plan example: UI & design adds 4, Testing adds 2 more, again adds noth
     assert.deepEqual(asked, []);
     assert.deepEqual(picked(), ['frontend-design', 'a11y-check', 'ui-review', 'design-tokens']);
     assert.equal(slot().textContent, 'All added');
-    assert.ok(texts(kitLineNode()).includes('Kit · 4'));
+    assert.equal(kitCount(), 'Kit · 4');
     assert.ok(texts(kitLineNode()).some((t) => t.includes('Codex')));
     await pickTask('Testing');
     assert.deepEqual(rowIds(), ['group:skills', 'item:r-a11y-check', 'item:r-test-plan', 'item:r-webapp-testing']);
@@ -1191,7 +1198,7 @@ test('with a task on and a known place the Kit line stands before the first pick
     assert.equal(node(main, 'kit:line'), null);
     assert.equal(node(main, 'kit:review'), null);
     await press(kitButton('test-plan'));
-    assert.deepEqual(texts(kitLineNode()), ['Kit · 1', 'atlas · Codex', 'Review Kit']);
+    assert.deepEqual(texts(kitLineNode()), ['Kit · ', '1', 'atlas · Codex', 'Review Kit']);
     // The last removal brings the place back, in the same line.
     await press(kitButton('test-plan'));
     assert.deepEqual(texts(kitLineNode()), ['From atlas · Codex']);
@@ -1206,6 +1213,57 @@ test('with a task on and a known place the Kit line stands before the first pick
   } finally {
     await endKit();
   }
+});
+
+test('the Kit builder draws no folder: a stack of layers beside Kit · N, a plus over two layers to add', async () => {
+  const stack = () => walk(node(main, 'kit:line')).find((n) => n.dataset.icon === 'layers');
+  // Every icon of the Kit builder: its action, its line, the rows' buttons and the client's mark.
+  const kitIcons = () => walk(main).filter((n) => n === slot() || n.classList.contains('kit-line') || n.classList.contains('kit-pick') || n.dataset.focus === 'kit:client').flatMap(icons);
+  try {
+    await showKit();
+    await pickTask('Testing');
+    assert.deepEqual(icons(slot()), ['stack-add']);
+    assert.deepEqual(icons(kitButton('test-plan')), ['stack-add', 'check']);
+    await press(kitButton('test-plan'));
+    // Picked, the row's button shows the tick (the add glyph stays, hidden, for the motion).
+    assert.ok(kitButton('test-plan').classList.contains('on'));
+    assert.deepEqual(icons(kitButton('test-plan')), ['stack-add', 'check']);
+    assert.deepEqual(icons(node(main, 'kit:line')), ['layers', 'chevron-down']);
+    // The layers above the count are dim: one pick lights the top one, two two, three all.
+    assert.equal(stack().dataset.n, '1');
+    await press(kitButton('webapp-testing'));
+    assert.equal(stack().dataset.n, '2');
+    await press(slot());
+    assert.equal(kitCount(), 'Kit · 3');
+    assert.equal(stack().dataset.n, '3');
+    assert.equal(kitIcons().some((name) => name.startsWith('folder')), false);
+    // The Kit's client in a List of several clients carries the stack too.
+    dropDraft();
+    await showKit({ list: kitList({ columns: COLUMNS }) });
+    holdDraft('a', 'codex');
+    await pickTask('Testing');
+    assert.equal(icons(node(grid().children[0], 'kit:client')).at(-1), 'layers');
+    assert.equal(kitIcons().some((name) => name.startsWith('folder')), false);
+  } finally {
+    await endKit();
+  }
+});
+
+test('the Kit\'s stack drops a sheet only on an add that went in, never under reduced motion', () => {
+  // An add from a row, by keys or from Details, and a bulk add of several: one drop.
+  assert.equal(stackDrops([], ['a'], false), true);
+  assert.equal(stackDrops(['a'], ['a', 'b'], false), true);
+  assert.equal(stackDrops(['a'], ['a', 'b', 'c', 'd', 'e'], false), true);
+  // A removal, Clear Kit, a redraw and a refused add (the picks as they were): none.
+  assert.equal(stackDrops(['a', 'b'], ['a'], false), false);
+  assert.equal(stackDrops(['a', 'b'], [], false), false);
+  assert.equal(stackDrops(['a', 'b'], ['a', 'b'], false), false);
+  // Reduced motion: none.
+  assert.equal(stackDrops(['a'], ['a', 'b'], true), false);
+  assert.equal(stackDrops([], ['a', 'b'], true), false);
+  // The pace: every time of the cue is the mockup's own divided by one constant.
+  assert.equal(KIT_PACE, 0.33);
+  assert.equal(Math.round(kitMs(320)), 970);
 });
 
 test('the note on where an Add goes shows only with a "+" in sight, so none stands under the Kit line', async () => {
@@ -1397,7 +1455,7 @@ test('the Kit line lists every pick, removes one, Clear Kit keeps the task, the 
     assert.equal(node(main, 'kit:remove:c-ui-review').getAttribute('aria-label'), 'Remove ui-review from Kit');
     await press(node(main, 'kit:remove:c-ui-review'));
     assert.deepEqual(chips(), ['frontend-design', 'a11y-check', 'design-tokens']);
-    assert.ok(texts(kitLineNode()).includes('Kit · 3'));
+    assert.equal(kitCount(), 'Kit · 3');
     // Escape on the line closes the list, from Kit · N too; with the list shut it does nothing.
     const escape = () => kitLineNode().listeners.keydown[0]({ key: 'Escape', preventDefault() {} });
     escape();
@@ -1415,7 +1473,7 @@ test('the Kit line lists every pick, removes one, Clear Kit keeps the task, the 
     await press(kitButton('test-plan'));
     await pickTask('All items');
     assert.deepEqual(picked(), ['test-plan']);
-    assert.ok(texts(kitLineNode()).includes('Kit · 1'));
+    assert.equal(kitCount(), 'Kit · 1');
     await press(node(main, 'kit:line'));
     await press(node(main, 'kit:remove:c-test-plan'));
     assert.equal(kitLineNode(), null);
@@ -1455,7 +1513,7 @@ test('Details, Differences and the Map keep the draft; the line comes back on In
     assert.equal(slot().textContent, 'Share setup…');
     state.mode = 'list';
     await showKit();
-    assert.ok(texts(kitLineNode()).includes('Kit · 4'));
+    assert.equal(kitCount(), 'Kit · 4');
   } finally {
     state.mode = 'list';
     await endKit();
@@ -1751,7 +1809,7 @@ test("back in the Kit's project, the question the page asked goes: the Kit line,
     // Back, as the browser's Back or the top bar does it: nothing is switched any more.
     await redraw('a');
     assert.equal(texts(main).includes('Clear this Kit and switch?'), false);
-    assert.ok(texts(kitLineNode()).includes('Kit · 4'));
+    assert.equal(kitCount(), 'Kit · 4');
     assert.equal(node(main, 'kit:review').textContent, 'Review Kit');
     assert.equal(picked().length, 4);
   } finally {

@@ -1,0 +1,191 @@
+"""The Kit's one motion: an add drops a sheet onto the stack beside Kit · N, once, by mouse, by
+keys or in bulk; a removal, Clear Kit, a rescan and reduced motion drop none. While it runs no
+row or control changes its box and focus stays; on the first pick the chip unrolls clear of
+the place text, and the number on the chip is the picks' at every frame."""
+
+import pytest
+from playwright.sync_api import expect
+
+from tests.browser.test_kit_draft import (  # the sample with the nine example skills
+    before_start,  # noqa: F401
+    choose_claude_code,
+    press,
+    redrawn,
+)
+
+pytestmark = pytest.mark.browser
+
+STILL = "() => document.getAnimations().every(a => a.playState !== 'running')"
+
+# The drops running now: animations on the stack's top layer, read on the page as drawn.
+DROPS = """() => document.getAnimations().filter(a => {
+  const t = a.effect && a.effect.target;
+  return t && t.isConnected && t.matches('#main .kit-stack > path:first-child');
+}).map(a => a.effect.getTiming().duration)"""
+
+# Every scripted animation inside the Kit line or a row's Kit button (a hover colour's CSS
+# transition is not the cue).
+KIT_MOTION = """() => document.getAnimations().filter(a => {
+  const t = a.effect && a.effect.target;
+  return !(a instanceof CSSTransition) && t && t.isConnected
+    && t.closest('#main .kit-line, #main .kit-pick');
+}).length"""
+
+# The boxes that must not move: the row's button, the Kit line and the first row; and focus.
+BOXES = """(label) => {
+  const box = (n) => { const b = n.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; };
+  const pick = [...document.querySelectorAll('#main .kit-pick')]
+    .find(n => [` ${label} from Kit`, ` ${label} to Kit`]
+      .some(end => n.getAttribute('aria-label').endsWith(end)));
+  return {
+    pick: box(pick),
+    line: box(document.querySelector('#main .kit-line')),
+    row: box(document.querySelector('#main [role="row"][data-row^="item:"]')),
+    focus: document.activeElement && document.activeElement.dataset.focus,
+  };
+}"""
+
+# Each frame for `ms`: the boxes, the chip's shown right edge, where the place text starts, the
+# number the chip shows and the picks the rows show, all read in one frame.
+SAMPLE = (
+    """async ([label, ms]) => {
+  const boxes = """
+    + BOXES
+    + """;
+  const out = [];
+  const end = performance.now() + ms;
+  while (performance.now() < end) {
+    await new Promise(r => requestAnimationFrame(r));
+    const chip = document.querySelector('#main [data-focus="kit:line"]');
+    const place = document.querySelector('#main .kit-line .kit-place');
+    const text = place && (place.lastElementChild || place).firstChild;
+    let gap = null;
+    if (chip && text) {
+      const range = document.createRange();
+      range.setStart(text, 0);
+      range.setEnd(text, 1);
+      const left = range.getBoundingClientRect().left;
+      const clip = getComputedStyle(chip).clipPath;
+      const m = /inset\\(([^)]*)\\)/.exec(clip);
+      const right = m ? m[1].split(' round')[0].trim().split(/\\s+/) : [];
+      const inset = right.length ? right[right.length === 1 ? 0 : 1] : '0px';
+      const b = chip.getBoundingClientRect();
+      const cut = inset.endsWith('%') ? b.width * parseFloat(inset) / 100 : parseFloat(inset) || 0;
+      gap = left - (b.right - cut);
+    }
+    const shown = chip
+      ? [...chip.querySelectorAll('.kit-roll > span:not([aria-hidden="true"])')]
+        .map(s => s.textContent).join('')
+      : '0';
+    const picks = document.querySelectorAll('#main .kit-pick[aria-pressed="true"]').length;
+    out.push({ ...boxes(label), gap, shown, picks });
+  }
+  return out;
+}"""
+)
+
+
+def ready(page, width: int = 1280, motion: str = "no-preference"):
+    page.emulate_media(reduced_motion=motion)
+    main = choose_claude_code(page, width)
+    page.wait_for_function(STILL)
+    return main
+
+
+@pytest.mark.parametrize("way", ["mouse", "keys", "bulk"])
+def test_an_add_drops_one_sheet_onto_the_stack(page, demo, way):
+    main = ready(page)
+    line = main.locator('[data-focus="kit:line"]')
+    # A first pick, then let it rest.
+    main.get_by_role("button", name="Add ui-review to Kit").click()
+    expect(line).to_have_text("Kit · 1")
+    page.wait_for_function(STILL)
+    if way == "mouse":
+        main.get_by_role("button", name="Add a11y-check to Kit").click()
+    elif way == "keys":
+        target = main.get_by_role("button", name="Add a11y-check to Kit")
+        target.focus()
+        page.keyboard.press("Enter")
+        # The press moves no focus.
+        expect(main.get_by_role("button", name="Remove a11y-check from Kit")).to_be_focused()
+    else:
+        press(page, main.locator('[data-focus="kit:add"]'))
+    drops = page.evaluate(DROPS)
+    expect(line).to_have_text("Kit · 4" if way == "bulk" else "Kit · 2")
+    assert len(drops) == 1, drops
+    # The drop is the mockup's 320 ms at the pace ⅓.
+    assert 960 <= drops[0] <= 980, drops
+    page.wait_for_function(STILL)
+    assert page.evaluate(DROPS) == []
+    # A fast second add restarts the drop: one runs, not two.
+    if way != "bulk":
+        main.get_by_role("button", name="Add design-tokens to Kit").click()
+        main.get_by_role("button", name="Add frontend-design to Kit").click()
+        assert len(page.evaluate(DROPS)) == 1
+
+
+@pytest.mark.parametrize("motion", ["no-preference", "reduce"])
+def test_no_drop_on_removal_clear_kit_rescan_or_reduced_motion(page, demo, motion):
+    main = ready(page, motion=motion)
+    line = main.locator('[data-focus="kit:line"]')
+    press(page, main.locator('[data-focus="kit:add"]'))
+    expect(line).to_have_text("Kit · 4")
+    if motion == "reduce":
+        # Reduced motion: the add shows its state, and nothing moves.
+        assert page.evaluate(DROPS) == []
+        assert page.evaluate(KIT_MOTION) == 0
+        main.get_by_role("button", name="Remove ui-review from Kit").click()
+        expect(line).to_have_text("Kit · 3")
+        assert page.evaluate(KIT_MOTION) == 0
+        return
+    page.wait_for_function(STILL)
+    # A removal: the number rolls down, nothing drops.
+    main.get_by_role("button", name="Remove ui-review from Kit").click()
+    assert page.evaluate(DROPS) == []
+    assert page.evaluate(KIT_MOTION) > 0
+    expect(line).to_have_text("Kit · 3")
+    page.wait_for_function(STILL)
+    # A rescan draws the List again: nothing drops.
+    redrawn(page, '#main [data-focus="kit:line"]', "document.getElementById('rescan').click()")
+    assert page.evaluate(DROPS) == []
+    assert page.evaluate(KIT_MOTION) == 0
+    # Clear Kit: the chip goes at once, and nothing drops.
+    press(page, line)
+    press(page, main.locator('[data-focus="kit:clear"]'))
+    expect(main.locator(".kit-open")).to_have_count(0)
+    assert page.evaluate(DROPS) == []
+
+
+@pytest.mark.parametrize("pick", ["first", "bulk"])
+def test_the_cue_moves_no_box_keeps_focus_and_shows_the_picks(page, demo, pick):
+    """Measured before, during and after, each in one read: the row's button, the Kit line and
+    the first row keep their boxes; focus stays; the chip's number is the picks' at every frame;
+    on the first pick the chip's shown edge stays 10 px or more left of the place text."""
+    main = ready(page)
+    line = main.locator('[data-focus="kit:line"]')
+    if pick == "bulk":
+        main.get_by_role("button", name="Add ui-review to Kit").click()
+        expect(line).to_have_text("Kit · 1")
+        page.wait_for_function(STILL)
+        target = main.locator('[data-focus="kit:add"]')
+        label = "ui-review"
+    else:
+        target = main.get_by_role("button", name="Add ui-review to Kit")
+        label = "ui-review"
+    target.focus()
+    before = page.evaluate(BOXES, label)
+    page.keyboard.press("Enter")
+    frames = page.evaluate(SAMPLE, [label, 1800])
+    after = page.evaluate(BOXES, label)
+    assert len(frames) > 20, len(frames)
+    for frame in [*frames, after]:
+        for key in ("pick", "line", "row", "focus"):
+            assert frame[key] == before[key], (key, before[key], frame[key])
+    assert all(f["shown"] == str(f["picks"]) for f in frames), [
+        (f["shown"], f["picks"]) for f in frames if f["shown"] != str(f["picks"])
+    ][:5]
+    if pick == "first":
+        gaps = [f["gap"] for f in frames if f["gap"] is not None]
+        # At rest the gap is the line's own 10 px; Firefox reads it a few thousandths short.
+        assert len(gaps) > 20 and min(gaps) >= 10 - 0.01, (min(gaps), gaps[:10])
+    page.wait_for_function(STILL)

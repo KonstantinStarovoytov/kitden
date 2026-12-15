@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-95 cases with a test · 8 with no test yet.
+98 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1501,7 +1501,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 26</summary>
+<summary><b>Kit draft</b> · 29</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1513,7 +1513,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with frontend-design, a11y-check, ui-review, design-tokens, pr-review, test-plan, webapp-testing, write-docs and changelog in ~/.claude/skills. Open Library → List in atlas | **Share setup…** shows; no row has a Kit button |
-| 2 | Pick **UI & design**; Enter on **Choose project and client…**, then on **Claude Code** and **Choose** | **Add 4 to Kit**; Claude Code's tile in its column head carries a small folder and is the button "Change the Kit's client" |
+| 2 | Pick **UI & design**; Enter on **Choose project and client…**, then on **Claude Code** and **Choose** | **Add 4 to Kit**; Claude Code's tile in its column head carries a small stack and is the button "Change the Kit's client" |
 | 3 | Enter on **Add 4 to Kit** | It says **All added**; **Kit · 4** shows; "4 skills added to the Kit" is said |
 | 4 | Pick **Testing**. At 1280 px: arrows to test-plan, Tab, Enter. At 390 and 520 px: arrows to test-plan, Enter; Tab to **Add to Kit**, Enter; Esc | At 1280 px: a11y-check's button is pressed; **Kit · 5**; test-plan's button is pressed. At 390 and 520 px: no row has a Kit button to see or reach; **Kit · 5**; focus on **Remove from Kit** |
 | 5 | Enter on **Kit · N**; Enter on test-plan's remove | Every pick listed, then one fewer; focus is on another pick's remove |
@@ -1872,6 +1872,53 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 3 | **Pick skills by task…** | The panel closes; Library → List in atlas (in the address); the **Task** menu is open and has focus |
 | 4 | Esc | The menu closes; focus is on **Task**; the same List and rows |
 | 5 | **UI & design** | **Add 4 to Kit**; "From atlas · Claude Code": the panel's client is the Kit's |
+
+</details>
+
+<details>
+<summary>L95. An add drops one sheet onto the Kit's stack</summary>
+
+**Why:** an add could show no sign of where it went, or one press could start the motion twice<br>
+**Test:** `test_kit_motion.py::test_an_add_drops_one_sheet_onto_the_stack`<br>
+**Browsers:** all three, every night; by mouse, by keys and by the bulk action
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L69, Claude Code chosen, UI & design on. Add ui-review; wait for the page to rest | **Kit · 1** |
+| 2 | Add a11y-check (by mouse, or Enter on its button), or press **Add 3 more** | One drop runs on the stack's top layer, 970 ms long (320 ms at the pace ⅓); **Kit · 2** or **Kit · 4**; by keys, focus stays on the row's button |
+| 3 | Wait for the page to rest | No drop runs |
+| 4 | Mouse and keys: add two more, one right after the other | One drop runs, not two |
+
+</details>
+
+<details>
+<summary>L96. No drop on a removal, Clear Kit, a rescan or reduced motion</summary>
+
+**Why:** the motion could tell of an add that did not happen<br>
+**Test:** `test_kit_motion.py::test_no_drop_on_removal_clear_kit_rescan_or_reduced_motion`<br>
+**Browsers:** all three, every night; with motion and with reduced motion
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L95. **Add 4 to Kit** | **Kit · 4**. Reduced motion: nothing on the Kit line or a row's button moves |
+| 2 | Remove ui-review from its row | **Kit · 3**; the number rolls, nothing drops. Reduced motion: nothing moves |
+| 3 | **Rescan** | The List is drawn again; nothing on the Kit line moves |
+| 4 | **Kit · 3**, **Clear Kit** | The chip goes; nothing drops |
+
+</details>
+
+<details>
+<summary>L97. The Kit's motion moves no box, keeps focus and never hides the count</summary>
+
+**Why:** the motion could shift a row under the pointer, take focus, or run the chip over the place's words<br>
+**Test:** `test_kit_motion.py::test_the_cue_moves_no_box_keeps_focus_and_shows_the_picks`<br>
+**Browsers:** all three, every night; the first pick, and a bulk add after it
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L95. Focus the add (a row's, or **Add 3 more** after one pick), note the boxes | — |
+| 2 | Enter; read every frame for 1.8 s | The row's button, the Kit line and the first row keep their boxes; focus stays; the chip's number is the count of pressed rows at every frame |
+| 3 | First pick only: every frame | The chip's shown right edge stays 10 px or more left of "atlas · Claude Code" |
 
 </details>
 

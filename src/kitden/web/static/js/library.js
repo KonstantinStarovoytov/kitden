@@ -6,7 +6,7 @@
 // only adds a row to the tray.
 import { getJson, query } from "./api.js";
 import { chooseButton, offLine, showChoice } from "./clients-choice.js";
-import { addedWords, closeReview, draftOf, draftPicks, dropDraft, hasPicks, holdDraft, KIT_WHY, KIT_WORDS, kitAction, kitBlocked, kitLine, kitRows, onDraft, outWords, placeLine, reviewDraft, rowButton, skippedNote, switchLine } from "./kit-draft.js";
+import { addedWords, closeReview, draftOf, draftPicks, dropDraft, hasPicks, holdDraft, KIT_WHY, KIT_WORDS, kitAction, kitBlocked, kitLine, kitMotion, kitRows, onDraft, outWords, placeLine, placeStart, reviewDraft, rowButton, skippedNote, switchLine } from "./kit-draft.js";
 import { KIT_ITEMS, openShare, SHARE, SHARE_TITLE } from "./kit-share.js";
 import { clientsHere, startProject } from "./kits.js";
 import { button, byKeys, el, focusTreeRow, gridCell, gridKeys, icon, joinWords, plural, treeRow } from "./dom.js";
@@ -497,7 +497,7 @@ function byTask(answer, asked, arrived) {
 }
 
 // The Kit draft (kit-draft.js) in Installed. With a task on and a known place (one project, one
-// client), each skill row that can go in has its folder-plus and the share slot adds them all; after
+// client), each skill row that can go in has its add button and the share slot adds them all; after
 // the first pick, the Kit line sits above the rows, also with no task. The place is the draft's;
 // with none, the project picked and the only client shown, or the person chooses it. A change that
 // would drop the picks asks first (`kitAsk`).
@@ -512,7 +512,12 @@ let outSaid = null;
 let lastOuts = new Map();
 // The room words last said, so they are said once as they appear.
 let roomSaid = null;
-onDraft(() => render());
+// Each change of the picks draws the page, then the Kit's cue shows it (kit-draft.js kitMotion).
+onDraft((was, now) => {
+  const before = placeStart();
+  render();
+  kitMotion(was, now, before);
+});
 
 // The clients a Kit can be for here: shown in the List, on this computer, and read.
 function kitClients(columns) {
@@ -625,7 +630,7 @@ function kitSlot(kit) {
   }
   const { action, ready } = kit;
   const add = button(action.label, addAll, "btn small kit-bulk");
-  add.prepend(icon("folder-plus", 14));
+  add.prepend(icon("stack-add", 14));
   add.dataset.focus = "kit:add";
   if (!ready || !action.add.length) add.setAttribute("aria-disabled", "true");
   return add;
@@ -762,11 +767,11 @@ async function answerKit(choice) {
   if (!focusKit("kit:line")) focusSlot();
 }
 
-// The column head of the Kit's client, in a List of several: its tile, with a small folder on it,
+// The column head of the Kit's client, in a List of several: its tile, with a small stack on it,
 // is the button that changes the client. It takes the tile's place, so the name keeps its room.
 function kitClientMark(client) {
   const node = button("", () => openChooser({ client: true }), "btn ghost small kit-client");
-  node.append(mark(client), icon("folder", 10));
+  node.append(mark(client), icon("layers", 10));
   node.setAttribute("aria-label", "Change the Kit's client");
   node.title = "Change the Kit's client";
   node.dataset.focus = "kit:client";
@@ -1250,6 +1255,7 @@ function listRow(row, columns, { current, selected }) {
     const { id, picked, waits } = row.kit;
     const pick = rowButton(row.name, picked, waits, () => togglePick(id, row.name));
     pick.dataset.focus = `kit:${row.id}`;
+    pick.dataset.kit = id;
     pick.tabIndex = current ? 0 : -1;
     name.append(pick);
   }
