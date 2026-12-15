@@ -532,9 +532,24 @@ def _server(discovery: Discovery, item: Item, chosen: str) -> Candidate | Exclus
     return Candidate(item.id, ref) if _shareable(ref) else Exclusion(item.id, CANNOT_WRITE)
 
 
-def _read_file(path: Path, limit: int) -> bytes:
-    """Up to `limit` bytes of one regular file, never through a link."""
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+def _open_in(folder: Path, path: str) -> int:
+    """Open `path` inside `folder` one part at a time, never through a link: a folder swapped
+    for a link after the walk is refused, not followed."""
+    fd = os.open(folder, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY)
+    try:
+        *folders, name = path.split("/")
+        for part in folders:
+            inner = os.open(part, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY, dir_fd=fd)
+            os.close(fd)
+            fd = inner
+        return os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+    finally:
+        os.close(fd)
+
+
+def _read_file(folder: Path, path: str, limit: int) -> bytes:
+    """Up to `limit` bytes of one regular file inside `folder`, never through a link."""
+    fd = _open_in(folder, path)
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise CopyRefusedError("not a regular file")
@@ -586,7 +601,7 @@ def read_own_skill(
         read: list[tuple[str, bytes]] = []
         left = budget_bytes
         for path in paths:
-            data = _read_file(folder / path, left + 1)
+            data = _read_file(folder, path, left + 1)
             if len(data) > left:
                 return FILES_TOO_LARGE
             left -= len(data)
@@ -597,7 +612,7 @@ def read_own_skill(
     except UnicodeDecodeError:
         return FILES_KIND
     except OSError as error:
-        return FILES_LINK if error.errno == errno.ELOOP else FILES_UNREAD
+        return FILES_LINK if error.errno in (errno.ELOOP, errno.ENOTDIR) else FILES_UNREAD
 
 
 def _outside(folder: Path, skill: PackageSkill) -> bool:
@@ -635,7 +650,9 @@ def _own_skill(item: Item, budget_files: int, budget_bytes: int) -> PackageSkill
         return SKILL_PROBLEMS.get(problem, FILES_KIND)
     if _outside(folder, skill):
         return FILES_OUTSIDE
-    if any(likely_secret(f.path) or likely_secret(f.text) for f in files):
+    if likely_secret(skill.name) or any(
+        likely_secret(f.path) or likely_secret(f.text) for f in files
+    ):
         return FILES_SECRET
     return skill
 

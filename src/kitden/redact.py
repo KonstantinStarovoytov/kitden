@@ -166,8 +166,8 @@ def redact_line(line: str) -> str:
 # starts a word, a URL's user:password, a private key block, or a secret field with a real value.
 _SECRET_SHAPES = (
     *(re.compile(r"(?<![A-Za-z0-9_-])" + shape.pattern) for shape in _TOKEN_SHAPES[:3]),
-    # The scheme starts a word and is short, so a long line is read once, not once per letter.
-    re.compile(r"(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]{0,31}://[^\s/@:]+:[^\s/@]+@"),
+    # A short scheme, so a long line is read in linear time, not once per letter.
+    re.compile(r"[A-Za-z][A-Za-z0-9+.-]{0,31}://[^\s/@:]+:[^\s/@]+@"),
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
 )
 # A field name, then `:` or `=`, then the rest of its line.

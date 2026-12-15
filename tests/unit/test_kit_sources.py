@@ -1740,6 +1740,10 @@ def test_caps_leave_the_rest_out(sandbox_a):
 
     out = pack(home, project, [ids["big"]])
     assert (out.packed, reasons(out)) == ((), {ids["big"]: kit_sources.FILES_TOO_LARGE})
+    # A smaller skill after a too large one still goes.
+    out = pack(home, project, [ids["big"], ids["last"]])
+    assert [p.item for p in out.packed] == [ids["last"]]
+    assert reasons(out) == {ids["big"]: kit_sources.FILES_TOO_LARGE}
 
     assert [p.item for p in pack(home, project, [ids["fits"]]).packed] == [ids["fits"]]
     out = pack(home, project, [ids["fits"]], name="Ж" * 60)
@@ -1753,3 +1757,51 @@ def test_a_nameless_skill_travels_under_its_folder_name(sandbox_a):
     out = pack(home, project, [plainly])
     assert out.excluded == ()
     assert [(p.item, p.skill.name) for p in out.packed] == [(plainly, "plainly")]
+
+
+def test_a_folder_swapped_for_a_link_after_the_walk_is_not_followed(sandbox_a, monkeypatch):
+    home, project, _ = sandbox_a
+    folder = home / ".claude/skills/swap"
+    write_skill(folder, {"SKILL.md": "---\nname: swap\n---\nHi.\n", "sub/x.md": "Inside.\n"})
+    write_skill(home / "outside", {"x.md": "Outside.\n"})
+    swap = item_id(build_inventory(home), "claude_code", "swap")
+    real = kit_sources._listed
+
+    def then_swapped(root, budget):
+        listed = real(root, budget)
+        shutil.rmtree(folder / "sub")
+        (folder / "sub").symlink_to(home / "outside")
+        return listed
+
+    monkeypatch.setattr(kit_sources, "_listed", then_swapped)
+    out = pack(home, project, [swap])
+    assert (out.packed, reasons(out)) == ((), {swap: kit_sources.FILES_LINK})
+
+
+def test_a_secret_in_a_folder_name_or_a_file_path_stays_home(sandbox_a):
+    home, project, _ = sandbox_a
+    token = "ghp_" + "b" * 36
+    write_skill(home / ".claude/skills" / token, {"SKILL.md": "Hi.\n"})
+    write_skill(
+        home / ".claude/skills/pathy",
+        {"SKILL.md": "---\nname: pathy\n---\nHi.\n", f"{token}.md": "Hi.\n"},
+    )
+    inventory = build_inventory(home)
+    named, pathy = (
+        item_id(inventory, "claude_code", token),
+        item_id(inventory, "claude_code", "pathy"),
+    )
+    out = pack(home, project, [named, pathy])
+    assert out.packed == ()
+    assert reasons(out) == {named: kit_sources.FILES_SECRET, pathy: kit_sources.FILES_SECRET}
+
+
+def test_a_file_skill_named_like_a_shared_reference_is_repeated(sandbox_a):
+    home, project, _ = sandbox_a
+    write_skill(home / ".claude/skills/review-copy", {"SKILL.md": "---\nname: Review\n---\nHi.\n"})
+    inventory = build_inventory(home)
+    review = item_id(inventory, "claude_code", "review")
+    copy = item_id(inventory, "claude_code", "Review")
+    out = pack(home, project, [review, copy])
+    assert [c.item for c in out.candidates] == [review]
+    assert (out.packed, reasons(out)) == ((), {copy: kit_sources.REPEATED})

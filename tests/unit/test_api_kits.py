@@ -1120,7 +1120,8 @@ def test_export_without_files_is_byte_for_byte_today(sender):
     off = export_files(sender, chosen, with_files=False)
     assert today.status_code == 200
     assert off.content == today.content
-    assert "packed" not in today.json() and "package" not in today.json()
+    # The exact fields the answer had before Kits with files.
+    assert set(today.json()) == {"kit", "shared", "excluded"}
     for fields in ({"name": "Code review"}, {"with_files": False, "name": "Code review"}):
         refused = export_files(sender, chosen, **fields)
         assert (refused.status_code, refused.json()) == (
@@ -1153,10 +1154,10 @@ def test_export_never_returns_an_exception_text(tmp_path, monkeypatch, caplog):
     write_skill(home / ".claude/skills/marked", {"SKILL.md": "Hi.\n", f"{MARK}.md": "Hi.\n"})
     real = kit_sources._read_file
 
-    def refused(path, limit):
-        if MARK in str(path):
-            raise CopyRefusedError(f"{path} is a link; links are not copied")
-        return real(path, limit)
+    def refused(folder, path, limit):
+        if MARK in path:
+            raise CopyRefusedError(f"{folder}/{path} is a link; links are not copied")
+        return real(folder, path, limit)
 
     monkeypatch.setattr(kit_sources, "_read_file", refused)
     with page_for(home) as page:
