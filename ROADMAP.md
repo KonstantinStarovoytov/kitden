@@ -57,6 +57,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 - **A Kit is quicker to build:** **Add N to Kit** stands next to **Task**; **Review Kit** lists
   what is left out first; **Share setup…** offers **Pick skills by task…**; an added skill drops
   onto the stack beside **Kit · N** (#366).
+- **Share setup… keeps its panel:** the panel keeps its header after **Make Kit** and its
+  content after **Back**; both could turn invisible with motion on (#367).
 - **Kitden from pixi:** a copy from `pixi global install kitden` gets `pixi global update kitden`
   on the page, not conda's command, which such a computer seldom has (#344).
 - **Browser tests in three browsers:** every night they run in Google Chrome, Firefox and

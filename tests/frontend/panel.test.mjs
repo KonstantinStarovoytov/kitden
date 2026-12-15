@@ -1101,6 +1101,46 @@ test('a step forward and back slide the content', async () => {
   }
 });
 
+// A node that holds an animation after its way out, as a browser keeps one (fill forwards).
+const holding = (node) => {
+  const held = { cancelled: false, cancel() { held.cancelled = true; } };
+  node.getAnimations = () => (held.cancelled ? [] : [held]);
+  return held;
+};
+
+test('a node that goes out and comes back is not left held at its end', async () => {
+  const { drawer } = fakePanelPage();
+  try {
+    state.view = 'gateway';
+    windowIs(true);
+    const [head, picker] = parts(2);
+    const kept = [holding(head), holding(picker)];
+    openPanel([head, picker]);
+    // Forward: the head stays, the picker is replaced.
+    const review = parts(1);
+    await stepTo([head, ...review], 'fwd');
+    assert.deepEqual(drawer.children, [head, ...review]);
+    assert.deepEqual(head.getAnimations(), []);
+    // The picker went out and is not shown now; back, it must come in clean.
+    const again = holding(picker);
+    await stepTo([head, picker], 'back');
+    assert.deepEqual(drawer.children, [head, picker]);
+    assert.deepEqual([head, picker].flatMap((node) => node.getAnimations()), []);
+    assert.equal(again.cancelled, true);
+    assert.equal(kept[0].cancelled, true);
+    // A close while the parts go out leaves them as they are; they are released when put again.
+    const hold = holding(head);
+    const going = stepTo(parts(1), 'fwd');
+    closePanel({ focus: false, instant: true });
+    await going;
+    assert.equal(hold.cancelled, false);
+    openPanel([head]);
+    assert.equal(hold.cancelled, true);
+  } finally {
+    leaveFloatTest();
+  }
+});
+
 test('under reduced motion every panel state lands at once', async () => {
   const { drawer } = fakePanelPage();
   try {

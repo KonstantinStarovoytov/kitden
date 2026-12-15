@@ -822,6 +822,37 @@ def test_a_change_after_the_kit_was_made_asks_again(browser, sender):
         expect(panel.get_by_role("button", name="Make Kit")).to_be_disabled()
 
 
+PANEL_SEEN = """() => [...document.querySelector('#drawer').children].map((n) => ({
+  name: n.className.split(' ').pop(),
+  opacity: getComputedStyle(n).opacity,
+  held: n.getAnimations().length,
+}))"""
+PANEL_STILL = """() => [...document.querySelector('#drawer').children].every(
+  (n) => n.getAnimations().every((a) => a.playState === 'finished'))"""
+
+
+def panel_shows(page):
+    """Once no animation runs: each child of the panel is fully there, with no animation."""
+    page.wait_for_function(PANEL_STILL)
+    seen = page.evaluate(PANEL_SEEN)
+    assert seen
+    assert [s for s in seen if s["opacity"] != "1" or s["held"]] == [], seen
+
+
+def test_the_panel_keeps_its_content_after_make_kit_and_back(browser, sender):
+    with open_tab(browser, sender.url) as page:
+        panel = open_share(page, sender)
+        tick(panel, "review")
+        for _ in range(2):
+            make_kit(page, panel)
+            expect(panel.get_by_role("button", name="Back", exact=True)).to_be_visible()
+            panel_shows(page)
+            panel.get_by_role("button", name="Back", exact=True).click()
+            expect(panel.get_by_role("button", name="Make Kit")).to_be_visible()
+            panel_shows(page)
+            expect(panel.get_by_role("checkbox", name=re.compile("^review"))).to_be_checked()
+
+
 def test_a_kit_shared_in_one_home_is_all_here_in_another_and_both_stay_the_same(
     browser, sender, recipient, tmp_path
 ):
