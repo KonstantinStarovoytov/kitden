@@ -8,8 +8,8 @@ send and answer questions about it yourself.
 ## Kits
 
 A Kit file lists skills, plugins and MCP servers for coding agents. Kitden checks and
-compares it with fixed rules on your computer; no AI model reads it, and nothing in it is
-run. A skill from it is added only after its source is checked and you review and apply the
+compares it with fixed rules on your computer; no AI model reads it, and Kitden does not
+run the files while importing them. A skill from it is added only after its source is checked and you review and apply the
 change.
 
 ## Automated reviewers

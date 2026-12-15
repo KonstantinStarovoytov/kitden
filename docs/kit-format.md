@@ -80,6 +80,10 @@ line break at the end.
 
 A file that breaks any rule is refused as a whole, with a short reason.
 
-## Safety
+## Opening a Kit with files
 
-Kitden does not run the files while importing them.
+Only a **Missing** skill can be added; with **Yours differs** your copy stays and is never
+replaced. The check never goes online: Kitden writes the files once into its own folder (modes
+`0644` and `0755`), checks the copy and moves it into place, then adds it through preview,
+Apply and Undo. Kitden does not run the files while importing them; Claude Code may run a
+skill's `hooks` or `` !`command` `` lines once it loads it, and the check says so.
