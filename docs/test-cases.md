@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-105 cases with a test · 8 with no test yet.
+107 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1100,7 +1100,7 @@ How to read it:
 </details>
 
 <details>
-<summary><b>Share setup</b> · 10</summary>
+<summary><b>Share setup</b> · 11</summary>
 
 These run on two sandbox homes made from the test fixtures, with an offline catalog: A shares, B
 compares.
@@ -1202,6 +1202,21 @@ compares.
 | 1 | At 1280 px with motion on, in A: **Share setup…**, tick review, **Make Kit**; wait until nothing moves | Every part of the panel, the head too, is fully shown and holds no animation |
 | 2 | **Back** | The same; review is still ticked |
 | 3 | **Make Kit** and **Back** once more | The same |
+
+</details>
+<details>
+<summary>L105. Make Kit stays in view in a long list</summary>
+
+**Why:** with a long list, **Make Kit** was below the fold<br>
+**Test:** `test_kits.py::test_make_kit_stays_in_view_in_a_long_list`<br>
+**Browsers:** all three, every night; 1280 × 800 and 390 × 800
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | A with 40 more personal skills: **Share setup…** | **Make Kit** is in the panel's view and the window, not scrolled; its foot is opaque, in the panel's colour |
+| 2 | Tick the first item; Tab to the last one | Each of the last five is fully above the foot |
+| 3 | Scroll to the end | The last item is above the foot |
+| 4 | Tick review; **Make Kit**; **Back** | The head, the list and **Make Kit** are fully shown |
 
 </details>
 <details>
@@ -1515,7 +1530,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 35</summary>
+<summary><b>Kit draft</b> · 36</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1870,6 +1885,22 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as L86. **Other**, **Add 47 to Kit**; **Testing**, **Add 3 to Kit**; **Review Kit**, its answer giving 49 ready and one left out | "49 ready · 1 left out"; "Left out · 1" stands over "In file · 49"; the left-out row and its reason are in the panel's view, not scrolled |
+
+</details>
+<details>
+<summary>L106. Download stays in view in a long review</summary>
+
+**Why:** with 49 ready, **Download** was below the fold<br>
+**Test:** `test_kit_draft.py::test_download_stays_in_view_in_a_long_review`<br>
+**Browsers:** all three, every night; 1280 × 800 and 390 × 800
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L94, the answer held | **Edit Kit** alone in the foot's first row; no **Download** |
+| 2 | The answer fails | The same, with Try again |
+| 3 | Hide every foot button for a moment | The foot takes no height |
+| 4 | **Try again**, its answer giving 49 ready and one left out | **Download** and **Edit Kit** in the panel's view, not scrolled; the left-out row too |
+| 5 | Shift+Tab from **Download** to **Technical details** | It is fully above the foot |
 
 </details>
 <details>

@@ -289,6 +289,15 @@ export function shareRow(item, words, extra = null) {
   return node;
 }
 
+// A part reached by keys comes out from under the foot (style.css .share-foot). Firefox scrolls
+// a focused part only once it leaves the scroller, not when the foot covers it.
+function clearFoot(body) {
+  body.addEventListener("focusin", (event) => {
+    const part = event.target;
+    if (part.matches(":focus-visible") && !part.closest(".share-foot")) part.scrollIntoView({ block: "nearest" });
+  });
+}
+
 function rowList(label) {
   const list = el("div", "add-list kit-list");
   list.setAttribute("role", "list");
@@ -426,6 +435,7 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
   };
 
   body.append(note, action, wait, leftHead, left, github, getCopy, sharedHead, shared, fields, foot);
+  clearFoot(body);
   return { body, show, listen };
 }
 
@@ -446,6 +456,8 @@ export function openShare({ byTask = null } = {}) {
   picks.setAttribute("role", "group");
   picks.setAttribute("aria-label", "Items");
   const make = button(MAKE, () => toReview(), "btn primary share-make");
+  const makeFoot = el("div", "share-foot");
+  makeFoot.append(make);
   const toTask = byTask ? button(BY_TASK, () => byTask(place.project, place.client), "btn ghost small kit-by-task") : null;
   // An action, as the bulk add: its icon in the small button.
   if (toTask) toTask.prepend(icon("stack-add", 14));
@@ -503,7 +515,8 @@ export function openShare({ byTask = null } = {}) {
       return session.target({ client: id }).catch(reportError);
     },
   });
-  pickBody.append(...[target.node, toTask, pickNote, listAgain, listWait, picks, make].filter(Boolean));
+  pickBody.append(...[target.node, toTask, pickNote, listAgain, listWait, picks, makeFoot].filter(Boolean));
+  clearFoot(pickBody);
   openPanel([head, pickBody]);
   target.place();
   review.listen();

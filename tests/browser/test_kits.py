@@ -29,6 +29,7 @@ from tests.unit.test_kit_sources import (
     PUBLIC,
     make_sandbox_a,
     make_sandbox_b,
+    write_skill,
 )
 
 pytestmark = pytest.mark.browser
@@ -851,6 +852,112 @@ def test_the_panel_keeps_its_content_after_make_kit_and_back(browser, sender):
             expect(panel.get_by_role("button", name="Make Kit")).to_be_visible()
             panel_shows(page)
             expect(panel.get_by_role("checkbox", name=re.compile("^review"))).to_be_checked()
+
+
+def make_long_list(root, monkeypatch):
+    """Sandbox A with 40 more personal skills: a list longer than the panel."""
+    made = make_sandbox_a(root, monkeypatch)
+    for at in range(40):
+        name = f"long-{at:02d}"
+        write_skill(
+            made[0] / ".claude/skills" / name,
+            {"SKILL.md": f"---\nname: {name}\ndescription: Step {at}.\n---\n"},
+        )
+    return made
+
+
+@pytest.fixture
+def long_list(tmp_path, monkeypatch):
+    with sandbox_page(make_long_list, tmp_path / "long", monkeypatch) as served:
+        yield served
+
+
+# The panel, its scroller (the floating panel scrolls as a whole, the drawer its body), the
+# foot, and `target` (a selector in the panel, or ":focus"), read at once. `end` scrolls the
+# scroller to its end first.
+FOOT_BOXES = """([target, end]) => {
+  const panel = document.querySelector('#drawer');
+  const floating = panel.classList.contains('floating');
+  const scroller = floating ? panel : panel.querySelector(':scope > .body');
+  if (end) scroller.scrollTop = scroller.scrollHeight;
+  const foot = panel.querySelector('.share-foot');
+  const node = target === ':focus' ? document.activeElement : panel.querySelector(target);
+  const box = (n) => {
+    const r = n.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height };
+  };
+  return {
+    panel: box(panel), foot: box(foot), target: box(node), window: [innerWidth, innerHeight],
+    top: scroller.scrollTop, end: scroller.scrollHeight - scroller.clientHeight,
+    floating, focused: node.textContent,
+    footColor: getComputedStyle(foot).backgroundColor,
+    panelColor: getComputedStyle(panel).backgroundColor,
+  };
+}"""
+
+
+# No motion runs on the page: the drawer has slid in.
+ALL_STILL = "() => document.getAnimations().every((a) => a.playState !== 'running')"
+
+
+def in_view(seen: dict) -> bool:
+    """The target is inside the panel's visible box and the window."""
+    t, p = seen["target"], seen["panel"]
+    width, height = seen["window"]
+    inside = t["top"] >= p["top"] and t["bottom"] <= p["bottom"]
+    return inside and t["top"] >= 0 and t["bottom"] <= height and t["right"] <= width
+
+
+def opaque(color: str) -> bool:
+    """A computed colour with no transparency."""
+    return color.startswith("rgb(") or color.endswith(", 1)")
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_make_kit_stays_in_view_in_a_long_list(browser, long_list, width):
+    """40 skills more than the panel holds: Make Kit is in view without scrolling, a row reached
+    by Tab is never under it, and the last row clears it at the end. Its foot is opaque, in the
+    panel's background, and Make Kit, Back keep the panel's content shown (as #367 left it)."""
+    with open_tab(browser, long_list.url) as page:
+        page.set_viewport_size({"width": width, "height": 800})
+        pick_page_project(page, long_list, "website")
+        panel = open_share(page, long_list, None)
+        make = panel.get_by_role("button", name="Make Kit")
+        expect(make).to_be_visible()
+        panel_shows(page)
+        page.wait_for_function(ALL_STILL)
+        seen = page.evaluate(FOOT_BOXES, [".share-make", False])
+        assert seen["floating"] == (width == 1280), seen
+        assert seen["top"] == 0 and seen["end"] > 0, seen
+        assert in_view(seen), seen
+        assert opaque(seen["footColor"]) and seen["footColor"] == seen["panelColor"], seen
+        ticks = panel.locator(".picks > [role='checkbox']")
+        count = ticks.count()
+        assert count > 40
+        ticks.first.focus()
+        page.keyboard.press("Space")
+        expect(ticks.first).to_be_checked()
+        assert page.evaluate(FOOT_BOXES, [".picks", False])["top"] == 0
+        for at in range(1, count):
+            page.keyboard.press(tab_key(page))
+            if at >= count - 5:
+                seen = page.evaluate(FOOT_BOXES, [":focus", False])
+                assert seen["focused"] == ticks.nth(at).text_content(), seen
+                assert seen["target"]["bottom"] <= seen["foot"]["top"] + 0.5, seen
+        seen = page.evaluate(FOOT_BOXES, [".picks > :last-child", True])
+        assert seen["top"] >= seen["end"] - 1, seen
+        assert seen["target"]["bottom"] <= seen["foot"]["top"] + 0.5, seen
+        # A public skill too, so the Kit is made.
+        tick(panel, "review")
+        make_kit(page, panel)
+        expect(panel.get_by_role("button", name="Back", exact=True)).to_be_visible()
+        panel_shows(page)
+        panel.get_by_role("button", name="Back", exact=True).click()
+        expect(make).to_be_visible()
+        panel_shows(page)
+        expect(panel.get_by_role("heading", name="Share setup")).to_be_visible()
+        expect(ticks.first).to_be_visible()
+        expect(panel.get_by_role("checkbox", name=re.compile("^review"))).to_be_checked()
 
 
 def test_a_kit_shared_in_one_home_is_all_here_in_another_and_both_stay_the_same(

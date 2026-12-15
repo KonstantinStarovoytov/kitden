@@ -11,8 +11,10 @@ from playwright.sync_api import expect
 
 from tests.browser.conftest import open_tab
 from tests.browser.test_kits import (
+    FOOT_BOXES,
     atlas_list,
     held_first,
+    in_view,
     make_atlas,
     press_task,
     refusing_tab,
@@ -848,6 +850,102 @@ def test_the_review_shows_what_is_left_out_first(browser, atlas_full):
         page.wait_for_function(STILL)
         seen = page.evaluate(IN_VIEW)
         assert seen["inside"] and seen["scrolled"] == 0, seen
+
+
+# The foot's height and which of its buttons show, each with its height and its top from the
+# foot's top; `none` hides them all for the read.
+FOOT_SHOWS = """(none) => {
+  const foot = document.querySelector('#drawer .share-foot');
+  const buttons = [...foot.children];
+  const was = buttons.map((b) => b.hidden);
+  if (none) for (const b of buttons) b.hidden = true;
+  const top = foot.getBoundingClientRect().top;
+  const seen = {
+    height: foot.getBoundingClientRect().height,
+    shown: buttons.filter((b) => !b.hidden).map((b) => {
+      const r = b.getBoundingClientRect();
+      return [b.textContent, r.height, r.top - top];
+    }),
+  };
+  buttons.forEach((b, at) => { b.hidden = was[at]; });
+  return seen;
+}"""
+
+
+def fifty_in_file(route) -> None:
+    """As `fifty`, with one item in the file, so Technical details show."""
+    items = route.request.post_data_json["items"]
+    kit = {"version": 1, "items": [{"kind": "skill", "name": "batch-00", "repo": "o/r"}]}
+    route.fulfill(
+        json={
+            "kit": json.dumps(kit),
+            "shared": [{"item": i, "label": None} for i in items[:-1]],
+            "excluded": [{"item": items[-1], "reason": "No public reference", "pick": False}],
+        }
+    )
+
+
+def held(route, gate: list) -> None:
+    """The export's request waits in `gate` until the test answers it."""
+    gate.append(route)
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_download_stays_in_view_in_a_long_review(browser, atlas_full, width):
+    """49 ready and one left out: Download and Edit Kit are in view without scrolling, the
+    left-out row too, and Technical details reached by Tab clears the foot. While the review
+    loads or fails, the foot holds Edit Kit alone in one row; with no button it takes no room."""
+    with refusing_tab(browser, atlas_full) as (page, refused):
+        page.set_viewport_size({"width": width, "height": 800})
+        gate: list = []
+        page.route("**/api/kits/export", lambda route: held(route, gate))
+        main = page.locator("#main")
+        atlas_list(page, atlas_full)
+        press_task(page, "Other")
+        press(page, main.locator('[data-focus="kit:add"]'))
+        press_task(page, "Testing")
+        press(page, main.locator('[data-focus="kit:add"]'))
+        expect(main.locator('[data-focus="kit:line"]')).to_have_text("Kit · 50")
+        press(page, main.locator('[data-focus="kit:review"]'))
+        panel = page.locator("#drawer")
+        edit = panel.get_by_role("button", name="Edit Kit")
+        download = panel.get_by_role("button", name="Download", exact=True)
+        expect(edit).to_be_visible()
+        expect(panel.get_by_role("progressbar", name="Making the Kit")).to_be_visible()
+        for _ in range(50):
+            if gate:
+                break
+            page.wait_for_timeout(100)
+        assert gate
+        for state in ["loading", "failed"]:
+            if state == "failed":
+                gate.pop().fulfill(status=500, json={"error": "Something broke."})
+                expect(panel.locator(".kit-note.error")).to_be_visible()
+                assert [status for _, status in refused] == [500], refused
+            expect(download).to_be_hidden()
+            seen = page.evaluate(FOOT_SHOWS, False)
+            [(words, tall, down)] = seen["shown"]
+            assert words == "Edit Kit" and down < tall, (state, seen)
+        seen = page.evaluate(FOOT_SHOWS, True)
+        assert seen["height"] == 0 and seen["shown"] == [], seen
+        page.unroute("**/api/kits/export")
+        page.route("**/api/kits/export", fifty_in_file)
+        panel.get_by_role("button", name="Try again").click()
+        expect(panel.locator(".kit-note[aria-live]")).to_have_text("49 ready · 1 left out")
+        expect(download).to_be_visible()
+        page.wait_for_function(STILL)
+        for target in [".share-foot .btn.primary", ".share-foot .btn:not(.primary)"]:
+            seen = page.evaluate(FOOT_BOXES, [target, False])
+            assert seen["top"] == 0 and seen["end"] > 0 and in_view(seen), (target, seen)
+        seen = page.evaluate(IN_VIEW)
+        assert seen["inside"] and seen["scrolled"] == 0, seen
+        summary = panel.locator("details.tech > summary")
+        download.focus()
+        page.keyboard.press(f"Shift+{tab_key(page)}")
+        expect(summary).to_be_focused()
+        seen = page.evaluate(FOOT_BOXES, [":focus", False])
+        assert seen["top"] > 0, seen
+        assert seen["target"]["bottom"] <= seen["foot"]["top"] + 0.5, seen
 
 
 @pytest.mark.parametrize("way", ["mouse", "keys"])

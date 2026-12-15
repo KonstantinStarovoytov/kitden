@@ -1205,9 +1205,18 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 .kit-note, .kit-say { margin: 0; }
 /* A file or an answer the panel cannot use: the Add forms' error tone. */
 .kit-note.error, .kit-say.error { color: var(--lamp-warn); }
-/* Share setup… (kit-share.js): Download and Back side by side; a left-out row's button sits
-   under its words. */
-.share-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Share setup… (kit-share.js): Make Kit, or Download and Back side by side, in a foot that sticks
+   to the bottom of the panel's scroller (the floating panel scrolls as a whole, the drawer its
+   body), in the panel's background with a line above. It covers the scroller's bottom padding
+   (--foot-pad), so no row shows under it. The scroller keeps the foot's height free,
+   so a row reached by Tab is never under it. A foot with no button shown takes no room. A
+   left-out row's button sits under its words. */
+#drawer { --share-foot: 60px; --foot-pad: 16px; }
+#drawer.floating { --foot-pad: 18px; }
+.share-foot { position: sticky; bottom: calc(-1 * var(--foot-pad)); z-index: 1; box-sizing: border-box; min-height: calc(var(--share-foot) + var(--foot-pad)); margin-bottom: calc(-1 * var(--foot-pad)); padding-bottom: var(--foot-pad); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid var(--wire); background: var(--panel-raised); }
+#drawer.floating .share-foot { background: var(--panel); }
+.share-foot:not(:has(> :not([hidden]))) { display: none; }
+#drawer.floating:has(.share-foot), .drawer .body:has(> .share-foot) { scroll-padding-bottom: calc(var(--share-foot) + var(--foot-pad)); }
 .kit-body > .kit-by-task { justify-self: start; }
 .kit-list .res .tx > .btn { justify-self: start; margin-top: 4px; }
 /* A Kit row only reads, so its words can be selected (a row that adds cannot be). */
