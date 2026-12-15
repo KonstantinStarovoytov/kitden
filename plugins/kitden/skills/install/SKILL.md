@@ -3,22 +3,13 @@ name: install
 description: Use when the `kitden` command is not found or is too old for a kitden skill, or the user asks to install or update Kitden.
 ---
 
-Kitden is a separate open-source program; the kitden skills run its command. It runs on macOS
-and Linux. Install or update it only when the user says yes. On Windows, say that Kitden does not
-run there yet, and stop.
+Kitden is a separate open-source program; the kitden skills run its command. The user installs
+and updates it; you install nothing.
 
 1. Run `kitden --version`. If it prints 1.0.0 or later, nothing is missing: go back to the task.
-2. Ask the user first. Say that Kitden is not installed or is too old, and show the one line you
-   would run. Without a yes, leave the line with them and stop.
-3. Use the first way that fits this computer:
-   - `uv` is there: `uv tool install --python 3.13 kitden`. To update: `uv tool upgrade kitden`.
-   - Homebrew is there: `brew install konstantinstarovoytov/tap/kitden`. To update:
-     `brew upgrade kitden`.
-   - Neither: install nothing. Give the user the link
-     https://github.com/KonstantinStarovoytov/kitden#get-started and stop.
-4. Run `kitden --version` again. If the shell still does not find it, ask the user to open a new
-   terminal, or run `uv tool update-shell`.
-5. If the user wants an answer without installing, and `uv` is there, run the command once as
-   `uvx --python 3.13 kitden ...`, for example `uvx --python 3.13 kitden show findings`.
-
-Installing changes nothing in Claude Code, Codex or Cursor.
+2. Otherwise tell the user that Kitden is not installed, or is older than 1.0.0, and give them
+   the install and update steps: https://github.com/KonstantinStarovoytov/kitden#get-started.
+   Kitden runs on macOS and Linux, not on Windows.
+3. Stop there. Do not run an install or update command yourself.
+4. When the user says Kitden is installed, run `kitden --version` again and go back to the task.
+   If the shell does not find it, ask them to open a new terminal.

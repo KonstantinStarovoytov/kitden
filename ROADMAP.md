@@ -9,6 +9,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **The plugin installs nothing:** when Kitden is missing or too old, the `install` skill gives
+  the install steps and the user installs Kitden, as Anthropic's plugin directory asks.
 - **Share a Kit, compare a Kit (first part):** a small `kitden-kit.json` lists public skills,
   plugins and MCP servers. The page makes one from skills and plugins chosen in one project and
   client (servers cannot be shared from the page yet), and compares such a file with a project
