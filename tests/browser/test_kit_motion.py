@@ -31,6 +31,13 @@ KIT_MOTION = """() => document.getAnimations().filter(a => {
     && t.closest('#main .kit-line, #main .kit-pick');
 }).length"""
 
+# The number's roll running now: each span in Kit · N's roll that moves, leaving or coming.
+ROLL = """() => document.getAnimations().filter(a => {
+  const t = a.effect && a.effect.target;
+  return !(a instanceof CSSTransition) && t && t.isConnected
+    && t.matches('#main [data-focus="kit:line"] .kit-roll > span');
+}).map(a => a.effect.target.getAttribute('aria-hidden') === 'true' ? 'out' : 'in').sort()"""
+
 # The boxes that must not move: the row's button, the Kit line and the first row; and focus.
 BOXES = """(label) => {
   const box = (n) => { const b = n.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; };
@@ -111,10 +118,13 @@ def test_an_add_drops_one_sheet_onto_the_stack(page, demo, way):
     else:
         press(page, main.locator('[data-focus="kit:add"]'))
     drops = page.evaluate(DROPS)
+    rolls = page.evaluate(ROLL)
     expect(line).to_have_text("Kit · 4" if way == "bulk" else "Kit · 2")
     assert len(drops) == 1, drops
-    # The drop is the mockup's 320 ms at the pace ⅓.
+    # The drop is its base 320 ms at the pace 0.33.
     assert 960 <= drops[0] <= 980, drops
+    # One add, by any way, rolls the number once: one leaving, one coming.
+    assert rolls == ["in", "out"], rolls
     page.wait_for_function(STILL)
     assert page.evaluate(DROPS) == []
     # A fast second add restarts the drop: one runs, not two.
@@ -168,7 +178,8 @@ def test_the_cue_moves_no_box_keeps_focus_and_shows_the_picks(page, demo, pick):
         expect(line).to_have_text("Kit · 1")
         page.wait_for_function(STILL)
         target = main.locator('[data-focus="kit:add"]')
-        label = "ui-review"
+        # An added row's button: it animates, and keeps its box.
+        label = "a11y-check"
     else:
         target = main.get_by_role("button", name="Add ui-review to Kit")
         label = "ui-review"

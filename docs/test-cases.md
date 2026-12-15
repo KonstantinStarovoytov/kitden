@@ -1885,7 +1885,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as L69, Claude Code chosen, UI & design on. Add ui-review; wait for the page to rest | **Kit · 1** |
-| 2 | Add a11y-check (by mouse, or Enter on its button), or press **Add 3 more** | One drop runs on the stack's top layer, 970 ms long (320 ms at the pace ⅓); **Kit · 2** or **Kit · 4**; by keys, focus stays on the row's button |
+| 2 | Add a11y-check (by mouse, or Enter on its button), or press **Add 3 more** | One drop runs on the stack's top layer, its base time 320 ms divided by `KIT_PACE` (970 ms at 0.33); **Kit · 2** or **Kit · 4**; by keys, focus stays on the row's button |
 | 3 | Wait for the page to rest | No drop runs |
 | 4 | Mouse and keys: add two more, one right after the other | One drop runs, not two |
 

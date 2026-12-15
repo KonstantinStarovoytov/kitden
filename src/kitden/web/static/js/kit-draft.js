@@ -260,8 +260,8 @@ export function placeLine(where, room = null) {
 }
 
 // The Kit's one motion (docs/design.md, Kit add): an add drops a sheet onto the stack beside
-// Kit · N. Its times are the motion mockup's own, divided by KIT_PACE: the owner chose a third of
-// the mockup's speed. Tune the pace here only.
+// Kit · N. Every time is a base time written in kitMotion, divided by KIT_PACE: the owner chose
+// a third of the base speed. Tune the pace here only.
 export const KIT_PACE = 0.33;
 export const kitMs = (ms) => ms / KIT_PACE;
 
@@ -325,7 +325,7 @@ export function kitMotion(was, now, before) {
     const lit = (count) => count > at;
     if (was.length && lit(was.length) !== lit(now.length)) play(layers[at], [{ opacity: lit(was.length) ? 1 : 0.3 }, { opacity: lit(now.length) ? 1 : 0.3 }], { dur: 180, ease: "ease" });
   });
-  if (!stackDrops(was, now, false)) return;
+  if (!stackDrops(was, now, reducedMotion.matches)) return;
   // The top sheet drops on from above, tilted, and settles; the two under it give and come back.
   play(layers[0], [{ transform: "translateY(-8px) rotate(-9deg)", opacity: 0 }, { opacity: 1, offset: 0.35 }, { transform: "none", opacity: 1 }], { dur: 320, ease: spring });
   for (const layer of layers.slice(1)) play(layer, [{ transform: "none" }, { transform: "translateY(1.6px)" }, { transform: "none" }], { dur: 260, delay: 110 });

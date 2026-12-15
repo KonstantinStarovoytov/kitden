@@ -497,8 +497,8 @@ function byTask(answer, asked, arrived) {
 }
 
 // The Kit draft (kit-draft.js) in Installed. With a task on and a known place (one project, one
-// client), each skill row that can go in has its add button and the share slot adds them all; after
-// the first pick, the Kit line sits above the rows, also with no task. The place is the draft's;
+// client), each skill row that can go in has its add button and the Kit's action adds them all;
+// after the first pick, the Kit line sits above the rows, also with no task. The place is the draft's;
 // with none, the project picked and the only client shown, or the person chooses it. A change that
 // would drop the picks asks first (`kitAsk`).
 let kitOpen = false;
@@ -617,8 +617,8 @@ function keepPlace(share) {
   delete share.dataset.focus;
 }
 
-// The share slot: the bulk action with a task on, Choose project and client… with no place yet, or
-// Share setup…. While Clear this Kit and switch? waits or the Kit is lost, Choose waits too: the
+// The Kit's action: the bulk action with a task on, or Choose project and client… with no place
+// yet. While Clear this Kit and switch? waits or the Kit is lost, Choose waits too: the
 // line has the one answer.
 function kitSlot(kit) {
   if (kit.state !== "ok") {

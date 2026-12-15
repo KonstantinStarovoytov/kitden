@@ -5,7 +5,7 @@ export const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
 
 // The motion mockup's curves. CALM is the default for Web Animations. The spring (--spring in
-// style.css) is for small parts in CSS only.
+// style.css) is for small parts in CSS only, but for the Kit add cue (kit-draft.js kitMotion).
 export const CALM = "cubic-bezier(.2,.8,.2,1)";
 export const DRAW = "cubic-bezier(.3,.7,.2,1)";
 export const RETRACT = "cubic-bezier(.4,0,.2,1)";

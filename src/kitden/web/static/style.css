@@ -1418,7 +1418,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-pick.on .kit-glyph-on { opacity: 1; }
 /* The name cell clips what sticks out, so the ring sits inside the button. */
 .tg-name .kit-pick:focus-visible { outline-offset: -2px; }
-.btn[aria-disabled="true"].kit-pick, #main .head-actions .btn[aria-disabled="true"], .toolbar > .kit-bulk[aria-disabled="true"], .kit-line .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.btn[aria-disabled="true"].kit-pick, .toolbar > .kit-bulk[aria-disabled="true"], .kit-line .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 /* With a task on the Kit's action stands right after Task; Share setup… keeps its place in the head,
    empty, so nothing there moves. Under 520 px the action takes a row of its own under the toolbar,
    so its words never move the Kit line or the rows. */

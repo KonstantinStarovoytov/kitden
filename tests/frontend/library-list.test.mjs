@@ -2243,6 +2243,10 @@ test('the review names what is left out first, then what is in the file', async 
     const groups = walk(drawer).filter((n) => n.classList.contains('add-group') || n.getAttribute('role') === 'list');
     assert.deepEqual(groups.map((n) => n.textContent || n.getAttribute('aria-label')), ['Left out · 1', 'Left out', 'In file · 5', 'In file']);
     assert.ok(texts(drawer).includes('5 ready · 1 left out'));
+    // The GitHub line and Download from GitHub stand right under the left-out rows they are for.
+    const body = groups[1].parentNode;
+    const after = body.children.slice(body.children.indexOf(groups[1]) + 1, body.children.indexOf(groups[1]) + 3);
+    assert.deepEqual(after.map((n) => n.textContent), ['Kitden will contact GitHub to download the public copy.', 'Download from GitHub']);
   } finally {
     await endReview(route);
   }

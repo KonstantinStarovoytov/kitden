@@ -308,9 +308,15 @@ Calm beats bouncy: a tool that edits files must feel steady.
    under the pointer or the focus), all on small elements.
    The dot grid is a canvas drawn with its 2D context, not animated CSS.
 
+The Kit add cue (Patterns) is the one exception to these rules and to the Tokens and Conventions
+below, chosen by the owner on 2026-12-15: it also animates the chip's `clip-path` and edge colour
+and a row button's fill, runs `--spring` from a script on a sheet that moves, takes about a second
+(1.6 s for the chip's edge), moves the stack, the chip, its number and the added rows for one add,
+and steps its rows 121 ms apart, the sixth 606 ms after the first. Nothing else may.
+
 ### Tokens
 
-Defined once in `style.css`. Scripts use `CALM` from `motion.js`; the spring is CSS only.
+Defined once in `style.css`. Scripts use `CALM` from `motion.js`; the spring is CSS only, but for the Kit add cue.
 
 | Token | Value | Use |
 | --- | --- | --- |
@@ -328,7 +334,7 @@ Defined once in `style.css`. Scripts use `CALM` from `motion.js`; the spring is 
 | Scan line | shows after 400 ms, 1.6 s calm sweep | A rescan that takes a while |
 | Start line | shows after 1 s; fills from the left as each step of the first scan ends, then fills up and goes; a quiet note under its right end says "Reading Codex and Cursor…" or "Still checking …" | Starting Kitden |
 | `--calm` | `cubic-bezier(.2,.8,.2,1)` | The default curve for Web Animations, and for anything that changes place: a row, block, tile, panel, mark or dragged block going from one spot to another |
-| `--spring` | `linear()` spring that overshoots about 3.4 %; falls back to `cubic-bezier(.3,1.25,.5,1)` | Presses and small parts that scale or turn in place: a press, the chevron, switch knobs, ports, badges, the × of a block in preview and tick draws. Nothing that changes place uses it |
+| `--spring` | `linear()` spring that overshoots about 3.4 %; falls back to `cubic-bezier(.3,1.25,.5,1)` | Presses and small parts that scale or turn in place: a press, the chevron, switch knobs, ports, badges, the × of a block in preview and tick draws. Nothing that changes place uses it, but the Kit add cue's dropping sheet |
 
 ### Patterns
 
@@ -349,7 +355,7 @@ other one.
 | Socket morph | `morphSocket(node, state)` (parts.js) | Library after Apply, Undo or a scope change |
 | Arrival | `.arrive` row glow (the Library List), `.pulse` socket ping | Coming from a finding |
 | Add lands | `.socket.pulse` on a cell that held a button | Library after a verified add |
-| Kit add | `kitMotion(was, now, before)` (kit-draft.js) on the page drawn for a change of the picks; `stackDrops` says whether the stack drops. Every time is the motion mockup's divided by `KIT_PACE` (0.33, kept there only). An add: the stack's top layer drops on from 8 units up, turned −9° and fading in, and settles (970 ms `--spring`); the two layers under it give 1.6 units and come back (788 ms, 333 ms late); the chip swells to 1.03 from its right edge (970 ms ease-out) and its border cools from `--route` (1576 ms ease-out); the number rolls, the old one out up (606 ms), the new one in from below (788 ms), down on a removal; a layer that lights or dims fades (545 ms ease); in each added row the plus shrinks away (364 ms) and the tick grows in (909 ms `--spring`, 121 ms late) and draws along its stroke (788 ms, 182 ms late), rows 121 ms apart, six steps at most. The first pick: the chip unrolls from its left edge (`clip-path`, 848 ms `--calm`) while the place's words move right on the same time and curve, so they stay 10 px apart; **Review Kit** fades in (667 ms). The last removal: the chip goes at once and the words move back (848 ms). One bulk add is one drop; a new add draws new nodes, so the drop starts again and nothing queues. No drop on a removal, **Clear Kit**, a redraw or a refused add; the state never waits for it; reduced motion shows the end at once | Library → List: the Kit line and a row's Kit button |
+| Kit add | `kitMotion(was, now, before)` (kit-draft.js) on the page drawn for a change of the picks; `stackDrops` says whether the stack drops. Every time is a base time written in `kitMotion`, divided by `KIT_PACE` (0.33, kept there only); the times below are the base ones. An add: the stack's top layer drops on from 8 units up, turned −9° and fading in, and settles (320 ms `--spring`, 970 ms at 0.33); the two layers under it give 1.6 units and come back (260 ms, 110 ms late); the chip swells to 1.03 from its right edge (320 ms ease-out) and its border cools from `--route` (520 ms ease-out); the number rolls, the old one out up (200 ms), the new one in from below (260 ms), down on a removal; a layer that lights or dims fades (180 ms ease); in each added row the button's fill comes in (200 ms), the plus shrinks away (120 ms) and the tick grows in (300 ms `--spring`, 40 ms late) and draws along its stroke (260 ms, 60 ms late), rows 40 ms apart, six steps at most. The first pick: the chip unrolls from its left edge (`clip-path`, 280 ms `--calm`) while the place's words move right on the same time and curve, so they stay 10 px apart; **Review Kit** fades in (220 ms). The last removal: the chip goes at once and the words move back (280 ms). One bulk add is one drop; a new add draws new nodes, so the drop starts again and nothing queues. No drop on a removal, **Clear Kit**, a redraw or a refused add; the state never waits for it; reduced motion shows the end at once | Library → List: the Kit line and a row's Kit button |
 | First visit | `entrance(place, nodes)`; on the Gateway `riseHead` and the map entrance. What shows under the Gateway's head before its map or List (the skeleton, the error banner, "No gateway yet") rises 6 px in 260 ms `--calm` as it comes, and stays still when drawn again (`riseUnder` in gateway.js). Data that comes while the head rises (within 440 ms of a cold visit) draws a new head that goes on rising from where it was, so it does not jump; a scope line that was not there rises in its turn. Reduced motion shows it all at once | Every place, once; the Gateway on every visit |
 | Pending switch | `.switch.pending` (dashed track on the accent tint, knob half-way), set by `syncTray` (details.js) on every change of the tray | Plugin and tool switches while their change waits in the tray; a press takes it out |
 | Flipped switch | `.switch.flipped`: the knob springs once into the verified state | Tool switch, after Apply all or Undo is verified |
@@ -377,9 +383,9 @@ other one.
 
 ### Conventions
 
-- One motion per change. A change that morphs cells does not also cross-fade the page.
+- One motion per change (the Kit add cue aside, see Principles). A change that morphs cells does not also cross-fade the page.
 - A new control gets the press (`transform`), a hover colour and a visible focus ring; nothing else.
-- Lists stagger, single things do not. Total stagger under 500 ms: a list's last row starts within
+- Lists stagger, single things do not. Total stagger under 500 ms (the Kit add cue aside): a list's last row starts within
   480 ms, and a longer list spreads its rows evenly over that (`rise`). Two map waves have their own
   rule: the entrance fits in 440 ms however many blocks there are, and a server's unfold has no
   cap (15 ms between its tools, however many it has).

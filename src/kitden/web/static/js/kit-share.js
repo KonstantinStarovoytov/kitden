@@ -425,7 +425,7 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
     if (body.isConnected) (again || leave).focus({ preventScroll: true });
   };
 
-  body.append(note, action, wait, leftHead, left, sharedHead, shared, github, getCopy, fields, foot);
+  body.append(note, action, wait, leftHead, left, github, getCopy, sharedHead, shared, fields, foot);
   return { body, show, listen };
 }
 
