@@ -61,9 +61,9 @@ What Kitden does today and what comes next. Ideas and bugs:
   content after **Back**; both could turn invisible with motion on (#367).
 - **A Kit from another client:** when a task has no skills in the Kit's client, **Use Cursor**
   (or another client's name) moves the Kit to a client that has them. While a Kit is built, the
-  List's note on where an Add goes is hidden.
+  List's note on where an Add goes is hidden (#369).
 - **Make Kit and Download stay in view:** in a long list they stay at the bottom of the
-  panel while it scrolls.
+  panel while it scrolls (#369).
 - **The demo makes a Kit file:** the demo's `code-review` skill is a public copy, so a Kit made
   in the demo names it; its other skills are left out with the reason.
 - **Kitden from pixi:** a copy from `pixi global install kitden` gets `pixi global update kitden`
