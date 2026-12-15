@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-107 cases with a test · 8 with no test yet.
+108 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1530,7 +1530,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 36</summary>
+<summary><b>Kit draft</b> · 37</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -2053,6 +2053,20 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | The demo as it is, 390 × 800. Atlas, Task **Code review**, Claude Code chosen | **Use Codex**, then **Use Cursor**, each whole in the window, not overlapping |
 | 2 | Read the place | **From atlas · Claude Code** whole in view; no client was chosen |
+
+</details>
+<details>
+<summary>L107. The demo ends in a Kit file</summary>
+
+**Why:** in the demo every pick was left out, so no one could see a Kit file made<br>
+**Test:** `test_kit_draft.py::TestUseAnotherClient::test_the_demo_ends_in_a_kit_file`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | The demo as it is. Atlas, Task **UI & design**, Claude Code chosen; **Use Cursor**; **Add 1 to Kit** | ui-polish is in the Kit |
+| 2 | Task **Code review**; **Add 1 to Kit**; **Review Kit** | **Kit · 2**; "1 ready · 1 left out"; "In file · 1" lists code-review; "Left out · 1" lists ui-polish, "No public reference" |
+| 3 | **Download** | `kitden-kit.json` holds one skill: code-review at the sample's repository, commit and folder; Changes is empty before and after |
 
 </details>
 

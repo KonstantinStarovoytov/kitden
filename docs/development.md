@@ -16,7 +16,9 @@ the parts Kitden reads. Every night the contract tests also run against the newe
 and Codex, with no account (`.github/workflows/nightly.yml`, job `clients`);
 `-m "contract and not signed_in"` is what runs there. The job installs the clients with the
 vendors' own installers. Tests marked `signed_in` need a signed-in client. Tests can build a
-sample home with `kitden.demo.build_demo_home(root, size)`.
+sample home with `kitden.demo.build_demo_home(root, size)`. In the medium and large samples
+`code-review` is a public copy (`examples/skills/code-review`), with the records a catalog add
+keeps, so a Kit can name it.
 
 Browser tests (`tests/browser/`) open the page on the demo sample in a real browser and do
 its main features as a user does ([what they cover](test-cases.md)). An error in the browser

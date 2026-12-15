@@ -9,6 +9,8 @@ import json
 import pytest
 from playwright.sync_api import expect
 
+from kitden.demo.sample import PUBLIC_SKILL
+from kitden.kits import KitSkill, parse_kit
 from tests.browser.conftest import open_tab
 from tests.browser.test_kits import (
     FOOT_BOXES,
@@ -424,7 +426,8 @@ def test_at_390_px_keys_review_the_kit_and_resume_it_from_the_map(browser, demo)
     """Narrow, rows have no Kit button: the bulk action adds; Review Kit stays inside the
     window above the rows, and Edit Kit gives focus back to it. Resume Kit from
     the Map focuses Kit · N once the List is drawn."""
-    # The demo has no public skills: the export route refuses with a 422, which the console logs.
+    # None of these four skills is public: the export route refuses with a 422, which the console
+    # logs.
     with refusing_tab(browser, demo) as (page, refused):
         main = choose_claude_code(page, 390)
         drawer = page.locator("#drawer")
@@ -1093,6 +1096,39 @@ class TestUseAnotherClient:
         expect(main.locator(".kit-place")).to_have_text("From atlas · Claude Code")
         expect(main.locator('[data-focus^="kit:use:"]')).to_have_count(0)
         assert asks == [], asks
+
+    def test_the_demo_ends_in_a_kit_file(self, page, demo, tmp_path):
+        """The sample's code-review is a public copy, so the Kit file names it; ui-polish is
+        left out. Nothing is added to the Changes page."""
+        changes = "fetch('/api/changes').then(r => r.json())"
+        assert page.evaluate(changes) == []
+        main = kit_on_claude_code(page, 1280, "UI & design")
+        press(page, main.locator(".kit-line").get_by_role("button", name="Use Cursor"))
+        add = main.locator('[data-focus="kit:add"]')
+        expect(add).to_have_text("Add 1 to Kit")
+        press(page, add)
+        choose(page, main.locator('[data-focus="filter:task"]'), "Code review")
+        expect(add).to_have_text("Add 1 to Kit")
+        press(page, add)
+        expect(main.locator('[data-focus="kit:line"]')).to_have_text("Kit · 2")
+        press(page, main.locator('[data-focus="kit:review"]'))
+        panel = page.locator("#drawer")
+        expect(panel.locator(".kit-note[aria-live]")).to_have_text("1 ready · 1 left out")
+        expect(panel.locator(".add-group")).to_have_text(["Left out · 1", "In file · 1"])
+        ready = panel.get_by_role("list", name="In file").get_by_role("listitem")
+        expect(ready).to_have_count(1)
+        expect(ready).to_contain_text("code-review")
+        left = panel.get_by_role("list", name="Left out").get_by_role("listitem")
+        expect(left).to_have_count(1)
+        expect(left).to_contain_text("ui-polish")
+        expect(left).to_contain_text("No public reference")
+        with page.expect_download() as saving:
+            panel.get_by_role("button", name="Download", exact=True).click()
+        assert saving.value.suggested_filename == "kitden-kit.json"
+        saved = tmp_path / "kitden-kit.json"
+        saving.value.save_as(saved)
+        assert parse_kit(saved.read_bytes()).items == (KitSkill(*PUBLIC_SKILL),)
+        assert page.evaluate(changes) == []
 
     def test_two_clients_are_offered_at_390_px(self, page, demo):
         main = kit_on_claude_code(page, 390, "Code review")

@@ -21,6 +21,7 @@ from kitden import discovery
 from kitden.changes.engine import Engine
 from kitden.clients.choice import set_client
 from kitden.demo import build_demo_home, demo_build
+from kitden.demo.sample import PUBLIC_SKILL
 from kitden.discovery import (
     KIT_CHANGED,
     KIT_NAME,
@@ -668,6 +669,37 @@ def test_the_demo_compares_the_sample_and_never_downloads(demo, monkeypatch):
     assert made.json()["excluded"] == [
         {"item": skill.id, "reason": NOT_DOWNLOADED, "download": False, "pick": False}
     ]
+
+
+def test_the_demo_makes_a_kit_file_with_its_public_skill(demo, no_network_or_install):
+    inventory = demo_build(demo.home)()
+    atlas = next(p for p in inventory.projects if p.path == str(demo.home / "work/atlas"))
+    view = effective_view(inventory, "cursor", atlas.path)
+    skill = {i.name: i.id for i in view.items + view.off if i.kind is ItemKind.SKILL}
+    assert demo.get("/api/changes").json() == []
+    asked = {
+        "project": atlas.id,
+        "client": "cursor",
+        "items": [skill["code-review"], skill["ui-polish"]],
+    }
+    made = demo.post("/api/kits/export", json=asked, headers=POST)
+    assert made.status_code == 200, made.text
+    kit = parse_kit(made.json()["kit"])
+    assert kit.items == (KitSkill(*PUBLIC_SKILL),)
+    assert [(e["item"], e["reason"]) for e in made.json()["excluded"]] == [
+        (skill["ui-polish"], NO_REFERENCE)
+    ]
+    assert demo.get("/api/changes").json() == []
+
+
+def test_a_real_change_in_the_demo_is_the_only_one_listed(demo):
+    inventory = demo_build(demo.home)()
+    docker = item_id(inventory, "codex", "docker-expert")
+    body = {"action": "skill.remove", "targets": [{"item": docker}], "params": {}}
+    change = demo.post("/api/changes/preview", json=body, headers=POST).json()
+    done = demo.post(f"/api/changes/{change['id']}/apply", headers=POST).json()
+    assert done["state"] == "verified", done
+    assert [c["id"] for c in demo.get("/api/changes").json()] == [change["id"]]
 
 
 def test_the_privacy_note_says_a_kit_holds_no_local_path():
