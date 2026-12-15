@@ -671,7 +671,7 @@ def test_the_demo_compares_the_sample_and_never_downloads(demo, monkeypatch):
     ]
 
 
-def test_the_demo_makes_a_kit_file_with_its_public_skill(demo, no_network_or_install, monkeypatch):
+def test_the_demo_makes_a_kit_file_with_its_public_skill(demo, no_network_or_install):
     inventory = demo_build(demo.home)()
     atlas = next(p for p in inventory.projects if p.path == str(demo.home / "work/atlas"))
     view = effective_view(inventory, "cursor", atlas.path)
@@ -690,8 +690,10 @@ def test_the_demo_makes_a_kit_file_with_its_public_skill(demo, no_network_or_ins
         (skill["ui-polish"], NO_REFERENCE)
     ]
     assert demo.get("/api/changes").json() == []
-    # A real change made in the demo is the only one listed.
-    monkeypatch.undo()
+
+
+def test_a_real_change_in_the_demo_is_the_only_one_listed(demo):
+    inventory = demo_build(demo.home)()
     docker = item_id(inventory, "codex", "docker-expert")
     body = {"action": "skill.remove", "targets": [{"item": docker}], "params": {}}
     change = demo.post("/api/changes/preview", json=body, headers=POST).json()

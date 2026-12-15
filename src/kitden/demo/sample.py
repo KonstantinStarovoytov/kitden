@@ -18,6 +18,7 @@ from typing import Any
 
 from kitden.changes.actions import SKILL_INSTALL
 from kitden.changes.backup import ChangeStore
+from kitden.changes.batch import kept_request
 from kitden.changes.copy_folder import digest
 from kitden.changes.engine import _record as change_record
 from kitden.clients.codex import RESTART
@@ -751,7 +752,12 @@ def _public_skill(home: Path) -> None:
         copy=copy,
         restart_note=RESTART,
     )
-    asked = {"action": SKILL_INSTALL, "targets": [{"client": "codex"}]}
+    asked = {
+        "kind": SKILL_INSTALL,
+        "targets": [{"client": "codex"}],
+        "params": {"skill": name, "discovery": key},
+        "picked": None,
+    }
     change = Change(
         SKILL_INSTALL,
         ChangeState.VERIFIED,
@@ -759,7 +765,7 @@ def _public_skill(home: Path) -> None:
         steps=[step],
         applied_order=1,
         target={"scope": "all", "project": None, "others_unchanged": False},
-        request=[{**asked, "params": {"skill": name, "discovery": key}, "picked": None}],
+        request=kept_request([asked]),
     )
     ChangeStore(data_dir(home)).save(change.id, change_record(change))
 
