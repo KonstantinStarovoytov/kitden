@@ -351,3 +351,46 @@ def test_the_first_picks_slide_finishes_through_a_second_add(page, demo):
     assert max(steps(burst)) <= largest + 1, (largest, steps(burst))
     gaps = [f["gap"] for f in burst if f["gap"] is not None]
     assert len(gaps) > 20 and min(gaps) >= 10 - 0.01, (min(gaps), gaps[:12])
+
+
+# Add ui-review, remove it 150 ms later, then add it again at once, all on the page: the drop's
+# currentTime before the removal, and after the new add the drop's and the slide's (the place's
+# words and the chip's unroll).
+AGAIN = """async () => {
+  const pick = (end) => [...document.querySelectorAll('#main .kit-pick')]
+    .find(n => n.getAttribute('aria-label').endsWith(end));
+  const times = (selector, prop = null) => document.getAnimations().filter(a => {
+    const t = a.effect && a.effect.target;
+    return !(a instanceof CSSTransition) && t && t.isConnected && t.matches(selector)
+      && (!prop || a.effect.getKeyframes().some(k => prop in k));
+  }).map(a => a.currentTime);
+  const done = async () => { await null; await null; };
+  pick(' ui-review to Kit').click();
+  await done();
+  const start = performance.now();
+  while (performance.now() - start < 150) await new Promise(r => requestAnimationFrame(r));
+  const was = times('#main .kit-stack > path:first-child');
+  pick(' ui-review from Kit').click();
+  await done();
+  pick(' ui-review to Kit').click();
+  await done();
+  return {
+    was,
+    drop: times('#main .kit-stack > path:first-child'),
+    slide: [
+      ...times('#main .kit-line .kit-place'),
+      ...times('#main [data-focus="kit:line"]', 'clipPath'),
+    ],
+  };
+}"""
+
+
+def test_an_add_after_a_removal_starts_its_own_drop(page, demo):
+    """A removal ends the running cue: the next add drops a new sheet and slides from the start,
+    and does not carry on the drop that is no longer shown."""
+    main = ready(page)
+    again = page.evaluate(AGAIN)
+    expect(main.locator('[data-focus="kit:line"]')).to_have_text("Kit · 1")
+    assert len(again["was"]) == 1 and again["was"][0] >= 100, again
+    assert len(again["drop"]) == 1 and again["drop"][0] < 50, again
+    assert again["slide"] and all(time < 50 for time in again["slide"]), again

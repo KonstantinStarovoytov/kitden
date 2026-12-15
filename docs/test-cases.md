@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-101 cases with a test · 8 with no test yet.
+102 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1501,7 +1501,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 32</summary>
+<summary><b>Kit draft</b> · 33</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1932,7 +1932,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as L95. Add ui-review, or add it, wait for the page to rest and press **Add 3 more** | **Kit · 1** or **Kit · 4** |
-| 2 | Read the rows with their animations held at the press | In every added row the plus is gone and the tick is there |
+| 2 | Read the rows with their animations held at the press | In every added row the plus is gone and the tick starts to draw |
 | 3 | The same, held 250 ms after the press | Every added row's tick is whole, the last row's too |
 
 </details>
@@ -1963,6 +1963,20 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as L95. Add ui-review; read where "atlas · Claude Code" starts every frame until rest | The largest step between two frames, for the next steps |
 | 2 | Remove it; wait for the page to rest. Add ui-review, and a11y-check 150 ms later; read every frame | **Kit · 2**; no step larger than step 1's (plus 1 px); the chip's shown right edge stays 10 px or more left of the words |
+
+</details>
+
+<details>
+<summary>L101. An add after a removal starts its own drop</summary>
+
+**Why:** an add right after a removal could carry on a drop that is no longer shown, so the sheet jumps back mid-fall<br>
+**Test:** `test_kit_motion.py::test_an_add_after_a_removal_starts_its_own_drop`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L95. Add ui-review; 150 ms later remove it, and add it again at once | **Kit · 1** |
+| 2 | Read the stack's drop and the first pick's slide | Both start from the beginning, not where the first drop had got to |
 
 </details>
 

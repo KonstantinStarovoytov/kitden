@@ -297,6 +297,9 @@ export function placeStart() {
 // shows it, with transforms, opacity, clip-path, colour and the tick's stroke, never layout.
 export function kitMotion(was, now, before) {
   const main = kitMain();
+  // A change that is not an add (a removal, Clear Kit, a change of place, a redraw) shows all at
+  // rest: no cue runs on the page after it, so none is carried on.
+  if (now.length <= was.length) running = { drop: null, slide: null, from: null };
   if (reducedMotion.matches || !main || !main.querySelector) return;
   const chip = main.querySelector('[data-focus="kit:line"]');
   // A part of the cue, at the pace; `since` (real ms) starts it that far on. It gives its animation.
@@ -355,8 +358,8 @@ export function kitMotion(was, now, before) {
   play(chip, [swell("none"), { ...swell("scale(1.03)"), offset: 0.3 }, swell("none")], { dur: 320, ease: "ease-out", since });
   const route = getComputedStyle(document.documentElement).getPropertyValue("--route").trim();
   if (route) play(chip, [{ borderColor: route }, {}], { dur: 520, ease: "ease-out", since });
-  // Each added row shows its tick at once, all together and at no pace: the add glyph is gone, the
-  // tick draws itself along its stroke and the row's fill comes in, within KIT_ROW_MS.
+  // Each added row shows its state at once, all together and at no pace: the add glyph is gone from
+  // the first frame, the tick draws itself along its stroke and the row's fill comes in, within KIT_ROW_MS.
   const added = new Set(now.filter((id) => !was.includes(id)));
   [...main.querySelectorAll(".kit-pick.on")].filter((pick) => added.has(pick.dataset.kit)).forEach((pick) => {
     const path = pick.querySelector(".kit-glyph-on path");
