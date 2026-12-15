@@ -125,10 +125,20 @@ from kitden.discovery import (
     short_name,
 )
 from kitden.gateways import data_dir
-from kitden.kit_files import clean_name, export_package, name_problem
-from kitden.kits import MAX_BYTES as KIT_MAX_BYTES
+from kitden.kit_files import MAX_BYTES as PACKAGE_MAX_BYTES
+from kitden.kit_files import (
+    KitDocument,
+    PackageSkill,
+    clean_name,
+    compare_files,
+    export_package,
+    files_digest,
+    name_problem,
+    read_kit_document,
+    runs_commands,
+)
 from kitden.kits import MAX_ITEMS as KIT_MAX_ITEMS
-from kitden.kits import Kit, KitError, KitSkill, compare_kit, export_kit, parse_kit
+from kitden.kits import Kit, KitError, KitSkill, compare_kit, export_kit
 from kitden.local_gateway.project import belongs_to, chat_project, project_chain, project_chains
 from kitden.local_gateway.settings import CLIENT as KITDEN
 from kitden.local_gateway.settings import (
@@ -361,9 +371,10 @@ def _error(text: str, status: int) -> JSONResponse:
     return JSONResponse({"detail": text}, status_code=status)
 
 
-# A Kit request's body: the Kit file's text written as a JSON string, where each character of a
-# valid file takes at most two bytes, plus the project and client; or up to 50 item ids.
-KIT_BODY = 2 * KIT_MAX_BYTES + 4096
+# A Kit request's body: the Kit file's text (a Kit with files is the larger) written as a JSON
+# string, where each character of a valid file takes at most two bytes, plus the project and
+# client; or up to 50 item ids.
+KIT_BODY = 2 * PACKAGE_MAX_BYTES + 4096
 KIT_IDS_BODY = 16 * 1024
 ITEM_ID = re.compile(r"[0-9a-f]{16}")  # model._hash
 CATALOG_ID = re.compile(r"[0-9a-f]{24}")  # discovery.row_key
@@ -1898,10 +1909,16 @@ def create_app(
         record = discovery.kit_record(str(params["discovery"]), clients[0], project)
         if record is None:
             raise ValueError(KIT_AGAIN)
-        kit = Kit((KitSkill(record.name, record.repo, record.commit, record.path),))
+        if record.files:  # a skill a Kit file carries: no public row stands in for it
+            kit, packed = Kit(()), {record.name: record.digest}
+        else:
+            kit, packed = (
+                Kit((KitSkill(record.name, record.repo, record.commit, record.path),)),
+                None,
+            )
         changes = list(change_engine().changes.values())
         scope = local_scope(
-            state.inventory, discovery, changes, project, record.client, kit, adapters
+            state.inventory, discovery, changes, project, record.client, kit, adapters, packed
         )
         problem = scope.unavailable or target_problem(scope, record.name, record.name)
         if problem is not None:
@@ -2620,13 +2637,14 @@ def create_app(
         if isinstance(place, JSONResponse):
             return place
         try:
-            kit = parse_kit(text)  # the original text: repeated keys are found before anything
+            doc = read_kit_document(text)  # the original text: repeats are found first
         except KitError as error:
             return _error(str(error), 422)
         assert discovery is not None
         changes = list(change_engine().changes.values())
+        kit = doc.kit or Kit(())
         scope = await asyncio.to_thread(
-            local_scope, state.inventory, discovery, changes, *place, kit, adapters
+            local_scope, state.inventory, discovery, changes, *place, kit, adapters, _packed(doc)
         )
         rows = []
         for r in compare_kit(kit, scope):
@@ -2643,7 +2661,31 @@ def create_app(
                 # The reference the parser accepted: the page shows it before a source check.
                 row.update(repo=item.repo, commit=item.commit, path=item.path)
             rows.append(row)
-        return JSONResponse({"rows": rows})
+        for r, skill in zip(
+            compare_files(doc.skills, scope, len(kit.items) + 1), doc.skills, strict=True
+        ):
+            files = [{"path": f.path, "size": f.size} for f in skill.files]
+            rows.append(
+                {
+                    "ordinal": r.ordinal,
+                    "name": r.name,
+                    "kind": r.kind,
+                    "key": r.key,
+                    "status": r.status,
+                    "reason": r.reason,
+                    "has_files": True,
+                    "files": files,
+                }
+            )
+        answer: dict = {"rows": rows}
+        if doc.name:
+            answer["name"] = doc.name
+        return JSONResponse(answer)
+
+    def _packed(doc: KitDocument) -> dict[str, str] | None:
+        """The names of the skills a Kit file carries and their files' digest; None for a
+        plain Kit."""
+        return {s.name: files_digest(s.files) for s in doc.skills} if doc.skills else None
 
     def _kit_rows(given: object) -> TypeGuard[list[int]]:
         """1 to 50 different row numbers, counted from 1; the Kit's length is checked later."""
@@ -2672,19 +2714,64 @@ def create_app(
             "readers_known": scope.readers_known,
         }
 
-    def _resolve_rows(kit: Kit, asked: list[int], project: str, client: str) -> list[dict]:
+    def _checked_files(record: KitRecord, scope, skill: PackageSkill) -> dict:
+        """A checked skill a Kit file carries, for review: as _checked, with no public source,
+        and each file's text from the checked file itself, never read back from disk."""
+        answer = _checked(record, scope)
+        for key in ("repo", "commit", "path"):
+            del answer[key]
+        md = next(f.text for f in skill.files if f.path == "SKILL.md")
+        answer.update(content=md[:SKILL_TEXT], content_cut=len(md) > SKILL_TEXT, has_files=True)
+        answer["texts"] = [{"path": f.path, "size": f.size, "text": f.text} for f in skill.files]
+        if runs_commands(skill):
+            answer["runs"] = True
+        return answer
+
+    def _resolve_file(
+        skill: PackageSkill, row, scope, client: str, project: str
+    ) -> tuple[dict, str | None]:
+        """One skill a Kit file carries: its checked copy, or why not. Only a Missing skill
+        with a free place is written, and never online."""
+        assert discovery is not None
+        reason = row.status if row.key != "missing" else None
+        reason = reason or target_problem(scope, skill.name, skill.name)
+        if reason is not None:
+            return {}, reason
+        made = discovery.package_record(skill, client, project)
+        if isinstance(made, str):
+            return {}, made
+        try:
+            return _checked_files(made, scope, skill), None
+        except OSError:
+            return {}, KIT_INCOMPLETE
+
+    def _resolve_rows(doc: KitDocument, asked: list[int], project: str, client: str) -> list[dict]:
         """Each asked row, in the order asked: its checked source, or why not. Only a skill
         that is Missing here and has a free place is checked, one row after another, and a
-        source two rows share is read once."""
+        source two rows share is read once. The Kit's rows come first, then the skills the
+        file carries: each asked number is told apart by that before anything is looked up."""
         assert discovery is not None
+        kit = doc.kit or Kit(())
         changes = list(change_engine().changes.values())
-        scope = local_scope(state.inventory, discovery, changes, project, client, kit, adapters)
+        scope = local_scope(
+            state.inventory, discovery, changes, project, client, kit, adapters, _packed(doc)
+        )
         rows = compare_kit(kit, scope)
+        file_rows = compare_files(doc.skills, scope, len(kit.items) + 1)
         failed: dict[tuple[str, str, str], str] = {}
         answers = []
         for n in asked:
+            if n > len(kit.items):
+                at = n - len(kit.items) - 1
+                answer: dict = {"ordinal": n, "name": file_rows[at].name}
+                found, reason = _resolve_file(doc.skills[at], file_rows[at], scope, client, project)
+                answer.update(found)
+                if reason is not None:
+                    answer["reason"] = reason
+                answers.append(answer)
+                continue
             item, row = kit.items[n - 1], rows[n - 1]
-            answer: dict = {"ordinal": n, "name": row.name}
+            answer = {"ordinal": n, "name": row.name}
             if not isinstance(item, KitSkill):
                 reason = NOT_A_SKILL
             elif row.key != "missing":
@@ -2725,12 +2812,12 @@ def create_app(
         if isinstance(place, JSONResponse):
             return place
         try:
-            kit = parse_kit(text)
+            doc = read_kit_document(text)
         except KitError as error:
             return _error(str(error), 422)
-        if max(asked) > len(kit.items):
+        if max(asked) > doc.rows():
             return _error(KIT_ROWS, 400)
-        rows = await asyncio.to_thread(_resolve_rows, kit, asked, *place)
+        rows = await asyncio.to_thread(_resolve_rows, doc, asked, *place)
         return JSONResponse({"rows": rows})
 
     async def commands(request: Request) -> JSONResponse:

@@ -24,7 +24,9 @@ from kitden.clients.choice import set_client
 from kitden.demo import build_demo_home, demo_build
 from kitden.demo.sample import PUBLIC_SKILL
 from kitden.discovery import (
+    KIT_AGAIN,
     KIT_CHANGED,
+    KIT_ID,
     KIT_NAME,
     KIT_OFFLINE,
     KIT_OUTSIDE,
@@ -33,7 +35,8 @@ from kitden.discovery import (
     row_key,
 )
 from kitden.gateways import data_dir
-from kitden.kit_files import read_kit_document
+from kitden.kit_files import FORMAT, package_file, read_kit_document
+from kitden.kit_files import MAX_BYTES as PACKAGE_MAX_BYTES
 from kitden.kits import KitPlugin, KitServer, KitSkill, compare_kit, export_kit, parse_kit
 from kitden.model import ItemKind, Scope
 from kitden.views import kit_sources
@@ -46,12 +49,14 @@ from kitden.views.kit_sources import (
     NOT_DOWNLOADED,
     READERS_UNKNOWN,
     TARGET_TAKEN,
+    TARGET_UNKNOWN,
     local_scope,
 )
 from kitden.views.words import KIT_REASON, KIT_STATUS
-from kitden.web.app import KIT_BODY, KIT_IDS_BODY, create_app
-from tests.conftest import make_home, write_cursor_fixture_state
+from kitden.web.app import KIT_BODY, KIT_IDS_BODY, KIT_READERS, create_app
+from tests.conftest import FIXTURES, make_home, write_cursor_fixture_state
 from tests.unit.test_discovery import KIT_REPO, NEWER, SHA, TIDY, kit_github
+from tests.unit.test_kit_files import HOSTILE
 from tests.unit.test_kit_sources import (
     COMMIT,
     MARK,
@@ -1171,3 +1176,275 @@ def test_export_never_returns_an_exception_text(tmp_path, monkeypatch, caplog):
     ]
     assert made.json()["package"] is False
     assert MARK not in made.text + caplog.text
+
+
+# --- A Kit with files: compared, checked and added on this computer only ----------------------
+
+REVIEW_ROW = KitSkill("review", PUBLIC, COMMIT, "skills/review")
+NOTES_MD = "---\nname: notes\ndescription: Notes.\n---\nUse notes.\n"
+B_LINT = "---\nname: lint\n---\nMy own rules.\n"  # sandbox B's own lint, in work/api
+NAMELESS = {"SKILL.md": "---\ndescription: Notes.\n---\nUse notes.\r\n", "docs/more.md": "More.\n"}
+
+
+def packed(name: str, files: dict[str, str]) -> dict:
+    rows = []
+    for path, text in files.items():
+        f = package_file(path, text)
+        rows.append({"path": f.path, "size": f.size, "sha256": f.sha256, "text": f.text})
+    return {"name": name, "files": rows}
+
+
+def package_text(*skills: dict, kit=None, name: str | None = None) -> str:
+    """A package with the skills in the order given (the reader keeps it)."""
+    doc: dict = {"format": FORMAT, "version": 1}
+    if name is not None:
+        doc["name"] = name
+    doc["kit"] = None if kit is None else json.loads(export_kit(kit))
+    doc["skills"] = list(skills)
+    text = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
+    read_kit_document(text)  # a valid package
+    return text
+
+
+NOTES = packed("notes", {"SKILL.md": NOTES_MD, "docs/more.md": "More.\n"})
+LINT = packed("lint", {"SKILL.md": "---\nname: lint\n---\nOther rules.\n"})
+MIXED = package_text(NOTES, LINT, kit=[REVIEW_ROW], name="Code review")
+
+
+def folder_bytes(*folders: Path) -> dict[str, object]:
+    """Every entry under the folders: a file's bytes and mode, a folder, a link's target."""
+    out: dict[str, object] = {}
+    for folder in folders:
+        for p in sorted(folder.rglob("*")) if folder.is_dir() else ():
+            if p.is_symlink():
+                out[str(p)] = ("link", os.readlink(p))
+            elif p.is_dir():
+                out[str(p)] = "folder"
+            else:
+                out[str(p)] = (p.read_bytes(), p.stat().st_mode & 0o777)
+    return out
+
+
+def client_bytes(page) -> dict[str, object]:
+    home, project = page.home, page.project
+    return folder_bytes(
+        *(home / f for f in (".agents/skills", ".codex/skills", ".claude/skills")),
+        *(project / f for f in (".agents/skills", ".claude/skills")),
+    )
+
+
+def cache_listing(home: Path) -> set[str]:
+    skills = Discovery(home).root / "skills"
+    return (
+        {p.relative_to(skills).as_posix() for p in skills.rglob("*")} if skills.is_dir() else set()
+    )
+
+
+def kit_add(page, key, client="codex", project=None):
+    project = project_id(page.home, page.project) if project is None else project
+    params = {"discovery": key, "project": project}
+    body = {"action": "skill.install", "targets": [{"client": client}], "params": params}
+    return page.post("/api/changes/preview", json=body, headers=POST)
+
+
+def run(page, change_id, verb):
+    return page.post(f"/api/changes/{change_id}/{verb}", headers=POST)
+
+
+def test_a_package_compares_file_skills_after_kit_rows(recipient):
+    before = (client_bytes(recipient), cache_listing(recipient.home))
+    body = compare(recipient, MIXED).json()
+    rows = body["rows"]
+    assert [(r["ordinal"], r["name"], r["key"]) for r in rows] == [
+        (1, "review", "here"),
+        (2, "notes", "missing"),
+        (3, "lint", "yours"),
+    ]
+    assert (rows[2]["status"], rows[2]["reason"]) == ("Yours differs", KIT_REASON["yours"])
+    assert (rows[1]["status"], rows[1]["reason"]) == (KIT_STATUS["missing"], KIT_REASON["missing"])
+    assert rows[1]["has_files"] is True and rows[2]["has_files"] is True
+    assert rows[1]["files"] == [
+        {"path": "SKILL.md", "size": len(NOTES_MD.encode())},
+        {"path": "docs/more.md", "size": 6},
+    ]
+    assert not {"repo", "commit", "path"} & set(rows[1])
+    assert rows[0]["repo"] == PUBLIC and "has_files" not in rows[0]
+    assert body["name"] == "Code review"
+    # A plain Kit answers as before.
+    plain_kit = compare(recipient, export_kit([REVIEW_ROW])).json()
+    assert set(plain_kit) == {"rows"} and "has_files" not in plain_kit["rows"][0]
+    assert (client_bytes(recipient), cache_listing(recipient.home)) == before
+
+
+def test_the_same_files_say_same_files(recipient):
+    (row,) = compare(recipient, package_text(packed("lint", {"SKILL.md": B_LINT}))).json()["rows"]
+    assert (row["key"], row["status"], row["reason"]) == (
+        "same",
+        KIT_STATUS["same"],
+        KIT_REASON["files-same"],
+    )
+
+
+def test_a_package_with_a_null_kit_compares(recipient):
+    body = compare(recipient, package_text(NOTES)).json()
+    assert set(body) == {"rows"}
+    assert [(r["ordinal"], r["name"], r["key"]) for r in body["rows"]] == [(1, "notes", "missing")]
+
+
+def test_resolve_writes_a_checked_copy_and_goes_nowhere(recipient, no_network_or_install):
+    before = client_bytes(recipient)
+    made = resolve(recipient, MIXED, [3, 2])
+    assert made.status_code == 200, made.text
+    lint, notes = made.json()["rows"]
+    assert lint == {"ordinal": 3, "name": "lint", "reason": "Yours differs"}
+    assert notes["ordinal"] == 2 and notes["name"] == "notes"
+    assert KIT_ID.fullmatch(notes["id"])
+    assert notes["has_files"] is True
+    assert notes["texts"] == [
+        {"path": "SKILL.md", "size": len(NOTES_MD.encode()), "text": NOTES_MD},
+        {"path": "docs/more.md", "size": 6, "text": "More.\n"},
+    ]
+    assert (notes["description"], notes["content"]) == ("Notes.", NOTES_MD)
+    assert notes["target"] == str(recipient.project / ".agents/skills/notes")
+    assert not {"repo", "commit", "path", "runs", "reason"} & set(notes)
+    folder = Discovery(recipient.home).root / "skills" / notes["id"] / "notes"
+    assert (folder / "SKILL.md").read_bytes() == NOTES_MD.encode()
+    assert client_bytes(recipient) == before
+    shell = package_text(packed("shell", {"SKILL.md": "---\nname: shell\n---\nToday: !`ls`\n"}))
+    (row,) = resolve(recipient, shell, [1]).json()["rows"]
+    assert row["runs"] is True
+
+
+def test_a_file_skill_adds_through_the_tray_and_undo_removes_it(recipient):
+    skills = recipient.project / ".agents/skills"
+    before = folder_bytes(skills)
+    text = package_text(packed("notes", NAMELESS))
+    (row,) = resolve(recipient, text, [1]).json()["rows"]
+    change = kit_add(recipient, row["id"]).json()
+    (step,) = change["steps"]
+    assert step["path"] == str(skills / "notes")
+    assert run(recipient, change["id"], "apply").json()["state"] == "verified"
+    for path, body in NAMELESS.items():
+        assert (skills / "notes" / path).read_bytes() == body.encode()
+        assert (skills / "notes" / path).stat().st_mode & 0o777 == 0o644
+    recipient.post("/api/rescan", headers=POST)
+    found_here = {
+        (i.client, i.name)
+        for i in build_inventory(recipient.home).items
+        if i.kind is ItemKind.SKILL and i.project == str(recipient.project)
+    }
+    assert ("codex", "notes") in found_here  # by its folder name: SKILL.md names none
+    (row,) = compare(recipient, text).json()["rows"]
+    assert row["key"] == "same"
+    assert run(recipient, change["id"], "undo").json()["state"] == "undone"
+    assert folder_bytes(skills) == before
+
+
+def test_yours_differs_is_never_resolved_or_overwritten(recipient):
+    lint = recipient.project / ".agents/skills/lint"
+    before = folder_bytes(lint)
+    assert resolve(recipient, MIXED, [3]).json()["rows"] == [
+        {"ordinal": 3, "name": "lint", "reason": "Yours differs"}
+    ]
+    # Missing in another project: its record is that project's only.
+    website = project_id(recipient.home, recipient.home / "work/website")
+    (row,) = resolve(recipient, MIXED, [3], client="claude_code", project=website).json()["rows"]
+    assert "id" in row, row
+    made = kit_add(recipient, row["id"], client="claude_code")
+    assert (made.status_code, made.json()) == (422, {"detail": KIT_AGAIN})
+    assert folder_bytes(lint) == before
+
+
+def add_cursor(home: Path) -> None:
+    """Cursor appears on this computer after the preview: it reads .agents/skills too."""
+    fixture = FIXTURES / "cursor/3.21.16/home"
+    shutil.copytree(fixture, home, symlinks=True, dirs_exist_ok=True)
+    for path in fixture.rglob("*"):
+        copied = home / path.relative_to(fixture)
+        if path.is_file() and not path.is_symlink() and "{HOME}" in path.read_text():
+            copied.write_text(path.read_text().replace("{HOME}", str(home)))
+    write_cursor_fixture_state(home)
+
+
+def _append(page, folder: Path) -> None:
+    with (folder / "SKILL.md").open("a") as f:
+        f.write("More.\n")
+
+
+def _mode(page, folder: Path) -> None:
+    (folder / "SKILL.md").chmod(0o755)
+
+
+def _target(page, folder: Path) -> None:
+    (page.project / ".agents/skills/notes").mkdir()
+
+
+def _link(page, folder: Path) -> None:
+    skills = page.project / ".agents/skills"
+    moved = page.home / "moved-skills"
+    skills.rename(moved)
+    skills.symlink_to(moved)
+
+
+def _reader(page, folder: Path) -> None:
+    add_cursor(page.home)
+
+
+APPLY_CASES = {
+    "append": (_append, KIT_AGAIN),
+    "mode": (_mode, KIT_AGAIN),
+    "target": (_target, TARGET_TAKEN),
+    "link": (_link, TARGET_UNKNOWN),
+    "reader": (_reader, KIT_READERS),
+}
+
+
+@pytest.mark.parametrize("case", [*APPLY_CASES, "undo"])
+def test_apply_keeps_todays_checks_for_file_skills(recipient, case):
+    text = package_text(packed("notes", NAMELESS))
+    (row,) = resolve(recipient, text, [1]).json()["rows"]
+    change = kit_add(recipient, row["id"]).json()
+    added = recipient.project / ".agents/skills/notes"
+    if case == "undo":
+        assert run(recipient, change["id"], "apply").json()["state"] == "verified"
+        (added / "SKILL.md").write_text("My own words.\n")
+        assert run(recipient, change["id"], "undo").json()["state"] == "undo_blocked"
+        assert (added / "SKILL.md").read_text() == "My own words.\n"
+        return
+    change_it, says = APPLY_CASES[case]
+    change_it(recipient, Discovery(recipient.home).root / "skills" / row["id"] / "notes")
+    before = client_bytes(recipient)
+    made = run(recipient, change["id"], "apply")
+    assert (made.status_code, made.json()) == (409, {"detail": says})
+    assert client_bytes(recipient) == before
+    assert not (added / "SKILL.md").exists()
+
+
+def test_a_hostile_package_writes_nothing(recipient):
+    before = (client_bytes(recipient), cache_listing(recipient.home))
+    bad = packed("bad", {"SKILL.md": "---\nname: bad\n---\n"})
+    bad["files"][0]["sha256"] = "0" * 64
+    one_bad_part = json.dumps({"format": FORMAT, "version": 1, "kit": None, "skills": [NOTES, bad]})
+    for raw, says in [*HOSTILE, (one_bad_part, "Skill 2, file 1: sha256 does not match the text.")]:
+        made = compare(recipient, raw)
+        assert (made.status_code, made.json()) == (422, {"detail": says})
+        made = resolve(recipient, raw, [1])
+        assert (made.status_code, made.json()) == (422, {"detail": says})
+    assert (client_bytes(recipient), cache_listing(recipient.home)) == before
+
+
+def test_the_kit_body_leaves_room_for_a_2_mib_package(recipient):
+    assert KIT_BODY == 2 * PACKAGE_MAX_BYTES + 4096
+    # The worst case: every character of the file takes two bytes in the request.
+    empty = package_text(packed("notes", {"SKILL.md": NOTES_MD, "big.txt": ""}))
+    count = (PACKAGE_MAX_BYTES - len(empty.encode()) - 16) // 2  # the size grows by digits
+    text = package_text(packed("notes", {"SKILL.md": NOTES_MD, "big.txt": "\\" * count}))
+    assert len(text.encode()) <= PACKAGE_MAX_BYTES
+    body = {"project": project_id(recipient.home, recipient.project), "client": "codex"}
+    raw = json.dumps({**body, "text": text}).encode()
+    assert len(raw) > 2 * PACKAGE_MAX_BYTES - 1024
+    made = recipient.post(
+        "/api/kits/compare", content=raw, headers={**POST, "Content-Type": "application/json"}
+    )
+    assert made.status_code == 200, made.text[:200]
+    assert [r["key"] for r in made.json()["rows"]] == ["missing"]

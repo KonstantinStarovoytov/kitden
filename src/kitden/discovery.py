@@ -5,6 +5,7 @@ MCP Registry: modelcontextprotocol/registry/docs/reference/api/official-registry
 GitHub: docs.github.com/en/rest/git/trees. No downloaded code is executed here.
 """
 
+import contextlib
 import contextvars
 import copy
 import hashlib
@@ -29,6 +30,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from kitden.changes.actions import SIGN_IN_LATER, NeedsAccess, access_needed
 from kitden.changes.copy_folder import CopyRefusedError, copy_folder, digest, remove_folder
 from kitden.gateways import data_dir
+from kitden.kit_files import PackageSkill, declared_name, files_digest
 from kitden.kits import KitSkill
 from kitden.marketplace_link import MARKET_NAME, repo_of
 from kitden.names import NAME
@@ -107,8 +109,10 @@ _BROKEN = (
 
 @dataclass(frozen=True)
 class KitRecord:
-    """A Kit skill checked at its commit for one client and project. Only
-    Discovery.resolve_kit_skill makes one that a later step can find."""
+    """A Kit skill checked at its commit for one client and project, or (`files`) a skill a Kit
+    file carries, checked from its text, with no repo, commit or path. Only
+    Discovery.resolve_kit_skill and Discovery.package_record make one that a later step can
+    find."""
 
     id: str
     repo: str
@@ -119,6 +123,7 @@ class KitRecord:
     client: str
     project: str
     folder: Path  # the checked public copy in the discovery cache
+    files: bool = False
 
 
 def kit_key(skill: KitSkill, made: str, client: str, project: str) -> str:
@@ -127,6 +132,12 @@ def kit_key(skill: KitSkill, made: str, client: str, project: str) -> str:
     reference = [skill.repo, skill.commit, skill.path, skill.name]
     row = {"kit": reference, "digest": made, "client": client, "project": project}
     return "kit-" + row_key(row)
+
+
+def package_key(name: str, made: str, client: str, project: str) -> str:
+    """The id of a record for a skill a Kit file carries: its name, its files (`made`, their
+    digest), this client and this project."""
+    return "kit-" + row_key({"files": name, "digest": made, "client": client, "project": project})
 
 
 def checked_url(url: str) -> str:
@@ -955,13 +966,21 @@ class Discovery:
             record = self._kits.get(key)
         if record is None or (record.client, record.project) != (client, project):
             return None
+        if record.files:
+            problem = _files_problem(record.folder, record.name, record.digest)
+            return record if problem is None else None
         problem, made = _kit_problem(record.folder, record.name)
         return record if problem is None and made == record.digest else None
 
     def kit_copy(self, record: KitRecord) -> Path:
         """The folder a Kit skill is added from: its checked copy under the Kit's name, in
         <discovery>/skills/<record id>/<name>. One with other files is made again from the
-        checked copy."""
+        checked copy. A skill a Kit file carries is added from its one checked copy, which is
+        never made again: one that changed is refused."""
+        if record.files:
+            if _files_problem(record.folder, record.name, record.digest) is not None:
+                raise CopyRefusedError("This copy changed since it was checked.")
+            return record.folder
         prepared = self.root / "skills" / record.id / record.name
         try:
             same = digest(prepared) == record.digest
@@ -971,6 +990,60 @@ class Discovery:
             remove_folder(prepared)
             copy_folder(record.folder, prepared)
         return prepared
+
+    def package_record(self, skill: PackageSkill, client: str, project: str) -> KitRecord | str:
+        """Check one skill a Kit file carries, for one client and project: the record, or a
+        fixed reason. `skill` comes from a document that passed kit_files.read_kit_document.
+        Its files are written once, into a private folder beside the place, with fixed modes,
+        checked there and moved into <discovery>/skills/<record id>/<name> in one rename. A
+        copy already there is used only when it is the same; anything else there is never
+        removed or repaired. Never online."""
+        made = files_digest(skill.files)
+        key = package_key(skill.name, made, client, project)
+        with self._kits_lock:
+            try:
+                problem = self._publish(skill, key, made)
+            except OSError:
+                return KIT_INCOMPLETE
+            if problem is not None:
+                return problem
+            record = KitRecord(
+                key, "", "", "", skill.name, made, client, project, self._package(key, skill), True
+            )
+            self._kits[key] = record
+        return record
+
+    def _package(self, key: str, skill: PackageSkill) -> Path:
+        return self.root / "skills" / key / skill.name
+
+    def _publish(self, skill: PackageSkill, key: str, made: str) -> str | None:
+        """Put the checked copy in place (package_record), or say why not. No linked folder
+        from the discovery folder down to the place is followed."""
+        skills = self.root / "skills"
+        target = self._package(key, skill)
+        chain = (skills, skills / key, target)
+        if any(p.is_symlink() for p in chain):
+            return KIT_INCOMPLETE
+        if os.path.lexists(target):
+            return _files_problem(target, skill.name, made)
+        new = not os.path.lexists(skills / key)
+        (skills / key).mkdir(parents=True, exist_ok=True)
+        if any(p.is_symlink() for p in chain[:2]):
+            return KIT_INCOMPLETE
+        problem: str | None = KIT_INCOMPLETE
+        staging = Path(tempfile.mkdtemp(dir=skills))
+        try:
+            folder = staging / skill.name
+            _write_files(folder, skill)
+            problem = _files_problem(folder, skill.name, made)
+            if problem is None:
+                os.rename(folder, target)
+            return problem
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+            if problem is not None and new:
+                with contextlib.suppress(OSError):
+                    (skills / key).rmdir()  # made by this call, and empty
 
     def plugin(self, row: dict) -> dict:
         repo = row["repo"]
@@ -1008,12 +1081,58 @@ class Discovery:
         }
 
 
-def _kit_problem(folder: Path, name: str) -> tuple[str | None, str]:
+def _write_files(folder: Path, skill: PackageSkill) -> None:
+    """Write a skill's files into a new folder: files 0o644 and folders 0o755, whatever the
+    package or the umask says. A file that is there already is never written over."""
+    folder.mkdir()
+    for f in skill.files:
+        path = folder / f.path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(path, flags, 0o644)
+        with os.fdopen(fd, "wb") as out:
+            out.write(f.text.encode())
+            os.fchmod(out.fileno(), 0o644)
+    for path in [folder, *folder.rglob("*")]:
+        if path.is_dir() and not path.is_symlink():
+            path.chmod(0o755)
+
+
+def _fixed_modes(folder: Path) -> bool:
+    """Every folder 0o755 and every file 0o644, nothing else (no link, no special file)."""
+    for path in [folder, *folder.rglob("*")]:
+        mode = os.lstat(path).st_mode
+        if stat.S_ISDIR(mode):
+            want = 0o755
+        elif stat.S_ISREG(mode):
+            want = 0o644
+        else:
+            return False
+        if stat.S_IMODE(mode) != want:
+            return False
+    return True
+
+
+def _files_problem(folder: Path, name: str, made: str) -> str | None:
+    """Why the copy of a skill a Kit file carries cannot be used: the Kit checks, then the
+    same files (`made`) with the fixed modes."""
+    problem, found = _kit_problem(folder, name, named=False)
+    if problem is not None:
+        return problem
+    try:
+        same = found == made and _fixed_modes(folder)
+    except OSError:
+        return KIT_INCOMPLETE
+    return None if same else KIT_CHANGED
+
+
+def _kit_problem(folder: Path, name: str, *, named: bool = True) -> tuple[str | None, str]:
     """Why a fetched or cached Kit skill folder cannot be used as `name`, else None, and the
     folder's digest. An entry named .git, at any depth and in any case, is git's own data, not
     part of a skill: refused, never dropped. So is a SKILL.md below the root (Codex loads it as
     a second skill) and a .claude-plugin entry (Claude Code loads the folder as a plugin,
-    docs/clients.md), at any depth and in any case."""
+    docs/clients.md), at any depth and in any case. With `named` False (a skill a Kit file
+    carries) a SKILL.md with no name is used under the folder's name."""
     try:
         entries = list(folder.rglob("*"))
         if any(p.name.lower() == ".git" for p in entries):
@@ -1026,12 +1145,16 @@ def _kit_problem(folder: Path, name: str) -> tuple[str | None, str]:
             return KIT_MORE, ""
         if not (folder / "SKILL.md").is_file():
             return KIT_NO_SKILL, ""
-        if front_matter(folder / "SKILL.md").get("name") != name:
+        if named and front_matter(folder / "SKILL.md").get("name") != name:
             return KIT_NAME, ""
+        if not named:
+            found, declared = declared_name((folder / "SKILL.md").read_bytes().decode())
+            if found == "unclear" or (found == "one" and declared != name):
+                return KIT_NAME, ""
         if not _read_skill(folder)["self_contained"]:
             return KIT_OUTSIDE, ""
         return None, digest(folder)
-    except (CopyRefusedError, OSError):
+    except (CopyRefusedError, OSError, UnicodeDecodeError):
         return KIT_INCOMPLETE, ""
 
 

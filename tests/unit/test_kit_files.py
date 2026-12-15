@@ -183,108 +183,109 @@ def too_large() -> str:
     return text[:-1] + " " * (MAX_BYTES - len(text.encode()) + 1) + "}"
 
 
-@pytest.mark.parametrize(
-    ("raw", "says"),
-    [
-        (with_md(file_row("..")), "Skill 1, file 2: path is not valid."),
-        (with_md(file_row("/abs.md")), "Skill 1, file 2: path is not valid."),
-        (with_md(file_row("a\\b.md")), "Skill 1, file 2: path is not valid."),
-        (with_md(file_row(".git/x.md")), "Skill 1, file 2: path is not valid."),
-        (with_md(file_row("a//b.md")), "Skill 1, file 2: path is not valid."),
-        (with_md(file_row("run.sh")), "Skill 1, file 2: path is not valid."),
-        (with_md(file_row(7)), "Skill 1, file 2: path is not valid."),
-        (with_md(file_row("A.md"), file_row("a.md")), "Skill 1 repeats a file path."),
-        (with_md(file_row("Docs/a.md"), file_row("docs/b.md")), "Skill 1 repeats a file path."),
-        (with_md(file_row("a.md"), file_row("a.md")), "Skill 1 repeats a file path."),
-        (with_md(file_row("a.md"), file_row("a.md/b.md")), "Skill 1 uses a file as a folder."),
-        (with_md(file_row("a.md/b.md"), file_row("a.md")), "Skill 1 uses a file as a folder."),
-        (one(file_row("skill.md", NOTES)), "Skill 1 must have one SKILL.md, at its top."),
-        (one(file_row("a.md")), "Skill 1 must have one SKILL.md, at its top."),
-        (with_md(file_row("x/SKILL.md")), "Skill 1 holds more than one skill or a plugin."),
-        (
-            with_md(file_row(".claude-plugin/plugin.json", "{}")),
-            "Skill 1 holds more than one skill or a plugin.",
+# Every hostile package and its fixed reason (also sent to the routes, test_api_kits).
+HOSTILE = [
+    (with_md(file_row("..")), "Skill 1, file 2: path is not valid."),
+    (with_md(file_row("/abs.md")), "Skill 1, file 2: path is not valid."),
+    (with_md(file_row("a\\b.md")), "Skill 1, file 2: path is not valid."),
+    (with_md(file_row(".git/x.md")), "Skill 1, file 2: path is not valid."),
+    (with_md(file_row("a//b.md")), "Skill 1, file 2: path is not valid."),
+    (with_md(file_row("run.sh")), "Skill 1, file 2: path is not valid."),
+    (with_md(file_row(7)), "Skill 1, file 2: path is not valid."),
+    (with_md(file_row("A.md"), file_row("a.md")), "Skill 1 repeats a file path."),
+    (with_md(file_row("Docs/a.md"), file_row("docs/b.md")), "Skill 1 repeats a file path."),
+    (with_md(file_row("a.md"), file_row("a.md")), "Skill 1 repeats a file path."),
+    (with_md(file_row("a.md"), file_row("a.md/b.md")), "Skill 1 uses a file as a folder."),
+    (with_md(file_row("a.md/b.md"), file_row("a.md")), "Skill 1 uses a file as a folder."),
+    (one(file_row("skill.md", NOTES)), "Skill 1 must have one SKILL.md, at its top."),
+    (one(file_row("a.md")), "Skill 1 must have one SKILL.md, at its top."),
+    (with_md(file_row("x/SKILL.md")), "Skill 1 holds more than one skill or a plugin."),
+    (
+        with_md(file_row(".claude-plugin/plugin.json", "{}")),
+        "Skill 1 holds more than one skill or a plugin.",
+    ),
+    (with_md(file_row("a.md", size=1.0)), "Skill 1, file 2: size is not valid."),
+    (with_md(file_row("a.md", size=True)), "Skill 1, file 2: size is not valid."),
+    (with_md(file_row("a.md", size=-1)), "Skill 1, file 2: size is not valid."),
+    (with_md(file_row("a.md", size=3)), "Skill 1, file 2: size does not match the text."),
+    (
+        with_md(file_row("a.md", sha256="0" * 64)),
+        "Skill 1, file 2: sha256 does not match the text.",
+    ),
+    (with_md(file_row("a.md", "\u0000")), "Skill 1, file 2: text is not plain text."),
+    (with_md(file_row("a.md", "\ud800")), "Skill 1, file 2: text is not plain text."),
+    (with_md(file_row("a.md") | {"text": 7}), "Skill 1, file 2: text is not plain text."),
+    (
+        one(file_row("SKILL.md", "---\nname: other\n---\n")),
+        "Skill 1: SKILL.md names another skill.",
+    ),
+    (
+        one(file_row("SKILL.md", "---\nname: notes\nname: notes\n---\n")),
+        "Skill 1: SKILL.md names another skill.",
+    ),
+    (too_large(), "The file is larger than 2 MiB."),
+    (
+        with_md(*(file_row(f"f{i}.md") for i in range(100))),
+        "Skill 1: files must be a list of 1 to 100 entries.",
+    ),
+    (package(many("a", 51), many("b", 50)), "The file holds more than 100 files."),
+    (
+        package(
+            *(skill_row(f"s{i}") for i in range(21)),
+            kit=json.loads(kit_text(*(kit_row(f"k{i}") for i in range(30)))),
         ),
-        (with_md(file_row("a.md", size=1.0)), "Skill 1, file 2: size is not valid."),
-        (with_md(file_row("a.md", size=True)), "Skill 1, file 2: size is not valid."),
-        (with_md(file_row("a.md", size=-1)), "Skill 1, file 2: size is not valid."),
-        (with_md(file_row("a.md", size=3)), "Skill 1, file 2: size does not match the text."),
-        (
-            with_md(file_row("a.md", sha256="0" * 64)),
-            "Skill 1, file 2: sha256 does not match the text.",
-        ),
-        (with_md(file_row("a.md", "\u0000")), "Skill 1, file 2: text is not plain text."),
-        (with_md(file_row("a.md", "\ud800")), "Skill 1, file 2: text is not plain text."),
-        (with_md(file_row("a.md") | {"text": 7}), "Skill 1, file 2: text is not plain text."),
-        (
-            one(file_row("SKILL.md", "---\nname: other\n---\n")),
-            "Skill 1: SKILL.md names another skill.",
-        ),
-        (
-            one(file_row("SKILL.md", "---\nname: notes\nname: notes\n---\n")),
-            "Skill 1: SKILL.md names another skill.",
-        ),
-        (too_large(), "The file is larger than 2 MiB."),
-        (
-            with_md(*(file_row(f"f{i}.md") for i in range(100))),
-            "Skill 1: files must be a list of 1 to 100 entries.",
-        ),
-        (package(many("a", 51), many("b", 50)), "The file holds more than 100 files."),
-        (
-            package(
-                *(skill_row(f"s{i}") for i in range(21)),
-                kit=json.loads(kit_text(*(kit_row(f"k{i}") for i in range(30)))),
-            ),
-            "The file holds more than 50 items.",
-        ),
-        (package(format="x"), "This file is not a Kit."),
-        (package(format=1), "This file is not a Kit."),
-        (package(version=2), "version must be the number 1."),
-        (package(version=1.0), "version must be the number 1."),
-        (package(name=None), "name is not valid."),
-        (package(name=""), "name is not valid."),
-        (package(name="a‮b"), "name is not valid."),
-        (package(extra=1), TOP),
-        (json.dumps({"format": FORMAT, "version": 1, "skills": []}), TOP),
-        (package()[:-1] + ', "name": "a", "name": "b"}', "The file repeats a field."),
-        (package()[:-1] + ', "name": "a", "\\u006eame": "b"}', "The file repeats a field."),
-        (
-            package().replace('"name": "notes"', '"name": "notes", "name": "x"'),
-            "Skill 1 repeats a field.",
-        ),
-        (
-            package(kit=json.loads(kit_text(kit_row("Notes")))),
-            "Skill 1 repeats a name in this file.",
-        ),
-        (package(skill_row("notes"), skill_row("Notes")), "Skill 2 repeats a name in this file."),
-        (package(kit=[]), "kit must be a Kit or null."),
-        (package(kit={"version": 2, "items": []}), "kit: version must be the number 1."),
-        (
-            package(kit={"version": 1, "items": [{"kind": "x"}]}),
-            "kit: Row 1: kind must be skill, plugin or mcp.",
-        ),
-        (
-            json.dumps({"format": FORMAT, "version": 1, "kit": None, "skills": []}),
-            "skills must be a list of 1 to 50 entries.",
-        ),
-        (package(skills={}), "skills must be a list of 1 to 50 entries."),
-        (package(skills=[[]]), "Skill 1 must have exactly the fields name and files."),
-        (
-            package(skills=[{"name": "notes"}]),
-            "Skill 1 must have exactly the fields name and files.",
-        ),
-        (package(skill_row("../x")), "Skill 1: name is not valid."),
-        (
-            package(skill_row("notes") | {"files": []}),
-            "Skill 1: files must be a list of 1 to 100 entries.",
-        ),
-        (
-            with_md({"path": "a.md"}),
-            "Skill 1, file 2 must have exactly the fields path, size, sha256 and text.",
-        ),
-        (big_size(), "The file is not valid JSON."),
-    ],
-)
+        "The file holds more than 50 items.",
+    ),
+    (package(format="x"), "This file is not a Kit."),
+    (package(format=1), "This file is not a Kit."),
+    (package(version=2), "version must be the number 1."),
+    (package(version=1.0), "version must be the number 1."),
+    (package(name=None), "name is not valid."),
+    (package(name=""), "name is not valid."),
+    (package(name="a‮b"), "name is not valid."),
+    (package(extra=1), TOP),
+    (json.dumps({"format": FORMAT, "version": 1, "skills": []}), TOP),
+    (package()[:-1] + ', "name": "a", "name": "b"}', "The file repeats a field."),
+    (package()[:-1] + ', "name": "a", "\\u006eame": "b"}', "The file repeats a field."),
+    (
+        package().replace('"name": "notes"', '"name": "notes", "name": "x"'),
+        "Skill 1 repeats a field.",
+    ),
+    (
+        package(kit=json.loads(kit_text(kit_row("Notes")))),
+        "Skill 1 repeats a name in this file.",
+    ),
+    (package(skill_row("notes"), skill_row("Notes")), "Skill 2 repeats a name in this file."),
+    (package(kit=[]), "kit must be a Kit or null."),
+    (package(kit={"version": 2, "items": []}), "kit: version must be the number 1."),
+    (
+        package(kit={"version": 1, "items": [{"kind": "x"}]}),
+        "kit: Row 1: kind must be skill, plugin or mcp.",
+    ),
+    (
+        json.dumps({"format": FORMAT, "version": 1, "kit": None, "skills": []}),
+        "skills must be a list of 1 to 50 entries.",
+    ),
+    (package(skills={}), "skills must be a list of 1 to 50 entries."),
+    (package(skills=[[]]), "Skill 1 must have exactly the fields name and files."),
+    (
+        package(skills=[{"name": "notes"}]),
+        "Skill 1 must have exactly the fields name and files.",
+    ),
+    (package(skill_row("../x")), "Skill 1: name is not valid."),
+    (
+        package(skill_row("notes") | {"files": []}),
+        "Skill 1: files must be a list of 1 to 100 entries.",
+    ),
+    (
+        with_md({"path": "a.md"}),
+        "Skill 1, file 2 must have exactly the fields path, size, sha256 and text.",
+    ),
+    (big_size(), "The file is not valid JSON."),
+]
+
+
+@pytest.mark.parametrize(("raw", "says"), HOSTILE)
 def test_a_hostile_package_is_refused_with_a_fixed_reason(raw, says, caplog):
     assert refused(raw, caplog) == says
 

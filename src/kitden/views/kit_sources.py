@@ -810,6 +810,20 @@ def _local_skill(discovery, origins, item: Item, ref: KitSkill) -> LocalSkill:
     return LocalSkill(readable=True, enabled=enabled, source=source, content=content)
 
 
+def _packed_skill(item: Item, made: str) -> LocalSkill:
+    """A local copy of a skill a Kit file carries: its files against the file's (`made`).
+    Where it came from is not known."""
+    folder = _folder(item)
+    files = _hash(folder) if folder and item.source.read_status is ReadStatus.OK else None
+    enabled = item.enabled is not Enabled.OFF and item.skill_state != "off"
+    if folder is None or files is None:
+        return LocalSkill(readable=False, enabled=enabled, source="unknown", content="unknown")
+    if item.enabled is Enabled.UNKNOWN:
+        return LocalSkill(readable=True, enabled=True, source="unknown", content="unknown")
+    content: Check = "same" if files == made else "different"
+    return LocalSkill(readable=True, enabled=enabled, source="unknown", content=content)
+
+
 def _same(path: Path, folder: Path) -> bool:
     """Whether `path` is `folder` itself (same file, whatever the case of its name)."""
     try:
@@ -858,6 +872,7 @@ def local_scope(
     client: str,
     kit: Kit,
     adapters: Mapping | None = None,
+    packed: Mapping[str, str] | None = None,
 ) -> LocalScope:
     """What the chosen project and client hold for the Kit's skills, for kits.compare_kit. Only
     skills with a Kit row's name are read. A project or client that cannot be used makes the
@@ -872,29 +887,42 @@ def local_scope(
     unread folder puts the name in `unread_twins`, and the row is Cannot verify.
 
     With `adapters`, the scope also says where an added skill would go and who reads that
-    folder (target_problem)."""
+    folder (target_problem).
+
+    `packed` maps the names of the skills a Kit file carries to their files' digest: they are
+    looked for as the Kit's skills are, and a copy is compared with those files."""
     problem = place_problem(inventory, project, client)
     if problem is not None:
         return LocalScope(skills={}, complete=False, unavailable=problem)
     rows = {i.name.lower(): i for i in kit.items if isinstance(i, KitSkill)}
+    files = {name.lower(): (name, made) for name, made in (packed or {}).items()}
+    wanted = {
+        **{key: ref.name for key, ref in rows.items()},
+        **{k: n for k, (n, _) in files.items()},
+    }
     loads, hidden = _place_items(inventory, project, client)
     # A hidden same-name copy still counts: it is a second copy here (Multiple copies).
     items = loads + hidden
     named: dict[str, Item] = {}  # one copy per real folder: a shared folder is one copy
     for item in items:
         folder = _folder(item)
-        if item.kind is ItemKind.SKILL and item.name.lower() in rows:
+        if item.kind is ItemKind.SKILL and item.name.lower() in wanted:
             named.setdefault(_real(folder) if folder else item.id, item)
     kit_rows = tuple(rows.values())
     origins = recorded_origins(discovery, changes, set(named), (kit_rows, client, project))
     skills: dict[str, list[LocalSkill]] = {}
     for item in named.values():
-        ref = rows[item.name.lower()]
+        key = item.name.lower()
+        if key in files:
+            name, made = files[key]
+            skills.setdefault(name, []).append(_packed_skill(item, made))
+            continue
+        ref = rows[key]
         skills.setdefault(ref.name, []).append(_local_skill(discovery, origins, item, ref))
     homes = list({a.home for a in (adapters or {}).values()})
     complete = _complete(inventory, client, items, project, homes)
     have = {name.lower() for name in skills}
-    absent = [ref.name for key, ref in rows.items() if key not in have]
+    absent = [name for key, name in wanted.items() if key not in have]
     roots = _skill_roots(adapters, client, project, items)
     known = {_real(f) for i in items if i.kind is ItemKind.SKILL and (f := _folder(i)) is not None}
     if complete and absent:
@@ -906,7 +934,7 @@ def local_scope(
     for key, found in alone.items():
         if len(found) != 1:
             continue
-        name, own = rows[key].name, _folder(found[0])
+        name, own = wanted[key], _folder(found[0])
         # The copy itself, under any root that links to it, is read.
         others = [r for r in roots if own is None or not _same(r / name, own)]
         if any(_unread(root, name, known) for root in others):
