@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-92 cases with a test · 8 with no test yet.
+93 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1100,7 +1100,7 @@ How to read it:
 </details>
 
 <details>
-<summary><b>Share setup</b> · 9</summary>
+<summary><b>Share setup</b> · 10</summary>
 
 These run on two sandbox homes made from the test fixtures, with an offline catalog: A shares, B
 compares.
@@ -1188,6 +1188,20 @@ compares.
 | 2 | **Make Kit** | Fresh rows; **Download** shows |
 | 3 | **Back**; tick lint; **Make Kit** | review is still ticked; two ids are sent; "Left out · 1" |
 | 4 | **Back**; Codex | The items are read again; none ticked; **Make Kit** disabled |
+
+</details>
+<details>
+<summary>L92. The panel keeps its content after Make Kit and Back</summary>
+
+**Why:** a finished "out" animation left on a node shown again hid the panel's head, then the whole panel<br>
+**Test:** `test_kits.py::test_the_panel_keeps_its_content_after_make_kit_and_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | At 1280 px with motion on, in A: **Share setup…**, tick review, **Make Kit**; wait until nothing moves | Every part of the panel, the head too, is fully shown and holds no animation |
+| 2 | **Back** | The same; review is still ticked |
+| 3 | **Make Kit** and **Back** once more | The same |
 
 </details>
 <details>
