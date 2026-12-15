@@ -86,6 +86,13 @@ export function swapContent(content) {
   put(content);
 }
 
+// Content put into the panel carries no animation left from an earlier step: a node shown again
+// (the head, a picker) would stay held at the end of its way out. It is done once the nodes are in
+// the drawer: a browser lists no animation for a node that is out of the page.
+function release(content) {
+  for (const node of content) for (const animation of node.getAnimations?.() ?? []) animation.cancel();
+}
+
 // New content belongs to the project picked now (a step to another project too).
 function put(content) {
   const drawer = $("#drawer");
@@ -93,6 +100,7 @@ function put(content) {
   drawn += 1;
   openedIn = state.project;
   drawer.replaceChildren(...content);
+  release(content);
   if (isPanelOpen() && (had || (!floating && !isQuiet())) && !drawer.contains(document.activeElement)) drawer.focus({ preventScroll: true });
   heard();
 }
@@ -266,6 +274,7 @@ export function openPanel(content, { instant = false, float = FLOATS.includes(st
   settleLeaving(drawer);
   drawn += 1;
   drawer.replaceChildren(...content);
+  release(content);
   rememberOpener();
   wantsFloat = float;
   place(float && isWide());
@@ -347,11 +356,6 @@ function stopLoading() {
   loading = null;
 }
 
-// Drop what animations hold on `nodes`.
-function release(nodes) {
-  for (const node of nodes) for (const animation of node.getAnimations?.() ?? []) animation.cancel();
-}
-
 // The next step inside one panel (a choice, then what it asks): the parts shown go out together,
 // 18 px to the left in 130 ms ease-in, then the new ones come in from 22 px to the right in 220 ms.
 // "back" is the mirror. In the drawer the new parts are there at once. Done once the new content
@@ -364,17 +368,10 @@ export async function stepTo(content, dir = "fwd") {
   const moves = floating;
   stopLoading();
   const out = [{ opacity: 1, transform: "none" }, { opacity: 0, transform: `translateX(${-18 * sign}px)` }];
-  const old = [...drawer.children];
-  if (moves) await Promise.all(old.map((node) => animateTo(node, out, { dur: 130, ease: "ease-in", fill: "forwards" })));
-  if (step !== stepping || at !== drawn || !isPanelOpen()) {
-    // A newer step takes the old parts on itself; a close or other content must not leave them out.
-    if (step === stepping) release(old);
-    return;
-  }
+  if (moves) await Promise.all([...drawer.children].map((node) => animateTo(node, out, { dur: 130, ease: "ease-in", fill: "forwards" })));
+  if (step !== stepping || at !== drawn || !isPanelOpen()) return;
   put(content);
   if (!moves) return;
-  // A node shown again (the head, a picker) must not stay held at the end of its way out.
-  release(drawer.children);
   for (const node of drawer.children) animateTo(node, [{ opacity: 0, transform: `translateX(${22 * sign}px)` }, { opacity: 1, transform: "none" }], { dur: 220 });
 }
 

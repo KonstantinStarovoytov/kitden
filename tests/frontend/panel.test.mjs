@@ -1128,11 +1128,13 @@ test('a node that goes out and comes back is not left held at its end', async ()
     assert.deepEqual([head, picker].flatMap((node) => node.getAnimations()), []);
     assert.equal(again.cancelled, true);
     assert.equal(kept[0].cancelled, true);
-    // A close while the parts go out leaves none of them held either.
+    // A close while the parts go out leaves them as they are; they are released when put again.
     const hold = holding(head);
     const going = stepTo(parts(1), 'fwd');
     closePanel({ focus: false, instant: true });
     await going;
+    assert.equal(hold.cancelled, false);
+    openPanel([head]);
     assert.equal(hold.cancelled, true);
   } finally {
     leaveFloatTest();
