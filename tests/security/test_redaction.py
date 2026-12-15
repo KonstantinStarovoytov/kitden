@@ -1,5 +1,6 @@
 import copy
 import json
+import time
 
 import pytest
 
@@ -240,3 +241,17 @@ def test_redact_line_hides_secrets_in_free_text(line, want):
 )
 def test_likely_secret(text, secret):
     assert likely_secret(text) is secret
+
+
+def test_likely_secret_is_quick_on_one_long_line():
+    mib = 1024 * 1024
+    lines = [
+        "a" * (2 * mib),
+        "password" * (2 * mib // 8),
+        "x" * mib + ":" + "y" * mib,
+        "a:b" * (2 * mib // 3),
+    ]
+    start = time.perf_counter()
+    assert not any(likely_secret(line) for line in lines)
+    assert time.perf_counter() - start < 3
+    assert likely_secret("a" * mib + " https://bob:hunter2@example.com")

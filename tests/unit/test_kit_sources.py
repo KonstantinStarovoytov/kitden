@@ -21,6 +21,7 @@ from kitden.clients.choice import set_client
 from kitden.clients.cursor import REACTIVE_KEY
 from kitden.discovery import Discovery
 from kitden.gateways import data_dir
+from kitden.kit_files import MAX_BYTES, MAX_FILES, PackageSkill, export_package, package_file
 from kitden.kits import KitSkill, compare_kit, export_kit, parse_kit
 from kitden.model import (
     ChangeState,
@@ -1570,3 +1571,185 @@ def test_an_identity_check_that_fails_gives_no_target(reader_home, monkeypatch, 
 
     monkeypatch.setattr(os.path, "samefile", fails)
     assert kit_target(adapter, str(project)) is None
+
+
+# --- A Kit with files: the sender packs a person's own skills ---------------------------------
+
+
+def pack(home: Path, project: Path, selected, client="claude_code", name=""):
+    held = found(home)
+    return share_candidates(
+        held["inventory"],
+        held["adapters"],
+        held["discovery"],
+        held["changes"],
+        str(project),
+        client,
+        selected,
+        files=True,
+        name=name,
+    )
+
+
+def client_bytes(home: Path) -> dict[str, bytes]:
+    """Every regular file's bytes in the client folders and the projects."""
+    return {
+        str(p): p.read_bytes()
+        for top in (".claude", ".codex", ".agents", ".cursor", "work")
+        for p in sorted((home / top).rglob("*"))
+        if p.is_file() and not p.is_symlink()
+    }
+
+
+def reasons(out) -> dict[str, str]:
+    return {e.item: e.reason for e in out.excluded}
+
+
+def test_files_pack_an_own_skill_and_keep_references(sandbox_a, no_network_or_install):
+    home, project, _ = sandbox_a
+    inventory = build_inventory(home)
+    review = item_id(inventory, "claude_code", "review")
+    private = item_id(inventory, "claude_code", PRIVATE_SKILL)
+    before = client_bytes(home)
+    out = pack(home, project, [review, private])
+    assert [c.ref for c in out.candidates] == [KitSkill("review", PUBLIC, COMMIT, "skills/review")]
+    assert out.excluded == ()
+    text = (home / ".claude/skills" / PRIVATE_SKILL / "SKILL.md").read_bytes().decode()
+    assert [p.item for p in out.packed] == [private]
+    assert out.packed[0].skill.name == PRIVATE_SKILL
+    assert out.packed[0].skill.files == (package_file("SKILL.md", text),)
+    assert client_bytes(home) == before
+
+
+def test_files_off_is_today(sandbox_a):
+    home, project, _ = sandbox_a
+    inventory = build_inventory(home)
+    selected = [item_id(inventory, "claude_code", n) for n in ("review", "lint", PRIVATE_SKILL)]
+    today = share(home, project, selected)
+    held = found(home)
+    off = share_candidates(
+        held["inventory"],
+        held["adapters"],
+        held["discovery"],
+        held["changes"],
+        str(project),
+        "claude_code",
+        selected,
+        None,
+        None,
+        files=False,
+        name="",
+    )
+    assert off == today
+    assert off.packed == ()
+
+
+@needs_limits
+def test_a_skill_with_a_secret_or_a_script_is_left_out_whole(sandbox_a):
+    home, project, _ = sandbox_a
+    skills = home / ".claude/skills"
+
+    def own(name: str, files: dict[str, str]) -> None:
+        write_skill(skills / name, {"SKILL.md": f"---\nname: {name}\n---\nHi.\n", **files})
+
+    own("tok", {"notes.md": "ghp_" + "b" * 36 + "\n"})
+    own("run", {"run.sh": "echo hi\n"})
+    own("lnk", {})
+    (skills / "lnk/other.md").symlink_to(skills / "lnk/SKILL.md")
+    write_skill(skills / "far", {"SKILL.md": "---\nname: far\n---\nSee ../../x.md\n"})
+    write_skill(skills / "two", {"SKILL.md": "---\nname: two\nname: two\n---\nHi.\n"})
+    own("bad", {})
+    (skills / "bad/notes.md").write_bytes(b"\xff")
+    own("ro", {f"{MARK}.md": "Hi.\n"})
+    (skills / "ro" / f"{MARK}.md").chmod(0)
+    inventory = build_inventory(home)
+    names = ("tok", "run", "lnk", "far", "two", "bad", "ro")
+    ids = {n: item_id(inventory, "claude_code", n) for n in names}
+    out = pack(home, project, list(ids.values()))
+    assert out.packed == ()
+    assert reasons(out) == {
+        ids["tok"]: kit_sources.FILES_SECRET,
+        ids["run"]: kit_sources.FILES_KIND,
+        ids["lnk"]: kit_sources.FILES_LINK,
+        ids["far"]: kit_sources.FILES_OUTSIDE,
+        ids["two"]: kit_sources.FILES_NAME,
+        ids["bad"]: kit_sources.FILES_KIND,
+        ids["ro"]: kit_sources.FILES_UNREAD,
+    }
+    assert not any(MARK in e.reason for e in out.excluded)
+
+
+def test_linked_plugin_and_built_in_skills_do_not_travel(sandbox_a):
+    home, _, _ = sandbox_a
+    project = home / "work/api"
+    skills = home / ".claude/skills"
+    write_skill(home / "elsewhere/linked", {"SKILL.md": "---\nname: linked\n---\nHi.\n"})
+    (skills / "linked").symlink_to(home / "elsewhere/linked")
+    write_skill(home / "elsewhere", {"half.md": "---\nname: half\n---\nHi.\n"})
+    (skills / "half").mkdir()
+    (skills / "half/SKILL.md").symlink_to(home / "elsewhere/half.md")
+    write_skill(home / ".codex/skills/.system/imagegen", {"SKILL.md": "---\nname: imagegen\n---\n"})
+    inventory = build_inventory(home)
+    linked = item_id(inventory, "claude_code", "linked")
+    half = item_id(inventory, "claude_code", "half")
+    part = item_id(inventory, "claude_code", "brainstorming")
+    out = pack(home, project, [linked, half, part])
+    assert out.packed == ()
+    assert reasons(out) == {
+        linked: kit_sources.FILES_LINKED,
+        half: kit_sources.FILES_LINKED,
+        part: PLUGIN_PART,
+    }
+    built_in = item_id(inventory, "codex", "imagegen")
+    out = pack(home, project, [built_in], client="codex")
+    assert (out.packed, reasons(out)) == ((), {built_in: kit_sources.FILES_NOT_OWN})
+
+
+def test_caps_leave_the_rest_out(sandbox_a):
+    home, project, _ = sandbox_a
+    skills = home / ".claude/skills"
+
+    def three(name: str) -> None:
+        write_skill(
+            skills / name,
+            {"SKILL.md": f"---\nname: {name}\n---\nHi.\n", "a.md": "A.\n", "b.md": "B.\n"},
+        )
+
+    many = [f"s{n:02}" for n in range(33)]
+    for name in [*many, "over"]:
+        three(name)
+    write_skill(skills / "last", {"SKILL.md": "---\nname: last\n---\nHi.\n"})
+    write_skill(skills / "big", {"SKILL.md": "Big.\n", "big.txt": "a" * MAX_BYTES})
+    md = "---\nname: fits\n---\nHi.\n"
+
+    def size(n: int, name: str = "") -> int:
+        files = (package_file("SKILL.md", md), package_file("fill.txt", "a" * n))
+        return len(export_package(None, [PackageSkill("fits", files)], name).encode())
+
+    guess = MAX_BYTES - 1000
+    n = guess + MAX_BYTES - 40 - size(guess)
+    assert size(n) == MAX_BYTES - 40
+    write_skill(skills / "fits", {"SKILL.md": md, "fill.txt": "a" * n})
+    inventory = build_inventory(home)
+    ids = {n: item_id(inventory, "claude_code", n) for n in [*many, "over", "last", "big", "fits"]}
+
+    out = pack(home, project, [ids[n] for n in [*many, "over", "last"]])
+    assert [p.item for p in out.packed] == [ids[n] for n in [*many, "last"]]
+    assert sum(len(p.skill.files) for p in out.packed) == MAX_FILES
+    assert reasons(out) == {ids["over"]: kit_sources.FILES_TOO_MANY}
+
+    out = pack(home, project, [ids["big"]])
+    assert (out.packed, reasons(out)) == ((), {ids["big"]: kit_sources.FILES_TOO_LARGE})
+
+    assert [p.item for p in pack(home, project, [ids["fits"]]).packed] == [ids["fits"]]
+    out = pack(home, project, [ids["fits"]], name="Ж" * 60)
+    assert (out.packed, reasons(out)) == ((), {ids["fits"]: kit_sources.FILES_TOO_LARGE})
+
+
+def test_a_nameless_skill_travels_under_its_folder_name(sandbox_a):
+    home, project, _ = sandbox_a
+    write_skill(home / ".claude/skills/plainly", {"SKILL.md": "Keep it plain.\n"})
+    plainly = item_id(build_inventory(home), "claude_code", "plainly")
+    out = pack(home, project, [plainly])
+    assert out.excluded == ()
+    assert [(p.item, p.skill.name) for p in out.packed] == [(plainly, "plainly")]

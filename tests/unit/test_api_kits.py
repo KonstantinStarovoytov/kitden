@@ -18,6 +18,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from kitden import discovery
+from kitden.changes.copy_folder import CopyRefusedError
 from kitden.changes.engine import Engine
 from kitden.clients.choice import set_client
 from kitden.demo import build_demo_home, demo_build
@@ -32,8 +33,10 @@ from kitden.discovery import (
     row_key,
 )
 from kitden.gateways import data_dir
+from kitden.kit_files import read_kit_document
 from kitden.kits import KitPlugin, KitServer, KitSkill, compare_kit, export_kit, parse_kit
 from kitden.model import ItemKind, Scope
+from kitden.views import kit_sources
 from kitden.views.effective import effective_view
 from kitden.views.inventory import build_inventory
 from kitden.views.kit_sources import (
@@ -1077,3 +1080,93 @@ def test_a_long_skill_md_is_cut_and_says_so(tmp_path, monkeypatch, extra, cut):
         (row,) = resolve(page, kit_text(skill_row("long")), [1]).json()["rows"]
     assert row["content"] == text[:20000]
     assert row["content_cut"] is cut
+
+
+# --- A Kit with files ---------------------------------------------------------------------------
+
+
+def export_files(page, items, **fields):
+    body = {"project": project_id(page.home, page.project), "client": "claude_code", "items": items}
+    return page.post("/api/kits/export", json={**body, **fields}, headers=POST)
+
+
+def test_export_with_files_gives_a_package(sender, no_network_or_install):
+    item = ids(sender.home)
+    made = export_files(
+        sender, [item["review"], item["private"]], with_files=True, name="Code review"
+    )
+    assert made.status_code == 200, made.text
+    body = made.json()
+    assert set(body) == {"kit", "shared", "excluded", "packed", "package"}
+    doc = read_kit_document(body["kit"])
+    assert doc.name == "Code review"
+    assert doc.kit is not None and [i.name for i in doc.kit.items] == ["review"]
+    text = (sender.home / ".claude/skills" / PRIVATE_SKILL / "SKILL.md").read_text()
+    assert body["packed"] == [
+        {
+            "item": item["private"],
+            "files": [{"path": "SKILL.md", "size": len(text.encode()), "text": text}],
+        }
+    ]
+    assert body["packed"][0]["files"][0]["text"] == text
+    assert body["package"] is True
+    assert body["excluded"] == []
+
+
+def test_export_without_files_is_byte_for_byte_today(sender):
+    item = ids(sender.home)
+    chosen = [item["review"], item["private"]]
+    today = export_files(sender, chosen)
+    off = export_files(sender, chosen, with_files=False)
+    assert today.status_code == 200
+    assert off.content == today.content
+    assert "packed" not in today.json() and "package" not in today.json()
+    for fields in ({"name": "Code review"}, {"with_files": False, "name": "Code review"}):
+        refused = export_files(sender, chosen, **fields)
+        assert (refused.status_code, refused.json()) == (
+            400,
+            {"detail": "The request is not valid."},
+        )
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"with_files": "yes"},
+        {"with_files": 1},
+        {"with_files": None},
+        {"with_files": True, "name": 7},
+        {"with_files": True, "name": "a\nb"},
+        {"with_files": True, "name": "a" * 61},
+        {"with_files": True, "name": "ghp_" + "c" * 36},
+    ],
+)
+def test_with_files_and_name_are_checked(sender, fields):
+    item = ids(sender.home)
+    made = export_files(sender, [item["review"], item["private"]], **fields)
+    assert (made.status_code, made.json()) == (400, {"detail": "The request is not valid."})
+
+
+def test_export_never_returns_an_exception_text(tmp_path, monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG)
+    home, project, _ = make_sandbox_a(tmp_path / "a", monkeypatch)
+    write_skill(home / ".claude/skills/marked", {"SKILL.md": "Hi.\n", f"{MARK}.md": "Hi.\n"})
+    real = kit_sources._read_file
+
+    def refused(path, limit):
+        if MARK in str(path):
+            raise CopyRefusedError(f"{path} is a link; links are not copied")
+        return real(path, limit)
+
+    monkeypatch.setattr(kit_sources, "_read_file", refused)
+    with page_for(home) as page:
+        page.home, page.project = home, project
+        item = ids(home)
+        marked = item_id(build_inventory(home), "claude_code", "marked")
+        made = export_files(page, [item["review"], marked], with_files=True)
+    assert made.status_code == 200, made.text
+    assert made.json()["excluded"] == [
+        {"item": marked, "reason": kit_sources.FILES_LINK, "download": False, "pick": False}
+    ]
+    assert made.json()["package"] is False
+    assert MARK not in made.text + caplog.text

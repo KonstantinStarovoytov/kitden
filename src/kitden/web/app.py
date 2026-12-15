@@ -125,6 +125,7 @@ from kitden.discovery import (
     short_name,
 )
 from kitden.gateways import data_dir
+from kitden.kit_files import clean_name, export_package, name_problem
 from kitden.kits import MAX_BYTES as KIT_MAX_BYTES
 from kitden.kits import MAX_ITEMS as KIT_MAX_ITEMS
 from kitden.kits import Kit, KitError, KitSkill, compare_kit, export_kit, parse_kit
@@ -2526,12 +2527,16 @@ def create_app(
 
     async def kit_export(request: Request) -> JSONResponse:
         given = await _kit_request(
-            request, KIT_IDS_BODY, {"project", "client", "items", "chosen", "download"}
+            request,
+            KIT_IDS_BODY,
+            {"project", "client", "items", "chosen", "download", "with_files", "name"},
         )
         if isinstance(given, JSONResponse):
             return given
         items, chosen = given.get("items"), given.get("chosen", {})
         download = given.get("download", False)
+        # `name` only with files: a Kit without files has no name field.
+        with_files, name = given.get("with_files", False), given.get("name", "")
         if not _ids(items, ITEM_ID) or not 1 <= len(items) <= KIT_MAX_ITEMS:
             return _error(f"Choose 1 to {KIT_MAX_ITEMS} items to share.", 400)
         if (
@@ -2539,6 +2544,10 @@ def create_app(
             or not _ids(list(chosen.values()), CATALOG_ID)
             or not set(chosen) <= set(items)
             or not isinstance(download, bool)
+            or not isinstance(with_files, bool)
+            or ("name" in given and not with_files)
+            or not isinstance(name, str)
+            or (name != "" and name_problem(name) is not None)
         ):
             return _error("The request is not valid.", 400)
         place = _kit_place(given)
@@ -2557,6 +2566,8 @@ def create_app(
                 items,
                 chosen,
                 fetch,
+                files=with_files,
+                name=clean_name(name),
             )
         except ValueError as error:  # the place went away meanwhile: a fixed text
             return _error(str(error), 409)
@@ -2571,14 +2582,32 @@ def create_app(
             }
             for e in found.excluded
         ]
+        refs = [c.ref for c in found.candidates]
         try:
-            text = export_kit([c.ref for c in found.candidates])
+            if found.packed:
+                kit = export_kit(refs) if refs else None
+                skills = [p.skill for p in found.packed]
+                text = export_package(kit, skills, clean_name(name))
+            else:
+                text = export_kit(refs)
         except KitError:
             nothing = "None of these items can be shared."
             words = nothing if not found.candidates else "These items cannot be shared together."
             return JSONResponse({"detail": words, "excluded": excluded}, status_code=422)
         shared = [{"item": c.item, "label": c.label} for c in found.candidates]
-        return JSONResponse({"kit": text, "shared": shared, "excluded": excluded})
+        answer: dict = {"kit": text, "shared": shared, "excluded": excluded}
+        if with_files:  # the exact texts that would leave this computer
+            answer["packed"] = [
+                {
+                    "item": p.item,
+                    "files": [
+                        {"path": f.path, "size": f.size, "text": f.text} for f in p.skill.files
+                    ],
+                }
+                for p in found.packed
+            ]
+            answer["package"] = bool(found.packed)
+        return JSONResponse(answer)
 
     async def kit_compare(request: Request) -> JSONResponse:
         given = await _kit_request(request, KIT_BODY, {"project", "client", "text"})
