@@ -67,7 +67,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 - **Kit files can carry a person's own skills (server part):** comparing such a file shows each
   skill it carries, for example **Missing**, **Same files** or **Yours differs**; a missing one
   is checked on this computer, never online, and added through preview, Apply and Undo. A skill
-  you have under that name is never replaced.
+  you have under that name is never replaced (#374).
 - **The demo makes a Kit file:** the demo's `code-review` skill is a public copy, so a Kit made
   in the demo names it; its other skills are left out with the reason (#370).
 - **Kitden from pixi:** a copy from `pixi global install kitden` gets `pixi global update kitden`
