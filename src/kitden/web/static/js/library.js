@@ -809,7 +809,8 @@ function openChooser({ client: again = false } = {}) {
   if (pill) pill.place();
 }
 
-async function chooseTarget(project, client) {
+// `then` draws the page once the place is held (Pick skills by task… opens the Task menu too).
+async function chooseTarget(project, client, then = render) {
   if (!project || !client) return;
   closePanel();
   const draft = draftOf();
@@ -818,7 +819,7 @@ async function chooseTarget(project, client) {
     holdDraft(project, client).implicit = false;
     if (project !== state.project) await switchProject(project);
     else await loadLibrary();
-    render();
+    then();
   };
   if (hasPicks() && (draft.project !== project || draft.client !== client)) return askFirst(apply);
   return apply();
@@ -917,18 +918,24 @@ export function listSkill(id) {
 // A row id (a group's or an item's) the answer draws. A plugin's part is never in a task.
 const holdsRow = (answer, id) => answer.groups.some((group) => groupId(group) === id || group.items.some((item) => `item:${item.id}` === id));
 
-// Pick skills by task… (Share setup…): the List's Installed on the picker's project, its client
-// held for the Kit, and the Task menu open once the List and the map are current, in this visit of
-// the Library only. Nothing is picked. A redraw while it is still open (late reads) opens it again
-// in the new toolbar; once the person closes it, it is left alone.
+// Pick skills by task… (Share setup…): the List's Installed, then the picker's project and client
+// held for the Kit as Choose project and client… holds them (a hidden client shown again; picks of
+// another place ask "Clear this Kit and switch?" first), and the Task menu open once the List and
+// the map are current, in this visit of the Library only. Nothing is picked. A redraw while it is
+// still open (late reads) opens it again in the new toolbar; once the person closes it, it is left
+// alone.
 let taskOpen = null;
 async function pickByTask(project, client) {
   closePanel();
-  taskOpen = { visit: visits.n, keys: byKeys(), menu: null, opened: false };
+  const keys = byKeys();
+  if (!(state.view === "library" && libraryMode() === "list" && state.show !== "diff")) go("library", { mode: "list", show: "mine" });
+  const show = () => {
+    taskOpen = { visit: visits.n, keys, menu: null, opened: false };
+    render();
+  };
+  if (project && client) return chooseTarget(project, client, show);
   if (project && project !== state.project) await switchProject(project);
-  if (project && client) holdDraft(project, client).implicit = false;
-  if (state.view === "library" && libraryMode() === "list" && state.show !== "diff") render();
-  else go("library", { mode: "list", show: "mine" });
+  show();
 }
 function openTaskOnce(tools) {
   if (taskOpen && (taskOpen.visit !== visits.n || isPanelOpen())) taskOpen = null;

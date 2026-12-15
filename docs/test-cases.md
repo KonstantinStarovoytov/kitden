@@ -1867,9 +1867,9 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L69. Library's Map in atlas; **Share setup…** | **Pick skills by task…** shows |
+| 1 | Setup as L69. Library's Map under All projects; **Share setup…**; atlas in its project menu | **Pick skills by task…** shows; the page is still on All projects |
 | 2 | Tick an item, then untick it | It hides, then shows again |
-| 3 | **Pick skills by task…** | The panel closes; Library → List in atlas; the **Task** menu is open and has focus |
+| 3 | **Pick skills by task…** | The panel closes; Library → List in atlas (in the address); the **Task** menu is open and has focus |
 | 4 | Esc | The menu closes; focus is on **Task**; the same List and rows |
 | 5 | **UI & design** | **Add 4 to Kit**; "From atlas · Claude Code": the panel's client is the Kit's |
 

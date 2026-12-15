@@ -851,9 +851,9 @@ def test_the_review_shows_what_is_left_out_first(browser, atlas_full):
 
 @pytest.mark.parametrize("way", ["mouse", "keys"])
 def test_pick_skills_by_task_from_share_setup(page, demo, way):
-    """From the default Map, Share setup… → Pick skills by task… shows the List with the Task menu
-    open and focused, the picker's project and client kept; Escape leaves the List as it is. A
-    tick hides the action."""
+    """From the default Map under All projects, Share setup… on atlas → Pick skills by task… shows
+    atlas's List with the Task menu open and focused, the picker's project and client kept; Escape
+    leaves the List as it is. A tick hides the action."""
     from tests.browser.test_task_menu import names
 
     page.set_viewport_size({"width": 1280, "height": 900})
@@ -864,14 +864,24 @@ def test_pick_skills_by_task_from_share_setup(page, demo, way):
     )
     main = page.locator("#main")
     drawer = page.locator("#drawer")
-    page.evaluate(f"location.hash = '#library?kind=plugin&view=map&project={atlas}'")
+    page.evaluate("location.hash = '#library?kind=plugin&view=map'")
     expect(main.locator('[data-focus="view:map"]')).to_have_attribute("aria-pressed", "true")
+    assert "project=" not in page.url
     share = main.locator('[data-focus="share:open"]')
     by_task = drawer.get_by_role("button", name="Pick skills by task…")
     go = (lambda node: node.click()) if way == "mouse" else (lambda node: press(page, node))
 
     go(share)
     expect(by_task).to_be_visible()
+    # The picker's own project: atlas, picked in its menu (the page stays on All projects).
+    go(drawer.locator("#share-where"))
+    if way == "mouse":
+        drawer.locator(".where-menu [role='option']", has_text="atlas").click()
+    else:
+        page.keyboard.type("atlas")
+        page.keyboard.press("Enter")
+    expect(drawer.locator("#share-where")).to_contain_text("atlas")
+    assert "project=" not in page.url
     first = drawer.get_by_role("checkbox").first
     go(first)
     expect(by_task).to_be_hidden()

@@ -102,7 +102,7 @@ globalThis.fetch = (url) => {
   return Promise.resolve({ ok: true, status: 200, json: async () => answers[path] });
 };
 
-const { listRows, loadLibrary, loadLibraryFor, renderLibrary } = await import('../../src/kitden/web/static/js/library.js');
+const { hiddenClients, listRows, loadLibrary, loadLibraryFor, renderLibrary, setHidden } = await import('../../src/kitden/web/static/js/library.js');
 const { libraryThing, onLibrarySelect } = await import('../../src/kitden/web/static/js/library-map.js');
 const { data, freshness, go, hashFor, parseHash, setRenderer, state } = await import('../../src/kitden/web/static/js/store.js');
 const { setHint } = await import('../../src/kitden/web/static/js/parts.js');
@@ -1040,7 +1040,7 @@ test("a skill's Details follow a project change once its rows are in, so they ke
 
 // The Kit draft in the List (kit-draft.js): the plan's ten example skills in project a, Codex the
 // only client shown. Each skill's map entry names Codex's copy; skill-creator is built in.
-const { draftPicks, dropDraft } = await import('../../src/kitden/web/static/js/kit-draft.js');
+const { draftOf, draftPicks, dropDraft } = await import('../../src/kitden/web/static/js/kit-draft.js');
 const { loadLibraryMap } = await import('../../src/kitden/web/static/js/store.js');
 const EXAMPLE = [
   ['frontend-design', ['ui-design']], ['a11y-check', ['ui-design', 'testing']], ['ui-review', ['ui-design', 'code-review']],
@@ -1642,6 +1642,51 @@ test("hiding the Kit's client asks first; Cancel keeps the column and the picks"
     assert.deepEqual(picked(), []);
     assert.ok(asked.some((url) => url.startsWith('/api/library-list')));
     assert.equal(document.activeElement, slot());
+  } finally {
+    plain();
+    globalThis.localStorage = { getItem: () => null, setItem() {} };
+    pages['#drawer'].replaceChildren();
+    await endKit();
+  }
+});
+
+// Share setup…'s Pick skills by task…, pressed in the picker (its client: Claude Code, the first).
+const byTaskButton = () => walk(pages['#drawer']).find((n) => n.tagName === 'BUTTON' && n.textContent === 'Pick skills by task…');
+
+test('Pick skills by task… for another place with picks asks first; Cancel keeps the picks', async () => {
+  const plain = lookUpFocus();
+  try {
+    await showKit();
+    // The picker stays open beside the page (a wide window) while a task's skills go in.
+    await press(slot());
+    assert.ok(byTaskButton());
+    await pickTask('UI & design');
+    await press(slot());
+    assert.equal(picked().length, 4);
+    await press(byTaskButton());
+    assert.ok(texts(kitLineNode()).includes('Clear this Kit and switch?'));
+    assert.equal(picked().length, 4);
+    await press(node(main, 'kit:cancel'));
+    assert.equal(picked().length, 4);
+    assert.equal(draftOf().client, 'codex');
+  } finally {
+    plain();
+    pages['#drawer'].replaceChildren();
+    await endKit();
+  }
+});
+
+test("Pick skills by task… shows the picker's client again when the List hides it", async () => {
+  const plain = lookUpFocus();
+  const kept = new Map();
+  try {
+    globalThis.localStorage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) };
+    setHidden(['claude_code']);
+    await showKit({ list: kitList({ columns: COLUMNS.map((c) => ({ ...c, hidden: c.id === 'claude_code' })) }) });
+    await press(slot());
+    await press(byTaskButton());
+    assert.deepEqual(hiddenClients(), []);
+    assert.equal(draftOf().client, 'claude_code');
   } finally {
     plain();
     globalThis.localStorage = { getItem: () => null, setItem() {} };
