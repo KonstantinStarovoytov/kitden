@@ -362,7 +362,8 @@ server.
 To try both halves with no network, share on your own setup without **Download from GitHub**,
 then run `kitden demo` and open the file there: **+ Add → On this computer → Open a Kit…**,
 pick the file, read the rows, then **Close**. Your setup and the demo stay as they were. The
-demo has no public items of its own to share, so its **Share setup…** says why for each.
+demo has one public skill of its own, `code-review`, so a Kit made in the demo names it; the
+rest are left out, each with the reason.
 
 ## Compare a Kit
 

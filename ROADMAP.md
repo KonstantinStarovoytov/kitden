@@ -64,6 +64,8 @@ What Kitden does today and what comes next. Ideas and bugs:
   List's note on where an Add goes is hidden.
 - **Make Kit and Download stay in view:** in a long list they stay at the bottom of the
   panel while it scrolls.
+- **The demo makes a Kit file:** the demo's `code-review` skill is a public copy, so a Kit made
+  in the demo names it; its other skills are left out with the reason.
 - **Kitden from pixi:** a copy from `pixi global install kitden` gets `pixi global update kitden`
   on the page, not conda's command, which such a computer seldom has (#344).
 - **Browser tests in three browsers:** every night they run in Google Chrome, Firefox and

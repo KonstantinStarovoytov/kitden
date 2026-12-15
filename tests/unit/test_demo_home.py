@@ -1,11 +1,14 @@
 """The demo's sample homes, and the cases later parts name in them."""
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
 
-from kitden import system
+from kitden import discovery, system
+from kitden.changes.backup import ChangeStore
+from kitden.changes.engine import Engine
 from kitden.context.claude_tools import read_tools
 from kitden.demo import (
     DEMO_SECRET,
@@ -15,7 +18,10 @@ from kitden.demo import (
     demo_build,
     keychain_file,
 )
-from kitden.demo.sample import tool_lines
+from kitden.demo.sample import CODE_REVIEW_SKILL, DESCRIPTIONS, PUBLIC_SKILL, tool_lines
+from kitden.discovery import Discovery
+from kitden.gateways import data_dir
+from kitden.kits import KitSkill
 from kitden.local_gateway.project import project_chain
 from kitden.local_gateway.settings import (
     deciding_project,
@@ -30,7 +36,9 @@ from kitden.views.catalog import market_servers
 from kitden.views.context_view import context_view
 from kitden.views.effective import effective_view
 from kitden.views.inventory import build_inventory
+from kitden.views.kit_sources import CHANGED, NO_REFERENCE, UNCHECKED, share_candidates
 from kitden.views.setup_server import setup_server_state
+from kitden.views.skills import front_matter
 
 
 def _found(inventory):
@@ -314,3 +322,75 @@ def test_the_demo_never_reads_the_real_org_folder(tmp_path):
     home = build_demo_home(tmp_path, "medium")
     claude = next(a for a in demo_adapters(home) if a.id == "claude_code")
     assert claude.managed != system.claude_managed_dir() and not claude.managed.exists()
+
+
+# --- The sample's public skill: code-review, shareable in a Kit ------------------------------
+
+PUBLIC_PATH = "examples/skills/code-review"
+PINNED = "1a5d8915fe1f36e8db390beca4033ef56df42c6f"  # a commit that holds this file
+PUBLIC_FILE = Path(__file__).parents[2] / PUBLIC_PATH / "SKILL.md"
+
+
+def _held(home):
+    """What the server holds for the sample: inventory, adapters, catalog and change records."""
+    engine = Engine(ChangeStore(data_dir(home)), run=lambda *_: pytest.fail("no command"))
+    return demo_build(home)(), demo_adapters(home), Discovery(home), list(engine.changes.values())
+
+
+def _share(home, client, names):
+    inventory, adapters, source, changes = _held(home)
+    atlas = str(home / "work/atlas")
+    view = effective_view(inventory, client, atlas)
+    items = [
+        next(i.id for i in view.items + view.off if i.kind is ItemKind.SKILL and i.name == name)
+        for name in names
+    ]
+    found = share_candidates(inventory, adapters, source, changes, atlas, client, items)
+    by_id = {i.id: i.name for i in inventory.items}
+    shared = [c.ref for c in found.candidates]
+    return shared, [(by_id[e.item], e.reason) for e in found.excluded]
+
+
+def test_the_sample_code_review_is_the_public_file(tmp_path):
+    assert PUBLIC_FILE.read_text() == CODE_REVIEW_SKILL
+    home = build_demo_home(tmp_path, "medium")
+    skill_md = home / ".agents/skills/code-review/SKILL.md"
+    assert skill_md.read_bytes() == PUBLIC_FILE.read_bytes()
+    assert front_matter(skill_md)["description"] == DESCRIPTIONS["code-review"]
+
+
+def test_the_sample_shares_its_code_review_skill(tmp_path, monkeypatch):
+    monkeypatch.setattr(discovery, "download", lambda *a: pytest.fail("no download"))
+    home = build_demo_home(tmp_path, "medium")
+    ref = KitSkill(*PUBLIC_SKILL)
+    assert ref == KitSkill("code-review", "KonstantinStarovoytov/kitden", PINNED, PUBLIC_PATH)
+    assert _share(home, "cursor", ["code-review", "ui-polish"]) == (
+        [ref],
+        [("ui-polish", NO_REFERENCE)],
+    )
+    assert _share(home, "codex", ["code-review"]) == ([ref], [])
+
+
+def test_an_edited_sample_skill_is_left_out(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    with (home / ".agents/skills/code-review/SKILL.md").open("a") as skill_md:
+        skill_md.write("\n")
+    assert _share(home, "cursor", ["code-review"]) == ([], [("code-review", CHANGED)])
+
+
+def test_a_missing_cached_copy_is_left_out_and_nothing_is_fetched(tmp_path, monkeypatch):
+    monkeypatch.setattr(discovery, "download", lambda *a: pytest.fail("no download"))
+    home = build_demo_home(tmp_path, "medium")
+    _, repo, commit, path = PUBLIC_SKILL
+    cached = Discovery(home).cached(repo, commit, path)
+    assert cached is not None
+    shutil.rmtree(cached)
+    assert _share(home, "cursor", ["code-review"]) == ([], [("code-review", UNCHECKED)])
+
+
+def test_the_sample_lists_no_change_of_its_own(tmp_path):
+    home = build_demo_home(tmp_path / "m", "medium")
+    assert ChangeStore(data_dir(home)).entries() == []
+    small = build_demo_home(tmp_path / "s", "small")
+    assert not (data_dir(small) / "discovery").exists()
+    assert not (data_dir(small) / "changes").exists()

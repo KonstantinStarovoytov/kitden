@@ -16,6 +16,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from kitden.changes.actions import SKILL_INSTALL
+from kitden.changes.backup import ChangeStore
+from kitden.changes.copy_folder import digest
+from kitden.changes.engine import _record as change_record
+from kitden.clients.codex import RESTART
 from kitden.clients.cursor import INSTALLED_PREFIX, SNAPSHOT_PREFIX, STATE_DB, WORKSPACE_STATE
 from kitden.context.rules import (
     ClaudeSkill,
@@ -29,6 +34,7 @@ from kitden.context.rules import (
     codex_rule,
 )
 from kitden.context.tables import CLAUDE_WINDOWS
+from kitden.discovery import Discovery
 from kitden.gateways import data_dir
 from kitden.local_gateway.settings import (
     CALLS_FILE,
@@ -38,6 +44,7 @@ from kitden.local_gateway.settings import (
     TOOLS_FILE,
     load_tools,
 )
+from kitden.model import COPY_FOLDER, Change, ChangeState, FolderCopy, Scope, Step
 from kitden.system import cursor_state_dir
 from kitden.views.skills import read_skill
 
@@ -103,7 +110,7 @@ DESCRIPTIONS = {
         " tasks, each with its own test, and names the files every task touches."
     ),
     "code-review": (
-        "Use when a change is ready for review: reads the diff for bugs, missing tests and"
+        "Use when a change is ready for review. Reads the diff for bugs, missing tests and"
         " risky edits, and lists what it found, the worst first."
     ),
     "docker-expert": (
@@ -136,6 +143,39 @@ DESCRIPTIONS = {
         " repository, and copies the one you pick into your folder."
     ),
 }
+# The one sample skill that is a public copy: name, repository, commit and folder. Its file is
+# examples/skills/code-review/SKILL.md of Kitden's own repository at that commit; a change of
+# that file needs a new commit here and the same text below.
+PUBLIC_SKILL = (
+    "code-review",
+    "KonstantinStarovoytov/kitden",
+    "1a5d8915fe1f36e8db390beca4033ef56df42c6f",
+    "examples/skills/code-review",
+)
+CODE_REVIEW_SKILL = """\
+---
+name: code-review
+description: Use when a change is ready for review. Reads the diff for bugs, missing tests and \
+risky edits, and lists what it found, the worst first.
+---
+
+Review the change the user points at. You report; the user decides what to fix.
+
+1. Find the change: the diff the user names, or `git diff` against the branch it will merge
+   into. Read the whole diff before you judge any part of it.
+2. Read enough of the code around each edit to know what it did before.
+3. Look for, in this order:
+   - bugs: a wrong result, a crash, lost data, a broken case next to the fixed one;
+   - risky edits: security, a removed check, a changed default, anything hard to undo;
+   - missing tests: new behaviour or a fixed bug with no test that fails without it.
+4. Check each finding against the code before you list it. Drop what you cannot show.
+5. Answer with a list, the worst first. For each finding: the file and line, what goes wrong
+   and when, and the smallest fix. If you found nothing, say so.
+
+Do not rewrite the change, and do not list matters of taste.
+"""
+# The id of the sample's record of that add, made before the sample's chats.
+PUBLIC_ADD_ID = "20261001T000000Z-000001"
 # Added to some names in the large sample, so the page always has a name to cut short.
 LONG = "-with-a-name-long-enough-that-the-page-cuts-it-short"
 BULK_TOOLS = (
@@ -173,6 +213,7 @@ def build_demo_home(root: Path, size: str) -> Path:
     _claude_code(home, medium)
     if medium:
         _codex(home)
+        _public_skill(home)
         _cursor(home)
     _gateway(home, medium)
     if size == "large":
@@ -673,7 +714,7 @@ def _codex(home: Path) -> None:
     _json(browser / ".codex-plugin/plugin.json", {"name": "browser"})
     _text(home / ".codex/AGENTS.md", "# My Codex rules\n\nKeep answers short.\n")
     _text(atlas / "AGENTS.md", "# Atlas\n\nKeep each change small.\n")
-    _skill(home / ".agents/skills", "code-review")
+    _text(home / ".agents/skills/code-review/SKILL.md", CODE_REVIEW_SKILL)
     _skill(home / ".agents/skills", "docker-expert")
     _skill(home / ".codex/skills", "langfuse")
     # Codex's own skills, which Codex writes itself.
@@ -682,6 +723,45 @@ def _codex(home: Path) -> None:
     _skill(atlas / ".agents/skills", "api-style")
     # Not loaded: Codex does not trust this folder.
     _text(sandbox / ".codex/config.toml", '[mcp_servers.scratch]\ncommand = "curl"\n')
+
+
+def _public_skill(home: Path) -> None:
+    """What Kitden keeps after an add of code-review from the catalog for Codex: the catalog
+    result, the downloaded public copy and the add's record, with no line in the change log, so
+    the Changes page lists nothing. Kit checks then find where the skill came from."""
+    name, repo, commit, path = PUBLIC_SKILL
+    source = Discovery(home)
+    key = source._remember(
+        {"kind": "skill", "name": name, "repo": repo, "commit": commit, "path": path}
+    )["id"]
+    _text(source._cache_folder(repo, commit, path) / path / "SKILL.md", CODE_REVIEW_SKILL)
+    target = home / ".agents/skills" / name
+    copy = FolderCopy(
+        source=str(source.root / "skills" / key / name),
+        target=str(target),
+        readers=["codex", "cursor"],
+        content_hash=digest(target),
+        masked_diff="+SKILL.md",
+    )
+    step = Step(
+        client="codex",
+        scope=Scope.USER,
+        name=name,
+        mechanism=COPY_FOLDER,
+        copy=copy,
+        restart_note=RESTART,
+    )
+    asked = {"action": SKILL_INSTALL, "targets": [{"client": "codex"}]}
+    change = Change(
+        SKILL_INSTALL,
+        ChangeState.VERIFIED,
+        id=PUBLIC_ADD_ID,
+        steps=[step],
+        applied_order=1,
+        target={"scope": "all", "project": None, "others_unchanged": False},
+        request=[{**asked, "params": {"skill": name, "discovery": key}, "picked": None}],
+    )
+    ChangeStore(data_dir(home)).save(change.id, change_record(change))
 
 
 def _cursor(home: Path) -> None:
