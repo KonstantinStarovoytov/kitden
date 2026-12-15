@@ -31,6 +31,7 @@ export const KIT_WORDS = {
   from: (where) => `From ${where}`,
   review: "Review Kit",
   edit: "Edit Kit",
+  use: (name) => `Use ${name}`,
 };
 // Why a skill row cannot go in. The server says it for a copy it knows (library_map.py KIT_WHY);
 // these are what only the List knows.
@@ -126,6 +127,12 @@ export function kitRows(answer, map, client) {
     }
   }
   return rows;
+}
+
+// The clients in `clients`, in order and without `client`, where the task keeps a skill the Kit can
+// take (a row with an id), past the Kit's limit too.
+export function kitOffers(shown, map, clients, client) {
+  return clients.filter((id) => id !== client && kitRows(shown, map, id).some((row) => row.id));
 }
 
 export function kitCopy(entry, mapped, client) {
@@ -250,12 +257,19 @@ export function kitLine({ picks, where, room = null, open, gone, lost = false, r
 
 // The Kit line with a task on and no pick yet: only where the picks come from (and the room left,
 // when the task holds more than a Kit). It holds the line's room, so no row moves on the first
-// pick or the last removal.
-export function placeLine(where, room = null) {
-  const line = el("div", "kit-line");
+// pick or the last removal. `offers`: Use {Client} for each client that has the task's skills
+// ({ id, name, waits, press }); they wrap under the place in a narrow window.
+export function placeLine(where, room = null, offers = []) {
+  const line = el("div", offers.length ? "kit-line kit-offers" : "kit-line");
   line.setAttribute("role", "group");
   line.setAttribute("aria-label", "Kit");
   line.append(placeText(KIT_WORDS.from(where), room));
+  for (const { id, name, waits, press } of offers) {
+    const use = button(KIT_WORDS.use(name), press, "btn small");
+    use.dataset.focus = `kit:use:${id}`;
+    if (waits) use.setAttribute("aria-disabled", "true");
+    line.append(use);
+  }
   return line;
 }
 

@@ -59,6 +59,9 @@ What Kitden does today and what comes next. Ideas and bugs:
   onto the stack beside **Kit · N** (#366).
 - **Share setup… keeps its panel:** the panel keeps its header after **Make Kit** and its
   content after **Back**; both could turn invisible with motion on (#367).
+- **A Kit from another client:** when a task has no skills in the Kit's client, **Use Cursor**
+  (or another client's name) moves the Kit to a client that has them. While a Kit is built, the
+  List's note on where an Add goes is hidden.
 - **Kitden from pixi:** a copy from `pixi global install kitden` gets `pixi global update kitden`
   on the page, not conda's command, which such a computer seldom has (#344).
 - **Browser tests in three browsers:** every night they run in Google Chrome, Firefox and

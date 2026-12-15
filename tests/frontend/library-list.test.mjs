@@ -1268,17 +1268,89 @@ test('the Kit\'s stack drops a sheet only on an add that went in, never under re
   assert.equal(KIT_ROW_MS, 200);
 });
 
-test('the note on where an Add goes shows only with a "+" in sight, so none stands under the Kit line', async () => {
+test('the note on where an Add goes shows only with a "+" in sight', async () => {
   const notes = () => walk(main).filter((n) => n.classList.contains('group-note')).map((n) => n.textContent);
   try {
     await showKit();
-    await pickTask('Testing');
     assert.deepEqual(notes(), []);
     // One "+" in a shown cell brings it back.
     const plus = cell('none', { add: add({ action: 'skill.install', skill: 'fresh' }) });
     const more = [kitSkill('fresh', ['testing'], { cells: { claude_code: cell('none'), codex: plus, cursor: cell('none') } })];
     await showKit({ list: kitList({ more }) });
     assert.deepEqual(notes(), ['Adding puts an item in all projects.']);
+  } finally {
+    await endKit();
+  }
+});
+
+test('no scope line while a Kit is built', async () => {
+  const notes = () => walk(main).filter((n) => n.classList.contains('group-note')).map((n) => n.textContent);
+  const plus = cell('none', { add: add({ action: 'skill.install', skill: 'fresh' }) });
+  const more = [kitSkill('fresh', ['testing'], { cells: { claude_code: cell('none'), codex: plus, cursor: cell('none') } })];
+  try {
+    await showKit({ list: kitList({ more }) });
+    assert.deepEqual(notes(), ['Adding puts an item in all projects.']);
+    await pickTask('Testing');
+    assert.deepEqual(notes(), []);
+    await pickTask('All skills');
+    assert.deepEqual(notes(), []);
+    await pickTask('Testing');
+    await press(kitButton('test-plan'));
+    await pickTask('All items');
+    assert.equal(kitCount(), 'Kit · 1');
+    assert.deepEqual(notes(), []);
+  } finally {
+    await endKit();
+  }
+});
+
+// Use {Client}: the task's skills are on in another client only.
+const { kitOffers } = await import('../../src/kitden/web/static/js/kit-draft.js');
+const ALL3 = ['claude_code', 'codex', 'cursor'];
+const onIn = (name, on, tasks = ['ui-design'], fields = {}) => item(`r-${name}`, 'skill', name, Object.fromEntries(ALL3.map((id) => [id, cell(on.includes(id) ? 'on' : 'none')])), { source: 'Your skills', tasks, ...fields });
+const mappedIn = (name, on) => mapped(`r-${name}`, name, Object.fromEntries(on.map((id) => [id, { id: `${id}-${name}` }])));
+const offerList = (items, columns = COLUMNS) => ({ columns, attention: 0, missing: true, notes: [], groups: [{ key: 'skills', name: 'Your skills', icon: 'user-round', kind: 'skills', items }] });
+const offerMap = (items) => ({ clients: MAP.clients, skill_rules: {}, groups: [{ key: 'skills', name: 'Your skills', icon: 'user-round', kind: 'skills', items }] });
+
+test('kitOffers names the other clients that have a skill to add', () => {
+  const offers = (rows) => kitOffers(offerList(rows.map(([name, on, fields]) => onIn(name, on, ['ui-design'], fields))), offerMap(rows.map(([name, on]) => mappedIn(name, on))), ALL3, 'claude_code');
+  assert.deepEqual(offers([['ui-polish', ['cursor']]]), ['cursor']);
+  assert.deepEqual(offers([['code-review', ['codex', 'cursor']]]), ['codex', 'cursor']);
+  assert.deepEqual(offers([['mine', ['claude_code']]]), []);
+  assert.deepEqual(offers([['twin', ['cursor'], { same_name: true }]]), []);
+  // Past the Kit's limit it is still an offer.
+  assert.deepEqual(offers(Array.from({ length: 51 }, (_, at) => [`many-${at}`, ['cursor']])), ['cursor']);
+});
+
+test('the place line offers Use Cursor only before the first pick', async () => {
+  const uses = () => walk(main).filter((n) => (n.dataset.focus || '').startsWith('kit:use:'));
+  const show = async (on, columns = COLUMNS) => {
+    holdDraft('a', 'claude_code');
+    await showKit({ list: offerList([onIn('ui-polish', on)], columns), map: offerMap([mappedIn('ui-polish', on)]) });
+    await pickTask('UI & design');
+  };
+  try {
+    await show(['cursor']);
+    assert.equal(slot().textContent, 'No skills to add');
+    assert.deepEqual(uses().map((n) => [n.textContent, n.dataset.focus]), [['Use Cursor', 'kit:use:cursor']]);
+    assert.ok(kitLineNode().contains(uses()[0]));
+    assert.deepEqual(texts(kitLineNode()), ['From atlas · Claude Code', 'Use Cursor']);
+    // One pick in the draft: none.
+    draftOf().session.addMany([{ id: 'claude_code-other', kind: 'skill', name: 'other' }]);
+    await flush();
+    assert.deepEqual(uses(), []);
+    draftOf().session.clear();
+    await flush();
+    assert.equal(uses().length, 1);
+    // Cursor's column hidden: none.
+    dropDraft();
+    await show(['cursor'], COLUMNS.map((c) => (c.id === 'cursor' ? { ...c, hidden: true } : c)));
+    assert.deepEqual(uses(), []);
+    // The task's skill on in Claude Code too: none.
+    dropDraft();
+    await show(['claude_code', 'cursor']);
+    assert.equal(slot().textContent, 'Add 1 to Kit');
+    assert.deepEqual(uses(), []);
   } finally {
     await endKit();
   }

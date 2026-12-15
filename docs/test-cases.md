@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-103 cases with a test · 8 with no test yet.
+105 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1515,7 +1515,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 33</summary>
+<summary><b>Kit draft</b> · 35</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1991,6 +1991,37 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as L96. Add ui-review; 150 ms later remove it, and add it again at once | **Kit · 1** |
 | 2 | Read the stack's drop and the first pick's slide | Both start from the beginning, not where the first drop had got to |
+
+</details>
+
+<details>
+<summary>L103. Use Cursor when the task has no skill in Claude Code</summary>
+
+**Why:** a person whose task has its skills in another client was stuck on **No skills to add**<br>
+**Test:** `test_kit_draft.py::TestUseAnotherClient::test_use_another_client_when_the_task_has_no_skill_here`<br>
+**Browsers:** all three, every night; by mouse and by Enter
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | The demo as it is. Library → List on atlas, Task **UI & design**, Claude Code chosen | **No skills to add**, waiting; one **Use Cursor** on the Kit line |
+| 2 | **Rescan** with the read of the setup held; choose the task again; press **Use Cursor** | It waits; the place stays **From atlas · Claude Code** |
+| 3 | Let the read end; press **Use Cursor** | **Add 1 to Kit**, focused; **From atlas · Cursor**; task, search and project as before; no **Use** button; no pick; Changes as before, nothing previewed or applied |
+| 4 | **Rescan** | Still **From atlas · Cursor** |
+| 5 | Hide Cursor's column; choose Claude Code again | No **Use Cursor** |
+
+</details>
+
+<details>
+<summary>L104. Two clients are offered at 390 px</summary>
+
+**Why:** two offers could push the place's words out of a narrow window<br>
+**Test:** `test_kit_draft.py::TestUseAnotherClient::test_two_clients_are_offered_at_390_px`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | The demo as it is, 390 × 800. Atlas, Task **Code review**, Claude Code chosen | **Use Codex**, then **Use Cursor**, each whole in the window, not overlapping |
+| 2 | Read the place | **From atlas · Claude Code** whole in view; no client was chosen |
 
 </details>
 

@@ -1440,6 +1440,8 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-roll { position: relative; display: inline-grid; overflow: hidden; vertical-align: bottom; font-variant-numeric: tabular-nums; }
 .kit-roll > span[aria-hidden="true"] { position: absolute; inset: 0 auto auto 0; }
 .kit-place { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* With Use {Client}: the place keeps its words whole, and the buttons wrap under it. */
+.kit-offers .kit-place { flex: 0 1 auto; }
 /* A pick that no longer lets go in, named where Review Kit would stand: one line, cut when long. */
 .kit-out { flex: 0 1 auto; min-width: 0; max-width: 60%; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lamp-warn); }
 .kit-picks { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; max-height: 132px; overflow-y: auto; }
