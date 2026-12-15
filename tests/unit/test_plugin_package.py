@@ -3,6 +3,7 @@
 import json
 import re
 import struct
+import tomllib
 from pathlib import Path
 
 import kitden
@@ -207,6 +208,7 @@ def test_every_description_says_it_uses_kitden_installed_by_the_user():
         _json(PLUGIN / ".claude-plugin/plugin.json")["description"],
         _json(PLUGIN / "plugin.json")["description"],
         _json(ROOT / ".claude-plugin/marketplace.json")["plugins"][0]["description"],
+        tomllib.loads((ROOT / "listing.toml").read_text())["plugin"],
     }
     assert len(texts) == 1
     text = texts.pop()
