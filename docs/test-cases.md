@@ -2036,7 +2036,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | The demo as it is. Library → List on atlas, Task **UI & design**, Claude Code chosen | **No skills to add**, waiting; one **Use Cursor** on the Kit line |
 | 2 | **Rescan** with the read of the setup held; choose the task again; press **Use Cursor** | It waits; the place stays **From atlas · Claude Code** |
-| 3 | Let the read end; press **Use Cursor** | **Add 1 to Kit**, focused; **From atlas · Cursor**; task, search and project as before; no **Use** button; no pick; Changes as before, nothing previewed or applied |
+| 3 | Let the read end; press **Use Cursor** | **Add 1 to Kit**, focused; **From atlas · Cursor** on the line and said; task, search and project as before; no **Use** button; no pick; Changes as before, nothing previewed or applied |
 | 4 | **Rescan** | Still **From atlas · Cursor** |
 | 5 | Hide Cursor's column; choose Claude Code again | No **Use Cursor** |
 

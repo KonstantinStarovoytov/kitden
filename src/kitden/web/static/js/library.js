@@ -646,10 +646,13 @@ function useClient(id) {
   const kit = kitNow();
   if (!kit || !kit.ready || !kit.offers.includes(id)) return null;
   const { project } = kit.draft;
+  const before = roomSaid;
   return chooseTarget(project, id, () => {
     render();
     focusKit("kit:add");
-    say(KIT_WORDS.from(`${projectLabel(project)} · ${CLIENT_NAMES[id] || id}`));
+    // The draw may bring the room words in: they are said after the place, not lost under it.
+    const from = KIT_WORDS.from(`${projectLabel(project)} · ${CLIENT_NAMES[id] || id}`);
+    say(roomSaid && roomSaid !== before ? `${from}. ${roomSaid}` : from);
   });
 }
 

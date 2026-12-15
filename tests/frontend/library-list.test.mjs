@@ -1356,6 +1356,26 @@ test('the place line offers Use Cursor only before the first pick', async () => 
   }
 });
 
+test('Use Cursor says the place, and the limit when the task holds more than a Kit', async () => {
+  const names = Array.from({ length: 51 }, (_, at) => `many-${at}`);
+  const wait = () => new Promise((done) => setTimeout(done, 5));
+  try {
+    holdDraft('a', 'claude_code');
+    await showKit({ list: offerList(names.map((name) => onIn(name, ['cursor']))), map: offerMap(names.map((name) => mappedIn(name, ['cursor']))) });
+    await pickTask('UI & design');
+    pages['#said'].textContent = '';
+    await press(node(main, 'kit:use:cursor'));
+    await flush();
+    await wait();
+    assert.equal(draftOf().client, 'cursor');
+    assert.equal(slot().getAttribute('aria-disabled'), 'true');
+    assert.equal(pages['#said'].textContent, 'From atlas · Cursor. 0 selected. Choose up to 50 more.');
+  } finally {
+    pages['#said'].textContent = '';
+    await endKit();
+  }
+});
+
 test('All skills adds 9 of 10: the built-in is left out and said in the skipped summary', async () => {
   try {
     await showKit();

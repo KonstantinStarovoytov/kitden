@@ -885,11 +885,6 @@ def fifty_in_file(route) -> None:
     )
 
 
-def held(route, gate: list) -> None:
-    """The export's request waits in `gate` until the test answers it."""
-    gate.append(route)
-
-
 @pytest.mark.parametrize("width", [1280, 390])
 def test_download_stays_in_view_in_a_long_review(browser, atlas_full, width):
     """49 ready and one left out: Download and Edit Kit are in view without scrolling, the
@@ -898,7 +893,7 @@ def test_download_stays_in_view_in_a_long_review(browser, atlas_full, width):
     with refusing_tab(browser, atlas_full) as (page, refused):
         page.set_viewport_size({"width": width, "height": 800})
         gate: list = []
-        page.route("**/api/kits/export", lambda route: held(route, gate))
+        page.route("**/api/kits/export", held_first(gate))
         main = page.locator("#main")
         atlas_list(page, atlas_full)
         press_task(page, "Other")
@@ -1077,6 +1072,7 @@ class TestUseAnotherClient:
         expect(add).to_have_text("Add 1 to Kit")
         expect(add).to_be_focused()
         expect(main.locator(".kit-place")).to_have_text("From atlas · Cursor")
+        expect(page.locator("#said")).to_have_text("From atlas · Cursor")
         expect(main.locator('[data-focus="filter:task"]')).to_have_text("UI & design")
         assert page.url == address, (page.url, address)
         expect(main.locator('[data-focus^="kit:use:"]')).to_have_count(0)
