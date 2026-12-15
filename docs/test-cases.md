@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-103 cases with a test · 8 with no test yet.
+107 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1100,7 +1100,7 @@ How to read it:
 </details>
 
 <details>
-<summary><b>Share setup</b> · 10</summary>
+<summary><b>Share setup</b> · 11</summary>
 
 These run on two sandbox homes made from the test fixtures, with an offline catalog: A shares, B
 compares.
@@ -1202,6 +1202,21 @@ compares.
 | 1 | At 1280 px with motion on, in A: **Share setup…**, tick review, **Make Kit**; wait until nothing moves | Every part of the panel, the head too, is fully shown and holds no animation |
 | 2 | **Back** | The same; review is still ticked |
 | 3 | **Make Kit** and **Back** once more | The same |
+
+</details>
+<details>
+<summary>L105. Make Kit stays in view in a long list</summary>
+
+**Why:** with a long list, **Make Kit** was below the fold<br>
+**Test:** `test_kits.py::test_make_kit_stays_in_view_in_a_long_list`<br>
+**Browsers:** all three, every night; 1280 × 800 and 390 × 800
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | A with 40 more personal skills: **Share setup…** | **Make Kit** is in the panel's view and the window, not scrolled; its foot is opaque, in the panel's colour |
+| 2 | Tick the first item; Tab to the last one | Each of the last five is fully above the foot |
+| 3 | Scroll to the end | The last item is above the foot |
+| 4 | Tick review; **Make Kit**; **Back** | The head, the list and **Make Kit** are fully shown |
 
 </details>
 <details>
@@ -1515,7 +1530,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 33</summary>
+<summary><b>Kit draft</b> · 36</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1873,6 +1888,22 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
+<summary>L106. Download stays in view in a long review</summary>
+
+**Why:** with 49 ready, **Download** was below the fold<br>
+**Test:** `test_kit_draft.py::test_download_stays_in_view_in_a_long_review`<br>
+**Browsers:** all three, every night; 1280 × 800 and 390 × 800
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L94, the answer held | **Edit Kit** alone in the foot's first row; no **Download** |
+| 2 | The answer fails | The same, with Try again |
+| 3 | Hide every foot button for a moment | The foot takes no height |
+| 4 | **Try again**, its answer giving 49 ready and one left out | **Download** and **Edit Kit** in the panel's view, not scrolled; the left-out row too |
+| 5 | Shift+Tab from **Download** to **Technical details** | It is fully above the foot |
+
+</details>
+<details>
 <summary>L95. Pick skills by task… from Share setup…</summary>
 
 **Why:** a person in **Share setup…** could not tell that the List gathers skills by task<br>
@@ -1991,6 +2022,37 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as L96. Add ui-review; 150 ms later remove it, and add it again at once | **Kit · 1** |
 | 2 | Read the stack's drop and the first pick's slide | Both start from the beginning, not where the first drop had got to |
+
+</details>
+
+<details>
+<summary>L103. Use Cursor when the task has no skill in Claude Code</summary>
+
+**Why:** a person whose task has its skills in another client was stuck on **No skills to add**<br>
+**Test:** `test_kit_draft.py::TestUseAnotherClient::test_use_another_client_when_the_task_has_no_skill_here`<br>
+**Browsers:** all three, every night; by mouse and by Enter
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | The demo as it is. Library → List on atlas, Task **UI & design**, Claude Code chosen | **No skills to add**, waiting; one **Use Cursor** on the Kit line |
+| 2 | **Rescan** with the read of the setup held; choose the task again; press **Use Cursor** | It waits; the place stays **From atlas · Claude Code** |
+| 3 | Let the read end; press **Use Cursor** | **Add 1 to Kit**, focused; **From atlas · Cursor** on the line and said; task, search and project as before; no **Use** button; no pick; Changes as before, nothing previewed or applied |
+| 4 | **Rescan** | Still **From atlas · Cursor** |
+| 5 | Hide Cursor's column; choose Claude Code again | No **Use Cursor** |
+
+</details>
+
+<details>
+<summary>L104. Two clients are offered at 390 px</summary>
+
+**Why:** two offers could push the place's words out of a narrow window<br>
+**Test:** `test_kit_draft.py::TestUseAnotherClient::test_two_clients_are_offered_at_390_px`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | The demo as it is, 390 × 800. Atlas, Task **Code review**, Claude Code chosen | **Use Codex**, then **Use Cursor**, each whole in the window, not overlapping |
+| 2 | Read the place | **From atlas · Claude Code** whole in view; no client was chosen |
 
 </details>
 

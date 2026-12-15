@@ -349,7 +349,8 @@ gather them in the List instead.
 **Gather skills by task.** In Library → List, pick a task. A Kit holds skills of one project and
 one client; when Kitden cannot tell which, **Choose project and client…** asks. Add the task's
 skills with the button next to **Task**, or single rows, and **Kit · N** lists your picks from
-every task. Nothing is installed.
+every task. Nothing is installed. If the task's skills are only in another client, **Use Cursor**
+(or that client's name) switches the Kit to that client; nothing is added or installed.
 **Review Kit** shows the same Left out and In file lists, for example "5 ready · 1 left out", and
 **Download** saves the file only when you press it. **Edit Kit** returns to the List with your
 picks, search and task as they were. The picks stay in this tab only; a reload ends them. The

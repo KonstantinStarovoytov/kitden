@@ -1205,9 +1205,18 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 .kit-note, .kit-say { margin: 0; }
 /* A file or an answer the panel cannot use: the Add forms' error tone. */
 .kit-note.error, .kit-say.error { color: var(--lamp-warn); }
-/* Share setup… (kit-share.js): Download and Back side by side; a left-out row's button sits
-   under its words. */
-.share-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Share setup… (kit-share.js): Make Kit, or Download and Back side by side, in a foot that sticks
+   to the bottom of the panel's scroller (the floating panel scrolls as a whole, the drawer its
+   body), in the panel's background with a line above. It covers the scroller's bottom padding
+   (--foot-pad), so no row shows under it. The scroller keeps the foot's height free,
+   so a row reached by Tab is never under it. A foot with no button shown takes no room. A
+   left-out row's button sits under its words. */
+#drawer { --share-foot: 60px; --foot-pad: 16px; }
+#drawer.floating { --foot-pad: 18px; }
+.share-foot { position: sticky; bottom: calc(-1 * var(--foot-pad)); z-index: 1; box-sizing: border-box; min-height: calc(var(--share-foot) + var(--foot-pad)); margin-bottom: calc(-1 * var(--foot-pad)); padding-bottom: var(--foot-pad); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid var(--wire); background: var(--panel-raised); }
+#drawer.floating .share-foot { background: var(--panel); }
+.share-foot:not(:has(> :not([hidden]))) { display: none; }
+#drawer.floating:has(.share-foot), .drawer .body:has(> .share-foot) { scroll-padding-bottom: calc(var(--share-foot) + var(--foot-pad)); }
 .kit-body > .kit-by-task { justify-self: start; }
 .kit-list .res .tx > .btn { justify-self: start; margin-top: 4px; }
 /* A Kit row only reads, so its words can be selected (a row that adds cannot be). */
@@ -1440,6 +1449,8 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-roll { position: relative; display: inline-grid; overflow: hidden; vertical-align: bottom; font-variant-numeric: tabular-nums; }
 .kit-roll > span[aria-hidden="true"] { position: absolute; inset: 0 auto auto 0; }
 .kit-place { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* With Use {Client}: the place keeps its words whole, and the buttons wrap under it. */
+.kit-offers .kit-place { flex: 0 1 auto; }
 /* A pick that no longer lets go in, named where Review Kit would stand: one line, cut when long. */
 .kit-out { flex: 0 1 auto; min-width: 0; max-width: 60%; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lamp-warn); }
 .kit-picks { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; max-height: 132px; overflow-y: auto; }

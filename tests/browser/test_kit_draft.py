@@ -11,7 +11,10 @@ from playwright.sync_api import expect
 
 from tests.browser.conftest import open_tab
 from tests.browser.test_kits import (
+    FOOT_BOXES,
     atlas_list,
+    held_first,
+    in_view,
     make_atlas,
     press_task,
     refusing_tab,
@@ -849,6 +852,97 @@ def test_the_review_shows_what_is_left_out_first(browser, atlas_full):
         assert seen["inside"] and seen["scrolled"] == 0, seen
 
 
+# The foot's height and which of its buttons show, each with its height and its top from the
+# foot's top; `none` hides them all for the read.
+FOOT_SHOWS = """(none) => {
+  const foot = document.querySelector('#drawer .share-foot');
+  const buttons = [...foot.children];
+  const was = buttons.map((b) => b.hidden);
+  if (none) for (const b of buttons) b.hidden = true;
+  const top = foot.getBoundingClientRect().top;
+  const seen = {
+    height: foot.getBoundingClientRect().height,
+    shown: buttons.filter((b) => !b.hidden).map((b) => {
+      const r = b.getBoundingClientRect();
+      return [b.textContent, r.height, r.top - top];
+    }),
+  };
+  buttons.forEach((b, at) => { b.hidden = was[at]; });
+  return seen;
+}"""
+
+
+def fifty_in_file(route) -> None:
+    """As `fifty`, with one item in the file, so Technical details show."""
+    items = route.request.post_data_json["items"]
+    kit = {"version": 1, "items": [{"kind": "skill", "name": "batch-00", "repo": "o/r"}]}
+    route.fulfill(
+        json={
+            "kit": json.dumps(kit),
+            "shared": [{"item": i, "label": None} for i in items[:-1]],
+            "excluded": [{"item": items[-1], "reason": "No public reference", "pick": False}],
+        }
+    )
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_download_stays_in_view_in_a_long_review(browser, atlas_full, width):
+    """49 ready and one left out: Download and Edit Kit are in view without scrolling, the
+    left-out row too, and Technical details reached by Tab clears the foot. While the review
+    loads or fails, the foot holds Edit Kit alone in one row; with no button it takes no room."""
+    with refusing_tab(browser, atlas_full) as (page, refused):
+        page.set_viewport_size({"width": width, "height": 800})
+        gate: list = []
+        page.route("**/api/kits/export", held_first(gate))
+        main = page.locator("#main")
+        atlas_list(page, atlas_full)
+        press_task(page, "Other")
+        press(page, main.locator('[data-focus="kit:add"]'))
+        press_task(page, "Testing")
+        press(page, main.locator('[data-focus="kit:add"]'))
+        expect(main.locator('[data-focus="kit:line"]')).to_have_text("Kit · 50")
+        press(page, main.locator('[data-focus="kit:review"]'))
+        panel = page.locator("#drawer")
+        edit = panel.get_by_role("button", name="Edit Kit")
+        download = panel.get_by_role("button", name="Download", exact=True)
+        expect(edit).to_be_visible()
+        expect(panel.get_by_role("progressbar", name="Making the Kit")).to_be_visible()
+        for _ in range(50):
+            if gate:
+                break
+            page.wait_for_timeout(100)
+        assert gate
+        for state in ["loading", "failed"]:
+            if state == "failed":
+                gate.pop().fulfill(status=500, json={"error": "Something broke."})
+                expect(panel.locator(".kit-note.error")).to_be_visible()
+                assert [status for _, status in refused] == [500], refused
+            expect(download).to_be_hidden()
+            seen = page.evaluate(FOOT_SHOWS, False)
+            [(words, tall, down)] = seen["shown"]
+            assert words == "Edit Kit" and down < tall, (state, seen)
+        seen = page.evaluate(FOOT_SHOWS, True)
+        assert seen["height"] == 0 and seen["shown"] == [], seen
+        page.unroute("**/api/kits/export")
+        page.route("**/api/kits/export", fifty_in_file)
+        panel.get_by_role("button", name="Try again").click()
+        expect(panel.locator(".kit-note[aria-live]")).to_have_text("49 ready · 1 left out")
+        expect(download).to_be_visible()
+        page.wait_for_function(STILL)
+        for target in [".share-foot .btn.primary", ".share-foot .btn:not(.primary)"]:
+            seen = page.evaluate(FOOT_BOXES, [target, False])
+            assert seen["top"] == 0 and seen["end"] > 0 and in_view(seen), (target, seen)
+        seen = page.evaluate(IN_VIEW)
+        assert seen["inside"] and seen["scrolled"] == 0, seen
+        summary = panel.locator("details.tech > summary")
+        download.focus()
+        page.keyboard.press(f"Shift+{tab_key(page)}")
+        expect(summary).to_be_focused()
+        seen = page.evaluate(FOOT_BOXES, [":focus", False])
+        assert seen["top"] > 0, seen
+        assert seen["target"]["bottom"] <= seen["foot"]["top"] + 0.5, seen
+
+
 @pytest.mark.parametrize("way", ["mouse", "keys"])
 def test_pick_skills_by_task_from_share_setup(page, demo, way):
     """From the default Map under All projects, Share setup… on atlas → Pick skills by task… shows
@@ -905,3 +999,124 @@ def test_pick_skills_by_task_from_share_setup(page, demo, way):
     choose(page, task, "UI & design")
     expect(main.locator('[data-focus="kit:add"]')).to_have_text("Add 4 to Kit")
     expect(main.locator(".kit-line")).to_have_text("From atlas · Claude Code")
+
+
+def kit_on_claude_code(page, width: int, task: str):
+    """The List on atlas at `width`, `task` on, and Claude Code chosen as the Kit's client."""
+    page.set_viewport_size({"width": width, "height": 800})
+    atlas = next(
+        p["id"]
+        for p in page.evaluate("fetch('/api/projects').then(r => r.json())")
+        if p["path"].endswith("/work/atlas")
+    )
+    main = page.locator("#main")
+    choose(page, settled(page, f"#library?kind=plugin&view=list&project={atlas}"), task)
+    press(page, main.get_by_role("button", name="Choose project and client…"))
+    drawer = page.locator("#drawer")
+    press(page, drawer.get_by_role("button", name="Claude Code", exact=True))
+    press(page, drawer.get_by_role("button", name="Choose", exact=True))
+    expect(main.locator(".kit-place")).to_have_text("From atlas · Claude Code")
+    return main
+
+
+class TestUseAnotherClient:
+    """The demo as it is: on atlas, UI & design keeps ui-polish (Cursor only) and Code review
+    keeps code-review (Codex and Cursor), so Claude Code has none of their skills."""
+
+    @pytest.fixture
+    def before_start(self):
+        return lambda home: None
+
+    @pytest.mark.parametrize("way", ["pointer", "enter"])
+    def test_use_another_client_when_the_task_has_no_skill_here(self, page, demo, way):
+        changes = page.evaluate("fetch('/api/changes').then(r => r.json())")
+        asks: list[str] = []
+        page.on(
+            "request",
+            lambda r: ("/api/changes/" in r.url or "apply" in r.url.lower()) and asks.append(r.url),
+        )
+        main = kit_on_claude_code(page, 1280, "UI & design")
+        add = main.locator('[data-focus="kit:add"]')
+        expect(add).to_have_text("No skills to add")
+        expect(add).to_have_attribute("aria-disabled", "true")
+        use = main.locator(".kit-line").get_by_role("button", name="Use Cursor")
+        expect(use).to_have_count(1)
+        expect(main.locator('[data-focus^="kit:use:"]')).to_have_count(1)
+        # The project and the search live in the address.
+        address = page.url
+
+        # While a read of the setup is held, the button waits and a press changes nothing.
+        held: list = []
+        page.route("**/api/library-map*", held_first(held))
+        page.locator("#rescan").click()
+        for _ in range(100):
+            if held:
+                break
+            page.wait_for_timeout(100)
+        assert held, "no read of the setup was held"
+        # A rescan draws the page once its reads are in: the task, chosen again, draws it now.
+        choose(page, main.locator('[data-focus="filter:task"]'), "UI & design")
+        expect(use).to_have_attribute("aria-disabled", "true")
+        use.click(force=True)
+        press(page, use)
+        page.wait_for_timeout(300)
+        expect(main.locator(".kit-place")).to_have_text("From atlas · Claude Code")
+        held[0].continue_()
+        page.unroute("**/api/library-map*")
+        expect(use).not_to_have_attribute("aria-disabled", "true")
+
+        if way == "pointer":
+            use.click()
+        else:
+            press(page, use)
+        expect(add).to_have_text("Add 1 to Kit")
+        expect(add).to_be_focused()
+        expect(main.locator(".kit-place")).to_have_text("From atlas · Cursor")
+        expect(page.locator("#said")).to_have_text("From atlas · Cursor")
+        expect(main.locator('[data-focus="filter:task"]')).to_have_text("UI & design")
+        assert page.url == address, (page.url, address)
+        expect(main.locator('[data-focus^="kit:use:"]')).to_have_count(0)
+        expect(main.locator('[data-focus="kit:line"]')).to_have_count(0)
+        assert page.evaluate("fetch('/api/changes').then(r => r.json())") == changes
+        assert asks == [], asks
+
+        # A rescan keeps the place.
+        redrawn(page, '#main [data-focus="kit:add"]', "document.getElementById('rescan').click()")
+        expect(main.locator(".kit-place")).to_have_text("From atlas · Cursor")
+
+        # With Cursor's column hidden, Claude Code again offers no Use Cursor.
+        press(page, main.locator('[data-focus="hide:cursor"]'))
+        press(page, main.get_by_role("button", name="Choose project and client…"))
+        drawer = page.locator("#drawer")
+        press(page, drawer.get_by_role("button", name="Claude Code", exact=True))
+        press(page, drawer.get_by_role("button", name="Choose", exact=True))
+        expect(main.locator(".kit-place")).to_have_text("From atlas · Claude Code")
+        expect(main.locator('[data-focus^="kit:use:"]')).to_have_count(0)
+        assert asks == [], asks
+
+    def test_two_clients_are_offered_at_390_px(self, page, demo):
+        main = kit_on_claude_code(page, 390, "Code review")
+        uses = main.locator('.kit-line [data-focus^="kit:use:"]')
+        expect(uses).to_have_text(["Use Codex", "Use Cursor"])
+        page.wait_for_function(STILL)
+        boxes = [b.bounding_box() for b in uses.all()]
+        for box in boxes:
+            assert box and box["x"] >= 0 and box["x"] + box["width"] <= 390, box
+            assert box["y"] >= 0 and box["y"] + box["height"] <= 800, box
+        a, b = boxes
+        assert a and b
+        apart = (
+            a["x"] + a["width"] <= b["x"]
+            or b["x"] + b["width"] <= a["x"]
+            or a["y"] + a["height"] <= b["y"]
+            or b["y"] + b["height"] <= a["y"]
+        )
+        assert apart, boxes
+        place = main.locator(".kit-place")
+        expect(place).to_have_text("From atlas · Claude Code")
+        box = place.bounding_box()
+        assert box and box["x"] >= 0 and box["x"] + box["width"] <= 390, box
+        assert place.evaluate("n => n.scrollWidth <= n.clientWidth"), place.evaluate(
+            "n => [n.scrollWidth, n.clientWidth]"
+        )
+        expect(main.locator('[data-focus="kit:add"]')).to_have_text("No skills to add")

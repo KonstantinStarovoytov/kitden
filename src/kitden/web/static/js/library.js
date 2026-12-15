@@ -6,7 +6,7 @@
 // only adds a row to the tray.
 import { getJson, query } from "./api.js";
 import { chooseButton, offLine, showChoice } from "./clients-choice.js";
-import { addedWords, closeReview, draftOf, draftPicks, dropDraft, hasPicks, holdDraft, KIT_WHY, KIT_WORDS, kitAction, kitBlocked, kitLine, kitMotion, kitRows, onDraft, outWords, placeLine, placeStart, reviewDraft, rowButton, skippedNote, switchLine } from "./kit-draft.js";
+import { addedWords, closeReview, draftOf, draftPicks, dropDraft, hasPicks, holdDraft, KIT_WHY, KIT_WORDS, kitAction, kitBlocked, kitLine, kitMotion, kitOffers, kitRows, onDraft, outWords, placeLine, placeStart, reviewDraft, rowButton, skippedNote, switchLine } from "./kit-draft.js";
 import { KIT_ITEMS, openShare, SHARE, SHARE_TITLE } from "./kit-share.js";
 import { clientsHere, startProject } from "./kits.js";
 import { button, byKeys, el, focusTreeRow, gridCell, gridKeys, icon, joinWords, plural, treeRow } from "./dom.js";
@@ -446,7 +446,8 @@ function renderList(main, share = null) {
   }
   // A hidden column is still in `columns`, marked; it is not drawn.
   const columns = answer.columns.filter((c) => !c.hidden);
-  const line = scopeLine(state.project, rows.filter((r) => r.cells), columns.map((c) => c.id));
+  // Not while a Kit is built (a task on, or a pick): the "+" stay, their note goes.
+  const line = kit && (kit.filtered || kit.picks) ? null : scopeLine(state.project, rows.filter((r) => r.cells), columns.map((c) => c.id));
   if (line) main.append(el("p", "group-note", line));
   const grid = listGrid(rows, columns, kit && kit.mark ? kit.draft.client : null);
   const scroller = el("div", "table-scroll");
@@ -528,7 +529,8 @@ function kitClients(columns) {
 // The Kit here: `state` "ok" (adds go to `draft`), "choose" (no place yet), "ask" (a question
 // waits), or "lost" (the draft's project or client is not here any more: no review, only Clear Kit).
 // With "ok" and a task on, `rows` are the task's skill rows with their copy, `action` the bulk
-// action, and `ready` whether the List and the map on screen are the ones asked for now.
+// action, `ready` whether the List and the map on screen are the ones asked for now, and `offers`
+// the other shown clients that have the task's skills, while the Kit is empty and its client has none.
 function kitHere(answer, shown, counts) {
   const clients = kitClients(answer.columns);
   const draft = draftOf();
@@ -552,9 +554,11 @@ function kitHere(answer, shown, counts) {
   if (!picks) kitOpen = false;
   const kit = { state: scope, draft: draftOf(), filtered, picks, mark: scope === "ok" && clients.length > 1 && (filtered || picks) };
   if (scope !== "ok" || !filtered) return kit;
-  kit.rows = kitRows(shown, libraryMapNow() || current("libraryMap"), kit.draft.client);
+  const map = libraryMapNow() || current("libraryMap");
+  kit.rows = kitRows(shown, map, kit.draft.client);
   kit.action = kitAction(kit.rows, draftPicks().map((pick) => pick.id));
   kit.ready = kitReady();
+  kit.offers = !picks && !kit.rows.some((row) => row.id) ? kitOffers(shown, map, clients, kit.draft.client) : [];
   return kit;
 }
 
@@ -636,6 +640,22 @@ function kitSlot(kit) {
   return add;
 }
 
+// Use {Client}: the Kit takes its skills from that client instead. It waits as the bulk action
+// does; nothing is added, and with no picks nothing is asked.
+function useClient(id) {
+  const kit = kitNow();
+  if (!kit || !kit.ready || !kit.offers.includes(id)) return null;
+  const { project } = kit.draft;
+  const before = roomSaid;
+  return chooseTarget(project, id, () => {
+    render();
+    focusKit("kit:add");
+    // The draw may bring the room words in: they are said after the place, not lost under it.
+    const from = KIT_WORDS.from(`${projectLabel(project)} · ${CLIENT_NAMES[id] || id}`);
+    say(roomSaid && roomSaid !== before ? `${from}. ${roomSaid}` : from);
+  });
+}
+
 // The bulk add: every row the task keeps that can go in and is not in yet, or none.
 function addAll() {
   const kit = kitNow();
@@ -684,7 +704,10 @@ function kitLines(kit) {
   if (room && room !== roomSaid) say(room);
   roomSaid = room;
   if (kit.state === "ask") out.push(switchLine(() => answerKit("yes"), () => answerKit("no")));
-  else if (!kit.picks && kit.state === "ok" && kit.filtered) out.push(placeLine(where(kit.draft), room));
+  else if (!kit.picks && kit.state === "ok" && kit.filtered) {
+    const offers = kit.offers.map((id) => ({ id, name: CLIENT_NAMES[id] || id, waits: !kit.ready, press: () => useClient(id) }));
+    out.push(placeLine(where(kit.draft), room, offers));
+  }
   else if (kit.picks && kit.draft) {
     const { draft } = kit;
     // Review Kit while the picks can be sent; it waits while a read of the setup runs. A pick that
