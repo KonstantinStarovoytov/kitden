@@ -1300,6 +1300,8 @@ def test_a_gist_link_from_the_start_address_waits_for_open(
         expect(kit_tick(panel, PRIVATE_SKILL)).to_be_visible()
         expect(kit_row(panel, "lint").locator(".st")).to_have_text("Yours differs")
         expect(kit_tick(panel, "lint")).to_have_count(0)
+        # Open is off only while its read runs.
+        expect(panel.get_by_role("button", name="Open", exact=True)).to_be_enabled()
         assert len(fetches) == 1
         assert GIST_ID not in page.url
     finally:

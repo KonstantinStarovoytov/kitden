@@ -1397,7 +1397,7 @@ test('a link of another shape asks nothing; a refused one says the server words'
 });
 
 test('a late fetch after close is dropped', async () => {
-  for (const after of ['close', 'file', 'link']) {
+  for (const after of ['close', 'file']) {
     const views = [];
     const { asks, post } = route();
     const session = kitSession({ show: (view) => views.push(view), post });
@@ -1405,7 +1405,6 @@ test('a late fetch after close is dropped', async () => {
     const asked = session.link(KIT_GIST);
     if (after === 'close') session.drop();
     if (after === 'file') session.file({ text: 'chosen' });
-    if (after === 'link') session.link(`https://gist.github.com/other/${'f'.repeat(32)}`);
     const before = views.length;
     asks[0].resolve({ ok: true, status: 200, data: { text: 'late-text' } });
     await asked;
@@ -1414,4 +1413,24 @@ test('a late fetch after close is dropped', async () => {
     assert.equal(views.length, before, after);
     if (after === 'close') assert.equal(session.held, false);
   }
+});
+
+test('a second Open while a link is read sends nothing; Open is off until the read ends', async () => {
+  const views = [];
+  const { asks, post } = route();
+  const session = kitSession({ show: (view) => views.push(view), post });
+  await session.target({ project: 'p1', client: 'codex' });
+  session.link(KIT_GIST);
+  await session.link(KIT_GIST);
+  await session.link(`https://gist.github.com/other/${'f'.repeat(32)}`);
+  assert.deepEqual(asks.map((a) => a.url), ['/api/kits/fetch']);
+  asks[0].resolve({ ok: true, status: 200, data: { text: 'kit-text' } });
+  await settle();
+  assert.equal(asks[1].body.text, 'kit-text');
+  // Once the read ended, Open reads again.
+  session.link(KIT_GIST);
+  assert.equal(asks.filter((a) => a.url === '/api/kits/fetch').length, 2);
+  // The panel: Open is off while its read runs, and a submit then does nothing.
+  assert.match(SOURCE, /if \(go\.disabled\) return;/);
+  assert.match(SOURCE, /go\.disabled = true;\n\s+session\.link\(input\.value\)\.catch\(reportError\)\.finally\(\(\) => \{\n\s+go\.disabled = false;/);
 });

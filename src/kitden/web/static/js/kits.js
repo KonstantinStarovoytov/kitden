@@ -144,7 +144,8 @@ export function kitState(answer) {
 // `read(began)`: a read of the setup that began after the shown rows were asked marks them stale,
 // also when it began while they were still being asked: they are stale when they come.
 // `drop()` forgets the text; nothing answers after it. `link(value)` reads a Kit link's file
-// and holds its text as `file` would; an answer after another file, link or `drop()` is dropped.
+// and holds its text as `file` would; an answer after another file or `drop()` is dropped.
+// One read at a time: a `link()` while one is out does nothing.
 // The source check of the ticked rows: `check(view)` hears its state, { open (ticks can be used),
 // tickable, picked (ordinals), count, step ("idle", "confirm", "busy" or "done"), results (the
 // resolve rows), message, blocked (the tray holds other rows), ready (every tick passed),
@@ -162,6 +163,7 @@ export function kitSession({
   let client = "";
   let turn = 0;
   let fetchTurn = 0;
+  let fetching = false;
   let askedAt = 0;
   let late = false;
   let last = null;
@@ -261,6 +263,7 @@ export function kitSession({
       return ask();
     },
     async link(value) {
+      if (fetching) return;
       const mine = ++fetchTurn;
       picked.clear();
       text = null;
@@ -272,10 +275,13 @@ export function kitSession({
       }
       say({ state: "loading" });
       let answer = null;
+      fetching = true;
       try {
         answer = await post(FETCH, { link });
       } catch {
         answer = null;
+      } finally {
+        fetching = false;
       }
       if (mine !== fetchTurn) return;
       const got = answer && answer.ok && answer.data && typeof answer.data.text === "string" ? answer.data.text : null;
@@ -598,9 +604,13 @@ export function openKit(result, { link = null } = {}) {
     linkForm.append(field, go);
     linkForm.addEventListener("submit", (event) => {
       event.preventDefault();
+      if (go.disabled) return;
       subtitle.textContent = "";
       subtitle.hidden = true;
-      session.link(input.value).catch(reportError);
+      go.disabled = true;
+      session.link(input.value).catch(reportError).finally(() => {
+        go.disabled = false;
+      });
     });
     linkInput = input;
   }

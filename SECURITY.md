@@ -85,20 +85,20 @@ at a time; never in the demo.
 
 ## Open a Kit link
 
-This is the one place where Kitden reads from an address a person gave, so it never requests
-that address as given. `POST /api/kits/fetch` takes the link as a JSON string and accepts only
-the whole shape `https://gist.github.com/<user>/<id>` with an optional 40-character revision;
-anything else is refused before any request. From those three checked parts Kitden builds the
-one address it reads,
+Here the person's text never becomes the address Kitden reads: Kitden builds one fixed address
+from three checked parts. `POST /api/kits/fetch` takes the link as a JSON string and accepts
+only the whole shape `https://gist.github.com/<user>/<id>` with an optional 40-character
+revision; anything else is refused before any request. That address is
 `https://gist.githubusercontent.com/<user>/<id>/raw/[<revision>/]kitden-kit.json`, so no other
 host, scheme, port, path or query can be reached, whatever is pasted, put in the page's address
 or sent to the route. It sends one GET with no cookie, sign-in or token, follows no redirect,
-keeps the certificate check, reads at most 2 MiB and one byte, and stops after 20 seconds in
-all. One read at a time; never in the demo. The text goes through the same checks as a Kit file
-opened from disk and is shown only as text. The page shows fixed words for every failure, never
-what the server said. The link is not logged or kept, and `kitden open <link>` passes it to the
-page in the address's `#` part, which the browser does not send to the page's server; the page
-then removes it from the address.
+keeps the certificate check, reads at most 2 MiB and one byte, refuses a body cut short of its
+declared length, and stops after 20 seconds in all. One read at a time: another waits for it
+within its own 20 seconds. Never in the demo. The text goes through the same checks as a Kit
+file opened from disk and is shown only as text. The page shows fixed words for every failure,
+never what the server said. The link is not logged or kept, and `kitden open <link>` passes it
+to the page in the address's `#` part, which the browser does not send to the page's server; the
+page then removes it from the address.
 
 ## What happens next
 

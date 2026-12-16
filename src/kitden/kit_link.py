@@ -280,13 +280,13 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def direct_opener() -> urllib.request.OpenerDirector:
+def raw_opener() -> urllib.request.OpenerDirector:
     """urllib's usual handlers with no redirect: no cookie or sign-in handler is among them, and
     certificates are checked. A proxy set in the environment is used as for any download."""
     return urllib.request.build_opener(NoRedirect)
 
 
-_opener = direct_opener  # tests put a stand-in here, so no test reaches the network
+_opener = raw_opener  # tests put a stand-in here, so no test reaches the network
 
 
 def raw_request(address: str) -> urllib.request.Request:
@@ -295,7 +295,8 @@ def raw_request(address: str) -> urllib.request.Request:
 
 def read_raw(address: str) -> bytes:
     """GET `address`: at most MAX_BYTES + 1 bytes, within FETCH_SECONDS in all. Raises Status for
-    any answer but 200, TimeoutError past the deadline, OSError when it cannot connect."""
+    any answer but 200, TimeoutError past the deadline, OSError when it cannot connect or the
+    body ends short of the length the answer declares."""
     deadline = time.monotonic() + FETCH_SECONDS
     try:
         answer = _opener().open(raw_request(address), timeout=READ_SECONDS)
@@ -305,6 +306,7 @@ def read_raw(address: str) -> bytes:
     with answer:
         if answer.status != 200:
             raise Status(answer.status)
+        declared = answer.headers.get("Content-Length")
         kept = bytearray()
         while len(kept) <= MAX_BYTES:
             # Each read returns what came; a server that trickles bytes meets the deadline.
@@ -314,6 +316,8 @@ def read_raw(address: str) -> bytes:
             if not chunk:
                 break
             kept.extend(chunk)
+        if declared and declared.isdigit() and len(kept) < min(int(declared), MAX_BYTES + 1):
+            raise OSError("cut short")
     return bytes(kept)
 
 
@@ -331,7 +335,9 @@ def fetch_package(text: str, get: Get | None = None) -> str:
     if link is None:
         raise LinkError(LINK_NOT_GIST)
     reader = get or read_raw
-    if not _one.acquire(blocking=False):
+    # A fetch already running is waited for, within this one's own deadline.
+    deadline = time.monotonic() + FETCH_SECONDS
+    if not _one.acquire(timeout=FETCH_SECONDS):
         raise LinkError(LINK_FAILED)
     got: list[bytes | Status | None] = []
     done = threading.Event()
@@ -353,7 +359,7 @@ def fetch_package(text: str, get: Get | None = None) -> str:
         _one.release()
         raise LinkError(LINK_FAILED) from None
     # The deadline holds even if the reader does not end: its answer is then dropped.
-    if not done.wait(FETCH_SECONDS) or not got:
+    if not done.wait(max(0.0, deadline - time.monotonic())) or not got:
         raise LinkError(LINK_FAILED)
     data = got[0]
     if isinstance(data, Status):

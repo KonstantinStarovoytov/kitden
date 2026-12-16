@@ -66,17 +66,16 @@ nothing from it.
   `kitden` command to name in the lines it prints and in the entry it adds to a client.
 - A client you turned off in Kitden is not read, and none of its commands are run.
 - A Kit file (`kitden-kit.json`) you open on the page, from a file or a Kit link. Kitden checks
-  it on this computer and
-  compares it with the one project and client you choose: the skills with the Kit's names,
-  Kitden's own change records and the public copies it downloaded before. Comparing does not
-  go online and writes nothing. The file as you opened it, the Kit link and the comparison's
-  result are not kept, logged or added to Changes. A Kit with files also holds the text of the skills it
-  carries, and may hold a name for the Kit. Checking one of those skills keeps one copy of its
-  files in `discovery/skills/<id>/` in Kitden's folder, like the copy a catalog add makes: it
-  stays there even if you add nothing. For a Codex project, Kitden also looks for `.git` in each
-  folder above the project, and reads the skill names in `.agents/skills` there up to the
-  repository root, never in the home folder or above, so a Kit skill is not added twice. It
-  keeps none of it.
+  it on this computer and compares it with the one project and client you choose: the skills
+  with the Kit's names, Kitden's own change records and the public copies it downloaded before.
+  Comparing does not go online and writes nothing. The file as you opened it, the Kit link and
+  the comparison's result are not kept, logged or added to Changes. A Kit with files also holds
+  the text of the skills it carries, and may hold a name for the Kit. Checking one of those
+  skills keeps one copy of its files in `discovery/skills/<id>/` in Kitden's folder, like the
+  copy a catalog add makes: it stays there even if you add nothing. For a Codex project, Kitden
+  also looks for `.git` in each folder above the project, and reads the skill names in
+  `.agents/skills` there up to the repository root, never in the home folder or above, so a Kit
+  skill is not added twice. It keeps none of it.
 - To make a Kit, the items you choose in one project and client, Kitden's change records and
   its catalog files. Made without files, the file lists only public references: a skill's
   name, GitHub repository, commit and folder, a plugin's name and repository, and an Official
