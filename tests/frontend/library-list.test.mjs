@@ -66,7 +66,10 @@ function element(tagName) {
       }
       return null;
     },
-    querySelector: (selector) => (selector === ':scope > .ink' ? node.children.find((n) => n.classList.contains('ink')) || null : null),
+    // Technical details fold their rows under the summary (motion.js fold).
+    get childNodes() { return node.children; },
+    querySelector: (selector) => (selector === ':scope > .ink' ? node.children.find((n) => n.classList.contains('ink')) || null
+      : selector === ':scope > summary' ? node.children.find((n) => n.tagName === 'SUMMARY') || null : null),
     querySelectorAll: () => [],
     addEventListener(type, fn) { (node.listeners[type] ||= []).push(fn); },
     animate(keyframes, options) {
@@ -2197,7 +2200,8 @@ test('Review Kit asks once with the place and the picks in order; the answer sho
     globalThis.URL = { createObjectURL: (blob) => { saved.push(blob); return 'blob:kit'; }, revokeObjectURL: () => {} };
     document.createElement = (tag) => Object.assign(realCreate(tag), { click() { saved.push(this.download); } });
     await press(inDrawer('Download'));
-    assert.equal(saved[1], 'kitden-kit.json');
+    // The file is named from the Kit's name, which starts as the task's.
+    assert.equal(saved[1], 'kitden-kit-testing.json');
     assert.equal(await saved[0].text(), KIT_TEXT);
     assert.equal(route.asks.length, 1);
     // A second press of Review Kit while the review shows asks nothing more.
@@ -2206,6 +2210,69 @@ test('Review Kit asks once with the place and the picks in order; the answer sho
   } finally {
     document.createElement = realCreate;
     globalThis.URL = realURL;
+    await endReview(route);
+  }
+});
+
+const switchOf = () => walk(drawer).find((n) => n.getAttribute('role') === 'switch') || null;
+const nameOf = () => walk(drawer).find((n) => n.tagName === 'INPUT') || null;
+const PACKAGE_TEXT = '{"format": "kitden-kit-with-files", "version": 1, "name": "Testing", "kit": null, "skills": []}\n';
+const packAnswer = { ...docAnswer, kit: PACKAGE_TEXT, packed: [{ item: 'c-design-tokens', files: [{ path: 'SKILL.md', size: 9, text: '<b>x</b>\n' }] }], package: true, excluded: [] };
+
+test('Include files sends the switch and the name; a rename of a Kit with files asks once, without download', async () => {
+  const route = exportRoute();
+  try {
+    await sixPicks();
+    await press(reviewNode());
+    assert.equal(nameOf().value, 'Testing');
+    assert.equal(switchOf().getAttribute('aria-checked'), 'false');
+    assert.equal('with_files' in route.asks[0].body, false);
+    route.asks[0].answer(200, docAnswer);
+    await flush();
+    // A rename of a plain Kit asks nothing: only the file's name changes.
+    nameOf().value = 'Front';
+    nameOf().listeners.change[0]();
+    await flush();
+    assert.equal(route.asks.length, 1);
+    assert.equal(inDrawer('Download').hidden, false);
+    await press(switchOf());
+    assert.equal(switchOf().getAttribute('aria-checked'), 'true');
+    assert.deepEqual(route.asks[1].body, { ...route.asks[0].body, with_files: true, name: 'Front' });
+    assert.equal(inDrawer('Download').hidden, true);
+    route.asks[1].answer(200, packAnswer);
+    await flush();
+    const words = texts(drawer);
+    assert.ok(words.includes('Files included · 1'), words.join(' | '));
+    assert.ok(words.includes('Skill · 1 file'));
+    assert.ok(words.includes('SKILL.md · 9 B') && words.includes('<b>x</b>\n'));
+    assert.ok(words.includes('6 ready'));
+    assert.equal(inDrawer('Download').hidden, false);
+    // A rename of a Kit with files: Download goes at once, and one ask follows, without download.
+    nameOf().value = 'Front end';
+    nameOf().listeners.change[0]();
+    assert.equal(inDrawer('Download').hidden, true);
+    await flush();
+    assert.equal(route.asks.length, 3);
+    assert.deepEqual(route.asks[2].body, { ...route.asks[0].body, with_files: true, name: 'Front end' });
+    // A name the server refuses: its words, as a note.
+    route.asks[2].answer(400, { detail: 'The request is not valid.' });
+    await flush();
+    assert.ok(texts(drawer).includes('The request is not valid.'));
+    // Another name asks again by itself.
+    nameOf().value = 'Front 2';
+    nameOf().listeners.change[0]();
+    await flush();
+    assert.equal(route.asks.length, 4);
+    assert.equal(route.asks[3].body.name, 'Front 2');
+    route.asks[3].answer(200, packAnswer);
+    await flush();
+    // A new review starts with the switch off; the edited name stays.
+    await press(inDrawer('Edit Kit'));
+    await press(reviewNode());
+    assert.equal(switchOf().getAttribute('aria-checked'), 'false');
+    assert.equal('with_files' in route.asks[4].body, false);
+    assert.equal(nameOf().value, 'Front 2');
+  } finally {
     await endReview(route);
   }
 });
@@ -2573,5 +2640,70 @@ test('a pick outside the task on is checked too; an open review closes when a pi
     assert.equal(route.asks.length, 1);
   } finally {
     await endReview(route);
+  }
+});
+
+// Open a Kit… (kits.js kitEntry) in the real panel: a read opens the Kit only while its pick is the
+// newest and the same Add panel is still open. A close keeps the drawer's children mounted.
+test('Open a Kit…: only the newest pick opens, and none after the Add panel closed or was opened again', async () => {
+  const { kitEntry } = await import('../../src/kitden/web/static/js/kits.js');
+  const { closePanel, openPanel, panelState } = await import('../../src/kitden/web/static/js/panel.js');
+  // A picked file whose read the test ends later: `give(text)` or `fail()`.
+  const slowFile = () => {
+    let give;
+    let fail;
+    const bytes = new Promise((resolve, reject) => { give = resolve; fail = reject; });
+    return { file: { size: 10, arrayBuffer: () => bytes }, give: (text) => give(new TextEncoder().encode(text).buffer), fail: () => fail(new Error('gone')) };
+  };
+  const addPanel = (opened) => {
+    const [open, input] = kitEntry({ open: (result) => opened.push(result) });
+    const body = element('DIV');
+    body.append(open, input);
+    panelState.current = { type: 'library-add' };
+    openPanel([body], { instant: true });
+    return { open, pick: (one) => { input.files = [one.file]; for (const fn of input.listeners.change) fn(); } };
+  };
+  try {
+    for (const late of ['text', 'error']) {
+      // A newer pick wins, whichever way the older read ends.
+      const opened = [];
+      const panel = addPanel(opened);
+      const a = slowFile();
+      const b = slowFile();
+      panel.pick(a);
+      panel.pick(b);
+      b.give('B');
+      await flush();
+      if (late === 'text') a.give('A');
+      else a.fail();
+      await flush();
+      assert.deepEqual(opened, [{ text: 'B' }], late);
+      // Closed while read: the button is still in the drawer, and nothing opens.
+      const shut = [];
+      const again = addPanel(shut);
+      const c = slowFile();
+      again.pick(c);
+      closePanel({ instant: true, focus: false });
+      assert.ok(again.open.isConnected, late);
+      if (late === 'text') c.give('C');
+      else c.fail();
+      await flush();
+      assert.deepEqual(shut, [], late);
+      // Closed and opened again while read: the old read opens nothing.
+      const old = [];
+      const first = addPanel(old);
+      const d = slowFile();
+      first.pick(d);
+      closePanel({ instant: true, focus: false });
+      addPanel([]);
+      if (late === 'text') d.give('D');
+      else d.fail();
+      await flush();
+      assert.deepEqual(old, [], late);
+      closePanel({ instant: true, focus: false });
+    }
+  } finally {
+    closePanel({ instant: true, focus: false });
+    drawer.replaceChildren();
   }
 });

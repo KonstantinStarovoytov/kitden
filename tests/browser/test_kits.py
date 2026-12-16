@@ -348,15 +348,15 @@ def invalid_then_replaced(page, demo, kit_file, tmp_path):
     expect(panel.locator(".kit-note")).to_be_hidden()
 
 
-def test_a_file_over_64_kib_is_refused_before_it_is_sent(page, demo, kit_file, tmp_path):
+def test_a_file_over_2_mib_is_refused_before_it_is_sent(page, demo, kit_file, tmp_path):
     sent = asked(page)
     page.get_by_role("link", name="Library", exact=True).click()
     pick_page_project(page, demo, "atlas")
     panel = open_add(page)
     big = tmp_path / "big.json"
-    big.write_text(json.dumps({**KIT, "pad": " " * 70_000}))
+    big.write_text(json.dumps({**KIT, "pad": " " * (2 * 1024 * 1024)}))
     pick_file(page, panel, big)
-    expect(panel.locator(".kit-note")).to_have_text("The file is larger than 64 KiB.")
+    expect(panel.locator(".kit-note")).to_have_text("The file is larger than 2 MiB.")
     expect(rows(panel)).to_have_count(0)
     assert sent == []
 
@@ -612,7 +612,7 @@ def test_share_a_public_skill_and_plugin_and_leave_a_private_skill_out(browser, 
         # Saved by the browser: the route's text, byte for byte.
         with page.expect_download() as saving:
             panel.get_by_role("button", name="Download", exact=True).click()
-        assert saving.value.suggested_filename == "kitden-kit.json"
+        assert saving.value.suggested_filename == "kitden-kit-website.json"
         saved = tmp_path / "saved.json"
         saving.value.save_as(saved)
         assert saved.read_bytes() == kit.encode()
@@ -785,7 +785,7 @@ def test_keys_only_share_download_and_escape_back(browser, sender):
         tab_to(page, "a.textContent === 'Download'")
         with page.expect_download() as saving:
             page.keyboard.press("Enter")
-        assert saving.value.suggested_filename == "kitden-kit.json"
+        assert saving.value.suggested_filename == "kitden-kit-website.json"
         page.keyboard.press("Escape")
         expect(panel.get_by_role("heading", name="Share setup")).to_have_count(0)
         expect(page.get_by_role("button", name=SHARE)).to_be_focused()
@@ -991,6 +991,154 @@ def test_a_kit_shared_in_one_home_is_all_here_in_another_and_both_stay_the_same(
     assert files_of(sender.home) == a_before
     assert not any(PRIVATE_SKILL in url for url in sender.urls + recipient.urls)
     unchanged(recipient.home, b_before)
+
+
+# --- A Kit with files -----------------------------------------------------------------------------
+# A as above, with lint changed by hand and a skill `tok` whose notes hold a token: lint and the
+# private skill go as files, tok is left out. B as it is: its lint is its own.
+
+LINT_TEXT = "---\nname: lint\ndescription: Lint the code.\n---\nRun lint, then fix it.\n"
+TOKEN_NOTE = "ghp_" + "b" * 36 + "\n"
+
+
+def make_mixed(root: Path, monkeypatch):
+    made = make_sandbox_a(root, monkeypatch)
+    skills = made[0] / ".claude/skills"
+    (skills / "lint/SKILL.md").write_text(LINT_TEXT)
+    write_skill(skills / "tok", {"SKILL.md": "---\nname: tok\n---\nHi.\n", "notes.md": TOKEN_NOTE})
+    return made
+
+
+@pytest.fixture
+def mixed(tmp_path, monkeypatch):
+    with sandbox_page(make_mixed, tmp_path / "a", monkeypatch) as served:
+        yield served
+
+
+def include_files(page, panel):
+    """Website's review, lint, the private skill and tok ticked; Include files on: the answer."""
+    for name in ("review", "lint", PRIVATE_SKILL, "tok"):
+        tick(panel, name)
+    make_kit(page, panel)
+    switch = panel.get_by_role("switch", name="Include files")
+    expect(switch).to_have_attribute("aria-checked", "false")
+    with page.expect_response(lambda r: r.url.endswith(EXPORT)) as answer:
+        switch.click()
+    expect(switch).to_have_attribute("aria-checked", "true")
+    expect(panel.locator(".kit-list.kit-wait")).to_have_count(0)
+    return answer.value
+
+
+def test_include_files_packs_an_own_skill_and_leaves_a_secret_out(browser, mixed, tmp_path):
+    with open_tab(browser, mixed.url) as page:
+        sent = exports(page)
+        panel = open_share(page, mixed)
+        made = include_files(page, panel)
+        expect(panel.get_by_role("textbox", name="Name")).to_have_value("website")
+        # The request: the ids, the switch and the name; nothing else.
+        body = sent[-1].post_data_json
+        assert set(body) == {"project", "client", "items", "with_files", "name"}
+        assert body["with_files"] is True and body["name"] == "website"
+        assert all(re.fullmatch("[0-9a-f]{16}", i) for i in body["items"])
+        expect(note(panel)).to_have_text("3 ready · 1 left out")
+        expect(panel.locator(".add-group")).to_have_text(
+            ["Left out · 1", "Files included · 2", "In file · 1"]
+        )
+        packed = listed(panel, "Files included")
+        expect(packed).to_have_count(2)
+        expect(packed.nth(0)).to_contain_text("lint")
+        expect(packed.nth(0)).to_contain_text("Skill · 1 file")
+        expect(packed.nth(1)).to_contain_text(PRIVATE_SKILL)
+        left = listed(panel, "Left out")
+        expect(left).to_have_count(1)
+        expect(left.first).to_contain_text("tok")
+        expect(left.first).to_contain_text("Skill · May hold a secret")
+        # What leaves the computer, read before the download: the private skill's text as written.
+        text = (mixed.home / ".claude/skills" / PRIVATE_SKILL / "SKILL.md").read_text()
+        packed.nth(1).get_by_text("Details", exact=True).click()
+        expect(packed.nth(1).locator("pre")).to_have_text(text)
+        expect(packed.nth(1)).to_contain_text(f"SKILL.md · {len(text.encode())} B")
+        panel.get_by_text("Technical details").click()
+        expect(panel.locator(".tech")).to_contain_text("kitden-kit-website.json")
+        # Saved by the browser: the route's text, byte for byte, named from the Kit.
+        with page.expect_download() as saving:
+            panel.get_by_role("button", name="Download", exact=True).click()
+        assert saving.value.suggested_filename == "kitden-kit-website.json"
+        saved = tmp_path / "saved.json"
+        saving.value.save_as(saved)
+        kit = made.json()["kit"]
+        assert saved.read_bytes() == kit.encode()
+        assert TOKEN_NOTE.strip() not in kit
+        assert json.loads(kit)["name"] == "website"
+        # Back, then Make Kit: the review starts with the switch off again.
+        panel.get_by_role("button", name="Back", exact=True).click()
+        make_kit(page, panel)
+        expect(panel.get_by_role("switch", name="Include files")).to_have_attribute(
+            "aria-checked", "false"
+        )
+        assert "with_files" not in sent[-1].post_data_json
+
+
+def test_a_kit_with_files_adds_a_skill_and_undo_takes_it_away(browser, mixed, recipient, tmp_path):
+    saved = tmp_path / "download" / "kitden-kit-website.json"
+    saved.parent.mkdir()
+    with open_tab(browser, mixed.url) as page:
+        panel = open_share(page, mixed)
+        include_files(page, panel)
+        with page.expect_download() as saving:
+            panel.get_by_role("button", name="Download", exact=True).click()
+        saving.value.save_as(saved)
+    skills = recipient.home / "work/api/.agents/skills"
+    before = files_of(skills)
+    text = (mixed.home / ".claude/skills" / PRIVATE_SKILL / "SKILL.md").read_text()
+    with open_tab(browser, recipient.url) as page:
+        checks = resolves(page)
+        page.get_by_role("link", name="Library", exact=True).click()
+        pick_page_project(page, recipient, "api")
+        panel = open_add(page)
+        pick_file(page, panel, saved)
+        with page.expect_response(lambda r: r.url.endswith(COMPARE)):
+            panel.get_by_role("group", name="Client").get_by_role("button", name="Codex").click()
+        expect(panel.locator(".kit-list.kit-wait")).to_have_count(0)
+        expect(panel.locator("header p.muted")).to_have_text("website")
+        mine = kit_row(panel, PRIVATE_SKILL)
+        expect(mine.locator(".st")).to_have_text("Missing")
+        expect(kit_tick(panel, PRIVATE_SKILL)).to_be_visible()
+        expect(kit_row(panel, "lint").locator(".st")).to_have_text("Yours differs")
+        expect(kit_tick(panel, "lint")).to_have_count(0)
+        # A skill the file carries is checked at once, offline: no notice, no GitHub words.
+        kit_tick(panel, PRIVATE_SKILL).click()
+        with page.expect_response(lambda r: r.url.endswith(RESOLVE)):
+            panel.get_by_role("button", name="Check selected sources").click()
+        expect(mine.locator(".st")).to_have_text("Checked")
+        expect(panel.get_by_text("Kitden will contact GitHub", exact=False)).to_have_count(0)
+        expect(panel.locator(".kit-check details.tech")).to_have_count(0)
+        expect(panel.get_by_role("button", name="Check", exact=True)).to_be_hidden()
+        assert len(checks) == 1 and checks[0].post_data_json["rows"] == [3]
+        mine.get_by_text("Details", exact=True).click()
+        expect(mine).to_contain_text("Kit file")
+        expect(mine.locator("pre")).to_have_text(text)
+        expect(mine.get_by_role("link", name="Open on GitHub")).to_have_count(0)
+        # Preview, Apply: the skill is added; compared again, its files are here.
+        with page.expect_response(lambda r: r.url.endswith("/api/batch/preview")):
+            panel.get_by_role("button", name="Preview selected").click()
+        dock = page.locator("#dock")
+        expect(dock).to_contain_text(f"Add {PRIVATE_SKILL} to Codex in api")
+        with page.expect_response(lambda r: r.url.endswith("/apply")):
+            dock.get_by_role("button", name="Apply", exact=True).click()
+        expect(dock.get_by_role("button", name="Undo", exact=True)).to_be_visible()
+        assert (skills / PRIVATE_SKILL / "SKILL.md").read_text() == text
+        with page.expect_response(lambda r: r.url.endswith(COMPARE)):
+            panel.get_by_role("button", name="Compare again").click()
+        expect(kit_row(panel, PRIVATE_SKILL).locator(".st")).to_have_text("Same files")
+        panel.get_by_role("button", name="Close").click()
+        # Undo from Changes: the client folder is as it was, byte for byte.
+        page.get_by_role("link", name="Changes", exact=True).click()
+        undo = page.get_by_role("listitem").filter(has_text=PRIVATE_SKILL)
+        with page.expect_response(lambda r: r.url.endswith("/undo")):
+            undo.get_by_role("button", name="Undo", exact=True).click()
+        wait_until(lambda: files_of(skills) == before, 15)
+    assert files_of(skills) == before
 
 
 # --- Pick missing skills, check their sources, add them through the tray --------------------------
@@ -1902,7 +2050,7 @@ def test_the_ten_skill_run_reviews_and_downloads_five_references(browser, atlas,
         expect(listed(panel, "Left out")).to_have_count(0)
         with page.expect_download() as saving:
             panel.get_by_role("button", name="Download", exact=True).click()
-        assert saving.value.suggested_filename == "kitden-kit.json"
+        assert saving.value.suggested_filename == "kitden-kit-atlas.json"
         saved = tmp_path / "kitden-kit.json"
         saving.value.save_as(saved)
         assert saved.read_bytes() == made.json()["kit"].encode()

@@ -1,16 +1,16 @@
-// Open a Kit… (the Library's add panel, On this computer): compare a kitden-kit.json with one
-// project and one client, read-only. The file's text goes to /api/kits/compare as it is; the page
-// shows each row as the server gives it (name, kind, status and reason, in file order) and uses
-// its `key` only to tell the states apart. Missing skill rows can be ticked; after a notice, one
-// request checks their public sources on GitHub (/api/kits/resolve), and Preview selected adds the
-// checked ones to the preview tray as ordinary skill adds. Nothing about the Kit is stored or put
-// in the address: its text lives in this panel's memory and goes when the panel closes. The
-// file's name is never read.
+// Open a Kit… (the Library's add panel, On this computer): compare a Kit file with one project and
+// one client, read-only. The file's text goes to /api/kits/compare as it is; the page shows each
+// row as the server gives it (name, kind, status and reason, in file order) and uses its `key`
+// only to tell the states apart. Missing skill rows can be ticked; one request checks them
+// (/api/kits/resolve): a public reference on GitHub, after a notice; a skill the file carries
+// at once, offline. Preview selected adds the checked ones to the preview tray as ordinary skill
+// adds. Nothing about the Kit is stored or put in the address: its text lives in this panel's
+// memory and goes when the panel closes. The file's name is never read.
 import { kindPill } from "./add-panel.js";
 import { IN_PREVIEW } from "./details.js";
 import { notPrepared, postJson } from "./api.js";
 import { button, el, icon, joinWords, reportError, shortPath } from "./dom.js";
-import { header, openPanel, panelState, technical, whenGone } from "./panel.js";
+import { header, isPanelOpen, openPanel, panelState, technical, whenGone } from "./panel.js";
 import { CLIENT_NAMES, projectMenu, shownClients } from "./parts.js";
 import { data, onRead, state } from "./store.js";
 import { addRowsToTray, keyFor, onTray, shownInTray, tray } from "./tray.js";
@@ -20,9 +20,9 @@ export const KIT_TITLE = "Compare a Kit";
 export const REPLACE = "Replace file…";
 export const TRY_AGAIN = "Try again";
 export const COMPARE_AGAIN = "Compare again";
-// The parser's own words (kits.py): a file over 64 KiB reads the same whoever finds it.
-export const KIT_MAX = 64 * 1024;
-export const TOO_LARGE = "The file is larger than 64 KiB.";
+// The parser's own words (kit_files.py): a file over 2 MiB reads the same whoever finds it.
+export const PACKAGE_MAX = 2 * 1024 * 1024;
+export const TOO_LARGE_FILE = "The file is larger than 2 MiB.";
 export const NOT_UTF8 = "The file is not valid UTF-8.";
 export const NOT_READ = "Could not read this file.";
 // The route's own words when no project is given: no request is sent before one is picked.
@@ -33,7 +33,7 @@ export const KIND_WORDS = { skill: "Skill", plugin: "Plugin", mcp: "MCP server" 
 export const KIND_ICONS = { skill: "sparkles", plugin: "puzzle", mcp: "server" };
 // The server's keys (views/words.py KIT_STATUS): here or the same files, a conflict, or a doubt.
 export const PRESENT = ["here", "same"];
-export const CONFLICT = ["source", "edits", "copies"];
+export const CONFLICT = ["source", "edits", "copies", "yours"];
 export const WARN = [...CONFLICT, "unsure"];
 
 // Picking missing skills and checking their sources. The two labels are the plan's.
@@ -49,13 +49,28 @@ export const CUT = "Only the start of SKILL.md is shown.";
 export const OCCUPIED = "Apply or cancel the changes in preview first.";
 export const CHECK_FAILED = "Could not check the sources.";
 export const OPEN_SOURCE = "Open on GitHub";
+// A skill the Kit file carries: where it comes from, and a fact its text holds.
+export const FROM_FILE = "Kit file";
+export const RUNS = "Claude Code can run commands from this skill by itself.";
 
 // Check selected sources: before a check, and after one where a ticked row did not pass or was
 // refused later, so a row that asks to be checked again has the button for it.
 export const offersCheck = (view) => view.step === "idle" || (view.step === "done" && !view.ready && !view.previewing);
 
-// Only a skill the comparison calls Missing can be ticked; not yet one a Kit file carries.
-export const canTick = (row) => row.kind === "skill" && row.key === "missing" && !row.has_files;
+// Only a skill the comparison calls Missing can be ticked.
+export const canTick = (row) => row.kind === "skill" && row.key === "missing";
+
+// How many ticked rows are public references: only those are checked on GitHub.
+export const refCount = (view) => view.refs || 0;
+
+// The words over the check: the tray first; the GitHub notice and the count while references are
+// asked (none for skills the file carries); then what a check shows, or why it failed.
+export function checkWords(view) {
+  if (view.blocked) return [OCCUPIED];
+  if (["confirm", "busy"].includes(view.step)) return refCount(view) ? [checkCount(refCount(view)), GITHUB_CHECK] : [];
+  if (view.step === "done") return [NOT_SAFETY];
+  return view.message ? [view.message] : [];
+}
 
 // The ordinary skill add of a checked row (the D3 contract): the server's id, one client and the
 // project, nothing else.
@@ -66,17 +81,17 @@ const trayHoldsOthers = (keys) => tray.rows.some((row) => !keys.has(row.key));
 const trayRefusal = () => tray.refused;
 
 // The file's text, decoded strictly so bad bytes reach no one as other text: { text }, or
-// { error } with the words to show. A file over 64 KiB is not read at all.
+// { error } with the words to show. A file over 2 MiB is not read at all.
 export async function readKitFile(file) {
   if (!file) return null;
-  if (file.size > KIT_MAX) return { error: TOO_LARGE };
+  if (file.size > PACKAGE_MAX) return { error: TOO_LARGE_FILE };
   let bytes = null;
   try {
     bytes = await file.arrayBuffer();
   } catch {
     return { error: NOT_READ };
   }
-  if (bytes.byteLength > KIT_MAX) return { error: TOO_LARGE };
+  if (bytes.byteLength > PACKAGE_MAX) return { error: TOO_LARGE_FILE };
   try {
     // A byte order mark stays, so the server's parser answers for it as for any other file.
     return { text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) };
@@ -94,15 +109,18 @@ export function rowsLook(rows) {
 }
 
 // The state an answer of the compare route gives (api.js postJson's { ok, status, data }, or null
-// when there was none): the rows; an invalid file (413 and 422: replace the file); or a failure
+// when there was none): the rows, with the Kit's name when it has one; an invalid file (413 and
+// 422: replace the file); or a failure
 // with the server's own words, which may be tried again; a place the route cannot use (409) may not.
 export function kitState(answer) {
   const said = answer && answer.data && typeof answer.data.detail === "string" ? answer.data.detail : null;
   if (answer && answer.ok && answer.data && Array.isArray(answer.data.rows)) {
-    return { state: "rows", rows: answer.data.rows, look: rowsLook(answer.data.rows) };
+    const view = { state: "rows", rows: answer.data.rows, look: rowsLook(answer.data.rows) };
+    if (typeof answer.data.name === "string" && answer.data.name) view.name = answer.data.name;
+    return view;
   }
   if (!answer || answer.status === 0) return { state: "failed", message: notPrepared(0) };
-  if (answer.status === 413) return { state: "invalid", message: TOO_LARGE };
+  if (answer.status === 413) return { state: "invalid", message: TOO_LARGE_FILE };
   if (answer.status === 422) return { state: "invalid", message: said || FAILED };
   if (answer.status === 409) return { state: "failed", message: said || FAILED, again: false };
   return { state: "failed", message: said || FAILED };
@@ -129,6 +147,7 @@ export function kitSession({
   let project = "";
   let client = "";
   let turn = 0;
+  let reads = 0;
   let askedAt = 0;
   let late = false;
   let last = null;
@@ -146,9 +165,11 @@ export function kitSession({
   const passedRows = () => (results || []).filter((row) => row.id);
   const mine = () => new Set(passedRows().map((row) => keyFor(kitBody(row, client, project))));
   const ready = () => !previewing && step === "done" && picked.size > 0 && [...picked].every((ordinal) => passedRows().some((row) => row.ordinal === ordinal));
+  // The ticked rows that are public references, not skills the file carries.
+  const refs = () => (last && last.state === "rows" ? last.rows.filter((row) => picked.has(row.ordinal) && !row.has_files).length : 0);
   const tell = () => {
     const ordinals = [...picked].sort((a, b) => a - b);
-    check({ open: open(), tickable: tickable(), picked: ordinals, count: ordinals.length, step, results, message, blocked: occupied(mine()), ready: ready(), previewing });
+    check({ open: open(), tickable: tickable(), picked: ordinals, count: ordinals.length, refs: refs(), step, results, message, blocked: occupied(mine()), ready: ready(), previewing });
   };
   const forget = (said = "") => {
     checkTurn += 1;
@@ -211,18 +232,30 @@ export function kitSession({
     }
     tell();
   }
+  function file(result) {
+    picked.clear();
+    if (result.error) {
+      text = null;
+      turn += 1;
+      say({ state: "invalid", message: result.error });
+      return Promise.resolve();
+    }
+    text = result.text;
+    return ask();
+  }
   return {
     ask,
-    file(result) {
+    file,
+    // Replace file…: `reading` is readKitFile's promise for the new file. What was shown goes at
+    // once; the read counts only while no newer pick or close came.
+    async pick(reading) {
+      const mine = ++reads;
+      text = null;
       picked.clear();
-      if (result.error) {
-        text = null;
-        turn += 1;
-        say({ state: "invalid", message: result.error });
-        return Promise.resolve();
-      }
-      text = result.text;
-      return ask();
+      turn += 1;
+      say({ state: "loading" });
+      const result = await reading;
+      if (mine === reads) await file(result);
     },
     target(next) {
       ({ project = project, client = client } = next);
@@ -243,6 +276,7 @@ export function kitSession({
       text = null;
       last = null;
       turn += 1;
+      reads += 1;
       checkTurn += 1;
       picked.clear();
     },
@@ -263,12 +297,15 @@ export function kitSession({
       forget();
       tell();
     },
-    // Check selected sources: the notice first; a tray with other rows in it stops here.
+    // Check selected sources: the notice first; a tray with other rows in it stops here. With no
+    // public reference ticked nothing goes online: the check starts at once.
     confirm() {
-      if (!open() || !picked.size || step === "busy") return;
+      if (!open() || !picked.size || step === "busy") return Promise.resolve();
       forget();
       if (!occupied(new Set())) step = "confirm";
+      if (step === "confirm" && !refs()) return resolve();
       tell();
+      return Promise.resolve();
     },
     cancel() {
       if (step !== "confirm") return;
@@ -344,7 +381,8 @@ function fact(label, value, className = null, title = null) {
 
 // What a check said of one row, text only: a failed row's reason as the server gives it; for a
 // passed one, under Details, where it would be added, who reads that folder, the source with its
-// link, the files and the SKILL.md text.
+// link, the files and the SKILL.md text. A skill the Kit file carries has no link: its source is
+// the file, and each of its files' text shows whole.
 export function resultBlock(result, client) {
   const box = el("div", "kit-result");
   if (!result.id) {
@@ -358,6 +396,16 @@ export function resultBlock(result, client) {
   more.append(
     fact("Adds to", shortPath(result.target), "mono", result.target),
     fact("Read by", joinWords(readers.length ? readers : [CLIENT_NAMES[client] || client])),
+  );
+  if (result.has_files) {
+    more.append(fact("Source", FROM_FILE));
+    if (result.runs) more.append(el("p", "kit-why", RUNS));
+    more.append(el("div", "kit-label", "Files"));
+    for (const file of result.texts || []) more.append(el("div", "kit-label mono", file.path), el("pre", "diff", file.text));
+    box.append(more);
+    return box;
+  }
+  more.append(
     fact("Source", result.repo),
     fact("Commit", result.commit, "mono"),
     fact("Folder", result.path, "mono"),
@@ -374,8 +422,9 @@ export function resultBlock(result, client) {
   return box;
 }
 
-// The references of the ticked rows, as the comparison gives them, under Technical details.
-export const refsBlock = (rows) => technical(rows.map((row) => ({ title: row.name, path: row.repo, key: row.commit, summary: row.path })));
+// The references of the ticked rows, as the comparison gives them, under Technical details. A
+// skill the file carries has none.
+export const refsBlock = (rows) => technical(rows.filter((row) => !row.has_files).map((row) => ({ title: row.name, path: row.repo, key: row.commit, summary: row.path })));
 
 // Up, Down, Home and End move through the rows; the list is one stop for Tab.
 function rowKeys(list) {
@@ -413,9 +462,16 @@ export function clientsHere() {
 }
 
 // The entry in the add panel: a quiet "Open a Kit…" that opens the file picker. A picked file opens
-// the Kit panel in the panel's place.
-export function kitEntry() {
-  const input = fileInput(async (file) => openKit(await readKitFile(file)));
+// the Kit panel (`open`) in the panel's place, unless a newer pick came, or the Add panel closed or
+// was opened again, while it was read. A closed drawer keeps its nodes: the mark tells.
+let entryPicks = 0;
+export function kitEntry({ open: openFile = openKit } = {}) {
+  const input = fileInput(async (file) => {
+    const mine = ++entryPicks;
+    const shown = panelState.current;
+    const result = await readKitFile(file);
+    if (mine === entryPicks && open.isConnected && isPanelOpen() && panelState.current === shown) openFile(result);
+  });
   const open = button(OPEN_KIT, () => input.click(), "btn ghost small add-more");
   open.dataset.focus = "kit:open";
   return [open, input];
@@ -473,6 +529,9 @@ export function openKit(result) {
   const clients = clientsHere();
   const client = clients[0] || "";
   const body = el("div", "body add-body kit-body");
+  // The Kit's name under the title, when the file has one.
+  const subtitle = el("p", "muted");
+  subtitle.hidden = true;
   const note = el("p", "muted kit-note");
   note.setAttribute("aria-live", "polite");
   const action = button(TRY_AGAIN, () => session.ask(), "btn ghost small");
@@ -485,7 +544,11 @@ export function openKit(result) {
   list.setAttribute("role", "list");
   list.setAttribute("aria-label", "Kit items");
   rowKeys(list);
-  const replaceInput = fileInput(async (file) => session.file(await readKitFile(file)));
+  const replaceInput = fileInput((file) => {
+    subtitle.textContent = "";
+    subtitle.hidden = true;
+    return session.pick(readKitFile(file));
+  });
   const replace = button(REPLACE, () => replaceInput.click(), "btn ghost small add-more");
 
   // The source check: its words, the references before the ask, a progress bar while it runs,
@@ -499,7 +562,7 @@ export function openKit(result) {
   checking.setAttribute("aria-label", "Checking sources");
   checking.hidden = true;
   const acts = el("div", "kit-acts");
-  const checkButton = button(CHECK, () => session.confirm(), "btn small");
+  const checkButton = button(CHECK, () => session.confirm().catch(reportError), "btn small");
   checkButton.dataset.focus = "kit:check";
   const confirm = button(CONFIRM, () => session.check(), "btn primary small");
   confirm.dataset.focus = "kit:confirm";
@@ -547,6 +610,11 @@ export function openKit(result) {
       delete list.dataset.look;
     }
     asking = view.state === "loading";
+    // The Kit's name, as text, while its rows are the ones shown.
+    if (view.state !== "loading" && !view.stale) {
+      subtitle.textContent = view.state === "rows" ? view.name || "" : "";
+      subtitle.hidden = !subtitle.textContent;
+    }
     note.textContent = view.stale ? READ_AGAIN : view.message || "";
     note.hidden = !note.textContent;
     note.classList.toggle("error", ["invalid", "failed"].includes(view.state));
@@ -590,14 +658,15 @@ export function openKit(result) {
     const asks = ["confirm", "busy"].includes(view.step);
     const done = view.step === "done";
     const waiting = done && view.picked.every((ordinal) => results.get(ordinal) && results.get(ordinal).id && inPreview(results.get(ordinal)));
-    const words = blocked ? [OCCUPIED] : asks ? [checkCount(view.count), GITHUB_CHECK] : done ? [NOT_SAFETY] : view.message ? [view.message] : [];
+    const online = refCount(view) > 0;
+    const words = checkWords({ ...view, blocked });
     checkNote.textContent = some || view.message ? words.join(" ") : "";
     checkNote.hidden = !checkNote.textContent;
     checkNote.classList.toggle("error", !blocked && !asks && !done && Boolean(view.message));
-    refs.replaceChildren(...(some && asks ? [refsBlock(view.picked.map((ordinal) => drawn.get(ordinal).row))] : []));
+    refs.replaceChildren(...(some && asks && online ? [refsBlock(view.picked.map((ordinal) => drawn.get(ordinal).row))] : []));
     checking.hidden = view.step !== "busy";
     checkButton.hidden = !(some && !blocked && offersCheck(view));
-    confirm.hidden = cancel.hidden = !(some && !blocked && asks);
+    confirm.hidden = cancel.hidden = !(some && !blocked && asks && online);
     confirm.disabled = cancel.disabled = view.step === "busy";
     previewButton.hidden = !(some && done && !waiting && !blocked);
     previewButton.disabled = !view.ready || blocked;
@@ -630,6 +699,7 @@ export function openKit(result) {
   body.append(target.node, note, action, wait, list, checkBox, replace, replaceInput);
 
   const head = header("Library", KIT_TITLE, null);
+  head.append(subtitle);
   panelState.current = { type: "kit" };
   openPanel([head, body]);
   target.place();

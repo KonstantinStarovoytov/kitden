@@ -585,7 +585,7 @@ const kitReading = () => Boolean(cache.answer) && kitBlocked(draftOf(), kitPlace
 function reviewKit() {
   if (!hasPicks() || !reviewFree()) return;
   focusKit("kit:review");
-  reviewDraft({ free: reviewFree, waits: kitReading, lost: readPlaceAgain });
+  reviewDraft({ free: reviewFree, waits: kitReading, lost: readPlaceAgain, task: task === "all" ? "" : taskLabel(task) });
 }
 
 // The export route did not know the draft's place (409, 404): the projects, clients and Changes

@@ -10,7 +10,7 @@
 // `reviewDraft` (Review Kit) and the nodes below. What it tells the List: `onDraft(fn)` runs after
 // each change of the picks, once per change, with the picks before and after.
 import { button, el, icon, plural } from "./dom.js";
-import { KIT_ITEMS, kitReview, shareSession } from "./kit-share.js";
+import { KIT_ITEMS, kitReview, nameSeed, shareSession } from "./kit-share.js";
 import { animateTo, CALM, D, reducedMotion } from "./motion.js";
 import { closePanel, header, openPanel, projectLabel } from "./panel.js";
 import { CLIENT_NAMES } from "./parts.js";
@@ -98,14 +98,16 @@ export function kitBlocked(kit, { projects, project, clients, hidden, asking, cu
 // closes it; the List under it, with its search, task, scroll and focus, was not drawn again.
 // `free` says whether the picks may be sent now: an ask while the draft is blocked, or has no
 // picks left, closes the review instead; while its place is read (`waits`), the ask waits.
-// `lost` runs on a 409 or 404, so the page reads its place again.
-export function reviewDraft({ free = () => true, waits = () => false, lost = () => {} } = {}) {
+// `lost` runs on a 409 or 404, so the page reads its place again. `task` is the task's label, or
+// "" with none: the Kit's name starts as it.
+export function reviewDraft({ free = () => true, waits = () => false, lost = () => {}, task = "" } = {}) {
   if (!hasPicks() || reviewShown()) return;
   const { project, client, session } = draft;
   const head = header("Library", KIT_WORDS.review, `${projectLabel(project)} · ${CLIENT_NAMES[client] || client}`);
   const ask = () => (free() && hasPicks() ? session.ask() : endReview());
   const gone = () => { reviewing = null; session.forget(); };
   reviewing = kitReview({ session, head, back: [KIT_WORDS.edit, () => closePanel()], gone, ask, remake: KIT_WORDS.review, lost, waits });
+  session.seedName(nameSeed(task, project));
   openPanel([head, reviewing.body]);
   reviewing.listen();
   ask();

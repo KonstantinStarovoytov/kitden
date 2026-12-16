@@ -23,7 +23,7 @@ function node(tag) {
 }
 globalThis.document = { createElement: node, createElementNS: (_, tag) => node(tag) };
 
-const { canTick, CHOOSE_PROJECT, CONFLICT, FAILED, KIT_MAX, kitRow, kitSession, kitState, NOT_UTF8, PRESENT, readKitFile, rowsLook, TOO_LARGE, WARN } = await import('../../src/kitden/web/static/js/kits.js');
+const { canTick, CHOOSE_PROJECT, CONFLICT, FAILED, PACKAGE_MAX, kitRow, kitSession, kitState, NOT_UTF8, PRESENT, readKitFile, rowsLook, TOO_LARGE_FILE: TOO_LARGE, WARN } = await import('../../src/kitden/web/static/js/kits.js');
 
 const SOURCE = readFileSync(new URL('../../src/kitden/web/static/js/kits.js', import.meta.url), 'utf8');
 const row = (key, name = key) => ({ ordinal: 1, name, kind: 'skill', key, status: `S-${key}`, reason: `R-${key}.` });
@@ -43,12 +43,14 @@ test('the file is read as bytes and decoded strictly, its text untouched', async
   assert.deepEqual(await readKitFile(new Blob([bytes])), { text });
   // Bad bytes say so, before anything is sent.
   assert.deepEqual(await readKitFile(new Blob([new Uint8Array([0x7b, 0xff, 0x7d])])), { error: NOT_UTF8 });
-  // Over 64 KiB is refused before it is read.
+  // Over 2 MiB is refused before it is read; a Kit with files of 100 KB is read.
   let read = false;
-  const big = { size: 64 * 1024 + 1, arrayBuffer: async () => { read = true; return new ArrayBuffer(0); } };
+  const big = { size: 2 * 1024 * 1024 + 1, arrayBuffer: async () => { read = true; return new ArrayBuffer(0); } };
   assert.deepEqual(await readKitFile(big), { error: TOO_LARGE });
+  assert.equal(TOO_LARGE, 'The file is larger than 2 MiB.');
   assert.equal(read, false);
-  assert.deepEqual(await readKitFile(new Blob([new Uint8Array(64 * 1024).fill(32)])), { text: ' '.repeat(64 * 1024) });
+  assert.deepEqual(await readKitFile(new Blob([new Uint8Array(100 * 1024).fill(32)])), { text: ' '.repeat(100 * 1024) });
+  assert.deepEqual(await readKitFile(new Blob([new Uint8Array(PACKAGE_MAX).fill(32)])), { text: ' '.repeat(PACKAGE_MAX) });
   assert.equal(await readKitFile(null), null);
   // A byte order mark is kept, so the server's parser refuses the file as it would any other way.
   const marked = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode('{}')]);
@@ -56,9 +58,9 @@ test('the file is read as bytes and decoded strictly, its text untouched', async
 });
 
 test('the limit, the words and the status keys are the server ones', () => {
-  const kits = readFileSync(new URL('../../src/kitden/kits.py', import.meta.url), 'utf8');
+  const kits = readFileSync(new URL('../../src/kitden/kit_files.py', import.meta.url), 'utf8');
   const words = readFileSync(new URL('../../src/kitden/views/words.py', import.meta.url), 'utf8');
-  assert.match(kits, new RegExp(`^MAX_BYTES = ${KIT_MAX / 1024} \\* 1024$`, 'm'));
+  assert.match(kits, new RegExp(`^MAX_BYTES = ${PACKAGE_MAX / 1024 / 1024} \\* 1024 \\* 1024$`, 'm'));
   for (const said of [TOO_LARGE, NOT_UTF8]) assert.ok(kits.includes(`KitError("${said}")`), said);
   const keys = words.slice(words.indexOf('KIT_STATUS'), words.indexOf('KIT_REASON'));
   for (const key of new Set([...PRESENT, ...CONFLICT, ...WARN])) assert.ok(keys.includes(`"${key}": `), key);
@@ -68,6 +70,9 @@ test('the rows say all here, partial or conflict by their keys', () => {
   assert.equal(rowsLook([row('here'), row('same')]), 'all');
   assert.equal(rowsLook([row('here'), row('missing'), row('review'), row('off'), row('unsure')]), 'partial');
   for (const key of ['source', 'edits', 'copies']) assert.equal(rowsLook([row('here'), row(key)]), 'conflict');
+  // Yours differs: the person's own copy stays, and it reads as a conflict.
+  assert.equal(rowsLook([{ key: 'yours' }]), 'conflict');
+  assert.ok(WARN.includes('yours'));
 });
 
 test('each answer of the route is one state, in the server words', () => {
@@ -310,7 +315,7 @@ test('the request holds ids only: the items, the picked catalog results, and a y
 
 test('each answer of the export route is one state, in the server words', () => {
   const excluded = [{ item: ids.private, reason: 'No public reference', download: false, pick: true }];
-  assert.deepEqual(shareState(made({ kit: KIT, shared: [{ item: ids.review, label: null }], excluded })), { state: 'doc', kit: KIT, shared: [{ item: ids.review, label: null }], excluded });
+  assert.deepEqual(shareState(made({ kit: KIT, shared: [{ item: ids.review, label: null }], excluded })), { state: 'doc', kit: KIT, shared: [{ item: ids.review, label: null }], excluded, packed: [], package: false });
   assert.deepEqual(shareState(made({ detail: 'None of these items can be shared.', excluded }, 422)), { state: 'none', message: 'None of these items can be shared.', excluded });
   assert.deepEqual(shareState(made({ detail: 'Codex is turned off in Kitden.' }, 409)), { state: 'failed', message: 'Codex is turned off in Kitden.', again: false });
   assert.deepEqual(shareState(made({ detail: 'Choose 1 to 50 items to share.' }, 400)), { state: 'failed', message: 'Choose 1 to 50 items to share.' });
@@ -906,7 +911,388 @@ test('leaving the review drops its document and any late answer; the picks stay'
   assert.equal(views.filter((view) => view.state === 'pick').length, 0);
 });
 
-test('a skill a Kit file carries cannot be ticked yet', () => {
+test('a missing skill a Kit file carries can be ticked; one that differs cannot', () => {
   assert.equal(canTick(row('missing')), true);
-  assert.equal(canTick({ ...row('missing'), has_files: true, files: [] }), false);
+  assert.equal(canTick({ ...row('missing'), has_files: true, files: [] }), true);
+  assert.equal(canTick({ ...row('yours'), has_files: true, files: [] }), false);
+});
+
+// A Kit with files. The sender: a Name and an Include files switch in the review; the receiver:
+// file rows that can be ticked, checked at once with no GitHub words, and read before adding.
+const { checkWords, FROM_FILE, refCount, RUNS } = await import('../../src/kitden/web/static/js/kits.js');
+const { data } = await import('../../src/kitden/web/static/js/store.js');
+const { FILE_NAME, fileCount, FILES_IN, INCLUDE_FILES, kitFileName, NAME_LABEL, nameProblem, nameSeed, sizeWords } = await import('../../src/kitden/web/static/js/kit-share.js');
+
+test('the file name is the Kit name in lower case letters and digits', () => {
+  assert.equal(kitFileName('Code review'), 'kitden-kit-code-review.json');
+  assert.equal(kitFileName('Фронтенд'), 'kitden-kit-фронтенд.json');
+  assert.equal(kitFileName('Бэкенд'), 'kitden-kit-бэкенд.json');
+  assert.equal(kitFileName('  UI & design!! '), 'kitden-kit-ui-design.json');
+  assert.equal(kitFileName(`${'a'.repeat(39)} b`), `kitden-kit-${'a'.repeat(39)}.json`);
+  // Combining marks stay in the word.
+  assert.equal(kitFileName('हिन्दी'), 'kitden-kit-हिन्दी.json');
+  assert.equal(kitFileName('!!!'), 'kitden-kit.json');
+  assert.equal(kitFileName(''), 'kitden-kit.json');
+  assert.deepEqual([INCLUDE_FILES, FILES_IN, NAME_LABEL, FILE_NAME], ['Include files', 'Files included', 'Name', 'File name']);
+  assert.deepEqual([fileCount(1), fileCount(3), sizeWords(512), sizeWords(2048)], ['1 file', '3 files', '512 B', '2.0 KB']);
+});
+
+test('the name rule is the server one', () => {
+  // The length is in code points: 60 fit, 61 do not. A name needs a letter or digit, as on the
+  // server, so the emoji come after one.
+  assert.equal(nameProblem(`a${'😀'.repeat(59)}`), null);
+  assert.equal(nameProblem(`a${'😀'.repeat(60)}`), 'length');
+  assert.equal(nameProblem('😀'.repeat(61)), 'length');
+  assert.equal(nameProblem('😀'.repeat(60)), 'length');
+  assert.equal(nameProblem('  Code review  '), null);
+  for (const bad of ['a\nb', 'a b', 'a‮b', 'a⁦b', '﻿a', 'a\u0000', 'a', 'a\uD800']) assert.equal(nameProblem(bad), 'control', JSON.stringify(bad));
+  // Direction marks are hidden too.
+  for (const bad of ['a‎b', 'a‏b', 'a؜b']) assert.equal(nameProblem(bad), 'control', JSON.stringify(bad));
+  // A letter or a decimal digit: "²" alone is not one.
+  for (const short of ['', '   ', '!!!', 'a'.repeat(61), '²']) assert.equal(nameProblem(short), 'length', short);
+  assert.equal(nameProblem('v2'), null);
+  for (const secret of ['ghp_' + 'c'.repeat(36), 'token: abc12345xyz', 'https://me:pw@example.com', 'AIza' + 'b'.repeat(35)]) assert.equal(nameProblem(secret), 'secret', secret);
+  // A word with a secret's name but no value, and a reference, are not secrets.
+  for (const fine of ['token', 'password: $PASS', 'Secret santa 2026', 'Бэкенд']) assert.equal(nameProblem(fine), null, fine);
+  // The server's own rule names the same characters.
+  const files = readFileSync(new URL('../../src/kitden/kit_files.py', import.meta.url), 'utf8');
+  assert.match(files, /^MAX_NAME = 60$/m);
+  assert.match(files, /^NOT_IN_NAME = \("Cc", "Zl", "Zp", "Cs", "Co", "Cn"\)$/m);
+});
+
+test('the name rule answers as the server for each name in the shared table', () => {
+  // tests/fixtures/kits/name-rule.json: the server's answers (test_kit_files.py reads it too).
+  const table = JSON.parse(readFileSync(new URL('../fixtures/kits/name-rule.json', import.meta.url), 'utf8'));
+  assert.ok(table.length > 50);
+  for (const [name, problem] of table) assert.equal(nameProblem(name), problem, JSON.stringify(name));
+});
+
+test('a name the rule refuses names no file and seeds no name', () => {
+  const real = data.projects;
+  data.projects = [{ id: 'p1', path: '/home/me/work/mode=dev token=sample1234' }];
+  try {
+    assert.equal(nameSeed('mode=dev token=sample1234', 'p1'), '');
+    assert.equal(nameSeed('', 'p1'), '');
+    assert.equal(nameSeed('token: none, build=v2abc12345', 'p1'), 'token: none, build=v2abc12345');
+  } finally {
+    data.projects = real;
+  }
+});
+
+test('the name starts as the task, else a known project, never an id or a refused name', () => {
+  const real = data.projects;
+  data.projects = [{ id: 'p1', path: '/home/me/work/website' }];
+  try {
+    assert.equal(nameSeed('UI & design', 'p1'), 'UI & design');
+    assert.equal(nameSeed('', 'p1'), 'website');
+    assert.equal(nameSeed('', 'p0000000000000a9'), '');
+    assert.equal(nameSeed('ghp_' + 'c'.repeat(36), 'p1'), '');
+  } finally {
+    data.projects = real;
+  }
+});
+
+const PACKAGE = '{\n  "format": "kitden-kit-with-files",\n  "version": 1,\n  "name": "website",\n  "kit": {"version": 1, "items": [{"kind": "skill", "name": "review", "repo": "demo-owner/review-skills", "commit": "c0ffee0000000000000000000000000000000000", "path": "skills/review"}]},\n  "skills": []\n}\n';
+const PACKED = [{ item: ids.private, files: [{ path: 'SKILL.md', size: 12, text: '<b>hi</b>\n' }] }];
+const packAnswer = (more = {}) => made({ kit: PACKAGE, shared: [{ item: ids.review, label: null }], excluded: [], packed: PACKED, package: true, ...more });
+
+test('shareSession sends with_files and name only when on', async () => {
+  const { asks, session } = sharing();
+  await session.target({ project: 'p1', client: 'claude_code' });
+  session.toggle(ids.review);
+  assert.equal(session.files, false);
+  session.seedName('website');
+  session.ask();
+  assert.deepEqual(asks[0].body, { project: 'p1', client: 'claude_code', items: [ids.review] });
+  session.setFiles(true);
+  session.ask();
+  assert.deepEqual(asks[1].body, { project: 'p1', client: 'claude_code', items: [ids.review], with_files: true, name: 'website' });
+  session.fetch();
+  assert.deepEqual([asks[2].body.with_files, asks[2].body.download], [true, true]);
+  session.setFiles(false);
+  session.ask();
+  assert.deepEqual(Object.keys(asks[3].body), ['project', 'client', 'items']);
+});
+
+test('toggling Include files drops the document until the new answer', async () => {
+  const { asks, session } = sharing();
+  await session.target({ project: 'p1', client: 'claude_code' });
+  session.toggle(ids.review);
+  session.ask();
+  asks[0].resolve(made({ kit: KIT, shared: [{ item: ids.review, label: null }], excluded: [] }));
+  await settle();
+  assert.equal(session.kit, KIT);
+  session.ask();
+  session.setFiles(true);
+  assert.equal(session.kit, null);
+  // The answer asked before the switch is dropped; the new one is shown.
+  asks[1].resolve(made({ kit: KIT, shared: [], excluded: [] }));
+  await settle();
+  assert.equal(session.kit, null);
+  session.ask();
+  asks[2].resolve(packAnswer());
+  await settle();
+  assert.equal(session.kit, PACKAGE);
+});
+
+test('an older answer is dropped after a rename', async () => {
+  const { views, asks, session } = sharing();
+  await session.target({ project: 'p1', client: 'claude_code' });
+  session.toggle(ids.review);
+  session.setFiles(true);
+  session.ask();
+  asks[0].resolve(packAnswer());
+  await settle();
+  session.ask();
+  assert.equal(session.setName('Other'), true);
+  asks[1].resolve(packAnswer({ kit: 'old' }));
+  await settle();
+  assert.ok(!views.some((view) => view.kit === 'old'));
+  assert.equal(session.kit, null);
+  session.ask();
+  assert.equal(asks[2].body.name, 'Other');
+});
+
+test('a rename of a package drops it and asks again; of a plain Kit it only names the file', async () => {
+  const { asks, session } = sharing();
+  await session.target({ project: 'p1', client: 'claude_code' });
+  session.toggle(ids.review);
+  session.ask();
+  asks[0].resolve(made({ kit: KIT, shared: [{ item: ids.review, label: null }], excluded: [] }));
+  await settle();
+  assert.equal(session.setName('Docs'), false);
+  assert.equal(session.kit, KIT);
+  assert.equal(session.name, 'Docs');
+  // Once edited, a seed does not replace it.
+  session.seedName('website');
+  assert.equal(session.name, 'Docs');
+  session.setFiles(true);
+  session.ask();
+  asks[1].resolve(packAnswer());
+  await settle();
+  assert.equal(session.setName('Docs 2'), true);
+  assert.equal(session.kit, null);
+  assert.equal(asks.length, 2);
+});
+
+test('a name the page refuses is not sent; the Kit then has no name', async () => {
+  const { asks, session } = sharing();
+  await session.target({ project: 'p1', client: 'claude_code' });
+  session.toggle(ids.review);
+  session.setFiles(true);
+  for (const [i, bad] of ['!!!', 'a'.repeat(61), 'token: abc12345xyz'].entries()) {
+    session.setName(bad);
+    session.ask();
+    assert.equal(asks[i].body.name, '', bad);
+  }
+});
+
+test('after a refused name, a new name asks again', async () => {
+  const { asks, session } = sharing();
+  await session.target({ project: 'p1', client: 'claude_code' });
+  session.toggle(ids.review);
+  session.setFiles(true);
+  session.setName('Fine name');
+  session.ask();
+  asks[0].resolve(made({ detail: 'The request is not valid.' }, 400));
+  await settle();
+  assert.equal(session.setName('Other name'), true);
+  // With the switch off, a failed answer is not about the name.
+  session.setFiles(false);
+  session.ask();
+  asks[1].resolve(made({ detail: 'The request is not valid.' }, 400));
+  await settle();
+  assert.equal(session.setName('Third'), false);
+});
+
+test('another project or client starts the name again; a retry in the same place keeps the edit', async () => {
+  const { asks, session } = sharing();
+  await session.target({ project: 'p1', client: 'claude_code' });
+  session.seedName('website');
+  session.setName('Mine');
+  session.toggle(ids.review);
+  session.setFiles(true);
+  session.ask();
+  asks[0].resolve(made({ detail: 'Kitden is busy.' }, 500));
+  await settle();
+  session.ask();
+  assert.equal(asks[1].body.name, 'Mine');
+  await session.target({ project: 'p1' });
+  session.seedName('website');
+  assert.equal(session.name, 'Mine');
+  // Back, another project, Make Kit: its own seed, not the name typed for p1.
+  await session.target({ project: 'p2' });
+  session.seedName('atlas');
+  session.toggle(ids.review);
+  session.ask();
+  assert.equal(asks[2].body.name, 'atlas');
+  session.setName('Edited');
+  await session.target({ client: 'codex' });
+  assert.equal(session.name, '');
+});
+
+test('resetFiles turns the switch off on a new review', async () => {
+  const { asks, session } = sharing();
+  await session.target({ project: 'p1', client: 'claude_code' });
+  session.toggle(ids.review);
+  session.setFiles(true);
+  session.resetFiles();
+  assert.equal(session.files, false);
+  assert.equal(asks.length, 0);
+  session.ask();
+  assert.equal('with_files' in asks[0].body, false);
+});
+
+test('shareState keeps packed rows', () => {
+  const view = shareState(packAnswer());
+  assert.deepEqual([view.state, view.packed, view.package], ['doc', PACKED, true]);
+  assert.deepEqual(shareState(made({ kit: KIT, shared: [], excluded: [], packed: [], package: false })).packed, []);
+});
+
+test('kitFields reads a package\'s kit', () => {
+  assert.deepEqual(kitFields(PACKAGE), [{ title: 'review', path: 'demo-owner/review-skills', key: 'c0ffee0000000000000000000000000000000000', summary: 'skills/review' }]);
+  assert.deepEqual(kitFields('{"format": "kitden-kit-with-files", "version": 1, "kit": null, "skills": []}'), []);
+});
+
+test('the save names the file from the Kit name', () => {
+  const realURL = globalThis.URL;
+  globalThis.URL = { createObjectURL: () => 'blob:kit', revokeObjectURL: () => {} };
+  const clicked = [];
+  const realCreate = document.createElement;
+  document.createElement = (tag) => Object.assign(node(tag), { click() { clicked.push(this.download); }, remove() {} });
+  document.body = { append: () => {} };
+  try {
+    saveKit(PACKAGE, 'website');
+    saveKit(KIT, '');
+  } finally {
+    document.createElement = realCreate;
+    globalThis.URL = realURL;
+  }
+  assert.deepEqual(clicked, ['kitden-kit-website.json', 'kitden-kit.json']);
+});
+
+const fileRow = (ordinal, name, key = 'missing') => ({ ordinal, name, kind: 'skill', key, status: `S-${key}`, reason: `R-${key}.`, has_files: true, files: [{ path: 'SKILL.md', size: 30 }] });
+const fileResult = (ordinal, name, more = {}) => ({
+  ordinal, name, id: `kit-${String(ordinal).repeat(24)}`, description: '', content: '', content_cut: false, has_files: true,
+  files: [{ path: 'SKILL.md', script: false }], texts: [{ path: 'SKILL.md', size: 30, text: `---\nname: ${name}\n---\n<img src=x>\n` }],
+  target: `/p1/.agents/skills/${name}`, readers: ['codex'], readers_known: true, ...more,
+});
+
+test('confirm on file rows only checks at once with no GitHub words, also while busy', async () => {
+  const p = await picking({ rows: [...MIXED, fileRow(7, 'notes'), fileRow(8, 'lint', 'yours')] });
+  assert.deepEqual(p.last().tickable, [1, 2, 7]);
+  p.session.toggle(7);
+  p.session.confirm();
+  assert.equal(resolves(p.asks).length, 1);
+  assert.deepEqual(resolves(p.asks)[0].body.rows, [7]);
+  assert.equal(p.last().step, 'busy');
+  assert.equal(refCount(p.last()), 0);
+  assert.deepEqual(checkWords(p.last()), []);
+  resolves(p.asks)[0].resolve(answer([fileResult(7, 'notes')]));
+  await settle();
+  assert.deepEqual([p.last().step, p.last().ready], ['done', true]);
+  // A reference with it: today's notice, with the count of references only.
+  p.session.toggle(1);
+  p.session.confirm();
+  assert.equal(p.last().step, 'confirm');
+  assert.equal(refCount(p.last()), 1);
+  assert.deepEqual(checkWords(p.last()), [checkCount(1), GITHUB_CHECK]);
+  p.session.check();
+  assert.deepEqual(checkWords(p.last()), [checkCount(1), GITHUB_CHECK]);
+  assert.deepEqual(resolves(p.asks).at(-1).body.rows, [1, 7]);
+});
+
+test('resultBlock for a file row shows texts as text, the run fact, no GitHub link', () => {
+  const texts = (node) => [node.textContent, ...node.children.flatMap((child) => (typeof child === 'string' ? [child] : texts(child)))].filter(Boolean);
+  const find = (node, test) => (test(node) ? node : node.children.map((c) => (typeof c === 'string' ? null : find(c, test))).find(Boolean));
+  const block = resultBlock(fileResult(7, 'notes', { runs: true }), 'codex');
+  const all = texts(block);
+  assert.equal(FROM_FILE, 'Kit file');
+  assert.equal(RUNS, 'Claude Code can run commands from this skill by itself.');
+  for (const word of ['Adds to', 'Read by', 'Source', 'Kit file', RUNS, 'Files', 'SKILL.md', '---\nname: notes\n---\n<img src=x>\n']) assert.ok(all.includes(word) || all.some((t) => t.includes(word)), word);
+  for (const word of ['Commit', 'Folder', 'Open on GitHub']) assert.ok(!all.includes(word), word);
+  assert.equal(find(block, (n) => n.tag === 'a'), undefined);
+  assert.equal(find(block, (n) => n.tag === 'pre').textContent, '---\nname: notes\n---\n<img src=x>\n');
+  assert.ok(!texts(resultBlock(fileResult(7, 'notes'), 'codex')).includes(RUNS));
+});
+
+test('the comparison shows a package\'s name and clears it', async () => {
+  assert.equal(kitState({ ok: true, status: 200, data: { rows: [], name: 'website' } }).name, 'website');
+  assert.equal(kitState({ ok: true, status: 200, data: { rows: [] } }).name, undefined);
+  const views = [];
+  const { asks, post } = route();
+  const session = kitSession({ show: (view) => views.push(view), post });
+  session.target({ project: 'p1', client: 'codex' });
+  session.file({ text: 'one' });
+  asks[0].resolve({ ok: true, status: 200, data: { rows: [fileRow(1, 'notes')], name: 'website' } });
+  await settle();
+  assert.equal(views.at(-1).name, 'website');
+  session.file({ text: 'two' });
+  asks[1].resolve(answer([row('here')]));
+  await settle();
+  assert.equal(views.at(-1).name, undefined);
+  // The panel's subtitle is text, set from the view only.
+  assert.match(SOURCE, /subtitle\.textContent = /);
+});
+
+// A picked file whose read the test ends: `give(text)` or `fail()`, later.
+function slowFile() {
+  let give;
+  let fail;
+  const bytes = new Promise((resolve, reject) => { give = resolve; fail = reject; });
+  return { file: { size: 10, arrayBuffer: () => bytes }, give: (text) => give(new TextEncoder().encode(text).buffer), fail: () => fail(new Error('gone')) };
+}
+const compares = (asks) => asks.filter((a) => a.url === '/api/kits/compare').map((a) => a.body.text);
+const { NOT_READ } = await import('../../src/kitden/web/static/js/kits.js');
+
+
+test('Replace file…: the rows go at once, and only the newest read is compared', async () => {
+  for (const late of ['text', 'error']) {
+    const p = await picking();
+    const a = slowFile();
+    const b = slowFile();
+    p.session.pick(readKitFile(a.file));
+    p.session.pick(readKitFile(b.file));
+    b.give('B');
+    await settle();
+    if (late === 'text') a.give('A');
+    else a.fail();
+    await settle();
+    assert.deepEqual(compares(p.asks), ['KIT TEXT', 'B'], late);
+    assert.ok(!p.views.some((view) => view.message === NOT_READ), late);
+  }
+  // A read that ends after the panel closed asks and shows nothing.
+  const p = await picking();
+  const a = slowFile();
+  p.session.pick(readKitFile(a.file));
+  p.session.drop();
+  const shown = p.views.length;
+  a.give('A');
+  await settle();
+  assert.deepEqual([compares(p.asks), p.views.length], [['KIT TEXT'], shown]);
+});
+
+test('while a replacement is read, the old rows cannot be ticked, checked or previewed', async () => {
+  const p = await picking();
+  p.at(30);
+  await checked(p, [1], [passed(1, 'tidy')]);
+  assert.equal(p.last().ready, true);
+  const a = slowFile();
+  p.session.pick(readKitFile(a.file));
+  assert.deepEqual([p.last().open, p.last().picked, p.last().step, p.last().results, p.last().ready], [false, [], 'idle', null, false]);
+  assert.equal(p.views.at(-1).state, 'loading');
+  p.session.toggle(2);
+  await p.session.confirm();
+  assert.equal(await p.session.preview(), false);
+  assert.deepEqual([p.last().picked, p.last().step, resolves(p.asks).length, p.added.length], [[], 'idle', 1, 0]);
+  a.give('A');
+  await settle();
+  assert.deepEqual(compares(p.asks), ['KIT TEXT', 'A']);
+  // A compare asked before a pick answers late: it is dropped.
+  const c = slowFile();
+  p.session.pick(readKitFile(c.file));
+  p.asks.at(-1).resolve(answer(MIXED));
+  await settle();
+  assert.equal(p.views.at(-1).state, 'loading');
+  assert.equal(p.last().open, false);
 });
