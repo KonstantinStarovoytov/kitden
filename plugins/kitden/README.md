@@ -5,13 +5,13 @@ and whether your skills fit in the context.
 
 The plugin has no MCP server and nothing that runs by itself: no hooks, and no commands but its
 skills. They run `kitden show`, which changes none of your settings; `open` runs `kitden open`,
-and `install` installs Kitden after your yes. Kitden's MCP server gives the same answers as
+and `install` checks that Kitden is there. Kitden's MCP server gives the same answers as
 tools: use the plugin or the server in a client, not both
 ([which to use](../../docs/guide.md#for-agents-the-plugin-or-the-mcp-server)).
 
 The plugin does not hold the program. It needs [Kitden](https://pypi.org/project/kitden/) 1.0.0
-or later on this computer. When Kitden is missing, the agent asks before it installs anything.
-You can also install it yourself:
+or later on this computer, and you install it yourself. When Kitden is missing, the agent
+installs nothing: it gives you the install steps. Install it with uv:
 
 ```bash
 uv tool install --python 3.13 kitden
@@ -29,7 +29,7 @@ Linux. It is open source under Apache-2.0, and its code is in the same repositor
 | `context` | Says whether your skills fit in the client's skill list, and which ones lost their description. |
 | `before-install` | Before you add a server, plugin or skill, looks whether a client already has it. |
 | `open` | Opens the Kitden page and gives you the link. |
-| `install` | Installs or updates Kitden when a skill needs it. It shows the line and asks first. |
+| `install` | When a skill needs Kitden and it is missing or too old, gives you the install steps. It installs nothing. |
 
 The skills change nothing in your settings. To change something, the agent sends you to the
 Kitden page, which previews, backs up and can undo every change.
@@ -112,19 +112,20 @@ and keeps nothing of it. It can add a Kit's missing skills to that project:
 it checks them on GitHub at the Kit's commit only when you ask, then adds them through preview,
 Apply and Undo. A Kit file
 may also carry the text of someone's own skills; such a skill is checked on this computer only,
-and one checked copy of its files stays in Kitden's folder, like a catalog add's copy. For a Codex
+and one checked copy of its files stays in Kitden's folder, like a catalog add's copy.
+Making a Kit with files reads every file in the folders of your own skills that you picked
+for it. For a Codex
 project it also looks for `.git` in each folder above the project, and reads the skill names in
 `.agents/skills` there up to the repository root, never in the home folder or above.
 
 `kitden show` does not go online. The page that `open` starts does, as
-[PRIVACY.md](../../PRIVACY.md#when-kitden-goes-online) says. The install, or a run through `uvx`
-without installing, goes online only after your yes. The agent uses uv or Homebrew. With
-neither, it gives you a link to Kitden's install steps.
+[PRIVACY.md](../../PRIVACY.md#when-kitden-goes-online) says. The plugin installs nothing and
+runs no package from the internet: you install Kitden with the lines above.
 
 ## If something goes wrong
 
-- **The agent says `kitden` is not found.** Say yes to the install, or run the install line
-  above, then open a new terminal.
+- **The agent says `kitden` is not found.** Run the install line above, then open a new
+  terminal.
 - **A skill says Kitden is too old.** Run `uv tool upgrade kitden` or `brew upgrade kitden`.
 - **Anything else.** Open an issue: <https://github.com/KonstantinStarovoytov/kitden/issues>
 

@@ -84,9 +84,9 @@ nothing from it.
   the request also holds that choice and the Kit's name; when skills were packed, the file
   also holds the name and their text, and the page shows that text before you save. Those
   texts can hold local paths and other private material: Kitden leaves out a skill that looks
-  like it holds a secret, but that check is a guess, so read what the review shows before you
-  share. The name, if any, is also in the saved file's name. Skills you gather for a Kit in
-  the Library's
+  like it holds a secret or names a path in a named home folder (like `/Users/<name>/`), but
+  the secret check is a guess, so read what the review shows before you share. The name, if
+  any, is also in the saved file's name. Skills you gather for a Kit in the Library's
   List stay in that tab's memory only: they are not written or logged, a reload ends them, and
   only the review that **Review Kit** opens sends their ids, to Kitden on this computer. The Kit
   file is saved only when you press **Download**, and sent only when you press **Share link**.

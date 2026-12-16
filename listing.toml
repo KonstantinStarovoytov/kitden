@@ -14,7 +14,7 @@ brew = "See what Claude Code, Codex and Cursor load, and which skills got cut"
 tagline = "See what your coding agents actually load, and which skills got cut."
 
 # `description` in both plugin.json files and in the marketplace's plugin entry.
-plugin = "Ask what your coding agents load and whether your skills fit. Uses the Kitden program and offers to install it."
+plugin = "Ask what your coding agents load and whether your skills fit. Uses the Kitden program, which you install yourself."
 
 # `displayName` in the Claude plugin.json and the marketplace entry; `keywords` in both
 # plugin.json files and the marketplace entry.

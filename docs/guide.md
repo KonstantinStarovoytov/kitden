@@ -675,7 +675,7 @@ both only read. Use one of them in each client: with both, the agent has two way
 answer.
 
 - **The plugin**, for Claude Code and Codex: six skills (four run `kitden show` in the terminal,
-  one opens the page, one installs Kitden after you say yes), and commands such as
+  one opens the page, one gives the install steps when Kitden is missing), and commands such as
   `/kitden:audit` and `/kitden:context`. Nothing runs by itself.
   [More](../plugins/kitden/README.md).
 - **The MCP server**, for Claude Code, Codex and Cursor: four tools the agent calls

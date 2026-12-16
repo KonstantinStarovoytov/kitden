@@ -209,12 +209,21 @@ def skill_problem(skill: PackageSkill) -> str | None:
     return None
 
 
+# A path inside a named home folder: /Users/<name>/, /home/<name>/ or C:\Users\<name>\. It starts
+# the text or follows a character that is no letter, digit, ".", "_", "-" or "/" (or "file://").
+# A placeholder name (<you>, {user}, $USER, *) is not a name.
+_HOME_PATH = re.compile(
+    r"""(?:(?<![\w.\-/])|(?<=file://))/(?:Users|home)/[^/\s"'<>{}$*]+/"""
+    r"""|(?<![\w.\-/])[A-Za-z]:[\\/]Users[\\/][^/\\\s"'<>{}$*]+[\\/]"""
+)
+
+
 def uses_outside(skill: PackageSkill) -> bool:
-    """A text, of any size, names a file outside the skill's folder or the plugin root. Pure:
-    the sender and the receiver read the same texts the same way."""
+    """A text, of any size, names a file outside the skill's folder, the plugin root or a path in
+    a named home folder. Pure: the sender and the receiver read the same texts the same way."""
     root = "/skill"
     for f in skill.files:
-        if "PLUGIN_ROOT" in f.text:
+        if "PLUGIN_ROOT" in f.text or _HOME_PATH.search(f.text):
             return True
         base = os.path.join(root, os.path.dirname(f.path))
         for token in PATH_UP.findall(f.text) if "../" in f.text else ():

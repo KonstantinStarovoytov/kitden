@@ -9,6 +9,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **The plugin installs nothing:** when Kitden is missing or too old, the `install` skill gives
+  the install steps and the user installs Kitden, as Anthropic's plugin directory asks (#371).
 - **Share a Kit, compare a Kit (first part):** a small `kitden-kit.json` lists public skills,
   plugins and MCP servers. The page makes one from skills and plugins chosen in one project and
   client (servers cannot be shared from the page yet), and compares such a file with a project
@@ -65,7 +67,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 - **Make Kit and Download stay in view:** in a long list they stay at the bottom of the
   panel while it scrolls (#369).
 - **Kit with files:** name a Kit, put your own skills' text files in it, and compare and add
-  them through the tray (#374).
+  them through the tray (#374, #375).
 - **Share link:** **Review Kit** can put the Kit file in a secret gist in your own GitHub
   account with your `gh`, and copy the link. Anyone with the link can read it. **Open a Kit
   link…** in the Library, or `kitden open <link>`, compares that Kit like a file.
