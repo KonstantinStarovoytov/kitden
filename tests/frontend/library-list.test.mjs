@@ -2331,6 +2331,9 @@ test('Include files sends the switch and the name; a rename of a Kit with files 
     assert.equal(switchOf().getAttribute('aria-checked'), 'false');
     assert.equal('with_files' in route.asks[4].body, false);
     assert.equal(nameOf().value, 'Front 2');
+    // A new review shows nothing of the one before while its first ask is out.
+    assert.ok(!inDrawer('Download') || inDrawer('Download').hidden, 'Download of the review before');
+    assert.ok(!texts(drawer).some((word) => word.includes('ready')), texts(drawer).join(' | '));
   } finally {
     await endReview(route);
   }

@@ -672,8 +672,9 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
     if (document.activeElement !== nameInput) nameInput.value = session.name;
     filesSwitch.setAttribute("aria-checked", String(session.files));
     const loading = view.state === "loading";
-    // An ask again over a shown review: its count and buttons stay in place, off, so nothing jumps.
-    const held = loading && Boolean(shown && !shown.stale && ["doc", "none"].includes(shown.state));
+    // An ask again over a review on screen: its count and buttons stay in place, off, so nothing
+    // jumps. A review that is not on screen starts anew: nothing of the Kit before shows.
+    const held = loading && body.isConnected && Boolean(shown && !shown.stale && ["doc", "none"].includes(shown.state));
     if (!loading) shown = view;
     for (const list of [shared, left, ...packedPart.querySelectorAll(".kit-list")]) {
       list.classList.toggle("kit-wait", loading);
