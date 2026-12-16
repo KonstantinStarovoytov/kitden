@@ -5,6 +5,7 @@ import errno
 import ipaddress
 import json
 import os
+import platform
 import shlex
 import shutil
 import socket
@@ -19,6 +20,16 @@ import pytest
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SET_ASIDE = Path(__file__).parent / "set-aside.txt"
+
+# The nightly's Intel Mac runs the speed tests several times slower than an Apple chip: on
+# 2026-12-16 a 3 s budget took 3.5 to 6.4 s there and under 1 s on arm64. So an Intel Mac gets
+# three times the budget; a real slowdown still fails everywhere.
+SLOW_MACHINE = sys.platform == "darwin" and platform.machine() == "x86_64"
+
+
+def quick(seconds: float) -> float:
+    """The time budget for a speed test on this machine."""
+    return seconds * 3 if SLOW_MACHINE else seconds
 
 
 def set_aside_ids(path: Path = SET_ASIDE) -> list[str]:

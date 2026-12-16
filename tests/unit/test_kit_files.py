@@ -26,6 +26,7 @@ from kitden.kit_files import (
 )
 from kitden.kits import KitError, KitPlugin, KitSkill, LocalScope, LocalSkill, export_kit, parse_kit
 from kitden.views.words import KIT_REASON, KIT_STATUS
+from tests.conftest import quick
 
 SAMPLE = Path(__file__).parents[1] / "fixtures" / "kits" / "review-kit.json"
 COMMIT = "a" * 40
@@ -522,7 +523,7 @@ def test_a_long_wrapped_description_is_read_quickly():
     assert 1.5 * 1024 * 1024 < len(raw) <= MAX_BYTES
     start = time.perf_counter()
     doc = read_kit_document(raw)
-    assert time.perf_counter() - start < 3
+    assert time.perf_counter() - start < quick(3)
     assert [s.name for s in doc.skills] == ["notes"]
 
 
@@ -602,4 +603,4 @@ def test_a_huge_text_of_user_folders_is_read_quickly():
     skill = skill_with("/Users/" * (2 * 1024 * 1024 // 7))
     start = time.perf_counter()
     assert kit_files.uses_outside(skill) is False
-    assert time.perf_counter() - start < 2
+    assert time.perf_counter() - start < quick(2)

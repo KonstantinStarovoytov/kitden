@@ -5,6 +5,7 @@ import time
 import pytest
 
 from kitden.redact import SECRET, likely_secret, redact, redact_line, redact_text
+from tests.conftest import quick
 
 GITHUB_LIKE = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
 
@@ -256,7 +257,7 @@ def test_likely_secret_is_quick_on_one_long_line():
     ]
     start = time.perf_counter()
     assert not any(likely_secret(line) for line in lines)
-    assert time.perf_counter() - start < 3
+    assert time.perf_counter() - start < quick(3)
     assert likely_secret("a" * mib + " https://bob:hunter2@example.com")
 
 
@@ -309,7 +310,7 @@ def test_likely_secret_is_quick_on_compact_json():
     start = time.perf_counter()
     assert not likely_secret(text, as_json=True)
     assert not likely_secret(text)
-    assert time.perf_counter() - start < 3
+    assert time.perf_counter() - start < quick(3)
 
 
 @pytest.mark.parametrize(
