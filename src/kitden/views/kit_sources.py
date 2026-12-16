@@ -651,7 +651,8 @@ def _own_skill(item: Item, budget_files: int, budget_bytes: int) -> PackageSkill
     if _outside(folder, skill):
         return FILES_OUTSIDE
     if likely_secret(skill.name) or any(
-        likely_secret(f.path) or likely_secret(f.text) for f in files
+        likely_secret(f.path) or likely_secret(f.text, f.path.lower().endswith(".json"))
+        for f in files
     ):
         return FILES_SECRET
     return skill

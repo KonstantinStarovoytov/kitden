@@ -1778,6 +1778,35 @@ def test_a_folder_swapped_for_a_link_after_the_walk_is_not_followed(sandbox_a, m
     assert (out.packed, reasons(out)) == ((), {swap: kit_sources.FILES_LINK})
 
 
+@pytest.mark.parametrize(
+    "config",
+    [
+        '{"version": 1, "apiKey": "sample1234"}',
+        '{"apiKey": "sample1234", "version": 1}',
+        '{\n  "settings": [{"name": "a"}, {"token": "sample1234"}]\n}\n',
+    ],
+)
+def test_a_secret_field_in_any_order_stays_home(sandbox_a, config):
+    home, project, _ = sandbox_a
+    write_skill(
+        home / ".claude/skills/keys",
+        {"SKILL.md": "---\nname: keys\n---\nHi.\n", "config.json": config},
+    )
+    keys = item_id(build_inventory(home), "claude_code", "keys")
+    out = pack(home, project, [keys])
+    assert (out.packed, reasons(out)) == ((), {keys: kit_sources.FILES_SECRET})
+
+
+def test_a_harmless_field_before_a_version_travels(sandbox_a):
+    home, project, _ = sandbox_a
+    write_skill(
+        home / ".claude/skills/plain",
+        {"SKILL.md": "---\nname: plain\n---\nHi.\n", "a.json": '{"token": "no", "v": "v2b3c4d5"}'},
+    )
+    plain = item_id(build_inventory(home), "claude_code", "plain")
+    assert [p.item for p in pack(home, project, [plain]).packed] == [plain]
+
+
 def test_a_secret_in_a_folder_name_or_a_file_path_stays_home(sandbox_a):
     home, project, _ = sandbox_a
     token = "ghp_" + "b" * 36

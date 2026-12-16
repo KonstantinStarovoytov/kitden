@@ -1153,6 +1153,29 @@ def test_with_files_and_name_are_checked(sender, fields):
     assert (made.status_code, made.json()) == (400, {"detail": "The request is not valid."})
 
 
+def test_export_leaves_out_a_skill_with_a_secret_field(tmp_path, monkeypatch):
+    home, project, _ = make_sandbox_a(tmp_path / "a", monkeypatch)
+    write_skill(
+        home / ".claude/skills/keys",
+        {
+            "SKILL.md": "---\nname: keys\n---\nHi.\n",
+            "config.json": '{"version": 1, "apiKey": "sample1234"}',
+        },
+    )
+    with page_for(home) as page:
+        page.home, page.project = home, project
+        item = ids(home)
+        keys = item_id(build_inventory(home), "claude_code", "keys")
+        made = export_files(page, [item["review"], item["private"], keys], with_files=True)
+    assert made.status_code == 200, made.text
+    body = made.json()
+    assert {"item": keys, "reason": kit_sources.FILES_SECRET, "download": False, "pick": False} in (
+        body["excluded"]
+    )
+    assert [p["item"] for p in body["packed"]] == [item["private"]]
+    assert "sample1234" not in body["kit"] + json.dumps(body["packed"])
+
+
 def test_export_never_returns_an_exception_text(tmp_path, monkeypatch, caplog):
     caplog.set_level(logging.DEBUG)
     home, project, _ = make_sandbox_a(tmp_path / "a", monkeypatch)
