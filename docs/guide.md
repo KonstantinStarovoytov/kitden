@@ -358,9 +358,10 @@ you tick any, **Pick skills by task…** to gather them in the List instead.
   after some minutes, not at once. The copied link names the gist's newest revision when it was
   made. When `gh` cannot tell it, the page says "Link copied · latest version": that link always
   shows the newest version, which may be an older one for some minutes after an edit. When
-  Kitden cannot tell whether the gist was made, it says to check your gists before trying again. Kitden checks the file for secrets again
-  first; that check is a guess. Without `gh`, or when it is not signed in or cannot make gists,
-  the page says so and **Details** show the command or address to fix it. Not in the demo.
+  Kitden cannot tell whether the gist was made, it says to check your gists before trying again.
+  Kitden checks the file for secrets again first; that check is a guess. Without `gh`, or when it
+  is not signed in or cannot make gists, the page says so and **Details** show the command or
+  address to fix it. Not in the demo.
 
 **Gather skills by task.** In Library → List, pick a task. A Kit holds skills of one project and
 one client; when Kitden cannot tell which, **Choose project and client…** asks. Add the task's

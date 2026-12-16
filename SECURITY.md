@@ -105,7 +105,8 @@ Kitden writes the link nowhere on disk and logs it nowhere; the page holds it in
 the drawer closes or the link is edited. `kitden open <link>` passes it in the address's `#`
 part, which the browser does not send to the page's server; the page removes it from the
 address, also when it is put there later. Your shell history keeps the `kitden open <link>`
-command. After **Share link**, your clipboard holds the link until you copy something else.
+command, and your browser's history may keep the address it opened. After **Share link**, your
+clipboard holds the link until you copy something else.
 
 ## What happens next
 
