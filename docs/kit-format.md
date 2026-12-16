@@ -75,13 +75,14 @@ A file that breaks any rule is refused as a whole, with a short reason. Kitden d
 a skill that may hold a secret: a token shape, a URL with a password, a private key, or a field
 named like a password, secret, token, API, access or private key, or authorization whose own
 value has a word of 8 or more characters with a letter and a digit, not a reference such as
-`${NAME}`. That check is a guess and can miss a secret.
+`${NAME}`. Nor does it share a skill whose text names a path in a named home folder (like
+`/Users/<name>/`). The secret check is a guess and can miss a secret.
 
 ## Opening a Kit with files
 
 Only a **Missing** skill can be added; with **Yours differs** your copy stays. A carried skill
 is never checked online (public references in the same Kit still are, on GitHub): Kitden
-writes its files once into its own folder (modes `0644` and `0755` there; a copy added to a
-project follows your settings), checks it, moves it into place, then adds it through preview,
+writes its files once into its own folder (modes `0644` and `0755` there; the copy added to a
+project has the same modes), checks it, moves it into place, then adds it through preview,
 Apply and Undo. Nothing runs while importing. Claude Code may run a skill's `hooks` or
 `` !`command` `` lines once it loads it; Kitden guesses this from the text and says so.

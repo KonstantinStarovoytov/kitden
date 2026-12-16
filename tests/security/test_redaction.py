@@ -289,7 +289,8 @@ PRETTY = '{\n  "apiKey": "sample1234",\n  "version": 1\n}\n'
         # YAML with a comment after the value, and env lines.
         ("api_key: abc123def456  # set: later", False, True),
         ("name: notes  # token: see the docs", False, False),
-        ("token: none  # version: v2abc12345", False, False),
+        # A `key:` after a space is no next field: the value runs on (errs toward a secret).
+        ("token: none  # version: v2abc12345", False, True),
         ("export API_TOKEN=abc123def456 LOG_LEVEL=info", False, True),
         ("LOG=v2abc12345 API_TOKEN=none", False, False),
         ("token: https://example.com/a/b", False, False),
@@ -309,3 +310,57 @@ def test_likely_secret_is_quick_on_compact_json():
     assert not likely_secret(text, as_json=True)
     assert not likely_secret(text)
     assert time.perf_counter() - start < 3
+
+
+@pytest.mark.parametrize(
+    ("text", "as_json"),
+    [
+        # The reviewer's inputs: padding stays in the value.
+        ("api_key: sample1234", False),
+        ("api_key: sample1234==", False),
+        ('api_key: "sample1234=="', False),
+        ("Authorization: Basic sample1234==", False),
+        ('{"api_key":"sample1234=="}', True),
+        # One and two padding characters, quoted and unquoted, YAML, env and Markdown.
+        *(
+            (line.format(pad=pad), False)
+            for pad in ("=", "==")
+            for line in (
+                "api_key: sample1234{pad}",
+                "api_key: 'sample1234{pad}'",
+                'api_key: "sample1234{pad}"',
+                "API_KEY=sample1234{pad}",
+                'API_KEY="sample1234{pad}"',
+                "- **Token:** sample1234{pad} for the test server",
+                "Authorization: Basic sample1234{pad}",
+            )
+        ),
+        # Base64 with + and / inside, and a padded value before a genuine next field.
+        ("api_key: ab+cd/ef12+gh==", False),
+        ("API_KEY=sample1234== LOG_LEVEL=info", False),
+        # A genuine next field on the same line: each field keeps its own value.
+        ('{"a": 1, "apiKey": "sample1234"', True),
+        ("user=bob password=hunter2hunter2 host=x", False),
+        # What a next-field rule must not cut at: a URL, a query string, a quoted value.
+        ("token: https://example.com/cb?code=abc12345&state=x", False),
+        ("api_key: https://user.example:8443/k/abc12345", False),
+        ('password: "my pass: abc12345x"', False),
+        ("password: 'two words: abc12345x'", False),
+        ("password: one = abc12345x", False),
+        ("secret: abc: def12345", False),
+    ],
+)
+def test_padding_and_values_that_look_like_fields_stay_in_the_value(text, as_json):
+    assert likely_secret(text, as_json=as_json) is True
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "user=bob password=none host=v2abc12345",
+        '{"token": "none", "build": "v2abc12345"',
+        "token: none, build=v2abc12345",
+    ],
+)
+def test_a_genuine_next_field_still_ends_a_value(text):
+    assert likely_secret(text) is False

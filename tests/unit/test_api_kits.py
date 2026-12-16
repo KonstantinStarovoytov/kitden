@@ -1177,6 +1177,34 @@ def test_export_leaves_out_a_skill_with_a_secret_field(tmp_path, monkeypatch):
     assert "sample1234" not in body["kit"] + json.dumps(body["packed"])
 
 
+@pytest.mark.parametrize(
+    ("path", "text"),
+    [
+        ("config.yaml", "api_key: sample1234==\n"),
+        ("config.yaml", 'api_key: "sample1234="\n'),
+        ("notes.md", "Authorization: Basic sample1234==\n"),
+        (".env.txt", "API_KEY=sample1234== LOG_LEVEL=info\n"),
+    ],
+)
+def test_a_mixed_export_leaves_a_padded_secret_out(tmp_path, monkeypatch, path, text):
+    home, project, _ = make_sandbox_a(tmp_path / "a", monkeypatch)
+    write_skill(
+        home / ".claude/skills/keys", {"SKILL.md": "---\nname: keys\n---\nHi.\n", path: text}
+    )
+    with page_for(home) as page:
+        page.home, page.project = home, project
+        item = ids(home)
+        keys = item_id(build_inventory(home), "claude_code", "keys")
+        made = export_files(page, [item["review"], item["private"], keys], with_files=True)
+    assert made.status_code == 200, made.text
+    body = made.json()
+    assert {"item": keys, "reason": kit_sources.FILES_SECRET, "download": False, "pick": False} in (
+        body["excluded"]
+    )
+    assert [p["item"] for p in body["packed"]] == [item["private"]]
+    assert "sample1234" not in body["kit"] + json.dumps(body["packed"])
+
+
 def test_export_never_returns_an_exception_text(tmp_path, monkeypatch, caplog):
     caplog.set_level(logging.DEBUG)
     home, project, _ = make_sandbox_a(tmp_path / "a", monkeypatch)
@@ -1526,3 +1554,12 @@ def test_the_kit_body_leaves_room_for_a_2_mib_package(recipient):
     )
     assert made.status_code == 200, made.text[:200]
     assert [r["key"] for r in made.json()["rows"]] == ["missing"]
+
+
+def test_a_file_skill_that_names_a_home_folder_path_is_not_added(recipient):
+    before = client_bytes(recipient)
+    md = "---\nname: homey\n---\nRead /home/bob/notes.md\n"
+    text = package_text(packed("homey", {"SKILL.md": md}))
+    made = resolve(recipient, text, [1])
+    assert made.json()["rows"] == [{"ordinal": 1, "name": "homey", "reason": KIT_OUTSIDE}]
+    assert client_bytes(recipient) == before
