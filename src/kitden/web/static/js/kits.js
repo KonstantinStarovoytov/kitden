@@ -6,6 +6,8 @@
 // at once, offline. Preview selected adds the checked ones to the preview tray as ordinary skill
 // adds. Nothing about the Kit is stored or put in the address: its text lives in this panel's
 // memory and goes when the panel closes. The file's name is never read.
+// Open a Kit link… does the same with the one file a gist link names: the server reads it
+// (/api/kits/fetch) on Open, and its text is then held as a chosen file's.
 import { kindPill } from "./add-panel.js";
 import { IN_PREVIEW } from "./details.js";
 import { notPrepared, postJson } from "./api.js";
@@ -16,6 +18,44 @@ import { data, onRead, state } from "./store.js";
 import { addRowsToTray, keyFor, onTray, shownInTray, tray } from "./tray.js";
 
 export const OPEN_KIT = "Open a Kit…";
+export const OPEN_LINK = "Open a Kit link…";
+export const LINK_LABEL = "Kit link";
+export const OPEN = "Open";
+const LINK_NOT_GIST = "Use a gist.github.com link.";
+const LINK_FAILED = "Could not read this link. Try again later.";
+const FETCH = "/api/kits/fetch";
+// A Kit link: a gist's address, pinned to a revision or not (kit_link.py LINK).
+export const KIT_LINK = /^https:\/\/gist\.github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?:[0-9a-f]{20}|[0-9a-f]{32})(?:\/[0-9a-f]{40})?$/;
+export const kitLink = (value) => (typeof value === "string" && KIT_LINK.test(value) ? value : null);
+// `kitden open <link>` gives the link's parts after "#kit=" in the page's start address.
+// The Kit link read that is out, if any (it never fails); null when none is. The server reads
+// one link at a time, so the page sends no second one meanwhile, also from a reopened panel.
+let reading = null;
+export const linkReading = () => reading;
+// The Kit link of each address, at the start and later (`want(link)`, null for an address with
+// none): the newest opens its panel with `open(link)` once `ready()` is done; an older one that is
+// still waiting then never opens. Nothing is read.
+export function addressLinks(open, ready) {
+  let turn = 0;
+  return (link) => {
+    const mine = ++turn;
+    if (link) ready().then(() => mine === turn && open(link)).catch(reportError);
+  };
+}
+// Back, Forward or an edited address, on its popstate or hashchange `event`: `take()` takes a
+// Kit link out of the address, `follow()` follows the address, `want(link)` is addressLinks',
+// `here()` is the page's address now (app.js).
+// A browser sends both events for one change of the hash; when the first took a Kit link out,
+// the hashchange names an address that is gone, and is skipped: it would drop that link.
+export function addressHandler({ take, follow, want, here }) {
+  return (event) => {
+    if (event && event.type === "hashchange" && event.newURL !== here()) return;
+    const given = take();
+    follow();
+    want(given);
+  };
+}
+export const takeKitLink = (hash) => (typeof hash === "string" && hash.startsWith("#kit=") ? kitLink(`https://gist.github.com/${hash.slice(5)}`) : null);
 export const KIT_TITLE = "Compare a Kit";
 export const REPLACE = "Replace file…";
 export const TRY_AGAIN = "Try again";
@@ -130,7 +170,11 @@ export function kitState(answer) {
 // and an answer to an older ask is dropped. `show(view)` hears each state; `post` is postJson.
 // `read(began)`: a read of the setup that began after the shown rows were asked marks them stale,
 // also when it began while they were still being asked: they are stale when they come.
-// `drop()` forgets the text; nothing answers after it.
+// `drop()` forgets the text; nothing answers after it. `link(value)` reads a Kit link's file
+// and holds its text as `file` would. A file, a pick, a link and `drop()` each start a new source:
+// a file read or link answer still out after one is dropped. `edit()` (the link field changed)
+// drops the text, the rows ("idle") and all that is out, and reads nothing until Open.
+// One read at a time on the page, across panels: a `link()` while one is out does nothing.
 // The source check of the ticked rows: `check(view)` hears its state, { open (ticks can be used),
 // tickable, picked (ordinals), count, step ("idle", "confirm", "busy" or "done"), results (the
 // resolve rows), message, blocked (the tray holds other rows), ready (every tick passed),
@@ -147,6 +191,8 @@ export function kitSession({
   let project = "";
   let client = "";
   let turn = 0;
+  // Each new source (a file, a Replace pick, a link, a close) counts one: a file read or a link
+  // answer that is still out counts only while no newer source came.
   let reads = 0;
   let askedAt = 0;
   let late = false;
@@ -233,6 +279,7 @@ export function kitSession({
     tell();
   }
   function file(result) {
+    reads += 1;
     picked.clear();
     if (result.error) {
       text = null;
@@ -247,7 +294,7 @@ export function kitSession({
     ask,
     file,
     // Replace file…: `reading` is readKitFile's promise for the new file. What was shown goes at
-    // once; the read counts only while no newer pick or close came.
+    // once; the read counts only while no newer source or close came.
     async pick(reading) {
       const mine = ++reads;
       text = null;
@@ -256,6 +303,39 @@ export function kitSession({
       say({ state: "loading" });
       const result = await reading;
       if (mine === reads) await file(result);
+    },
+    async link(value) {
+      if (reading) return;
+      const mine = ++reads;
+      picked.clear();
+      text = null;
+      turn += 1;
+      const link = kitLink(typeof value === "string" ? value.trim() : null);
+      if (!link) {
+        say({ state: "invalid", message: LINK_NOT_GIST });
+        return;
+      }
+      say({ state: "loading" });
+      const read = (async () => {
+        try {
+          return await post(FETCH, { link });
+        } catch {
+          return null;
+        }
+      })().finally(() => {
+        reading = null;
+      });
+      reading = read;
+      const answer = await read;
+      if (mine !== reads) return;
+      const got = answer && answer.ok && answer.data && typeof answer.data.text === "string" ? answer.data.text : null;
+      if (got === null) {
+        const said = answer && answer.data && typeof answer.data.detail === "string" ? answer.data.detail : null;
+        say({ state: "invalid", message: said || (answer && answer.status === 0 ? notPrepared(0) : LINK_FAILED) });
+        return;
+      }
+      text = got;
+      await ask();
     },
     target(next) {
       ({ project = project, client = client } = next);
@@ -271,6 +351,13 @@ export function kitSession({
       if (began <= askedAt) return;
       if (last.state === "loading") late = true;
       else if (last.state === "rows" && !last.stale) say({ ...last, stale: true });
+    },
+    edit() {
+      reads += 1;
+      text = null;
+      turn += 1;
+      picked.clear();
+      say({ state: "idle" });
     },
     drop() {
       text = null;
@@ -464,6 +551,7 @@ export function clientsHere() {
 // The entry in the add panel: a quiet "Open a Kit…" that opens the file picker. A picked file opens
 // the Kit panel (`open`) in the panel's place, unless a newer pick came, or the Add panel closed or
 // was opened again, while it was read. A closed drawer keeps its nodes: the mark tells.
+// "Open a Kit link…" opens it with an empty link field; not in the demo.
 let entryPicks = 0;
 export function kitEntry({ open: openFile = openKit } = {}) {
   const input = fileInput(async (file) => {
@@ -474,8 +562,14 @@ export function kitEntry({ open: openFile = openKit } = {}) {
   });
   const open = button(OPEN_KIT, () => input.click(), "btn ghost small add-more");
   open.dataset.focus = "kit:open";
-  return [open, input];
+  if (data.demo) return [open, input];
+  const byLink = button(OPEN_LINK, () => openKitLink(""), "btn ghost small add-more");
+  byLink.dataset.focus = "kit:open-link";
+  return [open, byLink, input];
 }
+
+// The Kit panel with the link field holding `link`; nothing is read until Open.
+export const openKitLink = (link) => openKit(null, { link });
 
 // The project menu (the top bar's, with ids from `prefix` and no All projects row) and the client
 // pill of a Kit panel. `onProject(id)` and `onClient(id)` hear a change; `place()` seats the pill
@@ -522,9 +616,9 @@ function tickBox(row, press) {
 
 // The Kit panel for a read file (`result` from readKitFile): the project (the page's when one is
 // picked, else none yet) and the client pill over the rows, the source check under them, and
-// "Replace file…" last.
-export function openKit(result) {
-  if (!result) return;
+// "Replace file…" last. With `link` (a string), the Kit link's field and Open come first.
+export function openKit(result, { link = null } = {}) {
+  if (!result && link === null) return;
   const project = startProject();
   const clients = clientsHere();
   const client = clients[0] || "";
@@ -547,9 +641,46 @@ export function openKit(result) {
   const replaceInput = fileInput((file) => {
     subtitle.textContent = "";
     subtitle.hidden = true;
+    if (linkInput) linkInput.value = ""; // the file is the source now, not the link
     return session.pick(readKitFile(file));
   });
   const replace = button(REPLACE, () => replaceInput.click(), "btn ghost small add-more");
+  let linkForm = null;
+  let linkInput = null;
+  if (link !== null) {
+    linkForm = el("form", "form kit-link");
+    const field = el("label", "field grow");
+    const input = el("input");
+    input.type = "text";
+    input.inputMode = "url";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.value = link;
+    input.dataset.focus = "kit:link";
+    field.append(el("span", null, LINK_LABEL), input);
+    input.addEventListener("input", () => session.edit());
+    const go = el("button", "btn primary small", OPEN);
+    go.type = "submit";
+    linkForm.append(field, go);
+    const out = linkReading();
+    if (out) {
+      go.disabled = true;
+      out.then(() => {
+        go.disabled = false;
+      });
+    }
+    linkForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (go.disabled) return;
+      subtitle.textContent = "";
+      subtitle.hidden = true;
+      go.disabled = true;
+      session.link(input.value).catch(reportError).finally(() => {
+        go.disabled = false;
+      });
+    });
+    linkInput = input;
+  }
 
   // The source check: its words, the references before the ask, a progress bar while it runs,
   // and its buttons.
@@ -696,7 +827,7 @@ export function openKit(result) {
     onClient: (id) => session.target({ client: id }).catch(reportError),
   });
   checkBox.hidden = true;
-  body.append(target.node, note, action, wait, list, checkBox, replace, replaceInput);
+  body.append(...[linkForm, target.node, note, action, wait, list, checkBox, replace, replaceInput].filter(Boolean));
 
   const head = header("Library", KIT_TITLE, null);
   head.append(subtitle);
@@ -706,9 +837,14 @@ export function openKit(result) {
   const stopReading = onRead((began) => session.read(began));
   whenGone(head, () => {
     session.drop();
+    if (linkInput) linkInput.value = ""; // a closed drawer keeps its nodes: the link goes
     stopReading();
     stopTray();
   });
   session.target({ project, client }).catch(reportError);
+  if (linkInput) {
+    linkInput.focus({ preventScroll: true });
+    return Promise.resolve();
+  }
   return session.file(result);
 }

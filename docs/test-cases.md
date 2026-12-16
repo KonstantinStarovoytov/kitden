@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-110 cases with a test · 8 with no test yet.
+113 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1100,7 +1100,7 @@ How to read it:
 </details>
 
 <details>
-<summary><b>Share setup</b> · 12</summary>
+<summary><b>Share setup</b> · 14</summary>
 
 These run on two sandbox homes made from the test fixtures, with an offline catalog: A shares, B
 compares.
@@ -1277,6 +1277,53 @@ compares.
 | 3 | Open the private skill's **Details** | `SKILL.md` with its size, and its text as written |
 | 4 | Open **Technical details**; **Download** | "kitden-kit-website.json"; the file is byte for byte the server's text, named "website", without the token |
 | 5 | **Back**, then **Make Kit** | **Include files** is off again; the request has no `with_files` |
+
+</details>
+<details>
+<summary>L110. Share link copies a gist address, or says why it cannot</summary>
+
+**Why:** a Kit could reach GitHub other than as reviewed, a missing scope could look like a link, or "Link copied" could show when nothing was copied<br>
+**Test:** `test_kits.py::test_share_link_copies_a_gist_address_or_says_why`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: A with a fake `gh` that has no gist scope; the clipboard can be read. Library on website → **Share setup…**; tick review; **Make Kit** | **Share link** beside **Download**; "Saves to your GitHub account. Anyone with the link can read it." |
+| 2 | **Share link** | The request holds only the Kit's text, which `gh` gets byte for byte; "The GitHub CLI cannot make gists yet."; **Details** show `gh auth refresh -h github.com -s gist`; **Download** stays; no **Copy again** |
+| 3 | The fake `gh` can make gists; **Share link** | "Link copied"; the clipboard holds the gist's address with its revision; **Copy again**; **Open on GitHub** links to that address and is set to open in a new tab; **Details** show the address; the fact line stays |
+| 4 | **Copy again** | "Link copied" |
+
+</details>
+<details>
+<summary>L111. A gist link from the start address waits for Open</summary>
+
+**Why:** a link could be read before the person agreed, reach another address, or stay in the page's address<br>
+**Test:** `test_kits.py::test_a_gist_link_from_the_start_address_waits_for_open`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L109; the gist's file at its revision is L109's file, served from a table | — |
+| 2 | Open B's start link with `#kit=someone/<id>/<revision>`, as `kitden open <link>` does | Library; "Compare a Kit" with **Kit link** holding the gist's address; the page's address holds no gist id |
+| 3 | Pick api and Codex | No request to read the link |
+| 4 | **Open** | One request with the link alone; one read, of the gist's `kitden-kit.json` at that revision; the same rows as L109 step 2; the address still holds no gist id |
+| 5 | Edit the link | The rows and the Kit's name go at once; no request |
+| 6 | Put `#kit=someone/<id>` in the page's address | The address says `#library`; **Kit link** holds that gist's address; no request |
+
+</details>
+<details>
+<summary>L112. A link put in the address while the page starts wins</summary>
+
+**Why:** the start link could replace a newer one, or the browser's two events for one change could drop it<br>
+**Test:** `test_kits.py::test_a_link_put_in_the_address_while_the_page_starts_wins`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L111; the page's start read of `/api/about` is held | — |
+| 2 | Open B's start link with `#kit=someone/<id>` | — |
+| 3 | Put `#kit=other/<another id>` in the page's address | The address says `#library` |
+| 4 | Let the start read answer | **Kit link** holds the second gist's address; the address says `#library`; no request to read a link |
 
 </details>
 

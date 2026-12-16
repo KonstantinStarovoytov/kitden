@@ -2214,6 +2214,58 @@ test('Review Kit asks once with the place and the picks in order; the answer sho
   }
 });
 
+test('a Share link answer after Review Kit closed copies nothing, also once the same draft is reviewed again', async () => {
+  const route = exportRoute();
+  const inner = globalThis.fetch;
+  const links = [];
+  globalThis.fetch = (url, init = {}) => (String(url).startsWith('/api/kits/link')
+    ? new Promise((done) => links.push((status, json) => done({ ok: status === 200, status, json: async () => json })))
+    : inner(url, init));
+  const copied = [];
+  Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async (text) => { copied.push(text); } } }, configurable: true, writable: true });
+  const { closePanel } = await import('../../src/kitden/web/static/js/panel.js');
+  const review = async () => {
+    await press(reviewNode());
+    route.asks.at(-1).answer(200, docAnswer);
+    await flush();
+  };
+  try {
+    await sixPicks();
+    // A plain close.
+    await review();
+    await press(inDrawer('Share link'));
+    closePanel({ instant: true, focus: false });
+    links[0](200, { link: `https://gist.github.com/someone/0123456789abcdef0123/${'a'.repeat(40)}` });
+    await flush();
+    assert.deepEqual(copied, []);
+    // A close, then the same draft reviewed again with the same text: the old answer comes.
+    await review();
+    await press(inDrawer('Share link'));
+    closePanel({ instant: true, focus: false });
+    await review();
+    // While the first press is out, the new review's Share link is off and a press sends nothing.
+    assert.equal(inDrawer('Share link').disabled, true);
+    await press(inDrawer('Share link'));
+    assert.equal(links.length, 2);
+    links[1](200, { link: `https://gist.github.com/someone/0123456789abcdef0123/${'b'.repeat(40)}` });
+    await flush();
+    assert.deepEqual(copied, []);
+    const words = texts(drawer);
+    assert.ok(!words.some((word) => /Link copied|earlier version|gists/.test(word)), words.join(' | '));
+    // Once it ended, Share link is on again and a press sends once.
+    assert.equal(inDrawer('Share link').disabled, false);
+    await press(inDrawer('Share link'));
+    await press(inDrawer('Share link'));
+    assert.equal(links.length, 3);
+    links[2](200, { link: `https://gist.github.com/someone/0123456789abcdef0123/${'c'.repeat(40)}` });
+    await flush();
+    assert.deepEqual(copied, [`https://gist.github.com/someone/0123456789abcdef0123/${'c'.repeat(40)}`]);
+  } finally {
+    delete globalThis.navigator;
+    await endReview(route);
+  }
+});
+
 const switchOf = () => walk(drawer).find((n) => n.getAttribute('role') === 'switch') || null;
 const nameOf = () => walk(drawer).find((n) => n.tagName === 'INPUT') || null;
 const PACKAGE_TEXT = '{"format": "kitden-kit-with-files", "version": 1, "name": "Testing", "kit": null, "skills": []}\n';
@@ -2656,7 +2708,8 @@ test('Open a Kit…: only the newest pick opens, and none after the Add panel cl
     return { file: { size: 10, arrayBuffer: () => bytes }, give: (text) => give(new TextEncoder().encode(text).buffer), fail: () => fail(new Error('gone')) };
   };
   const addPanel = (opened) => {
-    const [open, input] = kitEntry({ open: (result) => opened.push(result) });
+    const [open, ...rest] = kitEntry({ open: (result) => opened.push(result) });
+    const input = rest.at(-1);
     const body = element('DIV');
     body.append(open, input);
     panelState.current = { type: 'library-add' };
@@ -2703,6 +2756,47 @@ test('Open a Kit…: only the newest pick opens, and none after the Add panel cl
       closePanel({ instant: true, focus: false });
     }
   } finally {
+    closePanel({ instant: true, focus: false });
+    drawer.replaceChildren();
+  }
+});
+
+// Open a Kit link… (kits.js openKit with a link) in the real panel: the field and the source agree.
+test('Open a Kit link: an edit drops what was read, a picked file empties the field, and so does a close', async () => {
+  const { openKitLink } = await import('../../src/kitden/web/static/js/kits.js');
+  const { closePanel } = await import('../../src/kitden/web/static/js/panel.js');
+  const before = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = (url, init = {}) => (String(url).startsWith('/api/kits/')
+    ? new Promise((done) => sent.push({ path: String(url), body: JSON.parse(init.body), answer: (status, json) => done({ ok: status === 200, status, json: async () => json }) }))
+    : before(url, init));
+  const A = 'https://gist.github.com/someone/0123456789abcdef0123';
+  const fieldOf = () => walk(drawer).find((n) => n.dataset.focus === 'kit:link');
+  try {
+    openKitLink(A);
+    await flush();
+    const input = fieldOf();
+    const form = walk(drawer).find((n) => n.tagName === 'FORM');
+    form.listeners.submit[0]({ preventDefault() {} });
+    await flush();
+    assert.deepEqual(sent.map((s) => s.path), ['/api/kits/fetch']);
+    // The person types another link before the first answers: its text is never compared.
+    input.value = `${A}0`;
+    for (const fn of input.listeners.input) fn();
+    sent[0].answer(200, { text: 'OLD-LINK-TEXT' });
+    await flush();
+    assert.ok(!sent.some((s) => s.body.text === 'OLD-LINK-TEXT'));
+    // A picked file is the source now: the field empties.
+    const files = walk(drawer).find((n) => n.tagName === 'INPUT' && n.type === 'file');
+    files.files = [new Blob(['{}'])];
+    for (const fn of files.listeners.change) fn();
+    assert.equal(input.value, '');
+    await flush();
+    input.value = A;
+    closePanel({ instant: true, focus: false });
+    assert.equal(input.value, '');
+  } finally {
+    globalThis.fetch = before;
     closePanel({ instant: true, focus: false });
     drawer.replaceChildren();
   }

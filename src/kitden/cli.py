@@ -125,10 +125,14 @@ def _home(args: argparse.Namespace) -> Path | None:
     return Path(args.home).expanduser() if args.home else None
 
 
-def _show(url: str, args: argparse.Namespace) -> None:
+def _show(url: str, args: argparse.Namespace, opened: str | None = None) -> None:
+    """Print the page's link and open the browser at `opened` (the link with a Kit link's
+    fragment), else at the link. The Kit link itself is never printed."""
     print(f"Kitden: {url}", flush=True)
     if not args.no_browser:
-        webbrowser.open(url)
+        webbrowser.open(opened or url)
+    elif opened:
+        print("The Kit link is opened only in the browser.", file=sys.stderr)
 
 
 def _open(args: argparse.Namespace) -> int:
@@ -152,7 +156,8 @@ def _open(args: argparse.Namespace) -> int:
     if record is None:
         print(f"The page did not start. See {page.log_path(root)}.", file=sys.stderr)
         return EXIT_NOT_STARTED
-    _show(page.start_link(record), args)
+    kit = getattr(args, "kit", None)
+    _show(page.start_link(record), args, page.start_link(record, kit) if kit else None)
     return 0
 
 
@@ -635,6 +640,7 @@ def main(argv: list[str] | None = None) -> int:
     # SUPPRESS keeps an option given before the command (`kitden --home X open`).
     keep = argparse.SUPPRESS
     opener = commands.add_parser("open", help="open the page; start it in the background if needed")
+    opener.add_argument("link", nargs="?", help="a Kit link to compare")
     serve = commands.add_parser("serve", help="run the page here until Ctrl+C")
     serve.add_argument("--background", action="store_true", help=argparse.SUPPRESS)
     # The new version's page after an update; the old page's values come in KITDEN_TAKE_OVER.
@@ -677,6 +683,15 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_UNSUPPORTED
     if args.command == "demo":
         return _demo(args)
+    # A Kit link is checked before any page starts; only its checked parts go on.
+    args.kit = None
+    if getattr(args, "link", None) is not None:
+        from kitden.kit_link import LINK_NOT_GIST, gist_link
+
+        args.kit = gist_link(args.link)
+        if args.kit is None:
+            print(LINK_NOT_GIST, file=sys.stderr)
+            return EXIT_USAGE
     from kitden.gateways import ensure_data_folder, forget_gateways
 
     note = ensure_data_folder(_home(args) or Path.home())

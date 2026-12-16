@@ -65,17 +65,18 @@ nothing from it.
 - The `UV` environment variable and your `PATH`, to tell whether Kitden runs from `uvx` and which
   `kitden` command to name in the lines it prints and in the entry it adds to a client.
 - A client you turned off in Kitden is not read, and none of its commands are run.
-- A Kit file (`kitden-kit.json`) you open on the page. Kitden checks it on this computer and
-  compares it with the one project and client you choose: the skills with the Kit's names,
-  Kitden's own change records and the public copies it downloaded before. Comparing does not
-  go online and writes nothing. The file as you opened it and the comparison's result are not
-  kept, logged or added to Changes. A Kit with files also holds the text of the skills it
-  carries, and may hold a name for the Kit. Checking one of those skills keeps one copy of its
-  files in `discovery/skills/<id>/` in Kitden's folder, like the copy a catalog add makes: it
-  stays there even if you add nothing. For a Codex project, Kitden also looks for `.git` in each
-  folder above the project, and reads the skill names in `.agents/skills` there up to the
-  repository root, never in the home folder or above, so a Kit skill is not added twice. It
-  keeps none of it.
+- A Kit file (`kitden-kit.json`) you open on the page, from a file or a Kit link. Kitden checks
+  it on this computer and compares it with the one project and client you choose: the skills
+  with the Kit's names, Kitden's own change records and the public copies it downloaded before.
+  Comparing does not go online and writes nothing. The file as you opened it, the Kit link and
+  the comparison's result are not written to disk, logged or added to Changes; the page holds
+  the link in its field until the drawer closes. A Kit with files also holds
+  the text of the skills it carries, and may hold a name for the Kit. Checking one of those
+  skills keeps one copy of its files in `discovery/skills/<id>/` in Kitden's folder, like the
+  copy a catalog add makes: it stays there even if you add nothing. For a Codex project, Kitden
+  also looks for `.git` in each folder above the project, and reads the skill names in
+  `.agents/skills` there up to the repository root, never in the home folder or above, so a Kit
+  skill is not added twice. It keeps none of it.
 - To make a Kit, the items you choose in one project and client, Kitden's change records and
   its catalog files. Made without files, the file lists only public references: a skill's
   name, GitHub repository, commit and folder, a plugin's name and repository, and an Official
@@ -89,7 +90,7 @@ nothing from it.
   any, is also in the saved file's name. Skills you gather for a Kit in the Library's
   List stay in that tab's memory only: they are not written or logged, a reload ends them, and
   only the review that **Review Kit** opens sends their ids, to Kitden on this computer. The Kit
-  file is saved only when you press **Download**.
+  file is saved only when you press **Download**, and sent only when you press **Share link**.
 
 ## What stays on your computer
 
@@ -172,6 +173,18 @@ nothing from it.
   after a restart the check runs again on the kept copy. An add made from it is an ordinary
   change: its record keeps the check's id and the project, as any add keeps its request. Never
   in the demo.
+- When you press **Share link**, Kitden runs your `gh`, which sends this Kit file to GitHub as
+  a secret gist in your account. Anyone with its address can read it. Kitden does not read or
+  keep your GitHub token, and turns off `gh`'s usage reports for these runs. It then asks `gh`
+  for the gist's newest revision at that moment, to put it in the link. The file is sent as the
+  review shows it, after Kitden checks it again for anything that looks like a secret (a guess).
+  Of what `gh` prints, Kitden shows only the gist's address, once it has a gist address's shape;
+  nothing else `gh` prints is shown, kept or logged. Kitden keeps no link; your clipboard holds
+  it after the copy. Never in the demo.
+- When you open a Kit link, Kitden asks `gist.githubusercontent.com` for that gist's
+  `kitden-kit.json`, with no sign-in. The request carries the gist's user name, id and revision
+  only. If you open it with `kitden open <link>`, your shell history keeps that command, and
+  your browser's history may keep the address it opened. Never in the demo.
 - When you choose a public copy for a Kit item, to search a catalog with the words in the box.
   The item's name is put in the box; nothing is sent until you first press Search. After that
   the search follows what you type, as in **+ Add**.

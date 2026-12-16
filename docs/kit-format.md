@@ -1,6 +1,7 @@
 # The Kit file format
 
 A Kit is one UTF-8 JSON file to share skills, plugins and MCP servers, in one of two shapes.
+A Kit link is a secret GitHub gist that holds one such file, named `kitden-kit.json`.
 
 ## Version 1: references only
 

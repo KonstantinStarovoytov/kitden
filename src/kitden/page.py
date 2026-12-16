@@ -15,10 +15,14 @@ import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from kitden import __version__
 from kitden.clients.claude_folder import claude_folder
 from kitden.gateways import data_dir, private_data_dir
+
+if TYPE_CHECKING:
+    from kitden.kit_link import GistLink
 
 HOST = "127.0.0.1"
 LOCK = "page.lock"
@@ -145,8 +149,13 @@ class IdleClock:
         return now - self.idle_since >= self.wait
 
 
-def start_link(record: dict) -> str:
-    return f"http://{HOST}:{record['port']}/?token={record['token']}"
+def start_link(record: dict, kit: "GistLink | None" = None) -> str:
+    """The page's start address; with a Kit link, its parts after `#kit=`. A fragment is not
+    sent to the page, so the link stays out of requests and logs."""
+    link = f"http://{HOST}:{record['port']}/?token={record['token']}"
+    if kit is None:
+        return link
+    return f"{link}#kit={kit.user}/{kit.gist}" + (f"/{kit.revision}" if kit.revision else "")
 
 
 def log_path(home: Path) -> Path:

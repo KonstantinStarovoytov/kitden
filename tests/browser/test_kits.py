@@ -7,6 +7,7 @@ saves the server's text as kitden-kit.json, in the browser."""
 import contextlib
 import json
 import re
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,7 +15,7 @@ from types import SimpleNamespace
 import pytest
 from playwright.sync_api import expect
 
-from kitden import cli, discovery
+from kitden import cli, discovery, kit_link
 from kitden.gateways import data_dir
 from kitden.update.check import cached_latest
 from kitden.views.inventory import build_inventory
@@ -22,6 +23,7 @@ from kitden.web.app import create_app
 from tests.browser.conftest import START, new_tab, open_tab, origin, serving, wait_until
 from tests.conftest import guarded_lookups
 from tests.offline import STAND_INS, canned_download
+from tests.unit.test_kit_link import fake_gh
 from tests.unit.test_kit_sources import (
     COMMIT,
     MARK,
@@ -467,8 +469,9 @@ def answering(real, urls: list):
 
 
 @contextlib.contextmanager
-def sandbox_page(make, root, monkeypatch):
-    """A sandbox home made by `make` and served on a free port, until the block ends."""
+def sandbox_page(make, root, monkeypatch, **options):
+    """A sandbox home made by `make` and served on a free port, until the block ends. `options`
+    go to create_app (`find`: a fake `gh`)."""
     guard = guarded_lookups(monkeypatch)
     next(guard)
     for module, name, value in STAND_INS:
@@ -481,7 +484,7 @@ def sandbox_page(make, root, monkeypatch):
     # No update check, client version or process list from outside the sandbox. Today's version
     # check is done before the page starts, so the page writes no file of its own for it.
     cached_latest(home, "uv", datetime.now(UTC), canned_download)
-    quiet = {"fetch": canned_download, "version_refresh": dict, "processes": list}
+    quiet = {"fetch": canned_download, "version_refresh": dict, "processes": list, **options}
     made = cli._page(create_app, lambda **more: build_inventory(home, **more), home, START, **quiet)
     assert made is not None, f"no free port from {START}"
     app, port, _, url = made
@@ -1079,6 +1082,96 @@ def test_include_files_packs_an_own_skill_and_leaves_a_secret_out(browser, mixed
         assert "with_files" not in sent[-1].post_data_json
 
 
+LINK = "/api/kits/link"
+GIST_LINK = "https://gist.github.com/someone/0123456789abcdef0123"
+REVISION = "a" * 40
+NO_SCOPE = "echo 'This command requires the gist scope.' >&2; exit 1"
+
+
+@pytest.fixture
+def linker(tmp_path, monkeypatch):
+    """Sandbox A with a fake `gh` (fake_gh, in tmp_path) as the page's `find` finds it."""
+    monkeypatch.setenv("GH_CONFIG_DIR", str(tmp_path / "gh-config"))
+    ran = tmp_path / "fake"
+    script = fake_gh(ran, NO_SCOPE)
+    find = lambda name, home: str(script) if name == "gh" else None  # noqa: E731
+    with sandbox_page(make_sandbox_a, tmp_path / "a", monkeypatch, find=find) as served:
+        served.ran = ran
+        yield served
+
+
+@contextlib.contextmanager
+def clipboard_tab(browser, url: str):
+    """A tab whose clipboard the test can read: Chromium grants reading and writing, WebKit
+    reading only (it writes on a press). Firefox grants neither: it gets a stand-in for writeText
+    that keeps the text, and the test reads that."""
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    grants = {"chromium": ["clipboard-read", "clipboard-write"], "webkit": ["clipboard-read"]}
+    granted = browser.browser_type.name in grants
+    if granted:
+        context.grant_permissions(grants[browser.browser_type.name])
+    else:
+        context.add_init_script(
+            "navigator.clipboard.writeText = async (t) => { window.copiedText = t; };"
+        )
+    tab, errors = new_tab(context, url)
+    tab.copied = lambda: tab.evaluate(
+        "navigator.clipboard.readText()" if granted else "window.copiedText"
+    )
+    # A refusal on purpose is logged by Chromium and WebKit (refusing_tab): listed, not failed.
+    tab.refused = []
+    tab.on("response", lambda r: r.status >= 400 and tab.refused.append((r.url, r.status)))
+    yield tab
+    context.close()
+    own = [e for e in errors if not e.startswith("Failed to load resource:")]
+    if own:
+        pytest.fail("The page had errors:\n" + "\n".join(own))
+
+
+def test_share_link_copies_a_gist_address_or_says_why(browser, linker):
+    with clipboard_tab(browser, linker.url) as page:
+        panel = open_share(page, linker)
+        tick(panel, "review")
+        kit = make_kit(page, panel).json()["kit"]
+        share = panel.get_by_role("button", name="Share link", exact=True)
+        expect(share).to_be_visible()
+        fact = panel.get_by_text(
+            "Saves to your GitHub account. Anyone with the link can read it.", exact=True
+        )
+        expect(fact).to_be_visible()
+        said = panel.locator(".kit-say[aria-live]")
+        # No gist scope: one fact line, the command behind Details; the file still downloads.
+        with page.expect_request(lambda r: r.url.endswith(LINK)) as asked:
+            share.click()
+        assert asked.value.post_data_json == {"text": kit}
+        expect(said).to_have_text("The GitHub CLI cannot make gists yet.")
+        expect(panel.get_by_role("button", name="Copy again")).to_be_hidden()
+        panel.locator(".kit-check .kit-more > summary").click()
+        expect(panel.locator(".kit-check .kit-more .mono")).to_have_text(
+            "gh auth refresh -h github.com -s gist"
+        )
+        expect(panel.get_by_role("button", name="Download", exact=True)).to_be_visible()
+        assert (linker.ran / "stdin").read_bytes() == kit.encode()
+        # Signed in with the scope: the link to the revision is made and copied.
+        fake_gh(linker.ran, f'echo "{GIST_LINK}"')
+        with page.expect_response(lambda r: r.url.endswith(LINK)) as answer:
+            share.click()
+        assert answer.value.json() == {"link": f"{GIST_LINK}/{REVISION}"}
+        expect(said).to_have_text("Link copied")
+        assert page.copied() == f"{GIST_LINK}/{REVISION}"
+        expect(panel.get_by_role("button", name="Copy again")).to_be_visible()
+        opens = panel.get_by_role("link", name="Open on GitHub")
+        expect(opens).to_have_attribute("href", f"{GIST_LINK}/{REVISION}")
+        expect(opens).to_have_attribute("target", "_blank")
+        expect(fact).to_be_visible()
+        panel.locator(".kit-check .kit-more > summary").click()
+        expect(panel.locator(".kit-check .kit-more .mono")).to_have_text(f"{GIST_LINK}/{REVISION}")
+        panel.get_by_role("button", name="Copy again").click()
+        expect(said).to_have_text("Link copied")
+        assert [(url.endswith(LINK), status) for url, status in page.refused] == [(True, 409)]
+        assert "gist create" in " ".join((linker.ran / "args").read_text().split("\0"))
+
+
 def test_a_kit_with_files_adds_a_skill_and_undo_takes_it_away(browser, mixed, recipient, tmp_path):
     saved = tmp_path / "download" / "kitden-kit-website.json"
     saved.parent.mkdir()
@@ -1139,6 +1232,126 @@ def test_a_kit_with_files_adds_a_skill_and_undo_takes_it_away(browser, mixed, re
             undo.get_by_role("button", name="Undo", exact=True).click()
         wait_until(lambda: files_of(skills) == before, 15)
     assert files_of(skills) == before
+
+
+FETCH = "/api/kits/fetch"
+GIST_ID = "0123456789abcdef0123"
+GIST_RAW = f"https://gist.githubusercontent.com/someone/{GIST_ID}/raw/{REVISION}/kitden-kit.json"
+
+
+@pytest.fixture
+def link_recipient(tmp_path, monkeypatch):
+    """Sandbox B; a Kit link's file is read from `served.gists` (address to bytes), and each
+    address asked is listed in `served.asked`. Nothing goes to the network."""
+    gists: dict[str, bytes] = {}
+    asked: list[str] = []
+
+    def get(address: str) -> bytes:
+        asked.append(address)
+        if address not in gists:
+            raise kit_link.Status(404)
+        return gists[address]
+
+    with sandbox_page(make_sandbox_b, tmp_path / "b", monkeypatch, get_link=get) as served:
+        served.gists, served.asked = gists, asked
+        yield served
+
+
+def test_a_gist_link_from_the_start_address_waits_for_open(
+    browser, mixed, link_recipient, tmp_path
+):
+    # L109's file, as the sender downloads it, is the gist's file at its revision.
+    saved = tmp_path / "download" / "kitden-kit-website.json"
+    saved.parent.mkdir()
+    with open_tab(browser, mixed.url) as page:
+        panel = open_share(page, mixed)
+        include_files(page, panel)
+        with page.expect_download() as saving:
+            panel.get_by_role("button", name="Download", exact=True).click()
+        saving.value.save_as(saved)
+    link_recipient.gists[GIST_RAW] = saved.read_bytes()
+    link = f"https://gist.github.com/someone/{GIST_ID}/{REVISION}"
+    # As `kitden open <link>` opens it: the start link, through its redirect, with the fragment.
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    fetches: list = []
+    context.on("request", lambda r: r.url.endswith(FETCH) and fetches.append(r))
+    page, errors = new_tab(context, f"{link_recipient.url}#kit=someone/{GIST_ID}/{REVISION}")
+    try:
+        panel = page.locator("#drawer")
+        expect(panel.get_by_role("heading", name="Compare a Kit")).to_be_visible()
+        field = panel.get_by_role("textbox", name="Kit link")
+        expect(field).to_have_value(link)
+        expect(page.get_by_role("link", name="Library", exact=True)).to_have_attribute(
+            "aria-current", "page"
+        )
+        assert GIST_ID not in page.url
+        # Nothing is read before Open, also once the project and the client are picked.
+        pick_project(panel, "api")
+        panel.get_by_role("group", name="Client").get_by_role("button", name="Codex").click()
+        assert fetches == [] and link_recipient.asked == []
+        with (
+            page.expect_response(lambda r: r.url.endswith(COMPARE)),
+            page.expect_response(lambda r: r.url.endswith(FETCH)) as fetched,
+        ):
+            panel.get_by_role("button", name="Open", exact=True).click()
+        assert fetched.value.request.post_data_json == {"link": link}
+        assert link_recipient.asked == [GIST_RAW]
+        # The same rows as L109.
+        expect(panel.locator(".kit-list.kit-wait")).to_have_count(0)
+        expect(panel.locator("header p.muted")).to_have_text("website")
+        expect(kit_row(panel, PRIVATE_SKILL).locator(".st")).to_have_text("Missing")
+        expect(kit_tick(panel, PRIVATE_SKILL)).to_be_visible()
+        expect(kit_row(panel, "lint").locator(".st")).to_have_text("Yours differs")
+        expect(kit_tick(panel, "lint")).to_have_count(0)
+        # Open is off only while its read runs.
+        expect(panel.get_by_role("button", name="Open", exact=True)).to_be_enabled()
+        assert len(fetches) == 1
+        assert GIST_ID not in page.url
+        # An edit of the link drops the rows and the name at once; nothing is read before Open.
+        field.fill(f"https://gist.github.com/someone/{GIST_ID}")
+        expect(kit_row(panel, PRIVATE_SKILL)).to_have_count(0)
+        expect(panel.locator("header p.muted")).to_be_hidden()
+        assert len(fetches) == 1
+        # A Kit link put in the address later leaves it at once and waits in the field too.
+        page.evaluate(f"location.hash = '#kit=someone/{GIST_ID}'")
+        expect(page).to_have_url(re.compile(r"#library$"))
+        expect(panel.get_by_role("textbox", name="Kit link")).to_have_value(
+            f"https://gist.github.com/someone/{GIST_ID}"
+        )
+        assert len(fetches) == 1 and link_recipient.asked == [GIST_RAW]
+    finally:
+        context.close()
+    if errors:
+        pytest.fail("The page had errors:\n" + "\n".join(errors))
+
+
+def test_a_link_put_in_the_address_while_the_page_starts_wins(browser, link_recipient):
+    # The start read of /api/about is held, so the page is still starting when B is put in.
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    held: list = []
+    context.route("**/api/about", lambda route: held.append(route))
+    fetches: list = []
+    context.on("request", lambda r: r.url.endswith(FETCH) and fetches.append(r))
+    other = "f" * 32
+    page, errors = new_tab(context, f"{link_recipient.url}#kit=someone/{GIST_ID}")
+    try:
+        deadline = time.monotonic() + 15
+        while not held:  # Playwright hands over the held request while it waits
+            assert time.monotonic() < deadline, "the page did not ask /api/about"
+            page.wait_for_timeout(50)
+        # One change of the address: the browser sends popstate and hashchange.
+        page.evaluate(f"location.hash = '#kit=other/{other}'")
+        expect(page).to_have_url(re.compile(r"#library$"))
+        held[0].continue_()
+        panel = page.locator("#drawer")
+        field = panel.get_by_role("textbox", name="Kit link")
+        expect(field).to_have_value(f"https://gist.github.com/other/{other}")
+        expect(page).to_have_url(re.compile(r"#library$"))
+        assert fetches == [] and link_recipient.asked == []
+    finally:
+        context.close()
+    if errors:
+        pytest.fail("The page had errors:\n" + "\n".join(errors))
 
 
 # --- Pick missing skills, check their sources, add them through the tray --------------------------

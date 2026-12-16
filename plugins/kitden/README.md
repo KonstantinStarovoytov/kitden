@@ -103,9 +103,12 @@ not read.
 The page that `open` starts can also make and compare a Kit file (`kitden-kit-<name>.json`), a
 list of public skills, plugins and servers (the page makes one from skills and plugins; servers
 cannot be shared from it yet). With **Include files** on, it also reads the text of your own
-skills you tick and puts it in the file, after showing it to you; `kitden show` and the MCP
-server do not read Kits. The page compares a Kit on this computer, with only the project and
-client you choose, and keeps nothing of it. It can add a Kit's missing skills to that project:
+skills you tick and puts it in the file, after showing it to you. **Share link** runs your own
+`gh` to put that file in a secret gist in your GitHub account; anyone with the link can read it,
+and Kitden never reads your GitHub token. Opening a Kit link reads that gist's one file from
+`gist.githubusercontent.com`, with no sign-in. `kitden show` and the MCP server do not read
+Kits. The page compares a Kit on this computer, with only the project and client you choose,
+and keeps nothing of it. It can add a Kit's missing skills to that project:
 it checks them on GitHub at the Kit's commit only when you ask, then adds them through preview,
 Apply and Undo. A Kit file
 may also carry the text of someone's own skills; such a skill is checked on this computer only,

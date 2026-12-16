@@ -68,6 +68,47 @@ each file's text as plain text, never as markup. Kitden does not run the files w
 them. Claude Code may run a skill's `hooks` or `` !`command` `` lines once it loads the skill.
 Kitden guesses this from the text and the check says so: read the files before you add one.
 
+## Share link
+
+**Share link** is the one step where Kitden sends a person's text to another company. On that
+press, `POST /api/kits/link` takes the Kit file the review shows and checks it again before
+anything runs: it must pass the same strict check as an opened Kit, and no name, path or text
+in it may look like a secret, by the same check that leaves a skill out of a Kit with files. A
+file made by hand is checked the same way. The check is a guess: it misses secrets it does not
+know the shape of, so read what the review shows. Only then does Kitden run the person's own
+`gh gist create` once, with the exact bytes on standard input, a secret gist, bound to
+github.com, without any GitHub token or debug switch from Kitden's environment, with `gh`'s usage
+reports off (`GH_TELEMETRY=false`), in a process group of its own that is stopped with its
+helpers after 60 seconds. Kitden never reads or keeps a token and never tries again by itself.
+Of what `gh` prints, it shows only the gist's address, once it has a gist address's shape;
+nothing else `gh` prints is shown, kept or logged. An outcome that does not prove nothing was
+sent (an unknown failure, an output cut at its limit, a file not taken whole, a lost answer)
+says to check your gists before trying again. One run at a time, and the page sends no other
+press while one is out, also from a review opened again; never in the demo.
+
+## Open a Kit link
+
+Here the person's text never becomes the address Kitden reads: Kitden builds one fixed address
+from three checked parts. `POST /api/kits/fetch` takes the link as a JSON string and accepts
+only the whole shape `https://gist.github.com/<user>/<id>` with an optional 40-character
+revision; anything else is refused before any request. That address is
+`https://gist.githubusercontent.com/<user>/<id>/raw/[<revision>/]kitden-kit.json`, so no other
+host, scheme, port, path or query can be reached, whatever is pasted, put in the page's address
+or sent to the route. It sends one GET with no cookie, sign-in or token, follows no redirect,
+keeps the certificate check, reads at most 2 MiB and one byte, and refuses a body cut short of its
+declared length, a length that is not a number, or two lengths that differ. The page gets its
+answer within 20 seconds; a read that hangs longer keeps the one slot until it ends, and links
+opened meanwhile are refused. The page sends none while one is out. Never in the demo. The text
+goes through the same checks as a Kit file opened from disk and is shown only as text. The page
+shows fixed words for every failure, never what the server said.
+
+Kitden writes the link nowhere on disk and logs it nowhere; the page holds it in the field until
+the drawer closes or the link is edited. `kitden open <link>` passes it in the address's `#`
+part, which the browser does not send to the page's server; the page removes it from the
+address, also when it is put there later. Your shell history keeps the `kitden open <link>`
+command, and your browser's history may keep the address it opened. After **Share link**, your
+clipboard holds the link until you copy something else.
+
 ## What happens next
 
 Kitden has one maintainer. You get an answer within 7 days. A confirmed problem is fixed in a

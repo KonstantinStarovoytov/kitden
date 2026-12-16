@@ -145,6 +145,25 @@ def name_lookups(request, monkeypatch):
     yield from guarded_lookups(monkeypatch)
 
 
+@pytest.fixture(autouse=True)
+def kit_link_guard(monkeypatch):
+    """No test reaches the network through Open a Kit link: the real opener is replaced by one
+    that answers nothing, and a test that reached it fails. Tests hand in a table `get`."""
+    from kitden import kit_link
+
+    reached: list[str] = []
+
+    class Refuse:
+        def open(self, request, timeout=None):
+            reached.append(request.full_url)
+            raise OSError("not in a test")
+
+    monkeypatch.setattr(kit_link, "_opener", Refuse)
+    yield reached
+    if reached:
+        pytest.fail(f"a test reached the real Kit link fetch: {reached}")
+
+
 def guarded_lookups(monkeypatch):
     """Addresses and localhost resolve as usual, other names from `NameLookups`, which it
     yields; a connection outside this computer is refused, and when it resumes after the test

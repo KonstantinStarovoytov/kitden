@@ -346,6 +346,63 @@ def test_no_command_means_open(tmp_path, monkeypatch):
     assert opened == ["http://127.0.0.1:47899/?token=tok"]
 
 
+@pytest.mark.parametrize(
+    "link",
+    [
+        "0123456789abcdef0123",
+        "https://example.com/someone/0123456789abcdef0123",
+        "https://gist.github.com/someone/0123456789abcdef0123?x=1",
+        "http://gist.github.com/someone/0123456789abcdef0123",
+    ],
+)
+def test_open_with_a_bad_link_starts_nothing(tmp_path, monkeypatch, capsys, link):
+    monkeypatch.setattr(page, "start_background", lambda *a: pytest.fail("started a page"))
+    monkeypatch.setattr(cli.webbrowser, "open", lambda url: pytest.fail("opened a browser"))
+    assert main(["open", link, "--home", str(tmp_path)]) == cli.EXIT_USAGE
+    out = capsys.readouterr()
+    assert out.err == "Use a gist.github.com link.\n"
+    assert out.out == ""
+    assert not page.data_dir(tmp_path).exists()
+
+
+def test_open_with_a_gist_link_opens_the_fragment_and_prints_none(tmp_path, monkeypatch, capsys):
+    gist, revision = "0123456789abcdef0123", "b" * 40
+    lock = _hold_page(tmp_path)
+    opened = []
+    monkeypatch.setattr(cli.webbrowser, "open", opened.append)
+    try:
+        assert (
+            main(["open", f"https://gist.github.com/someone/{gist}", "--home", str(tmp_path)]) == 0
+        )
+        link = f"https://gist.github.com/someone/{gist}/{revision}"
+        assert main(["open", link, "--home", str(tmp_path)]) == 0
+        # Without a browser, the Kit link is not passed on.
+        assert main(["open", link, "--no-browser", "--home", str(tmp_path)]) == 0
+    finally:
+        lock.release()
+    assert opened == [
+        f"http://127.0.0.1:47899/?token=tok#kit=someone/{gist}",
+        f"http://127.0.0.1:47899/?token=tok#kit=someone/{gist}/{revision}",
+    ]
+    out = capsys.readouterr()
+    assert out.out == "Kitden: http://127.0.0.1:47899/?token=tok\n" * 3
+    assert gist not in out.out and gist not in out.err
+    assert out.err == "The Kit link is opened only in the browser.\n"
+
+
+def test_start_link_puts_the_kit_link_in_the_fragment():
+    from kitden.kit_link import GistLink
+
+    record = {"port": 47899, "token": "tok"}
+    assert page.start_link(record) == "http://127.0.0.1:47899/?token=tok"
+    assert page.start_link(record, GistLink("a-b", "0" * 32, None)) == (
+        f"http://127.0.0.1:47899/?token=tok#kit=a-b/{'0' * 32}"
+    )
+    assert page.start_link(record, GistLink("a", "0" * 20, "c" * 40)).endswith(
+        f"#kit=a/{'0' * 20}/{'c' * 40}"
+    )
+
+
 def test_serve_opens_the_running_page_instead_of_a_second_one(tmp_path, monkeypatch):
     lock = _hold_page(tmp_path)
     monkeypatch.setattr(cli, "run_server", lambda *a, **kw: pytest.fail("started a second page"))

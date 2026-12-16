@@ -9,6 +9,7 @@ import { renderContext } from "./context.js";
 import { drawTray, initDock } from "./dock.js";
 import { renderGateway } from "./gateway.js";
 import { startGlow } from "./glow.js";
+import { addressHandler, addressLinks, openKitLink, takeKitLink } from "./kits.js";
 import { initLibraryDetails } from "./library-details.js";
 import { loadLibrary, loadLibraryFor, morphOnNextRender, raceSlow, renderLibrary, settleRows, showSources, snapshotRows } from "./library.js";
 import { startLogo } from "./logo.js";
@@ -365,9 +366,26 @@ function listen() {
   new MutationObserver(letGo).observe($("#drawer"), { childList: true, attributeFilter: ["class"] });
 }
 
-// Back, Forward or an edited address (store.js followHash). Unknown places (like the skip link's
-// #main) are ignored; another project closes the panel and is read. On the Gateway another
-// project changes the page in place, as the picker does.
+// A Kit link in the address (#kit=…, from `kitden open <link>` or typed in) leaves it before
+// anything reads it: the address says #library. Returns the link, or null.
+function takeLinkFromAddress() {
+  const given = takeKitLink(location.hash);
+  if (location.hash.startsWith("#kit=")) history.replaceState(null, "", `${location.pathname}${location.search}#library`);
+  return given;
+}
+
+// The start reads (clients, projects, about) a Kit link waits for; the newest address's link
+// opens, never in the demo.
+let startReads = Promise.resolve();
+const wantKitLink = addressLinks((link) => data.demo || openKitLink(link), () => startReads);
+
+// Back, Forward or an edited address. A Kit link is taken out first and, as at the start, waits
+// in its field until Open; nothing is read. Any later address drops a link still waiting.
+const addressChanged = addressHandler({ take: takeLinkFromAddress, follow: fromAddress, want: wantKitLink, here: () => location.href });
+
+// The address followed (store.js followHash). Unknown places (like the skip link's #main) are
+// ignored; another project closes the panel and is read. On the Gateway another project changes
+// the page in place, as the picker does.
 function fromAddress() {
   const change = followHash(location.hash);
   if (!change) return;
@@ -382,6 +400,9 @@ function fromAddress() {
 }
 
 function start() {
+  // A Kit link from `kitden open <link>` (#kit=…) leaves the address before anything reads it:
+  // the page opens on the Library, and the link waits in its field until Open.
+  const kitLinkGiven = takeLinkFromAddress();
   drawIcons();
   let saved = null;
   try { saved = localStorage.getItem(THEME_KEY) || localStorage.getItem(OLD_THEME_KEY); } catch { saved = null; }
@@ -399,8 +420,8 @@ function start() {
     event.preventDefault();
     openPlace(link.dataset.view).catch(reportError);
   });
-  window.addEventListener("hashchange", fromAddress);
-  window.addEventListener("popstate", fromAddress);
+  window.addEventListener("hashchange", addressChanged);
+  window.addEventListener("popstate", addressChanged);
   $(".skip").addEventListener("click", (event) => {
     event.preventDefault();
     $("#main").focus();
@@ -454,7 +475,7 @@ function start() {
   document.fonts?.addEventListener("loadingdone", () => dispatchEvent(new Event("resize")));
   renderPlace();
   // Once per start: whether this is the demo. It answers before the first scan.
-  getJson("/api/about")
+  const aboutRead = getJson("/api/about")
     .then((about) => {
       setSecretsWord(about.secrets);
       data.demo = about.demo === true;
@@ -462,9 +483,12 @@ function start() {
       if (tag) $(".brand").append(tag);
     })
     .catch(() => {});
-  loadShared()
-    .then(refresh)
-    .catch(reportError);
+  const shared = loadShared();
+  shared.then(refresh).catch(reportError);
+  // Once the clients and projects are read; never in the demo.
+  startReads = Promise.all([shared, aboutRead]);
+  startReads.catch(() => {}); // said where each read is used; a link then does not open
+  wantKitLink(kitLinkGiven);
   listen();
 }
 
