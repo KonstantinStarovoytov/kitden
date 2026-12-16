@@ -1318,6 +1318,21 @@ def test_compare_and_resolve_read_the_file_off_the_pages_loop(recipient, monkeyp
     assert on_loop == [False, False]
 
 
+def test_file_details_come_from_the_checked_files_not_the_disk(recipient, monkeypatch):
+    def no_disk(*args, **kwargs):
+        raise OSError("the disk reader is not used here")
+
+    monkeypatch.setattr(app_module, "read_skill", no_disk)
+    (notes,) = resolve(recipient, MIXED, [2]).json()["rows"]
+    assert "reason" not in notes
+    assert notes["description"] == "Notes."
+    assert notes["files"] == [
+        {"path": "SKILL.md", "script": False},
+        {"path": "docs/more.md", "script": False},
+    ]
+    assert [t["path"] for t in notes["texts"]] == ["SKILL.md", "docs/more.md"]
+
+
 def test_the_same_files_say_same_files(recipient):
     (row,) = compare(recipient, package_text(packed("lint", {"SKILL.md": B_LINT}))).json()["rows"]
     assert (row["key"], row["status"], row["reason"]) == (
