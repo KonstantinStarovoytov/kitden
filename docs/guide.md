@@ -358,7 +358,7 @@ you tick any, **Pick skills by task…** to gather them in the List instead.
   after some minutes, not at once. The copied link names one revision; a link without one may
   show an older version for some minutes after an edit. Kitden checks the file for secrets again
   first; that check is a guess. Without `gh`, or when it is not signed in or cannot make gists,
-  the page says so and **Details** show the command to fix it. Not in the demo.
+  the page says so and **Details** show the command or address to fix it. Not in the demo.
 
 **Gather skills by task.** In Library → List, pick a task. A Kit holds skills of one project and
 one client; when Kitden cannot tell which, **Choose project and client…** asks. Add the task's
@@ -397,6 +397,14 @@ named Kit shows its name under the title.
   never replaced.
 - Comparing only reads this computer. Nothing is added, and nothing about the file is kept:
   close the panel and it is gone. After a rescan, **Compare again** reads the rows again.
+
+**Open a Kit link.** For a link that **Share link** made, press **Open a Kit link…** beside
+**Open a Kit…**, paste it and press **Open**. Kitden reads the gist's one file,
+`kitden-kit.json`, with no sign-in, and compares it as a file. A link with a revision always
+reads that revision; one without reads the newest, and may show an older version for some
+minutes after an edit. `kitden open <link>` opens the page with the link in the field; nothing
+is read until **Open**. The command stays in your shell history; pasting the link on the page
+does not. Not in the demo.
 
 ## Add a Kit's missing skills
 

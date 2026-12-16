@@ -79,8 +79,26 @@ know the shape of, so read what the review shows. Only then does Kitden run the 
 `gh gist create` once, with the exact bytes on standard input, a secret gist, bound to
 github.com, without any GitHub token or debug switch from Kitden's environment, in a process
 group of its own that is stopped with its helpers after 60 seconds. Kitden never reads or keeps
-a token, never shows or logs what `gh` prints, and never tries again by itself. The page shows
-the link only when it has a gist address's shape. One run at a time; never in the demo.
+a token and never tries again by itself. Of what `gh` prints, it shows only the gist's address,
+once it has a gist address's shape; nothing else `gh` prints is shown, kept or logged. One run
+at a time; never in the demo.
+
+## Open a Kit link
+
+This is the one place where Kitden reads from an address a person gave, so it never requests
+that address as given. `POST /api/kits/fetch` takes the link as a JSON string and accepts only
+the whole shape `https://gist.github.com/<user>/<id>` with an optional 40-character revision;
+anything else is refused before any request. From those three checked parts Kitden builds the
+one address it reads,
+`https://gist.githubusercontent.com/<user>/<id>/raw/[<revision>/]kitden-kit.json`, so no other
+host, scheme, port, path or query can be reached, whatever is pasted, put in the page's address
+or sent to the route. It sends one GET with no cookie, sign-in or token, follows no redirect,
+keeps the certificate check, reads at most 2 MiB and one byte, and stops after 20 seconds in
+all. One read at a time; never in the demo. The text goes through the same checks as a Kit file
+opened from disk and is shown only as text. The page shows fixed words for every failure, never
+what the server said. The link is not logged or kept, and `kitden open <link>` passes it to the
+page in the address's `#` part, which the browser does not send to the page's server; the page
+then removes it from the address.
 
 ## What happens next
 

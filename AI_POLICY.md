@@ -11,7 +11,8 @@ A Kit file lists skills, plugins and MCP servers for coding agents. Kitden check
 compares it with fixed rules on your computer; no AI model reads it, and Kitden does not
 run the files while importing them. A skill from it is added only after its source is checked
 and you review and apply the change. **Share link** puts a Kit file in a secret GitHub gist with
-your own `gh`; no AI model reads or writes it on the way.
+your own `gh`, and opening a Kit link reads that file back; no AI model reads or writes it on
+the way.
 
 ## Automated reviewers
 

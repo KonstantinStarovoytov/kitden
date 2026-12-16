@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-111 cases with a test · 8 with no test yet.
+112 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1290,8 +1290,23 @@ compares.
 |---|---|---|
 | 1 | Setup: A with a fake `gh` that has no gist scope; the clipboard can be read. Library on website → **Share setup…**; tick review; **Make Kit** | **Share link** beside **Download**; "Anyone with the link can read this Kit." |
 | 2 | **Share link** | The request holds only the Kit's text, which `gh` gets byte for byte; "The GitHub CLI cannot make gists yet."; **Details** show `gh auth refresh -h github.com -s gist`; **Download** stays; no **Copy again** |
-| 3 | The fake `gh` can make gists; **Share link** | "Link copied"; the clipboard holds the gist's address with its revision; **Copy again**; **Open on GitHub** opens it in a new tab; **Details** show the address; the fact line stays |
+| 3 | The fake `gh` can make gists; **Share link** | "Link copied"; the clipboard holds the gist's address with its revision; **Copy again**; **Open on GitHub** links to that address and is set to open in a new tab; **Details** show the address; the fact line stays |
 | 4 | **Copy again** | "Link copied" |
+
+</details>
+<details>
+<summary>L111. A gist link from the start address waits for Open</summary>
+
+**Why:** a link could be read before the person agreed, reach another address, or stay in the page's address<br>
+**Test:** `test_kits.py::test_a_gist_link_from_the_start_address_waits_for_open`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L109; the gist's file at its revision is L109's file, served from a table | — |
+| 2 | Open B's start link with `#kit=someone/<id>/<revision>`, as `kitden open <link>` does | Library; "Compare a Kit" with **Kit link** holding the gist's address; the page's address holds no gist id |
+| 3 | Pick api and Codex | No request to read the link |
+| 4 | **Open** | One request with the link alone; one read, of the gist's `kitden-kit.json` at that revision; the same rows as L109 step 2; the address still holds no gist id |
 
 </details>
 

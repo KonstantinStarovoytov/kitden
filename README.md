@@ -84,7 +84,9 @@ refused, not just hidden. A token or sign-in is given once and checked before Ap
 - **Apply keeps a backup, and Undo puts it back.** Changes keeps the history of what you
   did. If a file changed since, Kitden stops instead of overwriting it.
 - **Everything stays on your computer.** No account, no telemetry. Kitden goes online only for
-  the catalogs you open, the remote servers you add and the sign-in service each names, the MCP Registry on Rescan, an update you
+  the catalogs you open, the remote servers you add and the sign-in service each names, the MCP Registry on Rescan, a Kit's
+  missing skills you ask it to check on GitHub, **Share link** (your `gh` sends the Kit to
+  GitHub), a Kit link you open (one file from `gist.githubusercontent.com`), an update you
   accept, and a check for a newer Kitden, at most once a day. [Privacy](https://github.com/KonstantinStarovoytov/kitden/blob/main/PRIVACY.md).
 - **Secrets Kitden keeps go to the macOS Keychain or your Linux keyring:** tokens you type,
   sign-ins, and the secrets of a server you move into the gateway. Kitden does not look for
