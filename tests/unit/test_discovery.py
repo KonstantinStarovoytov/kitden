@@ -3,6 +3,7 @@
 import hashlib
 import io
 import json
+import os
 import re
 import threading
 import zipfile
@@ -15,9 +16,16 @@ from urllib.error import HTTPError
 import pytest
 from starlette.testclient import TestClient
 
-from kitden import discovery
+from kitden import discovery, kit_files
 from kitden.discovery import Discovery, checked_url, row_key, server_entry
 from kitden.gateways import data_dir
+from kitden.kit_files import (
+    PackageSkill,
+    export_package,
+    files_digest,
+    package_file,
+    read_kit_document,
+)
 from kitden.kits import KitSkill
 from kitden.local_gateway.settings import load_catalog_notes, load_settings
 from kitden.views.inventory import build_inventory
@@ -1892,3 +1900,164 @@ def test_a_walk_error_while_comparing_the_cache_is_a_mismatch(tmp_path, monkeypa
     monkeypatch.setattr(discovery.os, "walk", failing)
     assert isinstance(resolve(source, kit_row()), discovery.KitRecord)
     assert len(seen) == 3  # not trusted: fetched again
+
+
+# --- A skill a Kit file carries: one checked copy, never online -----------------------------
+
+PACKED_MD = "---\ndescription: Notes.\r\n---\r\nUse notes.\r\n"  # no `name:`, CRLF
+
+
+def packed_skill(name="notes", md=PACKED_MD, **more):
+    """A skill as read_kit_document gives it, from a package that passed its checks."""
+    skill = PackageSkill(
+        name,
+        (
+            package_file("SKILL.md", md),
+            package_file("docs/more.md", "More.\r\n"),
+            *(package_file(p, t) for p, t in more.items()),
+        ),
+    )
+    (read,) = read_kit_document(export_package(None, [skill])).skills
+    return read
+
+
+def modes(folder: Path) -> set[tuple[str, int]]:
+    return {(p.relative_to(folder).as_posix(), p.stat().st_mode & 0o777) for p in folder.rglob("*")}
+
+
+def test_package_record_publishes_one_checked_copy(tmp_path, monkeypatch):
+    def offline(*args, **kwargs):
+        raise AssertionError("never online")
+
+    for name in ("download", "read_json", "tree_nodes"):
+        monkeypatch.setattr(discovery, name, offline)
+    source = Discovery(tmp_path)
+    skill = packed_skill()
+    old = os.umask(0)  # the modes are fixed, whatever the umask says
+    try:
+        record = source.package_record(skill, "codex", "p1")
+    finally:
+        os.umask(old)
+    assert isinstance(record, discovery.KitRecord) and record.files is True
+    assert (record.repo, record.commit, record.path) == ("", "", "")
+    made = files_digest(skill.files)
+    assert record.digest == made
+    assert record.id == discovery.package_key("notes", made, "codex", "p1")
+    assert discovery.KIT_ID.fullmatch(record.id)
+    assert record.folder == source.root / "skills" / record.id / "notes"
+    for f in skill.files:
+        assert (record.folder / f.path).read_bytes() == f.text.encode()
+    assert modes(record.folder) == {("SKILL.md", 0o644), ("docs", 0o755), ("docs/more.md", 0o644)}
+    assert record.folder.stat().st_mode & 0o777 == 0o755
+    # One copy, no staging folder, no other place.
+    assert [p.name for p in (source.root / "skills").iterdir()] == [record.id]
+    assert not (source.root / "packages").exists()
+    assert source.kit_record(record.id, "codex", "p1") == record
+    assert source.kit_copy(record) == record.folder
+    # Asked again: the same copy is used.
+    assert source.package_record(skill, "codex", "p1") == record
+    # A copy that fails its check leaves nothing behind.
+    outside = packed_skill("outside", "---\nname: outside\n---\nSee ../shared/rules.md first.\n")
+    assert source.package_record(outside, "codex", "p1") == discovery.KIT_OUTSIDE
+    assert [p.name for p in (source.root / "skills").iterdir()] == [record.id]
+    # Other files at the place: never removed or repaired.
+    (record.folder / "extra.md").write_text("Mine.\n")
+    assert source.package_record(skill, "codex", "p1") == discovery.KIT_CHANGED
+    assert (record.folder / "extra.md").read_text() == "Mine.\n"
+    assert source.kit_record(record.id, "codex", "p1") is None
+    with pytest.raises(discovery.CopyRefusedError):
+        source.kit_copy(record)
+    # A folder with no skill at the place: refused the same way, and kept.
+    other = packed_skill("other", "---\nname: other\n---\nOther.\n")
+    place = (
+        source.root
+        / "skills"
+        / discovery.package_key("other", files_digest(other.files), "codex", "p1")
+    )
+    (place / "other").mkdir(parents=True)
+    assert source.package_record(other, "codex", "p1") == discovery.KIT_CHANGED
+    assert (place / "other").is_dir() and not any((place / "other").iterdir())
+    # A linked skills folder is not followed.
+    linked = Discovery(tmp_path / "other")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    linked.root.mkdir(parents=True)
+    (linked.root / "skills").symlink_to(elsewhere)
+    assert linked.package_record(skill, "codex", "p1") == discovery.KIT_INCOMPLETE
+    assert list(elsewhere.iterdir()) == []
+
+
+def test_a_file_record_with_other_modes_is_not_used(tmp_path):
+    source = Discovery(tmp_path)
+    record = source.package_record(packed_skill(), "codex", "p1")
+    assert isinstance(record, discovery.KitRecord)
+    (record.folder / "SKILL.md").chmod(0o755)
+    assert source.kit_record(record.id, "codex", "p1") is None
+    assert source.package_record(packed_skill(), "codex", "p1") == discovery.KIT_CHANGED
+    with pytest.raises(discovery.CopyRefusedError):
+        source.kit_copy(record)
+
+
+def test_a_linked_discovery_folder_is_not_followed(tmp_path):
+    source = Discovery(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    source.root.parent.mkdir(parents=True)
+    source.root.symlink_to(elsewhere)
+    assert source.package_record(packed_skill(), "codex", "p1") == discovery.KIT_INCOMPLETE
+    assert list(elsewhere.iterdir()) == []
+
+
+@pytest.mark.parametrize("part", ["record", "skills", "discovery"])
+def test_a_checked_copy_moved_behind_a_link_is_refused_everywhere(tmp_path, part):
+    source = Discovery(tmp_path)
+    skill = packed_skill()
+    record = source.package_record(skill, "codex", "p1")
+    assert isinstance(record, discovery.KitRecord)
+    # The same files, moved away, with a link to them where the folder was.
+    moved = {
+        "record": record.folder.parent,
+        "skills": record.folder.parent.parent,
+        "discovery": source.root,
+    }[part]
+    away = tmp_path / "away"
+    moved.rename(away)
+    moved.symlink_to(away)
+    assert (record.folder / "SKILL.md").read_bytes() == skill.files[0].text.encode()
+    assert source.kit_record(record.id, "codex", "p1") is None
+    with pytest.raises(discovery.CopyRefusedError):
+        source.kit_copy(record)
+    assert source.package_record(skill, "codex", "p1") == discovery.KIT_INCOMPLETE
+
+
+def test_a_link_in_a_checked_copy_is_refused_before_its_skill_md_is_read(tmp_path, monkeypatch):
+    source = Discovery(tmp_path)
+    record = source.package_record(packed_skill(), "codex", "p1")
+    assert isinstance(record, discovery.KitRecord)
+    outside = tmp_path / "outside.md"
+    outside.write_text("Outside.\n")
+    (record.folder / "SKILL.md").unlink()
+    (record.folder / "SKILL.md").symlink_to(outside)
+    read = []
+    monkeypatch.setattr(
+        discovery, "declared_name", lambda text: read.append(text) or ("none", None)
+    )
+    assert source.kit_record(record.id, "codex", "p1") is None
+    assert read == []
+
+
+@pytest.mark.parametrize("pad", [512 * 1024 - 100, 512 * 1024 + 100])
+@pytest.mark.parametrize(
+    ("path", "text", "outside"),
+    [
+        ("notes.txt", "Uses ${CLAUDE_PLUGIN_ROOT}/x.md.\n", True),
+        ("docs/deep/a.md", "See ../../../rules.md.\n", True),
+        ("docs/deep/a.md", "See ../../SKILL.md.\n", False),
+    ],
+)
+def test_a_text_outside_its_folder_is_refused_at_any_size(tmp_path, pad, path, text, outside):
+    skill = packed_skill(**{path: "a" * pad + "\n" + text})
+    assert kit_files.uses_outside(skill) is outside
+    made = Discovery(tmp_path).package_record(skill, "codex", "p1")
+    assert (made == discovery.KIT_OUTSIDE) is outside
+    assert outside or isinstance(made, discovery.KitRecord)

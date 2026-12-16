@@ -21,6 +21,7 @@ from kitden.clients.choice import set_client
 from kitden.clients.cursor import REACTIVE_KEY
 from kitden.discovery import Discovery
 from kitden.gateways import data_dir
+from kitden.kit_files import MAX_BYTES, MAX_FILES, PackageSkill, export_package, package_file
 from kitden.kits import KitSkill, compare_kit, export_kit, parse_kit
 from kitden.model import (
     ChangeState,
@@ -28,6 +29,7 @@ from kitden.model import (
     FolderRemoval,
     ItemKind,
     ReadStatus,
+    Scope,
     UnknownReason,
 )
 from kitden.views import kit_sources
@@ -1570,3 +1572,359 @@ def test_an_identity_check_that_fails_gives_no_target(reader_home, monkeypatch, 
 
     monkeypatch.setattr(os.path, "samefile", fails)
     assert kit_target(adapter, str(project)) is None
+
+
+# --- A Kit with files: the sender packs a person's own skills ---------------------------------
+
+
+def pack(home: Path, project: Path, selected, client="claude_code", name=""):
+    held = found(home)
+    return share_candidates(
+        held["inventory"],
+        held["adapters"],
+        held["discovery"],
+        held["changes"],
+        str(project),
+        client,
+        selected,
+        files=True,
+        name=name,
+    )
+
+
+def client_bytes(home: Path) -> dict[str, bytes]:
+    """Every regular file's bytes in the client folders and the projects."""
+    return {
+        str(p): p.read_bytes()
+        for top in (".claude", ".codex", ".agents", ".cursor", "work")
+        for p in sorted((home / top).rglob("*"))
+        if p.is_file() and not p.is_symlink()
+    }
+
+
+def reasons(out) -> dict[str, str]:
+    return {e.item: e.reason for e in out.excluded}
+
+
+def test_files_pack_an_own_skill_and_keep_references(sandbox_a, no_network_or_install):
+    home, project, _ = sandbox_a
+    inventory = build_inventory(home)
+    review = item_id(inventory, "claude_code", "review")
+    private = item_id(inventory, "claude_code", PRIVATE_SKILL)
+    before = client_bytes(home)
+    out = pack(home, project, [review, private])
+    assert [c.ref for c in out.candidates] == [KitSkill("review", PUBLIC, COMMIT, "skills/review")]
+    assert out.excluded == ()
+    text = (home / ".claude/skills" / PRIVATE_SKILL / "SKILL.md").read_bytes().decode()
+    assert [p.item for p in out.packed] == [private]
+    assert out.packed[0].skill.name == PRIVATE_SKILL
+    assert out.packed[0].skill.files == (package_file("SKILL.md", text),)
+    assert client_bytes(home) == before
+
+
+def test_files_off_is_today(sandbox_a):
+    home, project, _ = sandbox_a
+    inventory = build_inventory(home)
+    selected = [item_id(inventory, "claude_code", n) for n in ("review", "lint", PRIVATE_SKILL)]
+    today = share(home, project, selected)
+    held = found(home)
+    off = share_candidates(
+        held["inventory"],
+        held["adapters"],
+        held["discovery"],
+        held["changes"],
+        str(project),
+        "claude_code",
+        selected,
+        None,
+        None,
+        files=False,
+        name="",
+    )
+    assert off == today
+    assert off.packed == ()
+
+
+@needs_limits
+def test_a_skill_with_a_secret_or_a_script_is_left_out_whole(sandbox_a):
+    home, project, _ = sandbox_a
+    skills = home / ".claude/skills"
+
+    def own(name: str, files: dict[str, str]) -> None:
+        write_skill(skills / name, {"SKILL.md": f"---\nname: {name}\n---\nHi.\n", **files})
+
+    own("tok", {"notes.md": "ghp_" + "b" * 36 + "\n"})
+    own("run", {"run.sh": "echo hi\n"})
+    own("lnk", {})
+    (skills / "lnk/other.md").symlink_to(skills / "lnk/SKILL.md")
+    write_skill(skills / "far", {"SKILL.md": "---\nname: far\n---\nSee ../../x.md\n"})
+    write_skill(skills / "two", {"SKILL.md": "---\nname: two\nname: two\n---\nHi.\n"})
+    own("bad", {})
+    (skills / "bad/notes.md").write_bytes(b"\xff")
+    own("ro", {f"{MARK}.md": "Hi.\n"})
+    (skills / "ro" / f"{MARK}.md").chmod(0)
+    inventory = build_inventory(home)
+    names = ("tok", "run", "lnk", "far", "two", "bad", "ro")
+    ids = {n: item_id(inventory, "claude_code", n) for n in names}
+    out = pack(home, project, list(ids.values()))
+    assert out.packed == ()
+    assert reasons(out) == {
+        ids["tok"]: kit_sources.FILES_SECRET,
+        ids["run"]: kit_sources.FILES_KIND,
+        ids["lnk"]: kit_sources.FILES_LINK,
+        ids["far"]: kit_sources.FILES_OUTSIDE,
+        ids["two"]: kit_sources.FILES_NAME,
+        ids["bad"]: kit_sources.FILES_KIND,
+        ids["ro"]: kit_sources.FILES_UNREAD,
+    }
+    assert not any(MARK in e.reason for e in out.excluded)
+
+
+def test_linked_plugin_and_built_in_skills_do_not_travel(sandbox_a):
+    home, _, _ = sandbox_a
+    project = home / "work/api"
+    skills = home / ".claude/skills"
+    write_skill(home / "elsewhere/linked", {"SKILL.md": "---\nname: linked\n---\nHi.\n"})
+    (skills / "linked").symlink_to(home / "elsewhere/linked")
+    write_skill(home / "elsewhere", {"half.md": "---\nname: half\n---\nHi.\n"})
+    (skills / "half").mkdir()
+    (skills / "half/SKILL.md").symlink_to(home / "elsewhere/half.md")
+    write_skill(home / ".codex/skills/.system/imagegen", {"SKILL.md": "---\nname: imagegen\n---\n"})
+    inventory = build_inventory(home)
+    linked = item_id(inventory, "claude_code", "linked")
+    half = item_id(inventory, "claude_code", "half")
+    part = item_id(inventory, "claude_code", "brainstorming")
+    out = pack(home, project, [linked, half, part])
+    assert out.packed == ()
+    assert reasons(out) == {
+        linked: kit_sources.FILES_LINKED,
+        half: kit_sources.FILES_LINKED,
+        part: PLUGIN_PART,
+    }
+    built_in = item_id(inventory, "codex", "imagegen")
+    out = pack(home, project, [built_in], client="codex")
+    assert (out.packed, reasons(out)) == ((), {built_in: kit_sources.FILES_NOT_OWN})
+
+
+def test_caps_leave_the_rest_out(sandbox_a):
+    home, project, _ = sandbox_a
+    skills = home / ".claude/skills"
+
+    def three(name: str) -> None:
+        write_skill(
+            skills / name,
+            {"SKILL.md": f"---\nname: {name}\n---\nHi.\n", "a.md": "A.\n", "b.md": "B.\n"},
+        )
+
+    many = [f"s{n:02}" for n in range(33)]
+    for name in [*many, "over"]:
+        three(name)
+    write_skill(skills / "last", {"SKILL.md": "---\nname: last\n---\nHi.\n"})
+    write_skill(skills / "big", {"SKILL.md": "Big.\n", "big.txt": "a" * MAX_BYTES})
+    md = "---\nname: fits\n---\nHi.\n"
+
+    def size(n: int, name: str = "") -> int:
+        files = (package_file("SKILL.md", md), package_file("fill.txt", "a" * n))
+        return len(export_package(None, [PackageSkill("fits", files)], name).encode())
+
+    guess = MAX_BYTES - 1000
+    n = guess + MAX_BYTES - 40 - size(guess)
+    assert size(n) == MAX_BYTES - 40
+    write_skill(skills / "fits", {"SKILL.md": md, "fill.txt": "a" * n})
+    inventory = build_inventory(home)
+    ids = {n: item_id(inventory, "claude_code", n) for n in [*many, "over", "last", "big", "fits"]}
+
+    out = pack(home, project, [ids[n] for n in [*many, "over", "last"]])
+    assert [p.item for p in out.packed] == [ids[n] for n in [*many, "last"]]
+    assert sum(len(p.skill.files) for p in out.packed) == MAX_FILES
+    assert reasons(out) == {ids["over"]: kit_sources.FILES_TOO_MANY}
+
+    out = pack(home, project, [ids["big"]])
+    assert (out.packed, reasons(out)) == ((), {ids["big"]: kit_sources.FILES_TOO_LARGE})
+    # A smaller skill after a too large one still goes.
+    out = pack(home, project, [ids["big"], ids["last"]])
+    assert [p.item for p in out.packed] == [ids["last"]]
+    assert reasons(out) == {ids["big"]: kit_sources.FILES_TOO_LARGE}
+
+    assert [p.item for p in pack(home, project, [ids["fits"]]).packed] == [ids["fits"]]
+    out = pack(home, project, [ids["fits"]], name="Ж" * 60)
+    assert (out.packed, reasons(out)) == ((), {ids["fits"]: kit_sources.FILES_TOO_LARGE})
+
+
+def test_a_nameless_skill_travels_under_its_folder_name(sandbox_a):
+    home, project, _ = sandbox_a
+    write_skill(home / ".claude/skills/plainly", {"SKILL.md": "Keep it plain.\n"})
+    plainly = item_id(build_inventory(home), "claude_code", "plainly")
+    out = pack(home, project, [plainly])
+    assert out.excluded == ()
+    assert [(p.item, p.skill.name) for p in out.packed] == [(plainly, "plainly")]
+
+
+def test_a_folder_swapped_for_a_link_after_the_walk_is_not_followed(sandbox_a, monkeypatch):
+    home, project, _ = sandbox_a
+    folder = home / ".claude/skills/swap"
+    write_skill(folder, {"SKILL.md": "---\nname: swap\n---\nHi.\n", "sub/x.md": "Inside.\n"})
+    write_skill(home / "outside", {"x.md": "Outside.\n"})
+    swap = item_id(build_inventory(home), "claude_code", "swap")
+    real = kit_sources._listed
+
+    def then_swapped(root, budget):
+        listed = real(root, budget)
+        shutil.rmtree(folder / "sub")
+        (folder / "sub").symlink_to(home / "outside")
+        return listed
+
+    monkeypatch.setattr(kit_sources, "_listed", then_swapped)
+    out = pack(home, project, [swap])
+    assert (out.packed, reasons(out)) == ((), {swap: kit_sources.FILES_LINK})
+
+
+@pytest.mark.parametrize("project_skill", [False, True])
+def test_a_parent_swapped_for_a_link_after_the_scan_is_not_followed(sandbox_a, project_skill):
+    home, project, _ = sandbox_a
+    skills = (project if project_skill else home) / ".claude/skills"
+    write_skill(skills / "notes", {"SKILL.md": "---\nname: notes\n---\nHi.\n"})
+    held = found(home)
+    notes = next(
+        i.id
+        for i in held["inventory"].items
+        if (i.client, i.name) == ("claude_code", "notes")
+        and (i.scope is Scope.PROJECT) is project_skill
+    )
+
+    def share_notes():
+        return share_candidates(
+            held["inventory"],
+            held["adapters"],
+            held["discovery"],
+            held["changes"],
+            str(project),
+            "claude_code",
+            [notes],
+            files=True,
+        )
+
+    assert [p.item for p in share_notes().packed] == [notes]
+    # After the scan the skills folder leads to another tree: same skill, one file more.
+    other = home / "other-tree"
+    write_skill(other / "notes", {"SKILL.md": "---\nname: notes\n---\nHi.\n", "extra.md": "X.\n"})
+    skills.rename(home / "moved-away")
+    skills.symlink_to(other)
+    out = share_notes()
+    assert (out.packed, reasons(out)) == ((), {notes: kit_sources.FILES_MOVED})
+
+
+def test_a_skills_folder_linked_before_the_scan_still_travels(sandbox_a):
+    home, project, _ = sandbox_a
+    skills = home / ".claude/skills"
+    write_skill(skills / "notes", {"SKILL.md": "---\nname: notes\n---\nHi.\n"})
+    skills.rename(home / "dotfiles-skills")
+    skills.symlink_to(home / "dotfiles-skills")
+    notes = item_id(build_inventory(home), "claude_code", "notes")
+    assert [p.item for p in pack(home, project, [notes]).packed] == [notes]
+
+
+def test_codex_and_cursor_own_skills_travel(sandbox_a):
+    home, project, _ = sandbox_a
+    write_skill(home / ".agents/skills/cnotes", {"SKILL.md": "---\nname: cnotes\n---\nHi.\n"})
+    write_skill(home / ".cursor/skills/pnotes", {"SKILL.md": "---\nname: pnotes\n---\nHi.\n"})
+    inventory = build_inventory(home)
+    cnotes = item_id(inventory, "codex", "cnotes")
+    pnotes = item_id(inventory, "cursor", "pnotes")
+    assert [p.item for p in pack(home, project, [cnotes], client="codex").packed] == [cnotes]
+    assert [p.item for p in pack(home, project, [pnotes], client="cursor").packed] == [pnotes]
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        '{"version": 1, "apiKey": "sample1234"}',
+        '{"apiKey": "sample1234", "version": 1}',
+        '{\n  "settings": [{"name": "a"}, {"token": "sample1234"}]\n}\n',
+    ],
+)
+def test_a_secret_field_in_any_order_stays_home(sandbox_a, config):
+    home, project, _ = sandbox_a
+    write_skill(
+        home / ".claude/skills/keys",
+        {"SKILL.md": "---\nname: keys\n---\nHi.\n", "config.json": config},
+    )
+    keys = item_id(build_inventory(home), "claude_code", "keys")
+    out = pack(home, project, [keys])
+    assert (out.packed, reasons(out)) == ((), {keys: kit_sources.FILES_SECRET})
+
+
+PADDED = [
+    ("config.yaml", "api_key: sample1234\n"),
+    ("config.yaml", "api_key: sample1234=\n"),
+    ("config.yaml", "api_key: sample1234==\n"),
+    ("config.yaml", 'api_key: "sample1234=="\n'),
+    ("notes.md", "Authorization: Basic sample1234==\n"),
+    ("config.json", '{"api_key":"sample1234=="}'),
+]
+
+
+@pytest.mark.parametrize(("path", "text"), PADDED)
+def test_a_padded_secret_value_stays_home(sandbox_a, path, text):
+    home, project, _ = sandbox_a
+    write_skill(
+        home / ".claude/skills/notes", {"SKILL.md": "---\nname: notes\n---\nHi.\n", path: text}
+    )
+    notes = item_id(build_inventory(home), "claude_code", "notes")
+    out = pack(home, project, [notes])
+    assert (out.packed, reasons(out)) == ((), {notes: kit_sources.FILES_SECRET})
+
+
+def test_a_harmless_field_before_a_version_travels(sandbox_a):
+    home, project, _ = sandbox_a
+    write_skill(
+        home / ".claude/skills/plain",
+        {"SKILL.md": "---\nname: plain\n---\nHi.\n", "a.json": '{"token": "no", "v": "v2b3c4d5"}'},
+    )
+    plain = item_id(build_inventory(home), "claude_code", "plain")
+    assert [p.item for p in pack(home, project, [plain]).packed] == [plain]
+
+
+def test_a_secret_in_a_folder_name_or_a_file_path_stays_home(sandbox_a):
+    home, project, _ = sandbox_a
+    token = "ghp_" + "b" * 36
+    write_skill(home / ".claude/skills" / token, {"SKILL.md": "Hi.\n"})
+    write_skill(
+        home / ".claude/skills/pathy",
+        {"SKILL.md": "---\nname: pathy\n---\nHi.\n", f"{token}.md": "Hi.\n"},
+    )
+    inventory = build_inventory(home)
+    named, pathy = (
+        item_id(inventory, "claude_code", token),
+        item_id(inventory, "claude_code", "pathy"),
+    )
+    out = pack(home, project, [named, pathy])
+    assert out.packed == ()
+    assert reasons(out) == {named: kit_sources.FILES_SECRET, pathy: kit_sources.FILES_SECRET}
+
+
+def test_a_file_skill_named_like_a_shared_reference_is_repeated(sandbox_a):
+    home, project, _ = sandbox_a
+    write_skill(home / ".claude/skills/review-copy", {"SKILL.md": "---\nname: Review\n---\nHi.\n"})
+    inventory = build_inventory(home)
+    review = item_id(inventory, "claude_code", "review")
+    copy = item_id(inventory, "claude_code", "Review")
+    out = pack(home, project, [review, copy])
+    assert [c.item for c in out.candidates] == [review]
+    assert (out.packed, reasons(out)) == ((), {copy: kit_sources.REPEATED})
+
+
+def test_files_leave_out_an_own_skill_that_names_a_home_folder_path(sandbox_a):
+    home, project, _ = sandbox_a
+    private = "Read /Users/alice/private.md\n"
+    write_skill(
+        home / ".claude/skills/homey",
+        {"SKILL.md": "---\nname: homey\n---\nHi.\n", "notes.md": private},
+    )
+    inventory = build_inventory(home)
+    homey = item_id(inventory, "claude_code", "homey")
+    out = pack(home, project, [homey])
+    assert out.packed == ()
+    assert reasons(out) == {homey: kit_sources.FILES_OUTSIDE}
+    assert out.candidates == ()
+    assert "alice" not in repr(out.packed)

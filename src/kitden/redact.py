@@ -4,6 +4,7 @@ Everything shown on the page, printed by `scan`, written to the change log, or r
 MCP server passes through `redact` first.
 """
 
+import bisect
 import json
 import re
 from typing import Any
@@ -160,6 +161,126 @@ def redact_line(line: str) -> str:
     if m and value and not _is_reference(value) and value != SECRET:
         line = f"{line[: m.start('value')]}{SECRET}"
     return line
+
+
+# For text that leaves this computer (a Kit's name, a shared skill's files): a token shape that
+# starts a word, a URL's user:password, a private key block, or a secret field with a real value.
+_SECRET_SHAPES = (
+    *(re.compile(r"(?<![A-Za-z0-9_-])" + shape.pattern) for shape in _TOKEN_SHAPES[:3]),
+    # A short scheme, so a long line is read in linear time, not once per letter.
+    re.compile(r"[A-Za-z][A-Za-z0-9+.-]{0,31}://[^\s/@:]+:[^\s/@]+@"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+)
+# A field: a name, then `:` or `=`. Only a secret-named one is judged, so a wide match is fine.
+_FIELD = re.compile(r"(?<![A-Za-z0-9_-])(?P<name>[A-Za-z0-9_-]+)[\"']?[ \t]*[:=]")
+# Where a genuine next field starts, so the value before it ends: a quoted key (`, "b": `), a key
+# after a comma or bracket (`{a: 1, b: 2}`), or `NAME=value` after a space, `,` or `;`. Never
+# padding (`abc==`), a URL, a query string (`?a=b&c=d`) or `key: ` after a plain space.
+_NEXT = re.compile(
+    r"""(?:^|(?<=[,{\[\s]))["'][A-Za-z0-9_-]+["'][ \t]*:"""
+    r"""|(?<=[,{\[])[ \t]*[A-Za-z0-9_-]+[ \t]*:(?=[\s"']|$)"""
+    r"""|(?:^|(?<=[\s,;]))[A-Za-z0-9_-]+=(?=[^\s="'])""",
+    re.M,
+)
+_FIELD_WORD = re.compile(
+    r"(?i)password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|authorization"
+)
+_REFERENCE_START = ("$", "<", "{", "process.env", "os.environ", "env.")
+# A word of a value: never across a space, quote, `,`, `;`, `:` or `=`, so `abc12345==` is
+# `abc12345`, and a field's value starts on a word's start.
+_WORD = re.compile(r"[^\s\"'`,;:=]+")
+
+
+def _secret_word(word: str) -> bool:
+    """8 or more characters with a letter and a digit, and not a reference to a value."""
+    return (
+        len(word) >= 8
+        and any(c.isalpha() for c in word)
+        and any(c.isdigit() for c in word)
+        and not word.startswith(_REFERENCE_START)
+    )
+
+
+def _secret_value(value: str) -> bool:
+    return any(_secret_word(w) for w in _WORD.findall(value))
+
+
+def _secret_fields(text: str) -> bool:
+    """A secret-named field whose own value holds a secret word. A value runs to the line's end
+    or to a genuine next field (_NEXT) after it; a quoted value first runs to its closing quote.
+    When unsure, a value runs on: that errs toward a secret. Scans the text once for field
+    boundaries and uses binary search for each candidate."""
+    cuts: list[int] | None = None
+    secret_words: list[int] = []  # where each secret word of the text starts
+    line_end = -1
+    quote_at: dict[str, int] = {}  # each quote's next place, found once per stretch of text
+    for m in _FIELD.finditer(text):
+        if not _FIELD_WORD.search(m.group("name")):
+            continue
+        if cuts is None:  # read once, only when a secret-named field is there
+            cuts = [c.start() for c in _NEXT.finditer(text)]
+            secret_words = [w.start() for w in _WORD.finditer(text) if _secret_word(w.group())]
+        if line_end < m.end():
+            line_end = text.find("\n", m.end())
+            line_end = len(text) if line_end < 0 else line_end
+        start = after = m.end()
+        while after < line_end and text[after] in " \t":
+            after += 1
+        if after < line_end and text[after] in "\"'":
+            quote = text[after]
+            if quote_at.get(quote, -1) <= after:
+                found = text.find(quote, after + 1)
+                quote_at[quote] = len(text) if found < 0 else found
+            after = quote_at[quote]
+        n = bisect.bisect_right(cuts, after)
+        end = min(cuts[n], line_end) if n < len(cuts) else line_end
+        # A secret word that starts in the value (one may run past `end`: it counts).
+        n = bisect.bisect_left(secret_words, start)
+        if n < len(secret_words) and secret_words[n] < end:
+            return True
+    return False
+
+
+class _Object(list):
+    """A JSON object as its (key, value) pairs, a repeated key kept."""
+
+
+def _secret_json(value: Any) -> bool:
+    """Every key and value at any depth: a secret-named key with a secret word anywhere in its
+    value, or a key or text value that is a secret as text."""
+    stack: list[tuple[Any, bool]] = [(value, False)]
+    while stack:
+        node, named = stack.pop()
+        if isinstance(node, str):
+            if (named and _secret_value(node)) or _secret_text(node):
+                return True
+        elif isinstance(node, _Object):
+            for key, inner in node:
+                if _secret_text(key):
+                    return True
+                stack.append((inner, named or bool(_FIELD_WORD.search(key))))
+        elif isinstance(node, list):
+            stack.extend((inner, named) for inner in node)
+    return False
+
+
+def _secret_text(text: str) -> bool:
+    return any(shape.search(text) for shape in _SECRET_SHAPES) or _secret_fields(text)
+
+
+def likely_secret(text: str, as_json: bool = False) -> bool:
+    """True when `text` likely holds a secret value. Some harmless text may count too. With
+    `as_json` (a `.json` file), text that reads as JSON is judged key by key."""
+    if any(shape.search(text) for shape in _SECRET_SHAPES):
+        return True
+    if as_json:
+        try:
+            value = json.loads(text, object_pairs_hook=_Object)
+        except (ValueError, RecursionError):
+            pass
+        else:
+            return _secret_json(value)
+    return _secret_fields(text)
 
 
 def masked_command(command: list[str]) -> list[str]:

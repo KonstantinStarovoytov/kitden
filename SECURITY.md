@@ -10,13 +10,14 @@ Say what you did, what happened and which version you run (`kitden --version`).
 ## Kit files
 
 A Kit file (`kitden-kit.json`) comes from someone else. Kitden reads it on this computer with a
-strict check: a file over 64 KiB, with a field it does not know, a repeated key or a value that
-breaks a rule is refused whole, and the error never repeats a value from the file. Comparing a
-Kit reads only this computer and changes nothing. A way around this check is a security
+strict check: a file over its size limit (64 KiB, or 2 MiB for a Kit with files), with a field
+it does not know, a repeated key or a value that breaks a rule is refused whole, and the error
+never repeats a value from the file. The rules are in [docs/kit-format.md](docs/kit-format.md).
+Comparing a Kit reads only this computer and changes nothing. A way around this check is a security
 problem: report it as above.
 
-Before a Kit skill can be added, Kitden reads it from GitHub at exactly the Kit's commit and
-folder, with the same checks as a catalog add: GitHub's hosts only, also for every redirect, no
+Before a Kit's public skill reference can be added, Kitden reads it from GitHub at exactly the
+Kit's commit and folder, with the same checks as a catalog add: GitHub's hosts only, also for every redirect, no
 sign-in, size and file limits, no symbolic links, nothing run. It never falls back to a branch
 or a newer commit. The copy must have a `SKILL.md` whose name is the Kit's, use no files
 outside its folder, and hold no entry named `.git`, no other `SKILL.md` below its top folder
@@ -53,6 +54,19 @@ folder replaced by another real folder at the same path is not caught. The previ
 refuse a copy whose files are not the checked ones, and a folder that appeared at the target is
 never overwritten. The check covers each file's name and bytes, not its mode: a file in
 Kitden's copy that was made executable later is added that way.
+
+A Kit file may also carry the text of someone's own skills (a Kit with files). Such a skill is
+never read online; the GitHub check above is only for the public references in the same Kit.
+Only when the whole file passes the check, and only for a skill that is
+**Missing** here with a free place, does Kitden write its files: once, into a private folder in
+its own `discovery/skills` folder, with modes `0644` for files and `0755` for folders whatever
+the file says (the copy added to a project has the same modes), then check that copy and move it into place with one rename. A copy already
+there that differs is refused and left as it is. A skill you already have under that name is
+never replaced. The add then follows the same preview, Apply and Undo steps as above, and a
+copy whose files or modes changed since the check is refused. Kitden does not run the files
+while importing them. Claude Code may run a skill's `hooks` or `` !`command` `` lines once it
+loads the skill. Kitden guesses this from the text and marks it in the check's answer to the
+page (the page does not show it yet): read the files before you add one.
 
 ## What happens next
 

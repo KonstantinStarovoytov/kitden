@@ -23,7 +23,7 @@ function node(tag) {
 }
 globalThis.document = { createElement: node, createElementNS: (_, tag) => node(tag) };
 
-const { CHOOSE_PROJECT, CONFLICT, FAILED, KIT_MAX, kitRow, kitSession, kitState, NOT_UTF8, PRESENT, readKitFile, rowsLook, TOO_LARGE, WARN } = await import('../../src/kitden/web/static/js/kits.js');
+const { canTick, CHOOSE_PROJECT, CONFLICT, FAILED, KIT_MAX, kitRow, kitSession, kitState, NOT_UTF8, PRESENT, readKitFile, rowsLook, TOO_LARGE, WARN } = await import('../../src/kitden/web/static/js/kits.js');
 
 const SOURCE = readFileSync(new URL('../../src/kitden/web/static/js/kits.js', import.meta.url), 'utf8');
 const row = (key, name = key) => ({ ordinal: 1, name, kind: 'skill', key, status: `S-${key}`, reason: `R-${key}.` });
@@ -904,4 +904,9 @@ test('leaving the review drops its document and any late answer; the picks stay'
   session.forget();
   assert.equal(session.kit, null);
   assert.equal(views.filter((view) => view.state === 'pick').length, 0);
+});
+
+test('a skill a Kit file carries cannot be ticked yet', () => {
+  assert.equal(canTick(row('missing')), true);
+  assert.equal(canTick({ ...row('missing'), has_files: true, files: [] }), false);
 });

@@ -10,24 +10,41 @@ Plugins and servers need a catalog result the sender picked, checked against the
 The ids of catalog results stay here: candidates hold the selected local item's id only.
 """
 
+import errno
 import http.client
 import json
 import os
 import stat
 import zipfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from kitden.changes.actions import SKILL_INSTALL, folder_readers
 from kitden.changes.batch import BATCH
-from kitden.changes.copy_folder import CopyRefusedError, digest
-from kitden.clients.base import found_clients, is_home, skill_name
+from kitden.changes.copy_folder import FINDER_FILE, CopyRefusedError, digest
+from kitden.clients.base import found_clients, is_home, is_own_skill, skill_name
 from kitden.clients.codex import names_above
 from kitden.clients.cursor import STATE_DB
 from kitden.discovery import KIT_ID, Discovery, kit_key
+from kitden.kit_files import (
+    MAX_BYTES,
+    MAX_FILES,
+    PackageFile,
+    PackageSkill,
+    clean_name,
+    declared_name,
+    export_package,
+    name_problem,
+    package_file,
+    path_ok,
+    skill_problem,
+    uses_outside,
+)
 from kitden.kits import (
     COMMIT,
+    MAX_ITEMS,
+    MAX_PATH_PARTS,
     Check,
     Kit,
     KitError,
@@ -38,6 +55,7 @@ from kitden.kits import (
     LocalScope,
     LocalSkill,
     _identity,
+    _name_ok,
     export_kit,
 )
 from kitden.marketplace_link import repo_of
@@ -53,6 +71,7 @@ from kitden.model import (
     ReadStatus,
     Scope,
 )
+from kitden.redact import likely_secret
 from kitden.system import cursor_state_dir
 from kitden.views.effective import column_of, effective_view
 from kitden.views.library import problem_project
@@ -85,6 +104,34 @@ PICKABLE = frozenset({NO_REFERENCE, NOT_DOWNLOADED, DIFFERENT, NOT_THIS, SEARCH_
 # The label of a skill shared by the sender's own choice of a catalog result.
 MATCHES = "Matches this public copy"
 REGISTRY = "Official MCP Registry"  # discovery.registry_rows' source
+# Why a skill does not travel as files. Fixed words: never a path, a file name or an error.
+FILES_NOT_OWN = "Only your own skills travel as files"
+FILES_LINKED = "Linked skills do not travel yet"
+FILES_KIND = "Has a file that cannot travel"
+FILES_LINK = "Has a link or a special file"
+FILES_MORE = "Holds more than one skill or a plugin"
+FILES_OUTSIDE = "Uses files outside its folder"
+FILES_NAME = "Its SKILL.md name is unclear"
+FILES_SECRET = "May hold a secret"  # noqa: S105 - words, not a password
+FILES_TOO_MANY = "Too many files for one Kit"
+FILES_TOO_LARGE = "Too large for one Kit"
+FILES_UNREAD = "Its files could not be read"
+FILES_MOVED = "Changed since the last scan"
+# The reasons after which a selected skill may still travel as files.
+FILE_READY = frozenset(
+    {
+        NO_REFERENCE,
+        CHANGED,
+        DIFFERENT,
+        RENAMED,
+        UNCHECKED,
+        NOT_DOWNLOADED,
+        NOT_REACHED,
+        NOT_THIS,
+        SEARCH_AGAIN,
+        CANNOT_WRITE,
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -103,9 +150,18 @@ class Exclusion:
 
 
 @dataclass(frozen=True)
+class Packed:
+    """A selected own skill (`item`: its inventory id) and the files it travels with."""
+
+    item: str
+    skill: PackageSkill
+
+
+@dataclass(frozen=True)
 class Shareable:
     candidates: tuple[Candidate, ...]
     excluded: tuple[Exclusion, ...]
+    packed: tuple[Packed, ...] = ()
 
 
 # The Kit compared, for an add made from it (Discovery.kit_record): its skill rows, the client
@@ -477,6 +533,227 @@ def _server(discovery: Discovery, item: Item, chosen: str) -> Candidate | Exclus
     return Candidate(item.id, ref) if _shareable(ref) else Exclusion(item.id, CANNOT_WRITE)
 
 
+_DIR = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
+
+
+def _roots(adapters: Mapping, item: Item) -> list[str]:
+    """Where the scan looked for this skill: the project folder, or the client's user-wide
+    skills folder, its home folder and Codex's own folder (CODEX_HOME may be elsewhere)."""
+    if item.scope is Scope.PROJECT:
+        return [item.project] if item.project else []
+    adapter = adapters.get(item.client)
+    if adapter is None:
+        return []
+    own = getattr(adapter, "codex_home", None)
+    return [str(p) for p in (adapter.user_skills(), adapter.home, own) if p is not None]
+
+
+def _open_skill(roots: Sequence[str], folder: Path) -> int | None:
+    """The skill folder the scan found (its real path), opened beneath the real path of one of
+    its `roots` one part at a time, never through a link; None when it is not beneath one, or a
+    part changed since (a link now). A link above the root, there at the scan, is followed."""
+    for root in sorted({_real(r) for r in roots}, key=len, reverse=True):
+        base = root.rstrip(os.sep) + os.sep
+        if str(folder).startswith(base):
+            break
+    else:
+        return None
+    try:
+        fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    except OSError:
+        return None
+    try:
+        for part in str(folder)[len(base) :].split(os.sep):
+            inner = os.open(part, _DIR, dir_fd=fd)
+            os.close(fd)
+            fd = inner
+    except OSError:
+        os.close(fd)
+        return None
+    return fd
+
+
+def _open_in(top: int, path: str, flags: int = os.O_RDONLY | os.O_NONBLOCK) -> int:
+    """Open `path` beneath the held folder `top` one part at a time, never through a link: a
+    folder swapped for a link after the walk is refused, not followed."""
+    *folders, name = path.split("/")
+    fd = top
+    try:
+        for part in folders:
+            inner = os.open(part, _DIR, dir_fd=fd)
+            if fd != top:
+                os.close(fd)
+            fd = inner
+        return os.open(name, flags | os.O_NOFOLLOW, dir_fd=fd)
+    finally:
+        if fd != top:
+            os.close(fd)
+
+
+def _read_file(top: int, path: str, limit: int) -> bytes:
+    """Up to `limit` bytes of one regular file beneath the held folder `top`, never through a
+    link."""
+    fd = _open_in(top, path)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise CopyRefusedError("not a regular file")
+        chunks, size = [], 0
+        while size < limit and (chunk := os.read(fd, min(limit - size, 1 << 20))):
+            chunks.append(chunk)
+            size += len(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
+
+
+def _listed(top: int, budget_files: int) -> list[str] | str:
+    """The relative paths of the files beneath the held skill folder `top`, or why it cannot
+    travel. Each folder is opened beneath `top`, never through a link."""
+    paths: list[str] = []
+    stack = [""]
+    while stack:
+        rel = stack.pop()
+        fd = _open_in(top, rel, _DIR) if rel else top
+        try:
+            with os.scandir(fd) as entries:
+                found = sorted((e.name, e.stat(follow_symlinks=False).st_mode) for e in entries)
+        finally:
+            if fd != top:
+                os.close(fd)
+        for name, mode in found:
+            if stat.S_ISLNK(mode) or not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
+                return FILES_LINK
+            path = f"{rel}/{name}" if rel else name
+            if path.count("/") >= MAX_PATH_PARTS:
+                return FILES_KIND
+            if stat.S_ISDIR(mode):
+                stack.append(path)
+                continue
+            if name == FINDER_FILE:
+                continue
+            paths.append(path)
+            if len(paths) > budget_files:
+                return FILES_TOO_MANY
+    return sorted(paths)
+
+
+def read_own_skill(top: int, budget_files: int, budget_bytes: int) -> tuple[PackageFile, ...] | str:
+    """The files beneath the held skill folder `top` as UTF-8 text, or one fixed reason why
+    they cannot travel. At most `budget_files` files and `budget_bytes` bytes in all are read;
+    nothing is hashed before the limits pass. Never raises for what it finds on disk."""
+    try:
+        paths = _listed(top, budget_files)
+        if isinstance(paths, str):
+            return paths
+        if not all(path_ok(path) for path in paths):
+            return FILES_KIND
+        read: list[tuple[str, bytes]] = []
+        left = budget_bytes
+        for path in paths:
+            data = _read_file(top, path, left + 1)
+            if len(data) > left:
+                return FILES_TOO_LARGE
+            left -= len(data)
+            read.append((path, data))
+        return tuple(package_file(path, data.decode("utf-8")) for path, data in read)
+    except CopyRefusedError:
+        return FILES_LINK
+    except UnicodeDecodeError:
+        return FILES_KIND
+    except OSError as error:
+        return FILES_LINK if error.errno in (errno.ELOOP, errno.ENOTDIR) else FILES_UNREAD
+
+
+SKILL_PROBLEMS = {"name": FILES_NAME, "more": FILES_MORE}
+
+
+def _own_skill(
+    item: Item, roots: Sequence[str], budget_files: int, budget_bytes: int
+) -> PackageSkill | str:
+    """An own skill's files under the name the scan lists, or why it cannot travel. The folder
+    is held open from beneath its `roots` (_open_skill) while it is listed and read."""
+    folder = Path(item.source.path or "").parent
+    top = _open_skill(roots, folder)
+    if top is None:
+        return FILES_MOVED
+    try:
+        files = read_own_skill(top, budget_files, budget_bytes)
+    finally:
+        os.close(top)
+    if isinstance(files, str):
+        return files
+    md = next((f.text for f in files if f.path == "SKILL.md"), None)
+    if md is None:
+        return FILES_KIND
+    found, declared = declared_name(md)
+    name = declared if found == "one" else folder.name
+    if found == "unclear" or name != item.name or not _name_ok(item.name):
+        return FILES_NAME
+    skill = PackageSkill(item.name, files)
+    if problem := skill_problem(skill):
+        return SKILL_PROBLEMS.get(problem, FILES_KIND)
+    if uses_outside(skill):
+        return FILES_OUTSIDE
+    if likely_secret(skill.name) or any(
+        likely_secret(f.path) or likely_secret(f.text, f.path.lower().endswith(".json"))
+        for f in files
+    ):
+        return FILES_SECRET
+    return skill
+
+
+def _not_own(item: Item, client: str) -> str | None:
+    if is_own_skill(item, client):
+        return None
+    unlinked = replace(item, source=replace(item.source, link_path=None))
+    linked = item.source.link_path is not None and is_own_skill(unlinked, client)
+    return FILES_LINKED if linked else FILES_NOT_OWN
+
+
+def _with_files(
+    found: Shareable, here: Mapping[str, Item], client: str, name: str, adapters: Mapping
+) -> Shareable:
+    """Pack the left-out own skills that may travel as files, in selection order. A skill goes
+    whole or not at all, and only when the whole document still fits."""
+    refs = [c.ref for c in found.candidates]
+    try:
+        kit_text = export_kit(refs) if refs else None
+    except KitError:  # these references cannot be written together: the answer says so
+        return found
+    taken = {_identity(ref)[1] for ref in refs if isinstance(ref, KitSkill)}
+    packed: list[Packed] = []
+    excluded: list[Exclusion] = []
+    files = size = 0
+    for left in found.excluded:
+        item = here.get(left.item)
+        if item is None or item.kind is not ItemKind.SKILL or left.reason not in FILE_READY:
+            excluded.append(left)
+            continue
+        if reason := _not_own(item, client):
+            excluded.append(Exclusion(left.item, reason))
+            continue
+        if item.name.lower() in taken:
+            excluded.append(Exclusion(left.item, REPEATED))
+            continue
+        if len(refs) + len(packed) >= MAX_ITEMS:
+            excluded.append(Exclusion(left.item, FILES_TOO_MANY))
+            continue
+        skill = _own_skill(item, _roots(adapters, item), MAX_FILES - files, MAX_BYTES - size)
+        if isinstance(skill, str):
+            excluded.append(Exclusion(left.item, skill))
+            continue
+        try:
+            text = export_package(kit_text, [*(p.skill for p in packed), skill], name)
+        except KitError:  # past 2 MiB: the counts are checked above
+            excluded.append(Exclusion(left.item, FILES_TOO_LARGE))
+            continue
+        packed.append(Packed(left.item, skill))
+        taken.add(skill.name.lower())
+        files += len(skill.files)
+        size = len(text.encode())
+    return Shareable(found.candidates, tuple(excluded), tuple(packed))
+
+
 def share_candidates(
     inventory,
     adapters: Mapping,
@@ -487,15 +764,20 @@ def share_candidates(
     selected: Sequence[str],
     chosen: Mapping[str, str] | None = None,
     fetch: Fetch | None = None,
+    files: bool = False,
+    name: str = "",
 ) -> Shareable:
     """The public references the selected items (inventory ids) may be shared as, and why each
     other one is left out. `chosen` maps an item id to a catalog result id the sender picked.
     `fetch` downloads a picked skill's public copy that is not on this computer yet; pass it
-    only when the sender agreed. Raises ValueError when the project or client cannot be used.
-    Only the selected items of this project and client are read."""
+    only when the sender agreed. With `files`, an own skill with no public reference is packed
+    as files, for a Kit named `name`. Raises ValueError when the project or client cannot be
+    used, or the name is not valid. Only the selected items of this project and client are read."""
     problem = place_problem(inventory, project, client)
     if problem is not None:
         raise ValueError(problem)
+    if name and name_problem(name):
+        raise ValueError("The Kit's name is not valid.")
     chosen = chosen or {}
     loads, hidden = _place_items(inventory, project, client)
     here = {i.id: i for i in loads}
@@ -533,7 +815,8 @@ def share_candidates(
             candidates.append(result)
         else:
             excluded.append(result)
-    return Shareable(tuple(candidates), tuple(excluded))
+    found = Shareable(tuple(candidates), tuple(excluded))
+    return _with_files(found, here, client, clean_name(name), adapters or {}) if files else found
 
 
 def _complete(inventory, client: str, items: list[Item], project: str, homes: list[Path]) -> bool:
@@ -572,6 +855,20 @@ def _local_skill(discovery, origins, item: Item, ref: KitSkill) -> LocalSkill:
         mine = (origin.repo.lower(), origin.commit, origin.path)
         source = "same" if mine == (ref.repo.lower(), ref.commit, ref.path) else "different"
     return LocalSkill(readable=True, enabled=enabled, source=source, content=content)
+
+
+def _packed_skill(item: Item, made: str) -> LocalSkill:
+    """A local copy of a skill a Kit file carries: its files against the file's (`made`).
+    Where it came from is not known."""
+    folder = _folder(item)
+    files = _hash(folder) if folder and item.source.read_status is ReadStatus.OK else None
+    enabled = item.enabled is not Enabled.OFF and item.skill_state != "off"
+    if folder is None or files is None:
+        return LocalSkill(readable=False, enabled=enabled, source="unknown", content="unknown")
+    if item.enabled is Enabled.UNKNOWN:
+        return LocalSkill(readable=True, enabled=True, source="unknown", content="unknown")
+    content: Check = "same" if files == made else "different"
+    return LocalSkill(readable=True, enabled=enabled, source="unknown", content=content)
 
 
 def _same(path: Path, folder: Path) -> bool:
@@ -622,6 +919,7 @@ def local_scope(
     client: str,
     kit: Kit,
     adapters: Mapping | None = None,
+    packed: Mapping[str, str] | None = None,
 ) -> LocalScope:
     """What the chosen project and client hold for the Kit's skills, for kits.compare_kit. Only
     skills with a Kit row's name are read. A project or client that cannot be used makes the
@@ -636,29 +934,42 @@ def local_scope(
     unread folder puts the name in `unread_twins`, and the row is Cannot verify.
 
     With `adapters`, the scope also says where an added skill would go and who reads that
-    folder (target_problem)."""
+    folder (target_problem).
+
+    `packed` maps the names of the skills a Kit file carries to their files' digest: they are
+    looked for as the Kit's skills are, and a copy is compared with those files."""
     problem = place_problem(inventory, project, client)
     if problem is not None:
         return LocalScope(skills={}, complete=False, unavailable=problem)
     rows = {i.name.lower(): i for i in kit.items if isinstance(i, KitSkill)}
+    files = {name.lower(): (name, made) for name, made in (packed or {}).items()}
+    wanted = {
+        **{key: ref.name for key, ref in rows.items()},
+        **{k: n for k, (n, _) in files.items()},
+    }
     loads, hidden = _place_items(inventory, project, client)
     # A hidden same-name copy still counts: it is a second copy here (Multiple copies).
     items = loads + hidden
     named: dict[str, Item] = {}  # one copy per real folder: a shared folder is one copy
     for item in items:
         folder = _folder(item)
-        if item.kind is ItemKind.SKILL and item.name.lower() in rows:
+        if item.kind is ItemKind.SKILL and item.name.lower() in wanted:
             named.setdefault(_real(folder) if folder else item.id, item)
     kit_rows = tuple(rows.values())
     origins = recorded_origins(discovery, changes, set(named), (kit_rows, client, project))
     skills: dict[str, list[LocalSkill]] = {}
     for item in named.values():
-        ref = rows[item.name.lower()]
+        key = item.name.lower()
+        if key in files:
+            name, made = files[key]
+            skills.setdefault(name, []).append(_packed_skill(item, made))
+            continue
+        ref = rows[key]
         skills.setdefault(ref.name, []).append(_local_skill(discovery, origins, item, ref))
     homes = list({a.home for a in (adapters or {}).values()})
     complete = _complete(inventory, client, items, project, homes)
     have = {name.lower() for name in skills}
-    absent = [ref.name for key, ref in rows.items() if key not in have]
+    absent = [name for key, name in wanted.items() if key not in have]
     roots = _skill_roots(adapters, client, project, items)
     known = {_real(f) for i in items if i.kind is ItemKind.SKILL and (f := _folder(i)) is not None}
     if complete and absent:
@@ -670,7 +981,7 @@ def local_scope(
     for key, found in alone.items():
         if len(found) != 1:
             continue
-        name, own = rows[key].name, _folder(found[0])
+        name, own = wanted[key], _folder(found[0])
         # The copy itself, under any root that links to it, is read.
         others = [r for r in roots if own is None or not _same(r / name, own)]
         if any(_unread(root, name, known) for root in others):

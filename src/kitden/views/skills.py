@@ -57,6 +57,8 @@ SHORT_LINE = re.compile(r"^\s+short-description:\s*(.*)$")
 COMMENT = re.compile(r"\s#")  # a YAML comment starts at a `#` after a space
 DOUBLE_QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
 SINGLE_QUOTED = re.compile(r"'((?:[^']|'')*)'")
+# What can end or escape inside a quoted value: a quote, and in double quotes a backslash.
+QUOTE_ENDS = {'"': re.compile(r'[\\"]'), "'": re.compile("'")}
 ESCAPE = re.compile(r"\\(x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)")
 ESCAPES = {
     "0": "\0", "a": "\a", "b": "\b", "t": "\t", "n": "\n", "v": "\v", "f": "\f",
@@ -103,13 +105,19 @@ def front_matter(skill_md: Path, comments: bool = False) -> dict[str, str]:
         text = skill_md.read_text()
     except (OSError, UnicodeDecodeError):
         return {}
+    return front_matter_text(text, comments)
+
+
+def front_matter_text(text: str, comments: bool = False) -> dict[str, str]:
+    """`front_matter` of SKILL.md's text."""
     parts = text.split("---", 2)
     if len(parts) < 3 or parts[0].strip():
         return {}
     out: dict[str, str] = {}
     key = None
     block: list[str] | None = None
-    quoted = ""  # a value as written so far, while its closing quote is on a later line
+    quoted: list[str] = []  # a value as written so far, while its closing quote is on a later line
+    escaped = False
     for line in parts[1].splitlines():
         match = KEY_LINE.match(line)
         if match:
@@ -119,18 +127,50 @@ def front_matter(skill_md: Path, comments: bool = False) -> dict[str, str]:
             block = [] if value in BLOCK_MARKS else None
             if block is None:
                 out[key] = _unquote(_no_comment(value) if comments else value)
-            quoted = value if value[:1] in ('"', "'") and out.get(key) == value else ""
+            quoted, escaped = [], False
+            if value[:1] in ('"', "'") and out.get(key) == value:
+                state, escaped = _goes_on(value[1:], value[0], False)
+                quoted = [value] if state == "open" else []
         elif key and block is not None:
             block.append(line.strip())
         elif key and quoted:
             # As YAML folds it: a line end is a space, a blank line a line break.
             rest = line.strip()
-            quoted += f" {rest}" if rest and not quoted.endswith("\n") else rest or "\n"
-            if (text := _unquote(quoted)) != quoted:
-                out[key], quoted = text, ""
+            piece = f" {rest}" if rest and not quoted[-1].endswith("\n") else rest or "\n"
+            quoted.append(piece)
+            state, escaped = _goes_on(piece, quoted[0][0], escaped)
+            if state == "closed":
+                out[key], quoted = _unquote("".join(quoted)), []
+            elif state == "broken":
+                quoted = []
     if key and block is not None:
         out[key] = " ".join(x for x in block if x)
     return out
+
+
+def _goes_on(piece: str, quote: str, escaped: bool) -> tuple[str, bool]:
+    """How a quoted value written over several lines goes on after its next `piece`: "closed"
+    (now one whole quoted string, as `_unquote` reads it), "broken" (it never will be) or
+    "open", and whether the next piece starts after a lone backslash. Each piece is read once,
+    so a long value is read in linear time."""
+    at, end = 0, len(piece)
+    if escaped:
+        if piece[:1] == "\n":  # a backslash before a line break escapes nothing
+            return "broken", False
+        at = 1
+    special = QUOTE_ENDS[quote]
+    while found := special.search(piece, at):
+        at = found.start()
+        if at == end - 1 and piece[at] == quote:
+            return "closed", False
+        if piece[at] == quote and (quote == '"' or piece[at + 1] != quote):
+            return "broken", False
+        if at == end - 1:  # a backslash last: the next piece's first character is escaped
+            return "open", True
+        if piece[at + 1] == "\n":
+            return "broken", False
+        at += 2  # an escape, or two single quotes
+    return "open", False
 
 
 def _no_comment(value: str) -> str:
