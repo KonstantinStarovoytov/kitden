@@ -9,6 +9,7 @@ without a `format` field is read by `kits.parse_kit`, exactly as before.
 import contextlib
 import hashlib
 import json
+import os
 import re
 import unicodedata
 from collections.abc import Sequence
@@ -20,7 +21,7 @@ from kitden import kits
 from kitden.clients.base import name_in_text
 from kitden.kits import Kit, KitError, KitRow, KitSkill, LocalScope
 from kitden.redact import likely_secret
-from kitden.views.skills import KEY_LINE, front_matter_text
+from kitden.views.skills import KEY_LINE, PATH_UP, front_matter_text
 from kitden.views.words import KIT_REASON, KIT_STATUS
 
 FORMAT = "kitden-kit-with-files"
@@ -200,6 +201,21 @@ def skill_problem(skill: PackageSkill) -> str | None:
     if found == "unclear" or (found == "one" and name != skill.name):
         return "name"
     return None
+
+
+def uses_outside(skill: PackageSkill) -> bool:
+    """A text, of any size, names a file outside the skill's folder or the plugin root. Pure:
+    the sender and the receiver read the same texts the same way."""
+    root = "/skill"
+    for f in skill.files:
+        if "PLUGIN_ROOT" in f.text:
+            return True
+        base = os.path.join(root, os.path.dirname(f.path))
+        for token in PATH_UP.findall(f.text) if "../" in f.text else ():
+            resolved = os.path.normpath(os.path.join(base, token))
+            if resolved != root and not resolved.startswith(root + "/"):
+                return True
+    return False
 
 
 def files_digest(files: Sequence[PackageFile]) -> str:

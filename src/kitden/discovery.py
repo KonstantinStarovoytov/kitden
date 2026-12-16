@@ -30,7 +30,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from kitden.changes.actions import SIGN_IN_LATER, NeedsAccess, access_needed
 from kitden.changes.copy_folder import CopyRefusedError, copy_folder, digest, remove_folder
 from kitden.gateways import data_dir
-from kitden.kit_files import PackageSkill, declared_name, files_digest
+from kitden.kit_files import PackageSkill, declared_name, files_digest, uses_outside
 from kitden.kits import KitSkill
 from kitden.marketplace_link import MARKET_NAME, repo_of
 from kitden.names import NAME
@@ -1001,6 +1001,8 @@ class Discovery:
         checked there and moved into <discovery>/skills/<record id>/<name> in one rename. A
         copy already there is used only when it is the same; anything else there is never
         removed or repaired. Never online."""
+        if uses_outside(skill):  # every text, before anything is written
+            return KIT_OUTSIDE
         made = files_digest(skill.files)
         key = package_key(skill.name, made, client, project)
         with self._kits_lock:

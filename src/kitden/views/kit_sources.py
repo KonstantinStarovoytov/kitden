@@ -39,6 +39,7 @@ from kitden.kit_files import (
     package_file,
     path_ok,
     skill_problem,
+    uses_outside,
 )
 from kitden.kits import (
     COMMIT,
@@ -74,7 +75,6 @@ from kitden.redact import likely_secret
 from kitden.system import cursor_state_dir
 from kitden.views.effective import column_of, effective_view
 from kitden.views.library import problem_project
-from kitden.views.skills import PATH_UP
 
 # Why a selected item is left out. Short, and never a name, path or address.
 NO_REFERENCE = "No public reference"
@@ -664,20 +664,6 @@ def read_own_skill(top: int, budget_files: int, budget_bytes: int) -> tuple[Pack
         return FILES_LINK if error.errno in (errno.ELOOP, errno.ENOTDIR) else FILES_UNREAD
 
 
-def _outside(folder: Path, skill: PackageSkill) -> bool:
-    """A text names a file outside the folder, or the plugin root."""
-    root = os.path.normpath(folder)
-    for f in skill.files:
-        if "PLUGIN_ROOT" in f.text:
-            return True
-        base = os.path.join(root, os.path.dirname(f.path))
-        for token in PATH_UP.findall(f.text) if "../" in f.text else ():
-            resolved = os.path.normpath(os.path.join(base, token))
-            if resolved != root and not resolved.startswith(root + os.sep):
-                return True
-    return False
-
-
 SKILL_PROBLEMS = {"name": FILES_NAME, "more": FILES_MORE}
 
 
@@ -706,7 +692,7 @@ def _own_skill(
     skill = PackageSkill(item.name, files)
     if problem := skill_problem(skill):
         return SKILL_PROBLEMS.get(problem, FILES_KIND)
-    if _outside(folder, skill):
+    if uses_outside(skill):
         return FILES_OUTSIDE
     if likely_secret(skill.name) or any(
         likely_secret(f.path) or likely_secret(f.text, f.path.lower().endswith(".json"))

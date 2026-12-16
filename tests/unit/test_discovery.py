@@ -16,7 +16,7 @@ from urllib.error import HTTPError
 import pytest
 from starlette.testclient import TestClient
 
-from kitden import discovery
+from kitden import discovery, kit_files
 from kitden.discovery import Discovery, checked_url, row_key, server_entry
 from kitden.gateways import data_dir
 from kitden.kit_files import (
@@ -2044,3 +2044,20 @@ def test_a_link_in_a_checked_copy_is_refused_before_its_skill_md_is_read(tmp_pat
     )
     assert source.kit_record(record.id, "codex", "p1") is None
     assert read == []
+
+
+@pytest.mark.parametrize("pad", [512 * 1024 - 100, 512 * 1024 + 100])
+@pytest.mark.parametrize(
+    ("path", "text", "outside"),
+    [
+        ("notes.txt", "Uses ${CLAUDE_PLUGIN_ROOT}/x.md.\n", True),
+        ("docs/deep/a.md", "See ../../../rules.md.\n", True),
+        ("docs/deep/a.md", "See ../../SKILL.md.\n", False),
+    ],
+)
+def test_a_text_outside_its_folder_is_refused_at_any_size(tmp_path, pad, path, text, outside):
+    skill = packed_skill(**{path: "a" * pad + "\n" + text})
+    assert kit_files.uses_outside(skill) is outside
+    made = Discovery(tmp_path).package_record(skill, "codex", "p1")
+    assert (made == discovery.KIT_OUTSIDE) is outside
+    assert outside or isinstance(made, discovery.KitRecord)
