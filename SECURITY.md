@@ -77,11 +77,13 @@ in it may look like a secret, by the same check that leaves a skill out of a Kit
 file made by hand is checked the same way. The check is a guess: it misses secrets it does not
 know the shape of, so read what the review shows. Only then does Kitden run the person's own
 `gh gist create` once, with the exact bytes on standard input, a secret gist, bound to
-github.com, without any GitHub token or debug switch from Kitden's environment, in a process
-group of its own that is stopped with its helpers after 60 seconds. Kitden never reads or keeps
-a token and never tries again by itself. Of what `gh` prints, it shows only the gist's address,
-once it has a gist address's shape; nothing else `gh` prints is shown, kept or logged. One run
-at a time; never in the demo.
+github.com, without any GitHub token or debug switch from Kitden's environment, with `gh`'s usage
+reports off (`GH_TELEMETRY=false`), in a process group of its own that is stopped with its
+helpers after 60 seconds. Kitden never reads or keeps a token and never tries again by itself.
+Of what `gh` prints, it shows only the gist's address, once it has a gist address's shape;
+nothing else `gh` prints is shown, kept or logged. An outcome that does not prove nothing was
+sent (an unknown failure, an output cut at its limit, a file not taken whole, a lost answer)
+says to check your gists before trying again. One run at a time; never in the demo.
 
 ## Open a Kit link
 
@@ -92,13 +94,18 @@ revision; anything else is refused before any request. That address is
 `https://gist.githubusercontent.com/<user>/<id>/raw/[<revision>/]kitden-kit.json`, so no other
 host, scheme, port, path or query can be reached, whatever is pasted, put in the page's address
 or sent to the route. It sends one GET with no cookie, sign-in or token, follows no redirect,
-keeps the certificate check, reads at most 2 MiB and one byte, refuses a body cut short of its
-declared length, and stops after 20 seconds in all. One read at a time: a second is refused at
-once, and the page sends none while one is out. Never in the demo. The text goes through the
+keeps the certificate check, reads at most 2 MiB and one byte, and refuses a body cut short of its
+declared length or with a length that is not a number. The page gets its answer within 20
+seconds; a read that hangs longer keeps the one slot until it ends, and links opened meanwhile
+are refused. The page sends none while one is out. Never in the demo. The text goes through the
 same checks as a Kit file opened from disk and is shown only as text. The page shows fixed words
-for every failure, never what the server said. The link is not logged or kept, and `kitden open
-<link>` passes it to the page in the address's `#` part, which the browser does not send to the
-page's server; the page then removes it from the address.
+for every failure, never what the server said.
+
+Kitden writes the link nowhere on disk and logs it nowhere; the page holds it in the field until
+the drawer closes or the link is edited. `kitden open <link>` passes it in the address's `#`
+part, which the browser does not send to the page's server; the page removes it from the
+address, also when it is put there later. Your shell history keeps the `kitden open <link>`
+command. After **Share link**, your clipboard holds the link until you copy something else.
 
 ## What happens next
 

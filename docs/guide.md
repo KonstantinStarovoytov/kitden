@@ -355,8 +355,10 @@ you tick any, **Pick skills by task…** to gather them in the List instead.
 - **Share link** puts the same file in a secret gist in your own GitHub account, with your
   GitHub CLI (`gh`), and copies its address. Anyone with the link can read the Kit. GitHub keeps
   every edit of a gist, and anyone who can read it can copy it. Deleting the gist stops the link
-  after some minutes, not at once. The copied link names one revision; a link without one may
-  show an older version for some minutes after an edit. Kitden checks the file for secrets again
+  after some minutes, not at once. The copied link names the gist's newest revision when it was
+  made. When `gh` cannot tell it, the page says "Link copied · latest version": that link always
+  shows the newest version, which may be an older one for some minutes after an edit. When
+  Kitden cannot tell whether the gist was made, it says to check your gists before trying again. Kitden checks the file for secrets again
   first; that check is a guess. Without `gh`, or when it is not signed in or cannot make gists,
   the page says so and **Details** show the command or address to fix it. Not in the demo.
 

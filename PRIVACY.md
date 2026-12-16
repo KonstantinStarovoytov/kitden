@@ -69,7 +69,8 @@ nothing from it.
   it on this computer and compares it with the one project and client you choose: the skills
   with the Kit's names, Kitden's own change records and the public copies it downloaded before.
   Comparing does not go online and writes nothing. The file as you opened it, the Kit link and
-  the comparison's result are not kept, logged or added to Changes. A Kit with files also holds
+  the comparison's result are not written to disk, logged or added to Changes; the page holds
+  the link in its field until the drawer closes. A Kit with files also holds
   the text of the skills it carries, and may hold a name for the Kit. Checking one of those
   skills keeps one copy of its files in `discovery/skills/<id>/` in Kitden's folder, like the
   copy a catalog add makes: it stays there even if you add nothing. For a Codex project, Kitden
@@ -174,14 +175,15 @@ nothing from it.
   in the demo.
 - When you press **Share link**, Kitden runs your `gh`, which sends this Kit file to GitHub as
   a secret gist in your account. Anyone with its address can read it. Kitden does not read or
-  keep your GitHub token. It then asks `gh` for the gist's newest revision, to put it in the
-  link. The file is sent as the review shows it, after Kitden checks it again for anything that
+  keep your GitHub token, and turns off `gh`'s usage reports for these runs. It then asks `gh`
+  for the gist's newest revision at that moment, to put it in the link. The file is sent as the review shows it, after Kitden checks it again for anything that
   looks like a secret (a guess). Of what `gh` prints, Kitden shows only the gist's address, once
   it has a gist address's shape; nothing else `gh` prints is shown, kept or logged. Kitden keeps
-  no link. Never in the demo.
+  no link; your clipboard holds it after the copy. Never in the demo.
 - When you open a Kit link, Kitden asks `gist.githubusercontent.com` for that gist's
   `kitden-kit.json`, with no sign-in. The request carries the gist's user name, id and revision
-  only. Never in the demo.
+  only. If you open it with `kitden open <link>`, your shell history keeps that command. Never
+  in the demo.
 - When you choose a public copy for a Kit item, to search a catalog with the words in the box.
   The item's name is put in the box; nothing is sent until you first press Search. After that
   the search follows what you type, as in **+ Add**.

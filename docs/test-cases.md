@@ -1288,7 +1288,7 @@ compares.
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup: A with a fake `gh` that has no gist scope; the clipboard can be read. Library on website → **Share setup…**; tick review; **Make Kit** | **Share link** beside **Download**; "Anyone with the link can read this Kit." |
+| 1 | Setup: A with a fake `gh` that has no gist scope; the clipboard can be read. Library on website → **Share setup…**; tick review; **Make Kit** | **Share link** beside **Download**; "Saves to your GitHub account. Anyone with the link can read it." |
 | 2 | **Share link** | The request holds only the Kit's text, which `gh` gets byte for byte; "The GitHub CLI cannot make gists yet."; **Details** show `gh auth refresh -h github.com -s gist`; **Download** stays; no **Copy again** |
 | 3 | The fake `gh` can make gists; **Share link** | "Link copied"; the clipboard holds the gist's address with its revision; **Copy again**; **Open on GitHub** links to that address and is set to open in a new tab; **Details** show the address; the fact line stays |
 | 4 | **Copy again** | "Link copied" |
@@ -1307,6 +1307,8 @@ compares.
 | 2 | Open B's start link with `#kit=someone/<id>/<revision>`, as `kitden open <link>` does | Library; "Compare a Kit" with **Kit link** holding the gist's address; the page's address holds no gist id |
 | 3 | Pick api and Codex | No request to read the link |
 | 4 | **Open** | One request with the link alone; one read, of the gist's `kitden-kit.json` at that revision; the same rows as L109 step 2; the address still holds no gist id |
+| 5 | Edit the link | The rows and the Kit's name go at once; no request |
+| 6 | Put `#kit=someone/<id>` in the page's address | The address says `#library`; **Kit link** holds that gist's address; no request |
 
 </details>
 
