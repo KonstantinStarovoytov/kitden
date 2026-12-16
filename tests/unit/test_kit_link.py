@@ -309,39 +309,45 @@ def test_fetch_package_reads_one_fixed_address(monkeypatch):
         assert asked == [RAW]
     get, _ = table({RAW: b"x" * kit_link.MAX_BYTES})
     assert len(kit_link.fetch_package(LINK_TEXT, get)) == kit_link.MAX_BYTES
-    # A reader slower than the deadline: the answer comes at the deadline. One fetch at a time:
-    # a second link waits for the first within its own deadline, and asks nothing if that ends.
+    # A reader slower than the deadline: the answer comes at the deadline.
     monkeypatch.setattr(kit_link, "FETCH_SECONDS", 0.3)
     go = threading.Event()
-    get, asked = table({})
     started = time.monotonic()
     assert refused(LINK_TEXT, lambda address: go.wait(10) and b"{}") == kit_link.LINK_FAILED
     assert time.monotonic() - started < 3
-    started = time.monotonic()
-    assert refused(LINK_TEXT, get) == kit_link.LINK_FAILED
-    assert 0.25 < time.monotonic() - started < 3
-    assert asked == []
     go.set()
     wait_until_idle()
-    # A second link while the first is read gets its own true answer once the first ends.
+
+
+def test_a_second_link_while_one_is_read_is_refused_at_once(monkeypatch):
+    """One read at a time: a second request gets the fixed words at once, makes no GET and
+    starts no thread, while the first is still blocked in its `get`."""
     monkeypatch.setattr(kit_link, "FETCH_SECONDS", 5)
-    first_go, first = threading.Event(), []
+    go, first = threading.Event(), []
     reading = threading.Thread(
         target=lambda: first.append(
-            kit_link.fetch_package(LINK_TEXT, lambda a: first_go.wait(5) and b"1")
+            kit_link.fetch_package(LINK_TEXT, lambda address: go.wait(5) and b"1")
         )
     )
     reading.start()
-    deadline = time.monotonic() + 5
-    while not kit_link.fetching():
-        assert time.monotonic() < deadline, "the first fetch did not start"
-        time.sleep(0.01)
-    threading.Timer(0.2, first_go.set).start()
-    get, asked = table({RAW: b"{}"})
-    assert kit_link.fetch_package(LINK_TEXT, get) == "{}"
-    assert asked == [RAW]
-    reading.join(5)
+    try:
+        deadline = time.monotonic() + 5
+        while not kit_link.fetching():
+            assert time.monotonic() < deadline, "the first fetch did not start"
+            time.sleep(0.01)
+        threads = threading.active_count()
+        get, asked = table({RAW: b"{}"})
+        started = time.monotonic()
+        assert refused(LINK_TEXT, get) == kit_link.LINK_FAILED
+        assert time.monotonic() - started < 0.2
+        assert asked == []
+        assert threading.active_count() == threads
+        assert kit_link.fetching()
+    finally:
+        go.set()
+        reading.join(5)
     assert first == ["1"]
+    wait_until_idle()
 
 
 def wait_until_idle() -> None:

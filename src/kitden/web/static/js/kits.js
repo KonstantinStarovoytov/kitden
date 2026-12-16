@@ -28,6 +28,10 @@ const FETCH = "/api/kits/fetch";
 export const KIT_LINK = /^https:\/\/gist\.github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?:[0-9a-f]{20}|[0-9a-f]{32})(?:\/[0-9a-f]{40})?$/;
 export const kitLink = (value) => (typeof value === "string" && KIT_LINK.test(value) ? value : null);
 // `kitden open <link>` gives the link's parts after "#kit=" in the page's start address.
+// The Kit link read that is out, if any (it never fails); null when none is. The server reads
+// one link at a time, so the page sends no second one meanwhile, also from a reopened panel.
+let reading = null;
+export const linkReading = () => reading;
 export const takeKitLink = (hash) => (typeof hash === "string" && hash.startsWith("#kit=") ? kitLink(`https://gist.github.com/${hash.slice(5)}`) : null);
 export const KIT_TITLE = "Compare a Kit";
 export const REPLACE = "Replace file…";
@@ -145,7 +149,7 @@ export function kitState(answer) {
 // also when it began while they were still being asked: they are stale when they come.
 // `drop()` forgets the text; nothing answers after it. `link(value)` reads a Kit link's file
 // and holds its text as `file` would; an answer after another file or `drop()` is dropped.
-// One read at a time: a `link()` while one is out does nothing.
+// One read at a time on the page, across panels: a `link()` while one is out does nothing.
 // The source check of the ticked rows: `check(view)` hears its state, { open (ticks can be used),
 // tickable, picked (ordinals), count, step ("idle", "confirm", "busy" or "done"), results (the
 // resolve rows), message, blocked (the tray holds other rows), ready (every tick passed),
@@ -163,7 +167,6 @@ export function kitSession({
   let client = "";
   let turn = 0;
   let fetchTurn = 0;
-  let fetching = false;
   let askedAt = 0;
   let late = false;
   let last = null;
@@ -263,7 +266,7 @@ export function kitSession({
       return ask();
     },
     async link(value) {
-      if (fetching) return;
+      if (reading) return;
       const mine = ++fetchTurn;
       picked.clear();
       text = null;
@@ -274,15 +277,17 @@ export function kitSession({
         return;
       }
       say({ state: "loading" });
-      let answer = null;
-      fetching = true;
-      try {
-        answer = await post(FETCH, { link });
-      } catch {
-        answer = null;
-      } finally {
-        fetching = false;
-      }
+      const read = (async () => {
+        try {
+          return await post(FETCH, { link });
+        } catch {
+          return null;
+        }
+      })().finally(() => {
+        reading = null;
+      });
+      reading = read;
+      const answer = await read;
       if (mine !== fetchTurn) return;
       const got = answer && answer.ok && answer.data && typeof answer.data.text === "string" ? answer.data.text : null;
       if (got === null) {
@@ -602,6 +607,13 @@ export function openKit(result, { link = null } = {}) {
     const go = el("button", "btn primary small", OPEN);
     go.type = "submit";
     linkForm.append(field, go);
+    const out = linkReading();
+    if (out) {
+      go.disabled = true;
+      out.then(() => {
+        go.disabled = false;
+      });
+    }
     linkForm.addEventListener("submit", (event) => {
       event.preventDefault();
       if (go.disabled) return;

@@ -1428,9 +1428,40 @@ test('a second Open while a link is read sends nothing; Open is off until the re
   await settle();
   assert.equal(asks[1].body.text, 'kit-text');
   // Once the read ended, Open reads again.
-  session.link(KIT_GIST);
+  const again = session.link(KIT_GIST);
   assert.equal(asks.filter((a) => a.url === '/api/kits/fetch').length, 2);
+  asks.at(-1).resolve({ ok: false, status: 422, data: { detail: 'No Kit at this link.' } });
+  await again;
   // The panel: Open is off while its read runs, and a submit then does nothing.
   assert.match(SOURCE, /if \(go\.disabled\) return;/);
   assert.match(SOURCE, /go\.disabled = true;\n\s+session\.link\(input\.value\)\.catch\(reportError\)\.finally\(\(\) => \{\n\s+go\.disabled = false;/);
+});
+
+test('a close and reopen during a read sends nothing until its answer comes', async () => {
+  const { linkReading } = await import('../../src/kitden/web/static/js/kits.js');
+  const { asks, post } = route();
+  const closed = kitSession({ show() {}, post });
+  await closed.target({ project: 'p1', client: 'codex' });
+  const first = closed.link(KIT_GIST);
+  closed.drop();
+  // The reopened panel: its Open is off while the first read is out, and a press sends nothing.
+  const views = [];
+  const reopened = kitSession({ show: (view) => views.push(view), post });
+  await reopened.target({ project: 'p1', client: 'codex' });
+  assert.ok(linkReading());
+  await reopened.link(KIT_GIST);
+  assert.equal(asks.length, 1);
+  assert.deepEqual(views, []);
+  assert.match(SOURCE, /const out = linkReading\(\);\n\s+if \(out\) \{\n\s+go\.disabled = true;\n\s+out\.then\(\(\) => \{\n\s+go\.disabled = false;/);
+  // The first answer comes and is dropped (the panel closed); then Open reads again.
+  asks[0].resolve({ ok: true, status: 200, data: { text: 'late-text' } });
+  await first;
+  assert.equal(linkReading(), null);
+  assert.ok(!asks.some((a) => a.body.text === 'late-text'));
+  assert.deepEqual(views, []);
+  const second = reopened.link(KIT_GIST);
+  assert.deepEqual(asks.map((a) => a.url), ['/api/kits/fetch', '/api/kits/fetch']);
+  asks[1].resolve({ ok: false, status: 422, data: { detail: 'No Kit at this link.' } });
+  await second;
+  assert.deepEqual(views.at(-1), { state: 'invalid', message: 'No Kit at this link.' });
 });

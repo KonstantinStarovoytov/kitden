@@ -335,10 +335,9 @@ def fetch_package(text: str, get: Get | None = None) -> str:
     if link is None:
         raise LinkError(LINK_NOT_GIST)
     reader = get or read_raw
-    # A fetch already running is waited for, within this one's own deadline.
-    deadline = time.monotonic() + FETCH_SECONDS
-    if not _one.acquire(timeout=FETCH_SECONDS):
+    if not _one.acquire(blocking=False):  # one read at a time: a second is refused at once
         raise LinkError(LINK_FAILED)
+    deadline = time.monotonic() + FETCH_SECONDS
     got: list[bytes | Status | None] = []
     done = threading.Event()
 

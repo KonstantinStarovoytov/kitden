@@ -93,12 +93,12 @@ revision; anything else is refused before any request. That address is
 host, scheme, port, path or query can be reached, whatever is pasted, put in the page's address
 or sent to the route. It sends one GET with no cookie, sign-in or token, follows no redirect,
 keeps the certificate check, reads at most 2 MiB and one byte, refuses a body cut short of its
-declared length, and stops after 20 seconds in all. One read at a time: another waits for it
-within its own 20 seconds. Never in the demo. The text goes through the same checks as a Kit
-file opened from disk and is shown only as text. The page shows fixed words for every failure,
-never what the server said. The link is not logged or kept, and `kitden open <link>` passes it
-to the page in the address's `#` part, which the browser does not send to the page's server; the
-page then removes it from the address.
+declared length, and stops after 20 seconds in all. One read at a time: a second is refused at
+once, and the page sends none while one is out. Never in the demo. The text goes through the
+same checks as a Kit file opened from disk and is shown only as text. The page shows fixed words
+for every failure, never what the server said. The link is not logged or kept, and `kitden open
+<link>` passes it to the page in the address's `#` part, which the browser does not send to the
+page's server; the page then removes it from the address.
 
 ## What happens next
 
