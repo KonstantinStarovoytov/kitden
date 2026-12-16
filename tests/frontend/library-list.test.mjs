@@ -2290,9 +2290,16 @@ test('Include files sends the switch and the name; a rename of a Kit with files 
     await press(switchOf());
     assert.equal(switchOf().getAttribute('aria-checked'), 'true');
     assert.deepEqual(route.asks[1].body, { ...route.asks[0].body, with_files: true, name: 'Front' });
-    assert.equal(inDrawer('Download').hidden, true);
+    // While the switch's ask is out, the count and the buttons stay in place, off: nothing jumps.
+    assert.equal(inDrawer('Download').hidden, false);
+    assert.equal(inDrawer('Download').disabled, true);
+    assert.equal(inDrawer('Share link').hidden, false);
+    assert.equal(inDrawer('Share link').disabled, true);
+    assert.ok(texts(drawer).some((word) => word.includes('ready')), texts(drawer).join(' | '));
     route.asks[1].answer(200, packAnswer);
     await flush();
+    assert.equal(inDrawer('Download').disabled, false);
+    assert.equal(inDrawer('Share link').disabled, false);
     const words = texts(drawer);
     assert.ok(words.includes('Files included · 1'), words.join(' | '));
     assert.ok(words.includes('Skill · 1 file'));

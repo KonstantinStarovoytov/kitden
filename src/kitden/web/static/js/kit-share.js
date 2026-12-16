@@ -666,10 +666,15 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
   });
   // An answer that came stale shows no rows: the ones on screen were asked before it.
   let asking = false;
+  // The last view that was not a wait.
+  let shown = null;
   const show = (view) => {
     if (document.activeElement !== nameInput) nameInput.value = session.name;
     filesSwitch.setAttribute("aria-checked", String(session.files));
     const loading = view.state === "loading";
+    // An ask again over a shown review: its count and buttons stay in place, off, so nothing jumps.
+    const held = loading && Boolean(shown && !shown.stale && ["doc", "none"].includes(shown.state));
+    if (!loading) shown = view;
     for (const list of [shared, left, ...packedPart.querySelectorAll(".kit-list")]) {
       list.classList.toggle("kit-wait", loading);
       list.classList.toggle("kit-stale", Boolean(view.stale));
@@ -703,17 +708,21 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
     wait.hidden = !(loading && !shared.children.length && !left.children.length && !packedPart.children.length);
     sharedHead.hidden = shared.hidden = !shared.children.length;
     leftHead.hidden = left.hidden = !left.children.length;
-    note.textContent = view.stale ? READ_AGAIN : view.message || count;
-    note.hidden = !note.textContent;
-    note.classList.toggle("error", view.state === "failed");
+    if (!held) {
+      note.textContent = view.stale ? READ_AGAIN : view.message || count;
+      note.hidden = !note.textContent;
+      note.classList.toggle("error", view.state === "failed");
+    }
     const gonePlace = Boolean(lost && view.state === "failed" && (view.lost || view.again === false));
     action.textContent = view.stale ? remake : TRY_AGAIN;
     action.hidden = !(view.stale || (view.state === "failed" && view.again !== false && !gonePlace));
-    download.hidden = !(view.state === "doc" && !view.stale);
+    if (!held) download.hidden = !(view.state === "doc" && !view.stale);
+    download.disabled = loading;
     shareLink.hidden = download.hidden || Boolean(data.demo);
     linkFact.hidden = shareLink.hidden;
     // A new view: what Share link said was for the one before.
     linker.reset();
+    if (loading) shareLink.disabled = true;
     if (view.stale) github.hidden = getCopy.hidden = true;
     hold();
     if (gonePlace) lost();
