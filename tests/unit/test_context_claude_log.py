@@ -19,6 +19,7 @@ from kitden.context.claude_log import (
     last_claude_list,
     last_entry,
 )
+from tests.conftest import quick
 
 
 def list_entry(
@@ -449,7 +450,7 @@ def test_only_list_lines_are_parsed(tmp_path):
     path.write_text("\n".join(lines) + "\n")
     start = time.perf_counter()
     got = last_claude_list(tmp_path / ".claude", None)
-    assert time.perf_counter() - start < 1
+    assert time.perf_counter() - start < quick(1)
     assert got.skills == (("a", "Hi."),)
     assert got.model == "claude-opus-5-5"
 

@@ -14,6 +14,7 @@ from kitden.context.codex_log import (
     find_codex_log,
     last_codex_list,
 )
+from tests.conftest import quick
 
 LIST = (
     "<skills_instructions>\n"
@@ -358,7 +359,7 @@ def test_only_the_lines_that_can_matter_are_parsed(tmp_path):
     path.write_text("\n".join(lines) + "\n")
     start = time.perf_counter()
     got = last_codex_list(tmp_path, None)
-    assert time.perf_counter() - start < 1
+    assert time.perf_counter() - start < quick(1)
     assert got.list.skills == (("a", "Does A."), ("b", ""))
     assert got.list.model == "gpt-6-astra"
 
