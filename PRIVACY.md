@@ -63,7 +63,9 @@ nothing from it.
   part of its main checkout and to count its chats as the project's, and runs no git command.
 - Versions and plugin lists, from the clients' own commands.
 - The `UV` environment variable and your `PATH`, to tell whether Kitden runs from `uvx` and which
-  `kitden` command to name in the lines it prints and in the entry it adds to a client.
+  `kitden` command to name in the lines it prints and in the entry it adds to a client. It also
+  looks at the folder Kitden's own program sits in, to tell a conda or pixi copy, and so which
+  update command to show.
 - A client you turned off in Kitden is not read, and none of its commands are run.
 - A Kit file (`kitden-kit.json`) you open on the page, from a file or a Kit link. Kitden checks
   it on this computer and compares it with the one project and client you choose: the skills
@@ -193,7 +195,7 @@ nothing from it.
   registry says of it (its description and the keys it requires). Automatic rescans do not ask.
 - To install or update Kitden, after your yes.
 - At most once a day, when the page opens, to ask PyPI (or, for a Homebrew install, the Homebrew
-  tap on GitHub; for a conda package, conda-forge on anaconda.org) for the latest version
+  tap on GitHub; for a conda or pixi package, conda-forge on anaconda.org) for the latest version
   number. The request carries the Kitden version; as with any web request, PyPI, GitHub or
   Anaconda also see your IP address.
   This also happens when Kitden cannot update itself, and then the page shows the command to run.
