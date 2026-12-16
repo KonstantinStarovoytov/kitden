@@ -393,7 +393,10 @@ const pinned = (link) => /\/[0-9a-f]{40}$/.test(link);
 // or Could not copy, once the copy has ended), "failed", "stale" and "idle". `reset()` runs for each
 // new view of the review: an answer or a copy for an earlier one then copies and shows nothing but
 // LINK_STALE. `drop()` runs when the review closes: an answer or a copy still out then copies and
-// says nothing.
+// says nothing. One press at a time on the page, across reviews: `linkSharing()` is the one still
+// out (null when none), and a press while it is out does nothing.
+let sharing = null;
+export const linkSharing = () => sharing;
 export function linkSession({ show, kit, post = postJson, copy = (text) => navigator.clipboard.writeText(text) }) {
   let turn = 0;
   let dropped = 0;
@@ -412,19 +415,24 @@ export function linkSession({ show, kit, post = postJson, copy = (text) => navig
   return {
     async press() {
       const text = kit();
-      if (asking || text === null) return;
+      if (sharing || text === null) return;
       const mine = ++turn;
       asking = true;
       link = null;
+      const sent = (async () => {
+        try {
+          return await post(LINK, { text });
+        } catch {
+          return null;
+        }
+      })().finally(() => {
+        sharing = null;
+      });
+      sharing = sent;
       show({ state: "asking" });
-      let answer = null;
-      try {
-        answer = await post(LINK, { text });
-      } catch {
-        answer = null;
-      }
+      const answer = await sent;
       asking = false;
-      if (mine <= dropped) return show({ state: "idle" }); // Share link on again, no words
+      if (mine <= dropped) return;
       const view = linkState(answer);
       if (mine !== turn || kit() !== text) {
         // A failure is still true of that press; a link is not for the document shown now.
@@ -447,8 +455,7 @@ export function linkSession({ show, kit, post = postJson, copy = (text) => navig
       turn += 1;
       dropped = turn;
       link = null;
-      // A press still out keeps Share link off until it ends (a review that comes back reuses it).
-      show({ state: asking ? "asking" : "idle" });
+      show({ state: "idle" });
     },
     get asking() {
       return asking;
@@ -613,7 +620,14 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
     linkMore.hidden = !linkWhere.textContent;
     linkMore.open = false;
     linkPart.hidden = linkNote.hidden && linkActs.hidden && linkMore.hidden;
-    shareLink.disabled = view.state === "asking";
+    shareLink.disabled = view.state === "asking" || sharingOut();
+  };
+  // While a press is out on the page (this review's or a closed one's), Share link is off; when
+  // it ends, only that comes back.
+  const sharingOut = () => {
+    const out = linkSharing();
+    if (out) out.then(() => { shareLink.disabled = Boolean(linkSharing()) || linker.asking; });
+    return Boolean(out);
   };
   showLink({ state: "idle" });
 

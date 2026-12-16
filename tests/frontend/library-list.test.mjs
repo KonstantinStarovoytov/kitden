@@ -2243,11 +2243,23 @@ test('a Share link answer after Review Kit closed copies nothing, also once the 
     await press(inDrawer('Share link'));
     closePanel({ instant: true, focus: false });
     await review();
+    // While the first press is out, the new review's Share link is off and a press sends nothing.
+    assert.equal(inDrawer('Share link').disabled, true);
+    await press(inDrawer('Share link'));
+    assert.equal(links.length, 2);
     links[1](200, { link: `https://gist.github.com/someone/0123456789abcdef0123/${'b'.repeat(40)}` });
     await flush();
     assert.deepEqual(copied, []);
     const words = texts(drawer);
-    assert.ok(!words.some((word) => /Link copied|earlier version/.test(word)), words.join(' | '));
+    assert.ok(!words.some((word) => /Link copied|earlier version|gists/.test(word)), words.join(' | '));
+    // Once it ended, Share link is on again and a press sends once.
+    assert.equal(inDrawer('Share link').disabled, false);
+    await press(inDrawer('Share link'));
+    await press(inDrawer('Share link'));
+    assert.equal(links.length, 3);
+    links[2](200, { link: `https://gist.github.com/someone/0123456789abcdef0123/${'c'.repeat(40)}` });
+    await flush();
+    assert.deepEqual(copied, [`https://gist.github.com/someone/0123456789abcdef0123/${'c'.repeat(40)}`]);
   } finally {
     delete globalThis.navigator;
     await endReview(route);
