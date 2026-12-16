@@ -19,7 +19,7 @@ from types import SimpleNamespace
 import pytest
 from starlette.testclient import TestClient
 
-from kitden import discovery
+from kitden import discovery, kit_link
 from kitden.changes.copy_folder import CopyRefusedError
 from kitden.changes.engine import Engine
 from kitden.clients.choice import set_client
@@ -1540,7 +1540,7 @@ def test_the_kit_body_leaves_room_for_a_2_mib_package(recipient):
 
 # --- Share link: the person's own gh makes a secret gist --------------------------------------
 
-GIST_LINK = "https://gist.github.com/someone/0123abcd"
+GIST_LINK = "https://gist.github.com/someone/0123456789abcdef0123"
 
 
 @pytest.fixture
@@ -1573,7 +1573,7 @@ def link(page, text) -> object:
     ],
 )
 def test_link_refuses_a_document_with_a_secret(linker, name, files):
-    fake_gh(linker.ran, 'echo "https://gist.github.com/someone/0123abcd"')
+    fake_gh(linker.ran, 'echo "https://gist.github.com/someone/0123456789abcdef0123"')
     text = package_text(packed(name, files))
     made = link(linker, text)
     assert (made.status_code, made.json()) == (422, {"detail": LINK_SECRET})
@@ -1650,3 +1650,78 @@ def test_the_demo_runs_no_gh(tmp_path):
         made = link(page, MIXED)
     assert (made.status_code, made.json()) == (409, {"detail": KIT_OFFLINE})
     assert not (script.parent / "args").exists()
+
+
+# --- Open a Kit link: one file from one fixed address, by a table `get` -----------------------
+
+KIT_GIST = "https://gist.github.com/someone/0123456789abcdef0123"
+KIT_RAW = "https://gist.githubusercontent.com/someone/0123456789abcdef0123/raw/kitden-kit.json"
+
+
+def fetch(page, value, **headers) -> object:
+    return page.post("/api/kits/fetch", json={"link": value}, headers={**POST, **headers})
+
+
+def test_fetch_route(tmp_path, monkeypatch, caplog):
+    asked: list[str] = []
+
+    def get(address: str) -> bytes:
+        asked.append(address)
+        if address == KIT_RAW:
+            return MIXED.encode()
+        if address.endswith("/raw/" + "c" * 40 + "/kitden-kit.json"):
+            return b"\xff"
+        raise kit_link.Status(404 if "/raw/" + "d" * 40 in address else 500)
+
+    home, _, _ = make_sandbox_a(tmp_path / "a", monkeypatch)
+    with page_for(home, get_link=get) as page:
+        # Not a string, or other fields: refused before anything is read.
+        for value in (None, 7, ["a"], {"link": KIT_GIST}):
+            made = fetch(page, value)
+            assert (made.status_code, made.json()) == (400, {"detail": "The request is not valid."})
+        made = page.post("/api/kits/fetch", json={"link": KIT_GIST, "x": 1}, headers=POST)
+        assert made.status_code == 400
+        made = page.post("/api/kits/fetch", content=b'{"link": "' + b"a" * 5000 + b'"}', headers={
+            **POST, "Content-Type": "application/json"
+        })  # fmt: skip
+        assert made.status_code == 413
+        # Not a gist link: nothing is read, whatever host, scheme, port, path or query it names.
+        for value in (
+            "https://example.com/someone/0123456789abcdef0123",
+            "http://gist.github.com/someone/0123456789abcdef0123",
+            "https://gist.github.com:8443/someone/0123456789abcdef0123",
+            f"{KIT_GIST}/raw/kitden-kit.json",
+            f"{KIT_GIST}?redirect=https://example.com",
+            KIT_RAW,
+            "file:///etc/passwd",
+            "0123456789abcdef0123",
+        ):
+            made = fetch(page, value)
+            assert (made.status_code, made.json()) == (422, {"detail": kit_link.LINK_NOT_GIST})
+        assert asked == []
+        # Read: the text as served, from the one fixed address.
+        made = fetch(page, KIT_GIST)
+        assert (made.status_code, made.json()) == (200, {"text": MIXED})
+        assert asked == [KIT_RAW]
+        # Fixed words for each failure; nothing the server said.
+        for revision, words in (
+            ("c" * 40, kit_link.LINK_NOT_UTF8),
+            ("d" * 40, kit_link.LINK_NOT_FOUND),
+            ("e" * 40, kit_link.LINK_FAILED),
+        ):
+            made = fetch(page, f"{KIT_GIST}/{revision}")
+            assert (made.status_code, made.json()) == (422, {"detail": words})
+        assert asked[1:] == [
+            f"https://gist.githubusercontent.com/someone/0123456789abcdef0123/raw/{r}/kitden-kit.json"
+            for r in ("c" * 40, "d" * 40, "e" * 40)
+        ]
+    assert "0123456789abcdef0123" not in caplog.text
+
+
+def test_the_demo_fetches_no_link(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    asked: list[str] = []
+    with page_for(home, demo_build(home), demo=True, get_link=asked.append) as page:
+        made = fetch(page, KIT_GIST)
+    assert (made.status_code, made.json()) == (409, {"detail": KIT_OFFLINE})
+    assert asked == []

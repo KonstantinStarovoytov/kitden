@@ -45,6 +45,7 @@ const RULES = [
   [/^Add to this project…$/, () => "Goes to this project's own settings. Other projects do not get it."],
   [/^Add missing plugins and skills…$/, () => "What one client has and another lacks, so every client has the same."],
   [/^Open a Kit…$/, () => "Compares a Kit file with one project. It only reads: nothing is added or kept."],
+  [/^Open a Kit link…$/, () => "Compares the Kit a gist link holds with one project. The gist is read only on Open."],
   [/^Replace file…$/, () => "Compares another Kit file with the same project and client."],
   [/^Share setup…$/, () => "Makes a Kit file of the items you pick, saved on this computer. The file is not sent anywhere."],
   [/^Choose project and client…$/, () => "A Kit holds skills of one project and one client. Nothing is installed."],

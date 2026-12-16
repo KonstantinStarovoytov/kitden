@@ -1,10 +1,16 @@
 """Share link: the person's own `gh` publishes a Kit file as a secret gist in their GitHub
-account, on their press. Kitden never reads or keeps a GitHub token, and never shows or keeps
-what `gh` prints: each outcome is a fixed sentence, with a fixed command or address to help.
+account, on their press. Kitden never reads or keeps a GitHub token. Of what `gh` prints it
+shows only the gist's address, once it has a gist address's shape; every other outcome is a
+fixed sentence, with a fixed command or address to help.
 
 `gh` runs bound to github.com, with no token or debug switch from Kitden's environment, in a
 process group of its own, its output read to a limit, and stopped with its helpers when it takes
 too long. It is never run again on its own: an unclear outcome may have made a gist.
+
+Open a Kit link: the pasted text gives only three checked parts (user, gist id, revision), and
+Kitden builds the one address it reads from them, on gist.githubusercontent.com. No other host,
+scheme, port, path or query can be reached, and no redirect is followed. Nothing of the person
+is sent: no cookie or sign-in. The read is bounded in bytes and in total time.
 """
 
 import contextlib
@@ -13,12 +19,15 @@ import re
 import signal
 import subprocess  # runs the person's own gh with fixed arguments, no shell
 import threading
+import time
+import urllib.error
+import urllib.request
 from collections.abc import Callable
 from dataclasses import astuple, dataclass
 from pathlib import Path
 
 from kitden.changes import client_cli
-from kitden.kit_files import KitDocument
+from kitden.kit_files import MAX_BYTES, KitDocument
 from kitden.redact import likely_secret
 
 GIST_FILE = "kitden-kit.json"
@@ -39,9 +48,22 @@ HELP = {
     GH_NO_GIST: "gh auth refresh -h github.com -s gist",
 }
 
-# A gist's address as `gh gist create` prints it; the page checks the same shape.
-GIST = re.compile(r"https://gist\.github\.com/([A-Za-z0-9][A-Za-z0-9-]{0,38})/([0-9a-f]{1,64})")
+# A Kit link: a gist's address, pinned to a revision or not, matched whole. `gh gist create`
+# prints it without the revision; the page checks the same shape (kits.js KIT_LINK).
+LINK = re.compile(
+    r"https://gist\.github\.com/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([0-9a-f]{20}|[0-9a-f]{32})(?:/([0-9a-f]{40}))?"
+)
 REVISION = re.compile(r"[0-9a-f]{40}")
+RAW_HOST = "https://gist.githubusercontent.com"
+FETCH_SECONDS = 20  # the whole read, connect included
+READ_SECONDS = 10  # each connect or read
+CHUNK = 64 * 1024
+
+LINK_NOT_GIST = "Use a gist.github.com link."
+LINK_NOT_FOUND = "No Kit at this link."
+LINK_FAILED = "Could not read this link. Try again later."
+LINK_TOO_LARGE = "The file is larger than 2 MiB."
+LINK_NOT_UTF8 = "The file is not valid UTF-8."
 DROPPED = (
     "GH_TOKEN",
     "GITHUB_TOKEN",
@@ -209,9 +231,138 @@ def share_gist(
         if _no_gist_scope(ran.err):
             return Shared(None, GH_NO_GIST, HELP[GH_NO_GIST])
         return Shared(None, GH_FAILED)
-    made = GIST.fullmatch(_last_line(ran.out))
-    if made is None:
+    made = LINK.fullmatch(_last_line(ran.out))
+    if made is None or made.group(3):  # gh prints the address without a revision
         return Shared(None, GH_UNSURE)
     link = made.group(0)
     revision = _revision(binary, made.group(2), home)
     return Shared(f"{link}/{revision}" if revision else link)
+
+
+@dataclass(frozen=True)
+class GistLink:
+    user: str
+    gist: str
+    revision: str | None
+
+
+class LinkError(Exception):
+    """A Kit link that could not be read; its text is one of the fixed LINK_ sentences."""
+
+
+class Status(Exception):
+    """An HTTP answer other than 200, redirects included."""
+
+    def __init__(self, code: int) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+Get = Callable[[str], bytes]
+
+
+def gist_link(text: str) -> GistLink | None:
+    """The parts of a Kit link, or None for any other text."""
+    made = LINK.fullmatch(text) if isinstance(text, str) else None
+    return GistLink(made.group(1), made.group(2), made.group(3)) if made else None
+
+
+def raw_address(link: GistLink) -> str:
+    """The one address Kitden reads for a link: its `kitden-kit.json`, newest or at the revision."""
+    at = f"{link.revision}/" if link.revision else ""
+    return f"{RAW_HOST}/{link.user}/{link.gist}/raw/{at}{GIST_FILE}"
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect is not followed: it comes back as its status."""
+
+    def redirect_request(self, *args, **kwargs) -> None:
+        return None
+
+
+def direct_opener() -> urllib.request.OpenerDirector:
+    """urllib's usual handlers with no redirect: no cookie or sign-in handler is among them, and
+    certificates are checked. A proxy set in the environment is used as for any download."""
+    return urllib.request.build_opener(NoRedirect)
+
+
+_opener = direct_opener  # tests put a stand-in here, so no test reaches the network
+
+
+def raw_request(address: str) -> urllib.request.Request:
+    return urllib.request.Request(address, headers={"User-Agent": "Kitden"})  # noqa: S310 - fixed https host
+
+
+def read_raw(address: str) -> bytes:
+    """GET `address`: at most MAX_BYTES + 1 bytes, within FETCH_SECONDS in all. Raises Status for
+    any answer but 200, TimeoutError past the deadline, OSError when it cannot connect."""
+    deadline = time.monotonic() + FETCH_SECONDS
+    try:
+        answer = _opener().open(raw_request(address), timeout=READ_SECONDS)
+    except urllib.error.HTTPError as error:
+        error.close()  # its body is never read
+        raise Status(error.code) from None
+    with answer:
+        if answer.status != 200:
+            raise Status(answer.status)
+        kept = bytearray()
+        while len(kept) <= MAX_BYTES:
+            # Each read returns what came; a server that trickles bytes meets the deadline.
+            if time.monotonic() > deadline:
+                raise TimeoutError
+            chunk = answer.read1(min(CHUNK, MAX_BYTES + 1 - len(kept)))
+            if not chunk:
+                break
+            kept.extend(chunk)
+    return bytes(kept)
+
+
+_one = threading.Lock()  # one fetch at a time; held until the reader really ends
+
+
+def fetching() -> bool:
+    return _one.locked()
+
+
+def fetch_package(text: str, get: Get | None = None) -> str:
+    """The text of the Kit file a Kit link names, read from its one fixed address. `get` reads
+    an address (tests pass a table); by default read_raw. Raises LinkError with fixed words."""
+    link = gist_link(text)
+    if link is None:
+        raise LinkError(LINK_NOT_GIST)
+    reader = get or read_raw
+    if not _one.acquire(blocking=False):
+        raise LinkError(LINK_FAILED)
+    got: list[bytes | Status | None] = []
+    done = threading.Event()
+
+    def work() -> None:
+        try:
+            got.append(reader(raw_address(link)))
+        except Status as status:
+            got.append(status)
+        except Exception:  # noqa: BLE001 - any failure gets the same fixed words
+            got.append(None)
+        finally:
+            _one.release()
+            done.set()
+
+    try:
+        threading.Thread(target=work, daemon=True).start()
+    except RuntimeError:
+        _one.release()
+        raise LinkError(LINK_FAILED) from None
+    # The deadline holds even if the reader does not end: its answer is then dropped.
+    if not done.wait(FETCH_SECONDS) or not got:
+        raise LinkError(LINK_FAILED)
+    data = got[0]
+    if isinstance(data, Status):
+        raise LinkError(LINK_NOT_FOUND if data.code == 404 else LINK_FAILED)
+    if not isinstance(data, bytes):
+        raise LinkError(LINK_FAILED)
+    if len(data) > MAX_BYTES:
+        raise LinkError(LINK_TOO_LARGE)
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise LinkError(LINK_NOT_UTF8) from None

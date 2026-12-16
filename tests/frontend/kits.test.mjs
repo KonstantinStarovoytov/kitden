@@ -1193,7 +1193,7 @@ test('the comparison shows a package\'s name and clears it', async () => {
 // --- Share link: the person's own gh makes a secret gist; the page copies its address ----------
 
 const { COPY_AGAIN, gistLink, LINK_COPIED, LINK_FACT, LINK_STALE, linkSession, linkState, NOT_COPIED, OPEN_GITHUB, SHARE_LINK } = await import('../../src/kitden/web/static/js/kit-share.js');
-const GIST_LINK = `https://gist.github.com/someone/0123abcd/${'a'.repeat(40)}`;
+const GIST_LINK = `https://gist.github.com/someone/0123456789abcdef0123/${'a'.repeat(40)}`;
 
 // A Share link session on a stand-in route and clipboard: each ask and copy waits for the test.
 function linking() {
@@ -1214,9 +1214,9 @@ test('the Share link words are the pinned ones', () => {
 });
 
 test('only a gist address is taken as the link', () => {
-  assert.equal(gistLink('https://gist.github.com/someone/0123abcd'), 'https://gist.github.com/someone/0123abcd');
+  assert.equal(gistLink('https://gist.github.com/someone/0123456789abcdef0123'), 'https://gist.github.com/someone/0123456789abcdef0123');
   assert.equal(gistLink(GIST_LINK), GIST_LINK);
-  for (const bad of ['https://example.com/x', 'javascript:alert(1)', 'https://gist.github.com/someone/0123abcd/x', ' https://gist.github.com/a/1', 'https://gist.github.com.evil/a/1', 7, null]) assert.equal(gistLink(bad), null, String(bad));
+  for (const bad of ['https://example.com/x', 'javascript:alert(1)', 'https://gist.github.com/someone/0123456789abcdef0123/x', ' https://gist.github.com/a/1', 'https://gist.github.com.evil/a/1', 7, null]) assert.equal(gistLink(bad), null, String(bad));
   assert.deepEqual(linkState(made({ link: 'https://example.com/x' })), { state: 'failed', message: 'Could not make the link.', help: null });
   assert.deepEqual(linkState(made({ detail: 'The GitHub CLI is not signed in.', help: 'gh auth login' }, 409)), { state: 'failed', message: 'The GitHub CLI is not signed in.', help: 'gh auth login' });
   assert.deepEqual(linkState(made({ detail: 'Could not make the link.' }, 502)), { state: 'failed', message: 'Could not make the link.', help: null });
@@ -1317,4 +1317,101 @@ test('the page puts the link in as text and an address only, and never in the de
   const source = readFileSync(new URL('../../src/kitden/web/static/js/kit-share.js', import.meta.url), 'utf8');
   assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(source));
   assert.match(source, /shareLink\.hidden = [^;]*data\.demo/);
+});
+
+// --- Open a Kit link: the server reads the one file a gist link names; the page compares it ---
+
+const { kitLink, LINK_LABEL, OPEN, OPEN_LINK, takeKitLink } = await import('../../src/kitden/web/static/js/kits.js');
+const KIT_GIST = 'https://gist.github.com/someone/0123456789abcdef0123';
+
+test('the Open a Kit link words are the pinned ones', () => {
+  assert.deepEqual([OPEN_LINK, LINK_LABEL, OPEN], ['Open a Kit link…', 'Kit link', 'Open']);
+});
+
+test('takeKitLink takes only a gist link\'s parts from the address', () => {
+  assert.equal(takeKitLink('#kit=someone/0123456789abcdef0123'), KIT_GIST);
+  const pinned = `#kit=a-b/${'0123456789abcdef'.repeat(2)}/${'b'.repeat(40)}`;
+  assert.equal(takeKitLink(pinned), `https://gist.github.com/${pinned.slice(5)}`);
+  for (const bad of [
+    '', '#library', '#kit=', '#kit=0123456789abcdef0123', '#kit=someone/0123456789ABCDEF0123',
+    '#kit=someone/0123456789abcdef0123/', '#kit=someone/0123456789abcdef0123?x=1', '#kit=someone/0123456789abcdef0123#x',
+    '#kit=someone/0123456789abcdef012', '#kit=-a/0123456789abcdef0123', '#kit=../0123456789abcdef0123',
+    '#kit=someone/0123456789abcdef0123/raw/kitden-kit.json', '#kit=evil.example/0123456789abcdef0123',
+    '#kit=someone%2F/0123456789abcdef0123', '#kit=someone/0123456789abcdef0123\n', ` #kit=someone/0123456789abcdef0123`,
+    'kit=someone/0123456789abcdef0123', null, 7,
+  ]) assert.equal(takeKitLink(bad), null, String(bad));
+  // The same shape as the server's LINK and the Share link's address.
+  assert.equal(kitLink(KIT_GIST), KIT_GIST);
+  assert.equal(gistLink(KIT_GIST), KIT_GIST);
+  for (const bad of ['https://gist.github.com/someone/0123abcd', `http://gist.github.com/someone/0123456789abcdef0123`, `${KIT_GIST}?a=1`]) {
+    assert.equal(kitLink(bad), null, bad);
+    assert.equal(gistLink(bad), null, bad);
+  }
+});
+
+test('the link field is filled and nothing is fetched before Open', async () => {
+  const views = [];
+  const { asks, post } = route();
+  const session = kitSession({ show: (view) => views.push(view), post });
+  await session.target({ project: 'p1', client: 'codex' });
+  assert.equal(asks.length, 0);
+  assert.equal(session.held, false);
+  // The panel puts the link in its field and asks only on Open (its form's submit).
+  assert.match(SOURCE, /input\.value = link;/);
+  assert.match(SOURCE, /addEventListener\("submit", \(event\) => \{\n\s+event\.preventDefault\(\);[^}]*session\.link\(input\.value\)/);
+  assert.equal((SOURCE.match(/session\.link\(/g) || []).length, 1);
+  // Open: one fetch with the link alone, then the compare with the fetched text, as a file's.
+  session.link(`  ${KIT_GIST} `);
+  assert.deepEqual(asks.map((a) => [a.url, a.body]), [['/api/kits/fetch', { link: KIT_GIST }]]);
+  assert.deepEqual(views.at(-1), { state: 'loading' });
+  asks[0].resolve({ ok: true, status: 200, data: { text: '{"kit-text":1}' } });
+  await settle();
+  assert.deepEqual(asks[1].body, { project: 'p1', client: 'codex', text: '{"kit-text":1}' });
+  asks[1].resolve(answer([row('missing')]));
+  await settle();
+  assert.equal(views.at(-1).state, 'rows');
+  // Held for Compare again and the check, as a chosen file's text; nothing is fetched again.
+  session.ask();
+  assert.deepEqual(asks.map((a) => a.url), ['/api/kits/fetch', '/api/kits/compare', '/api/kits/compare']);
+  assert.equal(asks[2].body.text, '{"kit-text":1}');
+});
+
+test('a link of another shape asks nothing; a refused one says the server words', async () => {
+  const views = [];
+  const { asks, post } = route();
+  const session = kitSession({ show: (view) => views.push(view), post });
+  await session.target({ project: 'p1', client: 'codex' });
+  await session.link('https://example.com/someone/0123456789abcdef0123');
+  assert.equal(asks.length, 0);
+  assert.deepEqual(views.at(-1), { state: 'invalid', message: 'Use a gist.github.com link.' });
+  const asked = session.link(KIT_GIST);
+  asks[0].resolve({ ok: false, status: 422, data: { detail: 'No Kit at this link.' } });
+  await asked;
+  assert.deepEqual(views.at(-1), { state: 'invalid', message: 'No Kit at this link.' });
+  assert.equal(session.held, false);
+  const again = session.link(KIT_GIST);
+  asks[1].resolve(null);
+  await again;
+  assert.deepEqual(views.at(-1), { state: 'invalid', message: 'Could not read this link. Try again later.' });
+  assert.equal(asks.length, 2);
+});
+
+test('a late fetch after close is dropped', async () => {
+  for (const after of ['close', 'file', 'link']) {
+    const views = [];
+    const { asks, post } = route();
+    const session = kitSession({ show: (view) => views.push(view), post });
+    await session.target({ project: 'p1', client: 'codex' });
+    const asked = session.link(KIT_GIST);
+    if (after === 'close') session.drop();
+    if (after === 'file') session.file({ text: 'chosen' });
+    if (after === 'link') session.link(`https://gist.github.com/other/${'f'.repeat(32)}`);
+    const before = views.length;
+    asks[0].resolve({ ok: true, status: 200, data: { text: 'late-text' } });
+    await asked;
+    await settle();
+    assert.ok(!asks.some((a) => a.body.text === 'late-text'), after);
+    assert.equal(views.length, before, after);
+    if (after === 'close') assert.equal(session.held, false);
+  }
 });

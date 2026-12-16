@@ -9,6 +9,7 @@ import { renderContext } from "./context.js";
 import { drawTray, initDock } from "./dock.js";
 import { renderGateway } from "./gateway.js";
 import { startGlow } from "./glow.js";
+import { openKitLink, takeKitLink } from "./kits.js";
 import { initLibraryDetails } from "./library-details.js";
 import { loadLibrary, loadLibraryFor, morphOnNextRender, raceSlow, renderLibrary, settleRows, showSources, snapshotRows } from "./library.js";
 import { startLogo } from "./logo.js";
@@ -382,6 +383,10 @@ function fromAddress() {
 }
 
 function start() {
+  // A Kit link from `kitden open <link>` (#kit=…) leaves the address before anything reads it:
+  // the page opens on the Library, and the link waits in its field until Open.
+  const kitLinkGiven = takeKitLink(location.hash);
+  if (location.hash.startsWith("#kit=")) history.replaceState(null, "", `${location.pathname}${location.search}#library`);
   drawIcons();
   let saved = null;
   try { saved = localStorage.getItem(THEME_KEY) || localStorage.getItem(OLD_THEME_KEY); } catch { saved = null; }
@@ -454,7 +459,7 @@ function start() {
   document.fonts?.addEventListener("loadingdone", () => dispatchEvent(new Event("resize")));
   renderPlace();
   // Once per start: whether this is the demo. It answers before the first scan.
-  getJson("/api/about")
+  const aboutRead = getJson("/api/about")
     .then((about) => {
       setSecretsWord(about.secrets);
       data.demo = about.demo === true;
@@ -462,9 +467,10 @@ function start() {
       if (tag) $(".brand").append(tag);
     })
     .catch(() => {});
-  loadShared()
-    .then(refresh)
-    .catch(reportError);
+  const shared = loadShared();
+  shared.then(refresh).catch(reportError);
+  // Once the clients and projects are read; never in the demo.
+  if (kitLinkGiven) Promise.all([shared, aboutRead]).then(() => data.demo || openKitLink(kitLinkGiven)).catch(reportError);
   listen();
 }
 

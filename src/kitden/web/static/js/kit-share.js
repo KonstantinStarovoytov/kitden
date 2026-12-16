@@ -10,7 +10,7 @@ import { getJson, notPrepared, postJson, query } from "./api.js";
 import { openDiscovery } from "./discovery.js";
 import { button, el, icon, reportError } from "./dom.js";
 import { switchNode, technical } from "./details.js";
-import { CHOOSE_PROJECT, clientsHere, KIND_ICONS, KIND_WORDS, kitTarget, READ_AGAIN, startProject, TRY_AGAIN } from "./kits.js";
+import { CHOOSE_PROJECT, clientsHere, KIND_ICONS, KIND_WORDS, KIT_LINK, kitTarget, READ_AGAIN, startProject, TRY_AGAIN } from "./kits.js";
 import { header, openPanel, panelState, projectLabel, stepTo, whenGone } from "./panel.js";
 import { data, onRead, onReadStart } from "./store.js";
 
@@ -344,9 +344,8 @@ export const OPEN_GITHUB = "Open on GitHub";
 export const LINK_STALE = "A link was made for an earlier version of this Kit.";
 const LINK_FAILED = "Could not make the link.";
 const LINK = "/api/kits/link";
-// A gist's address, pinned to a revision or not (kit_link.py GIST). Anything else is not used.
-const GIST = /^https:\/\/gist\.github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[0-9a-f]{1,64}(?:\/[0-9a-f]{40})?$/;
-export const gistLink = (value) => (typeof value === "string" && GIST.test(value) ? value : null);
+// A gist's address, pinned to a revision or not (kits.js KIT_LINK). Anything else is not used.
+export const gistLink = (value) => (typeof value === "string" && KIT_LINK.test(value) ? value : null);
 
 // The state an answer of the link route gives: the link, or the server's words with its fixed help.
 export function linkState(answer) {
