@@ -13,12 +13,14 @@ from pathlib import Path
 import pytest
 
 from kitden import kit_link
+from kitden.kit_files import PackageSkill, export_package, package_file
 from kitden.kit_link import (
     GH_FAILED,
     GH_MISSING,
     GH_NO_GIST,
     GH_SIGNED_OUT,
     GH_UNSURE,
+    LINK_SECRET,
     Shared,
     gh_command,
     gh_env,
@@ -29,6 +31,15 @@ from kitden.kit_link import (
 GIST = "https://gist.github.com/someone/0123456789abcdef0123"
 REVISION = "a" * 40
 OUT_MARK = "zq-gh-said-this-7731"  # what gh prints never reaches an answer
+TIDY = "---\nname: tidy\ndescription: Tidy the code, é ü.\n---\nTidy the code.\n"
+
+
+def named(body: str = TIDY, name: str = "Code review") -> str:
+    """A checked Kit with files named `name`, one skill whose SKILL.md is `body`."""
+    return export_package(None, [PackageSkill("tidy", (package_file("SKILL.md", body),))], name)
+
+
+PLAIN = (Path(__file__).parents[1] / "fixtures" / "kits" / "review-kit.json").read_text()
 
 
 def fake_gh(folder: Path, create: str, api: str = f"echo {REVISION}") -> Path:
@@ -41,6 +52,7 @@ def fake_gh(folder: Path, create: str, api: str = f"echo {REVISION}") -> Path:
         f'd="{folder}"\n'
         'if [ "$1" = api ]; then\n'
         '  printf "%s\\0" "$@" > "$d/api-args"\n'
+        '  env > "$d/api-env"\n'
         f"  {api}\n"
         "  exit $?\n"
         "fi\n"
@@ -69,6 +81,7 @@ def home(tmp_path, monkeypatch) -> Path:
     monkeypatch.setenv("GH_CONFIG_DIR", str(tmp_path / "gh-config"))
     monkeypatch.setenv("GH_TOKEN", "parent-token-value")
     monkeypatch.setenv("GH_DEBUG", "api")
+    monkeypatch.setenv("GH_TELEMETRY", "enabled")
     return home
 
 
@@ -96,6 +109,7 @@ def test_the_commands_and_the_environment(tmp_path, monkeypatch):
     for key in ("GH_DEBUG", "DEBUG", "GH_PAGER"):
         monkeypatch.setenv(key, "1")
     monkeypatch.setenv("GH_HOST", "example.com")
+    monkeypatch.setenv("GH_TELEMETRY", "log")
     monkeypatch.setenv("KEEP_ME", "yes")
     env = gh_env(tmp_path)
     for key in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"):
@@ -105,28 +119,33 @@ def test_the_commands_and_the_environment(tmp_path, monkeypatch):
     assert env["HOME"] == str(tmp_path)
     assert env["GH_HOST"] == "github.com"
     assert env["GH_PROMPT_DISABLED"] == env["GH_NO_UPDATE_NOTIFIER"] == env["NO_COLOR"] == "1"
+    assert env["GH_TELEMETRY"] == "false"
     assert env["KEEP_ME"] == "yes"
 
 
+def env_of(path: Path) -> dict[str, str]:
+    return dict(line.split("=", 1) for line in path.read_text().splitlines() if "=" in line)
+
+
 def test_share_gist_outcomes(tmp_path, home, monkeypatch, caplog):
-    text = '{"format": "kitden-kit-with-files", "name": "Code review", "é": "ü"}\n'
+    text = named()
     # Made: the exact bytes on standard input, the name in the description, no inherited token,
     # and the link pinned to the newest revision.
     where = tmp_path / "made"
     script = fake_gh(where, f'echo "{OUT_MARK}" >&2\necho "{GIST}"')
-    got = share_gist(text, home, find=found(script), name="Code review")
+    got = share_gist(text, home, find=found(script))
     assert got == Shared(f"{GIST}/{REVISION}")
     assert args(where / "args") == [
         "gist", "create", "--desc", "Kitden Kit: Code review",
         "--filename", "kitden-kit.json", "-",
     ]  # fmt: skip
     assert (where / "stdin").read_bytes() == text.encode()
-    env = dict(
-        line.split("=", 1) for line in (where / "env").read_text().splitlines() if "=" in line
-    )
+    env = env_of(where / "env")
     assert env["GH_HOST"] == "github.com" and env["HOME"] == str(home)
     assert "GH_TOKEN" not in env and "GH_DEBUG" not in env
     assert env["GH_CONFIG_DIR"] == str(tmp_path / "gh-config")
+    # No usage report from gh, for the gist and for its revision, whatever the parent set.
+    assert env["GH_TELEMETRY"] == env_of(where / "api-env")["GH_TELEMETRY"] == "false"
     assert args(where / "api-args") == [
         "api",
         "gists/0123456789abcdef0123",
@@ -136,12 +155,14 @@ def test_share_gist_outcomes(tmp_path, home, monkeypatch, caplog):
     # A Kit with no name: the plain description.
     where = tmp_path / "plain"
     script = fake_gh(where, f'echo "{GIST}"')
-    assert share_gist("{}", home, find=found(script)) == Shared(f"{GIST}/{REVISION}")
+    assert share_gist(PLAIN, home, find=found(script)) == Shared(f"{GIST}/{REVISION}")
     assert args(where / "args") == [
         "gist", "create", "--desc", "Kitden Kit", "--filename", "kitden-kit.json", "-",
     ]  # fmt: skip
-    # The revision cannot be read, or reads oddly: the plain link.
-    for api in ("exit 1", "echo not-a-revision", f"echo {'A' * 40}"):
+    # The revision cannot be read, reads oddly or its output did not end in the limit: the plain
+    # link.
+    flood = f"printf {REVISION}; head -c 70000 /dev/zero | tr '\\0' ' '"
+    for api in ("exit 1", "echo not-a-revision", f"echo {'A' * 40}", flood):
         where = tmp_path / f"no-revision-{len(api)}"
         script = fake_gh(where, f'echo "{GIST}"', api)
         assert share_gist(text, home, find=found(script)) == Shared(GIST)
@@ -149,7 +170,8 @@ def test_share_gist_outcomes(tmp_path, home, monkeypatch, caplog):
     assert share_gist(text, home, find=lambda name, home: None) == Shared(
         None, GH_MISSING, "https://cli.github.com"
     )
-    # Signed out (gh exits 4), no gist scope, or another failure.
+    # Signed out (gh exits 4) or no gist scope: nothing was made. Any other failure may have
+    # made a gist.
     cases = {
         f'echo "{OUT_MARK}" >&2; exit 4': Shared(None, GH_SIGNED_OUT, "gh auth login"),
         "echo 'This command requires the gist scope.' >&2; exit 1": Shared(
@@ -158,7 +180,8 @@ def test_share_gist_outcomes(tmp_path, home, monkeypatch, caplog):
         "echo 'run: gh auth refresh -h github.com -s gist' >&2; exit 1": Shared(
             None, GH_NO_GIST, "gh auth refresh -h github.com -s gist"
         ),
-        f'echo "{OUT_MARK}" >&2; exit 1': Shared(None, GH_FAILED),
+        f'echo "{OUT_MARK}" >&2; exit 1': Shared(None, GH_UNSURE),
+        "exit 2": Shared(None, GH_UNSURE),
         # Done, but the answer is not a gist's address: a gist may have been made.
         "echo https://example.com/x": Shared(None, GH_UNSURE),
         "true": Shared(None, GH_UNSURE),
@@ -169,7 +192,7 @@ def test_share_gist_outcomes(tmp_path, home, monkeypatch, caplog):
     # A megabyte of error output is read to its end and dropped, and does not hang.
     script = fake_gh(tmp_path / "loud", "head -c 1048576 /dev/zero | tr '\\0' x >&2; exit 1")
     started = time.monotonic()
-    assert share_gist(text, home, find=found(script)) == Shared(None, GH_FAILED)
+    assert share_gist(text, home, find=found(script)) == Shared(None, GH_UNSURE)
     assert time.monotonic() - started < 20
     # Nothing gh said is logged.
     assert OUT_MARK not in caplog.text
@@ -181,7 +204,7 @@ def test_a_gh_that_does_not_finish_is_stopped_with_its_helpers(tmp_path, home, m
     where = tmp_path / "slow"
     script = fake_gh(where, 'sleep 5 &\necho $! > "$d/child"\necho $$ > "$d/self"\nwait')
     started = time.monotonic()
-    assert share_gist("{}", home, find=found(script)) == Shared(None, GH_UNSURE)
+    assert share_gist(PLAIN, home, find=found(script)) == Shared(None, GH_UNSURE)
     assert time.monotonic() - started < 4.5
     pids = [int((where / name).read_text()) for name in ("self", "child")]
     deadline = time.monotonic() + 3
@@ -194,7 +217,69 @@ def test_a_gh_that_cannot_start_made_nothing(tmp_path, home):
     broken = tmp_path / "gh"
     broken.write_text("not a program")
     broken.chmod(0o644)
-    assert share_gist("{}", home, find=found(broken)) == Shared(None, GH_FAILED)
+    assert share_gist(PLAIN, home, find=found(broken)) == Shared(None, GH_FAILED)
+
+
+def test_an_output_or_input_that_did_not_end_whole_is_unsure(tmp_path, home):
+    # The first 64 KiB end exactly at a gist's address, and the line goes on: not that address.
+    pad = kit_link.GH_OUTPUT - len(GIST) - 1
+    script = fake_gh(
+        tmp_path / "long", f"head -c {pad} /dev/zero | tr '\\0' x; printf '\\n%sMORE\\n' {GIST}"
+    )
+    assert share_gist(PLAIN, home, find=found(script)) == Shared(None, GH_UNSURE)
+    # gh says it made a gist but did not take the whole Kit: unsure.
+    where = tmp_path / "deaf"
+    where.mkdir()
+    deaf = where / "gh"
+    deaf.write_text(f'#!/bin/sh\nexec 0<&-\necho "{GIST}"\n')
+    deaf.chmod(0o755)
+    big = named(TIDY + "Tidy the code once more.\n" * 20000)
+    assert share_gist(big, home, find=found(deaf)) == Shared(None, GH_UNSURE)
+
+
+def test_a_failed_read_or_write_of_gh_is_marked():
+    class Pipe:
+        def __init__(self, chunks):
+            self.chunks = list(chunks)
+
+        def read(self, size):
+            if not self.chunks:
+                return b""
+            chunk = self.chunks.pop(0)
+            if isinstance(chunk, BaseException):
+                raise chunk
+            return chunk
+
+        def write(self, data):
+            raise BrokenPipeError
+
+        def close(self):
+            raise OSError
+
+    kept, cut = bytearray(), []
+    kit_link._drain(Pipe([b"ab", OSError()]), kept, cut)
+    assert (bytes(kept), cut) == (b"ab", [True])
+    kept, cut = bytearray(), []
+    kit_link._drain(Pipe([b"ab", b"cd"]), kept, cut)
+    assert (bytes(kept), cut) == (b"abcd", [])
+    failed: list = []
+    kit_link._feed(Pipe([]), b"x", failed)
+    assert failed
+
+
+def test_share_gist_checks_the_text_it_is_given(tmp_path, home):
+    """A direct caller cannot publish an unchecked Kit: gh never runs, and the name comes
+    from the checked document."""
+    where = tmp_path / "checked"
+    script = fake_gh(where, f'echo "{GIST}"')
+    for text in ("{}", "not json", '{"version": 2}'):
+        got = share_gist(text, home, find=found(script))
+        assert got.link is None and got.problem, text
+    secret = named(TIDY + "password: hunter2hunter2\n")
+    assert share_gist(secret, home, find=found(script)) == Shared(None, LINK_SECRET)
+    assert not (where / "args").exists()
+    assert share_gist(named(name="Front end"), home, find=found(script)).link
+    assert "Kitden Kit: Front end" in args(where / "args")
 
 
 def test_the_module_writes_no_log():
@@ -427,6 +512,34 @@ def test_the_real_get_sends_nothing_of_the_person_and_reads_to_a_limit(monkeypat
         kit_link.read_raw(RAW)
     serve(Answer([b"abcde"], headers={"Content-Length": "5"}))
     assert kit_link.read_raw(RAW) == b"abcde"
+    # A length with space or tab around it is read; a length that is not a number fails.
+    serve(Answer([b"abcde"], headers={"Content-Length": " 5\t"}))
+    assert kit_link.read_raw(RAW) == b"abcde"
+    for declared in ("5 ", "\t5"):
+        serve(Answer([b"ab"], headers={"Content-Length": declared}))
+        with pytest.raises(OSError):
+            kit_link.read_raw(RAW)
+    for declared in ("", "x", "-1", "+5", "5x", "\uff15"):
+        serve(Answer([b"abcde"], headers={"Content-Length": declared}))
+        with pytest.raises(OSError):
+            kit_link.read_raw(RAW)
+    # Only a Kit link's raw address is ever asked, whoever calls.
+    opened.clear()
+    serve(Answer([b"{}"]))
+    pinned = f"https://gist.githubusercontent.com/{USER}/{ID}/raw/{REV}/kitden-kit.json"
+    for bad in (
+        "https://example.com/kitden-kit.json",
+        RAW.replace("https://", "http://"),
+        f"{RAW}?x=1",
+        RAW.replace("kitden-kit.json", "other.json"),
+        f"https://gist.githubusercontent.com/{USER}/{ID}/raw/../kitden-kit.json",
+        f"https://gist.githubusercontent.com:8443/{USER}/{ID}/raw/kitden-kit.json",
+        f"https://x@gist.githubusercontent.com/{USER}/{ID}/raw/kitden-kit.json",
+    ):
+        with pytest.raises(ValueError):
+            kit_link.read_raw(bad)
+    assert opened == []
+    assert kit_link.read_raw(pinned) == b"{}"
     serve(Answer([b"{}"], status=204))
     with pytest.raises(kit_link.Status):
         kit_link.read_raw(RAW)

@@ -40,7 +40,6 @@ from kitden.gateways import data_dir
 from kitden.kit_files import FORMAT, package_file, read_kit_document
 from kitden.kit_files import MAX_BYTES as PACKAGE_MAX_BYTES
 from kitden.kit_link import (
-    GH_FAILED,
     GH_MISSING,
     GH_SIGNED_OUT,
     GH_UNSURE,
@@ -1638,7 +1637,7 @@ def test_link_route(linker, tmp_path, caplog):
     )
     fake_gh(linker.ran, 'echo "zq-gh-noise" >&2; exit 1')
     made = link(linker, MIXED)
-    assert (made.status_code, made.json()) == (502, {"detail": GH_FAILED})
+    assert (made.status_code, made.json()) == (502, {"detail": GH_UNSURE})
     fake_gh(linker.ran, "echo https://example.com/x")
     made = link(linker, MIXED)
     assert (made.status_code, made.json()) == (502, {"detail": GH_UNSURE})

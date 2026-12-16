@@ -2644,7 +2644,8 @@ def create_app(
 
     # Share link: the one step that sends a person's text to another company. The exact text
     # the page shows is checked again here, as any hand-made document would be, and only then
-    # handed to the person's own gh (kit_link). One at a time; never in the demo.
+    # handed to the person's own gh (kit_link.share_gist, which checks it once more with the same
+    # functions). One at a time; never in the demo.
     link_lock = asyncio.Lock()
 
     async def kit_link(request: Request) -> JSONResponse:
@@ -2666,7 +2667,7 @@ def create_app(
             return _error("Kitden is busy. Try again when it is done.", 409)
         async with link_lock:
             try:
-                shared = await asyncio.to_thread(share_gist, text, home_dir(), find, doc.name)
+                shared = await asyncio.to_thread(share_gist, text, home_dir(), find)
             except Exception:  # noqa: BLE001 - gh may have run: say so, never the error's text
                 return _error(GH_UNSURE, 502)
         if shared.link is not None:

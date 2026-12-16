@@ -3,9 +3,11 @@ account, on their press. Kitden never reads or keeps a GitHub token. Of what `gh
 shows only the gist's address, once it has a gist address's shape; every other outcome is a
 fixed sentence, with a fixed command or address to help.
 
-`gh` runs bound to github.com, with no token or debug switch from Kitden's environment, in a
-process group of its own, its output read to a limit, and stopped with its helpers when it takes
-too long. It is never run again on its own: an unclear outcome may have made a gist.
+`gh` runs bound to github.com, with no token or debug switch from Kitden's environment and its
+usage reports off, in a process group of its own, its output read to a limit, and stopped with its
+helpers when it takes too long. It is never run again on its own: an outcome that does not prove
+nothing was sent (an unknown failure, an output cut or not whole, a Kit not taken whole) says to
+check the gists first.
 
 Open a Kit link: the pasted text gives only three checked parts (user, gist id, revision), and
 Kitden builds the one address it reads from them, on gist.githubusercontent.com. No other host,
@@ -27,7 +29,7 @@ from dataclasses import astuple, dataclass
 from pathlib import Path
 
 from kitden.changes import client_cli
-from kitden.kit_files import MAX_BYTES, KitDocument
+from kitden.kit_files import MAX_BYTES, KitDocument, KitError, read_kit_document
 from kitden.redact import likely_secret
 
 GIST_FILE = "kitden-kit.json"
@@ -40,7 +42,7 @@ GH_MISSING = "Share link needs the GitHub CLI (gh)."
 GH_SIGNED_OUT = "The GitHub CLI is not signed in."
 GH_NO_GIST = "The GitHub CLI cannot make gists yet."
 GH_UNSURE = "Could not tell whether the link was made. Check your GitHub gists before trying again."
-GH_FAILED = "Could not make the link."
+GH_FAILED = "Could not make the link."  # only when gh did not start: nothing was sent
 LINK_SECRET = "This Kit may hold a secret. Nothing was sent."  # noqa: S105 - words
 HELP = {
     GH_MISSING: "https://cli.github.com",
@@ -55,6 +57,12 @@ LINK = re.compile(
 )
 REVISION = re.compile(r"[0-9a-f]{40}")
 RAW_HOST = "https://gist.githubusercontent.com"
+# The only address read_raw asks: raw_address's shape, matched whole (LINK's parts).
+RAW = re.compile(
+    r"https://gist\.githubusercontent\.com/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/"
+    r"(?:[0-9a-f]{20}|[0-9a-f]{32})/raw/(?:[0-9a-f]{40}/)?kitden-kit\.json"
+)
+LENGTH = re.compile(r"[0-9]+")
 FETCH_SECONDS = 20  # the whole read, connect included
 READ_SECONDS = 10  # each connect or read
 CHUNK = 64 * 1024
@@ -118,6 +126,11 @@ def gh_env(home: Path) -> dict[str, str]:
         GH_HOST="github.com",
         GH_PROMPT_DISABLED="1",
         GH_NO_UPDATE_NOTIFIER="1",
+        # gh sends usage reports unless this is false; the environment wins over its config.
+        # Sources: GitHub CLI telemetry,
+        # https://docs.github.com/en/github-cli/github-cli/github-cli-telemetry, and environment
+        # precedence, https://cli.github.com/manual/gh_help_environment, checked 2026-12-16.
+        GH_TELEMETRY="false",
         NO_COLOR="1",
     )
     return env
@@ -126,23 +139,31 @@ def gh_env(home: Path) -> dict[str, str]:
 @dataclass
 class _Ran:
     code: int | None  # None: it did not finish in time, or its output did not end
-    out: bytes = b""
+    out: bytes = b""  # empty when it was cut at GH_OUTPUT or its read failed
     err: bytes = b""
+    fed: bool = True  # the whole input was written and closed
 
 
-def _drain(pipe, kept: bytearray) -> None:
-    """Read to the end; keep the first GH_OUTPUT bytes, drop the rest."""
-    with contextlib.suppress(OSError, ValueError):
+def _drain(pipe, kept: bytearray, cut: list[bool]) -> None:
+    """Read to the end; keep the first GH_OUTPUT bytes, drop the rest. `cut` gets True when
+    more came than that or a read failed."""
+    try:
         while chunk := pipe.read(65536):
-            if len(kept) < GH_OUTPUT:
-                kept.extend(chunk[: GH_OUTPUT - len(kept)])
+            room = max(0, GH_OUTPUT - len(kept))
+            if len(chunk) > room:
+                cut.append(True)
+            kept.extend(chunk[:room])
+    except (OSError, ValueError):
+        cut.append(True)
 
 
-def _feed(pipe, data: bytes) -> None:
-    with contextlib.suppress(OSError, ValueError):
-        pipe.write(data)
-    with contextlib.suppress(OSError, ValueError):
-        pipe.close()
+def _feed(pipe, data: bytes, failed: list[bool]) -> None:
+    """Write `data` and close; `failed` gets True when either fails."""
+    for step in (lambda: pipe.write(data), pipe.close):
+        try:
+            step()
+        except (OSError, ValueError):
+            failed.append(True)
 
 
 def _stop(process: subprocess.Popen) -> None:
@@ -165,10 +186,12 @@ def _run(binary: str, command: list[str], data: bytes, home: Path, seconds: floa
         start_new_session=True,
     )
     out, err = bytearray(), bytearray()
+    cut: list[bool] = []
+    failed: list[bool] = []
     workers = [
-        threading.Thread(target=_feed, args=(process.stdin, data), daemon=True),
-        threading.Thread(target=_drain, args=(process.stdout, out), daemon=True),
-        threading.Thread(target=_drain, args=(process.stderr, err), daemon=True),
+        threading.Thread(target=_feed, args=(process.stdin, data, failed), daemon=True),
+        threading.Thread(target=_drain, args=(process.stdout, out, cut), daemon=True),
+        threading.Thread(target=_drain, args=(process.stderr, err, []), daemon=True),
     ]
     for worker in workers:
         worker.start()
@@ -189,7 +212,8 @@ def _run(binary: str, command: list[str], data: bytes, home: Path, seconds: floa
                 pipe.close()  # type: ignore[union-attr]
     with contextlib.suppress(subprocess.TimeoutExpired):
         process.wait(timeout=STOP_SECONDS)
-    return _Ran(code, bytes(out), bytes(err))
+    # An output that is not whole is not read at all: its last line may not be gh's.
+    return _Ran(code, b"" if cut else bytes(out), bytes(err), not failed)
 
 
 def _last_line(data: bytes) -> str:
@@ -211,16 +235,22 @@ def _revision(binary: str, gist: str, home: Path) -> str | None:
     return answer if ran.code == 0 and REVISION.fullmatch(answer) else None
 
 
-def share_gist(
-    text: str, home: Path, find: Find = client_cli.find_command, name: str = ""
-) -> Shared:
+def share_gist(text: str, home: Path, find: Find = client_cli.find_command) -> Shared:
     """Publish `text`, byte for byte, as a secret gist with the person's own `gh`, named for the
-    Kit's `name`. The link names the gist's revision when `gh` can tell it."""
+    Kit's name. `text` is checked here as any Kit file is, and refused when it may hold a secret:
+    nothing unchecked is sent, whoever calls. The link names the gist's revision when `gh` can
+    tell it."""
+    try:
+        doc = read_kit_document(text)
+    except KitError as error:
+        return Shared(None, str(error))
+    if may_hold_secret(doc):
+        return Shared(None, LINK_SECRET)
     binary = find("gh", home)
     if binary is None:
         return Shared(None, GH_MISSING, HELP[GH_MISSING])
     try:
-        ran = _run(binary, gh_command(name), text.encode("utf-8"), home, GH_SECONDS)
+        ran = _run(binary, gh_command(doc.name), text.encode("utf-8"), home, GH_SECONDS)
     except OSError:
         return Shared(None, GH_FAILED)  # it did not start: nothing was sent
     if ran.code is None or ran.code < 0:  # stopped: a gist may have been made
@@ -230,7 +260,9 @@ def share_gist(
     if ran.code != 0:
         if _no_gist_scope(ran.err):
             return Shared(None, GH_NO_GIST, HELP[GH_NO_GIST])
-        return Shared(None, GH_FAILED)
+        return Shared(None, GH_UNSURE)  # another failure: it may have come after the gist
+    if not ran.fed:  # gh did not take the whole Kit
+        return Shared(None, GH_UNSURE)
     made = LINK.fullmatch(_last_line(ran.out))
     if made is None or made.group(3):  # gh prints the address without a revision
         return Shared(None, GH_UNSURE)
@@ -294,9 +326,12 @@ def raw_request(address: str) -> urllib.request.Request:
 
 
 def read_raw(address: str) -> bytes:
-    """GET `address`: at most MAX_BYTES + 1 bytes, within FETCH_SECONDS in all. Raises Status for
-    any answer but 200, TimeoutError past the deadline, OSError when it cannot connect or the
-    body ends short of the length the answer declares."""
+    """GET `address`, which must be a Kit link's raw address (else ValueError, and nothing is
+    asked): at most MAX_BYTES + 1 bytes, within FETCH_SECONDS in all. Raises Status for any
+    answer but 200, TimeoutError past the deadline, OSError when it cannot connect, the answer
+    declares a length that is not a number, or the body ends short of it."""
+    if not isinstance(address, str) or not RAW.fullmatch(address):
+        raise ValueError("not a Kit link's address")
     deadline = time.monotonic() + FETCH_SECONDS
     try:
         answer = _opener().open(raw_request(address), timeout=READ_SECONDS)
@@ -307,6 +342,10 @@ def read_raw(address: str) -> bytes:
         if answer.status != 200:
             raise Status(answer.status)
         declared = answer.headers.get("Content-Length")
+        if declared is not None:
+            declared = declared.strip(" \t")
+            if not LENGTH.fullmatch(declared):
+                raise OSError("no length")
         kept = bytearray()
         while len(kept) <= MAX_BYTES:
             # Each read returns what came; a server that trickles bytes meets the deadline.
@@ -316,7 +355,7 @@ def read_raw(address: str) -> bytes:
             if not chunk:
                 break
             kept.extend(chunk)
-        if declared and declared.isdigit() and len(kept) < min(int(declared), MAX_BYTES + 1):
+        if declared is not None and len(kept) < min(int(declared), MAX_BYTES + 1):
             raise OSError("cut short")
     return bytes(kept)
 
