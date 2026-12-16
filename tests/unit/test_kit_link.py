@@ -236,12 +236,13 @@ def test_a_helper_that_left_gh_and_holds_its_output_does_not_hold_kitden(
         assert share_gist(PLAIN, home, find=found(script)) == Shared(None, GH_UNSURE)
         assert time.monotonic() - started < 6
     finally:
+        # The helper is stopped here; this never hides the test's own failure.
         deadline = time.monotonic() + 5
-        while not (helper.exists() and helper.read_text().strip()):
-            assert time.monotonic() < deadline, "the helper did not start"
+        while not (helper.exists() and helper.read_text().strip()) and time.monotonic() < deadline:
             time.sleep(0.05)
-        with contextlib.suppress(ProcessLookupError):
+        with contextlib.suppress(ProcessLookupError, ValueError, OSError):
             os.kill(int(helper.read_text()), signal.SIGKILL)
+    assert helper.read_text().strip(), "the helper did not start"
 
 
 def test_a_gh_that_cannot_start_made_nothing(tmp_path, home):
@@ -293,6 +294,10 @@ def test_a_failed_read_or_write_of_gh_is_marked():
     kept, cut = bytearray(), []
     kit_link._drain(Pipe([b"ab", b"cd"]), kept, cut)
     assert (bytes(kept), cut) == (b"abcd", [])
+    # Past the limit: the mark is set once, however many chunks follow.
+    kept, cut = bytearray(), []
+    kit_link._drain(Pipe([b"x" * 1024] * 200 + [OSError()]), kept, cut)
+    assert (len(kept), cut) == (kit_link.GH_OUTPUT, [True])
     failed: list = []
     kit_link._feed(Pipe([]), b"x", failed)
     assert failed

@@ -83,7 +83,8 @@ helpers after 60 seconds. Kitden never reads or keeps a token and never tries ag
 Of what `gh` prints, it shows only the gist's address, once it has a gist address's shape;
 nothing else `gh` prints is shown, kept or logged. An outcome that does not prove nothing was
 sent (an unknown failure, an output cut at its limit, a file not taken whole, a lost answer)
-says to check your gists before trying again. One run at a time; never in the demo.
+says to check your gists before trying again. One run at a time, and the page sends no other
+press while one is out, also from a review opened again; never in the demo.
 
 ## Open a Kit link
 
@@ -95,11 +96,11 @@ revision; anything else is refused before any request. That address is
 host, scheme, port, path or query can be reached, whatever is pasted, put in the page's address
 or sent to the route. It sends one GET with no cookie, sign-in or token, follows no redirect,
 keeps the certificate check, reads at most 2 MiB and one byte, and refuses a body cut short of its
-declared length or with a length that is not a number. The page gets its answer within 20
-seconds; a read that hangs longer keeps the one slot until it ends, and links opened meanwhile
-are refused. The page sends none while one is out. Never in the demo. The text goes through the
-same checks as a Kit file opened from disk and is shown only as text. The page shows fixed words
-for every failure, never what the server said.
+declared length, a length that is not a number, or two lengths that differ. The page gets its
+answer within 20 seconds; a read that hangs longer keeps the one slot until it ends, and links
+opened meanwhile are refused. The page sends none while one is out. Never in the demo. The text
+goes through the same checks as a Kit file opened from disk and is shown only as text. The page
+shows fixed words for every failure, never what the server said.
 
 Kitden writes the link nowhere on disk and logs it nowhere; the page holds it in the field until
 the drawer closes or the link is edited. `kitden open <link>` passes it in the address's `#`

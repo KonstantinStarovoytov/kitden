@@ -145,16 +145,16 @@ class _Ran:
 
 
 def _drain(pipe, kept: bytearray, cut: list[bool]) -> None:
-    """Read to the end; keep the first GH_OUTPUT bytes, drop the rest. `cut` gets True when
-    more came than that or a read failed."""
+    """Read to the end; keep the first GH_OUTPUT bytes, drop the rest. `cut` holds True (once)
+    when more came than that or a read failed."""
     try:
         while chunk := pipe.read(65536):
             room = max(0, GH_OUTPUT - len(kept))
             if len(chunk) > room:
-                cut.append(True)
+                cut[:] = [True]
             kept.extend(chunk[:room])
     except (OSError, ValueError):
-        cut.append(True)
+        cut[:] = [True]
 
 
 def _feed(pipe, data: bytes, failed: list[bool]) -> None:
@@ -209,7 +209,7 @@ def _run(binary: str, command: list[str], data: bytes, home: Path, seconds: floa
         # leave the readers (daemon threads) to end with it. Closing a pipe they read would wait
         # for them. What was read is not whole.
         code = None
-        cut.append(True)
+        cut[:] = [True]
         _stop(process)
     with contextlib.suppress(subprocess.TimeoutExpired):
         process.wait(timeout=STOP_SECONDS)
