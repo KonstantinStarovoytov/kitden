@@ -82,7 +82,8 @@ nothing from it.
   MCP Registry name. It holds no local path, address, command, secret, setting or private name;
   an item without a public reference is left out, with the reason. A Kit made with files also holds the text of your own
   skills that were packed, and the name you gave it. Those texts can hold local paths and other
-  private material: Kitden leaves out a skill that looks like it holds a secret, but that check
+  private material: Kitden leaves out a skill that looks like it holds a secret or names a path in a
+  named home folder (like `/Users/<name>/`), but the secret check
   is a guess, so read what the review shows before you share. Skills you gather for a Kit in the Library's
   List stay in that tab's memory only: they are not written or logged, a reload ends them, and
   only the review that **Review Kit** opens sends their ids, to Kitden on this computer. The Kit

@@ -533,3 +533,64 @@ def test_direction_marks_and_names_without_a_letter_or_digit(name, problem, capl
     assert name_problem(name) == problem
     if problem:
         assert refused(package(name=name), caplog) == "name is not valid."
+
+
+def skill_with(text: str) -> PackageSkill:
+    return PackageSkill(
+        "notes",
+        (package_file("SKILL.md", NOTES), package_file("docs/more.md", text)),
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "/Users/alice/private.md",
+        "Read /Users/alice/private.md now",
+        "(/Users/alice/x)",
+        "`/home/bob/.config/x`",
+        "file:///Users/alice/x",
+        "see\n/home/bob/notes.md\n",
+        '"/Users/alice/x"',
+        "C:\\Users\\alice\\x",
+        "d:/Users/alice/x",
+        "Z:\\Users/alice\\x",
+    ],
+)
+def test_a_path_in_a_named_home_folder_is_outside(text):
+    assert kit_files.uses_outside(skill_with(text)) is True
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "https://example.com/Users/alice/x",
+        "/api/home/alice/x",
+        "./home/alice/x",
+        "mnt/Users/alice/x",
+        "~/notes.md",
+        "$HOME/notes.md",
+        "${HOME}/notes.md",
+        "/Users/<you>/x",
+        "/home/{user}/x",
+        "/home/$USER/x",
+        "/Users/*/x",
+        "/Users/",
+        "/home/",
+        "/Users/alice",
+        "/usr/bin/env",
+        "/etc/hosts",
+        "/tmp/x",
+        "C:\\Users\\<you>\\x",
+        "C:\\Windows\\x",
+    ],
+)
+def test_other_paths_are_not_outside(text):
+    assert kit_files.uses_outside(skill_with(text)) is False
+
+
+def test_a_huge_text_of_user_folders_is_read_quickly():
+    skill = skill_with("/Users/" * (2 * 1024 * 1024 // 7))
+    start = time.perf_counter()
+    assert kit_files.uses_outside(skill) is False
+    assert time.perf_counter() - start < 2

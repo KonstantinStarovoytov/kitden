@@ -60,7 +60,7 @@ never read online; the GitHub check above is only for the public references in t
 Only when the whole file passes the check, and only for a skill that is
 **Missing** here with a free place, does Kitden write its files: once, into a private folder in
 its own `discovery/skills` folder, with modes `0644` for files and `0755` for folders whatever
-the file says (the copy added to a project then follows your own settings), then check that copy and move it into place with one rename. A copy already
+the file says (the copy added to a project has the same modes), then check that copy and move it into place with one rename. A copy already
 there that differs is refused and left as it is. A skill you already have under that name is
 never replaced. The add then follows the same preview, Apply and Undo steps as above, and a
 copy whose files or modes changed since the check is refused. Kitden does not run the files

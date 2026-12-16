@@ -1912,3 +1912,19 @@ def test_a_file_skill_named_like_a_shared_reference_is_repeated(sandbox_a):
     out = pack(home, project, [review, copy])
     assert [c.item for c in out.candidates] == [review]
     assert (out.packed, reasons(out)) == ((), {copy: kit_sources.REPEATED})
+
+
+def test_files_leave_out_an_own_skill_that_names_a_home_folder_path(sandbox_a):
+    home, project, _ = sandbox_a
+    private = "Read /Users/alice/private.md\n"
+    write_skill(
+        home / ".claude/skills/homey",
+        {"SKILL.md": "---\nname: homey\n---\nHi.\n", "notes.md": private},
+    )
+    inventory = build_inventory(home)
+    homey = item_id(inventory, "claude_code", "homey")
+    out = pack(home, project, [homey])
+    assert out.packed == ()
+    assert reasons(out) == {homey: kit_sources.FILES_OUTSIDE}
+    assert out.candidates == ()
+    assert "alice" not in repr(out.packed)

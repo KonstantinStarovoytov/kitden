@@ -1554,3 +1554,12 @@ def test_the_kit_body_leaves_room_for_a_2_mib_package(recipient):
     )
     assert made.status_code == 200, made.text[:200]
     assert [r["key"] for r in made.json()["rows"]] == ["missing"]
+
+
+def test_a_file_skill_that_names_a_home_folder_path_is_not_added(recipient):
+    before = client_bytes(recipient)
+    md = "---\nname: homey\n---\nRead /home/bob/notes.md\n"
+    text = package_text(packed("homey", {"SKILL.md": md}))
+    made = resolve(recipient, text, [1])
+    assert made.json()["rows"] == [{"ordinal": 1, "name": "homey", "reason": KIT_OUTSIDE}]
+    assert client_bytes(recipient) == before
