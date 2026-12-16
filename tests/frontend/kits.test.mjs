@@ -1237,7 +1237,7 @@ test('the comparison shows a package\'s name and clears it', async () => {
 
 // --- Share link: the person's own gh makes a secret gist; the page copies its address ----------
 
-const { COPY_AGAIN, gistLink, LINK_COPIED, LINK_COPIED_LATEST, LINK_FACT, LINK_STALE, linkSession, linkState, NOT_COPIED, OPEN_GITHUB, SHARE_LINK } = await import('../../src/kitden/web/static/js/kit-share.js');
+const { COPY_AGAIN, gistLink, LINK_COPIED, LINK_COPIED_LATEST, LINK_FACT, LINK_STALE, linkSharing, linkSession, linkState, NOT_COPIED, OPEN_GITHUB, SHARE_LINK } = await import('../../src/kitden/web/static/js/kit-share.js');
 const GIST_LINK = `https://gist.github.com/someone/0123456789abcdef0123/${'a'.repeat(40)}`;
 const NEWEST_LINK = 'https://gist.github.com/someone/0123456789abcdef0123';
 const UNSURE = 'Could not tell whether the link was made. Check your GitHub gists before trying again.';
@@ -1291,23 +1291,24 @@ test('a Share link answer after the review closed copies and shows nothing', asy
     const { views, asks, copies, session } = linking();
     session.press();
     session.drop();
-    // While that press is still out, Share link is off (a press would do nothing), with no words.
-    assert.deepEqual(views.at(-1), { state: 'asking' });
+    assert.deepEqual(views.at(-1), { state: 'idle' });
+    // The press is still out on the page: another review's press sends nothing meanwhile.
+    assert.ok(linkSharing());
+    const other = linking();
+    await Promise.race([other.session.press(), settle()]);
+    assert.equal(other.asks.length, 0);
     const shown = views.length;
     asks[0].resolve(answer);
     await settle();
-    // Once it ends, Share link is on again; nothing was copied or said.
-    assert.equal(copies.length, 0, JSON.stringify(answer));
-    assert.deepEqual(views.slice(shown), [{ state: 'idle' }], JSON.stringify(answer));
+    assert.equal(linkSharing(), null);
+    assert.deepEqual([copies.length, views.length], [0, shown], JSON.stringify(answer));
     session.again();
     assert.equal(copies.length, 0);
-    session.press();
-    assert.equal(asks.length, 2);
+    other.session.press();
+    assert.equal(other.asks.length, 1);
+    other.asks[0].resolve(null);
+    await settle();
   }
-  // A close with nothing out: idle at once.
-  const { views, session } = linking();
-  session.drop();
-  assert.deepEqual(views, [{ state: 'idle' }]);
 });
 
 test('the uncertain Share link words are the server ones', () => {
@@ -1366,6 +1367,8 @@ test('a double press sends once', async () => {
   // A later press is a new one.
   session.press();
   assert.equal(asks.length, 2);
+  asks[1].resolve(null);
+  await settle();
   // With no document shown, a press sends nothing.
   const none = linkSession({ show: () => {}, post: () => assert.fail('sent'), copy: () => assert.fail('copied'), kit: () => null });
   await none.press();
@@ -1725,4 +1728,43 @@ test('an edit before Replace file…: the new file is compared, the old text nev
   c.give('C');
   await settle();
   assert.deepEqual(compares(p.asks), ['KIT TEXT', 'C']);
+});
+
+// --- A Kit link in the address, at the start and later: the newest address wins -------------
+
+test('only the newest address opens its Kit link, once the start reads are done', async () => {
+  const { addressLinks } = await import('../../src/kitden/web/static/js/kits.js');
+  const B = `https://gist.github.com/other/${'f'.repeat(32)}`;
+  const run = () => {
+    const opened = [];
+    let done;
+    const ready = new Promise((resolve) => { done = resolve; });
+    return { opened, done, want: addressLinks((link) => opened.push(link), () => ready) };
+  };
+  // Start with A, then the address says B: only B opens, and only once the reads are done.
+  const one = run();
+  one.want(KIT_GIST);
+  one.want(B);
+  await settle();
+  assert.deepEqual(one.opened, []);
+  one.done();
+  await settle();
+  assert.deepEqual(one.opened, [B]);
+  // Start with A, then another place with no link: A does not open later.
+  const two = run();
+  two.want(KIT_GIST);
+  two.want(null);
+  two.done();
+  await settle();
+  assert.deepEqual(two.opened, []);
+  // Once ready, a later link opens at once, and an older one never opens after it (so a closed
+  // panel stays closed).
+  one.want(KIT_GIST);
+  await settle();
+  assert.deepEqual(one.opened, [B, KIT_GIST]);
+  // The page uses it for the start address and for every later change.
+  const app = readFileSync(new URL('../../src/kitden/web/static/js/app.js', import.meta.url), 'utf8');
+  assert.match(app, /function addressChanged\(\) \{\n\s+const given = takeLinkFromAddress\(\);\n\s+fromAddress\(\);\n\s+wantKitLink\(given\);\n\}/);
+  assert.match(app, /wantKitLink\(kitLinkGiven\);/);
+  assert.ok(!/openKitLink\(kitLinkGiven\)/.test(app));
 });

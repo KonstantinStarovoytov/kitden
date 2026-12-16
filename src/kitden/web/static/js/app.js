@@ -9,7 +9,7 @@ import { renderContext } from "./context.js";
 import { drawTray, initDock } from "./dock.js";
 import { renderGateway } from "./gateway.js";
 import { startGlow } from "./glow.js";
-import { openKitLink, takeKitLink } from "./kits.js";
+import { addressLinks, openKitLink, takeKitLink } from "./kits.js";
 import { initLibraryDetails } from "./library-details.js";
 import { loadLibrary, loadLibraryFor, morphOnNextRender, raceSlow, renderLibrary, settleRows, showSources, snapshotRows } from "./library.js";
 import { startLogo } from "./logo.js";
@@ -374,12 +374,17 @@ function takeLinkFromAddress() {
   return given;
 }
 
+// The start reads (clients, projects, about) a Kit link waits for; the newest address's link
+// opens, never in the demo.
+let startReads = Promise.resolve();
+const wantKitLink = addressLinks((link) => data.demo || openKitLink(link), () => startReads);
+
 // Back, Forward or an edited address. A Kit link is taken out first and, as at the start, waits
-// in its field until Open; nothing is read.
+// in its field until Open; nothing is read. Any later address drops a link still waiting.
 function addressChanged() {
   const given = takeLinkFromAddress();
   fromAddress();
-  if (given && !data.demo) openKitLink(given);
+  wantKitLink(given);
 }
 
 // The address followed (store.js followHash). Unknown places (like the skip link's #main) are
@@ -485,7 +490,9 @@ function start() {
   const shared = loadShared();
   shared.then(refresh).catch(reportError);
   // Once the clients and projects are read; never in the demo.
-  if (kitLinkGiven) Promise.all([shared, aboutRead]).then(() => data.demo || openKitLink(kitLinkGiven)).catch(reportError);
+  startReads = Promise.all([shared, aboutRead]);
+  startReads.catch(() => {}); // said where each read is used; a link then does not open
+  wantKitLink(kitLinkGiven);
   listen();
 }
 

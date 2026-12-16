@@ -32,6 +32,16 @@ export const kitLink = (value) => (typeof value === "string" && KIT_LINK.test(va
 // one link at a time, so the page sends no second one meanwhile, also from a reopened panel.
 let reading = null;
 export const linkReading = () => reading;
+// The Kit link of each address, at the start and later (`want(link)`, null for an address with
+// none): the newest opens its panel with `open(link)` once `ready()` is done; an older one that is
+// still waiting then never opens. Nothing is read.
+export function addressLinks(open, ready) {
+  let turn = 0;
+  return (link) => {
+    const mine = ++turn;
+    if (link) ready().then(() => mine === turn && open(link)).catch(reportError);
+  };
+}
 export const takeKitLink = (hash) => (typeof hash === "string" && hash.startsWith("#kit=") ? kitLink(`https://gist.github.com/${hash.slice(5)}`) : null);
 export const KIT_TITLE = "Compare a Kit";
 export const REPLACE = "Replace file…";
