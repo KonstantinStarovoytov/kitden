@@ -32,8 +32,9 @@ MAX_NAME = 60
 EXTENSIONS = frozenset({".md", ".markdown", ".txt", ".json", ".yaml", ".yml", ".csv"})
 TOP = ("format", "version", "kit", "skills")
 FILE_FIELDS = ("path", "size", "sha256", "text")
-# Bidi controls (they can make a name read as another) and the byte order mark.
-HIDDEN = frozenset([*range(0x202A, 0x202F), *range(0x2066, 0x206A), 0xFEFF])
+# Text-direction controls and marks (they can make a name read as another) and the byte order
+# mark.
+HIDDEN = frozenset([*range(0x202A, 0x202F), *range(0x2066, 0x206A), 0x200E, 0x200F, 0x061C, 0xFEFF])
 # Control, line break, lone surrogate, private use and unassigned characters.
 NOT_IN_NAME = ("Cc", "Zl", "Zp", "Cs", "Co", "Cn")
 
@@ -75,12 +76,17 @@ def clean_name(text: str) -> str:
     return unicodedata.normalize("NFC", text.strip())
 
 
+def _letter_or_digit(c: str) -> bool:
+    category = unicodedata.category(c)
+    return category[0] == "L" or category == "Nd"
+
+
 def name_problem(text: str) -> str | None:
     """Why a Kit's name cannot be used: "control", "length" or "secret"; None when it can."""
     if any(unicodedata.category(c) in NOT_IN_NAME or ord(c) in HIDDEN for c in text):
         return "control"
     name = clean_name(text)
-    if not 1 <= len(name) <= MAX_NAME or not any(c.isalnum() for c in name):
+    if not 1 <= len(name) <= MAX_NAME or not any(_letter_or_digit(c) for c in name):
         return "length"
     return "secret" if likely_secret(name) else None
 

@@ -515,3 +515,21 @@ def test_a_long_wrapped_description_is_read_quickly():
     doc = read_kit_document(raw)
     assert time.perf_counter() - start < 3
     assert [s.name for s in doc.skills] == ["notes"]
+
+
+@pytest.mark.parametrize(
+    ("name", "problem"),
+    [
+        ("a‎b", "control"),  # left-to-right mark
+        ("a‏b", "control"),  # right-to-left mark
+        ("a؜b", "control"),  # Arabic letter mark
+        ("²", "length"),  # a digit, not a decimal one
+        ("Ⅻ", "length"),  # a number, not a letter or decimal digit
+        ("٣", None),  # a decimal digit
+        ("², b", None),
+    ],
+)
+def test_direction_marks_and_names_without_a_letter_or_digit(name, problem, caplog):
+    assert name_problem(name) == problem
+    if problem:
+        assert refused(package(name=name), caplog) == "name is not valid."
