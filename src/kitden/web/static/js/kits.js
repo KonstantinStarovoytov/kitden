@@ -147,6 +147,7 @@ export function kitSession({
   let project = "";
   let client = "";
   let turn = 0;
+  let reads = 0;
   let askedAt = 0;
   let late = false;
   let last = null;
@@ -231,18 +232,30 @@ export function kitSession({
     }
     tell();
   }
+  function file(result) {
+    picked.clear();
+    if (result.error) {
+      text = null;
+      turn += 1;
+      say({ state: "invalid", message: result.error });
+      return Promise.resolve();
+    }
+    text = result.text;
+    return ask();
+  }
   return {
     ask,
-    file(result) {
+    file,
+    // Replace file…: `reading` is readKitFile's promise for the new file. What was shown goes at
+    // once; the read counts only while no newer pick or close came.
+    async pick(reading) {
+      const mine = ++reads;
+      text = null;
       picked.clear();
-      if (result.error) {
-        text = null;
-        turn += 1;
-        say({ state: "invalid", message: result.error });
-        return Promise.resolve();
-      }
-      text = result.text;
-      return ask();
+      turn += 1;
+      say({ state: "loading" });
+      const result = await reading;
+      if (mine === reads) await file(result);
     },
     target(next) {
       ({ project = project, client = client } = next);
@@ -263,6 +276,7 @@ export function kitSession({
       text = null;
       last = null;
       turn += 1;
+      reads += 1;
       checkTurn += 1;
       picked.clear();
     },
@@ -448,9 +462,15 @@ export function clientsHere() {
 }
 
 // The entry in the add panel: a quiet "Open a Kit…" that opens the file picker. A picked file opens
-// the Kit panel in the panel's place.
-export function kitEntry() {
-  const input = fileInput(async (file) => openKit(await readKitFile(file)));
+// the Kit panel (`open`) in the panel's place, unless a newer pick came or the panel closed while
+// it was read.
+let entryPicks = 0;
+export function kitEntry({ open: openFile = openKit } = {}) {
+  const input = fileInput(async (file) => {
+    const mine = ++entryPicks;
+    const result = await readKitFile(file);
+    if (mine === entryPicks && open.isConnected) openFile(result);
+  });
   const open = button(OPEN_KIT, () => input.click(), "btn ghost small add-more");
   open.dataset.focus = "kit:open";
   return [open, input];
@@ -523,10 +543,10 @@ export function openKit(result) {
   list.setAttribute("role", "list");
   list.setAttribute("aria-label", "Kit items");
   rowKeys(list);
-  const replaceInput = fileInput(async (file) => {
+  const replaceInput = fileInput((file) => {
     subtitle.textContent = "";
     subtitle.hidden = true;
-    return session.file(await readKitFile(file));
+    return session.pick(readKitFile(file));
   });
   const replace = button(REPLACE, () => replaceInput.click(), "btn ghost small add-more");
 

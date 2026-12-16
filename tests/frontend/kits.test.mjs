@@ -12,10 +12,11 @@ delete globalThis.navigator;
 // Just enough of a document for el() and icon(): nodes that keep their text and children.
 function node(tag) {
   const made = {
-    tag, children: [], dataset: {}, attributes: {}, textContent: '', className: '', tabIndex: 0,
+    tag, children: [], dataset: {}, attributes: {}, listeners: {}, textContent: '', className: '', tabIndex: 0,
     classList: { add(name) { made.className = `${made.className} ${name}`.trim(); } },
     append(...nodes) { made.children.push(...nodes); },
     setAttribute(name, value) { made.attributes[name] = String(value); },
+    addEventListener(type, fn) { (made.listeners[type] ||= []).push(fn); },
   };
   // Markup would be read as HTML: the module never uses it.
   Object.defineProperty(made, 'innerHTML', { set() { throw new Error('innerHTML was set'); } });
@@ -1207,4 +1208,91 @@ test('the comparison shows a package\'s name and clears it', async () => {
   assert.equal(views.at(-1).name, undefined);
   // The panel's subtitle is text, set from the view only.
   assert.match(SOURCE, /subtitle\.textContent = /);
+});
+
+// A picked file whose read the test ends: `give(text)` or `fail()`, later.
+function slowFile() {
+  let give;
+  let fail;
+  const bytes = new Promise((resolve, reject) => { give = resolve; fail = reject; });
+  return { file: { size: 10, arrayBuffer: () => bytes }, give: (text) => give(new TextEncoder().encode(text).buffer), fail: () => fail(new Error('gone')) };
+}
+const compares = (asks) => asks.filter((a) => a.url === '/api/kits/compare').map((a) => a.body.text);
+const { kitEntry, NOT_READ } = await import('../../src/kitden/web/static/js/kits.js');
+
+test('Open a Kit…: only the newest pick opens, and none after the panel closed', async () => {
+  for (const late of ['text', 'error', 'closed']) {
+    const opened = [];
+    const [open, input] = kitEntry({ open: (result) => opened.push(result) });
+    open.isConnected = true;
+    const pick = (one) => { input.files = [one.file]; for (const fn of input.listeners.change) fn(); };
+    const a = slowFile();
+    pick(a);
+    if (late === 'closed') {
+      open.isConnected = false;
+      a.give('A');
+      await settle();
+      assert.deepEqual(opened, [], late);
+      continue;
+    }
+    const b = slowFile();
+    pick(b);
+    b.give('B');
+    await settle();
+    if (late === 'text') a.give('A');
+    else a.fail();
+    await settle();
+    assert.deepEqual(opened, [{ text: 'B' }], late);
+  }
+});
+
+test('Replace file…: the rows go at once, and only the newest read is compared', async () => {
+  for (const late of ['text', 'error']) {
+    const p = await picking();
+    const a = slowFile();
+    const b = slowFile();
+    p.session.pick(readKitFile(a.file));
+    p.session.pick(readKitFile(b.file));
+    b.give('B');
+    await settle();
+    if (late === 'text') a.give('A');
+    else a.fail();
+    await settle();
+    assert.deepEqual(compares(p.asks), ['KIT TEXT', 'B'], late);
+    assert.ok(!p.views.some((view) => view.message === NOT_READ), late);
+  }
+  // A read that ends after the panel closed asks and shows nothing.
+  const p = await picking();
+  const a = slowFile();
+  p.session.pick(readKitFile(a.file));
+  p.session.drop();
+  const shown = p.views.length;
+  a.give('A');
+  await settle();
+  assert.deepEqual([compares(p.asks), p.views.length], [['KIT TEXT'], shown]);
+});
+
+test('while a replacement is read, the old rows cannot be ticked, checked or previewed', async () => {
+  const p = await picking();
+  p.at(30);
+  await checked(p, [1], [passed(1, 'tidy')]);
+  assert.equal(p.last().ready, true);
+  const a = slowFile();
+  p.session.pick(readKitFile(a.file));
+  assert.deepEqual([p.last().open, p.last().picked, p.last().step, p.last().results, p.last().ready], [false, [], 'idle', null, false]);
+  assert.equal(p.views.at(-1).state, 'loading');
+  p.session.toggle(2);
+  await p.session.confirm();
+  assert.equal(await p.session.preview(), false);
+  assert.deepEqual([p.last().picked, p.last().step, resolves(p.asks).length, p.added.length], [[], 'idle', 1, 0]);
+  a.give('A');
+  await settle();
+  assert.deepEqual(compares(p.asks), ['KIT TEXT', 'A']);
+  // A compare asked before a pick answers late: it is dropped.
+  const c = slowFile();
+  p.session.pick(readKitFile(c.file));
+  p.asks.at(-1).resolve(answer(MIXED));
+  await settle();
+  assert.equal(p.views.at(-1).state, 'loading');
+  assert.equal(p.last().open, false);
 });
