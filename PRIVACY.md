@@ -68,10 +68,11 @@ nothing from it.
 - A Kit file (`kitden-kit.json`) you open on the page. Kitden checks it on this computer and
   compares it with the one project and client you choose: the skills with the Kit's names,
   Kitden's own change records and the public copies it downloaded before. Comparing does not
-  go online and writes nothing. The file, its contents and the result are not kept, logged or
-  added to Changes. A Kit with files also holds the text of the skills it carries. Checking
-  one of them keeps one copy of its files in `discovery/skills/<id>/` in Kitden's folder, kept
-  like the copy a catalog add makes. For a Codex project, Kitden also looks for `.git` in each
+  go online and writes nothing. The file as you opened it and the comparison's result are not
+  kept, logged or added to Changes. A Kit with files also holds the text of the skills it
+  carries, and may hold a name for the Kit. Checking one of those skills keeps one copy of its
+  files in `discovery/skills/<id>/` in Kitden's folder, like the copy a catalog add makes: it
+  stays there even if you add nothing. For a Codex project, Kitden also looks for `.git` in each
   folder above the project, and reads the skill names in `.agents/skills` there up to the
   repository root, never in the home folder or above, so a Kit skill is not added twice. It
   keeps none of it.
@@ -80,7 +81,9 @@ nothing from it.
   name, GitHub repository, commit and folder, a plugin's name and repository, and an Official
   MCP Registry name. It holds no local path, address, command, secret, setting or private name;
   an item without a public reference is left out, with the reason. A Kit made with files also holds the text of your own
-  skills that were packed. Skills you gather for a Kit in the Library's
+  skills that were packed, and the name you gave it. Those texts can hold local paths and other
+  private material: Kitden leaves out a skill that looks like it holds a secret, but that check
+  is a guess, so read what the review shows before you share. Skills you gather for a Kit in the Library's
   List stay in that tab's memory only: they are not written or logged, a reload ends them, and
   only the review that **Review Kit** opens sends their ids, to Kitden on this computer. The Kit
   file is saved only when you press **Download**.
@@ -153,7 +156,8 @@ nothing from it.
 - When you make a Kit and agree to it, to download from GitHub the public copy of a skill you
   matched to a catalog result, so its files can be compared with yours. It is kept in the
   `discovery` folder, as for an add. Never in the demo.
-- To check a skill from a Kit before it is added, only when you ask for the rows you picked
+- To check a public skill reference from a Kit before it is added (a skill the Kit file
+  carries is never checked online), only when you ask for the rows you picked
   (**Check selected sources**, then **Check**), and only for a picked skill that is missing in
   the project: one request for the repository's file list at the Kit's commit, then one for
   each file in the skill's folder, or one archive for a skill at the repository's root. A copy
