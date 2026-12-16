@@ -10,7 +10,7 @@ import { kindPill } from "./add-panel.js";
 import { IN_PREVIEW } from "./details.js";
 import { notPrepared, postJson } from "./api.js";
 import { button, el, icon, joinWords, reportError, shortPath } from "./dom.js";
-import { header, openPanel, panelState, technical, whenGone } from "./panel.js";
+import { header, isPanelOpen, openPanel, panelState, technical, whenGone } from "./panel.js";
 import { CLIENT_NAMES, projectMenu, shownClients } from "./parts.js";
 import { data, onRead, state } from "./store.js";
 import { addRowsToTray, keyFor, onTray, shownInTray, tray } from "./tray.js";
@@ -462,14 +462,15 @@ export function clientsHere() {
 }
 
 // The entry in the add panel: a quiet "Open a Kit…" that opens the file picker. A picked file opens
-// the Kit panel (`open`) in the panel's place, unless a newer pick came or the panel closed while
-// it was read.
+// the Kit panel (`open`) in the panel's place, unless a newer pick came, or the Add panel closed or
+// was opened again, while it was read. A closed drawer keeps its nodes: the mark tells.
 let entryPicks = 0;
 export function kitEntry({ open: openFile = openKit } = {}) {
   const input = fileInput(async (file) => {
     const mine = ++entryPicks;
+    const shown = panelState.current;
     const result = await readKitFile(file);
-    if (mine === entryPicks && open.isConnected) openFile(result);
+    if (mine === entryPicks && open.isConnected && isPanelOpen() && panelState.current === shown) openFile(result);
   });
   const open = button(OPEN_KIT, () => input.click(), "btn ghost small add-more");
   open.dataset.focus = "kit:open";
