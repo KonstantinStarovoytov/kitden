@@ -43,13 +43,13 @@ export const sizeWords = (b) => (b < 1024 ? `${b} B` : `${(b / 1024).toFixed(1)}
 
 // The Kit name rule (kit_files.py name_problem): "control", "length" or "secret", or null when the
 // name can be used. The server judges again; the secret check is a guess there too.
-const HIDDEN = /[\u202A-\u202E\u2066-\u2069\uFEFF]/u;
+const HIDDEN = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/u;
 const NOT_IN_NAME = /[\p{Cc}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Cn}]/u;
 export function nameProblem(text) {
   if (NOT_IN_NAME.test(text) || HIDDEN.test(text)) return "control";
   const name = text.trim().normalize("NFC");
   const length = [...name].length;
-  if (length < 1 || length > 60 || !/[\p{L}\p{N}]/u.test(name)) return "length";
+  if (length < 1 || length > 60 || !/[\p{L}\p{Nd}]/u.test(name)) return "length";
   return likelySecret(name) ? "secret" : null;
 }
 
@@ -71,9 +71,9 @@ function likelySecret(text) {
   return [...text.matchAll(FIELD)].some((m) => FIELD_WORD.test(m[1]) && m[2].split(/[\s"'`]+/u).some(secretWord));
 }
 
-// The download's name: kitden-kit-<the name in lower-case letters and digits, 40 at most>.json.
+// The download's name: kitden-kit-<the name in lower-case letters (with their marks) and digits, 40 at most>.json.
 export function kitFileName(name) {
-  const slug = [...(name || "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{Nd}]+/gu, "-").replace(/^-+|-+$/g, "")].slice(0, 40).join("").replace(/-+$/, "");
+  const slug = [...(name || "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{Nd}]+/gu, "-").replace(/^-+|-+$/g, "")].slice(0, 40).join("").replace(/-+$/, "");
   return slug ? `kitden-kit-${slug}.json` : KIT_FILE;
 }
 
@@ -183,7 +183,8 @@ export function shareSession({ show, post = postJson, list = readItems, now = ()
     const body = { project, client, items: [...picked] };
     if (chosen.size) body.chosen = Object.fromEntries(chosen);
     if (download) body.download = true;
-    if (files) Object.assign(body, { with_files: true, name });
+    // A name the page refuses is not sent: the Kit then has no name.
+    if (files) Object.assign(body, { with_files: true, name: nameProblem(name) ? "" : name });
     let answer = null;
     try {
       answer = await post(EXPORT, body);
@@ -293,11 +294,11 @@ export function shareSession({ show, post = postJson, list = readItems, now = ()
     get name() {
       return name;
     },
-    // The person's name. True when a Kit with files was shown: it goes, and the review asks again.
+    // The person's name. True when a Kit with files was shown or refused: it goes, and the review asks again.
     setName(text) {
       name = text;
       edited = true;
-      if (!files || !last || !((last.state === "doc" && last.package) || last.state === "loading")) return false;
+      if (!files || !last || !((last.state === "doc" && last.package) || last.state === "loading" || last.state === "failed")) return false;
       turn += 1;
       last = null;
       return true;
@@ -639,6 +640,8 @@ export function openShare({ byTask = null } = {}) {
   review = kitReview({ session, head, back: [BACK, () => toPick()], gone: () => session.drop() });
 
   const toReview = async () => {
+    // Each review starts with the switch off, also after Back.
+    session.resetFiles();
     session.seedName(nameSeed("", place.project));
     const asked = session.ask();
     await stepTo([head, review.body]);

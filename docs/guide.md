@@ -331,18 +331,18 @@ See [online sources](discovery.md) for formats and limits.
 
 A Kit is a small JSON file that names public skills, plugins and MCP servers, so a teammate can
 see what they already have. It can also carry your own skills as text files. **Share setup…**
-shares skills and plugins; servers cannot be shared from the page yet. In Library, pick a project, then **Share setup…**. Choose a
-client and tick items, then **Make Kit**. Or, before you tick any, **Pick skills by task…** to
-gather them in the List instead.
+shares skills and plugins; servers cannot be shared from the page yet. In Library, pick a
+project, then **Share setup…**. Choose a client and tick items, then **Make Kit**. Or, before
+you tick any, **Pick skills by task…** to gather them in the List instead.
 
 - **Left out** says why an item is not in the file; **In file** lists what it holds.
   A skill in a hidden folder such as `.claude/skills` can be shared; a path through `.git` cannot.
 - **Choose a public copy…** on a left-out item puts its name in a catalog search; nothing is
   sent until you press **Search**. Pick the public item it is a copy of, and Kitden checks that
-  the files match. **Back** returns to the Kit with your ticks. When that public copy is not on this computer
-  yet, Kitden asks first, then downloads it from GitHub to check.
-- **Name** names the Kit and its file, for example `kitden-kit-website.json`. It starts as the
-  task or the project's folder name.
+  the files match. **Back** returns to the Kit with your ticks. When that public copy is not on
+  this computer yet, Kitden asks first, then downloads it from GitHub to check.
+- **Name** names the file, for example `kitden-kit-website.json`, and, when files are included,
+  the Kit. It starts as the task or the project's folder name.
 - **Include files** (off at first) puts your own skills in the file as text: ones you wrote or
   changed, from this client's own skills folder. They show under **Files included**; **Details**
   show each file's name, size and exact text. Read what you send. A skill is left out whole, with
@@ -350,18 +350,18 @@ gather them in the List instead.
   secret, or when the Kit would be too large. The secret check is a guess.
 - **Technical details** show each item's repository, commit and folder, and the file's name,
   before you save. **Download** saves the file in your browser. The file is not sent anywhere,
-  and nothing is kept when you close the panel. After a rescan, or any change of items, project,
-  client or **Include files**, make the Kit again.
+  and nothing is kept when you close the panel. After a rescan, or any change of items, project
+  or client, make the Kit again.
 
 **Gather skills by task.** In Library → List, pick a task. A Kit holds skills of one project and
 one client; when Kitden cannot tell which, **Choose project and client…** asks. Add the task's
 skills with the button next to **Task**, or single rows, and **Kit · N** lists your picks from
 every task. Nothing is installed. If the task's skills are only in another client, **Use Cursor**
 (or that client's name) switches the Kit to that client; nothing is added or installed.
-**Review Kit** shows the same lists, Name and **Include files**, for example "5 ready · 1 left out", and
-**Download** saves the file only when you press it. **Edit Kit** returns to the List with your
-picks, search and task as they were. The picks stay in this tab only; a reload ends them. The
-file holds no task.
+**Review Kit** shows the same lists, Name and **Include files**, for example "5 ready · 1 left
+out", and **Download** saves the file only when you press it. **Edit Kit** returns to the List
+with your picks, search and task as they were. The picks stay in this tab only; a reload ends
+them. The file holds no task.
 
 [docs/kitden-kit.json](kitden-kit.json) is a sample Kit with one skill, one plugin and one
 server.

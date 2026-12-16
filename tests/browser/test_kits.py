@@ -1070,6 +1070,13 @@ def test_include_files_packs_an_own_skill_and_leaves_a_secret_out(browser, mixed
         assert saved.read_bytes() == kit.encode()
         assert TOKEN_NOTE.strip() not in kit
         assert json.loads(kit)["name"] == "website"
+        # Back, then Make Kit: the review starts with the switch off again.
+        panel.get_by_role("button", name="Back", exact=True).click()
+        make_kit(page, panel)
+        expect(panel.get_by_role("switch", name="Include files")).to_have_attribute(
+            "aria-checked", "false"
+        )
+        assert "with_files" not in sent[-1].post_data_json
 
 
 def test_a_kit_with_files_adds_a_skill_and_undo_takes_it_away(browser, mixed, recipient, tmp_path):

@@ -929,6 +929,8 @@ test('the file name is the Kit name in lower case letters and digits', () => {
   assert.equal(kitFileName('Бэкенд'), 'kitden-kit-бэкенд.json');
   assert.equal(kitFileName('  UI & design!! '), 'kitden-kit-ui-design.json');
   assert.equal(kitFileName(`${'a'.repeat(39)} b`), `kitden-kit-${'a'.repeat(39)}.json`);
+  // Combining marks stay in the word.
+  assert.equal(kitFileName('हिन्दी'), 'kitden-kit-हिन्दी.json');
   assert.equal(kitFileName('!!!'), 'kitden-kit.json');
   assert.equal(kitFileName(''), 'kitden-kit.json');
   assert.deepEqual([INCLUDE_FILES, FILES_IN, NAME_LABEL, FILE_NAME], ['Include files', 'Files included', 'Name', 'File name']);
@@ -944,7 +946,11 @@ test('the name rule is the server one', () => {
   assert.equal(nameProblem('😀'.repeat(60)), 'length');
   assert.equal(nameProblem('  Code review  '), null);
   for (const bad of ['a\nb', 'a b', 'a‮b', 'a⁦b', '﻿a', 'a\u0000', 'a', 'a\uD800']) assert.equal(nameProblem(bad), 'control', JSON.stringify(bad));
-  for (const short of ['', '   ', '!!!', 'a'.repeat(61)]) assert.equal(nameProblem(short), 'length', short);
+  // Direction marks are hidden too.
+  for (const bad of ['a‎b', 'a‏b', 'a؜b']) assert.equal(nameProblem(bad), 'control', JSON.stringify(bad));
+  // A letter or a decimal digit: "²" alone is not one.
+  for (const short of ['', '   ', '!!!', 'a'.repeat(61), '²']) assert.equal(nameProblem(short), 'length', short);
+  assert.equal(nameProblem('v2'), null);
   for (const secret of ['ghp_' + 'c'.repeat(36), 'token: abc12345xyz', 'https://me:pw@example.com', 'AIza' + 'b'.repeat(35)]) assert.equal(nameProblem(secret), 'secret', secret);
   // A word with a secret's name but no value, and a reference, are not secrets.
   for (const fine of ['token', 'password: $PASS', 'Secret santa 2026', 'Бэкенд']) assert.equal(nameProblem(fine), null, fine);
@@ -1048,6 +1054,36 @@ test('a rename of a package drops it and asks again; of a plain Kit it only name
   assert.equal(session.setName('Docs 2'), true);
   assert.equal(session.kit, null);
   assert.equal(asks.length, 2);
+});
+
+test('a name the page refuses is not sent; the Kit then has no name', async () => {
+  const { asks, session } = sharing();
+  await session.target({ project: 'p1', client: 'claude_code' });
+  session.toggle(ids.review);
+  session.setFiles(true);
+  for (const [i, bad] of ['!!!', 'a'.repeat(61), 'token: abc12345xyz'].entries()) {
+    session.setName(bad);
+    session.ask();
+    assert.equal(asks[i].body.name, '', bad);
+  }
+});
+
+test('after a refused name, a new name asks again', async () => {
+  const { asks, session } = sharing();
+  await session.target({ project: 'p1', client: 'claude_code' });
+  session.toggle(ids.review);
+  session.setFiles(true);
+  session.setName('Fine name');
+  session.ask();
+  asks[0].resolve(made({ detail: 'The request is not valid.' }, 400));
+  await settle();
+  assert.equal(session.setName('Other name'), true);
+  // With the switch off, a failed answer is not about the name.
+  session.setFiles(false);
+  session.ask();
+  asks[1].resolve(made({ detail: 'The request is not valid.' }, 400));
+  await settle();
+  assert.equal(session.setName('Third'), false);
 });
 
 test('resetFiles turns the switch off on a new review', async () => {

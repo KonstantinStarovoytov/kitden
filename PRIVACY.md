@@ -80,8 +80,8 @@ nothing from it.
   name, GitHub repository, commit and folder, a plugin's name and repository, and an Official
   MCP Registry name. It holds no local path, address, command, secret, setting or private name;
   an item without a public reference is left out, with the reason. With **Include files** on,
-  the request also holds that choice and the Kit's name; the file also holds the name and the
-  text of your own skills that were packed, and the page shows that text before you save. A skill
+  the request also holds that choice and the Kit's name; when skills were packed, the file
+  also holds the name and their text, and the page shows that text before you save. A skill
   that may hold a secret is left out; that check is a guess. The name, if any, is also in the
   saved file's name. Skills you gather for a Kit in the Library's
   List stay in that tab's memory only: they are not written or logged, a reload ends them, and

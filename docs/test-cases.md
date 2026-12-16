@@ -1276,6 +1276,7 @@ compares.
 | 2 | Turn **Include files** on | The request holds the ids, `with_files: true` and `name: "website"`; "3 ready · 1 left out"; "Files included · 2" lists lint ("Skill · 1 file") and the private skill; tok says "Skill · May hold a secret"; "In file · 1" |
 | 3 | Open the private skill's **Details** | `SKILL.md` with its size, and its text as written |
 | 4 | Open **Technical details**; **Download** | "kitden-kit-website.json"; the file is byte for byte the server's text, named "website", without the token |
+| 5 | **Back**, then **Make Kit** | **Include files** is off again; the request has no `with_files` |
 
 </details>
 

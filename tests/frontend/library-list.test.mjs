@@ -2258,12 +2258,20 @@ test('Include files sends the switch and the name; a rename of a Kit with files 
     route.asks[2].answer(400, { detail: 'The request is not valid.' });
     await flush();
     assert.ok(texts(drawer).includes('The request is not valid.'));
+    // Another name asks again by itself.
+    nameOf().value = 'Front 2';
+    nameOf().listeners.change[0]();
+    await flush();
+    assert.equal(route.asks.length, 4);
+    assert.equal(route.asks[3].body.name, 'Front 2');
+    route.asks[3].answer(200, packAnswer);
+    await flush();
     // A new review starts with the switch off; the edited name stays.
     await press(inDrawer('Edit Kit'));
     await press(reviewNode());
     assert.equal(switchOf().getAttribute('aria-checked'), 'false');
-    assert.equal('with_files' in route.asks[3].body, false);
-    assert.equal(nameOf().value, 'Front end');
+    assert.equal('with_files' in route.asks[4].body, false);
+    assert.equal(nameOf().value, 'Front 2');
   } finally {
     await endReview(route);
   }
