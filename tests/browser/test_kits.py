@@ -816,7 +816,18 @@ def test_a_change_after_the_kit_was_made_asks_again(browser, sender):
         panel.get_by_role("button", name="Back").click()
         expect(panel.get_by_role("checkbox", name=re.compile("^review"))).to_be_checked()
         tick(panel, "lint")
-        make_kit(page, panel)
+        # While the new selection's ask is out, nothing of the Kit before shows.
+        held = []
+        page.route("**" + EXPORT, lambda route: held.append(route))
+        with page.expect_request(lambda r: r.url.endswith(EXPORT)):
+            panel.get_by_role("button", name="Make Kit").click()
+        expect(panel.get_by_role("switch", name="Include files")).to_be_visible()
+        expect(note(panel)).to_be_hidden()
+        expect(download).to_be_hidden()
+        with page.expect_response(lambda r: r.url.endswith(EXPORT)):
+            held[0].continue_()
+        page.unroute("**" + EXPORT)
+        expect(panel.locator(".kit-list.kit-wait")).to_have_count(0)
         assert len(sent[-1].post_data_json["items"]) == 2
         expect(panel.locator(".add-group", has_text="Left out")).to_have_text("Left out · 1")
         # Another client: the items are read again, none ticked.
