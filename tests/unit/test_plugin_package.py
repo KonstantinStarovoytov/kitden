@@ -3,6 +3,7 @@
 import json
 import re
 import struct
+import tomllib
 from pathlib import Path
 
 import kitden
@@ -131,21 +132,21 @@ def test_the_audit_skill_suggests_and_changes_nothing():
     assert "kitden show findings --client CLIENT" in body
 
 
-def test_the_install_skill_asks_first_and_names_each_way():
+def test_the_install_skill_sends_the_user_to_the_install_steps_and_installs_nothing():
+    # Anthropic's directory holds a plugin whose skill installs a package or runs one with a
+    # launcher; it asks to leave the install to the README (pre-submission checklist, read
+    # 2026-12-15).
     head, body = _skill("install")
     assert "install" in head and "update" in head and "not found" in head
-    for rule in ("kitden --version", NEEDS, INSTALL, UPGRADE, BREW, "brew upgrade kitden"):
+    for rule in (
+        "kitden --version",
+        NEEDS,
+        "https://github.com/KonstantinStarovoytov/kitden#get-started",
+    ):
         assert rule in body
-    assert "uvx --python 3.13 kitden" in body
-    # No line that downloads a script and runs it: without uv or Homebrew the user gets a link.
-    assert "curl" not in body and "| sh" not in body
-    assert "https://github.com/KonstantinStarovoytov/kitden#get-started" in body
-    # Nothing is installed without the user's yes.
-    assert "Ask" in body and "Without a yes" in body
-    assert body.index("Ask") < body.index(INSTALL)
-    # Kitden does not run on Windows: the skill says so and stops before any command.
-    assert "On Windows" in body and "stop" in body
-    assert body.index("On Windows") < body.index("kitden --version")
+    assert "you install nothing" in body and "Windows" in body
+    for command in (INSTALL, UPGRADE, BREW, "brew upgrade", "uvx", "pip install", "pipx", "curl"):
+        assert command not in body, command
 
 
 def test_the_context_skill_says_what_kitden_measured():
@@ -186,8 +187,8 @@ def test_the_plugin_readme_says_what_the_plugin_runs_and_needs():
     # What it runs: the kitden command, which only reads here. No server, and it says so.
     assert "`kitden show`" in text and "no MCP server" in text
     assert "kitden mcp" not in text
-    # It offers the install and never runs it unasked.
-    assert "asks before" in text and BREW in text
+    # The user installs Kitden from the lines here; the agent installs nothing.
+    assert "installs nothing" in text and INSTALL in text and BREW in text
     # What a reviewer and a new user look for.
     headings = ("## What the skills do", "## Try it", "## What it reads")
     for heading in (*headings, "## If something goes wrong", "## Install and remove"):
@@ -202,15 +203,16 @@ def test_the_install_line_is_the_one_in_the_readme():
     assert INSTALL in (PLUGIN / "README.md").read_text()
 
 
-def test_every_description_says_it_uses_kitden_and_offers_the_install():
+def test_every_description_says_it_uses_kitden_installed_by_the_user():
     texts = {
         _json(PLUGIN / ".claude-plugin/plugin.json")["description"],
         _json(PLUGIN / "plugin.json")["description"],
         _json(ROOT / ".claude-plugin/marketplace.json")["plugins"][0]["description"],
+        tomllib.loads((ROOT / "listing.toml").read_text())["plugin"],
     }
     assert len(texts) == 1
     text = texts.pop()
-    assert "Kitden program" in text and "offers to install" in text
+    assert "Kitden program" in text and "you install yourself" in text
 
 
 def test_the_plugin_adds_nothing_that_runs_by_itself():
