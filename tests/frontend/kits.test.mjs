@@ -1237,8 +1237,10 @@ test('the comparison shows a package\'s name and clears it', async () => {
 
 // --- Share link: the person's own gh makes a secret gist; the page copies its address ----------
 
-const { COPY_AGAIN, gistLink, LINK_COPIED, LINK_FACT, LINK_STALE, linkSession, linkState, NOT_COPIED, OPEN_GITHUB, SHARE_LINK } = await import('../../src/kitden/web/static/js/kit-share.js');
+const { COPY_AGAIN, gistLink, LINK_COPIED, LINK_COPIED_LATEST, LINK_FACT, LINK_STALE, linkSession, linkState, NOT_COPIED, OPEN_GITHUB, SHARE_LINK } = await import('../../src/kitden/web/static/js/kit-share.js');
 const GIST_LINK = `https://gist.github.com/someone/0123456789abcdef0123/${'a'.repeat(40)}`;
+const NEWEST_LINK = 'https://gist.github.com/someone/0123456789abcdef0123';
+const UNSURE = 'Could not tell whether the link was made. Check your GitHub gists before trying again.';
 
 // A Share link session on a stand-in route and clipboard: each ask and copy waits for the test.
 function linking() {
@@ -1253,8 +1255,8 @@ function linking() {
 
 test('the Share link words are the pinned ones', () => {
   assert.deepEqual(
-    [SHARE_LINK, LINK_FACT, LINK_COPIED, NOT_COPIED, COPY_AGAIN, OPEN_GITHUB, LINK_STALE],
-    ['Share link', 'Anyone with the link can read this Kit.', 'Link copied', 'Could not copy', 'Copy again', 'Open on GitHub', 'A link was made for an earlier version of this Kit.'],
+    [SHARE_LINK, LINK_FACT, LINK_COPIED, LINK_COPIED_LATEST, NOT_COPIED, COPY_AGAIN, OPEN_GITHUB, LINK_STALE],
+    ['Share link', 'Saves to your GitHub account. Anyone with the link can read it.', 'Link copied', 'Link copied · latest version', 'Could not copy', 'Copy again', 'Open on GitHub', 'A link was made for an earlier version of this Kit.'],
   );
 });
 
@@ -1262,9 +1264,40 @@ test('only a gist address is taken as the link', () => {
   assert.equal(gistLink('https://gist.github.com/someone/0123456789abcdef0123'), 'https://gist.github.com/someone/0123456789abcdef0123');
   assert.equal(gistLink(GIST_LINK), GIST_LINK);
   for (const bad of ['https://example.com/x', 'javascript:alert(1)', 'https://gist.github.com/someone/0123456789abcdef0123/x', ' https://gist.github.com/a/1', 'https://gist.github.com.evil/a/1', 7, null]) assert.equal(gistLink(bad), null, String(bad));
-  assert.deepEqual(linkState(made({ link: 'https://example.com/x' })), { state: 'failed', message: 'Could not make the link.', help: null });
   assert.deepEqual(linkState(made({ detail: 'The GitHub CLI is not signed in.', help: 'gh auth login' }, 409)), { state: 'failed', message: 'The GitHub CLI is not signed in.', help: 'gh auth login' });
   assert.deepEqual(linkState(made({ detail: 'Could not make the link.' }, 502)), { state: 'failed', message: 'Could not make the link.', help: null });
+  // An answer that does not say what happened may follow a gist that was made: check first.
+  for (const answer of [made({ link: 'https://example.com/x' }), made({}, 502), made({}, 500), { ok: false, status: 0, data: null }, null]) {
+    assert.deepEqual(linkState(answer), { state: 'failed', message: UNSURE, help: null }, JSON.stringify(answer));
+  }
+});
+
+test('a link with no revision says it shows the latest version', async () => {
+  const { views, asks, copies, session } = linking();
+  session.press();
+  asks[0].resolve(made({ link: NEWEST_LINK }));
+  await settle();
+  copies[0].resolve();
+  await settle();
+  assert.deepEqual(views.at(-1), { state: 'made', link: NEWEST_LINK, message: LINK_COPIED_LATEST });
+  session.again();
+  copies[1].resolve();
+  await settle();
+  assert.deepEqual(views.at(-1), { state: 'made', link: NEWEST_LINK, message: LINK_COPIED_LATEST });
+});
+
+test('a Share link answer after the review closed copies and shows nothing', async () => {
+  for (const answer of [made({ link: GIST_LINK }), made({ detail: 'Kitden is busy. Try again when it is done.' }, 409), null]) {
+    const { views, asks, copies, session } = linking();
+    session.press();
+    session.drop();
+    const shown = views.length;
+    asks[0].resolve(answer);
+    await settle();
+    assert.deepEqual([copies.length, views.length], [0, shown], JSON.stringify(answer));
+    session.again();
+    assert.equal(copies.length, 0);
+  }
 });
 
 test('Link copied only after the copy worked', async () => {
@@ -1626,4 +1659,51 @@ test('a late link answer after close shows nothing, rows or ticks', async () => 
   fetches(p.asks)[0].resolve({ ok: true, status: 200, data: { text: 'late-link' } });
   await settle();
   assert.deepEqual([compares(p.asks), p.views.length, p.checks.length, p.session.held], [['KIT TEXT'], views, checks, false]);
+});
+
+// --- An edited link field: what was shown belongs to another link, and nothing is read before Open
+
+test('an edit while a link is read drops its answer and waits for Open', async () => {
+  const p = await picking();
+  p.session.link(KIT_GIST);
+  p.session.edit();
+  fetches(p.asks)[0].resolve({ ok: true, status: 200, data: { text: 'OLD-LINK' } });
+  await settle();
+  assert.deepEqual(compares(p.asks), ['KIT TEXT']);
+  assert.deepEqual([p.views.at(-1).state, p.last().open, p.session.held], ['idle', false, false]);
+});
+
+test('an edit after Check: no old row can be ticked, checked or previewed, and Check sends nothing', async () => {
+  const p = await picking();
+  p.at(30);
+  await checked(p, [1], [passed(1, 'tidy')]);
+  assert.equal(p.last().ready, true);
+  p.session.edit();
+  assert.deepEqual([p.views.at(-1).state, p.last().open, p.last().picked, p.last().step, p.last().results, p.last().ready], ['idle', false, [], 'idle', null, false]);
+  p.session.toggle(2);
+  await p.session.confirm();
+  await p.session.check();
+  assert.equal(await p.session.preview(), false);
+  assert.deepEqual([resolves(p.asks).length, p.added.length], [1, 0]);
+  // A check still out when the field changed is dropped too.
+  const q = await picking();
+  q.at(30);
+  q.session.toggle(1);
+  await q.session.confirm();
+  q.session.check();
+  q.session.edit();
+  resolves(q.asks)[0].resolve({ ok: true, status: 200, data: { rows: [passed(1, 'tidy')] } });
+  await settle();
+  assert.deepEqual([q.last().step, q.last().results, q.last().ready], ['idle', null, false]);
+  assert.ok(resolves(q.asks).every((a) => a.body.text === 'KIT TEXT'));
+});
+
+test('an edit before Replace file…: the new file is compared, the old text never again', async () => {
+  const p = await picking();
+  p.session.edit();
+  const c = slowFile();
+  p.session.pick(readKitFile(c.file));
+  c.give('C');
+  await settle();
+  assert.deepEqual(compares(p.asks), ['KIT TEXT', 'C']);
 });

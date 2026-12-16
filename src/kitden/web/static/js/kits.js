@@ -149,7 +149,8 @@ export function kitState(answer) {
 // also when it began while they were still being asked: they are stale when they come.
 // `drop()` forgets the text; nothing answers after it. `link(value)` reads a Kit link's file
 // and holds its text as `file` would. A file, a pick, a link and `drop()` each start a new source:
-// a file read or link answer still out after one is dropped.
+// a file read or link answer still out after one is dropped. `edit()` (the link field changed)
+// drops the text, the rows ("idle") and all that is out, and reads nothing until Open.
 // One read at a time on the page, across panels: a `link()` while one is out does nothing.
 // The source check of the ticked rows: `check(view)` hears its state, { open (ticks can be used),
 // tickable, picked (ordinals), count, step ("idle", "confirm", "busy" or "done"), results (the
@@ -327,6 +328,13 @@ export function kitSession({
       if (began <= askedAt) return;
       if (last.state === "loading") late = true;
       else if (last.state === "rows" && !last.stale) say({ ...last, stale: true });
+    },
+    edit() {
+      reads += 1;
+      text = null;
+      turn += 1;
+      picked.clear();
+      say({ state: "idle" });
     },
     drop() {
       text = null;
@@ -610,6 +618,7 @@ export function openKit(result, { link = null } = {}) {
   const replaceInput = fileInput((file) => {
     subtitle.textContent = "";
     subtitle.hidden = true;
+    if (linkInput) linkInput.value = ""; // the file is the source now, not the link
     return session.pick(readKitFile(file));
   });
   const replace = button(REPLACE, () => replaceInput.click(), "btn ghost small add-more");
@@ -626,6 +635,7 @@ export function openKit(result, { link = null } = {}) {
     input.value = link;
     input.dataset.focus = "kit:link";
     field.append(el("span", null, LINK_LABEL), input);
+    input.addEventListener("input", () => session.edit());
     const go = el("button", "btn primary small", OPEN);
     go.type = "submit";
     linkForm.append(field, go);
@@ -804,6 +814,7 @@ export function openKit(result, { link = null } = {}) {
   const stopReading = onRead((began) => session.read(began));
   whenGone(head, () => {
     session.drop();
+    if (linkInput) linkInput.value = ""; // a closed drawer keeps its nodes: the link goes
     stopReading();
     stopTray();
   });

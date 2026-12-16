@@ -1304,6 +1304,18 @@ def test_a_gist_link_from_the_start_address_waits_for_open(
         expect(panel.get_by_role("button", name="Open", exact=True)).to_be_enabled()
         assert len(fetches) == 1
         assert GIST_ID not in page.url
+        # An edit of the link drops the rows and the name at once; nothing is read before Open.
+        field.fill(f"https://gist.github.com/someone/{GIST_ID}")
+        expect(kit_row(panel, PRIVATE_SKILL)).to_have_count(0)
+        expect(panel.locator("header p.muted")).to_be_hidden()
+        assert len(fetches) == 1
+        # A Kit link put in the address later leaves it at once and waits in the field too.
+        page.evaluate(f"location.hash = '#kit=someone/{GIST_ID}'")
+        expect(page).to_have_url(re.compile(r"#library$"))
+        expect(panel.get_by_role("textbox", name="Kit link")).to_have_value(
+            f"https://gist.github.com/someone/{GIST_ID}"
+        )
+        assert len(fetches) == 1 and link_recipient.asked == [GIST_RAW]
     finally:
         context.close()
     if errors:

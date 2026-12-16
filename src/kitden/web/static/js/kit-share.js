@@ -363,34 +363,40 @@ export function saveKit(text, name = "") {
 // Share link: the person's own gh puts the document shown into a secret gist (kit_link.py), and
 // the page copies its address. Only the server's fixed words and help come back, never gh's.
 export const SHARE_LINK = "Share link";
-export const LINK_FACT = "Anyone with the link can read this Kit.";
+export const LINK_FACT = "Saves to your GitHub account. Anyone with the link can read it.";
 export const LINK_COPIED = "Link copied";
+// A link with no revision: gh could not tell it, and the link shows the gist's newest version.
+export const LINK_COPIED_LATEST = "Link copied · latest version";
 export const NOT_COPIED = "Could not copy";
 export const COPY_AGAIN = "Copy again";
 export const OPEN_GITHUB = "Open on GitHub";
 export const LINK_STALE = "A link was made for an earlier version of this Kit.";
-const LINK_FAILED = "Could not make the link.";
+// The server's words for an outcome that does not prove nothing was saved (kit_link GH_UNSURE).
+const LINK_UNSURE = "Could not tell whether the link was made. Check your GitHub gists before trying again.";
 const LINK = "/api/kits/link";
 // A gist's address, pinned to a revision or not (kits.js KIT_LINK). Anything else is not used.
 export const gistLink = (value) => (typeof value === "string" && KIT_LINK.test(value) ? value : null);
 
 // The state an answer of the link route gives: the link, or the server's words with its fixed help.
+// An answer that is lost or says nothing may follow a gist that was made: LINK_UNSURE.
 export function linkState(answer) {
   const got = (answer && answer.data) || {};
   const link = answer && answer.ok ? gistLink(got.link) : null;
   if (link) return { state: "made", link };
-  if (!answer || answer.status === 0) return { state: "failed", message: notPrepared(0), help: null };
-  const message = !answer.ok && typeof got.detail === "string" ? got.detail : LINK_FAILED;
+  const message = answer && !answer.ok && typeof got.detail === "string" ? got.detail : LINK_UNSURE;
   return { state: "failed", message, help: typeof got.help === "string" ? got.help : null };
 }
+const pinned = (link) => /\/[0-9a-f]{40}$/.test(link);
 
 // One Share link press at a time, for the document shown: `kit()` is it (null when none), `post` is
 // postJson, `copy(text)` writes the clipboard. `show(view)` hears "asking", "made" (with Link copied
 // or Could not copy, once the copy has ended), "failed", "stale" and "idle". `reset()` runs for each
 // new view of the review: an answer or a copy for an earlier one then copies and shows nothing but
-// LINK_STALE.
+// LINK_STALE. `drop()` runs when the review closes: an answer or a copy still out then copies and
+// shows nothing.
 export function linkSession({ show, kit, post = postJson, copy = (text) => navigator.clipboard.writeText(text) }) {
   let turn = 0;
+  let dropped = 0;
   let asking = false;
   let link = null;
   const copied = async (mine) => {
@@ -401,7 +407,7 @@ export function linkSession({ show, kit, post = postJson, copy = (text) => navig
     } catch {
       ok = false;
     }
-    if (mine === turn) show({ state: "made", link, message: ok ? LINK_COPIED : NOT_COPIED });
+    if (mine === turn && mine > dropped) show({ state: "made", link, message: ok ? (pinned(link) ? LINK_COPIED : LINK_COPIED_LATEST) : NOT_COPIED });
   };
   return {
     async press() {
@@ -418,6 +424,7 @@ export function linkSession({ show, kit, post = postJson, copy = (text) => navig
         answer = null;
       }
       asking = false;
+      if (mine <= dropped) return;
       const view = linkState(answer);
       if (mine !== turn || kit() !== text) {
         // A failure is still true of that press; a link is not for the document shown now.
@@ -435,6 +442,12 @@ export function linkSession({ show, kit, post = postJson, copy = (text) => navig
       turn += 1;
       link = null;
       if (!asking) show({ state: "idle" });
+    },
+    drop() {
+      turn += 1;
+      dropped = turn;
+      link = null;
+      show({ state: "idle" });
     },
     get asking() {
       return asking;
@@ -710,6 +723,7 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
     stopReading = () => { starts(); ends(); };
     whenGone(head, () => {
       stopReading();
+      linker.drop(); // before the draft can be reviewed again: no late copy
       if (!away) gone();
     });
   };
