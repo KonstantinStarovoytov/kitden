@@ -1134,7 +1134,9 @@ def test_share_link_copies_a_gist_address_or_says_why(browser, linker):
         kit = make_kit(page, panel).json()["kit"]
         share = panel.get_by_role("button", name="Share link", exact=True)
         expect(share).to_be_visible()
-        fact = panel.get_by_text("Anyone with the link can read this Kit.", exact=True)
+        fact = panel.get_by_text(
+            "Saves to your GitHub account. Anyone with the link can read it.", exact=True
+        )
         expect(fact).to_be_visible()
         said = panel.locator(".kit-say[aria-live]")
         # No gist scope: one fact line, the command behind Details; the file still downloads.
