@@ -208,7 +208,8 @@ def _secret_value(value: str) -> bool:
 def _secret_fields(text: str) -> bool:
     """A secret-named field whose own value holds a secret word. A value runs to the line's end
     or to a genuine next field (_NEXT) after it; a quoted value first runs to its closing quote.
-    When unsure, a value runs on: that errs toward a secret. Linear in the text's length."""
+    When unsure, a value runs on: that errs toward a secret. Scans the text once for field
+    boundaries and uses binary search for each candidate."""
     cuts: list[int] | None = None
     secret_words: list[int] = []  # where each secret word of the text starts
     line_end = -1
