@@ -1291,13 +1291,32 @@ test('a Share link answer after the review closed copies and shows nothing', asy
     const { views, asks, copies, session } = linking();
     session.press();
     session.drop();
+    // While that press is still out, Share link is off (a press would do nothing), with no words.
+    assert.deepEqual(views.at(-1), { state: 'asking' });
     const shown = views.length;
     asks[0].resolve(answer);
     await settle();
-    assert.deepEqual([copies.length, views.length], [0, shown], JSON.stringify(answer));
+    // Once it ends, Share link is on again; nothing was copied or said.
+    assert.equal(copies.length, 0, JSON.stringify(answer));
+    assert.deepEqual(views.slice(shown), [{ state: 'idle' }], JSON.stringify(answer));
     session.again();
     assert.equal(copies.length, 0);
+    session.press();
+    assert.equal(asks.length, 2);
   }
+  // A close with nothing out: idle at once.
+  const { views, session } = linking();
+  session.drop();
+  assert.deepEqual(views, [{ state: 'idle' }]);
+});
+
+test('the uncertain Share link words are the server ones', () => {
+  const server = readFileSync(new URL('../../src/kitden/kit_link.py', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../../src/kitden/web/static/js/kit-share.js', import.meta.url), 'utf8');
+  const said = /^const LINK_UNSURE = "([^"]+)";$/m.exec(page);
+  assert.ok(said, 'LINK_UNSURE in kit-share.js');
+  assert.ok(server.includes(`\nGH_UNSURE = "${said[1]}"\n`), said[1]);
+  assert.equal(said[1], UNSURE);
 });
 
 test('Link copied only after the copy worked', async () => {

@@ -393,7 +393,7 @@ const pinned = (link) => /\/[0-9a-f]{40}$/.test(link);
 // or Could not copy, once the copy has ended), "failed", "stale" and "idle". `reset()` runs for each
 // new view of the review: an answer or a copy for an earlier one then copies and shows nothing but
 // LINK_STALE. `drop()` runs when the review closes: an answer or a copy still out then copies and
-// shows nothing.
+// says nothing.
 export function linkSession({ show, kit, post = postJson, copy = (text) => navigator.clipboard.writeText(text) }) {
   let turn = 0;
   let dropped = 0;
@@ -424,7 +424,7 @@ export function linkSession({ show, kit, post = postJson, copy = (text) => navig
         answer = null;
       }
       asking = false;
-      if (mine <= dropped) return;
+      if (mine <= dropped) return show({ state: "idle" }); // Share link on again, no words
       const view = linkState(answer);
       if (mine !== turn || kit() !== text) {
         // A failure is still true of that press; a link is not for the document shown now.
@@ -447,7 +447,8 @@ export function linkSession({ show, kit, post = postJson, copy = (text) => navig
       turn += 1;
       dropped = turn;
       link = null;
-      show({ state: "idle" });
+      // A press still out keeps Share link off until it ends (a review that comes back reuses it).
+      show({ state: asking ? "asking" : "idle" });
     },
     get asking() {
       return asking;
