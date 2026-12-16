@@ -53,8 +53,10 @@ export function nameProblem(text) {
   return likelySecret(name) ? "secret" : null;
 }
 
-// redact.py likely_secret, as plain patterns: a token shape that starts a word, a URL's
-// user:password, a private key block, or a secret field with a real value.
+// redact.py likely_secret for one line: a token shape that starts a word, a URL's user:password,
+// a private key block, or a secret-named field whose own value holds a secret word. A value runs
+// to a genuine next field after it (NEXT), else to the end; a quoted value first to its closing
+// quote. The patterns are the server's; tests/fixtures/kits/name-rule.json checks both agree.
 const SECRET_SHAPES = [
   /(?<![A-Za-z0-9_-])(sk-|sk_|ghp_|gho_|ghu_|ghs_|github_pat_|xox[baprs]-|glpat-|AKIA)[A-Za-z0-9_-]{16,}/u,
   /(?<![A-Za-z0-9_-])eyJ[\p{L}\p{N}_-]+\.[\p{L}\p{N}_-]+\.[\p{L}\p{N}_-]+/u,
@@ -62,13 +64,32 @@ const SECRET_SHAPES = [
   /[A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/[^\s/@:]+:[^\s/@]+@/u,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/u,
 ];
-const FIELD = /(?<![A-Za-z0-9_-])([A-Za-z0-9_-]+)["']?\s*[:=]([^\n]*)/gu;
+const FIELD = /(?<![A-Za-z0-9_-])([A-Za-z0-9_-]+)["']?[ \t]*[:=]/gu;
+const NEXT = /(?:^|(?<=[,{[\s]))["'][A-Za-z0-9_-]+["'][ \t]*:|(?<=[,{[])[ \t]*[A-Za-z0-9_-]+[ \t]*:(?=[\s"']|$)|(?:^|(?<=[\s,;]))[A-Za-z0-9_-]+=(?=[^\s="'])/gu;
 const FIELD_WORD = /password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|authorization/iu;
+// A word of a value: never across a space, quote, `,`, `;`, `:` or `=`.
+const WORD = /[^\s"'`,;:=]+/gu;
 const REFERENCE_START = ["$", "<", "{", "process.env", "os.environ", "env."];
-const secretWord = (word) => [...word].length >= 8 && /\p{L}/u.test(word) && /\p{Nd}/u.test(word) && !REFERENCE_START.some((start) => word.startsWith(start));
+// Python's isdigit: a decimal digit, or a digit such as "²" or "①".
+const DIGIT = /[\p{Nd}\u{B2}-\u{B3}\u{B9}\u{1369}-\u{1371}\u{19DA}\u{2070}\u{2074}-\u{2079}\u{2080}-\u{2089}\u{2460}-\u{2468}\u{2474}-\u{247C}\u{2488}-\u{2490}\u{24EA}\u{24F5}-\u{24FD}\u{24FF}\u{2776}-\u{277E}\u{2780}-\u{2788}\u{278A}-\u{2792}\u{10A40}-\u{10A43}\u{10E60}-\u{10E68}\u{11052}-\u{1105A}\u{1F100}-\u{1F10A}]/u;
+const secretWord = (word) => [...word].length >= 8 && /\p{L}/u.test(word) && DIGIT.test(word) && !REFERENCE_START.some((start) => word.startsWith(start));
 function likelySecret(text) {
   if (SECRET_SHAPES.some((shape) => shape.test(text))) return true;
-  return [...text.matchAll(FIELD)].some((m) => FIELD_WORD.test(m[1]) && m[2].split(/[\s"'`]+/u).some(secretWord));
+  const cuts = [...text.matchAll(NEXT)].map((m) => m.index);
+  const secretWords = [...text.matchAll(WORD)].filter((m) => secretWord(m[0])).map((m) => m.index);
+  for (const m of text.matchAll(FIELD)) {
+    if (!FIELD_WORD.test(m[1])) continue;
+    const start = m.index + m[0].length;
+    let after = start;
+    while (after < text.length && " \t".includes(text[after])) after += 1;
+    if (after < text.length && `"'`.includes(text[after])) {
+      const close = text.indexOf(text[after], after + 1);
+      after = close < 0 ? text.length : close;
+    }
+    const end = cuts.find((cut) => cut > after) ?? text.length;
+    if (secretWords.some((at) => at >= start && at < end)) return true;
+  }
+  return false;
 }
 
 // The download's name: kitden-kit-<the name in lower-case letters (with their marks) and digits, 40 at most>.json.
@@ -196,8 +217,14 @@ export function shareSession({ show, post = postJson, list = readItems, now = ()
     say(late && view.state !== "failed" ? { ...view, stale: true } : view);
   }
   return {
+    // Another project or client: the name starts again from its seed.
     target(next) {
+      const was = [project, client];
       ({ project = project, client = client } = next);
+      if (was[0] !== project || was[1] !== client) {
+        name = "";
+        edited = false;
+      }
       return read();
     },
     list: read,

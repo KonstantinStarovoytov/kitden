@@ -12,7 +12,7 @@ import { kindPill } from "./add-panel.js";
 import { IN_PREVIEW } from "./details.js";
 import { notPrepared, postJson } from "./api.js";
 import { button, el, icon, joinWords, reportError, shortPath } from "./dom.js";
-import { header, openPanel, panelState, technical, whenGone } from "./panel.js";
+import { header, isPanelOpen, openPanel, panelState, technical, whenGone } from "./panel.js";
 import { CLIENT_NAMES, projectMenu, shownClients } from "./parts.js";
 import { data, onRead, state } from "./store.js";
 import { addRowsToTray, keyFor, onTray, shownInTray, tray } from "./tray.js";
@@ -148,7 +148,8 @@ export function kitState(answer) {
 // `read(began)`: a read of the setup that began after the shown rows were asked marks them stale,
 // also when it began while they were still being asked: they are stale when they come.
 // `drop()` forgets the text; nothing answers after it. `link(value)` reads a Kit link's file
-// and holds its text as `file` would; an answer after another file or `drop()` is dropped.
+// and holds its text as `file` would. A file, a pick, a link and `drop()` each start a new source:
+// a file read or link answer still out after one is dropped.
 // One read at a time on the page, across panels: a `link()` while one is out does nothing.
 // The source check of the ticked rows: `check(view)` hears its state, { open (ticks can be used),
 // tickable, picked (ordinals), count, step ("idle", "confirm", "busy" or "done"), results (the
@@ -166,7 +167,9 @@ export function kitSession({
   let project = "";
   let client = "";
   let turn = 0;
-  let fetchTurn = 0;
+  // Each new source (a file, a Replace pick, a link, a close) counts one: a file read or a link
+  // answer that is still out counts only while no newer source came.
+  let reads = 0;
   let askedAt = 0;
   let late = false;
   let last = null;
@@ -251,23 +254,35 @@ export function kitSession({
     }
     tell();
   }
+  function file(result) {
+    reads += 1;
+    picked.clear();
+    if (result.error) {
+      text = null;
+      turn += 1;
+      say({ state: "invalid", message: result.error });
+      return Promise.resolve();
+    }
+    text = result.text;
+    return ask();
+  }
   return {
     ask,
-    file(result) {
-      fetchTurn += 1;
+    file,
+    // Replace file…: `reading` is readKitFile's promise for the new file. What was shown goes at
+    // once; the read counts only while no newer source or close came.
+    async pick(reading) {
+      const mine = ++reads;
+      text = null;
       picked.clear();
-      if (result.error) {
-        text = null;
-        turn += 1;
-        say({ state: "invalid", message: result.error });
-        return Promise.resolve();
-      }
-      text = result.text;
-      return ask();
+      turn += 1;
+      say({ state: "loading" });
+      const result = await reading;
+      if (mine === reads) await file(result);
     },
     async link(value) {
       if (reading) return;
-      const mine = ++fetchTurn;
+      const mine = ++reads;
       picked.clear();
       text = null;
       turn += 1;
@@ -288,7 +303,7 @@ export function kitSession({
       });
       reading = read;
       const answer = await read;
-      if (mine !== fetchTurn) return;
+      if (mine !== reads) return;
       const got = answer && answer.ok && answer.data && typeof answer.data.text === "string" ? answer.data.text : null;
       if (got === null) {
         const said = answer && answer.data && typeof answer.data.detail === "string" ? answer.data.detail : null;
@@ -314,10 +329,10 @@ export function kitSession({
       else if (last.state === "rows" && !last.stale) say({ ...last, stale: true });
     },
     drop() {
-      fetchTurn += 1;
       text = null;
       last = null;
       turn += 1;
+      reads += 1;
       checkTurn += 1;
       picked.clear();
     },
@@ -503,10 +518,17 @@ export function clientsHere() {
 }
 
 // The entry in the add panel: a quiet "Open a Kit…" that opens the file picker. A picked file opens
-// the Kit panel in the panel's place. "Open a Kit link…" opens it with an empty link field; not in
-// the demo.
-export function kitEntry() {
-  const input = fileInput(async (file) => openKit(await readKitFile(file)));
+// the Kit panel (`open`) in the panel's place, unless a newer pick came, or the Add panel closed or
+// was opened again, while it was read. A closed drawer keeps its nodes: the mark tells.
+// "Open a Kit link…" opens it with an empty link field; not in the demo.
+let entryPicks = 0;
+export function kitEntry({ open: openFile = openKit } = {}) {
+  const input = fileInput(async (file) => {
+    const mine = ++entryPicks;
+    const shown = panelState.current;
+    const result = await readKitFile(file);
+    if (mine === entryPicks && open.isConnected && isPanelOpen() && panelState.current === shown) openFile(result);
+  });
   const open = button(OPEN_KIT, () => input.click(), "btn ghost small add-more");
   open.dataset.focus = "kit:open";
   if (data.demo) return [open, input];
@@ -585,10 +607,10 @@ export function openKit(result, { link = null } = {}) {
   list.setAttribute("role", "list");
   list.setAttribute("aria-label", "Kit items");
   rowKeys(list);
-  const replaceInput = fileInput(async (file) => {
+  const replaceInput = fileInput((file) => {
     subtitle.textContent = "";
     subtitle.hidden = true;
-    return session.file(await readKitFile(file));
+    return session.pick(readKitFile(file));
   });
   const replace = button(REPLACE, () => replaceInput.click(), "btn ghost small add-more");
   let linkForm = null;

@@ -2642,3 +2642,69 @@ test('a pick outside the task on is checked too; an open review closes when a pi
     await endReview(route);
   }
 });
+
+// Open a Kit… (kits.js kitEntry) in the real panel: a read opens the Kit only while its pick is the
+// newest and the same Add panel is still open. A close keeps the drawer's children mounted.
+test('Open a Kit…: only the newest pick opens, and none after the Add panel closed or was opened again', async () => {
+  const { kitEntry } = await import('../../src/kitden/web/static/js/kits.js');
+  const { closePanel, openPanel, panelState } = await import('../../src/kitden/web/static/js/panel.js');
+  // A picked file whose read the test ends later: `give(text)` or `fail()`.
+  const slowFile = () => {
+    let give;
+    let fail;
+    const bytes = new Promise((resolve, reject) => { give = resolve; fail = reject; });
+    return { file: { size: 10, arrayBuffer: () => bytes }, give: (text) => give(new TextEncoder().encode(text).buffer), fail: () => fail(new Error('gone')) };
+  };
+  const addPanel = (opened) => {
+    const [open, ...rest] = kitEntry({ open: (result) => opened.push(result) });
+    const input = rest.at(-1);
+    const body = element('DIV');
+    body.append(open, input);
+    panelState.current = { type: 'library-add' };
+    openPanel([body], { instant: true });
+    return { open, pick: (one) => { input.files = [one.file]; for (const fn of input.listeners.change) fn(); } };
+  };
+  try {
+    for (const late of ['text', 'error']) {
+      // A newer pick wins, whichever way the older read ends.
+      const opened = [];
+      const panel = addPanel(opened);
+      const a = slowFile();
+      const b = slowFile();
+      panel.pick(a);
+      panel.pick(b);
+      b.give('B');
+      await flush();
+      if (late === 'text') a.give('A');
+      else a.fail();
+      await flush();
+      assert.deepEqual(opened, [{ text: 'B' }], late);
+      // Closed while read: the button is still in the drawer, and nothing opens.
+      const shut = [];
+      const again = addPanel(shut);
+      const c = slowFile();
+      again.pick(c);
+      closePanel({ instant: true, focus: false });
+      assert.ok(again.open.isConnected, late);
+      if (late === 'text') c.give('C');
+      else c.fail();
+      await flush();
+      assert.deepEqual(shut, [], late);
+      // Closed and opened again while read: the old read opens nothing.
+      const old = [];
+      const first = addPanel(old);
+      const d = slowFile();
+      first.pick(d);
+      closePanel({ instant: true, focus: false });
+      addPanel([]);
+      if (late === 'text') d.give('D');
+      else d.fail();
+      await flush();
+      assert.deepEqual(old, [], late);
+      closePanel({ instant: true, focus: false });
+    }
+  } finally {
+    closePanel({ instant: true, focus: false });
+    drawer.replaceChildren();
+  }
+});

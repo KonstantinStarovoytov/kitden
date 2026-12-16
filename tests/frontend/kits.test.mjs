@@ -960,6 +960,25 @@ test('the name rule is the server one', () => {
   assert.match(files, /^NOT_IN_NAME = \("Cc", "Zl", "Zp", "Cs", "Co", "Cn"\)$/m);
 });
 
+test('the name rule answers as the server for each name in the shared table', () => {
+  // tests/fixtures/kits/name-rule.json: the server's answers (test_kit_files.py reads it too).
+  const table = JSON.parse(readFileSync(new URL('../fixtures/kits/name-rule.json', import.meta.url), 'utf8'));
+  assert.ok(table.length > 50);
+  for (const [name, problem] of table) assert.equal(nameProblem(name), problem, JSON.stringify(name));
+});
+
+test('a name the rule refuses names no file and seeds no name', () => {
+  const real = data.projects;
+  data.projects = [{ id: 'p1', path: '/home/me/work/mode=dev token=sample1234' }];
+  try {
+    assert.equal(nameSeed('mode=dev token=sample1234', 'p1'), '');
+    assert.equal(nameSeed('', 'p1'), '');
+    assert.equal(nameSeed('token: none, build=v2abc12345', 'p1'), 'token: none, build=v2abc12345');
+  } finally {
+    data.projects = real;
+  }
+});
+
 test('the name starts as the task, else a known project, never an id or a refused name', () => {
   const real = data.projects;
   data.projects = [{ id: 'p1', path: '/home/me/work/website' }];
@@ -1084,6 +1103,32 @@ test('after a refused name, a new name asks again', async () => {
   asks[1].resolve(made({ detail: 'The request is not valid.' }, 400));
   await settle();
   assert.equal(session.setName('Third'), false);
+});
+
+test('another project or client starts the name again; a retry in the same place keeps the edit', async () => {
+  const { asks, session } = sharing();
+  await session.target({ project: 'p1', client: 'claude_code' });
+  session.seedName('website');
+  session.setName('Mine');
+  session.toggle(ids.review);
+  session.setFiles(true);
+  session.ask();
+  asks[0].resolve(made({ detail: 'Kitden is busy.' }, 500));
+  await settle();
+  session.ask();
+  assert.equal(asks[1].body.name, 'Mine');
+  await session.target({ project: 'p1' });
+  session.seedName('website');
+  assert.equal(session.name, 'Mine');
+  // Back, another project, Make Kit: its own seed, not the name typed for p1.
+  await session.target({ project: 'p2' });
+  session.seedName('atlas');
+  session.toggle(ids.review);
+  session.ask();
+  assert.equal(asks[2].body.name, 'atlas');
+  session.setName('Edited');
+  await session.target({ client: 'codex' });
+  assert.equal(session.name, '');
 });
 
 test('resetFiles turns the switch off on a new review', async () => {
@@ -1465,3 +1510,66 @@ test('a close and reopen during a read sends nothing until its answer comes', as
   await second;
   assert.deepEqual(views.at(-1), { state: 'invalid', message: 'No Kit at this link.' });
 });
+
+// A picked file whose read the test ends: `give(text)` or `fail()`, later.
+function slowFile() {
+  let give;
+  let fail;
+  const bytes = new Promise((resolve, reject) => { give = resolve; fail = reject; });
+  return { file: { size: 10, arrayBuffer: () => bytes }, give: (text) => give(new TextEncoder().encode(text).buffer), fail: () => fail(new Error('gone')) };
+}
+const compares = (asks) => asks.filter((a) => a.url === '/api/kits/compare').map((a) => a.body.text);
+const { NOT_READ } = await import('../../src/kitden/web/static/js/kits.js');
+
+
+test('Replace file…: the rows go at once, and only the newest read is compared', async () => {
+  for (const late of ['text', 'error']) {
+    const p = await picking();
+    const a = slowFile();
+    const b = slowFile();
+    p.session.pick(readKitFile(a.file));
+    p.session.pick(readKitFile(b.file));
+    b.give('B');
+    await settle();
+    if (late === 'text') a.give('A');
+    else a.fail();
+    await settle();
+    assert.deepEqual(compares(p.asks), ['KIT TEXT', 'B'], late);
+    assert.ok(!p.views.some((view) => view.message === NOT_READ), late);
+  }
+  // A read that ends after the panel closed asks and shows nothing.
+  const p = await picking();
+  const a = slowFile();
+  p.session.pick(readKitFile(a.file));
+  p.session.drop();
+  const shown = p.views.length;
+  a.give('A');
+  await settle();
+  assert.deepEqual([compares(p.asks), p.views.length], [['KIT TEXT'], shown]);
+});
+
+test('while a replacement is read, the old rows cannot be ticked, checked or previewed', async () => {
+  const p = await picking();
+  p.at(30);
+  await checked(p, [1], [passed(1, 'tidy')]);
+  assert.equal(p.last().ready, true);
+  const a = slowFile();
+  p.session.pick(readKitFile(a.file));
+  assert.deepEqual([p.last().open, p.last().picked, p.last().step, p.last().results, p.last().ready], [false, [], 'idle', null, false]);
+  assert.equal(p.views.at(-1).state, 'loading');
+  p.session.toggle(2);
+  await p.session.confirm();
+  assert.equal(await p.session.preview(), false);
+  assert.deepEqual([p.last().picked, p.last().step, resolves(p.asks).length, p.added.length], [[], 'idle', 1, 0]);
+  a.give('A');
+  await settle();
+  assert.deepEqual(compares(p.asks), ['KIT TEXT', 'A']);
+  // A compare asked before a pick answers late: it is dropped.
+  const c = slowFile();
+  p.session.pick(readKitFile(c.file));
+  p.asks.at(-1).resolve(answer(MIXED));
+  await settle();
+  assert.equal(p.views.at(-1).state, 'loading');
+  assert.equal(p.last().open, false);
+});
+

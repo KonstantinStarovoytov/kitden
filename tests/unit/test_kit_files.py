@@ -365,6 +365,15 @@ def test_name_problem():
     assert clean_name("é") == "é"
 
 
+# The page's copy of the rule (kit-share.js nameProblem) reads the same table.
+NAME_RULE = json.loads((SAMPLE.parent / "name-rule.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(("name", "problem"), NAME_RULE)
+def test_name_rule_table(name, problem):
+    assert name_problem(name) == problem
+
+
 def test_declared_name():
     assert declared_name("Just text.\n") == ("none", None)
     assert declared_name("---\ndescription: x\n---\n") == ("none", None)
