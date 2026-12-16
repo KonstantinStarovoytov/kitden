@@ -960,6 +960,25 @@ test('the name rule is the server one', () => {
   assert.match(files, /^NOT_IN_NAME = \("Cc", "Zl", "Zp", "Cs", "Co", "Cn"\)$/m);
 });
 
+test('the name rule answers as the server for each name in the shared table', () => {
+  // tests/fixtures/kits/name-rule.json: the server's answers (test_kit_files.py reads it too).
+  const table = JSON.parse(readFileSync(new URL('../fixtures/kits/name-rule.json', import.meta.url), 'utf8'));
+  assert.ok(table.length > 50);
+  for (const [name, problem] of table) assert.equal(nameProblem(name), problem, JSON.stringify(name));
+});
+
+test('a name the rule refuses names no file and seeds no name', () => {
+  const real = data.projects;
+  data.projects = [{ id: 'p1', path: '/home/me/work/mode=dev token=sample1234' }];
+  try {
+    assert.equal(nameSeed('mode=dev token=sample1234', 'p1'), '');
+    assert.equal(nameSeed('', 'p1'), '');
+    assert.equal(nameSeed('token: none, build=v2abc12345', 'p1'), 'token: none, build=v2abc12345');
+  } finally {
+    data.projects = real;
+  }
+});
+
 test('the name starts as the task, else a known project, never an id or a refused name', () => {
   const real = data.projects;
   data.projects = [{ id: 'p1', path: '/home/me/work/website' }];
