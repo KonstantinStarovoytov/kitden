@@ -64,10 +64,8 @@ What Kitden does today and what comes next. Ideas and bugs:
   List's note on where an Add goes is hidden (#369).
 - **Make Kit and Download stay in view:** in a long list they stay at the bottom of the
   panel while it scrolls (#369).
-- **Kit files can carry a person's own skills (server part):** comparing such a file shows each
-  skill it carries, for example **Missing**, **Same files** or **Yours differs**; a missing one
-  is checked on this computer, never online, and added through preview, Apply and Undo. A skill
-  you have under that name is never replaced.
+- **Kit with files:** name a Kit, put your own skills' text files in it, and compare and add
+  them through the tray.
 - **The demo makes a Kit file:** the demo's `code-review` skill is a public copy, so a Kit made
   in the demo names it; its other skills are left out with the reason (#370).
 - **Kitden from pixi:** a copy from `pixi global install kitden` gets `pixi global update kitden`

@@ -62,8 +62,9 @@ its own `discovery/skills` folder, with modes `0644` for files and `0755` for fo
 the file says, then check that copy and move it into place with one rename. A copy already
 there that differs is refused and left as it is. A skill you already have under that name is
 never replaced. The add then follows the same preview, Apply and Undo steps as above, and a
-copy whose files or modes changed since the check is refused. Kitden does not run the files
-while importing them. Claude Code may run a skill's `hooks` or `` !`command` `` lines once it
+copy whose files or modes changed since the check is refused. The page shows a Kit's name and
+each file's text as plain text, never as markup. Kitden does not run the files while importing
+them. Claude Code may run a skill's `hooks` or `` !`command` `` lines once it
 loads the skill: read the files before you add one.
 
 ## What happens next

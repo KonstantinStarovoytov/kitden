@@ -102,7 +102,8 @@ not read.
 
 The page that `open` starts can also make and compare a Kit file (`kitden-kit.json`), a list
 of public skills, plugins and servers (the page makes one from skills and plugins; servers
-cannot be shared from it yet); `kitden show` and the MCP server do not read Kits. The
+cannot be shared from it yet). With **Include files** on, it also reads the text of your own
+skills you tick and puts it in the file, after showing it to you; `kitden show` and the MCP server do not read Kits. The
 page compares a Kit on this computer, with only the project and client you choose, and keeps
 nothing of it. It can add a Kit's missing skills to that project: it checks them on GitHub at
 the Kit's commit only when you ask, then adds them through preview, Apply and Undo. A Kit file
