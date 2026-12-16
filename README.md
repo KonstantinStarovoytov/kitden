@@ -104,6 +104,7 @@ Add only servers and plugins you trust: they run with your permissions.
 | --- | --- |
 | **Per project** | Turn a gateway server or tool, or a Claude Code skill or plugin, on or off for one project only. |
 | **See what runs** | For tools in the gateway: how often each is called, which only read, and which nobody calls, to turn off together. |
+| **Share a Kit** | Make a small `kitden-kit.json` from your skills and plugins, picking skills by task if you like, and share it as a file or a link. Open someone else's Kit to see what you lack and add it, with a preview and Undo. [How](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#share-a-kit) |
 | **For agents** | Your agent can ask Kitden what each client loads, its CLAUDE.md, AGENTS.md and rules too, and which skills your last chat cut. Both ways only read; use one per client. The **plugin**, for Claude Code and Codex: `/plugin install kitden --marketplace KonstantinStarovoytov/kitden` adds six skills and no server, such as `/kitden:audit` and `/kitden:context`. The **MCP server** `kitden mcp`, for Claude Code, Codex and Cursor: add it on the page, **Let agents read this setup**. [Which to use, and how to remove each](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#for-agents-the-plugin-or-the-mcp-server). <!-- Checked 2026-11-05: https://code.claude.com/docs/en/discover-plugins --> |
 
 ## Get started

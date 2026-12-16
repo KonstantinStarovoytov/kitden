@@ -1,13 +1,13 @@
 # Kitden roadmap
 
-Last updated: 2026-12-13
+Last updated: 2026-12-16
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
 
 ## Done
 
-### Not yet released
+### 2.0.0
 
 - **The plugin installs nothing:** when Kitden is missing or too old, the `install` skill gives
   the install steps and the user installs Kitden, as Anthropic's plugin directory asks (#371).
