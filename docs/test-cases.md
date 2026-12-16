@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-108 cases with a test · 8 with no test yet.
+110 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1044,15 +1044,15 @@ How to read it:
 
 </details>
 <details>
-<summary>L39. A file over 64 KiB is refused before it is sent</summary>
+<summary>L39. A file over 2 MiB is refused before it is sent</summary>
 
 **Why:** the page would send a file the server must refuse, or say it in other words<br>
-**Test:** `test_kits.py::test_a_file_over_64_kib_is_refused_before_it_is_sent`<br>
+**Test:** `test_kits.py::test_a_file_over_2_mib_is_refused_before_it_is_sent`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | With atlas picked, open a 70 KB file | "The file is larger than 64 KiB."; no rows; nothing is sent |
+| 1 | With atlas picked, open a file just over 2 MiB | "The file is larger than 2 MiB."; no rows; nothing is sent |
 
 </details>
 <details>
@@ -1100,7 +1100,7 @@ How to read it:
 </details>
 
 <details>
-<summary><b>Share setup</b> · 11</summary>
+<summary><b>Share setup</b> · 12</summary>
 
 These run on two sandbox homes made from the test fixtures, with an offline catalog: A shares, B
 compares.
@@ -1118,7 +1118,7 @@ compares.
 | 2 | Tick review, team-tools and the private skill; **Make Kit** | The request holds only the project, client and item ids; "Left out · 2", "In file · 1"; the private skill says "Skill · No public reference" |
 | 3 | On team-tools, **Choose a public copy…**; demo-owner/review-skills, **Search**, pick it; **Use for team-tools** | The request adds the catalog id and no download; "Left out · 1", "In file · 2" |
 | 4 | Open **Technical details** | The repository, commit and folder show |
-| 5 | **Download** | `kitden-kit.json`, byte for byte the server's text, with no private name |
+| 5 | **Download** | `kitden-kit-website.json`, byte for byte the server's text, with no private name |
 
 </details>
 <details>
@@ -1171,7 +1171,7 @@ compares.
 | # | Step | Expect |
 |---|---|---|
 | 1 | Tab to **Share setup…**, Enter; Tab to review, Space | review is ticked |
-| 2 | Tab to **Make Kit**, Enter; Tab to **Download**, Enter | One shared row; `kitden-kit.json` is saved |
+| 2 | Tab to **Make Kit**, Enter; Tab to **Download**, Enter | One shared row; `kitden-kit-website.json` is saved |
 | 3 | Press Esc | The panel closes; focus is on **Share setup…** |
 
 </details>
@@ -1263,11 +1263,26 @@ compares.
 | 4 | **Make Kit** | lint is shared, "Matches this public copy" |
 
 </details>
+<details>
+<summary>L108. Include files packs your own skills and leaves a secret out</summary>
+
+**Why:** a skill with a token could leave the computer, or the file could hold other text than the review showed<br>
+**Test:** `test_kits.py::test_include_files_packs_an_own_skill_and_leaves_a_secret_out`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: A with lint changed by hand and a skill tok whose notes hold a token. Library on website → **Share setup…**; tick review, lint, the private skill and tok; **Make Kit** | **Include files** is off |
+| 2 | Turn **Include files** on | The request holds the ids, `with_files: true` and `name: "website"`; "3 ready · 1 left out"; "Files included · 2" lists lint ("Skill · 1 file") and the private skill; tok says "Skill · May hold a secret"; "In file · 1" |
+| 3 | Open the private skill's **Details** | `SKILL.md` with its size, and its text as written |
+| 4 | Open **Technical details**; **Download** | "kitden-kit-website.json"; the file is byte for byte the server's text, named "website", without the token |
+
+</details>
 
 </details>
 
 <details>
-<summary><b>Add a Kit's skills</b> · 15</summary>
+<summary><b>Add a Kit's skills</b> · 16</summary>
 
 On the sample served as `kitden open` serves a home, with GitHub answering from a table at one commit (tidy, and fmt with a script and a SKILL.md longer than the page is given). The sample's broken Cursor file is in another project and does not stop an add. The Kit is compared with Codex in atlas, whose `.agents/skills` folder is there already.
 
@@ -1445,6 +1460,23 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Tick tidy; check, and hold the answer | — |
 | 2 | Delete on a link of the Library map | An unrelated change waits in the tray; the panel stays open |
 | 3 | Let the answer through | tidy says "Checked"; "Apply or cancel the changes in preview first." in place of the buttons: no **Preview selected**, no **Check selected sources**; the tray is as it was |
+
+</details>
+<details>
+<summary>L109. A Kit with files adds a skill, and Undo takes it away</summary>
+
+**Why:** a skill from a Kit file could overwrite a person's own copy, go online, or stay after Undo<br>
+**Test:** `test_kits.py::test_a_kit_with_files_adds_a_skill_and_undo_takes_it_away`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L108; download the Kit with files | — |
+| 2 | In B, Library on api → **Open a Kit…**; pick the file; Codex | "website" under the title; the private skill is "Missing" with a tick; lint is "Yours differs" with none |
+| 3 | Tick the private skill; **Check selected sources** | One check, no GitHub notice or **Check**; the row says "Checked"; its **Details** say "Kit file" and show the text; no **Open on GitHub** |
+| 4 | **Preview selected**; **Apply** | The skill's files are in api's `.agents/skills` |
+| 5 | **Compare again** | The private skill says "Same files" |
+| 6 | In Changes, **Undo** | `.agents/skills` is as before, byte for byte |
 
 </details>
 <details>
@@ -1646,7 +1678,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 3 | Search; open **Kit · 6** | All six listed, in the order added |
 | 4 | **Review Kit** | One export with the project, the client and the six ids in order; "5 ready · 1 left out" |
 | 5 | **Edit Kit** | The same List, search and task; focus on **Review Kit** |
-| 6 | **Review Kit**; **Download** | `kitden-kit.json` holds five references and no task; no request has the download flag |
+| 6 | **Review Kit**; **Download** | `kitden-kit-atlas.json` holds five references and no task; no request has the download flag |
 | 7 | Correct a skill's tasks in Details; **Use automatic** | The counts move, then come back |
 | 8 | — | Client files and Changes are as they were |
 | 9 | — | The address and the page's storage hold none of the picks' ids |
@@ -2066,7 +2098,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | The demo as it is. Atlas, Task **UI & design**, Claude Code chosen; **Use Cursor**; **Add 1 to Kit** | ui-polish is in the Kit |
 | 2 | Task **Code review**; **Add 1 to Kit**; **Review Kit** | **Kit · 2**; "1 ready · 1 left out"; "In file · 1" lists code-review; "Left out · 1" lists ui-polish, "No public reference" |
-| 3 | **Download** | `kitden-kit.json` holds one skill: code-review at the sample's repository, commit and folder; Changes is empty before and after |
+| 3 | **Download** | `kitden-kit-code-review.json` holds one skill: code-review at the sample's repository, commit and folder; Changes is empty before and after |
 
 </details>
 

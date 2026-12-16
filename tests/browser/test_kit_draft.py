@@ -1124,7 +1124,7 @@ class TestUseAnotherClient:
         expect(left).to_contain_text("No public reference")
         with page.expect_download() as saving:
             panel.get_by_role("button", name="Download", exact=True).click()
-        assert saving.value.suggested_filename == "kitden-kit.json"
+        assert saving.value.suggested_filename == "kitden-kit-code-review.json"
         saved = tmp_path / "kitden-kit.json"
         saving.value.save_as(saved)
         assert parse_kit(saved.read_bytes()).items == (KitSkill(*PUBLIC_SKILL),)

@@ -1,15 +1,17 @@
-// Share setup… (the Library's head): a kitden-kit.json of public items from one project and one
-// client. The sender ticks items (none at first) and asks; /api/kits/export builds the document and
-// says what is left out and why. The page shows both and downloads the server's exact text as
-// kitden-kit.json, in the browser: the file is not sent anywhere, and the server writes no file. The
-// request holds ids only. Any change of the items, project or client, or a read of the setup after
-// the ask, drops the document. Nothing about it is stored or put in the address; closing drops it.
+// Share setup… (the Library's head): a Kit file of items from one project and one client. The
+// sender ticks items (none at first) and asks; /api/kits/export builds the document and says what
+// is left out and why. With Include files on, the person's own skills go in as text files, and the
+// page shows each file's exact text before the download. The page downloads the server's exact
+// text, in the browser: the file is not sent anywhere, and the server writes no file. The request
+// holds ids, the switch and the Kit's name only. Any change of the items, project, client or
+// switch, or a read of the setup after the ask, drops the document. Nothing about it is stored or
+// put in the address; closing drops it.
 import { getJson, notPrepared, postJson, query } from "./api.js";
-import { technical } from "./details.js";
 import { openDiscovery } from "./discovery.js";
 import { button, el, icon, reportError } from "./dom.js";
+import { switchNode, technical } from "./details.js";
 import { CHOOSE_PROJECT, clientsHere, KIND_ICONS, KIND_WORDS, kitTarget, READ_AGAIN, startProject, TRY_AGAIN } from "./kits.js";
-import { header, openPanel, panelState, stepTo, whenGone } from "./panel.js";
+import { header, openPanel, panelState, projectLabel, stepTo, whenGone } from "./panel.js";
 import { data, onRead, onReadStart } from "./store.js";
 
 export const SHARE = "Share setup…";
@@ -32,6 +34,56 @@ export const NO_ITEMS = "No plugins or skills here.";
 export const NOT_LISTED = "Could not read the items.";
 export const NOT_MADE = "Could not make the Kit.";
 export const KIT_FILE = "kitden-kit.json";
+export const NAME_LABEL = "Name";
+export const INCLUDE_FILES = "Include files";
+export const FILES_IN = "Files included";
+export const FILE_NAME = "File name";
+export const fileCount = (n) => (n === 1 ? "1 file" : `${n} files`);
+export const sizeWords = (b) => (b < 1024 ? `${b} B` : `${(b / 1024).toFixed(1)} KB`);
+
+// The Kit name rule (kit_files.py name_problem): "control", "length" or "secret", or null when the
+// name can be used. The server judges again; the secret check is a guess there too.
+const HIDDEN = /[\u202A-\u202E\u2066-\u2069\uFEFF]/u;
+const NOT_IN_NAME = /[\p{Cc}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Cn}]/u;
+export function nameProblem(text) {
+  if (NOT_IN_NAME.test(text) || HIDDEN.test(text)) return "control";
+  const name = text.trim().normalize("NFC");
+  const length = [...name].length;
+  if (length < 1 || length > 60 || !/[\p{L}\p{N}]/u.test(name)) return "length";
+  return likelySecret(name) ? "secret" : null;
+}
+
+// redact.py likely_secret, as plain patterns: a token shape that starts a word, a URL's
+// user:password, a private key block, or a secret field with a real value.
+const SECRET_SHAPES = [
+  /(?<![A-Za-z0-9_-])(sk-|sk_|ghp_|gho_|ghu_|ghs_|github_pat_|xox[baprs]-|glpat-|AKIA)[A-Za-z0-9_-]{16,}/u,
+  /(?<![A-Za-z0-9_-])eyJ[\p{L}\p{N}_-]+\.[\p{L}\p{N}_-]+\.[\p{L}\p{N}_-]+/u,
+  /(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}/u,
+  /[A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/[^\s/@:]+:[^\s/@]+@/u,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/u,
+];
+const FIELD = /(?<![A-Za-z0-9_-])([A-Za-z0-9_-]+)["']?\s*[:=]([^\n]*)/gu;
+const FIELD_WORD = /password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|authorization/iu;
+const REFERENCE_START = ["$", "<", "{", "process.env", "os.environ", "env."];
+const secretWord = (word) => [...word].length >= 8 && /\p{L}/u.test(word) && /\p{Nd}/u.test(word) && !REFERENCE_START.some((start) => word.startsWith(start));
+function likelySecret(text) {
+  if (SECRET_SHAPES.some((shape) => shape.test(text))) return true;
+  return [...text.matchAll(FIELD)].some((m) => FIELD_WORD.test(m[1]) && m[2].split(/[\s"'`]+/u).some(secretWord));
+}
+
+// The download's name: kitden-kit-<the name in lower-case letters and digits, 40 at most>.json.
+export function kitFileName(name) {
+  const slug = [...(name || "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{Nd}]+/gu, "-").replace(/^-+|-+$/g, "")].slice(0, 40).join("").replace(/-+$/, "");
+  return slug ? `kitden-kit-${slug}.json` : KIT_FILE;
+}
+
+// The name a review starts with: the task's label, else a known project's folder name, else none.
+// One the rule refuses starts empty.
+export function nameSeed(task, project) {
+  const known = (data.projects || []).some((p) => p.id === project);
+  const seed = task || (known ? projectLabel(project) : "");
+  return nameProblem(seed) ? "" : seed;
+}
 // The count line over a review: "5 ready · 1 left out", from the server's two lists.
 export const readyWords = (shared, left) => (left ? `${shared} ready · ${left} left out` : `${shared} ready`);
 const EXPORT = "/api/kits/export";
@@ -64,7 +116,7 @@ export function shareState(answer) {
   const got = answer && answer.data;
   const said = got && typeof got.detail === "string" ? got.detail : null;
   if (answer && answer.ok && got && typeof got.kit === "string") {
-    return { state: "doc", kit: got.kit, shared: got.shared || [], excluded: got.excluded || [] };
+    return { state: "doc", kit: got.kit, shared: got.shared || [], excluded: got.excluded || [], packed: got.packed || [], package: got.package === true };
   }
   if (!answer || answer.status === 0) return { state: "failed", message: notPrepared(0) };
   if (answer.status === 422 && got && Array.isArray(got.excluded)) return { state: "none", message: said || NOT_MADE, excluded: got.excluded };
@@ -79,7 +131,9 @@ export function shareState(answer) {
 // a newer ask drops the document, and an answer to an older ask is dropped. `read(began)`: a read
 // of the setup that began after the ask marks the document stale; it cannot be downloaded then.
 // The Library's Kit draft (kit-draft.js) holds its place with no read (`hold`) and changes its
-// picks with `addMany`, `remove` and `clear`: each is one update, never a request.
+// picks with `addMany`, `remove` and `clear`: each is one update, never a request. `files` (Include
+// files, off on each new review) and `name` go in the request only while the switch is on; a
+// switch drops the document, and so does a rename of a Kit with files.
 export function shareSession({ show, post = postJson, list = readItems, now = () => performance.now() }) {
   let project = "";
   let client = "";
@@ -90,6 +144,9 @@ export function shareSession({ show, post = postJson, list = readItems, now = ()
   let askedAt = 0;
   let late = false;
   let last = null;
+  let files = false;
+  let name = "";
+  let edited = false;
   const say = (view) => {
     last = view;
     show(view);
@@ -126,6 +183,7 @@ export function shareSession({ show, post = postJson, list = readItems, now = ()
     const body = { project, client, items: [...picked] };
     if (chosen.size) body.chosen = Object.fromEntries(chosen);
     if (download) body.download = true;
+    if (files) Object.assign(body, { with_files: true, name });
     let answer = null;
     try {
       answer = await post(EXPORT, body);
@@ -219,6 +277,35 @@ export function shareSession({ show, post = postJson, list = readItems, now = ()
       chosen.clear();
       last = null;
     },
+    get files() {
+      return files;
+    },
+    // Include files on or off: the document goes; the review asks again.
+    setFiles(on) {
+      files = Boolean(on);
+      turn += 1;
+      last = null;
+    },
+    // A new review starts with the switch off, and asks nothing.
+    resetFiles() {
+      files = false;
+    },
+    get name() {
+      return name;
+    },
+    // The person's name. True when a Kit with files was shown: it goes, and the review asks again.
+    setName(text) {
+      name = text;
+      edited = true;
+      if (!files || !last || !((last.state === "doc" && last.package) || last.state === "loading")) return false;
+      turn += 1;
+      last = null;
+      return true;
+    },
+    // The starting name, until the person edits it.
+    seedName(text) {
+      if (!edited) name = text;
+    },
     // The document as the server made it, while it is the one shown and not stale.
     get kit() {
       return last && last.state === "doc" && !last.stale ? last.kit : null;
@@ -229,15 +316,15 @@ export function shareSession({ show, post = postJson, list = readItems, now = ()
   };
 }
 
-// The file as the browser saves it: the server's text, byte for byte (it is ASCII).
+// The file as the browser saves it: the server's text, byte for byte, as UTF-8.
 export const kitBlob = (text) => new Blob([text], { type: "application/json" });
 
-// Save `text` as kitden-kit.json, in the browser.
-export function saveKit(text) {
+// Save `text` in the browser, named from the Kit's `name`.
+export function saveKit(text, name = "") {
   const url = URL.createObjectURL(kitBlob(text));
   const link = el("a");
   link.href = url;
-  link.download = KIT_FILE;
+  link.download = kitFileName(name);
   link.hidden = true;
   document.body.append(link);
   link.click();
@@ -250,7 +337,9 @@ export function saveKit(text) {
 export function kitFields(text) {
   let items = [];
   try {
-    items = JSON.parse(text).items;
+    const doc = JSON.parse(text);
+    // A Kit with files holds its references in `kit`, or none.
+    items = doc && "format" in doc ? (doc.kit || {}).items : doc.items;
   } catch {
     return [];
   }
@@ -315,8 +404,9 @@ function progress(label) {
 
 // A Kit's review in the panel, for both ways in: Share setup…'s step after its ticks, and the
 // Library's Review Kit (kit-draft.js). `session` is a shareSession whose review views come to
-// `show`. It shows the server's count line, what is left out with each reason, then what is in the
-// file (left out first, so it is seen without scrolling), the
+// `show`; Include files starts off. It shows the server's count line, the Name and the switch,
+// what is left out with each reason, the skills that go as files (each file's text behind
+// Details), then the references in the file (left out first, so it is seen without scrolling), the
 // fields, Download (the current document only, on a press) and `back` ([label, fn]: Back to the
 // ticks, or Edit Kit to the List). Choose a public copy… opens the catalog in the panel's place and
 // comes back here. `head` is the panel's header: `listen()` once it shows, and while it shows a
@@ -342,9 +432,30 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
   const github = el("p", "muted kit-note", GITHUB);
   const getCopy = button(FROM_GITHUB, () => session.fetch(), "btn small");
   const fields = el("div");
+  // The Kit's name: it names the download, and a Kit with files carries it.
+  const nameField = el("label", "field");
+  const nameInput = el("input");
+  nameInput.type = "text";
+  nameInput.autocomplete = "off";
+  nameInput.spellcheck = false;
+  nameField.append(el("span", null, NAME_LABEL), nameInput);
+  // The name a file can take: one the rule refuses names no file.
+  const usable = () => (nameProblem(session.name) ? "" : session.name);
+  const filesSwitch = switchNode(false, () => {
+    session.setFiles(!session.files);
+    return ask();
+  }, null, INCLUDE_FILES);
+  const filesWords = el("div", "sw-tx");
+  filesWords.append(el("b", null, INCLUDE_FILES));
+  const filesRow = el("div", "sw-row");
+  filesRow.append(filesWords, filesSwitch);
+  const filesBox = el("div", "sw-list");
+  filesBox.append(filesRow);
+  // Files included: drawn only when the answer has some.
+  const packedPart = el("div", "kit-packed");
   const foot = el("div", "share-foot");
   const download = button(DOWNLOAD, () => {
-    if (session.kit !== null) saveKit(session.kit);
+    if (session.kit !== null) saveKit(session.kit, usable());
   }, "btn primary");
   const leave = button(back[0], back[1], "btn");
   foot.append(download, leave);
@@ -357,11 +468,38 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
     const item = named(row.item);
     return shareRow(item, row.reason, offers(row) ? button(CHOOSE_COPY, () => choose(item), "btn small") : null);
   };
+  // A skill that goes as files: its file count, and under Details each file's name, size and text.
+  const packedRow = (row) => {
+    const more = el("details", "kit-more");
+    more.append(el("summary", null, "Details"));
+    for (const file of row.files) more.append(el("div", "kit-label mono", `${file.path} · ${sizeWords(file.size)}`), el("pre", "diff", file.text));
+    return shareRow(named(row.item), fileCount(row.files.length), more);
+  };
+  // Technical details: the fields the file holds and the download's name.
+  const drawFields = (view) => {
+    const doc = view.state === "doc" && !view.stale;
+    fields.replaceChildren(...(doc ? [technical([...kitFields(view.kit), { title: FILE_NAME, key: kitFileName(usable()) }])] : []));
+  };
+  // The download's name in Technical details, without closing them.
+  const nameFile = () => {
+    const rows = fields.querySelectorAll(".tech-row .mono");
+    if (rows.length) rows[rows.length - 1].textContent = kitFileName(usable());
+  };
+  // A name edit, once done: a shown Kit with files goes and is asked again with it (never with the
+  // yes to download); otherwise only the file's name changes.
+  nameInput.addEventListener("change", () => {
+    if (session.setName(nameInput.value)) {
+      download.hidden = true;
+      ask();
+    } else nameFile();
+  });
   // An answer that came stale shows no rows: the ones on screen were asked before it.
   let asking = false;
   const show = (view) => {
+    if (document.activeElement !== nameInput) nameInput.value = session.name;
+    filesSwitch.setAttribute("aria-checked", String(session.files));
     const loading = view.state === "loading";
-    for (const list of [shared, left]) {
+    for (const list of [shared, left, ...packedPart.querySelectorAll(".kit-list")]) {
       list.classList.toggle("kit-wait", loading);
       list.classList.toggle("kit-stale", Boolean(view.stale));
       list.setAttribute("aria-busy", String(loading));
@@ -371,22 +509,27 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
       const fresh = !view.stale;
       const sharing = fresh && view.state === "doc" ? view.shared : [];
       const leaving = fresh && ["doc", "none"].includes(view.state) ? view.excluded : [];
+      const packing = fresh && view.state === "doc" ? view.packed || [] : [];
       shared.replaceChildren(...sharing.map((row) => shareRow(named(row.item), row.label)));
       left.replaceChildren(...leaving.map(leftRow));
+      if (packing.length) {
+        const list = rowList(FILES_IN);
+        list.append(...packing.map(packedRow));
+        packedPart.replaceChildren(el("div", "add-group", `${FILES_IN} · ${packing.length}`), list);
+      } else packedPart.replaceChildren();
       sharedHead.textContent = `${IN_FILE} · ${sharing.length}`;
       leftHead.textContent = `${LEFT_OUT} · ${leaving.length}`;
-      const rows = fresh && view.state === "doc" ? kitFields(view.kit) : [];
-      fields.replaceChildren(...(rows.length ? [technical(rows)] : []));
+      drawFields(view);
       const fetching = leaving.filter((row) => row.download).length;
       github.textContent = githubNotice(fetching);
       github.hidden = getCopy.hidden = !fetching;
-      if (fresh && view.state === "doc") count = readyWords(sharing.length, leaving.length);
+      if (fresh && view.state === "doc") count = readyWords(sharing.length + packing.length, leaving.length);
     }
     asking = loading;
     // While an ask loads, its buttons cannot ask again.
     getCopy.disabled = loading;
     for (const choice of left.querySelectorAll("button")) choice.disabled = loading;
-    wait.hidden = !(loading && !shared.children.length && !left.children.length);
+    wait.hidden = !(loading && !shared.children.length && !left.children.length && !packedPart.children.length);
     sharedHead.hidden = shared.hidden = !shared.children.length;
     leftHead.hidden = left.hidden = !left.children.length;
     note.textContent = view.stale ? READ_AGAIN : view.message || count;
@@ -434,8 +577,10 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
     if (body.isConnected) (again || leave).focus({ preventScroll: true });
   };
 
-  body.append(note, action, wait, leftHead, left, github, getCopy, sharedHead, shared, fields, foot);
+  body.append(note, action, wait, nameField, filesBox, leftHead, left, github, getCopy, packedPart, sharedHead, shared, fields, foot);
   clearFoot(body);
+  // Each review starts with the switch off, from either way in.
+  session.resetFiles();
   return { body, show, listen };
 }
 
@@ -494,6 +639,7 @@ export function openShare({ byTask = null } = {}) {
   review = kitReview({ session, head, back: [BACK, () => toPick()], gone: () => session.drop() });
 
   const toReview = async () => {
+    session.seedName(nameSeed("", place.project));
     const asked = session.ask();
     await stepTo([head, review.body]);
     await asked;

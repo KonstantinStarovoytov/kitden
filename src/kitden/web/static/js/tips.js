@@ -44,9 +44,9 @@ const RULES = [
   [/^Add for all projects…$/, () => "Goes to the user settings, so every project has it."],
   [/^Add to this project…$/, () => "Goes to this project's own settings. Other projects do not get it."],
   [/^Add missing plugins and skills…$/, () => "What one client has and another lacks, so every client has the same."],
-  [/^Open a Kit…$/, () => "Compares a kitden-kit.json with one project. It only reads: nothing is added or kept."],
+  [/^Open a Kit…$/, () => "Compares a Kit file with one project. It only reads: nothing is added or kept."],
   [/^Replace file…$/, () => "Compares another Kit file with the same project and client."],
-  [/^Share setup…$/, () => "Makes a kitden-kit.json of the public items you pick, saved on this computer. The file is not sent anywhere."],
+  [/^Share setup…$/, () => "Makes a Kit file of the items you pick, saved on this computer. The file is not sent anywhere."],
   [/^Choose project and client…$/, () => "A Kit holds skills of one project and one client. Nothing is installed."],
   // The Kit builder's bulk action, in each of its words, Review Kit and Pick skills by task….
   [/^(Add \d+ to Kit|Add \d+ more|All added|No skills to add|Review Kit|Pick skills by task…)$/, () => "Gathers skills for a Kit file. Nothing is installed."],

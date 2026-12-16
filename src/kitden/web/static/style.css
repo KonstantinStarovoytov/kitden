@@ -1219,6 +1219,10 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 #drawer.floating:has(.share-foot), .drawer .body:has(> .share-foot) { scroll-padding-bottom: calc(var(--share-foot) + var(--foot-pad)); }
 .kit-body > .kit-by-task { justify-self: start; }
 .kit-list .res .tx > .btn { justify-self: start; margin-top: 4px; }
+/* Files included: its head and list sit in the review like the other groups. */
+.kit-packed { display: contents; }
+.kit-list .res:has(> .tx > .kit-more) { align-items: flex-start; }
+.kit-list .res .tx > .kit-more { margin-top: 4px; }
 /* A Kit row only reads, so its words can be selected (a row that adds cannot be). */
 .kit-list .res:not(.off) { user-select: text; -webkit-user-select: text; }
 /* A missing skill's tick sits after its status; a checked row's result under its words. */
