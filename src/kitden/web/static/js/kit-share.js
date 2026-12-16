@@ -217,8 +217,14 @@ export function shareSession({ show, post = postJson, list = readItems, now = ()
     say(late && view.state !== "failed" ? { ...view, stale: true } : view);
   }
   return {
+    // Another project or client: the name starts again from its seed.
     target(next) {
+      const was = [project, client];
       ({ project = project, client = client } = next);
+      if (was[0] !== project || was[1] !== client) {
+        name = "";
+        edited = false;
+      }
       return read();
     },
     list: read,

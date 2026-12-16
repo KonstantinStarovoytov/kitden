@@ -1106,6 +1106,32 @@ test('after a refused name, a new name asks again', async () => {
   assert.equal(session.setName('Third'), false);
 });
 
+test('another project or client starts the name again; a retry in the same place keeps the edit', async () => {
+  const { asks, session } = sharing();
+  await session.target({ project: 'p1', client: 'claude_code' });
+  session.seedName('website');
+  session.setName('Mine');
+  session.toggle(ids.review);
+  session.setFiles(true);
+  session.ask();
+  asks[0].resolve(made({ detail: 'Kitden is busy.' }, 500));
+  await settle();
+  session.ask();
+  assert.equal(asks[1].body.name, 'Mine');
+  await session.target({ project: 'p1' });
+  session.seedName('website');
+  assert.equal(session.name, 'Mine');
+  // Back, another project, Make Kit: its own seed, not the name typed for p1.
+  await session.target({ project: 'p2' });
+  session.seedName('atlas');
+  session.toggle(ids.review);
+  session.ask();
+  assert.equal(asks[2].body.name, 'atlas');
+  session.setName('Edited');
+  await session.target({ client: 'codex' });
+  assert.equal(session.name, '');
+});
+
 test('resetFiles turns the switch off on a new review', async () => {
   const { asks, session } = sharing();
   await session.target({ project: 'p1', client: 'claude_code' });
