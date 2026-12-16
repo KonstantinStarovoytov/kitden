@@ -1854,6 +1854,27 @@ def test_a_secret_field_in_any_order_stays_home(sandbox_a, config):
     assert (out.packed, reasons(out)) == ((), {keys: kit_sources.FILES_SECRET})
 
 
+PADDED = [
+    ("config.yaml", "api_key: sample1234\n"),
+    ("config.yaml", "api_key: sample1234=\n"),
+    ("config.yaml", "api_key: sample1234==\n"),
+    ("config.yaml", 'api_key: "sample1234=="\n'),
+    ("notes.md", "Authorization: Basic sample1234==\n"),
+    ("config.json", '{"api_key":"sample1234=="}'),
+]
+
+
+@pytest.mark.parametrize(("path", "text"), PADDED)
+def test_a_padded_secret_value_stays_home(sandbox_a, path, text):
+    home, project, _ = sandbox_a
+    write_skill(
+        home / ".claude/skills/notes", {"SKILL.md": "---\nname: notes\n---\nHi.\n", path: text}
+    )
+    notes = item_id(build_inventory(home), "claude_code", "notes")
+    out = pack(home, project, [notes])
+    assert (out.packed, reasons(out)) == ((), {notes: kit_sources.FILES_SECRET})
+
+
 def test_a_harmless_field_before_a_version_travels(sandbox_a):
     home, project, _ = sandbox_a
     write_skill(
