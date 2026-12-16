@@ -29,6 +29,7 @@ from kitden.model import (
     FolderRemoval,
     ItemKind,
     ReadStatus,
+    Scope,
     UnknownReason,
 )
 from kitden.views import kit_sources
@@ -1776,6 +1777,62 @@ def test_a_folder_swapped_for_a_link_after_the_walk_is_not_followed(sandbox_a, m
     monkeypatch.setattr(kit_sources, "_listed", then_swapped)
     out = pack(home, project, [swap])
     assert (out.packed, reasons(out)) == ((), {swap: kit_sources.FILES_LINK})
+
+
+@pytest.mark.parametrize("project_skill", [False, True])
+def test_a_parent_swapped_for_a_link_after_the_scan_is_not_followed(sandbox_a, project_skill):
+    home, project, _ = sandbox_a
+    skills = (project if project_skill else home) / ".claude/skills"
+    write_skill(skills / "notes", {"SKILL.md": "---\nname: notes\n---\nHi.\n"})
+    held = found(home)
+    notes = next(
+        i.id
+        for i in held["inventory"].items
+        if (i.client, i.name) == ("claude_code", "notes")
+        and (i.scope is Scope.PROJECT) is project_skill
+    )
+
+    def share_notes():
+        return share_candidates(
+            held["inventory"],
+            held["adapters"],
+            held["discovery"],
+            held["changes"],
+            str(project),
+            "claude_code",
+            [notes],
+            files=True,
+        )
+
+    assert [p.item for p in share_notes().packed] == [notes]
+    # After the scan the skills folder leads to another tree: same skill, one file more.
+    other = home / "other-tree"
+    write_skill(other / "notes", {"SKILL.md": "---\nname: notes\n---\nHi.\n", "extra.md": "X.\n"})
+    skills.rename(home / "moved-away")
+    skills.symlink_to(other)
+    out = share_notes()
+    assert (out.packed, reasons(out)) == ((), {notes: kit_sources.FILES_MOVED})
+
+
+def test_a_skills_folder_linked_before_the_scan_still_travels(sandbox_a):
+    home, project, _ = sandbox_a
+    skills = home / ".claude/skills"
+    write_skill(skills / "notes", {"SKILL.md": "---\nname: notes\n---\nHi.\n"})
+    skills.rename(home / "dotfiles-skills")
+    skills.symlink_to(home / "dotfiles-skills")
+    notes = item_id(build_inventory(home), "claude_code", "notes")
+    assert [p.item for p in pack(home, project, [notes]).packed] == [notes]
+
+
+def test_codex_and_cursor_own_skills_travel(sandbox_a):
+    home, project, _ = sandbox_a
+    write_skill(home / ".agents/skills/cnotes", {"SKILL.md": "---\nname: cnotes\n---\nHi.\n"})
+    write_skill(home / ".cursor/skills/pnotes", {"SKILL.md": "---\nname: pnotes\n---\nHi.\n"})
+    inventory = build_inventory(home)
+    cnotes = item_id(inventory, "codex", "cnotes")
+    pnotes = item_id(inventory, "cursor", "pnotes")
+    assert [p.item for p in pack(home, project, [cnotes], client="codex").packed] == [cnotes]
+    assert [p.item for p in pack(home, project, [pnotes], client="cursor").packed] == [pnotes]
 
 
 @pytest.mark.parametrize(
