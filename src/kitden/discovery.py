@@ -30,7 +30,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from kitden.changes.actions import SIGN_IN_LATER, NeedsAccess, access_needed
 from kitden.changes.copy_folder import CopyRefusedError, copy_folder, digest, remove_folder
 from kitden.gateways import data_dir
-from kitden.kit_files import PackageSkill, declared_name, files_digest
+from kitden.kit_files import PackageSkill, declared_name, files_digest, uses_outside
 from kitden.kits import KitSkill
 from kitden.marketplace_link import MARKET_NAME, repo_of
 from kitden.names import NAME
@@ -967,6 +967,8 @@ class Discovery:
         if record is None or (record.client, record.project) != (client, project):
             return None
         if record.files:
+            if self._linked(record.id, record.name):
+                return None
             problem = _files_problem(record.folder, record.name, record.digest)
             return record if problem is None else None
         problem, made = _kit_problem(record.folder, record.name)
@@ -978,7 +980,8 @@ class Discovery:
         checked copy. A skill a Kit file carries is added from its one checked copy, which is
         never made again: one that changed is refused."""
         if record.files:
-            if _files_problem(record.folder, record.name, record.digest) is not None:
+            linked = self._linked(record.id, record.name)
+            if linked or _files_problem(record.folder, record.name, record.digest) is not None:
                 raise CopyRefusedError("This copy changed since it was checked.")
             return record.folder
         prepared = self.root / "skills" / record.id / record.name
@@ -998,6 +1001,8 @@ class Discovery:
         checked there and moved into <discovery>/skills/<record id>/<name> in one rename. A
         copy already there is used only when it is the same; anything else there is never
         removed or repaired. Never online."""
+        if uses_outside(skill):  # every text, before anything is written
+            return KIT_OUTSIDE
         made = files_digest(skill.files)
         key = package_key(skill.name, made, client, project)
         with self._kits_lock:
@@ -1016,19 +1021,35 @@ class Discovery:
     def _package(self, key: str, skill: PackageSkill) -> Path:
         return self.root / "skills" / key / skill.name
 
+    def _linked(self, key: str, name: str) -> bool:
+        """True when a part from Kitden's data folder down to a checked copy (discovery, skills,
+        the record id, the skill folder) is a link, or cannot be looked at. A part not made yet
+        ends the check. Publish, lookup and reuse all ask this."""
+        walk = self.root.parent
+        for part in (self.root.name, "skills", key, name):
+            walk = walk / part
+            try:
+                mode = os.lstat(walk).st_mode
+            except FileNotFoundError:
+                return False
+            except OSError:
+                return True
+            if stat.S_ISLNK(mode):
+                return True
+        return False
+
     def _publish(self, skill: PackageSkill, key: str, made: str) -> str | None:
         """Put the checked copy in place (package_record), or say why not. No linked folder
-        from the discovery folder down to the place is followed."""
+        from Kitden's data folder down to the place is followed (_linked)."""
         skills = self.root / "skills"
         target = self._package(key, skill)
-        chain = (skills, skills / key, target)
-        if any(p.is_symlink() for p in chain):
+        if self._linked(key, skill.name):
             return KIT_INCOMPLETE
         if os.path.lexists(target):
             return _files_problem(target, skill.name, made) and KIT_CHANGED
         new = not os.path.lexists(skills / key)
         (skills / key).mkdir(parents=True, exist_ok=True)
-        if any(p.is_symlink() for p in chain[:2]):
+        if self._linked(key, skill.name):
             return KIT_INCOMPLETE
         problem: str | None = KIT_INCOMPLETE
         staging = Path(tempfile.mkdtemp(dir=skills))
@@ -1114,16 +1135,19 @@ def _fixed_modes(folder: Path) -> bool:
 
 
 def _files_problem(folder: Path, name: str, made: str) -> str | None:
-    """Why the copy of a skill a Kit file carries cannot be used: the Kit checks, then the
-    same files (`made`) with the fixed modes."""
+    """Why the copy of a skill a Kit file carries cannot be used: first the fixed modes (no
+    link, no special file), before SKILL.md is read; then the Kit checks and the same files
+    (`made`)."""
+    try:
+        fixed = _fixed_modes(folder)
+    except OSError:
+        return KIT_INCOMPLETE
+    if not fixed:
+        return KIT_CHANGED
     problem, found = _kit_problem(folder, name, named=False)
     if problem is not None:
         return problem
-    try:
-        same = found == made and _fixed_modes(folder)
-    except OSError:
-        return KIT_INCOMPLETE
-    return None if same else KIT_CHANGED
+    return None if found == made else KIT_CHANGED
 
 
 def _kit_problem(folder: Path, name: str, *, named: bool = True) -> tuple[str | None, str]:

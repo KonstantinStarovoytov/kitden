@@ -231,6 +231,7 @@ from kitden.views.setup_server import (
     with_entry,
 )
 from kitden.views.skills import (
+    front_matter_text,
     library_offers,
     project_skills,
     read_skill,
@@ -2637,7 +2638,8 @@ def create_app(
         if isinstance(place, JSONResponse):
             return place
         try:
-            doc = read_kit_document(text)  # the original text: repeats are found first
+            # The original text, so repeats are found first; off the page's loop.
+            doc = await asyncio.to_thread(read_kit_document, text)
         except KitError as error:
             return _error(str(error), 422)
         assert discovery is not None
@@ -2694,6 +2696,16 @@ def create_app(
         numbers = all(type(n) is int and n >= 1 for n in given)
         return numbers and len(set(given)) == len(given)
 
+    def _place(record: KitRecord, scope) -> dict:
+        """Where a checked skill would be added and who reads that folder, as a preview names
+        them."""
+        return {
+            "id": record.id,
+            "target": str(Path(scope.target) / record.name),
+            "readers": list(scope.readers),
+            "readers_known": scope.readers_known,
+        }
+
     def _checked(record: KitRecord, scope) -> dict:
         """What the page shows of a checked source for review: where it comes from, as the
         catalog's details say it, its files, and the folder it would be added to and who reads
@@ -2701,7 +2713,6 @@ def create_app(
         info = read_skill(record.folder)
         text = (record.folder / "SKILL.md").read_bytes().decode("utf-8", "replace")
         return {
-            "id": record.id,
             "repo": record.repo,
             "commit": record.commit,
             "path": record.path,
@@ -2709,20 +2720,24 @@ def create_app(
             "content": text[:SKILL_TEXT],
             "content_cut": len(text) > SKILL_TEXT,
             "files": info["files"],
-            "target": str(Path(scope.target) / record.name),
-            "readers": list(scope.readers),
-            "readers_known": scope.readers_known,
+            **_place(record, scope),
         }
 
     def _checked_files(record: KitRecord, scope, skill: PackageSkill) -> dict:
         """A checked skill a Kit file carries, for review: as _checked, with no public source,
-        and each file's text from the checked file itself, never read back from disk."""
-        answer = _checked(record, scope)
-        for key in ("repo", "commit", "path"):
-            del answer[key]
+        and its description, files and texts from the checked files themselves, never read back
+        from disk. A Kit file carries no script."""
         md = next(f.text for f in skill.files if f.path == "SKILL.md")
-        answer.update(content=md[:SKILL_TEXT], content_cut=len(md) > SKILL_TEXT, has_files=True)
-        answer["texts"] = [{"path": f.path, "size": f.size, "text": f.text} for f in skill.files]
+        on_disk = md.replace("\r\n", "\n").replace("\r", "\n")  # as read_text reads it
+        answer = {
+            "description": front_matter_text(on_disk).get("description", ""),
+            "content": md[:SKILL_TEXT],
+            "content_cut": len(md) > SKILL_TEXT,
+            "files": [{"path": f.path, "script": False} for f in skill.files],
+            **_place(record, scope),
+            "has_files": True,
+            "texts": [{"path": f.path, "size": f.size, "text": f.text} for f in skill.files],
+        }
         if runs_commands(skill):
             answer["runs"] = True
         return answer
@@ -2814,7 +2829,7 @@ def create_app(
         if isinstance(place, JSONResponse):
             return place
         try:
-            doc = read_kit_document(text)
+            doc = await asyncio.to_thread(read_kit_document, text)
         except KitError as error:
             return _error(str(error), 422)
         if max(asked) > doc.rows():

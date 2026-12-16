@@ -170,12 +170,16 @@ _SECRET_SHAPES = (
     re.compile(r"[A-Za-z][A-Za-z0-9+.-]{0,31}://[^\s/@:]+:[^\s/@]+@"),
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
 )
-# A field name, then `:` or `=`, then the rest of its line.
-_FIELD = re.compile(r"(?<![A-Za-z0-9_-])(?P<name>[A-Za-z0-9_-]+)[\"']?\s*[:=](?P<rest>[^\n]*)")
+# Where a field starts: a name at a line's start or after a space, comma, bracket or quote, then
+# `=`, or `:` before a space, a quote or the line's end (so `https://` and `a:b` start none).
+_FIELD = re.compile(
+    r"(?:^|(?<=[\s,;{\[&?\"']))(?P<name>[A-Za-z0-9_-]+)[\"']?[ \t]*(?:=|:(?=[\s\"']|$))", re.M
+)
 _FIELD_WORD = re.compile(
     r"(?i)password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|authorization"
 )
 _REFERENCE_START = ("$", "<", "{", "process.env", "os.environ", "env.")
+_WORDS = re.compile(r"[\s\"'`]+")
 
 
 def _secret_word(word: str) -> bool:
@@ -188,15 +192,67 @@ def _secret_word(word: str) -> bool:
     )
 
 
-def likely_secret(text: str) -> bool:
-    """True when `text` likely holds a secret value. Some harmless text may count too."""
+def _secret_value(value: str) -> bool:
+    return any(_secret_word(w) for w in _WORDS.split(value))
+
+
+def _secret_fields(text: str) -> bool:
+    """A secret-named field whose own value holds a secret word. A field's value ends where the
+    next field starts on its line, or at the line's end. Linear in the text's length."""
+    fields = list(_FIELD.finditer(text))
+    line_end = -1
+    for n, m in enumerate(fields):
+        if not _FIELD_WORD.search(m.group("name")):
+            continue
+        if line_end < m.end():
+            line_end = text.find("\n", m.end())
+            line_end = len(text) if line_end < 0 else line_end
+        end = min(fields[n + 1].start(), line_end) if n + 1 < len(fields) else line_end
+        if _secret_value(text[m.end() : end]):
+            return True
+    return False
+
+
+class _Object(list):
+    """A JSON object as its (key, value) pairs, a repeated key kept."""
+
+
+def _secret_json(value: Any) -> bool:
+    """Every key and value at any depth: a secret-named key with a secret word anywhere in its
+    value, or a key or text value that is a secret as text."""
+    stack: list[tuple[Any, bool]] = [(value, False)]
+    while stack:
+        node, named = stack.pop()
+        if isinstance(node, str):
+            if (named and _secret_value(node)) or _secret_text(node):
+                return True
+        elif isinstance(node, _Object):
+            for key, inner in node:
+                if _secret_text(key):
+                    return True
+                stack.append((inner, named or bool(_FIELD_WORD.search(key))))
+        elif isinstance(node, list):
+            stack.extend((inner, named) for inner in node)
+    return False
+
+
+def _secret_text(text: str) -> bool:
+    return any(shape.search(text) for shape in _SECRET_SHAPES) or _secret_fields(text)
+
+
+def likely_secret(text: str, as_json: bool = False) -> bool:
+    """True when `text` likely holds a secret value. Some harmless text may count too. With
+    `as_json` (a `.json` file), text that reads as JSON is judged key by key."""
     if any(shape.search(text) for shape in _SECRET_SHAPES):
         return True
-    return any(
-        _FIELD_WORD.search(m.group("name"))
-        and any(_secret_word(w) for w in re.split(r"[\s\"'`]+", m.group("rest")))
-        for m in _FIELD.finditer(text)
-    )
+    if as_json:
+        try:
+            value = json.loads(text, object_pairs_hook=_Object)
+        except (ValueError, RecursionError):
+            pass
+        else:
+            return _secret_json(value)
+    return _secret_fields(text)
 
 
 def masked_command(command: list[str]) -> list[str]:

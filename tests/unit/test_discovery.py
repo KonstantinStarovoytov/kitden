@@ -16,7 +16,7 @@ from urllib.error import HTTPError
 import pytest
 from starlette.testclient import TestClient
 
-from kitden import discovery
+from kitden import discovery, kit_files
 from kitden.discovery import Discovery, checked_url, row_key, server_entry
 from kitden.gateways import data_dir
 from kitden.kit_files import (
@@ -1996,3 +1996,68 @@ def test_a_file_record_with_other_modes_is_not_used(tmp_path):
     assert source.package_record(packed_skill(), "codex", "p1") == discovery.KIT_CHANGED
     with pytest.raises(discovery.CopyRefusedError):
         source.kit_copy(record)
+
+
+def test_a_linked_discovery_folder_is_not_followed(tmp_path):
+    source = Discovery(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    source.root.parent.mkdir(parents=True)
+    source.root.symlink_to(elsewhere)
+    assert source.package_record(packed_skill(), "codex", "p1") == discovery.KIT_INCOMPLETE
+    assert list(elsewhere.iterdir()) == []
+
+
+@pytest.mark.parametrize("part", ["record", "skills", "discovery"])
+def test_a_checked_copy_moved_behind_a_link_is_refused_everywhere(tmp_path, part):
+    source = Discovery(tmp_path)
+    skill = packed_skill()
+    record = source.package_record(skill, "codex", "p1")
+    assert isinstance(record, discovery.KitRecord)
+    # The same files, moved away, with a link to them where the folder was.
+    moved = {
+        "record": record.folder.parent,
+        "skills": record.folder.parent.parent,
+        "discovery": source.root,
+    }[part]
+    away = tmp_path / "away"
+    moved.rename(away)
+    moved.symlink_to(away)
+    assert (record.folder / "SKILL.md").read_bytes() == skill.files[0].text.encode()
+    assert source.kit_record(record.id, "codex", "p1") is None
+    with pytest.raises(discovery.CopyRefusedError):
+        source.kit_copy(record)
+    assert source.package_record(skill, "codex", "p1") == discovery.KIT_INCOMPLETE
+
+
+def test_a_link_in_a_checked_copy_is_refused_before_its_skill_md_is_read(tmp_path, monkeypatch):
+    source = Discovery(tmp_path)
+    record = source.package_record(packed_skill(), "codex", "p1")
+    assert isinstance(record, discovery.KitRecord)
+    outside = tmp_path / "outside.md"
+    outside.write_text("Outside.\n")
+    (record.folder / "SKILL.md").unlink()
+    (record.folder / "SKILL.md").symlink_to(outside)
+    read = []
+    monkeypatch.setattr(
+        discovery, "declared_name", lambda text: read.append(text) or ("none", None)
+    )
+    assert source.kit_record(record.id, "codex", "p1") is None
+    assert read == []
+
+
+@pytest.mark.parametrize("pad", [512 * 1024 - 100, 512 * 1024 + 100])
+@pytest.mark.parametrize(
+    ("path", "text", "outside"),
+    [
+        ("notes.txt", "Uses ${CLAUDE_PLUGIN_ROOT}/x.md.\n", True),
+        ("docs/deep/a.md", "See ../../../rules.md.\n", True),
+        ("docs/deep/a.md", "See ../../SKILL.md.\n", False),
+    ],
+)
+def test_a_text_outside_its_folder_is_refused_at_any_size(tmp_path, pad, path, text, outside):
+    skill = packed_skill(**{path: "a" * pad + "\n" + text})
+    assert kit_files.uses_outside(skill) is outside
+    made = Discovery(tmp_path).package_record(skill, "codex", "p1")
+    assert (made == discovery.KIT_OUTSIDE) is outside
+    assert outside or isinstance(made, discovery.KitRecord)

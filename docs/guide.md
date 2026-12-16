@@ -385,6 +385,9 @@ named Kit shows its name under the title.
   it. **Cannot verify** and **Off** say why. When the project or client cannot be
   compared at all (Unavailable), the panel says why instead of rows.
 - Plugins say **Review separately** and servers **Check access**: Kitden does not check them.
+- A Kit file can also carry skills as text files. Such a skill says **Missing**, **Same files**
+  ("The same files are here.") or **Yours differs**, and a skill you have under that name is
+  never replaced.
 - Comparing only reads this computer. Nothing is added, and nothing about the file is kept:
   close the panel and it is gone. After a rescan, **Compare again** reads the rows again.
 

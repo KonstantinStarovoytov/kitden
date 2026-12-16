@@ -39,6 +39,7 @@ from kitden.kit_files import (
     package_file,
     path_ok,
     skill_problem,
+    uses_outside,
 )
 from kitden.kits import (
     COMMIT,
@@ -74,7 +75,6 @@ from kitden.redact import likely_secret
 from kitden.system import cursor_state_dir
 from kitden.views.effective import column_of, effective_view
 from kitden.views.library import problem_project
-from kitden.views.skills import PATH_UP
 
 # Why a selected item is left out. Short, and never a name, path or address.
 NO_REFERENCE = "No public reference"
@@ -116,6 +116,7 @@ FILES_SECRET = "May hold a secret"  # noqa: S105 - words, not a password
 FILES_TOO_MANY = "Too many files for one Kit"
 FILES_TOO_LARGE = "Too large for one Kit"
 FILES_UNREAD = "Its files could not be read"
+FILES_MOVED = "Changed since the last scan"
 # The reasons after which a selected skill may still travel as files.
 FILE_READY = frozenset(
     {
@@ -532,24 +533,67 @@ def _server(discovery: Discovery, item: Item, chosen: str) -> Candidate | Exclus
     return Candidate(item.id, ref) if _shareable(ref) else Exclusion(item.id, CANNOT_WRITE)
 
 
-def _open_in(folder: Path, path: str) -> int:
-    """Open `path` inside `folder` one part at a time, never through a link: a folder swapped
-    for a link after the walk is refused, not followed."""
-    fd = os.open(folder, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY)
+_DIR = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
+
+
+def _roots(adapters: Mapping, item: Item) -> list[str]:
+    """Where the scan looked for this skill: the project folder, or the client's user-wide
+    skills folder, its home folder and Codex's own folder (CODEX_HOME may be elsewhere)."""
+    if item.scope is Scope.PROJECT:
+        return [item.project] if item.project else []
+    adapter = adapters.get(item.client)
+    if adapter is None:
+        return []
+    own = getattr(adapter, "codex_home", None)
+    return [str(p) for p in (adapter.user_skills(), adapter.home, own) if p is not None]
+
+
+def _open_skill(roots: Sequence[str], folder: Path) -> int | None:
+    """The skill folder the scan found (its real path), opened beneath the real path of one of
+    its `roots` one part at a time, never through a link; None when it is not beneath one, or a
+    part changed since (a link now). A link above the root, there at the scan, is followed."""
+    for root in sorted({_real(r) for r in roots}, key=len, reverse=True):
+        base = root.rstrip(os.sep) + os.sep
+        if str(folder).startswith(base):
+            break
+    else:
+        return None
     try:
-        *folders, name = path.split("/")
-        for part in folders:
-            inner = os.open(part, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY, dir_fd=fd)
+        fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    except OSError:
+        return None
+    try:
+        for part in str(folder)[len(base) :].split(os.sep):
+            inner = os.open(part, _DIR, dir_fd=fd)
             os.close(fd)
             fd = inner
-        return os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
-    finally:
+    except OSError:
         os.close(fd)
+        return None
+    return fd
 
 
-def _read_file(folder: Path, path: str, limit: int) -> bytes:
-    """Up to `limit` bytes of one regular file inside `folder`, never through a link."""
-    fd = _open_in(folder, path)
+def _open_in(top: int, path: str, flags: int = os.O_RDONLY | os.O_NONBLOCK) -> int:
+    """Open `path` beneath the held folder `top` one part at a time, never through a link: a
+    folder swapped for a link after the walk is refused, not followed."""
+    *folders, name = path.split("/")
+    fd = top
+    try:
+        for part in folders:
+            inner = os.open(part, _DIR, dir_fd=fd)
+            if fd != top:
+                os.close(fd)
+            fd = inner
+        return os.open(name, flags | os.O_NOFOLLOW, dir_fd=fd)
+    finally:
+        if fd != top:
+            os.close(fd)
+
+
+def _read_file(top: int, path: str, limit: int) -> bytes:
+    """Up to `limit` bytes of one regular file beneath the held folder `top`, never through a
+    link."""
+    fd = _open_in(top, path)
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise CopyRefusedError("not a regular file")
@@ -562,23 +606,30 @@ def _read_file(folder: Path, path: str, limit: int) -> bytes:
         os.close(fd)
 
 
-def _raise(error: OSError) -> None:
-    raise error
-
-
-def _listed(folder: Path, budget_files: int) -> list[str] | str:
-    """The relative paths of a skill folder's files, or why it cannot travel."""
-    paths = []
-    for top, dirs, names in os.walk(folder, onerror=_raise, followlinks=False):
-        rel = Path(top).relative_to(folder)
-        for name in [*dirs, *names]:
-            mode = os.lstat(Path(top) / name).st_mode
+def _listed(top: int, budget_files: int) -> list[str] | str:
+    """The relative paths of the files beneath the held skill folder `top`, or why it cannot
+    travel. Each folder is opened beneath `top`, never through a link."""
+    paths: list[str] = []
+    stack = [""]
+    while stack:
+        rel = stack.pop()
+        fd = _open_in(top, rel, _DIR) if rel else top
+        try:
+            with os.scandir(fd) as entries:
+                found = sorted((e.name, e.stat(follow_symlinks=False).st_mode) for e in entries)
+        finally:
+            if fd != top:
+                os.close(fd)
+        for name, mode in found:
             if stat.S_ISLNK(mode) or not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
                 return FILES_LINK
-            path = (rel / name).as_posix()
+            path = f"{rel}/{name}" if rel else name
             if path.count("/") >= MAX_PATH_PARTS:
                 return FILES_KIND
-            if stat.S_ISDIR(mode) or name == FINDER_FILE:
+            if stat.S_ISDIR(mode):
+                stack.append(path)
+                continue
+            if name == FINDER_FILE:
                 continue
             paths.append(path)
             if len(paths) > budget_files:
@@ -586,14 +637,12 @@ def _listed(folder: Path, budget_files: int) -> list[str] | str:
     return sorted(paths)
 
 
-def read_own_skill(
-    folder: Path, budget_files: int, budget_bytes: int
-) -> tuple[PackageFile, ...] | str:
-    """A skill folder's files as UTF-8 text, or one fixed reason why they cannot travel. At
-    most `budget_files` files and `budget_bytes` bytes in all are read; nothing is hashed
-    before the limits pass. Never raises for what it finds on disk."""
+def read_own_skill(top: int, budget_files: int, budget_bytes: int) -> tuple[PackageFile, ...] | str:
+    """The files beneath the held skill folder `top` as UTF-8 text, or one fixed reason why
+    they cannot travel. At most `budget_files` files and `budget_bytes` bytes in all are read;
+    nothing is hashed before the limits pass. Never raises for what it finds on disk."""
     try:
-        paths = _listed(folder, budget_files)
+        paths = _listed(top, budget_files)
         if isinstance(paths, str):
             return paths
         if not all(path_ok(path) for path in paths):
@@ -601,7 +650,7 @@ def read_own_skill(
         read: list[tuple[str, bytes]] = []
         left = budget_bytes
         for path in paths:
-            data = _read_file(folder, path, left + 1)
+            data = _read_file(top, path, left + 1)
             if len(data) > left:
                 return FILES_TOO_LARGE
             left -= len(data)
@@ -615,27 +664,22 @@ def read_own_skill(
         return FILES_LINK if error.errno in (errno.ELOOP, errno.ENOTDIR) else FILES_UNREAD
 
 
-def _outside(folder: Path, skill: PackageSkill) -> bool:
-    """A text names a file outside the folder, or the plugin root."""
-    root = os.path.normpath(folder)
-    for f in skill.files:
-        if "PLUGIN_ROOT" in f.text:
-            return True
-        base = os.path.join(root, os.path.dirname(f.path))
-        for token in PATH_UP.findall(f.text) if "../" in f.text else ():
-            resolved = os.path.normpath(os.path.join(base, token))
-            if resolved != root and not resolved.startswith(root + os.sep):
-                return True
-    return False
-
-
 SKILL_PROBLEMS = {"name": FILES_NAME, "more": FILES_MORE}
 
 
-def _own_skill(item: Item, budget_files: int, budget_bytes: int) -> PackageSkill | str:
-    """An own skill's files under the name the scan lists, or why it cannot travel."""
+def _own_skill(
+    item: Item, roots: Sequence[str], budget_files: int, budget_bytes: int
+) -> PackageSkill | str:
+    """An own skill's files under the name the scan lists, or why it cannot travel. The folder
+    is held open from beneath its `roots` (_open_skill) while it is listed and read."""
     folder = Path(item.source.path or "").parent
-    files = read_own_skill(folder, budget_files, budget_bytes)
+    top = _open_skill(roots, folder)
+    if top is None:
+        return FILES_MOVED
+    try:
+        files = read_own_skill(top, budget_files, budget_bytes)
+    finally:
+        os.close(top)
     if isinstance(files, str):
         return files
     md = next((f.text for f in files if f.path == "SKILL.md"), None)
@@ -648,10 +692,11 @@ def _own_skill(item: Item, budget_files: int, budget_bytes: int) -> PackageSkill
     skill = PackageSkill(item.name, files)
     if problem := skill_problem(skill):
         return SKILL_PROBLEMS.get(problem, FILES_KIND)
-    if _outside(folder, skill):
+    if uses_outside(skill):
         return FILES_OUTSIDE
     if likely_secret(skill.name) or any(
-        likely_secret(f.path) or likely_secret(f.text) for f in files
+        likely_secret(f.path) or likely_secret(f.text, f.path.lower().endswith(".json"))
+        for f in files
     ):
         return FILES_SECRET
     return skill
@@ -665,7 +710,9 @@ def _not_own(item: Item, client: str) -> str | None:
     return FILES_LINKED if linked else FILES_NOT_OWN
 
 
-def _with_files(found: Shareable, here: Mapping[str, Item], client: str, name: str) -> Shareable:
+def _with_files(
+    found: Shareable, here: Mapping[str, Item], client: str, name: str, adapters: Mapping
+) -> Shareable:
     """Pack the left-out own skills that may travel as files, in selection order. A skill goes
     whole or not at all, and only when the whole document still fits."""
     refs = [c.ref for c in found.candidates]
@@ -691,7 +738,7 @@ def _with_files(found: Shareable, here: Mapping[str, Item], client: str, name: s
         if len(refs) + len(packed) >= MAX_ITEMS:
             excluded.append(Exclusion(left.item, FILES_TOO_MANY))
             continue
-        skill = _own_skill(item, MAX_FILES - files, MAX_BYTES - size)
+        skill = _own_skill(item, _roots(adapters, item), MAX_FILES - files, MAX_BYTES - size)
         if isinstance(skill, str):
             excluded.append(Exclusion(left.item, skill))
             continue
@@ -769,7 +816,7 @@ def share_candidates(
         else:
             excluded.append(result)
     found = Shareable(tuple(candidates), tuple(excluded))
-    return _with_files(found, here, client, clean_name(name)) if files else found
+    return _with_files(found, here, client, clean_name(name), adapters or {}) if files else found
 
 
 def _complete(inventory, client: str, items: list[Item], project: str, homes: list[Path]) -> bool:

@@ -9,6 +9,7 @@ without a `format` field is read by `kits.parse_kit`, exactly as before.
 import contextlib
 import hashlib
 import json
+import os
 import re
 import unicodedata
 from collections.abc import Sequence
@@ -20,7 +21,7 @@ from kitden import kits
 from kitden.clients.base import name_in_text
 from kitden.kits import Kit, KitError, KitRow, KitSkill, LocalScope
 from kitden.redact import likely_secret
-from kitden.views.skills import KEY_LINE, front_matter_text
+from kitden.views.skills import KEY_LINE, PATH_UP, front_matter_text
 from kitden.views.words import KIT_REASON, KIT_STATUS
 
 FORMAT = "kitden-kit-with-files"
@@ -31,8 +32,9 @@ MAX_NAME = 60
 EXTENSIONS = frozenset({".md", ".markdown", ".txt", ".json", ".yaml", ".yml", ".csv"})
 TOP = ("format", "version", "kit", "skills")
 FILE_FIELDS = ("path", "size", "sha256", "text")
-# Bidi controls (they can make a name read as another) and the byte order mark.
-HIDDEN = frozenset([*range(0x202A, 0x202F), *range(0x2066, 0x206A), 0xFEFF])
+# Text-direction controls and marks (they can make a name read as another) and the byte order
+# mark.
+HIDDEN = frozenset([*range(0x202A, 0x202F), *range(0x2066, 0x206A), 0x200E, 0x200F, 0x061C, 0xFEFF])
 # Control, line break, lone surrogate, private use and unassigned characters.
 NOT_IN_NAME = ("Cc", "Zl", "Zp", "Cs", "Co", "Cn")
 
@@ -74,12 +76,17 @@ def clean_name(text: str) -> str:
     return unicodedata.normalize("NFC", text.strip())
 
 
+def _letter_or_digit(c: str) -> bool:
+    category = unicodedata.category(c)
+    return category[0] == "L" or category == "Nd"
+
+
 def name_problem(text: str) -> str | None:
     """Why a Kit's name cannot be used: "control", "length" or "secret"; None when it can."""
     if any(unicodedata.category(c) in NOT_IN_NAME or ord(c) in HIDDEN for c in text):
         return "control"
     name = clean_name(text)
-    if not 1 <= len(name) <= MAX_NAME or not any(c.isalnum() for c in name):
+    if not 1 <= len(name) <= MAX_NAME or not any(_letter_or_digit(c) for c in name):
         return "length"
     return "secret" if likely_secret(name) else None
 
@@ -138,27 +145,46 @@ def tree_problem(paths: Sequence[str]) -> str | None:
     return None
 
 
+_DELIMITER = re.compile(r"^---$", re.M)
+
+
+def header(text: str) -> str | None:
+    """SKILL.md's front matter: the text between a first line that is exactly `---` and the next
+    such line, line ends as on disk; None when there is none. A `---` inside a line, as in a
+    quoted value, ends nothing."""
+    text = _lines(text)
+    if not text.startswith("---\n"):
+        return None
+    end = _DELIMITER.search(text, 4)
+    return None if end is None else text[3 : end.start()]
+
+
 def declared_name(skill_md_text: str) -> tuple[Literal["none", "one", "unclear"], str | None]:
-    """The `name:` in SKILL.md's front matter. "unclear" when there are two, when it is blank,
-    or when Kitden's two readers of it (`clients.base.skill_name` and `views.skills
-    .front_matter`, with and without comments) would read it differently."""
-    skill_md_text = _lines(skill_md_text)
-    head = skill_md_text.split("---", 2)
-    if len(head) == 3:
-        keys = [m.group(1) for line in head[1].splitlines() if (m := KEY_LINE.match(line))]
-        if max(keys.count("name"), len(re.findall(r"^name:", head[1], re.M))) > 1:
+    """The `name:` in SKILL.md's front matter (`header`). "unclear" when there are two, when it
+    is blank, or when Kitden's two readers of it (`clients.base.skill_name` and `views.skills
+    .front_matter`, with and without comments) would read it differently: they end the front
+    matter at any `---`, so a header they would cut elsewhere is unclear too."""
+    text = _lines(skill_md_text)
+    head = header(text)
+    cut = text.split("---", 2)
+    if head is not None and (len(cut) != 3 or cut[0] or cut[1] != head):
+        return "unclear", None
+    if head is not None:
+        keys = [m.group(1) for line in head.splitlines() if (m := KEY_LINE.match(line))]
+        if max(keys.count("name"), len(re.findall(r"^name:", head, re.M))) > 1:
             return "unclear", None
     read = {
-        name_in_text(skill_md_text),
-        front_matter_text(skill_md_text).get("name"),
-        front_matter_text(skill_md_text, comments=True).get("name"),
+        name_in_text(text),
+        front_matter_text(text).get("name"),
+        front_matter_text(text, comments=True).get("name"),
     }
     if len(read) != 1:
         return "unclear", None
     (name,) = read
     if name is None:
         return "none", None
-    return ("one", name) if name.strip() else ("unclear", None)
+    # A name the other readers find where no header is, or a blank one.
+    return ("one", name) if head is not None and name.strip() else ("unclear", None)
 
 
 def skill_problem(skill: PackageSkill) -> str | None:
@@ -183,6 +209,21 @@ def skill_problem(skill: PackageSkill) -> str | None:
     return None
 
 
+def uses_outside(skill: PackageSkill) -> bool:
+    """A text, of any size, names a file outside the skill's folder or the plugin root. Pure:
+    the sender and the receiver read the same texts the same way."""
+    root = "/skill"
+    for f in skill.files:
+        if "PLUGIN_ROOT" in f.text:
+            return True
+        base = os.path.join(root, os.path.dirname(f.path))
+        for token in PATH_UP.findall(f.text) if "../" in f.text else ():
+            resolved = os.path.normpath(os.path.join(base, token))
+            if resolved != root and not resolved.startswith(root + "/"):
+                return True
+    return False
+
+
 def files_digest(files: Sequence[PackageFile]) -> str:
     """`copy_folder.digest` of a folder that holds these files."""
     sha = hashlib.sha256()
@@ -201,11 +242,12 @@ _COMMAND = re.compile(r"(?:^|\s)!`|^\s*```!", re.M)
 
 
 def runs_commands(skill: PackageSkill) -> bool:
-    """True when Claude Code would run a command from this skill once it is used."""
+    """True when Claude Code may run a command from this skill once it is used: a guess from
+    the text (a `hooks:` field in the header, a `!` command line)."""
     for f in skill.files:
         text = _lines(f.text)
-        head = text.split("---", 2)
-        if f.path == "SKILL.md" and len(head) == 3 and _HOOKS.search(head[1]):
+        head = header(text) if f.path == "SKILL.md" else None
+        if head is not None and _HOOKS.search(head):
             return True
         if PurePosixPath(f.path).suffix.lower() in (".md", ".markdown") and _COMMAND.search(text):
             return True

@@ -3,6 +3,7 @@
 import hashlib
 import json
 import logging
+import time
 from pathlib import Path
 
 import pytest
@@ -473,3 +474,62 @@ def test_hooks_after_lone_carriage_returns_run_commands():
 def test_names_that_cannot_travel(name, problem, caplog):
     assert name_problem(name) == problem
     assert refused(package(name=name), caplog) == "name is not valid."
+
+
+# --- A skill's header --------------------------------------------------------------------------
+
+QUOTED_DASHES = '---\ndescription: "Before --- after"\n'
+
+
+@pytest.mark.parametrize(
+    "md",
+    [
+        # Kitden's skill list stops at the inner `---` and reads no name: refused, as unclear.
+        QUOTED_DASHES + "name: notes\n---\nBody.\n",
+        QUOTED_DASHES + "name: original\n---\nBody.\n",
+        QUOTED_DASHES + "name: notes\nname: other\n---\n",
+        '---\ndescription: "a\n  b"\nname: notes\nname: other\n---\n',
+        "----\nname: notes\n---\n",
+        "---\nname: notes\n--- \n",
+    ],
+)
+def test_a_header_read_two_ways_is_unclear(md, caplog):
+    assert declared_name(md) == ("unclear", None)
+    raw = package(skill_row("notes", file_row("SKILL.md", md)))
+    assert refused(raw, caplog) == "Skill 1: SKILL.md names another skill."
+
+
+def test_only_a_full_line_ends_the_header():
+    assert declared_name('---\nname: notes\ndescription: "a\n  b"\n---\n') == ("one", "notes")
+    assert declared_name("Text.\n\n---\n\nMore.\n---\n") == ("none", None)
+    md = QUOTED_DASHES + "hooks: {}\n---\nBody.\n"
+    assert runs_commands(PackageSkill("notes", (package_file("SKILL.md", md),)))
+
+
+def test_a_long_wrapped_description_is_read_quickly():
+    lines = 300_000
+    md = '---\nname: notes\ndescription: "' + "\n".join(["word"] * lines) + '"\n---\nBody\n'
+    raw = package(skill_row("notes", file_row("SKILL.md", md)))
+    assert 1.5 * 1024 * 1024 < len(raw) <= MAX_BYTES
+    start = time.perf_counter()
+    doc = read_kit_document(raw)
+    assert time.perf_counter() - start < 3
+    assert [s.name for s in doc.skills] == ["notes"]
+
+
+@pytest.mark.parametrize(
+    ("name", "problem"),
+    [
+        ("a‎b", "control"),  # left-to-right mark
+        ("a‏b", "control"),  # right-to-left mark
+        ("a؜b", "control"),  # Arabic letter mark
+        ("²", "length"),  # a digit, not a decimal one
+        ("Ⅻ", "length"),  # a number, not a letter or decimal digit
+        ("٣", None),  # a decimal digit
+        ("², b", None),
+    ],
+)
+def test_direction_marks_and_names_without_a_letter_or_digit(name, problem, caplog):
+    assert name_problem(name) == problem
+    if problem:
+        assert refused(package(name=name), caplog) == "name is not valid."

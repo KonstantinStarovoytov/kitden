@@ -53,6 +53,7 @@ from kitden.views.kit_sources import (
     local_scope,
 )
 from kitden.views.words import KIT_REASON, KIT_STATUS
+from kitden.web import app as app_module
 from kitden.web.app import KIT_BODY, KIT_IDS_BODY, KIT_READERS, create_app
 from tests.conftest import FIXTURES, make_home, write_cursor_fixture_state
 from tests.unit.test_discovery import KIT_REPO, NEWER, SHA, TIDY, kit_github
@@ -1153,6 +1154,29 @@ def test_with_files_and_name_are_checked(sender, fields):
     assert (made.status_code, made.json()) == (400, {"detail": "The request is not valid."})
 
 
+def test_export_leaves_out_a_skill_with_a_secret_field(tmp_path, monkeypatch):
+    home, project, _ = make_sandbox_a(tmp_path / "a", monkeypatch)
+    write_skill(
+        home / ".claude/skills/keys",
+        {
+            "SKILL.md": "---\nname: keys\n---\nHi.\n",
+            "config.json": '{"version": 1, "apiKey": "sample1234"}',
+        },
+    )
+    with page_for(home) as page:
+        page.home, page.project = home, project
+        item = ids(home)
+        keys = item_id(build_inventory(home), "claude_code", "keys")
+        made = export_files(page, [item["review"], item["private"], keys], with_files=True)
+    assert made.status_code == 200, made.text
+    body = made.json()
+    assert {"item": keys, "reason": kit_sources.FILES_SECRET, "download": False, "pick": False} in (
+        body["excluded"]
+    )
+    assert [p["item"] for p in body["packed"]] == [item["private"]]
+    assert "sample1234" not in body["kit"] + json.dumps(body["packed"])
+
+
 def test_export_never_returns_an_exception_text(tmp_path, monkeypatch, caplog):
     caplog.set_level(logging.DEBUG)
     home, project, _ = make_sandbox_a(tmp_path / "a", monkeypatch)
@@ -1274,6 +1298,39 @@ def test_a_package_compares_file_skills_after_kit_rows(recipient):
     plain_kit = compare(recipient, export_kit([REVIEW_ROW])).json()
     assert set(plain_kit) == {"rows"} and "has_files" not in plain_kit["rows"][0]
     assert (client_bytes(recipient), cache_listing(recipient.home)) == before
+
+
+def test_compare_and_resolve_read_the_file_off_the_pages_loop(recipient, monkeypatch):
+    on_loop = []
+    real = app_module.read_kit_document
+
+    def watched(text):
+        try:
+            asyncio.get_running_loop()
+            on_loop.append(True)
+        except RuntimeError:  # a worker thread runs no loop
+            on_loop.append(False)
+        return real(text)
+
+    monkeypatch.setattr(app_module, "read_kit_document", watched)
+    assert compare(recipient, MIXED).status_code == 200
+    assert resolve(recipient, MIXED, [3]).status_code == 200
+    assert on_loop == [False, False]
+
+
+def test_file_details_come_from_the_checked_files_not_the_disk(recipient, monkeypatch):
+    def no_disk(*args, **kwargs):
+        raise OSError("the disk reader is not used here")
+
+    monkeypatch.setattr(app_module, "read_skill", no_disk)
+    (notes,) = resolve(recipient, MIXED, [2]).json()["rows"]
+    assert "reason" not in notes
+    assert notes["description"] == "Notes."
+    assert notes["files"] == [
+        {"path": "SKILL.md", "script": False},
+        {"path": "docs/more.md", "script": False},
+    ]
+    assert [t["path"] for t in notes["texts"]] == ["SKILL.md", "docs/more.md"]
 
 
 def test_the_same_files_say_same_files(recipient):

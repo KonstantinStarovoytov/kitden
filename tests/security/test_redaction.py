@@ -258,3 +258,54 @@ def test_likely_secret_is_quick_on_one_long_line():
     assert not any(likely_secret(line) for line in lines)
     assert time.perf_counter() - start < 3
     assert likely_secret("a" * mib + " https://bob:hunter2@example.com")
+
+
+SAMPLE = '{"version": 1, "apiKey": "sample1234"}'
+PRETTY = '{\n  "apiKey": "sample1234",\n  "version": 1\n}\n'
+
+
+@pytest.mark.parametrize(
+    ("text", "as_json", "secret"),
+    [
+        # Each field is judged with its own value, in either order.
+        (SAMPLE, True, True),
+        ('{"apiKey": "sample1234", "version": 1}', True, True),
+        ('{"version":1,"apiKey":"sample1234"}', True, True),
+        (PRETTY, True, True),
+        (SAMPLE, False, True),
+        (PRETTY, False, True),
+        # A harmless field never takes a later field's value.
+        ('{"token": "none", "version": "v2abc12345"}', True, False),
+        ('{"token":"none","version":"v2abc12345"}', False, False),
+        ('{\n  "token": "none",\n  "build": "v2abc12345"\n}', True, False),
+        # Nested, in an array of objects, and a field given twice.
+        ('{"a": {"b": {"client_secret": "abc12345xyz"}}}', True, True),
+        ('{"list": [{"name": "x"}, {"password": "abc12345xyz"}]}', True, True),
+        ('{"token": "abc12345xyz", "token": "none"}', True, True),
+        ('{"apiKey": ["sample1234"]}', True, True),
+        ('{"auth": {"token": "${TOKEN}"}}', True, False),
+        # JSON that does not parse is read as text.
+        ('{"version": 1, "apiKey": "sample1234",', True, True),
+        # YAML with a comment after the value, and env lines.
+        ("api_key: abc123def456  # set: later", False, True),
+        ("name: notes  # token: see the docs", False, False),
+        ("token: none  # version: v2abc12345", False, False),
+        ("export API_TOKEN=abc123def456 LOG_LEVEL=info", False, True),
+        ("LOG=v2abc12345 API_TOKEN=none", False, False),
+        ("token: https://example.com/a/b", False, False),
+    ],
+)
+def test_likely_secret_judges_each_field_by_its_own_value(text, as_json, secret):
+    assert likely_secret(text, as_json=as_json) is secret
+
+
+def test_likely_secret_is_quick_on_compact_json():
+    mib, fields = 1024 * 1024, 50_000
+    value = "v" * 29
+    text = "{" + ",".join(f'"k{n:05}":"{value}"' for n in range(fields)) + "}"
+    text = text[:-2] + "v" * (2 * mib - len(text)) + '"}'  # the last value fills 2 MiB
+    assert len(text) == 2 * mib
+    start = time.perf_counter()
+    assert not likely_secret(text, as_json=True)
+    assert not likely_secret(text)
+    assert time.perf_counter() - start < 3
