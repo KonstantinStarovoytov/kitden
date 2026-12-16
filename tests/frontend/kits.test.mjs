@@ -1573,3 +1573,57 @@ test('while a replacement is read, the old rows cannot be ticked, checked or pre
   assert.equal(p.last().open, false);
 });
 
+// --- A file and a link: the newest source wins, and close drops both -------------------------
+
+const fetches = (asks) => asks.filter((a) => a.url === '/api/kits/fetch');
+
+test('a link answer that comes after a file pick is dropped', async () => {
+  const p = await picking();
+  p.session.link(KIT_GIST);
+  const a = slowFile();
+  p.session.pick(readKitFile(a.file));
+  fetches(p.asks)[0].resolve({ ok: true, status: 200, data: { text: 'late-link' } });
+  await settle();
+  assert.deepEqual([compares(p.asks), p.views.at(-1).state], [['KIT TEXT'], 'loading']);
+  a.give('A');
+  await settle();
+  assert.deepEqual(compares(p.asks), ['KIT TEXT', 'A']);
+});
+
+test('a file read that comes after a link was opened and read is dropped', async () => {
+  const p = await picking();
+  const a = slowFile();
+  p.session.pick(readKitFile(a.file));
+  p.session.link(KIT_GIST);
+  fetches(p.asks)[0].resolve({ ok: true, status: 200, data: { text: 'LINK' } });
+  await settle();
+  a.give('A');
+  await settle();
+  assert.deepEqual(compares(p.asks), ['KIT TEXT', 'LINK']);
+});
+
+test('when a link is opened, the old rows go at once and cannot be ticked, checked or previewed', async () => {
+  const p = await picking();
+  p.at(30);
+  await checked(p, [1], [passed(1, 'tidy')]);
+  assert.equal(p.last().ready, true);
+  p.session.link(KIT_GIST);
+  assert.deepEqual([p.views.at(-1).state, p.last().open, p.last().picked, p.last().step, p.last().results], ['loading', false, [], 'idle', null]);
+  p.session.toggle(2);
+  await p.session.confirm();
+  assert.equal(await p.session.preview(), false);
+  assert.deepEqual([p.last().picked, resolves(p.asks).length, p.added.length], [[], 1, 0]);
+  fetches(p.asks)[0].resolve({ ok: true, status: 200, data: { text: 'LINK' } });
+  await settle();
+  assert.deepEqual(compares(p.asks), ['KIT TEXT', 'LINK']);
+});
+
+test('a late link answer after close shows nothing, rows or ticks', async () => {
+  const p = await picking();
+  p.session.link(KIT_GIST);
+  p.session.drop();
+  const [views, checks] = [p.views.length, p.checks.length];
+  fetches(p.asks)[0].resolve({ ok: true, status: 200, data: { text: 'late-link' } });
+  await settle();
+  assert.deepEqual([compares(p.asks), p.views.length, p.checks.length, p.session.held], [['KIT TEXT'], views, checks, false]);
+});
