@@ -2637,7 +2637,8 @@ def create_app(
         if isinstance(place, JSONResponse):
             return place
         try:
-            doc = read_kit_document(text)  # the original text: repeats are found first
+            # The original text, so repeats are found first; off the page's loop.
+            doc = await asyncio.to_thread(read_kit_document, text)
         except KitError as error:
             return _error(str(error), 422)
         assert discovery is not None
@@ -2814,7 +2815,7 @@ def create_app(
         if isinstance(place, JSONResponse):
             return place
         try:
-            doc = read_kit_document(text)
+            doc = await asyncio.to_thread(read_kit_document, text)
         except KitError as error:
             return _error(str(error), 422)
         if max(asked) > doc.rows():

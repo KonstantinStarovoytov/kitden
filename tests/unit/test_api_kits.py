@@ -53,6 +53,7 @@ from kitden.views.kit_sources import (
     local_scope,
 )
 from kitden.views.words import KIT_REASON, KIT_STATUS
+from kitden.web import app as app_module
 from kitden.web.app import KIT_BODY, KIT_IDS_BODY, KIT_READERS, create_app
 from tests.conftest import FIXTURES, make_home, write_cursor_fixture_state
 from tests.unit.test_discovery import KIT_REPO, NEWER, SHA, TIDY, kit_github
@@ -1297,6 +1298,24 @@ def test_a_package_compares_file_skills_after_kit_rows(recipient):
     plain_kit = compare(recipient, export_kit([REVIEW_ROW])).json()
     assert set(plain_kit) == {"rows"} and "has_files" not in plain_kit["rows"][0]
     assert (client_bytes(recipient), cache_listing(recipient.home)) == before
+
+
+def test_compare_and_resolve_read_the_file_off_the_pages_loop(recipient, monkeypatch):
+    on_loop = []
+    real = app_module.read_kit_document
+
+    def watched(text):
+        try:
+            asyncio.get_running_loop()
+            on_loop.append(True)
+        except RuntimeError:  # a worker thread runs no loop
+            on_loop.append(False)
+        return real(text)
+
+    monkeypatch.setattr(app_module, "read_kit_document", watched)
+    assert compare(recipient, MIXED).status_code == 200
+    assert resolve(recipient, MIXED, [3]).status_code == 200
+    assert on_loop == [False, False]
 
 
 def test_the_same_files_say_same_files(recipient):

@@ -138,27 +138,46 @@ def tree_problem(paths: Sequence[str]) -> str | None:
     return None
 
 
+_DELIMITER = re.compile(r"^---$", re.M)
+
+
+def header(text: str) -> str | None:
+    """SKILL.md's front matter: the text between a first line that is exactly `---` and the next
+    such line, line ends as on disk; None when there is none. A `---` inside a line, as in a
+    quoted value, ends nothing."""
+    text = _lines(text)
+    if not text.startswith("---\n"):
+        return None
+    end = _DELIMITER.search(text, 4)
+    return None if end is None else text[3 : end.start()]
+
+
 def declared_name(skill_md_text: str) -> tuple[Literal["none", "one", "unclear"], str | None]:
-    """The `name:` in SKILL.md's front matter. "unclear" when there are two, when it is blank,
-    or when Kitden's two readers of it (`clients.base.skill_name` and `views.skills
-    .front_matter`, with and without comments) would read it differently."""
-    skill_md_text = _lines(skill_md_text)
-    head = skill_md_text.split("---", 2)
-    if len(head) == 3:
-        keys = [m.group(1) for line in head[1].splitlines() if (m := KEY_LINE.match(line))]
-        if max(keys.count("name"), len(re.findall(r"^name:", head[1], re.M))) > 1:
+    """The `name:` in SKILL.md's front matter (`header`). "unclear" when there are two, when it
+    is blank, or when Kitden's two readers of it (`clients.base.skill_name` and `views.skills
+    .front_matter`, with and without comments) would read it differently: they end the front
+    matter at any `---`, so a header they would cut elsewhere is unclear too."""
+    text = _lines(skill_md_text)
+    head = header(text)
+    cut = text.split("---", 2)
+    if head is not None and (len(cut) != 3 or cut[0] or cut[1] != head):
+        return "unclear", None
+    if head is not None:
+        keys = [m.group(1) for line in head.splitlines() if (m := KEY_LINE.match(line))]
+        if max(keys.count("name"), len(re.findall(r"^name:", head, re.M))) > 1:
             return "unclear", None
     read = {
-        name_in_text(skill_md_text),
-        front_matter_text(skill_md_text).get("name"),
-        front_matter_text(skill_md_text, comments=True).get("name"),
+        name_in_text(text),
+        front_matter_text(text).get("name"),
+        front_matter_text(text, comments=True).get("name"),
     }
     if len(read) != 1:
         return "unclear", None
     (name,) = read
     if name is None:
         return "none", None
-    return ("one", name) if name.strip() else ("unclear", None)
+    # A name the other readers find where no header is, or a blank one.
+    return ("one", name) if head is not None and name.strip() else ("unclear", None)
 
 
 def skill_problem(skill: PackageSkill) -> str | None:
@@ -201,11 +220,12 @@ _COMMAND = re.compile(r"(?:^|\s)!`|^\s*```!", re.M)
 
 
 def runs_commands(skill: PackageSkill) -> bool:
-    """True when Claude Code would run a command from this skill once it is used."""
+    """True when Claude Code may run a command from this skill once it is used: a guess from
+    the text (a `hooks:` field in the header, a `!` command line)."""
     for f in skill.files:
         text = _lines(f.text)
-        head = text.split("---", 2)
-        if f.path == "SKILL.md" and len(head) == 3 and _HOOKS.search(head[1]):
+        head = header(text) if f.path == "SKILL.md" else None
+        if head is not None and _HOOKS.search(head):
             return True
         if PurePosixPath(f.path).suffix.lower() in (".md", ".markdown") and _COMMAND.search(text):
             return True
