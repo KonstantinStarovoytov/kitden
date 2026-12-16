@@ -9,7 +9,7 @@ import { renderContext } from "./context.js";
 import { drawTray, initDock } from "./dock.js";
 import { renderGateway } from "./gateway.js";
 import { startGlow } from "./glow.js";
-import { addressLinks, openKitLink, takeKitLink } from "./kits.js";
+import { addressHandler, addressLinks, openKitLink, takeKitLink } from "./kits.js";
 import { initLibraryDetails } from "./library-details.js";
 import { loadLibrary, loadLibraryFor, morphOnNextRender, raceSlow, renderLibrary, settleRows, showSources, snapshotRows } from "./library.js";
 import { startLogo } from "./logo.js";
@@ -381,11 +381,7 @@ const wantKitLink = addressLinks((link) => data.demo || openKitLink(link), () =>
 
 // Back, Forward or an edited address. A Kit link is taken out first and, as at the start, waits
 // in its field until Open; nothing is read. Any later address drops a link still waiting.
-function addressChanged() {
-  const given = takeLinkFromAddress();
-  fromAddress();
-  wantKitLink(given);
-}
+const addressChanged = addressHandler({ take: takeLinkFromAddress, follow: fromAddress, want: wantKitLink, here: () => location.href });
 
 // The address followed (store.js followHash). Unknown places (like the skip link's #main) are
 // ignored; another project closes the panel and is read. On the Gateway another project changes

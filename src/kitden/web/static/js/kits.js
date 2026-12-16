@@ -42,6 +42,19 @@ export function addressLinks(open, ready) {
     if (link) ready().then(() => mine === turn && open(link)).catch(reportError);
   };
 }
+// Back, Forward or an edited address, on its popstate or hashchange `event`: `take()` takes a
+// Kit link out of the address, `follow()` follows the address, `want(link)` is addressLinks',
+// `here()` is the page's address now (app.js).
+// A browser sends both events for one change of the hash; when the first took a Kit link out,
+// the hashchange names an address that is gone, and is skipped: it would drop that link.
+export function addressHandler({ take, follow, want, here }) {
+  return (event) => {
+    if (event && event.type === "hashchange" && event.newURL !== here()) return;
+    const given = take();
+    follow();
+    want(given);
+  };
+}
 export const takeKitLink = (hash) => (typeof hash === "string" && hash.startsWith("#kit=") ? kitLink(`https://gist.github.com/${hash.slice(5)}`) : null);
 export const KIT_TITLE = "Compare a Kit";
 export const REPLACE = "Replace file…";

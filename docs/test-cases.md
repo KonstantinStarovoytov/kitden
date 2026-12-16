@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-112 cases with a test · 8 with no test yet.
+113 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1100,7 +1100,7 @@ How to read it:
 </details>
 
 <details>
-<summary><b>Share setup</b> · 13</summary>
+<summary><b>Share setup</b> · 14</summary>
 
 These run on two sandbox homes made from the test fixtures, with an offline catalog: A shares, B
 compares.
@@ -1309,6 +1309,21 @@ compares.
 | 4 | **Open** | One request with the link alone; one read, of the gist's `kitden-kit.json` at that revision; the same rows as L109 step 2; the address still holds no gist id |
 | 5 | Edit the link | The rows and the Kit's name go at once; no request |
 | 6 | Put `#kit=someone/<id>` in the page's address | The address says `#library`; **Kit link** holds that gist's address; no request |
+
+</details>
+<details>
+<summary>L112. A link put in the address while the page starts wins</summary>
+
+**Why:** the start link could replace a newer one, or the browser's two events for one change could drop it<br>
+**Test:** `test_kits.py::test_a_link_put_in_the_address_while_the_page_starts_wins`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L111; the page's start read of `/api/about` is held | — |
+| 2 | Open B's start link with `#kit=someone/<id>` | — |
+| 3 | Put `#kit=other/<another id>` in the page's address | The address says `#library` |
+| 4 | Let the start read answer | **Kit link** holds the second gist's address; the address says `#library`; no request to read a link |
 
 </details>
 

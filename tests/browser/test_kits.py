@@ -7,6 +7,7 @@ saves the server's text as kitden-kit.json, in the browser."""
 import contextlib
 import json
 import re
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -1318,6 +1319,35 @@ def test_a_gist_link_from_the_start_address_waits_for_open(
             f"https://gist.github.com/someone/{GIST_ID}"
         )
         assert len(fetches) == 1 and link_recipient.asked == [GIST_RAW]
+    finally:
+        context.close()
+    if errors:
+        pytest.fail("The page had errors:\n" + "\n".join(errors))
+
+
+def test_a_link_put_in_the_address_while_the_page_starts_wins(browser, link_recipient):
+    # The start read of /api/about is held, so the page is still starting when B is put in.
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    held: list = []
+    context.route("**/api/about", lambda route: held.append(route))
+    fetches: list = []
+    context.on("request", lambda r: r.url.endswith(FETCH) and fetches.append(r))
+    other = "f" * 32
+    page, errors = new_tab(context, f"{link_recipient.url}#kit=someone/{GIST_ID}")
+    try:
+        deadline = time.monotonic() + 15
+        while not held:  # Playwright hands over the held request while it waits
+            assert time.monotonic() < deadline, "the page did not ask /api/about"
+            page.wait_for_timeout(50)
+        # One change of the address: the browser sends popstate and hashchange.
+        page.evaluate(f"location.hash = '#kit=other/{other}'")
+        expect(page).to_have_url(re.compile(r"#library$"))
+        held[0].continue_()
+        panel = page.locator("#drawer")
+        field = panel.get_by_role("textbox", name="Kit link")
+        expect(field).to_have_value(f"https://gist.github.com/other/{other}")
+        expect(page).to_have_url(re.compile(r"#library$"))
+        assert fetches == [] and link_recipient.asked == []
     finally:
         context.close()
     if errors:

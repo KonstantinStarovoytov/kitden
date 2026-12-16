@@ -1762,9 +1762,79 @@ test('only the newest address opens its Kit link, once the start reads are done'
   one.want(KIT_GIST);
   await settle();
   assert.deepEqual(one.opened, [B, KIT_GIST]);
-  // The page uses it for the start address and for every later change.
+});
+
+// The browser's own pair of events for one change of the address: popstate, then hashchange
+// whose newURL is the address before Kitden took the link out of it.
+test('a Kit link put in the address while the start reads run opens once they end', async () => {
+  const { addressHandler, addressLinks } = await import('../../src/kitden/web/static/js/kits.js');
+  // app.js's takeLinkFromAddress, pinned to the page's below.
+  const takeLinkFromAddress = () => {
+    const given = takeKitLink(location.hash);
+    if (location.hash.startsWith('#kit=')) history.replaceState(null, '', `${location.pathname}${location.search}#library`);
+    return given;
+  };
+  const B = `https://gist.github.com/other/${'f'.repeat(32)}`;
+  const BASE = 'http://127.0.0.1:8000/';
+  const saved = [globalThis.location, globalThis.history];
+  const go = (hash) => Object.assign(globalThis.location, { hash, href: `${BASE}${hash}` });
+  globalThis.location = { pathname: '/', search: '', hash: '', href: BASE };
+  globalThis.history = { replaceState: (state, title, url) => go(url.slice(url.indexOf('#'))) };
+  const page = () => {
+    const opened = [];
+    const followed = [];
+    let done;
+    const ready = new Promise((resolve) => { done = resolve; });
+    const want = addressLinks((link) => opened.push(link), () => ready);
+    const changed = addressHandler({ take: takeLinkFromAddress, follow: () => followed.push(location.hash), want, here: () => location.href });
+    // The browser changes the address, then sends its two events.
+    const change = (hash) => {
+      go(hash);
+      const newURL = location.href;
+      changed({ type: 'popstate' });
+      changed({ type: 'hashchange', newURL });
+    };
+    return { opened, followed, done, want, change };
+  };
+  try {
+    // Start with A; B is put in the address before the start reads end: B opens, once.
+    go('#kit=someone/0123456789abcdef0123');
+    const one = page();
+    one.want(takeLinkFromAddress());
+    assert.equal(location.hash, '#library');
+    one.change(`#kit=other/${'f'.repeat(32)}`);
+    assert.equal(location.hash, '#library');
+    one.done();
+    await settle();
+    assert.deepEqual(one.opened, [B]);
+    // After the start, another link opens once, and another place opens nothing.
+    one.change('#kit=someone/0123456789abcdef0123');
+    await settle();
+    one.change('#context');
+    await settle();
+    assert.deepEqual(one.opened, [B, KIT_GIST]);
+    assert.deepEqual(one.followed.slice(-1), ['#context']);
+    // A link waiting for the start reads is dropped when the person goes elsewhere.
+    go('#kit=someone/0123456789abcdef0123');
+    const two = page();
+    two.want(takeLinkFromAddress());
+    two.change('#context');
+    two.done();
+    await settle();
+    assert.deepEqual(two.opened, []);
+  } finally {
+    [globalThis.location, globalThis.history] = saved;
+  }
+  // The page uses these for the start address and for both events.
   const app = readFileSync(new URL('../../src/kitden/web/static/js/app.js', import.meta.url), 'utf8');
-  assert.match(app, /function addressChanged\(\) \{\n\s+const given = takeLinkFromAddress\(\);\n\s+fromAddress\(\);\n\s+wantKitLink\(given\);\n\}/);
+  assert.match(app, /const addressChanged = addressHandler\(\{ take: takeLinkFromAddress, follow: fromAddress, want: wantKitLink, here: \(\) => location\.href \}\);/);
+  assert.ok(app.includes(`function takeLinkFromAddress() {
+  const given = takeKitLink(location.hash);
+  if (location.hash.startsWith("#kit=")) history.replaceState(null, "", \`\${location.pathname}\${location.search}#library\`);
+  return given;
+}`));
+  assert.match(app, /window\.addEventListener\("hashchange", addressChanged\);\n\s+window\.addEventListener\("popstate", addressChanged\);/);
+  assert.match(app, /const kitLinkGiven = takeLinkFromAddress\(\);/);
   assert.match(app, /wantKitLink\(kitLinkGiven\);/);
   assert.ok(!/openKitLink\(kitLinkGiven\)/.test(app));
 });
