@@ -201,15 +201,16 @@ def _run(binary: str, command: list[str], data: bytes, home: Path, seconds: floa
     except subprocess.TimeoutExpired:
         code = None
         _stop(process)
+    ends = time.monotonic() + STOP_SECONDS
     for worker in workers:
-        worker.join(timeout=STOP_SECONDS)
+        worker.join(timeout=max(0.0, ends - time.monotonic()))
     if any(worker.is_alive() for worker in workers):
-        # A helper it started still holds the output: stop the group and close the pipes.
+        # A helper still holds the output, maybe from a session of its own: stop the group and
+        # leave the readers (daemon threads) to end with it. Closing a pipe they read would wait
+        # for them. What was read is not whole.
         code = None
+        cut.append(True)
         _stop(process)
-        for pipe in (process.stdin, process.stdout, process.stderr):
-            with contextlib.suppress(OSError, ValueError):
-                pipe.close()  # type: ignore[union-attr]
     with contextlib.suppress(subprocess.TimeoutExpired):
         process.wait(timeout=STOP_SECONDS)
     # An output that is not whole is not read at all: its last line may not be gh's.
@@ -341,11 +342,10 @@ def read_raw(address: str) -> bytes:
     with answer:
         if answer.status != 200:
             raise Status(answer.status)
-        declared = answer.headers.get("Content-Length")
-        if declared is not None:
-            declared = declared.strip(" \t")
-            if not LENGTH.fullmatch(declared):
-                raise OSError("no length")
+        lengths = {v.strip(" \t") for v in answer.headers.get_all("Content-Length") or ()}
+        declared = lengths.pop() if len(lengths) == 1 else None
+        if lengths or (declared is not None and not LENGTH.fullmatch(declared)):
+            raise OSError("no one length")
         kept = bytearray()
         while len(kept) <= MAX_BYTES:
             # Each read returns what came; a server that trickles bytes meets the deadline.

@@ -2,6 +2,9 @@
 small script in tmp_path, handed in through `find`) stands in: no real `gh`, home, network or
 Keychain. HOME and GH_CONFIG_DIR are in tmp_path."""
 
+import contextlib
+import os
+import signal
 import subprocess
 import threading
 import time
@@ -211,6 +214,34 @@ def test_a_gh_that_does_not_finish_is_stopped_with_its_helpers(tmp_path, home, m
     while not all(gone(pid) for pid in pids):
         assert time.monotonic() < deadline, "a gh process was left behind"
         time.sleep(0.05)
+
+
+def test_a_helper_that_left_gh_and_holds_its_output_does_not_hold_kitden(
+    tmp_path, home, monkeypatch
+):
+    """A helper in a session of its own is not stopped with gh's group and keeps the output
+    open: Kitden ends at its limits anyway, unsure. The test stops the helper itself."""
+    monkeypatch.setattr(kit_link, "GH_SECONDS", 1)
+    monkeypatch.setattr(kit_link, "STOP_SECONDS", 1)
+    where = tmp_path / "detached"
+    helper = where / "helper"
+    script = fake_gh(
+        where,
+        "perl -e 'use POSIX qw(setsid); exit 0 if fork; setsid();"
+        ' open my $f, ">", $ARGV[0]; print $f $$; close $f; sleep 30\' "$d/helper"\n'
+        "sleep 30",
+    )
+    started = time.monotonic()
+    try:
+        assert share_gist(PLAIN, home, find=found(script)) == Shared(None, GH_UNSURE)
+        assert time.monotonic() - started < 6
+    finally:
+        deadline = time.monotonic() + 5
+        while not (helper.exists() and helper.read_text().strip()):
+            assert time.monotonic() < deadline, "the helper did not start"
+            time.sleep(0.05)
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(int(helper.read_text()), signal.SIGKILL)
 
 
 def test_a_gh_that_cannot_start_made_nothing(tmp_path, home):
@@ -447,7 +478,9 @@ class Answer:
 
     def __init__(self, chunks, pause=0.0, status=200, headers=None):
         self.chunks, self.pause, self.status, self.reads = list(chunks), pause, status, 0
-        self.headers = headers or {}
+        self.headers = Message()
+        for key, value in headers.items() if isinstance(headers, dict) else headers or ():
+            self.headers[key] = value
 
     def read1(self, size):
         self.reads += 1
@@ -523,6 +556,12 @@ def test_the_real_get_sends_nothing_of_the_person_and_reads_to_a_limit(monkeypat
         serve(Answer([b"abcde"], headers={"Content-Length": declared}))
         with pytest.raises(OSError):
             kit_link.read_raw(RAW)
+    # Two lengths that differ: which is true cannot be told. The same one twice is read.
+    serve(Answer([b"ab"], headers=[("Content-Length", "2"), ("Content-Length", "5")]))
+    with pytest.raises(OSError):
+        kit_link.read_raw(RAW)
+    serve(Answer([b"abcde"], headers=[("Content-Length", "5"), ("Content-Length", " 5")]))
+    assert kit_link.read_raw(RAW) == b"abcde"
     # Only a Kit link's raw address is ever asked, whoever calls.
     opened.clear()
     serve(Answer([b"{}"]))
