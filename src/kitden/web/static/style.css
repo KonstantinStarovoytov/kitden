@@ -1247,6 +1247,8 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 .kit-files li.mono, .kit-fact .mono { font-size: 11px; }
 .kit-check { display: grid; gap: 8px; }
 .kit-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Share link's Details: a gist address or a command, wrapped inside the panel. */
+.kit-check .kit-more .mono { overflow-wrap: anywhere; }
 .add-list > p { margin: 0; }
 .add-group { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--ink-2); font-size: 11px; font-weight: 600; }
 .res { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--wire); border-radius: 8px; background: var(--panel); cursor: pointer; transition: border-color var(--t-fast) ease, background-color var(--t-fast) ease; }

@@ -333,6 +333,89 @@ export function saveKit(text, name = "") {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// Share link: the person's own gh puts the document shown into a secret gist (kit_link.py), and
+// the page copies its address. Only the server's fixed words and help come back, never gh's.
+export const SHARE_LINK = "Share link";
+export const LINK_FACT = "Anyone with the link can read this Kit.";
+export const LINK_COPIED = "Link copied";
+export const NOT_COPIED = "Could not copy";
+export const COPY_AGAIN = "Copy again";
+export const OPEN_GITHUB = "Open on GitHub";
+export const LINK_STALE = "A link was made for an earlier version of this Kit.";
+const LINK_FAILED = "Could not make the link.";
+const LINK = "/api/kits/link";
+// A gist's address, pinned to a revision or not (kit_link.py GIST). Anything else is not used.
+const GIST = /^https:\/\/gist\.github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[0-9a-f]{1,64}(?:\/[0-9a-f]{40})?$/;
+export const gistLink = (value) => (typeof value === "string" && GIST.test(value) ? value : null);
+
+// The state an answer of the link route gives: the link, or the server's words with its fixed help.
+export function linkState(answer) {
+  const got = (answer && answer.data) || {};
+  const link = answer && answer.ok ? gistLink(got.link) : null;
+  if (link) return { state: "made", link };
+  if (!answer || answer.status === 0) return { state: "failed", message: notPrepared(0), help: null };
+  const message = !answer.ok && typeof got.detail === "string" ? got.detail : LINK_FAILED;
+  return { state: "failed", message, help: typeof got.help === "string" ? got.help : null };
+}
+
+// One Share link press at a time, for the document shown: `kit()` is it (null when none), `post` is
+// postJson, `copy(text)` writes the clipboard. `show(view)` hears "asking", "made" (with Link copied
+// or Could not copy, once the copy has ended), "failed", "stale" and "idle". `reset()` runs for each
+// new view of the review: an answer or a copy for an earlier one then copies and shows nothing but
+// LINK_STALE.
+export function linkSession({ show, kit, post = postJson, copy = (text) => navigator.clipboard.writeText(text) }) {
+  let turn = 0;
+  let asking = false;
+  let link = null;
+  const copied = async (mine) => {
+    let ok = false;
+    try {
+      await copy(link);
+      ok = true;
+    } catch {
+      ok = false;
+    }
+    if (mine === turn) show({ state: "made", link, message: ok ? LINK_COPIED : NOT_COPIED });
+  };
+  return {
+    async press() {
+      const text = kit();
+      if (asking || text === null) return;
+      const mine = ++turn;
+      asking = true;
+      link = null;
+      show({ state: "asking" });
+      let answer = null;
+      try {
+        answer = await post(LINK, { text });
+      } catch {
+        answer = null;
+      }
+      asking = false;
+      const view = linkState(answer);
+      if (mine !== turn || kit() !== text) {
+        // A failure is still true of that press; a link is not for the document shown now.
+        show(view.state === "made" ? { state: "stale", message: LINK_STALE } : view);
+        return;
+      }
+      if (view.state !== "made") return show(view);
+      link = view.link;
+      return copied(mine);
+    },
+    again() {
+      return link && !asking ? copied(turn) : Promise.resolve();
+    },
+    reset() {
+      turn += 1;
+      link = null;
+      if (!asking) show({ state: "idle" });
+    },
+    get asking() {
+      return asking;
+    },
+  };
+}
+
 // The fields the file holds for each item, under Technical details: repository, commit and folder,
 // or the registry name. The server's text read for showing only; the download is the text itself.
 export function kitFields(text) {
@@ -459,7 +542,40 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
     if (session.kit !== null) saveKit(session.kit, usable());
   }, "btn primary");
   const leave = button(back[0], back[1], "btn");
-  foot.append(download, leave);
+  // Share link, for the document shown: its outcome above the foot, the address or the command
+  // that helps behind Details. The link is put in only once it has a gist address's shape.
+  const linker = linkSession({ show: (view) => showLink(view), kit: () => session.kit });
+  const shareLink = button(SHARE_LINK, () => linker.press(), "btn");
+  const linkFact = el("span", "kit-label", LINK_FACT);
+  foot.append(download, shareLink, leave, linkFact);
+  const linkNote = el("p", "muted kit-say");
+  linkNote.setAttribute("aria-live", "polite");
+  const copyAgain = button(COPY_AGAIN, () => linker.again(), "btn small");
+  const openGithub = el("a", "btn small", OPEN_GITHUB);
+  openGithub.target = "_blank";
+  openGithub.rel = "noopener noreferrer";
+  const linkActs = el("div", "kit-acts");
+  linkActs.append(copyAgain, openGithub);
+  const linkWhere = el("div", "mono");
+  const linkMore = el("details", "kit-more");
+  linkMore.append(el("summary", null, "Details"), linkWhere);
+  const linkPart = el("div", "kit-check");
+  linkPart.append(linkNote, linkActs, linkMore);
+  const showLink = (view) => {
+    const made = view.state === "made" && Boolean(gistLink(view.link));
+    linkNote.textContent = view.message || "";
+    linkNote.classList.toggle("error", ["failed", "stale"].includes(view.state));
+    linkNote.hidden = !linkNote.textContent;
+    linkActs.hidden = !made;
+    if (made) openGithub.href = view.link;
+    else openGithub.removeAttribute("href");
+    linkWhere.textContent = made ? view.link : view.help || "";
+    linkMore.hidden = !linkWhere.textContent;
+    linkMore.open = false;
+    linkPart.hidden = linkNote.hidden && linkActs.hidden && linkMore.hidden;
+    shareLink.disabled = view.state === "asking";
+  };
+  showLink({ state: "idle" });
 
   // What the server said of each item, by id: the items are the page's own Library rows. A row
   // the server marks `pick` can take a catalog result, again after a wrong one.
@@ -490,7 +606,7 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
   // yes to download); otherwise only the file's name changes.
   nameInput.addEventListener("change", () => {
     if (session.setName(nameInput.value)) {
-      download.hidden = true;
+      download.hidden = shareLink.hidden = linkFact.hidden = true;
       ask();
     } else nameFile();
   });
@@ -540,6 +656,10 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
     action.textContent = view.stale ? remake : TRY_AGAIN;
     action.hidden = !(view.stale || (view.state === "failed" && view.again !== false && !gonePlace));
     download.hidden = !(view.state === "doc" && !view.stale);
+    shareLink.hidden = download.hidden || Boolean(data.demo);
+    linkFact.hidden = shareLink.hidden;
+    // A new view: what Share link said was for the one before.
+    linker.reset();
     if (view.stale) github.hidden = getCopy.hidden = true;
     hold();
     if (gonePlace) lost();
@@ -578,7 +698,7 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
     if (body.isConnected) (again || leave).focus({ preventScroll: true });
   };
 
-  body.append(note, action, wait, nameField, filesBox, leftHead, left, github, getCopy, packedPart, sharedHead, shared, fields, foot);
+  body.append(note, action, wait, nameField, filesBox, leftHead, left, github, getCopy, packedPart, sharedHead, shared, fields, linkPart, foot);
   clearFoot(body);
   // Each review starts with the switch off, from either way in.
   session.resetFiles();

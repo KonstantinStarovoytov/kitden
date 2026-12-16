@@ -90,7 +90,7 @@ from kitden.changes.batch import (
     retitle,
     step_rows,
 )
-from kitden.changes.client_cli import CommandRunner
+from kitden.changes.client_cli import CommandRunner, find_command
 from kitden.changes.copy_folder import CopyRefusedError
 from kitden.changes.engine import (
     ChangeRefusedError,
@@ -119,6 +119,7 @@ from kitden.discovery import (
     KIT_ID,
     KIT_INCOMPLETE,
     KIT_NAME,
+    KIT_OFFLINE,
     Discovery,
     KitRecord,
     configured_entry,
@@ -137,6 +138,7 @@ from kitden.kit_files import (
     read_kit_document,
     runs_commands,
 )
+from kitden.kit_link import GH_UNSURE, LINK_SECRET, may_hold_secret, share_gist
 from kitden.kits import MAX_ITEMS as KIT_MAX_ITEMS
 from kitden.kits import Kit, KitError, KitSkill, compare_kit, export_kit
 from kitden.local_gateway.project import belongs_to, chat_project, project_chain, project_chains
@@ -773,6 +775,7 @@ def create_app(
     start_page: Callable[[Path, str], Any] | None = None,
     processes: Callable[[], list[tuple[datetime, str]]] = process_starts,
     copies: Callable[[], list[Found]] = list,
+    find: Callable[[str, Path], str | None] = find_command,
 ) -> Starlette:
     """The page. Changes are available only when `home` is given (the folder being shown).
     `version_refresh` reads the clients' versions after the first scan; by default the ones
@@ -786,7 +789,8 @@ def create_app(
     `start_page`, which starts the new version's page with its launcher and the
     "port:token:session" it takes over. `session` is the old page's, after such an update.
     `fetch` asks for the latest version; `upgrade` runs the installer. `processes` lists the
-    running processes with their start times, for the restart strips.
+    running processes with their start times, for the restart strips. `find` looks up the
+    person's `gh` for Share link; tests pass one that finds a fake.
     """
     session = session or secrets.token_urlsafe(32)
     events = Broadcaster()
@@ -2627,6 +2631,39 @@ def create_app(
             answer["package"] = bool(found.packed)
         return JSONResponse(answer)
 
+    # Share link: the one step that sends a person's text to another company. The exact text
+    # the page shows is checked again here, as any hand-made document would be, and only then
+    # handed to the person's own gh (kit_link). One at a time; never in the demo.
+    link_lock = asyncio.Lock()
+
+    async def kit_link(request: Request) -> JSONResponse:
+        given = await _kit_request(request, KIT_BODY, {"text"})
+        if isinstance(given, JSONResponse):
+            return given
+        text = given.get("text")
+        if not isinstance(text, str):
+            return _error("Choose a Kit file.", 400)
+        try:
+            doc = await asyncio.to_thread(read_kit_document, text)
+        except KitError as error:
+            return _error(str(error), 422)
+        if await asyncio.to_thread(may_hold_secret, doc):
+            return _error(LINK_SECRET, 422)
+        if stand_ins or home is None:
+            return _error(KIT_OFFLINE, 409)
+        if link_lock.locked():
+            return _error("Kitden is busy. Try again when it is done.", 409)
+        async with link_lock:
+            try:
+                shared = await asyncio.to_thread(share_gist, text, home_dir(), find, doc.name)
+            except Exception:  # noqa: BLE001 - gh may have run: say so, never the error's text
+                return _error(GH_UNSURE, 502)
+        if shared.link is not None:
+            return JSONResponse({"link": shared.link})
+        if shared.help is not None:
+            return JSONResponse({"detail": shared.problem, "help": shared.help}, status_code=409)
+        return _error(shared.problem or GH_UNSURE, 502)
+
     async def kit_compare(request: Request) -> JSONResponse:
         given = await _kit_request(request, KIT_BODY, {"project", "client", "text"})
         if isinstance(given, JSONResponse):
@@ -2947,6 +2984,7 @@ def create_app(
             Route("/api/discovery/search", discovery_search, methods=["POST"]),
             Route("/api/discovery/details", discovery_details, methods=["POST"]),
             Route("/api/kits/export", kit_export, methods=["POST"]),
+            Route("/api/kits/link", kit_link, methods=["POST"]),
             Route("/api/kits/compare", kit_compare, methods=["POST"]),
             Route("/api/kits/resolve", kit_resolve, methods=["POST"]),
             Route("/api/explain", _read_model(_explain)),

@@ -22,6 +22,7 @@ from kitden.web.app import create_app
 from tests.browser.conftest import START, new_tab, open_tab, origin, serving, wait_until
 from tests.conftest import guarded_lookups
 from tests.offline import STAND_INS, canned_download
+from tests.unit.test_kit_link import fake_gh
 from tests.unit.test_kit_sources import (
     COMMIT,
     MARK,
@@ -467,8 +468,9 @@ def answering(real, urls: list):
 
 
 @contextlib.contextmanager
-def sandbox_page(make, root, monkeypatch):
-    """A sandbox home made by `make` and served on a free port, until the block ends."""
+def sandbox_page(make, root, monkeypatch, **options):
+    """A sandbox home made by `make` and served on a free port, until the block ends. `options`
+    go to create_app (`find`: a fake `gh`)."""
     guard = guarded_lookups(monkeypatch)
     next(guard)
     for module, name, value in STAND_INS:
@@ -481,7 +483,7 @@ def sandbox_page(make, root, monkeypatch):
     # No update check, client version or process list from outside the sandbox. Today's version
     # check is done before the page starts, so the page writes no file of its own for it.
     cached_latest(home, "uv", datetime.now(UTC), canned_download)
-    quiet = {"fetch": canned_download, "version_refresh": dict, "processes": list}
+    quiet = {"fetch": canned_download, "version_refresh": dict, "processes": list, **options}
     made = cli._page(create_app, lambda **more: build_inventory(home, **more), home, START, **quiet)
     assert made is not None, f"no free port from {START}"
     app, port, _, url = made
@@ -1077,6 +1079,94 @@ def test_include_files_packs_an_own_skill_and_leaves_a_secret_out(browser, mixed
             "aria-checked", "false"
         )
         assert "with_files" not in sent[-1].post_data_json
+
+
+LINK = "/api/kits/link"
+GIST_LINK = "https://gist.github.com/someone/0123abcd"
+REVISION = "a" * 40
+NO_SCOPE = "echo 'This command requires the gist scope.' >&2; exit 1"
+
+
+@pytest.fixture
+def linker(tmp_path, monkeypatch):
+    """Sandbox A with a fake `gh` (fake_gh, in tmp_path) as the page's `find` finds it."""
+    monkeypatch.setenv("GH_CONFIG_DIR", str(tmp_path / "gh-config"))
+    ran = tmp_path / "fake"
+    script = fake_gh(ran, NO_SCOPE)
+    find = lambda name, home: str(script) if name == "gh" else None  # noqa: E731
+    with sandbox_page(make_sandbox_a, tmp_path / "a", monkeypatch, find=find) as served:
+        served.ran = ran
+        yield served
+
+
+@contextlib.contextmanager
+def clipboard_tab(browser, url: str):
+    """A tab whose clipboard the test can read: Chromium grants reading and writing, WebKit
+    reading only (it writes on a press). Firefox grants neither: it gets a stand-in for writeText
+    that keeps the text, and the test reads that."""
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    grants = {"chromium": ["clipboard-read", "clipboard-write"], "webkit": ["clipboard-read"]}
+    granted = browser.browser_type.name in grants
+    if granted:
+        context.grant_permissions(grants[browser.browser_type.name])
+    else:
+        context.add_init_script(
+            "navigator.clipboard.writeText = async (t) => { window.copiedText = t; };"
+        )
+    tab, errors = new_tab(context, url)
+    tab.copied = lambda: tab.evaluate(
+        "navigator.clipboard.readText()" if granted else "window.copiedText"
+    )
+    # A refusal on purpose is logged by Chromium and WebKit (refusing_tab): listed, not failed.
+    tab.refused = []
+    tab.on("response", lambda r: r.status >= 400 and tab.refused.append((r.url, r.status)))
+    yield tab
+    context.close()
+    own = [e for e in errors if not e.startswith("Failed to load resource:")]
+    if own:
+        pytest.fail("The page had errors:\n" + "\n".join(own))
+
+
+def test_share_link_copies_a_gist_address_or_says_why(browser, linker):
+    with clipboard_tab(browser, linker.url) as page:
+        panel = open_share(page, linker)
+        tick(panel, "review")
+        kit = make_kit(page, panel).json()["kit"]
+        share = panel.get_by_role("button", name="Share link", exact=True)
+        expect(share).to_be_visible()
+        fact = panel.get_by_text("Anyone with the link can read this Kit.", exact=True)
+        expect(fact).to_be_visible()
+        said = panel.locator(".kit-say[aria-live]")
+        # No gist scope: one fact line, the command behind Details; the file still downloads.
+        with page.expect_request(lambda r: r.url.endswith(LINK)) as asked:
+            share.click()
+        assert asked.value.post_data_json == {"text": kit}
+        expect(said).to_have_text("The GitHub CLI cannot make gists yet.")
+        expect(panel.get_by_role("button", name="Copy again")).to_be_hidden()
+        panel.locator(".kit-check .kit-more > summary").click()
+        expect(panel.locator(".kit-check .kit-more .mono")).to_have_text(
+            "gh auth refresh -h github.com -s gist"
+        )
+        expect(panel.get_by_role("button", name="Download", exact=True)).to_be_visible()
+        assert (linker.ran / "stdin").read_bytes() == kit.encode()
+        # Signed in with the scope: the link to the revision is made and copied.
+        fake_gh(linker.ran, f'echo "{GIST_LINK}"')
+        with page.expect_response(lambda r: r.url.endswith(LINK)) as answer:
+            share.click()
+        assert answer.value.json() == {"link": f"{GIST_LINK}/{REVISION}"}
+        expect(said).to_have_text("Link copied")
+        assert page.copied() == f"{GIST_LINK}/{REVISION}"
+        expect(panel.get_by_role("button", name="Copy again")).to_be_visible()
+        opens = panel.get_by_role("link", name="Open on GitHub")
+        expect(opens).to_have_attribute("href", f"{GIST_LINK}/{REVISION}")
+        expect(opens).to_have_attribute("target", "_blank")
+        expect(fact).to_be_visible()
+        panel.locator(".kit-check .kit-more > summary").click()
+        expect(panel.locator(".kit-check .kit-more .mono")).to_have_text(f"{GIST_LINK}/{REVISION}")
+        panel.get_by_role("button", name="Copy again").click()
+        expect(said).to_have_text("Link copied")
+        assert [(url.endswith(LINK), status) for url, status in page.refused] == [(True, 409)]
+        assert "gist create" in " ".join((linker.ran / "args").read_text().split("\0"))
 
 
 def test_a_kit_with_files_adds_a_skill_and_undo_takes_it_away(browser, mixed, recipient, tmp_path):

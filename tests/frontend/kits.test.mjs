@@ -1189,3 +1189,132 @@ test('the comparison shows a package\'s name and clears it', async () => {
   // The panel's subtitle is text, set from the view only.
   assert.match(SOURCE, /subtitle\.textContent = /);
 });
+
+// --- Share link: the person's own gh makes a secret gist; the page copies its address ----------
+
+const { COPY_AGAIN, gistLink, LINK_COPIED, LINK_FACT, LINK_STALE, linkSession, linkState, NOT_COPIED, OPEN_GITHUB, SHARE_LINK } = await import('../../src/kitden/web/static/js/kit-share.js');
+const GIST_LINK = `https://gist.github.com/someone/0123abcd/${'a'.repeat(40)}`;
+
+// A Share link session on a stand-in route and clipboard: each ask and copy waits for the test.
+function linking() {
+  const views = [];
+  const { asks, post } = route();
+  const copies = [];
+  const copy = (text) => new Promise((resolve, reject) => copies.push({ text, resolve, reject }));
+  let kit = KIT;
+  const session = linkSession({ show: (view) => views.push(view), post, copy, kit: () => kit });
+  return { views, asks, copies, session, setKit: (text) => { kit = text; } };
+}
+
+test('the Share link words are the pinned ones', () => {
+  assert.deepEqual(
+    [SHARE_LINK, LINK_FACT, LINK_COPIED, NOT_COPIED, COPY_AGAIN, OPEN_GITHUB, LINK_STALE],
+    ['Share link', 'Anyone with the link can read this Kit.', 'Link copied', 'Could not copy', 'Copy again', 'Open on GitHub', 'A link was made for an earlier version of this Kit.'],
+  );
+});
+
+test('only a gist address is taken as the link', () => {
+  assert.equal(gistLink('https://gist.github.com/someone/0123abcd'), 'https://gist.github.com/someone/0123abcd');
+  assert.equal(gistLink(GIST_LINK), GIST_LINK);
+  for (const bad of ['https://example.com/x', 'javascript:alert(1)', 'https://gist.github.com/someone/0123abcd/x', ' https://gist.github.com/a/1', 'https://gist.github.com.evil/a/1', 7, null]) assert.equal(gistLink(bad), null, String(bad));
+  assert.deepEqual(linkState(made({ link: 'https://example.com/x' })), { state: 'failed', message: 'Could not make the link.', help: null });
+  assert.deepEqual(linkState(made({ detail: 'The GitHub CLI is not signed in.', help: 'gh auth login' }, 409)), { state: 'failed', message: 'The GitHub CLI is not signed in.', help: 'gh auth login' });
+  assert.deepEqual(linkState(made({ detail: 'Could not make the link.' }, 502)), { state: 'failed', message: 'Could not make the link.', help: null });
+});
+
+test('Link copied only after the copy worked', async () => {
+  const { views, asks, copies, session } = linking();
+  session.press();
+  assert.deepEqual(asks.map((a) => [a.url, a.body]), [['/api/kits/link', { text: KIT }]]);
+  assert.equal(views.at(-1).state, 'asking');
+  asks[0].resolve(made({ link: GIST_LINK }));
+  await settle();
+  assert.deepEqual(copies.map((c) => c.text), [GIST_LINK]);
+  assert.ok(!views.some((v) => v.message === LINK_COPIED));
+  copies[0].resolve();
+  await settle();
+  assert.deepEqual(views.at(-1), { state: 'made', link: GIST_LINK, message: LINK_COPIED });
+  // Copy again copies the same address, and says so only once it worked.
+  session.again();
+  assert.deepEqual(copies.map((c) => c.text), [GIST_LINK, GIST_LINK]);
+  copies[1].resolve();
+  await settle();
+  assert.deepEqual(views.at(-1), { state: 'made', link: GIST_LINK, message: LINK_COPIED });
+});
+
+test('clipboard failure says Could not copy', async () => {
+  const { views, asks, copies, session } = linking();
+  session.press();
+  asks[0].resolve(made({ link: GIST_LINK }));
+  await settle();
+  copies[0].reject(new Error('denied'));
+  await settle();
+  assert.deepEqual(views.at(-1), { state: 'made', link: GIST_LINK, message: NOT_COPIED });
+  // A copy that throws at once says the same.
+  const thrown = [];
+  const quick = linkSession({ show: (v) => thrown.push(v), post: async () => made({ link: GIST_LINK }), copy: () => { throw new Error('no clipboard'); }, kit: () => KIT });
+  await quick.press();
+  assert.deepEqual(thrown.at(-1), { state: 'made', link: GIST_LINK, message: NOT_COPIED });
+});
+
+test('a double press sends once', async () => {
+  const { asks, copies, session } = linking();
+  session.press();
+  session.press();
+  assert.equal(asks.length, 1);
+  asks[0].resolve(made({ link: GIST_LINK }));
+  await settle();
+  copies[0].resolve();
+  await settle();
+  // A later press is a new one.
+  session.press();
+  assert.equal(asks.length, 2);
+  // With no document shown, a press sends nothing.
+  const none = linkSession({ show: () => {}, post: () => assert.fail('sent'), copy: () => assert.fail('copied'), kit: () => null });
+  await none.press();
+});
+
+test('a late answer for an earlier Kit copies nothing', async () => {
+  // The document changed while the link was made.
+  const one = linking();
+  one.session.press();
+  one.setKit(PACKAGE);
+  one.asks[0].resolve(made({ link: GIST_LINK }));
+  await settle();
+  assert.deepEqual(one.copies, []);
+  assert.deepEqual(one.views.at(-1), { state: 'stale', message: LINK_STALE });
+  // The review drew another answer meanwhile, with the same text.
+  const two = linking();
+  two.session.press();
+  two.session.reset();
+  two.asks[0].resolve(made({ link: GIST_LINK }));
+  await settle();
+  assert.deepEqual(two.copies, []);
+  assert.deepEqual(two.views.at(-1), { state: 'stale', message: LINK_STALE });
+  // A new document drops what was shown, and Copy again copies nothing then.
+  const three = linking();
+  three.session.press();
+  three.asks[0].resolve(made({ link: GIST_LINK }));
+  await settle();
+  three.copies[0].resolve();
+  await settle();
+  three.session.reset();
+  assert.deepEqual(three.views.at(-1), { state: 'idle' });
+  three.session.again();
+  assert.equal(three.copies.length, 1);
+  // A copy that ends after the document changed says nothing.
+  const four = linking();
+  four.session.press();
+  four.asks[0].resolve(made({ link: GIST_LINK }));
+  await settle();
+  four.session.reset();
+  four.copies[0].resolve();
+  await settle();
+  assert.deepEqual(four.views.at(-1), { state: 'idle' });
+});
+
+test('the page puts the link in as text and an address only, and never in the demo', () => {
+  const source = readFileSync(new URL('../../src/kitden/web/static/js/kit-share.js', import.meta.url), 'utf8');
+  assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(source));
+  assert.match(source, /shareLink\.hidden = [^;]*data\.demo/);
+});

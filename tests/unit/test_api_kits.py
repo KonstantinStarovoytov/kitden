@@ -10,6 +10,8 @@ import logging
 import os
 import re
 import shutil
+import threading
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -37,6 +39,13 @@ from kitden.discovery import (
 from kitden.gateways import data_dir
 from kitden.kit_files import FORMAT, package_file, read_kit_document
 from kitden.kit_files import MAX_BYTES as PACKAGE_MAX_BYTES
+from kitden.kit_link import (
+    GH_FAILED,
+    GH_MISSING,
+    GH_SIGNED_OUT,
+    GH_UNSURE,
+    LINK_SECRET,
+)
 from kitden.kits import KitPlugin, KitServer, KitSkill, compare_kit, export_kit, parse_kit
 from kitden.model import ItemKind, Scope
 from kitden.views import kit_sources
@@ -58,6 +67,7 @@ from kitden.web.app import KIT_BODY, KIT_IDS_BODY, KIT_READERS, create_app
 from tests.conftest import FIXTURES, make_home, write_cursor_fixture_state
 from tests.unit.test_discovery import KIT_REPO, NEWER, SHA, TIDY, kit_github
 from tests.unit.test_kit_files import HOSTILE
+from tests.unit.test_kit_link import fake_gh
 from tests.unit.test_kit_sources import (
     COMMIT,
     MARK,
@@ -1526,3 +1536,117 @@ def test_the_kit_body_leaves_room_for_a_2_mib_package(recipient):
     )
     assert made.status_code == 200, made.text[:200]
     assert [r["key"] for r in made.json()["rows"]] == ["missing"]
+
+
+# --- Share link: the person's own gh makes a secret gist --------------------------------------
+
+GIST_LINK = "https://gist.github.com/someone/0123abcd"
+
+
+@pytest.fixture
+def linker(tmp_path, monkeypatch):
+    """Sandbox A, with a fake `gh` the test writes (gh.write) before it asks."""
+    monkeypatch.setenv("GH_CONFIG_DIR", str(tmp_path / "gh-config"))
+    script = tmp_path / "fake" / "gh"
+    home, _, _ = make_sandbox_a(tmp_path / "a", monkeypatch)
+    with page_for(home, find=found_gh(script)) as page:
+        page.home, page.gh, page.ran = home, script, tmp_path / "fake"
+        yield page
+
+
+def found_gh(script: Path):
+    return lambda name, home: str(script) if name == "gh" and script.exists() else None
+
+
+def link(page, text) -> object:
+    return page.post("/api/kits/link", json={"text": text}, headers=POST)
+
+
+@pytest.mark.parametrize(
+    ("name", "files"),
+    [
+        ("notes", {"SKILL.md": NOTES_MD, "notes.md": "ghp_" + "b" * 36 + "\n"}),
+        ("notes", {"SKILL.md": NOTES_MD, "keys.json": '{"api_key": "abcd1234efgh"}\n'}),
+        ("notes", {"SKILL.md": NOTES_MD, f"sk-{'a' * 20}.md": "Hi.\n"}),
+        ("notes", {"SKILL.md": NOTES_MD + "password: hunter2hunter2\n"}),
+        (f"sk-{'a' * 20}", {"SKILL.md": f"---\nname: sk-{'a' * 20}\n---\nHi.\n"}),
+    ],
+)
+def test_link_refuses_a_document_with_a_secret(linker, name, files):
+    fake_gh(linker.ran, 'echo "https://gist.github.com/someone/0123abcd"')
+    text = package_text(packed(name, files))
+    made = link(linker, text)
+    assert (made.status_code, made.json()) == (422, {"detail": LINK_SECRET})
+    assert not (linker.ran / "args").exists()  # gh never ran
+
+
+def test_link_route(linker, tmp_path, caplog):
+    # Not a string, or not a Kit: refused before gh.
+    for value in (None, 7, ["a"], {"version": 1}):
+        assert link(linker, value).status_code == 400
+    assert (
+        linker.post("/api/kits/link", json={"text": "{}", "x": 1}, headers=POST).status_code == 400
+    )
+    made = link(linker, '{"version": 2}')
+    assert made.status_code == 422 and set(made.json()) == {"detail"}
+    # No gh here.
+    made = link(linker, MIXED)
+    assert (made.status_code, made.json()) == (
+        409,
+        {"detail": GH_MISSING, "help": "https://cli.github.com"},
+    )
+    # Made: the exact text on gh's standard input; the link pinned to its revision.
+    fake_gh(linker.ran, f'echo "zq-gh-noise" >&2\necho "{GIST_LINK}"')
+    made = link(linker, MIXED)
+    assert (made.status_code, made.json()) == (200, {"link": f"{GIST_LINK}/{'a' * 40}"})
+    assert (linker.ran / "stdin").read_bytes() == MIXED.encode()
+    assert "Kitden Kit: Code review" in (linker.ran / "args").read_text()
+    # gh signed out; another failure; an odd answer. gh's words never come back.
+    fake_gh(linker.ran, 'echo "zq-gh-noise" >&2; exit 4')
+    made = link(linker, MIXED)
+    assert (made.status_code, made.json()) == (
+        409,
+        {"detail": GH_SIGNED_OUT, "help": "gh auth login"},
+    )
+    fake_gh(linker.ran, 'echo "zq-gh-noise" >&2; exit 1')
+    made = link(linker, MIXED)
+    assert (made.status_code, made.json()) == (502, {"detail": GH_FAILED})
+    fake_gh(linker.ran, "echo https://example.com/x")
+    made = link(linker, MIXED)
+    assert (made.status_code, made.json()) == (502, {"detail": GH_UNSURE})
+    assert "zq-gh-noise" not in caplog.text
+    # One run at a time: a second press while gh runs is refused, and gh runs once.
+    fake_gh(
+        linker.ran,
+        'echo started > "$d/started"\n'
+        'i=0; while [ ! -e "$d/go" ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done\n'
+        f'echo "{GIST_LINK}"',
+    )
+    (linker.ran / "started").unlink(missing_ok=True)
+    first: list = []
+    running = threading.Thread(target=lambda: first.append(link(linker, MIXED)))
+    running.start()
+    try:
+        deadline = time.monotonic() + 10
+        while not (linker.ran / "started").exists():
+            assert time.monotonic() < deadline, "the fake gh did not start"
+            time.sleep(0.05)
+        made = link(linker, MIXED)
+        assert (made.status_code, made.json()) == (
+            409,
+            {"detail": "Kitden is busy. Try again when it is done."},
+        )
+    finally:
+        (linker.ran / "go").write_text("")
+        running.join(timeout=20)
+    assert first[0].status_code == 200
+
+
+def test_the_demo_runs_no_gh(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    script = tmp_path / "fake" / "gh"
+    fake_gh(script.parent, f'echo "{GIST_LINK}"')
+    with page_for(home, demo_build(home), demo=True, find=found_gh(script)) as page:
+        made = link(page, MIXED)
+    assert (made.status_code, made.json()) == (409, {"detail": KIT_OFFLINE})
+    assert not (script.parent / "args").exists()
