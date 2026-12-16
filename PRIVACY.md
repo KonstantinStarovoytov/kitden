@@ -89,7 +89,7 @@ nothing from it.
   the Library's
   List stay in that tab's memory only: they are not written or logged, a reload ends them, and
   only the review that **Review Kit** opens sends their ids, to Kitden on this computer. The Kit
-  file is saved only when you press **Download**.
+  file is saved only when you press **Download**, and sent only when you press **Share link**.
 
 ## What stays on your computer
 
@@ -172,6 +172,12 @@ nothing from it.
   after a restart the check runs again on the kept copy. An add made from it is an ordinary
   change: its record keeps the check's id and the project, as any add keeps its request. Never
   in the demo.
+- When you press **Share link**, Kitden runs your `gh`, which sends this Kit file to GitHub as
+  a secret gist in your account. Anyone with its address can read it. Kitden does not read or
+  keep your GitHub token. It then asks `gh` for the gist's newest revision, to put it in the
+  link. The file is sent as the review shows it, after Kitden checks it again for anything that
+  looks like a secret (a guess). Kitden shows and keeps nothing `gh` prints, and keeps no link.
+  Never in the demo.
 - When you choose a public copy for a Kit item, to search a catalog with the words in the box.
   The item's name is put in the box; nothing is sent until you first press Search. After that
   the search follows what you type, as in **+ Add**.

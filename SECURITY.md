@@ -68,6 +68,20 @@ each file's text as plain text, never as markup. Kitden does not run the files w
 them. Claude Code may run a skill's `hooks` or `` !`command` `` lines once it loads the skill.
 Kitden guesses this from the text and the check says so: read the files before you add one.
 
+## Share link
+
+**Share link** is the one step where Kitden sends a person's text to another company. On that
+press, `POST /api/kits/link` takes the Kit file the review shows and checks it again before
+anything runs: it must pass the same strict check as an opened Kit, and no name, path or text
+in it may look like a secret, by the same check that leaves a skill out of a Kit with files. A
+file made by hand is checked the same way. The check is a guess: it misses secrets it does not
+know the shape of, so read what the review shows. Only then does Kitden run the person's own
+`gh gist create` once, with the exact bytes on standard input, a secret gist, bound to
+github.com, without any GitHub token or debug switch from Kitden's environment, in a process
+group of its own that is stopped with its helpers after 60 seconds. Kitden never reads or keeps
+a token, never shows or logs what `gh` prints, and never tries again by itself. The page shows
+the link only when it has a gist address's shape. One run at a time; never in the demo.
+
 ## What happens next
 
 Kitden has one maintainer. You get an answer within 7 days. A confirmed problem is fixed in a

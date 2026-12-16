@@ -349,9 +349,16 @@ you tick any, **Pick skills by task…** to gather them in the List instead.
   the reason, when a file cannot travel (a script, a link, another type), when it may hold a
   secret, or when the Kit would be too large. The secret check is a guess.
 - **Technical details** show each item's repository, commit and folder, and the file's name,
-  before you save. **Download** saves the file in your browser. The file is not sent anywhere,
-  and nothing is kept when you close the panel. After a rescan, or any change of items, project
-  or client, make the Kit again.
+  before you save. **Download** saves the file in your browser and sends it nowhere. Nothing is
+  kept when you close the panel. After a rescan, or any change of items, project or client, make
+  the Kit again.
+- **Share link** puts the same file in a secret gist in your own GitHub account, with your
+  GitHub CLI (`gh`), and copies its address. Anyone with the link can read the Kit. GitHub keeps
+  every edit of a gist, and anyone who can read it can copy it. Deleting the gist stops the link
+  after some minutes, not at once. The copied link names one revision; a link without one may
+  show an older version for some minutes after an edit. Kitden checks the file for secrets again
+  first; that check is a guess. Without `gh`, or when it is not signed in or cannot make gists,
+  the page says so and **Details** show the command to fix it. Not in the demo.
 
 **Gather skills by task.** In Library → List, pick a task. A Kit holds skills of one project and
 one client; when Kitden cannot tell which, **Choose project and client…** asks. Add the task's
@@ -359,7 +366,7 @@ skills with the button next to **Task**, or single rows, and **Kit · N** lists 
 every task. Nothing is installed. If the task's skills are only in another client, **Use Cursor**
 (or that client's name) switches the Kit to that client; nothing is added or installed.
 **Review Kit** shows the same lists, Name and **Include files**, for example "5 ready · 1 left
-out", and **Download** saves the file only when you press it. **Edit Kit** returns to the List
+out", and **Download** or **Share link** acts only when you press it. **Edit Kit** returns to the List
 with your picks, search and task as they were. The picks stay in this tab only; a reload ends
 them. The file holds no task.
 

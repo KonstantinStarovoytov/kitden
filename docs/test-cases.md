@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-110 cases with a test · 8 with no test yet.
+111 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1100,7 +1100,7 @@ How to read it:
 </details>
 
 <details>
-<summary><b>Share setup</b> · 12</summary>
+<summary><b>Share setup</b> · 13</summary>
 
 These run on two sandbox homes made from the test fixtures, with an offline catalog: A shares, B
 compares.
@@ -1277,6 +1277,21 @@ compares.
 | 3 | Open the private skill's **Details** | `SKILL.md` with its size, and its text as written |
 | 4 | Open **Technical details**; **Download** | "kitden-kit-website.json"; the file is byte for byte the server's text, named "website", without the token |
 | 5 | **Back**, then **Make Kit** | **Include files** is off again; the request has no `with_files` |
+
+</details>
+<details>
+<summary>L110. Share link copies a gist address, or says why it cannot</summary>
+
+**Why:** a Kit could reach GitHub other than as reviewed, a missing scope could look like a link, or "Link copied" could show when nothing was copied<br>
+**Test:** `test_kits.py::test_share_link_copies_a_gist_address_or_says_why`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: A with a fake `gh` that has no gist scope; the clipboard can be read. Library on website → **Share setup…**; tick review; **Make Kit** | **Share link** beside **Download**; "Anyone with the link can read this Kit." |
+| 2 | **Share link** | The request holds only the Kit's text, which `gh` gets byte for byte; "The GitHub CLI cannot make gists yet."; **Details** show `gh auth refresh -h github.com -s gist`; **Download** stays; no **Copy again** |
+| 3 | The fake `gh` can make gists; **Share link** | "Link copied"; the clipboard holds the gist's address with its revision; **Copy again**; **Open on GitHub** opens it in a new tab; **Details** show the address; the fact line stays |
+| 4 | **Copy again** | "Link copied" |
 
 </details>
 

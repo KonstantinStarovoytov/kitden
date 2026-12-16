@@ -66,6 +66,8 @@ What Kitden does today and what comes next. Ideas and bugs:
   panel while it scrolls (#369).
 - **Kit with files:** name a Kit, put your own skills' text files in it, and compare and add
   them through the tray (#374).
+- **Share link:** **Review Kit** can put the Kit file in a secret gist in your own GitHub
+  account with your `gh`, and copy the link. Anyone with the link can read it.
 - **The demo makes a Kit file:** the demo's `code-review` skill is a public copy, so a Kit made
   in the demo names it; its other skills are left out with the reason (#370).
 - **Kitden from pixi:** a copy from `pixi global install kitden` gets `pixi global update kitden`
