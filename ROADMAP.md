@@ -67,7 +67,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 - **Make Kit and Download stay in view:** in a long list they stay at the bottom of the
   panel while it scrolls (#369).
 - **Kit with files:** name a Kit, put your own skills' text files in it, and compare and add
-  them through the tray (#374).
+  them through the tray (#374, #375).
 - **The demo makes a Kit file:** the demo's `code-review` skill is a public copy, so a Kit made
   in the demo names it; its other skills are left out with the reason (#370).
 - **Kitden from pixi:** a copy from `pixi global install kitden` gets `pixi global update kitden`
