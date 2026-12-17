@@ -34,27 +34,43 @@ def _item(page, who, name, scope="user"):
     return next(i for i in items if (i["client"], i["name"], i["scope"]) == (who, name, scope))
 
 
-def _rows(page):
-    return {r["name"]: r for r in page.get("/api/library?kind=mcp_server").json()["rows"]}
+def _offers(page, name):
+    """What the page decides for "Add to <client>" (`outsideCard` in gateway-details.js): the
+    row's server is outside the gateway, the clients without it are the ones that can get it,
+    and `cannot_add` names the reason a client cannot. Returns {client: item id or reason}."""
+    view = page.get("/api/gateway-view").json()["groups"]
+    assert any(row["name"] == name for group in ("move", "local") for row in view[group])
+    definitions = page.get(f"/api/explain?name={name}&kind=mcp_server").json()["definitions"]
+    source = next(
+        d for d in definitions if d["scope"] == "user" and "mcp.remove_direct" in d["actions"]
+    )
+    have = {d["client"] for d in definitions}
+    columns = [c["id"] for c in page.get("/api/map").json()["columns"]]
+    return {c: source["cannot_add"].get(c) or source["id"] for c in columns if c not in have}
 
 
-def test_the_library_offers_add_for_a_direct_server_another_client_lacks(home):
+def test_the_page_offers_add_for_a_direct_server_another_client_lacks(home):
     with page_for(home) as page:
-        rows = _rows(page)
         github = _item(page, "claude_code", "github")["id"]
-        for client in ("codex", "cursor"):
-            add = rows["github"]["cells"][client]["add"]
-            assert (add["action"], add["label"], add["item"]) == ("mcp.add", "+ Add", github)
-            assert rows["github"]["cells"][client]["reason"] is None
-        n8n = _item(page, "cursor", "n8n-mcp")["id"]  # a local server is copied too
-        assert rows["n8n-mcp"]["cells"]["claude_code"]["add"]["item"] == n8n
+        assert _offers(page, "github") == {"codex": github, "cursor": github}
+        # A local server is copied too.
+        n8n = _item(page, "cursor", "n8n-mcp")["id"]
+        assert _offers(page, "n8n-mcp") == {"claude_code": n8n, "codex": n8n}
         # Names match exactly: Cursor's Neon is not Codex's neon.
         neon = _item(page, "codex", "neon")["id"]
-        assert rows["neon"]["cells"]["cursor"]["add"]["item"] == neon
-        # A server that is turned off has no source to copy.
-        assert rows["aseprite"]["cells"]["claude_code"]["add"] is None
-        # A project entry is shown only in a project view; it is no source.
-        assert "docs" not in rows
+        assert _offers(page, "neon")["cursor"] == neon
+        # The offered Add is one the preview accepts.
+        assert _add(page, github, "codex").status_code == 200
+        # A server that is turned off has no source to copy: a reason, and a 422 with it.
+        off = "The entry is turned off; turn it on first."
+        assert _offers(page, "aseprite") == {"claude_code": off, "cursor": off}
+        refused = _add(page, _item(page, "codex", "aseprite")["id"], "claude_code")
+        assert (refused.status_code, refused.json()["detail"]) == (422, off)
+        # A project entry is no source: it is not offered anywhere.
+        names = [
+            r["name"] for g in page.get("/api/gateway-view").json()["groups"].values() for r in g
+        ]
+        assert "docs" not in names
 
 
 def test_adding_a_server_to_another_client_previews_applies_and_undoes(home):
@@ -83,7 +99,8 @@ def test_adding_a_server_to_another_client_previews_applies_and_undoes(home):
             "http_headers": {"Authorization": "Bearer SENTINEL_SECRET_GITHUB"},
         }
         assert "# Owner comment: keep me" in text
-        assert _rows(page)["github"]["cells"]["codex"]["state"] == "on"
+        github_row = next(r for r in page.get("/api/map").json()["rows"] if r["name"] == "github")
+        assert github_row["cells"]["codex"]["state"] == "on"
         assert "SENTINEL" not in page.get("/api/changes").text
         undone = page.post(f"/api/changes/{change['id']}/undo", headers=POST).json()
         assert undone["state"] == "undone"
@@ -149,8 +166,9 @@ def test_project_entries_and_kitdens_own_entry_are_refused(home):
         assert _add(page, kitden["id"], "codex").json()["detail"] == (
             "Kitden's own entry stays in each client."
         )
-        rows = _rows(page)
-        assert all(c["add"] is None for c in rows["kitden"]["cells"].values())
+        # Nothing offers it: the gateway view does not list Kitden's own entry.
+        groups = page.get("/api/gateway-view").json()["groups"]
+        assert "kitden" not in [r["name"] for g in groups.values() for r in g]
 
 
 def test_an_unknown_item_or_no_client_is_refused(home):
