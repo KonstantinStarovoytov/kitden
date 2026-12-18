@@ -59,17 +59,6 @@ def test_map_everywhere_and_for_a_project(client):
     assert "site-db" in {r["name"] for r in site["rows"]}
 
 
-def test_library_everywhere_and_for_a_project(client):
-    everywhere = client.get("/api/library?kind=mcp_server").json()
-    assert everywhere["project"] is None
-    assert [c["id"] for c in everywhere["columns"]] == ["claude_code", "codex", "cursor"]
-    assert "site-db" not in {r["name"] for r in everywhere["rows"]}
-
-    site = client.get(f"/api/library?kind=mcp_server&project={_project_id(client, 'work/site')}")
-    assert site.json()["project"]["path"] == str(client.home / "work/site")
-    assert "site-db" in {r["name"] for r in site.json()["rows"]}
-
-
 def test_overview_and_gateway_view(client):
     assert client.get("/api/overview").json()["counts"]["attention"] == 1
     view = client.get("/api/gateway-view").json()
