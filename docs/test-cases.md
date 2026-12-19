@@ -3629,7 +3629,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Gateway
 
-12 cases with a test · 8 with no test yet.
+13 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>The map's stacks</b> · 1</summary>
@@ -3852,6 +3852,28 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 2 | Cmd or Ctrl click the list_issues name, then press Escape | While it is picked, the pick bar says "1 selected" and the button is hidden; after Escape the button shows again |
 | 3 | Click **Turn off 1 not used** | The tray says "Turn off 1 tool of tracker in all projects", with **Apply** and **Cancel** (one row); the gateway's settings file is unchanged |
 | 4 | Click **Apply** | **Undo** shows; the settings turn create_issue off for all projects; its switch is off, its line says "May write"; the button is gone |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>A rule in a project</b> · 1</summary>
+
+<details>
+<summary>G13. A project's tool rule says it covers calls through Kitden, and Cancel changes nothing</summary>
+
+**Why:** A person would read a project's rule as full protection while a client's direct entry for the same server stays as it is.<br>
+**Test:** `test_gateway_routes.py::test_project_tool_scope_and_cancel`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Gateway map for the project atlas | The project picker says "atlas" |
+| 2 | Click the files server, then press Enter on its write_file tool | Details say "can't call this tool through Kitden in atlas" |
+| 3 | Press Escape | Focus is back on the write_file tool |
+| 4 | Press Enter on the read_file tool and click **Turn off in atlas…** | The tray names read_file and atlas and says "Claude Code and Codex: Off through Kitden."; the gateway's settings file is unchanged |
+| 5 | Click **Cancel** in the tray | The tray no longer names read_file; the gateway's settings file is unchanged |
 
 </details>
 

@@ -379,14 +379,20 @@ function showChooser(change, previewBody, note, from) {
 
 // The after line's client chips, and its notes, each once. An entry may have only a note (a
 // tool rule when no client uses the Kitden gateway yet).
-export function afterParts(entries) {
-  return { chips: entries.filter((e) => e.client), notes: [...new Set(entries.map((e) => e.note).filter(Boolean))] };
+export function afterParts(entries, action) {
+  const rule = action === "gateway.rule" || action === "gateway.rules";
+  const chips = entries.filter((e) => e.client).map((entry) => {
+    // A project rule leaves a client's own route alone. Keep "Follows atlas" as it is.
+    if (!rule || !["On", "Off"].includes(entry.word)) return entry;
+    return { ...entry, word: `${entry.word} through Kitden` };
+  });
+  return { chips, notes: [...new Set(entries.map((e) => e.note).filter(Boolean))] };
 }
 
 // "After: [CC] Claude Code ● Off · [CU] Cursor ● Loads once", in the Library's sockets.
 // An entry with a note (a client that would load a skill twice) gets its one line below.
-function afterLine(entries) {
-  const { chips, notes } = afterParts(entries);
+function afterLine(entries, action) {
+  const { chips, notes } = afterParts(entries, action);
   const box = el("div");
   if (chips.length) {
     const line = el("div", "after");
@@ -423,7 +429,7 @@ function reviewBody(change, previewBody, note, onChoose) {
   // The After line may say the same as the note (Disconnect's own words): it is shown once.
   const afterNotes = afterParts(change.after || []).notes;
   if (note && !afterNotes.includes(note)) body.append(callout(note));
-  if (change.after && change.after.length) body.append(afterLine(change.after));
+  if (change.after && change.after.length) body.append(afterLine(change.after, change.action));
   if (change.shared_file_warning) body.append(callout("This edits a project file that is usually shared through git."));
   if (change.align && onChoose) body.append(alignSection(change, onChoose));
   // The result comes first; the file change and the command wait behind one summary.

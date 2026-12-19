@@ -440,23 +440,25 @@ test("in a project the tool panel says what the project follows, or its own rule
   assert.deepEqual([parent.facts[1].text, parent.facts[2].value], ['On · from atlas', 'From atlas']);
   assert.equal(parent.why, "web follows atlas's rule: on.");
   assert.deepEqual(actionsOf(parent), [['Turn off in web…', true], ['Turn on for all projects…', false]]);
+  const blocked = at('m', 'mcp-gateway', { state: 'off', effective: 'off', origin: 'project' });
+  assert.match(blocked.why, /^Claude Code and Codex can't call this tool through Kitden in mcp-gateway\./);
   // atlas has a rule of its own: back to the shared rule, or the rule for all projects.
   const own = at('a', 'atlas', { state: 'on', effective: 'on', origin: 'project' });
   assert.deepEqual([own.facts[1].text, own.facts[2].value, own.facts[2].accent], ['On in this project', 'This project · atlas', true]);
-  assert.equal(own.why, 'Claude Code and Codex can call this tool in atlas. Every other project still has it off, except web, where it is on.');
+  assert.equal(own.why, 'Claude Code and Codex can call this tool through Kitden in atlas. Every other project still has it off, except web, where it is on.');
   assert.deepEqual(actionsOf(own), [['Follow all projects…', true], ['Turn on for all projects…', false]]);
   assert.deepEqual(own.actions[0].body, { action: 'gateway.rule', targets: [], params: { server: 'github', tool: 'push_files', state: null, project: 'a' } });
   assert.deepEqual(moreOf(own), ['Turn on in some projects…']);
   // With every other project at the shared state, no except; a parent folder's rule leads back to it.
   const alone = toolCard(tool({ state: 'on', effective: 'on', origin: 'project' }), HELD_GITHUB, { linked: LINKED, picked: 'w', folder: 'web', detail: { shared: 'on', follows: 'atlas' }, rules: rulesFor({ a: 'on', m: 'on', w: 'off' }, { own: ['w'] }), projects: CHOICE });
-  assert.equal(alone.why, "Claude Code and Codex can call this tool in web. Every other project has it on.");
+  assert.equal(alone.why, "Claude Code and Codex can call this tool through Kitden in web. Every other project has it on.");
   assert.equal(alone.actions[0].label, 'Follow atlas…');
   // atlas turns the server on, which is off for all projects: other projects call the tool only
   // where they turn the server on too.
   const serverOff = { ...rulesFor({ a: 'on', m: 'on', w: 'on' }, { own: ['a'] }), shared: 'off' };
   serverOff.projects = serverOff.projects.map((p) => ({ ...p, server: p.id === 'm' ? 'off' : 'on' }));
   const atlasOn = toolCard(tool({ state: 'on', effective: 'on', origin: 'project' }), HELD_GITHUB, { linked: LINKED, picked: 'a', folder: 'atlas', detail: { shared: 'on' }, rules: serverOff, projects: CHOICE });
-  assert.equal(atlasOn.why, 'Claude Code and Codex can call this tool in atlas. Every other project still has it off, except web, where it is on.');
+  assert.equal(atlasOn.why, 'Claude Code and Codex can call this tool through Kitden in atlas. Every other project still has it off, except web, where it is on.');
   // A project's own rule says no client when none uses the gateway; what a project follows needs no client.
   assert.equal(at('a', 'atlas', { state: 'on', effective: 'on', origin: 'project' }, []).why, 'No client uses the Kitden gateway yet.');
   assert.equal(at('m', 'mcp-gateway', {}, []).why, 'mcp-gateway follows the shared rule: off.');
@@ -501,13 +503,13 @@ test('Projects with a rule of their own lists each and Show picks it', async () 
 test('a tool of a server that is off says so and offers nothing', () => {
   const card = toolCard(tool({ state: 'on', effective: 'off', why: 'server_off' }), { name: 'files', kind: 'local', state: 'off' }, { linked: LINKED, picked: 'w', folder: 'web', detail: {} });
   assert.deepEqual([card.facts[0].value, card.facts[1].text], ['files · Local', 'Off · server off']);
-  assert.equal(card.why, 'files is off in web, so none of its tools can be called.');
+  assert.equal(card.why, 'files is off in web, so none of its tools can be called through Kitden.');
   assert.deepEqual(card.actions.map((a) => a.label), ['Open files']);
   assert.equal(typeof card.actions[0].run, 'function');
   // With All projects: off by the shared rule, and the projects that turn the server on.
   const rules = rulesFor({ a: 'on', m: 'on', w: 'on' }, { shared: 'off', server: { a: 'on', m: 'off', w: 'on' } });
   const shared = toolCard(tool({ state: 'on', effective: 'off', why: 'server_off' }), { name: 'files', kind: 'local', state: 'off' }, { linked: LINKED, picked: '', folder: '', detail: { shared: 'on' }, rules });
-  assert.equal(shared.why, 'files is off by the shared rule, so none of its tools can be called. 2 projects decide otherwise.');
+  assert.equal(shared.why, 'files is off by the shared rule, so none of its tools can be called through Kitden. 2 projects decide otherwise.');
   // Its projects with a rule of their own still show, each with Show.
   const own = toolCard(tool({ state: 'on', effective: 'off', why: 'server_off' }), { name: 'files', kind: 'local', state: 'off' }, { linked: LINKED, picked: '', folder: '', detail: { shared: 'on' }, rules: { ...rules, projects: rules.projects.map((p) => ({ ...p, own: p.id === 'a' ? ['push_files'] : [] })) }, projects: CHOICE });
   assert.deepEqual(own.list.children.slice(1).map((row) => row.children.map((part) => part.dataset.icon || textOf(part))), [['folder', 'atlas', 'On', 'Show']]);
@@ -1443,7 +1445,7 @@ test('a link says what it joins, where it is written and what its button does', 
   // A server a client sets up on its own: a direct route, which can lose that client's entry.
   const direct = linkCard(linkFor('client:claude_code>outside:move:github'), { linked: LINKED, view: FILES_VIEW });
   assert.deepEqual([direct.id, facts(direct).slice(2)], ['Direct route', [['State', 'In place'], ['Written in', "Claude Code's settings"]]]);
-  assert.equal(textOf(direct.why), "Claude Code calls github on its own. Kitden's rules don't reach it.");
+  assert.equal(textOf(direct.why), "Claude Code has a direct entry for github. Kitden's rules don't reach it. Tool access is unknown.");
   assert.deepEqual(labels(direct), ['Remove github from Claude Code…']);
   // Its button adds the change, as the link's × does, and the panel says it waits; a second press
   // takes it out.
@@ -1455,6 +1457,19 @@ test('a link says what it joins, where it is written and what its button does', 
     assert.deepEqual(tray.rows, []);
     assert.deepEqual([lamp, remove].map(textOf), ['In place', 'Disconnect Codex…']);
   });
+});
+
+test('a direct entry can be off in one client or have an unknown state', () => {
+  const direct = linkFor('client:claude_code>outside:move:github');
+  const unknown = linkCard({ ...direct, unk: true });
+  assert.deepEqual(facts(unknown)[2], ['State', 'Not known']);
+  assert.match(textOf(unknown.why), /state is unknown/);
+  const row = { ...direct.to.row, off: ['claude_code'], columns: ['claude_code', 'codex'] };
+  const off = linkCard({ ...direct, unk: true, to: { ...direct.to, row } });
+  assert.deepEqual(facts(off)[2], ['State', 'Off']);
+  assert.equal(textOf(off.why), 'The direct entry for github is off in Claude Code.');
+  const mixed = outsideCard(row, 'move', [], { view: VIEW, clients: FOUND });
+  assert.match(mixed.why, /^Claude Code and Codex have github set up/);
 });
 
 test('a bypass link opens its panel with its remove', () => {

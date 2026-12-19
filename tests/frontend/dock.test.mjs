@@ -413,6 +413,16 @@ test('rowWords is the title of the change and its outcome, else the note', () =>
   assert.equal(rowWords({ ...remove, after }, {}, 'A note.', 'Turns off all of plug: 2 skills.').detail, 'Turns off all of plug: 2 skills. Claude Code: Off.');
 });
 
+test('a gateway switch names its route in the preview without changing other outcomes', () => {
+  const after = ['claude_code', 'codex'].map((client) => ({ client, state: 'off', word: 'Off' }));
+  for (const action of ['gateway.rule', 'gateway.rules']) {
+    assert.equal(outcomeLine({ action, after }), 'Claude Code and Codex: Off through Kitden.');
+  }
+  assert.equal(outcomeLine({ action: 'plugin.disable', after }), 'Claude Code and Codex: Off.');
+  const follows = [{ client: 'codex', word: 'Follows atlas' }];
+  assert.equal(outcomeLine({ action: 'gateway.rule', after: follows }), 'Codex: Follows atlas.');
+});
+
 test("the kitden entry's row says what comes or goes with it, in the preview's words", () => {
   // "Claude Code: Removed." read smaller than what Apply does (round 4, R4C-2).
   const note = "Claude Code loses the Kitden gateway's 2 servers and Kitden's own read of your setup. Servers it sets up on its own stay.";
