@@ -1,0 +1,103 @@
+// Two clients compared on the Library map: which client presses make a pair, what the server says
+// the two do not have the same, the map's tree for the pair, its words and its counts. Pure:
+// library-map.js asks the server and draws. What differs is the server's rule alone
+// (views/library.py `differs`): the page never decides that two cells differ.
+
+const CLIENT = "client:";
+const ITEM = "item:";
+
+// A client's id from its block id.
+const clientOf = (blockId) => blockId.slice(CLIENT.length);
+
+// What a press on a client does to the pair and the selection. One of the pair lets go and the
+// other stays selected alone; a third takes the place of the one picked first; a second client
+// pressed while one is selected makes a pair. Else it is the map's own select and let go.
+export function nextPair(pair, selected, pressed) {
+  if (pair) {
+    if (pair.includes(pressed)) return { pair: null, selected: pair.find((id) => id !== pressed) };
+    return { pair: [pair[1], pressed], selected: null };
+  }
+  if (selected === pressed) return { pair: null, selected: null };
+  if (selected && selected.startsWith(CLIENT)) return { pair: [selected, pressed], selected: null };
+  return { pair: null, selected: pressed };
+}
+
+// The items of a `/api/library-list?show=diff` answer for the pair, by item id: their cells, and
+// `inside` when the item's own cells are the same for the two (so it is there for a part).
+export function differing(answer, pair) {
+  const [first, second] = pair.map(clientOf);
+  const diff = new Map();
+  for (const group of answer.groups) {
+    for (const entry of group.items) {
+      const state = (client) => (entry.cells[client] || {}).state;
+      diff.set(entry.id, { cells: entry.cells, inside: state(first) === state(second) });
+    }
+  }
+  return diff;
+}
+
+const WORDS = { off: "Off in", unk: "Not known in", review: "Needs review in" };
+
+// The words an item needs beside its lines, or null when a line says it all: the first client of
+// the pair that is off, not known or needs review, else "Differs inside" for a part.
+export function pairWords(entry, pair, names) {
+  for (const blockId of pair) {
+    const client = clientOf(blockId);
+    const words = WORDS[(entry.cells[client] || {}).state];
+    if (words) return `${words} ${names[client]}`;
+  }
+  return entry.inside ? "Differs inside" : null;
+}
+
+// The items the pair's map keeps: those the answer has, and those a change in the tray waits for.
+function keptItems(model, diff) {
+  return model.blocks.filter((b) => b.id.startsWith(ITEM) && (diff.has(b.item && b.item.id) || b.rows || b.leaving));
+}
+
+// The map's tree for the pair: every client; the kept items, their groups and what they hold;
+// only the pair's lines. A kept item with words says them as its meta, and a row with words is
+// drawn as a card. The words name the clients as their blocks do. `model` is never changed.
+export function compareTree(model, pair, diff) {
+  const byId = new Map(model.blocks.map((b) => [b.id, b]));
+  const names = Object.fromEntries(pair.map((id) => [clientOf(id), byId.get(id).name]));
+  const kept = new Set(keptItems(model, diff).map((b) => b.id));
+  const reachesKept = (block) => {
+    for (let b = block; b; b = byId.get(b.parent)) if (kept.has(b.id)) return true;
+    return false;
+  };
+  const shown = new Set(model.blocks.filter((b) => b.id.startsWith(CLIENT) || reachesKept(b)).map((b) => b.id));
+  // A kept item's groups stay too.
+  for (const id of kept) for (let b = byId.get(byId.get(id).parent); b; b = byId.get(b.parent)) shown.add(b.id);
+  const blocks = model.blocks.filter((b) => shown.has(b.id)).map((b) => {
+    const entry = kept.has(b.id) && b.item && diff.get(b.item.id);
+    const words = entry && pairWords(entry, pair, names);
+    if (!words) return b;
+    const card = { ...b, meta: words };
+    if ("label" in card) {
+      delete card.label;
+      delete card.h;
+    }
+    return card;
+  });
+  const links = model.links.filter((l) => (!l.from.startsWith(CLIENT) || pair.includes(l.from)) && shown.has(l.from) && shown.has(l.to));
+  return { ...model, blocks, links };
+}
+
+// How many of the items the map keeps for the pair are on only in the first client, only in the
+// second, and the rest (off, not known or needs review in one, or different inside). An item
+// kept only for a change in the tray is not counted.
+export function pairCounts(model, pair, diff) {
+  const [first, second] = pair.map(clientOf);
+  const absent = (state) => state === "none" || state === "via";
+  const counts = { first: 0, second: 0, other: 0 };
+  for (const block of keptItems(model, diff)) {
+    const entry = diff.get(block.item && block.item.id);
+    if (!entry) continue;
+    const a = (entry.cells[first] || {}).state;
+    const b = (entry.cells[second] || {}).state;
+    if (a === "on" && absent(b)) counts.first += 1;
+    else if (b === "on" && absent(a)) counts.second += 1;
+    else counts.other += 1;
+  }
+  return counts;
+}
