@@ -326,8 +326,8 @@ export function pressLibraryAdd(node) {
 // Details of a selection (library-details.js): `fn(id)` on a select (a block's id or a link's key),
 // `fn("pair")` while two clients are compared and no card is open, `fn(null)` once nothing at all
 // is selected, and `fn(id or null, { follow: true })` once another project is drawn in place: the
-// same selection, or null when that project does not have it. `fn("pair", { follow: true })` when the
-// pair's answer comes, or another project is drawn, with no card open: open Details of the pair
+// same selection, or null when that project does not have it. With a pair on and no card open, the
+// pair's answer or another project sends `fn("pair", { follow: true })`: the pair's open Details
 // draw again.
 let selectHook = null;
 export function onLibrarySelect(fn) {
@@ -385,9 +385,15 @@ export function leaveLibraryMap() {
   onMap.view = null;
 }
 
-// Map | List lets go of what the map has selected.
-export function letGoLibraryMap() {
-  if (onMap.selected) letGo();
+// Map | List lets go of what the map has selected, and of the pair whole (`pair`): Details close
+// and the address drops it. "+ Add" keeps the pair.
+export function letGoLibraryMap({ pair = false } = {}) {
+  if (pair && onMap.pair) {
+    onMap.selected = null;
+    setCompare(null);
+    drawPair();
+    if (selectHook) selectHook(null);
+  } else if (onMap.selected) letGo();
 }
 
 // Draws the Map under the page head (`head`, library.js): the lede, the scope bar and the map, and

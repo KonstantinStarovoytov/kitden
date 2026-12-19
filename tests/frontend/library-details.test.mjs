@@ -1268,7 +1268,8 @@ async function comparingMap(fn) {
   } finally {
     globalThis.fetch = plain;
     data.clients = was;
-    // Closing the pair's Details lets the pair go: the map draws again, and its motion ends here.
+    // Closing the pair's Details lets the pair go, and the map draws again with motion: the flush
+    // ends that motion here. Without it the motion waits on the test's clock and the run never ends.
     if (isPanelOpen()) closePanel({ instant: true, focus: false });
     await flush();
     Object.assign(state, { compare: '', selected: null });
@@ -1349,5 +1350,44 @@ test("another project keeps the pair's Details: no counts while its answer is re
       state.project = '';
       data.scope.libraryMap = '';
     }
+  });
+});
+
+// Map | List lets the pair go whole, as it lets a selection go: Details close and the address drops
+// it, and the List draws.
+async function switchToList(box) {
+  press(node(main, 'view:list'));
+  await flush();
+  assert.equal(state.mode, 'list');
+  main.replaceChildren();
+  renderLibrary(main);
+  await flush();
+  assert.equal(map(), null);
+  assert.equal(box.isConnected, false);
+  assert.ok(texts(main).includes('Library'));
+}
+
+test('Map | List with a card open inside a pair lets the pair go and closes Details', async () => {
+  await comparingMap(async ({ box, pressOn, answer }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    await pressOn('item:p2');
+    assert.deepEqual(panelState.current, { type: 'library', id: 'item:p2' });
+    await switchToList(box);
+    assert.deepEqual([isPanelOpen(), state.compare], [false, '']);
+    assert.ok(!hashFor(state).includes('compare='));
+  });
+});
+
+test("Map | List with only the pair's card open lets the pair go and closes Details", async () => {
+  await comparingMap(async ({ box, pressOn, answer }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
+    await switchToList(box);
+    assert.deepEqual([isPanelOpen(), state.compare], [false, '']);
+    assert.ok(!hashFor(state).includes('compare='));
   });
 });
