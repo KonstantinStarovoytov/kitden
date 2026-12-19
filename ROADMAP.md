@@ -11,7 +11,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 - **Direct connections read true on the Gateway:** a line to a server outside the gateway
   goes around the house, its panel says when the entry is off or its state is not known, and
-  tool details and the preview say that a rule covers calls through Kitden only.
+  tool details and the preview say that a rule covers calls through Kitden only (#385).
 
 ### 2.0.0
 
@@ -1108,8 +1108,7 @@ ships yet.
 Left for later in the alignment plan's phase notes:
 
 - Gateway map: a long count or tag can still run out of its block; while blocks move, a link's ×
-  can jump along it; links that run behind the gateway block look as if they enter it (owner to
-  decide).
+  can jump along it.
 - Gateway: the Map | List pill takes a key while another project is read.
 - The rail's Overview label gives way with "…" at a three-digit count.
 - Add a server: ask each remote server once per tray whether it signs in; read the list once per
