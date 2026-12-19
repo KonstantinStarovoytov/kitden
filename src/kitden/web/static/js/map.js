@@ -10,7 +10,8 @@
 // - blocks: [{ id, column, parent, kind, name, meta, state, tag, count, grip, action, details, h,
 //   icon, before, rowGap, lamp, wait, stats, projects, ports, takeOut, title, leaving, pageName }]. The
 //   children of a block are the blocks whose `parent` it is. A block with an `h` is that high,
-//   whatever its column says. A group block is a caption at the top of its stack (a button when it
+//   whatever its column says. Wide, `align` can centre it on an earlier column's block if there
+//   is room. A group block is a caption at the top of its stack (a button when it
 //   has `details`), CAPTION_H high unless `h` says otherwise; its words after a " · " are quiet;
 //   `pageName`, its words while it pages (layoutTree); its children sit under it, in its column,
 //   and always show, or with `folds` (a group of servers, plugins or skills) in a stack of cards
@@ -463,6 +464,8 @@ export function layoutTree(model, { open = new Set(), pages = new Map(), spread 
       if (!parent) {
         // Wide, a block sits `before` more space under the one above it.
         if (!narrow && block.before && blocks.length > first) y += block.before;
+        const across = !narrow && block.align && placed.get(block.align);
+        if (across) y = Math.max(y, middle(across) - (block.h ?? sizes.get(column.id).h) / 2);
         y = stack(block, left, w, y, null) + row;
         continue;
       }
@@ -513,13 +516,18 @@ export function layoutTree(model, { open = new Set(), pages = new Map(), spread 
     const child = byId.get(link.to);
     const rail = narrow && child.parent === link.from && child.column !== byId.get(link.from).column;
     const drawn = { from: link.from, to: link.to, kind: link.kind, shape: rail ? "rail" : link.kind === "direct" ? "step" : "curve", ...flagsOf(link) };
-    if (link.kind === "direct") drawn.chan = narrow ? NARROW_CHANNEL : CHANNELS[places.indexOf(link.to) % CHANNELS.length];
-    drawn.d = linkPath(drawn, from, to);
     links.push(drawn);
   }
-  for (const drawn of merged.values()) {
-    drawn.shape = drawn.kind === "direct" ? "step" : "curve";
-    if (drawn.kind === "direct") drawn.chan = narrow ? NARROW_CHANNEL : CHANNELS[places.indexOf(drawn.to) % CHANNELS.length];
+  // Direct lines, including a stack's and a move in preview, must clear the house
+  // or its first-run slot. Keep the same box while the two ends move.
+  const gateway = lined.size && model.blocks.find((block) => block.column === "gateway");
+  const house = gateway ? placed.get(gateway.id) : null;
+  for (const drawn of links) {
+    if (drawn.stack) drawn.shape = drawn.kind === "direct" ? "step" : "curve";
+    if (drawn.kind === "direct") {
+      drawn.chan = narrow ? NARROW_CHANNEL : CHANNELS[places.indexOf(drawn.to) % CHANNELS.length];
+      drawn.avoid = house;
+    }
     drawn.d = linkPath(drawn, placed.get(drawn.from), placed.get(drawn.to));
   }
   const height = blocks.reduce((most, block) => Math.max(most, block.y + block.h), 0);
@@ -549,7 +557,7 @@ export function linkDashed(link) {
 // A link's SVG path between the boxes of its two blocks ({ x, y, w, h }) by its shape.
 export function linkPath(link, from, to) {
   if (link.shape === "rail") return railPath(from, to);
-  return link.shape === "step" ? elbow(from, to, link.chan) : curve(from, to);
+  return link.shape === "step" ? elbow(from, to, link.chan, link.avoid) : curve(from, to);
 }
 
 // The point at t (0 to 1) of the curve through `points` (de Casteljau).
@@ -802,15 +810,25 @@ function curve(a, b) {
   return `M ${x1} ${y1} C ${x1 + handle} ${y1}, ${x2 - handle} ${y2}, ${x2} ${y2}`;
 }
 
-// Right angles with round corners: out of `a`, right to its channel, down (or up) and into `b`.
-// Level with `b` it is one straight line.
-function elbow(a, b, chan = CHANNELS[0]) {
+// A rounded step between two horizontal stretches. Short steps use smaller corners.
+function step(x, from, to) {
+  if (from === to) return "";
+  const r = Math.min(BEND, Math.abs(to - from) / 2);
+  const dy = Math.sign(to - from) * r;
+  return ` H ${x - r} Q ${x} ${from} ${x} ${from + dy} V ${to - dy} Q ${x} ${to} ${x + r} ${to}`;
+}
+
+// A direct route usually turns once beside the client. If the last stretch would
+// cross the gateway, pass its nearer edge and turn back beside the server.
+function elbow(a, b, chan = CHANNELS[0], house) {
   const [x1, y1, x2, y2] = [a.x + a.w, middle(a), b.x, middle(b)];
-  const turn = x1 + chan;
-  if (Math.abs(y2 - y1) < 1) return `M ${x1} ${y1} H ${x2}`;
-  const r = Math.min(BEND, Math.abs(y2 - y1) / 2);
-  const s = Math.sign(y2 - y1);
-  return `M ${x1} ${y1} H ${turn - r} Q ${turn} ${y1} ${turn} ${y1 + s * r} V ${y2 - s * r} Q ${turn} ${y2} ${turn + r} ${y2} H ${x2}`;
+  let y = y2;
+  if (house && x1 < house.x && x2 > house.x + house.w) {
+    const above = house.y - chan;
+    const below = house.y + house.h + chan;
+    if (y2 > above && y2 < below) y = y2 < middle(house) ? above : below;
+  }
+  return `M ${x1} ${y1}${step(x1 + chan, y1, y)}${step(x2 - chan, y, y2)} H ${x2}`;
 }
 
 // Narrow: down the rail at the parent's left side, then into the child.

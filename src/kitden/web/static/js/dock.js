@@ -23,7 +23,7 @@ export function writingLine(steps) {
 // What the change will do, in one line: the After chips by word ("Claude Code and Codex: Via
 // gateway."), or with no chip the first sentence of the first note.
 export function outcomeLine(change) {
-  const { chips, notes } = afterParts(change.after || []);
+  const { chips, notes } = afterParts(change.after || [], change.action);
   if (!chips.length) return notes.length ? (notes[0].match(/^.*?[.!?](?=\s|$)/) || [notes[0]])[0] : "";
   const byWord = new Map();
   for (const chip of chips) byWord.set(chip.word, [...(byWord.get(chip.word) || []), clientName(chip.client)]);

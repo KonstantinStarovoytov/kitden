@@ -520,8 +520,7 @@ function noSwitch(row, columns, own) {
 // of them uses the Kitden gateway (a move takes their own entries).
 function outsideSay(row, columns, names, moves, linked) {
   const many = columns.length > 1;
-  const off = columns.length > 0 && columns.every((c) => (row.off || []).includes(c));
-  const who = row.unknown || off ? `${names} ${many ? "have" : "has"} ${row.name} set up` : `${names} ${many ? "call" : "calls"} ${row.name}`;
+  const who = row.unknown || row.off?.length ? `${names} ${many ? "have" : "has"} ${row.name} set up` : `${names} ${many ? "call" : "calls"} ${row.name}`;
   const own = many ? "their own" : "its own";
   const words = [`${who} on ${own}, so Kitden can't turn its tools on or off.`];
   if (moves.length) words.push("Move it into the gateway to manage them here.");
@@ -669,7 +668,7 @@ export function toolCard(tool, server, { linked, picked = "", folder = "", detai
   if (tool.why === "server_off") {
     const place = placeWords(picked, folder);
     const others = othersText(picked, rules.projects, rules.shared, (p) => p.server);
-    const why = `${server.name} is off ${place}, so none of its tools can be called.${others}`;
+    const why = `${server.name} is off ${place}, so none of its tools can be called through Kitden.${others}`;
     return { ...card, why, actions: [{ label: `Open ${server.name}`, run: () => showHeld(server.name) }] };
   }
   const shared = sharedOf(tool, detail);
@@ -717,7 +716,7 @@ function toolSay({ who, none, on, picked, folder, tool, shared, serverShared, ot
     const differ = others.filter((p) => p.state !== state);
     return differ.length ? sentence(`${all} except `, projectsPart(differ), `, where it is ${other(state)}.`) : `${all}.`;
   }
-  const here = `${who} ${on ? "can" : "can't"} call this tool in ${folder}.`;
+  const here = `${who} ${on ? "can" : "can't"} call this tool through Kitden in ${folder}.`;
   const base = serverShared === "off" ? "off" : shared;
   if (!others || !base) return here;
   const differ = others.filter((p) => p.id !== picked && p.state !== base);
@@ -959,7 +958,7 @@ function heldSay(name, linked) {
 // What a link means, while no change to it waits in the tray (gateway-notes 3.7), for the picked
 // project (its folder): what a client gets through the Kitden gateway; who passes on what a server
 // holds or a tool that is on; that a server a client sets up on its own skips Kitden's rules.
-function linkSay(kind, from, to, { linked, view, picked, folder, unk }) {
+function linkSay(kind, from, to, { linked, view, picked, folder, status }) {
   const place = placeWords(picked, folder);
   if (kind === "client") return throughSay(from.name, throughKitden(view), place).say;
   if (kind === "held") return heldSay(to.name, linked);
@@ -967,22 +966,25 @@ function linkSay(kind, from, to, { linked, view, picked, folder, unk }) {
     const none = nobody(linked);
     return none ? `${to.name} is on ${place}. ${none}` : `${to.name} is on ${place}: ${joinWords(linked.map((c) => CLIENT_NAMES[c]))} can call it through Kitden.`;
   }
-  if (kind === "direct") return `${from.name} ${unk ? `has its own entry for ${to.name}` : `calls ${to.name} on its own`}. Kitden's rules don't reach it.`;
+  if (kind === "direct") {
+    if (status === "off") return `The direct entry for ${to.name} is off in ${from.name}.`;
+    const state = status === "unk" ? "Its state is unknown." : "Tool access is unknown.";
+    return `${from.name} has a direct entry for ${to.name}. Kitden's rules don't reach it. ${state}`;
+  }
   return IN_PREVIEW_SAY;
 }
 
-// The State fact: the lamp and "In place" (the grey ring for a server a client sets up on its
-// own), or the dashed lamp and "In preview" while the link's change waits in the tray (`waits()`,
-// its row `key`).
-function stateFact(key, waits, direct) {
+// A change in the tray temporarily replaces the state of this connection.
+function stateFact(key, waits, status) {
   const value = el("span", "fact-mark");
+  const text = status === "off" ? "Off" : status === "unk" ? "Not known" : "In place";
   const look = () => {
     const now = waits();
-    value.replaceChildren(lamp(now ? "pv" : direct ? "out" : "on"), el("span", null, now ? "In preview" : "In place"));
+    value.replaceChildren(lamp(now ? "pv" : status), el("span", null, now ? "In preview" : text));
   };
   if (key) followTray(value, key, look);
   else look();
-  return { label: "State", value, text: waits() ? "In preview" : "In place" };
+  return { label: "State", value, text: waits() ? "In preview" : text };
 }
 
 // The panel's button: the change the link's × adds (`removal`), or, while the link's change waits
@@ -1015,9 +1017,11 @@ export function linkCard({ from, to, unk = false, removal = null, row = null }, 
   const key = row || (removal ? keyFor(removal.body) : null);
   const waits = () => Boolean(key) && (row ? inTray(row) : ticked(removal.body));
   const written = writtenIn(kind, from, to);
-  const facts = [{ label: "From", value: from.name }, { label: "To", value: to.name }, stateFact(key, waits, kind === "direct")];
+  let status = "on";
+  if (kind === "direct") status = to.row.off?.includes(from.client) ? "off" : unk ? "unk" : "out";
+  const facts = [{ label: "From", value: from.name }, { label: "To", value: to.name }, stateFact(key, waits, status)];
   if (written) facts.push({ label: "Written in", value: written });
-  const say = linkSay(kind, from, to, { linked, view, picked, folder, unk });
+  const say = linkSay(kind, from, to, { linked, view, picked, folder, status });
   const why = el("p", "why");
   const sayNow = () => {
     why.textContent = waits() ? IN_PREVIEW_SAY : say;
