@@ -13,11 +13,19 @@ from starlette.testclient import TestClient
 from kitden.clients.claude_code import ClaudeCodeAdapter
 from kitden.clients.codex import REMOTE_HINT, CodexAdapter
 from kitden.clients.cursor import REACTIVE_KEY, CursorAdapter
-from kitden.demo import build_demo_home
+from kitden.demo import build_demo_home, demo_adapters
 from kitden.model import FindingType
 from kitden.views.findings import find_findings
 from kitden.views.inventory import LastGood, build_inventory, default_adapters, keep_last_good
-from kitden.views.library import KINDS, _by_cells, differs, library, library_list
+from kitden.views.library import (
+    CELL_CLASS,
+    KINDS,
+    _by_cells,
+    _item_differs,
+    differs,
+    library,
+    library_list,
+)
 from kitden.views.library import _cell as list_cell
 from kitden.views.load_map import load_map
 from kitden.views.words import SOURCE_BUILT_IN_CODEX
@@ -1511,3 +1519,24 @@ def test_tasks_read_no_file(tmp_path, monkeypatch):
 
 def _skill_with(folder: Path, name: str, description: str) -> None:
     _write(folder / name / "SKILL.md", f"---\nname: {name}\ndescription: {description}\n---\n")
+
+
+@pytest.mark.parametrize(
+    "pair", [("claude_code", "codex"), ("claude_code", "cursor"), ("codex", "cursor")]
+)
+def test_differences_with_one_client_hidden_compare_the_two_shown(tmp_path, pair):
+    home = build_demo_home(tmp_path / "home", "medium")
+    adapters = {a.id: a for a in demo_adapters(home)}
+    inventory = build_inventory(home, list(adapters.values()), [])
+    other = frozenset({"claude_code", "codex", "cursor"} - set(pair))
+    every = library_list(inventory, adapters, None, hidden=other)
+    diff = library_list(inventory, adapters, None, show="diff", hidden=other)
+    kept = {i["id"] for g in diff["groups"] for i in g["items"]}
+    want = {i["id"] for g in every["groups"] for i in g["items"] if _item_differs(i, list(pair))}
+    assert kept == want
+    same = [i for g in every["groups"] for i in g["items"] if i["id"] not in kept]
+    classes = lambda i: [CELL_CLASS.get(i["cells"][c]["state"], "lacks") for c in pair]  # noqa: E731
+    assert all(len(set(classes(i))) == 1 for i in same)
+    # On this sample Claude Code and Codex share nothing, so only pairs with Cursor leave items out.
+    assert kept
+    assert same or "cursor" not in pair
