@@ -1505,3 +1505,79 @@ test('an address with a pair draws the pair once its answer comes, and asks only
     assert.ok(node(map(), 'block:item:p3'));
   });
 });
+
+test('a card open while the pair is read, and not kept by its answer, goes and Details hear "pair"', async () => {
+  await comparing(async ({ box, heard, press, escape, answer }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    await press('item:s2');
+    assert.equal(heard.at(-1), 'item:s2');
+    await answer(PAIR_LIST);
+    assert.equal(node(box, 'block:item:s2'), null);
+    assert.equal(heard.at(-1), 'pair');
+    assert.ok(!walk(box).some((n) => (n.dataset.focus || '').startsWith('block:item:') && looks(box, n.dataset.focus.slice(6)).includes('selected')));
+    // The next Escape lets the pair go: no card was open.
+    await escape();
+    assert.deepEqual([heard.at(-1), state.compare], [null, '']);
+  });
+});
+
+test('a card open in a pair that a rescan makes the same goes, and Details hear "pair"', async () => {
+  await comparing(async ({ box, heard, press, answer }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer(PAIR_LIST);
+    await press('item:s1');
+    assert.equal(heard.at(-1), 'item:s1');
+    now += 1;
+    freshness.reloadStartedAt = now;
+    main.replaceChildren();
+    renderLibrary(main, { again: true });
+    await flush();
+    assert.equal(heard.at(-1), 'item:s1');
+    await answer({ groups: [{ items: PAIR_LIST.groups[0].items.filter((i) => i.id !== 's1') }] });
+    assert.equal(node(box, 'block:item:s1'), null);
+    assert.deepEqual([heard.at(-1), state.compare], ['pair', 'claude_code,codex']);
+  });
+});
+
+test('"Nothing differs" is words, not a block: a press on it is a press on empty map', async () => {
+  await comparing(async ({ box, heard, press, answer }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer({ groups: [] });
+    const words = walk(box).find((n) => n.tagName === 'DIV' && n.className.split(' ').includes('caption') && n.textContent === 'Nothing differs');
+    assert.ok(words);
+    assert.equal(words.listeners.click, undefined);
+    for (const fn of box.listeners.click) fn({ target: words });
+    await flush();
+    assert.ok(!heard.includes('nothing'));
+    assert.notEqual(state.selected, 'nothing');
+    assert.deepEqual([heard.at(-1), state.compare], [null, '']);
+  });
+});
+
+test('a client pressed while a card is open in a pair', async () => {
+  // [pressed, what Details hear, the pair after, the client selected alone]
+  const cases = [
+    ['client:claude_code', 'client:codex', '', 'client:codex'],
+    ['client:codex', 'client:claude_code', '', 'client:claude_code'],
+    ['client:cursor', 'pair', 'codex,cursor', null],
+  ];
+  for (const [pressed, hears, pair, alone] of cases) {
+    await comparing(async ({ box, heard, press, answer }) => {
+      await press('client:claude_code');
+      await press('client:codex');
+      await answer(PAIR_LIST);
+      await press('item:s1');
+      await press(pressed);
+      assert.equal(heard.at(-1), hears, pressed);
+      assert.equal(state.compare, pair, pressed);
+      // The map never puts its selection or "pair" in the address's selection.
+      assert.equal(state.selected, null, pressed);
+      assert.ok(!looks(box, 'item:s1').includes('selected'), pressed);
+      const selected = ['claude_code', 'codex', 'cursor'].map((id) => `client:${id}`).filter((id) => looks(box, id).includes('selected'));
+      assert.deepEqual(selected, alone ? [alone] : ['client:codex', 'client:cursor'], pressed);
+    });
+  }
+});

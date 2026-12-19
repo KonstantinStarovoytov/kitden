@@ -491,21 +491,25 @@ function askPair() {
     if (reply && same() && reply !== onMap.compared) drawPair();
   }, (error) => {
     if (!same()) return;
+    const card = onMap.selected;
     setCompare(null);
     drawPair();
-    if (!onMap.selected && selectHook) selectHook(null);
+    if (!card && selectHook) selectHook(null);
     reportError(error);
   });
 }
 
 // Draw again for a pair that came, went or got its answer: what the search finds and the pages
-// that show it as on a new map.
+// that show it as on a new map. An open card the new tree does not keep goes, and Details hear it.
 function drawPair() {
+  const card = onMap.selected;
   keepWhatShows(onMap.answer);
   const text = state.q.trim();
   onMap.found = text ? findIn(onMap.model, text) : null;
   onMap.pages = pagesWith(onMap.model, pagesNow(onMap.model, onMap.pages), onMap.found ? [...onMap.found.matches] : []);
-  return drawMap();
+  const drawn = drawMap();
+  if (card && !onMap.selected && selectHook) selectHook(onMap.pair ? "pair" : null);
+  return drawn;
 }
 
 // What lights while the pair's answer is drawn: its two clients, every other block and every link.
