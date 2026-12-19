@@ -159,6 +159,8 @@ export function parseHash(hash) {
   const moved = oldLibraryLink(place, params);
   const view = moved ? moved.view || "library" : old ? "library" : VIEWS.includes(place) ? place : "overview";
   const mode = moved ? moved.mode : params.get("view");
+  // Two clients are compared on the map only, never on the List.
+  const comparing = view === "library" && mode !== "list";
   return {
     view,
     kind: "plugin",
@@ -170,7 +172,7 @@ export function parseHash(hash) {
     q: params.get("q") || "",
     selected: parseSel(params.get("sel")),
     chat: view === "context" ? params.get("chat") || "" : "",
-    compare: view === "library" ? pairText(String(params.get("compare") || "").split(",")) : "",
+    compare: comparing ? pairText(String(params.get("compare") || "").split(",")) : "",
   };
 }
 

@@ -536,7 +536,8 @@ test('the pair is read from a Library address only, as two different clients', (
   assert.equal(s.compare, 'claude_code,codex');
   assert.equal(s.selected, null);
   assert.equal(hashFor(s), '#library?compare=claude_code,codex');
-  for (const bad of ['#library?compare=codex', '#library?compare=codex,codex', '#library?compare=codex,nobody', '#gateway?compare=claude_code,codex']) {
+  // The List compares nothing.
+  for (const bad of ['#library?compare=codex', '#library?compare=codex,codex', '#library?compare=codex,nobody', '#gateway?compare=claude_code,codex', '#library?view=list&compare=claude_code,codex']) {
     assert.equal(parseHash(bad).compare, '', bad);
   }
   assert.equal(hashFor({ ...s, view: 'gateway' }), '#gateway');

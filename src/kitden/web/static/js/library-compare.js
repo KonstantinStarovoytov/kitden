@@ -8,29 +8,37 @@ const ITEM = "item:";
 
 // A client's id from its block id.
 const clientOf = (blockId) => blockId.slice(CLIENT.length);
+// A client's block id; a link's key from a client ("client:a>item:b") is not one.
+const isClient = (id) => Boolean(id) && id.startsWith(CLIENT) && !id.includes(">");
 
 // What a press on a client does to the pair and the selection. One of the pair lets go and the
 // other stays selected alone; a third takes the place of the one picked first; a second client
-// pressed while one is selected makes a pair. Else it is the map's own select and let go.
-export function nextPair(pair, selected, pressed) {
+// pressed while one is selected makes a pair. Else it is the map's own select and let go. A
+// client `pairs` says no to (not installed, not read) is selected alone and never joins a pair.
+export function nextPair(pair, selected, pressed, pairs = () => true) {
+  if (!pairs(pressed)) return { pair: null, selected: selected === pressed ? null : pressed };
   if (pair) {
     if (pair.includes(pressed)) return { pair: null, selected: pair.find((id) => id !== pressed) };
     return { pair: [pair[1], pressed], selected: null };
   }
   if (selected === pressed) return { pair: null, selected: null };
-  if (selected && selected.startsWith(CLIENT)) return { pair: [selected, pressed], selected: null };
+  if (isClient(selected) && pairs(selected)) return { pair: [selected, pressed], selected: null };
   return { pair: null, selected: pressed };
 }
 
 // The items of a `/api/library-list?show=diff` answer for the pair, by item id: their cells, and
-// `inside` when the item's own cells are the same for the two (so it is there for a part).
+// `inside` for a plugin with parts whose own cells are the same for the two (so it is there for
+// a part). A plugin with a cell kept from the last good read is not marked: the server keeps an
+// item for that alone.
 export function differing(answer, pair) {
   const [first, second] = pair.map(clientOf);
   const diff = new Map();
   for (const group of answer.groups) {
     for (const entry of group.items) {
       const state = (client) => (entry.cells[client] || {}).state;
-      diff.set(entry.id, { cells: entry.cells, inside: state(first) === state(second) });
+      const stale = Object.values(entry.cells).some((cell) => cell.stale_at);
+      const inside = (entry.parts || []).length > 0 && !stale && state(first) === state(second);
+      diff.set(entry.id, { cells: entry.cells, inside });
     }
   }
   return diff;
@@ -49,14 +57,17 @@ export function pairWords(entry, pair, names) {
   return entry.inside ? "Differs inside" : null;
 }
 
-// The items the pair's map keeps: those the answer has, and those a change in the tray waits for.
+// The items the pair's map keeps: those the answer has, and those a change in the tray waits for
+// (an add, a switch or a rule, or a removal that draws its link leaving).
 function keptItems(model, diff) {
-  return model.blocks.filter((b) => b.id.startsWith(ITEM) && (diff.has(b.item && b.item.id) || b.rows || b.leaving));
+  const leaving = new Set(model.links.filter((l) => l.leaving).map((l) => l.to));
+  return model.blocks.filter((b) => b.id.startsWith(ITEM) && (diff.has(b.item && b.item.id) || b.rows || b.wait || leaving.has(b.id)));
 }
 
 // The map's tree for the pair: every client; the kept items, their groups and what they hold;
 // only the pair's lines. A kept item with words says them as its meta, and a row with words is
-// drawn as a card. The words name the clients as their blocks do. `model` is never changed.
+// drawn as a card; one a change waits for keeps its own ("Preview · Codex"). The words name the
+// clients as their blocks do. `model` is never changed.
 export function compareTree(model, pair, diff) {
   const byId = new Map(model.blocks.map((b) => [b.id, b]));
   const names = Object.fromEntries(pair.map((id) => [clientOf(id), byId.get(id).name]));
@@ -71,7 +82,7 @@ export function compareTree(model, pair, diff) {
   const blocks = model.blocks.filter((b) => shown.has(b.id)).map((b) => {
     const entry = kept.has(b.id) && b.item && diff.get(b.item.id);
     const words = entry && pairWords(entry, pair, names);
-    if (!words) return b;
+    if (!words || b.rows || b.wait) return b;
     const card = { ...b, meta: words };
     if ("label" in card) {
       delete card.label;

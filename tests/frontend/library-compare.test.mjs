@@ -19,6 +19,17 @@ test('a press on a second client makes a pair, and presses change it', () => {
   assert.deepEqual(nextPair(null, CC, CC), { pair: null, selected: null });
   // A selected card is not a client: the press selects the client.
   assert.deepEqual(nextPair(null, 'item:a', CX), { pair: null, selected: CX });
+  // Nor is a link from a client.
+  assert.deepEqual(nextPair(null, `${CC}>item:a`, CX), { pair: null, selected: CX });
+});
+
+test('a client that cannot be compared is selected alone and never joins a pair', () => {
+  const pairs = (id) => id !== CU;
+  assert.deepEqual(nextPair(null, CC, CU, pairs), { pair: null, selected: CU });
+  assert.deepEqual(nextPair(null, CU, CC, pairs), { pair: null, selected: CC });
+  assert.deepEqual(nextPair(null, CU, CU, pairs), { pair: null, selected: null });
+  assert.deepEqual(nextPair([CC, CX], null, CU, pairs), { pair: null, selected: CU });
+  assert.deepEqual(nextPair(null, CC, CX, pairs), { pair: [CC, CX], selected: null });
 });
 
 test('words only where a line cannot say it', () => {
@@ -72,6 +83,17 @@ test('differing keeps each item of every group and marks one that differs only i
   assert.deepEqual(diff.get('2').cells, { claude_code: cell('on'), codex: cell('none') });
 });
 
+test('an item kept for a cell from the last good read does not say it differs inside', () => {
+  const stale = { state: 'on', stale_at: '2026-12-18T10:00:00' };
+  const diff = differing(answerOf([
+    // The server keeps these only for a stale cell, in any column.
+    { id: '1', kind: 'hook', cells: { claude_code: cell('on'), codex: cell('on'), cursor: stale } },
+    { id: '2', kind: 'plugin', cells: { claude_code: stale, codex: cell('on'), cursor: cell('none') }, parts: [{ cells: {} }] },
+    { id: '3', kind: 'plugin', cells: { claude_code: cell('on'), codex: cell('on') }, parts: [] },
+  ]), [CC, CX]);
+  assert.deepEqual([...diff.values()].map((entry) => entry.inside), [false, false, false]);
+});
+
 test('the pair\'s tree keeps the clients and only what the two do not have the same', () => {
   const model = makeModel();
   const before = structuredClone(model);
@@ -98,7 +120,8 @@ test('the pair\'s tree keeps the clients and only what the two do not have the s
 test('a row with words turns into a card, and an item a change waits for stays', () => {
   const model = makeModel();
   model.blocks.find((b) => b.id === 'item:3').rows = ['k'];
-  model.blocks.find((b) => b.id === 'item:4').leaving = true;
+  // A removal waiting in the tray marks the link leaving (library-map.js withLeaving).
+  model.links.find((l) => l.to === 'item:4').leaving = true;
   const diff = new Map([['2', { cells: { claude_code: cell('unk'), codex: cell('on') }, inside: false }]]);
   const tree = compareTree(model, [CC, CX], diff);
   assert.deepEqual(tree.blocks.map((b) => b.id), [CC, CX, CU, 'group:a', 'item:2', 'group:b', 'item:3', 'item:4']);
@@ -108,6 +131,18 @@ test('a row with words turns into a card, and an item a change waits for stays',
   assert.equal('h' in row, false);
   // Not in the answer: no words, unchanged.
   assert.deepEqual(tree.blocks.find((b) => b.id === 'item:3'), model.blocks.find((b) => b.id === 'item:3'));
+});
+
+test('an item whose switch or rule waits in the tray stays, and a waiting card keeps its own meta', () => {
+  const model = makeModel();
+  // A waiting switch or rule (library-map.js withWaiting): the preview mark, no rows.
+  Object.assign(model.blocks.find((b) => b.id === 'item:3'), { lamp: 'preview', wait: ' · In preview', pinned: true });
+  // A waiting add: its rows and "Preview · Codex".
+  Object.assign(model.blocks.find((b) => b.id === 'item:1'), { rows: ['k'], meta: 'Preview · Codex', state: 'preview' });
+  const diff = new Map([['1', { cells: { claude_code: cell('on'), codex: cell('unk') }, inside: false }]]);
+  const tree = compareTree(model, [CC, CX], diff);
+  assert.deepEqual(tree.blocks.filter((b) => b.id.startsWith('item:')).map((b) => b.id), ['item:1', 'item:3']);
+  assert.equal(tree.blocks.find((b) => b.id === 'item:1').meta, 'Preview · Codex');
 });
 
 test('the pair\'s counts: only in the first, only in the second, and the rest', () => {
