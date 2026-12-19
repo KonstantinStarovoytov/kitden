@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-113 cases with a test · 8 with no test yet.
+116 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -2147,6 +2147,59 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | The demo as it is. Atlas, Task **UI & design**, Claude Code chosen; **Use Cursor**; **Add 1 to Kit** | ui-polish is in the Kit |
 | 2 | Task **Code review**; **Add 1 to Kit**; **Review Kit** | **Kit · 2**; "1 ready · 1 left out"; "In file · 1" lists code-review; "Left out · 1" lists ui-polish, "No public reference" |
 | 3 | **Download** | `kitden-kit-code-review.json` holds one skill: code-review at the sample's repository, commit and folder; Changes is empty before and after |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Compare two clients</b> · 3</summary>
+
+<details>
+<summary>L113. Two clients pressed keep only what they do not have the same</summary>
+
+**Why:** the map and the server could disagree on what differs, or the map could ask for it before a person wants it<br>
+**Test:** `test_library_compare.py::test_two_presses_keep_what_the_two_clients_do_not_share`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open **Library** on the map; press **Claude Code** | No `/api/library-list?show=diff` request yet |
+| 2 | Press **Codex** | Both selected; Details show "Claude Code ↔ Codex" with a count or "Nothing differs."; the address has `compare=claude_code,codex` |
+| 3 | Open every stack and page of the map | The item cards are the ids `/api/library-list?show=diff&hidden=cursor` gives, less the "From your Claude account" rows; fewer than the whole map |
+| 4 | Press Escape | Details close; no `compare=`; neither client selected; every card is back |
+| 5 | Steps 1–4 for Claude Code and Cursor, then Codex and Cursor | The same, each with the other client hidden |
+
+</details>
+<details>
+<summary>L114. The pair is kept by the keyboard, a reload and Back</summary>
+
+**Why:** a person on the keyboard could not compare, or a reload or Back would lose the pair<br>
+**Test:** `test_library_compare.py::test_the_pair_is_kept_by_keys_reload_and_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open **Library** on the map; Tab to **Claude Code**, Enter; Tab to **Codex**, Enter | Both selected; Details show "Claude Code ↔ Codex" and have focus |
+| 2 | Reload | Both still selected; the address has `compare=claude_code,codex` |
+| 3 | Open the Overview; go Back | The Library shows with both selected |
+| 4 | Tab to a card; Enter | Its Details open; both clients stay selected; `compare=` stays |
+| 5 | Escape | Details show the pair again; `compare=` stays |
+| 6 | Escape | Details close; no client selected; no `compare=` |
+
+</details>
+<details>
+<summary>L115. A card leaves once the two clients have it</summary>
+
+**Why:** after an Apply the map would keep an item the two now have the same, or Undo would not bring it back<br>
+**Test:** `test_library_compare.py::test_a_card_leaves_once_the_two_clients_have_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open **Library** on the map; press **Claude Code**, then **Codex** | Details show "Only in Claude Code" with a count |
+| 2 | Drag the superpowers card onto **Codex**; press **Apply** | **Undo** shows; the superpowers card leaves; "Only in Claude Code" is one less; both clients stay selected |
+| 3 | Press **Undo** in the toast | The superpowers card is back; the count is as in step 1 |
 
 </details>
 
