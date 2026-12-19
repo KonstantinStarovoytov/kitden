@@ -1391,3 +1391,49 @@ test("Map | List with only the pair's card open lets the pair go and closes Deta
     assert.ok(!hashFor(state).includes('compare='));
   });
 });
+
+test("the pair's card names the two clients for a screen reader", async () => {
+  await comparingMap(async ({ pressOn }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    const title = walk(drawer).find((n) => n.tagName === 'H1');
+    assert.equal(title.getAttribute('aria-label'), 'Claude Code and Codex');
+  });
+});
+
+test('leaving the Library with a card open inside a pair opens nothing on the next page', async () => {
+  await comparingMap(async ({ pressOn, answer }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    await pressOn('item:p2');
+    try {
+      // The rail: another view drops the pair (store.js place), the page is drawn anew and Details
+      // close; the drawer's watch hears it.
+      Object.assign(state, { view: 'gateway', compare: '' });
+      main.replaceChildren();
+      closePanel({ focus: false });
+      await flush();
+      for (const { node: watched, fn } of watchers) if (watched === drawer) fn();
+      await flush();
+      assert.equal(isPanelOpen(), false);
+    } finally {
+      state.view = 'library';
+    }
+  });
+});
+
+test("the pair's Details close when the address lets the pair go", async () => {
+  await comparingMap(async ({ pressOn, answer }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
+    // Back to an entry with no pair: the map draws again in place.
+    state.compare = '';
+    main.replaceChildren();
+    renderLibrary(main, { again: true });
+    await flush();
+    assert.equal(isPanelOpen(), false);
+  });
+});

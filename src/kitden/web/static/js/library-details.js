@@ -631,16 +631,17 @@ export function connectionCard({ from, to }, c) {
   return { kind: "Connection", title, id: owner ? `Through ${ownerName}` : "Loaded by the client", facts, why };
 }
 
-// Two clients compared on the map: their names around a quiet arrow, their tiles, and how many of
-// the items the map keeps are only in each and off or not known in one (pairCounts). A count of 0
-// is left out. While the answer is read there are no counts yet. No action: the map is where to act.
+// Two clients compared on the map: their names around a quiet arrow (a screen reader hears
+// "Claude Code and Codex"), their tiles, and how many of the items the map keeps are only in each
+// and off or not known in one (pairCounts). A count of 0 is left out. While the answer is read there are no counts yet. No action: the map is where to act.
 const NOTHING_DIFFERS = "Nothing differs.";
 export function pairCard({ pair, diff, model }) {
   const [first, second] = pair.map((id) => id.replace(/^client:/, ""));
   const name = (client) => CLIENT_NAMES[client] || client;
   const tile = headTile(mark(first), mark(second));
   tile.classList.add("p-pair");
-  const card = { kind: "Comparison", title: [name(first), el("span", "arrow", " ↔ "), name(second)], tile, facts: [], why: null, actions: [] };
+  const title = [name(first), el("span", "arrow", " ↔ "), name(second)];
+  const card = { kind: "Comparison", title, say: `${name(first)} and ${name(second)}`, tile, facts: [], why: null, actions: [] };
   if (!diff) return card;
   const counts = pairCounts(model, pair, diff);
   const rows = [[`Only in ${name(first)}`, counts.first], [`Only in ${name(second)}`, counts.second], ["Off or not known", counts.other]];

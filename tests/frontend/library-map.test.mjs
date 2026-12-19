@@ -1582,3 +1582,77 @@ test('a client pressed while a card is open in a pair', async () => {
     });
   }
 });
+
+test('a client not installed or not read is selected alone and never joins a pair', async () => {
+  // The map answer lists them too (views/library_map.py map_clients).
+  const sample = { ...MEDIUM, clients: [
+    MEDIUM.clients[0],
+    { id: 'codex', name: 'Codex', state: 'missing', words: 'Not installed' },
+    { id: 'cursor', name: 'Cursor', state: 'unreadable', words: 'Could not read' },
+  ] };
+  await comparing(async ({ box, heard, asked, press }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    assert.deepEqual([state.compare, heard.at(-1)], ['', 'client:codex']);
+    assert.ok(looks(box, 'client:codex').includes('selected') && !looks(box, 'client:claude_code').includes('selected'));
+    await press('client:cursor');
+    assert.deepEqual([state.compare, heard.at(-1)], ['', 'client:cursor']);
+    await press('client:claude_code');
+    assert.deepEqual([state.compare, heard.at(-1)], ['', 'client:claude_code']);
+    // An address that names one goes quietly.
+    for (const address of ['#library?compare=claude_code,codex', '#library?compare=cursor,claude_code']) {
+      state.compare = parseHash(address).compare;
+      main.replaceChildren();
+      renderLibrary(main);
+      await flush();
+      assert.equal(state.compare, '', address);
+      assert.equal(libraryPair(), null, address);
+    }
+    assert.deepEqual(lists(asked), []);
+  }, { sample });
+});
+
+test('a client pressed while a link is selected selects the client', async () => {
+  await comparing(async ({ box, heard, asked, press }) => {
+    node(box, 'link:client:claude_code>item:p2').listeners.click[0]();
+    await flush();
+    assert.equal(heard.at(-1), 'client:claude_code>item:p2');
+    await press('client:codex');
+    assert.deepEqual([heard.at(-1), state.compare], ['client:codex', '']);
+    assert.ok(looks(box, 'client:codex').includes('selected'));
+    assert.deepEqual(lists(asked), []);
+  });
+});
+
+test('back on the Library by the rail after a pair, the groups are folded as before it', async () => {
+  await comparing(async ({ press, answer }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer(PAIR_LIST);
+    assert.ok(node(map(), 'block:item:p1'));
+    // Another page drops the pair (store.js place); the rail then draws a new map.
+    Object.assign(state, { view: 'overview', compare: '' });
+    main.replaceChildren();
+    state.view = 'library';
+    renderLibrary(main);
+    await flush();
+    assert.equal(node(map(), 'block:item:p1'), null);
+    assert.ok(node(map(), 'block:stack:group:skills:all'));
+  }, { open: false });
+});
+
+test("a third client keeps the map drawn last until the new pair's answer comes", async () => {
+  await comparing(async ({ box, press, answer }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer(PAIR_LIST);
+    await press('client:cursor');
+    // The clients' look changes at once; the cards stay as they were.
+    assert.ok(looks(box, 'client:cursor').includes('selected') && !looks(box, 'client:claude_code').includes('selected'));
+    assert.equal(node(box, 'block:item:s2'), null);
+    assert.ok(node(box, 'block:item:p1'));
+    await answer({ groups: [{ items: [{ id: 's2', cells: { codex: cell('none'), cursor: cell('on') } }] }] });
+    assert.ok(node(box, 'block:item:s2'));
+    assert.equal(node(box, 'block:item:p1'), null);
+  });
+});

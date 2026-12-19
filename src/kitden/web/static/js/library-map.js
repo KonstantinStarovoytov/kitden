@@ -308,11 +308,12 @@ function tile(block) {
 // at a time), the block selected, the pages of the groups that page, what the search found and for
 // which words, and the project it was drawn for.
 // Two clients compared: `pair` (their block ids, or null), `full` (the tree before compareTree),
-// `diff` (differing() of the pair's answer, null while it is read), `compared` (that answer) and
+// `diff` (differing() of the pair's answer, null while it is read), `compared` (that answer),
+// `held` (the pair and diff the map was drawn from last, kept while another pair is read) and
 // `before` (the groups open and the pages turned before the pair, given back when it goes).
 // It is the drag engine's map too (map-drag.js): the layout drawn last, the drag that runs, the
 // block held off its place, and how to draw again.
-const onMap = { view: null, answer: null, model: null, open: new Set(), selected: null, pages: new Map(), spread: new Set(), found: null, searched: "", project: null, unfolds: false, folded: false, pair: null, full: null, diff: null, compared: null, before: null, layout: null, drag: null, home: null, redraw: () => drawMap() };
+const onMap = { view: null, answer: null, model: null, open: new Set(), selected: null, pages: new Map(), spread: new Set(), found: null, searched: "", project: null, unfolds: false, folded: false, pair: null, full: null, diff: null, compared: null, held: null, before: null, layout: null, drag: null, home: null, redraw: () => drawMap() };
 
 // "+ Add" in the page header: `fn(button)` opens the add panel (library-add.js).
 let addHook = null;
@@ -416,10 +417,12 @@ export function renderLibraryMap(main, { head, again = false, switched = false }
   setHint(MAP_HINT);
   const fresh = !onMap.view;
   // A new map opens with no plugin open and nothing selected: a real setup has no first plugin.
-  if (fresh) Object.assign(onMap, { view: newMap(), open: new Set(), selected: null, pages: new Map(), pair: null, diff: null, compared: null, before: null });
+  // The groups a pair of the last visit opened fold back as they were before it.
+  if (fresh) Object.assign(onMap, { view: newMap(), open: new Set(), selected: null, pages: new Map(), spread: onMap.before ? onMap.before.spread : onMap.spread, pair: null, diff: null, compared: null, held: null, before: null });
   const projectChanged = !fresh && onMap.project !== state.project;
   onMap.project = state.project;
   const had = onMap.selected;
+  const paired = onMap.pair;
   keepWhatShows(answer, { opens: !fresh && !projectChanged });
   const off = offLine(data.clients);
   if (off) main.append(off);
@@ -436,13 +439,16 @@ export function renderLibraryMap(main, { head, again = false, switched = false }
   if (switched) rise([onMap.view.box], { delay: afterOldPage() });
   // Details follow the project drawn in place: the same selection, or none.
   if (projectChanged && (had || onMap.pair) && selectHook) selectHook(onMap.selected || (onMap.pair ? "pair" : null), { follow: true });
+  // The address let the pair go (Back, an edited address): its Details close.
+  else if (paired && !onMap.pair && !onMap.selected && selectHook) selectHook(null);
   return chipFound(onMap.found);
 }
 
 // The tree for a new answer: the open plugin and the selection (a block, or a link) stay while the
 // answer has them, and a card that came with it opens its group (`opens`). With two clients
 // compared and their answer in, only what they do not have the same is drawn, with every group
-// open and no page turned; while it is read the whole map stays.
+// open and no page turned. While it is read the map stays as it is: the whole map for a first
+// pair, the last pair's tree for another pair or project.
 function keepWhatShows(answer, { opens = true } = {}) {
   onMap.answer = answer;
   const rows = rowsShown(tray);
@@ -452,7 +458,9 @@ function keepWhatShows(answer, { opens = true } = {}) {
   onMap.pair = pairOn(onMap.full);
   onMap.compared = onMap.pair ? compareNow() : null;
   onMap.diff = onMap.compared ? differing(onMap.compared, onMap.pair) : null;
-  onMap.model = onMap.diff ? withNothing(compareTree(onMap.full, onMap.pair, onMap.diff)) : onMap.full;
+  const holds = onMap.pair && onMap.held && onMap.held.pair.every((id) => onMap.full.blocks.some((b) => b.id === id));
+  onMap.held = onMap.diff ? { pair: onMap.pair, diff: onMap.diff } : holds ? onMap.held : null;
+  onMap.model = onMap.held ? withNothing(compareTree(onMap.full, onMap.held.pair, onMap.held.diff)) : onMap.full;
   const shows = onMap.diff ? String(onMap.pair) : "";
   if (shows && shows !== drawn) Object.assign(onMap, { spread: new Set(onMap.model.blocks.filter((b) => b.folds).map((b) => b.id)), pages: new Map() });
   // A card that comes with a change or a rescan opens its group: it never lands inside a stack.
@@ -465,12 +473,12 @@ function keepWhatShows(answer, { opens = true } = {}) {
   if (onMap.pair) askPair();
 }
 
-// The pair the address names, while both its clients are on the map (`full`); else none, and the
-// address lets it go. A pair that comes puts aside the groups open and the pages turned, and one
-// that goes gives them back.
+// The pair the address names, while both its clients are on the map (`full`) and can be compared;
+// else none, and the address lets it go. A pair that comes puts aside the groups open and the
+// pages turned, and one that goes gives them back.
 function pairOn(full) {
   let pair = comparePair();
-  if (pair && !pair.every((id) => full.blocks.some((b) => b.id === id))) {
+  if (pair && !pair.every((id) => pairable(id) && full.blocks.some((b) => b.id === id))) {
     setCompare(null);
     pair = null;
   }
@@ -480,6 +488,14 @@ function pairOn(full) {
     onMap.before = null;
   }
   return pair;
+}
+
+// A client that can be compared: the map answer has it, and it is not "missing" (not installed)
+// or "unreadable". The server compares found clients only.
+const UNPAIRED = ["missing", "unreadable"];
+function pairable(id) {
+  const client = ((onMap.answer && onMap.answer.clients) || []).find((c) => `client:${c.id}` === id);
+  return Boolean(client) && !UNPAIRED.includes(client.state);
 }
 
 // The pair's tree with nothing kept says so where the cards would be.
@@ -647,7 +663,7 @@ function watchDrawer() {
 
 // Draw the map as it is now. A press that opened a plugin draws its selection first and lights
 // its path once what it holds has come in.
-// Two clients compared both take the selected look; once their answer is drawn, the other clients
+// Two clients compared both take the selected look; once a pair's tree is drawn, the other clients
 // dim, and an open card lights its path on top.
 function drawMap({ motion = "move", lightLater = false } = {}) {
   const { view, model, selected, pair } = onMap;
@@ -655,7 +671,7 @@ function drawMap({ motion = "move", lightLater = false } = {}) {
   const layout = layoutNow();
   onMap.layout = layout;
   const own = litFor(model, selected);
-  const base = pair && onMap.diff ? pairLit(model, pair) : new Set();
+  const base = pair && onMap.held ? pairLit(model, pair) : new Set();
   const lit = new Set([...base, ...own]);
   const later = lightLater && own.size > 0;
   drawChip(chipFound(onMap.found));
@@ -727,10 +743,11 @@ function pressBlock(id) {
 
 // A press on a client (library-compare.js nextPair): a second client makes a pair with the one
 // selected, a third takes the place of the one picked first, one of the two lets it go and the
-// other stays selected alone. Else it selects or lets go as any block.
+// other stays selected alone. Else it selects or lets go as any block. A client not installed or
+// not read is selected alone.
 function pressClient(id) {
   const had = onMap.pair;
-  const next = nextPair(had, onMap.selected, id);
+  const next = nextPair(had, onMap.selected, id, pairable);
   onMap.selected = next.selected;
   if (next.pair || had) {
     setCompare(next.pair);
@@ -751,17 +768,21 @@ function foldOnMap(id) {
   if (next) onMap.view.node(next)?.focus({ preventScroll: true });
 }
 
-// The selection goes; Details then show the pair while one is on.
+// The selection goes; Details then show the pair while one is on and the map shows (not once
+// another page took its place).
 function letGo() {
   onMap.selected = null;
   drawMap();
-  if (selectHook) selectHook(onMap.pair ? "pair" : null);
+  if (selectHook) selectHook(onMap.pair && mapShows() ? "pair" : null);
 }
+
+// The map is on the page now.
+const mapShows = () => state.view === "library" && Boolean(onMap.view) && onMap.view.box.isConnected;
 
 // The pair's Details closing (their Close, or Escape in them) lets the pair go, while the map shows
 // with no card open. The map draws all again; Details are closing already.
 export function letGoPair() {
-  if (!onMap.pair || onMap.selected || state.view !== "library" || !onMap.view || !onMap.view.box.isConnected) return;
+  if (!onMap.pair || onMap.selected || !mapShows()) return;
   setCompare(null);
   drawPair();
 }
