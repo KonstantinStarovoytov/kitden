@@ -533,10 +533,11 @@ export function compareNow() {
 
 // Read the answer for the pair shown. The kept one is used while no reload began since its read
 // did; a read on its way for the same pair is joined. An answer that comes once another pair or
-// project shows resolves null and is not kept.
+// project shows resolves null and is not kept. Before the clients are read it asks nothing: it
+// could not leave the others out.
 export function loadCompare() {
   const key = compareKey();
-  if (!state.compare) return Promise.resolve(null);
+  if (!state.compare || !data.clients) return Promise.resolve(null);
   if (compareRead.key === key && compareRead.at >= freshness.reloadStartedAt) return Promise.resolve(compareRead.answer);
   if (compareRead.running && compareRead.runningKey === key && compareRead.runningAt >= freshness.reloadStartedAt) return compareRead.running;
   const ids = state.compare.split(",");

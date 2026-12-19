@@ -640,3 +640,26 @@ test('an answer that comes after the pair changed resolves null and is not kept'
     go('overview', { project: '', selected: null });
   }
 });
+
+test('before the clients are read, loadCompare asks nothing and keeps nothing', async () => {
+  const was = data.clients;
+  try {
+    data.clients = null;
+    fetchAnswers({ '/api/library-list?show=diff': { rows: ['every client'] } });
+    go('library');
+    setCompare(['client:claude_code', 'client:codex']);
+    asked.length = 0;
+    assert.equal(await loadCompare(), null);
+    assert.deepEqual(asked, []);
+    assert.equal(compareNow(), null);
+    // Once they are in, it asks with the other clients left out.
+    data.clients = [{ id: 'claude_code' }, { id: 'codex' }, { id: 'cursor' }];
+    fetchAnswers({ '/api/library-list?show=diff&hidden=cursor': { rows: ['pair'] } });
+    assert.deepEqual(await loadCompare(), { rows: ['pair'] });
+    assert.deepEqual(asked, ['/api/library-list?show=diff&hidden=cursor']);
+  } finally {
+    data.clients = was;
+    setCompare(null);
+    go('overview', { project: '', selected: null });
+  }
+});
