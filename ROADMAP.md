@@ -1,9 +1,17 @@
 # Kitden roadmap
 
-Last updated: 2026-12-16
+Last updated: 2026-12-19
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
+
+## Reuse trial
+
+On 2026-12-19 the [offline trial](experiments/engine_reuse/README.md)
+read Skillshare differences and a CodexBar estimate on synthetic data.
+Keep local-only skills and distinguish incomplete history from zero.
+Before shipping a helper, compare it with the existing Kit flow or ccusage.
+Neither tool is a runtime dependency.
 
 ## Done
 
