@@ -1,11 +1,17 @@
 # Kitden roadmap
 
-Last updated: 2026-12-16
+Last updated: 2026-12-19
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
 
 ## Done
+
+### Not yet released
+
+- **Direct connections read true on the Gateway:** a line to a server outside the gateway
+  goes around the house, its panel says when the entry is off or its state is not known, and
+  tool details and the preview say that a rule covers calls through Kitden only.
 
 ### 2.0.0
 

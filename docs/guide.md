@@ -436,8 +436,15 @@ list each repository, commit and folder. Nothing goes online before you press **
 ## Share a server between your agents
 
 Open **Gateway** to share MCP servers and turn individual tools on or off for each project.
-Pick several with a band or Shift-click and drag them in together. An agent that calls a tool
-that is off is told "<name> is turned off in Kitden."
+Rules apply only to calls through Kitden. In the preview, **Off through Kitden** leaves
+direct connections alone. A call through the gateway to a tool that is off gets
+"<name> is turned off in Kitden."
+
+Lines to **Outside the gateway** go around the house. Open the group and select a line
+to see the direct entry. **Off** means the entry is disabled in that client. **Not known**
+means Kitden could not tell if it is on. The entry alone cannot tell you which tools it
+allows, even if a server with the same name is in the gateway. To move several servers into
+the gateway, select them with a band or Shift-click and drag them in together.
 
 - **Strict mode:** in a server's **Details → More**, **Turn strict mode on…** turns off every tool
   without a rule of its own, and the tools the server adds later start off. Then turn on only the
