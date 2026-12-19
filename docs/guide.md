@@ -72,6 +72,8 @@ On the map, a group of two or more starts folded as a stack of cards. Press a st
 a big group shows five at a time, with the rest in the stack below. **Collapse** folds it again.
 When you select a client, a stack that holds some of its items shows those in front and says how
 many are that client's ("3 of 55"). The Gateway's groups work the same way.
+Press one client and then another to keep only what those two do not have the same; a line shows
+which of them has each item. Press one of the two again, or press Escape, to go back.
 
 | What | How to manage it |
 | --- | --- |
