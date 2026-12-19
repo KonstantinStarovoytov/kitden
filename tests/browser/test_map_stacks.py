@@ -138,7 +138,11 @@ def skills(page):
 def test_a_selected_client_lights_only_its_own_skills_on_a_stack_that_mixes_two(page, skills):
     node = stack(page, "skills")
     was, at = plain(node), place(node)
+    gone = None
     for name in ("claude_code", "codex", "claude_code"):
+        if gone:
+            let_go(page, gone)  # a press on another client would make a pair
+        gone = name
         client(page, name).click()
         expect(client(page, name)).to_have_class(re.compile(r"\bselected\b"))
         tells(node, skills[name])
@@ -170,7 +174,9 @@ def test_a_selection_keeps_the_page_and_tells_the_stacks_beside_it_apart(page, s
     expect(before).to_be_visible()
     landed(after)
     at = [place(before), place(after)]
-    for name in ("claude_code", "codex"):
+    for later, name in enumerate(("claude_code", "codex")):
+        if later:
+            let_go(page, "claude_code")  # a press on another client would make a pair
         every = skills[name]
         assert len(every) > 12  # three cards or more on either side
         client(page, name).click()

@@ -620,7 +620,7 @@ How to read it:
 | 1 | Setup: add 7 Codex skills (aa-codex, ab-codex, ac-codex, ba-codex, bb-codex, mn-codex, yy-codex) and 4 Claude Code skills (ad-claude, bc-claude, mm-claude, zz-claude) beside the sample's own | — |
 | 2 | Open **Library** on the map and wait until the **Your skills** stack stands still | The **Your skills** stack shows; Claude Code and Codex each load some skills the other does not |
 | 3 | Look at the stack with nothing selected | No card is dim; every card has the same edge colour |
-| 4 | Click the **Claude Code** block, then **Codex**, then **Claude Code** again | After each click: that client is selected; the stack is lit; its badge says "N of M" (the client's skills of all in the group); the front three cards are the client's first skills and are lit, the cards behind are other skills and dim; only lit cards have the accent edge; the stack keeps its place and size; its label says "N of M linked: <client's first skill>, " |
+| 4 | Click the **Claude Code** block, let it go (pointer on empty map, Escape), click **Codex**, let it go, then click **Claude Code** again | After each click: that client is selected; the stack is lit; its badge says "N of M" (the client's skills of all in the group); the front three cards are the client's first skills and are lit, the cards behind are other skills and dim; only lit cards have the accent edge; the stack keeps its place and size; its label says "N of M linked: <client's first skill>, " |
 | 5 | Move the pointer to empty map and press Escape | Claude Code is no longer selected; the badge is back to what it was; the stack looks as before (no dim card, one edge colour, same label) |
 
 </details>
@@ -652,7 +652,7 @@ How to read it:
 | 1 | Setup: add 7 Codex skills and 4 Claude Code skills beside the sample's own | — |
 | 2 | Open **Library** on the map and wait until the **Your skills** stack stands still | The **Your skills** stack shows; Claude Code and Codex each load some skills the other does not |
 | 3 | Click the **Your skills** stack to open it, then click the stack after the shown cards to turn to the second page | The stack before the shown cards is visible; the stack after them stands still |
-| 4 | Click the **Claude Code** block, then the **Codex** block | For each: the group has more than 12 skills; of the five cards shown (6th to 10th), only the client's own are lit; the stack before (first five) and the stack after (11th on) each hold some of the client's skills and some not; each of the two stacks is lit, its badge counts the client's skills in it, the client's cards are in front and lit, others behind and dim, accent edge on lit cards only; both stacks keep their place (the page did not turn) |
+| 4 | Click the **Claude Code** block; then let it go (pointer on empty map, Escape) and click the **Codex** block | For each: the group has more than 12 skills; of the five cards shown (6th to 10th), only the client's own are lit; the stack before (first five) and the stack after (11th on) each hold some of the client's skills and some not; each of the two stacks is lit, its badge counts the client's skills in it, the client's cards are in front and lit, others behind and dim, accent edge on lit cards only; both stacks keep their place (the page did not turn) |
 
 </details>
 <details>
