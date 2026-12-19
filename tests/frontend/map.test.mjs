@@ -163,9 +163,19 @@ test('a link that skips the gateway turns at right angles on its own channel, 16
   const l = layoutTree(model(0, 4), { open: new Set(), ...WIDE });
   const lines = l.blocks.filter((b) => b.kind === 'outside').map((b) => l.links.find((k) => k.to === b.id));
   assert.deepEqual(lines.map((k) => k.chan), [16, 24, 32, 16]);
-  assert.match(lines[0].d, /^M 150 (\d+) H 158 Q 166 \1 166 \d+ V \d+ Q 166 (\d+) 174 \2 H 396$/);
+  assert.match(lines[3].d, /^M 150 (\d+) H 158 Q 166 \1 166 \d+ V \d+ Q 166 (\d+) 174 \2 H 396$/);
   const narrow = layoutTree(model(0, 2), { open: new Set(), width: 900, narrow: true });
   assert.ok(narrow.links.filter((k) => k.kind === 'direct').every((k) => k.chan === 14));
+});
+
+test('direct lines go above and below the gateway, even when both ends are level', () => {
+  const l = layoutTree(model(0, 4), WIDE);
+  const [above, below] = l.links.filter((k) => k.kind === 'direct');
+  // The gateway covers y 124 to 248. Both destinations lie in that range.
+  assert.match(above.d, /174 108 H 372 Q 380 108 .* 388 167 H 396$/);
+  assert.match(below.d, /182 272 H 364 Q 372 272 .* 380 237 H 396$/);
+  const same = linkPath(above, { x: 0, y: 160, w: 150, h: 40 }, { x: 396, y: 160, h: 40 });
+  assert.match(same, /174 108 H 372 .* 388 180 H 396$/);
 });
 
 test('a skip link level with its block is one straight line, and a leaving link keeps its flag in the layout', () => {

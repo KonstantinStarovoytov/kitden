@@ -142,6 +142,27 @@ test('the Gateway map has the mockup numbers', () => {
   assert.equal(wideWidth(gatewayTree(MEDIUM_VIEW, OPTS)), 836);
 });
 
+test('an empty gateway keeps direct routes clear of its ports with or without the add card', () => {
+  const view = { ...MEDIUM_VIEW, gateways: [{ ...MEDIUM_VIEW.gateways[0], servers: [] }] };
+  for (const addCard of [true, false]) {
+    const tree = gatewayTree(view, { ...OPTS, addCard });
+    for (const narrow of [false, true]) {
+      for (const spread of [new Set(), openAll(tree)]) {
+        const layout = layoutTree(tree, { spread, narrow });
+        const house = block(layout, 'gateway:kitden');
+        const direct = layout.links.filter((line) => line.kind === 'direct');
+        assert.equal(direct.length, spread.size ? 4 : 3);
+        for (const line of direct) assert.equal(line.avoid, house);
+        if (!narrow && addCard) {
+          const add = block(layout, 'addslot:servers');
+          assert.equal(add.y + add.h / 2, house.y + house.h / 2);
+          assert.ok(direct.every((line) => block(layout, line.to).y > house.y + house.h));
+        }
+      }
+    }
+  }
+});
+
 test('narrow, a tool is 190 wide as it was before the mockup made the wide one 200', () => {
   const tree = gatewayTree(MEDIUM_VIEW, OPTS);
   const wide = layoutTree(tree, { open: new Set(['held:kitden:files']), narrow: false });
@@ -2084,7 +2105,9 @@ test("its client's dotted line runs to the preview block", () => {
   assert.equal(linkTip(tree, linkOf(tree, 'client:claude_code>preview:github'), ''), 'Take it out of the preview');
   // It is drawn at right angles, as a dotted line from a client is.
   const layout = layoutTree(tree, { open: new Set(), narrow: false });
-  assert.equal(layout.links.find((l) => l.from === 'client:claude_code' && l.to === 'preview:github').shape, 'step');
+  const direct = layout.links.find((l) => l.from === 'client:claude_code' && l.to === 'preview:github');
+  assert.equal(direct.shape, 'step');
+  assert.equal(direct.avoid, block(layout, 'gateway:kitden'));
 });
 
 // A drag of a held server onto a client (Task 4.7, gateway-notes 6.2): the tips the drag gave.

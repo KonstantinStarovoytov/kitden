@@ -332,7 +332,7 @@ export function gatewayTree(view, { setup, clients = [], picked = "", rows = [],
     leaveParts(blocks, links, kitden, rows, picked);
     // The map ends the Kitden gateway's groups with a card that opens the add panel, once there
     // is a gateway to add to.
-    if (addCard && !kitden.problem) blocks.push({ ...ADD_CARD });
+    if (addCard && !kitden.problem) blocks.push({ ...ADD_CARD, align: `gateway:${kitden.id}` });
   }
   if (kitden) connectParts(links, kitden, waits);
   blocks.push(...tools);
