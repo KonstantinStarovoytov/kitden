@@ -1093,6 +1093,8 @@ div.map .block-count.leaving:focus-visible { filter: none; }
 .drawer header.has-tile > h1, .drawer header.has-tile > p { grid-column: 2; margin: 0; }
 .p-tile { display: grid; place-items: center; }
 .p-tile > .client-mark, .p-tile > .mono-mark { --tile: 28px; }
+/* Two compared clients (library-details.js pairCard): their two tiles side by side. */
+.p-tile.p-pair { grid-auto-flow: column; gap: 4px; }
 .p-tile.p-icon { width: 28px; height: 28px; border: 1px solid var(--wire); border-radius: 6px; background: var(--inset); color: var(--ink-2); }
 .p-house { display: block; width: 32px; height: 32px; }
 .drawer header h1 .arrow { color: var(--ink-3); }

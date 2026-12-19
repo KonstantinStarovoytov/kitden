@@ -1247,7 +1247,8 @@ test('a card opens inside the pair; Escape lets the card go, then the pair, and 
     await press('client:claude_code');
     await press('client:codex');
     await answer(PAIR_LIST);
-    assert.deepEqual(heard, ['client:claude_code', 'pair']);
+    // Once more when the answer comes, so the pair's Details draw their counts.
+    assert.deepEqual(heard, ['client:claude_code', 'pair', 'pair']);
     await press('item:s1');
     assert.equal(heard.at(-1), 'item:s1');
     assert.ok(looks(box, 'item:s1').includes('selected'));

@@ -10,10 +10,11 @@ import { detailsCard, IN_PREVIEW, previewLook } from "./details.js";
 import { focusAfterStep, headTile, iconTile, lamp, openCard, pressOnce, projectChecklist, stepHead, tickRow, tiles } from "./gateway-details.js";
 import { kitDetails, listSkill } from "./library.js";
 import { initLibraryAdd } from "./library-add.js";
-import { addBody, decidedHere, lampOf, libraryThing, onLibrarySelect } from "./library-map.js";
+import { pairCounts } from "./library-compare.js";
+import { addBody, decidedHere, lampOf, letGoPair, libraryPair, libraryThing, onLibrarySelect } from "./library-map.js";
 import { setTaskFix, taskFixes, taskKeys, unsureSkills } from "./library-tasks.js";
 import { copyBodies, offBodies, onBodies, removeBodies } from "./library-rules.js";
-import { closePanel, drawQuietly, followTray, isPanelOpen, keepFrom, panelState, review, stepTo, swapContent, technical } from "./panel.js";
+import { closePanel, drawQuietly, followTray, isPanelOpen, keepFrom, panelState, review, stepTo, swapContent, technical, whenGone } from "./panel.js";
 import { ALL_PROJECTS, byClientOrder, CLIENT_NAMES, folderName, mark, menuItems, ORIGIN_WORDS, SKILL_STATE_WORDS, STATE_WORDS } from "./parts.js";
 import { openContextGroup } from "./context.js";
 import { takesLine } from "./context-groups.js";
@@ -630,6 +631,39 @@ export function connectionCard({ from, to }, c) {
   return { kind: "Connection", title, id: owner ? `Through ${ownerName}` : "Loaded by the client", facts, why };
 }
 
+// Two clients compared on the map: their names around a quiet arrow, their tiles, and how many of
+// the items the map keeps are only in each and off or not known in one (pairCounts). A count of 0
+// is left out. While the answer is read there are no counts yet. No action: the map is where to act.
+const NOTHING_DIFFERS = "Nothing differs.";
+export function pairCard({ pair, diff, model }) {
+  const [first, second] = pair.map((id) => id.replace(/^client:/, ""));
+  const name = (client) => CLIENT_NAMES[client] || client;
+  const tile = headTile(mark(first), mark(second));
+  tile.classList.add("p-pair");
+  const card = { kind: "Comparison", title: [name(first), el("span", "arrow", " ↔ "), name(second)], tile, facts: [], why: null, actions: [] };
+  if (!diff) return card;
+  const counts = pairCounts(model, pair, diff);
+  const rows = [[`Only in ${name(first)}`, counts.first], [`Only in ${name(second)}`, counts.second], ["Off or not known", counts.other]];
+  card.facts = rows.filter(([, count]) => count > 0).map(([label, count]) => ({ label, value: String(count) }));
+  if (!card.facts.length) card.why = NOTHING_DIFFERS;
+  return card;
+}
+
+// The pair's Details, drawn from the map as it is now; with no pair they close. Their Close (or
+// Escape in them) lets the pair go; other Details drawn in their place do not.
+function showPair() {
+  const shown = libraryPair();
+  if (!shown) {
+    closePanel({ focus: false });
+    return Promise.resolve();
+  }
+  const card = pairCard(shown);
+  const opened = openCard(card, { type: "library", id: "pair" }, () => showPair());
+  // The tile leaves with the card's head.
+  whenGone(card.tile, () => { if (!panelState.current) letGoPair(); });
+  return Promise.resolve(opened);
+}
+
 // A marketplace's caption: its plugins on the map, "Commands…" under More, and its source under
 // Technical details.
 export function marketplaceCard(group, { commandsStep = () => {} } = {}) {
@@ -710,6 +744,7 @@ function cardOf(thing, c, id) {
 // Open the Details of what the map selected, beside the page, drawn from the map as it is now (also
 // after Apply all). Gone from the map since: they close. `step` ("back") slides them in from a step.
 function showLibrary(id, { step = null } = {}) {
+  if (id === "pair") return showPair();
   const thing = libraryThing(id);
   if (!thing) {
     closePanel({ focus: false });

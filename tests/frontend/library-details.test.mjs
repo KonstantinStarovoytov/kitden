@@ -126,7 +126,7 @@ const details = await import('../../src/kitden/web/static/js/library-details.js'
 const { offBodies } = await import('../../src/kitden/web/static/js/library-rules.js');
 const { libraryDetails, libraryTree } = await import('../../src/kitden/web/static/js/library-map.js');
 const { closePanel, closeForProject, initPanel, isPanelOpen, panelState } = await import('../../src/kitden/web/static/js/panel.js');
-const { data, freshness, state } = await import('../../src/kitden/web/static/js/store.js');
+const { data, freshness, hashFor, state } = await import('../../src/kitden/web/static/js/store.js');
 const { setHint } = await import('../../src/kitden/web/static/js/parts.js');
 const { reducedMotion } = await import('../../src/kitden/web/static/js/motion.js');
 const { addToTray, cancelTray, keyFor, ruleState, tray } = await import('../../src/kitden/web/static/js/tray.js');
@@ -1201,4 +1201,153 @@ test("a project's own skill keeps its correction in that project only, after a r
   } finally {
     globalThis.localStorage = pageStorage;
   }
+});
+
+// Two clients compared on the map (library-compare.js): Details show the pair, with up to three
+// counts, while no card is open.
+const { differing } = await import('../../src/kitden/web/static/js/library-compare.js');
+const textOf = (title) => (typeof title === 'string' ? title : title.map((part) => (typeof part === 'string' ? part : part.textContent)).join(''));
+const pairCell = (s) => ({ state: s });
+// A pair's answer from the cells of each item: [id, Claude Code's state, Codex's state].
+const pairAnswer = (rows) => ({ groups: [{ items: rows.map(([id, cc, cx]) => ({ id, cells: { claude_code: pairCell(cc), codex: pairCell(cx) } })) }] });
+const PAIR_IDS = ['client:claude_code', 'client:codex'];
+function pairOf(rows) {
+  const model = { blocks: rows.map(([id]) => ({ id: `item:${id}`, item: { id } })), links: [] };
+  return { pair: PAIR_IDS, diff: differing(pairAnswer(rows), PAIR_IDS), model };
+}
+// Claude Code and Codex; 3 only in the first, 2 only in the second, 1 other.
+const PAIR = pairOf([['a', 'on', 'none'], ['b', 'on', 'none'], ['c', 'on', 'via'], ['d', 'none', 'on'], ['e', 'none', 'on'], ['f', 'off', 'none']]);
+const factPairs = (card) => card.facts.map((f) => [f.label, f.value]);
+
+test('two compared clients have one card with up to three counts', () => {
+  const card = details.pairCard(PAIR);
+  assert.equal(card.kind, 'Comparison');
+  assert.equal(textOf(card.title), 'Claude Code ↔ Codex');
+  assert.equal(card.title[1].className, 'arrow');
+  assert.deepEqual(card.facts.map((f) => [f.label, f.value]), [['Only in Claude Code', '3'], ['Only in Codex', '2'], ['Off or not known', '1']]);
+  assert.deepEqual(card.actions, []);
+  assert.deepEqual([card.more, card.why], [undefined, null]);
+  // The head shows the two clients' tiles.
+  assert.equal(card.tile.children.length, 2);
+});
+
+test('a count of 0 is left out, all 0 says Nothing differs, and no answer yet has no counts', () => {
+  assert.deepEqual(factPairs(details.pairCard(pairOf([['a', 'none', 'on'], ['b', 'unknown', 'on']]))), [['Only in Codex', '1'], ['Off or not known', '1']]);
+  const nothing = details.pairCard(pairOf([]));
+  assert.deepEqual([nothing.facts, nothing.why], [[], 'Nothing differs.']);
+  const reading = details.pairCard({ ...PAIR, diff: null });
+  assert.equal(textOf(reading.title), 'Claude Code ↔ Codex');
+  assert.deepEqual([reading.facts, reading.why], [[], null]);
+});
+
+// The map with the clients read; the pair's answer waits until the test gives it.
+async function comparingMap(fn) {
+  const plain = globalThis.fetch;
+  const waiting = [];
+  const was = data.clients;
+  globalThis.fetch = (url, init) => (url.startsWith('/api/library-list') ? new Promise((done) => waiting.push(done)) : plain(url, init));
+  data.clients = MEDIUM.clients;
+  now += 5;
+  freshness.reloadStartedAt = performance.now();
+  try {
+    await reset();
+    const box = await showMap();
+    const pressOn = async (id) => { press(node(box, `block:${id}`)); await flush(); };
+    const answer = async (rows) => { waiting.shift()({ ok: true, status: 200, json: async () => pairAnswer(rows) }); await flush(); };
+    // A key on the map goes on to the page, as the browser sends it, unless the map stops it.
+    const escapeOnMap = async () => {
+      let stopped = false;
+      const event = { key: 'Escape', shiftKey: false, preventDefault() {}, stopPropagation() { stopped = true; } };
+      for (const fn of box.listeners.keydown) fn(event);
+      if (!stopped) for (const fn of document.listeners.keydown) fn(event);
+      await flush();
+    };
+    const closed = async () => { for (const { node: watched, fn } of watchers) if (watched === drawer) fn(); await flush(); };
+    const close = async () => { press(walk(drawer).find((n) => n.tagName === 'BUTTON' && n.textContent === 'Close')); await flush(); await closed(); };
+    await fn({ box, pressOn, answer, escapeOnMap, close });
+  } finally {
+    globalThis.fetch = plain;
+    data.clients = was;
+    // Closing the pair's Details lets the pair go: the map draws again, and its motion ends here.
+    if (isPanelOpen()) closePanel({ instant: true, focus: false });
+    await flush();
+    Object.assign(state, { compare: '', selected: null });
+  }
+}
+const drawerFacts = () => walk(drawer).filter((n) => n.tagName === 'DT' || n.tagName === 'DD').map((n) => n.textContent);
+const PAIR_ROWS = [['p2', 'on', 'none'], ['p1', 'off', 'none']];
+
+test('a second client pressed opens the pair in Details, and its counts once the answer comes', async () => {
+  await comparingMap(async ({ pressOn, answer, escapeOnMap }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
+    assert.ok(texts(drawer).includes('Comparison'));
+    assert.ok(texts(drawer).includes(' ↔ '));
+    assert.deepEqual(drawerFacts(), []);
+    await answer(PAIR_ROWS);
+    assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
+    assert.deepEqual(drawerFacts(), ['Only in Claude Code', '1', 'Off or not known', '1']);
+    // The pair let go: nothing is selected, and Details close.
+    await escapeOnMap();
+    assert.deepEqual([isPanelOpen(), state.compare], [false, '']);
+    assert.equal(state.selected, null);
+  });
+});
+
+test('one Escape is one step back: the card inside a pair, then the pair', async () => {
+  await comparingMap(async ({ pressOn, answer, escapeOnMap }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    await pressOn('item:p2');
+    assert.deepEqual(panelState.current, { type: 'library', id: 'item:p2' });
+    await escapeOnMap();
+    assert.equal(isPanelOpen(), true);
+    assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
+    assert.equal(state.compare, 'claude_code,codex');
+    // "pair" is never a selection, nor in the address.
+    assert.notEqual(state.selected, 'pair');
+    assert.ok(!hashFor(state).includes('pair'));
+    await escapeOnMap();
+    assert.deepEqual([isPanelOpen(), state.compare], [false, '']);
+  });
+});
+
+test("Close on a card inside a pair shows the pair's card again; Close on the pair's card lets the pair go", async () => {
+  await comparingMap(async ({ pressOn, answer, close }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    await pressOn('item:p2');
+    await close();
+    assert.equal(isPanelOpen(), true);
+    assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
+    assert.equal(state.compare, 'claude_code,codex');
+    await close();
+    assert.deepEqual([isPanelOpen(), state.compare], [false, '']);
+  });
+});
+
+test("another project keeps the pair's Details: no counts while its answer is read, then its own", async () => {
+  await comparingMap(async ({ pressOn, answer }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    try {
+      state.project = 'atlas';
+      closeForProject();
+      data.scope.libraryMap = 'atlas';
+      main.replaceChildren();
+      renderLibrary(main, { again: true });
+      await flush();
+      assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
+      assert.deepEqual(drawerFacts(), []);
+      await answer([['p2', 'on', 'none']]);
+      assert.deepEqual(drawerFacts(), ['Only in Claude Code', '1']);
+    } finally {
+      state.project = '';
+      data.scope.libraryMap = '';
+    }
+  });
 });

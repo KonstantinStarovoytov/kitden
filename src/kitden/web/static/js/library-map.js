@@ -326,7 +326,9 @@ export function pressLibraryAdd(node) {
 // Details of a selection (library-details.js): `fn(id)` on a select (a block's id or a link's key),
 // `fn("pair")` while two clients are compared and no card is open, `fn(null)` once nothing at all
 // is selected, and `fn(id or null, { follow: true })` once another project is drawn in place: the
-// same selection, or null when that project does not have it.
+// same selection, or null when that project does not have it. `fn("pair", { follow: true })` when the
+// pair's answer comes, or another project is drawn, with no card open: open Details of the pair
+// draw again.
 let selectHook = null;
 export function onLibrarySelect(fn) {
   selectHook = fn;
@@ -427,7 +429,7 @@ export function renderLibraryMap(main, { head, again = false, switched = false }
   drawMap({ motion });
   if (switched) rise([onMap.view.box], { delay: afterOldPage() });
   // Details follow the project drawn in place: the same selection, or none.
-  if (projectChanged && had && selectHook) selectHook(onMap.selected, { follow: true });
+  if (projectChanged && (had || onMap.pair) && selectHook) selectHook(onMap.selected || (onMap.pair ? "pair" : null), { follow: true });
   return chipFound(onMap.found);
 }
 
@@ -488,7 +490,11 @@ function askPair() {
   const asked = state.compare;
   const same = () => onMap.view === view && state.compare === asked;
   loadCompare().then((reply) => {
-    if (reply && same() && reply !== onMap.compared) drawPair();
+    if (!reply || !same() || reply === onMap.compared) return;
+    const card = onMap.selected;
+    drawPair();
+    // The pair's Details, open with no card, draw again with the counts.
+    if (!card && onMap.pair && selectHook) selectHook("pair", { follow: true });
   }, (error) => {
     if (!same()) return;
     const card = onMap.selected;
@@ -552,7 +558,11 @@ function newMap() {
     enterDelay: afterOldPage(),
   });
   view.box.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") stepBack();
+    if (event.key !== "Escape") return;
+    // A card let go inside a pair shows the pair's Details: the panel's own Escape must not close
+    // them with the same key. One Escape is one step back.
+    if (onMap.selected && onMap.pair) event.stopPropagation();
+    stepBack();
   });
   view.box.addEventListener("pointerdown", pressItem);
   watchDrawer();
@@ -740,6 +750,14 @@ function letGo() {
   onMap.selected = null;
   drawMap();
   if (selectHook) selectHook(onMap.pair ? "pair" : null);
+}
+
+// The pair's Details closing (their Close, or Escape in them) lets the pair go, while the map shows
+// with no card open. The map draws all again; Details are closing already.
+export function letGoPair() {
+  if (!onMap.pair || onMap.selected || state.view !== "library" || !onMap.view || !onMap.view.box.isConnected) return;
+  setCompare(null);
+  drawPair();
 }
 
 // Escape, or a press on empty map: the open card goes first, then the pair.
