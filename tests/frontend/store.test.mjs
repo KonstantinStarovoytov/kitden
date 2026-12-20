@@ -18,7 +18,7 @@ function fetchAnswers(map) { answers = map; failing = null; }
 function fetchFails(url) { failing = url; }
 const ALL_OK = {};
 
-const { current, currentError, data, dropChat, foldedInto, followHash, freshness, go, goTo, hashFor, isOldAddress, loadChats, loadContext, loadLibraryMap, loadMap, parseHash, parseSel, projectGone, readForSearch, readLibraryMap, reload, retry, searchPlace, selFor, setRenderer, setState, setSwitcher, state, switchProject, takeArrival, toolSel, viewMode } = await import('../../src/kitden/web/static/js/store.js');
+const { compareNow, comparePair, current, currentError, data, dropChat, foldedInto, followHash, freshness, go, goTo, hashFor, isOldAddress, loadChats, loadCompare, loadContext, loadLibraryMap, loadMap, parseHash, parseSel, projectGone, readForSearch, readLibraryMap, reload, retry, searchPlace, selFor, setCompare, setRenderer, setState, setSwitcher, state, switchProject, takeArrival, toolSel, viewMode } = await import('../../src/kitden/web/static/js/store.js');
 
 beforeEach(() => { state.project = ''; });
 
@@ -526,6 +526,141 @@ test('Context sends the pick, and the menu reads its rows for the project and th
     assert.equal(data.contextChat, 'c1');
     assert.deepEqual(await loadChats('codex'), { chats: [{ id: 'x' }] });
   } finally {
+    go('overview', { project: '', selected: null });
+  }
+});
+
+// The two clients compared on the Library's map: kept in `compare` and the address, never in `sel`.
+test('the pair is read from a Library address only, as two different clients', () => {
+  const s = parseHash('#library?compare=claude_code,codex');
+  assert.equal(s.compare, 'claude_code,codex');
+  assert.equal(s.selected, null);
+  assert.equal(hashFor(s), '#library?compare=claude_code,codex');
+  // The List compares nothing.
+  for (const bad of ['#library?compare=codex', '#library?compare=codex,codex', '#library?compare=codex,nobody', '#gateway?compare=claude_code,codex', '#library?view=list&compare=claude_code,codex']) {
+    assert.equal(parseHash(bad).compare, '', bad);
+  }
+  assert.equal(hashFor({ ...s, view: 'gateway' }), '#gateway');
+});
+
+test('setCompare writes the pair in the order picked, with no new address entry', () => {
+  const entries = [];
+  globalThis.history = { pushState: (_, __, hash) => entries.push(['push', hash]), replaceState: (_, __, hash) => entries.push(['replace', hash]) };
+  try {
+    go('library');
+    entries.length = 0;
+    setCompare(['client:codex', 'client:cursor']);
+    assert.equal(state.compare, 'codex,cursor');
+    assert.deepEqual(comparePair(), ['client:codex', 'client:cursor']);
+    assert.deepEqual(entries, [['replace', '#library?compare=codex,cursor']]);
+    setCompare(null);
+    assert.equal(state.compare, '');
+    assert.equal(comparePair(), null);
+    assert.deepEqual(entries.at(-1), ['replace', '#library']);
+  } finally {
+    delete globalThis.history;
+    go('overview', { project: '', selected: null });
+  }
+});
+
+test('a project switch keeps the pair, leaving the Library clears it, Back brings it back', async () => {
+  setSwitcher(async () => {});
+  try {
+    go('library');
+    setCompare(['client:claude_code', 'client:codex']);
+    await switchProject('a');
+    assert.equal(state.compare, 'claude_code,codex');
+    assert.equal(hashFor(state), '#library?project=a&compare=claude_code,codex');
+    go('gateway');
+    assert.equal(state.compare, '');
+    const back = followHash('#library?project=a&compare=claude_code,codex');
+    assert.equal(back.same, false);
+    assert.equal(state.compare, 'claude_code,codex');
+    assert.equal(followHash('#library?project=a').same, false);
+    assert.equal(state.compare, '');
+  } finally {
+    go('overview', { project: '', selected: null });
+  }
+});
+
+test('loadCompare asks for the pair once, and again after a reload began', async () => {
+  const was = data.clients;
+  try {
+    data.clients = [{ id: 'claude_code' }, { id: 'codex' }, { id: 'cursor' }];
+    fetchAnswers({ '/api/library-list?show=diff&hidden=cursor': { rows: ['first'] }, '/api/library-list?show=diff&project=a&hidden=cursor': { rows: ['a'] } });
+    go('library');
+    setCompare(['client:claude_code', 'client:codex']);
+    asked.length = 0;
+    assert.equal(compareNow(), null);
+    assert.deepEqual(await loadCompare(), { rows: ['first'] });
+    assert.deepEqual(await loadCompare(), { rows: ['first'] });
+    assert.deepEqual(asked, ['/api/library-list?show=diff&hidden=cursor']);
+    assert.deepEqual(compareNow(), { rows: ['first'] });
+    // A reload began: the next call asks again, and the old answer shows until the new one is in.
+    freshness.reloadStartedAt = performance.now();
+    fetchAnswers({ '/api/library-list?show=diff&hidden=cursor': { rows: ['second'] } });
+    const again = loadCompare();
+    assert.deepEqual(compareNow(), { rows: ['first'] });
+    assert.deepEqual(await again, { rows: ['second'] });
+    assert.deepEqual(compareNow(), { rows: ['second'] });
+    assert.equal(asked.length, 2);
+    // A project picked goes with the question; the answer for another project is not shown.
+    state.project = 'a';
+    assert.equal(compareNow(), null);
+    fetchAnswers({ '/api/library-list?show=diff&project=a&hidden=cursor': { rows: ['a'] } });
+    assert.deepEqual(await loadCompare(), { rows: ['a'] });
+    assert.equal(asked.at(-1), '/api/library-list?show=diff&project=a&hidden=cursor');
+  } finally {
+    data.clients = was;
+    setCompare(null);
+    go('overview', { project: '', selected: null });
+  }
+});
+
+test('an answer that comes after the pair changed resolves null and is not kept', async () => {
+  const was = data.clients;
+  const plain = globalThis.fetch;
+  let release = () => {};
+  const held = new Promise((done) => { release = done; });
+  globalThis.fetch = (url, options) => held.then(() => plain(url, options));
+  try {
+    data.clients = [{ id: 'claude_code' }, { id: 'codex' }, { id: 'cursor' }];
+    fetchAnswers({ '/api/library-list?show=diff&hidden=claude_code': { rows: ['late'] } });
+    go('library');
+    setCompare(['client:codex', 'client:cursor']);
+    const late = loadCompare();
+    setCompare(['client:claude_code', 'client:codex']);
+    release();
+    assert.equal(await late, null);
+    setCompare(['client:codex', 'client:cursor']);
+    assert.equal(compareNow(), null);
+  } finally {
+    globalThis.fetch = plain;
+    data.clients = was;
+    setCompare(null);
+    go('overview', { project: '', selected: null });
+  }
+});
+
+test('before the clients are read, loadCompare asks nothing and keeps nothing', async () => {
+  const was = data.clients;
+  try {
+    data.clients = null;
+    fetchAnswers({ '/api/library-list?show=diff': { rows: ['every client'] } });
+    go('library');
+    setCompare(['client:claude_code', 'client:codex']);
+    asked.length = 0;
+    assert.equal(await loadCompare(), null);
+    assert.deepEqual(asked, []);
+    assert.equal(compareNow(), null);
+    // Once they are in, it asks with the other clients left out.
+    data.clients = [{ id: 'claude_code' }, { id: 'codex' }, { id: 'cursor' }];
+    fetchAnswers({ '/api/library-list?show=diff&hidden=cursor': { rows: ['pair'] } });
+    assert.deepEqual(await loadCompare(), { rows: ['pair'] });
+    assert.deepEqual(asked, ['/api/library-list?show=diff&hidden=cursor']);
+  } finally {
+    data.clients = was;
+    setCompare(null);
     go('overview', { project: '', selected: null });
   }
 });

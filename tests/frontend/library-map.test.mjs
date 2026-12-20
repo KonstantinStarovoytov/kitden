@@ -1140,3 +1140,539 @@ test('Collapse folds a source back, and focus goes to its stack', () => {
   spreadAll(box);
   settle();
 });
+
+// Two clients compared (library-compare.js): a press on one client, then another, asks the List's
+// Differences for the two and keeps only what they do not have the same.
+const { libraryPair, onLibrarySelect } = await import('../../src/kitden/web/static/js/library-map.js');
+const { freshness, loadCompare } = await import('../../src/kitden/web/static/js/store.js');
+const cell = (s) => ({ state: s });
+const PAIR_URL = '/api/library-list?show=diff&hidden=cursor';
+// What Claude Code and Codex of the medium sample do not have the same.
+const PAIR_LIST = { groups: [{ items: [
+  { id: 'p1', cells: { claude_code: cell('none'), codex: cell('off') } },
+  { id: 'p2', cells: { claude_code: cell('on'), codex: cell('none') } },
+  { id: 'p3', cells: { claude_code: cell('none'), codex: cell('on') } },
+  { id: 's1', cells: { claude_code: cell('on'), codex: cell('none') } },
+] }] };
+const lists = (asked) => asked.filter((url) => url.startsWith('/api/library-list'));
+const litBlocks = (box) => walk(box).filter((n) => (n.dataset.focus || '').startsWith('block:') && n.className.split(' ').includes('lit')).map((n) => n.dataset.focus).sort();
+
+// The store keeps one answer for a pair: a read for another project puts it away, so a test starts
+// with none.
+async function forgetPair() {
+  const plain = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ groups: [] }) });
+  Object.assign(state, { project: 'forget', compare: 'codex,cursor' });
+  await loadCompare();
+  Object.assign(state, { project: '', compare: '' });
+  globalThis.fetch = plain;
+}
+
+// The map drawn with the clients read; the server holds each answer until the test gives it.
+async function comparing(fn, { sample = MEDIUM, open = true, q = '' } = {}) {
+  const heard = [];
+  const asked = [];
+  const waiting = [];
+  const was = data.clients;
+  onLibrarySelect((id) => heard.push(id));
+  globalThis.fetch = (url) => {
+    asked.push(url);
+    return new Promise((done) => waiting.push({ url, done }));
+  };
+  data.clients = sample.clients;
+  now += 1;
+  freshness.reloadStartedAt = now;
+  try {
+    const { box } = showMap(sample, { open, q });
+    settle();
+    const press = async (id) => { node(box, `block:${id}`).listeners.click[0]({ target: node(box, `block:${id}`) }); await flush(); };
+    const escape = async () => { for (const fn of box.listeners.keydown) fn({ key: 'Escape', preventDefault() {}, stopPropagation() {} }); await flush(); };
+    const answer = async (body, ok = true) => { const at = waiting.findIndex((w) => w.url.startsWith('/api/library-list')); waiting.splice(at, 1)[0].done({ ok, status: ok ? 200 : 500, json: async () => body }); await flush(); };
+    await fn({ box, heard, asked, press, escape, answer });
+  } finally {
+    onLibrarySelect(null);
+    Object.assign(state, { compare: '', selected: null, q: '' });
+    await forgetPair();
+    globalThis.fetch = () => new Promise(() => {});
+    data.clients = was;
+  }
+}
+
+test('a press on Claude Code, then Codex, compares the two and asks for them once', async () => {
+  await comparing(async ({ box, asked, press }) => {
+    await press('client:claude_code');
+    assert.deepEqual(lists(asked), []);
+    await press('client:codex');
+    assert.ok(looks(box, 'client:claude_code').includes('selected') && looks(box, 'client:codex').includes('selected'));
+    assert.equal(state.compare, 'claude_code,codex');
+    assert.deepEqual(lists(asked), [PAIR_URL]);
+  });
+});
+
+test('once the answer comes the map keeps what differs, opens its groups and dims the other client', async () => {
+  await comparing(async ({ box, press, answer }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    // Before the answer every card is still there, in its folded group.
+    assert.ok(node(box, 'block:stack:group:skills:all'));
+    assert.ok(!box.classList.contains('focus'));
+    await answer(PAIR_LIST);
+    for (const id of ['p1', 'p2', 'p3', 's1']) assert.ok(node(box, `block:item:${id}`), id);
+    for (const id of ['p4', 's2', 'h1']) assert.equal(node(box, `block:item:${id}`), null, id);
+    // A group with nothing left is not drawn.
+    assert.equal(node(box, 'block:group:settings'), null);
+    assert.ok(!walk(box).some((n) => n.textContent === 'Your settings'));
+    assert.ok(box.classList.contains('focus'));
+    assert.ok(!looks(box, 'client:cursor').includes('lit'));
+    assert.ok(looks(box, 'client:claude_code').includes('lit') && looks(box, 'item:p3').includes('lit'));
+    assert.ok(!linkKeys(box).some((key) => key.startsWith('link:client:cursor>')));
+    assert.ok(linkKeys(box).includes('link:client:codex>item:p3'));
+    const shown = libraryPair();
+    assert.deepEqual([shown.pair, [...shown.diff.keys()].sort()], [['client:claude_code', 'client:codex'], ['p1', 'p2', 'p3', 's1']]);
+  }, { open: false });
+});
+
+test('a card the lines cannot explain says why in its meta', async () => {
+  await comparing(async ({ box, press, answer }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer(PAIR_LIST);
+    assert.ok(texts(node(box, 'block:item:p1')).includes('Off in Codex'));
+    assert.ok(!texts(node(box, 'block:item:p2')).some((t) => t.includes(' in ')));
+  });
+});
+
+test('a card opens inside the pair; Escape lets the card go, then the pair, and the map is back', async () => {
+  await comparing(async ({ box, heard, press, escape, answer }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer(PAIR_LIST);
+    // Once more when the answer comes, so the pair's Details draw their counts.
+    assert.deepEqual(heard, ['client:claude_code', 'pair', 'pair']);
+    await press('item:s1');
+    assert.equal(heard.at(-1), 'item:s1');
+    assert.ok(looks(box, 'item:s1').includes('selected'));
+    assert.equal(state.compare, 'claude_code,codex');
+    assert.ok(looks(box, 'client:codex').includes('selected'));
+    await escape();
+    assert.equal(heard.at(-1), 'pair');
+    assert.ok(!looks(box, 'item:s1').includes('selected'));
+    assert.equal(state.compare, 'claude_code,codex');
+    await escape();
+    assert.equal(heard.at(-1), null);
+    assert.equal(state.compare, '');
+    // The groups are folded again, as they were before the pair.
+    assert.equal(node(box, 'block:item:p1'), null);
+    assert.ok(node(box, 'block:stack:group:skills:all'));
+    assert.equal(libraryPair(), null);
+  }, { open: false });
+  // The page a group showed comes back too.
+  const LARGE_LIST = { groups: [{ items: [
+    ...['b0', 'b1', 'b2'].map((id) => ({ id, cells: { claude_code: cell('on'), codex: cell('none') } })),
+    { id: 'k0', cells: { claude_code: cell('none'), codex: cell('on') } },
+  ] }] };
+  await comparing(async ({ box, press, escape, answer }) => {
+    const after = node(box, 'block:stack:group:marketplace:bench-market:after');
+    after.listeners.click[0]({ target: after });
+    settle();
+    assert.ok(node(box, 'block:item:b5') && !node(box, 'block:item:b0'));
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer(LARGE_LIST);
+    assert.ok(node(box, 'block:item:b0') && !node(box, 'block:item:b5'));
+    await escape();
+    assert.ok(node(box, 'block:item:b5') && !node(box, 'block:item:b0'));
+  }, { sample: LARGE });
+});
+
+test('a press on empty map lets the card go, then the pair', async () => {
+  await comparing(async ({ box, heard, press, answer }) => {
+    const area = walk(box).find((n) => n.classList.contains('map-area'));
+    const empty = async () => { for (const fn of box.listeners.click) fn({ target: area }); await flush(); };
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer(PAIR_LIST);
+    await press('item:s1');
+    await empty();
+    assert.deepEqual([heard.at(-1), state.compare], ['pair', 'claude_code,codex']);
+    await empty();
+    assert.deepEqual([heard.at(-1), state.compare], [null, '']);
+    assert.ok(node(box, 'block:item:s2'));
+  });
+});
+
+test('a press on one of the two leaves the other selected alone', async () => {
+  await comparing(async ({ box, heard, press, answer }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer(PAIR_LIST);
+    await press('client:claude_code');
+    assert.equal(state.compare, '');
+    assert.equal(heard.at(-1), 'client:codex');
+    assert.ok(looks(box, 'client:codex').includes('selected'));
+    assert.ok(!looks(box, 'client:claude_code').includes('selected'));
+    // As a single selection today: the client lights what it loads.
+    assert.ok(looks(box, 'item:p3').includes('lit') && !looks(box, 'item:p2').includes('lit'));
+    assert.ok(node(box, 'block:item:s2'));
+  });
+});
+
+test('a third client takes the place of the one picked first', async () => {
+  await comparing(async ({ box, asked, press, answer }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer(PAIR_LIST);
+    await press('client:cursor');
+    assert.equal(state.compare, 'codex,cursor');
+    assert.deepEqual(lists(asked), [PAIR_URL, '/api/library-list?show=diff&hidden=claude_code']);
+    assert.ok(looks(box, 'client:cursor').includes('selected') && !looks(box, 'client:claude_code').includes('selected'));
+  });
+});
+
+test('pointing at a client lights nothing while a pair is on', async () => {
+  await comparing(async ({ box, press, answer }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer(PAIR_LIST);
+    const lit = litBlocks(box);
+    for (const fn of box.listeners.pointerover) fn({ target: node(box, 'block:client:cursor') });
+    assert.deepEqual(litBlocks(box), lit);
+    for (const fn of box.listeners.pointerleave) fn({});
+  });
+});
+
+test('a drag that starts while a card is open in a pair lets the card go and keeps the pair', async () => {
+  await comparing(async ({ heard, answer }) => {
+    const drag = libraryDrag();
+    try {
+      // libraryDrag drew the map again: the pair starts on it.
+      const on = async (id) => { node(drag.box, `block:${id}`).listeners.click[0]({}); await flush(); };
+      await on('client:claude_code');
+      await on('client:codex');
+      await answer(PAIR_LIST);
+      await on('item:s1');
+      assert.equal(heard.at(-1), 'item:s1');
+      drag.press('item:p2');
+      assert.deepEqual([heard.at(-1), state.compare], ['pair', 'claude_code,codex']);
+      drag.up(0, 0);
+      await flush();
+      assert.ok(looks(drag.box, 'client:codex').includes('selected'));
+    } finally {
+      drag.restore();
+    }
+  }, { sample: DRAG_SAMPLE });
+});
+
+// Review Focus
+test('a new map answer after a reload asks for the pair again and draws from the new answer', async () => {
+  await comparing(async ({ box, asked, press, answer }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer(PAIR_LIST);
+    assert.ok(node(box, 'block:item:p3'));
+    now += 1;
+    freshness.reloadStartedAt = now;
+    main.replaceChildren();
+    renderLibrary(main, { again: true });
+    await flush();
+    assert.deepEqual(lists(asked), [PAIR_URL, PAIR_URL]);
+    // Until it comes the old answer stays; then test-helper, now the same, leaves.
+    assert.ok(node(box, 'block:item:p3'));
+    await answer({ groups: [{ items: PAIR_LIST.groups[0].items.filter((i) => i.id !== 'p3') }] });
+    assert.equal(node(box, 'block:item:p3'), null);
+    assert.ok(node(box, 'block:item:p2'));
+  });
+});
+
+test('a failed answer lets the pair go and reports the error', async () => {
+  const said = [];
+  const plain = console.error;
+  console.error = (error) => said.push(String(error));
+  try {
+    await comparing(async ({ box, heard, press, answer }) => {
+      await press('client:claude_code');
+      await press('client:codex');
+      await answer({}, false);
+      assert.equal(state.compare, '');
+      assert.equal(heard.at(-1), null);
+      assert.deepEqual(said, [`Error: ${PAIR_URL}: 500`]);
+      assert.ok(node(box, 'block:item:s2'));
+      assert.ok(!looks(box, 'client:codex').includes('selected'));
+    });
+  } finally {
+    console.error = plain;
+  }
+});
+
+test('a pair whose client is not on the map is dropped and the map shows as today', async () => {
+  const noCodex = { ...MEDIUM, clients: MEDIUM.clients.filter((c) => c.id !== 'codex') };
+  const one = { ...MEDIUM, clients: MEDIUM.clients.filter((c) => c.id === 'claude_code') };
+  for (const [sample, address] of [[noCodex, '#library?compare=claude_code,codex'], [one, '#library?compare=claude_code,cursor']]) {
+    await comparing(async ({ asked }) => {
+      state.compare = parseHash(address).compare;
+      main.replaceChildren();
+      renderLibrary(main);
+      await flush();
+      assert.equal(state.compare, '', address);
+      assert.deepEqual(lists(asked), [], address);
+      assert.equal(libraryPair(), null, address);
+    }, { sample });
+  }
+});
+
+test('a card whose change waits in the tray stays while a pair is on', async () => {
+  try {
+    await comparing(async ({ box, press, answer }) => {
+      addToTray(addBody(DRAG_SAMPLE.groups[2].items.at(-1), 'cursor'));
+      await flush();
+      await press('client:claude_code');
+      await press('client:codex');
+      await answer(PAIR_LIST);
+      assert.ok(node(box, 'block:item:s3'));
+      assert.equal(node(box, 'block:item:s2'), null);
+    }, { sample: DRAG_SAMPLE });
+  } finally {
+    await cancelTray();
+  }
+});
+
+test('with a search the chip counts the matches among the cards the pair keeps', async () => {
+  await comparing(async ({ press, answer }) => {
+    // pr-review, test-helper (its "fixtures"), release-notes and the hook; the pair keeps no hook.
+    assert.equal(pages['#find-chip'].textContent, '4 matches');
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer(PAIR_LIST);
+    assert.equal(pages['#find-chip'].textContent, '3 matches');
+  }, { q: 're' });
+});
+
+test('when nothing differs the map shows the clients and says so', async () => {
+  await comparing(async ({ box, press, answer }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer({ groups: [] });
+    for (const id of ['claude_code', 'codex', 'cursor']) assert.ok(node(box, `block:client:${id}`), id);
+    assert.ok(!walk(box).some((n) => (n.dataset.focus || '').startsWith('block:item:')));
+    assert.ok(texts(box).includes('Nothing differs'));
+  });
+});
+
+test('another project picked keeps the pair and asks for it there', async () => {
+  const projects = data.projects;
+  try {
+    await comparing(async ({ box, asked, press, answer }) => {
+      await press('client:claude_code');
+      await press('client:codex');
+      await answer(PAIR_LIST);
+      Object.assign(data, { projects: [{ id: 'a', path: '/home/work/atlas' }] });
+      data.scope.libraryMap = 'a';
+      state.project = 'a';
+      main.replaceChildren();
+      renderLibrary(main, { again: true });
+      await flush();
+      assert.equal(state.compare, 'claude_code,codex');
+      assert.equal(lists(asked).at(-1), '/api/library-list?show=diff&project=a&hidden=cursor');
+      await answer({ groups: [{ items: PAIR_LIST.groups[0].items.filter((i) => i.id === 'p2') }] });
+      assert.ok(node(box, 'block:item:p2'));
+      assert.equal(node(box, 'block:item:p1'), null);
+    });
+  } finally {
+    data.projects = projects;
+    data.scope.libraryMap = '';
+    state.project = '';
+  }
+});
+
+test('an address with a pair draws the pair once its answer comes, and asks only once the clients are read', async () => {
+  await comparing(async ({ asked, answer }) => {
+    // The clients are not read yet: nothing is asked, the map shows as it is.
+    data.clients = null;
+    state.compare = parseHash('#library?compare=claude_code,codex').compare;
+    main.replaceChildren();
+    renderLibrary(main);
+    await flush();
+    assert.deepEqual(lists(asked), []);
+    assert.ok(looks(map(), 'client:codex').includes('selected'));
+    // They come and the page draws again.
+    data.clients = MEDIUM.clients;
+    main.replaceChildren();
+    renderLibrary(main, { again: true });
+    await flush();
+    assert.deepEqual(lists(asked), [PAIR_URL]);
+    await answer(PAIR_LIST);
+    assert.ok(looks(map(), 'client:claude_code').includes('selected') && looks(map(), 'client:codex').includes('selected'));
+    assert.equal(node(map(), 'block:item:s2'), null);
+    assert.ok(node(map(), 'block:item:p3'));
+  });
+});
+
+test('a card open while the pair is read, and not kept by its answer, goes and Details hear "pair"', async () => {
+  await comparing(async ({ box, heard, press, escape, answer }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    await press('item:s2');
+    assert.equal(heard.at(-1), 'item:s2');
+    await answer(PAIR_LIST);
+    assert.equal(node(box, 'block:item:s2'), null);
+    assert.equal(heard.at(-1), 'pair');
+    assert.ok(!walk(box).some((n) => (n.dataset.focus || '').startsWith('block:item:') && looks(box, n.dataset.focus.slice(6)).includes('selected')));
+    // The next Escape lets the pair go: no card was open.
+    await escape();
+    assert.deepEqual([heard.at(-1), state.compare], [null, '']);
+  });
+});
+
+test('a card open in a pair that a rescan makes the same goes, and Details hear "pair"', async () => {
+  await comparing(async ({ box, heard, press, answer }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer(PAIR_LIST);
+    await press('item:s1');
+    assert.equal(heard.at(-1), 'item:s1');
+    now += 1;
+    freshness.reloadStartedAt = now;
+    main.replaceChildren();
+    renderLibrary(main, { again: true });
+    await flush();
+    assert.equal(heard.at(-1), 'item:s1');
+    await answer({ groups: [{ items: PAIR_LIST.groups[0].items.filter((i) => i.id !== 's1') }] });
+    assert.equal(node(box, 'block:item:s1'), null);
+    assert.deepEqual([heard.at(-1), state.compare], ['pair', 'claude_code,codex']);
+  });
+});
+
+test('"Nothing differs" is words, not a block: a press on it is a press on empty map', async () => {
+  await comparing(async ({ box, heard, press, answer }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer({ groups: [] });
+    const words = walk(box).find((n) => n.tagName === 'DIV' && n.className.split(' ').includes('caption') && n.textContent === 'Nothing differs');
+    assert.ok(words);
+    assert.equal(words.listeners.click, undefined);
+    for (const fn of box.listeners.click) fn({ target: words });
+    await flush();
+    assert.ok(!heard.includes('nothing'));
+    assert.notEqual(state.selected, 'nothing');
+    assert.deepEqual([heard.at(-1), state.compare], [null, '']);
+  });
+});
+
+test('a client pressed while a card is open in a pair', async () => {
+  // [pressed, what Details hear, the pair after, the client selected alone]
+  const cases = [
+    ['client:claude_code', 'client:codex', '', 'client:codex'],
+    ['client:codex', 'client:claude_code', '', 'client:claude_code'],
+    ['client:cursor', 'pair', 'codex,cursor', null],
+  ];
+  for (const [pressed, hears, pair, alone] of cases) {
+    await comparing(async ({ box, heard, press, answer }) => {
+      await press('client:claude_code');
+      await press('client:codex');
+      await answer(PAIR_LIST);
+      await press('item:s1');
+      await press(pressed);
+      assert.equal(heard.at(-1), hears, pressed);
+      assert.equal(state.compare, pair, pressed);
+      // The map never puts its selection or "pair" in the address's selection.
+      assert.equal(state.selected, null, pressed);
+      assert.ok(!looks(box, 'item:s1').includes('selected'), pressed);
+      const selected = ['claude_code', 'codex', 'cursor'].map((id) => `client:${id}`).filter((id) => looks(box, id).includes('selected'));
+      assert.deepEqual(selected, alone ? [alone] : ['client:codex', 'client:cursor'], pressed);
+    });
+  }
+});
+
+test('a client not installed or not read is selected alone and never joins a pair', async () => {
+  // The map answer lists them too (views/library_map.py map_clients).
+  const sample = { ...MEDIUM, clients: [
+    MEDIUM.clients[0],
+    { id: 'codex', name: 'Codex', state: 'missing', words: 'Not installed' },
+    { id: 'cursor', name: 'Cursor', state: 'unreadable', words: 'Could not read' },
+  ] };
+  await comparing(async ({ box, heard, asked, press }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    assert.deepEqual([state.compare, heard.at(-1)], ['', 'client:codex']);
+    assert.ok(looks(box, 'client:codex').includes('selected') && !looks(box, 'client:claude_code').includes('selected'));
+    await press('client:cursor');
+    assert.deepEqual([state.compare, heard.at(-1)], ['', 'client:cursor']);
+    await press('client:claude_code');
+    assert.deepEqual([state.compare, heard.at(-1)], ['', 'client:claude_code']);
+    // An address that names one goes quietly.
+    for (const address of ['#library?compare=claude_code,codex', '#library?compare=cursor,claude_code']) {
+      state.compare = parseHash(address).compare;
+      main.replaceChildren();
+      renderLibrary(main);
+      await flush();
+      assert.equal(state.compare, '', address);
+      assert.equal(libraryPair(), null, address);
+    }
+    assert.deepEqual(lists(asked), []);
+  }, { sample });
+});
+
+test('a client pressed while a link is selected selects the client', async () => {
+  await comparing(async ({ box, heard, asked, press }) => {
+    node(box, 'link:client:claude_code>item:p2').listeners.click[0]();
+    await flush();
+    assert.equal(heard.at(-1), 'client:claude_code>item:p2');
+    await press('client:codex');
+    assert.deepEqual([heard.at(-1), state.compare], ['client:codex', '']);
+    assert.ok(looks(box, 'client:codex').includes('selected'));
+    assert.deepEqual(lists(asked), []);
+  });
+});
+
+test('back on the Library by the rail after a pair, the groups are folded as before it', async () => {
+  await comparing(async ({ press, answer }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer(PAIR_LIST);
+    assert.ok(node(map(), 'block:item:p1'));
+    // Another page drops the pair (store.js place); the rail then draws a new map.
+    Object.assign(state, { view: 'overview', compare: '' });
+    main.replaceChildren();
+    state.view = 'library';
+    renderLibrary(main);
+    await flush();
+    assert.equal(node(map(), 'block:item:p1'), null);
+    assert.ok(node(map(), 'block:stack:group:skills:all'));
+  }, { open: false });
+});
+
+test("a third client keeps the map drawn last until the new pair's answer comes", async () => {
+  await comparing(async ({ box, press, answer }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer(PAIR_LIST);
+    await press('client:cursor');
+    // The clients' look changes at once; the cards stay as they were.
+    assert.ok(looks(box, 'client:cursor').includes('selected') && !looks(box, 'client:claude_code').includes('selected'));
+    assert.equal(node(box, 'block:item:s2'), null);
+    assert.ok(node(box, 'block:item:p1'));
+    await answer({ groups: [{ items: [{ id: 's2', cells: { codex: cell('none'), cursor: cell('on') } }] }] });
+    assert.ok(node(box, 'block:item:s2'));
+    assert.equal(node(box, 'block:item:p1'), null);
+  });
+});
+
+// With no Details opened (a narrow window, library-details.js), the map alone keeps the pair: the
+// client pressed keeps focus, and one Escape is one step back.
+test('with no Details opened a client keeps focus and the pair stays until Escape', async () => {
+  await comparing(async ({ box, heard, press, escape, answer }) => {
+    for (const id of ['client:claude_code', 'client:codex']) {
+      node(box, `block:${id}`).focus();
+      await press(id);
+      assert.equal(document.activeElement, node(box, `block:${id}`));
+    }
+    await answer(PAIR_LIST);
+    assert.equal(document.activeElement, node(box, 'block:client:codex'));
+    assert.deepEqual([heard.at(-1), state.compare], ['pair', 'claude_code,codex']);
+    await press('item:s1');
+    await escape();
+    assert.deepEqual([heard.at(-1), state.compare], ['pair', 'claude_code,codex']);
+    await escape();
+    assert.deepEqual([heard.at(-1), state.compare], [null, '']);
+  });
+});

@@ -126,7 +126,7 @@ const details = await import('../../src/kitden/web/static/js/library-details.js'
 const { offBodies } = await import('../../src/kitden/web/static/js/library-rules.js');
 const { libraryDetails, libraryTree } = await import('../../src/kitden/web/static/js/library-map.js');
 const { closePanel, closeForProject, initPanel, isPanelOpen, panelState } = await import('../../src/kitden/web/static/js/panel.js');
-const { data, freshness, state } = await import('../../src/kitden/web/static/js/store.js');
+const { data, freshness, hashFor, state } = await import('../../src/kitden/web/static/js/store.js');
 const { setHint } = await import('../../src/kitden/web/static/js/parts.js');
 const { reducedMotion } = await import('../../src/kitden/web/static/js/motion.js');
 const { addToTray, cancelTray, keyFor, ruleState, tray } = await import('../../src/kitden/web/static/js/tray.js');
@@ -1201,4 +1201,350 @@ test("a project's own skill keeps its correction in that project only, after a r
   } finally {
     globalThis.localStorage = pageStorage;
   }
+});
+
+// Two clients compared on the map (library-compare.js): Details show the pair, with up to three
+// counts, while no card is open.
+const { differing } = await import('../../src/kitden/web/static/js/library-compare.js');
+const textOf = (title) => (typeof title === 'string' ? title : title.map((part) => (typeof part === 'string' ? part : part.textContent)).join(''));
+const pairCell = (s) => ({ state: s });
+// A pair's answer from the cells of each item: [id, Claude Code's state, Codex's state].
+const pairAnswer = (rows) => ({ groups: [{ items: rows.map(([id, cc, cx]) => ({ id, cells: { claude_code: pairCell(cc), codex: pairCell(cx) } })) }] });
+const PAIR_IDS = ['client:claude_code', 'client:codex'];
+function pairOf(rows) {
+  const model = { blocks: rows.map(([id]) => ({ id: `item:${id}`, item: { id } })), links: [] };
+  return { pair: PAIR_IDS, diff: differing(pairAnswer(rows), PAIR_IDS), model };
+}
+// Claude Code and Codex; 3 only in the first, 2 only in the second, 1 other.
+const PAIR = pairOf([['a', 'on', 'none'], ['b', 'on', 'none'], ['c', 'on', 'via'], ['d', 'none', 'on'], ['e', 'none', 'on'], ['f', 'off', 'none']]);
+const factPairs = (card) => card.facts.map((f) => [f.label, f.value]);
+
+test('two compared clients have one card with up to three counts', () => {
+  const card = details.pairCard(PAIR);
+  assert.equal(card.kind, 'Comparison');
+  assert.equal(textOf(card.title), 'Claude Code ↔ Codex');
+  assert.equal(card.title[1].className, 'arrow');
+  assert.deepEqual(card.facts.map((f) => [f.label, f.value]), [['Only in Claude Code', '3'], ['Only in Codex', '2'], ['Other differences', '1']]);
+  assert.deepEqual(card.actions, []);
+  assert.deepEqual([card.more, card.why], [undefined, null]);
+  // The head shows the two clients' tiles.
+  assert.equal(card.tile.children.length, 2);
+});
+
+test('a count of 0 is left out, all 0 says Nothing differs, and no answer yet has no counts', () => {
+  assert.deepEqual(factPairs(details.pairCard(pairOf([['a', 'none', 'on'], ['b', 'unknown', 'on']]))), [['Only in Codex', '1'], ['Other differences', '1']]);
+  const nothing = details.pairCard(pairOf([]));
+  assert.deepEqual([nothing.facts, nothing.why], [[], 'Nothing differs.']);
+  const reading = details.pairCard({ ...PAIR, diff: null });
+  assert.equal(textOf(reading.title), 'Claude Code ↔ Codex');
+  assert.deepEqual([reading.facts, reading.why], [[], null]);
+});
+
+// The map with the clients read; the pair's answer waits until the test gives it.
+async function comparingMap(fn) {
+  const plain = globalThis.fetch;
+  const waiting = [];
+  const was = data.clients;
+  globalThis.fetch = (url, init) => (url.startsWith('/api/library-list') ? new Promise((done) => waiting.push(done)) : plain(url, init));
+  data.clients = MEDIUM.clients;
+  now += 5;
+  freshness.reloadStartedAt = performance.now();
+  try {
+    await reset();
+    const box = await showMap();
+    const pressOn = async (id) => { press(node(box, `block:${id}`)); await flush(); };
+    const answer = async (rows) => { waiting.shift()({ ok: true, status: 200, json: async () => pairAnswer(rows) }); await flush(); };
+    // A key on the map goes on to the page, as the browser sends it, unless the map stops it.
+    const escapeOnMap = async () => {
+      let stopped = false;
+      const event = { key: 'Escape', shiftKey: false, preventDefault() {}, stopPropagation() { stopped = true; } };
+      for (const fn of box.listeners.keydown) fn(event);
+      if (!stopped) for (const fn of document.listeners.keydown) fn(event);
+      await flush();
+    };
+    const closed = async () => { for (const { node: watched, fn } of watchers) if (watched === drawer) fn(); await flush(); };
+    const close = async () => { press(walk(drawer).find((n) => n.tagName === 'BUTTON' && n.textContent === 'Close')); await flush(); await closed(); };
+    await fn({ box, pressOn, answer, escapeOnMap, close });
+  } finally {
+    globalThis.fetch = plain;
+    data.clients = was;
+    // Closing the pair's Details lets the pair go, and the map draws again with motion: the flush
+    // ends that motion here. Without it the motion waits on the test's clock and the run never ends.
+    if (isPanelOpen()) closePanel({ instant: true, focus: false });
+    await flush();
+    Object.assign(state, { compare: '', selected: null });
+  }
+}
+const drawerFacts = () => walk(drawer).filter((n) => n.tagName === 'DT' || n.tagName === 'DD').map((n) => n.textContent);
+const PAIR_ROWS = [['p2', 'on', 'none'], ['p1', 'off', 'none']];
+
+test('a second client pressed opens the pair in Details, and its counts once the answer comes', async () => {
+  await comparingMap(async ({ pressOn, answer, escapeOnMap }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
+    assert.ok(texts(drawer).includes('Comparison'));
+    assert.ok(texts(drawer).includes(' ↔ '));
+    assert.deepEqual(drawerFacts(), []);
+    await answer(PAIR_ROWS);
+    assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
+    assert.deepEqual(drawerFacts(), ['Only in Claude Code', '1', 'Other differences', '1']);
+    // The pair let go: nothing is selected, and Details close.
+    await escapeOnMap();
+    assert.deepEqual([isPanelOpen(), state.compare], [false, '']);
+    assert.equal(state.selected, null);
+  });
+});
+
+test('one Escape is one step back: the card inside a pair, then the pair', async () => {
+  await comparingMap(async ({ pressOn, answer, escapeOnMap }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    await pressOn('item:p2');
+    assert.deepEqual(panelState.current, { type: 'library', id: 'item:p2' });
+    await escapeOnMap();
+    assert.equal(isPanelOpen(), true);
+    assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
+    assert.equal(state.compare, 'claude_code,codex');
+    // "pair" is never a selection, nor in the address.
+    assert.notEqual(state.selected, 'pair');
+    assert.ok(!hashFor(state).includes('pair'));
+    await escapeOnMap();
+    assert.deepEqual([isPanelOpen(), state.compare], [false, '']);
+  });
+});
+
+test("Close on a card inside a pair shows the pair's card again; Close on the pair's card lets the pair go", async () => {
+  await comparingMap(async ({ pressOn, answer, close }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    await pressOn('item:p2');
+    await close();
+    assert.equal(isPanelOpen(), true);
+    assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
+    assert.equal(state.compare, 'claude_code,codex');
+    await close();
+    assert.deepEqual([isPanelOpen(), state.compare], [false, '']);
+  });
+});
+
+test("another project keeps the pair's Details: no counts while its answer is read, then its own", async () => {
+  await comparingMap(async ({ pressOn, answer }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    try {
+      state.project = 'atlas';
+      closeForProject();
+      data.scope.libraryMap = 'atlas';
+      main.replaceChildren();
+      renderLibrary(main, { again: true });
+      await flush();
+      assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
+      assert.deepEqual(drawerFacts(), []);
+      await answer([['p2', 'on', 'none']]);
+      assert.deepEqual(drawerFacts(), ['Only in Claude Code', '1']);
+    } finally {
+      state.project = '';
+      data.scope.libraryMap = '';
+    }
+  });
+});
+
+// Map | List lets the pair go whole, as it lets a selection go: Details close and the address drops
+// it, and the List draws.
+async function switchToList(box) {
+  press(node(main, 'view:list'));
+  await flush();
+  assert.equal(state.mode, 'list');
+  main.replaceChildren();
+  renderLibrary(main);
+  await flush();
+  assert.equal(map(), null);
+  assert.equal(box.isConnected, false);
+  assert.ok(texts(main).includes('Library'));
+}
+
+test('Map | List with a card open inside a pair lets the pair go and closes Details', async () => {
+  await comparingMap(async ({ box, pressOn, answer }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    await pressOn('item:p2');
+    assert.deepEqual(panelState.current, { type: 'library', id: 'item:p2' });
+    await switchToList(box);
+    assert.deepEqual([isPanelOpen(), state.compare], [false, '']);
+    assert.ok(!hashFor(state).includes('compare='));
+  });
+});
+
+test("Map | List with only the pair's card open lets the pair go and closes Details", async () => {
+  await comparingMap(async ({ box, pressOn, answer }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
+    await switchToList(box);
+    assert.deepEqual([isPanelOpen(), state.compare], [false, '']);
+    assert.ok(!hashFor(state).includes('compare='));
+  });
+});
+
+test("the pair's card names the two clients for a screen reader", async () => {
+  await comparingMap(async ({ pressOn }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    const title = walk(drawer).find((n) => n.tagName === 'H1');
+    assert.equal(title.getAttribute('aria-label'), 'Claude Code and Codex');
+  });
+});
+
+test('leaving the Library with a card open inside a pair opens nothing on the next page', async () => {
+  await comparingMap(async ({ pressOn, answer }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    await pressOn('item:p2');
+    try {
+      // The rail: another view drops the pair (store.js place), the page is drawn anew and Details
+      // close; the drawer's watch hears it.
+      Object.assign(state, { view: 'gateway', compare: '' });
+      main.replaceChildren();
+      closePanel({ focus: false });
+      await flush();
+      for (const { node: watched, fn } of watchers) if (watched === drawer) fn();
+      await flush();
+      assert.equal(isPanelOpen(), false);
+    } finally {
+      state.view = 'library';
+    }
+  });
+});
+
+test("the pair's Details close when the address lets the pair go", async () => {
+  await comparingMap(async ({ pressOn, answer }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
+    // Back to an entry with no pair: the map draws again in place.
+    state.compare = '';
+    main.replaceChildren();
+    renderLibrary(main, { again: true });
+    await flush();
+    assert.equal(isPanelOpen(), false);
+  });
+});
+
+// In a narrow window Details are the drawer, over the map: a client and the pair open none, so a
+// second client can be pressed. A card still opens its Details, and closing them keeps the pair.
+async function narrowMap(fn) {
+  const wide = globalThis.innerWidth;
+  globalThis.innerWidth = 1000;
+  try {
+    await comparingMap(fn);
+  } finally {
+    globalThis.innerWidth = wide;
+  }
+}
+const scrim = pages['#scrim'];
+const escapeInDetails = async () => { for (const fn of document.listeners.keydown) fn({ key: 'Escape', shiftKey: false, preventDefault() {} }); await flush(); };
+const drawerClosed = async () => { for (const { node: watched, fn } of watchers) if (watched === drawer) fn(); await flush(); };
+const selectedOn = (box) => walk(box).filter((n) => (n.dataset.focus || '').startsWith('block:') && /\bselected\b/.test(n.className)).map((n) => n.dataset.focus).sort();
+
+test('in a narrow window a client, then a second one, make the pair and open no Details', async () => {
+  await narrowMap(async ({ box, pressOn, answer }) => {
+    // Focus stays on the client pressed, so Tab goes on to the next one.
+    node(box, 'block:client:claude_code').focus();
+    await pressOn('client:claude_code');
+    assert.equal(isPanelOpen(), false);
+    assert.equal(document.activeElement.dataset.focus, 'block:client:claude_code');
+    assert.deepEqual(selectedOn(box), ['block:client:claude_code']);
+    node(box, 'block:client:codex').focus();
+    await pressOn('client:codex');
+    assert.equal(isPanelOpen(), false);
+    assert.equal(state.compare, 'claude_code,codex');
+    assert.equal(document.activeElement.dataset.focus, 'block:client:codex');
+    assert.deepEqual(selectedOn(box), ['block:client:claude_code', 'block:client:codex']);
+    await answer(PAIR_ROWS);
+    assert.equal(isPanelOpen(), false);
+    assert.equal(document.activeElement.dataset.focus, 'block:client:codex');
+  });
+});
+
+test('in a narrow window a card opens inside the pair; Close, Escape or the scrim keep the pair', async () => {
+  await narrowMap(async ({ box, pressOn, answer, close }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    const ways = [close, async () => { await escapeInDetails(); await drawerClosed(); }, async () => { press(scrim); await flush(); await drawerClosed(); }];
+    for (const way of ways) {
+      await pressOn('item:p2');
+      assert.deepEqual(panelState.current, { type: 'library', id: 'item:p2' });
+      await way();
+      assert.equal(isPanelOpen(), false);
+      assert.equal(state.compare, 'claude_code,codex');
+      assert.deepEqual(selectedOn(box), ['block:client:claude_code', 'block:client:codex']);
+    }
+  });
+});
+
+test('in a narrow window the pair goes by Escape on the map, by one of the two, and by Map | List', async () => {
+  await narrowMap(async ({ box, pressOn, answer, escapeOnMap }) => {
+    const area = walk(box).find((n) => n.classList.contains('map-area'));
+    const empty = async () => { for (const fn of box.listeners.click) fn({ target: area }); await flush(); };
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    await escapeOnMap();
+    assert.deepEqual([isPanelOpen(), state.compare, selectedOn(box)], [false, '', []]);
+    // The same pair again: its answer is kept, so it is not asked again. A press on empty map.
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await empty();
+    assert.deepEqual([isPanelOpen(), state.compare, selectedOn(box)], [false, '', []]);
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    assert.equal(state.compare, 'claude_code,codex');
+    // One of the two: the other stays selected alone, still with no Details.
+    await pressOn('client:claude_code');
+    assert.deepEqual([isPanelOpen(), state.compare, selectedOn(box)], [false, '', ['block:client:codex']]);
+  });
+  await narrowMap(async ({ box, pressOn, answer }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    await switchToList(box);
+    assert.deepEqual([isPanelOpen(), state.compare], [false, '']);
+  });
+});
+
+test('in a narrow window a card the pair answer does not keep closes its Details', async () => {
+  await narrowMap(async ({ pressOn, answer }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    // Opened while the answer is read; the answer keeps only p2.
+    await pressOn('item:p1');
+    assert.deepEqual(panelState.current, { type: 'library', id: 'item:p1' });
+    await answer([['p2', 'on', 'none']]);
+    assert.equal(isPanelOpen(), false);
+    assert.equal(state.compare, 'claude_code,codex');
+  });
+});
+
+test('in a wide window a client opens its Details, as before', async () => {
+  await comparingMap(async ({ pressOn }) => {
+    await pressOn('client:claude_code');
+    assert.deepEqual(panelState.current, { type: 'library', id: 'client:claude_code' });
+  });
+});
+
+test("in a narrow window a client's link still opens its Details", async () => {
+  await narrowMap(async ({ box }) => {
+    press(node(box, 'link:client:claude_code>item:p2'));
+    await flush();
+    assert.deepEqual(panelState.current, { type: 'library', id: 'client:claude_code>item:p2' });
+  });
 });

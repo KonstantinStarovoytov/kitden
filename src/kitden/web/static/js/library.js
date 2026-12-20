@@ -365,7 +365,7 @@ export function renderLibrary(main, { again = false } = {}) {
   if (!state.mode) setState({});
   const head = el("div", "page-head");
   head.append(el("h1", null, "Library"));
-  const letGo = () => { letGoLibraryMap(); letGoList(); };
+  const letGo = () => { letGoLibraryMap({ pair: true }); letGoList(); };
   const seg = modeSwitch("library", mode, { old: () => main.querySelector(mode === "map" ? ":scope > div.map" : ":scope > .table-scroll"), letGo, shows: () => libraryShows.mode });
   // "+ Add" opens the catalogs of plugins, skills and servers; its hover and spoken name say so.
   const add = addHeadButton("+ Add", "add:plugins", pressLibraryAdd);

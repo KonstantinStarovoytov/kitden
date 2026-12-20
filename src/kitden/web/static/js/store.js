@@ -1,5 +1,5 @@
 // Page state, data cache and navigation. The URL hash keeps the state, so links and Back work:
-// #library?kind=plugin&show=<mine|diff>&attention=1&view=<map|list>&project=<id>&q=<text>&sel=<kind>:<name>
+// #library?kind=plugin&show=<mine|diff>&attention=1&view=<map|list>&project=<id>&q=<text>&sel=<kind>:<name>&compare=<client>,<client>
 import { getJson, query } from "./api.js";
 import { transition } from "./motion.js";
 
@@ -25,9 +25,10 @@ const OLD_KINDS = { mcp_server: { view: "gateway", mode: "list" }, hook: { mode:
 const SEL_KINDS = ["mcp_server", "direct", "plugin", "skill", "hook", "marketplace", "tool", "client", "group"];
 // `selected` is the item picked on any page, { kind, name }, or null. `mode`: "map", "list" or
 // "" (no choice). `chat`: on Context, the id of a chat picked from the chat menu ("" for the
-// default chat); a look, kept only in the address.
+// default chat); a look, kept only in the address. `compare`: on the Library, the two clients
+// compared on its map, "<id>,<id>" in the order picked, or "". It is never a selection.
 export const state = {
-  view: "overview", kind: "plugin", show: "mine", category: "", attention: false, mode: "", project: "", q: "", selected: null, chat: "",
+  view: "overview", kind: "plugin", show: "mine", category: "", attention: false, mode: "", project: "", q: "", selected: null, chat: "", compare: "",
 };
 
 // What a page shows: the choice in the address, else its map, at any size: big groups fold into
@@ -139,6 +140,15 @@ export function sameSel(a, b) {
   return selFor(a) === selFor(b);
 }
 
+// The clients a pair can name.
+const CLIENT_IDS = ["claude_code", "codex", "cursor"];
+
+// Two different known client ids as "a,b"; else "".
+function pairText(ids) {
+  const [a, b, ...rest] = ids;
+  return !rest.length && CLIENT_IDS.includes(a) && CLIENT_IDS.includes(b) && a !== b ? `${a},${b}` : "";
+}
+
 // Old #map and #discover addresses open the Library on "Installed" and "New"; the Load
 // map's "Needs attention" filter (only=problems) carries over.
 export function parseHash(hash) {
@@ -149,6 +159,8 @@ export function parseHash(hash) {
   const moved = oldLibraryLink(place, params);
   const view = moved ? moved.view || "library" : old ? "library" : VIEWS.includes(place) ? place : "overview";
   const mode = moved ? moved.mode : params.get("view");
+  // Two clients are compared on the map only, never on the List.
+  const comparing = view === "library" && mode !== "list";
   return {
     view,
     kind: "plugin",
@@ -160,6 +172,7 @@ export function parseHash(hash) {
     q: params.get("q") || "",
     selected: parseSel(params.get("sel")),
     chat: view === "context" ? params.get("chat") || "" : "",
+    compare: comparing ? pairText(String(params.get("compare") || "").split(",")) : "",
   };
 }
 
@@ -181,7 +194,10 @@ export function hashFor(s) {
   const library = s.view === "library" ? libraryWords(s) : {};
   const mode = MODE_PLACES.includes(s.view) ? s.mode || "" : "";
   const chat = s.view === "context" ? s.chat || "" : "";
-  return `#${s.view}${query({ ...library, view: mode, project: s.project, chat, q: s.q, sel: selFor(s.selected) })}`;
+  const words = query({ ...library, view: mode, project: s.project, chat, q: s.q, sel: selFor(s.selected) });
+  // The pair holds only known ids, so its comma is written as it is.
+  const compare = s.view === "library" && s.compare ? `${words ? "&" : "?"}compare=${s.compare}` : "";
+  return `#${s.view}${words}${compare}`;
 }
 
 function libraryWords(s) {
@@ -248,13 +264,14 @@ export async function goTo(view, selected, { project, mode } = {}) {
 
 // Place changes cross-fade; filter changes are instant. The Map or List choice belongs to its
 // place: another place starts without one, unless `params` brings one. A switch between Map and
-// List gets its own history entry, so Back switches back.
+// List gets its own history entry, so Back switches back. Leaving the Library clears the
+// pair it compares.
 function place(view, params) {
   ({ view, params } = newPlace(view, params));
   const moving = view !== state.view;
   const newProject = params.project !== undefined && params.project !== state.project;
   const newMode = params.mode !== undefined && params.mode !== state.mode;
-  Object.assign(state, { view }, moving ? { mode: "", chat: "" } : {}, params);
+  Object.assign(state, { view }, moving ? { mode: "", chat: "", compare: "" } : {}, params);
   writeHash(moving || newProject || newMode);
   show(moving);
 }
@@ -302,7 +319,7 @@ export function followHash(hash) {
   // The first page's address has no place: it is the Overview (parseHash).
   if (view && !VIEWS.includes(view) && !OLD_VIEWS.includes(view)) return null;
   const next = parseHash(hash);
-  const same = ["view", "project", "kind", "show", "category", "attention", "mode", "q", "chat"].every((key) => next[key] === state[key])
+  const same = ["view", "project", "kind", "show", "category", "attention", "mode", "q", "chat", "compare"].every((key) => next[key] === state[key])
     && sameSel(next.selected, state.selected);
   const newProject = next.project !== state.project;
   // Another chat on Context: the page reads it again (app.js).
@@ -490,6 +507,57 @@ export function readLibraryMap() {
     libraryMapRead.running = read;
   }
   return libraryMapRead.running;
+}
+
+// The two clients compared on the Library's map, as their map block ids, or null.
+export function comparePair() {
+  return state.compare ? state.compare.split(",").map((id) => `client:${id}`) : null;
+}
+
+// Compare two clients (their map block ids), or stop with null. Each press replaces the address
+// entry, as a selection does.
+export function setCompare(pair) {
+  state.compare = pair ? pairText(pair.map((id) => String(id).replace(/^client:/, ""))) : "";
+  writeHash(false);
+}
+
+// The answer for the pair: what the two clients do not have the same, from the List's Differences
+// with every other client left out. One answer is kept, for one project and pair. `at`: when its
+// read began (performance.now()); `running`: a read on its way, for `runningKey`, begun at
+// `runningAt`.
+const compareRead = { key: null, answer: null, at: -1, running: null, runningKey: null, runningAt: -1 };
+const compareKey = () => `${state.project}\n${state.compare}`;
+
+// The kept answer when it is for the pair and project shown, whatever its age; else null.
+export function compareNow() {
+  return state.compare && compareRead.key === compareKey() ? compareRead.answer : null;
+}
+
+// Read the answer for the pair shown. The kept one is used while no reload began since its read
+// did; a read on its way for the same pair is joined. An answer that comes once another pair or
+// project shows resolves null and is not kept. Before the clients are read it asks nothing: it
+// could not leave the others out.
+export function loadCompare() {
+  const key = compareKey();
+  if (!state.compare || !data.clients) return Promise.resolve(null);
+  if (compareRead.key === key && compareRead.at >= freshness.reloadStartedAt) return Promise.resolve(compareRead.answer);
+  if (compareRead.running && compareRead.runningKey === key && compareRead.runningAt >= freshness.reloadStartedAt) return compareRead.running;
+  const ids = state.compare.split(",");
+  const hidden = (data.clients || []).map((c) => c.id).filter((id) => !ids.includes(id)).join(",");
+  const began = performance.now();
+  const gone = () => compareKey() !== key;
+  const read = getJson(`/api/library-list${query({ show: "diff", project: state.project, hidden })}`).then((answer) => {
+    if (gone()) return null;
+    // A newer read for the same pair answered first: its answer stays.
+    if (compareRead.key === key && compareRead.at > began) return compareRead.answer;
+    Object.assign(compareRead, { key, answer, at: began });
+    return answer;
+  }, (error) => {
+    if (gone()) return null;
+    throw error;
+  }).finally(() => { if (compareRead.running === read) compareRead.running = null; });
+  Object.assign(compareRead, { running: read, runningKey: key, runningAt: began });
+  return read;
 }
 
 // Context opens: the chat logs are read again, and the page is drawn again with the answer while

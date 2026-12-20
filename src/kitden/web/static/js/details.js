@@ -157,7 +157,7 @@ function cardButton({ label, run, body, note = null, goes = null, primary = fals
 // waits behind one More button, `after` is a quiet node under them), and the evidence folded last
 // (`technical`, a node from technical(rows)). At most one action is `primary`. Card builders return
 // this plain object, so a test reads its fields without a page.
-export function detailsCard({ kind, title, id = null, tile = null, facts = [], why = null, list = null, text = null, actions = [], more = [], after = null, technical: evidence = null }) {
+export function detailsCard({ kind, title, say = null, id = null, tile = null, facts = [], why = null, list = null, text = null, actions = [], more = [], after = null, technical: evidence = null }) {
   const body = el("div", "body");
   if (facts.length) body.append(factsBlock(facts));
   if (list) body.append(list);
@@ -167,15 +167,17 @@ export function detailsCard({ kind, title, id = null, tile = null, facts = [], w
   footer.append(...actions.map(cardButton));
   if (more.length) footer.append(...moreNodes(more.map(cardButton)));
   if (after) footer.append(after);
-  return [cardHead(kind, title, id, tile), body, ...(footer.children.length ? [footer] : []), ...(evidence ? [evidence] : [])];
+  return [cardHead(kind, title, id, tile, say), body, ...(footer.children.length ? [footer] : []), ...(evidence ? [evidence] : [])];
 }
 
 // A card's head: the kind and Close over its title (words, or parts: a link's two ends and the
 // arrow between them) and its id; a tile (a client's, the house, a server's icon) sits beside the
-// title and the id, after them for a screen reader, which hears nothing of it.
-function cardHead(kind, title, id, tile) {
+// title and the id, after them for a screen reader, which hears nothing of it. `say`: what a
+// screen reader hears for the title instead, when its parts would read badly ("↔").
+function cardHead(kind, title, id, tile, say) {
   const head = header(kind, typeof title === "string" ? title : null, id);
   if (typeof title !== "string") head.children[1].append(...title);
+  if (say) head.children[1].setAttribute("aria-label", say);
   if (tile) {
     head.classList.add("has-tile");
     tile.setAttribute("aria-hidden", "true");

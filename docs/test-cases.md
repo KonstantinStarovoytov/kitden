@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-113 cases with a test · 8 with no test yet.
+117 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -620,7 +620,7 @@ How to read it:
 | 1 | Setup: add 7 Codex skills (aa-codex, ab-codex, ac-codex, ba-codex, bb-codex, mn-codex, yy-codex) and 4 Claude Code skills (ad-claude, bc-claude, mm-claude, zz-claude) beside the sample's own | — |
 | 2 | Open **Library** on the map and wait until the **Your skills** stack stands still | The **Your skills** stack shows; Claude Code and Codex each load some skills the other does not |
 | 3 | Look at the stack with nothing selected | No card is dim; every card has the same edge colour |
-| 4 | Click the **Claude Code** block, then **Codex**, then **Claude Code** again | After each click: that client is selected; the stack is lit; its badge says "N of M" (the client's skills of all in the group); the front three cards are the client's first skills and are lit, the cards behind are other skills and dim; only lit cards have the accent edge; the stack keeps its place and size; its label says "N of M linked: <client's first skill>, " |
+| 4 | Click the **Claude Code** block, let it go (pointer on empty map, Escape), click **Codex**, let it go, then click **Claude Code** again | After each click: that client is selected; the stack is lit; its badge says "N of M" (the client's skills of all in the group); the front three cards are the client's first skills and are lit, the cards behind are other skills and dim; only lit cards have the accent edge; the stack keeps its place and size; its label says "N of M linked: <client's first skill>, " |
 | 5 | Move the pointer to empty map and press Escape | Claude Code is no longer selected; the badge is back to what it was; the stack looks as before (no dim card, one edge colour, same label) |
 
 </details>
@@ -652,7 +652,7 @@ How to read it:
 | 1 | Setup: add 7 Codex skills and 4 Claude Code skills beside the sample's own | — |
 | 2 | Open **Library** on the map and wait until the **Your skills** stack stands still | The **Your skills** stack shows; Claude Code and Codex each load some skills the other does not |
 | 3 | Click the **Your skills** stack to open it, then click the stack after the shown cards to turn to the second page | The stack before the shown cards is visible; the stack after them stands still |
-| 4 | Click the **Claude Code** block, then the **Codex** block | For each: the group has more than 12 skills; of the five cards shown (6th to 10th), only the client's own are lit; the stack before (first five) and the stack after (11th on) each hold some of the client's skills and some not; each of the two stacks is lit, its badge counts the client's skills in it, the client's cards are in front and lit, others behind and dim, accent edge on lit cards only; both stacks keep their place (the page did not turn) |
+| 4 | Click the **Claude Code** block; then let it go (pointer on empty map, Escape) and click the **Codex** block | For each: the group has more than 12 skills; of the five cards shown (6th to 10th), only the client's own are lit; the stack before (first five) and the stack after (11th on) each hold some of the client's skills and some not; each of the two stacks is lit, its badge counts the client's skills in it, the client's cards are in front and lit, others behind and dim, accent edge on lit cards only; both stacks keep their place (the page did not turn) |
 
 </details>
 <details>
@@ -2147,6 +2147,75 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | The demo as it is. Atlas, Task **UI & design**, Claude Code chosen; **Use Cursor**; **Add 1 to Kit** | ui-polish is in the Kit |
 | 2 | Task **Code review**; **Add 1 to Kit**; **Review Kit** | **Kit · 2**; "1 ready · 1 left out"; "In file · 1" lists code-review; "Left out · 1" lists ui-polish, "No public reference" |
 | 3 | **Download** | `kitden-kit-code-review.json` holds one skill: code-review at the sample's repository, commit and folder; Changes is empty before and after |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Compare two clients</b> · 4</summary>
+
+<details>
+<summary>L113. Two clients pressed keep only what they do not have the same</summary>
+
+**Why:** the map and the server could disagree on what differs, or the map could ask for it before a person wants it<br>
+**Test:** `test_library_compare.py::test_two_presses_keep_what_the_two_clients_do_not_share`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open **Library** on the map; press **Claude Code** | No `/api/library-list?show=diff` request yet |
+| 2 | Press **Codex** | Both selected; Details show "Claude Code ↔ Codex" with a count or "Nothing differs."; the address has `compare=claude_code,codex` |
+| 3 | Open every stack and page of the map | The item cards are the ids `/api/library-list?show=diff&hidden=cursor` gives, less the "From your Claude account" rows; fewer than the whole map |
+| 4 | Press Escape | Details close; no `compare=`; neither client selected; every card is back |
+| 5 | Steps 1–4 for Claude Code and Cursor, then Codex and Cursor | The same, each with the other client hidden |
+
+</details>
+<details>
+<summary>L114. The pair is kept by the keyboard, a reload and Back</summary>
+
+**Why:** a person on the keyboard could not compare, or a reload or Back would lose the pair<br>
+**Test:** `test_library_compare.py::test_the_pair_is_kept_by_keys_reload_and_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open **Library** on the map; Tab to **Claude Code**, Enter; Tab to **Codex**, Enter | Both selected; Details show "Claude Code ↔ Codex" and have focus |
+| 2 | Reload | Both still selected; the address has `compare=claude_code,codex` |
+| 3 | Open the Overview; go Back | The Library shows with both selected |
+| 4 | Tab to a card; Enter | Its Details open; both clients stay selected; `compare=` stays |
+| 5 | Escape | Details show the pair again; `compare=` stays |
+| 6 | Escape | Details close; no client selected; no `compare=` |
+
+</details>
+<details>
+<summary>L115. A card leaves once the two clients have it</summary>
+
+**Why:** after an Apply the map would keep an item the two now have the same, or Undo would not bring it back<br>
+**Test:** `test_library_compare.py::test_a_card_leaves_once_the_two_clients_have_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open **Library** on the map; press **Claude Code**, then **Codex** | Details show "Only in Claude Code" with a count |
+| 2 | Drag the superpowers card onto **Codex**; press **Apply** | **Undo** shows; the superpowers card leaves; "Only in Claude Code" is one less; both clients stay selected |
+| 3 | Press **Undo** in the toast | The superpowers card is back; the count is as in step 1 |
+
+</details>
+<details>
+<summary>L116. A narrow window compares with Details closed</summary>
+
+**Why:** under 1024 px Details cover the map, so a second client could not be pressed<br>
+**Test:** `test_library_compare.py::test_a_narrow_window_compares_with_details_closed`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Make the window 1000 px wide; open **Library** on the map; press **Claude Code** | It is selected; Details stay closed; focus stays on it |
+| 2 | Tab to **Codex**; Enter | Both selected; the address has `compare=claude_code,codex`; Details stay closed; focus stays on Codex |
+| 3 | Open every stack and page of the map | Fewer cards than the whole map |
+| 4 | Press the superpowers card; press **Close** | Its Details open, then close; both clients stay selected; `compare=` stays |
+| 5 | Press Escape | No client selected; no `compare=`; Details stay closed |
 
 </details>
 
