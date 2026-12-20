@@ -1025,20 +1025,108 @@ test("a skill's Details have Tasks; a plugin's have none", async () => {
   }
 });
 
-// Tasks belong to the List, where the Task menu is: on the Map a skill's Details have none, also
-// when the List was read before.
-test("a skill's Details on the Map have no Tasks", async () => {
+// On the Map a skill's Details have Tasks too, from the List's plain rows the map's filter reads,
+// so a correction works without the List. The Kit stays the List's.
+test("a skill's Details on the Map have Tasks, and no Kit", async () => {
   try {
     await readList();
     const sample = { ...MEDIUM, groups: [MEDIUM.groups[0], { ...MEDIUM.groups[1], items: [own(ID.plan, 'test-plan', 'skill', { by: { claude_code: 'on' }, items: { claude_code: ['cc-tp'] } })] }] };
     await showMap(sample);
     assert.equal(state.mode, 'map');
-    assert.equal(details.tasksNode(`item:${ID.plan}`), null);
+    assert.deepEqual(pressed(details.tasksNode(`item:${ID.plan}`)), ['Testing']);
     libraryDetails(`item:${ID.plan}`);
     await flush();
     assert.ok(walk(drawer).some((n) => n.textContent === 'test-plan'));
-    assert.ok(!walk(drawer).some((n) => n.getAttribute('aria-label') === 'Tasks'));
+    assert.ok(walk(drawer).some((n) => n.getAttribute('aria-label') === 'Tasks'));
+    assert.ok(!texts(drawer).includes('Kit'));
   } finally {
+    await reset();
+    globalThis.localStorage = pageStorage;
+  }
+});
+
+// The map's filter by kind of work, with Details and a narrow window.
+const { setRenderer } = await import('../../src/kitden/web/static/js/store.js');
+const cards = (box) => walk(box).map((n) => n.dataset.focus || '').filter((key) => key.startsWith('block:item:')).map((key) => key.slice(6)).sort();
+const icons = () => walk(main).filter((n) => (n.dataset.focus || '').startsWith('task:')).map((n) => n.dataset.focus);
+const pressIcon = async (id) => { press(node(main, `task:${id}`)); await flush(); };
+const TWO_SKILLS = { ...MEDIUM, groups: [MEDIUM.groups[0], { ...MEDIUM.groups[1], items: [
+  own(ID.plan, 'test-plan', 'skill', { by: { claude_code: 'on' }, items: { claude_code: ['cc-tp'] } }),
+  own(ID.creator, 'skill-creator', 'skill', { by: { claude_code: 'on' }, items: { claude_code: ['cc-sc'] } }),
+] }] };
+
+// Review Focus 2.
+test('on the Map a correction in Tasks moves a card in or out of the filter and redraws the row', async () => {
+  setRenderer(() => { main.replaceChildren(); renderLibrary(main, { again: true }); });
+  try {
+    await readList();
+    await showMap(TWO_SKILLS);
+    assert.deepEqual(icons(), ['task:testing']);
+    await pressIcon('testing');
+    assert.deepEqual(cards(map()), [`item:${ID.plan}`]);
+    // skill-creator is in Other: Testing moves its card in, Docs gives the row its icon.
+    const box = details.tasksNode(`item:${ID.creator}`);
+    await tap(box, 'Testing');
+    assert.deepEqual(cards(map()), [`item:${ID.creator}`, `item:${ID.plan}`].sort());
+    await tap(box, 'Docs');
+    assert.deepEqual(icons(), ['task:testing', 'task:docs']);
+    assert.equal(node(main, 'task:testing').getAttribute('aria-pressed'), 'true');
+    // Use automatic takes it out again, and the Docs icon goes.
+    await tap(box, 'Use automatic');
+    assert.deepEqual(cards(map()), [`item:${ID.plan}`]);
+    assert.deepEqual(icons(), ['task:testing']);
+  } finally {
+    setRenderer(() => {});
+    state.task = '';
+    await reset();
+    globalThis.localStorage = pageStorage;
+  }
+});
+
+test('a card open in Details that a correction takes out of the filter is let go and Details close', async () => {
+  setRenderer(() => { main.replaceChildren(); renderLibrary(main, { again: true }); });
+  try {
+    await readList(listOf(entry(ID.plan, 'test-plan', ['testing']), entry(ID.creator, 'skill-creator', ['testing'])));
+    await showMap(TWO_SKILLS);
+    await pressIcon('testing');
+    press(node(map(), `block:item:${ID.creator}`));
+    await flush();
+    assert.deepEqual(panelState.current, { type: 'library', id: `item:${ID.creator}` });
+    await tap(walk(drawer).find((n) => n.getAttribute('aria-label') === 'Tasks'), 'Other');
+    assert.deepEqual(cards(map()), [`item:${ID.plan}`]);
+    assert.equal(isPanelOpen(), false);
+    assert.equal(state.task, 'testing');
+  } finally {
+    setRenderer(() => {});
+    state.task = '';
+    await reset();
+    globalThis.localStorage = pageStorage;
+  }
+});
+
+test('Map | List: the List keeps its own Task menu, the address loses task=, and the Map comes back with no filter', async () => {
+  try {
+    await readList();
+    const box = await showMap(TWO_SKILLS);
+    await pressIcon('testing');
+    assert.ok(hashFor(state).includes('task=testing'));
+    await switchToList(box);
+    assert.equal(state.task, '');
+    assert.ok(!hashFor(state).includes('task='));
+    // The List's Task menu is on its own choice, All items: its button says Task.
+    assert.ok(texts(node(main, 'filter:task')).includes('Task'));
+    assert.deepEqual(icons(), []);
+    press(node(main, 'view:map'));
+    await flush();
+    assert.equal(state.mode, 'map');
+    main.replaceChildren();
+    renderLibrary(main);
+    await flush();
+    assert.deepEqual(icons(), ['task:testing']);
+    assert.equal(node(main, 'task:testing').getAttribute('aria-pressed'), 'false');
+    assert.deepEqual(cards(map()), [`item:${ID.plan}`, `item:${ID.creator}`, 'item:p1', 'item:p2']);
+  } finally {
+    state.task = '';
     await reset();
     globalThis.localStorage = pageStorage;
   }
@@ -1547,4 +1635,30 @@ test("in a narrow window a client's link still opens its Details", async () => {
     await flush();
     assert.deepEqual(panelState.current, { type: 'library', id: 'client:claude_code>item:p2' });
   });
+});
+
+test('in a narrow window the filter is drawn and pressed, and the pair still opens no Details', async () => {
+  try {
+    await readList(listOf(entry('s1', 'release-notes', ['docs'])));
+    await narrowMap(async ({ box, pressOn, answer }) => {
+      assert.deepEqual(icons(), ['task:docs']);
+      node(main, 'task:docs').focus();
+      await pressIcon('docs');
+      assert.equal(state.task, 'docs');
+      assert.equal(document.activeElement, node(main, 'task:docs'));
+      assert.deepEqual(cards(box), ['item:s1']);
+      await pressOn('client:claude_code');
+      await pressOn('client:codex');
+      assert.equal(isPanelOpen(), false);
+      assert.equal(state.compare, 'claude_code,codex');
+      await answer(PAIR_ROWS);
+      assert.equal(isPanelOpen(), false);
+      // release-notes is the same in the two: nothing is left.
+      assert.deepEqual(cards(box), []);
+      assert.ok(texts(box).includes('Nothing differs'));
+    });
+  } finally {
+    state.task = '';
+    globalThis.localStorage = pageStorage;
+  }
 });

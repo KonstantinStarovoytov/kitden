@@ -1187,8 +1187,10 @@ async function comparing(fn, { sample = MEDIUM, open = true, q = '' } = {}) {
     settle();
     const press = async (id) => { node(box, `block:${id}`).listeners.click[0]({ target: node(box, `block:${id}`) }); await flush(); };
     const escape = async () => { for (const fn of box.listeners.keydown) fn({ key: 'Escape', preventDefault() {}, stopPropagation() {} }); await flush(); };
-    const answer = async (body, ok = true) => { const at = waiting.findIndex((w) => w.url.startsWith('/api/library-list')); waiting.splice(at, 1)[0].done({ ok, status: ok ? 200 : 500, json: async () => body }); await flush(); };
-    await fn({ box, heard, asked, press, escape, answer });
+    // The pair's answer; `reply` answers another read by its address.
+    const reply = async (url, body, ok = true) => { const at = waiting.findIndex((w) => w.url.startsWith(url)); waiting.splice(at, 1)[0].done({ ok, status: ok ? 200 : 500, json: async () => body }); await flush(); };
+    const answer = (body, ok = true) => reply('/api/library-list?show=diff', body, ok);
+    await fn({ box, heard, asked, press, escape, answer, reply });
   } finally {
     onLibrarySelect(null);
     Object.assign(state, { compare: '', selected: null, q: '' });
@@ -1674,5 +1676,302 @@ test('with no Details opened a client keeps focus and the pair stays until Escap
     assert.deepEqual([heard.at(-1), state.compare], ['pair', 'claude_code,codex']);
     await escape();
     assert.deepEqual([heard.at(-1), state.compare], [null, '']);
+  });
+});
+
+// The filter by kind of work (library-tasks.js): a row of icons on the lede's line; the List's
+// plain rows say which skills each task keeps.
+const { loadLibrary, loadLibraryFor } = await import('../../src/kitden/web/static/js/library.js');
+const { keepTree } = await import('../../src/kitden/web/static/js/library-compare.js');
+const { fixedTasks, TASK_ICONS, taskItems, taskLabel } = await import('../../src/kitden/web/static/js/library-tasks.js');
+const { setRenderer } = await import('../../src/kitden/web/static/js/store.js');
+const PLAIN_URL = '/api/library-list?kind=plugin&show=mine';
+// A row of the List (views/library.py library_list), with the task ids the server gives it.
+const listEntry = (id, kind, tasks) => ({ id, kind, name: id, source: '', same_name: false, lookup: id, flags: [], count: null, cells: {}, tasks });
+const rowsOf = (...items) => ({ columns: [{ id: 'claude_code', name: 'Claude Code', mark: 'claude', hidden: false, note: null }], attention: 0, notes: [], groups: [{ key: 'all', name: 'All', icon: 'store', kind: 'skills', items }] });
+// release-notes is docs and automation, ui-polish is UI & design; a plugin is in no task.
+const ROWS = rowsOf(listEntry('p2', 'plugin', []), listEntry('s1', 'skill', ['docs', 'automation']), listEntry('s2', 'skill', ['ui-design']));
+const filterRow = (root = main) => walk(root).find((n) => n.getAttribute('role') === 'group' && n.getAttribute('aria-label') === 'Filter') || null;
+const cards = (box) => walk(box).map((n) => n.dataset.focus || '').filter((key) => key.startsWith('block:item:')).map((key) => key.slice(6)).sort();
+const stacks = (box) => walk(box).some((n) => (n.dataset.focus || '').startsWith('block:stack:'));
+const pressedIcons = () => filterRow().children.filter((n) => n.getAttribute('aria-pressed') === 'true').map((n) => n.dataset.focus);
+
+// The List's rows read as the Library reads them when it opens (app.js), for the state as it is
+// with `choice` over it.
+async function readRows(rows = ROWS, choice = {}) {
+  const was = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => rows });
+  Object.assign(state, { view: 'library', mode: 'map', show: 'mine', attention: false, q: '', project: '', ...choice });
+  now += 1;
+  freshness.reloadStartedAt = now;
+  try {
+    await loadLibrary();
+  } finally {
+    globalThis.fetch = was;
+  }
+}
+
+// The map drawn as comparing draws it, with the List's rows read first; `pressIcon` presses a
+// task's icon. A redraw of the page (store.js render) draws the Library again in place.
+async function filtering(fn, { rows = ROWS, choice = {}, ...options } = {}) {
+  await readRows(rows, choice);
+  setRenderer(() => { main.replaceChildren(); renderLibrary(main, { again: true }); });
+  try {
+    await comparing(async (tools) => {
+      const pressIcon = async (id) => { const button = node(main, `task:${id}`); for (const fn of button.listeners.click) fn({}); await flush(); };
+      await fn({ ...tools, pressIcon });
+    }, options);
+  } finally {
+    setRenderer(() => {});
+    Object.assign(state, { task: '', attention: false });
+  }
+}
+
+test('the filter is a row of icons after the lede, one per task that keeps a skill, with no words', async () => {
+  await filtering(async () => {
+    const line = main.children[1];
+    assert.equal(line.className, 'lede-line');
+    const [lede, row] = line.children;
+    assert.equal(lede.textContent, 'The plugins and skills your agents load, and where each comes from.');
+    assert.equal(row, filterRow());
+    assert.equal(row.getAttribute('aria-label'), 'Filter');
+    const ids = ['ui-design', 'docs', 'automation'];
+    assert.deepEqual(row.children.map((n) => n.dataset.focus), ids.map((id) => `task:${id}`));
+    for (const [index, id] of ids.entries()) {
+      const button = row.children[index];
+      assert.equal(button.tagName, 'BUTTON');
+      assert.deepEqual([button.title, button.getAttribute('aria-label'), button.getAttribute('aria-pressed')], [taskLabel(id), taskLabel(id), 'false']);
+      assert.deepEqual(button.children.map((n) => [n.tagName, n.dataset.icon, n.getAttribute('width')]), [['svg', TASK_ICONS[id], '16']]);
+      assert.deepEqual(texts(button), []);
+    }
+  });
+  // No task keeps a skill here: no row, and the lede is as it was.
+  await filtering(async () => {
+    assert.equal(filterRow() === null, true);
+    assert.equal(main.children[1].className, 'lede');
+  }, { rows: rowsOf(listEntry('p2', 'plugin', []), listEntry('s1', 'skill', [])) });
+  // The rows are not read yet (the ones read show every client, and Codex is hidden now): no row,
+  // and the map asks nothing: the Library reads them itself.
+  await readRows();
+  const storage = globalThis.localStorage;
+  globalThis.localStorage = { getItem: (key) => (key === 'kitden-hidden-clients' ? '["codex"]' : null), setItem() {} };
+  try {
+    await comparing(async ({ asked }) => {
+      assert.equal(filterRow() === null, true);
+      assert.equal(main.children[1].className, 'lede');
+      assert.deepEqual(lists(asked), []);
+    });
+  } finally {
+    globalThis.localStorage = storage;
+  }
+});
+
+test('a plain opening of the map asks only what it asked before', async () => {
+  const asked = [];
+  globalThis.fetch = async (url) => { asked.push(url); return { ok: true, status: 200, json: async () => (url.startsWith('/api/library-list') ? ROWS : {}) }; };
+  try {
+    now += 1;
+    freshness.reloadStartedAt = now;
+    Object.assign(state, { view: 'library', mode: 'map', show: 'mine', attention: false, q: '', project: '' });
+    // As a rail link does (app.js openPlace): the List's rows, then the page.
+    const rows = loadLibraryFor({});
+    showMap();
+    await rows;
+    await flush();
+    main.replaceChildren();
+    renderLibrary(main, { again: true });
+    await flush();
+    assert.ok(filterRow());
+    assert.deepEqual(asked, [PLAIN_URL]);
+  } finally {
+    globalThis.fetch = () => new Promise(() => {});
+  }
+});
+
+test('a press on an icon keeps only its skills with their groups open; a second press brings the map back', async () => {
+  await filtering(async ({ box, pressIcon }) => {
+    assert.ok(stacks(box));
+    await pressIcon('docs');
+    assert.equal(state.task, 'docs');
+    assert.deepEqual(pressedIcons(), ['task:docs']);
+    assert.equal(document.activeElement, node(main, 'task:docs'));
+    assert.ok(hashFor(state).includes('task=docs'));
+    const kept = keepTree(libraryTree(MEDIUM), taskItems(ROWS, 'docs', fixedTasks(ROWS, '')));
+    assert.deepEqual(cards(box), kept.blocks.filter((b) => b.id.startsWith('item:')).map((b) => b.id).sort());
+    assert.deepEqual(cards(box), ['item:s1']);
+    for (const id of ['claude_code', 'codex', 'cursor']) assert.ok(node(box, `block:client:${id}`), id);
+    assert.equal(stacks(box), false);
+    await pressIcon('docs');
+    assert.equal(state.task, '');
+    assert.deepEqual(pressedIcons(), []);
+    assert.equal(document.activeElement, node(main, 'task:docs'));
+    // The groups are folded again, as they were.
+    assert.ok(node(box, 'block:stack:group:skills:all'));
+  }, { open: false });
+  // The page a group showed comes back too.
+  await filtering(async ({ box, pressIcon }) => {
+    const after = node(box, 'block:stack:group:marketplace:bench-market:after');
+    after.listeners.click[0]({ target: after });
+    settle();
+    assert.ok(node(box, 'block:item:b5') && !node(box, 'block:item:b0'));
+    await pressIcon('testing');
+    assert.deepEqual(cards(box), ['item:k0']);
+    await pressIcon('testing');
+    assert.ok(node(box, 'block:item:b5') && !node(box, 'block:item:b0'));
+  }, { sample: LARGE, rows: rowsOf(listEntry('k0', 'skill', ['testing']), listEntry('k1', 'skill', [])) });
+});
+
+test('a press on another icon changes the filter; one is pressed at a time', async () => {
+  await filtering(async ({ box, pressIcon }) => {
+    await pressIcon('docs');
+    await pressIcon('ui-design');
+    assert.equal(state.task, 'ui-design');
+    assert.deepEqual(pressedIcons(), ['task:ui-design']);
+    assert.deepEqual(cards(box), ['item:s2']);
+  });
+});
+
+test('with a pair on the map keeps what both keep; with nothing left it says Nothing differs', async () => {
+  await filtering(async ({ box, heard, press, answer, pressIcon }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer(PAIR_LIST);
+    await pressIcon('docs');
+    assert.deepEqual(cards(box), ['item:s1']);
+    // The pair stays as it was: its clients, its lines, the other client dimmed, its Details.
+    assert.equal(state.compare, 'claude_code,codex');
+    assert.equal(heard.at(-1), 'pair');
+    assert.deepEqual(libraryPair().pair, ['client:claude_code', 'client:codex']);
+    assert.ok(box.classList.contains('focus') && !looks(box, 'client:cursor').includes('lit'));
+    assert.ok(linkKeys(box).includes('link:client:claude_code>item:s1'));
+    assert.ok(!linkKeys(box).some((key) => key.startsWith('link:client:cursor>')));
+    // ui-polish is the same in the two: nothing is left.
+    await pressIcon('ui-design');
+    assert.deepEqual(cards(box), []);
+    assert.ok(texts(box).includes('Nothing differs'));
+  });
+});
+
+test('the pair and the filter go one at a time; the folds come back once both are off', async () => {
+  await filtering(async ({ box, press, escape, answer, pressIcon }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    await answer(PAIR_LIST);
+    await pressIcon('docs');
+    // The filter goes while the pair is on: the pair's cards, all open.
+    await pressIcon('docs');
+    assert.deepEqual(cards(box), ['item:p1', 'item:p2', 'item:p3', 'item:s1']);
+    assert.equal(stacks(box), false);
+    // The pair goes while the filter is on: the filter's cards, all open.
+    await pressIcon('ui-design');
+    await escape();
+    assert.equal(state.compare, '');
+    assert.deepEqual(cards(box), ['item:s2']);
+    assert.equal(stacks(box), false);
+    await pressIcon('ui-design');
+    assert.ok(node(box, 'block:stack:group:skills:all'));
+    assert.equal(node(box, 'block:item:s1'), null);
+  }, { open: false });
+});
+
+test('Escape and a press on empty map leave the filter on', async () => {
+  await filtering(async ({ box, press, escape, pressIcon }) => {
+    const area = walk(box).find((n) => n.classList.contains('map-area'));
+    await pressIcon('docs');
+    await press('item:s1');
+    await escape();
+    await escape();
+    for (const fn of box.listeners.click) fn({ target: area });
+    await flush();
+    assert.equal(state.task, 'docs');
+    assert.deepEqual(pressedIcons(), ['task:docs']);
+    assert.deepEqual(cards(box), ['item:s1']);
+  });
+});
+
+test('a card the filter hides is let go and Details hear it; a card a change waits for stays', async () => {
+  try {
+    await filtering(async ({ box, heard, press, pressIcon }) => {
+      addToTray(addBody(DRAG_SAMPLE.groups[2].items.at(-1), 'cursor'));
+      await flush();
+      await press('item:s2');
+      assert.equal(heard.at(-1), 'item:s2');
+      await pressIcon('docs');
+      assert.equal(heard.at(-1), null);
+      assert.deepEqual(cards(box), ['item:s1', 'item:s3']);
+      // The next press on it opens nothing: it is gone.
+      assert.equal(node(box, 'block:item:s2'), null);
+    }, { sample: DRAG_SAMPLE });
+  } finally {
+    await cancelTray();
+  }
+});
+
+test('a search counts its matches among the cards the filter keeps', async () => {
+  await filtering(async ({ pressIcon }) => {
+    assert.equal(pages['#find-chip'].textContent, '4 matches');
+    await pressIcon('docs');
+    assert.equal(pages['#find-chip'].textContent, '1 match');
+    await pressIcon('ui-design');
+    assert.equal(pages['#find-chip'].textContent, 'No matches');
+  }, { q: 're' });
+});
+
+// Review Focus 1: the rows the Library read for a search or Needs attention hold fewer skills; the
+// map asks once for the plain ones, and a task keeps all its skills.
+test('with a search or Needs attention on, the map asks once for the plain rows and a task keeps all its skills', async () => {
+  const fewer = rowsOf(listEntry('s1', 'skill', ['docs', 'automation']));
+  for (const choice of [{ q: 're' }, { attention: true }]) {
+    await filtering(async ({ asked, reply, pressIcon }) => {
+      assert.deepEqual(lists(asked), [PLAIN_URL], JSON.stringify(choice));
+      await reply(PLAIN_URL, ROWS);
+      assert.deepEqual(filterRow().children.map((n) => n.dataset.focus), ['task:ui-design', 'task:docs', 'task:automation']);
+      await pressIcon('ui-design');
+      assert.deepEqual(cards(map()), ['item:s2'], JSON.stringify(choice));
+      // Drawn again, the map asks nothing more.
+      main.replaceChildren();
+      renderLibrary(main, { again: true });
+      await flush();
+      assert.deepEqual(lists(asked), [PLAIN_URL]);
+    }, { rows: fewer, choice, q: choice.q || '' });
+  }
+});
+
+// Review Focus 2 and 3.
+test('new rows with no skill for the task on take its icon away and turn the filter off', async () => {
+  await filtering(async ({ box, pressIcon }) => {
+    await pressIcon('docs');
+    await readRows(rowsOf(listEntry('s1', 'skill', ['automation']), listEntry('s2', 'skill', ['ui-design'])));
+    main.replaceChildren();
+    renderLibrary(main, { again: true });
+    await flush();
+    assert.equal(state.task, '');
+    assert.equal(node(main, 'task:docs'), null);
+    assert.deepEqual(filterRow().children.map((n) => n.dataset.focus), ['task:ui-design', 'task:automation']);
+    assert.deepEqual(cards(box), ['item:p1', 'item:p2', 'item:p3', 'item:p4', 'item:s1', 'item:s2', 'item:h1'].sort());
+  });
+  // An address with a task that keeps no skill here, or one Kitden does not know: no filter.
+  await filtering(async () => {
+    for (const address of ['#library?task=testing', '#library?task=nope']) {
+      state.task = parseHash(address).task;
+      main.replaceChildren();
+      renderLibrary(main);
+      await flush();
+      assert.equal(state.task, '', address);
+      assert.deepEqual(pressedIcons(), [], address);
+      assert.ok(!hashFor(state).includes('task='), address);
+    }
+  });
+});
+
+test('an address with a task draws the map filtered once the rows are read', async () => {
+  await filtering(async () => {
+    state.task = parseHash('#library?task=ui-design').task;
+    main.replaceChildren();
+    renderLibrary(main);
+    await flush();
+    assert.deepEqual(pressedIcons(), ['task:ui-design']);
+    assert.deepEqual(cards(map()), ['item:s2']);
+    assert.equal(stacks(map()), false);
   });
 });

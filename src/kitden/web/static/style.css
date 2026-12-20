@@ -323,6 +323,14 @@ h2 { font-size: 13px; margin: 0 0 8px; font-weight: 600; }
 .hint-band:has(> #hint:not([hidden]))::before { content: ""; position: absolute; left: -22px; right: -22px; bottom: 0; height: 56px; background: linear-gradient(to bottom, transparent, var(--canvas) 40%); pointer-events: none; }
 .hint-band:has(> #hint.folded)::before { content: none; }
 .lede.fresh { animation: rise 320ms var(--ease-out) both; }
+/* The Library map's filter: the lede and a row of task icons on one line, the row at its right; in
+   a narrow window the row wraps under the lede. The line keeps the lede's own space around it. Each
+   icon is a small toggle, 30 × 28 with a 16 px icon and no words; the toggle's pressed look is the
+   page's own (.btn.toggle below). */
+.lede-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 4px 0 18px; }
+.lede-line > .lede { margin: 0; }
+.task-icons { display: flex; gap: 4px; }
+.task-icons > .btn.small { width: 30px; height: 28px; padding: 0; justify-content: center; color: var(--ink-2); }
 
 /* Controls */
 .btn { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 7px; border: 1px solid var(--wire); background: var(--panel-raised); color: var(--ink); font-size: 12px; font-weight: 500; white-space: nowrap; text-decoration: none; cursor: pointer; transition: background-color var(--t-fast) ease, border-color var(--t-fast) ease, color var(--t-fast) ease, transform 260ms var(--spring), opacity var(--t-fast) ease; }

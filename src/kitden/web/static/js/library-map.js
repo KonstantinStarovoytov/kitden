@@ -4,16 +4,17 @@
 // writes: a press only selects, unfolds and lights a path; Details (library-details.js) hear it. A
 // plugin or a skill drags onto a client (map-drag.js), which only adds a row to the tray.
 import { offLine } from "./clients-choice.js";
-import { $, cutName, el, icon, joinWords, pageWaits, plural, reportError } from "./dom.js";
+import { $, button, cutName, el, icon, joinWords, pageWaits, plural, reportError } from "./dom.js";
 import { findIn, focusAfter, foldStep, groupsWith, layoutTree, linkKey, litFor, litFrom, newCards, pagesNow, pagesWith, shownFound } from "./map.js";
 import { aimClient, aimWords, covered, dropOnClient, flyGhost, follow, liftGhost, mapArea, moveGhost, pointOf, startDrag } from "./map-drag.js";
 import { drawChip, revealMatch } from "./map-page.js";
-import { compareTree, differing, nextPair } from "./library-compare.js";
+import { compareTree, differing, keepTree, nextPair } from "./library-compare.js";
 import { linkRemoval } from "./library-rules.js";
+import { fixedTasks, TASK_ICONS, taskItems, taskLabel, tasksHere } from "./library-tasks.js";
 import { mapView } from "./map-view.js";
 import { afterOldPage, rise, riseHead } from "./motion.js";
 import { banner, CLIENT_NAMES, folderName, mark, ORIGIN_WORDS, scopeBar, setHint, skeleton, STATE_WORDS } from "./parts.js";
-import { busy, comparePair, compareNow, current, currentError, data, loadCompare, projectPath, retry, setCompare, state, viewMode } from "./store.js";
+import { busy, comparePair, compareNow, current, currentError, data, loadCompare, projectPath, retry, setCompare, setTask, state, viewMode } from "./store.js";
 import { say } from "./toast.js";
 import { addToTray, IN_PREVIEW_MARK, inTray, keyFor, LEAVES, linksWait, onTray, rowsAbout, TAKE_OUT, takeOut, toggleInTray, tray } from "./tray.js";
 
@@ -57,6 +58,8 @@ const CLICK_OUT = "Click to take it out.";
 const ALL_PROJECTS_LOWER = "all projects";
 // Where the cards would be when the two compared clients have everything the same.
 const NOTHING_DIFFERS = "Nothing differs";
+// The spoken name of the row of task icons; the row itself has no words.
+const FILTER = "Filter";
 
 // Map or List: the address's choice, else the Map at any size (viewMode).
 export function libraryMode() {
@@ -310,10 +313,13 @@ function tile(block) {
 // Two clients compared: `pair` (their block ids, or null), `full` (the tree before compareTree),
 // `diff` (differing() of the pair's answer, null while it is read), `compared` (that answer),
 // `held` (the pair and diff the map was drawn from last, kept while another pair is read) and
-// `before` (the groups open and the pages turned before the pair, given back when it goes).
+// `before` (the groups open and the pages turned before the pair or the filter, given back once
+// both are gone).
+// The filter by kind of work: `rows` (the List's plain rows it reads and their project, kept while
+// another project's are read) and `task` (the task the map was drawn for last, "" for none).
 // It is the drag engine's map too (map-drag.js): the layout drawn last, the drag that runs, the
 // block held off its place, and how to draw again.
-const onMap = { view: null, answer: null, model: null, open: new Set(), selected: null, pages: new Map(), spread: new Set(), found: null, searched: "", project: null, unfolds: false, folded: false, pair: null, full: null, diff: null, compared: null, held: null, before: null, layout: null, drag: null, home: null, redraw: () => drawMap() };
+const onMap = { view: null, answer: null, model: null, open: new Set(), selected: null, pages: new Map(), spread: new Set(), found: null, searched: "", project: null, unfolds: false, folded: false, pair: null, full: null, diff: null, compared: null, held: null, before: null, rows: null, task: "", layout: null, drag: null, home: null, redraw: () => drawMap() };
 
 // "+ Add" in the page header: `fn(button)` opens the add panel (library-add.js).
 let addHook = null;
@@ -397,19 +403,22 @@ export function letGoLibraryMap({ pair = false } = {}) {
   } else if (onMap.selected) letGo();
 }
 
-// Draws the Map under the page head (`head`, library.js): the lede, the scope bar and the map, and
-// the hint line. It returns what the top search lights, for the chip (chipFound), or
-// null.
-// `switched`: Map | List brought it, so it comes in as one piece instead of its entrance.
-export function renderLibraryMap(main, { head, again = false, switched = false } = {}) {
+// Draws the Map under the page head (`head`, library.js): the lede with the filter's icons, the
+// scope bar and the map, and the hint line. It returns what the top search lights, for the chip
+// (chipFound), or null.
+// `switched`: Map | List brought it, so it comes in as one piece instead of its entrance. `rows`:
+// the List's plain rows of the project shown, which the filter reads (null while they are read).
+export function renderLibraryMap(main, { head, again = false, switched = false, rows = null } = {}) {
   // A new visit starts a new map, also when it first waits for the answer.
   if (!again) leaveLibraryMap();
   const lede = el("p", "lede", LEDE);
   // The project goes by its folder name, as in the project picker.
   const scope = scopeBar(folderName(projectPath()));
-  main.append(...[lede, scope].filter(Boolean));
-  riseHead(head, lede, scope, { again });
   const answer = current("libraryMap");
+  const here = answer ? tasksShown(rows) : [];
+  const line = here.length ? ledeLine(lede, taskRow(here)) : lede;
+  main.append(...[line, scope].filter(Boolean));
+  riseHead(head, line, scope, { again });
   if (!answer) {
     main.append(currentError("libraryMap") ? banner("the library map", retry) : skeleton("card", 2));
     return null;
@@ -417,8 +426,8 @@ export function renderLibraryMap(main, { head, again = false, switched = false }
   setHint(MAP_HINT);
   const fresh = !onMap.view;
   // A new map opens with no plugin open and nothing selected: a real setup has no first plugin.
-  // The groups a pair of the last visit opened fold back as they were before it.
-  if (fresh) Object.assign(onMap, { view: newMap(), open: new Set(), selected: null, pages: new Map(), spread: onMap.before ? onMap.before.spread : onMap.spread, pair: null, diff: null, compared: null, held: null, before: null });
+  // The groups a pair or a filter of the last visit opened fold back as they were before it.
+  if (fresh) Object.assign(onMap, { view: newMap(), open: new Set(), selected: null, pages: new Map(), spread: onMap.before ? onMap.before.spread : onMap.spread, pair: null, diff: null, compared: null, held: null, before: null, task: "" });
   const projectChanged = !fresh && onMap.project !== state.project;
   onMap.project = state.project;
   const had = onMap.selected;
@@ -441,6 +450,8 @@ export function renderLibraryMap(main, { head, again = false, switched = false }
   if (projectChanged && (had || onMap.pair) && selectHook) selectHook(onMap.selected || (onMap.pair ? "pair" : null), { follow: true });
   // The address let the pair go (Back, an edited address): its Details close.
   else if (paired && !onMap.pair && !onMap.selected && selectHook) selectHook(null);
+  // A card or a link the filter hides now (a correction in its Details) is let go: Details hear it.
+  else if (had && !onMap.selected && onMap.task && shownIn(onMap.full, had) && selectHook) selectHook(onMap.pair ? "pair" : null);
   return chipFound(onMap.found);
 }
 
@@ -448,24 +459,30 @@ export function renderLibraryMap(main, { head, again = false, switched = false }
 // answer has them, and a card that came with it opens its group (`opens`). With two clients
 // compared and their answer in, only what they do not have the same is drawn, with every group
 // open and no page turned. While it is read the map stays as it is: the whole map for a first
-// pair, the last pair's tree for another pair or project.
+// pair, the last pair's tree for another pair or project. With a task on, only its skills of
+// that tree are drawn, with every group open too.
 function keepWhatShows(answer, { opens = true } = {}) {
   onMap.answer = answer;
   const rows = rowsShown(tray);
   const was = onMap.model;
-  const drawn = onMap.diff ? String(onMap.pair) : "";
+  const drawn = keeping();
   onMap.full = withLeaving(withWaiting(libraryTree(answer), rows, state.project || ""), rows);
   onMap.pair = pairOn(onMap.full);
+  const kept = taskIds();
+  onMap.task = kept ? state.task : "";
+  keepFolds(Boolean(onMap.pair || kept));
   onMap.compared = onMap.pair ? compareNow() : null;
   onMap.diff = onMap.compared ? differing(onMap.compared, onMap.pair) : null;
   const holds = onMap.pair && onMap.held && onMap.held.pair.every((id) => onMap.full.blocks.some((b) => b.id === id));
   onMap.held = onMap.diff ? { pair: onMap.pair, diff: onMap.diff } : holds ? onMap.held : null;
-  onMap.model = onMap.held ? withNothing(compareTree(onMap.full, onMap.held.pair, onMap.held.diff)) : onMap.full;
-  const shows = onMap.diff ? String(onMap.pair) : "";
+  const paired = onMap.held ? compareTree(onMap.full, onMap.held.pair, onMap.held.diff) : onMap.full;
+  const tasked = kept ? keepTree(paired, kept) : paired;
+  onMap.model = onMap.held ? withNothing(tasked) : tasked;
+  const shows = keeping();
   if (shows && shows !== drawn) Object.assign(onMap, { spread: new Set(onMap.model.blocks.filter((b) => b.folds).map((b) => b.id)), pages: new Map() });
   // A card that comes with a change or a rescan opens its group: it never lands inside a stack.
   // Not on a new map or another project (`opens` false), where every card is new, nor when a pair
-  // comes or goes.
+  // or a filter comes or goes.
   else if (was && opens && shows === drawn) onMap.spread = groupsWith(onMap.model, onMap.spread, newCards(was, onMap.model));
   const ids = new Set([...onMap.model.blocks.map((block) => block.id), ...onMap.model.links.map(linkKey)]);
   onMap.open = new Set([...onMap.open].filter((id) => ids.has(id)));
@@ -473,22 +490,90 @@ function keepWhatShows(answer, { opens = true } = {}) {
   if (onMap.pair) askPair();
 }
 
+// What the map keeps of the whole tree, as drawn: the pair once its answer is in, and the task; ""
+// for the whole tree.
+function keeping() {
+  const pair = onMap.diff ? String(onMap.pair) : "";
+  return pair || onMap.task ? `${pair}|${onMap.task}` : "";
+}
+
 // The pair the address names, while both its clients are on the map (`full`) and can be compared;
-// else none, and the address lets it go. A pair that comes puts aside the groups open and the
-// pages turned, and one that goes gives them back.
+// else none, and the address lets it go.
 function pairOn(full) {
-  let pair = comparePair();
+  const pair = comparePair();
   if (pair && !pair.every((id) => pairable(id) && full.blocks.some((b) => b.id === id))) {
     setCompare(null);
-    pair = null;
-  }
-  if (pair && !onMap.before) onMap.before = { spread: onMap.spread, pages: onMap.pages };
-  if (!pair && onMap.before) {
-    Object.assign(onMap, onMap.before);
-    onMap.before = null;
+    return null;
   }
   return pair;
 }
+
+// A pair or a filter that comes puts aside the groups open and the pages turned; once both are
+// gone they come back.
+function keepFolds(on) {
+  if (on && !onMap.before) onMap.before = { spread: onMap.spread, pages: onMap.pages };
+  if (!on && onMap.before) {
+    Object.assign(onMap, onMap.before);
+    onMap.before = null;
+  }
+}
+
+// The filter by kind of work. The tasks that keep a skill in the List's plain rows, in the
+// menu's order (library-tasks.js, with the person's corrections): the List and the map never
+// disagree. A task on that keeps none here goes from the address. Before any rows are read there
+// is no filter; another project's are used while this one's are read.
+function tasksShown(rows) {
+  if (rows || !onMap.view) onMap.rows = rows ? { answer: rows, project: state.project } : null;
+  if (!onMap.rows) return [];
+  const { answer, project } = onMap.rows;
+  const here = tasksHere(answer, fixedTasks(answer, project));
+  if (state.task && !here.includes(state.task)) setTask("");
+  return here;
+}
+
+// The ids of the List's entries the task on keeps, or null for no task (or no rows).
+function taskIds() {
+  if (!state.task || !onMap.rows) return null;
+  const { answer, project } = onMap.rows;
+  return taskItems(answer, state.task, fixedTasks(answer, project));
+}
+
+// The lede and the filter's row on one line, which wraps in a narrow window.
+function ledeLine(lede, row) {
+  const line = el("div", "lede-line");
+  line.append(lede, row);
+  return line;
+}
+
+// One icon button per task in `here`, with no words: its title and spoken name are the task's
+// label. The one on is pressed.
+function taskRow(here) {
+  const row = el("div", "task-icons");
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", FILTER);
+  for (const id of here) {
+    const node = button("", () => pressTask(id, node), "btn small toggle");
+    node.append(icon(TASK_ICONS[id], 16));
+    node.title = taskLabel(id);
+    node.setAttribute("aria-label", taskLabel(id));
+    node.setAttribute("aria-pressed", String(state.task === id));
+    node.dataset.focus = `task:${id}`;
+    row.append(node);
+  }
+  return row;
+}
+
+// A press on a task's icon turns its filter on, or off when it is on; the map draws again from the
+// rows it has, with no request. Focus stays on the icon.
+function pressTask(id, node) {
+  setTask(state.task === id ? "" : id);
+  for (const one of node.parentNode.children) one.setAttribute("aria-pressed", String(one.dataset.focus === `task:${state.task}`));
+  drawPair();
+  node.focus({ preventScroll: true });
+}
+
+// The tree has this block or link.
+const shownIn = (model, id) => model.blocks.some((b) => b.id === id) || model.links.some((l) => linkKey(l) === id);
 
 // A client that can be compared: the map answer has it, and it is not "missing" (not installed)
 // or "unreadable". The server compares found clients only.
@@ -527,8 +612,9 @@ function askPair() {
   });
 }
 
-// Draw again for a pair that came, went or got its answer: what the search finds and the pages
-// that show it as on a new map. An open card the new tree does not keep goes, and Details hear it.
+// Draw again for a pair that came, went or got its answer, or a filter that came, changed or went:
+// what the search finds and the pages that show it as on a new map. An open card the new tree does
+// not keep goes, and Details hear it.
 function drawPair() {
   const card = onMap.selected;
   keepWhatShows(onMap.answer);
