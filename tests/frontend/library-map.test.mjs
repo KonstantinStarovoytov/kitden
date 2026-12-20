@@ -2166,6 +2166,21 @@ test('new rows with no skill for the kind on take its row and the chip away and 
     assert.deepEqual(await kindRowsShown(), ['UI & design 1', 'Automation 1']);
     assert.deepEqual(cards(box), ['item:p1', 'item:p2', 'item:p3', 'item:p4', 'item:s1', 'item:s2', 'item:h1'].sort());
   });
+  // Focus on the chip's × stays in the search box: on the new × while the kind keeps a skill, on
+  // the funnel once the chip goes.
+  await filtering(async ({ pressKind }) => {
+    await pressKind('docs');
+    const x = () => walk(chip()).find((n) => n.tagName === 'BUTTON');
+    for (const [rows, kind] of [[rowsOf(listEntry('s1', 'skill', ['docs']), listEntry('s3', 'skill', ['docs'])), 'Docs'], [rowsOf(listEntry('s2', 'skill', ['ui-design'])), '']]) {
+      if (chip()) x().focus();
+      await readRows(rows);
+      main.replaceChildren();
+      renderLibrary(main, { again: true });
+      await flush();
+      assert.equal(kindShown(), kind);
+      assert.equal(document.activeElement, kind ? x() : funnel(), kind || 'no kind');
+    }
+  });
   // An address with a task that keeps no skill here, or one Kitden does not know: no filter.
   await filtering(async () => {
     for (const address of ['#library?task=testing', '#library?task=nope']) {

@@ -84,15 +84,18 @@ function cutOff(node) {
 
 // The words for `node`, or null. Words already on screen (a title that repeats a button's label
 // or a block's name: "Kitden gateway") show only while they are cut off with "…"; else the
-// label's own hover words, if it has any.
+// label's own hover words, if it has any. An icon whose title is its name says the name first.
 export function wordsOf(node, title = node.title) {
   const shown = String(node.textContent || "").replace(/\s+/g, " ").trim();
   const label = String(node.getAttribute?.("aria-label") || shown).trim();
   const own = (title || node.dataset.tip || "").trim();
   // An icon's name written beside it ("Kitden gateway" next to its tile) is on screen too.
   const beside = String(node.parentElement?.textContent || "").replace(/\s+/g, " ");
-  if (own && !shown.includes(own) && !beside.includes(own)) return own;
   const extra = node.disabled ? null : tipFor(label);
+  if (own && !shown.includes(own) && !beside.includes(own)) {
+    // An icon named by its title ("Share setup…"): its name, then the label's words.
+    return !shown && own === label && extra ? `${own} ${extra}` : own;
+  }
   if (extra) return extra;
   return own && cutOff(node) ? own : null;
 }
@@ -126,19 +129,29 @@ export function startTips(root = document) {
   };
   const wordsHere = (node) => wordsOf(node, node.title || (node === holder ? held : ""));
 
+  // The tip describes the element too, beside what already describes it (the funnel's kind on).
+  const describe = (node, on) => {
+    const ids = (node.getAttribute("aria-describedby") || "").split(/\s+/).filter((id) => id && id !== tip.id);
+    if (on) ids.push(tip.id);
+    if (ids.length) node.setAttribute("aria-describedby", ids.join(" "));
+    else node.removeAttribute("aria-describedby");
+  };
   const hide = () => {
     clearTimeout(timer);
-    if (owner) owner.removeAttribute("aria-describedby");
+    if (owner) describe(owner, false);
     owner = null;
     tip.hidden = true;
     tip.classList.remove("in");
   };
   const show = (node) => {
-    if (!node.isConnected) return;
+    // No tip over a button's open menu (an open group or section keeps its tip).
+    const menuOpen = node.getAttribute("aria-haspopup") && node.getAttribute("aria-expanded") === "true";
+    if (!node.isConnected || menuOpen) return;
     const words = wordsHere(node);
     if (!words) return;
     owner = node;
-    node.setAttribute("aria-describedby", tip.id);
+    // A tip that only says the spoken name is for the eye: it is not heard twice.
+    if (words !== node.getAttribute("aria-label")) describe(node, true);
     tip.textContent = words;
     tip.hidden = false;
     // Under the element, or over it when there is no room; never past the window's edge.

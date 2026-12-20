@@ -82,3 +82,121 @@ test('the Kit builder tip: the bulk action and Review Kit gather skills and inst
   for (const label of ['Add 4 to Kit', 'Add 2 more', 'All added', 'No skills to add', 'Review Kit']) assert.equal(tipFor(label), words, label);
   assert.equal(tipFor('Add 4 to the tray'), null);
 });
+
+// An icon button whose title is its spoken name ("Share setup…" in the Library's head): its
+// name, then the label's own words; a name with no words (Add's) stays as it is.
+const iconButton = (words) => ({
+  title: words, textContent: '', dataset: {}, disabled: false, scrollWidth: 30, clientWidth: 30,
+  parentElement: { textContent: ' Choose project Map List' },
+  getAttribute: (name) => (name === 'aria-label' ? words : null), querySelectorAll: () => [],
+});
+
+test('an icon button named by its title says its name, then the words of the label', () => {
+  assert.equal(wordsOf(iconButton('Share setup…')), `Share setup… ${tipFor('Share setup…')}`);
+  assert.equal(wordsOf(iconButton('Add plugins, skills or servers from the catalogs')), 'Add plugins, skills or servers from the catalogs');
+  assert.equal(wordsOf(iconButton('Filter')), 'Filter');
+});
+
+// startTips on a small page: elements with attributes, and the events it listens to.
+function page() {
+  const listeners = {};
+  const make = (tag) => {
+    const attributes = new Map();
+    const node = {
+      tagName: tag, dataset: {}, children: [], parentElement: null, textContent: '', hidden: false, disabled: false,
+      scrollWidth: 30, clientWidth: 30, isConnected: true, style: {},
+      classList: { add() {}, remove() {}, toggle() {} },
+      get title() { return attributes.get('title') || ''; },
+      set title(value) { attributes.set('title', String(value)); },
+      get id() { return attributes.get('id') || ''; },
+      set id(value) { attributes.set('id', String(value)); },
+      setAttribute(name, value) { attributes.set(name, String(value)); },
+      getAttribute: (name) => (attributes.has(name) ? attributes.get(name) : null),
+      removeAttribute(name) { attributes.delete(name); },
+      append(...nodes) { for (const n of nodes) { node.children.push(n); n.parentElement = node; } },
+      contains: (other) => other === node,
+      closest: () => node,
+      matches: (selector) => selector === ':focus-visible',
+      querySelectorAll: () => [],
+      getBoundingClientRect: () => ({ top: 0, bottom: 28, left: 0, width: 30, height: 28 }),
+    };
+    return node;
+  };
+  const body = make('BODY');
+  globalThis.document = { body, createElement: (tag) => make(tag.toUpperCase()) };
+  globalThis.innerWidth = 1440;
+  globalThis.innerHeight = 900;
+  globalThis.addEventListener = () => {};
+  globalThis.getComputedStyle = () => ({ textOverflow: 'clip' });
+  const root = { addEventListener: (type, fn) => { listeners[type] = fn; } };
+  const fire = (type, target, more = {}) => listeners[type]({ target, ...more });
+  const button = (name, words = name) => {
+    const node = make('BUTTON');
+    node.setAttribute('aria-label', name);
+    node.title = words;
+    body.append(node);
+    return node;
+  };
+  return { root, fire, button, tip: () => body.children[0] };
+}
+const later = () => new Promise((done) => setTimeout(done, 5));
+
+test('a tip adds its own id to what describes the element, and keeps the ids the element had', async () => {
+  const { startTips } = await import('../../src/kitden/web/static/js/tips.js');
+  const { root, fire, button, tip } = page();
+  startTips(root);
+  // The funnel with a kind on: the chip's name describes it; its tip says only its name.
+  const funnel = button('Filter');
+  funnel.setAttribute('aria-describedby', 'filter-kind');
+  const share = button('Share setup…');
+  for (const event of ['pointerover', 'focusin']) {
+    fire(event, share, { pointerType: 'mouse' });
+    if (event === 'pointerover') await new Promise((done) => setTimeout(done, 450)); else await later();
+    assert.equal(tip().hidden, false, event);
+    assert.equal(tip().textContent, `Share setup… ${tipFor('Share setup…')}`);
+    assert.equal(share.getAttribute('aria-describedby'), 'tip', event);
+    fire(event === 'pointerover' ? 'pointerout' : 'focusout', share, { relatedTarget: null });
+    assert.equal(share.getAttribute('aria-describedby'), null, event);
+  }
+  fire('focusin', funnel);
+  await later();
+  // The tip shows for the eye, but a name heard twice is not: the kind on stays the description.
+  assert.deepEqual([tip().hidden, tip().textContent], [false, 'Filter']);
+  assert.equal(funnel.getAttribute('aria-describedby'), 'filter-kind');
+  fire('focusout', funnel);
+  assert.equal(funnel.getAttribute('aria-describedby'), 'filter-kind');
+  // An element described by its own words keeps them beside the tip's.
+  const own = button('Share setup…');
+  own.setAttribute('aria-describedby', 'kit-note');
+  fire('focusin', own);
+  await later();
+  assert.equal(own.getAttribute('aria-describedby'), 'kit-note tip');
+  fire('focusout', own);
+  assert.equal(own.getAttribute('aria-describedby'), 'kit-note');
+});
+
+test('a button shows no tip while its menu is open', async () => {
+  const { startTips } = await import('../../src/kitden/web/static/js/tips.js');
+  const { root, fire, button, tip } = page();
+  startTips(root);
+  const funnel = button('Filter');
+  funnel.setAttribute('aria-haspopup', 'listbox');
+  funnel.setAttribute('aria-expanded', 'true');
+  fire('focusin', funnel);
+  await later();
+  assert.equal(tip().hidden, true);
+  assert.equal(funnel.getAttribute('aria-describedby'), null);
+  // Closed again, it shows.
+  funnel.setAttribute('aria-expanded', 'false');
+  fire('focusout', funnel);
+  fire('focusin', funnel);
+  await later();
+  assert.equal(tip().hidden, false);
+  fire('focusout', funnel);
+  // An open group (a map block's count) opens no menu: its tip stays.
+  const count = button('3 more', 'Show the 3 skills folded here');
+  count.setAttribute('aria-expanded', 'true');
+  fire('focusin', count);
+  await later();
+  assert.deepEqual([tip().hidden, tip().textContent], [false, 'Show the 3 skills folded here']);
+});

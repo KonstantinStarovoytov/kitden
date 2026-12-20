@@ -564,7 +564,9 @@ function drawFilter(kinds) {
   watchPage();
   const same = inSearch.menu && inSearch.menu.isConnected && JSON.stringify([inSearch.kinds, inSearch.task]) === JSON.stringify([kinds, state.task]);
   if (same) return;
-  const focused = inSearch.menu && inSearch.menu.contains(document.activeElement);
+  const within = (part) => Boolean(part && part.contains(document.activeElement));
+  const inMenu = within(inSearch.menu);
+  const onChip = within(inSearch.chip);
   takeFilterOut();
   inSearch.kinds = kinds;
   inSearch.task = state.task;
@@ -576,7 +578,9 @@ function drawFilter(kinds) {
     // The funnel says which kind is on: a screen reader hears the chip's name after "Filter".
     inSearch.menu.firstElementChild.setAttribute("aria-describedby", CHIP_NAME);
   }
-  if (focused) focusFunnel();
+  // Focus stays in the search box: on the new × while there is a chip, else on the funnel.
+  if (onChip && inSearch.chip) inSearch.chip.lastElementChild.focus({ preventScroll: true });
+  else if (inMenu || onChip) focusFunnel();
 }
 
 function takeFilterOut() {
