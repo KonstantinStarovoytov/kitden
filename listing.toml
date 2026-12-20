@@ -11,7 +11,7 @@ short = "See the MCP servers, plugins and skills Claude Code, Codex and Cursor l
 brew = "See what Claude Code, Codex and Cursor load, and which skills got cut"
 
 # The top `description` in .claude-plugin/marketplace.json.
-tagline = "See what your coding agents load, which skills got cut and how their skills compare by task."
+tagline = "See what your coding agents actually load, and which skills got cut."
 
 # `description` in both plugin.json files and in the marketplace's plugin entry.
 plugin = "Ask what your coding agents load and whether your skills fit. Uses the Kitden program, which you install yourself."
