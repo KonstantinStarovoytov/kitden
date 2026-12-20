@@ -60,6 +60,16 @@ export function tasksHere(answer, tasksOf) {
   return TASK_IDS.filter((id) => counts[id] > 0);
 }
 
+// The funnel menu's rows: each kind with a skill here, in the menu's order, then Other when a skill
+// has no kind. Counts are filterByTask's.
+export function kindRows(answer, tasksOf) {
+  const { counts } = filterByTask(answer, "all", tasksOf);
+  return [...TASK_IDS, "other"].filter((id) => counts[id] > 0).map((id) => ({ id, label: TASK_LABELS[id], count: counts[id] }));
+}
+
+// A kind's name, for the filter's chip.
+export const kindLabel = taskLabel;
+
 // The menu's rows: a choice with nothing is left out, unless it is the one on; All items always
 // shows.
 export function taskMenuRows(counts, choice) {

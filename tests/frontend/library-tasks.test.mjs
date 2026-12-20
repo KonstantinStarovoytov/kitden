@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ICONS } from '../../src/kitden/web/static/js/icons.js';
-import { TASK_ICONS, taskItems, tasksHere } from '../../src/kitden/web/static/js/library-tasks.js';
+import { TASK_ICONS, kindLabel, kindRows, taskItems, tasksHere } from '../../src/kitden/web/static/js/library-tasks.js';
 import { TASKS } from '../../src/kitden/web/static/js/words.js';
 
 test('each task has its icon, and the icon is in the set', () => {
@@ -42,4 +42,29 @@ test('tasksHere gives the tasks that have a skill, in the menu\'s order', () => 
   assert.deepEqual(here, ['ui-design', 'testing', 'docs', 'automation']);
   for (const choice of ['all', 'skills', 'other']) assert.equal(here.includes(choice), false);
   assert.deepEqual(tasksHere({ columns: [], groups: [] }, serverTasks), []);
+});
+
+const KIND_ANSWER = { columns: [], groups: [{ id: 'a', items: [
+  ...ANSWER.groups[0].items,
+  ...ANSWER.groups[1].items,
+  { id: 's4', kind: 'skill', cells: {}, tasks: [] },
+] }] };
+
+test('the menu lists the kinds that have a skill here, then Other', () => {
+  assert.deepEqual(kindRows(KIND_ANSWER, serverTasks), [
+    { id: 'ui-design', label: 'UI & design', count: 2 },
+    { id: 'testing', label: 'Testing', count: 1 },
+    { id: 'other', label: 'Other', count: 2 },
+  ]);
+  assert.deepEqual([...taskItems(KIND_ANSWER, 'other', serverTasks)].sort(), ['s3', 's4']);
+  assert.equal(kindLabel('other'), 'Other');
+  assert.equal(kindLabel('ui-design'), 'UI & design');
+});
+
+test('the menu has no Other when every skill has a kind, and Other follows corrections', () => {
+  const all = (entry) => (entry.tasks && entry.tasks.length ? entry.tasks : ['docs']);
+  assert.equal(kindRows(KIND_ANSWER, all).some((row) => row.id === 'other'), false);
+  const fixed = (entry) => (entry.id === 's3' ? ['docs'] : serverTasks(entry));
+  assert.deepEqual(kindRows(KIND_ANSWER, fixed).at(-1), { id: 'other', label: 'Other', count: 1 });
+  assert.deepEqual(kindRows({ columns: [], groups: [] }, serverTasks), []);
 });

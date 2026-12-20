@@ -28,7 +28,7 @@ const SEL_KINDS = ["mcp_server", "direct", "plugin", "skill", "hook", "marketpla
 // "" (no choice). `chat`: on Context, the id of a chat picked from the chat menu ("" for the
 // default chat); a look, kept only in the address. `compare`: on the Library, the two clients
 // compared on its map, "<id>,<id>" in the order picked, or "". It is never a selection. `task`: on the
-// Library's map, the kind of work its skills are kept to (an id from TASKS), or "".
+// Library's map, the kind of work its skills are kept to (an id from TASKS, or "other"), or "".
 export const state = {
   view: "overview", kind: "plugin", show: "mine", category: "", attention: false, mode: "", project: "", q: "", selected: null, chat: "", compare: "", task: "",
 };
@@ -151,8 +151,8 @@ function pairText(ids) {
   return !rest.length && CLIENT_IDS.includes(a) && CLIENT_IDS.includes(b) && a !== b ? `${a},${b}` : "";
 }
 
-// A known task id, else "".
-const taskText = (id) => (TASKS.some(([known]) => known === id) ? id : "");
+// A known task id, or "other" (a skill with no kind), else "".
+const taskText = (id) => (id === "other" || TASKS.some(([known]) => known === id) ? id : "");
 
 // Old #map and #discover addresses open the Library on "Installed" and "New"; the Load
 // map's "Needs attention" filter (only=problems) carries over.
@@ -516,7 +516,7 @@ export function readLibraryMap() {
   return libraryMapRead.running;
 }
 
-// Keep the Library map to one kind of work (an id from TASKS), or all with "" or null. Like a
+// Keep the Library map to one kind of work (an id from TASKS, or "other"), or all with "" or null. Like a
 // selection, it replaces the address entry.
 export function setTask(id) {
   state.task = taskText(id);
