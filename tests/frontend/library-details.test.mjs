@@ -1224,7 +1224,7 @@ test('two compared clients have one card with up to three counts', () => {
   assert.equal(card.kind, 'Comparison');
   assert.equal(textOf(card.title), 'Claude Code ↔ Codex');
   assert.equal(card.title[1].className, 'arrow');
-  assert.deepEqual(card.facts.map((f) => [f.label, f.value]), [['Only in Claude Code', '3'], ['Only in Codex', '2'], ['Off or not known', '1']]);
+  assert.deepEqual(card.facts.map((f) => [f.label, f.value]), [['Only in Claude Code', '3'], ['Only in Codex', '2'], ['Other differences', '1']]);
   assert.deepEqual(card.actions, []);
   assert.deepEqual([card.more, card.why], [undefined, null]);
   // The head shows the two clients' tiles.
@@ -1232,7 +1232,7 @@ test('two compared clients have one card with up to three counts', () => {
 });
 
 test('a count of 0 is left out, all 0 says Nothing differs, and no answer yet has no counts', () => {
-  assert.deepEqual(factPairs(details.pairCard(pairOf([['a', 'none', 'on'], ['b', 'unknown', 'on']]))), [['Only in Codex', '1'], ['Off or not known', '1']]);
+  assert.deepEqual(factPairs(details.pairCard(pairOf([['a', 'none', 'on'], ['b', 'unknown', 'on']]))), [['Only in Codex', '1'], ['Other differences', '1']]);
   const nothing = details.pairCard(pairOf([]));
   assert.deepEqual([nothing.facts, nothing.why], [[], 'Nothing differs.']);
   const reading = details.pairCard({ ...PAIR, diff: null });
@@ -1288,7 +1288,7 @@ test('a second client pressed opens the pair in Details, and its counts once the
     assert.deepEqual(drawerFacts(), []);
     await answer(PAIR_ROWS);
     assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
-    assert.deepEqual(drawerFacts(), ['Only in Claude Code', '1', 'Off or not known', '1']);
+    assert.deepEqual(drawerFacts(), ['Only in Claude Code', '1', 'Other differences', '1']);
     // The pair let go: nothing is selected, and Details close.
     await escapeOnMap();
     assert.deepEqual([isPanelOpen(), state.compare], [false, '']);

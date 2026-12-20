@@ -644,7 +644,7 @@ export function pairCard({ pair, diff, model }) {
   const card = { kind: "Comparison", title, say: `${name(first)} and ${name(second)}`, tile, facts: [], why: null, actions: [] };
   if (!diff) return card;
   const counts = pairCounts(model, pair, diff);
-  const rows = [[`Only in ${name(first)}`, counts.first], [`Only in ${name(second)}`, counts.second], ["Off or not known", counts.other]];
+  const rows = [[`Only in ${name(first)}`, counts.first], [`Only in ${name(second)}`, counts.second], ["Other differences", counts.other]];
   card.facts = rows.filter(([, count]) => count > 0).map(([label, count]) => ({ label, value: String(count) }));
   if (!card.facts.length) card.why = NOTHING_DIFFERS;
   return card;
