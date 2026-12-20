@@ -134,16 +134,32 @@ def test_a_filter_narrows_a_pair_and_stays_by_keys_and_reload(page, demo):
     assert "task=" not in page.url
 
 
+def overlap(a, b):
+    """Whether two boxes share any area."""
+    across = a["x"] < b["x"] + b["width"] and b["x"] < a["x"] + a["width"]
+    down = a["y"] < b["y"] + b["height"] and b["y"] < a["y"] + a["height"]
+    return across and down
+
+
 @pytest.mark.parametrize("width", [1000, 800])
 def test_the_filter_in_a_narrow_window(page, demo, width):
     page.set_viewport_size({"width": width, "height": 800})
     row = open_map(page)
     icons = row.bounding_box()
-    head = page.locator("#main .page-head").bounding_box()
-    first = client(page, "claude_code").bounding_box()
+    lede = page.locator("#main .lede-line > .lede").bounding_box()
+    buttons = page.locator("#main .page-head .head-actions").bounding_box()
+    # The map's first column: its caption and the three clients.
+    caption = page.locator("#main div.map").get_by_text("Clients", exact=True).bounding_box()
+    names = ("claude_code", "codex", "cursor")
+    column = [caption, *(client(page, name).bounding_box() for name in names)]
     assert icons["x"] >= 0 and icons["x"] + icons["width"] <= width
-    assert head["y"] + head["height"] <= icons["y"]
-    assert icons["y"] + icons["height"] <= first["y"]
+    # Under the lede, or beside it on its line.
+    under = icons["y"] >= lede["y"] + lede["height"]
+    on_line = icons["y"] < lede["y"] + lede["height"] and lede["y"] < icons["y"] + icons["height"]
+    beside = icons["x"] >= lede["x"] + lede["width"] and on_line
+    assert under or beside
+    for other in [buttons, *column]:
+        assert not overlap(icons, other)
     row.get_by_role("button", name="UI & design").click()
     assert map_items(page) == skills_by_task(page, demo)["ui-design"]
 
@@ -166,4 +182,5 @@ def test_a_correction_moves_a_skill_into_a_task(page, demo):
     tasks.get_by_role("button", name="Use automatic").click()
     expect(card).to_have_count(0)
     expect(details(page)).to_be_hidden()
+    expect(row.get_by_role("button", name="Docs")).to_be_focused()
     assert map_items(page) == skills_by_task(page, demo)["docs"]

@@ -1,5 +1,5 @@
 // Page state, data cache and navigation. The URL hash keeps the state, so links and Back work:
-// #library?kind=plugin&show=<mine|diff>&attention=1&view=<map|list>&project=<id>&q=<text>&sel=<kind>:<name>&compare=<client>,<client>&task=<id>
+// #library?kind=plugin&show=<mine|diff>&attention=1&view=<map|list>&project=<id>&q=<text>&sel=<kind>:<name>&task=<id>&compare=<client>,<client>
 import { getJson, query } from "./api.js";
 import { transition } from "./motion.js";
 import { TASKS } from "./words.js";

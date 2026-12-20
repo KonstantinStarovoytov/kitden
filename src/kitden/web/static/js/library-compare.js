@@ -73,7 +73,8 @@ function keptItems(model, ids) {
 }
 
 // The tree with every client, the kept items, what they hold and the groups they are in, and
-// only the links whose two ends stay and that `linkOk` takes. `kept` is the kept items' block ids.
+// only the links whose two ends stay and that `linkOk` takes. It returns `{ blocks, links, kept }`:
+// `kept` is the kept items' block ids.
 function keptTree(model, ids, linkOk = () => true) {
   const byId = new Map(model.blocks.map((b) => [b.id, b]));
   const kept = new Set(keptItems(model, ids).map((b) => b.id));
