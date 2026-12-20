@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-121 cases with a test · 8 with no test yet.
+123 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -2222,53 +2222,69 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Filter by kind of work</b> · 4</summary>
+<summary><b>Filter by kind of work</b> · 6</summary>
 
 <details>
-<summary>L117. Each icon keeps the same skills as the List</summary>
+<summary>L117. Each kind keeps the same skills as the List</summary>
 
 **Why:** the map could miss a skill on a later page or ask the server again on every press.<br>
-**Test:** `test_library_filter.py::test_an_icon_keeps_the_skills_of_its_task`<br>
+**Test:** `test_library_filter.py::test_a_kind_keeps_its_skills`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Open the Library on the medium and large samples with extra skills for all five tasks | Five icons, each named for its task |
-| 2 | Press each icon and check every page of every group | The icon is pressed, the address has its task id and the cards match the skills for that task in `/api/library-list` |
-| 3 | Press the same icon again | The address drops the task and all items return. No filter press sends a request |
+| 1 | Open the Library on the medium and large samples with extra skills for all five kinds; press **Filter** in the search box | A row for each kind with a skill, in order, then **Other** under a line; each row is a name and its count from `/api/library-list`; no icons |
+| 2 | Choose each row, check every page of every group, then press the chip's **Remove filter** | The funnel looks pressed, the chip names the kind, the address has `task=` and the cards match the kind's skills (no kind, for **Other**). After ×: no chip, no `task=`, focus on the funnel |
+| 3 | Choose the first kind, open the menu and press its row again | The row is marked; the filter goes off and all items return. No filter press sends a request |
 
 </details>
 <details>
 <summary>L118. The filter narrows a comparison and survives reload and Back</summary>
 
-**Why:** the counts could include hidden cards or Details could cover the icons.<br>
+**Why:** the counts could include hidden cards or the filter could get lost.<br>
 **Test:** `test_library_filter.py::test_a_filter_narrows_a_pair_and_stays_by_keys_and_reload`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Tab to **UI & design** and press Enter | The button keeps focus |
+| 1 | Tab to **Filter**, Enter, arrow to **UI & design**, Enter | Focus is back on the funnel; the chip says **UI & design** |
 | 2 | Use Tab and Enter to select **Claude Code** and **Cursor** | Only design skills that differ remain |
-| 3 | Use Space on **Docs** | Both map and Details say "Nothing differs" |
-| 4 | Click **UI & design**, reload, then open Overview and go Back | The filter, the pair and the same cards remain |
-| 5 | Press Escape on the map, then Enter on **UI & design** | Escape clears the pair. Enter clears the filter |
+| 3 | By keys, choose **Docs** with Space | Both map and Details say "Nothing differs" |
+| 4 | Choose **UI & design**, reload, then open Overview and go Back | The filter, the pair and the same cards remain; the funnel is described by the chip's name |
+| 5 | Press Escape on the map, then Shift+Tab to the chip's **Remove filter** and press Enter | Escape clears the pair and keeps the filter. Enter clears the filter; focus is on the funnel |
 
 </details>
 <details>
-<summary>L119. The icons fit a narrow window</summary>
+<summary>L119. "/" and Escape in the search box with a kind on</summary>
 
-**Why:** the title or the cards could cover the buttons.<br>
+**Why:** the chip and the funnel in the search box could take the search keys away.<br>
+**Test:** `test_library_filter.py::test_the_search_keys_with_a_kind_on`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | On the map choose **UI & design**; press "/" and type "ui" | The "/" hint is hidden; the search box has focus and the text; the address has `q=ui` and the filter stays |
+| 2 | Open **Filter** and press Escape | The menu closes, focus is on the funnel, the text and the filter stay |
+| 3 | Press Escape in the search box | The text and `q=` go; the filter stays |
+| 4 | Open **Gateway**; press "/", type "e", press Escape | No funnel and the "/" hint shows; the box has focus, then `q=e`, then no text |
+
+</details>
+<details>
+<summary>L120. The filter fits a narrow window</summary>
+
+**Why:** the menu could open past the window's edge, or the chip could squeeze out the search text.<br>
 **Test:** `test_library_filter.py::test_the_filter_in_a_narrow_window`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Open Library at 1000 and 800 px wide | The row is under the lede or beside it, inside the window, over neither the head's buttons nor the map's first column |
-| 2 | Press **UI & design** | Only the design skills remain |
+| 1 | Open Library at 1000 and 800 px wide; open **Filter** | The funnel and its menu are inside the window |
+| 2 | Choose **UI & design** | Only the design skills remain |
+| 3 | Type "ui" in the search box | The text box is at least three letters wide; it, the chip and the funnel do not overlap; the search box is inside the window |
 
 </details>
 <details>
-<summary>L120. Correct a skill's tasks from the map</summary>
+<summary>L121. Correct a skill's tasks from the map</summary>
 
 **Why:** a correction could change the List but leave the map out of date.<br>
 **Test:** `test_library_filter.py::test_a_correction_moves_a_skill_into_a_task`<br>
@@ -2277,8 +2293,23 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Under **UI & design**, open ui-polish and press **Docs** in **Tasks** | Docs becomes selected |
-| 2 | Close Details and filter by **Docs** | The map includes ui-polish |
-| 3 | Open ui-polish and press **Use automatic** | Its card leaves, Details close, focus is on **Docs** and only the original Docs skills remain |
+| 2 | Close Details and choose **Docs** in **Filter** | The map includes ui-polish |
+| 3 | Open ui-polish and press **Use automatic** | Its card leaves, Details close, focus is on the funnel and only the original Docs skills remain |
+
+</details>
+<details>
+<summary>L122. The funnel is the map's; Share and Add are icons</summary>
+
+**Why:** the filter could show where it does nothing, or the head's icons could lose their names.<br>
+**Test:** `test_library_filter.py::test_the_funnel_is_the_maps_and_the_head_buttons_are_icons`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library map | No line under the title |
+| 2 | Press **Share setup…**, then Escape | An icon with that spoken name and title, no words; **Share setup** opens, then closes |
+| 3 | Press **+ Add**, then Escape | An icon named "Add plugins, skills or servers from the catalogs", no words; the add panel opens, then closes |
+| 4 | Press List, then Map; then open Gateway, Overview, Context and Changes | The List has its line under the title and no funnel; the Map has the funnel; no other page has it |
 
 </details>
 

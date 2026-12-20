@@ -65,10 +65,10 @@ setup from any tab: a server or a tool opens the Gateway with the matches, anyth
 Library. In the List, **+** in a client's column adds the item there (point at it for what it
 adds); **Add missing plugins and skills…** shows only when one client lacks something another has.
 
-**Filter skills by kind of work.** Press an icon above the map to see skills for **UI & design**,
-**Code review**, **Testing**, **Docs** or **Automation**. Only icons with matching skills appear.
-Press the same icon again to clear the filter. With two clients selected, the map shows just
-the differences for that kind of work.
+**Filter skills by kind of work.** On the Library map, the funnel at the end of the search box lists
+the kinds your skills have, such as **UI & design** or **Testing**, with how many skills each, and
+**Other** for skills with none. Choose one kind at a time; its name shows in the search box, and its
+**×** clears the filter. With two clients selected, the map shows just their differences of that kind.
 
 In **List → Installed**, the **Task** menu also offers **All skills** and **Other** for skills
 that match none of the five. Kitden guesses from each skill's name and description. In either
@@ -313,8 +313,8 @@ skill's description, so your agent sees it too.
 
 ## Add from the catalogs
 
-**+ Add** in Library and **+ Add servers** in Gateway open one catalog: **skills.sh**,
-the **official MCP Registry**, the Claude plugins marketplace, any public GitHub repository you
+**+ Add** (the plus icon in the Library's head) and **+ Add servers** in Gateway open one
+catalog: **skills.sh**, the **official MCP Registry**, the Claude plugins marketplace, any public GitHub repository you
 add, and what is already **On this computer**. Click a result to preview it, or drag it onto a client
 or the gateway. Skills come from a pinned GitHub commit, plugins use the client's own installer,
 and MCP servers go to the Kitden gateway, so every connected client gets them.
@@ -341,8 +341,8 @@ See [online sources](discovery.md) for formats and limits.
 A Kit is a small JSON file that names public skills, plugins and MCP servers, so a teammate can
 see what they already have. It can also carry your own skills as text files. **Share setup…**
 shares skills and plugins; servers cannot be shared from the page yet. In Library, pick a
-project, then **Share setup…**. Choose a client and tick items, then **Make Kit**. Or, before
-you tick any, **Pick skills by task…** to gather them in the List instead.
+project, then **Share setup…** (the share icon in the head). Choose a client and tick items,
+then **Make Kit**. Or, before you tick any, **Pick skills by task…** to gather them in the List instead.
 
 - **Left out** says why an item is not in the file; **In file** lists what it holds.
   A skill in a hidden folder such as `.claude/skills` can be shared; a path through `.git` cannot.
