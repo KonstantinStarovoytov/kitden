@@ -220,7 +220,7 @@ test('the List has "Choose clients…" in its head, and says which clients are o
     data.clients = [];
     await showList();
     const actions = main.children[0].children.at(-1);
-    assert.deepEqual(actions.children.slice(0, 2).map((n) => n.textContent), ['Share setup…', '+ Add']);
+    assert.deepEqual(actions.children.slice(0, 2).map((n) => n.getAttribute('aria-label')), ['Share setup…', 'Add plugins, skills or servers from the catalogs']);
     assert.equal(main.children.filter((n) => n.classList.contains('scope-note')).length, 0);
     data.clients = [{ id: 'codex', status: 'off' }];
     main.replaceChildren();
@@ -260,20 +260,21 @@ test('a plugin row says Plugin · n items and folds its parts', async () => {
 });
 
 // Drawn here, not in library.test.mjs: only this file's small browser draws the whole page.
-test('the Library has no tab strip and says the new lede', async () => {
+test('the Library has no tab strip; the List says the new lede and the Map none', async () => {
   const LEDE = 'The plugins and skills your agents load, and where each comes from.';
   const look = () => {
     assert.equal(walk(main).some((n) => n.classList.contains('map-tabs')), false);
     assert.equal(walk(main).some((n) => n.tagName === 'BUTTON' && n.textContent === 'Instructions'), false);
-    assert.equal(walk(main).find((n) => n.classList.contains('lede')).textContent, LEDE);
   };
   await showList();
   look();
+  assert.equal(walk(main).find((n) => n.classList.contains('lede')).textContent, LEDE);
   state.mode = 'map';
   main.replaceChildren();
   renderLibrary(main);
   assert.ok(walk(main).some((n) => n.classList.contains('map')), 'the map is drawn');
   look();
+  assert.equal(walk(main).some((n) => n.classList.contains('lede')), false);
   state.mode = 'list';
 });
 
@@ -1115,7 +1116,7 @@ const focusedKey = () => document.activeElement && document.activeElement.datase
 test('the idle List shows nothing of the Kit: Share setup… stays and no row has a Kit button', async () => {
   try {
     await showKit();
-    assert.equal(slot().textContent, 'Share setup…');
+    assert.equal(slot().getAttribute('aria-label'), 'Share setup…');
     assert.equal(walk(main).some((n) => n.classList.contains('kit-pick')), false);
     assert.equal(kitLineNode(), null);
   } finally {
@@ -1125,7 +1126,7 @@ test('the idle List shows nothing of the Kit: Share setup… stays and no row ha
 
 test('with a task on the bulk action stands right after Task; the head keeps Share setup…\'s place, empty', async () => {
   const head = () => main.children[0].children.at(-1);
-  const share = () => head().children.find((n) => n.textContent === 'Share setup…');
+  const share = () => head().children.find((n) => n.getAttribute('aria-label') === 'Share setup…');
   const after = () => {
     const bar = walk(main).find((n) => n.classList.contains('toolbar'));
     return bar.children[bar.children.findIndex((n) => n.classList.contains('task-pick')) + 1] || null;
@@ -1607,7 +1608,7 @@ test('Details, Differences and the Map keep the draft; the line comes back on In
     main.replaceChildren();
     renderLibrary(main);
     assert.equal(kitLineNode(), null);
-    assert.equal(slot().textContent, 'Share setup…');
+    assert.equal(slot().getAttribute('aria-label'), 'Share setup…');
     state.mode = 'list';
     await showKit();
     assert.equal(kitCount(), 'Kit · 4');
@@ -1956,7 +1957,7 @@ test('Share setup… with a draft offers to resume it or clear it first', async 
     await pickTask('UI & design');
     await press(slot());
     await pickTask('All items');
-    assert.equal(slot().textContent, 'Share setup…');
+    assert.equal(slot().getAttribute('aria-label'), 'Share setup…');
     await press(slot());
     const choice = (label) => walk(drawer).find((n) => n.tagName === 'BUTTON' && n.textContent === label);
     assert.ok(choice('Resume Kit'));

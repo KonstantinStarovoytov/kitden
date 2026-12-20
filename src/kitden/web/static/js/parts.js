@@ -279,21 +279,29 @@ const CHAT_ICONS = { you: "message-square", agent: "bot", scheduled: "clock", sd
 // `empty` is said in the menu when it lists no row, `className` is its button's look. The box's
 // `openMenu(keyed)` opens it as a press does. `before()`, when given, runs first on each open; false
 // keeps the menu shut (Check a new chat asks for a client or project first). A row with `icon: null`
-// has none (Library's Task menu), and one with `count` says it at its end.
-export function chatMenu(label, load, picked, onPick, focus = null, { id = "chat", name = "Chats", empty = null, className = "chat-tag", before = null } = {}) {
+// has none (Library's Task menu), and one with `count` says it at its end; a row with `line` has a
+// line before it. `iconOnly`, an icon's name, makes the button that icon alone (14 px), with `label`
+// as its title and spoken name, and the rows show no check (the Library map's filter).
+export function chatMenu(label, load, picked, onPick, focus = null, { id = "chat", name = "Chats", empty = null, className = "chat-tag", before = null, iconOnly = null } = {}) {
   const root = el("span", "ctx-tagbox");
   const trigger = el("button", className);
   trigger.type = "button";
   trigger.setAttribute("aria-haspopup", "listbox");
   trigger.setAttribute("aria-expanded", "false");
   if (focus) trigger.dataset.focus = focus;
-  const words = el("span", null, label);
-  trigger.append(words, icon("chevron-down", 12));
-  // A label cut to "…" says the whole of it on hover.
-  trigger.addEventListener("mouseenter", () => {
-    if (words.scrollWidth > words.clientWidth) trigger.title = label;
-    else trigger.removeAttribute("title");
-  });
+  if (iconOnly) {
+    trigger.append(icon(iconOnly, 14));
+    trigger.title = label;
+    trigger.setAttribute("aria-label", label);
+  } else {
+    const words = el("span", null, label);
+    trigger.append(words, icon("chevron-down", 12));
+    // A label cut to "…" says the whole of it on hover.
+    trigger.addEventListener("mouseenter", () => {
+      if (words.scrollWidth > words.clientWidth) trigger.title = label;
+      else trigger.removeAttribute("title");
+    });
+  }
   const menu = el("div", "where-menu no-find");
   menu.hidden = true;
   const list = el("div", "where-list");
@@ -324,10 +332,17 @@ export function chatMenu(label, load, picked, onPick, focus = null, { id = "chat
     if (item.icon !== null) node.append(icon(CHAT_ICONS[item.kind] || "message-square", 14));
     node.append(text);
     if (item.count !== undefined) node.append(el("span", "where-count", String(item.count)));
-    if (item.id === picked) node.append(icon("check", 14, "ic where-check"));
+    if (item.id === picked && !iconOnly) node.append(icon("check", 14, "ic where-check"));
     node.addEventListener("click", () => pick(item));
     return node;
   };
+  // The rows, with a line before each row that asks for one: not an option, so the keys pass it by.
+  const withLines = () => options.flatMap((node, at) => {
+    if (!rows[at].line) return [node];
+    const line = el("div", "where-line");
+    line.setAttribute("role", "presentation");
+    return [line, node];
+  });
   function mark(at) {
     active = at;
     options.forEach((node, i) => node.classList.toggle("active", i === at));
@@ -365,7 +380,7 @@ export function chatMenu(label, load, picked, onPick, focus = null, { id = "chat
     menu.classList.toggle("keys", keyed);
     for (const move of menu.getAnimations()) move.cancel();
     options = rows.map(row);
-    list.replaceChildren(...options);
+    list.replaceChildren(...withLines());
     if (note) {
       note.hidden = rows.length > 0;
       if (note.hidden) list.removeAttribute("aria-describedby");

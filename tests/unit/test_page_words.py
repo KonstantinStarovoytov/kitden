@@ -2882,7 +2882,10 @@ def test_the_library_add_panel_says_the_decided_words():
     # The page header carries "+ Add" (the one door: the map has no "Add a plugin" card), and a
     # row of the panel drags onto a client.
     lib_map = script("library-map.js")
-    assert 'addHeadButton("+ Add", "add:plugins", pressLibraryAdd)' in script("library.js")
+    assert (
+        'iconOnly(addHeadButton("", "add:plugins", pressLibraryAdd), "plus", ADD_WORDS)'
+        in script("library.js")
+    )
     assert '"Add plugins, skills or servers from the catalogs"' in script("library.js")
     assert 'name: "Add a plugin"' not in lib_map
     assert "row: { still: true, begin: beginRow, over: overRow, drop: dropRow }," in lib_map

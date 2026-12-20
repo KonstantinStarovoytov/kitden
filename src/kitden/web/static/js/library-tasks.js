@@ -45,19 +45,10 @@ export function filterByTask(answer, choice, tasksOf = serverTasks) {
   return { answer: { ...answer, groups }, counts };
 }
 
-// Each task's icon on the Library map (icons.js), in the menu's order.
-export const TASK_ICONS = { "ui-design": "palette", "code-review": "git-pull-request", testing: "clipboard-check", docs: "book-open", automation: "cog-cycle" };
-
 // The ids of the entries a task keeps.
 export function taskItems(answer, task, tasksOf) {
   const kept = filterByTask(answer, task, tasksOf).answer.groups;
   return new Set(kept.flatMap((group) => group.items.map((entry) => entry.id)));
-}
-
-// The tasks that keep a skill in the answer, in the menu's order.
-export function tasksHere(answer, tasksOf) {
-  const { counts } = filterByTask(answer, "all", tasksOf);
-  return TASK_IDS.filter((id) => counts[id] > 0);
 }
 
 // The funnel menu's rows: each kind with a skill here, in the menu's order, then Other when a skill
