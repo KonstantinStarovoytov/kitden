@@ -20,7 +20,7 @@ classifiers = [
     "Topic :: Software Development",
 ]
 dependencies = [
-    "mcp>=2.3",
+    "mcp>=2.4",
     "starlette>=1.8",
     "uvicorn>=0.54",
     "tomlkit>=0.15",
