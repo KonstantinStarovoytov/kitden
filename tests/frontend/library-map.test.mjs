@@ -1750,17 +1750,26 @@ test('the filter is a row of icons after the lede, one per task that keeps a ski
     assert.equal(filterRow() === null, true);
     assert.equal(main.children[1].className, 'lede');
   }, { rows: rowsOf(listEntry('p2', 'plugin', []), listEntry('s1', 'skill', [])) });
-  // The rows are not read yet (the ones read show every client, and Codex is hidden now): no row,
-  // and the map asks nothing: the Library reads them itself.
-  await readRows();
+});
+
+// The map shows every client: a column hidden in the List leaves out what only that client has,
+// so the map asks once for the rows of every client, and the filter keeps Cursor's only skill.
+test('with a column hidden in the List the map asks once for the rows of every client', async () => {
   const storage = globalThis.localStorage;
-  globalThis.localStorage = { getItem: (key) => (key === 'kitden-hidden-clients' ? '["codex"]' : null), setItem() {} };
+  globalThis.localStorage = { getItem: (key) => (key === 'kitden-hidden-clients' ? '["cursor"]' : null), setItem() {} };
   try {
-    await comparing(async ({ asked }) => {
+    await filtering(async ({ asked, reply, pressIcon }) => {
       assert.equal(filterRow() === null, true);
-      assert.equal(main.children[1].className, 'lede');
-      assert.deepEqual(lists(asked), []);
-    });
+      assert.deepEqual(lists(asked), [PLAIN_URL]);
+      await reply(PLAIN_URL, ROWS);
+      assert.deepEqual(filterRow().children.map((n) => n.dataset.focus), ['task:ui-design', 'task:docs', 'task:automation']);
+      await pressIcon('ui-design');
+      assert.deepEqual(cards(map()), ['item:s2']);
+      main.replaceChildren();
+      renderLibrary(main, { again: true });
+      await flush();
+      assert.deepEqual(lists(asked), [PLAIN_URL]);
+    }, { rows: rowsOf(listEntry('p2', 'plugin', []), listEntry('s1', 'skill', ['docs', 'automation'])) });
   } finally {
     globalThis.localStorage = storage;
   }
@@ -1785,6 +1794,52 @@ test('a plain opening of the map asks only what it asked before', async () => {
     assert.deepEqual(asked, [PLAIN_URL]);
   } finally {
     globalThis.fetch = () => new Promise(() => {});
+  }
+});
+
+// The page is drawn before the List is read: on the page's first reload, and on Back or Forward to
+// another project. The reload that follows reads the List (app.js refresh); a task in the address
+// asks nothing more than no task does. With a column hidden the map reads every client's rows
+// once, after the List.
+test('a reload or Back to another project with a task asks for the List once, as with no task', async () => {
+  const asked = [];
+  globalThis.fetch = async (url) => { asked.push(url); return { ok: true, status: 200, json: async () => ROWS }; };
+  const storage = globalThis.localStorage;
+  let n = 0;
+  setRenderer(() => { main.replaceChildren(); renderLibrary(main, { again: true }); });
+  try {
+    for (const [first, hidden] of [[true, false], [false, false], [true, true]]) {
+      for (const task of ['', 'docs']) {
+        const project = `fresh-${(n += 1)}`;
+        asked.length = 0;
+        globalThis.localStorage = { getItem: (key) => (hidden && key === 'kitden-hidden-clients' ? '["cursor"]' : null), setItem() {} };
+        Object.assign(data, { projects: [{ id: project, path: `/home/work/${project}` }], libraryMap: MEDIUM });
+        data.scope.libraryMap = '';
+        if (first) freshness.reloadStartedAt = 0;
+        Object.assign(state, { view: 'library', mode: 'map', show: 'mine', attention: false, q: '', project, task });
+        main.replaceChildren();
+        renderLibrary(main);
+        await flush();
+        // The reload: the List and the map of the project shown, then the page.
+        now += 1;
+        freshness.reloadStartedAt = now;
+        await loadLibrary();
+        data.scope.libraryMap = project;
+        main.replaceChildren();
+        renderLibrary(main, { again: true });
+        await flush();
+        const where = JSON.stringify({ first, hidden, task });
+        const plainUrl = `/api/library-list?project=${project}&kind=plugin&show=mine`;
+        assert.deepEqual(lists(asked), hidden ? [`${plainUrl}&hidden=cursor`, plainUrl] : [plainUrl], where);
+        assert.deepEqual(pressedIcons(), task ? [`task:${task}`] : [], where);
+      }
+    }
+  } finally {
+    setRenderer(() => {});
+    globalThis.fetch = () => new Promise(() => {});
+    globalThis.localStorage = storage;
+    Object.assign(state, { project: '', task: '' });
+    data.projects = [];
   }
 });
 
@@ -2016,5 +2071,38 @@ test('a filtered pair keeps a removal waiting for the third client', async () =>
   } finally {
     await cancelTray();
     await flush();
+  }
+});
+
+// Back across a project switch with a search on: the new project's plain rows are read apart, and
+// until they are in, the old project's say nothing here; a failed read leaves the map whole.
+test("another project's rows neither clear a task nor filter this project's map", async () => {
+  for (const ok of [true, false]) {
+    const project = ok ? 'atlas' : 'zephyr';
+    try {
+      await filtering(async ({ reply }) => {
+        const all = cards(map());
+        assert.ok(filterRow());
+        Object.assign(data, { projects: [{ id: project, path: `/home/work/${project}` }], libraryMap: MEDIUM });
+        data.scope.libraryMap = project;
+        Object.assign(state, { project, task: 'testing', q: 're' });
+        main.replaceChildren();
+        renderLibrary(main, { again: true });
+        await flush();
+        assert.deepEqual([state.task, filterRow() === null], ['testing', true]);
+        state.q = '';
+        main.replaceChildren();
+        renderLibrary(main, { again: true });
+        await flush();
+        assert.deepEqual(cards(map()), all);
+        await reply(`/api/library-list?project=${project}&kind=plugin&show=mine`, rowsOf(listEntry('s1', 'skill', ['testing'])), ok);
+        assert.equal(state.task, 'testing');
+        assert.deepEqual(filterRow() ? pressedIcons() : [], ok ? ['task:testing'] : []);
+        assert.deepEqual(cards(map()), ok ? ['item:s1'] : all);
+      });
+    } finally {
+      Object.assign(state, { project: '', task: '' });
+      data.projects = [];
+    }
   }
 });

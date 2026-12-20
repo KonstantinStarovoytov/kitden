@@ -520,22 +520,26 @@ function keepFolds(on) {
 
 // The filter by kind of work. The tasks that keep a skill in the List's plain rows, in the
 // menu's order (library-tasks.js, with the person's corrections): the List and the map never
-// disagree. A task on that keeps none here goes from the address. Before any rows are read there
-// is no filter; another project's are used while this one's are read.
+// disagree. A task on that keeps none here goes from the address. Until this project's rows are
+// read there is no filter, and the task on stays: the last rows are kept only while new ones of
+// the same project are read.
 function tasksShown(rows) {
   if (rows || !onMap.view) onMap.rows = rows ? { answer: rows, project: state.project } : null;
-  if (!onMap.rows) return [];
-  const { answer, project } = onMap.rows;
-  const here = tasksHere(answer, fixedTasks(answer, project));
+  const answer = rowsHere();
+  if (!answer) return [];
+  const here = tasksHere(answer, fixedTasks(answer, state.project));
   if (state.task && !here.includes(state.task)) setTask("");
   return here;
 }
 
+// The rows kept, while they are of the project shown; else null.
+const rowsHere = () => (onMap.rows && onMap.rows.project === state.project ? onMap.rows.answer : null);
+
 // The ids of the List's entries the task on keeps, or null for no task (or no rows).
 function taskIds() {
-  if (!state.task || !onMap.rows) return null;
-  const { answer, project } = onMap.rows;
-  return taskItems(answer, state.task, fixedTasks(answer, project));
+  const answer = rowsHere();
+  if (!state.task || !answer) return null;
+  return taskItems(answer, state.task, fixedTasks(answer, state.project));
 }
 
 // The lede and the filter's row on one line, which wraps in a narrow window.

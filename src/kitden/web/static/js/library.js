@@ -300,12 +300,12 @@ function schedule(key) {
 }
 
 // The map's filter (library-map.js) reads the List's plain rows of the project shown: Installed,
-// no search text, no Needs attention, the clients shown now. While the List's own question is
-// that one, the Library reads them itself as it opens (app.js), and the map draws again when a read
-// still on its way comes in. Else the map asks for them once, and keeps them apart, so the List
-// keeps its own rows.
+// no search text, no Needs attention, every client (the map shows them all). While the List's own
+// question is that one, the Library reads them itself as it opens and after a project change
+// (app.js), and the map draws again when a read still on its way comes in. Else the map asks for
+// them once, and keeps them apart, so the List keeps its own rows.
 const plain = { key: null, at: -1, answer: null, running: null, failedKey: null, failedAt: -1 };
-const plainAsking = () => asking({ ...state, show: "mine", q: "", attention: false });
+const plainAsking = () => ({ ...asking({ ...state, show: "mine", q: "", attention: false }), hidden: "" });
 const plainKey = () => JSON.stringify(plainAsking());
 
 // The plain rows when they are in, from the List's answer or the map's own read; else null.
@@ -327,7 +327,13 @@ function plainRows() {
     }
     return shown;
   }
-  if (key === cacheKey() && (shown || !state.task)) return shown;
+  // The page's first reload reads the List with everything else (app.js refresh), as renderList.
+  if (!since) return shown;
+  // The List's own question: the Library reads it, also for another project (app.js refresh). With
+  // a task on and the List on another question of this project (Back from Differences), no read
+  // comes: the map asks.
+  const listHere = Boolean(cache.asked) && cache.asked.project === state.project;
+  if (key === cacheKey() && (shown || !state.task || !listHere)) return shown;
   const fresh = plain.key === key && plain.at >= since;
   const running = plain.running && plain.running.key === key && plain.running.at >= since;
   const failed = plain.failedKey === key && plain.failedAt >= since;
