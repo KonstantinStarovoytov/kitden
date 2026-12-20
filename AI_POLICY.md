@@ -5,6 +5,11 @@
 They are welcome. Say in the pull request that AI helped. You must understand the code you
 send and answer questions about it yourself.
 
+## Library filters
+
+Kitden matches words in skill names and descriptions to a fixed list on your computer.
+No AI model sees the text or your corrections.
+
 ## Kits
 
 A Kit file lists skills, plugins and MCP servers for coding agents. Kitden checks and

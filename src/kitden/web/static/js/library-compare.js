@@ -1,7 +1,8 @@
 // Two clients compared on the Library map: which client presses make a pair, what the server says
 // the two do not have the same, the map's tree for the pair, its words and its counts. Pure:
 // library-map.js asks the server and draws. What differs is the server's rule alone
-// (views/library.py `differs`): the page never decides that two cells differ.
+// (views/library.py `differs`): the page never decides that two cells differ. keepTree keeps the
+// map's tree for one task the same way.
 
 const CLIENT = "client:";
 const ITEM = "item:";
@@ -63,21 +64,19 @@ export function pairWords(entry, pair, names) {
   return entry.inside ? "Differs inside" : null;
 }
 
-// The items the pair's map keeps: those the answer has, and those a change in the tray waits for
-// (an add, a switch or a rule, or a removal that draws its link leaving).
-function keptItems(model, diff) {
+// The items a map keeps: those whose item id `ids` has (a Set, or the pair's Map), and those a
+// change in the tray waits for (an add, a switch or a rule, or a removal that draws its link
+// leaving).
+function keptItems(model, ids) {
   const leaving = new Set(model.links.filter((l) => l.leaving).map((l) => l.to));
-  return model.blocks.filter((b) => b.id.startsWith(ITEM) && (diff.has(b.item && b.item.id) || b.rows || b.wait || leaving.has(b.id)));
+  return model.blocks.filter((b) => b.id.startsWith(ITEM) && (ids.has(b.item && b.item.id) || b.rows || b.wait || leaving.has(b.id)));
 }
 
-// The map's tree for the pair: every client; the kept items, their groups and what they hold;
-// only the pair's lines. A kept item with words says them as its meta, and a row with words is
-// drawn as a card; one a change waits for keeps its own ("Preview · Codex"). The words name the
-// clients as their blocks do. `model` is never changed.
-export function compareTree(model, pair, diff) {
+// The tree with every client, the kept items, what they hold and the groups they are in, and
+// only the links whose two ends stay and that `linkOk` takes. `kept` is the kept items' block ids.
+function keptTree(model, ids, linkOk = () => true) {
   const byId = new Map(model.blocks.map((b) => [b.id, b]));
-  const names = Object.fromEntries(pair.map((id) => [clientOf(id), byId.get(id).name]));
-  const kept = new Set(keptItems(model, diff).map((b) => b.id));
+  const kept = new Set(keptItems(model, ids).map((b) => b.id));
   const reachesKept = (block) => {
     for (let b = block; b; b = byId.get(b.parent)) if (kept.has(b.id)) return true;
     return false;
@@ -85,7 +84,27 @@ export function compareTree(model, pair, diff) {
   const shown = new Set(model.blocks.filter((b) => b.id.startsWith(CLIENT) || reachesKept(b)).map((b) => b.id));
   // A kept item's groups stay too.
   for (const id of kept) for (let b = byId.get(byId.get(id).parent); b; b = byId.get(b.parent)) shown.add(b.id);
-  const blocks = model.blocks.filter((b) => shown.has(b.id)).map((b) => {
+  const blocks = model.blocks.filter((b) => shown.has(b.id));
+  const links = model.links.filter((l) => linkOk(l) && shown.has(l.from) && shown.has(l.to));
+  return { blocks, links, kept };
+}
+
+// The map's tree for one task: every client and its links, and only the items whose item id
+// `ids` has or that a change waits for, as keptTree keeps them. No block is changed, nor `model`.
+export function keepTree(model, ids) {
+  const { blocks, links } = keptTree(model, ids);
+  return { ...model, blocks, links };
+}
+
+// The map's tree for the pair: every client; the kept items, their groups and what they hold;
+// only the pair's lines. A kept item with words says them as its meta, and a row with words is
+// drawn as a card; one a change waits for keeps its own ("Preview · Codex"). The words name the
+// clients as their blocks do. `model` is never changed.
+export function compareTree(model, pair, diff) {
+  const names = Object.fromEntries(pair.map((id) => [clientOf(id), model.blocks.find((b) => b.id === id).name]));
+  const pairLink = (l) => !l.from.startsWith(CLIENT) || pair.includes(l.from);
+  const { blocks: shown, links, kept } = keptTree(model, diff, pairLink);
+  const blocks = shown.map((b) => {
     const entry = kept.has(b.id) && b.item && diff.get(b.item.id);
     const words = entry && pairWords(entry, pair, names);
     if (!words || b.rows || b.wait) return b;
@@ -96,7 +115,6 @@ export function compareTree(model, pair, diff) {
     }
     return card;
   });
-  const links = model.links.filter((l) => (!l.from.startsWith(CLIENT) || pair.includes(l.from)) && shown.has(l.from) && shown.has(l.to));
   return { ...model, blocks, links };
 }
 

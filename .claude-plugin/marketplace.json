@@ -1,6 +1,6 @@
 {
   "name": "kitden",
-  "description": "See what your coding agents actually load, and which skills got cut.",
+  "description": "See what your coding agents load, which skills got cut and how their skills compare by task.",
   "owner": { "name": "Konstantin Starovoytov" },
   "plugins": [
     {

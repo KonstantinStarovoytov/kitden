@@ -47,6 +47,9 @@ In Claude Code each skill is also a command, such as `/kitden:audit`.
 
 ## What it reads
 
+The Library map filters skills by kind of work using the names and descriptions Kitden
+already reads. Corrections stay in the browser. The plugin does not read them.
+
 `kitden show` reads the settings files of Claude Code, Codex and Cursor on this computer. Claude
 Code's files are read from `~/.claude`, or from the folders that `CLAUDE_CONFIG_DIR` and
 `CLAUDE_CODE_PLUGIN_CACHE_DIR` name, which can be anywhere on this computer. This

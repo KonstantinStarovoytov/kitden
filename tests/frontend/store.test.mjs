@@ -18,7 +18,7 @@ function fetchAnswers(map) { answers = map; failing = null; }
 function fetchFails(url) { failing = url; }
 const ALL_OK = {};
 
-const { compareNow, comparePair, current, currentError, data, dropChat, foldedInto, followHash, freshness, go, goTo, hashFor, isOldAddress, loadChats, loadCompare, loadContext, loadLibraryMap, loadMap, parseHash, parseSel, projectGone, readForSearch, readLibraryMap, reload, retry, searchPlace, selFor, setCompare, setRenderer, setState, setSwitcher, state, switchProject, takeArrival, toolSel, viewMode } = await import('../../src/kitden/web/static/js/store.js');
+const { compareNow, comparePair, current, currentError, data, dropChat, foldedInto, followHash, freshness, go, goTo, hashFor, isOldAddress, loadChats, loadCompare, loadContext, loadLibraryMap, loadMap, parseHash, parseSel, projectGone, readForSearch, readLibraryMap, reload, retry, searchPlace, selFor, setCompare, setRenderer, setState, setSwitcher, setTask, state, switchProject, takeArrival, toolSel, viewMode } = await import('../../src/kitden/web/static/js/store.js');
 
 beforeEach(() => { state.project = ''; });
 
@@ -661,6 +661,84 @@ test('before the clients are read, loadCompare asks nothing and keeps nothing', 
   } finally {
     data.clients = was;
     setCompare(null);
+    go('overview', { project: '', selected: null });
+  }
+});
+
+// The kind of work the Library's map is filtered to: kept in `task` and the address, before `compare`.
+test('the task is read from a Library map address only, as a known id', () => {
+  const s = parseHash('#library?task=ui-design');
+  assert.equal(s.task, 'ui-design');
+  assert.equal(s.selected, null);
+  assert.equal(hashFor(s), '#library?task=ui-design');
+  for (const bad of ['#library?task=nothing', '#library?view=list&task=docs', '#gateway?task=docs', '#library']) {
+    assert.equal(parseHash(bad).task, '', bad);
+  }
+  assert.equal(hashFor({ ...s, view: 'gateway' }), '#gateway');
+  const both = parseHash('#library?compare=claude_code,codex&task=docs');
+  assert.equal(both.task, 'docs');
+  assert.equal(both.compare, 'claude_code,codex');
+  assert.equal(hashFor(both), '#library?task=docs&compare=claude_code,codex');
+  assert.equal(hashFor(parseHash('#library?project=a&task=testing')), '#library?project=a&task=testing');
+});
+
+test('setTask writes the task with no new address entry, and an unknown id is none', () => {
+  const entries = [];
+  globalThis.history = { pushState: (_, __, hash) => entries.push(['push', hash]), replaceState: (_, __, hash) => entries.push(['replace', hash]) };
+  try {
+    go('library');
+    entries.length = 0;
+    setTask('docs');
+    assert.equal(state.task, 'docs');
+    assert.deepEqual(entries, [['replace', '#library?task=docs']]);
+    setTask(null);
+    assert.equal(state.task, '');
+    assert.deepEqual(entries.at(-1), ['replace', '#library']);
+    setTask('docs');
+    setTask('other');
+    assert.equal(state.task, '');
+    setTask('docs');
+    setTask('');
+    assert.equal(state.task, '');
+  } finally {
+    delete globalThis.history;
+    go('overview', { project: '', selected: null });
+  }
+});
+
+test('a project switch keeps the task, leaving the Library clears it, Back brings it back', async () => {
+  setSwitcher(async () => {});
+  try {
+    go('library');
+    setTask('automation');
+    await switchProject('a');
+    assert.equal(state.task, 'automation');
+    assert.equal(hashFor(state), '#library?project=a&task=automation');
+    go('gateway');
+    assert.equal(state.task, '');
+    followHash('#library?project=a&task=automation');
+    assert.equal(state.task, 'automation');
+    assert.equal(followHash('#library?project=a').same, false);
+    assert.equal(state.task, '');
+  } finally {
+    go('overview', { project: '', selected: null });
+  }
+});
+
+test('the List keeps no task: it is not written, and a switch to the List clears it', () => {
+  const s = parseHash('#library?task=docs');
+  assert.equal(hashFor({ ...s, mode: 'list' }).includes('task='), false);
+  globalThis.history = { pushState: () => {}, replaceState: () => {} };
+  try {
+    go('library', { mode: 'map' });
+    setTask('docs');
+    go('library', { mode: 'list' });
+    assert.equal(state.task, '');
+    assert.equal(hashFor(state).includes('task='), false);
+    go('library', { mode: 'map' });
+    assert.equal(state.task, '');
+  } finally {
+    delete globalThis.history;
     go('overview', { project: '', selected: null });
   }
 });

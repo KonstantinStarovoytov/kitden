@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compareTree, differing, nextPair, pairCounts, pairWords } from '../../src/kitden/web/static/js/library-compare.js';
+import { compareTree, differing, keepTree, nextPair, pairCounts, pairWords } from '../../src/kitden/web/static/js/library-compare.js';
 
 const CC = 'client:claude_code', CX = 'client:codex', CU = 'client:cursor';
 const NAMES = { claude_code: 'Claude Code', codex: 'Codex', cursor: 'Cursor' };
@@ -169,4 +169,29 @@ test('the pair\'s counts: only in the first, only in the second, and the rest', 
   for (const state of ['done', 'gw']) {
     assert.deepEqual(pairCounts(model, [CC, CX], new Map([['6', { cells: { claude_code: cell('none'), codex: cell(state) }, inside: false }]])), { first: 0, second: 1, other: 0 });
   }
+});
+
+test('keepTree keeps every client, the kept items, their groups and only links between kept blocks', () => {
+  const model = makeModel();
+  const before = structuredClone(model);
+  const tree = keepTree(model, new Set(['2']));
+  assert.deepEqual(model, before);
+  assert.deepEqual(tree.blocks.map((b) => b.id), [CC, CX, CU, 'group:a', 'item:2']);
+  // No block is changed.
+  for (const block of tree.blocks) assert.equal(block, model.blocks.find((b) => b.id === block.id));
+  assert.equal(tree.columns, model.columns);
+  assert.deepEqual(tree.links, [{ from: CC, to: 'item:2', kind: 'on' }]);
+});
+
+test('keepTree keeps a plugin with its parts, and an item a change waits for', () => {
+  const model = makeModel();
+  model.blocks.find((b) => b.id === 'item:3').rows = ['k'];
+  model.blocks.find((b) => b.id === 'item:4').wait = ' · In preview';
+  const before = structuredClone(model);
+  const tree = keepTree(model, new Set(['1']));
+  assert.deepEqual(model, before);
+  assert.deepEqual(tree.blocks.map((b) => b.id), [CC, CX, CU, 'group:a', 'item:1', 'part:1:skills:x', 'group:b', 'item:3', 'item:4']);
+  // Every client's links stay, not only a pair's; the one to item:2 goes with it.
+  assert.deepEqual(tree.links, model.links.filter((l) => l.to !== 'item:2'));
+  assert.deepEqual(keepTree(model, new Set()).blocks.map((b) => b.id), [CC, CX, CU, 'group:b', 'item:3', 'item:4']);
 });

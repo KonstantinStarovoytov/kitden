@@ -270,7 +270,12 @@ function load(asked = asking(), draw = true) {
   const params = { ...asked, attention: asked.attention ? "1" : "" };
   const job = { key, at, draw };
   job.promise = getJson(`/api/library-list${query(params)}`).then(
-    (answer) => { if (latest()) cache = { key, at, readAt: Date.now(), answer, asked, error: null, errorKey: null, failedAt: 0 }; },
+    (answer) => {
+      if (!latest()) return;
+      cache = { key, at, readAt: Date.now(), answer, asked, error: null, errorKey: null, failedAt: 0 };
+      // Back from Differences or a search can restore the map without a fresh read.
+      if (key === plainKey()) Object.assign(plain, { key, at, answer });
+    },
     (error) => { if (latest()) Object.assign(cache, { error, errorKey: key, failedAt: at }); },
   ).finally(() => {
     if (pending === job) pending = null;
@@ -293,6 +298,56 @@ function schedule(key) {
   }
   timer = setTimeout(() => { timer = null; if (state.view === "library") load(); }, TYPING_MS);
 }
+
+// The map's filter (library-map.js) reads the List's plain rows of the project shown: Installed,
+// no search text, no Needs attention, the clients shown now. While the List's own question is
+// that one, the Library reads them itself as it opens (app.js), and the map draws again when a read
+// still on its way comes in. Else the map asks for them once, and keeps them apart, so the List
+// keeps its own rows.
+const plain = { key: null, at: -1, answer: null, running: null, failedKey: null, failedAt: -1 };
+const plainAsking = () => asking({ ...state, show: "mine", q: "", attention: false });
+const plainKey = () => JSON.stringify(plainAsking());
+
+// The plain rows when they are in, from the List's answer or the map's own read; else null.
+function plainNow(key = plainKey()) {
+  if (cache.key === key && cache.answer) return cache.answer;
+  return plain.key === key ? plain.answer : null;
+}
+
+// The plain rows for the map, asking for them when no one has (null until they are in).
+function plainRows() {
+  const asked = plainAsking();
+  const key = JSON.stringify(asked);
+  const since = freshness.reloadStartedAt;
+  const shown = plainNow(key);
+  if (pending && pending.key === key) {
+    if (!pending.map) {
+      pending.map = true;
+      pending.promise.then(drawMapAgain);
+    }
+    return shown;
+  }
+  if (key === cacheKey() && (shown || !state.task)) return shown;
+  const fresh = plain.key === key && plain.at >= since;
+  const running = plain.running && plain.running.key === key && plain.running.at >= since;
+  const failed = plain.failedKey === key && plain.failedAt >= since;
+  if (!fresh && !running && !failed) {
+    const at = performance.now();
+    const job = { key, at };
+    job.promise = getJson(`/api/library-list${query({ ...asked, attention: "" })}`).then(
+      (answer) => { if (plain.running === job) Object.assign(plain, { key, at, answer }); },
+      () => { if (plain.running === job) Object.assign(plain, { failedKey: key, failedAt: at }); },
+    ).finally(() => {
+      if (plain.running !== job) return;
+      plain.running = null;
+      drawMapAgain();
+    });
+    plain.running = job;
+  }
+  return shown;
+}
+
+const drawMapAgain = () => { if (state.view === "library" && libraryMode() === "map") render(); };
 
 // Read a List (`choice`: state keys such as show over the current state) without drawing,
 // unless its answer is fresh already. Never rejects.
@@ -377,7 +432,7 @@ export function renderLibrary(main, { again = false } = {}) {
   head.append(headActions(chooseButton(), share, add, seg));
   main.append(head);
   let found = null;
-  if (mode === "map") found = renderLibraryMap(main, { head, again, switched });
+  if (mode === "map") found = renderLibraryMap(main, { head, again, switched, rows: plainRows() });
   else {
     leaveLibraryMap();
     renderList(main, share);
@@ -883,9 +938,9 @@ function resumeOrClear() {
 // A skill's Details while the Kit is in use (a task on, or picks): why it cannot go in, or its add
 // and remove. A skill whose row has the Kit button gets them here too, at every width (narrow,
 // rows show none); a skill another source has by name too gets its own, when its exact copy is
-// known. Null when there is no Kit here, or its row would have no Kit button.
+// known. Null on the Map, when there is no Kit here, or when its row would have no Kit button.
 export function kitDetails(id) {
-  const found = listSkill(id);
+  const found = libraryMode() === "map" ? null : listSkill(id);
   const draft = draftOf();
   if (!found || !draft || draft.project !== state.project || (task === "all" && !hasPicks())) return null;
   const [row] = kitRows({ groups: [{ items: [found.entry] }] }, libraryMapNow() || current("libraryMap"), draft.client);
@@ -933,14 +988,14 @@ function kitToggle(id, name, draft, ready) {
 }
 
 // The List's skill a row's Details show (`id`: "item:<id>"), the answer it is in and that
-// answer's project; null on the Map, or when the List of this project has none (not read yet,
-// or not a top-level skill).
+// answer's project; null when the List of this project has none (not read yet, or not a
+// top-level skill). On the Map it is the plain rows the filter reads.
 export function listSkill(id) {
-  if (libraryMode() === "map") return null;
-  const answer = cache.answer && cache.asked.project === state.project ? cache.answer : null;
+  const onMap = libraryMode() === "map";
+  const answer = onMap ? plainNow() : cache.answer && cache.asked.project === state.project ? cache.answer : null;
   if (!answer || !id || !id.startsWith("item:")) return null;
   const entry = answer.groups.flatMap((group) => group.items).find((item) => `item:${item.id}` === id);
-  return entry && entry.kind === "skill" ? { entry, answer, project: cache.asked.project } : null;
+  return entry && entry.kind === "skill" ? { entry, answer, project: onMap ? state.project : cache.asked.project } : null;
 }
 
 // A row id (a group's or an item's) the answer draws. A plugin's part is never in a task.

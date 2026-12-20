@@ -132,10 +132,13 @@ def test_two_presses_keep_what_the_two_clients_do_not_share(page, demo):
         assert map_items(page) == everything
 
 
-def tab_to(page, focus: str) -> None:
-    """Tab until the block whose data-focus starts with `focus` has the focus."""
+def tab_to(page, focus: str, *, back: bool = False) -> None:
+    """Tab to a map control. From Details, go back into the map without leaving the page."""
+    tab = "Alt+Tab" if page.context.browser.browser_type.name == "webkit" else "Tab"
+    if back or page.locator("#drawer:focus-within").count():
+        tab = "Shift+" + tab
     for _ in range(200):
-        page.keyboard.press("Tab")
+        page.keyboard.press(tab)
         if (page.evaluate(ACTIVE) or "").startswith(focus):
             return
     raise AssertionError(f"Tab never reached {focus}")
