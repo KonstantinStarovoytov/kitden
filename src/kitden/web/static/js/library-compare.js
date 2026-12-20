@@ -99,6 +99,8 @@ export function compareTree(model, pair, diff) {
 // kept only for a change in the tray is not counted.
 export function pairCounts(model, pair, diff) {
   const [first, second] = pair.map(clientOf);
+  // As the server's classes (views/library.py CELL_CLASS): these have it, those lack it.
+  const has = (state) => state === "on" || state === "gw" || state === "done";
   const absent = (state) => state === "none" || state === "via";
   const counts = { first: 0, second: 0, other: 0 };
   for (const block of keptItems(model, diff)) {
@@ -106,8 +108,8 @@ export function pairCounts(model, pair, diff) {
     if (!entry) continue;
     const a = (entry.cells[first] || {}).state;
     const b = (entry.cells[second] || {}).state;
-    if (a === "on" && absent(b)) counts.first += 1;
-    else if (b === "on" && absent(a)) counts.second += 1;
+    if (has(a) && absent(b)) counts.first += 1;
+    else if (has(b) && absent(a)) counts.second += 1;
     else counts.other += 1;
   }
   return counts;

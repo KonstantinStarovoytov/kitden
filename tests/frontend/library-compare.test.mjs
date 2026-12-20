@@ -161,4 +161,8 @@ test('the pair\'s counts: only in the first, only in the second, and the rest', 
   assert.deepEqual(pairCounts(model, [CC, CX], diff), { first: 1, second: 1, other: 1 });
   model.blocks.find((b) => b.id === 'item:3').item = { id: '6' };
   assert.deepEqual(pairCounts(model, [CC, CX], new Map([['6', { cells: { claude_code: cell('off'), codex: cell('on') }, inside: false }]])), { first: 0, second: 0, other: 1 });
+  // "Has its skills" and a server in the gateway count as having it, as the server's rule does.
+  for (const state of ['done', 'gw']) {
+    assert.deepEqual(pairCounts(model, [CC, CX], new Map([['6', { cells: { claude_code: cell('none'), codex: cell(state) }, inside: false }]])), { first: 0, second: 1, other: 0 });
+  }
 });
