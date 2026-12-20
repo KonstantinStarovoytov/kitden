@@ -14,6 +14,7 @@ pytestmark = pytest.mark.browser
 CLIENTS = {"claude_code": "Claude Code", "codex": "Codex", "cursor": "Cursor"}
 PAIRS = [("claude_code", "codex"), ("claude_code", "cursor"), ("codex", "cursor")]
 SELECTED = re.compile(r"\bselected\b")
+OPEN = re.compile(r"\bopen\b")
 # The sample's plugin that Claude Code has and Codex has not, and Codex can take.
 PLUGIN = "superpowers"
 
@@ -221,3 +222,42 @@ def test_a_card_leaves_once_the_two_clients_have_it(page, demo):
     undo.click()
     expect(card).to_be_visible()
     wait_until(lambda: fact(details(page), "Only in Claude Code") == before, seconds=15)
+
+
+def test_a_narrow_window_compares_with_details_closed(page, demo):
+    # Under 1024 px Details are the drawer over the map: a client and the pair open none.
+    # There the drawer is a dialog, not the "Details" region.
+    drawer = page.locator("#drawer")
+    page.set_viewport_size({"width": 1000, "height": 800})
+    page.get_by_role("link", name="Library", exact=True).click()
+    expect(client(page, "codex")).to_be_visible()
+    settled(page)
+    client(page, "claude_code").click()
+    expect(client(page, "claude_code")).to_have_class(SELECTED)
+    expect(drawer).not_to_have_class(OPEN)
+    assert page.evaluate(ACTIVE) == "block:client:claude_code"
+    tab_to(page, "block:client:codex")
+    page.keyboard.press("Enter")
+    for name in ("claude_code", "codex"):
+        expect(client(page, name)).to_have_class(SELECTED)
+    assert "compare=claude_code,codex" in page.url
+    expect(drawer).not_to_have_class(OPEN)
+    assert page.evaluate(ACTIVE) == "block:client:codex"
+    assert map_items(page) < every_item(page, demo)
+
+    # A card opens its Details; closing them keeps the pair and opens nothing in their place.
+    card = page.get_by_role("button", name=re.compile(rf"^{PLUGIN}, "))
+    card.click()
+    expect(drawer).to_have_class(OPEN)
+    expect(drawer.get_by_role("heading", level=1)).to_have_text(PLUGIN)
+    drawer.get_by_role("button", name="Close").click()
+    expect(drawer).not_to_have_class(OPEN)
+    assert "compare=claude_code,codex" in page.url
+    for name in ("claude_code", "codex"):
+        expect(client(page, name)).to_have_class(SELECTED)
+
+    # Escape on the map lets the pair go.
+    page.keyboard.press("Escape")
+    expect(client(page, "codex")).not_to_have_class(SELECTED)
+    assert "compare=" not in page.url
+    expect(drawer).not_to_have_class(OPEN)

@@ -10,11 +10,11 @@ import { detailsCard, IN_PREVIEW, previewLook } from "./details.js";
 import { focusAfterStep, headTile, iconTile, lamp, openCard, pressOnce, projectChecklist, stepHead, tickRow, tiles } from "./gateway-details.js";
 import { kitDetails, listSkill } from "./library.js";
 import { initLibraryAdd } from "./library-add.js";
-import { pairCounts } from "./library-compare.js";
+import { isClient, pairCounts } from "./library-compare.js";
 import { addBody, decidedHere, lampOf, letGoPair, libraryPair, libraryThing, onLibrarySelect } from "./library-map.js";
 import { setTaskFix, taskFixes, taskKeys, unsureSkills } from "./library-tasks.js";
 import { copyBodies, offBodies, onBodies, removeBodies } from "./library-rules.js";
-import { closePanel, drawQuietly, followTray, isPanelOpen, keepFrom, panelState, review, stepTo, swapContent, technical, whenGone } from "./panel.js";
+import { closePanel, drawQuietly, floatsAt, followTray, isPanelOpen, keepFrom, panelState, review, stepTo, swapContent, technical, whenGone } from "./panel.js";
 import { ALL_PROJECTS, byClientOrder, CLIENT_NAMES, folderName, mark, menuItems, ORIGIN_WORDS, SKILL_STATE_WORDS, STATE_WORDS } from "./parts.js";
 import { openContextGroup } from "./context.js";
 import { takesLine } from "./context-groups.js";
@@ -885,14 +885,19 @@ function commandsStep(where, dir = "fwd") {
 const STEPS = { add: addStep, some: someStep, commands: commandsStep };
 
 // The map selected something (`id`), let go (null), or drew another project in place (`follow`).
-// Letting go closes these Details (not a row's review: that belongs to the tray).
+// Letting go closes these Details (not a row's review: that belongs to the tray). In a narrow
+// window Details are the drawer over the map: a client and the pair open none, so a second client
+// can still be pressed; they close what is open, as letting go does.
 function heard(id, { follow = false } = {}) {
   if (follow) return followProject(id);
-  if (id) return showLibrary(id);
+  if (id && !(coversMap() && (id === "pair" || isClient(id)))) return showLibrary(id);
   const now = panelState.current;
   if (isPanelOpen() && !(now && now.type === "row-review")) closePanel({ focus: false });
   return Promise.resolve();
 }
+
+// Details here would be the drawer, not beside the page (panel.js FLOAT_MIN).
+const coversMap = () => !floatsAt("library", innerWidth);
 
 // Another project drawn in place: Details follow the same thing, drawn again quietly for the new
 // project, or close when it is not there. A step stays as it is; its Back draws the card anew.

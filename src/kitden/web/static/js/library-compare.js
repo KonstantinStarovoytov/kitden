@@ -9,7 +9,7 @@ const ITEM = "item:";
 // A client's id from its block id.
 const clientOf = (blockId) => blockId.slice(CLIENT.length);
 // A client's block id; a link's key from a client ("client:a>item:b") is not one.
-const isClient = (id) => Boolean(id) && id.startsWith(CLIENT) && !id.includes(">");
+export const isClient = (id) => Boolean(id) && id.startsWith(CLIENT) && !id.includes(">");
 
 // What a press on a client does to the pair and the selection. One of the pair lets go and the
 // other stays selected alone; a third takes the place of the one picked first; a second client

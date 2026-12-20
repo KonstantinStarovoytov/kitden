@@ -1437,3 +1437,114 @@ test("the pair's Details close when the address lets the pair go", async () => {
     assert.equal(isPanelOpen(), false);
   });
 });
+
+// In a narrow window Details are the drawer, over the map: a client and the pair open none, so a
+// second client can be pressed. A card still opens its Details, and closing them keeps the pair.
+async function narrowMap(fn) {
+  const wide = globalThis.innerWidth;
+  globalThis.innerWidth = 1000;
+  try {
+    await comparingMap(fn);
+  } finally {
+    globalThis.innerWidth = wide;
+  }
+}
+const scrim = pages['#scrim'];
+const escapeInDetails = async () => { for (const fn of document.listeners.keydown) fn({ key: 'Escape', shiftKey: false, preventDefault() {} }); await flush(); };
+const drawerClosed = async () => { for (const { node: watched, fn } of watchers) if (watched === drawer) fn(); await flush(); };
+const selectedOn = (box) => walk(box).filter((n) => (n.dataset.focus || '').startsWith('block:') && /\bselected\b/.test(n.className)).map((n) => n.dataset.focus).sort();
+
+test('in a narrow window a client, then a second one, make the pair and open no Details', async () => {
+  await narrowMap(async ({ box, pressOn, answer }) => {
+    // Focus stays on the client pressed, so Tab goes on to the next one.
+    node(box, 'block:client:claude_code').focus();
+    await pressOn('client:claude_code');
+    assert.equal(isPanelOpen(), false);
+    assert.equal(document.activeElement.dataset.focus, 'block:client:claude_code');
+    assert.deepEqual(selectedOn(box), ['block:client:claude_code']);
+    node(box, 'block:client:codex').focus();
+    await pressOn('client:codex');
+    assert.equal(isPanelOpen(), false);
+    assert.equal(state.compare, 'claude_code,codex');
+    assert.equal(document.activeElement.dataset.focus, 'block:client:codex');
+    assert.deepEqual(selectedOn(box), ['block:client:claude_code', 'block:client:codex']);
+    await answer(PAIR_ROWS);
+    assert.equal(isPanelOpen(), false);
+    assert.equal(document.activeElement.dataset.focus, 'block:client:codex');
+  });
+});
+
+test('in a narrow window a card opens inside the pair; Close, Escape or the scrim keep the pair', async () => {
+  await narrowMap(async ({ box, pressOn, answer, close }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    const ways = [close, async () => { await escapeInDetails(); await drawerClosed(); }, async () => { press(scrim); await flush(); await drawerClosed(); }];
+    for (const way of ways) {
+      await pressOn('item:p2');
+      assert.deepEqual(panelState.current, { type: 'library', id: 'item:p2' });
+      await way();
+      assert.equal(isPanelOpen(), false);
+      assert.equal(state.compare, 'claude_code,codex');
+      assert.deepEqual(selectedOn(box), ['block:client:claude_code', 'block:client:codex']);
+    }
+  });
+});
+
+test('in a narrow window the pair goes by Escape on the map, by one of the two, and by Map | List', async () => {
+  await narrowMap(async ({ box, pressOn, answer, escapeOnMap }) => {
+    const area = walk(box).find((n) => n.classList.contains('map-area'));
+    const empty = async () => { for (const fn of box.listeners.click) fn({ target: area }); await flush(); };
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    await escapeOnMap();
+    assert.deepEqual([isPanelOpen(), state.compare, selectedOn(box)], [false, '', []]);
+    // The same pair again: its answer is kept, so it is not asked again. A press on empty map.
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await empty();
+    assert.deepEqual([isPanelOpen(), state.compare, selectedOn(box)], [false, '', []]);
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    assert.equal(state.compare, 'claude_code,codex');
+    // One of the two: the other stays selected alone, still with no Details.
+    await pressOn('client:claude_code');
+    assert.deepEqual([isPanelOpen(), state.compare, selectedOn(box)], [false, '', ['block:client:codex']]);
+  });
+  await narrowMap(async ({ box, pressOn, answer }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    await switchToList(box);
+    assert.deepEqual([isPanelOpen(), state.compare], [false, '']);
+  });
+});
+
+test('in a narrow window a card the pair answer does not keep closes its Details', async () => {
+  await narrowMap(async ({ pressOn, answer }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    // Opened while the answer is read; the answer keeps only p2.
+    await pressOn('item:p1');
+    assert.deepEqual(panelState.current, { type: 'library', id: 'item:p1' });
+    await answer([['p2', 'on', 'none']]);
+    assert.equal(isPanelOpen(), false);
+    assert.equal(state.compare, 'claude_code,codex');
+  });
+});
+
+test('in a wide window a client opens its Details, as before', async () => {
+  await comparingMap(async ({ pressOn }) => {
+    await pressOn('client:claude_code');
+    assert.deepEqual(panelState.current, { type: 'library', id: 'client:claude_code' });
+  });
+});
+
+test("in a narrow window a client's link still opens its Details", async () => {
+  await narrowMap(async ({ box }) => {
+    press(node(box, 'link:client:claude_code>item:p2'));
+    await flush();
+    assert.deepEqual(panelState.current, { type: 'library', id: 'client:claude_code>item:p2' });
+  });
+});

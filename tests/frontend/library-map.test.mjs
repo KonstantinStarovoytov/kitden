@@ -1656,3 +1656,23 @@ test("a third client keeps the map drawn last until the new pair's answer comes"
     assert.equal(node(box, 'block:item:p1'), null);
   });
 });
+
+// With no Details opened (a narrow window, library-details.js), the map alone keeps the pair: the
+// client pressed keeps focus, and one Escape is one step back.
+test('with no Details opened a client keeps focus and the pair stays until Escape', async () => {
+  await comparing(async ({ box, heard, press, escape, answer }) => {
+    for (const id of ['client:claude_code', 'client:codex']) {
+      node(box, `block:${id}`).focus();
+      await press(id);
+      assert.equal(document.activeElement, node(box, `block:${id}`));
+    }
+    await answer(PAIR_LIST);
+    assert.equal(document.activeElement, node(box, 'block:client:codex'));
+    assert.deepEqual([heard.at(-1), state.compare], ['pair', 'claude_code,codex']);
+    await press('item:s1');
+    await escape();
+    assert.deepEqual([heard.at(-1), state.compare], ['pair', 'claude_code,codex']);
+    await escape();
+    assert.deepEqual([heard.at(-1), state.compare], [null, '']);
+  });
+});

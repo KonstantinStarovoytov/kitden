@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-116 cases with a test · 8 with no test yet.
+117 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -2153,7 +2153,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Compare two clients</b> · 3</summary>
+<summary><b>Compare two clients</b> · 4</summary>
 
 <details>
 <summary>L113. Two clients pressed keep only what they do not have the same</summary>
@@ -2200,6 +2200,22 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Open **Library** on the map; press **Claude Code**, then **Codex** | Details show "Only in Claude Code" with a count |
 | 2 | Drag the superpowers card onto **Codex**; press **Apply** | **Undo** shows; the superpowers card leaves; "Only in Claude Code" is one less; both clients stay selected |
 | 3 | Press **Undo** in the toast | The superpowers card is back; the count is as in step 1 |
+
+</details>
+<details>
+<summary>L116. A narrow window compares with Details closed</summary>
+
+**Why:** under 1024 px Details cover the map, so a second client could not be pressed<br>
+**Test:** `test_library_compare.py::test_a_narrow_window_compares_with_details_closed`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Make the window 1000 px wide; open **Library** on the map; press **Claude Code** | It is selected; Details stay closed; focus stays on it |
+| 2 | Tab to **Codex**; Enter | Both selected; the address has `compare=claude_code,codex`; Details stay closed; focus stays on Codex |
+| 3 | Open every stack and page of the map | Fewer cards than the whole map |
+| 4 | Press the superpowers card; press **Close** | Its Details open, then close; both clients stay selected; `compare=` stays |
+| 5 | Press Escape | No client selected; no `compare=`; Details stay closed |
 
 </details>
 
