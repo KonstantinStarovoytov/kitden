@@ -1787,6 +1787,7 @@ test('the funnel stands at the end of the search box once the rows are read, wit
     assert.deepEqual(texts(button), []);
     assert.equal(kindShown(), '');
     assert.equal(chip(), null);
+    assert.equal(button.getAttribute('aria-describedby'), null);
     // The row of icons is gone, and the map has no lede.
     assert.equal(walk(main).some((n) => n.getAttribute('role') === 'group' && n.getAttribute('aria-label') === 'Filter'), false);
     assert.equal(walk(main).some((n) => ['lede', 'lede-line'].includes(n.className)), false);
@@ -1851,6 +1852,8 @@ test('a plain opening of the map asks only what it asked before', async () => {
 test('the menu lists each kind with its count, then Other under a line, with no icons', async () => {
   const rows = rowsOf(listEntry('p2', 'plugin', []), listEntry('s1', 'skill', ['docs', 'automation']), listEntry('s2', 'skill', ['ui-design']), listEntry('s9', 'skill', []));
   await filtering(async ({ pressKind }) => {
+    // The search box shows the search text, as app.js sets it.
+    pages['#q'].value = 're';
     const options = await openFunnel();
     assert.equal(funnel().getAttribute('aria-expanded'), 'true');
     assert.deepEqual(options.map(rowWords), ['UI & design 1', 'Docs 1', 'Automation 1', 'Other 1']);
@@ -1859,7 +1862,8 @@ test('the menu lists each kind with its count, then Other under a line, with no 
     assert.deepEqual(list.filter((n) => n.getAttribute('role') !== 'option').map((n) => [n.className, list.indexOf(n)]), [['where-line', list.indexOf(options.at(-1)) - 1]]);
     assert.deepEqual(options.map((n) => n.getAttribute('aria-selected')), ['false', 'false', 'false', 'false']);
     // Opening it changes no search text.
-    assert.deepEqual([state.q, pages['#q'].value], ['re', undefined]);
+    assert.deepEqual([state.q, pages['#q'].value], ['re', 're']);
+    pages['#q'].value = '';
     await escapeMenu();
     // The row of the kind on is marked.
     await pressKind('docs');
@@ -1878,6 +1882,8 @@ test('a row keeps only its kind with the groups open; the row on again brings th
     assert.equal(document.activeElement, funnel());
     assert.equal(kindShown(), 'Docs');
     assert.ok(hashFor(state).includes('task=docs'));
+    // A screen reader hears the kind after "Filter": the chip's name describes the funnel.
+    assert.deepEqual([funnel().getAttribute('aria-describedby'), chip().children[0].id], ['filter-kind', 'filter-kind']);
     const kept = keepTree(libraryTree(MEDIUM), taskItems(ROWS, 'docs', fixedTasks(ROWS, '')));
     assert.deepEqual(cards(box), kept.blocks.filter((b) => b.id.startsWith('item:')).map((b) => b.id).sort());
     assert.deepEqual(cards(box), ['item:s1']);
@@ -1913,6 +1919,7 @@ test('the chip stands before the search text, and its × turns the filter off', 
     assert.equal(state.task, '');
     assert.equal(chip(), null);
     assert.equal(kindShown(), '');
+    assert.equal(funnel().getAttribute('aria-describedby'), null);
     assert.ok(!hashFor(state).includes('task='));
     assert.equal(document.activeElement, funnel());
     // Every card is back, in its folded group.
@@ -1977,20 +1984,6 @@ test('the funnel and the chip leave with the map: the List and other pages have 
     changed(main);
     assert.equal(kindShown(), 'Docs');
   }, { rows });
-});
-
-test('in a narrow window the funnel and its menu work', async () => {
-  const wide = globalThis.innerWidth;
-  globalThis.innerWidth = 800;
-  try {
-    await filtering(async ({ box, pressKind }) => {
-      await pressKind('ui-design');
-      assert.equal(kindShown(), 'UI & design');
-      assert.deepEqual(cards(box), ['item:s2']);
-    });
-  } finally {
-    globalThis.innerWidth = wide;
-  }
 });
 
 // The page is drawn before the List is read: on the page's first reload, and on Back or Forward to

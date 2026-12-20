@@ -62,6 +62,8 @@ const NOTHING_DIFFERS = "Nothing differs";
 // The filter's funnel in the top search box: its title and spoken name, and the chip's ×.
 const FILTER = "Filter";
 const REMOVE_FILTER = "Remove filter";
+// The id of the chip's name, which describes the funnel while a kind is on.
+const CHIP_NAME = "filter-kind";
 
 // Map or List: the address's choice, else the Map at any size (viewMode).
 export function libraryMode() {
@@ -571,6 +573,8 @@ function drawFilter(kinds) {
   if (state.task) {
     inSearch.chip = filterChip(state.task);
     input.parentNode.insertBefore(inSearch.chip, input);
+    // The funnel says which kind is on: a screen reader hears the chip's name after "Filter".
+    inSearch.menu.firstElementChild.setAttribute("aria-describedby", CHIP_NAME);
   }
   if (focused) focusFunnel();
 }
@@ -609,7 +613,9 @@ function filterChip(task) {
   off.append(icon("x", 11));
   off.setAttribute("aria-label", REMOVE_FILTER);
   off.dataset.focus = "filter:remove";
-  chip.append(el("span", null, kindLabel(task)), off);
+  const name = el("span", null, kindLabel(task));
+  name.id = CHIP_NAME;
+  chip.append(name, off);
   return chip;
 }
 
