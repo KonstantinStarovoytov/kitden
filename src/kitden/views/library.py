@@ -1013,11 +1013,13 @@ PART_KINDS = {
 BY_STATES = {"on": "on", "off": "off", "unknown": "unk", "via": "via"}
 
 
-def differs(cells: dict[str, dict], visible: list[str]) -> bool:
+def differs(
+    cells: dict[str, dict], visible: list[str], hidden: frozenset[str] = frozenset()
+) -> bool:
     """The cells of the shown clients differ: one has it and another not, or off next to on.
     A cell Kitden does not know, one that needs review, and one kept from the last good read
-    (in any column) always differ."""
-    if any(cell["stale_at"] for cell in cells.values()):
+    (in any column but a `hidden` one) always differ."""
+    if any(cell["stale_at"] for client, cell in cells.items() if client not in hidden):
         return True
     shown = [cells[c] for c in visible if c in cells]
     if any(cell["state"] in ALWAYS_DIFFERS for cell in shown):
@@ -1190,10 +1192,10 @@ def _warns(item: dict) -> bool:
     return _needs_attention(item) or any(_needs_attention(p) for p in item.get("parts", []))
 
 
-def _item_differs(item: dict, visible: list[str]) -> bool:
+def _item_differs(item: dict, visible: list[str], hidden: frozenset[str] = frozenset()) -> bool:
     """An item differs when its cells do; a plugin also when one of its parts does."""
-    return differs(item["cells"], visible) or any(
-        differs(p["cells"], visible) for p in item.get("parts", [])
+    return differs(item["cells"], visible, hidden) or any(
+        differs(p["cells"], visible, hidden) for p in item.get("parts", [])
     )
 
 
@@ -1238,7 +1240,7 @@ def library_list(
     for group in groups:
         kept = [i for i in group["items"] if not q.strip() or _named(i, q)]
         if show == "diff":
-            kept = [i for i in kept if _item_differs(i, t.visible)]
+            kept = [i for i in kept if _item_differs(i, t.visible, t.hidden)]
         matched.append({**group, "items": kept})
     warned = sum(_warns(i) for g in matched for i in g["items"])
     if attention:

@@ -1164,6 +1164,13 @@ def test_differs_by_class_unknown_review_and_a_kept_cell():
     assert differs({"claude_code": on, "codex": list_cell("unk")}, both)
     assert differs({"claude_code": on, "codex": list_cell("review")}, both)
     assert differs({"claude_code": on, "codex": on, "cursor": list_cell("on", stale_at="t")}, both)
+    # A column hidden by request does not count, also when its cell is a kept one.
+    kept = {"claude_code": on, "codex": on, "cursor": list_cell("on", stale_at="t")}
+    assert not differs(kept, both, frozenset({"cursor"}))
+    assert not _item_differs(
+        {"cells": kept, "parts": [{"cells": kept}]}, both, frozenset({"cursor"})
+    )
+    assert _item_differs({"cells": kept, "parts": []}, both)
     # Only the shown clients count.
     assert not differs({"claude_code": on, "codex": none}, ["claude_code"])
 
