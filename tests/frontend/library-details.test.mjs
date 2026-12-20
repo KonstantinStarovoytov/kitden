@@ -1096,6 +1096,8 @@ test('a card open in Details that a correction takes out of the filter is let go
     assert.deepEqual(cards(map()), [`item:${ID.plan}`]);
     assert.equal(isPanelOpen(), false);
     assert.equal(state.task, 'testing');
+    // Focus does not fall to the page: it goes to the filter's icon that is on.
+    assert.equal(document.activeElement?.dataset?.focus, 'task:testing');
   } finally {
     setRenderer(() => {});
     state.task = '';

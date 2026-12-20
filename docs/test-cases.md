@@ -2263,7 +2263,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Open Library at 1000 and 800 px wide | The row fits between the page head and the first client and stays within the window |
+| 1 | Open Library at 1000 and 800 px wide | The row is under the lede or beside it, inside the window, over neither the head's buttons nor the map's first column |
 | 2 | Press **UI & design** | Only the design skills remain |
 
 </details>
@@ -2278,7 +2278,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Under **UI & design**, open ui-polish and press **Docs** in **Tasks** | Docs becomes selected |
 | 2 | Close Details and filter by **Docs** | The map includes ui-polish |
-| 3 | Open ui-polish and press **Use automatic** | Its card leaves, Details close and only the original Docs skills remain |
+| 3 | Open ui-polish and press **Use automatic** | Its card leaves, Details close, focus is on **Docs** and only the original Docs skills remain |
 
 </details>
 
