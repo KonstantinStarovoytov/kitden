@@ -86,12 +86,14 @@ test('differing keeps each item of every group and marks one that differs only i
 test('an item kept for a cell from the last good read does not say it differs inside', () => {
   const stale = { state: 'on', stale_at: '2026-12-18T10:00:00' };
   const diff = differing(answerOf([
-    // The server keeps these only for a stale cell, in any column.
-    { id: '1', kind: 'hook', cells: { claude_code: cell('on'), codex: cell('on'), cursor: stale } },
+    // The server keeps the first two for a stale cell of one of the pair.
+    { id: '1', kind: 'hook', cells: { claude_code: stale, codex: cell('on'), cursor: cell('on') } },
     { id: '2', kind: 'plugin', cells: { claude_code: stale, codex: cell('on'), cursor: cell('none') }, parts: [{ cells: {} }] },
     { id: '3', kind: 'plugin', cells: { claude_code: cell('on'), codex: cell('on') }, parts: [] },
+    // A stale cell of the client outside the pair says nothing: this one is kept for a part.
+    { id: '4', kind: 'plugin', cells: { claude_code: cell('on'), codex: cell('on'), cursor: stale }, parts: [{ cells: {} }] },
   ]), [CC, CX]);
-  assert.deepEqual([...diff.values()].map((entry) => entry.inside), [false, false, false]);
+  assert.deepEqual([...diff.values()].map((entry) => entry.inside), [false, false, false, true]);
 });
 
 test('the pair\'s tree keeps the clients and only what the two do not have the same', () => {

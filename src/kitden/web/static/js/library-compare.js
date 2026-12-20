@@ -28,15 +28,15 @@ export function nextPair(pair, selected, pressed, pairs = () => true) {
 
 // The items of a `/api/library-list?show=diff` answer for the pair, by item id: their cells, and
 // `inside` for a plugin with parts whose own cells are the same for the two (so it is there for
-// a part). A plugin with a cell kept from the last good read is not marked: the server keeps an
-// item for that alone.
+// a part). A plugin one of whose two cells is kept from the last good read is not marked: the
+// server keeps an item for that alone. A cell of a client outside the pair says nothing.
 export function differing(answer, pair) {
   const [first, second] = pair.map(clientOf);
   const diff = new Map();
   for (const group of answer.groups) {
     for (const entry of group.items) {
       const state = (client) => (entry.cells[client] || {}).state;
-      const stale = Object.values(entry.cells).some((cell) => cell.stale_at);
+      const stale = [first, second].some((client) => (entry.cells[client] || {}).stale_at);
       const inside = (entry.parts || []).length > 0 && !stale && state(first) === state(second);
       diff.set(entry.id, { cells: entry.cells, inside });
     }
