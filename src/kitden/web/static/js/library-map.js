@@ -416,7 +416,8 @@ export function renderLibraryMap(main, { head, again = false, switched = false, 
   const scope = scopeBar(folderName(projectPath()));
   const answer = current("libraryMap");
   const here = answer ? tasksShown(rows) : [];
-  const line = here.length ? ledeLine(lede, taskRow(here)) : lede;
+  const row = here.length ? taskRow(here) : null;
+  const line = row ? ledeLine(lede, row) : lede;
   main.append(...[line, scope].filter(Boolean));
   riseHead(head, line, scope, { again });
   if (!answer) {
@@ -450,8 +451,13 @@ export function renderLibraryMap(main, { head, again = false, switched = false, 
   if (projectChanged && (had || onMap.pair) && selectHook) selectHook(onMap.selected || (onMap.pair ? "pair" : null), { follow: true });
   // The address let the pair go (Back, an edited address): its Details close.
   else if (paired && !onMap.pair && !onMap.selected && selectHook) selectHook(null);
-  // A card or a link the filter hides now (a correction in its Details) is let go: Details hear it.
-  else if (had && !onMap.selected && onMap.task && shownIn(onMap.full, had) && selectHook) selectHook(onMap.pair ? "pair" : null);
+  // A card or a link the filter hides now (a correction in its Details) is let go: Details hear it,
+  // and focus goes to the filter's icon that is on, not to the page.
+  else if (had && !onMap.selected && onMap.task && shownIn(onMap.full, had) && selectHook) {
+    selectHook(onMap.pair ? "pair" : null);
+    const on = row && [...row.children].find((n) => n.getAttribute("aria-pressed") === "true");
+    if (on) on.focus({ preventScroll: true });
+  }
   return chipFound(onMap.found);
 }
 
@@ -621,14 +627,15 @@ function refreshPair() {
 }
 
 // Draw again for a pair that came, went or got its answer, or a filter that came, changed or went:
-// what the search finds and the pages that show it as on a new map. An open card the new tree does
-// not keep goes, and Details hear it.
+// what the search finds and the pages that show it as on a new map, and the open card's page over
+// those. An open card the new tree does not keep goes, and Details hear it.
 function drawPair() {
   const card = onMap.selected;
   keepWhatShows(onMap.answer);
   const text = state.q.trim();
   onMap.found = text ? findIn(onMap.model, text) : null;
-  onMap.pages = pagesWith(onMap.model, pagesNow(onMap.model, onMap.pages), onMap.found ? [...onMap.found.matches] : []);
+  const matched = pagesWith(onMap.model, pagesNow(onMap.model, onMap.pages), onMap.found ? [...onMap.found.matches] : []);
+  onMap.pages = onMap.selected ? pagesWith(onMap.model, matched, [onMap.selected]) : matched;
   // Restoring folded groups or a different page can also hide the selection.
   if (onMap.selected && !shownIn(layoutNow(), onMap.selected)) onMap.selected = null;
   const drawn = drawMap();

@@ -2074,6 +2074,34 @@ test('a filtered pair keeps a removal waiting for the third client', async () =>
   }
 });
 
+// A filter that comes turns every page back, and a card it keeps on another page stays selected:
+// its page is brought, alone and with a pair.
+test('a card the filter keeps keeps its Details, on the page that shows it', async () => {
+  const twenty = Array.from({ length: 20 }, (_, i) => `k${i}`);
+  const rows = rowsOf(...twenty.map((id) => listEntry(id, 'skill', ['testing'])));
+  const differ = { groups: [{ items: twenty.map((id) => ({ id, cells: { claude_code: cell('none'), codex: cell('on') } })) }] };
+  for (const paired of [false, true]) {
+    await filtering(async ({ box, heard, press, answer, pressIcon }) => {
+      if (paired) {
+        await press('client:claude_code');
+        await press('client:codex');
+        await answer(differ);
+      }
+      const after = walk(box).find((n) => /^block:stack:group:skills.*:after$/.test(n.dataset.focus || ''));
+      after.listeners.click[0]({ target: after });
+      settle();
+      const card = cards(box).find((id) => twenty.includes(id.slice(5)) && !['item:k0', 'item:k1'].includes(id));
+      assert.ok(card, `paired ${paired}`);
+      await press(card);
+      assert.equal(heard.at(-1), card);
+      await pressIcon('testing');
+      assert.equal(heard.at(-1), card, `paired ${paired}`);
+      assert.ok(node(box, `block:${card}`), `paired ${paired}`);
+      assert.equal(Boolean(libraryPair()), paired);
+    }, { sample: LARGE, rows });
+  }
+});
+
 // Back across a project switch with a search on: the new project's plain rows are read apart, and
 // until they are in, the old project's say nothing here; a failed read leaves the map whole.
 test("another project's rows neither clear a task nor filter this project's map", async () => {
