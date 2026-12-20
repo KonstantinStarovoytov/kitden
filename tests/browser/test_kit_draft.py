@@ -99,7 +99,7 @@ def test_keys_build_a_kit_from_two_tasks(page, demo, width):
     button = settled(page, f"#library?kind=plugin&view=list&project={atlas}")
 
     # The idle List: Share setup… and no Kit button on any row.
-    expect(main.locator('[data-focus="share:open"]')).to_have_text("Share setup…")
+    expect(main.locator('[data-focus="share:open"]')).to_have_accessible_name("Share setup…")
     expect(main.locator(".kit-pick")).to_have_count(0)
 
     # A task in a project with three clients asks for the client first.
