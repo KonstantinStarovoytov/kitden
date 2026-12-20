@@ -1975,3 +1975,46 @@ test('an address with a task draws the map filtered once the rows are read', asy
     assert.equal(stacks(map()), false);
   });
 });
+
+test('Back from List Differences restores the filter from the installed skills', async () => {
+  await filtering(async ({ pressIcon, asked }) => {
+    await pressIcon('ui-design');
+    await readRows(PAIR_LIST, { mode: 'list', show: 'diff', task: '' });
+    Object.assign(state, parseHash('#library?task=ui-design'));
+    main.replaceChildren();
+    renderLibrary(main);
+    await flush();
+    assert.deepEqual(pressedIcons(), ['task:ui-design']);
+    assert.deepEqual(cards(map()), ['item:s2']);
+    assert.deepEqual(lists(asked), []);
+  });
+});
+
+test('clearing the filter closes Details when the card folds back into a stack', async () => {
+  await filtering(async ({ box, pressIcon, press, heard }) => {
+    await pressIcon('ui-design');
+    await press('item:s2');
+    assert.equal(heard.at(-1), 'item:s2');
+    await pressIcon('ui-design');
+    assert.equal(node(box, 'block:item:s2'), null);
+    assert.equal(heard.at(-1), null);
+  }, { open: false });
+});
+
+test('a filtered pair keeps a removal waiting for the third client', async () => {
+  try {
+    await filtering(async ({ box, press, answer, pressIcon }) => {
+      addToTray(linkRemoval(X_SAMPLE.groups[0].items[1], 'codex').body);
+      await flush();
+      await press('client:claude_code');
+      await press('client:cursor');
+      await answer({ groups: [] });
+      await pressIcon('docs');
+      assert.deepEqual(cards(box), ['item:p5']);
+      assert.ok(!linkKeys(box).includes('link:client:codex>item:p5'));
+    }, { sample: X_SAMPLE });
+  } finally {
+    await cancelTray();
+    await flush();
+  }
+});

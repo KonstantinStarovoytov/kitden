@@ -7,6 +7,11 @@ in private at https://github.com/KonstantinStarovoytov/kitden/security/advisorie
 
 Say what you did, what happened and which version you run (`kitden --version`).
 
+## Library filters
+
+The map accepts only known task ids from the page address. Filtering skills and correcting
+their tasks change only what the page shows. Neither can change a client's settings.
+
 ## Kit files
 
 A Kit file (`kitden-kit.json`) comes from someone else. Kitden reads it on this computer with a

@@ -475,9 +475,9 @@ function keepWhatShows(answer, { opens = true } = {}) {
   onMap.diff = onMap.compared ? differing(onMap.compared, onMap.pair) : null;
   const holds = onMap.pair && onMap.held && onMap.held.pair.every((id) => onMap.full.blocks.some((b) => b.id === id));
   onMap.held = onMap.diff ? { pair: onMap.pair, diff: onMap.diff } : holds ? onMap.held : null;
-  const paired = onMap.held ? compareTree(onMap.full, onMap.held.pair, onMap.held.diff) : onMap.full;
-  const tasked = kept ? keepTree(paired, kept) : paired;
-  onMap.model = onMap.held ? withNothing(tasked) : tasked;
+  // Check for pending removals before the pair hides the third client's links.
+  const filtered = kept ? keepTree(onMap.full, kept) : onMap.full;
+  onMap.model = onMap.held ? withNothing(compareTree(filtered, onMap.held.pair, onMap.held.diff)) : filtered;
   const shows = keeping();
   if (shows && shows !== drawn) Object.assign(onMap, { spread: new Set(onMap.model.blocks.filter((b) => b.folds).map((b) => b.id)), pages: new Map() });
   // A card that comes with a change or a rescan opens its group: it never lands inside a stack.
@@ -568,7 +568,7 @@ function taskRow(here) {
 function pressTask(id, node) {
   setTask(state.task === id ? "" : id);
   for (const one of node.parentNode.children) one.setAttribute("aria-pressed", String(one.dataset.focus === `task:${state.task}`));
-  drawPair();
+  refreshPair();
   node.focus({ preventScroll: true });
 }
 
@@ -598,10 +598,7 @@ function askPair() {
   const same = () => onMap.view === view && state.compare === asked;
   loadCompare().then((reply) => {
     if (!reply || !same() || reply === onMap.compared) return;
-    const card = onMap.selected;
-    drawPair();
-    // The pair's Details, open with no card, draw again with the counts.
-    if (!card && onMap.pair && selectHook) selectHook("pair", { follow: true });
+    refreshPair();
   }, (error) => {
     if (!same()) return;
     const card = onMap.selected;
@@ -610,6 +607,13 @@ function askPair() {
     if (!card && selectHook) selectHook(null);
     reportError(error);
   });
+}
+
+// A new answer or a filter changes the counts in the pair's open Details too.
+function refreshPair() {
+  const card = onMap.selected;
+  drawPair();
+  if (!card && onMap.pair && selectHook) selectHook("pair", { follow: true });
 }
 
 // Draw again for a pair that came, went or got its answer, or a filter that came, changed or went:
@@ -621,6 +625,8 @@ function drawPair() {
   const text = state.q.trim();
   onMap.found = text ? findIn(onMap.model, text) : null;
   onMap.pages = pagesWith(onMap.model, pagesNow(onMap.model, onMap.pages), onMap.found ? [...onMap.found.matches] : []);
+  // Restoring folded groups or a different page can also hide the selection.
+  if (onMap.selected && !shownIn(layoutNow(), onMap.selected)) onMap.selected = null;
   const drawn = drawMap();
   if (card && !onMap.selected && selectHook) selectHook(onMap.pair ? "pair" : null);
   return drawn;
@@ -812,6 +818,9 @@ function pressBlock(id) {
     takeOutWaiting(waiting);
     return;
   }
+  // WebKit can leave focus on the page after a click. Give Details a card to return to
+  // and let Tab start here when Details stay closed.
+  onMap.view.node(id)?.focus({ preventScroll: true });
   if (id.startsWith("client:")) {
     pressClient(id);
     return;

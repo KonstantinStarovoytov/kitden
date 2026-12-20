@@ -9,6 +9,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Filter the Library map by kind of work.** Press an icon to see skills for UI and design,
+  code review, testing, docs or automation. The filter also works when you compare two clients (#388).
 - **Compare two clients on the Library map:** press one client and then another, and the map keeps only what those two do not have the same (#387).
 - **Direct connections read true on the Gateway:** a line to a server outside the gateway
   goes around the house, its panel says when the entry is off or its state is not known, and

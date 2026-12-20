@@ -1403,7 +1403,8 @@ def test_typing_waits_before_the_library_asks_the_server():
     text = script("library.js")
     assert "const TYPING_MS = 200;" in text and "load(); }, TYPING_MS);" in text
     # A newer request wins, and a change waits for the new rows before the cells morph.
-    assert "order === sent && at >= cache.at" in text and "if (latest()) cache =" in text
+    assert "order === sent && at >= cache.at" in text
+    assert re.search(r"if \(!latest\(\)\) return;\s+cache =", text)
     assert "await Promise.all([reload(), loadLibrary()]);" in script("app.js")
     assert "await Promise.all([reload().catch(() => {}), loadLibrary()]);" in panel()
 
@@ -2511,7 +2512,8 @@ def test_the_toast_lives_in_the_dock_and_is_its_own_module():
         return sorted(re.findall(r'from "(\./[^"]+)"', text))
 
     assert imports(toast) == ["./dom.js", "./motion.js", "./store.js"]
-    assert imports(script("store.js")) == ["./api.js", "./motion.js"]
+    assert imports(script("store.js")) == ["./api.js", "./motion.js", "./words.js"]
+    assert imports(script("words.js")) == []
     shell = script("panel.js")
     assert 'export { hideToast, toast } from "./toast.js";' in shell
     assert "TOAST_MS" not in shell and "#toast" not in shell

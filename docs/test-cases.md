@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-117 cases with a test · 8 with no test yet.
+121 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -2216,6 +2216,69 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 3 | Open every stack and page of the map | Fewer cards than the whole map |
 | 4 | Press the superpowers card; press **Close** | Its Details open, then close; both clients stay selected; `compare=` stays |
 | 5 | Press Escape | No client selected; no `compare=`; Details stay closed |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Filter by kind of work</b> · 4</summary>
+
+<details>
+<summary>L117. Each icon keeps the same skills as the List</summary>
+
+**Why:** the map could miss a skill on a later page or ask the server again on every press.<br>
+**Test:** `test_library_filter.py::test_an_icon_keeps_the_skills_of_its_task`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library on the medium and large samples with extra skills for all five tasks | Five icons, each named for its task |
+| 2 | Press each icon and check every page of every group | The icon is pressed, the address has its task id and the cards match the skills for that task in `/api/library-list` |
+| 3 | Press the same icon again | The address drops the task and all items return. No filter press sends a request |
+
+</details>
+<details>
+<summary>L118. The filter narrows a comparison and survives reload and Back</summary>
+
+**Why:** the counts could include hidden cards or Details could cover the icons.<br>
+**Test:** `test_library_filter.py::test_a_filter_narrows_a_pair_and_stays_by_keys_and_reload`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Tab to **UI & design** and press Enter | The button keeps focus |
+| 2 | Use Tab and Enter to select **Claude Code** and **Cursor** | Only design skills that differ remain |
+| 3 | Use Space on **Docs** | Both map and Details say "Nothing differs" |
+| 4 | Click **UI & design**, reload, then open Overview and go Back | The filter, the pair and the same cards remain |
+| 5 | Press Escape on the map, then Enter on **UI & design** | Escape clears the pair. Enter clears the filter |
+
+</details>
+<details>
+<summary>L119. The icons fit a narrow window</summary>
+
+**Why:** the title or the cards could cover the buttons.<br>
+**Test:** `test_library_filter.py::test_the_filter_in_a_narrow_window`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Library at 1000 and 800 px wide | The row fits between the page head and the first client and stays within the window |
+| 2 | Press **UI & design** | Only the design skills remain |
+
+</details>
+<details>
+<summary>L120. Correct a skill's tasks from the map</summary>
+
+**Why:** a correction could change the List but leave the map out of date.<br>
+**Test:** `test_library_filter.py::test_a_correction_moves_a_skill_into_a_task`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Under **UI & design**, open ui-polish and press **Docs** in **Tasks** | Docs becomes selected |
+| 2 | Close Details and filter by **Docs** | The map includes ui-polish |
+| 3 | Open ui-polish and press **Use automatic** | Its card leaves, Details close and only the original Docs skills remain |
 
 </details>
 

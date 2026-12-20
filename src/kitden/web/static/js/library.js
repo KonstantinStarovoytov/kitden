@@ -270,7 +270,12 @@ function load(asked = asking(), draw = true) {
   const params = { ...asked, attention: asked.attention ? "1" : "" };
   const job = { key, at, draw };
   job.promise = getJson(`/api/library-list${query(params)}`).then(
-    (answer) => { if (latest()) cache = { key, at, readAt: Date.now(), answer, asked, error: null, errorKey: null, failedAt: 0 }; },
+    (answer) => {
+      if (!latest()) return;
+      cache = { key, at, readAt: Date.now(), answer, asked, error: null, errorKey: null, failedAt: 0 };
+      // Back from Differences or a search can restore the map without a fresh read.
+      if (key === plainKey()) Object.assign(plain, { key, at, answer });
+    },
     (error) => { if (latest()) Object.assign(cache, { error, errorKey: key, failedAt: at }); },
   ).finally(() => {
     if (pending === job) pending = null;
@@ -315,14 +320,15 @@ function plainRows() {
   const key = JSON.stringify(asked);
   const since = freshness.reloadStartedAt;
   const shown = plainNow(key);
-  if (key === cacheKey()) {
-    if (!shown && pending && pending.key === key && !pending.map) {
+  if (pending && pending.key === key) {
+    if (!pending.map) {
       pending.map = true;
       pending.promise.then(drawMapAgain);
     }
     return shown;
   }
-  const fresh = (cache.key === key && cache.at >= since) || (plain.key === key && plain.at >= since);
+  if (key === cacheKey() && (shown || !state.task)) return shown;
+  const fresh = plain.key === key && plain.at >= since;
   const running = plain.running && plain.running.key === key && plain.running.at >= since;
   const failed = plain.failedKey === key && plain.failedAt >= since;
   if (!fresh && !running && !failed) {

@@ -145,7 +145,8 @@ nothing from it.
   dismissed, and, while an update runs, the old version number. They never leave your browser.
   Tasks you set for a skill in the Library are kept the same way: the task ids under a short code
   made from the skill's name and, for a project's own skill, from the project too. The name
-  itself, a path or a description is not kept.
+  itself, a path or a description is not kept. The Library map keeps the active filter in the
+  part of the page address after `#`, as a task id such as `task=testing`.
 
 ## When Kitden goes online
 
