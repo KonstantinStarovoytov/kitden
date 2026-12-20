@@ -1,7 +1,8 @@
 // Page state, data cache and navigation. The URL hash keeps the state, so links and Back work:
-// #library?kind=plugin&show=<mine|diff>&attention=1&view=<map|list>&project=<id>&q=<text>&sel=<kind>:<name>&compare=<client>,<client>
+// #library?kind=plugin&show=<mine|diff>&attention=1&view=<map|list>&project=<id>&q=<text>&sel=<kind>:<name>&compare=<client>,<client>&task=<id>
 import { getJson, query } from "./api.js";
 import { transition } from "./motion.js";
+import { TASKS } from "./words.js";
 
 const VIEWS = ["overview", "library", "context", "gateway", "changes", "agents"];
 // Places the Library replaced: they open it on what is installed.
@@ -26,9 +27,10 @@ const SEL_KINDS = ["mcp_server", "direct", "plugin", "skill", "hook", "marketpla
 // `selected` is the item picked on any page, { kind, name }, or null. `mode`: "map", "list" or
 // "" (no choice). `chat`: on Context, the id of a chat picked from the chat menu ("" for the
 // default chat); a look, kept only in the address. `compare`: on the Library, the two clients
-// compared on its map, "<id>,<id>" in the order picked, or "". It is never a selection.
+// compared on its map, "<id>,<id>" in the order picked, or "". It is never a selection. `task`: on the
+// Library's map, the kind of work its skills are kept to (an id from TASKS), or "".
 export const state = {
-  view: "overview", kind: "plugin", show: "mine", category: "", attention: false, mode: "", project: "", q: "", selected: null, chat: "", compare: "",
+  view: "overview", kind: "plugin", show: "mine", category: "", attention: false, mode: "", project: "", q: "", selected: null, chat: "", compare: "", task: "",
 };
 
 // What a page shows: the choice in the address, else its map, at any size: big groups fold into
@@ -149,6 +151,9 @@ function pairText(ids) {
   return !rest.length && CLIENT_IDS.includes(a) && CLIENT_IDS.includes(b) && a !== b ? `${a},${b}` : "";
 }
 
+// A known task id, else "".
+const taskText = (id) => (TASKS.some(([known]) => known === id) ? id : "");
+
 // Old #map and #discover addresses open the Library on "Installed" and "New"; the Load
 // map's "Needs attention" filter (only=problems) carries over.
 export function parseHash(hash) {
@@ -159,7 +164,7 @@ export function parseHash(hash) {
   const moved = oldLibraryLink(place, params);
   const view = moved ? moved.view || "library" : old ? "library" : VIEWS.includes(place) ? place : "overview";
   const mode = moved ? moved.mode : params.get("view");
-  // Two clients are compared on the map only, never on the List.
+  // Two clients are compared, and a task kept, on the map only, never on the List.
   const comparing = view === "library" && mode !== "list";
   return {
     view,
@@ -173,6 +178,7 @@ export function parseHash(hash) {
     selected: parseSel(params.get("sel")),
     chat: view === "context" ? params.get("chat") || "" : "",
     compare: comparing ? pairText(String(params.get("compare") || "").split(",")) : "",
+    task: comparing ? taskText(params.get("task")) : "",
   };
 }
 
@@ -194,7 +200,7 @@ export function hashFor(s) {
   const library = s.view === "library" ? libraryWords(s) : {};
   const mode = MODE_PLACES.includes(s.view) ? s.mode || "" : "";
   const chat = s.view === "context" ? s.chat || "" : "";
-  const words = query({ ...library, view: mode, project: s.project, chat, q: s.q, sel: selFor(s.selected) });
+  const words = query({ ...library, view: mode, project: s.project, chat, q: s.q, sel: selFor(s.selected), task: s.view === "library" ? s.task || "" : "" });
   // The pair holds only known ids, so its comma is written as it is.
   const compare = s.view === "library" && s.compare ? `${words ? "&" : "?"}compare=${s.compare}` : "";
   return `#${s.view}${words}${compare}`;
@@ -271,7 +277,7 @@ function place(view, params) {
   const moving = view !== state.view;
   const newProject = params.project !== undefined && params.project !== state.project;
   const newMode = params.mode !== undefined && params.mode !== state.mode;
-  Object.assign(state, { view }, moving ? { mode: "", chat: "", compare: "" } : {}, params);
+  Object.assign(state, { view }, moving ? { mode: "", chat: "", compare: "", task: "" } : {}, params);
   writeHash(moving || newProject || newMode);
   show(moving);
 }
@@ -319,7 +325,7 @@ export function followHash(hash) {
   // The first page's address has no place: it is the Overview (parseHash).
   if (view && !VIEWS.includes(view) && !OLD_VIEWS.includes(view)) return null;
   const next = parseHash(hash);
-  const same = ["view", "project", "kind", "show", "category", "attention", "mode", "q", "chat", "compare"].every((key) => next[key] === state[key])
+  const same = ["view", "project", "kind", "show", "category", "attention", "mode", "q", "chat", "compare", "task"].every((key) => next[key] === state[key])
     && sameSel(next.selected, state.selected);
   const newProject = next.project !== state.project;
   // Another chat on Context: the page reads it again (app.js).
@@ -507,6 +513,13 @@ export function readLibraryMap() {
     libraryMapRead.running = read;
   }
   return libraryMapRead.running;
+}
+
+// Keep the Library map to one kind of work (an id from TASKS), or all with "" or null. Like a
+// selection, it replaces the address entry.
+export function setTask(id) {
+  state.task = taskText(id);
+  writeHash(false);
 }
 
 // The two clients compared on the Library's map, as their map block ids, or null.
