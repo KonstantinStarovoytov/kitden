@@ -92,8 +92,12 @@ test('an item kept for a cell from the last good read does not say it differs in
     { id: '3', kind: 'plugin', cells: { claude_code: cell('on'), codex: cell('on') }, parts: [] },
     // A stale cell of the client outside the pair says nothing: this one is kept for a part.
     { id: '4', kind: 'plugin', cells: { claude_code: cell('on'), codex: cell('on'), cursor: stale }, parts: [{ cells: {} }] },
+    // "On" and "Has its skills" are one class for the server, so this one too is kept for a part.
+    { id: '5', kind: 'plugin', cells: { claude_code: cell('on'), codex: cell('done') }, parts: [{ cells: {} }] },
+    // Not known in both: the server keeps it for that, not for a part.
+    { id: '6', kind: 'plugin', cells: { claude_code: cell('unk'), codex: cell('unk') }, parts: [{ cells: {} }] },
   ]), [CC, CX]);
-  assert.deepEqual([...diff.values()].map((entry) => entry.inside), [false, false, false, true]);
+  assert.deepEqual([...diff.values()].map((entry) => entry.inside), [false, false, false, true, true, false]);
 });
 
 test('the pair\'s tree keeps the clients and only what the two do not have the same', () => {

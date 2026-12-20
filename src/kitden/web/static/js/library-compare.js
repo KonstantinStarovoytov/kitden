@@ -26,6 +26,11 @@ export function nextPair(pair, selected, pressed, pairs = () => true) {
   return { pair: null, selected: pressed };
 }
 
+// A cell state's class, as the server's (views/library.py CELL_CLASS): has it, off, lacks it;
+// null for one the server always keeps on its own (not known, needs review).
+const CLASSES = { on: "has", gw: "has", done: "has", off: "off", none: "lacks", via: "lacks" };
+const classOf = (state) => (state === undefined ? "lacks" : CLASSES[state] || null);
+
 // The items of a `/api/library-list?show=diff` answer for the pair, by item id: their cells, and
 // `inside` for a plugin with parts whose own cells are the same for the two (so it is there for
 // a part). A plugin one of whose two cells is kept from the last good read is not marked: the
@@ -37,7 +42,8 @@ export function differing(answer, pair) {
     for (const entry of group.items) {
       const state = (client) => (entry.cells[client] || {}).state;
       const stale = [first, second].some((client) => (entry.cells[client] || {}).stale_at);
-      const inside = (entry.parts || []).length > 0 && !stale && state(first) === state(second);
+      const same = classOf(state(first)) !== null && classOf(state(first)) === classOf(state(second));
+      const inside = (entry.parts || []).length > 0 && !stale && same;
       diff.set(entry.id, { cells: entry.cells, inside });
     }
   }
@@ -99,9 +105,8 @@ export function compareTree(model, pair, diff) {
 // kept only for a change in the tray is not counted.
 export function pairCounts(model, pair, diff) {
   const [first, second] = pair.map(clientOf);
-  // As the server's classes (views/library.py CELL_CLASS): these have it, those lack it.
-  const has = (state) => state === "on" || state === "gw" || state === "done";
-  const absent = (state) => state === "none" || state === "via";
+  const has = (state) => classOf(state) === "has";
+  const absent = (state) => classOf(state) === "lacks";
   const counts = { first: 0, second: 0, other: 0 };
   for (const block of keptItems(model, diff)) {
     const entry = diff.get(block.item && block.item.id);
