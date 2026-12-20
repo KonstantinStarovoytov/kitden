@@ -200,7 +200,7 @@ export function hashFor(s) {
   const library = s.view === "library" ? libraryWords(s) : {};
   const mode = MODE_PLACES.includes(s.view) ? s.mode || "" : "";
   const chat = s.view === "context" ? s.chat || "" : "";
-  const words = query({ ...library, view: mode, project: s.project, chat, q: s.q, sel: selFor(s.selected), task: s.view === "library" ? s.task || "" : "" });
+  const words = query({ ...library, view: mode, project: s.project, chat, q: s.q, sel: selFor(s.selected), task: s.view === "library" && s.mode !== "list" ? s.task || "" : "" });
   // The pair holds only known ids, so its comma is written as it is.
   const compare = s.view === "library" && s.compare ? `${words ? "&" : "?"}compare=${s.compare}` : "";
   return `#${s.view}${words}${compare}`;
@@ -278,6 +278,7 @@ function place(view, params) {
   const newProject = params.project !== undefined && params.project !== state.project;
   const newMode = params.mode !== undefined && params.mode !== state.mode;
   Object.assign(state, { view }, moving ? { mode: "", chat: "", compare: "", task: "" } : {}, params);
+  if (state.mode === "list") state.task = "";
   writeHash(moving || newProject || newMode);
   show(moving);
 }

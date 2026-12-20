@@ -724,3 +724,21 @@ test('a project switch keeps the task, leaving the Library clears it, Back bring
     go('overview', { project: '', selected: null });
   }
 });
+
+test('the List keeps no task: it is not written, and a switch to the List clears it', () => {
+  const s = parseHash('#library?task=docs');
+  assert.equal(hashFor({ ...s, mode: 'list' }).includes('task='), false);
+  globalThis.history = { pushState: () => {}, replaceState: () => {} };
+  try {
+    go('library', { mode: 'map' });
+    setTask('docs');
+    go('library', { mode: 'list' });
+    assert.equal(state.task, '');
+    assert.equal(hashFor(state).includes('task='), false);
+    go('library', { mode: 'map' });
+    assert.equal(state.task, '');
+  } finally {
+    delete globalThis.history;
+    go('overview', { project: '', selected: null });
+  }
+});
