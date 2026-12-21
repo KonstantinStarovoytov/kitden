@@ -1,6 +1,6 @@
 # Kitden roadmap
 
-Last updated: 2026-12-20
+Last updated: 2026-12-21
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
@@ -10,7 +10,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 ### Not yet released
 
 - **Filter the Library map by kind of work:** a menu in the search box lists the kinds your
-  skills have, with how many skills each, and also works when you compare two clients (#388).
+  skills have, with how many skills each, and also works when you compare two clients (#388, #391).
 - **Compare two clients on the Library map:** press one client and then another, and the map keeps only what those two do not have the same (#387).
 - **Direct connections read true on the Gateway:** a line to a server outside the gateway
   goes around the house, its panel says when the entry is off or its state is not known, and
