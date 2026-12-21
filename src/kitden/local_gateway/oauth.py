@@ -383,3 +383,10 @@ class StoredSignIn(OAuthClientProvider):
         if self.storage.metadata:
             with contextlib.suppress(ValidationError):
                 self.context.oauth_metadata = OAuthMetadata.model_validate(self.storage.metadata)
+        # mcp 2.4 refreshes only a token bound to an issuer (checked 2026-12-20). An item saved
+        # before Kitden kept the server's URLs has neither: bind it to `<server origin>/token`,
+        # where a refresh always went. A server that names another issuer then gets a new sign-in.
+        tokens, client = self.context.current_tokens, self.context.client_info
+        if tokens and tokens.bound_issuer is None and self.context.oauth_metadata is None:
+            tokens.bound_issuer = self._get_token_endpoint()
+            tokens.bound_client_id = client.client_id if client else None

@@ -9,6 +9,9 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Gateway sign-ins keep refreshing with mcp 2.4:** a sign-in saved before 1.2.0 refreshes as
+  before instead of asking to sign in again. In Safari, a part reached with Tab in Share setup
+  is no longer hidden under Download, and the map and the pointer dots no longer cause a page error when the window changes size.
 - **Filter the Library map by kind of work:** a menu in the search box lists the kinds your
   skills have, with how many skills each, and also works when you compare two clients (#388, #391).
 - **Compare two clients on the Library map:** press one client and then another, and the map keeps only what those two do not have the same (#387).
