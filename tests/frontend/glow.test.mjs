@@ -86,6 +86,8 @@ test('the canvas follows the column: device pixels, below the top bar', () => {
   column.clientWidth = 500;
   column.clientHeight = 566;
   resizers[0].fn();
+  assert.equal(canvas.style['--glow-h'], '600px', 'sized in the next frame, not in the observer');
+  tick();
   assert.equal(canvas.width, 1000);
   assert.equal(canvas.style['--glow-h'], '500px');
 });
