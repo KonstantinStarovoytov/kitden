@@ -510,12 +510,28 @@ export function shareRow(item, words, extra = null) {
 }
 
 // A part reached by keys comes out from under the foot (style.css .share-foot). Firefox scrolls
-// a focused part only once it leaves the scroller, not when the foot covers it.
+// a focused part only once it leaves the scroller, not when the foot covers it. WebKit's
+// scrollIntoView leaves out the scroller's scroll-padding (checked 2026-12-21, WebKit 27.2), so
+// what the foot still covers, and the gap above it (--foot-pad), is scrolled by hand.
 function clearFoot(body) {
   body.addEventListener("focusin", (event) => {
     const part = event.target;
-    if (part.matches(":focus-visible") && !part.closest(".share-foot")) part.scrollIntoView({ block: "nearest" });
+    if (!part.matches(":focus-visible") || part.closest(".share-foot")) return;
+    part.scrollIntoView({ block: "nearest" });
+    const foot = body.querySelector(".share-foot");
+    if (!foot || !foot.offsetHeight) return;
+    const gap = parseFloat(getComputedStyle(foot).getPropertyValue("--foot-pad")) || 0;
+    const under = part.getBoundingClientRect().bottom - (foot.getBoundingClientRect().top - gap);
+    if (under > 0) scrollerOf(part).scrollBy(0, under);
   });
+}
+
+// The nearest box that scrolls part: the floating Details, or the docked panel's body.
+function scrollerOf(part) {
+  for (let box = part.parentElement; box; box = box.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(box).overflowY)) return box;
+  }
+  return document.scrollingElement;
 }
 
 function rowList(label) {
