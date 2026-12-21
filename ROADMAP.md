@@ -1,6 +1,6 @@
 # Kitden roadmap
 
-Last updated: 2026-12-20
+Last updated: 2026-12-21
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
@@ -9,6 +9,9 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Gateway sign-ins keep refreshing with mcp 2.4:** a sign-in saved before 1.2.0 refreshes as
+  before instead of asking to sign in again. In Safari, a part reached with Tab in Share setup
+  is no longer hidden under Download, and the map and the pointer dots no longer cause a page error when the window changes size.
 - **Filter the Library map by kind of work:** press an icon to see skills for UI and design,
   code review, testing, docs or automation. The filter also works when you compare two clients (#388).
 - **Compare two clients on the Library map:** press one client and then another, and the map keeps only what those two do not have the same (#387).

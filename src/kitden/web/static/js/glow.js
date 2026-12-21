@@ -120,7 +120,15 @@ export function startGlow(column) {
   // A theme switch (or the system's, while the page follows it) paints the dots in the new colour.
   new MutationObserver(readColour).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", readColour);
-  const watch = new ResizeObserver(size);
+  // The canvas is sized in the next frame, not in the observer: a new height there can add a
+  // scroll bar to the column, and WebKit reports such a loop as a page error.
+  let sizing = 0;
+  const watch = new ResizeObserver(() => {
+    sizing ||= requestAnimationFrame(() => {
+      sizing = 0;
+      size();
+    });
+  });
   watch.observe(column);
   watch.observe(topbar);
   readColour();

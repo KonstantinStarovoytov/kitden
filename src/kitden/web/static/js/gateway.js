@@ -786,7 +786,7 @@ function keepBeside() {
 // gives back, whose page the next draw brings; `layout`, what the last draw laid out; `folds`, the
 // blocks the count folded during the search `foldsFor` (keepFolds).
 const onMap = {
-  project: null, open: new Set(), selected: null, view: null, model: null, found: null, width: null, narrow: false, watch: null,
+  project: null, open: new Set(), selected: null, view: null, model: null, found: null, width: null, narrow: false, watch: null, resizing: 0,
   unfolds: false, pages: new Map(), spread: new Set(), searched: "", back: null, layout: null, folds: new Set(), foldsFor: "",
 };
 
@@ -1132,7 +1132,11 @@ function watchMap(box) {
       const entry = entries[entries.length - 1];
       if (!entry.target.isConnected) return;
       onMap.width = entry.contentRect.width;
-      if (narrowNow(onMap.model) !== onMap.narrow) drawAgain();
+      // Drawn in the next frame: a redraw inside the observer changes the size it watches.
+      onMap.resizing ||= requestAnimationFrame(() => {
+        onMap.resizing = 0;
+        if (narrowNow(onMap.model) !== onMap.narrow) drawAgain();
+      });
     });
     new MutationObserver(() => {
       keepBeside();
