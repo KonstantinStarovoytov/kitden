@@ -1113,8 +1113,6 @@ div.map .block-count.leaving:focus-visible { filter: none; }
 .drawer header.has-tile > h1, .drawer header.has-tile > p { grid-column: 2; margin: 0; }
 .p-tile { display: grid; place-items: center; }
 .p-tile > .client-mark, .p-tile > .mono-mark { --tile: 28px; }
-/* Two compared clients (library-details.js pairCard): their two tiles side by side. */
-.p-tile.p-pair { grid-auto-flow: column; gap: 4px; }
 /* The comparison keeps the two client names over their columns while the rows scroll. */
 #drawer.floating:has(.mirror) > .body { flex: 1 1 auto; min-height: 100px; overflow: auto; grid-template-columns: minmax(0, 1fr); }
 .mirror, .drawer h1:has(.mirror-client) { display: grid; grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr); align-items: center; row-gap: 6px; }
@@ -1123,6 +1121,9 @@ div.map .block-count.leaving:focus-visible { filter: none; }
 .mirror-client::after { content: attr(data-count); color: var(--route); margin-left: auto; font-size: 11px; }
 .mirror-client + .arrow, .mirror-arrow { justify-self: center; color: var(--ink-3); }
 .mirror { order: -1; }
+.mirror > .sk { height: 36px; border-radius: 8px; }
+.mirror-status { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 0; color: var(--ink-3); font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .mirror-status .spinner { display: none; } }
 #drawer.floating .body:has(.mirror) > .facts { grid-template-columns: minmax(0, 1fr) auto; border-bottom: 0; gap: 7px; padding-bottom: 0; }
 #drawer.floating .body:has(.mirror) > .facts dd { text-align: right; font-variant-numeric: tabular-nums; }
 .mirror-arrow { transition: color 220ms; }

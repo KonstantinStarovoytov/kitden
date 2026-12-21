@@ -51,6 +51,7 @@ from kitden.views.skills import (
     skill_left_without,
     skill_loads,
     skill_still_in,
+    skills_by_path,
 )
 from kitden.views.words import (
     AFTER_WORDS,
@@ -157,7 +158,7 @@ def _skill_words(change: Change, inventory, skills: list[dict]) -> list[dict]:
     A copy into a project also meets the copies the clients load from that project.
     """
     names = list(dict.fromkeys(step.name for step in change.steps))
-    loads = skill_loads(inventory, change.steps, skills)
+    loads = skill_loads(inventory, change.steps, skills_by_path(skills))
     out = []
     for client in CLIENTS:
         if not loads.get(client):

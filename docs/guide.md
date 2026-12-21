@@ -83,9 +83,11 @@ Press one client and then another to keep only what those two do not have the sa
 which of them has each item. Press one of the two again, or press Escape, to go back.
 
 **Add missing plugins and skills to a pair.** In a wide window, clear the kind filter and
-compare two clients. In **Details**, press **+** in the empty cell to choose a copy for that
+compare two clients. **Details** shows **Comparing plugins and skills…** while it checks
+the pair. Press **+** in the empty cell to choose a copy for that
 client. The copy has an orange border and the arrow turns into a check. Press the copy to
 clear it, or use **Select all** to choose every available copy. An item marked **Off** stays off.
+If a skill has the same name as a built-in skill, only your copy can show **+**.
 
 **Preview** adds your choices to the tray. Check where each copy goes and which clients
 will see it. You can change the checks in the review. **Back** keeps the preview.

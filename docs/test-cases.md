@@ -2211,7 +2211,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Compare Claude Code and Codex. Press Enter on the plus for superpowers in Codex | The two cells show the same name and plugin icon with a check between them |
+| 1 | Compare Claude Code and Codex and hold the answer | Both names and the comparison status appear. Preview is absent |
+| 1a | Release the answer. Press Enter on the plus for superpowers in Codex | The two cells show the same name and plugin icon with a check between them |
 | 2 | Press Space, then **Select all** and **Clear selection** | Preview waits for a choice |
 | 3 | Choose superpowers and press **Preview (1)** | One item is checked. Cursor has no group |
 | 4 | Press **Back** and **Show changes** | The selected copy stays in preview and the review opens again |

@@ -276,7 +276,10 @@ Keep the existing motion, keyboard focus, and reduced-motion support. Text is In
 
 ## Add from a Library comparison
 
-The floating panel puts each client's name and mark over its column. The rows scroll
+The floating panel puts each client's name and mark over its column right away. While
+Kitden compares them, three pairs of still bars hold the rows and a status line says
+“Comparing plugins and skills…”. The spinner waits 150 ms and stays hidden with reduced
+motion. The headings stay in place when the answer comes. The rows scroll
 between the names and the actions. The counts below the rows include differences
 that cannot be copied. With a kind filter active or no available copies, keep the counts
 alone. In a narrow window the comparison stays on the map.

@@ -833,7 +833,29 @@ class _Tables(NamedTuple):
     by_key: dict[str, Row]
 
 
-def _tables(inventory, adapters, project: str | None, *, hidden: frozenset[str]) -> _Tables:
+def _server_rows(inventory, adapters, map_rows: list[Row], found: list[str]) -> Built:
+    # A client that cannot take a direct server gets its reason in place of an add.
+    refused = _refusals(adapters, inventory.items)
+    server_add = _server_add(found, inventory.items, refused)
+
+    def cannot(row: Row, client: str) -> str | None:
+        if row.cells[client].state == "on":
+            return None
+        item = server_add.source(row)  # pyright: ignore[reportFunctionMemberAccess]
+        return refused(item).get(client) if item else None
+
+    return _map_rows(
+        map_rows,
+        "mcp_server",
+        found,
+        _server_why(map_rows, found, inventory.items, cannot),
+        server_add,
+    )
+
+
+def _tables(
+    inventory, adapters, project: str | None, *, hidden: frozenset[str], for_list: bool = False
+) -> _Tables:
     """The rows of every kind tab, before any finish: `hidden` columns leave out a row only they
     have, and hiding every found client hides none."""
     status = {c.id: c.status for c in inventory.clients}
@@ -848,24 +870,7 @@ def _tables(inventory, adapters, project: str | None, *, hidden: frozenset[str])
     map_rows = load_map(inventory, project)
     offers = catalog(inventory, adapters)
     skills = skill_catalog(inventory, adapters)
-    # A client that cannot take a direct server gets its reason in place of an add.
-    refused = _refusals(adapters, inventory.items)
-    server_add = _server_add(found, inventory.items, refused)
-
-    def cannot(row: Row, client: str) -> str | None:
-        if row.cells[client].state == "on":
-            return None
-        item = server_add.source(row)  # pyright: ignore[reportFunctionMemberAccess]
-        return refused(item).get(client) if item else None
-
     built = {
-        "mcp_server": _map_rows(
-            map_rows,
-            "mcp_server",
-            found,
-            _server_why(map_rows, found, inventory.items, cannot),
-            server_add,
-        ),
         "plugin": _plugin_rows(
             map_rows, offers, skills, found, imports, in_project=project is not None
         ),
@@ -889,8 +894,12 @@ def _tables(inventory, adapters, project: str | None, *, hidden: frozenset[str])
         ),
         # Kitden adds no hooks, and reads none of Codex's: a hook's dash says which.
         "hook": _map_rows(map_rows, "hook", found, _hook_why),
-        "marketplace": _map_rows(map_rows, "marketplace", found, _marketplace_why(offers)),
     }
+    # The List and pair comparison only show plugins, skills and hooks. Checking where
+    # each server can be added would read the client files again for each server.
+    if not for_list:
+        built["mcp_server"] = _server_rows(inventory, adapters, map_rows, found)
+        built["marketplace"] = _map_rows(map_rows, "marketplace", found, _marketplace_why(offers))
     by_key = {r.key: r for r in map_rows}
     # A shown client Kitden could not read makes a row visible only with items kept from its
     # last good read: they are on this computer.
@@ -1232,7 +1241,7 @@ def library_list(
     answer counts them; `q` keeps an item whose name, or a part's, holds the text. A group with
     no item left is left out.
     """
-    t = _tables(inventory, adapters, project, hidden=hidden)
+    t = _tables(inventory, adapters, project, hidden=hidden, for_list=True)
     tables = {k: _finish(t, k, inventory, adapters, project) for k in ("plugin", "skill", "hook")}
     answer = library_map(inventory, adapters, project)
     groups = _item_groups(answer, tables, t, inventory.items)

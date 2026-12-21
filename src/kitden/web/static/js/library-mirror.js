@@ -52,7 +52,29 @@ function cell(item, glyph, tag = "span") {
   return node;
 }
 
-export function mirrorCard(clients, blocks, diff, project, icons, back) {
+export function mirrorTitle(clients) {
+  const heads = clients.map((id) => {
+    const node = el("span", "mirror-client");
+    node.append(mark(id), CLIENT_NAMES[id] || id);
+    return node;
+  });
+  return [heads[0], el("span", "arrow", " ↔ "), heads[1]];
+}
+
+export function comparing() {
+  const grid = el("div", "mirror");
+  for (let row = 0; row < 3; row++) {
+    grid.append(el("span", "sk"), el("span"), el("span", "sk"));
+  }
+  const status = el("div", "mirror-status");
+  status.setAttribute("role", "status");
+  status.append(el("span", "spinner late"), "Comparing plugins and skills…");
+  grid.append(status);
+  return grid;
+}
+
+export function mirrorCard(clients, title, blocks, diff, project, icons, back) {
+  const heads = [title[0], title[2]];
   const options = [];
   const grid = el("div", "mirror");
   const targets = clients.map((client) => ({ client }));
@@ -93,11 +115,6 @@ export function mirrorCard(clients, blocks, diff, project, icons, back) {
   }
   if (!options.length) return null;
 
-  const heads = clients.map((id) => {
-    const node = el("span", "mirror-client");
-    node.append(mark(id), CLIENT_NAMES[id]);
-    return node;
-  });
   const actions = el("div", "mirror-actions");
   const all = button("Select all", () => {
     const on = chosen.size !== options.length;
@@ -142,5 +159,5 @@ export function mirrorCard(clients, blocks, diff, project, icons, back) {
       preview.textContent = "Show changes";
     }
   });
-  return { title: [heads[0], el("span", "arrow", " ↔ "), heads[1]], tile: null, list: grid, after: actions };
+  return { list: grid, after: actions };
 }

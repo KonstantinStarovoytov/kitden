@@ -12,7 +12,7 @@ import { kitDetails, listSkill } from "./library.js";
 import { initLibraryAdd } from "./library-add.js";
 import { isClient, pairCounts } from "./library-compare.js";
 import { addBody, decidedHere, lampOf, letGoPair, libraryPair, libraryThing, onLibrarySelect } from "./library-map.js";
-import { mirrorCard } from "./library-mirror.js";
+import { comparing, mirrorCard, mirrorTitle } from "./library-mirror.js";
 import { setTaskFix, taskFixes, taskKeys, unsureSkills } from "./library-tasks.js";
 import { copyBodies, offBodies, onBodies, removeBodies } from "./library-rules.js";
 import { closePanel, drawQuietly, floatsAt, followTray, isPanelOpen, keepFrom, panelState, review, stepTo, swapContent, technical, whenGone } from "./panel.js";
@@ -639,18 +639,17 @@ const NOTHING_DIFFERS = "Nothing differs.";
 export function pairCard({ pair, diff, model }) {
   const [first, second] = pair.map((id) => id.replace(/^client:/, ""));
   const name = (client) => CLIENT_NAMES[client] || client;
-  const tile = headTile(mark(first), mark(second));
-  tile.classList.add("p-pair");
-  const title = [name(first), el("span", "arrow", " ↔ "), name(second)];
-  const card = { kind: "Comparison", title, say: `${name(first)} and ${name(second)}`, tile, facts: [], why: null, actions: [] };
-  if (!diff) return card;
+  const clients = [first, second];
+  const title = mirrorTitle(clients);
+  const card = { kind: "Comparison", title, say: `${name(first)} and ${name(second)}`, facts: [], why: null, actions: [] };
+  if (!diff) return { ...card, list: comparing() };
   const counts = pairCounts(model, pair, diff);
   const rows = [[`Only in ${name(first)}`, counts.first], [`Only in ${name(second)}`, counts.second], ["Other differences", counts.other]];
   card.facts = rows.filter(([, count]) => count > 0).map(([label, count]) => ({ label, value: String(count) }));
   if (!card.facts.length) card.why = NOTHING_DIFFERS;
   else if (!state.task) {
     const items = model.blocks.filter((b) => b.id.startsWith("item:") && b.item && !b.rows && !b.wait);
-    const mirror = mirrorCard([first, second], items, diff, state.project || null, KIND_ICONS, showPair);
+    const mirror = mirrorCard(clients, title, items, diff, state.project || null, KIND_ICONS, showPair);
     if (mirror) Object.assign(card, mirror);
   }
   return card;
@@ -666,7 +665,7 @@ function showPair() {
   }
   const card = pairCard(shown);
   const opened = openCard(card, { type: "library", id: "pair" }, () => showPair());
-  whenGone(card.tile || card.list, () => { if (!panelState.current) letGoPair(); });
+  whenGone(card.title[0], () => { if (!panelState.current) letGoPair(); });
   return Promise.resolve(opened);
 }
 

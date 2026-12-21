@@ -1320,10 +1320,10 @@ def create_app(
         except ValueError:  # No available pair or nothing missing.
             return JSONResponse({"project": project, **answer, "missing": False})
         if pair is not None:
-            options = {(c["kind"], c["name"]): c for c in listing["candidates"]}
+            options = {c["row"]: c for c in listing["candidates"]}
             for group in answer["groups"]:
                 for item in group["items"]:
-                    option = options.get((item["kind"], item["lookup"]))
+                    option = options.get(item["id"])
                     if option:
                         source = item["cells"].get(option["from"], {})
                         target = item["cells"].get(option["to"], {})

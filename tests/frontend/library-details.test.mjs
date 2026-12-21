@@ -1323,7 +1323,7 @@ test("a project's own skill keeps its correction in that project only, after a r
 // Two clients compared on the map (library-compare.js): Details show the pair, with up to three
 // counts, while no card is open.
 const { differing } = await import('../../src/kitden/web/static/js/library-compare.js');
-const textOf = (title) => (typeof title === 'string' ? title : title.map((part) => (typeof part === 'string' ? part : part.textContent)).join(''));
+const textOf = (title) => title.map((part) => part.textContent || texts(part).at(-1)).join('');
 const pairCell = (s) => ({ state: s });
 // A pair's answer from the cells of each item: [id, Claude Code's state, Codex's state].
 const pairAnswer = (rows) => ({ groups: [{ items: rows.map(([id, cc, cx]) => ({ id, cells: { claude_code: pairCell(cc), codex: pairCell(cx) } })) }] });
@@ -1344,8 +1344,8 @@ test('two compared clients have one card with up to three counts', () => {
   assert.deepEqual(card.facts.map((f) => [f.label, f.value]), [['Only in Claude Code', '3'], ['Only in Codex', '2'], ['Other differences', '1']]);
   assert.deepEqual(card.actions, []);
   assert.deepEqual([card.more, card.why], [undefined, null]);
-  // The head shows the two clients' tiles.
-  assert.equal(card.tile.children.length, 2);
+  assert.equal(card.title[0].className, 'mirror-client');
+  assert.equal(card.title[2].className, 'mirror-client');
 });
 
 test('a count of 0 is left out, all 0 says Nothing differs, and no answer yet has no counts', () => {
@@ -1403,7 +1403,11 @@ test('a second client pressed opens the pair in Details, and its counts once the
     assert.ok(texts(drawer).includes('Comparison'));
     assert.ok(texts(drawer).includes(' ↔ '));
     assert.deepEqual(drawerFacts(), []);
+    const status = () => walk(drawer).find((n) => n.getAttribute('role') === 'status');
+    assert.ok(texts(status()).includes('Comparing plugins and skills…'));
+    assert.equal(walk(drawer).filter((n) => n.className === 'sk').length, 6);
     await answer(PAIR_ROWS);
+    assert.equal(status(), undefined);
     assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
     assert.deepEqual(drawerFacts(), ['Only in Claude Code', '1', 'Other differences', '1']);
     // The pair let go: nothing is selected, and Details close.

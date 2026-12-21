@@ -1098,6 +1098,16 @@ def _items(answer: dict) -> dict[str, dict]:
     return {i["name"]: i for g in answer["groups"] for i in g["items"]}
 
 
+def test_comparing_plugins_and_skills_skips_server_add_checks(home, monkeypatch):
+    import kitden.views.library as lib
+
+    def unexpected(*args):
+        pytest.fail("The comparison has no server controls.")
+
+    monkeypatch.setattr(lib, "add_refusals", unexpected)
+    assert _list(home, show="diff", hidden=frozenset({"claude_code"}))["groups"]
+
+
 def test_the_list_has_one_column_per_client(tmp_path):
     home = build_demo_home(tmp_path, "medium")
     answer = _list(home)
