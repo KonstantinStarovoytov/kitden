@@ -12,8 +12,9 @@ from kitden.model import CLIENT_WORDS, CLIENTS, Item, ItemKind, Scope, Step
 from kitden.views.catalog import catalog
 from kitden.views.effective import effective_view
 from kitden.views.findings import base_name
+from kitden.views.load_map import row_key
 from kitden.views.match import Copies, is_compared, odd_sources, plugin_copies
-from kitden.views.skills import read_skill, skill_catalog, skill_loads
+from kitden.views.skills import read_skill, skill_catalog, skill_loads, skills_by_path
 from kitden.views.words import SOURCE_BUILT_IN_CODEX, join_words, times
 
 KINDS = (ItemKind.MCP_SERVER, ItemKind.PLUGIN, ItemKind.SKILL)
@@ -115,6 +116,7 @@ def align_steps(
     project: str | None,
     found: set[str],
     chosen: list[str] | None,
+    pair: set[str] | None = None,
 ) -> tuple[list[Step], dict]:
     """Every plugin, skill and MCP server one found client loads in `project` and another
     lacks, as candidates; the steps add the chosen ones. With `project` None (All projects):
@@ -123,8 +125,13 @@ def align_steps(
     not offered. With `chosen` None, an add that makes a duplicate (a name in another case,
     here or earlier in the list, a skill a reader already has, or under All projects one the
     client has in some project) is unchecked."""
-    kinds = KINDS if project else ALL_KINDS
-    clients = [c for c in CLIENTS if c in found and c in adapters]
+    # The map compares plugins and skills in one pair. Keep every reader of a shared
+    # folder in the duplicate checks and in the preview, even outside that pair.
+    readers_found = [c for c in CLIENTS if c in found and c in adapters]
+    if pair is not None and (len(pair) != 2 or not pair.issubset(readers_found)):
+        raise ValueError("Choose two available clients.")
+    kinds = KINDS if project and pair is None else ALL_KINDS
+    clients = [c for c in readers_found if pair is None or c in pair]
     views = {
         c: [i for i in effective_view(inventory, c, project).items if i.kind in kinds]
         for c in clients
@@ -136,7 +143,7 @@ def align_steps(
             # Codex's own skill is another skill than yours of its name (as on the List).
             if i.client == c and i.project in (None, project) and not is_built_in(i)
         }
-        for c in clients
+        for c in readers_found
     }
     # Under All projects: what a client has only in some project, by the first such folder. An
     # all-projects copy for it would load twice there, so it starts unchecked.
@@ -147,6 +154,7 @@ def align_steps(
                 elsewhere[item.client].setdefault((item.kind, base_name(item)), item.project)
     # Skills a client loads from a plugin the scan does not list (Codex and Cursor plugins).
     rows = skill_catalog(inventory, adapters)
+    by_path = skills_by_path(rows)
     for skill in rows:
         if skill["from"] == SOURCE_BUILT_IN_CODEX:
             continue
@@ -192,7 +200,13 @@ def align_steps(
                         if why not in left_out:
                             left_out.append(why)
                         continue
-                    name = f"{kind.value}:{item.name}:{client}"
+                    # The map groups copies by row. A pick must still refer to the same
+                    # source folder when the user opens the preview.
+                    pick = (
+                        f"{kind.value}:{item.name}:{client}"
+                        if pair is None
+                        else f"{item.id}:{client}"
+                    )
                     # Names match exactly; one that differs only in case is said, not merged.
                     alike = sorted(
                         n
@@ -203,12 +217,14 @@ def align_steps(
                     # one that already has the skill would load it more than once, counted as
                     # the "+" preview counts (round 4, B5).
                     readers = [r for s in steps if s.copy is not None for r in s.copy.readers]
-                    loads = skill_loads(inventory, steps, rows)
+                    duplicates = [
+                        r for r in dict.fromkeys(readers) if r != client and key[:2] in has[r]
+                    ]
+                    loads = skill_loads(inventory, steps, by_path) if duplicates else {}
                     more: dict[int, list[str]] = {}
-                    for r in dict.fromkeys(readers):
-                        if r != client and key[:2] in has[r]:
-                            n = max(2, loads.get(r, {}).get(item.name, 0))
-                            more.setdefault(n, []).append(CLIENT_WORDS[r])
+                    for r in duplicates:
+                        n = max(2, loads.get(r, {}).get(item.name, 0))
+                        more.setdefault(n, []).append(CLIENT_WORDS[r])
                     notes = []
                     if alike:
                         who = CLIENT_WORDS[client]
@@ -227,18 +243,25 @@ def align_steps(
                     default = not notes
                     candidates.append(
                         {
-                            "key": name,
+                            "key": pick,
+                            **({"row": row_key(item)} if pair is not None else {}),
                             "kind": kind.value,
                             "name": item.name,
                             "from": source,
                             "to": client,
                             "place": place,
                             "note": " ".join(notes) or None,
-                            "chosen": default if chosen is None else name in chosen,
+                            "chosen": default if chosen is None else pick in chosen,
                         }
                     )
                     built.append(steps)
 
+    if (
+        pair is not None
+        and chosen is not None
+        and set(chosen) != {c["key"] for c in candidates if c["chosen"]}
+    ):
+        raise ValueError("The comparison changed. Compare the clients again.")
     steps: list[Step] = []
     marketplaces: set[tuple] = set()
     # A skill -> the clients a copy made here reaches, and that copy's place.

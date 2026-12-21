@@ -558,10 +558,15 @@ def _kept_copies(inventory, name: str, gone: str, project: str | None) -> set[st
     return {i.client for i in _kept_items(inventory, name, gone, project)}
 
 
-def skill_loads(inventory, steps, skills) -> dict[str, dict[str, int]]:
+def skills_by_path(skills: list[dict]) -> dict[str, dict]:
+    """Resolve each source once for all the copies in a review."""
+    return {os.path.realpath(skill["path"]): skill for skill in skills if skill.get("path")}
+
+
+def skill_loads(inventory, steps, by_path: dict[str, dict]) -> dict[str, dict[str, int]]:
     """Client -> skill -> how many copies it will load once these steps copy the skills: those it
     loads now, from its user folders, its plugins and a project a copy goes into, and the copies
-    made. `skills` are the skill list's rows (`skill_catalog`) of the copied skills: a client they
+    made. `by_path` holds the skill list's rows for the copies: a client they
     say loads one from a plugin has one copy already, as the scan has no items for the skills
     inside Cursor's plugins. The "+" preview and Add missing count with this."""
     names = {step.name for step in steps}
@@ -584,8 +589,6 @@ def skill_loads(inventory, steps, skills) -> dict[str, dict[str, int]]:
             paths = held.setdefault((item.client, item.name), set())
             paths.add(os.path.realpath(str(item.source.path)))
             loads.setdefault(item.client, {})[item.name] = len(paths)
-    # The review keeps each source by its real path.
-    by_path = {os.path.realpath(skill["path"]): skill for skill in skills if skill.get("path")}
     for step in steps:
         skill = by_path.get(os.path.realpath(step.copy.source)) if step.copy else None
         for client, word in (skill["installed"] if skill else {}).items():

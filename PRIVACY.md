@@ -148,6 +148,10 @@ nothing from it.
   itself, a path or a description is not kept. The Library map keeps the active filter in the
   part of the page address after `#`, as a task id such as `task=testing`.
 
+- Comparing two clients uses the local inventory. Preview sends the chosen item keys,
+  client ids and project choice to Kitden on this computer. The page keeps no saved
+  selection. Applied changes use the usual history and backups.
+
 ## When Kitden goes online
 
 - To reach the remote servers you add. In a server's Add access… form, Kitden asks that server,

@@ -476,14 +476,14 @@ function showReview(change, previewBody, note, { current, picked, buttons, onCho
 // "Show changes" on a row of the tray: that row's review, as it was asked. Closing it asks the
 // server nothing; "Take it out" leaves the tray, Close leaves everything as it is. An Add missing
 // row shows its ticks: a changed one adds the row again with the new choice.
-export function showRowReview(row) {
+export function showRowReview(row, back = null) {
   showReview(row.part, row.body, row.note, {
-    current: { type: "row-review", row },
+    current: { type: "row-review", row, ...(back ? { back } : {}) },
     picked: row.picked,
-    buttons: [takeOutButton(row), button("Close", () => closePanel(), "btn")],
+    buttons: [takeOutButton(row), back ? button("Back", () => back(), "btn") : button("Close", () => closePanel(), "btn")],
     onChoose: row.part.align ? (keys) => chooseAgain(row, keys) : null,
   });
-  followRow(row, row.part);
+  followRow(row, row.part, back);
 }
 
 // Whether the review of `row` is what Details shows now.
@@ -494,7 +494,7 @@ function reviewIsOpen(row) {
 
 // While a row's review is open, a row added again under its key (a switch pressed again, a new
 // choice in Add missing) is drawn in its place once it has words, quietly: focus stays where it is.
-function followRow(row, part) {
+function followRow(row, part, back) {
   const stop = onTray((t) => {
     if (!reviewIsOpen(row)) {
       stop();
@@ -503,7 +503,7 @@ function followRow(row, part) {
     const now = t.rows.find((other) => other.key === row.key && other.part);
     if (!now || (now === row && now.part === part)) return;
     stop();
-    drawQuietly(() => showRowReview(now)).catch(reportError);
+    drawQuietly(() => showRowReview(now, back)).catch(reportError);
   });
 }
 
@@ -569,6 +569,11 @@ function drawsInPlace(view = state.view, mode = gatewayShows.mode) {
 // and the panel keeps its scroll place. Anything else in the panel (a row's review, Add missing's
 // list) is left alone: a row's review closes with its row.
 export async function detailsAgain() {
+  // A review opened from a comparison returns to the updated pair after Apply.
+  const current = panelState.current;
+  if (current?.type === "row-review" && current.back && tray.phase === "applied") {
+    return drawQuietly(current.back);
+  }
   const from = panelState.from;
   if (!isPanelOpen() || !from || !from.shown()) return;
   const drawer = $("#drawer");

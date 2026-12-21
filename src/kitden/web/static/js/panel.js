@@ -318,7 +318,8 @@ function bars(className, widths) {
 export function loadPanel(kind) {
   stopLoading();
   const mark = { type: "loading", kind };
-  if (D(160) && floatsNow()) {
+  // A comparison already has its two client headings and its own loading rows.
+  if (kind !== "Comparison" && D(160) && floatsNow()) {
     openPanel(skeleton(kind));
     loading = { since: performance.now(), content: null, timer: null };
   }

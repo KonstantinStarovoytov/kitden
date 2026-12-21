@@ -127,6 +127,10 @@ test('keyFor names a switch by what it switches', () => {
   assert.notEqual(keyFor(rule('on', 'p1')), keyFor(rule('on')));
   assert.equal(keyFor({ action: 'gateway.strict', targets: [], params: { server: 'files', state: 'on' } }), 'strict:files');
   assert.equal(keyFor({ action: 'project.align', targets: [], params: { project: 'p1', chosen: null } }), 'align:p1');
+  const pair = (...clients) => keyFor({ action: 'project.align', targets: clients.map((client) => ({ client })), params: { project: 'p1' } });
+  assert.equal(pair('claude_code', 'codex'), pair('codex', 'claude_code'));
+  assert.notEqual(pair('claude_code', 'codex'), pair('cursor', 'codex'));
+  assert.notEqual(pair('claude_code', 'codex'), pair());
   // A marketplace server added to the Kitden gateway is keyed by its row in the Add panel.
   assert.equal(keyFor({ action: 'gateway.add', targets: [], params: { server: 'db-tools@demo-market/db-query' } }), 'add:db-tools@demo-market/db-query');
   // A skill rule is keyed by its client, its item and its project: a second press replaces it.

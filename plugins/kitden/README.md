@@ -96,6 +96,8 @@ no telemetry.
 
 The Library map filters skills by kind of work using the names and descriptions Kitden
 already reads. Corrections stay in the browser. The plugin does not read them.
+The page also compares two clients using the local inventory. You can preview missing
+plugins and skills there. The plugin cannot apply those changes.
 
 What `kitden show` prints goes into the chat, so your agent and the company behind it see it,
 under their own privacy terms. This includes the folder path above. A path in your home folder

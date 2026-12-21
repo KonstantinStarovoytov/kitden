@@ -7,6 +7,13 @@ in private at https://github.com/KonstantinStarovoytov/kitden/security/advisorie
 
 Say what you did, what happened and which version you run (`kitden --version`).
 
+## Library comparisons
+
+The local server checks that both clients are available and rebuilds the choices for
+that pair at preview time. It refuses the whole selection if a chosen item is no longer
+available. A shared folder can affect another client. The preview includes its readers.
+Apply uses the same backup, verification and Undo as other Library changes.
+
 ## Library filters
 
 The map accepts only known task ids from the page address. Filtering skills and correcting

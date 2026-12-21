@@ -1323,7 +1323,7 @@ test("a project's own skill keeps its correction in that project only, after a r
 // Two clients compared on the map (library-compare.js): Details show the pair, with up to three
 // counts, while no card is open.
 const { differing } = await import('../../src/kitden/web/static/js/library-compare.js');
-const textOf = (title) => (typeof title === 'string' ? title : title.map((part) => (typeof part === 'string' ? part : part.textContent)).join(''));
+const textOf = (title) => title.map((part) => part.textContent || texts(part).at(-1)).join('');
 const pairCell = (s) => ({ state: s });
 // A pair's answer from the cells of each item: [id, Claude Code's state, Codex's state].
 const pairAnswer = (rows) => ({ groups: [{ items: rows.map(([id, cc, cx]) => ({ id, cells: { claude_code: pairCell(cc), codex: pairCell(cx) } })) }] });
@@ -1344,8 +1344,8 @@ test('two compared clients have one card with up to three counts', () => {
   assert.deepEqual(card.facts.map((f) => [f.label, f.value]), [['Only in Claude Code', '3'], ['Only in Codex', '2'], ['Other differences', '1']]);
   assert.deepEqual(card.actions, []);
   assert.deepEqual([card.more, card.why], [undefined, null]);
-  // The head shows the two clients' tiles.
-  assert.equal(card.tile.children.length, 2);
+  assert.equal(card.title[0].className, 'mirror-client');
+  assert.equal(card.title[2].className, 'mirror-client');
 });
 
 test('a count of 0 is left out, all 0 says Nothing differs, and no answer yet has no counts', () => {
@@ -1403,7 +1403,11 @@ test('a second client pressed opens the pair in Details, and its counts once the
     assert.ok(texts(drawer).includes('Comparison'));
     assert.ok(texts(drawer).includes(' ↔ '));
     assert.deepEqual(drawerFacts(), []);
+    const status = () => walk(drawer).find((n) => n.getAttribute('role') === 'status');
+    assert.ok(texts(status()).includes('Comparing plugins and skills…'));
+    assert.equal(walk(drawer).filter((n) => n.className === 'sk').length, 6);
     await answer(PAIR_ROWS);
+    assert.equal(status(), undefined);
     assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
     assert.deepEqual(drawerFacts(), ['Only in Claude Code', '1', 'Other differences', '1']);
     // The pair let go: nothing is selected, and Details close.
@@ -1690,5 +1694,45 @@ test('in a narrow window the filter is drawn and pressed, and the pair still ope
   } finally {
     state.task = '';
     globalThis.localStorage = pageStorage;
+  }
+});
+
+test('the comparison mirrors only offered items, in either direction, without moving the label', async () => {
+  await reset();
+  const before = { project: state.project, task: state.task };
+  const motion = reducedMotion.matches;
+  try {
+    Object.assign(state, { project: 'p1', task: '' });
+    reducedMotion.matches = true;
+    const shown = pairOf([['a', 'on', 'none'], ['b', 'none', 'on'], ['c', 'on', 'off'], ['d', 'on', 'none']]);
+    for (const { item } of shown.model.blocks) Object.assign(item, { name: item.id, kind: item.id === 'a' ? 'plugin' : 'skill' });
+    shown.diff.get('a').mirror = { key: 'plugin:a@demo:codex', to: 'codex' };
+    shown.diff.get('b').mirror = { key: 'skill:b:claude_code', to: 'claude_code', note: 'Cursor would load it twice.' };
+    const { list, after } = details.pairCard(shown);
+    const cells = walk(list).filter((n) => n.tagName === 'BUTTON');
+    assert.deepEqual(cells.map((n) => n.getAttribute('aria-label')), ['Add a to Codex', 'Add b to Claude Code']);
+    assert.ok(texts(list).includes('Off'));
+    const [all, preview] = after.children;
+    assert.equal(preview.disabled, true);
+    press(all);
+    await flush();
+    assert.equal(sent.length, 0);
+    assert.deepEqual(cells.map((n) => n.children[0].dataset.icon), ['puzzle', 'sparkles']);
+    assert.ok(cells.every((n) => n.getAttribute('aria-pressed') === 'true' && !n.animations.length));
+    assert.deepEqual(walk(list).filter((n) => n.classList.contains('checked')).map((n) => n.children[1].getAttribute('d')), ['M19 7L9 17L4 12', 'M4 12L9 17L19 7']);
+    press(cells[0]);
+    assert.equal(preview.textContent, 'Preview (1)');
+    press(preview);
+    await flush();
+    const [request] = sent.find((r) => r.url === '/api/batch/preview').body.requests;
+    assert.equal(request.kind, 'project.align');
+    assert.deepEqual(request.targets, [{ client: 'claude_code' }, { client: 'codex' }]);
+    assert.deepEqual(request.params, { project: 'p1', chosen: ['skill:b:claude_code'] });
+    state.task = 'testing';
+    assert.equal(details.pairCard(shown).list, undefined);
+  } finally {
+    Object.assign(state, before);
+    reducedMotion.matches = motion;
+    await reset();
   }
 });

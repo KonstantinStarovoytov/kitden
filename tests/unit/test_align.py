@@ -447,3 +447,73 @@ def test_add_missing_offers_your_skill_to_codex_beside_its_own_of_that_name(tmp_
     keys = {c["key"] for c in align["candidates"]}
     assert "skill:skill-creator:codex" in keys
     assert "skill:imagegen:claude_code" not in keys
+
+
+def test_pair_offers_only_the_user_copy_beside_a_built_in_skill(tmp_path):
+    home = own_skills_home(tmp_path, ".codex/skills")
+    with page_for(home, run=runner(home)) as page:
+        answer = page.get("/api/library-list?show=diff&pair=1&hidden=cursor").json()
+        rows = {
+            group["name"]: item
+            for group in answer["groups"]
+            for item in group["items"]
+            if item["name"] == "skill-creator"
+        }
+        assert "mirror" not in rows["Built into Codex"]
+        pick = rows["Your skills"]["mirror"]
+        assert pick["to"] == "claude_code"
+        assert pick["row"] == rows["Your skills"]["id"]
+
+    # A different folder now supplies the same name. The old pick must not copy it.
+    dest = home / ".agents/skills/skill-creator"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(home / ".codex/skills/skill-creator", dest)
+    with page_for(home, run=runner(home)) as page:
+        body = {
+            "action": "project.align",
+            "targets": [{"client": "codex"}, {"client": "claude_code"}],
+            "params": {"project": None, "chosen": [pick["key"]]},
+        }
+        reply = page.post("/api/changes/preview", json=body, headers=POST)
+        assert reply.status_code == 422
+        assert "The comparison changed" in reply.text
+
+
+@pytest.mark.parametrize("project", [True, False])
+def test_pair_offers_only_its_own_library_adds_and_keeps_shared_readers(home, project):
+    with page_for(home, run=runner(home)) as page:
+        picked = project_id(page, str(home / "work/api")) if project else None
+        query = {"show": "diff", "pair": "1", "hidden": "cursor"}
+        if picked:
+            query["project"] = picked
+        answer = page.get("/api/library-list", params=query).json()
+        options = {
+            i["mirror"]["key"]: i["mirror"]
+            for group in answer["groups"]
+            for i in group["items"]
+            if "mirror" in i
+        }
+        key = next(k for k, c in options.items() if c["name"] == "brandkit" and c["to"] == "codex")
+        assert all(c["kind"] in {"plugin", "skill"} for c in options.values())
+        assert all({c["from"], c["to"]} == {"claude_code", "codex"} for c in options.values())
+        body = {
+            "action": "project.align",
+            "targets": [{"client": "claude_code"}, {"client": "codex"}],
+            "params": {"project": picked, "chosen": [key]},
+        }
+        change = page.post("/api/changes/preview", json=body, headers=POST).json()
+        assert len(change["steps"]) == 1
+        assert change["steps"][0]["reaches"] == ["codex", "cursor"]
+        assert options[key]["note"] and "Cursor" in options[key]["note"]
+        assert all(c["kind"] != "mcp_server" for c in change["align"]["candidates"])
+        assert all("cursor" not in (c["from"], c["to"]) for c in change["align"]["candidates"])
+        for bad in [
+            "skill:pixel-art:claude_code",
+            "skill:brandkit:cursor",
+            "mcp_server:github:codex",
+        ]:
+            body["params"]["chosen"] = [key, bad]
+            assert page.post("/api/changes/preview", json=body, headers=POST).status_code == 422
+        body["params"]["chosen"] = [key]
+        body["targets"] = [{"client": "codex"}]
+        assert page.post("/api/changes/preview", json=body, headers=POST).status_code == 422

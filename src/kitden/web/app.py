@@ -1312,12 +1312,29 @@ def create_app(
             **_list_query(params),
         )
         # Whether "Add missing…" has anything to add: its review's own list (none with one client).
-        missing = True
+        pair = None
+        if show == "diff" and params.get("pair") == "1":
+            pair = {c["id"] for c in answer["columns"] if not c["hidden"]}
         try:
-            align_steps(state.inventory, adapters, path, _found_clients(), None)
-        except ValueError:  # "Nothing is missing."
-            missing = False
-        return JSONResponse({"project": project, **answer, "missing": missing})
+            _, listing = align_steps(state.inventory, adapters, path, _found_clients(), None, pair)
+        except ValueError:  # No available pair or nothing missing.
+            return JSONResponse({"project": project, **answer, "missing": False})
+        if pair is not None:
+            options = {c["row"]: c for c in listing["candidates"]}
+            for group in answer["groups"]:
+                for item in group["items"]:
+                    option = options.get(item["id"])
+                    if option:
+                        source = item["cells"].get(option["from"], {})
+                        target = item["cells"].get(option["to"], {})
+                        if (
+                            source.get("state") == "on"
+                            and target.get("state") == "none"
+                            and not source.get("stale_at")
+                            and not target.get("stale_at")
+                        ):
+                            item["mirror"] = option
+        return JSONResponse({"project": project, **answer, "missing": True})
 
     def _library_map(request, project, path):
         """The Library map: clients, plugins and skills by source, and what each plugin holds."""
@@ -1877,8 +1894,11 @@ def create_app(
             found = _found_clients()
             wanted = params.get("chosen")
             chosen = [str(k) for k in wanted] if isinstance(wanted, list) else None
+            pair = set(_clients(targets)) if targets else None
+            if pair is not None and (len(targets) != 2 or not chosen):
+                raise ValueError("Choose two clients and at least one item.")
             steps, align = await asyncio.to_thread(
-                align_steps, state.inventory, adapters, folder, found, chosen
+                align_steps, state.inventory, adapters, folder, found, chosen, pair
             )
             if not steps:
                 return Built(steps=[], align=align)
