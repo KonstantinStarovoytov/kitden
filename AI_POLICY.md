@@ -5,6 +5,11 @@
 They are welcome. Say in the pull request that AI helped. You must understand the code you
 send and answer questions about it yourself.
 
+## Library comparisons
+
+Kitden uses the local inventory to find plugins and skills missing from one of two
+clients. You choose the copies. No model sees the comparison or chooses what to add.
+
 ## Library filters
 
 Kitden matches words in skill names and descriptions to a fixed list on your computer.

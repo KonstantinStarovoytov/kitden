@@ -82,6 +82,16 @@ many are that client's ("3 of 55"). The Gateway's groups work the same way.
 Press one client and then another to keep only what those two do not have the same; a line shows
 which of them has each item. Press one of the two again, or press Escape, to go back.
 
+**Add missing plugins and skills to a pair.** In a wide window, clear the kind filter and
+compare two clients. In **Details**, press **+** in the empty cell to choose a copy for that
+client. The copy has an orange border and the arrow turns into a check. Press the copy to
+clear it, or use **Select all** to choose every available copy. An item marked **Off** stays off.
+
+**Preview** adds your choices to the tray. Check where each copy goes and which clients
+will see it. You can change the checks in the review. **Back** keeps the preview.
+**Apply** saves a backup, makes the changes and checks them. **Undo** restores the previous
+settings. In a narrow window, use **List** for **Add missing plugins and skills…** across all clients.
+
 | What | How to manage it |
 | --- | --- |
 | **Plugins and skills** | Use **+ Add**, or drag an item onto another client. Turn it on or off, choose its scope, or remove a copy in **Details**, where the client supports it. A Claude Code skill can also be off in one project only. A plugin that a project turns on, but that is not installed on this computer, shows as unknown. **Add missing plugins and skills…** fills gaps across clients. |

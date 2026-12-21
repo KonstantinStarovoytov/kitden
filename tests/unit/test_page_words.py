@@ -2099,6 +2099,14 @@ def test_a_project_can_be_aligned_in_one_review():
     assert "Not the same; not touched" in code and '"project.align"' in code
 
 
+def test_the_comparison_names_the_destination_and_waits_for_preview():
+    mirror = script("library-mirror.js")
+    assert "`Add ${item.name} to ${CLIENT_NAMES[offer.to]}`" in mirror
+    assert '"Clear selection" : "Select all"' in mirror
+    assert "`Preview (${chosen.size})`" in mirror
+    assert '"Apply"' not in mirror
+
+
 def test_add_missing_works_under_all_projects_too():
     # The List offers it in any scope; with no project the review is for all projects.
     library = script("library.js")

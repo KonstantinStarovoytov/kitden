@@ -12,6 +12,7 @@ import { kitDetails, listSkill } from "./library.js";
 import { initLibraryAdd } from "./library-add.js";
 import { isClient, pairCounts } from "./library-compare.js";
 import { addBody, decidedHere, lampOf, letGoPair, libraryPair, libraryThing, onLibrarySelect } from "./library-map.js";
+import { mirrorCard } from "./library-mirror.js";
 import { setTaskFix, taskFixes, taskKeys, unsureSkills } from "./library-tasks.js";
 import { copyBodies, offBodies, onBodies, removeBodies } from "./library-rules.js";
 import { closePanel, drawQuietly, floatsAt, followTray, isPanelOpen, keepFrom, panelState, review, stepTo, swapContent, technical, whenGone } from "./panel.js";
@@ -633,7 +634,7 @@ export function connectionCard({ from, to }, c) {
 
 // Two clients compared on the map: their names around a quiet arrow (a screen reader hears
 // "Claude Code and Codex"), their tiles, and how many of the items the map keeps are only in each
-// and off or not known in one (pairCounts). A count of 0 is left out. While the answer is read there are no counts yet. No action: the map is where to act.
+// and off or not known in one (pairCounts). Only the server can offer an add.
 const NOTHING_DIFFERS = "Nothing differs.";
 export function pairCard({ pair, diff, model }) {
   const [first, second] = pair.map((id) => id.replace(/^client:/, ""));
@@ -647,6 +648,11 @@ export function pairCard({ pair, diff, model }) {
   const rows = [[`Only in ${name(first)}`, counts.first], [`Only in ${name(second)}`, counts.second], ["Other differences", counts.other]];
   card.facts = rows.filter(([, count]) => count > 0).map(([label, count]) => ({ label, value: String(count) }));
   if (!card.facts.length) card.why = NOTHING_DIFFERS;
+  else if (!state.task) {
+    const items = model.blocks.filter((b) => b.id.startsWith("item:") && b.item && !b.rows && !b.wait);
+    const mirror = mirrorCard([first, second], items, diff, state.project || null, KIND_ICONS, showPair);
+    if (mirror) Object.assign(card, mirror);
+  }
   return card;
 }
 
@@ -660,8 +666,7 @@ function showPair() {
   }
   const card = pairCard(shown);
   const opened = openCard(card, { type: "library", id: "pair" }, () => showPair());
-  // The tile leaves with the card's head.
-  whenGone(card.tile, () => { if (!panelState.current) letGoPair(); });
+  whenGone(card.tile || card.list, () => { if (!panelState.current) letGoPair(); });
   return Promise.resolve(opened);
 }
 

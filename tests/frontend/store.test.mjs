@@ -587,18 +587,18 @@ test('loadCompare asks for the pair once, and again after a reload began', async
   const was = data.clients;
   try {
     data.clients = [{ id: 'claude_code' }, { id: 'codex' }, { id: 'cursor' }];
-    fetchAnswers({ '/api/library-list?show=diff&hidden=cursor': { rows: ['first'] }, '/api/library-list?show=diff&project=a&hidden=cursor': { rows: ['a'] } });
+    fetchAnswers({ '/api/library-list?show=diff&hidden=cursor&pair=1': { rows: ['first'] }, '/api/library-list?show=diff&project=a&hidden=cursor&pair=1': { rows: ['a'] } });
     go('library');
     setCompare(['client:claude_code', 'client:codex']);
     asked.length = 0;
     assert.equal(compareNow(), null);
     assert.deepEqual(await loadCompare(), { rows: ['first'] });
     assert.deepEqual(await loadCompare(), { rows: ['first'] });
-    assert.deepEqual(asked, ['/api/library-list?show=diff&hidden=cursor']);
+    assert.deepEqual(asked, ['/api/library-list?show=diff&hidden=cursor&pair=1']);
     assert.deepEqual(compareNow(), { rows: ['first'] });
     // A reload began: the next call asks again, and the old answer shows until the new one is in.
     freshness.reloadStartedAt = performance.now();
-    fetchAnswers({ '/api/library-list?show=diff&hidden=cursor': { rows: ['second'] } });
+    fetchAnswers({ '/api/library-list?show=diff&hidden=cursor&pair=1': { rows: ['second'] } });
     const again = loadCompare();
     assert.deepEqual(compareNow(), { rows: ['first'] });
     assert.deepEqual(await again, { rows: ['second'] });
@@ -607,9 +607,9 @@ test('loadCompare asks for the pair once, and again after a reload began', async
     // A project picked goes with the question; the answer for another project is not shown.
     state.project = 'a';
     assert.equal(compareNow(), null);
-    fetchAnswers({ '/api/library-list?show=diff&project=a&hidden=cursor': { rows: ['a'] } });
+    fetchAnswers({ '/api/library-list?show=diff&project=a&hidden=cursor&pair=1': { rows: ['a'] } });
     assert.deepEqual(await loadCompare(), { rows: ['a'] });
-    assert.equal(asked.at(-1), '/api/library-list?show=diff&project=a&hidden=cursor');
+    assert.equal(asked.at(-1), '/api/library-list?show=diff&project=a&hidden=cursor&pair=1');
   } finally {
     data.clients = was;
     setCompare(null);
@@ -625,7 +625,7 @@ test('an answer that comes after the pair changed resolves null and is not kept'
   globalThis.fetch = (url, options) => held.then(() => plain(url, options));
   try {
     data.clients = [{ id: 'claude_code' }, { id: 'codex' }, { id: 'cursor' }];
-    fetchAnswers({ '/api/library-list?show=diff&hidden=claude_code': { rows: ['late'] } });
+    fetchAnswers({ '/api/library-list?show=diff&hidden=claude_code&pair=1': { rows: ['late'] } });
     go('library');
     setCompare(['client:codex', 'client:cursor']);
     const late = loadCompare();
@@ -646,7 +646,7 @@ test('before the clients are read, loadCompare asks nothing and keeps nothing', 
   const was = data.clients;
   try {
     data.clients = null;
-    fetchAnswers({ '/api/library-list?show=diff': { rows: ['every client'] } });
+    fetchAnswers({ '/api/library-list?show=diff&pair=1': { rows: ['every client'] } });
     go('library');
     setCompare(['client:claude_code', 'client:codex']);
     asked.length = 0;
@@ -655,9 +655,9 @@ test('before the clients are read, loadCompare asks nothing and keeps nothing', 
     assert.equal(compareNow(), null);
     // Once they are in, it asks with the other clients left out.
     data.clients = [{ id: 'claude_code' }, { id: 'codex' }, { id: 'cursor' }];
-    fetchAnswers({ '/api/library-list?show=diff&hidden=cursor': { rows: ['pair'] } });
+    fetchAnswers({ '/api/library-list?show=diff&hidden=cursor&pair=1': { rows: ['pair'] } });
     assert.deepEqual(await loadCompare(), { rows: ['pair'] });
-    assert.deepEqual(asked, ['/api/library-list?show=diff&hidden=cursor']);
+    assert.deepEqual(asked, ['/api/library-list?show=diff&hidden=cursor&pair=1']);
   } finally {
     data.clients = was;
     setCompare(null);

@@ -9,6 +9,9 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Add missing plugins and skills from a comparison.** Pick the empty cells for two
+  clients on the Library map and preview the copies together. Apply and Undo use the tray (#393).
+
 - **Gateway sign-ins keep refreshing with mcp 2.4:** a sign-in saved before 1.2.0 refreshes as
   before instead of asking to sign in again. In Safari, a part reached with Tab in Share setup
   is no longer hidden under Download, and the map and the pointer dots no longer cause a page error when the window changes size.

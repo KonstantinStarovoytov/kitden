@@ -45,7 +45,7 @@ export function differing(answer, pair) {
       const stale = [first, second].some((client) => (entry.cells[client] || {}).stale_at);
       const same = classOf(state(first)) !== null && classOf(state(first)) === classOf(state(second));
       const inside = (entry.parts || []).length > 0 && !stale && same;
-      diff.set(entry.id, { cells: entry.cells, inside });
+      diff.set(entry.id, { cells: entry.cells, inside, mirror: entry.mirror });
     }
   }
   return diff;

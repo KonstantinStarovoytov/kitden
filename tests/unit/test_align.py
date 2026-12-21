@@ -447,3 +447,44 @@ def test_add_missing_offers_your_skill_to_codex_beside_its_own_of_that_name(tmp_
     keys = {c["key"] for c in align["candidates"]}
     assert "skill:skill-creator:codex" in keys
     assert "skill:imagegen:claude_code" not in keys
+
+
+@pytest.mark.parametrize("project", [True, False])
+def test_pair_offers_only_its_own_library_adds_and_keeps_shared_readers(home, project):
+    with page_for(home, run=runner(home)) as page:
+        picked = project_id(page, str(home / "work/api")) if project else None
+        query = {"show": "diff", "pair": "1", "hidden": "cursor"}
+        if picked:
+            query["project"] = picked
+        answer = page.get("/api/library-list", params=query).json()
+        options = {
+            i["mirror"]["key"]: i["mirror"]
+            for group in answer["groups"]
+            for i in group["items"]
+            if "mirror" in i
+        }
+        key = "skill:brandkit:codex"
+        assert key in options
+        assert all(c["kind"] in {"plugin", "skill"} for c in options.values())
+        assert all({c["from"], c["to"]} == {"claude_code", "codex"} for c in options.values())
+        body = {
+            "action": "project.align",
+            "targets": [{"client": "claude_code"}, {"client": "codex"}],
+            "params": {"project": picked, "chosen": [key]},
+        }
+        change = page.post("/api/changes/preview", json=body, headers=POST).json()
+        assert len(change["steps"]) == 1
+        assert change["steps"][0]["reaches"] == ["codex", "cursor"]
+        assert options[key]["note"] and "Cursor" in options[key]["note"]
+        assert all(c["kind"] != "mcp_server" for c in change["align"]["candidates"])
+        assert all("cursor" not in (c["from"], c["to"]) for c in change["align"]["candidates"])
+        for bad in [
+            "skill:pixel-art:claude_code",
+            "skill:brandkit:cursor",
+            "mcp_server:github:codex",
+        ]:
+            body["params"]["chosen"] = [key, bad]
+            assert page.post("/api/changes/preview", json=body, headers=POST).status_code == 422
+        body["params"]["chosen"] = [key]
+        body["targets"] = [{"client": "codex"}]
+        assert page.post("/api/changes/preview", json=body, headers=POST).status_code == 422

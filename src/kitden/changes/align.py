@@ -115,6 +115,7 @@ def align_steps(
     project: str | None,
     found: set[str],
     chosen: list[str] | None,
+    pair: set[str] | None = None,
 ) -> tuple[list[Step], dict]:
     """Every plugin, skill and MCP server one found client loads in `project` and another
     lacks, as candidates; the steps add the chosen ones. With `project` None (All projects):
@@ -123,8 +124,13 @@ def align_steps(
     not offered. With `chosen` None, an add that makes a duplicate (a name in another case,
     here or earlier in the list, a skill a reader already has, or under All projects one the
     client has in some project) is unchecked."""
-    kinds = KINDS if project else ALL_KINDS
-    clients = [c for c in CLIENTS if c in found and c in adapters]
+    # The map compares plugins and skills in one pair. Keep every reader of a shared
+    # folder in the duplicate checks and in the preview, even outside that pair.
+    readers_found = [c for c in CLIENTS if c in found and c in adapters]
+    if pair is not None and (len(pair) != 2 or not pair.issubset(readers_found)):
+        raise ValueError("Choose two available clients.")
+    kinds = KINDS if project and pair is None else ALL_KINDS
+    clients = [c for c in readers_found if pair is None or c in pair]
     views = {
         c: [i for i in effective_view(inventory, c, project).items if i.kind in kinds]
         for c in clients
@@ -136,7 +142,7 @@ def align_steps(
             # Codex's own skill is another skill than yours of its name (as on the List).
             if i.client == c and i.project in (None, project) and not is_built_in(i)
         }
-        for c in clients
+        for c in readers_found
     }
     # Under All projects: what a client has only in some project, by the first such folder. An
     # all-projects copy for it would load twice there, so it starts unchecked.
@@ -239,6 +245,12 @@ def align_steps(
                     )
                     built.append(steps)
 
+    if (
+        pair is not None
+        and chosen is not None
+        and set(chosen) != {c["key"] for c in candidates if c["chosen"]}
+    ):
+        raise ValueError("The comparison changed. Compare the clients again.")
     steps: list[Step] = []
     marketplaces: set[tuple] = set()
     # A skill -> the clients a copy made here reaches, and that copy's place.

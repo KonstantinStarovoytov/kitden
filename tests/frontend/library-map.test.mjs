@@ -1160,7 +1160,7 @@ test('Collapse folds a source back, and focus goes to its stack', () => {
 const { libraryPair, onLibrarySelect } = await import('../../src/kitden/web/static/js/library-map.js');
 const { freshness, loadCompare } = await import('../../src/kitden/web/static/js/store.js');
 const cell = (s) => ({ state: s });
-const PAIR_URL = '/api/library-list?show=diff&hidden=cursor';
+const PAIR_URL = '/api/library-list?show=diff&hidden=cursor&pair=1';
 // What Claude Code and Codex of the medium sample do not have the same.
 const PAIR_LIST = { groups: [{ items: [
   { id: 'p1', cells: { claude_code: cell('none'), codex: cell('off') } },
@@ -1340,7 +1340,7 @@ test('a third client takes the place of the one picked first', async () => {
     await answer(PAIR_LIST);
     await press('client:cursor');
     assert.equal(state.compare, 'codex,cursor');
-    assert.deepEqual(lists(asked), [PAIR_URL, '/api/library-list?show=diff&hidden=claude_code']);
+    assert.deepEqual(lists(asked), [PAIR_URL, '/api/library-list?show=diff&hidden=claude_code&pair=1']);
     assert.ok(looks(box, 'client:cursor').includes('selected') && !looks(box, 'client:claude_code').includes('selected'));
   });
 });
@@ -1488,7 +1488,7 @@ test('another project picked keeps the pair and asks for it there', async () => 
       renderLibrary(main, { again: true });
       await flush();
       assert.equal(state.compare, 'claude_code,codex');
-      assert.equal(lists(asked).at(-1), '/api/library-list?show=diff&project=a&hidden=cursor');
+      assert.equal(lists(asked).at(-1), '/api/library-list?show=diff&project=a&hidden=cursor&pair=1');
       await answer({ groups: [{ items: PAIR_LIST.groups[0].items.filter((i) => i.id === 'p2') }] });
       assert.ok(node(box, 'block:item:p2'));
       assert.equal(node(box, 'block:item:p1'), null);

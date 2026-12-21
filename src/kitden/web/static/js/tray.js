@@ -132,7 +132,10 @@ export function keyFor(body) {
   if (action === "gateway.rule") return `rule:${params.server}/${params.tool}@${params.project || ""}`;
   if (action === "gateway.strict") return `strict:${params.server}`;
   if (action === "gateway.move_out") return `moveout:${params.server}`;
-  if (action === "project.align") return `align:${params.project || ""}`;
+  if (action === "project.align") {
+    const pair = targets.map((t) => t.client).sort().join(",");
+    return `align:${params.project || ""}${pair ? ":" + pair : ""}`;
+  }
   if (action === "gateway.add") return `add:${params.server}`;
   if (action === "gateway.sign_in") return `signin:${params.server}`;
   if (action === "gateway.access") return `access:${params.server}/${params.field}/${params.name}`;

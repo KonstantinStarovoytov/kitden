@@ -560,7 +560,7 @@ export function loadCompare() {
   const hidden = (data.clients || []).map((c) => c.id).filter((id) => !ids.includes(id)).join(",");
   const began = performance.now();
   const gone = () => compareKey() !== key;
-  const read = getJson(`/api/library-list${query({ show: "diff", project: state.project, hidden })}`).then((answer) => {
+  const read = getJson(`/api/library-list${query({ show: "diff", project: state.project, hidden, pair: 1 })}`).then((answer) => {
     if (gone()) return null;
     // A newer read for the same pair answered first: its answer stays.
     if (compareRead.key === key && compareRead.at > began) return compareRead.answer;

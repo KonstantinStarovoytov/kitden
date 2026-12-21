@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-123 cases with a test · 8 with no test yet.
+124 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -2153,7 +2153,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Compare two clients</b> · 4</summary>
+<summary><b>Compare two clients</b> · 5</summary>
 
 <details>
 <summary>L113. Two clients pressed keep only what they do not have the same</summary>
@@ -2200,6 +2200,22 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Open **Library** on the map; press **Claude Code**, then **Codex** | Details show "Only in Claude Code" with a count |
 | 2 | Drag the superpowers card onto **Codex**; press **Apply** | **Undo** shows; the superpowers card leaves; "Only in Claude Code" is one less; both clients stay selected |
 | 3 | Press **Undo** in the toast | The superpowers card is back; the count is as in step 1 |
+
+</details>
+<details>
+<summary>L123. Add a missing plugin from the comparison</summary>
+
+**Why** A comparison should add only the chosen items to the right client.<br>
+**Test:** `test_library_compare.py::test_mirror_previews_one_plugin_and_undo_restores_the_gap`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Compare Claude Code and Codex. Press Enter on the plus for superpowers in Codex | The two cells show the same name and plugin icon with a check between them |
+| 2 | Press Space, then **Select all** and **Clear selection** | Preview waits for a choice |
+| 3 | Choose superpowers and press **Preview (1)** | One item is checked. Cursor has no group |
+| 4 | Press **Back** and **Show changes** | The selected copy stays in preview and the review opens again |
+| 5 | Press **Apply**, then **Undo** | The gap goes away, then comes back |
 
 </details>
 <details>
