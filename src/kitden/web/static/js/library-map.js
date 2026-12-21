@@ -10,14 +10,15 @@ import { aimClient, aimWords, covered, dropOnClient, flyGhost, follow, liftGhost
 import { drawChip, revealMatch } from "./map-page.js";
 import { compareTree, differing, keepTree, nextPair } from "./library-compare.js";
 import { linkRemoval } from "./library-rules.js";
-import { fixedTasks, TASK_ICONS, taskItems, taskLabel, tasksHere } from "./library-tasks.js";
+import { fixedTasks, kindLabel, kindRows, taskItems } from "./library-tasks.js";
 import { mapView } from "./map-view.js";
 import { afterOldPage, rise, riseHead } from "./motion.js";
-import { banner, CLIENT_NAMES, folderName, mark, ORIGIN_WORDS, scopeBar, setHint, skeleton, STATE_WORDS } from "./parts.js";
+import { banner, chatMenu, CLIENT_NAMES, folderName, mark, ORIGIN_WORDS, scopeBar, setHint, skeleton, STATE_WORDS } from "./parts.js";
 import { busy, comparePair, compareNow, current, currentError, data, loadCompare, projectPath, retry, setCompare, setTask, state, viewMode } from "./store.js";
 import { say } from "./toast.js";
 import { addToTray, IN_PREVIEW_MARK, inTray, keyFor, LEAVES, linksWait, onTray, rowsAbout, TAKE_OUT, takeOut, toggleInTray, tray } from "./tray.js";
 
+// The sentence under the List's title (library.js); the Map has none.
 export const LEDE = "The plugins and skills your agents load, and where each comes from.";
 const MAP_HINT = "Point at a link: its × removes a plugin from that client, or turns a skill off there · drag a plugin onto a client to add it there · + adds it for all projects · click anything for its Details";
 // The map's columns at x 0, 300 and 550 (the mockup's 0, 250 and 500, with the client column 50
@@ -58,8 +59,11 @@ const CLICK_OUT = "Click to take it out.";
 const ALL_PROJECTS_LOWER = "all projects";
 // Where the cards would be when the two compared clients have everything the same.
 const NOTHING_DIFFERS = "Nothing differs";
-// The spoken name of the row of task icons; the row itself has no words.
+// The filter's funnel in the top search box: its title and spoken name, and the chip's ×.
 const FILTER = "Filter";
+const REMOVE_FILTER = "Remove filter";
+// The id of the chip's name, which describes the funnel while a kind is on.
+const CHIP_NAME = "filter-kind";
 
 // Map or List: the address's choice, else the Map at any size (viewMode).
 export function libraryMode() {
@@ -387,9 +391,10 @@ function shownTree() {
   return answer ? listed : { model: null, answer: null };
 }
 
-// The List draws: the next Map is a new one, with an entrance.
+// The List draws: the next Map is a new one, with an entrance, and the filter leaves the search box.
 export function leaveLibraryMap() {
   onMap.view = null;
+  takeFilterOut();
 }
 
 // Map | List lets go of what the map has selected, and of the pair whole (`pair`): Details close
@@ -403,23 +408,20 @@ export function letGoLibraryMap({ pair = false } = {}) {
   } else if (onMap.selected) letGo();
 }
 
-// Draws the Map under the page head (`head`, library.js): the lede with the filter's icons, the
-// scope bar and the map, and the hint line. It returns what the top search lights, for the chip
+// Draws the Map under the page head (`head`, library.js): the scope bar, the map and the hint line,
+// and the filter in the top search box. It returns what the top search lights, for the chip
 // (chipFound), or null.
 // `switched`: Map | List brought it, so it comes in as one piece instead of its entrance. `rows`:
 // the List's plain rows of the project shown, which the filter reads (null while they are read).
 export function renderLibraryMap(main, { head, again = false, switched = false, rows = null } = {}) {
   // A new visit starts a new map, also when it first waits for the answer.
   if (!again) leaveLibraryMap();
-  const lede = el("p", "lede", LEDE);
   // The project goes by its folder name, as in the project picker.
   const scope = scopeBar(folderName(projectPath()));
   const answer = current("libraryMap");
-  const here = answer ? tasksShown(rows) : [];
-  const row = here.length ? taskRow(here) : null;
-  const line = row ? ledeLine(lede, row) : lede;
-  main.append(...[line, scope].filter(Boolean));
-  riseHead(head, line, scope, { again });
+  drawFilter(answer ? kindsShown(rows) : []);
+  if (scope) main.append(scope);
+  riseHead(head, null, scope, { again });
   if (!answer) {
     main.append(currentError("libraryMap") ? banner("the library map", retry) : skeleton("card", 2));
     return null;
@@ -452,11 +454,10 @@ export function renderLibraryMap(main, { head, again = false, switched = false, 
   // The address let the pair go (Back, an edited address): its Details close.
   else if (paired && !onMap.pair && !onMap.selected && selectHook) selectHook(null);
   // A card or a link the filter hides now (a correction in its Details) is let go: Details hear it,
-  // and focus goes to the filter's icon that is on, not to the page.
+  // and focus goes to the funnel, not to the page.
   else if (had && !onMap.selected && onMap.task && shownIn(onMap.full, had) && selectHook) {
     selectHook(onMap.pair ? "pair" : null);
-    const on = row && [...row.children].find((n) => n.getAttribute("aria-pressed") === "true");
-    if (on) on.focus({ preventScroll: true });
+    focusFunnel();
   }
   return chipFound(onMap.found);
 }
@@ -524,18 +525,18 @@ function keepFolds(on) {
   }
 }
 
-// The filter by kind of work. The tasks that keep a skill in the List's plain rows, in the
-// menu's order (library-tasks.js, with the person's corrections): the List and the map never
-// disagree. A task on that keeps none here goes from the address. Until this project's rows are
-// read there is no filter, and the task on stays: the last rows are kept only while new ones of
+// The filter by kind of work. The kinds that keep a skill in the List's plain rows, in the menu's
+// order, then Other (library-tasks.js, with the person's corrections): the List and the map never
+// disagree. A kind on that keeps none here goes from the address. Until this project's rows are
+// read there is no filter, and the kind on stays: the last rows are kept only while new ones of
 // the same project are read.
-function tasksShown(rows) {
+function kindsShown(rows) {
   if (rows || !onMap.view) onMap.rows = rows ? { answer: rows, project: state.project } : null;
   const answer = rowsHere();
   if (!answer) return [];
-  const here = tasksHere(answer, fixedTasks(answer, state.project));
-  if (state.task && !here.includes(state.task)) setTask("");
-  return here;
+  const kinds = kindRows(answer, fixedTasks(answer, state.project));
+  if (state.task && !kinds.some((kind) => kind.id === state.task)) setTask("");
+  return kinds;
 }
 
 // The rows kept, while they are of the project shown; else null.
@@ -548,38 +549,89 @@ function taskIds() {
   return taskItems(answer, state.task, fixedTasks(answer, state.project));
 }
 
-// The lede and the filter's row on one line, which wraps in a narrow window.
-function ledeLine(lede, row) {
-  const line = el("div", "lede-line");
-  line.append(lede, row);
-  return line;
-}
-
-// One icon button per task in `here`, with no words: its title and spoken name are the task's
-// label. The one on is pressed.
-function taskRow(here) {
-  const row = el("div", "task-icons");
-  row.setAttribute("role", "group");
-  row.setAttribute("aria-label", FILTER);
-  for (const id of here) {
-    const node = button("", () => pressTask(id, node), "btn small toggle");
-    node.append(icon(TASK_ICONS[id], 16));
-    node.title = taskLabel(id);
-    node.setAttribute("aria-label", taskLabel(id));
-    node.setAttribute("aria-pressed", String(state.task === id));
-    node.dataset.focus = `task:${id}`;
-    row.append(node);
+// The filter in the top search box (index.html label.search), the map's own: a funnel at its end
+// opens the menu of `kinds`, and while a kind is on a chip with its name stands before the text.
+// The map puts them in as it draws, and takes them out with no kinds and once it leaves (the List,
+// another page). They stay as they are while the kinds and the kind on do, so focus and an open
+// menu stay too.
+const inSearch = { kinds: null, task: "", menu: null, chip: null, watching: false };
+function drawFilter(kinds) {
+  const input = $("#q");
+  if (!input || !kinds.length) {
+    takeFilterOut();
+    return;
   }
-  return row;
+  watchPage();
+  const same = inSearch.menu && inSearch.menu.isConnected && JSON.stringify([inSearch.kinds, inSearch.task]) === JSON.stringify([kinds, state.task]);
+  if (same) return;
+  const within = (part) => Boolean(part && part.contains(document.activeElement));
+  const inMenu = within(inSearch.menu);
+  const onChip = within(inSearch.chip);
+  takeFilterOut();
+  inSearch.kinds = kinds;
+  inSearch.task = state.task;
+  inSearch.menu = funnelMenu(kinds);
+  input.parentNode.append(inSearch.menu);
+  if (state.task) {
+    inSearch.chip = filterChip(state.task);
+    input.parentNode.insertBefore(inSearch.chip, input);
+    // The funnel says which kind is on: a screen reader hears the chip's name after "Filter".
+    inSearch.menu.firstElementChild.setAttribute("aria-describedby", CHIP_NAME);
+  }
+  // Focus stays in the search box: on the new × while there is a chip, else on the funnel.
+  if (onChip && inSearch.chip) inSearch.chip.lastElementChild.focus({ preventScroll: true });
+  else if (inMenu || onChip) focusFunnel();
 }
 
-// A press on a task's icon turns its filter on, or off when it is on; the map draws again from the
-// rows it has, with no request. Focus stays on the icon.
-function pressTask(id, node) {
-  setTask(state.task === id ? "" : id);
-  for (const one of node.parentNode.children) one.setAttribute("aria-pressed", String(one.dataset.focus === `task:${state.task}`));
+function takeFilterOut() {
+  for (const part of [inSearch.menu, inSearch.chip]) if (part) part.remove();
+  Object.assign(inSearch, { kinds: null, task: "", menu: null, chip: null });
+}
+
+// Another page drawn in the map's place takes the filter out of the search box.
+function watchPage() {
+  const page = $("#main");
+  if (inSearch.watching || !page) return;
+  inSearch.watching = true;
+  new MutationObserver(() => {
+    if (!mapShows()) takeFilterOut();
+  }).observe(page, { childList: true });
+}
+
+// The funnel and its menu (parts.js chatMenu): each kind's name and count, no icons, a line before
+// Other; the kind on is marked, and the funnel looks pressed. The search box is a label: a press
+// in the menu must not go on to the search text.
+function funnelMenu(kinds) {
+  const rows = () => kinds.map((kind) => ({ ...kind, icon: null, line: kind.id === "other" && kinds.length > 1 }));
+  const menu = chatMenu(FILTER, rows, state.task || null, (id) => setKind(state.task === id ? "" : id), "filter:kind", { id: "kinds", name: FILTER, className: "filter-funnel", iconOnly: "funnel" });
+  menu.classList.add("filter-pick");
+  if (state.task) menu.firstElementChild.classList.add("chosen");
+  menu.addEventListener("click", (event) => event.preventDefault());
+  return menu;
+}
+
+// The chip of the kind on: its name, and a × that turns the filter off.
+function filterChip(task) {
+  const chip = el("span", "filter-chip");
+  const off = button("", () => setKind(""), "filter-chip-x");
+  off.append(icon("x", 11));
+  off.setAttribute("aria-label", REMOVE_FILTER);
+  off.dataset.focus = "filter:remove";
+  const name = el("span", null, kindLabel(task));
+  name.id = CHIP_NAME;
+  chip.append(name, off);
+  return chip;
+}
+
+const focusFunnel = () => inSearch.menu && inSearch.menu.firstElementChild.focus({ preventScroll: true });
+
+// A kind turns on ("" turns the filter off): the map draws again from the rows it has, with no
+// request, and focus goes to the funnel.
+function setKind(id) {
+  setTask(id);
+  drawFilter(inSearch.kinds || []);
   refreshPair();
-  node.focus({ preventScroll: true });
+  focusFunnel();
 }
 
 // The tree has this block or link.

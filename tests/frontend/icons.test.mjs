@@ -77,9 +77,9 @@ test('a name from Object.prototype is not an icon', () => {
   }
 });
 
-test('the module holds the 60 icons, sorted, as shape data', () => {
+test('the module holds the 57 icons, sorted, as shape data', () => {
   const names = Object.keys(ICONS);
-  assert.equal(names.length, 60);
+  assert.equal(names.length, 57);
   assert.deepEqual(names, [...names].sort());
   for (const shapes of Object.values(ICONS)) {
     assert.ok(Array.isArray(shapes) && shapes.length > 0);
@@ -94,21 +94,8 @@ test('the module holds the 60 icons, sorted, as shape data', () => {
   }
 });
 
-test('cog-cycle is refresh-cw with a cog of eight teeth inside', () => {
-  const shapes = ICONS['cog-cycle'];
-  assert.equal(shapes.length, 13);
-  assert.deepEqual(shapes.map(([tag]) => tag), [...Array(4).fill('path'), 'circle', ...Array(8).fill('path')]);
-  assert.deepEqual(shapes.slice(0, 4).map(([, attrs]) => attrs.d), [
-    'M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8', 'M21 3v5h-5',
-    'M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16', 'M8 16H3v5',
-  ]);
-  assert.deepEqual(shapes[4][1], { cx: '12', cy: '12', r: '3.2' });
-  // Each tooth runs out from radius 3.2 to 4.9 at 0°, 45°, … 315°.
-  shapes.slice(5).forEach(([, { d }], n) => {
-    const [x1, y1, x2, y2] = d.match(/-?\d+(\.\d+)?/g).map(Number);
-    const angle = (n * Math.PI) / 4;
-    const at = (r) => [12 + r * Math.cos(angle), 12 + r * Math.sin(angle)].map((v) => Math.round(v * 100) / 100);
-    assert.deepEqual([x1, y1], at(3.2), d);
-    assert.deepEqual([x2, y2], at(4.9), d);
-  });
+test('funnel and share are Lucide shapes; the five icons of the old filter row are gone', () => {
+  assert.deepEqual(ICONS.funnel, [['path', { d: 'M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z' }]]);
+  assert.deepEqual(ICONS.share, [['path', { d: 'M12 2v13' }], ['path', { d: 'm16 6-4-4-4 4' }], ['path', { d: 'M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8' }]]);
+  for (const name of ['palette', 'git-pull-request', 'clipboard-check', 'book-open', 'cog-cycle']) assert.equal(name in ICONS, false, name);
 });

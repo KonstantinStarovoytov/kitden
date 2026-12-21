@@ -773,7 +773,7 @@ def test_keys_only_share_download_and_escape_back(browser, sender):
         page.get_by_role("link", name="Library", exact=True).click()
         pick_page_project(page, sender, "website")
         page.locator("body").click(position={"x": 5, "y": 5})
-        tab_to(page, "a.textContent === 'Share setup…'")
+        tab_to(page, f"a.getAttribute('aria-label') === {json.dumps(SHARE)}")
         page.keyboard.press("Enter")
         panel = page.locator("#drawer")
         expect(panel.get_by_role("heading", name="Share setup")).to_be_visible()

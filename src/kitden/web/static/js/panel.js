@@ -171,7 +171,7 @@ function asDialog(drawer) {
 
 // The page's head: its title, lede and scope line, and the Library's tabs. What comes after it is
 // the stage (the map, a list); the floating panel starts level with its top.
-const HEAD = "h1, .page-head, .lede, .lede-line, .scope-bar, .tabs";
+const HEAD = "h1, .page-head, .lede, .scope-bar, .tabs";
 const UNDER_BAR = 22;
 
 // The floating panel's top in the window: level with the stage's top (`stage`), so it follows the

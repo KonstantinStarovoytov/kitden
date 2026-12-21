@@ -323,14 +323,6 @@ h2 { font-size: 13px; margin: 0 0 8px; font-weight: 600; }
 .hint-band:has(> #hint:not([hidden]))::before { content: ""; position: absolute; left: -22px; right: -22px; bottom: 0; height: 56px; background: linear-gradient(to bottom, transparent, var(--canvas) 40%); pointer-events: none; }
 .hint-band:has(> #hint.folded)::before { content: none; }
 .lede.fresh { animation: rise 320ms var(--ease-out) both; }
-/* The Library map's filter: the lede and a row of task icons on one line, the row at its right; in
-   a narrow window the row wraps under the lede. The line keeps the lede's own space around it. Each
-   icon is a small toggle, 30 × 28 with a 16 px icon and no words; the toggle's pressed look is the
-   page's own (.btn.toggle below). */
-.lede-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 4px 0 18px; }
-.lede-line > .lede { margin: 0; }
-.task-icons { display: flex; gap: 4px; }
-.task-icons > .btn.small { width: 30px; height: 28px; padding: 0; justify-content: center; color: var(--ink-2); }
 
 /* Controls */
 .btn { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 7px; border: 1px solid var(--wire); background: var(--panel-raised); color: var(--ink); font-size: 12px; font-weight: 500; white-space: nowrap; text-decoration: none; cursor: pointer; transition: background-color var(--t-fast) ease, border-color var(--t-fast) ease, color var(--t-fast) ease, transform 260ms var(--spring), opacity var(--t-fast) ease; }
@@ -357,13 +349,30 @@ h2 { font-size: 13px; margin: 0 0 8px; font-weight: 600; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .kbd { font-family: var(--mono); font-size: 11px; padding: 0 5px; border: 1px solid var(--wire); border-radius: 4px; color: var(--ink-3); }
 .search { flex: 1; min-width: 80px; max-width: 420px; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 0; border-radius: 7px; color: var(--ink-3); }
-.search input { align-self: stretch; border: 0; background: transparent; outline: none; flex: 1; min-width: 0; font-size: 12px; color: var(--ink); }
+.search input { align-self: stretch; border: 0; background: transparent; outline: none; flex: 1; min-width: 6ch; font-size: 12px; color: var(--ink); }
 .search input::placeholder { color: var(--ink-3); }
 .search input::-webkit-search-cancel-button { display: none; }
 /* How many blocks a search finds on a map page. A live region, so it stays in the page when empty: it
    only gives back the gap before it. */
 .find-chip { flex: none; color: var(--ink-2); font-size: 12px; white-space: nowrap; }
 .find-chip:empty { margin-left: -8px; }
+/* The Library map's filter in the search box (library-map.js): a funnel at its end, 26 × 24 with a
+   14 px icon and no frame, pressed while a kind is on; its menu of kinds (the chat menu's look,
+   200 px) opens under it at the right; the kind on is a chip before the text, 12 px on the accent
+   tint of a pressed toggle, with a ×. */
+.ctx-tagbox.filter-pick { flex: none; margin-right: -4px; font-size: inherit; text-align: left; }
+.filter-funnel { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--ink-3); cursor: pointer; transition: background-color var(--t-fast) ease, color var(--t-fast) ease; }
+.filter-funnel:hover, .filter-funnel[aria-expanded="true"] { background: var(--dim); color: var(--ink-2); }
+.filter-funnel.chosen { border-color: color-mix(in srgb, var(--route) 40%, var(--wire)); background: var(--route-soft); color: var(--route); }
+.filter-pick > .where-menu { width: 200px; }
+.where-line { flex: none; height: 1px; margin: 4px 6px; background: var(--wire); }
+.filter-chip { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 4px; max-width: 45%; padding: 2px 3px 2px 7px; border-radius: 6px; background: var(--route-soft); color: var(--route); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.filter-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.filter-chip-x { display: grid; place-items: center; flex: none; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; cursor: pointer; }
+.filter-chip-x:hover { background: color-mix(in srgb, var(--route) 18%, transparent); }
+/* The search text keeps room for 6 letters: the chip gives way first (its name ends in "…", its ×
+   stays), and "/" hides while the chip shows. */
+.search:has(> .filter-chip) > .kbd { display: none; }
 .where-box { position: relative; display: flex; align-items: center; min-width: 0; max-width: 380px; margin-left: -8px; }
 .where-pick { display: flex; min-width: 0; }
 .where { display: flex; align-items: center; gap: 7px; min-width: 0; max-width: 300px; height: 32px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-3); font-size: 12px; white-space: nowrap; cursor: pointer; transition: background-color var(--t-fast) ease; }
@@ -600,6 +609,9 @@ div.map .block.page .block-label { color: var(--ink-4); }
 /* The page's add button sits beside Map | List, 8 px from it, as tall as it; a narrow head wraps the actions, right-aligned. */
 .head-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-left: auto; }
 .head-actions > .btn.add { padding-block: 6px; }
+/* The Library's Share setup… and + Add: an icon alone, 30 × 28 with a 16 px icon. */
+.head-actions > .btn.icon { width: 30px; height: 28px; padding: 0; justify-content: center; }
+.head-actions > .btn.icon:not(.add) { color: var(--ink-2); }
 .s-via { color: var(--lamp-off); }
 .s-done { color: var(--lamp-on); } .s-done .dot::after { transform: scale(1); }
 .btn.toggle[aria-pressed="true"], .btn.toggle.chosen { background: var(--route-soft); border-color: color-mix(in srgb, var(--route) 40%, var(--wire)); color: var(--route); font-weight: 600; }

@@ -428,10 +428,9 @@ export function renderLibrary(main, { again = false } = {}) {
   head.append(el("h1", null, "Library"));
   const letGo = () => { letGoLibraryMap({ pair: true }); letGoList(); };
   const seg = modeSwitch("library", mode, { old: () => main.querySelector(mode === "map" ? ":scope > div.map" : ":scope > .table-scroll"), letGo, shows: () => libraryShows.mode });
-  // "+ Add" opens the catalogs of plugins, skills and servers; its hover and spoken name say so.
-  const add = addHeadButton("+ Add", "add:plugins", pressLibraryAdd);
-  add.title = ADD_WORDS;
-  add.setAttribute("aria-label", ADD_WORDS);
+  // "+ Add" opens the catalogs of plugins, skills and servers: a plus whose hover and spoken name
+  // say so.
+  const add = iconOnly(addHeadButton("", "add:plugins", pressLibraryAdd), "plus", ADD_WORDS);
   // "Share setup…" makes a Kit of public items (kit-share.js); it stands before "+ Add". With a
   // task on, the List keeps its place empty and puts the Kit draft's action after Task.
   const share = shareButton();
@@ -918,9 +917,18 @@ async function chooseTarget(project, client, then = render) {
 // opens beside one. A draft begun while the panel is open is a set of its own: Review Kit then
 // takes the panel's place, and the panel's ticks go.
 function shareButton() {
-  const open = button(SHARE, () => (hasPicks() ? resumeOrClear() : openShare({ byTask: pickByTask })), "btn");
+  const open = iconOnly(button("", () => (hasPicks() ? resumeOrClear() : openShare({ byTask: pickByTask })), "btn"), "share", SHARE);
   open.dataset.focus = "share:open";
   return open;
+}
+
+// A head button that is an icon alone (30 by 28): its title and spoken name are its words.
+function iconOnly(node, name, words) {
+  node.classList.add("icon");
+  node.append(icon(name, 16));
+  node.title = words;
+  node.setAttribute("aria-label", words);
+  return node;
 }
 
 function resumeOrClear() {

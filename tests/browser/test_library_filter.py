@@ -1,4 +1,5 @@
-"""The Library map's filter by kind of work, alone and with two clients compared."""
+"""The Library map's filter by kind of work: the funnel in the top search box, its menu of kinds
+and the chip of the kind on, alone and with two clients compared."""
 
 import re
 
@@ -21,13 +22,18 @@ from tests.unit.test_context_view import skill
 
 pytestmark = pytest.mark.browser
 
-TASKS = {
+# The kinds in the menu's order, then Other (skills with no kind).
+KINDS = {
     "ui-design": "UI & design",
     "code-review": "Code review",
     "testing": "Testing",
     "docs": "Docs",
     "automation": "Automation",
+    "other": "Other",
 }
+CHOSEN = re.compile(r"\bchosen\b")
+SHARE = "Share setup…"
+ADD = "Add plugins, skills or servers from the catalogs"
 
 
 @pytest.fixture
@@ -44,62 +50,135 @@ def before_start():
     return add
 
 
-def open_map(page):
+def funnel(page):
+    return page.locator("label.search").get_by_role("button", name="Filter", exact=True)
+
+
+def chip(page):
+    return page.locator("label.search .filter-chip")
+
+
+def kinds_list(page):
+    return page.get_by_role("listbox", name="Filter", exact=True)
+
+
+def kind_row(page, kind: str):
+    label = page.locator(".where-label", has_text=re.compile(rf"^{re.escape(KINDS[kind])}$"))
+    return kinds_list(page).get_by_role("option").filter(has=label)
+
+
+def choose(page, kind: str) -> None:
+    """Open the menu with a press and press the kind's row."""
+    funnel(page).click()
+    kind_row(page, kind).click()
+    expect(kinds_list(page)).to_be_hidden()
+
+
+def arrow_to(page, kind: str) -> None:
+    """With the menu open by keys, move its active row to the kind."""
+    expect(kinds_list(page)).to_be_focused()
+    for _ in range(len(KINDS) + 1):
+        active = kinds_list(page).get_attribute("aria-activedescendant")
+        if page.locator(f"#{active} .where-label").inner_text() == KINDS[kind]:
+            return
+        page.keyboard.press("ArrowDown")
+    raise AssertionError(f"The menu has no row {KINDS[kind]}")
+
+
+def open_map(page) -> None:
     page.get_by_role("link", name="Library", exact=True).click()
-    row = page.get_by_role("group", name="Filter", exact=True)
-    expect(row).to_be_visible()
+    expect(funnel(page)).to_be_visible()
     settled(page)
-    return row
 
 
-def skills_by_task(page, demo):
+def skills_by_kind(page, demo) -> dict[str, set[str]]:
+    """Each kind's skills as the server gives them; Other is the skills with no kind."""
     answer = page.request.get(f"{origin(demo)}/api/library-list").json()
     skills = [e for g in answer["groups"] for e in g["items"] if e["kind"] == "skill"]
-    return {task: {e["id"] for e in skills if task in e["tasks"]} for task in TASKS}
+    kept = {kind: {e["id"] for e in skills if kind in e["tasks"]} for kind in KINDS}
+    kept["other"] = {e["id"] for e in skills if not e["tasks"]}
+    return kept
+
+
+def expect_on(page, kind: str) -> None:
+    """The kind is on: the pressed funnel, the chip that names it, and the address."""
+    expect(funnel(page)).to_have_class(CHOSEN)
+    expect(chip(page).locator("#filter-kind")).to_have_text(KINDS[kind])
+    assert f"task={kind}" in page.url
+
+
+def expect_off(page) -> None:
+    expect(chip(page)).to_have_count(0)
+    expect(funnel(page)).not_to_have_class(CHOSEN)
+    assert "task=" not in page.url
 
 
 @pytest.mark.parametrize("demo_size", ["medium", "large"])
-def test_an_icon_keeps_the_skills_of_its_task(page, demo, demo_size):
-    row = open_map(page)
-    expected = skills_by_task(page, demo)
-    expect(row.get_by_role("button")).to_have_count(len(TASKS))
+def test_a_kind_keeps_its_skills(page, demo, demo_size):
+    open_map(page)
+    expected = skills_by_kind(page, demo)
+    # Both samples, with the skills before_start adds, have a skill of each kind and of Other.
+    shown = list(KINDS)
+    assert all(expected[kind] for kind in shown), {k: len(v) for k, v in expected.items()}
+
+    # The menu: each kind with a skill here, its name and count, no icons, a line before Other.
+    funnel(page).click()
+    rows = kinds_list(page).get_by_role("option")
+    expect(rows.locator(".where-label")).to_have_text([KINDS[kind] for kind in shown])
+    expect(rows.locator(".where-count")).to_have_text([str(len(expected[k])) for k in shown])
+    expect(kinds_list(page).locator("svg")).to_have_count(0)
+    expect(kinds_list(page).locator(".where-line")).to_have_count(1)
+    expect(kinds_list(page).locator(".where-line + [role=option] .where-label")).to_have_text(
+        "Other"
+    )
+    page.keyboard.press("Escape")
+    expect(kinds_list(page)).to_be_hidden()
+
     asked: list[str] = []
     page.on("request", lambda request: asked.append(request.url))
-    for task, name in TASKS.items():
-        icon = row.get_by_role("button", name=name, exact=True)
-        expect(icon).to_have_attribute("title", name)
-        icon.click()
-        expect(icon).to_have_attribute("aria-pressed", "true")
-        assert f"task={task}" in page.url
-        assert expected[task]
-        assert map_items(page) == expected[task]
-        icon.click()
-        expect(icon).to_have_attribute("aria-pressed", "false")
-        assert "task=" not in page.url
+    for kind in shown:
+        choose(page, kind)
+        expect_on(page, kind)
         settled(page)
+        assert map_items(page) == expected[kind], kind
+        chip(page).get_by_role("button", name="Remove filter", exact=True).click()
+        expect_off(page)
+        expect(funnel(page)).to_be_focused()
+        settled(page)
+    # The row of the kind on is marked, and a press on it turns the filter off.
+    choose(page, shown[0])
+    funnel(page).click()
+    expect(kind_row(page, shown[0])).to_have_attribute("aria-selected", "true")
+    kind_row(page, shown[0]).click()
+    expect_off(page)
+    settled(page)
     # The page checks for updates on its own timer.
     assert [url for url in asked if not url.endswith("/api/update")] == []
     assert map_items(page) == every_item(page, demo)
 
 
 def test_a_filter_narrows_a_pair_and_stays_by_keys_and_reload(page, demo):
-    row = open_map(page)
-    design = row.get_by_role("button", name="UI & design")
-    tab_to(page, "task:ui-design")
+    open_map(page)
+    tab_to(page, "filter:kind")
     page.keyboard.press("Enter")
-    expect(design).to_be_focused()
+    arrow_to(page, "ui-design")
+    page.keyboard.press("Enter")
+    expect(funnel(page)).to_be_focused()
+    expect_on(page, "ui-design")
     pair = ("claude_code", "cursor")
     for name in pair:
         tab_to(page, f"block:client:{name}")
         page.keyboard.press("Enter")
         expect(client(page, name)).to_have_class(SELECTED)
     pair_card(page, pair)
-    skills = skills_by_task(page, demo)["ui-design"]
+    skills = skills_by_kind(page, demo)["ui-design"]
     kept = skills & server_diff(page, demo, pair)
     assert kept and kept < skills
 
     def check_pair():
-        expect(design).to_have_attribute("aria-pressed", "true")
+        expect_on(page, "ui-design")
+        # The funnel drawn afresh, with no pointer or focus on it, is described by the chip's name.
+        expect(funnel(page)).to_have_attribute("aria-describedby", "filter-kind")
         for name in pair:
             expect(client(page, name)).to_have_class(SELECTED)
         # A reload can show both design skills while the pair's answer is on the way.
@@ -109,12 +188,15 @@ def test_a_filter_narrows_a_pair_and_stays_by_keys_and_reload(page, demo):
     check_pair()
 
     # Docs has no difference for these two. Both map and Details say so.
-    tab_to(page, "task:docs")
+    tab_to(page, "filter:kind")
+    page.keyboard.press("Enter")
+    arrow_to(page, "docs")
     page.keyboard.press("Space")
+    expect(funnel(page)).to_be_focused()
     expect(page.get_by_role("main").get_by_text("Nothing differs", exact=True)).to_be_visible()
     expect(details(page)).to_contain_text("Nothing differs.")
-    design.click()
-    expect(design).to_be_focused()
+    choose(page, "ui-design")
+    expect(funnel(page)).to_be_focused()
     settled(page)
     page.reload()
     check_pair()
@@ -128,10 +210,63 @@ def test_a_filter_narrows_a_pair_and_stays_by_keys_and_reload(page, demo):
     page.keyboard.press("Escape")
     assert "compare=" not in page.url and "task=ui-design" in page.url
     assert map_items(page) == skills
-    tab_to(page, "task:ui-design", back=True)
+    tab_to(page, "filter:remove", back=True)
     page.keyboard.press("Enter")
-    expect(design).to_have_attribute("aria-pressed", "false")
-    assert "task=" not in page.url
+    expect_off(page)
+    expect(funnel(page)).to_be_focused()
+
+
+def test_the_search_keys_with_a_kind_on(page, demo):
+    """The "/" key goes to the search box and Escape clears its text, with a kind on as on another
+    page; Escape in the open menu closes only the menu."""
+    search = page.locator("#q")
+    open_map(page)
+    choose(page, "ui-design")
+    expect(page.locator("label.search .kbd")).to_be_hidden()
+    # Its tip leaves the funnel described by the kind on, after a hover and on keyboard focus.
+    tip = page.locator("#tip")
+    funnel(page).hover()
+    expect(tip).to_have_text("Filter")
+    page.locator("#main h1").hover()
+    expect(tip).to_be_hidden()
+    page.locator("#main h1").click()
+    tab_to(page, "filter:kind")
+    expect(tip).to_have_text("Filter")
+    expect(funnel(page)).to_have_attribute("aria-describedby", "filter-kind")
+    page.locator("#main h1").click()
+    page.keyboard.press("/")
+    expect(search).to_be_focused()
+    page.keyboard.type("ui")
+    expect(search).to_have_value("ui")
+    expect(page).to_have_url(re.compile(r"q=ui"))
+    expect_on(page, "ui-design")
+
+    funnel(page).click()
+    expect(kinds_list(page)).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(kinds_list(page)).to_be_hidden()
+    expect(funnel(page)).to_be_focused()
+    expect(search).to_have_value("ui")
+    expect_on(page, "ui-design")
+
+    search.focus()
+    page.keyboard.press("Escape")
+    expect(search).to_have_value("")
+    expect(page).not_to_have_url(re.compile(r"q="))
+    expect_on(page, "ui-design")
+
+    page.locator('.nav a[data-view="gateway"]').click()
+    expect(page.get_by_role("main").get_by_role("heading", level=1)).to_have_text("Gateway")
+    expect(funnel(page)).to_have_count(0)
+    expect(page.locator("label.search .kbd")).to_be_visible()
+    page.locator("#main h1").click()
+    page.keyboard.press("/")
+    expect(search).to_be_focused()
+    page.keyboard.type("e")
+    expect(page).to_have_url(re.compile(r"#gateway.*q=e"))
+    page.keyboard.press("Escape")
+    expect(search).to_have_value("")
+    expect(page).not_to_have_url(re.compile(r"q="))
 
 
 def overlap(a, b):
@@ -141,32 +276,50 @@ def overlap(a, b):
     return across and down
 
 
+def inside(box, width: int, height: int) -> bool:
+    return (
+        box["x"] >= 0
+        and box["y"] >= 0
+        and box["x"] + box["width"] <= width
+        and box["y"] + box["height"] <= height
+    )
+
+
 @pytest.mark.parametrize("width", [1000, 800])
 def test_the_filter_in_a_narrow_window(page, demo, width):
-    page.set_viewport_size({"width": width, "height": 800})
-    row = open_map(page)
-    icons = row.bounding_box()
-    lede = page.locator("#main .lede-line > .lede").bounding_box()
-    buttons = page.locator("#main .page-head .head-actions").bounding_box()
-    # The map's first column: its caption and the three clients.
-    caption = page.locator("#main div.map").get_by_text("Clients", exact=True).bounding_box()
-    names = ("claude_code", "codex", "cursor")
-    column = [caption, *(client(page, name).bounding_box() for name in names)]
-    assert icons["x"] >= 0 and icons["x"] + icons["width"] <= width
-    # Under the lede, or beside it on its line.
-    under = icons["y"] >= lede["y"] + lede["height"]
-    on_line = icons["y"] < lede["y"] + lede["height"] and lede["y"] < icons["y"] + icons["height"]
-    beside = icons["x"] >= lede["x"] + lede["width"] and on_line
-    assert under or beside
-    for other in [buttons, *column]:
-        assert not overlap(icons, other)
-    row.get_by_role("button", name="UI & design").click()
-    assert map_items(page) == skills_by_task(page, demo)["ui-design"]
+    height = 800
+    page.set_viewport_size({"width": width, "height": height})
+    open_map(page)
+    assert inside(funnel(page).bounding_box(), width, height)
+    funnel(page).click()
+    expect(kinds_list(page)).to_be_visible()
+    settled(page)
+    assert inside(page.locator(".filter-pick .where-menu").bounding_box(), width, height)
+    kind_row(page, "ui-design").click()
+    expect_on(page, "ui-design")
+    settled(page)
+    assert map_items(page) == skills_by_kind(page, demo)["ui-design"]
+
+    # With a search typed, the text box keeps a few letters of room beside the chip and the funnel.
+    search = page.locator("#q")
+    search.fill("ui")
+    expect(page).to_have_url(re.compile(r"q=ui"))
+    boxes = {
+        "search": search.bounding_box(),
+        "chip": chip(page).bounding_box(),
+        "funnel": funnel(page).bounding_box(),
+    }
+    letter = search.evaluate("n => parseFloat(getComputedStyle(n).fontSize)")
+    assert boxes["search"]["width"] >= 3 * letter, boxes
+    assert not overlap(boxes["search"], boxes["chip"]), boxes
+    assert not overlap(boxes["search"], boxes["funnel"]), boxes
+    assert not overlap(boxes["chip"], boxes["funnel"]), boxes
+    assert inside(page.locator("label.search").bounding_box(), width, height)
 
 
 def test_a_correction_moves_a_skill_into_a_task(page, demo):
-    row = open_map(page)
-    row.get_by_role("button", name="UI & design").click()
+    open_map(page)
+    choose(page, "ui-design")
     card = page.get_by_role("button", name=re.compile(r"^ui-polish, "))
     card.click()
     tasks = details(page).get_by_role("group", name="Tasks")
@@ -176,11 +329,53 @@ def test_a_correction_moves_a_skill_into_a_task(page, demo):
     expect(docs).to_have_attribute("aria-pressed", "true")
     page.keyboard.press("Escape")
     expect(details(page)).to_be_hidden()
-    row.get_by_role("button", name="Docs").click()
+    choose(page, "docs")
     settled(page)
     card.click()
     tasks.get_by_role("button", name="Use automatic").click()
     expect(card).to_have_count(0)
     expect(details(page)).to_be_hidden()
-    expect(row.get_by_role("button", name="Docs")).to_be_focused()
-    assert map_items(page) == skills_by_task(page, demo)["docs"]
+    expect(funnel(page)).to_be_focused()
+    expect_on(page, "docs")
+    assert map_items(page) == skills_by_kind(page, demo)["docs"]
+
+
+def test_the_funnel_is_the_maps_and_the_head_buttons_are_icons(page, demo):
+    """The funnel is on the Library map only, and the Map has no line under its title. Share and
+    Add are icons that say their names and open what they opened."""
+    main = page.locator("#main")
+    drawer = page.locator("#drawer")
+    open_map(page)
+    expect(main.locator(".lede")).to_have_count(0)
+
+    share = main.get_by_role("button", name=SHARE, exact=True)
+    expect(share).to_have_attribute("title", SHARE)
+    expect(share).to_have_text("")
+    share.click()
+    expect(drawer.get_by_role("heading", name="Share setup")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(drawer.get_by_role("heading", name="Share setup")).to_have_count(0)
+
+    add = main.get_by_role("button", name=ADD, exact=True)
+    expect(add).to_have_attribute("title", ADD)
+    expect(add).to_have_text("")
+    add.click()
+    expect(drawer.get_by_role("button", name="On this computer")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(drawer.get_by_role("button", name="On this computer")).to_have_count(0)
+
+    main.locator('[data-focus="view:list"]').click()
+    expect(main.locator('[data-focus="view:list"]')).to_have_attribute("aria-pressed", "true")
+    expect(main.locator(".lede")).to_have_count(1)
+    expect(funnel(page)).to_have_count(0)
+    main.locator('[data-focus="view:map"]').click()
+    expect(funnel(page)).to_be_visible()
+    for view, title in [
+        ("gateway", "Gateway"),
+        ("overview", "Overview"),
+        ("context", "Do your skills fit?"),
+        ("changes", "Changes"),
+    ]:
+        page.locator(f'.nav a[data-view="{view}"]').click()
+        expect(main.get_by_role("heading", level=1)).to_have_text(title)
+        expect(funnel(page)).to_have_count(0)

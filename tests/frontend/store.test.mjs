@@ -675,6 +675,9 @@ test('the task is read from a Library map address only, as a known id', () => {
     assert.equal(parseHash(bad).task, '', bad);
   }
   assert.equal(hashFor({ ...s, view: 'gateway' }), '#gateway');
+  assert.equal(parseHash('#library?task=other').task, 'other');
+  assert.equal(hashFor(parseHash('#library?task=other')), '#library?task=other');
+  assert.equal(parseHash('#library?view=list&task=other').task, '');
   const both = parseHash('#library?compare=claude_code,codex&task=docs');
   assert.equal(both.task, 'docs');
   assert.equal(both.compare, 'claude_code,codex');
@@ -694,8 +697,10 @@ test('setTask writes the task with no new address entry, and an unknown id is no
     setTask(null);
     assert.equal(state.task, '');
     assert.deepEqual(entries.at(-1), ['replace', '#library']);
-    setTask('docs');
     setTask('other');
+    assert.equal(state.task, 'other');
+    assert.deepEqual(entries.at(-1), ['replace', '#library?task=other']);
+    setTask('nothing');
     assert.equal(state.task, '');
     setTask('docs');
     setTask('');

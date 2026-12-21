@@ -2882,7 +2882,10 @@ def test_the_library_add_panel_says_the_decided_words():
     # The page header carries "+ Add" (the one door: the map has no "Add a plugin" card), and a
     # row of the panel drags onto a client.
     lib_map = script("library-map.js")
-    assert 'addHeadButton("+ Add", "add:plugins", pressLibraryAdd)' in script("library.js")
+    assert (
+        'iconOnly(addHeadButton("", "add:plugins", pressLibraryAdd), "plus", ADD_WORDS)'
+        in script("library.js")
+    )
     assert '"Add plugins, skills or servers from the catalogs"' in script("library.js")
     assert 'name: "Add a plugin"' not in lib_map
     assert "row: { still: true, begin: beginRow, over: overRow, drop: dropRow }," in lib_map
@@ -3198,3 +3201,14 @@ def test_check_a_new_chat_reads_the_servers_sentences_as_they_are():
     shown = " ".join(re.findall(r'"([^"]*)"', page)).lower()
     for word in ("restored", "fixed", "works", "failed", "ran ", "decided"):
         assert word not in shown, word
+
+
+def test_the_search_text_keeps_room_when_the_filter_chip_shows():
+    # The input keeps 6 letters; the chip shrinks first, its name ends in "…" and its × stays.
+    assert "flex: 1; min-width: 6ch;" in rule(".search input")
+    chip = rule(".filter-chip")
+    assert "flex: 0 1 auto; min-width: 0;" in chip and "max-width: 45%" in chip
+    name = rule(".filter-chip > span")
+    assert "min-width: 0" in name and "text-overflow: ellipsis" in name
+    assert "flex: none" in rule(".filter-chip-x")
+    assert "display: none" in rule(".search:has(> .filter-chip) > .kbd")

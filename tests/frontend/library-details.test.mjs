@@ -63,6 +63,7 @@ function element(tagName) {
     contains(other) { for (let at = other; at; at = at.parentNode) if (at === node) return true; return false; },
     focus() { globalThis.document.activeElement = node; },
     matches: () => false,
+    scrollIntoView() {},
     closest: () => null,
     querySelector: (selector) => {
       if (selector === ':scope > .ink') return node.children.find((n) => n.classList.contains('ink')) || null;
@@ -88,6 +89,11 @@ for (const id of ['#main', '#drawer', '#scrim', '.shell', '#dock', '#find-chip',
   pages[id] = element('DIV');
   pages[id].root = true;
 }
+// The top search box (index.html label.search): its input, where the map puts its filter.
+const searchBox = element('LABEL');
+searchBox.root = true;
+pages['#q'] = element('INPUT');
+searchBox.append(pages['#q']);
 const hintLine = element('P');
 globalThis.document = {
   hidden: false, activeElement: null, body: element('BODY'),
@@ -1048,8 +1054,28 @@ test("a skill's Details on the Map have Tasks, and no Kit", async () => {
 // The map's filter by kind of work, with Details and a narrow window.
 const { setRenderer } = await import('../../src/kitden/web/static/js/store.js');
 const cards = (box) => walk(box).map((n) => n.dataset.focus || '').filter((key) => key.startsWith('block:item:')).map((key) => key.slice(6)).sort();
-const icons = () => walk(main).filter((n) => (n.dataset.focus || '').startsWith('task:')).map((n) => n.dataset.focus);
-const pressIcon = async (id) => { press(node(main, `task:${id}`)); await flush(); };
+// The funnel in the search box, its menu's rows ("Testing 1"), and the chip of the kind on.
+const funnel = () => node(searchBox, 'filter:kind');
+const chipWords = () => { const chip = walk(searchBox).find((n) => n.classList.contains('filter-chip')); return chip ? chip.children[0].textContent : ''; };
+const menuList = () => funnel().parentNode.children.at(-1).children.at(-1);
+const rowWords = (option) => walk(option).filter((n) => ['where-label', 'where-count'].some((c) => n.classList.contains(c))).map((n) => n.textContent).join(' ');
+async function openFunnel() {
+  if (funnel().getAttribute('aria-expanded') !== 'true') press(funnel());
+  await flush();
+  return menuList().children.filter((n) => n.getAttribute('role') === 'option');
+}
+async function kinds() {
+  if (!funnel()) return [];
+  const rows = (await openFunnel()).map(rowWords);
+  for (const fn of menuList().listeners.keydown) fn({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  await flush();
+  return rows;
+}
+async function pressKind(label) {
+  const option = (await openFunnel()).find((n) => rowWords(n).startsWith(`${label} `));
+  press(option);
+  await flush();
+}
 const TWO_SKILLS = { ...MEDIUM, groups: [MEDIUM.groups[0], { ...MEDIUM.groups[1], items: [
   own(ID.plan, 'test-plan', 'skill', { by: { claude_code: 'on' }, items: { claude_code: ['cc-tp'] } }),
   own(ID.creator, 'skill-creator', 'skill', { by: { claude_code: 'on' }, items: { claude_code: ['cc-sc'] } }),
@@ -1061,20 +1087,20 @@ test('on the Map a correction in Tasks moves a card in or out of the filter and 
   try {
     await readList();
     await showMap(TWO_SKILLS);
-    assert.deepEqual(icons(), ['task:testing']);
-    await pressIcon('testing');
+    assert.deepEqual(await kinds(), ['Testing 1', 'Other 1']);
+    await pressKind('Testing');
     assert.deepEqual(cards(map()), [`item:${ID.plan}`]);
-    // skill-creator is in Other: Testing moves its card in, Docs gives the row its icon.
+    // skill-creator is in Other: Testing moves its card in, Docs gives the menu its row.
     const box = details.tasksNode(`item:${ID.creator}`);
     await tap(box, 'Testing');
     assert.deepEqual(cards(map()), [`item:${ID.creator}`, `item:${ID.plan}`].sort());
     await tap(box, 'Docs');
-    assert.deepEqual(icons(), ['task:testing', 'task:docs']);
-    assert.equal(node(main, 'task:testing').getAttribute('aria-pressed'), 'true');
-    // Use automatic takes it out again, and the Docs icon goes.
+    assert.deepEqual(await kinds(), ['Testing 2', 'Docs 1']);
+    assert.equal(chipWords(), 'Testing');
+    // Use automatic takes it out again, and the Docs row goes.
     await tap(box, 'Use automatic');
     assert.deepEqual(cards(map()), [`item:${ID.plan}`]);
-    assert.deepEqual(icons(), ['task:testing']);
+    assert.deepEqual(await kinds(), ['Testing 1', 'Other 1']);
   } finally {
     setRenderer(() => {});
     state.task = '';
@@ -1088,7 +1114,7 @@ test('a card open in Details that a correction takes out of the filter is let go
   try {
     await readList(listOf(entry(ID.plan, 'test-plan', ['testing']), entry(ID.creator, 'skill-creator', ['testing'])));
     await showMap(TWO_SKILLS);
-    await pressIcon('testing');
+    await pressKind('Testing');
     press(node(map(), `block:item:${ID.creator}`));
     await flush();
     assert.deepEqual(panelState.current, { type: 'library', id: `item:${ID.creator}` });
@@ -1096,8 +1122,8 @@ test('a card open in Details that a correction takes out of the filter is let go
     assert.deepEqual(cards(map()), [`item:${ID.plan}`]);
     assert.equal(isPanelOpen(), false);
     assert.equal(state.task, 'testing');
-    // Focus does not fall to the page: it goes to the filter's icon that is on.
-    assert.equal(document.activeElement?.dataset?.focus, 'task:testing');
+    // Focus does not fall to the page: it goes to the funnel.
+    assert.equal(document.activeElement, funnel());
   } finally {
     setRenderer(() => {});
     state.task = '';
@@ -1110,22 +1136,23 @@ test('Map | List: the List keeps its own Task menu, the address loses task=, and
   try {
     await readList();
     const box = await showMap(TWO_SKILLS);
-    await pressIcon('testing');
+    await pressKind('Testing');
     assert.ok(hashFor(state).includes('task=testing'));
     await switchToList(box);
     assert.equal(state.task, '');
     assert.ok(!hashFor(state).includes('task='));
     // The List's Task menu is on its own choice, All items: its button says Task.
     assert.ok(texts(node(main, 'filter:task')).includes('Task'));
-    assert.deepEqual(icons(), []);
+    assert.equal(funnel(), null);
     press(node(main, 'view:map'));
     await flush();
     assert.equal(state.mode, 'map');
     main.replaceChildren();
     renderLibrary(main);
     await flush();
-    assert.deepEqual(icons(), ['task:testing']);
-    assert.equal(node(main, 'task:testing').getAttribute('aria-pressed'), 'false');
+    assert.deepEqual(await kinds(), ['Testing 1', 'Other 1']);
+    assert.equal(chipWords(), '');
+    assert.equal(funnel().classList.contains('chosen'), false);
     assert.deepEqual(cards(map()), [`item:${ID.plan}`, `item:${ID.creator}`, 'item:p1', 'item:p2']);
   } finally {
     state.task = '';
@@ -1643,11 +1670,12 @@ test('in a narrow window the filter is drawn and pressed, and the pair still ope
   try {
     await readList(listOf(entry('s1', 'release-notes', ['docs'])));
     await narrowMap(async ({ box, pressOn, answer }) => {
-      assert.deepEqual(icons(), ['task:docs']);
-      node(main, 'task:docs').focus();
-      await pressIcon('docs');
+      assert.deepEqual(await kinds(), ['Docs 1']);
+      funnel().focus();
+      await pressKind('Docs');
       assert.equal(state.task, 'docs');
-      assert.equal(document.activeElement, node(main, 'task:docs'));
+      assert.equal(chipWords(), 'Docs');
+      assert.equal(document.activeElement, funnel());
       assert.deepEqual(cards(box), ['item:s1']);
       await pressOn('client:claude_code');
       await pressOn('client:codex');
