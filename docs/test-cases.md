@@ -2233,7 +2233,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Open the Library on the medium and large samples with extra skills for all five kinds; press **Filter** in the search box | A row for each kind with a skill, in order, then **Other** under a line; each row is a name and its count from `/api/library-list`; no icons |
+| 1 | Open the Library on the medium and large samples with extra skills for all five kinds; press **Filter** in the search box | A row for each of the five kinds, in order, then **Other** under a line; each row is a name and its count from `/api/library-list`; no icons |
 | 2 | Choose each row, check every page of every group, then press the chip's **Remove filter** | The funnel looks pressed, the chip names the kind, the address has `task=` and the cards match the kind's skills (no kind, for **Other**). After ×: no chip, no `task=`, focus on the funnel |
 | 3 | Choose the first kind, open the menu and press its row again | The row is marked; the filter goes off and all items return. No filter press sends a request |
 
@@ -2263,10 +2263,11 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | On the map choose **UI & design**; press "/" and type "ui" | The "/" hint is hidden; the search box has focus and the text; the address has `q=ui` and the filter stays |
-| 2 | Open **Filter** and press Escape | The menu closes, focus is on the funnel, the text and the filter stay |
-| 3 | Press Escape in the search box | The text and `q=` go; the filter stays |
-| 4 | Open **Gateway**; press "/", type "e", press Escape | No funnel and the "/" hint shows; the box has focus, then `q=e`, then no text |
+| 1 | On the map choose **UI & design**; hover **Filter**, move away, then Tab to it | The tip says "Filter"; the funnel is still described by the chip's name |
+| 2 | Press "/" and type "ui" | The "/" hint is hidden; the search box has focus and the text; the address has `q=ui` and the filter stays |
+| 3 | Open **Filter** and press Escape | The menu closes, focus is on the funnel, the text and the filter stay |
+| 4 | Press Escape in the search box | The text and `q=` go; the filter stays |
+| 5 | Open **Gateway**; press "/", type "e", press Escape | No funnel and the "/" hint shows; the box has focus, then `q=e`, then no text |
 
 </details>
 <details>

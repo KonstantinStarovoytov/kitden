@@ -70,10 +70,10 @@ the kinds your skills have, such as **UI & design** or **Testing**, with how man
 **Other** for skills with none. Choose one kind at a time; its name shows in the search box, and its
 **×** clears the filter. With two clients selected, the map shows just their differences of that kind.
 
-In **List → Installed**, the **Task** menu also offers **All skills** and **Other** for skills
-that match none of the five. Kitden guesses from each skill's name and description. In either
-view, open the skill's **Details → Tasks** to correct a guess or press **Use automatic** to
-restore it. Your correction stays in this browser and changes no file.
+In **List → Installed**, the **Task** menu has the same kinds, and **All skills**. Kitden guesses
+from each skill's name and description. In either view, open the skill's **Details → Tasks** to
+correct a guess or press **Use automatic** to restore it. Your correction stays in this browser and
+changes no file.
 
 On the map, a group of two or more starts folded as a stack of cards. Press a stack to open it;
 a big group shows five at a time, with the rest in the stack below. **Collapse** folds it again.
@@ -314,11 +314,11 @@ skill's description, so your agent sees it too.
 ## Add from the catalogs
 
 **+ Add** (the plus icon in the Library's head) and **+ Add servers** in Gateway open one
-catalog: **skills.sh**, the **official MCP Registry**, the Claude plugins marketplace, any public GitHub repository you
-add, and what is already **On this computer**. Click a result to preview it, or drag it onto a client
-or the gateway. Skills come from a pinned GitHub commit, plugins use the client's own installer,
-and MCP servers go to the Kitden gateway, so every connected client gets them.
-See [online sources](discovery.md) for formats and limits.
+catalog: **skills.sh**, the **official MCP Registry**, the Claude plugins marketplace, any public
+GitHub repository you add, and what is already **On this computer**. Click a result to preview it,
+or drag it onto a client or the gateway. Skills come from a pinned GitHub commit, plugins use the
+client's own installer, and MCP servers go to the Kitden gateway, so every connected client gets
+them. See [online sources](discovery.md) for formats and limits.
 
 - **Tokens:** a server asks for exactly the value it needs. Kitden checks it against the server
   before Apply and keeps it in the **macOS Keychain** or the **Linux keyring**. A secret

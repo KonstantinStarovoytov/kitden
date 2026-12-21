@@ -117,8 +117,9 @@ def expect_off(page) -> None:
 def test_a_kind_keeps_its_skills(page, demo, demo_size):
     open_map(page)
     expected = skills_by_kind(page, demo)
-    shown = [kind for kind in KINDS if expected[kind]]
-    assert "other" in shown and len(shown) > 1
+    # Both samples, with the skills before_start adds, have a skill of each kind and of Other.
+    shown = list(KINDS)
+    assert all(expected[kind] for kind in shown), {k: len(v) for k, v in expected.items()}
 
     # The menu: each kind with a skill here, its name and count, no icons, a line before Other.
     funnel(page).click()
@@ -222,6 +223,16 @@ def test_the_search_keys_with_a_kind_on(page, demo):
     open_map(page)
     choose(page, "ui-design")
     expect(page.locator("label.search .kbd")).to_be_hidden()
+    # Its tip leaves the funnel described by the kind on, after a hover and on keyboard focus.
+    tip = page.locator("#tip")
+    funnel(page).hover()
+    expect(tip).to_have_text("Filter")
+    page.locator("#main h1").hover()
+    expect(tip).to_be_hidden()
+    page.locator("#main h1").click()
+    tab_to(page, "filter:kind")
+    expect(tip).to_have_text("Filter")
+    expect(funnel(page)).to_have_attribute("aria-describedby", "filter-kind")
     page.locator("#main h1").click()
     page.keyboard.press("/")
     expect(search).to_be_focused()
