@@ -1,9 +1,286 @@
-// Kits: the page where a Kit is made from this project's skills.
-import { el } from "./dom.js";
-import { CHOOSE_PROJECT, startProject } from "./kits.js";
+// Kits: the page where a Kit is made from this project's skills. It opens on a shelf: a card for
+// each kind of work the picked client has skills for, and New Kit. A press starts the one Kit.
+//
+// The Kit lives in this module's memory only: not in the address, in storage or in a log; a reload
+// ends it. It belongs to one project and one client, so a change of either asks before it goes.
+import { kindPill } from "./add-panel.js";
+import { getJson, query } from "./api.js";
+import { $, button, el, icon, pageWaits, plural, reportError, withFocusKey } from "./dom.js";
+import { NO_ITEMS, NOT_LISTED, nameSeed, shareSession } from "./kit-share.js";
+import { KIT_WORDS, switchLine } from "./kit-draft.js";
+import { buildGroups, shelfCards } from "./kit-build.js";
+import { CHOOSE_PROJECT, clientsHere, startProject, TRY_AGAIN } from "./kits.js";
+import { fixedTasks } from "./library-tasks.js";
+import { banner, CLIENT_NAMES } from "./parts.js";
+import { data, onRead, render, retry, state, switchProject } from "./store.js";
+import { say } from "./toast.js";
 
-export function renderKits(main) {
-  main.append(el("h1", null, "Kits"));
-  if (!startProject()) main.append(el("p", "muted", CHOOSE_PROJECT));
+const TITLE = "Kits";
+const FROM_SKILLS = "From your skills";
+const NEW_KIT = "New Kit";
+const KIND_MARKS = { "ui-design": "palette", "code-review": "git-pull-request", testing: "clipboard-check", docs: "book-open", automation: "cog", other: "sparkles" };
+
+// What the page is made from: the Library's rows and map of one project. `stale`: the setup was
+// read again since; the old answer stays on screen until the new one is in. `turn` drops an answer
+// to an older read.
+const place = { project: null, got: null, failed: false, stale: true, running: null, turn: 0 };
+onRead(() => { place.stale = true; });
+
+// The rows and map of `project`, read once until the setup is read again: { rows, map }. Null when
+// the read failed (`place.failed`), or when another read took its place.
+function readPlace(project) {
+  if (place.project !== project) Object.assign(place, { project, got: null, stale: true });
+  if (!place.stale) return place.running || Promise.resolve(place.got);
+  const turn = ++place.turn;
+  const done = (got) => {
+    if (turn !== place.turn) return null;
+    Object.assign(place, { got, failed: !got, running: null });
+    return got;
+  };
+  const list = getJson(`/api/library-list${query({ project, kind: "plugin", show: "mine" })}`);
+  const map = getJson(`/api/library-map${query({ project })}`);
+  const running = Promise.all([list, map]).then(([rows, found]) => done({ rows, map: found }), () => done(null));
+  Object.assign(place, { failed: false, stale: false, running });
+  return running;
+}
+
+// Read `project` when its answer is missing or old, and draw the page with it once.
+function wantPlace(project) {
+  if (place.project === project && !place.stale) return;
+  readPlace(project).then(() => {
+    if (state.view === "kits" && state.project === project) render();
+  }).catch(reportError);
+}
+
+// The one Kit: { project, client, session }, or null; and the screen shown, "shelf" or "build".
+let draft = null;
+let screen = "shelf";
+let client = "";
+// What a press waits to do while Clear this Kit and switch? shows, or null.
+let waiting = null;
+// The page asked by itself (another project was picked), and said so once.
+let asked = false;
+
+const hasPicks = () => Boolean(draft) && draft.session.picked.length > 0;
+
+function focusOn(...keys) {
+  const node = keys.map((key) => withFocusKey($("#main"), key)).find(Boolean);
+  if (node) node.focus({ preventScroll: true });
+}
+
+function dropKit() {
+  if (draft) draft.session.drop();
+  draft = null;
+  screen = "shelf";
+}
+
+// Start the Kit from a shelf's card, or an empty one (null).
+function startKit(card) {
+  const { project } = state;
+  const session = shareSession({ show: () => {} });
+  session.hold({ project, client });
+  session.resetFiles();
+  session.seedName(nameSeed(card ? card.label : "", project));
+  if (card) session.addMany(card.items);
+  draft = { project, client, session };
+  screen = "build";
+  render();
+  focusOn("kits:back");
+}
+
+// Back to the shelf. A Kit with nothing in it goes.
+function leaveToShelf() {
+  if (!hasPicks()) dropKit();
+  screen = "shelf";
+  render();
+  focusOn("kits:resume", "kits:new");
+}
+
+// Do `next`, which needs the Kit gone: at once when it holds nothing, else after the question.
+function clearFirst(next) {
+  if (pageWaits()) return;
+  if (!hasPicks()) {
+    dropKit();
+    next();
+    return;
+  }
+  waiting = next;
+  render();
+  focusOn("kit:switch");
+}
+
+// Why the Kit cannot go on here: "lost" (its project or client is not listed any more), "project"
+// (the page shows another project), or null.
+function kitTrouble() {
+  if (!draft) return null;
+  if (!(data.projects || []).some((p) => p.id === draft.project) || !clientsHere().includes(draft.client)) return "lost";
+  return draft.project === state.project ? null : "project";
+}
+
+const afterClear = () => focusOn("kits:client", "kits:new");
+
+function clearKit() {
+  dropKit();
+  render();
+  afterClear();
+}
+
+// The question in the page's place: `trouble` "project", or a press that waits.
+function question(trouble) {
+  const next = waiting;
+  const yes = () => {
+    waiting = null;
+    if (trouble) return clearKit();
+    dropKit();
+    return next();
+  };
+  const no = async () => {
+    waiting = null;
+    if (trouble) await switchProject(draft.project);
+    else render();
+    focusOn("kits:resume", "kits:back");
+  };
+  return switchLine(yes, no);
+}
+
+function lostLine() {
+  const line = el("div", "kit-line");
+  line.setAttribute("role", "group");
+  line.setAttribute("aria-label", "Kit");
+  const clear = button(KIT_WORDS.clear, clearKit, "btn small");
+  clear.dataset.focus = "kits:clear";
+  line.append(el("span", "muted", KIT_WORDS.lost), clear);
+  return line;
+}
+
+function shelfCard({ key, mark, label, note = "", dash = false, press }) {
+  const node = button("", press, dash ? "kit-card dash" : "kit-card");
+  node.dataset.focus = key;
+  const tile = el("span", "kit-tile");
+  tile.append(icon(mark, 18));
+  const words = el("span", "kit-words");
+  words.append(el("b", null, label));
+  if (note) words.append(el("small", null, note));
+  node.append(tile, words);
+  return node;
+}
+
+const shelfGrid = (...cards) => {
+  const grid = el("div", "kit-shelf");
+  grid.append(...cards);
+  return grid;
+};
+
+// The empty places of three cards, while the setup is read.
+function emptyShelf() {
+  const grid = shelfGrid(...[0, 1, 2].map(() => el("span", "sk")));
+  grid.setAttribute("aria-busy", "true");
+  grid.setAttribute("aria-label", "Loading");
+  return grid;
+}
+
+// Under the heading: the cards for the client, the empty places, or why there is none.
+function shelfNodes(project) {
+  if (!place.got) {
+    if (!place.failed) return [emptyShelf()];
+    const again = button(TRY_AGAIN, () => { place.stale = true; render(); }, "btn small");
+    again.dataset.focus = "kits:read";
+    return [el("p", "muted", NOT_LISTED), again];
+  }
+  const { rows, map } = place.got;
+  const groups = buildGroups(rows, map, client, fixedTasks(rows, project));
+  const cards = shelfCards(groups);
+  if (!cards.length && !groups.some((group) => group.id === "plugins")) return [el("p", "muted", NO_ITEMS)];
+  const start = (card) => () => clearFirst(() => startKit(card));
+  return [shelfGrid(
+    ...cards.map((card) => shelfCard({ key: `kits:card:${card.id}`, mark: KIND_MARKS[card.id], label: card.label, note: plural(card.count, "skill", "skills"), press: start(card) })),
+    shelfCard({ key: "kits:new", mark: "plus", label: NEW_KIT, dash: true, press: start(null) }),
+  )];
+}
+
+// The client pill. Another client changes the cards under it in place, so its mark can glide.
+function clientPill(box, project) {
+  const pill = kindPill(clientsHere().map((id) => [id, CLIENT_NAMES[id] || id]), (id) => {
+    if (id === client) return;
+    const asks = hasPicks();
+    clearFirst(() => {
+      client = id;
+      if (asks) {
+        render();
+        afterClear();
+      } else {
+        nameKeys();
+        box.replaceChildren(...shelfNodes(project));
+      }
+    });
+  }, { start: client, key: "kits-client" });
+  // The pressed choice has the pill's focus key; each other one has its own.
+  const nameKeys = () => clientsHere().forEach((id, at) => {
+    pill.node.querySelectorAll("button")[at].dataset.focus = id === client ? "kits:client" : `kits:client:${id}`;
+  });
+  nameKeys();
+  pill.node.setAttribute("role", "group");
+  pill.node.setAttribute("aria-label", "Client");
+  return pill;
+}
+
+function drawShelf(main, head) {
+  if (!state.project) {
+    main.append(el("p", "muted", CHOOSE_PROJECT));
+    return;
+  }
+  // The projects and clients are not read yet, or could not be.
+  if (!startProject() || !data.clients) {
+    if (data.errors.projects || data.errors.clients) main.append(banner("your projects", retry));
+    else main.append(el("h2", null, FROM_SKILLS), emptyShelf());
+    return;
+  }
+  const { project } = state;
+  wantPlace(project);
+  const box = el("div", "kit-shelf-box");
+  const pill = clientPill(box, project);
+  if (clientsHere().length) head.append(pill.node);
+  if (hasPicks()) {
+    const { session } = draft;
+    main.append(shelfGrid(shelfCard({
+      key: "kits:resume", mark: "layers", label: session.name || NEW_KIT, note: plural(session.picked.length, "item", "items"),
+      press: () => { screen = "build"; render(); focusOn("kits:back"); },
+    })));
+  }
+  box.append(...shelfNodes(project));
+  main.append(el("h2", null, FROM_SKILLS), box);
+  pill.place();
+}
+
+function backLink() {
+  const back = button(TITLE, leaveToShelf, "btn ghost small kits-back");
+  back.prepend(icon("arrow-left", 14));
+  back.dataset.focus = "kits:back";
+  return back;
+}
+
+export function renderKits(main, { again = false } = {}) {
+  let trouble = kitTrouble();
+  if (trouble && !hasPicks()) {
+    dropKit();
+    trouble = null;
+  }
+  // A press waits only while its question shows: a visit elsewhere or another project drops it.
+  if (!again || trouble) waiting = null;
+  const here = clientsHere();
+  if (draft) client = draft.client;
+  else if (!here.includes(client)) client = here[0] || "";
+
+  const build = screen === "build";
+  const head = el("div", "page-head kits-head");
+  head.append(el("h1", null, build ? draft.session.name || NEW_KIT : TITLE));
+  if (build) main.append(backLink());
+  main.append(head);
+
+  if (trouble === "project" && !asked) say(KIT_WORDS.switch);
+  asked = trouble === "project";
+  if (trouble === "lost") main.append(lostLine());
+  else if (trouble || waiting) main.append(question(trouble));
+  else if (!build) drawShelf(main, head);
   return null;
 }

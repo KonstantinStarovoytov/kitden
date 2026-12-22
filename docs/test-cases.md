@@ -2347,6 +2347,166 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 
+## Kits
+
+11 cases with a test · 0 with no test yet.
+
+<details>
+<summary><b>The shelf</b> · 5</summary>
+
+<details>
+<summary>K1. The shelf lists each kind of work with its count</summary>
+
+**Why:** a person could not see what they can make a Kit from<br>
+**Test:** `test_kits_page.py::test_the_shelf_lists_kinds_with_counts`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with the nine skills of L69 in ~/.claude/skills. Open Kits in atlas | **From your skills** with **UI & design**, 4 skills, and **New Kit**; the client pill holds Claude Code (pressed), Codex and Cursor |
+| 2 | Click **Codex** | Codex is pressed; no UI & design card, **New Kit** stays; no question |
+
+</details>
+<details>
+<summary>K2. All projects asks for a project</summary>
+
+**Why:** cards of no project would start a Kit that cannot be made<br>
+**Test:** `test_kits_page.py::test_all_projects_asks_for_a_project`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Kits with All projects | "Choose a project." and no card |
+
+</details>
+<details>
+<summary>K3. A direct load shows empty places, then the cards</summary>
+
+**Why:** the page would ask for a project that the address already names<br>
+**Test:** `test_kits_page.py::test_a_direct_load_shows_empty_places_until_the_cards_come`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Load the page at Kits in atlas while the list of projects is held back | **From your skills** over three empty places; no "Choose a project." |
+| 2 | Let the list of projects through | The cards show, no empty place is left |
+
+</details>
+<details>
+<summary>K4. A failed read says so and tries again</summary>
+
+**Why:** an error would look like a project with no skills<br>
+**Test:** `test_kits_page.py::test_a_failed_read_says_so_and_tries_again`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Pick website while the read of its items fails | "Could not read the items." |
+| 2 | Let reads work and click **Try again** | **New Kit** shows |
+
+</details>
+<details>
+<summary>K5. The cards stand in one column in a narrow window</summary>
+
+**Why:** a card could stick out of a phone-wide window<br>
+**Test:** `test_kits_page.py::test_the_cards_stand_in_one_column_in_a_narrow_window`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1, 390 px wide | All cards start at one left edge and stay inside the window |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>One Kit at a time</b> · 6</summary>
+
+<details>
+<summary>K6. Another project asks before it clears a Kit</summary>
+
+**Why:** a person would lose the picks, or carry them into another project<br>
+**Test:** `test_kits_page.py::test_another_project_asks_before_clearing_a_kit`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **UI & design**, then **Kits** over the title | The Kit's card says UI & design, 4 items |
+| 2 | Pick website in the top bar | "Clear this Kit and switch?" in place of the cards |
+| 3 | Click **Cancel** | atlas is back, and the Kit's card with 4 items |
+| 4 | Pick website again and click **Clear and switch** | website's shelf shows, with no Kit card |
+
+</details>
+<details>
+<summary>K7. The question shows over an open Kit too</summary>
+
+**Why:** a Kit left open would stay on screen for the wrong project<br>
+**Test:** `test_kits_page.py::test_the_question_shows_over_the_build_screen_too`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **UI & design**, then pick website | "Clear this Kit and switch?" |
+| 2 | Click **Cancel** | The question goes; the title is still UI & design |
+
+</details>
+<details>
+<summary>K8. Another client, card or New Kit asks first</summary>
+
+**Why:** a press on the shelf would drop the picks without a word<br>
+**Test:** `test_kits_page.py::test_another_client_or_card_asks_before_clearing_a_kit`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **UI & design**, then **Kits** over the title | The Kit's card shows |
+| 2 | Click **Codex**, **Testing** and **New Kit**, with **Cancel** after each | Each asks, with focus on **Clear and switch**; **Cancel** gives focus to the Kit's card, and Claude Code stays pressed |
+| 3 | Click **Codex**, then **Clear and switch** | Codex is pressed and has the focus; no Kit card |
+
+</details>
+<details>
+<summary>K9. An empty Kit goes without a question</summary>
+
+**Why:** a person would be asked to clear nothing<br>
+**Test:** `test_kits_page.py::test_an_empty_kit_goes_without_a_question`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **New Kit** | The title is atlas |
+| 2 | Click **Kits** over the title | The shelf shows, focus on **New Kit**, no Kit card |
+
+</details>
+<details>
+<summary>K10. A Kit whose client is gone offers only Clear Kit</summary>
+
+**Why:** a Kit that can no longer be made would look ready<br>
+**Test:** `test_kits_page.py::test_a_kit_whose_client_is_gone_offers_only_clear`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **UI & design**, then **Kits** over the title | The Kit's card shows |
+| 2 | Turn Claude Code off (the clients' answer is changed in the test) and click **Rescan** | "Its project or client is not here any more." with **Clear Kit** as the only button |
+| 3 | Click **Clear Kit** | The shelf shows, on Codex |
+
+</details>
+<details>
+<summary>K11. The shelf posts nothing</summary>
+
+**Why:** a pick could send or change something<br>
+**Test:** `test_kits_page.py::test_the_shelf_posts_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **UI & design**, then **Kits** over the title | Only GET requests were sent |
+
+</details>
+
+</details>
+
 ## Context
 
 94 cases with a test · 2 with no test yet.

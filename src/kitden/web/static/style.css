@@ -1967,3 +1967,24 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .count-tip { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 /* The hint line's own buttons (picked tools): small, after its words. */
 .hint-acts { display: inline-flex; gap: 6px; margin-left: 10px; pointer-events: auto; }
+/* The Kits page's shelf (kits-page.js): a card is a tile with an icon, a name and a count. New Kit
+   is a dashed one. The empty places have a card's size, so nothing moves when the cards come. */
+.kits-head { align-items: center; min-height: 34px; margin-bottom: 18px; }
+.kits-back { margin: 0 0 4px -9px; }
+.kit-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.kit-shelf + h2 { margin-top: 22px; }
+.kit-shelf > .sk { height: 68px; border-radius: 10px; }
+.kit-shelf-box > p { margin: 0 0 10px; }
+.kit-card { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 68px; padding: 0 14px; border: 1px solid var(--wire); border-radius: 10px; background: var(--panel); color: var(--ink); text-align: left; cursor: pointer; transition: border-color var(--t-fast) ease, transform 160ms var(--ease-out); }
+.kit-card:hover { border-color: color-mix(in srgb, var(--route) 40%, var(--wire)); }
+.kit-card:active { transform: scale(0.985); }
+.kit-card:focus-visible { border-radius: 10px; }
+.kit-tile { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--wire); border-radius: 8px; background: var(--inset); color: var(--ink-2); }
+.kit-words { min-width: 0; }
+.kit-words > b, .kit-words > small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-words > b { font-size: 14px; font-weight: 600; }
+.kit-words > small { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.kit-card.dash { border-style: dashed; border-color: var(--preview-line); background: transparent; }
+.kit-card.dash > .kit-tile { border-color: transparent; background: var(--route-soft); color: var(--route); }
+@media (max-width: 519.98px) { .kit-shelf { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .kit-card { transition: none; } }

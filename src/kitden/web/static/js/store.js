@@ -596,7 +596,7 @@ async function loadSetupServer() {
 // On the first load, a place draws as soon as what it shows is read, without waiting for the
 // rest: the Overview's read of the chat logs can take seconds, and the Gateway showed its
 // skeleton all that time. Later reloads draw once, at the end, as before.
-const PLACE_READS = { gateway: ["gateway", "setupServer"], overview: ["overview"] };
+const PLACE_READS = { gateway: ["gateway", "setupServer"], overview: ["overview"], kits: ["projects", "clients"] };
 let firstLoad = true;
 
 function drawWhenRead() {
