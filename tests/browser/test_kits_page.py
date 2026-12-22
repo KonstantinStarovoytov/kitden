@@ -1899,6 +1899,23 @@ def test_a_scan_the_stream_did_not_tell_of_keeps_the_file_back(tab, sender, open
     press_new(tab, "download", out)
 
 
+@pytest.mark.parametrize("way", ["download", "link"])
+def test_a_press_held_while_the_file_changes_takes_nothing(tab, sender, way):
+    """The person has not seen the text that came under the press."""
+    build_files(tab)
+    out = taken(tab)
+    mouse_over(tab, button_for(tab, way))
+    tab.mouse.down()
+    with tab.expect_response(lambda r: r.url.endswith(EXPORT)) as made:
+        write_lint(sender)
+    assert NEW_LINE in made.value.json()["kit"]
+    expect(button_for(tab, way)).to_be_enabled()
+    tab.mouse.up()
+    tab.wait_for_timeout(500)
+    assert out == {"download": [], "link": []}
+    press_new(tab, way, out)
+
+
 def test_rescan_brings_the_file_back_when_the_stream_is_dead(tab):
     """The stream ends for good in a scan: no event will say that the scan ended."""
     events = held_stream(tab)
@@ -1914,6 +1931,39 @@ def test_rescan_brings_the_file_back_when_the_stream_is_dead(tab):
     expect(share(tab)).to_be_enabled()
     expect(room(tab)).to_have_text("1 ready")
     assert events == []
+
+
+def test_a_press_on_a_rows_words_opens_details_when_a_read_begins_under_it(tab, sender):
+    build(tab, "review", "lint")
+    old = "Left out · No public reference"
+    lint = words(tab, "lint")
+    expect(lint).to_have_text(old)
+    with slow_scans(sender) as (began, _):
+        # The end of the words: with none the button is narrow.
+        box = lint.bounding_box()
+        tab.mouse.move(box["x"] + box["width"] - 10, box["y"] + box["height"] / 2)
+        tab.mouse.down()
+        scan_elsewhere(sender)
+        assert began.wait(15)
+        expect(download(tab)).to_be_disabled()
+        expect(lint).to_have_text("")
+        expect(lint).to_have_attribute("tabindex", "-1")
+        tab.mouse.up()
+        shown = panel(tab)
+        expect(shown.get_by_role("heading", name="lint", exact=True)).to_be_visible()
+        expect(shown.get_by_role("progressbar", name="Making the Kit")).to_be_visible()
+        expect(shown).not_to_contain_text(old)
+        shown.get_by_role("button", name="Close").click()
+        expect(shown).to_have_count(0)
+        # A press that begins now is on no words.
+        tab.mouse.move(box["x"] + 4, box["y"] + box["height"] / 2)
+        tab.mouse.down()
+        tab.mouse.up()
+        tab.wait_for_timeout(300)
+        expect(shown).to_have_count(0)
+    expect(lint).to_have_text(old)
+    lint.click()
+    expect(shown).to_contain_text(old)
 
 
 # What the console says of a request with no answer: the browser's line (Chromium only), then the

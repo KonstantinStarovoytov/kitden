@@ -162,8 +162,16 @@ function mirrorRow({ key, id, kind, name, why, gone, held }, on, press, more) {
   words.setAttribute("aria-label", name);
   const text = el("span");
   words.append(text);
-  words.addEventListener("click", () => {
-    if (words.tabIndex < 0) return;
+  // A mouse press that went down on shown words opens Details also when a read takes the words away
+  // meanwhile: the button keeps its width, so the release is still on it.
+  let down = false;
+  words.addEventListener("pointerdown", () => {
+    down = words.tabIndex >= 0;
+    if (down) words.style.minWidth = `${words.offsetWidth}px`;
+  });
+  words.addEventListener("click", (event) => {
+    words.style.minWidth = "";
+    if (words.tabIndex < 0 && !(event.detail && down)) return;
     words.focus({ preventScroll: true }); // Safari does not on a press: the way back is to here
     more();
   });
@@ -186,6 +194,7 @@ function mirrorRow({ key, id, kind, name, why, gone, held }, on, press, more) {
     words.tabIndex = opens ? 0 : -1;
     turnOff(words, !opens);
     if (text.textContent === view.words) return;
+    if (view.words) words.style.minWidth = "";
     text.textContent = view.words;
     words.title = view.words;
     words.setAttribute("aria-label", view.words ? `${name}: ${view.words}` : name);
@@ -223,15 +232,23 @@ function footNodes(kit, all) {
   const filesLabel = el("label", "kit-files-switch");
   filesLabel.append(files, INCLUDE_FILES);
   const ready = () => session.kit !== null && !quiet.waiting;
-  const download = button(DOWNLOAD, () => {
-    // A name the rule refuses names no file.
-    if (ready()) saveKit(session.kit, usableName(session.name));
-  }, "btn primary");
+  // A button that acts on the file. A mouse press takes only the file that was there when the button
+  // went down: another one came under the press, unseen. A press by keys has no `detail`.
+  const fileButton = (label, act, className) => {
+    let down = null;
+    const node = button(label, (event) => {
+      if (ready() && (!event.detail || session.kit === down)) act();
+    }, className);
+    node.addEventListener("pointerdown", () => { down = ready() ? session.kit : null; });
+    return node;
+  };
+  // A name the rule refuses names no file.
+  const download = fileButton(DOWNLOAD, () => saveKit(session.kit, usableName(session.name)), "btn primary");
   download.prepend(icon("download", 14));
   download.dataset.focus = "kits:download";
   // Not a promise: a button that waits is :disabled, and would lose the focus.
-  const link = button(SHARE_LINK, () => {
-    if (ready() && !linkSharing()) kit.linker.press().catch(reportError);
+  const link = fileButton(SHARE_LINK, () => {
+    if (!linkSharing()) kit.linker.press().catch(reportError);
   }, "btn");
   link.dataset.focus = "kits:link";
   const fact = el("p", "kit-label kit-link-fact", LINK_FACT);

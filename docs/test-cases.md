@@ -2200,7 +2200,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-83 cases with a test · 0 with no test yet.
+85 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2542,7 +2542,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 59</summary>
+<summary><b>The Kit's file</b> · 61</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -3319,6 +3319,20 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
+<summary>K83. A press held while the file changes takes nothing</summary>
+
+**Why:** the person has not seen the text that came under the press<br>
+**Test:** `test_kits_page.py::test_a_press_held_while_the_file_changes_takes_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K79. Hold the mouse down on **Download**, or on **Share link**; change lint's text and wait until the button is on again | — |
+| 2 | Let the mouse go | Nothing is saved or sent |
+| 3 | Press again | The file has the new text |
+
+</details>
+<details>
 <summary>K84. Rescan brings the file back when the event stream is dead</summary>
 
 **Why:** both buttons would stay off until a reload, which ends the Kit<br>
@@ -3329,6 +3343,20 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K22 with review in. A scan starts, and the event stream ends for good | **Download** is off |
 | 2 | Click **Rescan** | **Download** and **Share link** are on |
+
+</details>
+<details>
+<summary>K85. A press on a row's words opens Details when a read begins under it</summary>
+
+**Why:** the press would do nothing<br>
+**Test:** `test_kits_page.py::test_a_press_on_a_rows_words_opens_details_when_a_read_begins_under_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review and lint in. Hold the mouse down on lint's words while a slow scan starts, then let go | lint's Details open and wait; they do not say the old words |
+| 2 | Close them and press where the words were | Nothing opens |
+| 3 | The scan ends; click lint's words | Its Details say the words |
 
 </details>
 
