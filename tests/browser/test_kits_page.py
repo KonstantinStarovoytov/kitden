@@ -605,11 +605,18 @@ def panel(page):
 
 
 def details(page, name: str):
-    """The Details of the picked item called `name`, opened from its words."""
-    words(page, name).click()
+    """The Details of the picked item called `name`, opened from its words. After a rescan the page
+    reads the setup several times; a press that lands in such a read is lost, so it is pressed again
+    (10 times at most)."""
     shown = panel(page)
-    expect(shown.get_by_role("heading", name=name, exact=True)).to_be_visible()
-    return shown
+    for _ in range(10):
+        words(page, name).click()
+        try:
+            expect(shown.get_by_role("heading", name=name, exact=True)).to_be_visible(timeout=1000)
+        except AssertionError:
+            continue
+        return shown
+    pytest.fail(f"The Details of {name} did not open")
 
 
 def find_copy(page, shown, name: str) -> None:
