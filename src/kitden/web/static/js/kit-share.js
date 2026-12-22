@@ -622,6 +622,7 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
   const left = rowList(LEFT_OUT);
   const github = el("p", "muted kit-note", GITHUB);
   const getCopy = button(FROM_GITHUB, () => session.fetch(), "btn small");
+  github.hidden = getCopy.hidden = true; // until an answer needs a download
   const fields = el("div");
   // The Kit's name: it names the download, and a Kit with files carries it.
   const nameField = el("label", "field");

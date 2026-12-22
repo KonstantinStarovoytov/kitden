@@ -2396,6 +2396,31 @@ test('the review names what is left out first, then what is in the file', async 
   }
 });
 
+// The review's GitHub line and its button, and an answer whose left-out row needs a download or not.
+const githubLine = () => walk(drawer).find((n) => n.textContent === 'Kitden will contact GitHub to download the public copy.');
+const fromGithub = () => inDrawer('Download from GitHub');
+const leftAnswer = (download) => ({ ...docAnswer, excluded: [{ item: 'c-design-tokens', reason: 'Not here yet', download, pick: true }] });
+
+test('the review shows the GitHub line and its button only while a left-out row needs a download', async () => {
+  const route = exportRoute();
+  const hidden = () => [githubLine().hidden, fromGithub().hidden];
+  const askAgain = () => press(walk(drawer).find((n) => n.getAttribute('role') === 'switch'));
+  try {
+    await sixPicks();
+    await press(reviewNode());
+    assert.deepEqual(hidden(), [true, true], 'before the first answer');
+    for (const [at, download] of [false, true, true, false].entries()) {
+      if (at) await askAgain();
+      route.asks[at].answer(200, leftAnswer(download));
+      await flush();
+      assert.deepEqual(hidden(), [!download, !download], `answer ${at + 1}`);
+    }
+    assert.equal(route.asks.length, 4);
+  } finally {
+    await endReview(route);
+  }
+});
+
 test('a late review answer after a rescan comes stale: no rows, no Download; Review Kit asks again', async () => {
   const route = exportRoute();
   const { reload } = await import('../../src/kitden/web/static/js/store.js');
