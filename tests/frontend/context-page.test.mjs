@@ -206,10 +206,10 @@ async function fresh() {
   shownAt = null;
 }
 
-test('the rail has Context after Library, drawn with the gauge', () => {
+test('the rail has Context after Kits, drawn with the gauge', () => {
   const html = readFileSync(new URL('index.html', STATIC), 'utf8');
   const links = [...html.matchAll(/<a href="#(\w+)" data-view="(\w+)"><span class="label">(\w+)<\/span>/g)].map((m) => m[3]);
-  assert.deepEqual(links.slice(0, 4), ['Overview', 'Library', 'Context', 'Gateway']);
+  assert.deepEqual(links.slice(0, 5), ['Overview', 'Library', 'Kits', 'Context', 'Gateway']);
   assert.match(html, /<a href="#context" data-view="context"><span class="label">Context<\/span><\/a>/);
   const app = readFileSync(new URL('js/app.js', STATIC), 'utf8');
   assert.match(app, /\.nav \[data-view="context"\]'\)\.prepend\(icon\("gauge"\)\)/);

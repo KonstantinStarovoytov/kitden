@@ -4,7 +4,7 @@ import { getJson, query } from "./api.js";
 import { transition } from "./motion.js";
 import { TASKS } from "./words.js";
 
-const VIEWS = ["overview", "library", "context", "gateway", "changes", "agents"];
+const VIEWS = ["overview", "library", "kits", "context", "gateway", "changes", "agents"];
 // Places the Library replaced: they open it on what is installed.
 const OLD_VIEWS = ["map", "discover"];
 // The List shows what is installed, or only what differs between the clients. An old New or All

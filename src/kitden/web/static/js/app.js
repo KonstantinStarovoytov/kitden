@@ -10,6 +10,7 @@ import { drawTray, initDock } from "./dock.js";
 import { renderGateway } from "./gateway.js";
 import { startGlow } from "./glow.js";
 import { addressHandler, addressLinks, openKitLink, takeKitLink } from "./kits.js";
+import { renderKits } from "./kits-page.js";
 import { initLibraryDetails } from "./library-details.js";
 import { loadLibrary, loadLibraryFor, morphOnNextRender, raceSlow, renderLibrary, settleRows, showSources, snapshotRows } from "./library.js";
 import { startLogo } from "./logo.js";
@@ -30,6 +31,7 @@ import { startUpdate } from "./update.js";
 const PLACES = {
   overview: { title: "Overview", render: renderOverview },
   library: { title: "Library", render: renderLibrary, snapshot: snapshotRows, settle: settleRows },
+  kits: { title: "Kits", render: renderKits },
   context: { title: "Context", render: renderContext },
   gateway: { title: "Gateway", render: renderGateway },
   changes: { title: "Changes", render: renderChanges },
@@ -41,7 +43,7 @@ let shownView = null;
 const FOCUSABLE = "[data-focus], tr[data-key]";
 // Places that show one project's setup. For a picked project no longer on the list they say so
 // instead; Changes and Agents draw as usual.
-const PROJECT_PLACES = ["overview", "library", "context", "gateway"];
+const PROJECT_PLACES = ["overview", "library", "kits", "context", "gateway"];
 // Places where the top search finds on the page itself. On the others it sends the search to the
 // Library. A map page's render returns what the search found there.
 const MAP_PAGES = ["gateway", "library"];
@@ -165,6 +167,7 @@ function refreshForProject() {
 function drawIcons() {
   $('.nav [data-view="overview"]').prepend(icon("house"));
   $('.nav [data-view="library"]').prepend(icon("library"));
+  $('.nav [data-view="kits"]').prepend(icon("layers"));
   $('.nav [data-view="context"]').prepend(icon("gauge"));
   $('.nav [data-view="gateway"]').prepend(icon("network"));
   $('.nav [data-view="changes"]').prepend(icon("history"));
