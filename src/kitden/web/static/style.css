@@ -1992,7 +1992,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-mirror > .mirror-client::after { content: none; }
 .kit-mirror > .mirror-cell { min-height: 38px; gap: 9px; padding: 5px 11px; font-size: 13px; }
 /* A row reached by Tab stops clear of the top bar and of the foot (--kit-foot: kits-builder.js). */
-.kit-mirror button { scroll-margin-block: 76px calc(var(--kit-foot, 60px) + 10px); }
+.kit-mirror button { scroll-margin-block: 76px calc(var(--kit-foot, 60px) + 28px); }
 /* The Kit's name is the title, edited in place; the line under it is always there. */
 .kits-name { margin-bottom: 0; }
 .kits-name > h1, .kits-name input { min-width: 0; max-width: 100%; }
