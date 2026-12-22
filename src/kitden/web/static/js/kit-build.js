@@ -3,9 +3,9 @@
 // here and no request of its own; quietAsk only times the caller's ask.
 //
 // Row = { key: string, id: string|null, kind: "plugin"|"skill", name: string, why: string|null,
-//   bulk: boolean, copies?: string[] }: `id` null: no plus; `bulk` false: group and all presses
-//   skip the row. `copies`, only with no `id`: the inventory ids the row stands for, so a pick made
-//   before finds its row.
+//   bulk: boolean, own: string, copies: string[] }: `id` null: no plus; `bulk` false: group and
+//   all presses skip the row. `own`: the Library's entry, the same whichever copy loads. `copies`:
+//   the inventory ids the row stands for (rowPicks, keepCopies).
 // Group = { id: string, label: string, rows: Row[] }: `id` is "plugins", a task id or "other".
 // Item = { id: string, kind: "plugin"|"skill", name: string }
 // kit-share.js is imported first: the page's modules import each other in a circle, which loads
@@ -15,28 +15,45 @@ import { KIT_WHY, kitRows, roomWords } from "./kit-draft.js";
 import { TASKS } from "./words.js";
 
 // `own` keys a row with no id: two skills of one name must not share a key.
-const row = (group, id, kind, name, why, bulk, own) => ({ key: `${group}:${id || own}`, id, kind, name, why, bulk });
+const row = (group, id, kind, name, why, bulk, own) => ({ key: `${group}:${id || own}`, id, kind, name, why, bulk, own });
 
 // The groups for `client`: its plugins, then its skills under each of their tasks (`tasksOf(entry)`
 // gives a skill's task ids), in TASKS order, then Other. A skill not in the client is not a row;
 // an empty group is left out.
 export function buildGroups(answer, map, client, tasksOf) {
-  const plugins = shareItems(map, client).filter((item) => item.kind === "plugin")
-    .map((item) => row("plugins", item.id, "plugin", item.name, null, true));
+  const items = ((map && map.groups) || []).flatMap((group) => group.items || []);
+  const mapped = new Map(items.map((item) => [item.id, item]));
+  const copiesOf = (item) => ((item && item.items) || {})[client] || [];
+  const plugins = shareItems(map, client).filter((item) => item.kind === "plugin").map(({ id, name }) => {
+    const entry = items.find((one) => copiesOf(one)[0] === id);
+    return { ...row("plugins", id, "plugin", name, null, true, entry.id), copies: copiesOf(entry) };
+  });
   const groups = [["plugins", "Plugins"], ...TASKS, ["other", "Other"]].map(([id, label]) => ({ id, label, rows: id === "plugins" ? plugins : [] }));
   const byId = new Map(groups.map((group) => [group.id, group]));
-  const mapped = new Map(((map && map.groups) || []).flatMap((group) => group.items || []).map((item) => [item.id, item]));
   for (const { entry, id, why, alone } of kitRows(answer, map, client)) {
     if (why === KIT_WHY.missing(client)) continue;
     const tasks = tasksOf(entry);
-    const more = id || alone ? {} : { copies: ((mapped.get(entry.id) || {}).items || {})[client] || [] };
+    const copies = copiesOf(mapped.get(entry.id));
     for (const task of tasks.length ? tasks : ["other"]) {
       const group = byId.get(task);
-      if (group) group.rows.push({ ...row(task, id || alone || null, "skill", entry.name, why || null, Boolean(id), entry.id), ...more });
+      if (group) group.rows.push({ ...row(task, id || alone || null, "skill", entry.name, why || null, Boolean(id), entry.id), copies });
     }
   }
   return groups.filter((group) => group.rows.length);
 }
+
+// `groups` with, on each row, also the copies its entry stood for in `before` (the groups on screen):
+// the answers do not name a copy that another one hides, and a pick may be one.
+export function keepCopies(groups, before) {
+  const had = new Map();
+  for (const { own, id, copies } of (before || []).flatMap((group) => group.rows)) {
+    had.set(own, [...(had.get(own) || []), ...(id ? [id] : []), ...copies]);
+  }
+  return groups.map((group) => ({ ...group, rows: group.rows.map((one) => ({ ...one, copies: [...new Set([...one.copies, ...(had.get(one.own) || [])])] })) }));
+}
+
+// The ids in `picked` that `row` holds: its own, or another copy of the same item.
+export const rowPicks = ({ id, copies = [] }, picked) => picked.filter((one) => one === id || copies.includes(one));
 
 // The items a bulk press on `rows` takes: each id once, however many rows hold it.
 function bulkItems(rows) {
@@ -55,12 +72,12 @@ export function shelfCards(groups, limit = KIT_ITEMS) {
 }
 
 // A press on all of `rows` with `picked` (ids) in the Kit: with all of them picked it removes
-// them, else it adds the rest; past the limit it adds none and says the room left.
+// them, else it adds the rest; past the limit it adds none and says the room left. A row with
+// another copy picked is in: its own id is not added.
 export function bulkPress(rows, picked, limit = KIT_ITEMS) {
-  const items = bulkItems(rows);
-  const have = new Set(picked);
-  const add = items.filter((item) => !have.has(item.id));
-  if (!add.length) return { add, remove: items.map((item) => item.id), room: null };
+  const held = new Set(rows.filter((row) => row.bulk).flatMap((row) => rowPicks(row, picked)));
+  const add = bulkItems(rows.filter((row) => !rowPicks(row, picked).length));
+  if (!add.length) return { add, remove: [...held], room: null };
   if (picked.length + add.length > limit) return { add: [], remove: [], room: roomWords(picked.length, limit) };
   return { add, remove: [], room: null };
 }

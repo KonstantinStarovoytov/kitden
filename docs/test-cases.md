@@ -2349,7 +2349,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-45 cases with a test · 0 with no test yet.
+47 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 5</summary>
@@ -2649,7 +2649,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 24</summary>
+<summary><b>The Kit's file</b> · 26</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2960,7 +2960,34 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K22 with review and lint in. Turn lint off for Claude Code and click **Rescan** | lint has one row, still in the Kit, with "Turned off here" |
-| 2 | Click it | The Kit counts 1; the row keeps its words |
+| 2 | Press Enter on it | The Kit counts 1; the row keeps its words and has no button; the focus is on the next one |
+
+</details>
+<details>
+<summary>K46. A pick hidden by a second copy stays on its one row</summary>
+
+**Why:** the page would say that an installed skill is not installed, and show it twice<br>
+**Test:** `test_kits_page.py::test_a_pick_hidden_by_a_second_copy_stays_on_its_one_row`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with a skill of the project in. Add a skill with the same name to the home folder and click **Rescan** | One row, in the Kit, with "Left out · Another copy with this name loads instead" |
+| 2 | Click it | The Kit counts 0 |
+| 3 | Click it again | The Kit counts 1: the copy that loads now, and only that one |
+
+</details>
+<details>
+<summary>K47. The all presses count a pick hidden by a second copy once</summary>
+
+**Why:** both copies could end up in the Kit<br>
+**Test:** `test_kits_page.py::test_all_presses_count_a_pick_hidden_by_a_second_copy_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K46. Click **Select all** | Each row is in the Kit once; the picked copy stays |
+| 2 | Click **Clear selection** | The Kit counts 0 |
 
 </details>
 

@@ -16,7 +16,13 @@ from kitden.kits import KitSkill, parse_kit
 from tests.browser.conftest import new_tab
 from tests.browser.test_kit_draft import before_start, press
 from tests.browser.test_kits import EXPORT, exports, held_first, sandbox_page
-from tests.unit.test_kit_sources import PRIVATE_SKILL, PUBLIC, edit_json, make_sandbox_a
+from tests.unit.test_kit_sources import (
+    PRIVATE_SKILL,
+    PUBLIC,
+    edit_json,
+    make_sandbox_a,
+    write_skill,
+)
 
 pytestmark = pytest.mark.browser
 
@@ -987,10 +993,71 @@ def test_a_pick_that_can_no_longer_go_in_keeps_its_row_and_says_why(tab, sender)
     expect(lint).to_have_attribute("aria-pressed", "true")
     expect(room(tab)).to_have_text("1 ready · 1 left out")
     expect(words(tab, "lint")).to_have_text("")
-    lint.click()
-    expect(lint).to_have_attribute("aria-pressed", "false")
+    lint.focus()
+    tab.keyboard.press("Enter")
+    # An ordinary row again: nothing here can go in. The focus goes to the next one that can.
+    expect(lint).to_have_count(0)
     expect(in_kit(tab)).to_have_text("1")
     expect(why).to_be_visible()
+    expect(add(tab, "review")).to_be_focused()
+
+
+def second_copy(tab, sender) -> str:
+    """A Kit with the project's twocopy in; then a copy in the home folder hides that one. The id
+    in the Kit."""
+    files = {"SKILL.md": "---\nname: twocopy\ndescription: Two copies.\n---\n"}
+    write_skill(sender.home / "work/website/.claude/skills/twocopy", files)
+    open_site(tab)
+    tab.locator("#rescan").click()
+    build(tab, "twocopy")
+    sent = exports(tab)
+    write_skill(sender.home / ".claude/skills/twocopy", files)
+    with tab.expect_response(lambda r: r.url.endswith(EXPORT)):
+        tab.locator("#rescan").click()
+    expect(room(tab)).not_to_have_text("")
+    [old] = sent[-1].post_data_json["items"]
+    return old
+
+
+def test_a_pick_hidden_by_a_second_copy_stays_on_its_one_row(tab, sender):
+    old = second_copy(tab, sender)
+    main = tab.locator("#main")
+    twocopy = add(tab, "twocopy")
+    expect(twocopy).to_have_count(1)
+    expect(main.locator("span.mirror-cell", has_text="twocopy")).to_have_count(1)
+    expect(main).not_to_contain_text("Not installed")
+    expect(twocopy).to_have_attribute("aria-pressed", "true")
+    expect(in_kit(tab)).to_have_text("1")
+    # The server's own words for the picked copy.
+    expect(words(tab, "twocopy")).to_have_text(
+        "Left out · Another copy with this name loads instead"
+    )
+    twocopy.click()
+    expect(twocopy).to_have_attribute("aria-pressed", "false")
+    expect(in_kit(tab)).to_have_text("0")
+    # The plus puts in the copy that loads now, and only that one.
+    with tab.expect_request(f"**{EXPORT}") as sent:
+        twocopy.click()
+    [now] = sent.value.post_data_json["items"]
+    assert now != old
+    expect(in_kit(tab)).to_have_text("1")
+
+
+def test_all_presses_count_a_pick_hidden_by_a_second_copy_once(tab, sender):
+    old = second_copy(tab, sender)
+    every = key(tab, "kits:all")
+    with tab.expect_request(f"**{EXPORT}") as sent:
+        every.click()
+    expect(every).to_have_text("Clear selection")
+    items = sent.value.post_data_json["items"]
+    assert old in items
+    expect(add(tab, "twocopy")).to_have_count(1)
+    pressed = cells(tab, True).count()
+    assert len(items) == len(set(items)) == pressed == cells(tab).count()
+    expect(in_kit(tab)).to_have_text(str(pressed))
+    every.click()
+    expect(in_kit(tab)).to_have_text("0")
+    expect(cells(tab, True)).to_have_count(0)
 
 
 def test_an_answer_keeps_focus_and_a_name_being_typed(tab):

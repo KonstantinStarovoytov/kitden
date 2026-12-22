@@ -6,7 +6,7 @@ import { test } from 'node:test';
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.document = { createElement: () => ({}), createElementNS: () => ({}) };
 
-const { buildGroups, buildLine, bulkPress, fullWords, quietAsk, rowView, shelfCards } = await import('../../src/kitden/web/static/js/kit-build.js');
+const { buildGroups, buildLine, bulkPress, fullWords, keepCopies, quietAsk, rowPicks, rowView, shelfCards } = await import('../../src/kitden/web/static/js/kit-build.js');
 const { KIT_WHY, roomWords } = await import('../../src/kitden/web/static/js/kit-draft.js');
 const { FILES_IN, fileCount, LEFT_OUT } = await import('../../src/kitden/web/static/js/kit-share.js');
 
@@ -44,8 +44,8 @@ test('plugins stand first, in the map order, under Plugins', () => {
   assert.equal(plugins.id, 'plugins');
   assert.equal(plugins.label, 'Plugins');
   assert.deepEqual(plugins.rows, [
-    { key: 'plugins:p-zeta', id: 'p-zeta', kind: 'plugin', name: 'zeta', why: null, bulk: true },
-    { key: 'plugins:p-alpha', id: 'p-alpha', kind: 'plugin', name: 'alpha', why: null, bulk: true },
+    { key: 'plugins:p-zeta', id: 'p-zeta', kind: 'plugin', name: 'zeta', why: null, bulk: true, own: 'row-zeta', copies: ['p-zeta'] },
+    { key: 'plugins:p-alpha', id: 'p-alpha', kind: 'plugin', name: 'alpha', why: null, bulk: true, own: 'row-alpha', copies: ['p-alpha'] },
   ]);
 });
 
@@ -62,15 +62,15 @@ test('a skill not in the client is dropped', () => {
 });
 
 test('a skill with a copy gets a plus and joins bulk presses', () => {
-  assert.deepEqual(rowNamed('docs', 'tables'), { key: 'docs:id-tables', id: 'id-tables', kind: 'skill', name: 'tables', why: null, bulk: true });
+  assert.deepEqual(rowNamed('docs', 'tables'), { key: 'docs:id-tables', id: 'id-tables', kind: 'skill', name: 'tables', why: null, bulk: true, own: 'row-tables', copies: ['id-tables'] });
 });
 
 test('a same-name skill gets a plus that bulk presses skip', () => {
-  assert.deepEqual(rowNamed('docs', 'twin'), { key: 'docs:id-twin', id: 'id-twin', kind: 'skill', name: 'twin', why: KIT_WHY.same, bulk: false });
+  assert.deepEqual(rowNamed('docs', 'twin'), { key: 'docs:id-twin', id: 'id-twin', kind: 'skill', name: 'twin', why: KIT_WHY.same, bulk: false, own: 'row-twin', copies: ['id-twin'] });
 });
 
 test('a skill that cannot go in has no plus and says why', () => {
-  assert.deepEqual(rowNamed('automation', 'broken'), { key: 'automation:row-broken', id: null, kind: 'skill', name: 'broken', why: 'No SKILL.md', bulk: false, copies: ['id-broken'] });
+  assert.deepEqual(rowNamed('automation', 'broken'), { key: 'automation:row-broken', id: null, kind: 'skill', name: 'broken', why: 'No SKILL.md', bulk: false, own: 'row-broken', copies: ['id-broken'] });
 });
 
 test('two skills with one name and no id in a group get two keys', () => {
@@ -118,6 +118,38 @@ test('a bulk press adds what is not picked and skips rows with no bulk', () => {
 test('with every bulk id picked, a bulk press removes them all', () => {
   const rows = [bulkRow('a'), bulkRow('a', 'testing'), bulkRow('b'), { ...bulkRow('c'), bulk: false }];
   assert.deepEqual(bulkPress(rows, ['a', 'b', 'z']), { add: [], remove: ['a', 'b'], room: null });
+});
+
+// A second copy hides the first: the answers name only the one that loads now.
+const loads = (id, name = 'tables') => buildGroups(
+  { groups: [{ items: [skill(name, ['docs', 'testing'])] }] },
+  { groups: [{ items: [{ ...mapped(name, { id }), items: { codex: [id] } }] }] }, 'codex', tasksOf);
+const twoCopies = () => keepCopies(loads('new'), loads('old')).flatMap((g) => g.rows);
+
+test('a row keeps the copies its entry stood for on screen, through a second read too', () => {
+  for (const row of twoCopies()) assert.deepEqual([row.id, row.copies], ['new', ['new', 'old']]);
+  const [again] = keepCopies(loads('new'), keepCopies(loads('new'), loads('old')))[0].rows;
+  assert.deepEqual(again.copies, ['new', 'old']);
+  assert.deepEqual(keepCopies(loads('new'), loads('old', 'other'))[0].rows[0].copies, ['new']);
+  assert.deepEqual(keepCopies(loads('new'), null)[0].rows[0].copies, ['new']);
+});
+
+test('a row holds the picks of any of its copies', () => {
+  const [row] = twoCopies();
+  assert.equal(row.id, 'new');
+  assert.deepEqual(rowPicks(row, ['x', 'old']), ['old']);
+  assert.deepEqual(rowPicks(row, ['new']), ['new']);
+  assert.deepEqual(rowPicks(row, ['x']), []);
+  assert.deepEqual(rowPicks({ ...row, id: null }, ['old']), ['old']);
+  assert.deepEqual(rowPicks(bulkRow('a'), ['a', 'b']), ['a']);
+});
+
+test('a bulk press takes a row with another copy picked as in: never both', () => {
+  const rows = [...twoCopies(), bulkRow('a')];
+  assert.deepEqual(bulkPress(rows, ['old']).add.map((item) => item.id), ['a']);
+  assert.deepEqual(bulkPress(rows, ['old', 'a', 'z']), { add: [], remove: ['old', 'a'], room: null });
+  assert.equal(bulkPress(rows, ['old', ...ids(48)]).room, null);
+  assert.equal(bulkPress(rows, ['old', ...ids(49)]).room, roomWords(50, 50));
 });
 
 test('a bulk press past the limit adds none and says the room left', () => {

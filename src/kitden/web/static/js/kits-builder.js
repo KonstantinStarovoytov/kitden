@@ -18,7 +18,7 @@ import {
   DOWNLOAD, FROM_GITHUB, githubNotice, INCLUDE_FILES, NAME_LABEL, nameProblem, nameWords, NO_ITEMS, saveKit,
 } from "./kit-share.js";
 import { KIT_WORDS, rowButton } from "./kit-draft.js";
-import { buildLine, bulkPress, fullWords, rowView } from "./kit-build.js";
+import { buildLine, bulkPress, fullWords, keepCopies, rowPicks, rowView } from "./kit-build.js";
 import { stackCue, stackMark } from "./kit-stack.js";
 import { switchNode } from "./details.js";
 import { KIND_ICONS, TRY_AGAIN } from "./kits.js";
@@ -90,24 +90,27 @@ function columnHeads(client, stack) {
   return [from, el("span"), to];
 }
 
-// `groups` with every pick in a row that can take it out. A pick that can go in no more has its own
-// row still, which says why: `held`. One with no row (gone since `before`, the groups on screen)
-// stays in its old place: `gone`.
+// `groups` with every pick in a row that can take it out. A pick whose row now stands for another
+// copy, or for none that can go in (`held`: the row says why), stays on that row, under the pick's
+// key: it keeps the focus. One with no row (gone since `before`, the groups on screen) stays in its
+// old place: `gone`.
 function withPicks(found, before, picked) {
-  const groups = found.map((group) => ({ ...group, rows: group.rows.map((row) => {
-    const id = (row.copies || []).find((copy) => picked.includes(copy));
-    return id ? { ...row, key: `${group.id}:${id}`, id, held: true } : row;
+  const groups = keepCopies(found, before).map((group) => ({ ...group, rows: group.rows.map((row) => {
+    const picks = rowPicks(row, picked);
+    return !picks.length || picks.includes(row.id) ? row : { ...row, key: `${group.id}:${picks[0]}`, held: !row.id };
   }) }));
-  const here = new Set(groups.flatMap((group) => group.rows.map((row) => row.id)));
-  const gone = (row) => picked.includes(row.id) && !here.has(row.id);
-  if (!before || !before.some((group) => group.rows.some(gone))) return groups;
+  const here = new Set(groups.flatMap((group) => group.rows.flatMap((row) => [row.id, ...row.copies])));
+  const gone = (row) => rowPicks(row, picked).filter((id) => !here.has(id));
+  if (!before || !before.some((group) => group.rows.some((row) => gone(row).length))) return groups;
   const out = groups.map((group) => ({ ...group, rows: [...group.rows] }));
   before.forEach(({ id, label, rows }, at) => {
-    if (!rows.some(gone)) return;
+    if (!rows.some((row) => gone(row).length)) return;
     let group = out.find((one) => one.id === id);
     if (!group) out.splice(at, 0, group = { id, label, rows: [] });
     rows.forEach((row, place) => {
-      if (gone(row)) group.rows.splice(place, 0, { ...row, why: null, bulk: false, held: false, gone: true });
+      for (const lost of gone(row)) {
+        group.rows.splice(place, 0, { ...row, key: `${id}:${lost}`, id: lost, copies: [], why: null, bulk: false, held: false, gone: true });
+      }
     });
   });
   return out;
@@ -115,12 +118,13 @@ function withPicks(found, before, picked) {
 
 // One row of the grid: { nodes, set, say }. `set(on, animate)` shows whether its item is in the
 // Kit; null for a row that cannot go in. `say(rowView)` writes what the answer says of it, in a line
-// that is always there, so nothing under it moves; a `held` row keeps its own why there.
+// that is always there, so nothing under it moves. A `held` row keeps its own why there, and once
+// its pick is out nothing can go in: it has no cell in the Kit.
 function mirrorRow({ key, id, kind, name, why, gone, held }, on, press) {
   const item = { name };
   const note = why ? el("p", "note mirror-note", why) : null;
   const source = gone ? el("span") : cell(item, KIND_ICONS[kind]);
-  if (!id) return { nodes: [source, el("span"), el("span"), ...(note ? [note] : [])], set: null };
+  if (!id && !held) return { nodes: [source, el("span"), el("span"), ...(note ? [note] : [])], set: null };
   const link = gone ? null : arrow(true);
   const target = cell(item, KIND_ICONS[kind], "button");
   target.type = "button";
@@ -133,6 +137,11 @@ function mirrorRow({ key, id, kind, name, why, gone, held }, on, press) {
   const under = el("div", "kit-row-note");
   under.append(...(note ? [note] : []), words);
   const set = (now, animate) => {
+    if (held && !now) {
+      link.node.replaceWith(el("span"));
+      target.replaceWith(el("span"));
+      return;
+    }
     target.setAttribute("aria-pressed", String(now));
     if (note && !held) note.classList.toggle("off", now);
     if (link) link.set(now, animate);
@@ -222,8 +231,10 @@ function bodyNodes(kit) {
   let shown = new Set(session.picked);
   const stack = stackMark(shown.size);
 
-  const one = ({ id, kind, name }) => {
-    if (session.picked.includes(id)) session.remove(id);
+  const one = (row) => {
+    const { id, kind, name } = row;
+    const picks = rowPicks(row, session.picked);
+    if (picks.length) for (const pick of picks) session.remove(pick);
     else if (!session.addMany([{ id, kind, name }])) {
       kit.said = fullWords(session.picked) || "";
       return updateBuilder(kit);
@@ -248,7 +259,8 @@ function bodyNodes(kit) {
   const grid = el("div", "mirror kit-mirror");
   grid.append(...columnHeads(client, stack));
   // An item in two groups has a row in each.
-  const drawnRows = new Map();
+  const drawnRows = [];
+  const inKit = (row, picked) => rowPicks(row, [...picked]).length > 0;
   // What says whether all of some rows are in: the group buttons and Select all.
   const names = [];
   for (const group of groups) {
@@ -267,9 +279,9 @@ function bodyNodes(kit) {
     }
     grid.append(head);
     for (const row of group.rows) {
-      const made = mirrorRow(row, shown.has(row.id), () => one(row));
+      const made = mirrorRow(row, inKit(row, shown), () => one(row));
       grid.append(...made.nodes);
-      if (made.set) drawnRows.set(row.id, [...(drawnRows.get(row.id) || []), made]);
+      if (made.set) drawnRows.push({ row, ...made });
     }
   }
 
@@ -293,12 +305,19 @@ function bodyNodes(kit) {
     const was = shown;
     const picked = session.picked;
     shown = new Set(picked);
-    for (const [id, rows] of drawnRows) {
-      const view = rowView(id, picked, kit.view);
-      for (const { set, say } of rows) {
-        if (was.has(id) !== shown.has(id)) set(shown.has(id), true);
-        say(view);
-      }
+    const buttons = [...grid.querySelectorAll("button")];
+    const at = buttons.indexOf(document.activeElement);
+    for (const { row, set, say } of drawnRows) {
+      const picks = rowPicks(row, picked);
+      const now = picks.length > 0;
+      if (inKit(row, was) !== now) set(now, true);
+      // The server's words are for the copy that is in the Kit.
+      say(rowView(now && !picks.includes(row.id) ? picks[0] : row.id, picked, kit.view));
+    }
+    // The cell that had the focus went: on to the next one.
+    if (at >= 0 && !grid.contains(buttons[at])) {
+      const next = [...buttons.slice(at), ...buttons.slice(0, at).reverse()].find((node) => grid.contains(node));
+      (next || all).focus({ preventScroll: true });
     }
     stackCue(stack, was.size, shown.size);
     names.forEach((fn) => fn());
