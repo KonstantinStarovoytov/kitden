@@ -298,11 +298,21 @@ def sample(tmp_path, monkeypatch, fake_keychain):
 
 def new_tab(context, url: str):
     """A tab of context at url, once the page's first scan is ready, and the list that collects
-    its console errors and uncaught errors."""
+    its console errors and uncaught errors. Left out: WebKit's words for a read of the page's own
+    server that a reload cut off ("… /127.0.0.1:47950/api/map due to access control checks."). A
+    page may always read its own server, so there they say nothing else."""
     tab = context.new_page()
     errors: list[str] = []
-    tab.on("console", lambda message: message.type == "error" and errors.append(message.text))
-    tab.on("pageerror", lambda error: errors.append(str(error)))
+    cut_off = re.compile(
+        rf"/{re.escape(urlsplit(url).netloc)}/api/\S+ due to access control checks\.$"
+    )
+
+    def add(text: str) -> None:
+        if not cut_off.search(text):
+            errors.append(text)
+
+    tab.on("console", lambda message: message.type == "error" and add(message.text))
+    tab.on("pageerror", lambda error: add(str(error)))
     tab.goto(url)
     progress = url.split("?")[0] + "api/progress"
     deadline = time.monotonic() + 30

@@ -18,9 +18,11 @@ def test_project_tool_scope_and_cancel(page, demo):
     page.evaluate(f"location.hash = '#gateway?view=map&project={atlas}'")
     expect(page.locator("#where-picked")).to_have_text("atlas")
     page.locator('[data-focus="block:held:kitden:files"]').click()
+    # The server's Details take the focus as they come: a key pressed just before goes to them.
+    details = page.get_by_role("complementary", name="Details")
+    expect(details).to_contain_text("Tools · atlas")
     write = page.locator('[data-focus="block:tool:files/write_file"]')
     write.press("Enter")
-    details = page.get_by_role("complementary", name="Details")
     expect(details).to_contain_text("can't call this tool through Kitden in atlas")
     page.keyboard.press("Escape")
     expect(write).to_be_focused()

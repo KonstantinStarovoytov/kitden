@@ -19,6 +19,10 @@ pytestmark = pytest.mark.browser
 
 STILL = "() => document.getAnimations().every(a => a.playState !== 'running')"
 
+# At rest the gap from the chip to the place's words is the line's own 10 px. The engines read it
+# a little short: Firefox a few thousandths, Chrome 0.0125 on the nightly runner.
+CLEAR = 10 - 0.05
+
 # The drops running now: animations on the stack's top layer, read on the page as drawn.
 DROPS = """() => document.getAnimations().filter(a => {
   const t = a.effect && a.effect.target;
@@ -199,8 +203,7 @@ def test_the_cue_moves_no_box_keeps_focus_and_shows_the_picks(page, demo, pick):
     ][:5]
     if pick == "first":
         gaps = [f["gap"] for f in frames if f["gap"] is not None]
-        # At rest the gap is the line's own 10 px; Firefox reads it a few thousandths short.
-        assert len(gaps) > 20 and min(gaps) >= 10 - 0.01, (min(gaps), gaps[:10])
+        assert len(gaps) > 20 and min(gaps) >= CLEAR, (min(gaps), gaps[:10])
     page.wait_for_function(STILL)
 
 
@@ -291,7 +294,7 @@ def test_a_burst_of_adds_carries_one_drop_on(page, demo, gap):
 
 
 # The first pick, and when `again` is a number a second add that many ms later; then each frame
-# for `ms`: where the place's words start, and the gap from the chip's shown edge to them.
+# for `ms`: its time, where the place's words start, and the gap from the chip's shown edge to them.
 SLIDE = """async ([again, ms]) => {
   const pick = (name) => [...document.querySelectorAll('#main .kit-pick')]
     .find(n => n.getAttribute('aria-label').endsWith(` ${name} to Kit`));
@@ -303,13 +306,14 @@ SLIDE = """async ([again, ms]) => {
     range.setStart(text, 0);
     range.setEnd(text, 1);
     const left = range.getBoundingClientRect().left;
-    if (!chip) return { left, gap: null };
+    const at = document.timeline.currentTime;
+    if (!chip) return { at, left, gap: null };
     const m = /inset\\(([^)]*)\\)/.exec(getComputedStyle(chip).clipPath);
     const right = m ? m[1].split(' round')[0].trim().split(/\\s+/) : [];
     const inset = right.length ? right[right.length === 1 ? 0 : 1] : '0px';
     const b = chip.getBoundingClientRect();
     const cut = inset.endsWith('%') ? b.width * parseFloat(inset) / 100 : parseFloat(inset) || 0;
-    return { left, gap: left - (b.right - cut) };
+    return { at, left, gap: left - (b.right - cut) };
   };
   // Read from the first frame after the press: before it the line says other words.
   const out = [];
@@ -335,8 +339,11 @@ def test_the_first_picks_slide_finishes_through_a_second_add(page, demo):
     line = main.locator('[data-focus="kit:line"]')
 
     def steps(frames):
-        lefts = [f["left"] for f in frames]
-        return [abs(b - a) for a, b in itertools.pairwise(lefts)]
+        # The way in one 60 Hz frame: a busy runner drops frames, and the next step is then longer.
+        return [
+            abs(b["left"] - a["left"]) / max(1, (b["at"] - a["at"]) / (1000 / 60))
+            for a, b in itertools.pairwise(frames)
+        ]
 
     alone = page.evaluate(SLIDE, [None, 1400])
     expect(line).to_have_text("Kit · 1")
@@ -350,7 +357,7 @@ def test_the_first_picks_slide_finishes_through_a_second_add(page, demo):
     expect(line).to_have_text("Kit · 2")
     assert max(steps(burst)) <= largest + 1, (largest, steps(burst))
     gaps = [f["gap"] for f in burst if f["gap"] is not None]
-    assert len(gaps) > 20 and min(gaps) >= 10 - 0.01, (min(gaps), gaps[:12])
+    assert len(gaps) > 20 and min(gaps) >= CLEAR, (min(gaps), gaps[:12])
 
 
 # Add ui-review, remove it 150 ms later, then add it again at once, all on the page: the drop's
