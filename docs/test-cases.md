@@ -2482,7 +2482,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 50</summary>
+<summary><b>The Kit's file</b> · 51</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>

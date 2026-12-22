@@ -1032,11 +1032,12 @@ def test_a_picked_plugin_turned_off_since_says_what_the_server_does(tab, sender)
     assert main.locator("button.mirror-cell").all_inner_texts() == names
     expect(words(tab, "team-tools")).to_have_text("")
     let_go(tab, f"**{EXPORT}", held)
-    expect(words(tab, "team-tools")).not_to_have_text("")
+    left = "Left out · No public reference"
+    expect(words(tab, "team-tools")).to_have_text(left)
     expect(main).not_to_contain_text("Not installed")
     expect(add(tab, "team-tools")).to_have_attribute("aria-pressed", "true")
     shown = details(tab, "team-tools")
-    expect(shown.locator(".kit-say")).to_have_text(words(tab, "team-tools").inner_text())
+    expect(shown.locator(".kit-say")).to_have_text(left)
 
 
 def test_the_files_of_a_pick_turned_off_since_can_be_read_too(tab, sender):
