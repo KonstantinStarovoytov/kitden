@@ -767,8 +767,10 @@ def test_open_details_follow_the_new_answer(tab):
     let_go(tab, "**/api/rescan", scan)
     expect(text).to_have_count(1)
     expect(download(tab)).to_be_enabled()
-    # The item leaves the Kit: its Details close, and the focus stays on its toggle.
-    add(tab, PRIVATE_SKILL).click()
+    # The item leaves the Kit: its Details close, and the focus stays on its toggle. By keys: a
+    # click focuses no button in Safari.
+    add(tab, PRIVATE_SKILL).focus()
+    tab.keyboard.press("Enter")
     expect(tab.locator("#drawer.open")).to_have_count(0)
     expect(add(tab, PRIVATE_SKILL)).to_be_focused()
 
@@ -902,6 +904,30 @@ def test_the_files_of_a_pick_turned_off_since_can_be_read_too(tab, sender):
     expect(words(tab, "lint")).to_have_text("Files included · 1 file")
     text = (sender.home / ".claude/skills/lint/SKILL.md").read_text()
     expect(details(tab, "lint").locator("pre").first).to_have_text(text)
+
+
+def test_a_left_out_pick_turned_off_since_still_opens_its_details(tab, sender):
+    """The row's own reason and the server's stand side by side, and no row moves for them."""
+    build(tab, "review", PRIVATE_SKILL)
+    below = add(tab, "site-style")
+    top = below.evaluate("n => n.offsetTop")
+    settings = sender.home / ".claude/settings.json"
+    edit_json(settings, lambda d: d.update({"skillOverrides": {PRIVATE_SKILL: "off"}}))
+    tab.locator("#rescan").click()
+    why = tab.locator("#main .mirror-note", has_text="Turned off here")
+    expect(why).to_be_visible()
+    row = words(tab, PRIVATE_SKILL)
+    expect(row).to_have_text("Left out · No public reference")
+    assert below.evaluate("n => n.offsetTop") == top
+    note, said_here = why.bounding_box(), row.bounding_box()
+    assert note["y"] == said_here["y"] and note["height"] == said_here["height"]
+    assert note["x"] + note["width"] <= said_here["x"]
+    shown = details(tab, PRIVATE_SKILL)
+    expect(shown).to_contain_text("Left out · No public reference")
+    expect(shown.get_by_role("button", name="Choose a public copy…")).to_be_visible()
+    shown.get_by_role("button", name="Close").click()
+    expect(row).to_be_focused()
+    details(tab, PRIVATE_SKILL)
 
 
 def share(page):
@@ -1339,7 +1365,7 @@ def test_a_pick_that_can_no_longer_go_in_keeps_its_row_and_says_why(tab, sender)
     expect(lint).to_have_count(1)
     expect(lint).to_have_attribute("aria-pressed", "true")
     expect(room(tab)).to_have_text("1 ready · 1 left out")
-    expect(words(tab, "lint")).to_have_text("")
+    expect(words(tab, "lint")).to_have_text("Left out · No public reference")
     lint.focus()
     tab.keyboard.press("Enter")
     # An ordinary row again: nothing here can go in. The focus goes to the next one that can.

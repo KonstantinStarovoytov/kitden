@@ -2349,7 +2349,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-57 cases with a test · 0 with no test yet.
+58 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 5</summary>
@@ -2649,7 +2649,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 36</summary>
+<summary><b>The Kit's file</b> · 37</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2959,7 +2959,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K22 with review and lint in. Turn lint off for Claude Code and click **Rescan** | lint has one row, still in the Kit, with "Turned off here" |
+| 1 | Setup as K22 with review and lint in. Turn lint off for Claude Code and click **Rescan** | lint has one row, still in the Kit, with "Turned off here" and "Left out · No public reference" |
 | 2 | Press Enter on it | The Kit counts 1; the row keeps its words and has no button; the focus is on the next one |
 
 </details>
@@ -3017,7 +3017,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as K48, the private skill's Details open. Turn **Include files** off and hold the answer | The text is gone and a wait shows; **Download** is off |
 | 2 | Let the answer in | "Left out · No public reference" |
 | 3 | Turn the switch on, then click **Rescan** and hold it | The wait again, and the text only after the scan |
-| 4 | Take the skill out of the Kit | Its Details close; the focus stays on its plus |
+| 4 | Take the skill out of the Kit by keys | Its Details close; the focus stays on its plus |
 
 </details>
 <details>
@@ -3126,6 +3126,20 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as K56, a link copied. Click **Share link**, hold the fake `gh`, add lint, let it answer | "A link was made for an earlier version of this Kit."; the clipboard is as before |
 | 2 | The same, but go to the Library meanwhile | The clipboard is as before; nothing is said |
 | 3 | The same, but clear the Kit for another client meanwhile | The same |
+
+</details>
+<details>
+<summary>K58. A left-out pick turned off since still opens its Details</summary>
+
+**Why:** the real reason and **Choose a public copy…** would be nowhere on the page<br>
+**Test:** `test_kits_page.py::test_a_left_out_pick_turned_off_since_still_opens_its_details`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K23. Turn the private skill off for Claude Code and click **Rescan** | "Turned off here" and, beside it, "Left out · No public reference"; no row moved |
+| 2 | Click the second | Its Details offer **Choose a public copy…** |
+| 3 | Click **Close**, then open them again | The focus was back on the words; they open |
 
 </details>
 

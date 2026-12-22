@@ -139,11 +139,12 @@ function heldId(row, picked) {
 // Kit; null for a row that cannot go in. `say(rowView)` writes what the answer says of it, in a line
 // that is always there, so nothing under it moves; while it has words, they are the button that
 // opens Details (`more`). It is never :disabled or hidden while its item is in: Details give the
-// focus back to it. A `held` row keeps its own why there, beside the words of what goes in the file,
+// focus back to it. A `held` row keeps its own why there, beside the server's words,
 // and once its pick is out nothing can go in: it has no cell in the Kit.
 function mirrorRow({ key, id, kind, name, why, gone, held }, on, press, more) {
   const item = { name };
   const note = why ? el("p", "note mirror-note", why) : null;
+  if (note) note.title = why;
   const source = gone ? el("span") : cell(item, KIND_ICONS[kind]);
   if (!id && !held) return { nodes: [source, el("span"), el("span"), ...(note ? [note] : [])], set: null };
   const link = gone ? null : arrow(true);
@@ -176,9 +177,7 @@ function mirrorRow({ key, id, kind, name, why, gone, held }, on, press, more) {
     if (link) link.set(now, animate);
   };
   const say = (view) => {
-    let now = view;
-    if (gone) now = { state: "left", words: STATE_WORDS.missing };
-    else if (held && view.state === "left") now = { ...view, words: "" };
+    const now = gone ? { state: "left", words: STATE_WORDS.missing } : view;
     words.dataset.state = now.state;
     const opens = Boolean(now.words) && view.state !== "out";
     words.tabIndex = opens ? 0 : -1;

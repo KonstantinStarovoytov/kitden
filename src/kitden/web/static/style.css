@@ -2006,6 +2006,8 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-row-note { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr); min-height: 16px; margin: -4px 0 0; font-size: 11px; line-height: 16px; }
 .kit-row-note > * { grid-row: 1; }
 .kit-row-note > .mirror-note { margin: 0; }
+/* Beside the server's words the row's own note keeps to its column, on one line. */
+.kit-row-note:has(> .kit-row-words:not(:empty)) > .mirror-note { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kit-row-note > .mirror-note.off { visibility: hidden; }
 .kit-row-words { grid-column: 3; justify-self: start; min-width: 0; max-width: 100%; margin: 0; padding: 0 6px 0 12px; border: 0; border-radius: 5px; background: none; overflow: hidden; color: var(--ink-3); font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; scroll-margin-block: 60px; }
 .kit-row-words:hover { background: var(--wire-soft); }
