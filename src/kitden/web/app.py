@@ -541,6 +541,7 @@ class State:
         self.loop: asyncio.AbstractEventLoop | None = None
         self.follow_ups: set[asyncio.Task] = set()
         self.reading_versions = False
+        self.rescanning = False  # from rescan_started until rescan_finished
         self.ready = asyncio.Event()
         self.called: float | None = None  # when a tab last asked the API (monotonic)
         self.inventory = build() if scan_now else Inventory()
@@ -647,13 +648,23 @@ class State:
         """A tab asked the API within TAB_SEEN_S: it is open, maybe hidden."""
         return self.called is not None and time.monotonic() - self.called < TAB_SEEN_S
 
+    def subscribe(self) -> asyncio.Queue[Event | None]:
+        """A new event stream. One that opens while a rescan runs is told so first; the first
+        scan is not said, because no event tells its end."""
+        queue = self.events.subscribe()
+        if self.rescanning:
+            queue.put_nowait("rescan_started")
+        return queue
+
     async def rescan(self) -> dict:
         async with self.lock:
+            self.rescanning = True
             self.events.publish("rescan_started")
             try:
                 self.inventory = await asyncio.to_thread(self.build, **self._options())
                 self.data = inventory_dict(self.inventory)
             finally:  # a scan that fails ends too: the page waits for its end
+                self.rescanning = False
                 self.events.publish("rescan_finished")
         if not self.inventory.partial:
             self.progress.done(SLOW_STEP)
@@ -2984,7 +2995,7 @@ def create_app(
         return JSONResponse({"items": len(data["items"]), "problems": len(data["problems"])})
 
     async def stream(request: Request) -> StreamingResponse:
-        queue = events.subscribe()
+        queue = state.subscribe()
 
         async def lines() -> AsyncIterator[str]:
             try:

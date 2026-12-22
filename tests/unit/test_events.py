@@ -1,4 +1,5 @@
 import asyncio
+import threading
 import time
 
 import pytest
@@ -35,6 +36,73 @@ def test_a_rescan_that_fails_announces_its_finish_too():
         return [queue.get_nowait() for _ in range(queue.qsize())]
 
     assert asyncio.run(scenario()) == ["rescan_started", "rescan_finished"]
+
+
+def _held():
+    """A build that waits until the test lets it go (10 seconds at most): it, what says that it
+    began, and what lets it go."""
+    began, go = threading.Event(), threading.Event()
+
+    def build(**options):
+        began.set()
+        go.wait(10)
+        return Inventory()
+
+    return build, began, go
+
+
+def _waiting(queue):
+    return [queue.get_nowait() for _ in range(queue.qsize())]
+
+
+def test_a_stream_opened_in_a_rescan_hears_its_start_first():
+    build, began, go = _held()
+
+    async def scenario():
+        state = State(build, Broadcaster(), scan_now=False)
+        before = _waiting(state.subscribe())
+        scan = asyncio.ensure_future(state.rescan())
+        assert await asyncio.to_thread(began.wait, 10)
+        queue = state.subscribe()
+        first = _waiting(queue)
+        go.set()
+        await scan
+        return before, first, _waiting(queue), _waiting(state.subscribe())
+
+    started, finished = ["rescan_started"], ["rescan_finished"]
+    assert asyncio.run(scenario()) == ([], started, finished, [])
+
+
+def test_a_stream_opened_after_a_failed_rescan_hears_no_start():
+    def broken():
+        raise RuntimeError("no scan")
+
+    async def scenario():
+        state = State(broken, Broadcaster(), scan_now=False)
+        with pytest.raises(RuntimeError, match="no scan"):
+            await state.rescan()
+        return _waiting(state.subscribe())
+
+    assert asyncio.run(scenario()) == []
+
+
+def test_a_stream_opened_in_the_first_scan_hears_no_rescan():
+    """The first scan says no end, so a start would leave the page waiting for good."""
+    build, began, go = _held()
+
+    async def scenario():
+        state = State(build, Broadcaster(), scan_now=False, quick_first=True)
+        scan = asyncio.ensure_future(state.first_scan())
+        assert await asyncio.to_thread(began.wait, 10)
+        queue = state.subscribe()
+        first = _waiting(queue)
+        go.set()
+        await scan
+        return first, [
+            event for event in _waiting(queue) if event in ("rescan_started", "rescan_finished")
+        ]
+
+    assert asyncio.run(scenario()) == ([], [])
 
 
 def _collect(queue, checks, heartbeat=15.0):

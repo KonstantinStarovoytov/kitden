@@ -484,7 +484,7 @@ def sandbox_page(make, root, monkeypatch, **options):
     app, port, _, url = made
     try:
         with serving(app, port):
-            yield SimpleNamespace(home=home, project=project, url=url, urls=urls)
+            yield SimpleNamespace(home=home, project=project, url=url, urls=urls, app=app)
     finally:
         next(guard, None)  # fails the test when it tried to connect outside
 

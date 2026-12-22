@@ -2168,7 +2168,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-73 cases with a test · 0 with no test yet.
+75 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 5</summary>
@@ -2482,7 +2482,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 51</summary>
+<summary><b>The Kit's file</b> · 53</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -3156,6 +3156,33 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K22 with review and team-tools in. Turn the plugin off for Claude Code, hold the export and click **Rescan** | team-tools keeps its place in the Kit's column, with no words |
 | 2 | Let the export go and click the row's words | The row never says "Not installed"; its Details say the same words |
+
+</details>
+<details>
+<summary>K75. A scan that still runs when the event stream opens again keeps the Kit waiting</summary>
+
+**Why:** a file made from the old setup could be saved or shared<br>
+**Test:** `test_kits_page.py::test_a_stream_opened_again_in_a_scan_keeps_the_kit_waiting`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. A scan starts outside this tab; the page's event stream breaks and opens again, or the tab was hidden for over a minute and comes back | No request goes; **Download** and **Share link** are off |
+| 2 | The scan ends | One new request; both are on |
+
+</details>
+<details>
+<summary>K76. A failed Rescan says so</summary>
+
+**Why:** the old setup would look like the result of the scan<br>
+**Test:** `test_kits_page.py::test_a_failed_rescan_says_so`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. Click **Rescan** while the scan fails | "The scan failed. Showing the setup from before."; **Download** comes back on |
+| 2 | Add lint | "1 ready · 1 left out" |
+| 3 | Click **Rescan** again; the scan works | No such words |
 
 </details>
 

@@ -7,6 +7,7 @@ import contextlib
 import json
 import re
 import shutil
+import threading
 
 import pytest
 from playwright.sync_api import expect
@@ -47,13 +48,16 @@ pytestmark = pytest.mark.browser
 __all__ = ["before_start", "linker", "mixed"]
 
 LIST = "**/api/library-list?*"
+MAP = "**/api/library-map?*"
+RESCAN = "/api/rescan"
 
 
 @contextlib.contextmanager
 def kits_tab(browser, site, refusals: tuple[int, ...] = (), says: tuple = ()):
     """A tab as open_tab's. An export that answers 422 (nothing can be shared), or one of
-    `refusals`, is an answer here, but Chromium and WebKit log it in the console ("Failed to load
-    resource: the server responded with a status of 422 …"): one such line for each is no error.
+    `refusals` (a Rescan's too), is an answer here, but Chromium and WebKit log it in the console
+    ("Failed to load resource: the server responded with a status of 422 …"): one such line for
+    each is no error.
     Any other refused request, and any other line, fails the test. `says`: how other lines a test
     causes on purpose start, one line for each (a tuple: any of these)."""
     context = browser.new_context(viewport={"width": 1280, "height": 800})
@@ -63,6 +67,7 @@ def kits_tab(browser, site, refusals: tuple[int, ...] = (), says: tuple = ()):
     yield page
     context.close()
     known = [s for url, s in refused if url.endswith(EXPORT) and s in (422, *refusals)]
+    known += [s for url, s in refused if url.endswith(RESCAN) and s in refusals]
     assert len(known) == len(refused), refused
     lines = [f"Failed to load resource: the server responded with a status of {s} " for s in known]
     for line in (*lines, *says):
@@ -1400,6 +1405,84 @@ def test_a_stream_that_breaks_in_a_scan_does_not_hold_the_kit(tab):
     stream(events.pop())
     expect(download(tab)).to_be_enabled()
     expect(room(tab)).to_have_text("1 ready")
+
+
+@pytest.mark.parametrize("broken", ["a break", "a hidden tab"])
+def test_a_stream_opened_again_in_a_scan_keeps_the_kit_waiting(tab, sender, broken):
+    """A scan this tab did not ask for still runs when its event stream opens again."""
+    if broken == "a hidden tab":
+        tab.clock.install()
+        tab.reload()
+    build(tab, "review")
+    expect(download(tab)).to_be_enabled()
+    state, events = sender.app.state.inventory, sender.app.state.events
+    real, began, go = state.build, threading.Event(), threading.Event()
+
+    def slow(**options):
+        began.set()
+        go.wait(60)
+        return real(**options)
+
+    def visible(now: bool) -> None:
+        tab.evaluate(
+            """(now) => {
+              Object.defineProperty(document, "hidden", { configurable: true, get: () => !now });
+              document.dispatchEvent(new Event("visibilitychange"));
+            }""",
+            now,
+        )
+
+    state.build = slow
+    try:
+        if broken == "a hidden tab":
+            visible(False)
+            tab.clock.fast_forward(61_000)
+        state.loop.call_soon_threadsafe(state._scan_again)
+        assert began.wait(15)
+        if broken == "a break":
+            expect(tab.locator("#topbar")).to_have_class(re.compile(r"\bscanning\b"))
+            expect(download(tab)).to_be_disabled()
+        sent = exports(tab)
+        # The list and the map answer meanwhile, from the setup of before.
+        with tab.expect_response(lambda r: "/api/library-map" in r.url):
+            if broken == "a break":
+                state.loop.call_soon_threadsafe(events.close)
+            else:
+                visible(True)
+        tab.wait_for_timeout(800)
+        assert sent == []
+        expect(download(tab)).to_be_disabled()
+        expect(share(tab)).to_be_disabled()
+        expect(room(tab)).to_have_text("")
+    finally:
+        go.set()
+        state.build = real
+    expect(download(tab)).to_be_enabled()
+    expect(share(tab)).to_be_enabled()
+    expect(room(tab)).to_have_text("1 ready")
+    assert len(sent) == 1
+
+
+def test_a_failed_rescan_says_so(browser, sender):
+    """The server answers that the scan failed; it keeps the setup of before."""
+    failed = "The scan failed. Showing the setup from before."
+    with kits_tab(browser, sender, refusals=(500,)) as page:
+        build(page, "review")
+        page.route(f"**{RESCAN}", lambda route: route.fulfill(status=500, body="no"))
+        page.locator("#rescan").click()
+        expect(page.locator("#dock .toast")).to_contain_text(failed)
+        expect(page.locator("#said")).to_have_text(failed)
+        expect(download(page)).to_be_enabled()
+        expect(room(page)).to_have_text("1 ready")
+        add(page, "lint").click()
+        expect(room(page)).to_have_text("1 ready · 1 left out")
+        # A scan that works says nothing.
+        page.unroute(f"**{RESCAN}")
+        page.locator("#dock .toast").evaluate("node => node.remove()")
+        with page.expect_response(lambda r: r.url.endswith(EXPORT)):
+            page.locator("#rescan").click()
+        expect(download(page)).to_be_enabled()
+        expect(page.locator("#dock .toast")).to_have_count(0)
 
 
 # What the console says of a request with no answer: the browser's line (Chromium only), then the

@@ -25,6 +25,7 @@ import {
 } from "./store.js";
 import { refreshRestarts, startRestarts } from "./restarts.js";
 import { detailsAgain } from "./review.js";
+import { toast } from "./toast.js";
 import { checkTrayStale, leaveWarns, tray } from "./tray.js";
 import { startUpdate } from "./update.js";
 
@@ -208,13 +209,16 @@ function switchTheme(event) {
   )).catch(() => {});
 }
 
+const SCAN_FAILED = "The scan failed. Showing the setup from before.";
+
 async function rescan() {
   if ($("#rescan").dataset.working) return;
   scan.asked = true;
   readStarts();
   await busyWhile($("#rescan"), (async () => {
     try {
-      await postJson("/api/rescan").finally(() => { scan.asked = false; });
+      const { ok } = await postJson("/api/rescan").finally(() => { scan.asked = false; });
+      if (!ok) toast(SCAN_FAILED);
     } catch (error) {
       // No answer: what waits for the read that follows a scan still gets one.
       await refresh().catch(() => {});
@@ -319,7 +323,8 @@ function listen() {
     events = new EventSource("/api/events");
     // Read where the first scan is on every (re)connect: steps sent while not connected are lost.
     events.addEventListener("open", readScan);
-    // So is the end of a scan: open again after a break, the page reads everything.
+    // So is the end of a scan: open again after a break, the page reads everything. A scan that
+    // still runs is said right after (rescan_started, app.py), before that read can end.
     let opened = false;
     events.addEventListener("open", () => {
       if (opened) {
