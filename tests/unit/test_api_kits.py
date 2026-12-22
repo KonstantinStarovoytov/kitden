@@ -1158,17 +1158,18 @@ def test_an_export_says_a_scan_that_ended_while_it_was_made(tmp_path, monkeypatc
         assert set(export(page, items).json()) == {"kit", "shared", "excluded"}
 
 
-def test_an_export_after_a_failed_scan_says_so_until_one_ends_well(tmp_path, monkeypatch):
+def test_an_export_after_a_failed_scan_says_so_until_one_ends_well(tmp_path, monkeypatch, capsys):
     with scanned_page(tmp_path, monkeypatch) as page:
         items = [ids(page.home)["review"]]
 
         def broken():
-            raise RuntimeError("no scan")
+            raise KeyError("skills")
 
         page.scan[0] = broken
         said = page.post("/api/rescan", headers=POST)
         assert said.status_code == 500
         assert said.json()["failed_at"] == page.app_.state.inventory.failed_at
+        assert "The scan failed (KeyError): 'skills'\n" in capsys.readouterr().err
         for asked in (items, [ids(page.home)["private"]]):
             answer = export(page, asked).json()
             assert answer["scan_failed"] is True

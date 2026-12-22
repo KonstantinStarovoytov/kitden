@@ -25,7 +25,7 @@ import { buildLine, bulkPress, fullWords, keepCopies, rowPicks, rowView } from "
 import { stackCue, stackMark } from "./kit-stack.js";
 import { closeRow, openRow, updateRow } from "./kits-details.js";
 import { switchNode } from "./details.js";
-import { KIND_ICONS, TRY_AGAIN } from "./kits.js";
+import { KIND_ICONS, SCAN_FAILED, TRY_AGAIN } from "./kits.js";
 import { arrow, cell } from "./library-mirror.js";
 import { CLIENT_NAMES, mark } from "./parts.js";
 import { data } from "./store.js";
@@ -293,7 +293,7 @@ function footNodes(kit, all) {
     turnOff(download, !ready());
     share();
     files.setAttribute("aria-checked", String(session.files));
-    write(line, kit.said || buildLine(kit.view));
+    write(line, kit.said || (kit.view?.scanFailed ? SCAN_FAILED : buildLine(kit.view)));
     // A button that did its work and went leaves the focus in the foot.
     if (node.contains(had) && had.closest("[hidden]")) (lost ? clear : download).focus({ preventScroll: true });
   };

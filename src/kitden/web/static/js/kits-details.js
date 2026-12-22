@@ -2,7 +2,8 @@
 // what the answer says of the picked copy, the text of its files, Choose a public copy…, and under
 // Technical details the fields the Kit's file holds for it and the file's name. They follow the
 // session: with no answer for the Kit as it is now a wait stands there, so a text on screen is
-// always the text of the file Download would save. Details of an item that left the Kit close.
+// always the text of the file Download would save. After a failed scan none is on its way: they say
+// that it failed. Details of an item that left the Kit close.
 //
 // `kit.shown`: { id (the picked inventory id), kind, name, head, body, redraw(), away (the
 // catalog is in the panel's place), panel (that catalog's panelState.current) }, or null.
@@ -10,6 +11,7 @@ import { CHOOSE_COPY, FILE_NAME, filesBlock, kitFields, kitFileName, pickCopy, p
 import { button, el } from "./dom.js";
 import { technical } from "./details.js";
 import { rowView } from "./kit-build.js";
+import { SCAN_FAILED } from "./kits.js";
 import { closePanel, header, isPanelOpen, openPanel, panelState, whenGone } from "./panel.js";
 
 // The file's fields for one item. A skill's have a commit, a plugin's none. The file names a plugin
@@ -59,10 +61,11 @@ export function openRow(kit, item, choose) {
     const view = quiet.waiting ? null : kit.view;
     const now = rowView(item.id, session.picked, view);
     const failed = view && view.state === "failed" ? view.message : "";
+    const scanFailed = kit.view?.scanFailed ? SCAN_FAILED : "";
     const inFile = ["ready", "files"].includes(now.state);
     const fields = now.state === "ready" ? itemFields(session.kit, item) : [];
     const file = kitFileName(usableName(session.name));
-    const next = JSON.stringify([now, failed, fields]);
+    const next = JSON.stringify([now, failed, scanFailed, fields]);
     if (next === drawn) {
       // A new name changes the file's name only: Technical details stay as open as they are.
       if (inFile) [...part.querySelectorAll(".tech-row .mono")].at(-1).textContent = file;
@@ -70,10 +73,10 @@ export function openRow(kit, item, choose) {
     }
     drawn = next;
     const had = part.contains(document.activeElement);
-    said.textContent = failed || now.words;
+    said.textContent = failed || scanFailed || now.words;
     said.hidden = !said.textContent;
     said.classList.toggle("error", Boolean(failed));
-    wait.hidden = now.state !== "in" || Boolean(failed);
+    wait.hidden = now.state !== "in" || Boolean(failed || scanFailed);
     part.replaceChildren(
       ...(now.files.length ? [filesBlock(now.files)] : []),
       ...(now.pick ? [button(CHOOSE_COPY, pick, "btn small")] : []),

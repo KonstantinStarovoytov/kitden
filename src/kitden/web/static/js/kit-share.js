@@ -155,10 +155,9 @@ export function shareState(answer) {
 // change of the picks or a newer ask drops the document, and an answer to an older ask is dropped.
 // `read(began)`: a read of the setup that began after the ask marks the document stale; it cannot
 // be downloaded then. So does the server, when it made the answer while a scan ran or after one that
-// failed (`scanFailed`); `unsure(askedAt)` then hears it, unless such a read is on its way.
-// `files` (Include files, off on each new review) and `name` go in the request
+// failed (`scanFailed`). `files` (Include files, off on each new review) and `name` go in the request
 // only while the switch is on; a switch drops the document, and so does a rename of a Kit with files.
-export function shareSession({ show, post = postJson, now = () => performance.now(), unsure = () => {} }) {
+export function shareSession({ show, post = postJson, now = () => performance.now() }) {
   let project = "";
   let client = "";
   let items = null;
@@ -197,9 +196,7 @@ export function shareSession({ show, post = postJson, now = () => performance.no
     const view = shareState(answer);
     if (view.state === "failed") return say(view);
     const { rescanning, scan_failed: scanFailed } = answer.data;
-    const old = Boolean(rescanning || scanFailed);
-    say({ ...view, ...(late || old ? { stale: true } : {}), ...(scanFailed ? { scanFailed: true } : {}) });
-    if (old && !late) unsure(askedAt);
+    say({ ...view, ...(late || rescanning || scanFailed ? { stale: true } : {}), ...(scanFailed ? { scanFailed: true } : {}) });
   }
   // The catalog result chosen for a picked item. True when it was taken: the document goes.
   const take = (id, result) => {

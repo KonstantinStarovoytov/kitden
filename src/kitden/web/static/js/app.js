@@ -213,7 +213,7 @@ function switchTheme(event) {
 // carry the same one, and a new event stream hears the last one again. An answer with none is said.
 let failedAt = 0;
 function sayFailed(at) {
-  if (at <= failedAt) return;
+  if (at && at <= failedAt) return;
   failedAt = at || failedAt;
   toast(SCAN_FAILED);
 }
@@ -226,8 +226,10 @@ async function rescan() {
     try {
       const { ok, data: got } = await postJson("/api/rescan").finally(() => { scan.asked = false; });
       // The event that says a scan ended may never come. If another scan runs, the Kit's answer says so.
-      if (ok) scan.running = false;
-      else sayFailed(got?.failed_at);
+      if (ok) {
+        scan.running = false;
+        $("#topbar").classList.remove("scanning");
+      } else sayFailed(got?.failed_at);
     } catch (error) {
       // No answer: what waits for the read that follows a scan still gets one.
       await refresh().catch(() => {});
@@ -328,24 +330,23 @@ function listen() {
   let events = null;
   let closing = 0;
   let checkIn = 0;
+  // Whether the page was read before the stream that opens now: a scan may have ended unheard.
+  let missed = false;
   const connect = () => {
     events = new EventSource("/api/events");
     // Read where the first scan is on every (re)connect: steps sent while not connected are lost.
     events.addEventListener("open", readScan);
-    // So is the end of a scan: open again after a break, the page reads everything, and the Kit's
-    // file is old at once, also when that read waits. If a scan still runs, the server queues
-    // rescan_started for the new stream (app.py). That may come after the answers of the read: the
-    // Kit's own answer says that a scan runs.
-    let opened = false;
+    // So is the end of a scan: open again after a break or a return, the page reads everything, and
+    // the Kit's file is old at once, also when that read waits. If a scan still runs, the server
+    // queues rescan_started for the new stream (app.py). That may come after the answers of the
+    // read: the Kit's own answer says that a scan runs.
     events.addEventListener("open", () => {
-      scan.openedAt = performance.now();
-      if (opened || scan.unsure) {
+      if (missed) {
         scan.running = false;
-        scan.unsure = false;
         readStarts();
         liveRefresh();
       }
-      opened = true;
+      missed = true;
     });
     events.addEventListener("scan_progress", (event) => {
       try { showScan(JSON.parse(event.data)); } catch { /* a broken message changes nothing */ }
@@ -401,8 +402,11 @@ function listen() {
     clearTimeout(closing);
     clearInterval(checkIn);
     if (events) return;
+    missed = true;
     connect();
-    readStarts(); // the Kit's file is old now, not when a read that waits starts
+    // The stream may open late or never: the page reads now too, and again when it opens. The Kit's
+    // file is old now, not when a read that waits starts.
+    readStarts();
     checkTrayStale().catch(reportError);
     liveRefresh();
   });

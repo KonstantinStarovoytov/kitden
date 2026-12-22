@@ -1592,12 +1592,13 @@ def test_a_stream_opened_again_in_a_scan_keeps_the_kit_waiting(tab, sender, brok
     assert len(sent) == 1
 
 
-def test_a_failed_rescan_says_so(browser, sender):
+@pytest.mark.parametrize("body", ["no", '{"failed_at": null}'])
+def test_a_failed_rescan_says_so(browser, sender, body):
     """Rescan is answered with an error that names no failed scan: the server had none."""
     failed = "The scan failed. Showing the setup from before."
     with kits_tab(browser, sender, refusals=(500,)) as page:
         build(page, "review")
-        page.route(f"**{RESCAN}", lambda route: route.fulfill(status=500, body="no"))
+        page.route(f"**{RESCAN}", lambda route: route.fulfill(status=500, body=body))
         page.locator("#rescan").click()
         expect(page.locator("#dock .toast")).to_contain_text(failed)
         expect(page.locator("#said")).to_have_text(failed)
@@ -1804,22 +1805,30 @@ def test_a_scan_that_fails_elsewhere_says_so_and_keeps_the_file_back(tab, sender
     build_files(tab)
     out = taken(tab)
     count_toasts(tab)
+    shown = details(tab, "lint")
+    making = shown.get_by_role("progressbar", name="Making the Kit")
     with broken_scans(sender), tab.expect_response(lambda r: r.url.endswith(EXPORT)):
         scan_elsewhere(sender)
         expect(tab.locator("#dock .toast")).to_contain_text(FAILED_SCAN)
     tab.wait_for_timeout(500)
     for way in out:
         expect(button_for(tab, way)).to_be_disabled()
-    expect(room(tab)).to_have_text("")
+    # The words stay when the toast is gone, and nothing looks like a Kit being made.
+    expect(tab.locator("#dock .toast")).to_have_count(0)
+    expect(room(tab)).to_have_text(FAILED_SCAN)
+    expect(shown).to_contain_text(FAILED_SCAN)
+    expect(making).to_be_hidden()
     # The setup of before stays, and picks go on; a new answer lets nothing go.
     with tab.expect_response(lambda r: r.url.endswith(EXPORT)):
         add(tab, PRIVATE_SKILL).click()
-    tab.wait_for_timeout(300)
+    expect(room(tab)).to_have_text(FAILED_SCAN)
     expect(download(tab)).to_be_disabled()
     add(tab, PRIVATE_SKILL).click()
     # The next scan ends well.
     scanned_lint(tab, sender)
     press_new(tab, "download", out)
+    expect(shown).to_contain_text("Files included · 1 file")
+    expect(shown).not_to_contain_text(FAILED_SCAN)
     assert tab.evaluate("window.toasts") == 1
 
 
@@ -1893,9 +1902,11 @@ def test_a_scan_the_stream_did_not_tell_of_keeps_the_file_back(tab, sender, open
         let_go(tab, "**/api/events", events)
         wait_until(tab, lambda: sender.app.state.events.count == 1, "the stream stays closed")
         tab.wait_for_timeout(300)
+    # The page asked again when the stream opened: the late answer changes nothing.
     for route, response in answers:
-        expect(download(tab)).to_be_disabled()
+        expect(download(tab)).to_be_enabled()
         route.fulfill(response=response)
+        tab.wait_for_timeout(300)
     press_new(tab, "download", out)
 
 
@@ -1930,6 +1941,7 @@ def test_rescan_brings_the_file_back_when_the_stream_is_dead(tab):
     expect(download(tab)).to_be_enabled()
     expect(share(tab)).to_be_enabled()
     expect(room(tab)).to_have_text("1 ready")
+    expect(tab.locator("#topbar")).not_to_have_class(re.compile(r"\bscanning\b"))
     assert events == []
 
 

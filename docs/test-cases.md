@@ -3286,9 +3286,10 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K79. A scan this tab did not ask for fails | "The scan failed. Showing the setup from before.", once; **Download** and **Share link** are off |
-| 2 | Add the private skill, then take it out | Both stay off |
-| 3 | Change lint's text; the scan works | **Download** saves the new text |
+| 1 | Setup as K79, lint's Details open. A scan this tab did not ask for fails | "The scan failed. Showing the setup from before.", once; **Download** and **Share link** are off |
+| 2 | Wait until the toast is gone | The foot and lint's Details say the same words; no progress bar |
+| 3 | Add the private skill, then take it out | Both stay off |
+| 4 | Change lint's text; the scan works | **Download** saves the new text; the words are gone |
 
 </details>
 <details>
@@ -3342,7 +3343,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K22 with review in. A scan starts, and the event stream ends for good | **Download** is off |
-| 2 | Click **Rescan** | **Download** and **Share link** are on |
+| 2 | Click **Rescan** | **Download** and **Share link** are on; the line under the top bar stops |
 
 </details>
 <details>

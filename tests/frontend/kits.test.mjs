@@ -252,11 +252,11 @@ const item = { plugin: { id: ids.plugin, kind: 'plugin', name: 'team-tools' }, r
 const made = (data, status = 200) => ({ ok: status === 200, status, data });
 
 // A session on a stand-in route: each ask waits until the test answers it.
-function sharing(more = {}) {
+function sharing() {
   const views = [];
   const { asks, post } = route();
   let clock = 10;
-  const session = shareSession({ show: (view) => views.push(view), post, now: () => clock, ...more });
+  const session = shareSession({ show: (view) => views.push(view), post, now: () => clock });
   return { views, asks, session, at: (time) => { clock = time; } };
 }
 
@@ -317,8 +317,7 @@ test('an answer made in a scan or after a failed one gives no document', async (
   const none = { detail: 'None of these items can be shared.', excluded: [] };
   for (const [fact, view] of [['rescanning', { stale: true }], ['scan_failed', { stale: true, scanFailed: true }]]) {
     for (const [data, status] of [[doc, 200], [none, 422]]) {
-      const unsure = [];
-      const { views, asks, session, at } = sharing({ unsure: (askedAt) => unsure.push(askedAt) });
+      const { views, asks, session, at } = sharing();
       session.hold({ project: 'p1', client: 'claude_code' });
       session.addMany([item.review]);
       session.ask();
@@ -326,7 +325,6 @@ test('an answer made in a scan or after a failed one gives no document', async (
       await settle();
       assert.equal(session.kit, null);
       assert.deepEqual(views.at(-1), { ...shareState(made(data, status)), ...view });
-      assert.deepEqual(unsure, [10]);
       // A read that began after the ask will ask again by itself.
       session.ask();
       at(20);
@@ -334,7 +332,6 @@ test('an answer made in a scan or after a failed one gives no document', async (
       asks[1].resolve(made({ ...data, [fact]: true }, status));
       await settle();
       assert.equal(session.kit, null);
-      assert.deepEqual(unsure, [10]);
       session.ask();
       asks[2].resolve(made(doc));
       await settle();

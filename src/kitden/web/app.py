@@ -3010,7 +3010,8 @@ def create_app(
         try:
             data = await state.rescan()
         except Exception as error:  # noqa: BLE001 - the page keeps the setup of before, and says so
-            print(f"The scan failed: {error}", file=sys.stderr, flush=True)
+            kind = type(error).__name__
+            print(f"The scan failed ({kind}): {error}", file=sys.stderr, flush=True)
             # `failed_at` is the event's `at`: a tab that heard both says it once.
             failed = {"detail": "The scan failed.", "failed_at": state.failed_at}
             return JSONResponse(failed, status_code=500)

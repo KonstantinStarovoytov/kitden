@@ -246,6 +246,11 @@ test('two plugins of one name that nothing tells apart show no repository', () =
   assert.deepEqual(repos('github.com/two/tools'), ['two/tools']);
 });
 
+test('two skills of one name show no fields', () => {
+  const items = ['one/skills', 'two/skills'].map((repo) => ({ kind: 'skill', name: 'review', repo, commit: 'c1', path: 'skills/review' }));
+  assert.deepEqual(itemFields(JSON.stringify({ version: 1, items }), { kind: 'skill', name: 'review' }), []);
+});
+
 test('the letter case of a marketplace address does not matter', () => {
   const items = ['one/tools', 'Two/Tools'].map((repo) => ({ kind: 'plugin', name: 'notes', repo }));
   const repos = (item) => itemFields(JSON.stringify({ version: 1, items }), { kind: 'plugin', name: 'notes', ...item }).map((row) => row.path);

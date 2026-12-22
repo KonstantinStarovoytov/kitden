@@ -56,13 +56,6 @@ onRead((began) => {
   if (state.view === "kits" && startProject() && !kitTrouble()) wantPlace(state.project);
 });
 
-// The Kit's answer told of a scan. Its end is an event, or was said before the event stream opened: then
-// everything is read again, now or when it opens.
-function unsure(askedAt) {
-  if (scan.openedAt > askedAt) retry().catch(reportError);
-  else scan.unsure = true;
-}
-
 // The rows are in: the Kit's file may be asked for again.
 function letGo() {
   if (!draft || !draft.quiet.waiting || !fresh(draft.project)) return;
@@ -137,7 +130,7 @@ function startKit(id) {
     return;
   }
   const kit = { project, client, groups: null, leave: leaveToShelf, clear: clearKit, view: null, last: null, shown: null, drawn: null, built: null };
-  const session = shareSession({ show: (view) => showView(kit, view), unsure });
+  const session = shareSession({ show: (view) => showView(kit, view) });
   const linker = linkSession({ show: (view) => showLink(kit, view), kit: () => session.kit });
   Object.assign(kit, { linker, outcome: linkPart(linker) });
   linker.reset();
