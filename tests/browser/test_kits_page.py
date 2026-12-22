@@ -374,8 +374,26 @@ def test_a_pick_keeps_the_other_rows_nodes(page, demo):
     expect(page.locator("#main [data-flag]")).to_have_count(2)
     expect(plus).to_be_focused()
     # A redraw of the page puts the same nodes back.
+    # The read after the rescan is held, so the draw counted is the one its answer makes.
+    held: list = []
+    page.route(LIST, lambda route: held.append(route))
     page.locator("#rescan").click()
-    expect(page.locator("#scanned")).not_to_contain_text("…")
+    for _ in range(150):
+        if held:
+            break
+        page.wait_for_timeout(100)
+    assert held, "the rescan read no items"
+    page.evaluate(
+        """() => {
+          window.draws = 0;
+          new MutationObserver(() => { window.draws += 1; })
+            .observe(document.querySelector("#main"), { childList: true });
+        }"""
+    )
+    page.route(LIST, lambda route: route.continue_())
+    for route in held:
+        route.continue_()
+    page.wait_for_function("() => window.draws > 0", timeout=15_000)
     expect(page.locator("#main [data-flag]")).to_have_count(2)
     expect(plus).to_have_attribute("aria-pressed", "true")
 
