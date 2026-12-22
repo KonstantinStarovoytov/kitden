@@ -116,7 +116,8 @@ export function quietAsk({ ask, wait = 300, setTimer = setTimeout, clearTimer = 
     },
     cancel() {
       stop();
-      waiting = false;
+      // While held, release still asks: an ask is owed.
+      waiting = held;
     },
     hold() {
       held = true;

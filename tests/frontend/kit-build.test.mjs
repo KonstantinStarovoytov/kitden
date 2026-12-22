@@ -271,6 +271,7 @@ test('cancel does not end a hold: a later touch still waits for release', () => 
   const { quiet, calls, end } = asker();
   quiet.hold();
   quiet.cancel();
+  assert.equal(quiet.waiting, true);
   quiet.touch();
   end();
   assert.equal(calls.length, 0);
