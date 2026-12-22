@@ -152,8 +152,10 @@ def test_a_kind_keeps_its_skills(page, demo, demo_size):
     kind_row(page, shown[0]).click()
     expect_off(page)
     settled(page)
-    # The page checks for updates on its own timer.
-    assert [url for url in asked if not url.endswith("/api/update")] == []
+    # The page checks for updates on its own timer. Google Chrome asks for the tab icon again
+    # each time the address changes, as no answer of the page may be stored.
+    own = ("/api/update", "/static/brand/kitden.svg")
+    assert [url for url in asked if not url.endswith(own)] == []
     assert map_items(page) == every_item(page, demo)
 
 
@@ -225,11 +227,17 @@ def test_the_search_keys_with_a_kind_on(page, demo):
     expect(page.locator("label.search .kbd")).to_be_hidden()
     # Its tip leaves the funnel described by the kind on, after a hover and on keyboard focus.
     tip = page.locator("#tip")
+    # The shorter map gets its height after its motions end. WebKit had scrolled to press the
+    # row, so the page scrolls back then, and a scroll hides the tip.
+    page.wait_for_function(
+        "() => { const c = document.querySelector('.content');"
+        " return c.scrollTop === 0 && c.scrollHeight <= c.clientHeight; }"
+    )
     funnel(page).hover()
     expect(tip).to_have_text("Filter")
     page.locator("#main h1").hover()
     expect(tip).to_be_hidden()
-    page.locator("#main h1").click()
+    search.focus()
     tab_to(page, "filter:kind")
     expect(tip).to_have_text("Filter")
     expect(funnel(page)).to_have_attribute("aria-describedby", "filter-kind")

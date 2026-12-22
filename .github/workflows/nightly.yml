@@ -217,7 +217,8 @@ jobs:
       matrix:
         leg: [chrome, firefox, webkit]
     runs-on: ${{ matrix.leg == 'webkit' && 'macos-latest' || 'ubuntu-latest' }}
-    timeout-minutes: 20
+    # 320 tests on 2026-12-21: Chrome and Firefox took 18 min, WebKit was at 67% after 18.
+    timeout-minutes: 40
     permissions:
       contents: read
     env:
