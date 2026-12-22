@@ -4,29 +4,61 @@
 // The Kit lives in this module's memory only: not in the address, in storage or in a log; a reload
 // ends it. It belongs to one project and one client, so a change of either asks before it goes. Its
 // build screen is kits-builder.js.
+//
+// While the setup is scanned or read again the Kit's file is not asked for (quietAsk hold), and no
+// Kit starts from the rows of before: both wait until the page's own rows are read after it.
 import { kindPill } from "./add-panel.js";
 import { getJson, query } from "./api.js";
-import { $, button, el, icon, pageWaits, plural, reportError, withFocusKey } from "./dom.js";
+import { $, $$, button, el, icon, pageWaits, plural, reportError, withFocusKey } from "./dom.js";
 import { NO_ITEMS, NOT_LISTED, nameSeed, shareSession } from "./kit-share.js";
 import { KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
-import { buildGroups, shelfCards } from "./kit-build.js";
-import { drawBuilder, NEW_KIT, updateBuilder } from "./kits-builder.js";
+import { buildGroups, quietAsk, shelfCards } from "./kit-build.js";
+import { drawBuilder, NEW_KIT, showView, updateBuilder } from "./kits-builder.js";
 import { CHOOSE_PROJECT, clientsHere, startProject, TRY_AGAIN } from "./kits.js";
 import { fixedTasks } from "./library-tasks.js";
 import { afterDrawn } from "./motion.js";
 import { banner, CLIENT_NAMES } from "./parts.js";
-import { data, onRead, render, retry, state, switchProject } from "./store.js";
+import { data, freshness, onRead, onReadStart, render, retry, state, switchProject } from "./store.js";
 import { say } from "./toast.js";
 
 const TITLE = "Kits";
 const FROM_SKILLS = "From your skills";
 const KIND_MARKS = { "ui-design": "palette", "code-review": "git-pull-request", testing: "clipboard-check", docs: "book-open", automation: "cog", other: "sparkles" };
 
-// What the page is made from: the Library's rows and map of one project. `stale`: the setup was
-// read again since; the old answer stays on screen until the new one is in. `turn` drops an answer
-// to an older read.
-const place = { project: null, got: null, failed: false, stale: true, running: null, turn: 0 };
-onRead(() => { place.stale = true; });
+// What the page is made from: the Library's rows and map of one project. `at`: when the latest read
+// of them began, `gotAt`: when the read of the answer on screen did. `stale`: the setup was read
+// again since; the old answer stays on screen until the new one is in. `turn` drops an answer to an
+// older read.
+const place = { project: null, got: null, gotAt: -1, at: -1, failed: false, stale: true, running: null, turn: 0 };
+// When the last scan or read of the setup started.
+let startedAt = 0;
+
+// The rows on screen are `project`'s and of now: read after the last start, which a read of the
+// setup followed (a scan alone may still run).
+const fresh = (project) => place.project === project && Boolean(place.got)
+  && place.gotAt >= startedAt && freshness.reloadStartedAt >= startedAt;
+
+onReadStart((at) => {
+  startedAt = at;
+  if (draft) {
+    draft.quiet.hold();
+    draft.session.read(at);
+    updateBuilder(draft);
+  }
+  for (const card of $$("#main .kit-card[data-start]")) card.setAttribute("aria-disabled", "true");
+});
+onRead((began) => {
+  if (place.at < began) place.stale = true;
+  // The page may be drawn later, or not at all when another read failed: the Kit waits for its rows.
+  if (state.view === "kits" && startProject() && !kitTrouble()) wantPlace(state.project);
+});
+
+// The rows are in: the Kit's file may be asked for again.
+function letGo() {
+  if (!draft || !draft.quiet.waiting || !fresh(draft.project)) return;
+  draft.quiet.release();
+  updateBuilder(draft);
+}
 
 // The rows and map of `project`, read once until the setup is read again: { rows, map }. Null when
 // the read failed (`place.failed`), or when another read took its place.
@@ -34,15 +66,17 @@ function readPlace(project) {
   if (place.project !== project) Object.assign(place, { project, got: null, stale: true });
   if (!place.stale) return place.running || Promise.resolve(place.got);
   const turn = ++place.turn;
+  const began = performance.now();
   const done = (got) => {
     if (turn !== place.turn) return null;
-    Object.assign(place, { got, failed: !got, running: null });
+    Object.assign(place, { got, gotAt: began, failed: !got, running: null });
+    letGo();
     return got;
   };
   const list = getJson(`/api/library-list${query({ project, kind: "plugin", show: "mine" })}`);
   const map = getJson(`/api/library-map${query({ project })}`);
   const running = Promise.all([list, map]).then(([rows, found]) => done({ rows, map: found }), () => done(null));
-  Object.assign(place, { failed: false, stale: false, running });
+  Object.assign(place, { at: began, failed: false, stale: false, running });
   return running;
 }
 
@@ -54,7 +88,7 @@ function wantPlace(project) {
   }).catch(reportError);
 }
 
-// The one Kit: { project, client, session } with what kits-builder.js names, or null; and the
+// The one Kit: { project, client } with what kits-builder.js names, or null; and the
 // screen shown, "shelf" or "build".
 let draft = null;
 let screen = "shelf";
@@ -72,23 +106,35 @@ function focusOn(...keys) {
 }
 
 function dropKit() {
-  if (draft) draft.session.drop();
+  if (draft) {
+    draft.quiet.cancel();
+    draft.session.drop();
+  }
   draft = null;
   screen = "shelf";
 }
 
-// Start the Kit from a shelf's card, or an empty one (null).
-function startKit(card) {
+// Start the Kit from the shelf's card `id`, or an empty one (null). With no rows of now (a read began
+// while the question showed) the shelf shows, and its cards wait for them.
+function startKit(id) {
   const { project } = state;
-  const kit = { project, client, groups: null, leave: leaveToShelf, built: null };
-  const session = shareSession({ show: () => updateBuilder(kit) });
+  const card = id && fresh(project) ? shelfCards(groupsNow(project)).find((one) => one.id === id) : null;
+  if (!fresh(project) || (id && !card)) {
+    render();
+    afterClear();
+    return;
+  }
+  const kit = { project, client, groups: null, leave: leaveToShelf, clear: clearKit, view: null, last: null, drawn: null, built: null };
+  const session = shareSession({ show: (view) => showView(kit, view) });
+  const quiet = quietAsk({ ask: () => { if (session.picked.length) session.ask(); } });
   session.hold({ project, client });
   session.resetFiles();
   session.seedName(nameSeed(card ? card.label : "", project));
   if (card) session.addMany(card.items);
   // A card that holds more than a Kit does has no items: the foot says at once how many fit.
   const said = card && !card.items.length ? roomWords(0) : "";
-  draft = Object.assign(kit, { session, said });
+  draft = Object.assign(kit, { session, quiet, said });
+  if (session.picked.length) quiet.touch();
   screen = "build";
   render();
   focusOn("kits:back");
@@ -165,9 +211,14 @@ function lostLine() {
   return line;
 }
 
-function shelfCard({ key, mark, label, note = "", dash = false, press }) {
+function shelfCard({ key, mark, label, note = "", dash = false, starts = false, press }) {
   const node = button("", press, dash ? "kit-card dash" : "kit-card");
   node.dataset.focus = key;
+  // A card that starts a Kit waits while its rows may be old.
+  if (starts) {
+    node.dataset.start = "1";
+    if (!fresh(state.project)) node.setAttribute("aria-disabled", "true");
+  }
   const tile = el("span", "kit-tile");
   tile.append(icon(mark, 18));
   const words = el("span", "kit-words");
@@ -210,10 +261,10 @@ function shelfNodes(project) {
   const groups = groupsNow(project);
   const cards = shelfCards(groups);
   if (!cards.length && !groups.some((group) => group.id === "plugins")) return [el("p", "muted", NO_ITEMS)];
-  const start = (card) => () => clearFirst(() => startKit(card));
+  const start = (id) => () => { if (fresh(project)) clearFirst(() => startKit(id)); };
   return [shelfGrid(
-    ...cards.map((card) => shelfCard({ key: `kits:card:${card.id}`, mark: KIND_MARKS[card.id], label: card.label, note: plural(card.count, "skill", "skills"), press: start(card) })),
-    shelfCard({ key: "kits:new", mark: "plus", label: NEW_KIT, dash: true, press: start(null) }),
+    ...cards.map((card) => shelfCard({ key: `kits:card:${card.id}`, mark: KIND_MARKS[card.id], label: card.label, note: plural(card.count, "skill", "skills"), starts: true, press: start(card.id) })),
+    shelfCard({ key: "kits:new", mark: "plus", label: NEW_KIT, dash: true, starts: true, press: start(null) }),
   )];
 }
 

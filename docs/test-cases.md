@@ -2349,7 +2349,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-21 cases with a test · 0 with no test yet.
+41 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 5</summary>
@@ -2495,13 +2495,13 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 <details>
 <summary>K11. The shelf posts nothing</summary>
 
-**Why:** a pick could send or change something<br>
+**Why:** a look at the shelf could send or change something<br>
 **Test:** `test_kits_page.py::test_the_shelf_posts_nothing`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K1. Click **UI & design**, then **Kits** over the title | Only GET requests were sent |
+| 1 | Setup as K1. Click **New Kit**, then **Kits** over the title | Only GET requests were sent |
 
 </details>
 <details>
@@ -2643,6 +2643,272 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as K1; the read of the items is changed: design-tokens has a second source, frontend-design is off. Click **New Kit** | Words under both rows; frontend-design has no plus |
 | 2 | Click the button beside UI & design | The Kit counts 2: neither is in |
 | 3 | Click the plus beside design-tokens | The Kit counts 3; its words go |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>The Kit's file</b> · 20</summary>
+
+<details>
+<summary>K22. A card and Download make a Kit file</summary>
+
+**Why:** a Kit would take more than two presses, or the file would not be what the server made<br>
+**Test:** `test_kits_page.py::test_a_card_and_download_make_a_kit_file`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: sandbox A, a sender's home with a public skill (review), a hand copy of one (lint), a private skill and a public plugin. Open Kits in website and click **Other** | The builder shows; **Download** comes on |
+| 2 | Click **Download** | kitden-kit-other.json holds the server's text, byte for byte |
+
+</details>
+<details>
+<summary>K23. A private skill is left out with its reason</summary>
+
+**Why:** a person would think the skill went along<br>
+**Test:** `test_kits_page.py::test_a_private_skill_is_left_out_with_its_reason`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. In a **New Kit** add review and the private skill | The private skill says "Left out · No public reference"; the foot says "1 ready · 1 left out"; no row moved |
+| 2 | Click **Download** | The file holds review only |
+| 3 | Take review out | "None of these items can be shared."; **Download** is off |
+
+</details>
+<details>
+<summary>K24. Include files marks what goes as files before Download</summary>
+
+**Why:** a private text could leave without a word<br>
+**Test:** `test_kits_page.py::test_include_files_marks_what_goes_as_files_before_download`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. Add review and the private skill, turn **Include files** on and hold the answer | **Download** is off |
+| 2 | Let the answer in | The row says "Files included · 1 file", the foot "1 ready · 1 as files"; **Download** is on |
+| 3 | Start another **New Kit** | The switch is off |
+
+</details>
+<details>
+<summary>K25. A copy that is not on this computer goes as files and says so</summary>
+
+**Why:** the row would name a public copy while the file holds the text<br>
+**Test:** `test_kits_page.py::test_a_copy_not_on_this_computer_goes_as_files_and_says_so`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22, with a public copy chosen for lint. Add lint | "Left out · This public copy is not on this computer yet" |
+| 2 | Turn **Include files** on | "Files included · 1 file"; **Download** is on |
+
+</details>
+<details>
+<summary>K26. Nothing leaves this computer before Download from GitHub</summary>
+
+**Why:** a pick could contact GitHub with no yes<br>
+**Test:** `test_kits_page.py::test_no_request_leaves_this_computer_before_the_github_button`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K25. Add lint, then review | The page says Kitden will contact GitHub; no address outside was asked |
+| 2 | Press **Download from GitHub** | lint says "Matches this public copy"; the button goes and **Download** has the focus |
+
+</details>
+<details>
+<summary>K27. Ten quick picks send one request</summary>
+
+**Why:** each press would make the server work again<br>
+**Test:** `test_kits_page.py::test_ten_quick_picks_send_one_export_request`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. In a **New Kit** press ten pluses at once | One request with ten items |
+
+</details>
+<details>
+<summary>K28. A new name asks nothing without files, and once with them</summary>
+
+**Why:** a file with files could carry the old name<br>
+**Test:** `test_kits_page.py::test_a_rename_without_files_asks_nothing_and_with_files_asks_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. Change the name of a Kit | Nothing is asked; the file is named from the new name |
+| 2 | Turn **Include files** on and change the name again | One more request; the file holds the new name |
+
+</details>
+<details>
+<summary>K29. A refused name says so and names no file</summary>
+
+**Why:** a name would be dropped without a word<br>
+**Test:** `test_kits_page.py::test_a_refused_name_says_so_and_names_no_file`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. Give a name of 61 letters, then one like a password | "This name cannot be used.", then "This name may hold a secret."; the file is kitden-kit.json |
+| 2 | Clear the name | No words; the file is kitden-kit.json |
+
+</details>
+<details>
+<summary>K30. No request starts during a rescan</summary>
+
+**Why:** the file would be made from the old setup<br>
+**Test:** `test_kits_page.py::test_no_export_starts_during_a_rescan`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. Click **Rescan** and hold it; add the private skill and turn **Include files** on | No request goes; **Download** is off |
+| 2 | Let the scan end | One request, after the page read its rows; **Download** is on |
+
+</details>
+<details>
+<summary>K31. An answer from before a scan never turns Download on</summary>
+
+**Why:** an old file could be saved<br>
+**Test:** `test_kits_page.py::test_an_answer_from_before_a_scan_never_enables_download`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. Add review, hold the answer, click **Rescan** and hold it; let the answer in | **Download** stays off |
+| 2 | Let the scan end | A new request; **Download** is on |
+
+</details>
+<details>
+<summary>K32. A read from before a scan does not end the wait</summary>
+
+**Why:** two reads at once could let an old file through<br>
+**Test:** `test_kits_page.py::test_a_read_from_before_a_scan_does_not_end_the_wait`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. While the page reads the setup, a scan starts; the read ends; add lint | No request goes; **Download** is off |
+| 2 | Click **Rescan** | **Download** is on |
+
+</details>
+<details>
+<summary>K33. A failed read keeps the Kit waiting until it works</summary>
+
+**Why:** **Download** could stay off for good<br>
+**Test:** `test_kits_page.py::test_a_failed_read_of_the_rows_keeps_the_kit_waiting_until_it_works`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. Click **Rescan** while the read of the items fails | "Could not read the items."; no request goes |
+| 2 | Click **Try again** | The rows are back; one request; **Download** is on |
+
+</details>
+<details>
+<summary>K34. A scan seen from another page ends the wait on the way back</summary>
+
+**Why:** **Download** could stay off for good<br>
+**Test:** `test_kits_page.py::test_a_scan_seen_from_another_page_lets_the_kit_go_on_its_return`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. Go to Changes and click **Rescan**, then **Kits** | **Download** is on |
+
+</details>
+<details>
+<summary>K35. No Kit starts from the cards of before a scan</summary>
+
+**Why:** a Kit could hold items that are not there<br>
+**Test:** `test_kits_page.py::test_no_kit_starts_from_the_cards_of_before_a_scan`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1, with a Kit. Click **Testing**; while the question shows click **Rescan** and hold it; click **Clear and switch** | The Kit is gone; the cards take no press |
+| 2 | Let the scan end and click **Testing** | The Kit opens |
+
+</details>
+<details>
+<summary>K36. A direct load reads the items once</summary>
+
+**Why:** the page would be slower than it needs to be<br>
+**Test:** `test_kits_page.py::test_a_direct_load_reads_the_items_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Reload the page | The items were asked for once |
+
+</details>
+<details>
+<summary>K37. A picked skill that is gone says so</summary>
+
+**Why:** the Kit would hold an item nobody can see or take out<br>
+**Test:** `test_kits_page.py::test_a_picked_skill_that_is_gone_says_so`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review, lint and the private skill in. Delete the two and click **Rescan** | Both keep their place in the Kit's column, with "Not installed" |
+| 2 | Click lint | The Kit counts 2 |
+| 3 | Click **Select all**, then **Clear selection** | The Kit counts 0 |
+
+</details>
+<details>
+<summary>K38. An answer keeps the focus and a name being typed</summary>
+
+**Why:** letters would be lost<br>
+**Test:** `test_kits_page.py::test_an_answer_keeps_focus_and_a_name_being_typed`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. Add review, hold the answer, type three letters in the name, let the answer in | The letters and the focus are still there |
+
+</details>
+<details>
+<summary>K39. A failed request offers Try again, a lost place only Clear Kit</summary>
+
+**Why:** a person would have no way on<br>
+**Test:** `test_kits_page.py::test_a_failed_export_offers_try_again_and_a_lost_place_only_clear`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. The request fails | The server's words and **Try again**; **Download** is off |
+| 2 | Press **Try again** | "1 ready"; **Download** has the focus |
+| 3 | The next request says the place is gone | The server's words and only **Clear Kit** |
+| 4 | Click it | The shelf |
+
+</details>
+<details>
+<summary>K40. Presses while an answer is out end in the last state</summary>
+
+**Why:** the rows and the file would not match<br>
+**Test:** `test_kits_page.py::test_presses_while_an_answer_is_out_end_in_the_last_state`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. Add review, hold the answer, press lint's plus three times, let the answer in | review and lint are in; one more request went |
+
+</details>
+<details>
+<summary>K41. The demo builds a Kit and offers no GitHub button</summary>
+
+**Why:** the demo could contact GitHub<br>
+**Test:** `test_kits_page.py::test_the_demo_builds_a_kit_and_offers_no_github_button`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Pick **Cursor**, click **New Kit**, add code-review and ui-polish | "1 ready · 1 left out"; no **Download from GitHub** |
+| 2 | Click **Download** | The file names code-review |
 
 </details>
 

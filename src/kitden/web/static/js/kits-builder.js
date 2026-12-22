@@ -1,30 +1,76 @@
 // The Kits page's build screen: the client's plugins and skills on the left, the Kit on the right,
 // drawn as the Library's comparison (library-mirror.js). A plus puts its item in the Kit, a second
-// press takes it out; a group's button and Select all do it for their rows.
+// press takes it out; a group's button and Select all do it for their rows. The server is asked for
+// the Kit's file after each change (kit-build.js quietAsk): a picked row then says what goes in, and
+// Download saves the file.
 //
 // The page (kits-page.js) owns the Kit and gives it here:
-// `kit`: { client, session (kit-share.js shareSession), groups (kit-build.js Group[], or null while
-//   they are read), said (the foot's line), leave() (back to the shelf), built }.
-// `built` is this file's own: the nodes, made once and put back at each draw. They are made again
-// only for other rows, so a pick or a redraw loses no focus and stops no arrow on its way.
+// `kit`: { client, session (kit-share.js shareSession), quiet (quietAsk), groups (kit-build.js
+//   Group[], or null while they are read), said (what the foot says of the last press), leave()
+//   (back to the shelf), clear() (drop the Kit), view (the session's last view; null once a change
+//   made it old), last (the last answer; it stays on screen, its buttons off, while a new one is
+//   out), drawn, built }.
+// `drawn` and `built` are this file's own: the groups on screen, and the nodes, made once and put
+// back at each draw. The rows are made again only for other rows, so a pick, an answer or a redraw
+// loses no focus and stops no arrow on its way.
 import { button, el, icon } from "./dom.js";
-import { NO_ITEMS } from "./kit-share.js";
-import { rowButton } from "./kit-draft.js";
-import { bulkPress, fullWords } from "./kit-build.js";
+import {
+  DOWNLOAD, FROM_GITHUB, githubNotice, INCLUDE_FILES, NAME_LABEL, nameProblem, nameWords, NO_ITEMS, saveKit,
+} from "./kit-share.js";
+import { KIT_WORDS, rowButton } from "./kit-draft.js";
+import { buildLine, bulkPress, fullWords, rowView } from "./kit-build.js";
 import { stackCue, stackMark } from "./kit-stack.js";
-import { KIND_ICONS } from "./kits.js";
+import { switchNode } from "./details.js";
+import { KIND_ICONS, TRY_AGAIN } from "./kits.js";
 import { arrow, cell } from "./library-mirror.js";
 import { CLIENT_NAMES, mark } from "./parts.js";
+import { STATE_WORDS } from "./words.js";
 
 export const NEW_KIT = "New Kit";
 
+// A control that takes no press now. Never :disabled: it would lose the focus.
+const turnOff = (node, off) => (off ? node.setAttribute("aria-disabled", "true") : node.removeAttribute("aria-disabled"));
+const write = (node, words) => { if (node.textContent !== words) node.textContent = words; };
+
+// A change the file on screen does not hold: ask again soon.
+function askAgain(kit) {
+  kit.view = null;
+  kit.quiet.touch();
+  updateBuilder(kit);
+}
+
+// The way back, and the title: the Kit's name, edited in place, with why it cannot be used under it.
 function headNodes(kit) {
+  const { session } = kit;
   const back = button("Kits", () => kit.leave(), "btn ghost small kits-back");
   back.prepend(icon("arrow-left", 14));
   back.dataset.focus = "kits:back";
-  const head = el("div", "page-head kits-head");
-  head.append(el("h1", null, kit.session.name || NEW_KIT));
-  return [back, head];
+  const name = el("input");
+  name.type = "text";
+  name.autocomplete = "off";
+  name.spellcheck = false;
+  name.placeholder = NEW_KIT;
+  name.setAttribute("aria-label", NAME_LABEL);
+  name.dataset.focus = "kits:name";
+  const fit = () => { name.size = Math.max(8, name.value.length + 1); };
+  name.addEventListener("input", fit);
+  name.addEventListener("change", () => {
+    if (session.setName(name.value)) askAgain(kit);
+    else updateBuilder(kit);
+  });
+  const title = el("h1");
+  title.append(name);
+  const head = el("div", "page-head kits-head kits-name");
+  head.append(title);
+  const why = el("p", "kits-name-why");
+  why.setAttribute("aria-live", "polite");
+  const update = () => {
+    if (document.activeElement !== name && name.value !== session.name) name.value = session.name;
+    fit();
+    write(why, nameWords(session.name));
+  };
+  update();
+  return { nodes: [back, head, why], update };
 }
 
 // The empty places of three rows, while the items are read.
@@ -44,51 +90,148 @@ function columnHeads(client, stack) {
   return [from, el("span"), to];
 }
 
-// One row of the grid: { nodes, set }. `set(on, animate)` shows whether its item is in the Kit;
-// null for a row that cannot go in.
-function mirrorRow({ key, id, kind, name, why }, on, press) {
+// `groups` with the picks whose rows are gone since `before` (the groups on screen), each in its
+// old place as a `gone` row: the Kit still holds them, so they can be seen and taken out.
+function withGone(groups, before, picked) {
+  const here = new Set(groups.flatMap((group) => group.rows.map((row) => row.id)));
+  const gone = (row) => picked.includes(row.id) && !here.has(row.id);
+  if (!before || !before.some((group) => group.rows.some(gone))) return groups;
+  const out = groups.map((group) => ({ ...group, rows: [...group.rows] }));
+  before.forEach(({ id, label, rows }, at) => {
+    if (!rows.some(gone)) return;
+    let group = out.find((one) => one.id === id);
+    if (!group) out.splice(at, 0, group = { id, label, rows: [] });
+    rows.forEach((row, place) => {
+      if (gone(row)) group.rows.splice(place, 0, { ...row, why: null, bulk: false, gone: true });
+    });
+  });
+  return out;
+}
+
+// One row of the grid: { nodes, set, say }. `set(on, animate)` shows whether its item is in the
+// Kit; null for a row that cannot go in. `say(rowView)` writes what the answer says of it, in a line
+// that is always there, so nothing under it moves.
+function mirrorRow({ key, id, kind, name, why, gone }, on, press) {
   const item = { name };
   const note = why ? el("p", "note mirror-note", why) : null;
-  const source = cell(item, KIND_ICONS[kind]);
+  const source = gone ? el("span") : cell(item, KIND_ICONS[kind]);
   if (!id) return { nodes: [source, el("span"), el("span"), ...(note ? [note] : [])], set: null };
-  const link = arrow(true);
+  const link = gone ? null : arrow(true);
   const target = cell(item, KIND_ICONS[kind], "button");
   target.type = "button";
   target.dataset.focus = `kits:row:${key}`;
   target.setAttribute("aria-label", `Add ${name} to Kit`);
   target.append(icon("plus", 15, "mirror-plus"));
   target.addEventListener("click", press);
+  const words = el("span", "kit-row-words");
+  words.dataset.focus = `kits:more:${key}`;
+  const under = el("div", "kit-row-note");
+  under.append(...(note ? [note] : []), words);
   const set = (now, animate) => {
     target.setAttribute("aria-pressed", String(now));
-    if (note) note.hidden = now;
-    link.set(now, animate);
+    if (note) note.classList.toggle("off", now);
+    if (link) link.set(now, animate);
+  };
+  const say = (view) => {
+    const now = gone ? { state: "left", words: STATE_WORDS.missing } : view;
+    words.dataset.state = now.state;
+    if (words.textContent === now.words) return;
+    words.textContent = now.words;
+    words.title = now.words;
   };
   set(on, false);
-  return { nodes: [source, link.node, target, ...(note ? [note] : [])], set };
+  return { nodes: [source, link ? link.node : el("span"), target, under], set, say };
 }
 
-// The grid and the foot for the Kit's groups, and `update()`: what changed in the picks, shown.
+// The foot: what an answer needs from the person (the server's words with Try again or Clear Kit,
+// the download from GitHub), then `all`, the count line, Include files and Download.
+function footNodes(kit, all) {
+  const { session, quiet } = kit;
+  // The last answer speaks for the Kit as it is now.
+  const live = () => Boolean(kit.last) && kit.view === kit.last && !kit.last.stale && !quiet.waiting;
+  const words = el("p", "muted kit-say");
+  words.setAttribute("aria-live", "polite");
+  const again = button(TRY_AGAIN, () => { if (live()) session.ask(); }, "btn small");
+  again.dataset.focus = "kits:again";
+  const clear = button(KIT_WORDS.clear, () => kit.clear(), "btn small");
+  clear.dataset.focus = "kits:clear";
+  const github = el("p", "muted kit-say");
+  const getCopy = button(FROM_GITHUB, () => { if (live()) session.fetch(); }, "btn small");
+  getCopy.dataset.focus = "kits:github";
+  const asks = el("div", "kit-foot-asks");
+  asks.append(words, again, clear, github, getCopy);
+
+  const line = el("p", "muted kit-room-line");
+  line.setAttribute("aria-live", "polite");
+  const files = switchNode(false, () => {
+    session.setFiles(!session.files);
+    askAgain(kit);
+  }, null, INCLUDE_FILES);
+  files.dataset.focus = "kits:files";
+  const filesLabel = el("label", "kit-files-switch");
+  filesLabel.append(files, INCLUDE_FILES);
+  const ready = () => session.kit !== null && !quiet.waiting;
+  const download = button(DOWNLOAD, () => {
+    // A name the rule refuses names no file.
+    if (ready()) saveKit(session.kit, nameProblem(session.name) ? "" : session.name);
+  }, "btn primary");
+  download.prepend(icon("download", 14));
+  download.dataset.focus = "kits:download";
+  const row = el("div", "kit-foot-row");
+  row.append(all, line, filesLabel, download);
+  const node = el("div", "kit-build-foot");
+  node.append(asks, row);
+
+  const update = () => {
+    const picked = session.picked;
+    const shown = picked.length ? kit.last : null;
+    const failed = Boolean(shown) && shown.state === "failed";
+    // The project or client may be gone (404, 409): asking again cannot help.
+    const lost = failed && Boolean(shown.lost || shown.again === false);
+    const copies = ((shown && shown.excluded) || []).filter((left) => left.download && picked.includes(left.item)).length;
+    const had = document.activeElement;
+    write(words, (shown && shown.message) || "");
+    words.classList.toggle("error", failed);
+    words.hidden = !words.textContent;
+    again.hidden = !failed || lost;
+    clear.hidden = !lost;
+    github.hidden = getCopy.hidden = !copies;
+    if (copies) write(github, githubNotice(copies));
+    asks.hidden = words.hidden && !copies;
+    row.hidden = lost;
+    for (const press of [again, getCopy]) turnOff(press, !live());
+    turnOff(download, !ready());
+    files.setAttribute("aria-checked", String(session.files));
+    write(line, kit.said || buildLine(kit.view));
+    // A button that did its work and went leaves the focus in the foot.
+    if (node.contains(had) && had.closest("[hidden]")) (lost ? clear : download).focus({ preventScroll: true });
+  };
+  return { node, update };
+}
+
+// The grid and the foot for the Kit's groups, and `update()`: what changed in the picks or in the
+// answer, shown.
 function bodyNodes(kit) {
-  const { client, groups, session } = kit;
+  const { client, drawn: groups, session } = kit;
   let shown = new Set(session.picked);
   const stack = stackMark(shown.size);
-  const line = el("p", "muted kit-room-line", kit.said);
-  line.setAttribute("aria-live", "polite");
-  const say = (words) => {
-    kit.said = words || "";
-    if (line.textContent !== kit.said) line.textContent = kit.said;
-  };
 
   const one = ({ id, kind, name }) => {
     if (session.picked.includes(id)) session.remove(id);
-    else if (!session.addMany([{ id, kind, name }])) return say(fullWords(session.picked));
-    return say("");
+    else if (!session.addMany([{ id, kind, name }])) {
+      kit.said = fullWords(session.picked) || "";
+      return updateBuilder(kit);
+    }
+    kit.said = "";
+    return askAgain(kit);
   };
   const many = (rows) => {
     const { add, remove, room } = bulkPress(rows, session.picked);
+    kit.said = room || "";
+    if (room) return updateBuilder(kit);
     if (add.length) session.addMany(add);
     for (const id of remove) session.remove(id);
-    say(room);
+    return askAgain(kit);
   };
   const canBulk = (rows) => rows.some((row) => row.bulk);
   const allIn = (rows) => {
@@ -99,7 +242,7 @@ function bodyNodes(kit) {
   const grid = el("div", "mirror kit-mirror");
   grid.append(...columnHeads(client, stack));
   // An item in two groups has a row in each.
-  const setters = new Map();
+  const drawnRows = new Map();
   // What says whether all of some rows are in: the group buttons and Select all.
   const names = [];
   for (const group of groups) {
@@ -118,34 +261,45 @@ function bodyNodes(kit) {
     }
     grid.append(head);
     for (const row of group.rows) {
-      const { nodes, set } = mirrorRow(row, shown.has(row.id), () => one(row));
-      grid.append(...nodes);
-      if (set) setters.set(row.id, [...(setters.get(row.id) || []), set]);
+      const made = mirrorRow(row, shown.has(row.id), () => one(row));
+      grid.append(...made.nodes);
+      if (made.set) drawnRows.set(row.id, [...(drawnRows.get(row.id) || []), made]);
     }
   }
 
-  const foot = el("div", "kit-build-foot");
   const every = groups.flatMap((group) => group.rows);
-  if (canBulk(every)) {
-    const all = button("", () => many(every), "btn ghost small");
-    all.dataset.focus = "kits:all";
-    names.push(() => { all.textContent = allIn(every) ? "Clear selection" : "Select all"; });
-    foot.append(all);
-  }
-  foot.append(line);
+  // Clear selection takes every pick out, also one no bulk press adds.
+  const clears = () => shown.size > 0 && allIn(every);
+  const all = button("", () => {
+    if (!clears()) return many(every);
+    kit.said = "";
+    session.clear();
+    return askAgain(kit);
+  }, "btn ghost small");
+  all.dataset.focus = "kits:all";
+  names.push(() => {
+    write(all, clears() ? "Clear selection" : "Select all");
+    all.hidden = !canBulk(every) && !shown.size;
+  });
+  const foot = footNodes(kit, all);
 
-  const name = () => names.forEach((fn) => fn());
-  name();
   const update = () => {
     const was = shown;
-    shown = new Set(session.picked);
-    for (const [id, sets] of setters) {
-      if (was.has(id) !== shown.has(id)) sets.forEach((set) => set(shown.has(id), true));
+    const picked = session.picked;
+    shown = new Set(picked);
+    for (const [id, rows] of drawnRows) {
+      const view = rowView(id, picked, kit.view);
+      for (const { set, say } of rows) {
+        if (was.has(id) !== shown.has(id)) set(shown.has(id), true);
+        say(view);
+      }
     }
     stackCue(stack, was.size, shown.size);
-    name();
+    names.forEach((fn) => fn());
+    foot.update();
   };
-  return { body: groups.length ? [grid, foot] : [el("p", "muted", NO_ITEMS)], update };
+  update();
+  return { body: groups.length ? [grid, foot.node] : [el("p", "muted", NO_ITEMS)], update };
 }
 
 // Draw the build screen of `kit` in `main`; `instead`: nodes that stand in the place of the rows
@@ -153,17 +307,27 @@ function bodyNodes(kit) {
 export function drawBuilder(main, kit, instead = null) {
   if (!kit.built) kit.built = { head: headNodes(kit), rows: null, body: null, update: null };
   const { built } = kit;
-  main.append(...built.head);
+  main.append(...built.head.nodes);
   if (instead) main.append(...instead);
   else if (!kit.groups) main.append(emptyRows());
   else {
-    const rows = JSON.stringify(kit.groups);
+    kit.drawn = withGone(kit.groups, kit.drawn, kit.session.picked);
+    const rows = JSON.stringify(kit.drawn);
     if (rows !== built.rows) Object.assign(built, { rows, ...bodyNodes(kit) });
     main.append(...built.body);
   }
 }
 
-// The picks changed: show it on the nodes that are there.
+// The picks, the answer or a wait changed: show it on the nodes that are there.
 export function updateBuilder(kit) {
-  if (kit.built && kit.built.update) kit.built.update();
+  if (!kit.built) return;
+  kit.built.head.update();
+  if (kit.built.update) kit.built.update();
+}
+
+// The session's view (kit-share.js shareSession `show`), kept and shown.
+export function showView(kit, view) {
+  kit.view = view;
+  if (["doc", "none", "failed"].includes(view.state)) kit.last = view;
+  updateBuilder(kit);
 }

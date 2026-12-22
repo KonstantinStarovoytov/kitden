@@ -52,6 +52,14 @@ export function nameProblem(text) {
   if (length < 1 || length > 60 || !/[\p{L}\p{Nd}]/u.test(name)) return "length";
   return likelySecret(name) ? "secret" : null;
 }
+export const NAME_REFUSED = "This name cannot be used.";
+export const NAME_SECRET = "This name may hold a secret.";
+// Why `text` names no Kit, in words; "" when it can, or when it is empty (a Kit may have no name).
+export function nameWords(text) {
+  const problem = text.trim() ? nameProblem(text) : null;
+  if (!problem) return "";
+  return problem === "secret" ? NAME_SECRET : NAME_REFUSED;
+}
 
 // redact.py likely_secret for one line: a token shape that starts a word, a URL's user:password,
 // a private key block, or a secret-named field whose own value holds a secret word. A value runs

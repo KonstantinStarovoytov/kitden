@@ -1,19 +1,57 @@
 """The Kits page on the medium sample with the Kit draft's nine example skills in Claude Code: a
 shelf with a card for each kind of work, and the one Kit a card starts, which another project or
-client never clears without a question. Nothing is posted: a pick stays on the page."""
+client never clears without a question. On sandbox A of test_kits.py, the Kit's file: asked for
+after the picks, read on the rows, and saved. Only the asks for the file are posted."""
 
+import contextlib
+import json
 import re
+import shutil
 
 import pytest
 from playwright.sync_api import expect
 
+from kitden.demo.sample import PUBLIC_SKILL
+from kitden.kits import KitSkill, parse_kit
+from tests.browser.conftest import new_tab
 from tests.browser.test_kit_draft import before_start, press
+from tests.browser.test_kits import EXPORT, exports, held_first, sandbox_page
+from tests.unit.test_kit_sources import PRIVATE_SKILL, PUBLIC, make_sandbox_a
 
 pytestmark = pytest.mark.browser
 
 __all__ = ["before_start"]  # the fixture: the example skills
 
 LIST = "**/api/library-list?*"
+
+
+@contextlib.contextmanager
+def kits_tab(browser, site, refusals: tuple[int, ...] = ()):
+    """A tab as open_tab's. An export that answers 422 (nothing can be shared), or one of
+    `refusals`, is an answer here, but Chromium and WebKit log it in the console ("Failed to load
+    resource: the server responded with a status of 422 …"): one such line for each is no error.
+    Any other refused request, and any other line, fails the test."""
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    page, errors = new_tab(context, site.url)
+    refused: list = []
+    page.on("response", lambda r: r.status >= 400 and refused.append((r.url, r.status)))
+    yield page
+    context.close()
+    known = [s for url, s in refused if url.endswith(EXPORT) and s in (422, *refusals)]
+    assert len(known) == len(refused), refused
+    for status in known:
+        line = f"Failed to load resource: the server responded with a status of {status} "
+        said = next((e for e in errors if e.startswith(line)), None)
+        if said is not None:
+            errors.remove(said)
+    if errors:
+        pytest.fail("The page had errors:\n" + "\n".join(errors))
+
+
+@pytest.fixture
+def page(browser, demo):
+    with kits_tab(browser, demo) as tab:
+        yield tab
 
 
 def project_id(page, name: str) -> str:
@@ -48,7 +86,7 @@ def pick_project(page, name: str) -> None:
 def start_and_leave(page) -> None:
     """A Kit from the UI & design card, then back on the shelf with its card."""
     open_kits(page).click()
-    expect(page.locator("#main h1")).to_have_text("UI & design")
+    expect(key(page, "kits:name")).to_have_value("UI & design")
     expect(key(page, "kits:back")).to_be_focused()
     key(page, "kits:back").click()
     expect(key(page, "kits:resume")).to_have_text("UI & design4 items")
@@ -124,7 +162,7 @@ def test_the_question_shows_over_the_build_screen_too(page, demo):
     press(page, main.get_by_role("button", name="Cancel"))
     expect(main.locator(".kit-ask")).to_have_count(0)
     expect(key(page, "kits:back")).to_be_focused()
-    expect(main.locator("h1")).to_have_text("UI & design")
+    expect(key(page, "kits:name")).to_have_value("UI & design")
 
 
 def test_another_client_or_card_asks_before_clearing_a_kit(page, demo):
@@ -148,7 +186,7 @@ def test_another_client_or_card_asks_before_clearing_a_kit(page, demo):
 def test_an_empty_kit_goes_without_a_question(page, demo):
     open_kits(page)
     key(page, "kits:new").click()
-    expect(page.locator("#main h1")).to_have_text("atlas")
+    expect(key(page, "kits:name")).to_have_value("atlas")
     key(page, "kits:back").click()
     expect(key(page, "kits:new")).to_be_focused()
     expect(key(page, "kits:resume")).to_have_count(0)
@@ -187,7 +225,12 @@ def test_a_failed_read_says_so_and_tries_again(page, demo):
 def test_the_shelf_posts_nothing(page, demo):
     sent: list[str] = []
     page.on("request", lambda request: request.method != "GET" and sent.append(request.url))
-    start_and_leave(page)
+    open_kits(page)
+    key(page, "kits:new").click()
+    expect(in_kit(page)).to_have_text("0")
+    page.wait_for_timeout(500)
+    key(page, "kits:back").click()
+    expect(key(page, "kits:new")).to_be_visible()
     assert sent == []
 
 
@@ -433,6 +476,511 @@ def test_the_pill_keeps_the_client_in_force_while_a_project_is_read(page, demo):
         route.continue_()
 
 
+# The Kit's file ---------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def sender(tmp_path, monkeypatch):
+    """Sandbox A of test_kits.py: review is a proven public skill, lint a hand copy of a public
+    one, PRIVATE_SKILL a private one, team-tools a public plugin."""
+    with sandbox_page(make_sandbox_a, tmp_path / "a", monkeypatch) as served:
+        yield served
+
+
+@pytest.fixture
+def tab(browser, sender):
+    with kits_tab(browser, sender) as page:
+        yield page
+
+
+def download(page):
+    return key(page, "kits:download")
+
+
+def words(page, name: str):
+    """What stands under the Kit's cell of the item called `name`."""
+    return page.locator("#main .kit-mirror > button", has_text=name).locator(
+        "xpath=following-sibling::*[1]/*[contains(@class, 'kit-row-words')]"
+    )
+
+
+def open_site(page) -> None:
+    """The Kits page on sandbox A's website, its rows of now in and the first read over."""
+    page.evaluate(f"location.hash = '#kits?project={project_id(page, 'website')}'")
+    expect(page.locator("#scanned")).not_to_contain_text("…")
+    expect(page.locator("#main .kit-card:not([aria-disabled])")).not_to_have_count(0)
+
+
+def build(page, *names: str) -> None:
+    """A New Kit on website with these items, its answer in."""
+    open_site(page)
+    key(page, "kits:new").click()
+    with page.expect_response(lambda r: r.url.endswith(EXPORT)):
+        for name in names:
+            add(page, name).click()
+    expect(room(page)).not_to_have_text("")
+
+
+def hold(page, url: str) -> list:
+    """Hold every request to `url` from now on; let_go sends them on."""
+    held: list = []
+    page.route(url, lambda route: held.append(route))
+    return held
+
+
+def let_go(page, url: str, held: list) -> None:
+    page.route(url, lambda route: route.continue_())
+    for route in held:
+        route.continue_()
+
+
+def wait_held(page, held: list) -> None:
+    for _ in range(150):
+        if held:
+            return
+        page.wait_for_timeout(100)
+    raise AssertionError("no request came")
+
+
+def saved(page, path):
+    """Download pressed: the file's name and its bytes."""
+    with page.expect_download() as saving:
+        download(page).click()
+    saving.value.save_as(path)
+    return saving.value.suggested_filename, path.read_bytes()
+
+
+def with_copy(page, name: str) -> None:
+    """The page's asks carry a public copy chosen for `name`, one that is not on this computer
+    yet (the choice itself has no button here)."""
+    row = page.evaluate(
+        """async ([source, query]) => {
+          const headers = { "X-Tool-Request": "1", "Content-Type": "application/json" };
+          const body = JSON.stringify({ source, query, kind: "skill" });
+          const found = await fetch("/api/discovery/search", { method: "POST", headers, body });
+          return (await found.json()).results[0].id;
+        }""",
+        [PUBLIC, name],
+    )
+    listed = page.evaluate(
+        "p => fetch(`/api/library-map?project=${p}`).then(r => r.json())",
+        project_id(page, "website"),
+    )
+    item = next(
+        i["items"]["claude_code"][0]
+        for g in listed["groups"]
+        for i in g["items"]
+        if i["kind"] == "skill" and i["name"] == name
+    )
+
+    def chosen(route) -> None:
+        body = route.request.post_data_json
+        route.continue_(post_data=json.dumps({**body, "chosen": {item: row}}))
+
+    page.route(f"**{EXPORT}", chosen)
+
+
+def test_a_card_and_download_make_a_kit_file(tab, tmp_path):
+    open_site(tab)
+    with tab.expect_response(lambda r: r.url.endswith(EXPORT)) as made:
+        key(tab, "kits:card:other").click()
+    expect(download(tab)).to_be_enabled()
+    name, text = saved(tab, tmp_path / "kit.json")
+    assert name == "kitden-kit-other.json"
+    assert text == made.value.json()["kit"].encode()
+
+
+def test_a_private_skill_is_left_out_with_its_reason(tab, tmp_path):
+    open_site(tab)
+    key(tab, "kits:new").click()
+    below = add(tab, "site-style")
+    top = below.evaluate("n => n.offsetTop")
+    for name in ("review", PRIVATE_SKILL):
+        add(tab, name).click()
+    expect(words(tab, PRIVATE_SKILL)).to_have_text("Left out · No public reference")
+    expect(room(tab)).to_have_text("1 ready · 1 left out")
+    # The words have a place of their own: no row moved.
+    assert below.evaluate("n => n.offsetTop") == top
+    _, text = saved(tab, tmp_path / "kit.json")
+    assert [i["name"] for i in json.loads(text)["items"]] == ["review"]
+    assert PRIVATE_SKILL.encode() not in text
+    # With nothing to share the page says so, and the row still says why.
+    with tab.expect_response(lambda r: r.url.endswith(EXPORT) and r.status == 422):
+        add(tab, "review").click()
+    expect(tab.locator("#main .kit-foot-asks")).to_contain_text(
+        "None of these items can be shared."
+    )
+    expect(words(tab, PRIVATE_SKILL)).to_have_text("Left out · No public reference")
+    expect(download(tab)).to_be_disabled()
+
+
+def test_include_files_marks_what_goes_as_files_before_download(tab, tmp_path):
+    build(tab, "review", PRIVATE_SKILL)
+    expect(download(tab)).to_be_enabled()
+    held = hold(tab, f"**{EXPORT}")
+    switch = tab.get_by_role("switch", name="Include files")
+    expect(switch).to_have_attribute("aria-checked", "false")
+    switch.click()
+    expect(switch).to_have_attribute("aria-checked", "true")
+    expect(download(tab)).to_be_disabled()
+    wait_held(tab, held)
+    expect(download(tab)).to_be_disabled()
+    expect(words(tab, PRIVATE_SKILL)).to_have_text("")
+    let_go(tab, f"**{EXPORT}", held)
+    expect(words(tab, PRIVATE_SKILL)).to_have_text("Files included · 1 file")
+    expect(room(tab)).to_have_text("1 ready · 1 as files")
+    expect(download(tab)).to_be_enabled()
+    _, text = saved(tab, tmp_path / "kit.json")
+    assert [s["name"] for s in json.loads(text)["skills"]] == [PRIVATE_SKILL]
+    # A new Kit starts with the switch off.
+    key(tab, "kits:back").click()
+    key(tab, "kits:new").click()
+    tab.get_by_role("button", name="Clear and switch").click()
+    expect(switch).to_have_attribute("aria-checked", "false")
+
+
+def test_a_copy_not_on_this_computer_goes_as_files_and_says_so(tab):
+    open_site(tab)
+    with_copy(tab, "lint")
+    key(tab, "kits:new").click()
+    add(tab, "lint").click()
+    expect(words(tab, "lint")).to_have_text(
+        "Left out · This public copy is not on this computer yet"
+    )
+    tab.get_by_role("switch", name="Include files").click()
+    expect(words(tab, "lint")).to_have_text("Files included · 1 file")
+    expect(download(tab)).to_be_enabled()
+
+
+def test_no_request_leaves_this_computer_before_the_github_button(tab, sender):
+    sent = exports(tab)
+    open_site(tab)
+    with_copy(tab, "lint")
+    asked = len(sender.urls)
+    key(tab, "kits:new").click()
+    add(tab, "lint").click()
+    get = key(tab, "kits:github")
+    expect(get).to_be_visible()
+    expect(
+        tab.get_by_text("Kitden will contact GitHub to download the public copy.")
+    ).to_be_visible()
+    add(tab, "review").click()
+    expect(room(tab)).to_have_text("1 ready · 1 left out")
+    expect(get).to_be_enabled()
+    # The sandbox's guard fails a real connection; its catalog lists each address it answers.
+    assert len(sender.urls) == asked
+    assert not any("download" in r.post_data_json for r in sent)
+    get.focus()
+    tab.keyboard.press("Enter")
+    expect(room(tab)).to_have_text("2 ready")
+    expect(words(tab, "lint")).to_have_text("Matches this public copy")
+    assert [r.post_data_json.get("download") for r in sent][-1] is True
+    expect(get).to_be_hidden()
+    expect(download(tab)).to_be_focused()
+
+
+def test_ten_quick_picks_send_one_export_request(page, demo):
+    new_kit(page)
+    sent = exports(page)
+    page.evaluate(
+        """() => {
+          const cells = new Map();
+          // A skill in two groups has two cells: one press for each skill.
+          for (const cell of document.querySelectorAll("#main button.mirror-cell")) {
+            if (!cells.has(cell.title)) cells.set(cell.title, cell);
+          }
+          for (const cell of [...cells.values()].slice(0, 10)) cell.click();
+        }"""
+    )
+    expect(room(page)).to_contain_text("left out")
+    page.wait_for_timeout(600)
+    assert len(sent) == 1
+    assert len(sent[0].post_data_json["items"]) == 10
+    expect(in_kit(page)).to_have_text("10")
+
+
+def test_a_rename_without_files_asks_nothing_and_with_files_asks_once(tab, tmp_path):
+    build(tab, "review", PRIVATE_SKILL)
+    sent = exports(tab)
+    title = key(tab, "kits:name")
+    title.fill("Team Kit")
+    title.press("Tab")
+    tab.wait_for_timeout(600)
+    assert sent == []
+    assert saved(tab, tmp_path / "a.json")[0] == "kitden-kit-team-kit.json"
+
+    tab.get_by_role("switch", name="Include files").click()
+    expect(room(tab)).to_have_text("1 ready · 1 as files")
+    assert [r.post_data_json["name"] for r in sent] == ["Team Kit"]
+    title.fill("Second")
+    title.press("Tab")
+    expect(download(tab)).to_be_disabled()
+    expect(download(tab)).to_be_enabled()
+    tab.wait_for_timeout(600)
+    assert [r.post_data_json["name"] for r in sent] == ["Team Kit", "Second"]
+    name, text = saved(tab, tmp_path / "b.json")
+    assert (name, json.loads(text)["name"]) == ("kitden-kit-second.json", "Second")
+
+
+def test_a_refused_name_says_so_and_names_no_file(tab, tmp_path):
+    build(tab, "review")
+    title = key(tab, "kits:name")
+    why = tab.locator("#main .kits-name-why")
+    for name, said in (
+        ("x" * 61, "This name cannot be used."),
+        ("password=hunter2abc99", "This name may hold a secret."),
+        ("", ""),
+    ):
+        title.fill(name)
+        title.press("Tab")
+        expect(why).to_have_text(said)
+        assert saved(tab, tmp_path / "kit.json")[0] == "kitden-kit.json"
+    title.fill("Good")
+    title.press("Tab")
+    assert saved(tab, tmp_path / "kit.json")[0] == "kitden-kit-good.json"
+
+
+def test_no_export_starts_during_a_rescan(tab):
+    build(tab, "review")
+    expect(download(tab)).to_be_enabled()
+    sent = exports(tab)
+    order: list[str] = []
+    tab.on("requestfinished", lambda r: "/api/library-map" in r.url and order.append("rows"))
+    tab.on("request", lambda r: r.url.endswith(EXPORT) and order.append("export"))
+    held = hold(tab, "**/api/rescan")
+    tab.locator("#rescan").click()
+    wait_held(tab, held)
+    expect(download(tab)).to_be_disabled()
+    add(tab, PRIVATE_SKILL).click()
+    tab.get_by_role("switch", name="Include files").click()
+    tab.wait_for_timeout(800)
+    assert sent == []
+    expect(download(tab)).to_be_disabled()
+    let_go(tab, "**/api/rescan", held)
+    expect(download(tab)).to_be_enabled()
+    expect(words(tab, PRIVATE_SKILL)).to_have_text("Files included · 1 file")
+    tab.wait_for_timeout(600)
+    assert len(sent) == 1 and sent[0].post_data_json["with_files"] is True
+    assert order[0] == "rows" and order[-1] == "export"
+
+
+def test_an_answer_from_before_a_scan_never_enables_download(tab):
+    open_site(tab)
+    key(tab, "kits:new").click()
+    asked = hold(tab, f"**{EXPORT}")
+    add(tab, "review").click()
+    wait_held(tab, asked)
+    scan = hold(tab, "**/api/rescan")
+    tab.locator("#rescan").click()
+    wait_held(tab, scan)
+    with tab.expect_response(lambda r: r.url.endswith(EXPORT)):
+        let_go(tab, f"**{EXPORT}", asked)
+    tab.wait_for_timeout(300)
+    expect(download(tab)).to_be_disabled()
+    expect(room(tab)).to_have_text("")
+    with tab.expect_response(lambda r: r.url.endswith(EXPORT)):
+        let_go(tab, "**/api/rescan", scan)
+    expect(download(tab)).to_be_enabled()
+
+
+def test_a_read_from_before_a_scan_does_not_end_the_wait(tab):
+    """The page's own read runs; a scan starts; the read ends. The Kit still waits: the read is
+    of the setup before the scan."""
+    open_site(tab)
+    events = hold(tab, "**/api/events")
+    tab.reload()
+    build(tab, "review")
+    expect(download(tab)).to_be_enabled()
+    wait_held(tab, events)
+    reads = hold(tab, "**/api/overview*")
+    tab.locator("#rescan").click()
+    wait_held(tab, reads)
+    events[-1].fulfill(
+        status=200,
+        headers={"Content-Type": "text/event-stream"},
+        body="retry: 600000\nevent: rescan_started\ndata: {}\n\n",
+    )
+    expect(tab.locator("#topbar")).to_have_class(re.compile(r"\bscanning\b"))
+    expect(download(tab)).to_be_disabled()
+    sent = exports(tab)
+    # The read ends, and with it the page's read of its rows: the scan still runs.
+    with tab.expect_response(lambda r: "/api/library-map" in r.url):
+        let_go(tab, "**/api/overview*", reads)
+    add(tab, "lint").click()
+    tab.wait_for_timeout(800)
+    assert sent == []
+    expect(download(tab)).to_be_disabled()
+    tab.locator("#rescan").click()
+    expect(download(tab)).to_be_enabled()
+    expect(room(tab)).to_have_text("1 ready · 1 left out")
+
+
+def test_a_failed_read_of_the_rows_keeps_the_kit_waiting_until_it_works(tab):
+    build(tab, "review")
+    sent = exports(tab)
+    # A 200 that is not JSON: a refused read would be a console error, which fails the test.
+    tab.route(LIST, lambda route: route.fulfill(body="no"))
+    tab.locator("#rescan").click()
+    expect(tab.locator("#main")).to_contain_text("Could not read the items.")
+    tab.wait_for_timeout(600)
+    assert sent == []
+    tab.unroute(LIST)
+    tab.locator("#main").get_by_role("button", name="Try again").click()
+    expect(download(tab)).to_be_enabled()
+    expect(room(tab)).to_have_text("1 ready")
+    assert len(sent) == 1
+
+
+def test_a_scan_seen_from_another_page_lets_the_kit_go_on_its_return(tab):
+    build(tab, "review")
+    tab.get_by_role("link", name="Changes", exact=True).click()
+    expect(tab.locator("#main h1")).to_have_text("Changes")
+    with tab.expect_response(lambda r: "/api/overview" in r.url):
+        tab.locator("#rescan").click()
+    expect(tab.locator("#rescan")).not_to_have_attribute("data-working", "1")
+    tab.get_by_role("link", name="Kits", exact=True).click()
+    expect(download(tab)).to_be_enabled()
+    expect(room(tab)).to_have_text("1 ready")
+
+
+def test_no_kit_starts_from_the_cards_of_before_a_scan(page, demo):
+    open_kits(page).click()
+    key(page, "kits:back").click()
+    card = key(page, "kits:card:testing")
+    card.click()
+    clear = page.get_by_role("button", name="Clear and switch")
+    expect(clear).to_be_visible()
+    held = hold(page, "**/api/rescan")
+    page.locator("#rescan").click()
+    wait_held(page, held)
+    # The Kit goes as asked; the card's own ids are of before the scan, so none starts.
+    clear.click()
+    expect(card).to_be_disabled()
+    expect(key(page, "kits:resume")).to_have_count(0)
+    press(page, card)
+    press(page, key(page, "kits:new"))
+    page.wait_for_timeout(300)
+    expect(page.locator("#main h1")).to_have_text("Kits")
+    let_go(page, "**/api/rescan", held)
+    expect(card).to_be_enabled()
+    card.click()
+    expect(key(page, "kits:name")).to_have_value("Testing")
+
+
+def test_a_direct_load_reads_the_items_once(page, demo):
+    open_kits(page)
+    reads: list[str] = []
+    page.on("request", lambda r: "/api/library-map" in r.url and reads.append(r.url))
+    page.reload()
+    expect(key(page, "kits:card:ui-design")).to_be_enabled()
+    expect(page.locator("#scanned")).not_to_contain_text("…")
+    page.wait_for_timeout(500)
+    assert len(reads) == 1
+
+
+def test_a_picked_skill_that_is_gone_says_so(tab, sender):
+    build(tab, "review", "lint", PRIVATE_SKILL)
+    for name in ("lint", PRIVATE_SKILL):
+        shutil.rmtree(sender.home / ".claude/skills" / name)
+    tab.locator("#rescan").click()
+    for name in ("lint", PRIVATE_SKILL):
+        expect(words(tab, name)).to_have_text("Not installed")
+        expect(add(tab, name)).to_have_attribute("aria-pressed", "true")
+        expect(tab.locator("#main span.mirror-cell", has_text=name)).to_have_count(0)
+    # In its old place: between brandkit and review.
+    names = tab.locator("#main button.mirror-cell").all_inner_texts()
+    assert names.index("brandkit") < names.index("lint") < names.index("review")
+    expect(in_kit(tab)).to_have_text("3")
+    expect(download(tab)).to_be_enabled()
+    add(tab, "lint").click()
+    expect(in_kit(tab)).to_have_text("2")
+    # The rest of the rows in, then all out: the pick with no row goes too.
+    every = key(tab, "kits:all")
+    every.click()
+    expect(every).to_have_text("Clear selection")
+    every.click()
+    expect(in_kit(tab)).to_have_text("0")
+    expect(cells(tab, True)).to_have_count(0)
+
+
+def test_an_answer_keeps_focus_and_a_name_being_typed(tab):
+    open_site(tab)
+    key(tab, "kits:new").click()
+    held = hold(tab, f"**{EXPORT}")
+    add(tab, "review").click()
+    wait_held(tab, held)
+    title = key(tab, "kits:name")
+    title.focus()
+    title.evaluate("n => n.setSelectionRange(n.value.length, n.value.length)")
+    tab.keyboard.type("abc")
+    let_go(tab, f"**{EXPORT}", held)
+    expect(room(tab)).to_have_text("1 ready")
+    expect(title).to_have_value("websiteabc")
+    expect(title).to_be_focused()
+
+
+def test_a_failed_export_offers_try_again_and_a_lost_place_only_clear(browser, sender):
+    with kits_tab(browser, sender, (500, 404)) as page:
+        open_site(page)
+        key(page, "kits:new").click()
+        asks = page.locator("#main .kit-foot-asks")
+        page.route(
+            f"**{EXPORT}", lambda r: r.fulfill(status=500, json={"detail": "It did not work."})
+        )
+        add(page, "review").click()
+        expect(asks).to_contain_text("It did not work.")
+        expect(download(page)).to_be_disabled()
+        page.unroute(f"**{EXPORT}")
+        press(page, key(page, "kits:again"))
+        expect(room(page)).to_have_text("1 ready")
+        expect(asks).to_be_hidden()
+        expect(download(page)).to_be_focused()
+
+        page.route(f"**{EXPORT}", lambda r: r.fulfill(status=404, json={"detail": "Not here."}))
+        add(page, "lint").click()
+        expect(asks).to_contain_text("Not here.")
+        foot = page.locator("#main .kit-build-foot")
+        expect(foot.get_by_role("button")).to_have_text(["Clear Kit"])
+        foot.get_by_role("button", name="Clear Kit").click()
+        expect(key(page, "kits:new")).to_be_visible()
+        expect(key(page, "kits:resume")).to_have_count(0)
+
+
+def test_presses_while_an_answer_is_out_end_in_the_last_state(tab):
+    open_site(tab)
+    key(tab, "kits:new").click()
+    sent = exports(tab)
+    held: list = []
+    tab.route(f"**{EXPORT}", held_first(held))
+    add(tab, "review").click()
+    wait_held(tab, held)
+    lint = add(tab, "lint")
+    for _ in range(3):
+        lint.click()
+    expect(lint).to_have_attribute("aria-pressed", "true")
+    held[0].continue_()
+    expect(room(tab)).to_have_text("1 ready · 1 left out")
+    expect(words(tab, "lint")).to_have_text("Left out · No public reference")
+    tab.wait_for_timeout(600)
+    assert [len(r.post_data_json["items"]) for r in sent] == [1, 2]
+    expect(in_kit(tab)).to_have_text("2")
+
+
+def test_the_demo_builds_a_kit_and_offers_no_github_button(page, demo, tmp_path):
+    open_kits(page)
+    page.locator("#main").get_by_role("group", name="Client").get_by_role(
+        "button", name="Cursor"
+    ).click()
+    key(page, "kits:new").click()
+    for name in ("code-review", "ui-polish"):
+        add(page, name).click()
+    expect(room(page)).to_have_text("1 ready · 1 left out")
+    expect(words(page, "ui-polish")).to_have_text("Left out · No public reference")
+    expect(key(page, "kits:github")).to_be_hidden()
+    _, text = saved(page, tmp_path / "kit.json")
+    assert parse_kit(text).items == (KitSkill(*PUBLIC_SKILL),)
+
+
 class TestPastFifty:
     """51 skills of one kind: more than a Kit holds."""
 
@@ -459,14 +1007,14 @@ class TestPastFifty:
         # A press that works takes the words away; a bulk press past the limit brings them back.
         first = add(page, "unit-testing-00")
         first.click()
-        expect(room(page)).to_have_text("")
+        expect(room(page)).not_to_contain_text("selected")
         first.click()
         for bulk in ("kits:all", "kits:group:testing"):
             key(page, bulk).click()
             expect(room(page)).to_have_text(empty)
             expect(in_kit(page)).to_have_text("0")
             first.click()
-            expect(room(page)).to_have_text("")
+            expect(room(page)).not_to_contain_text("selected")
             first.click()
 
         page.evaluate(
@@ -485,4 +1033,4 @@ class TestPastFifty:
         expect(last).to_have_attribute("aria-pressed", "false")
         expect(in_kit(page)).to_have_text("50")
         first.click()
-        expect(room(page)).to_have_text("")
+        expect(room(page)).not_to_contain_text("selected")

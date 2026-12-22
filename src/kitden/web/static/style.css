@@ -1978,6 +1978,9 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-card { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 68px; padding: 0 14px; border: 1px solid var(--wire); border-radius: 10px; background: var(--panel); color: var(--ink); text-align: left; cursor: pointer; transition: border-color var(--t-fast) ease, transform 160ms var(--ease-out); }
 .kit-card:hover { border-color: color-mix(in srgb, var(--route) 40%, var(--wire)); }
 .kit-card:active { transform: scale(0.985); }
+/* A read is owed: a card takes no press. It dims only when the wait is long enough to notice. */
+.kit-card[aria-disabled="true"] { border-color: var(--wire); cursor: default; opacity: .5; transform: none; transition: opacity 200ms ease 300ms; }
+.kit-card.dash[aria-disabled="true"] { border-color: var(--preview-line); }
 .kit-card:focus-visible { border-radius: 10px; }
 .kit-tile { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--wire); border-radius: 8px; background: var(--inset); color: var(--ink-2); }
 .kit-words { min-width: 0; }
@@ -1992,12 +1995,31 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-mirror > .mirror-client { gap: 8px; font-size: 14px; font-weight: 600; }
 .kit-mirror > .mirror-client::after { content: none; }
 .kit-mirror > .mirror-cell { min-height: 38px; gap: 9px; padding: 5px 11px; font-size: 13px; scroll-margin-block: 60px; }
+/* The Kit's name is the title, edited in place; the line under it is always there. */
+.kits-name { margin-bottom: 0; }
+.kits-name > h1, .kits-name input { min-width: 0; max-width: 100%; }
+.kits-name input { margin: 0 0 0 -7px; padding: 0 6px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; transition: border-color var(--t-fast) ease, background-color var(--t-fast) ease; }
+.kits-name input:hover { border-color: var(--wire); }
+.kits-name input:focus { border-color: var(--wire-strong); background: var(--panel); }
+.kits-name-why { min-height: 18px; margin: 0 0 4px; color: var(--lamp-warn); font-size: 12px; line-height: 18px; }
+/* The line under a row, kept while it says nothing: what the answer says stands under the Kit's cell. */
+.kit-row-note { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr); min-height: 16px; margin: -4px 0 0; font-size: 11px; line-height: 16px; }
+.kit-row-note > * { grid-row: 1; }
+.kit-row-note > .mirror-note { margin: 0; }
+.kit-row-note > .mirror-note.off { visibility: hidden; }
+.kit-row-words { grid-column: 3; min-width: 0; padding-left: 12px; overflow: hidden; color: var(--ink-3); text-overflow: ellipsis; white-space: nowrap; }
+.kit-row-words[data-state="files"] { color: var(--route); }
+.kit-row-words[data-state="left"] { color: var(--lamp-warn); }
 .mirror-group { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; min-height: 26px; margin-top: 12px; }
 .mirror-group > h2 { margin: 0; font-size: 12px; color: var(--ink-2); }
 .mirror-group > .kit-pick { display: inline-grid; place-items: center; width: 26px; min-height: 24px; padding: 0; color: var(--route); scroll-margin-block: 60px; }
 .mirror-group > .kit-pick.on { color: var(--ink-3); }
 .kit-mark { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: var(--route); font-size: 12px; font-variant-numeric: tabular-nums; }
-.kit-build-foot { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 10px; max-width: 720px; min-height: 48px; margin-top: 18px; border-top: 1px solid var(--wire); background: var(--canvas); }
+.kit-build-foot { position: sticky; bottom: 0; z-index: 1; max-width: 720px; margin-top: 18px; border-top: 1px solid var(--wire); background: var(--canvas); }
+.kit-foot-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 48px; padding: 6px 0; }
+.kit-foot-asks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-top: 10px; font-size: 12px; }
+.kit-files-switch { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 12px; cursor: pointer; }
+.kit-build-foot .btn[aria-disabled="true"] { cursor: default; opacity: .5; }
 .kit-room-line { flex: 1; min-width: 0; margin: 0; font-size: 12px; }
 @media (max-width: 519.98px) { .kit-shelf { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .kit-card { transition: none; } }
