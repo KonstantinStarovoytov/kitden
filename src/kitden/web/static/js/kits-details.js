@@ -1,21 +1,25 @@
 // A picked row's Details on the Kits page (kits-builder.js), in the app's panel beside the page:
 // what the answer says of the picked copy, the text of its files, Choose a public copy…, and under
-// Technical details the fields the Kit's file holds for it. They follow the session: with no answer
-// for the Kit as it is now a wait stands there, so a text on screen is always the text of the file
-// Download would save. Details of an item that left the Kit close.
+// Technical details the fields the Kit's file holds for it and the file's name. They follow the
+// session: with no answer for the Kit as it is now a wait stands there, so a text on screen is
+// always the text of the file Download would save. Details of an item that left the Kit close.
 //
 // `kit.shown`: { id (the picked inventory id), kind, name, head, body, redraw(), away (the
 // catalog is in the panel's place), panel (that catalog's panelState.current) }, or null.
-import { CHOOSE_COPY, filesBlock, kitFields, pickCopy, progress } from "./kit-share.js";
+import { CHOOSE_COPY, FILE_NAME, filesBlock, kitFields, kitFileName, pickCopy, progress, usableName } from "./kit-share.js";
 import { button, el } from "./dom.js";
 import { technical } from "./details.js";
 import { rowView } from "./kit-build.js";
 import { closePanel, header, isPanelOpen, openPanel, panelState, whenGone } from "./panel.js";
 
-// The file's fields for one item. A Kit names an item of a kind once; a skill's fields have a
-// commit, a plugin's none, and a plugin here may carry its marketplace ("name@market").
-export function itemFields(text, { kind, name }) {
-  return kitFields(text).filter(({ title, key }) => (kind === "skill" ? Boolean(key) && title === name : !key && (title === name || name.startsWith(`${title}@`))));
+// The file's fields for one item. A skill's have a commit, a plugin's none. The file names a plugin
+// by its id (`plugin`, "name@market"), which the name on screen may not be; of two plugins with one
+// name, the repository of its marketplace (`market`) tells which.
+export function itemFields(text, { kind, name, plugin, market }) {
+  const id = plugin || name;
+  const found = kitFields(text).filter(({ title, key }) => (kind === "skill" ? Boolean(key) && title === name : !key && (title === id || id.startsWith(`${title}@`))));
+  const own = found.filter(({ path }) => market === `github.com/${path}`);
+  return own.length ? own : found;
 }
 
 // Show `kit.shown` in the panel, and hear when it leaves it.
@@ -30,8 +34,8 @@ function show(kit) {
   });
 }
 
-// Open the Details of the picked `item` ({ id, kind, name }). `choose(id, result)` puts a public
-// copy in the Kit for it.
+// Open the Details of the picked `item` ({ id, kind, name }, a plugin's also `plugin` and `market`:
+// kit-build.js Row). `choose(id, result)` puts a public copy in the Kit for it.
 export function openRow(kit, item, choose) {
   const { session, quiet } = kit;
   const said = el("p", "muted kit-say");
@@ -55,9 +59,15 @@ export function openRow(kit, item, choose) {
     const view = quiet.waiting ? null : kit.view;
     const now = rowView(item.id, session.picked, view);
     const failed = view && view.state === "failed" ? view.message : "";
+    const inFile = ["ready", "files"].includes(now.state);
     const fields = now.state === "ready" ? itemFields(session.kit, item) : [];
+    const file = kitFileName(usableName(session.name));
     const next = JSON.stringify([now, failed, fields]);
-    if (next === drawn) return;
+    if (next === drawn) {
+      // A new name changes the file's name only: Technical details stay as open as they are.
+      if (inFile) [...part.querySelectorAll(".tech-row .mono")].at(-1).textContent = file;
+      return;
+    }
     drawn = next;
     const had = part.contains(document.activeElement);
     said.textContent = failed || now.words;
@@ -67,7 +77,7 @@ export function openRow(kit, item, choose) {
     part.replaceChildren(
       ...(now.files.length ? [filesBlock(now.files)] : []),
       ...(now.pick ? [button(CHOOSE_COPY, pick, "btn small")] : []),
-      ...(fields.length ? [technical(fields)] : []),
+      ...(inFile ? [technical([...fields, { title: FILE_NAME, key: file }])] : []),
     );
     part.hidden = !part.children.length;
     if (had) body.parentElement?.focus({ preventScroll: true });

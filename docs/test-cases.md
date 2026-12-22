@@ -2168,7 +2168,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-76 cases with a test · 0 with no test yet.
+77 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2496,7 +2496,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 53</summary>
+<summary><b>The Kit's file</b> · 54</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2578,6 +2578,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as K22. In a **New Kit** add review, team-tools and the private skill | "1 ready · 2 left out"; the request holds only the project, the client and the item ids |
 | 2 | In team-tools' Details choose its public copy | The request adds the choice, with no yes to download; "2 ready · 1 left out" |
 | 3 | Click **Download** | kitden-kit-website.json holds the server's text, byte for byte: review and team-tools, nothing of the private skill |
+| 4 | The client shows the plugin as Team Studio. Click **Rescan** and open its **Technical details** | Its repository and the Kit file's name |
 
 </details>
 <details>
@@ -2892,7 +2893,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K22. Add review and the private skill, turn **Include files** on and click "Files included · 1 file" under the private skill | Its Details show the file's name, size and exact text, spaces and empty lines too; no row moved |
 | 2 | Click **Close** | The focus is back on the words |
-| 3 | Open review's Details by keys, then **Technical details**; press Escape | Its repository, commit and folder, and no other item's; the focus is back on its words |
+| 3 | Open review's Details by keys, then **Technical details**; press Escape | Its repository, commit and folder, no other item's, and the Kit file's name; the focus is back on its words |
 | 4 | Click **Download** | The file holds the text that was shown |
 
 </details>
@@ -3198,6 +3199,22 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as K22 with review in. Click **Rescan** while the scan fails | "The scan failed. Showing the setup from before."; **Download** comes back on |
 | 2 | Add lint | "1 ready · 1 left out" |
 | 3 | Click **Rescan** again; the scan works | No such words |
+
+</details>
+<details>
+<summary>K77. Details name the file before Download</summary>
+
+**Why:** a person would see the file's name only after saving it<br>
+**Test:** `test_kits_page.py::test_details_name_the_file_before_download`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review and the private skill in. Open the private skill's Details | Left out, with no **Technical details** |
+| 2 | Open review's **Technical details** | The file's name, kitden-kit-website.json |
+| 3 | Name the Kit Team Kit, then give a name of 61 letters | The fields stay open; kitden-kit-team-kit.json, then kitden-kit.json, as **Download** saves it |
+| 4 | Name it Second and turn **Include files** on | Both items' Details show kitden-kit-second.json |
+| 5 | Take review out and name the Kit Third | The private skill's Details show kitden-kit-third.json, as **Download** saves it |
 
 </details>
 

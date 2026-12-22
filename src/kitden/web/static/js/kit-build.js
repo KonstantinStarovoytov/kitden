@@ -5,7 +5,9 @@
 // Row = { key: string, id: string|null, kind: "plugin"|"skill", name: string, why: string|null,
 //   bulk: boolean, own: string, copies: string[] }: `id` null: no plus; `bulk` false: group and
 //   all presses skip the row. `own`: the Library's entry, the same whichever copy loads, so `key` is
-//   too. `copies`: the inventory ids the row stands for (rowPicks, keepCopies).
+//   too. `copies`: the inventory ids the row stands for (rowPicks, keepCopies). A plugin's row also
+//   has `plugin`, its id ("name@market"; `name` is what the client shows), and `market`, where its
+//   marketplace comes from ("github.com/owner/repo"), each null when not known.
 // Group = { id: string, label: string, rows: Row[] }: `id` is "plugins", a task id or "other".
 // Item = { id: string, kind: "plugin"|"skill", name: string }
 // kit-share.js is imported first: the page's modules import each other in a circle, which loads
@@ -26,7 +28,7 @@ export function buildGroups(answer, map, client, tasksOf) {
   const copiesOf = (item) => ((item && item.items) || {})[client] || [];
   const plugins = shareItems(map, client).filter((item) => item.kind === "plugin").map(({ id, name }) => {
     const entry = items.find((one) => copiesOf(one)[0] === id);
-    return { ...row("plugins", id, "plugin", name, null, true, entry.id), copies: copiesOf(entry) };
+    return { ...row("plugins", id, "plugin", name, null, true, entry.id), plugin: entry.plugin || null, market: entry.technical?.marketplace || null, copies: copiesOf(entry) };
   });
   const groups = [["plugins", "Plugins"], ...TASKS, ["other", "Other"]].map(([id, label]) => ({ id, label, rows: id === "plugins" ? plugins : [] }));
   const byId = new Map(groups.map((group) => [group.id, group]));

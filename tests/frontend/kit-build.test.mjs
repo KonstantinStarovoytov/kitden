@@ -23,7 +23,7 @@ const answer = { groups: [{ items: [
 ] }] };
 const mapped = (name, kit) => ({ id: `row-${name}`, kind: 'skill', name, by: { codex: 'on' }, items: { codex: [`id-${name}`] }, kit: { codex: kit } });
 const map = { groups: [{ items: [
-  { id: 'row-zeta', kind: 'plugin', name: 'zeta', by: { codex: 'on' }, items: { codex: ['p-zeta'] } },
+  { id: 'row-zeta', kind: 'plugin', name: 'Zeta Studio', plugin: 'zeta@market', technical: { marketplace: 'github.com/o/zeta' }, by: { codex: 'on' }, items: { codex: ['p-zeta'] } },
   mapped('tables', { id: 'id-tables' }),
   mapped('lint', { id: 'id-lint' }),
   mapped('plain', { id: 'id-plain' }),
@@ -45,8 +45,8 @@ test('plugins stand first, in the map order, under Plugins', () => {
   assert.equal(plugins.id, 'plugins');
   assert.equal(plugins.label, 'Plugins');
   assert.deepEqual(plugins.rows, [
-    { key: 'plugins:row-zeta', id: 'p-zeta', kind: 'plugin', name: 'zeta', why: null, bulk: true, own: 'row-zeta', copies: ['p-zeta'] },
-    { key: 'plugins:row-alpha', id: 'p-alpha', kind: 'plugin', name: 'alpha', why: null, bulk: true, own: 'row-alpha', copies: ['p-alpha'] },
+    { key: 'plugins:row-zeta', id: 'p-zeta', kind: 'plugin', name: 'Zeta Studio', plugin: 'zeta@market', market: 'github.com/o/zeta', why: null, bulk: true, own: 'row-zeta', copies: ['p-zeta'] },
+    { key: 'plugins:row-alpha', id: 'p-alpha', kind: 'plugin', name: 'alpha', plugin: null, market: null, why: null, bulk: true, own: 'row-alpha', copies: ['p-alpha'] },
   ]);
 });
 
@@ -214,6 +214,27 @@ test('the fields in Details are the picked item\'s own', () => {
   assert.deepEqual(paths({ kind: 'skill', name: 'review' }), [['o/skills', 'skills/review']]);
   assert.deepEqual(paths({ kind: 'plugin', name: 'review@market' }), [['o/plugins', null]]);
   assert.deepEqual(paths({ kind: 'skill', name: 'other' }), []);
+});
+
+test('a plugin is found by its id, not by the name on screen', () => {
+  const items = [
+    { kind: 'plugin', name: 'app-6a3293e1', repo: 'o/apps' },
+    { kind: 'plugin', name: 'photos', repo: 'o/photos' },
+  ];
+  const repos = (item) => itemFields(JSON.stringify({ version: 1, items }), { kind: 'plugin', ...item }).map((row) => row.path);
+  assert.deepEqual(repos({ name: 'Photo Studio', plugin: 'app-6a3293e1@market' }), ['o/apps']);
+  // One plugin shows the name another marketplace's plugin has in the file.
+  assert.deepEqual(repos({ name: 'photos', plugin: 'app-6a3293e1@market' }), ['o/apps']);
+  assert.deepEqual(repos({ name: 'photos@other', plugin: 'photos@other' }), ['o/photos']);
+  assert.deepEqual(repos({ name: 'photos', plugin: 'lens@third' }), []);
+  assert.deepEqual(repos({ name: 'photos', plugin: null }), ['o/photos']);
+});
+
+test('two plugins of one name from two marketplaces have their own fields', () => {
+  const items = ['one/tools', 'two/tools'].map((repo) => ({ kind: 'plugin', name: 'notes', repo }));
+  const repos = (item) => itemFields(JSON.stringify({ version: 1, items }), { kind: 'plugin', name: 'notes', ...item }).map((row) => row.path);
+  assert.deepEqual(repos({ plugin: 'notes@first', market: 'github.com/one/tools' }), ['one/tools']);
+  assert.deepEqual(repos({ plugin: 'notes@second', market: 'github.com/two/tools' }), ['two/tools']);
 });
 
 test('a picked row is only in while there is no current answer', () => {

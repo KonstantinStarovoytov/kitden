@@ -791,6 +791,23 @@ def test_share_a_public_skill_and_plugin_and_leave_a_private_skill_out(tab, tmp_
     assert [i["name"] for i in json.loads(text)["items"]] == ["review", "team-tools"]
     assert PRIVATE_SKILL.encode() not in text and MARK.encode() not in text
 
+    # The client may show the plugin by a name of its own: Details still find its fields.
+    def renamed(route):
+        found = route.fetch().json()
+        for item in (item for group in found["groups"] for item in group["items"]):
+            if item.get("plugin") == "team-tools@demo-market":
+                item["name"] = "Team Studio"
+        route.fulfill(json=found)
+
+    tab.route(MAP, renamed)
+    tab.locator("#rescan").click()
+    expect(words(tab, "Team Studio")).not_to_have_text("")
+    shown = details(tab, "Team Studio")
+    shown.get_by_text("Technical details").click()
+    fields = shown.locator(".tech-row")
+    expect(fields).to_have_count(2)
+    expect(fields.first).to_contain_text(PUBLIC)
+
 
 def test_include_files_packs_an_own_skill_and_leaves_a_secret_out(browser, mixed, tmp_path):
     with kits_tab(browser, mixed) as page:
@@ -914,13 +931,55 @@ def test_a_file_text_can_be_read_in_details_before_download(tab, sender, tmp_pat
     shown.get_by_text("Technical details").click()
     for field in (PUBLIC, COMMIT, "skills/review"):
         expect(shown.locator(".tech")).to_contain_text(field)
-    expect(shown.locator(".tech-row")).to_have_count(1)
+    expect(shown.locator(".tech-row")).to_have_count(2)  # and the file's name
     tab.keyboard.press("Escape")
     expect(words(tab, "review")).to_be_focused()
     # The text read is the text saved.
     _, saved_text = saved(tab, tmp_path / "kit.json")
     [skill] = json.loads(saved_text)["skills"]
-    assert [f["text"] for f in skill["files"]] == [text]
+    assert [f["text"] for f in skill["files"]] == [shown_text]
+
+
+def test_details_name_the_file_before_download(tab, tmp_path):
+    build(tab, "review", PRIVATE_SKILL)
+    shown = details(tab, PRIVATE_SKILL)
+    expect(shown).to_contain_text("Left out")
+    expect(shown.locator(".tech")).to_have_count(0)
+
+    def named(name: str) -> str:
+        """What the open Technical details of `name` call the file, its last field."""
+        shown = details(tab, name)
+        shown.get_by_text("Technical details").click()
+        expect(shown.locator(".tech-row .name").last).to_have_text("File name")
+        return shown.locator(".tech-row .mono").last.text_content()
+
+    # Without files a new name asks nothing: the fields stay open and only the file's name changes.
+    assert named("review") == "kitden-kit-website.json"
+    title = key(tab, "kits:name")
+    title.fill("Team Kit")
+    title.press("Tab")
+    file = shown.locator(".tech-row .mono").last
+    expect(file).to_have_text("kitden-kit-team-kit.json")
+    expect(file).to_be_visible()
+    title.fill("x" * 61)
+    title.press("Tab")
+    expect(file).to_have_text("kitden-kit.json")
+    assert saved(tab, tmp_path / "a.json")[0] == "kitden-kit.json"
+
+    title.fill("Second")
+    title.press("Tab")
+    tab.get_by_role("switch", name="Include files").click()
+    expect(room(tab)).to_have_text("1 ready · 1 as files")
+    assert named(PRIVATE_SKILL) == named("review") == "kitden-kit-second.json"
+    # A Kit of files only.
+    add(tab, "review").click()
+    expect(room(tab)).to_have_text("1 as files")
+    title.fill("Third")
+    title.press("Tab")
+    expect(download(tab)).to_be_disabled()
+    expect(download(tab)).to_be_enabled()
+    assert named(PRIVATE_SKILL) == "kitden-kit-third.json"
+    assert saved(tab, tmp_path / "b.json")[0] == "kitden-kit-third.json"
 
 
 def test_open_details_follow_the_new_answer(tab):

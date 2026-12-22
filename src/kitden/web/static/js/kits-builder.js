@@ -17,8 +17,8 @@
 // loses no focus and stops no arrow on its way.
 import { button, el, icon, reportError } from "./dom.js";
 import {
-  DOWNLOAD, FROM_GITHUB, githubNotice, INCLUDE_FILES, LINK_FACT, linkSharing, NAME_LABEL, nameProblem, nameWords, NO_ITEMS, saveKit,
-  SHARE_LINK,
+  DOWNLOAD, FROM_GITHUB, githubNotice, INCLUDE_FILES, LINK_FACT, linkSharing, NAME_LABEL, nameWords, NO_ITEMS, saveKit,
+  SHARE_LINK, usableName,
 } from "./kit-share.js";
 import { KIT_WORDS, rowButton } from "./kit-draft.js";
 import { buildLine, bulkPress, fullWords, keepCopies, rowPicks, rowView } from "./kit-build.js";
@@ -225,7 +225,7 @@ function footNodes(kit, all) {
   const ready = () => session.kit !== null && !quiet.waiting;
   const download = button(DOWNLOAD, () => {
     // A name the rule refuses names no file.
-    if (ready()) saveKit(session.kit, nameProblem(session.name) ? "" : session.name);
+    if (ready()) saveKit(session.kit, usableName(session.name));
   }, "btn primary");
   download.prepend(icon("download", 14));
   download.dataset.focus = "kits:download";
@@ -316,7 +316,7 @@ function bodyNodes(kit) {
   };
   const more = (row) => {
     const id = heldId(row, session.picked);
-    if (session.picked.includes(id)) openRow(kit, { id, kind: row.kind, name: row.name }, choose);
+    if (session.picked.includes(id)) openRow(kit, { id, kind: row.kind, name: row.name, plugin: row.plugin, market: row.market }, choose);
   };
   const canBulk = (rows) => rows.some((row) => row.bulk);
   const allIn = (rows) => {

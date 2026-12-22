@@ -47,6 +47,8 @@ export function nameProblem(text) {
   if (length < 1 || length > 60 || !/[\p{L}\p{Nd}]/u.test(name)) return "length";
   return likelySecret(name) ? "secret" : null;
 }
+// The Kit's name as its file and the file's name take it: none when the rule refuses it.
+export const usableName = (name) => (nameProblem(name) ? "" : name);
 export const NAME_REFUSED = "This name cannot be used.";
 export const NAME_SECRET = "This name may hold a secret.";
 // Why `text` names no Kit, in words; "" when it can, or when it is empty (a Kit may have no name).
@@ -182,7 +184,7 @@ export function shareSession({ show, post = postJson, now = () => performance.no
     if (chosen.size) body.chosen = Object.fromEntries(chosen);
     if (download) body.download = true;
     // A name the page refuses is not sent: the Kit then has no name.
-    if (files) Object.assign(body, { with_files: true, name: nameProblem(name) ? "" : name });
+    if (files) Object.assign(body, { with_files: true, name: usableName(name) });
     let answer = null;
     try {
       answer = await post(EXPORT, body);
@@ -588,7 +590,7 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
   nameInput.spellcheck = false;
   nameField.append(el("span", null, NAME_LABEL), nameInput);
   // The name a file can take: one the rule refuses names no file.
-  const usable = () => (nameProblem(session.name) ? "" : session.name);
+  const usable = () => usableName(session.name);
   const filesSwitch = switchNode(false, () => {
     session.setFiles(!session.files);
     return ask();
