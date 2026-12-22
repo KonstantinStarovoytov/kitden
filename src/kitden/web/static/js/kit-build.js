@@ -1,5 +1,6 @@
 // The Kit builder's rows, groups and shelf cards, worked out from the answers of
-// /api/library-list and /api/library-map. No page here, and nothing is asked or kept.
+// /api/library-list and /api/library-map, and what an export answer says about them. No page
+// here and no request of its own; quietAsk only times the caller's ask.
 //
 // Row = { key: string, id: string|null, kind: "plugin"|"skill", name: string, why: string|null,
 //   bulk: boolean }: `id` null: no plus; `bulk` false: group and all presses skip the row.
@@ -7,7 +8,7 @@
 // Item = { id: string, kind: "plugin"|"skill", name: string }
 // kit-share.js is imported first: the page's modules import each other in a circle, which loads
 // from there and fails when it is entered at kit-draft.js.
-import { KIT_ITEMS, shareItems } from "./kit-share.js";
+import { FILES_IN, fileCount, KIT_ITEMS, LEFT_OUT, shareItems } from "./kit-share.js";
 import { KIT_WHY, kitRows, roomWords } from "./kit-draft.js";
 import { TASKS } from "./words.js";
 
@@ -62,3 +63,71 @@ export function bulkPress(rows, picked, limit = KIT_ITEMS) {
 
 // What a single plus says when the Kit is full, else null.
 export const fullWords = (picked, limit = KIT_ITEMS) => (picked.length >= limit ? roomWords(picked.length, limit) : null);
+
+// An answer that speaks for the Kit as it is now.
+const current = (view) => Boolean(view) && ["doc", "none"].includes(view.state) && !view.stale;
+
+// What `view` (kit-share.js shareState) says of the row with `id`, with `picked` (ids) in the Kit.
+export function rowView(id, picked, view) {
+  const as = (state, words = "", more = {}) => ({ state, words, pick: false, download: false, files: [], ...more });
+  if (!picked.includes(id)) return as("out");
+  if (!current(view)) return as("in");
+  const of = (list) => (list || []).find((entry) => entry.item === id);
+  const shared = of(view.shared);
+  if (shared) return as("ready", shared.label);
+  const packed = of(view.packed);
+  if (packed) return as("files", `${FILES_IN} · ${fileCount(packed.files.length)}`, { files: packed.files });
+  const left = of(view.excluded);
+  if (left) return as("left", `${LEFT_OUT} · ${left.reason}`, { pick: Boolean(left.pick), download: Boolean(left.download) });
+  return as("in");
+}
+
+// The foot's count line, from a current answer only.
+export function buildLine(view) {
+  if (!current(view)) return "";
+  const parts = [[view.shared, "ready"], [view.packed, "as files"], [view.excluded, "left out"]];
+  return parts.filter(([list]) => list && list.length).map(([list, words]) => `${list.length} ${words}`).join(" · ");
+}
+
+// One `ask()` after a burst of touches. While held (the setup is being read) none runs; release
+// asks once, at once. cancel drops a waiting ask but does not end a hold.
+export function quietAsk({ ask, wait = 300, setTimer = setTimeout, clearTimer = clearTimeout }) {
+  let timer = null;
+  let held = false;
+  let waiting = false;
+  const stop = () => {
+    if (timer !== null) clearTimer(timer);
+    timer = null;
+  };
+  const run = () => {
+    stop();
+    if (held) return;
+    waiting = false;
+    ask();
+  };
+  return {
+    touch() {
+      stop();
+      waiting = true;
+      timer = setTimer(run, wait);
+    },
+    flush() {
+      if (waiting) run();
+    },
+    cancel() {
+      stop();
+      waiting = false;
+    },
+    hold() {
+      held = true;
+      waiting = true;
+    },
+    release() {
+      held = false;
+      run();
+    },
+    get waiting() {
+      return waiting;
+    },
+  };
+}

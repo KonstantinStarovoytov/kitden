@@ -6,8 +6,9 @@ import { test } from 'node:test';
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.document = { createElement: () => ({}), createElementNS: () => ({}) };
 
-const { buildGroups, bulkPress, fullWords, shelfCards } = await import('../../src/kitden/web/static/js/kit-build.js');
+const { buildGroups, buildLine, bulkPress, fullWords, quietAsk, rowView, shelfCards } = await import('../../src/kitden/web/static/js/kit-build.js');
 const { KIT_WHY, roomWords } = await import('../../src/kitden/web/static/js/kit-draft.js');
+const { FILES_IN, fileCount, LEFT_OUT } = await import('../../src/kitden/web/static/js/kit-share.js');
 
 const on = { state: 'on' };
 const skill = (name, tasks = [], extra = {}) => ({ id: `row-${name}`, kind: 'skill', name, tasks, cells: { codex: on }, ...extra });
@@ -140,4 +141,139 @@ test('50 distinct ids in 60 rows fit', () => {
 test('a single plus says the Kit is full only at the limit', () => {
   assert.equal(fullWords(ids(49)), null);
   assert.equal(fullWords(ids(50)), roomWords(50, 50));
+});
+
+const file = (path) => ({ path, size: 3, text: 'abc' });
+const doc = {
+  state: 'doc',
+  shared: [{ item: 'a', label: 'Public copy' }],
+  packed: [{ item: 'b', files: [file('SKILL.md'), file('run.sh')] }],
+  excluded: [{ item: 'c', reason: 'No public copy', download: false, pick: true }, { item: 'd', reason: 'Not on this computer', download: true, pick: false }],
+};
+const none = { state: 'none', message: 'Nothing to share', excluded: doc.excluded };
+const picks = ['a', 'b', 'c', 'd', 'e'];
+const onRow = (state, words = '', more = {}) => ({ state, words, pick: false, download: false, files: [], ...more });
+
+test('a row that is not picked is out, whatever the answer says', () => {
+  assert.deepEqual(rowView('a', [], doc), onRow('out'));
+  assert.deepEqual(rowView(null, picks, doc), onRow('out'));
+});
+
+test('a picked row says what the current answer did with it', () => {
+  assert.deepEqual(rowView('a', picks, doc), onRow('ready', 'Public copy'));
+  assert.deepEqual(rowView('b', picks, doc), onRow('files', `${FILES_IN} · ${fileCount(2)}`, { files: doc.packed[0].files }));
+  assert.deepEqual(rowView('c', picks, doc), onRow('left', `${LEFT_OUT} · No public copy`, { pick: true }));
+  assert.deepEqual(rowView('d', picks, none), onRow('left', `${LEFT_OUT} · Not on this computer`, { download: true }));
+  assert.deepEqual(rowView('e', picks, doc), onRow('in'));
+});
+
+test('a picked row is only in while there is no current answer', () => {
+  const waits = [null, { state: 'pick' }, { state: 'loading' }, { state: 'failed', message: 'x' }, { ...doc, stale: true }, { ...none, stale: true }];
+  for (const view of waits) for (const id of ['a', 'b', 'c']) assert.deepEqual(rowView(id, picks, view), onRow('in'));
+});
+
+test('the count line leaves out a zero part', () => {
+  const line = (shared, packed, excluded) => buildLine({ state: 'doc', shared: ids(shared), packed: ids(packed), excluded: ids(excluded) });
+  assert.equal(line(4, 0, 0), '4 ready');
+  assert.equal(line(3, 2, 0), '3 ready · 2 as files');
+  assert.equal(line(3, 2, 1), '3 ready · 2 as files · 1 left out');
+  assert.equal(line(0, 0, 1), '1 left out');
+  assert.equal(buildLine({ state: 'none', excluded: [{}] }), '1 left out');
+});
+
+test('there is no count line with no current answer', () => {
+  for (const view of [null, { state: 'loading' }, { state: 'failed' }, { ...doc, stale: true }]) assert.equal(buildLine(view), '');
+});
+
+// A timer moved by hand: `end()` runs the waits that are still set.
+function asker() {
+  const timers = new Map();
+  const calls = [];
+  let last = 0;
+  const quiet = quietAsk({
+    ask: () => calls.push(quiet.waiting),
+    setTimer: (run, wait) => {
+      assert.equal(wait, 300);
+      timers.set(++last, run);
+      return last;
+    },
+    clearTimer: (id) => timers.delete(id),
+  });
+  const end = () => {
+    for (const [id, run] of [...timers]) {
+      timers.delete(id);
+      run();
+    }
+  };
+  return { quiet, calls, timers, end };
+}
+
+test('ten touches ask once, after the last', () => {
+  const { quiet, calls, timers, end } = asker();
+  assert.equal(quiet.waiting, false);
+  for (let at = 0; at < 10; at += 1) quiet.touch();
+  assert.equal(timers.size, 1);
+  assert.equal(quiet.waiting, true);
+  assert.equal(calls.length, 0);
+  end();
+  // Nothing waits any more when ask() runs.
+  assert.deepEqual(calls, [false]);
+  assert.equal(quiet.waiting, false);
+});
+
+test('flush asks now, only while waiting', () => {
+  const { quiet, calls, end } = asker();
+  quiet.flush();
+  assert.equal(calls.length, 0);
+  quiet.touch();
+  quiet.flush();
+  assert.equal(calls.length, 1);
+  end();
+  assert.equal(calls.length, 1);
+});
+
+test('cancel drops the ask', () => {
+  const { quiet, calls, end } = asker();
+  quiet.touch();
+  quiet.cancel();
+  assert.equal(quiet.waiting, false);
+  end();
+  quiet.flush();
+  assert.equal(calls.length, 0);
+});
+
+test('nothing is asked while held, and release asks once', () => {
+  const { quiet, calls, end } = asker();
+  quiet.touch();
+  quiet.hold();
+  end();
+  for (let at = 0; at < 3; at += 1) quiet.touch();
+  quiet.flush();
+  end();
+  assert.equal(calls.length, 0);
+  assert.equal(quiet.waiting, true);
+  quiet.touch();
+  quiet.release();
+  end();
+  assert.equal(calls.length, 1);
+  assert.equal(quiet.waiting, false);
+});
+
+test('release asks once with no touch', () => {
+  const { quiet, calls } = asker();
+  quiet.hold();
+  assert.equal(quiet.waiting, true);
+  quiet.release();
+  assert.equal(calls.length, 1);
+});
+
+test('cancel does not end a hold: a later touch still waits for release', () => {
+  const { quiet, calls, end } = asker();
+  quiet.hold();
+  quiet.cancel();
+  quiet.touch();
+  end();
+  assert.equal(calls.length, 0);
+  quiet.release();
+  assert.equal(calls.length, 1);
 });
