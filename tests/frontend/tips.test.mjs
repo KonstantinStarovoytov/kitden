@@ -126,7 +126,7 @@ function page() {
   globalThis.document = { body, createElement: (tag) => make(tag.toUpperCase()) };
   globalThis.innerWidth = 1440;
   globalThis.innerHeight = 900;
-  globalThis.addEventListener = () => {};
+  globalThis.addEventListener = (type, fn) => { listeners[type] = fn; };
   globalThis.getComputedStyle = () => ({ textOverflow: 'clip' });
   const root = { addEventListener: (type, fn) => { listeners[type] = fn; } };
   const fire = (type, target, more = {}) => listeners[type]({ target, ...more });
@@ -173,6 +173,30 @@ test('a tip adds its own id to what describes the element, and keeps the ids the
   assert.equal(own.getAttribute('aria-describedby'), 'kit-note tip');
   fire('focusout', own);
   assert.equal(own.getAttribute('aria-describedby'), 'kit-note');
+});
+
+test('a scroll takes a tip away only when it moves the element', async () => {
+  const { startTips } = await import('../../src/kitden/web/static/js/tips.js');
+  const { root, fire, button, tip } = page();
+  startTips(root);
+  const share = button('Share setup…');
+  let top = 0;
+  share.getBoundingClientRect = () => ({ top, bottom: top + 28, left: 0, width: 30, height: 28 });
+  // While the tip waits to show, and once it shows.
+  fire('focusin', share);
+  fire('scroll', document);
+  await later();
+  assert.equal(tip().hidden, false);
+  fire('scroll', document);
+  assert.equal(tip().hidden, false);
+  top = -40;
+  fire('scroll', document);
+  assert.equal(tip().hidden, true);
+  fire('focusin', share);
+  top = -80;
+  fire('scroll', document);
+  await later();
+  assert.equal(tip().hidden, true);
 });
 
 test('a button shows no tip while its menu is open', async () => {
