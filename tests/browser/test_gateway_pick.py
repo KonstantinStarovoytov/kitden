@@ -33,7 +33,9 @@ def test_cmd_click_and_a_drag_pick_gateway_tools(page, demo):
     page.keyboard.press("Escape")
     expect(bar).to_be_hidden()
     expect(details).to_be_visible()
-    # One straight drag from the first row to the third picks the three it crosses.
+    # One straight drag from the first row to the third picks the three it crosses. All three are
+    # in view first: past the panel's edge the browser scrolls the list under the pointer.
+    rows.nth(2).scroll_into_view_if_needed()
     x0, y0 = center(rows.nth(0).locator(".sw-name"))
     x2, y2 = center(rows.nth(2).locator(".sw-name"))
     page.mouse.move(x0, y0)

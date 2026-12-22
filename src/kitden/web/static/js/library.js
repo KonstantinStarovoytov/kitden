@@ -281,7 +281,9 @@ function load(asked = asking(), draw = true) {
   ).finally(() => {
     if (pending === job) pending = null;
     // The caller goes on with the answer; only the page's own draw waits for a press.
-    afterPress(() => { if (job.draw && state.view === "library" && cacheKey() === key) render(); });
+    afterPress(() => {
+      if (job.draw && state.view === "library" && cacheKey() === key) render();
+    });
   });
   pending = job;
   return job.promise;
@@ -355,7 +357,9 @@ function plainRows() {
   return shown;
 }
 
-const drawMapAgain = () => afterPress(() => { if (state.view === "library" && libraryMode() === "map") render(); });
+const drawMapAgain = () => afterPress(() => {
+  if (state.view === "library" && libraryMode() === "map") render();
+});
 
 // Read a List (`choice`: state keys such as show over the current state) without drawing,
 // unless its answer is fresh already. Never rejects.
