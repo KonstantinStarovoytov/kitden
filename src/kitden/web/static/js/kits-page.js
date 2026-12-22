@@ -6,7 +6,8 @@
 // build screen is kits-builder.js.
 //
 // While the setup is scanned or read again the Kit's file is not asked for (quietAsk hold), and no
-// Kit starts from the rows of before: both wait until the page's own rows are read after it.
+// Kit starts from the rows of before: both wait until the page's own rows are read after it. An answer
+// made in a scan or after a failed one lets no file go; the next read of the setup asks again.
 import { kindPill } from "./add-panel.js";
 import { getJson, query } from "./api.js";
 import { $, $$, button, el, icon, pageWaits, plural, reportError, withFocusKey } from "./dom.js";
@@ -54,6 +55,13 @@ onRead((began) => {
   // The page may be drawn later, or not at all when another read failed: the Kit waits for its rows.
   if (state.view === "kits" && startProject() && !kitTrouble()) wantPlace(state.project);
 });
+
+// The Kit's answer told of a scan. Its end is an event, or was said before the event stream opened: then
+// everything is read again, now or when it opens.
+function unsure(askedAt) {
+  if (scan.openedAt > askedAt) retry().catch(reportError);
+  else scan.unsure = true;
+}
 
 // The rows are in: the Kit's file may be asked for again.
 function letGo() {
@@ -129,7 +137,7 @@ function startKit(id) {
     return;
   }
   const kit = { project, client, groups: null, leave: leaveToShelf, clear: clearKit, view: null, last: null, shown: null, drawn: null, built: null };
-  const session = shareSession({ show: (view) => showView(kit, view) });
+  const session = shareSession({ show: (view) => showView(kit, view), unsure });
   const linker = linkSession({ show: (view) => showLink(kit, view), kit: () => session.kit });
   Object.assign(kit, { linker, outcome: linkPart(linker) });
   linker.reset();

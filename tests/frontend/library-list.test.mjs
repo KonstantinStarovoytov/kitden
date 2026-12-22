@@ -2094,6 +2094,29 @@ test('Review Kit is on the Kit line only while the draft can be reviewed; picks 
   }
 });
 
+test('a review made in a scan or after a failed one offers no Download and asks again on a press', async () => {
+  const route = exportRoute();
+  try {
+    await sixPicks();
+    await press(reviewNode());
+    for (const [fact, words] of [['scan_failed', 'The scan failed. Showing the setup from before.'], ['rescanning', 'Your setup was read again.']]) {
+      const asks = route.asks.length;
+      route.asks.at(-1).answer(200, { ...docAnswer, [fact]: true });
+      await flush();
+      assert.ok(texts(drawer).includes(words));
+      assert.equal(inDrawer('Download').hidden, true);
+      assert.equal(inDrawer('Share link').hidden, true);
+      await press(inDrawer('Review Kit'));
+      assert.equal(route.asks.length, asks + 1);
+    }
+    route.asks.at(-1).answer(200, docAnswer);
+    await flush();
+    assert.equal(inDrawer('Download').hidden, false);
+  } finally {
+    await endReview(route);
+  }
+});
+
 test('Review Kit asks once with the place and the picks in order; the answer shows N ready · M left out; Download only on a press', async () => {
   const route = exportRoute();
   const saved = [];

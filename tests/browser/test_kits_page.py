@@ -1565,28 +1565,11 @@ def test_a_stream_opened_again_in_a_scan_keeps_the_kit_waiting(tab, sender, brok
     build(tab, "review")
     expect(download(tab)).to_be_enabled()
     state, events = sender.app.state.inventory, sender.app.state.events
-    real, began, go = state.build, threading.Event(), threading.Event()
-
-    def slow(**options):
-        began.set()
-        go.wait(60)
-        return real(**options)
-
-    def visible(now: bool) -> None:
-        tab.evaluate(
-            """(now) => {
-              Object.defineProperty(document, "hidden", { configurable: true, get: () => !now });
-              document.dispatchEvent(new Event("visibilitychange"));
-            }""",
-            now,
-        )
-
-    state.build = slow
-    try:
+    with slow_scans(sender) as (began, _):
         if broken == "a hidden tab":
-            visible(False)
+            show_tab(tab, False)
             tab.clock.fast_forward(61_000)
-        state.loop.call_soon_threadsafe(state._scan_again)
+        scan_elsewhere(sender)
         assert began.wait(15)
         if broken == "a break":
             expect(tab.locator("#topbar")).to_have_class(re.compile(r"\bscanning\b"))
@@ -1597,15 +1580,12 @@ def test_a_stream_opened_again_in_a_scan_keeps_the_kit_waiting(tab, sender, brok
             if broken == "a break":
                 state.loop.call_soon_threadsafe(events.close)
             else:
-                visible(True)
+                show_tab(tab, True)
         tab.wait_for_timeout(800)
         assert sent == []
         expect(download(tab)).to_be_disabled()
         expect(share(tab)).to_be_disabled()
         expect(room(tab)).to_have_text("")
-    finally:
-        go.set()
-        state.build = real
     expect(download(tab)).to_be_enabled()
     expect(share(tab)).to_be_enabled()
     expect(room(tab)).to_have_text("1 ready")
@@ -1613,7 +1593,7 @@ def test_a_stream_opened_again_in_a_scan_keeps_the_kit_waiting(tab, sender, brok
 
 
 def test_a_failed_rescan_says_so(browser, sender):
-    """The server answers that the scan failed; it keeps the setup of before."""
+    """Rescan is answered with an error that names no failed scan: the server had none."""
     failed = "The scan failed. Showing the setup from before."
     with kits_tab(browser, sender, refusals=(500,)) as page:
         build(page, "review")
@@ -1632,6 +1612,308 @@ def test_a_failed_rescan_says_so(browser, sender):
             page.locator("#rescan").click()
         expect(download(page)).to_be_enabled()
         expect(page.locator("#dock .toast")).to_have_count(0)
+
+
+# Scans the page may not hear of -----------------------------------------------------------------
+
+
+NEW_LINE = "A line written after the pick."
+
+
+def show_tab(tab, now: bool) -> None:
+    """The browser hides the tab, or shows it again."""
+    tab.evaluate(
+        """(now) => {
+          Object.defineProperty(document, "hidden", { configurable: true, get: () => !now });
+          document.dispatchEvent(new Event("visibilitychange"));
+        }""",
+        now,
+    )
+
+
+def wait_until(tab, true, why: str) -> None:
+    for _ in range(200):
+        if true():
+            return
+        tab.wait_for_timeout(100)
+    raise AssertionError(why)
+
+
+def hide_past_the_minute(tab, sender) -> None:
+    """The tab is hidden so long that it lets its event stream go (`tab.clock` is installed)."""
+    show_tab(tab, False)
+    tab.clock.fast_forward(61_000)
+    wait_until(tab, lambda: sender.app.state.events.count == 0, "the stream stays open")
+
+
+def write_lint(sender) -> None:
+    """lint's own text changes; the server sees it and scans."""
+    skill = sender.home / ".claude/skills/lint/SKILL.md"
+    skill.write_text(f"{skill.read_text()}\n{NEW_LINE}\n")
+
+
+def scanned_lint(tab, sender) -> None:
+    """The same, and that scan is over."""
+    state = sender.app.state.inventory
+    before = state.inventory
+    write_lint(sender)
+    wait_until(tab, lambda: state.inventory is not before and not state.rescanning, "no scan came")
+
+
+@contextlib.contextmanager
+def slow_scans(sender):
+    """Each scan waits for `go` (60 seconds at most); `began` says that one runs."""
+    state = sender.app.state.inventory
+    real, began, go = state.build, threading.Event(), threading.Event()
+
+    def slow(**options):
+        began.set()
+        go.wait(60)
+        return real(**options)
+
+    state.build = slow
+    try:
+        yield began, go
+    finally:
+        go.set()
+        state.build = real
+
+
+@contextlib.contextmanager
+def broken_scans(sender):
+    state = sender.app.state.inventory
+    real = state.build
+
+    def broken(**options):
+        raise RuntimeError("no scan")
+
+    state.build = broken
+    try:
+        yield
+    finally:
+        state.build = real
+
+
+def scan_elsewhere(sender) -> None:
+    """A scan no tab asked for."""
+    state = sender.app.state.inventory
+    state.loop.call_soon_threadsafe(state._scan_again)
+
+
+def build_files(tab) -> None:
+    """A Kit of review and lint, lint as files."""
+    build(tab, "review", "lint")
+    tab.get_by_role("switch", name="Include files").click()
+    expect(room(tab)).to_have_text("1 ready · 1 as files")
+    expect(download(tab)).to_be_enabled()
+
+
+def taken(tab) -> dict[str, list[str]]:
+    """The text of each file the page saves ("download") or sends for a link ("link"). No link
+    is made: the page's request ends here."""
+    out: dict[str, list[str]] = {"download": [], "link": []}
+
+    def sent(route) -> None:
+        out["link"].append(route.request.post_data_json["text"])
+        route.fulfill(json={"link": GIST_LINK})
+
+    tab.route(f"**{LINK}", sent)
+    # The page saves a file by a click on a link of its own to the file's text.
+    tab.expose_function("savedText", lambda text: out["download"].append(text))
+    tab.evaluate(
+        """() => {
+          const make = URL.createObjectURL;
+          URL.createObjectURL = (file) => { file.text().then(savedText); return make(file); };
+        }"""
+    )
+    return out
+
+
+def mouse_over(tab, node) -> None:
+    """The mouse over the middle of `node`. The test presses by hand: Playwright's own click waits
+    for a button that is off."""
+    box = node.bounding_box()
+    tab.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+
+
+def button_for(tab, way: str):
+    return download(tab) if way == "download" else share(tab)
+
+
+def press_new(tab, way: str, out: dict) -> None:
+    """A press now takes the file with lint's new text."""
+    expect(room(tab)).to_have_text("1 ready · 1 as files")
+    expect(button_for(tab, way)).to_be_enabled()
+    button_for(tab, way).click()
+    wait_until(tab, lambda: out[way], "nothing was taken")
+    assert len(out[way]) == 1 and NEW_LINE in out[way][0]
+
+
+@pytest.mark.parametrize("way", ["download", "link"])
+@pytest.mark.parametrize("away", ["a hidden tab", "a break"])
+def test_the_first_press_after_a_return_never_takes_the_old_file(tab, sender, away, way):
+    """A scan ran while the page had no event stream, and the focus stays in the name: the page
+    draws nothing yet, but the file is old at once."""
+    if away == "a hidden tab":
+        tab.clock.install()
+        tab.reload()
+        build_files(tab)
+        key(tab, "kits:name").focus()
+        hide_past_the_minute(tab, sender)
+        scanned_lint(tab, sender)
+        out = taken(tab)
+        show_tab(tab, True)
+    else:
+        events = held_stream(tab)
+        add(tab, "lint").click()
+        tab.get_by_role("switch", name="Include files").click()
+        expect(room(tab)).to_have_text("1 ready · 1 as files")
+        key(tab, "kits:name").focus()
+        out = taken(tab)
+        stream(events.pop(), retry=300)
+        wait_held(tab, events)
+        scanned_lint(tab, sender)
+        tab.unroute("**/api/events")
+        events.pop().continue_()
+        wait_until(tab, lambda: sender.app.state.events.count == 1, "the stream stays closed")
+        tab.wait_for_timeout(300)
+    expect(key(tab, "kits:name")).to_be_focused()
+    mouse_over(tab, button_for(tab, way))
+    tab.mouse.down()
+    tab.mouse.up()
+    tab.wait_for_timeout(500)
+    assert out == {"download": [], "link": []}
+    press_new(tab, way, out)
+
+
+FAILED_SCAN = "The scan failed. Showing the setup from before."
+
+
+def count_toasts(tab) -> None:
+    tab.evaluate(
+        """() => {
+          window.toasts = 0;
+          new MutationObserver((all) => {
+            for (const one of all) window.toasts += one.addedNodes.length;
+          }).observe(document.querySelector("#dock"), { childList: true });
+        }"""
+    )
+
+
+def test_a_scan_that_fails_elsewhere_says_so_and_keeps_the_file_back(tab, sender):
+    build_files(tab)
+    out = taken(tab)
+    count_toasts(tab)
+    with broken_scans(sender), tab.expect_response(lambda r: r.url.endswith(EXPORT)):
+        scan_elsewhere(sender)
+        expect(tab.locator("#dock .toast")).to_contain_text(FAILED_SCAN)
+    tab.wait_for_timeout(500)
+    for way in out:
+        expect(button_for(tab, way)).to_be_disabled()
+    expect(room(tab)).to_have_text("")
+    # The setup of before stays, and picks go on; a new answer lets nothing go.
+    with tab.expect_response(lambda r: r.url.endswith(EXPORT)):
+        add(tab, PRIVATE_SKILL).click()
+    tab.wait_for_timeout(300)
+    expect(download(tab)).to_be_disabled()
+    add(tab, PRIVATE_SKILL).click()
+    # The next scan ends well.
+    scanned_lint(tab, sender)
+    press_new(tab, "download", out)
+    assert tab.evaluate("window.toasts") == 1
+
+
+def test_each_tab_says_a_failed_scan_once(browser, sender):
+    """The tab that pressed Rescan hears of it twice: in its answer and by the event."""
+    with (
+        kits_tab(browser, sender, refusals=(500,)) as page,
+        kits_tab(browser, sender) as other,
+    ):
+        build(page, "review")
+        for one in (page, other):
+            count_toasts(one)
+        with (
+            broken_scans(sender),
+            page.expect_response(lambda r: r.url.endswith(RESCAN)),
+            page.expect_response(lambda r: r.url.endswith(EXPORT)),
+        ):
+            page.locator("#rescan").click()
+        for one in (page, other):
+            expect(one.locator("#dock .toast")).to_contain_text(FAILED_SCAN)
+            one.wait_for_timeout(500)
+            assert one.evaluate("window.toasts") == 1
+        expect(download(page)).to_be_disabled()
+        expect(share(page)).to_be_disabled()
+        # A tab opened after it is told too: it shows the same setup.
+        other.reload()
+        expect(other.locator("#dock .toast")).to_contain_text(FAILED_SCAN)
+        page.locator("#rescan").click()
+        expect(download(page)).to_be_enabled()
+        assert page.evaluate("window.toasts") == 1
+
+
+@pytest.mark.parametrize("opens", ["in the scan", "after it", "before the late answer"])
+def test_a_scan_the_stream_did_not_tell_of_keeps_the_file_back(tab, sender, opens):
+    """The tab comes back in a scan, and its new event stream opens only later."""
+    tab.clock.install()
+    tab.reload()
+    build_files(tab)
+    out = taken(tab)
+    hide_past_the_minute(tab, sender)
+    state = sender.app.state.inventory
+    answers: list = []
+
+    def late(route) -> None:
+        answers.append((route, route.fetch()))
+
+    with slow_scans(sender) as (began, go):
+        write_lint(sender)
+        assert began.wait(15)
+        events = hold(tab, "**/api/events")
+        if opens == "before the late answer":
+            tab.route(f"**{EXPORT}", late)
+            show_tab(tab, True)
+            wait_until(tab, lambda: answers, "the Kit was not asked for")
+            tab.unroute(f"**{EXPORT}", late)
+        else:
+            with tab.expect_response(lambda r: r.url.endswith(EXPORT)):
+                show_tab(tab, True)
+        tab.wait_for_timeout(800)
+        assert state.rescanning
+        for way in out:
+            expect(button_for(tab, way)).to_be_disabled()
+        expect(room(tab)).to_have_text("")
+        if opens == "in the scan":
+            let_go(tab, "**/api/events", events)
+            expect(tab.locator("#topbar")).to_have_class(re.compile(r"\bscanning\b"))
+            expect(download(tab)).to_be_disabled()
+        go.set()
+        wait_until(tab, lambda: not state.rescanning, "the scan did not end")
+    if opens != "in the scan":
+        let_go(tab, "**/api/events", events)
+        wait_until(tab, lambda: sender.app.state.events.count == 1, "the stream stays closed")
+        tab.wait_for_timeout(300)
+    for route, response in answers:
+        expect(download(tab)).to_be_disabled()
+        route.fulfill(response=response)
+    press_new(tab, "download", out)
+
+
+def test_rescan_brings_the_file_back_when_the_stream_is_dead(tab):
+    """The stream ends for good in a scan: no event will say that the scan ended."""
+    events = held_stream(tab)
+    stream(events.pop(), "rescan_started", retry=300)
+    expect(download(tab)).to_be_disabled()
+    wait_held(tab, events)
+    # 204: the browser does not open the stream again.
+    events.pop().fulfill(status=204)
+    tab.wait_for_timeout(500)
+    expect(download(tab)).to_be_disabled()
+    tab.locator("#rescan").click()
+    expect(download(tab)).to_be_enabled()
+    expect(share(tab)).to_be_enabled()
+    expect(room(tab)).to_have_text("1 ready")
+    assert events == []
 
 
 # What the console says of a request with no answer: the browser's line (Chromium only), then the

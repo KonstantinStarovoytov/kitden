@@ -378,8 +378,8 @@ from the page yet. Open **Kits**, then choose a project and a client.
   the reason, when a file cannot travel (a script, a link, another type), when it may hold a
   secret, or when the Kit would be too large. The secret check is a guess.
 - **Download** saves the file in your browser and sends it nowhere. It and **Share link** wait
-  while Kitden scans your setup. When a **Rescan** fails, the page says so and shows the setup
-  from before.
+  while Kitden scans your setup. When a scan fails, each open page of Kitden says so and shows the
+  setup from before; both then stay off until a scan works.
 - **Kits** holds one Kit at a time. It stays while the page is open, also when you go to another
   page of Kitden, and a reload ends it. Another project, client or card asks before it clears
   your picks.

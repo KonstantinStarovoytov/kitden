@@ -9,7 +9,7 @@ import { renderContext } from "./context.js";
 import { drawTray, initDock } from "./dock.js";
 import { renderGateway } from "./gateway.js";
 import { startGlow } from "./glow.js";
-import { addressHandler, addressLinks, openKitLink, takeKitLink } from "./kits.js";
+import { addressHandler, addressLinks, openKitLink, SCAN_FAILED, takeKitLink } from "./kits.js";
 import { leaveKits, renderKits } from "./kits-page.js";
 import { initLibraryDetails } from "./library-details.js";
 import { loadLibrary, loadLibraryFor, morphOnNextRender, raceSlow, renderLibrary, settleRows, showSources, snapshotRows } from "./library.js";
@@ -209,7 +209,14 @@ function switchTheme(event) {
   )).catch(() => {});
 }
 
-const SCAN_FAILED = "The scan failed. Showing the setup from before.";
+// Each failed scan is said once. `at` names it: the server's event and the Rescan button's answer
+// carry the same one, and a new event stream hears the last one again. An answer with none is said.
+let failedAt = 0;
+function sayFailed(at) {
+  if (at <= failedAt) return;
+  failedAt = at || failedAt;
+  toast(SCAN_FAILED);
+}
 
 async function rescan() {
   if ($("#rescan").dataset.working) return;
@@ -217,8 +224,10 @@ async function rescan() {
   readStarts();
   await busyWhile($("#rescan"), (async () => {
     try {
-      const { ok } = await postJson("/api/rescan").finally(() => { scan.asked = false; });
-      if (!ok) toast(SCAN_FAILED);
+      const { ok, data: got } = await postJson("/api/rescan").finally(() => { scan.asked = false; });
+      // The event that says a scan ended may never come. If another scan runs, the Kit's answer says so.
+      if (ok) scan.running = false;
+      else sayFailed(got?.failed_at);
     } catch (error) {
       // No answer: what waits for the read that follows a scan still gets one.
       await refresh().catch(() => {});
@@ -323,13 +332,17 @@ function listen() {
     events = new EventSource("/api/events");
     // Read where the first scan is on every (re)connect: steps sent while not connected are lost.
     events.addEventListener("open", readScan);
-    // So is the end of a scan: open again after a break, the page reads everything. If a scan
-    // still runs, the server queues rescan_started first for a new listener (app.py), so it comes
-    // before the answers of that read.
+    // So is the end of a scan: open again after a break, the page reads everything, and the Kit's
+    // file is old at once, also when that read waits. If a scan still runs, the server queues
+    // rescan_started for the new stream (app.py). That may come after the answers of the read: the
+    // Kit's own answer says that a scan runs.
     let opened = false;
     events.addEventListener("open", () => {
-      if (opened) {
+      scan.openedAt = performance.now();
+      if (opened || scan.unsure) {
         scan.running = false;
+        scan.unsure = false;
+        readStarts();
         liveRefresh();
       }
       opened = true;
@@ -342,6 +355,10 @@ function listen() {
       scan.running = true;
       readStarts();
       if (!scanning) $("#topbar").classList.add("scanning");
+    });
+    // It comes before rescan_finished, and first on a stream that opens after a failed scan.
+    events.addEventListener("scan_failed", (event) => {
+      try { sayFailed(JSON.parse(event.data).at); } catch { /* a broken message changes nothing */ }
     });
     // How many steps of a running change are done; the tray's Apply counts them.
     events.addEventListener("change_progress", (event) => {
@@ -385,6 +402,7 @@ function listen() {
     clearInterval(checkIn);
     if (events) return;
     connect();
+    readStarts(); // the Kit's file is old now, not when a read that waits starts
     checkTrayStale().catch(reportError);
     liveRefresh();
   });

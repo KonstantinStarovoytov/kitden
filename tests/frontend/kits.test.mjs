@@ -252,11 +252,11 @@ const item = { plugin: { id: ids.plugin, kind: 'plugin', name: 'team-tools' }, r
 const made = (data, status = 200) => ({ ok: status === 200, status, data });
 
 // A session on a stand-in route: each ask waits until the test answers it.
-function sharing() {
+function sharing(more = {}) {
   const views = [];
   const { asks, post } = route();
   let clock = 10;
-  const session = shareSession({ show: (view) => views.push(view), post, now: () => clock });
+  const session = shareSession({ show: (view) => views.push(view), post, now: () => clock, ...more });
   return { views, asks, session, at: (time) => { clock = time; } };
 }
 
@@ -310,6 +310,37 @@ test('each answer of the export route is one state, in the server words', () => 
   assert.deepEqual(shareState(made({ detail: 'Codex is turned off in Kitden.' }, 409)), { state: 'failed', message: 'Codex is turned off in Kitden.', again: false });
   assert.deepEqual(shareState(made({ detail: 'Choose 1 to 50 items to share.' }, 400)), { state: 'failed', message: 'Choose 1 to 50 items to share.' });
   assert.equal(shareState(null).state, 'failed');
+});
+
+test('an answer made in a scan or after a failed one gives no document', async () => {
+  const doc = { kit: KIT, shared: [{ item: ids.review, label: null }], excluded: [] };
+  const none = { detail: 'None of these items can be shared.', excluded: [] };
+  for (const [fact, view] of [['rescanning', { stale: true }], ['scan_failed', { stale: true, scanFailed: true }]]) {
+    for (const [data, status] of [[doc, 200], [none, 422]]) {
+      const unsure = [];
+      const { views, asks, session, at } = sharing({ unsure: (askedAt) => unsure.push(askedAt) });
+      session.hold({ project: 'p1', client: 'claude_code' });
+      session.addMany([item.review]);
+      session.ask();
+      asks[0].resolve(made({ ...data, [fact]: true }, status));
+      await settle();
+      assert.equal(session.kit, null);
+      assert.deepEqual(views.at(-1), { ...shareState(made(data, status)), ...view });
+      assert.deepEqual(unsure, [10]);
+      // A read that began after the ask will ask again by itself.
+      session.ask();
+      at(20);
+      session.read(15);
+      asks[1].resolve(made({ ...data, [fact]: true }, status));
+      await settle();
+      assert.equal(session.kit, null);
+      assert.deepEqual(unsure, [10]);
+      session.ask();
+      asks[2].resolve(made(doc));
+      await settle();
+      assert.equal(session.kit, KIT);
+    }
+  }
 });
 
 test('a pick, a removal, another project or client, or a newer ask drops the document; an older answer is dropped', async () => {

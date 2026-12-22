@@ -2200,7 +2200,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-78 cases with a test · 0 with no test yet.
+83 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2542,7 +2542,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 54</summary>
+<summary><b>The Kit's file</b> · 59</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -3242,7 +3242,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K22 with review in. Click **Rescan** while the scan fails | "The scan failed. Showing the setup from before."; **Download** comes back on |
+| 1 | Setup as K22 with review in. Click **Rescan** and answer it with an error; no scan failed on the server | "The scan failed. Showing the setup from before."; **Download** comes back on |
 | 2 | Add lint | "1 ready · 1 left out" |
 | 3 | Click **Rescan** again; the scan works | No such words |
 
@@ -3261,6 +3261,74 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 3 | Name the Kit Team Kit, then give a name of 61 letters | The fields stay open; kitden-kit-team-kit.json, then kitden-kit.json, as **Download** saves it |
 | 4 | Name it Second and turn **Include files** on | Both items' Details show kitden-kit-second.json |
 | 5 | Take review out and name the Kit Third | The private skill's Details show kitden-kit-third.json, as **Download** saves it |
+
+</details>
+<details>
+<summary>K79. The first press after a return never takes the old file</summary>
+
+**Why:** a text removed while the tab was away could be saved or shared<br>
+**Test:** `test_kits_page.py::test_the_first_press_after_a_return_never_takes_the_old_file`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review and lint in and **Include files** on, focus in the Kit's name. Hide the tab for over a minute, or break its event stream; change lint's text meanwhile, so that a scan runs; come back | The focus is still in the name |
+| 2 | Press **Download**, or **Share link**, at once | Nothing is saved or sent |
+| 3 | Press again when it is on | The file has lint's new text |
+
+</details>
+<details>
+<summary>K80. A scan that fails elsewhere says so and keeps the file back</summary>
+
+**Why:** a file could hold what the person just removed<br>
+**Test:** `test_kits_page.py::test_a_scan_that_fails_elsewhere_says_so_and_keeps_the_file_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K79. A scan this tab did not ask for fails | "The scan failed. Showing the setup from before.", once; **Download** and **Share link** are off |
+| 2 | Add the private skill, then take it out | Both stay off |
+| 3 | Change lint's text; the scan works | **Download** saves the new text |
+
+</details>
+<details>
+<summary>K81. Each tab says a failed scan once</summary>
+
+**Why:** the tab that pressed **Rescan** would say it twice, and another tab not at all<br>
+**Test:** `test_kits_page.py::test_each_tab_says_a_failed_scan_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Two tabs, one with a Kit of review. Click **Rescan** there while the scan fails | Each tab says so once; **Download** and **Share link** are off |
+| 2 | Reload the other tab | It says so again |
+| 3 | Click **Rescan** again; the scan works | **Download** is on |
+
+</details>
+<details>
+<summary>K82. A scan the event stream did not tell of keeps the file back</summary>
+
+**Why:** a file made from the old setup could be saved while a scan runs<br>
+**Test:** `test_kits_page.py::test_a_scan_the_stream_did_not_tell_of_keeps_the_file_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K79. Hide the tab for over a minute, start a slow scan and come back while the new event stream is held | **Download** and **Share link** are off, also after the reads end |
+| 2 | Let the stream open: in the scan, after it, or after it but before the Kit's answer comes | When the scan is over, **Download** saves lint's new text |
+
+</details>
+<details>
+<summary>K84. Rescan brings the file back when the event stream is dead</summary>
+
+**Why:** both buttons would stay off until a reload, which ends the Kit<br>
+**Test:** `test_kits_page.py::test_rescan_brings_the_file_back_when_the_stream_is_dead`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. A scan starts, and the event stream ends for good | **Download** is off |
+| 2 | Click **Rescan** | **Download** and **Share link** are on |
 
 </details>
 

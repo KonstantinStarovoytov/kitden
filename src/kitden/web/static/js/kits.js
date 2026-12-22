@@ -69,6 +69,7 @@ export const NOT_READ = "Could not read this file.";
 export const CHOOSE_PROJECT = "Choose a project.";
 export const FAILED = "Could not compare this Kit.";
 export const READ_AGAIN = "Your setup was read again.";
+export const SCAN_FAILED = "The scan failed. Showing the setup from before.";
 export const KIND_WORDS = { skill: "Skill", plugin: "Plugin", mcp: "MCP server" };
 export const KIND_ICONS = { skill: "sparkles", plugin: "puzzle", mcp: "server" };
 // The server's keys (views/words.py KIT_STATUS): here or the same files, a conflict, or a doubt.
