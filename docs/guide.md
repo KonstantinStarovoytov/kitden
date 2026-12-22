@@ -377,9 +377,9 @@ from the page yet. Open **Kits**, then choose a project and a client.
   the reason, when a file cannot travel (a script, a link, another type), when it may hold a
   secret, or when the Kit would be too large. The secret check is a guess.
 - **Download** saves the file in your browser and sends it nowhere.
-- **Kits** holds one Kit at a time. It stays while the page is open, also when you go to another tab
-  of Kitden, and a reload ends it. Another project, client or card asks before it clears your
-  picks.
+- **Kits** holds one Kit at a time. It stays while the page is open, also when you go to another
+  page of Kitden, and a reload ends it. Another project, client or card asks before it clears
+  your picks.
 - **Share link** puts the same file in a secret gist in your own GitHub account, with your
   GitHub CLI (`gh`), and copies its address. Anyone with the link can read the Kit. GitHub keeps
   every edit of a gist, and anyone who can read it can copy it. Deleting the gist stops the link
