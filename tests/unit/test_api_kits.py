@@ -731,7 +731,7 @@ DOCS_SAMPLE = Path(__file__).parents[2] / "docs" / "kitden-kit.json"
 
 
 def test_the_sample_kit_in_the_docs_is_a_real_export(sender, no_network_or_install):
-    # docs/kitden-kit.json is what Share setup… saves on sandbox A for review, the team-tools
+    # docs/kitden-kit.json is what /api/kits/export makes on sandbox A for review, the team-tools
     # plugin and the reviews server: public fixture references only.
     # KITDEN_WRITE_SAMPLE=1 writes it.
     item = ids(sender.home)

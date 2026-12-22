@@ -7,9 +7,9 @@
 import { getJson, query } from "./api.js";
 import { chooseButton, offLine, showChoice } from "./clients-choice.js";
 import { addedWords, closeReview, draftOf, draftPicks, dropDraft, hasPicks, holdDraft, KIT_WHY, KIT_WORDS, kitAction, kitBlocked, kitLine, kitMotion, kitOffers, kitRows, onDraft, outWords, placeLine, placeStart, reviewDraft, rowButton, skippedNote, switchLine } from "./kit-draft.js";
-import { KIT_ITEMS, openShare, SHARE, SHARE_TITLE } from "./kit-share.js";
+import { KIT_ITEMS } from "./kit-share.js";
 import { clientsHere, startProject } from "./kits.js";
-import { button, byKeys, el, focusTreeRow, gridCell, gridKeys, icon, joinWords, plural, treeRow } from "./dom.js";
+import { button, el, focusTreeRow, gridCell, gridKeys, icon, joinWords, plural, treeRow } from "./dom.js";
 import { LEDE, leaveLibraryMap, letGoLibraryMap, libraryDetails, libraryMode, libraryThing, pressLibraryAdd, renderLibraryMap, setListOnly } from "./library-map.js";
 import { addHeadButton, headActions, glidePill, modeSwitch, switchedNow } from "./map-page.js";
 import { CALM, afterDrawn, afterOldPage, animate, entrance, glide, reducedMotion, rise } from "./motion.js";
@@ -18,7 +18,7 @@ import { closePanel, isPanelOpen, openInfo, panelState, previewButton, projectLa
 import { filterByTask, fixedTasks, taskLabel, taskMenuRows, TASK_WORDS } from "./library-tasks.js";
 import { kindPill } from "./add-panel.js";
 import { banner, chatMenu, CLIENT_NAMES, flag, folderName, lookFor, mark, morphSocket, projectMenu, scopeBar, setHint, shownClients, skeleton, socket, sourceLines, staleNote } from "./parts.js";
-import { afterShared, arrival, current, currentError, data, freshness, go, libraryMapNow, libraryShows, loadShared, projectPath, render, retry, sameSel, setState, state, switchProject, takeArrival, visits } from "./store.js";
+import { afterShared, arrival, current, currentError, data, freshness, go, libraryMapNow, libraryShows, loadShared, projectPath, render, retry, sameSel, setState, state, switchProject, takeArrival } from "./store.js";
 import { say } from "./toast.js";
 import { cellWaits, markedRows, onTray } from "./tray.js";
 
@@ -431,16 +431,13 @@ export function renderLibrary(main, { again = false } = {}) {
   // "+ Add" opens the catalogs of plugins, skills and servers: a plus whose hover and spoken name
   // say so.
   const add = iconOnly(addHeadButton("", "add:plugins", pressLibraryAdd), "plus", ADD_WORDS);
-  // "Share setup…" makes a Kit of public items (kit-share.js); it stands before "+ Add". With a
-  // task on, the List keeps its place empty and puts the Kit draft's action after Task.
-  const share = shareButton();
-  head.append(headActions(chooseButton(), share, add, seg));
+  head.append(headActions(chooseButton(), add, seg));
   main.append(head);
   let found = null;
   if (mode === "map") found = renderLibraryMap(main, { head, again, switched, rows: plainRows() });
   else {
     leaveLibraryMap();
-    renderList(main, share);
+    renderList(main);
     if (switched) rise([...main.children].slice(1), { delay: afterOldPage() });
   }
   glidePill(seg, seg.querySelector('[aria-pressed="true"]'), "library-view");
@@ -448,7 +445,7 @@ export function renderLibrary(main, { again = false } = {}) {
 }
 
 // The List: the Map's lede and scope bar, then the filters and the rows.
-function renderList(main, share = null) {
+function renderList(main) {
   main.append(...[el("p", "lede", LEDE), scopeBar(folderName(projectPath()))].filter(Boolean));
   setHint(LIST_HINT);
 
@@ -477,13 +474,8 @@ function renderList(main, share = null) {
   const kit = answer && asked.show !== "diff" ? kitHere(answer, shown, counts) : null;
   const tools = toolbar(answer, counts, kit && kit.filtered ? kitSlot(kit) : null);
   main.append(tools);
-  if (kit && kit.filtered && share) keepPlace(share);
   if (kit) main.append(...kitLines(kit));
   if (detailsToggle) detailsToggle();
-  // Resume Kit's focus, once its control is drawn; leaving the Library or a panel opened first drops it.
-  if (kitFocus && (kitFocus.visit !== visits.n || isPanelOpen())) kitFocus = null;
-  if (kitFocus && focusKit(kitFocus.key)) kitFocus = null;
-  openTaskOnce(tools);
   const show = tools.querySelector(".seg");
   if (show) glide(show, show.querySelector('[aria-pressed="true"]'), "library-show", { duration: 280 });
 
@@ -564,9 +556,6 @@ function byTask(answer, asked, arrived) {
 // would drop the picks asks first (`kitAsk`).
 let kitOpen = false;
 let kitAsk = null;
-// A Kit control to focus once the List has drawn it (Resume Kit may come from Differences or the
-// Map), in this visit of the Library only: { key, visit }.
-let kitFocus = null;
 // The words last said for the picks that no longer let go in, so they are said once.
 let outSaid = null;
 // The marks of the last read of the map, kept while the next read runs.
@@ -672,13 +661,6 @@ function kitNow() {
   const { shown, counts } = byTask(answer, cache.asked, null);
   const kit = kitHere(answer, shown, counts);
   return kit.state === "ok" && kit.filtered ? kit : null;
-}
-
-// Share setup… while the Kit's action stands after Task: kept in the head so nothing there moves,
-// but not shown, reached or found by its focus key.
-function keepPlace(share) {
-  share.classList.add("kept-place");
-  delete share.dataset.focus;
 }
 
 // The Kit's action: the bulk action with a task on, or Choose project and client… with no place
@@ -790,7 +772,7 @@ function kitLines(kit) {
     const line = kitLine({
       picks: draftPicks(), where: where(draft), room,
       open: kitOpen, gone: outs, lost: kit.state === "lost", review, onOpen: () => { kitOpen = !kitOpen; render(); focusKit("kit:line"); },
-      onRemove: removePick, onClear: () => { draft.session.clear(); focusSlot(); },
+      onRemove: removePick, onClear: () => { draft.session.clear(); focusAction(); },
     });
     out.push(line);
   }
@@ -817,13 +799,13 @@ function picksOut(draft) {
 }
 
 // A removal from the Kit line: focus goes on to the next pick's remove; after the last, the line
-// is gone and focus goes to the share slot.
+// is gone and focus goes to the Kit's action (focusAction).
 function removePick(id) {
   const ids = draftPicks().map((pick) => pick.id);
   const next = ids[ids.indexOf(id) + 1] || ids[ids.indexOf(id) - 1];
   draftOf().session.remove(id);
   if (next) focusKit(`kit:remove:${next}`);
-  else focusSlot();
+  else focusAction();
 }
 
 function focusKit(key) {
@@ -832,8 +814,8 @@ function focusKit(key) {
   return Boolean(node);
 }
 
-// The share slot, whichever it is now: the Kit's action, or Share setup….
-const focusSlot = () => focusKit("kit:add") || focusKit("kit:choose") || focusKit("share:open");
+// The Kit's action, or the Task menu when there is none (no task on).
+const focusAction = () => focusKit("kit:add") || focusKit("kit:choose") || focusKit("filter:task");
 
 // Clear this Kit and switch? Its answer: yes drops the picks and goes on; no keeps the old place.
 function askFirst(yes) {
@@ -846,8 +828,8 @@ async function answerKit(choice) {
   kitAsk = null;
   if (asked) await asked[choice]();
   render();
-  // The two buttons went in the redraw: focus goes to the Kit line, else to the share slot.
-  if (!focusKit("kit:line")) focusSlot();
+  // The two buttons went in the redraw: focus goes to the Kit line, else to the Kit's action.
+  if (!focusKit("kit:line")) focusAction();
 }
 
 // The column head of the Kit's client, in a List of several: its tile, with a small stack on it,
@@ -897,7 +879,7 @@ function openChooser({ client: again = false } = {}) {
   if (pill) pill.place();
 }
 
-// `then` draws the page once the place is held (Pick skills by task… opens the Task menu too).
+// `then` draws the page once the place is held.
 async function chooseTarget(project, client, then = render) {
   if (!project || !client) return;
   closePanel();
@@ -913,15 +895,6 @@ async function chooseTarget(project, client, then = render) {
   return apply();
 }
 
-// Share setup…: with a draft, it offers to resume the draft or to clear it first, so it never
-// opens beside one. A draft begun while the panel is open is a set of its own: Review Kit then
-// takes the panel's place, and the panel's ticks go.
-function shareButton() {
-  const open = iconOnly(button("", () => (hasPicks() ? resumeOrClear() : openShare({ byTask: pickByTask })), "btn"), "share", SHARE);
-  open.dataset.focus = "share:open";
-  return open;
-}
-
 // A head button that is an icon alone (30 by 28): its title and spoken name are its words.
 function iconOnly(node, name, words) {
   node.classList.add("icon");
@@ -929,24 +902,6 @@ function iconOnly(node, name, words) {
   node.title = words;
   node.setAttribute("aria-label", words);
   return node;
-}
-
-function resumeOrClear() {
-  const draft = draftOf();
-  const body = el("div", "body");
-  body.append(el("p", null, `Kit · ${draftPicks().length} · ${projectLabel(draft.project)} · ${CLIENT_NAMES[draft.client] || draft.client}`));
-  const resume = button(KIT_WORDS.resume, () => {
-    closePanel();
-    kitOpen = true;
-    kitFocus = { key: "kit:line", visit: visits.n };
-    if (state.view === "library" && libraryMode() === "list" && state.show !== "diff") render();
-    else go("library", { mode: "list", show: "mine" });
-  }, "btn primary");
-  const clear = button(KIT_WORDS.clear, () => {
-    dropDraft();
-    return openShare({ byTask: pickByTask });
-  }, "btn");
-  openInfo("Library", SHARE_TITLE, body, [resume, clear], { mono: false });
 }
 
 // A skill's Details while the Kit is in use (a task on, or picks): why it cannot go in, or its add
@@ -1014,37 +969,6 @@ export function listSkill(id) {
 
 // A row id (a group's or an item's) the answer draws. A plugin's part is never in a task.
 const holdsRow = (answer, id) => answer.groups.some((group) => groupId(group) === id || group.items.some((item) => `item:${item.id}` === id));
-
-// Pick skills by task… (Share setup…): the List's Installed, then the picker's project and client
-// held for the Kit as Choose project and client… holds them (a hidden client shown again; picks of
-// another place ask "Clear this Kit and switch?" first), and the Task menu open once the List and
-// the map are current, in this visit of the Library only. Nothing is picked. A redraw while it is
-// still open (late reads) opens it again in the new toolbar; once the person closes it, it is left
-// alone.
-let taskOpen = null;
-async function pickByTask(project, client) {
-  closePanel();
-  const keys = byKeys();
-  if (!(state.view === "library" && libraryMode() === "list" && state.show !== "diff")) go("library", { mode: "list", show: "mine" });
-  const show = () => {
-    taskOpen = { visit: visits.n, keys, menu: null, opened: false };
-    render();
-  };
-  if (project && client) return chooseTarget(project, client, show);
-  if (project && project !== state.project) await switchProject(project);
-  show();
-}
-function openTaskOnce(tools) {
-  if (taskOpen && (taskOpen.visit !== visits.n || isPanelOpen())) taskOpen = null;
-  const last = taskOpen && taskOpen.menu;
-  if (last && taskOpen.opened && last.firstElementChild.getAttribute("aria-expanded") !== "true") taskOpen = null;
-  const menu = tools.querySelector(".task-pick");
-  if (!taskOpen || !menu || !kitReady()) return;
-  const asked = taskOpen;
-  asked.menu = menu;
-  asked.opened = false;
-  menu.openMenu(asked.keys).then(() => { asked.opened = true; });
-}
 
 // A task change draws the List again from the answer it has: no request.
 function pickTask(choice) {

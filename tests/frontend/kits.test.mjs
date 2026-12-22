@@ -227,7 +227,7 @@ test('nothing about the Kit is kept: no storage, address or history, no markup, 
   }
 });
 
-// Share setup… (kit-share.js): the sender's half. Items start unticked; the request holds ids
+// A Kit's file (kit-share.js): the sender's half. Items start unpicked; the request holds ids
 // only; what is shared and left out is drawn from text nodes; any change drops the document; the
 // yes to contact GitHub is its own ask; the download is the server's text.
 const SHARE_SOURCE = readFileSync(new URL('../../src/kitden/web/static/js/kit-share.js', import.meta.url), 'utf8');
@@ -879,7 +879,7 @@ test('Check selected sources is offered before a check and again after a refused
   assert.equal(offersCheck({ step: 'done', ready: false, previewing: true }), false);
 });
 
-// The review the draft and Share setup… share (kit-share.js): the count line, and leaving it.
+// The draft's review (kit-share.js): the count line, and leaving it.
 const { readyWords } = await import('../../src/kitden/web/static/js/kit-share.js');
 
 test('the count line says what is ready and what is left out', () => {
@@ -1120,7 +1120,7 @@ test('another project or client starts the name again; a retry in the same place
   await session.target({ project: 'p1' });
   session.seedName('website');
   assert.equal(session.name, 'Mine');
-  // Back, another project, Make Kit: its own seed, not the name typed for p1.
+  // Another project: its own seed, not the name typed for p1.
   await session.target({ project: 'p2' });
   session.seedName('atlas');
   session.toggle(ids.review);

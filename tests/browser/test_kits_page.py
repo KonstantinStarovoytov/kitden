@@ -20,10 +20,12 @@ from tests.browser.test_kits import (
     GIST_LINK,
     LINK,
     REVISION,
+    TOKEN_NOTE,
     clipboard_tab,
     exports,
     held_first,
     linker,
+    mixed,
     sandbox_page,
     tab_key,
     tab_to,
@@ -31,6 +33,7 @@ from tests.browser.test_kits import (
 from tests.unit.test_kit_link import fake_gh
 from tests.unit.test_kit_sources import (
     COMMIT,
+    MARK,
     PRIVATE_SKILL,
     PUBLIC,
     edit_json,
@@ -40,7 +43,8 @@ from tests.unit.test_kit_sources import (
 
 pytestmark = pytest.mark.browser
 
-__all__ = ["before_start", "linker"]  # fixtures: the example skills; sandbox A with a fake gh
+# Fixtures: the example skills; sandbox A with a fake gh; sandbox A with more skills of its own.
+__all__ = ["before_start", "linker", "mixed"]
 
 LIST = "**/api/library-list?*"
 
@@ -482,6 +486,29 @@ def test_the_kit_stays_after_a_visit_to_the_library(page, demo):
     expect(shaft).to_have_css("opacity", "0")
 
 
+def test_leaving_kits_and_a_reload_keep_nothing(page, demo):
+    """The Kit lives in the page's memory only: not in the address, the history or storage."""
+    posts: list[str] = []
+    page.on("request", lambda r: r.method != "GET" and posts.append(r.url))
+    new_kit(page)
+    with page.expect_response(lambda r: r.url.endswith(EXPORT)):
+        add(page, "brandkit").click()
+    page.get_by_role("link", name="Library", exact=True).click()
+    expect(page.locator("#main h1")).to_have_text("Library")
+    kept = page.evaluate(
+        "JSON.stringify([{...localStorage}, {...sessionStorage}, history.state, location.href])"
+    )
+    assert "brandkit" not in kept and "kitden-kit" not in kept
+    # Only the question to Kitden on this computer: what of these can go in a file.
+    assert posts and all(url.endswith(EXPORT) for url in posts)
+    page.reload()
+    open_kits(page)
+    expect(key(page, "kits:resume")).to_have_count(0)
+    key(page, "kits:new").click()
+    expect(in_kit(page)).to_have_text("0")
+    expect(cells(page, True)).to_have_count(0)
+
+
 def test_the_pill_keeps_the_client_in_force_while_a_project_is_read(page, demo):
     open_kits(page)
     held: list = []
@@ -672,6 +699,54 @@ def test_include_files_marks_what_goes_as_files_before_download(tab, tmp_path):
     expect(switch).to_have_attribute("aria-checked", "false")
 
 
+def test_share_a_public_skill_and_plugin_and_leave_a_private_skill_out(tab, tmp_path):
+    sent = exports(tab)
+    build(tab, "review", "team-tools", PRIVATE_SKILL)
+    expect(room(tab)).to_have_text("1 ready · 2 left out")
+    # The request holds the place and the items' ids; nothing else.
+    body = sent[-1].post_data_json
+    assert set(body) == {"project", "client", "items"}
+    assert len(body["items"]) == 3
+    assert all(re.fullmatch("[0-9a-f]{16}", i) for i in body["items"])
+    # The plugin's public copy, chosen from the catalog.
+    shown = details(tab, "team-tools")
+    find_copy(tab, shown, "team-tools")
+    with tab.expect_response(lambda r: r.url.endswith(EXPORT)) as made:
+        shown.get_by_role("button", name="Use for team-tools").click()
+    body = sent[-1].post_data_json
+    assert set(body) == {"project", "client", "items", "chosen"}
+    expect(room(tab)).to_have_text("2 ready · 1 left out")
+    expect(words(tab, PRIVATE_SKILL)).to_have_text("Left out · No public reference")
+    # Saved by the browser: the route's text, byte for byte, named from the project.
+    name, text = saved(tab, tmp_path / "kit.json")
+    assert name == "kitden-kit-website.json"
+    assert text == made.value.json()["kit"].encode()
+    assert [i["name"] for i in json.loads(text)["items"]] == ["review", "team-tools"]
+    assert PRIVATE_SKILL.encode() not in text and MARK.encode() not in text
+
+
+def test_include_files_packs_an_own_skill_and_leaves_a_secret_out(browser, mixed, tmp_path):
+    with kits_tab(browser, mixed) as page:
+        sent = exports(page)
+        build(page, "review", "lint", PRIVATE_SKILL, "tok")
+        with page.expect_response(lambda r: r.url.endswith(EXPORT)) as made:
+            page.get_by_role("switch", name="Include files").click()
+        # The request: the place, the ids, the switch and the name; nothing else.
+        body = sent[-1].post_data_json
+        assert set(body) == {"project", "client", "items", "with_files", "name"}
+        assert body["with_files"] is True and body["name"] == "website"
+        assert all(re.fullmatch("[0-9a-f]{16}", i) for i in body["items"])
+        expect(room(page)).to_have_text("1 ready · 2 as files · 1 left out")
+        for name in ("lint", PRIVATE_SKILL):
+            expect(words(page, name)).to_have_text("Files included · 1 file")
+        expect(words(page, "tok")).to_have_text("Left out · May hold a secret")
+        name, text = saved(page, tmp_path / "kit.json")
+        assert name == "kitden-kit-website.json"
+        assert text == made.value.json()["kit"].encode()
+        assert TOKEN_NOTE.strip().encode() not in text
+        assert json.loads(text)["name"] == "website"
+
+
 def test_a_copy_not_on_this_computer_goes_as_files_and_says_so(tab):
     build(tab, "lint")
     choose_copy(tab, "lint")
@@ -686,10 +761,12 @@ def test_a_copy_not_on_this_computer_goes_as_files_and_says_so(tab):
 def test_no_request_leaves_this_computer_before_the_github_button(tab, sender):
     sent = exports(tab)
     build(tab, "lint")
+    get = key(tab, "kits:github")
+    expect(get).to_be_hidden()
     choose_copy(tab, "lint")
     asked = len(sender.urls)
-    get = key(tab, "kits:github")
     expect(get).to_be_visible()
+    expect(download(tab)).to_be_disabled()
     expect(
         tab.get_by_text("Kitden will contact GitHub to download the public copy.")
     ).to_be_visible()
@@ -706,6 +783,38 @@ def test_no_request_leaves_this_computer_before_the_github_button(tab, sender):
     assert [r.post_data_json.get("download") for r in sent][-1] is True
     expect(get).to_be_hidden()
     expect(download(tab)).to_be_focused()
+
+
+def test_a_second_press_while_asking_sends_nothing_and_a_late_answer_leaves_no_rows(tab):
+    build(tab, "lint")
+    choose_copy(tab, "lint")
+    sent = exports(tab)
+    held: list = []
+    tab.route(f"**{EXPORT}", held_first(held))
+    get = key(tab, "kits:github")
+    get.click()
+    wait_held(tab, held)
+    # While it is out neither the GitHub button nor the Details' button asks again.
+    expect(get).to_have_attribute("aria-disabled", "true")
+    expect(panel(tab).get_by_role("button", name="Choose a public copy…")).to_have_count(0)
+    get.evaluate("node => node.click()")
+    tab.wait_for_timeout(500)
+    assert [r.post_data_json.get("download") for r in sent] == [True]
+    # A rescan while it is out: the answer comes late, and shows nothing.
+    scan = hold(tab, "**/api/rescan")
+    tab.locator("#rescan").click()
+    wait_held(tab, scan)
+    with tab.expect_response(lambda r: r.url.endswith(EXPORT)):
+        held[0].continue_()
+    tab.wait_for_timeout(300)
+    expect(room(tab)).to_have_text("")
+    expect(words(tab, "lint")).to_have_text("")
+    expect(download(tab)).to_be_disabled()
+    let_go(tab, "**/api/rescan", scan)
+    expect(words(tab, "lint")).to_have_text("Matches this public copy")
+    expect(download(tab)).to_be_enabled()
+    # Kitden asks again by itself, never with the yes.
+    assert [bool(r.post_data_json.get("download")) for r in sent] == [True, False]
 
 
 def test_a_file_text_can_be_read_in_details_before_download(tab, sender, tmp_path):
@@ -792,6 +901,7 @@ def test_choosing_a_public_copy_sends_the_name_only_on_search(tab, sender):
     choice.click()
     expect(shown.get_by_role("heading", name="Choose a public copy")).to_be_visible()
     expect(shown.get_by_role("searchbox", name="Search catalogs")).to_have_value(PRIVATE_SKILL)
+    expect(shown.get_by_role("button", name="Sources")).to_have_count(0)
     # A source or a filter sends nothing; only Search does.
     shown.get_by_role("button", name=PUBLIC, exact=True).click()
     shown.get_by_role("button", name="All", exact=True).click()
@@ -981,6 +1091,8 @@ def test_share_link_copies_a_gist_address_or_says_why(browser, linker):
         expect(share(page)).to_be_enabled()
         opens = page.get_by_role("link", name="Open on GitHub")
         expect(opens).to_have_attribute("href", f"{GIST_LINK}/{REVISION}")
+        expect(opens).to_have_attribute("target", "_blank")
+        assert "gist create" in " ".join((linker.ran / "args").read_text().split("\0"))
         page.locator("#main .kit-check .kit-more > summary").click()
         expect(where).to_have_text(f"{GIST_LINK}/{REVISION}")
         again.click()
@@ -1561,6 +1673,10 @@ def test_the_demo_builds_a_kit_and_offers_no_github_button(page, demo, tmp_path)
     expect(room(page)).to_have_text("1 ready · 1 left out")
     expect(words(page, "ui-polish")).to_have_text("Left out · No public reference")
     expect(key(page, "kits:github")).to_be_hidden()
+    # Nor the catalog, which the demo cannot read.
+    shown = details(page, "ui-polish")
+    expect(shown).to_contain_text("Left out · No public reference")
+    expect(shown.get_by_role("button", name="Choose a public copy…")).to_have_count(0)
     _, text = saved(page, tmp_path / "kit.json")
     assert parse_kit(text).items == (KitSkill(*PUBLIC_SKILL),)
 

@@ -1,25 +1,20 @@
-// Share setup… (the Library's head): a Kit file of items from one project and one client. The
-// sender ticks items (none at first) and asks; /api/kits/export builds the document and says what
-// is left out and why. With Include files on, the person's own skills go in as text files, and the
-// page shows each file's exact text before the download. The page downloads the server's exact
+// A Kit's file: what the Kits page (kits-page.js) and the List's Review Kit (kit-draft.js) share.
+// /api/kits/export builds the document for the picked items of one project and one client, and says
+// what is left out and why. With Include files on, the person's own skills go in as text files, and
+// the page shows each file's exact text before the download. The page downloads the server's exact
 // text, in the browser: the file is not sent anywhere, and the server writes no file. The request
 // holds ids, the switch and the Kit's name only. Any change of the items, project, client or
 // switch, or a read of the setup after the ask, drops the document. Nothing about it is stored or
-// put in the address; closing drops it.
+// put in the address.
 import { getJson, notPrepared, postJson, query } from "./api.js";
 import { openDiscovery } from "./discovery.js";
-import { button, el, icon, reportError } from "./dom.js";
+import { button, el, icon } from "./dom.js";
 import { switchNode, technical } from "./details.js";
-import { CHOOSE_PROJECT, clientsHere, KIND_ICONS, KIND_WORDS, KIT_LINK, kitTarget, READ_AGAIN, startProject, TRY_AGAIN } from "./kits.js";
-import { header, openPanel, panelState, projectLabel, stepTo, whenGone } from "./panel.js";
+import { CHOOSE_PROJECT, KIND_ICONS, KIND_WORDS, KIT_LINK, READ_AGAIN, TRY_AGAIN } from "./kits.js";
+import { openPanel, panelState, projectLabel, whenGone } from "./panel.js";
 import { data, onRead, onReadStart } from "./store.js";
 
-export const SHARE = "Share setup…";
-export const SHARE_TITLE = "Share setup";
-export const MAKE = "Make Kit";
 export const DOWNLOAD = "Download";
-export const BACK = "Back";
-export const BY_TASK = "Pick skills by task…";
 export const CHOOSE_COPY = "Choose a public copy…";
 export const PICK_TITLE = "Choose a public copy";
 export const GITHUB = "Kitden will contact GitHub to download the public copy.";
@@ -243,7 +238,6 @@ export function shareSession({ show, post = postJson, list = readItems, now = ()
       }
       return read();
     },
-    list: read,
     // A place for the draft: every pick goes, and nothing is read.
     hold(next) {
       turn += 1;
@@ -491,22 +485,6 @@ export function kitFields(text) {
   return (Array.isArray(items) ? items : []).map((item) => ({ title: item.name || item.registry || "", path: item.repo || null, key: item.commit || null, summary: item.path || null }));
 }
 
-// One item to tick: its kind's mark, its name over its kind, and a check.
-function itemTick(item, press) {
-  const node = el("button", "pick multi");
-  node.type = "button";
-  node.setAttribute("role", "checkbox");
-  node.setAttribute("aria-checked", "false");
-  node.dataset.item = item.id;
-  const words = el("span", "pk-tx");
-  words.append(el("b", null, item.name), el("small", null, KIND_WORDS[item.kind] || item.kind));
-  const box = el("span", "chk");
-  box.append(icon("check", 12));
-  node.append(icon(KIND_ICONS[item.kind] || "file-text", 14), words, box);
-  node.addEventListener("click", () => press(item.id));
-  return node;
-}
-
 // A row of what is shared or left out, text only: the kind's tile, the name, "Skill · <words>" (the
 // server's label or reason) and, under them, `extra` (a button) when given.
 export function shareRow(item, words, extra = null) {
@@ -616,20 +594,19 @@ export function pickCopy({ item, session, back }) {
   return openDiscovery(item.kind, { pick, title: PICK_TITLE, query: item.name });
 }
 
-// A Kit's review in the panel, for both ways in: Share setup…'s step after its ticks, and the
-// Library's Review Kit (kit-draft.js). `session` is a shareSession whose review views come to
-// `show`; Include files starts off. It shows the server's count line, the Name and the switch,
-// what is left out with each reason, the skills that go as files (each file's text behind
-// Details), then the references in the file (left out first, so it is seen without scrolling), the
-// fields, Download (the current document only, on a press) and `back` ([label, fn]: Back to the
-// ticks, or Edit Kit to the List). Choose a public copy… opens the catalog in the panel's place and
-// comes back here. `head` is the panel's header: `listen()` once it shows, and while it shows a
-// read of the setup makes the document stale; once it is gone (closed, or other content came, but
-// not the catalog), `gone` runs. A scan or a read that starts makes the document stale at once,
-// and an ask on its way comes stale. `ask` is the review's own ask (Try again, and `remake` after a
-// rescan), which waits while `waits()`; `lost`, when given, runs on a lost place, which then has no
-// Try again.
-export function kitReview({ session, head, back, gone, ask = () => session.ask(), remake = MAKE, lost = null, waits = () => false }) {
+// A Kit's review in the panel: the Library's Review Kit (kit-draft.js). `session` is a
+// shareSession whose review views come to `show`; Include files starts off. It shows the
+// server's count line, the Name and the switch, what is left out with each reason, the skills
+// that go as files (each file's text behind Details), then the references in the file (left out
+// first, so it is seen without scrolling), the fields, Download (the current document only, on a
+// press) and `back` ([label, fn]: Edit Kit to the List). Choose a public copy… opens the catalog
+// in the panel's place and comes back here. `head` is the panel's header: `listen()` once it
+// shows, and while it shows a read of the setup makes the document stale; once it is gone
+// (closed, or other content came, but not the catalog), `gone` runs. A scan or a read that
+// starts makes the document stale at once, and an ask on its way comes stale. `ask` is the
+// review's own ask (Try again, and `remake` after a rescan), which waits while `waits()`;
+// `lost`, when given, runs on a lost place, which then has no Try again.
+export function kitReview({ session, head, back, gone, ask = () => session.ask(), remake, lost = null, waits = () => false }) {
   // A catalog result is being picked in the panel's place: leaving is not closing.
   let away = false;
   let stopReading = () => {};
@@ -823,94 +800,7 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
 
   body.append(note, action, wait, nameField, filesBox, leftHead, left, github, getCopy, packedPart, sharedHead, shared, fields, outcome.node, foot);
   clearFoot(body);
-  // Each review starts with the switch off, from either way in.
+  // Each review starts with the switch off.
   session.resetFiles();
   return { body, show, listen };
-}
-
-// Share setup…: the place and the items to tick, then, a step on, the review (kitReview) with Back.
-// While nothing is ticked, Pick skills by task… hands the place shown to `byTask(project, client)`.
-export function openShare({ byTask = null } = {}) {
-  const head = header("Library", SHARE_TITLE, null);
-  const clients = clientsHere();
-  const place = { project: startProject(), client: clients[0] || "" };
-  const { project, client } = place;
-
-  const pickBody = el("div", "body add-body kit-body");
-  const pickNote = el("p", "muted kit-note");
-  pickNote.setAttribute("aria-live", "polite");
-  const listAgain = button(TRY_AGAIN, () => session.list(), "btn ghost small");
-  const listWait = progress("Reading items");
-  const picks = el("div", "picks");
-  picks.setAttribute("role", "group");
-  picks.setAttribute("aria-label", "Items");
-  const make = button(MAKE, () => toReview(), "btn primary share-make");
-  const makeFoot = el("div", "share-foot");
-  makeFoot.append(make);
-  const toTask = byTask ? button(BY_TASK, () => byTask(place.project, place.client), "btn ghost small kit-by-task") : null;
-  // An action, as the bulk add: its icon in the small button.
-  if (toTask) toTask.prepend(icon("stack-add", 14));
-  let drawnItems = null;
-
-  const showPick = (view) => {
-    pickNote.textContent = view.message || "";
-    pickNote.hidden = !pickNote.textContent;
-    pickNote.classList.toggle("error", view.state === "unlisted");
-    listAgain.hidden = view.state !== "unlisted";
-    listWait.hidden = view.state !== "listing";
-    if (view.state === "pick") {
-      if (drawnItems !== view.items) {
-        picks.replaceChildren(...view.items.map((item) => itemTick(item, (id) => session.toggle(id))));
-        drawnItems = view.items;
-      }
-      for (const node of picks.children) {
-        const on = view.picked.includes(node.dataset.item);
-        node.classList.toggle("on", on);
-        node.setAttribute("aria-checked", String(on));
-      }
-    } else {
-      picks.replaceChildren();
-      drawnItems = null;
-    }
-    make.hidden = view.state !== "pick";
-    make.disabled = !(view.picked && view.picked.length);
-    if (toTask) toTask.hidden = Boolean(view.picked && view.picked.length);
-  };
-
-  const PICKING = ["choose", "listing", "unlisted", "empty", "pick"];
-  let review = null;
-  const session = shareSession({ show: (view) => (PICKING.includes(view.state) ? showPick(view) : review.show(view)) });
-  review = kitReview({ session, head, back: [BACK, () => toPick()], gone: () => session.drop() });
-
-  const toReview = async () => {
-    // Each review starts with the switch off, also after Back.
-    session.resetFiles();
-    session.seedName(nameSeed("", place.project));
-    const asked = session.ask();
-    await stepTo([head, review.body]);
-    await asked;
-  };
-  const toPick = async () => {
-    session.back();
-    await stepTo([head, pickBody], "back");
-    if (pickBody.isConnected) make.focus({ preventScroll: true });
-  };
-
-  const target = kitTarget({
-    prefix: "share", project, client, clients,
-    onProject: (id) => {
-      place.project = id;
-      return session.target({ project: id }).catch(reportError);
-    },
-    onClient: (id) => {
-      place.client = id;
-      return session.target({ client: id }).catch(reportError);
-    },
-  });
-  pickBody.append(...[target.node, toTask, pickNote, listAgain, listWait, picks, makeFoot].filter(Boolean));
-  clearFoot(pickBody);
-  openPanel([head, pickBody]);
-  target.place();
-  review.listen();
-  return session.target({ project, client });
 }

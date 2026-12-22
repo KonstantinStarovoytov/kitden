@@ -32,7 +32,6 @@ KINDS = {
     "other": "Other",
 }
 CHOSEN = re.compile(r"\bchosen\b")
-SHARE = "Share setup…"
 ADD = "Add plugins, skills or servers from the catalogs"
 
 
@@ -348,21 +347,13 @@ def test_a_correction_moves_a_skill_into_a_task(page, demo):
     assert map_items(page) == skills_by_kind(page, demo)["docs"]
 
 
-def test_the_funnel_is_the_maps_and_the_head_buttons_are_icons(page, demo):
-    """The funnel is on the Library map only, and the Map has no line under its title. Share and
-    Add are icons that say their names and open what they opened."""
+def test_the_funnel_is_the_maps_and_add_is_an_icon(page, demo):
+    """The funnel is on the Library map only, and the Map has no line under its title. Add is
+    an icon that says its name and opens the catalogs."""
     main = page.locator("#main")
     drawer = page.locator("#drawer")
     open_map(page)
     expect(main.locator(".lede")).to_have_count(0)
-
-    share = main.get_by_role("button", name=SHARE, exact=True)
-    expect(share).to_have_attribute("title", SHARE)
-    expect(share).to_have_text("")
-    share.click()
-    expect(drawer.get_by_role("heading", name="Share setup")).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(drawer.get_by_role("heading", name="Share setup")).to_have_count(0)
 
     add = main.get_by_role("button", name=ADD, exact=True)
     expect(add).to_have_attribute("title", ADD)
@@ -387,3 +378,32 @@ def test_the_funnel_is_the_maps_and_the_head_buttons_are_icons(page, demo):
         page.locator(f'.nav a[data-view="{view}"]').click()
         expect(main.get_by_role("heading", level=1)).to_have_text(title)
         expect(funnel(page)).to_have_count(0)
+
+
+def test_the_library_head_has_no_share_setup(page, demo):
+    """A Kit is built on the Kits page: the head of the Map and of the List has only Add and the
+    Map | List switch, also with a task on."""
+    main = page.locator("#main")
+    head = main.locator(".head-actions")
+
+    def only_add_and_the_switch() -> None:
+        expect(head.locator("button")).to_have_count(3)
+        assert [n.get_attribute("data-focus") for n in head.locator("button").all()] == [
+            "add:plugins",
+            "view:map",
+            "view:list",
+        ]
+        expect(main.get_by_role("button", name=re.compile("^Share"))).to_have_count(0)
+
+    open_map(page)
+    only_add_and_the_switch()
+    main.locator('[data-focus="view:list"]').click()
+    task = main.locator('[data-focus="filter:task"]')
+    expect(task).to_be_visible()
+    only_add_and_the_switch()
+    task.click()
+    page.get_by_role("listbox", name="Tasks").get_by_role(
+        "option", name=re.compile("^Docs")
+    ).click()
+    expect(main.locator(".kit-bulk")).to_have_count(1)
+    only_add_and_the_switch()

@@ -98,8 +98,7 @@ def test_keys_build_a_kit_from_two_tasks(page, demo, width):
     main = page.locator("#main")
     button = settled(page, f"#library?kind=plugin&view=list&project={atlas}")
 
-    # The idle List: Share setup… and no Kit button on any row.
-    expect(main.locator('[data-focus="share:open"]')).to_have_accessible_name("Share setup…")
+    # The idle List: no Kit button on any row.
     expect(main.locator(".kit-pick")).to_have_count(0)
 
     # A task in a project with three clients asks for the client first.
@@ -423,10 +422,9 @@ def test_a_rows_kit_button_shows_only_where_the_name_keeps_its_room_one_client(b
         assert kit_buttons_shown(main) == [True] * 4
 
 
-def test_at_390_px_keys_review_the_kit_and_resume_it_from_the_map(browser, demo):
+def test_at_390_px_keys_review_the_kit_and_edit_it(browser, demo):
     """Narrow, rows have no Kit button: the bulk action adds; Review Kit stays inside the
-    window above the rows, and Edit Kit gives focus back to it. Resume Kit from
-    the Map focuses Kit · N once the List is drawn."""
+    window above the rows, and Edit Kit gives focus back to it."""
     # None of these four skills is public: the export route refuses with a 422, which the console
     # logs.
     with refusing_tab(browser, demo) as (page, refused):
@@ -448,15 +446,6 @@ def test_at_390_px_keys_review_the_kit_and_resume_it_from_the_map(browser, demo)
         press(page, drawer.get_by_role("button", name="Edit Kit"))
         expect(review).to_be_focused()
         expect(line).to_have_text("Kit · 4")
-
-        # Resume Kit from the Map: the List draws, then Kit · N takes focus.
-        page.evaluate("location.hash = location.hash.replace('view=list', 'view=map')")
-        share = main.locator('[data-focus="share:open"]')
-        expect(share).to_be_visible()
-        press(page, share)
-        press(page, drawer.get_by_role("button", name="Resume Kit"))
-        expect(line).to_be_focused()
-        expect(line).to_have_attribute("aria-expanded", "true")
     assert [status for url, status in refused if url.endswith("/api/kits/export")] == [422]
 
 
@@ -478,18 +467,13 @@ def first_project_is_in_sight(page, opener) -> None:
 
 
 @pytest.mark.parametrize("width", [390, 1280])
-def test_the_project_menu_shows_whole_in_share_setup_and_the_kit_chooser(page, demo, width):
-    """Under All projects the project menu of Share setup… and of Choose project and client…
-    is not cut by the Kit line's place text: its first row can be pressed where it is seen."""
+def test_the_project_menu_shows_whole_in_the_kit_chooser(page, demo, width):
+    """Under All projects the project menu of Choose project and client… is not cut by the Kit
+    line's place text: its first row can be pressed where it is seen."""
     page.set_viewport_size({"width": width, "height": 900})
     main = page.locator("#main")
     drawer = page.locator("#drawer")
     button = settled(page, "#library?kind=plugin&view=list")
-    press(page, main.locator('[data-focus="share:open"]'))
-    expect(drawer.get_by_role("heading", name="Share setup")).to_be_visible()
-    first_project_is_in_sight(page, drawer.locator("#share-where"))
-    page.keyboard.press("Escape")
-    expect(drawer.get_by_role("heading", name="Share setup")).to_have_count(0)
     choose(page, button, "UI & design")
     press(page, main.get_by_role("button", name="Choose project and client…"))
     first_project_is_in_sight(page, drawer.locator("#kit-where"))
@@ -696,11 +680,10 @@ def test_the_room_words_start_where_they_show_at_50_picks(browser, atlas_full, w
         expect(page.locator("#said")).to_have_text(f"3 skills added to the Kit. {words}")
 
 
-# The bulk action next to Task, the review with what is left out first, and Pick skills by task…
-# from Share setup….
+# The bulk action next to Task, and the review with what is left out first.
 
 HEAD_BOXES = """() => Object.fromEntries([...document.querySelectorAll(
-  '#main .head-actions [data-focus]:not([data-focus="share:open"])'
+  '#main .head-actions [data-focus]'
 )].map(n => {
   const b = n.getBoundingClientRect();
   return [n.dataset.focus, [b.x, b.y, b.width]];
@@ -761,7 +744,6 @@ def test_the_bulk_action_stands_next_to_task(page, demo, width):
     expect(task).to_be_focused()
     page.keyboard.press(tab_key(page))
     expect(main.locator('[data-focus="kit:choose"]')).to_be_focused()
-    expect(main.locator(".head-actions .kept-place")).to_be_hidden()
     assert page.evaluate(HEAD_BOXES) == head
 
     page.keyboard.press("Enter")
@@ -799,9 +781,8 @@ def test_the_bulk_action_stands_next_to_task(page, demo, width):
     assert (after["line"], after["table"]) == (before["line"], before["table"]), (before, after)
     assert page.evaluate(HEAD_BOXES) == head
 
-    # No task: the head as it was, Share setup… in it.
+    # No task: the action goes, the head as it was.
     press_task(page, "All items")
-    expect(main.locator('[data-focus="share:open"]')).to_be_visible()
     expect(main.locator(".kit-bulk")).to_have_count(0)
     assert page.evaluate(HEAD_BOXES) == head
     print(f"width {width}: centres {before['distance']:.1f} px apart; head {head}")
@@ -945,64 +926,6 @@ def test_download_stays_in_view_in_a_long_review(browser, atlas_full, width):
         seen = page.evaluate(FOOT_BOXES, [":focus", False])
         assert seen["top"] > 0, seen
         assert seen["target"]["bottom"] <= seen["foot"]["top"] + 0.5, seen
-
-
-@pytest.mark.parametrize("way", ["mouse", "keys"])
-def test_pick_skills_by_task_from_share_setup(page, demo, way):
-    """From the default Map under All projects, Share setup… on atlas → Pick skills by task… shows
-    atlas's List with the Task menu open and focused, the picker's project and client kept; Escape
-    leaves the List as it is. A tick hides the action."""
-    from tests.browser.test_task_menu import names
-
-    page.set_viewport_size({"width": 1280, "height": 900})
-    atlas = next(
-        p["id"]
-        for p in page.evaluate("fetch('/api/projects').then(r => r.json())")
-        if p["path"].endswith("/work/atlas")
-    )
-    main = page.locator("#main")
-    drawer = page.locator("#drawer")
-    page.evaluate("location.hash = '#library?kind=plugin&view=map'")
-    expect(main.locator('[data-focus="view:map"]')).to_have_attribute("aria-pressed", "true")
-    assert "project=" not in page.url
-    share = main.locator('[data-focus="share:open"]')
-    by_task = drawer.get_by_role("button", name="Pick skills by task…")
-    go = (lambda node: node.click()) if way == "mouse" else (lambda node: press(page, node))
-
-    go(share)
-    expect(by_task).to_be_visible()
-    # The picker's own project: atlas, picked in its menu (the page stays on All projects).
-    go(drawer.locator("#share-where"))
-    if way == "mouse":
-        drawer.locator(".where-menu [role='option']", has_text="atlas").click()
-    else:
-        page.keyboard.type("atlas")
-        page.keyboard.press("Enter")
-    expect(drawer.locator("#share-where")).to_contain_text("atlas")
-    assert "project=" not in page.url
-    first = drawer.get_by_role("checkbox").first
-    go(first)
-    expect(by_task).to_be_hidden()
-    go(first)
-    expect(by_task).to_be_visible()
-    go(by_task)
-
-    listbox = page.get_by_role("listbox", name="Tasks")
-    expect(listbox).to_be_focused()
-    expect(drawer.get_by_role("heading", name="Share setup")).to_have_count(0)
-    assert "view=list" in page.url and f"project={atlas}" in page.url
-    rows = names(page)
-    page.keyboard.press("Escape")
-    expect(listbox).to_be_hidden()
-    task = main.locator('[data-focus="filter:task"]')
-    expect(task).to_be_focused()
-    expect(task).to_have_text("Task")
-    assert "view=list" in page.url and names(page) == rows
-
-    # The picker's client is the Kit's: a task brings its action, not Choose project and client….
-    choose(page, task, "UI & design")
-    expect(main.locator('[data-focus="kit:add"]')).to_have_text("Add 4 to Kit")
-    expect(main.locator(".kit-line")).to_have_text("From atlas · Claude Code")
 
 
 def kit_on_claude_code(page, width: int, task: str):

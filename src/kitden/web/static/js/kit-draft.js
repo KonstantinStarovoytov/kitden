@@ -1,8 +1,8 @@
 // The Kit draft (Library → List → Installed): skills picked from the filtered List for one project
 // and one client, to share as a Kit. One draft, in this tab's memory only: not in the address, in
 // storage or in a log; a reload ends it. A pick asks the server nothing, queues no install and
-// calls no Apply. Its picks are a Share setup… session's (kit-share.js shareSession), and Review
-// kit shows the same review as that panel (kitReview): one export request per press.
+// calls no Apply. Its picks are a session of kit-share.js (shareSession), and Review Kit shows its
+// review (kitReview): one export request per press.
 //
 // What the List asks it: `kitRows` (each skill row the task keeps, with the copy it would add or
 // why none), `kitAction` (the bulk action's words and what it adds), `draftOf` / `holdDraft` /

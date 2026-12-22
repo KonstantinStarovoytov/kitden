@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-124 cases with a test · 8 with no test yet.
+111 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1100,125 +1100,11 @@ How to read it:
 </details>
 
 <details>
-<summary><b>Share setup</b> · 14</summary>
+<summary><b>A Kit from another home</b> · 3</summary>
 
 These run on two sandbox homes made from the test fixtures, with an offline catalog: A shares, B
 compares.
 
-<details>
-<summary>L42. Share a public skill and a plugin, and leave a private skill out</summary>
-
-**Why:** a private skill could reach the file, or the saved file could differ from what the server made<br>
-**Test:** `test_kits.py::test_share_a_public_skill_and_plugin_and_leave_a_private_skill_out`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | In A, Library on website → **Share setup…** | No item is ticked; **Make Kit** is disabled; nothing is sent |
-| 2 | Tick review, team-tools and the private skill; **Make Kit** | The request holds only the project, client and item ids; "Left out · 2", "In file · 1"; the private skill says "Skill · No public reference" |
-| 3 | On team-tools, **Choose a public copy…**; demo-owner/review-skills, **Search**, pick it; **Use for team-tools** | The request adds the catalog id and no download; "Left out · 1", "In file · 2" |
-| 4 | Open **Technical details** | The repository, commit and folder show |
-| 5 | **Download** | `kitden-kit-website.json`, byte for byte the server's text, with no private name |
-
-</details>
-<details>
-<summary>L43. A skill is checked against GitHub only after a yes</summary>
-
-**Why:** Kitden would contact GitHub without asking<br>
-**Test:** `test_kits.py::test_a_skill_is_checked_against_github_only_after_a_yes`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | In A, tick lint; **Make Kit** | "Skill · No public reference"; no GitHub line |
-| 2 | **Choose a public copy…**; pick lint | "This public copy is not on this computer yet"; "Kitden will contact GitHub to download the public copy."; no Download; no request said yes |
-| 3 | **Download from GitHub** | The request says yes; lint is shared, "Matches this public copy"; **Download** shows |
-
-</details>
-<details>
-<summary>L44. With nothing public, each item says why</summary>
-
-**Why:** an empty Kit could be saved, or the demo could offer the catalog it cannot read<br>
-**Test:** `test_kits.py::test_no_public_item_says_so_with_each_reason`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | In the demo, Library on atlas → **Share setup…**; tick brandkit and release-notes; **Make Kit** | "None of these items can be shared."; "Left out · 2" with reasons; no **Choose a public copy…**, no GitHub line, no Download; one request |
-
-</details>
-<details>
-<summary>L45. Closing Share setup sends nothing and keeps nothing</summary>
-
-**Why:** a cancelled share would leave names in the address or storage<br>
-**Test:** `test_kits.py::test_closing_share_setup_sends_nothing_and_keeps_nothing`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | In the demo, all projects → **Share setup…** | "Choose a project." |
-| 2 | Pick atlas in the panel; tick brandkit; **Close** | Nothing was sent; the page stays on All projects; nothing in the address, history or storage |
-| 3 | **Share setup…** again | "Choose a project." and no items |
-
-</details>
-<details>
-<summary>L46. Share and download with keys only; Esc goes back</summary>
-
-**Why:** a keyboard user could not reach the ticks or the download<br>
-**Test:** `test_kits.py::test_keys_only_share_download_and_escape_back`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Tab to **Share setup…**, Enter; Tab to review, Space | review is ticked |
-| 2 | Tab to **Make Kit**, Enter; Tab to **Download**, Enter | One shared row; `kitden-kit-website.json` is saved |
-| 3 | Press Esc | The panel closes; focus is on **Share setup…** |
-
-</details>
-<details>
-<summary>L47. A change after the Kit was made asks again</summary>
-
-**Why:** a Kit older than the setup or the ticks could be saved<br>
-**Test:** `test_kits.py::test_a_change_after_the_kit_was_made_asks_again`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | In A, make a Kit of review; **Rescan** | "Your setup was read again."; no Download |
-| 2 | **Make Kit** | Fresh rows; **Download** shows |
-| 3 | **Back**; tick lint; **Make Kit** | review is still ticked; two ids are sent; "Left out · 1" |
-| 4 | **Back**; Codex | The items are read again; none ticked; **Make Kit** disabled |
-
-</details>
-<details>
-<summary>L92. The panel keeps its content after Make Kit and Back</summary>
-
-**Why:** a finished "out" animation left on a node shown again hid the panel's head, then the whole panel<br>
-**Test:** `test_kits.py::test_the_panel_keeps_its_content_after_make_kit_and_back`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | At 1280 px with motion on, in A: **Share setup…**, tick review, **Make Kit**; wait until nothing moves | Every part of the panel, the head too, is fully shown and holds no animation |
-| 2 | **Back** | The same; review is still ticked |
-| 3 | **Make Kit** and **Back** once more | The same |
-
-</details>
-<details>
-<summary>L105. Make Kit stays in view in a long list</summary>
-
-**Why:** with a long list, **Make Kit** was below the fold<br>
-**Test:** `test_kits.py::test_make_kit_stays_in_view_in_a_long_list`<br>
-**Browsers:** all three, every night; 1280 × 800 and 390 × 800
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | A with 40 more personal skills: **Share setup…** | **Make Kit** is in the panel's view and the window, not scrolled; its foot is opaque, in the panel's colour |
-| 2 | Tick the first item; Tab to the last one | Each of the last five is fully above the foot |
-| 3 | Scroll to the end | The last item is above the foot |
-| 4 | Tick review; **Make Kit**; **Back** | The head, the list and **Make Kit** are fully shown |
-
-</details>
 <details>
 <summary>L48. A Kit shared in one home is all here in another, and both stay the same</summary>
 
@@ -1228,70 +1114,9 @@ compares.
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | In A, make a Kit of review and the private skill; **Download** | "Left out · 1"; the file is saved |
+| 1 | In A, on the Kits page, a **New Kit** of review and the private skill; **Download** | "1 ready · 1 left out"; the file is saved |
 | 2 | In B, Library on api → **+ Add** → **On this computer** → **Open a Kit…**; pick the file; Codex | One row, review, "Already here", in the all-here look |
 | 3 | Compare both homes with before | A is the same byte for byte; B too, but for the catalog results + Add's first search keeps; no address asked holds the private skill's name |
-
-</details>
-<details>
-<summary>L49. Choosing a public copy sends the name only on Search</summary>
-
-**Why:** a private skill's name could go to a catalog on one click<br>
-**Test:** `test_kits.py::test_choosing_a_public_copy_sends_the_name_only_on_search`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | In A, tick the private skill; **Make Kit**; **Choose a public copy…** | The box holds its name; no **Sources** |
-| 2 | Press demo-owner/review-skills, then All | No catalog search is asked; no address asked holds the name |
-| 3 | **Search** | One search, with the name |
-| 4 | **Back** | The review, asked again; focus on the row's **Choose a public copy…**; **Back** again: the skill is still ticked |
-
-</details>
-<details>
-<summary>L50. A second press while asking sends nothing, and a late answer leaves no rows</summary>
-
-**Why:** a double press could report a false download failure, or old rows could stay after a rescan<br>
-**Test:** `test_kits.py::test_a_second_press_while_asking_sends_nothing_and_a_late_answer_leaves_no_rows`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | In A, tick lint; **Make Kit**; **Choose a public copy…**; pick lint | The GitHub line and **Download from GitHub** |
-| 2 | Hold the answer; **Download from GitHub**, then press it again | It and the row's **Choose a public copy…** are disabled; one request says yes |
-| 3 | **Rescan**, then let the answer through | "Your setup was read again."; no rows, no GitHub line, no Download |
-| 4 | **Make Kit** | lint is shared, "Matches this public copy" |
-
-</details>
-<details>
-<summary>L108. Include files packs your own skills and leaves a secret out</summary>
-
-**Why:** a skill with a token could leave the computer, or the file could hold other text than the review showed<br>
-**Test:** `test_kits.py::test_include_files_packs_an_own_skill_and_leaves_a_secret_out`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup: A with lint changed by hand and a skill tok whose notes hold a token. Library on website → **Share setup…**; tick review, lint, the private skill and tok; **Make Kit** | **Include files** is off |
-| 2 | Turn **Include files** on | The request holds the ids, `with_files: true` and `name: "website"`; "3 ready · 1 left out"; "Files included · 2" lists lint ("Skill · 1 file") and the private skill; tok says "Skill · May hold a secret"; "In file · 1" |
-| 3 | Open the private skill's **Details** | `SKILL.md` with its size, and its text as written |
-| 4 | Open **Technical details**; **Download** | "kitden-kit-website.json"; the file is byte for byte the server's text, named "website", without the token |
-| 5 | **Back**, then **Make Kit** | **Include files** is off again; the request has no `with_files` |
-
-</details>
-<details>
-<summary>L110. Share link copies a gist address, or says why it cannot</summary>
-
-**Why:** a Kit could reach GitHub other than as reviewed, a missing scope could look like a link, or "Link copied" could show when nothing was copied<br>
-**Test:** `test_kits.py::test_share_link_copies_a_gist_address_or_says_why`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup: A with a fake `gh` that has no gist scope; the clipboard can be read. Library on website → **Share setup…**; tick review; **Make Kit** | **Share link** beside **Download**; "Saves to your GitHub account. Anyone with the link can read it." |
-| 2 | **Share link** | The request holds only the Kit's text, which `gh` gets byte for byte; "The GitHub CLI cannot make gists yet."; **Details** show `gh auth refresh -h github.com -s gist`; **Download** stays; no **Copy again** |
-| 3 | The fake `gh` can make gists; **Share link** | "Link copied"; the clipboard holds the gist's address with its revision; **Copy again**; **Open on GitHub** links to that address and is set to open in a new tab; **Details** show the address; the fact line stays |
-| 4 | **Copy again** | "Link copied" |
 
 </details>
 <details>
@@ -1519,7 +1344,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L108; download the Kit with files | — |
+| 1 | Setup as K71; download the Kit with files | — |
 | 2 | In B, Library on api → **Open a Kit…**; pick the file; Codex | "website" under the title; the private skill is "Missing" with a tick; lint is "Yours differs" with none |
 | 3 | Tick the private skill; **Check selected sources** | One check, no GitHub notice or **Check**; the row says "Checked"; its **Details** say "Kit file" and show the text; no **Open on GitHub** |
 | 4 | **Preview selected**; **Apply** | The skill's files are in api's `.agents/skills` |
@@ -1610,7 +1435,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 37</summary>
+<summary><b>Kit draft</b> · 35</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1621,7 +1446,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup: the medium sample with frontend-design, a11y-check, ui-review, design-tokens, pr-review, test-plan, webapp-testing, write-docs and changelog in ~/.claude/skills. Open Library → List in atlas | **Share setup…** shows; no row has a Kit button |
+| 1 | Setup: the medium sample with frontend-design, a11y-check, ui-review, design-tokens, pr-review, test-plan, webapp-testing, write-docs and changelog in ~/.claude/skills. Open Library → List in atlas | No row has a Kit button |
 | 2 | Pick **UI & design**; Enter on **Choose project and client…**, then on **Claude Code** and **Choose** | **Add 4 to Kit**; Claude Code's tile in its column head carries a small stack and is the button "Change the Kit's client" |
 | 3 | Enter on **Add 4 to Kit** | It says **All added**; **Kit · 4** shows; "4 skills added to the Kit" is said |
 | 4 | Pick **Testing**. At 1280 px: arrows to test-plan, Tab, Enter. At 390 and 520 px: arrows to test-plan, Enter; Tab to **Add to Kit**, Enter; Esc | At 1280 px: a11y-check's button is pressed; **Kit · 5**; test-plan's button is pressed. At 390 and 520 px: no row has a Kit button to see or reach; **Kit · 5**; focus on **Remove from Kit** |
@@ -1685,17 +1510,16 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>L72. At 390 px: Review Kit by keys, Edit Kit, then Resume Kit from the Map</summary>
+<summary>L72. At 390 px: Review Kit by keys, then Edit Kit</summary>
 
 **Why:** a narrow window could push Review Kit off screen, or lose focus on the way back<br>
-**Test:** `test_kit_draft.py::test_at_390_px_keys_review_the_kit_and_resume_it_from_the_map`<br>
+**Test:** `test_kit_draft.py::test_at_390_px_keys_review_the_kit_and_edit_it`<br>
 **Browsers:** all three, every night, 390 px wide
 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as L70; Enter on **Add 4 to Kit** | **Kit · 4**; **Review Kit** is inside the window, above the rows |
 | 2 | Enter on **Review Kit**; Enter on **Edit Kit** | One export; **Review Kit** shows, then focus is back on **Review Kit**; still **Kit · 4** |
-| 3 | Open the Map; **Share setup…**; **Resume Kit** | The List draws; focus is on **Kit · 4**, which is open |
 
 </details>
 <details>
@@ -1775,20 +1599,6 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>L78. Resume Kit focuses Kit · N once a held List is in</summary>
-
-**Why:** focus could land nowhere, or jump to the Kit line after the person left<br>
-**Test:** `test_kits.py::test_resume_kit_focuses_kit_line_once_a_held_list_is_in`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L73; **Testing**, add; **Differences**; hold the List's read; **Share setup…**; **Resume Kit** | Kit · N has no focus yet |
-| 2 | Let the read come | Focus is on **Kit · 3**, which is open |
-| 3 | Again, but open the Overview before the read comes; then the List | The List draws; **Kit · 3** has no focus |
-
-</details>
-<details>
 <summary>L79. At 390 px: a same-name skill is added from its Details by keys</summary>
 
 **Why:** a skill another source has by name could not be picked in a narrow window<br>
@@ -1816,17 +1626,16 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>L81. The project menu shows whole in Share setup… and the Kit's chooser</summary>
+<summary>L81. The project menu shows whole in the Kit's chooser</summary>
 
 **Why:** the Kit line's style could cut the project menu to a sliver, so no project could be seen or pressed<br>
-**Test:** `test_kit_draft.py::test_the_project_menu_shows_whole_in_share_setup_and_the_kit_chooser`<br>
+**Test:** `test_kit_draft.py::test_the_project_menu_shows_whole_in_the_kit_chooser`<br>
 **Browsers:** all three, every night, 390 and 1280 px wide
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L69, under All projects. **Share setup…**; Enter on the project menu | The first project row is what a pointer at its centre hits |
-| 2 | Esc twice; pick **UI & design**; **Choose project and client…**; Enter on the project menu | The same |
-| 3 | Esc; Enter on the project menu; Down; Enter | The project is picked; focus stays on the project menu |
+| 1 | Setup as L69, under All projects. Pick **UI & design**; **Choose project and client…**; Enter on the project menu | The first project row is what a pointer at its centre hits |
+| 2 | Esc; Enter on the project menu; Down; Enter | The project is picked; focus stays on the project menu |
 
 </details>
 <details>
@@ -1875,14 +1684,14 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 **Why:** while a rescan's reads were on their way, **Download** still saved the document made before it<br>
 **Test:** `test_kits.py::test_a_rescan_drops_the_document_before_its_reads_end`<br>
-**Browsers:** all three, every night; through **Review Kit** and through **Share setup…**
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L73; **Testing**, add; **Review Kit** (or **Share setup…**, tick the three, **Make Kit**) | "3 ready"; **Download** |
+| 1 | Setup as L73; **Testing**, add; **Review Kit** | "3 ready"; **Download** |
 | 2 | Edit test-plan; hold the reads of projects; **Rescan**; click where **Download** was; focus it, Enter, Space | No download; **Download** is hidden |
 | 3 | **Review Kit** in the review, by mouse and by Enter | It waits: no export; the review stays |
-| 4 | Let the reads come; **Review Kit** (or **Make Kit**); **Download** | "2 ready · 1 left out"; the file is the answer's text, without test-plan |
+| 4 | Let the reads come; **Review Kit**; **Download** | "2 ready · 1 left out"; the file is the answer's text, without test-plan |
 
 </details>
 <details>
@@ -1940,19 +1749,19 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 <details>
 <summary>L93. The Kit's action stands next to Task</summary>
 
-**Why:** the action stood about 610 px from **Task**, many Tabs away, and the head moved when it took **Share setup…**'s place<br>
+**Why:** the action stood about 610 px from **Task**, many Tabs away, and the head's buttons moved<br>
 **Test:** `test_kit_draft.py::test_the_bulk_action_stands_next_to_task`<br>
 **Browsers:** all three, every night, 390 and 1280 px wide
 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as L69. Note where **+ Add**, **Map** and **List** stand | — |
-| 2 | Pick **UI & design** by keys; Tab | Focus is on **Choose project and client…**; **Share setup…** is not shown; the head buttons have not moved |
+| 2 | Pick **UI & design** by keys; Tab | Focus is on **Choose project and client…**; the head buttons have not moved |
 | 3 | Enter; **Claude Code**; **Choose**; focus **Task**, Tab | **Add 4 to Kit** has focus |
 | 4 | **Rescan** | The List is drawn again; **Add 4 to Kit** keeps focus and is still one Tab from **Task** |
 | 5 | — | At 1280 px its centre is within 200 px of **Task**'s. At 390 px it is under **Task**, inside the window, above the List, over no row |
 | 6 | Enter | **All added**; **Kit · 4**; the Kit line and the List have not moved; nor has the head |
-| 7 | **All items** | **Share setup…** shows; no Kit action; the head buttons are where they were |
+| 7 | **All items** | No Kit action; the head buttons are where they were |
 
 </details>
 <details>
@@ -1981,22 +1790,6 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 3 | Hide every foot button for a moment | The foot takes no height |
 | 4 | **Try again**, its answer giving 49 ready and one left out | **Download** and **Edit Kit** in the panel's view, not scrolled; the left-out row too |
 | 5 | Shift+Tab from **Download** to **Technical details** | It is fully above the foot |
-
-</details>
-<details>
-<summary>L95. Pick skills by task… from Share setup…</summary>
-
-**Why:** a person in **Share setup…** could not tell that the List gathers skills by task<br>
-**Test:** `test_kit_draft.py::test_pick_skills_by_task_from_share_setup`<br>
-**Browsers:** all three, every night; by mouse and by keys
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L69. Library's Map under All projects; **Share setup…**; atlas in its project menu | **Pick skills by task…** shows; the page is still on All projects |
-| 2 | Tick an item, then untick it | It hides, then shows again |
-| 3 | **Pick skills by task…** | The panel closes; Library → List in atlas (in the address); the **Task** menu is open and has focus |
-| 4 | Esc | The menu closes; focus is on **Task**; the same List and rows |
-| 5 | **UI & design** | **Add 4 to Kit**; "From atlas · Claude Code": the panel's client is the Kit's |
 
 </details>
 
@@ -2239,7 +2032,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Filter by kind of work</b> · 6</summary>
+<summary><b>Filter by kind of work</b> · 7</summary>
 
 <details>
 <summary>L117. Each kind keeps the same skills as the List</summary>
@@ -2316,18 +2109,30 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>L122. The funnel is the map's; Share and Add are icons</summary>
+<summary>L122. The funnel is the map's, and Add is an icon</summary>
 
-**Why:** the filter could show where it does nothing, or the head's icons could lose their names.<br>
-**Test:** `test_library_filter.py::test_the_funnel_is_the_maps_and_the_head_buttons_are_icons`<br>
+**Why:** the filter could show where it does nothing, or the head's icon could lose its name.<br>
+**Test:** `test_library_filter.py::test_the_funnel_is_the_maps_and_add_is_an_icon`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Open the Library map | No line under the title |
-| 2 | Press **Share setup…**, then Escape | An icon with that spoken name and title, no words; **Share setup** opens, then closes |
-| 3 | Press **+ Add**, then Escape | An icon named "Add plugins, skills or servers from the catalogs", no words; the add panel opens, then closes |
-| 4 | Press List, then Map; then open Gateway, Overview, Context and Changes | The List has its line under the title and no funnel; the Map has the funnel; no other page has it |
+| 2 | Press **+ Add**, then Escape | An icon named "Add plugins, skills or servers from the catalogs", no words; the add panel opens, then closes |
+| 3 | Press List, then Map; then open Gateway, Overview, Context and Changes | The List has its line under the title and no funnel; the Map has the funnel; no other page has it |
+
+</details>
+<details>
+<summary>L124. The Library's head has no way to share</summary>
+
+**Why:** a Kit would be built in two places<br>
+**Test:** `test_library_filter.py::test_the_library_head_has_no_share_setup`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library map, then the List | The head has **+ Add**, **Map** and **List** only |
+| 2 | On the List pick **Docs** in **Task** | The Kit's action stands in the toolbar; the head is the same |
 
 </details>
 
@@ -2349,7 +2154,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-68 cases with a test · 0 with no test yet.
+72 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 5</summary>
@@ -2421,7 +2226,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>One Kit at a time</b> · 7</summary>
+<summary><b>One Kit at a time</b> · 8</summary>
 
 <details>
 <summary>K6. Another project asks before it clears a Kit</summary>
@@ -2515,6 +2320,19 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K1. Pick website and hold the read of the projects | The page waits, faded |
 | 2 | Focus **Codex** and press Enter | Claude Code stays pressed |
+
+</details>
+<details>
+<summary>K69. Leaving Kits and a reload keep nothing</summary>
+
+**Why:** a Kit's names would stay in the address or the browser<br>
+**Test:** `test_kits_page.py::test_leaving_kits_and_a_reload_keep_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. In a **New Kit** add brandkit, then open the Library | Nothing in the address, the history or storage names it; the page sent only the question to Kitden on this computer |
+| 2 | Reload the page and open Kits | No Kit on the shelf; a **New Kit** is empty |
 
 </details>
 
@@ -2650,7 +2468,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 37</summary>
+<summary><b>The Kit's file</b> · 50</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2715,8 +2533,50 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K25, step 1. Add review | The page says Kitden will contact GitHub; no address outside was asked |
-| 2 | Press **Download from GitHub** | lint says "Matches this public copy"; the button goes and **Download** has the focus |
+| 1 | Setup as K25, step 1 | **Download from GitHub** comes only with the copy; **Download** is off |
+| 2 | Add review | The page says Kitden will contact GitHub; no address outside was asked |
+| 3 | Press **Download from GitHub** | lint says "Matches this public copy"; the button goes and **Download** has the focus |
+
+</details>
+<details>
+<summary>K70. A public skill and a plugin go, a private skill stays</summary>
+
+**Why:** a private skill could reach the file, or the file could differ from what the server made<br>
+**Test:** `test_kits_page.py::test_share_a_public_skill_and_plugin_and_leave_a_private_skill_out`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. In a **New Kit** add review, team-tools and the private skill | "1 ready · 2 left out"; the request holds only the project, the client and the item ids |
+| 2 | In team-tools' Details choose its public copy | The request adds the choice, with no yes to download; "2 ready · 1 left out" |
+| 3 | Click **Download** | kitden-kit-website.json holds the server's text, byte for byte: review and team-tools, nothing of the private skill |
+
+</details>
+<details>
+<summary>K71. Include files packs your own skills and leaves a secret out</summary>
+
+**Why:** a skill with a token could leave the computer<br>
+**Test:** `test_kits_page.py::test_include_files_packs_an_own_skill_and_leaves_a_secret_out`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22, with lint changed by hand and a skill tok whose notes hold a token. Add review, lint, the private skill and tok; turn **Include files** on | The request adds the switch and the name "website"; "1 ready · 2 as files · 1 left out"; tok says "Left out · May hold a secret" |
+| 2 | Click **Download** | kitden-kit-website.json holds the server's text, byte for byte, named "website", without the token |
+
+</details>
+<details>
+<summary>K72. A second press while asking sends nothing, and a late answer shows nothing</summary>
+
+**Why:** a double press could ask GitHub twice, or an old answer could stay after a rescan<br>
+**Test:** `test_kits_page.py::test_a_second_press_while_asking_sends_nothing_and_a_late_answer_leaves_no_rows`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K25, step 1. Hold the answer, press **Download from GitHub**, then press it again | One request, with the yes; the button is off, and Details offer no **Choose a public copy…** |
+| 2 | Click **Rescan**, then let the answer in | No count and no words on the row; **Download** is off |
+| 3 | Let the rescan end | One more request, without the yes; lint says "Matches this public copy"; **Download** is on |
 
 </details>
 <details>
@@ -2909,7 +2769,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K1. Pick **Cursor**, click **New Kit**, add code-review and ui-polish | "1 ready · 1 left out"; no **Download from GitHub** |
-| 2 | Click **Download** | The file names code-review |
+| 2 | Open ui-polish's Details | "Left out · No public reference"; no **Choose a public copy…** |
+| 3 | Click **Download** | The file names code-review |
 
 </details>
 <details>
@@ -3030,7 +2891,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K23. In the private skill's Details click **Choose a public copy…**, then a source and a filter | The name is in the search box; no search went |
+| 1 | Setup as K23. In the private skill's Details click **Choose a public copy…**, then a source and a filter | The name is in the search box; no **Sources**; no search went |
 | 2 | Click **Search** | One search, with that name |
 | 3 | Click **Back** | The Details again, the focus on their button; the Kit was not asked for again |
 | 4 | Open the catalog again and take the skill out of the Kit | The panel closes |
@@ -3111,7 +2972,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K22 with a fake `gh` that cannot make gists. Start a **New Kit** | **Share link** is off |
 | 2 | Add review and click **Share link** | "The GitHub CLI cannot make gists yet.", the command behind **Details**; **Download** is on |
-| 3 | Let the fake `gh` make gists and click **Share link** | "Link copied", **Copy again** and **Open on GitHub**; the clipboard holds the link to the revision |
+| 3 | Let the fake `gh` make gists and click **Share link** | "Link copied", **Copy again** and **Open on GitHub**; the clipboard holds the link to the revision, which opens in a new tab |
 | 4 | Add lint | What the page said of the link is gone |
 
 </details>

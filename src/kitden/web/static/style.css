@@ -609,9 +609,8 @@ div.map .block.page .block-label { color: var(--ink-4); }
 /* The page's add button sits beside Map | List, 8 px from it, as tall as it; a narrow head wraps the actions, right-aligned. */
 .head-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-left: auto; }
 .head-actions > .btn.add { padding-block: 6px; }
-/* The Library's Share setup… and + Add: an icon alone, 30 × 28 with a 16 px icon. */
+/* The Library's + Add: an icon alone, 30 × 28 with a 16 px icon. */
 .head-actions > .btn.icon { width: 30px; height: 28px; padding: 0; justify-content: center; }
-.head-actions > .btn.icon:not(.add) { color: var(--ink-2); }
 .s-via { color: var(--lamp-off); }
 .s-done { color: var(--lamp-on); } .s-done .dot::after { transform: scale(1); }
 .btn.toggle[aria-pressed="true"], .btn.toggle.chosen { background: var(--route-soft); border-color: color-mix(in srgb, var(--route) 40%, var(--wire)); color: var(--route); font-weight: 600; }
@@ -1256,7 +1255,7 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 .kit-note, .kit-say { margin: 0; }
 /* A file or an answer the panel cannot use: the Add forms' error tone. */
 .kit-note.error, .kit-say.error { color: var(--lamp-warn); }
-/* Share setup… (kit-share.js): Make Kit, or Download and Back side by side, in a foot that sticks
+/* A Kit's review (kit-share.js): Download, Share link and Edit Kit side by side, in a foot that sticks
    to the bottom of the panel's scroller (the floating panel scrolls as a whole, the drawer its
    body), in the panel's background with a line above. It covers the scroller's bottom padding
    (--foot-pad), so no row shows under it. The scroller keeps the foot's height free,
@@ -1268,7 +1267,6 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 #drawer.floating .share-foot { background: var(--panel); }
 .share-foot:not(:has(> :not([hidden]))) { display: none; }
 #drawer.floating:has(.share-foot), .drawer .body:has(> .share-foot) { scroll-padding-bottom: calc(var(--share-foot) + var(--foot-pad)); }
-.kit-body > .kit-by-task { justify-self: start; }
 .kit-list .res .tx > .btn { justify-self: start; margin-top: 4px; }
 /* Files included: its head and list sit in the review like the other groups. */
 .kit-packed { display: contents; }
@@ -1485,10 +1483,8 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 /* The name cell clips what sticks out, so the ring sits inside the button. */
 .tg-name .kit-pick:focus-visible { outline-offset: -2px; }
 .btn[aria-disabled="true"].kit-pick, .toolbar > .kit-bulk[aria-disabled="true"], .kit-line .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
-/* With a task on the Kit's action stands right after Task; Share setup… keeps its place in the head,
-   empty, so nothing there moves. Under 520 px the action takes a row of its own under the toolbar,
-   so its words never move the Kit line or the rows. */
-.head-actions > .kept-place { visibility: hidden; }
+/* With a task on the Kit's action stands right after Task. Under 520 px it takes a row of its own
+   under the toolbar, so its words never move the Kit line or the rows. */
 @media (max-width: 519.98px) { .toolbar > .kit-bulk { flex-basis: 100%; justify-content: center; } }
 /* The Kit's client: its tile is the button, 24 px to press in the tile's 18 px of room, with a small stack on its corner. */
 .btn.kit-client { position: relative; flex: none; width: 24px; height: 24px; min-height: 24px; margin: -3px; padding: 0; justify-content: center; color: var(--route); }

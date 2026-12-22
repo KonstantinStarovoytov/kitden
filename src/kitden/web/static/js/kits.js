@@ -573,7 +573,7 @@ export const openKitLink = (link) => openKit(null, { link });
 
 // The project menu (the top bar's, with ids from `prefix` and no All projects row) and the client
 // pill of a Kit panel. `onProject(id)` and `onClient(id)` hear a change; `place()` seats the pill
-// once it is in the panel. Shared by Open a Kit… and Share setup… (kit-share.js).
+// once it is in the panel. Open a Kit… uses it.
 export function kitTarget({ prefix, project, client, clients, onProject, onClient }) {
   const node = el("div", "kit-target");
   const where = el("div", "where-box kit-where");

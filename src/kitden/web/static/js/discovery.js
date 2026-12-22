@@ -64,7 +64,7 @@ export function addModes(active, online, local) {
 }
 
 // `options.pick` ({ label, use(row), back() }): the search picks a result instead of adding it
-// (Share setup… picks the public copy of a local item, kit-share.js): a result's details end with
+// (a Kit's public copy of a local item, kit-share.js pickCopy): a result's details end with
 // one button, `label`, which hands the result to `use`; Back calls `back`. Nothing is added,
 // dragged or remembered then, and sources are not managed. `options.query` only fills the box:
 // no catalog is asked until Search, so a local name is never sent by itself. `options.title`

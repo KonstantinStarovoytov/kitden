@@ -1,8 +1,7 @@
 """Open a Kit… in the Library's add panel: a Kit file written by the test is compared with one
 project and one client of the demo sample, read-only. The rows come from /api/kits/compare;
-nothing is staged, stored or put in the address. Share setup… in the Library's head: the sender
-ticks items of one project and client, reads what is shared and left out (/api/kits/export) and
-saves the server's text as kitden-kit.json, in the browser."""
+nothing is staged, stored or put in the address. The file the Kits page saves (test_kits_page.py)
+is opened in another home, and Review Kit on the List asks /api/kits/export too."""
 
 import contextlib
 import json
@@ -25,10 +24,7 @@ from tests.conftest import guarded_lookups
 from tests.offline import STAND_INS, canned_download
 from tests.unit.test_kit_link import fake_gh
 from tests.unit.test_kit_sources import (
-    COMMIT,
-    MARK,
     PRIVATE_SKILL,
-    PUBLIC,
     make_sandbox_a,
     make_sandbox_b,
     write_skill,
@@ -37,7 +33,6 @@ from tests.unit.test_kit_sources import (
 pytestmark = pytest.mark.browser
 
 ADD = "Add plugins, skills or servers from the catalogs"
-GITHUB_NOTICE = "Kitden will contact GitHub to download the public copy."
 COMPARE = "/api/kits/compare"
 NAMES = ["release-notes", "brandkit", "code-review", "format"]
 
@@ -437,14 +432,13 @@ def test_a_narrow_window_compares_in_the_drawer(browser, demo, kit_file):
     assert errors == []
 
 
-# --- Share setup… (the sender) -------------------------------------------------------------------
+# --- Two homes: one shares, one compares ----------------------------------------------------------
 # Sandbox A shares and sandbox B compares (tests/unit/test_kit_sources.py): homes from the test
 # fixtures with an offline catalog, served as `kitden open` serves a home, with the network guard
 # on. In A, review was added through Kitden (a proven public copy), lint is a hand copy of the
 # public lint, a private skill has no public reference, and team-tools is a public plugin.
 
 EXPORT = "/api/kits/export"
-SHARE = "Share setup…"
 
 
 def answering(real, urls: list):
@@ -533,16 +527,17 @@ def exports(page) -> list:
     return requests
 
 
-def open_share(page, site, project: str | None = "website"):
-    """Library on `project` (by the address), then Share setup…."""
-    if "#library" not in page.url:
-        page.get_by_role("link", name="Library", exact=True).click()
-    if project:
-        pick_page_project(page, site, project)
-    page.get_by_role("button", name=SHARE).click()
-    panel = page.locator("#drawer")
-    expect(panel.get_by_role("heading", name="Share setup")).to_be_visible()
-    return panel
+def save_kit(page, path: Path, *names: str, files: bool = False) -> None:
+    """The sender's half: a New Kit of website's `names` on the Kits page, saved at `path`."""
+    from tests.browser.test_kits_page import build, room, saved
+
+    build(page, *names)
+    left = "1 left out"
+    if files:
+        page.get_by_role("switch", name="Include files").click()
+        left = "2 as files · 1 left out"
+    expect(room(page)).to_have_text(f"1 ready · {left}")
+    saved(page, path)
 
 
 def note(panel):
@@ -550,340 +545,8 @@ def note(panel):
     return panel.locator(".kit-note[aria-live]")
 
 
-def tick(panel, name: str):
-    panel.get_by_role("checkbox", name=re.compile(rf"^{re.escape(name)}\b")).click()
-
-
-def make_kit(page, panel):
-    """Make Kit, once its answer is in: the response."""
-    with page.expect_response(lambda r: r.url.endswith(EXPORT)) as answer:
-        panel.get_by_role("button", name="Make Kit").click()
-    expect(panel.locator(".kit-list.kit-wait")).to_have_count(0)
-    return answer.value
-
-
 def listed(panel, name: str):
     return panel.get_by_role("list", name=name).get_by_role("listitem")
-
-
-def pick_public_copy(page, panel, item: str, source: str, result: str):
-    """Choose a public copy… for a left-out item: search the sandbox's catalog, use the result."""
-    row = listed(panel, "Left out").filter(has_text=item)
-    row.get_by_role("button", name="Choose a public copy…").click()
-    expect(panel.get_by_role("heading", name="Choose a public copy")).to_be_visible()
-    panel.get_by_role("button", name=source, exact=True).click()
-    panel.get_by_role("button", name="Search", exact=True).click()
-    panel.locator(".discovery-results .res", has_text=result).first.click()
-    with page.expect_response(lambda r: r.url.endswith(EXPORT)) as answer:
-        panel.get_by_role("button", name=f"Use for {item}").click()
-    expect(panel.get_by_role("heading", name="Share setup")).to_be_visible()
-    expect(panel.locator(".kit-list.kit-wait")).to_have_count(0)
-    return answer.value
-
-
-def test_share_a_public_skill_and_plugin_and_leave_a_private_skill_out(browser, sender, tmp_path):
-    with open_tab(browser, sender.url) as page:
-        sent = exports(page)
-        panel = open_share(page, sender)
-        # Nothing is ticked at first, and nothing is asked.
-        expect(panel.get_by_role("checkbox", checked=True)).to_have_count(0)
-        expect(panel.get_by_role("button", name="Make Kit")).to_be_disabled()
-        for name in ("review", "team-tools", PRIVATE_SKILL):
-            tick(panel, name)
-        make_kit(page, panel)
-        assert set(sent[-1].post_data_json) == {"project", "client", "items"}
-        assert all(re.fullmatch("[0-9a-f]{16}", i) for i in sent[-1].post_data_json["items"])
-        expect(panel.locator(".add-group", has_text="In file")).to_have_text("In file · 1")
-        expect(panel.locator(".add-group", has_text="Left out")).to_have_text("Left out · 2")
-        expect(listed(panel, "Left out").filter(has_text=PRIVATE_SKILL)).to_contain_text(
-            "Skill · No public reference"
-        )
-        # The plugin's public copy, chosen from the catalog.
-        made = pick_public_copy(page, panel, "team-tools", PUBLIC, "team-tools")
-        assert sent[-1].post_data_json["chosen"] and "download" not in sent[-1].post_data_json
-        kit = made.json()["kit"]
-        expect(panel.locator(".add-group", has_text="In file")).to_have_text("In file · 2")
-        expect(panel.locator(".add-group", has_text="Left out")).to_have_text("Left out · 1")
-        left = listed(panel, "Left out")
-        expect(left).to_have_count(1)
-        expect(left.first).to_contain_text(PRIVATE_SKILL)
-        expect(left.first).to_contain_text("Skill · No public reference")
-        # The fields the file holds, before it is saved.
-        panel.get_by_text("Technical details").click()
-        for field in (PUBLIC, COMMIT, "skills/review"):
-            expect(panel.locator(".tech")).to_contain_text(field)
-        # Saved by the browser: the route's text, byte for byte.
-        with page.expect_download() as saving:
-            panel.get_by_role("button", name="Download", exact=True).click()
-        assert saving.value.suggested_filename == "kitden-kit-website.json"
-        saved = tmp_path / "saved.json"
-        saving.value.save_as(saved)
-        assert saved.read_bytes() == kit.encode()
-        assert PRIVATE_SKILL not in kit and MARK not in kit
-
-
-def test_a_skill_is_checked_against_github_only_after_a_yes(browser, sender):
-    with refusing_tab(browser, sender) as (page, refused):
-        sent = exports(page)
-        panel = open_share(page, sender)
-        tick(panel, "lint")
-        make_kit(page, panel)
-        expect(listed(panel, "Left out").first).to_contain_text("Skill · No public reference")
-        expect(panel.get_by_text(GITHUB_NOTICE)).to_be_hidden()
-        pick_public_copy(page, panel, "lint", PUBLIC, "lint")
-        # Not on this computer yet: the page says first that Kitden will contact GitHub.
-        expect(listed(panel, "Left out").first).to_contain_text(
-            "Skill · This public copy is not on this computer yet"
-        )
-        expect(panel.get_by_text(GITHUB_NOTICE)).to_be_visible()
-        expect(panel.get_by_role("button", name="Download", exact=True)).to_be_hidden()
-        assert not any(r.post_data_json.get("download") for r in sent)
-        with page.expect_response(lambda r: r.url.endswith(EXPORT)) as answer:
-            panel.get_by_role("button", name="Download from GitHub").click()
-        assert answer.value.ok and answer.value.request.post_data_json["download"] is True
-        expect(listed(panel, "In file").first).to_contain_text("Skill · Matches this public copy")
-        expect(panel.get_by_text(GITHUB_NOTICE)).to_be_hidden()
-        expect(panel.get_by_role("button", name="Download", exact=True)).to_be_visible()
-        # Refused twice (nothing public, then not on this computer yet); the third ask shared it.
-        assert [status for url, status in refused if url.endswith(EXPORT)] == [422, 422]
-
-
-def test_a_second_press_while_asking_sends_nothing_and_a_late_answer_leaves_no_rows(
-    browser, sender
-):
-    with refusing_tab(browser, sender) as (page, refused):
-        sent = exports(page)
-        panel = open_share(page, sender)
-        tick(panel, "lint")
-        make_kit(page, panel)
-        pick_public_copy(page, panel, "lint", PUBLIC, "lint")
-        held: list = []
-        page.route(f"**{EXPORT}", held_first(held))
-        get = panel.get_by_role("button", name="Download from GitHub")
-        with page.expect_request(lambda r: r.url.endswith(EXPORT)):
-            get.click()
-        # While it loads, neither the GitHub button nor the row's button asks again.
-        expect(get).to_be_disabled()
-        choose = listed(panel, "Left out").first.get_by_role("button", name="Choose a public copy…")
-        expect(choose).to_be_disabled()
-        get.click(force=True)
-        page.wait_for_timeout(300)
-        assert [r.post_data_json.get("download") for r in sent] == [None, None, True]
-        # A rescan while it loads: the answer comes stale, and the rows asked before it go.
-        with page.expect_response(lambda r: "/api/overview" in r.url, timeout=15000):
-            page.locator("#rescan").click()
-        assert len(held) == 1
-        with page.expect_response(lambda r: r.url.endswith(EXPORT)):
-            held[0].continue_()
-        expect(note(panel)).to_have_text("Your setup was read again.")
-        expect(panel.locator(".kit-row")).to_have_count(0)
-        expect(panel.get_by_text(GITHUB_NOTICE)).to_be_hidden()
-        expect(panel.get_by_role("button", name="Download", exact=True)).to_be_hidden()
-        with page.expect_response(lambda r: r.url.endswith(EXPORT)):
-            panel.get_by_role("button", name="Make Kit").click()
-        expect(listed(panel, "In file").first).to_contain_text("Skill · Matches this public copy")
-        assert [status for url, status in refused if url.endswith(EXPORT)] == [422, 422]
-
-
-def test_choosing_a_public_copy_sends_the_name_only_on_search(browser, sender):
-    with refusing_tab(browser, sender) as (page, refused):
-        searches: list = []
-        page.on("request", lambda r: "/api/discovery/search" in r.url and searches.append(r))
-        panel = open_share(page, sender)
-        tick(panel, PRIVATE_SKILL)
-        make_kit(page, panel)
-        row = listed(panel, "Left out").filter(has_text=PRIVATE_SKILL)
-        row.get_by_role("button", name="Choose a public copy…").click()
-        expect(panel.get_by_role("heading", name="Choose a public copy")).to_be_visible()
-        box = panel.get_by_role("searchbox", name="Search catalogs")
-        expect(box).to_have_value(PRIVATE_SKILL)
-        expect(panel.get_by_role("button", name="Sources")).to_have_count(0)
-        # A source or a filter sends nothing; only Search does.
-        panel.get_by_role("button", name=PUBLIC, exact=True).click()
-        panel.get_by_role("button", name="All", exact=True).click()
-        page.wait_for_timeout(500)
-        assert searches == []
-        assert not any(PRIVATE_SKILL in url for url in sender.urls)
-        with page.expect_response(lambda r: "/api/discovery/search" in r.url):
-            panel.get_by_role("button", name="Search", exact=True).click()
-        assert [r.post_data_json["query"] for r in searches] == [PRIVATE_SKILL]
-        # Back: the review again, the item still ticked, focus on its button.
-        with page.expect_response(lambda r: r.url.endswith(EXPORT)):
-            panel.get_by_role("button", name="Back", exact=True).click()
-        expect(panel.get_by_role("heading", name="Share setup")).to_be_visible()
-        row = listed(panel, "Left out").filter(has_text=PRIVATE_SKILL)
-        expect(row.get_by_role("button", name="Choose a public copy…")).to_be_focused()
-        panel.get_by_role("button", name="Back", exact=True).click()
-        expect(panel.get_by_role("checkbox", name=re.compile(PRIVATE_SKILL))).to_be_checked()
-        # Nothing here can be shared: each ask is the one 422.
-        assert [(url.endswith(EXPORT), status) for url, status in refused] == [(True, 422)] * 2
-
-
-def test_no_public_item_says_so_with_each_reason(browser, demo):
-    with refusing_tab(browser, demo) as (page, refused):
-        nothing_public(page, demo)
-        assert [(url.endswith(EXPORT), status) for url, status in refused] == [(True, 422)]
-
-
-def nothing_public(page, demo):
-    sent = exports(page)
-    panel = open_share(page, demo, "atlas")
-    tick(panel, "brandkit")
-    tick(panel, "release-notes")
-    made = make_kit(page, panel)
-    assert made.status == 422
-    expect(note(panel)).to_have_text("None of these items can be shared.")
-    expect(panel.locator(".add-group", has_text="Left out")).to_have_text("Left out · 2")
-    expect(listed(panel, "Left out").first).to_contain_text("Skill · No public reference")
-    # The demo never offers the catalog or GitHub, and there is nothing to download.
-    expect(panel.get_by_role("button", name="Choose a public copy…")).to_have_count(0)
-    expect(panel.get_by_text(GITHUB_NOTICE)).to_be_hidden()
-    expect(panel.get_by_role("button", name="Download", exact=True)).to_be_hidden()
-    assert len(sent) == 1
-
-
-def test_closing_share_setup_sends_nothing_and_keeps_nothing(page, demo):
-    sent = exports(page)
-    page.get_by_role("link", name="Library", exact=True).click()
-    expect(page.get_by_role("button", name=SHARE)).to_be_visible()
-    before = page.evaluate("location.hash")
-    panel = open_share(page, demo, None)
-    # All projects: the panel asks for one first.
-    expect(note(panel)).to_have_text("Choose a project.")
-    panel.locator("#share-where").click()
-    panel.get_by_role("option", name=re.compile(r"^atlas\b")).click()
-    tick(panel, "brandkit")
-    panel.get_by_role("button", name="Close").click()
-    expect(panel.get_by_role("heading", name="Share setup")).to_have_count(0)
-    assert sent == []
-    expect(page.locator("#where-picked")).to_have_text("All projects")
-    assert page.evaluate("location.hash") == before
-    kept = page.evaluate(
-        "JSON.stringify([{...localStorage}, {...sessionStorage}, history.state, location.href])"
-    )
-    assert "brandkit" not in kept and "kitden-kit" not in kept
-    # Open again: nothing ticked.
-    panel = open_share(page, demo, None)
-    expect(note(panel)).to_have_text("Choose a project.")
-    expect(panel.get_by_role("checkbox")).to_have_count(0)
-
-
-def test_keys_only_share_download_and_escape_back(browser, sender):
-    with open_tab(browser, sender.url) as page:
-        page.get_by_role("link", name="Library", exact=True).click()
-        pick_page_project(page, sender, "website")
-        page.locator("body").click(position={"x": 5, "y": 5})
-        tab_to(page, f"a.getAttribute('aria-label') === {json.dumps(SHARE)}")
-        page.keyboard.press("Enter")
-        panel = page.locator("#drawer")
-        expect(panel.get_by_role("heading", name="Share setup")).to_be_visible()
-        expect(panel.get_by_role("checkbox", name=re.compile("^review"))).to_be_visible()
-        tab_to(page, "a.getAttribute('role') === 'checkbox' && a.textContent.startsWith('review')")
-        page.keyboard.press("Space")
-        expect(panel.get_by_role("checkbox", name=re.compile("^review"))).to_be_checked()
-        tab_to(page, "a.textContent === 'Make Kit'")
-        with page.expect_response(lambda r: r.url.endswith(EXPORT)):
-            page.keyboard.press("Enter")
-        expect(listed(panel, "In file")).to_have_count(1)
-        tab_to(page, "a.textContent === 'Download'")
-        with page.expect_download() as saving:
-            page.keyboard.press("Enter")
-        assert saving.value.suggested_filename == "kitden-kit-website.json"
-        page.keyboard.press("Escape")
-        expect(panel.get_by_role("heading", name="Share setup")).to_have_count(0)
-        expect(page.get_by_role("button", name=SHARE)).to_be_focused()
-
-
-def test_a_change_after_the_kit_was_made_asks_again(browser, sender):
-    with open_tab(browser, sender.url) as page:
-        sent = exports(page)
-        panel = open_share(page, sender)
-        tick(panel, "review")
-        make_kit(page, panel)
-        download = panel.get_by_role("button", name="Download", exact=True)
-        expect(download).to_be_visible()
-        # A rescan: the Kit is older than the setup now; it cannot be saved until made again.
-        listed(panel, "In file").first.evaluate("n => { n.dataset.old = '1'; }")
-        with page.expect_response(lambda r: "/api/overview" in r.url, timeout=15000):
-            page.locator("#rescan").click()
-        expect(note(panel)).to_have_text("Your setup was read again.")
-        expect(download).to_be_hidden()
-        with page.expect_response(lambda r: r.url.endswith(EXPORT)):
-            panel.get_by_role("button", name="Make Kit").click()
-        expect(panel.locator(".kit-row[data-old]")).to_have_count(0)
-        expect(download).to_be_visible()
-        # Back and another tick: the old Kit is gone; Make Kit asks for the new selection.
-        panel.get_by_role("button", name="Back").click()
-        expect(panel.get_by_role("checkbox", name=re.compile("^review"))).to_be_checked()
-        tick(panel, "lint")
-        # While the new selection's ask is out, nothing of the Kit before shows.
-        held = []
-        page.route("**" + EXPORT, lambda route: held.append(route))
-        with page.expect_request(lambda r: r.url.endswith(EXPORT)):
-            panel.get_by_role("button", name="Make Kit").click()
-        expect(panel.get_by_role("switch", name="Include files")).to_be_visible()
-        expect(note(panel)).to_be_hidden()
-        expect(download).to_be_hidden()
-        with page.expect_response(lambda r: r.url.endswith(EXPORT)):
-            held[0].continue_()
-        page.unroute("**" + EXPORT)
-        expect(panel.locator(".kit-list.kit-wait")).to_have_count(0)
-        assert len(sent[-1].post_data_json["items"]) == 2
-        expect(panel.locator(".add-group", has_text="Left out")).to_have_text("Left out · 1")
-        # Another client: the items are read again, none ticked.
-        panel.get_by_role("button", name="Back").click()
-        panel.get_by_role("group", name="Client").get_by_role("button", name="Codex").click()
-        expect(panel.get_by_role("checkbox", checked=True)).to_have_count(0)
-        expect(panel.get_by_role("button", name="Make Kit")).to_be_disabled()
-
-
-PANEL_SEEN = """() => [...document.querySelector('#drawer').children].map((n) => ({
-  name: n.className.split(' ').pop(),
-  opacity: getComputedStyle(n).opacity,
-  held: n.getAnimations().length,
-}))"""
-PANEL_STILL = """() => [...document.querySelector('#drawer').children].every(
-  (n) => n.getAnimations().every((a) => a.playState === 'finished'))"""
-
-
-def panel_shows(page):
-    """Once no animation runs: each child of the panel is fully there, with no animation."""
-    page.wait_for_function(PANEL_STILL)
-    seen = page.evaluate(PANEL_SEEN)
-    assert seen
-    assert [s for s in seen if s["opacity"] != "1" or s["held"]] == [], seen
-
-
-def test_the_panel_keeps_its_content_after_make_kit_and_back(browser, sender):
-    with open_tab(browser, sender.url) as page:
-        panel = open_share(page, sender)
-        tick(panel, "review")
-        for _ in range(2):
-            make_kit(page, panel)
-            expect(panel.get_by_role("button", name="Back", exact=True)).to_be_visible()
-            panel_shows(page)
-            panel.get_by_role("button", name="Back", exact=True).click()
-            expect(panel.get_by_role("button", name="Make Kit")).to_be_visible()
-            panel_shows(page)
-            expect(panel.get_by_role("checkbox", name=re.compile("^review"))).to_be_checked()
-
-
-def make_long_list(root, monkeypatch):
-    """Sandbox A with 40 more personal skills: a list longer than the panel."""
-    made = make_sandbox_a(root, monkeypatch)
-    for at in range(40):
-        name = f"long-{at:02d}"
-        write_skill(
-            made[0] / ".claude/skills" / name,
-            {"SKILL.md": f"---\nname: {name}\ndescription: Step {at}.\n---\n"},
-        )
-    return made
-
-
-@pytest.fixture
-def long_list(tmp_path, monkeypatch):
-    with sandbox_page(make_long_list, tmp_path / "long", monkeypatch) as served:
-        yield served
 
 
 # The panel, its scroller (the floating panel scrolls as a whole, the drawer its body), the
@@ -904,14 +567,8 @@ FOOT_BOXES = """([target, end]) => {
     panel: box(panel), foot: box(foot), target: box(node), window: [innerWidth, innerHeight],
     top: scroller.scrollTop, end: scroller.scrollHeight - scroller.clientHeight,
     floating, focused: node.textContent,
-    footColor: getComputedStyle(foot).backgroundColor,
-    panelColor: getComputedStyle(panel).backgroundColor,
   };
 }"""
-
-
-# No motion runs on the page: the drawer has slid in.
-ALL_STILL = "() => document.getAnimations().every((a) => a.playState !== 'running')"
 
 
 def in_view(seen: dict) -> bool:
@@ -922,58 +579,6 @@ def in_view(seen: dict) -> bool:
     return inside and t["top"] >= 0 and t["bottom"] <= height and t["right"] <= width
 
 
-def opaque(color: str) -> bool:
-    """A computed colour with no transparency."""
-    return color.startswith("rgb(") or color.endswith(", 1)")
-
-
-@pytest.mark.parametrize("width", [1280, 390])
-def test_make_kit_stays_in_view_in_a_long_list(browser, long_list, width):
-    """40 skills more than the panel holds: Make Kit is in view without scrolling, a row reached
-    by Tab is never under it, and the last row clears it at the end. Its foot is opaque, in the
-    panel's background, and Make Kit, Back keep the panel's content shown (as #367 left it)."""
-    with open_tab(browser, long_list.url) as page:
-        page.set_viewport_size({"width": width, "height": 800})
-        pick_page_project(page, long_list, "website")
-        panel = open_share(page, long_list, None)
-        make = panel.get_by_role("button", name="Make Kit")
-        expect(make).to_be_visible()
-        panel_shows(page)
-        page.wait_for_function(ALL_STILL)
-        seen = page.evaluate(FOOT_BOXES, [".share-make", False])
-        assert seen["floating"] == (width == 1280), seen
-        assert seen["top"] == 0 and seen["end"] > 0, seen
-        assert in_view(seen), seen
-        assert opaque(seen["footColor"]) and seen["footColor"] == seen["panelColor"], seen
-        ticks = panel.locator(".picks > [role='checkbox']")
-        count = ticks.count()
-        assert count > 40
-        ticks.first.focus()
-        page.keyboard.press("Space")
-        expect(ticks.first).to_be_checked()
-        assert page.evaluate(FOOT_BOXES, [".picks", False])["top"] == 0
-        for at in range(1, count):
-            page.keyboard.press(tab_key(page))
-            if at >= count - 5:
-                seen = page.evaluate(FOOT_BOXES, [":focus", False])
-                assert seen["focused"] == ticks.nth(at).text_content(), seen
-                assert seen["target"]["bottom"] <= seen["foot"]["top"] + 0.5, seen
-        seen = page.evaluate(FOOT_BOXES, [".picks > :last-child", True])
-        assert seen["top"] >= seen["end"] - 1, seen
-        assert seen["target"]["bottom"] <= seen["foot"]["top"] + 0.5, seen
-        # A public skill too, so the Kit is made.
-        tick(panel, "review")
-        make_kit(page, panel)
-        expect(panel.get_by_role("button", name="Back", exact=True)).to_be_visible()
-        panel_shows(page)
-        panel.get_by_role("button", name="Back", exact=True).click()
-        expect(make).to_be_visible()
-        panel_shows(page)
-        expect(panel.get_by_role("heading", name="Share setup")).to_be_visible()
-        expect(ticks.first).to_be_visible()
-        expect(panel.get_by_role("checkbox", name=re.compile("^review"))).to_be_checked()
-
-
 def test_a_kit_shared_in_one_home_is_all_here_in_another_and_both_stay_the_same(
     browser, sender, recipient, tmp_path
 ):
@@ -981,14 +586,7 @@ def test_a_kit_shared_in_one_home_is_all_here_in_another_and_both_stay_the_same(
     saved = tmp_path / "download" / "kitden-kit.json"
     saved.parent.mkdir()
     with open_tab(browser, sender.url) as page:
-        panel = open_share(page, sender)
-        tick(panel, "review")
-        tick(panel, PRIVATE_SKILL)
-        make_kit(page, panel)
-        expect(panel.locator(".add-group", has_text="Left out")).to_have_text("Left out · 1")
-        with page.expect_download() as saving:
-            panel.get_by_role("button", name="Download", exact=True).click()
-        saving.value.save_as(saved)
+        save_kit(page, saved, "review", PRIVATE_SKILL)
     with open_tab(browser, recipient.url) as page:
         page.get_by_role("link", name="Library", exact=True).click()
         pick_page_project(page, recipient, "api")
@@ -1027,70 +625,6 @@ def make_mixed(root: Path, monkeypatch):
 def mixed(tmp_path, monkeypatch):
     with sandbox_page(make_mixed, tmp_path / "a", monkeypatch) as served:
         yield served
-
-
-def include_files(page, panel):
-    """Website's review, lint, the private skill and tok ticked; Include files on: the answer."""
-    for name in ("review", "lint", PRIVATE_SKILL, "tok"):
-        tick(panel, name)
-    make_kit(page, panel)
-    switch = panel.get_by_role("switch", name="Include files")
-    expect(switch).to_have_attribute("aria-checked", "false")
-    with page.expect_response(lambda r: r.url.endswith(EXPORT)) as answer:
-        switch.click()
-    expect(switch).to_have_attribute("aria-checked", "true")
-    expect(panel.locator(".kit-list.kit-wait")).to_have_count(0)
-    return answer.value
-
-
-def test_include_files_packs_an_own_skill_and_leaves_a_secret_out(browser, mixed, tmp_path):
-    with open_tab(browser, mixed.url) as page:
-        sent = exports(page)
-        panel = open_share(page, mixed)
-        made = include_files(page, panel)
-        expect(panel.get_by_role("textbox", name="Name")).to_have_value("website")
-        # The request: the ids, the switch and the name; nothing else.
-        body = sent[-1].post_data_json
-        assert set(body) == {"project", "client", "items", "with_files", "name"}
-        assert body["with_files"] is True and body["name"] == "website"
-        assert all(re.fullmatch("[0-9a-f]{16}", i) for i in body["items"])
-        expect(note(panel)).to_have_text("3 ready · 1 left out")
-        expect(panel.locator(".add-group")).to_have_text(
-            ["Left out · 1", "Files included · 2", "In file · 1"]
-        )
-        packed = listed(panel, "Files included")
-        expect(packed).to_have_count(2)
-        expect(packed.nth(0)).to_contain_text("lint")
-        expect(packed.nth(0)).to_contain_text("Skill · 1 file")
-        expect(packed.nth(1)).to_contain_text(PRIVATE_SKILL)
-        left = listed(panel, "Left out")
-        expect(left).to_have_count(1)
-        expect(left.first).to_contain_text("tok")
-        expect(left.first).to_contain_text("Skill · May hold a secret")
-        # What leaves the computer, read before the download: the private skill's text as written.
-        text = (mixed.home / ".claude/skills" / PRIVATE_SKILL / "SKILL.md").read_text()
-        packed.nth(1).get_by_text("Details", exact=True).click()
-        expect(packed.nth(1).locator("pre")).to_have_text(text)
-        expect(packed.nth(1)).to_contain_text(f"SKILL.md · {len(text.encode())} B")
-        panel.get_by_text("Technical details").click()
-        expect(panel.locator(".tech")).to_contain_text("kitden-kit-website.json")
-        # Saved by the browser: the route's text, byte for byte, named from the Kit.
-        with page.expect_download() as saving:
-            panel.get_by_role("button", name="Download", exact=True).click()
-        assert saving.value.suggested_filename == "kitden-kit-website.json"
-        saved = tmp_path / "saved.json"
-        saving.value.save_as(saved)
-        kit = made.json()["kit"]
-        assert saved.read_bytes() == kit.encode()
-        assert TOKEN_NOTE.strip() not in kit
-        assert json.loads(kit)["name"] == "website"
-        # Back, then Make Kit: the review starts with the switch off again.
-        panel.get_by_role("button", name="Back", exact=True).click()
-        make_kit(page, panel)
-        expect(panel.get_by_role("switch", name="Include files")).to_have_attribute(
-            "aria-checked", "false"
-        )
-        assert "with_files" not in sent[-1].post_data_json
 
 
 LINK = "/api/kits/link"
@@ -1139,59 +673,11 @@ def clipboard_tab(browser, url: str):
         pytest.fail("The page had errors:\n" + "\n".join(own))
 
 
-def test_share_link_copies_a_gist_address_or_says_why(browser, linker):
-    with clipboard_tab(browser, linker.url) as page:
-        panel = open_share(page, linker)
-        tick(panel, "review")
-        kit = make_kit(page, panel).json()["kit"]
-        share = panel.get_by_role("button", name="Share link", exact=True)
-        expect(share).to_be_visible()
-        fact = panel.get_by_text(
-            "Saves to your GitHub account. Anyone with the link can read it.", exact=True
-        )
-        expect(fact).to_be_visible()
-        said = panel.locator(".kit-say[aria-live]")
-        # No gist scope: one fact line, the command behind Details; the file still downloads.
-        with page.expect_request(lambda r: r.url.endswith(LINK)) as asked:
-            share.click()
-        assert asked.value.post_data_json == {"text": kit}
-        expect(said).to_have_text("The GitHub CLI cannot make gists yet.")
-        expect(panel.get_by_role("button", name="Copy again")).to_be_hidden()
-        panel.locator(".kit-check .kit-more > summary").click()
-        expect(panel.locator(".kit-check .kit-more .mono")).to_have_text(
-            "gh auth refresh -h github.com -s gist"
-        )
-        expect(panel.get_by_role("button", name="Download", exact=True)).to_be_visible()
-        assert (linker.ran / "stdin").read_bytes() == kit.encode()
-        # Signed in with the scope: the link to the revision is made and copied.
-        fake_gh(linker.ran, f'echo "{GIST_LINK}"')
-        with page.expect_response(lambda r: r.url.endswith(LINK)) as answer:
-            share.click()
-        assert answer.value.json() == {"link": f"{GIST_LINK}/{REVISION}"}
-        expect(said).to_have_text("Link copied")
-        assert page.copied() == f"{GIST_LINK}/{REVISION}"
-        expect(panel.get_by_role("button", name="Copy again")).to_be_visible()
-        opens = panel.get_by_role("link", name="Open on GitHub")
-        expect(opens).to_have_attribute("href", f"{GIST_LINK}/{REVISION}")
-        expect(opens).to_have_attribute("target", "_blank")
-        expect(fact).to_be_visible()
-        panel.locator(".kit-check .kit-more > summary").click()
-        expect(panel.locator(".kit-check .kit-more .mono")).to_have_text(f"{GIST_LINK}/{REVISION}")
-        panel.get_by_role("button", name="Copy again").click()
-        expect(said).to_have_text("Link copied")
-        assert [(url.endswith(LINK), status) for url, status in page.refused] == [(True, 409)]
-        assert "gist create" in " ".join((linker.ran / "args").read_text().split("\0"))
-
-
 def test_a_kit_with_files_adds_a_skill_and_undo_takes_it_away(browser, mixed, recipient, tmp_path):
     saved = tmp_path / "download" / "kitden-kit-website.json"
     saved.parent.mkdir()
     with open_tab(browser, mixed.url) as page:
-        panel = open_share(page, mixed)
-        include_files(page, panel)
-        with page.expect_download() as saving:
-            panel.get_by_role("button", name="Download", exact=True).click()
-        saving.value.save_as(saved)
+        save_kit(page, saved, "review", "lint", PRIVATE_SKILL, "tok", files=True)
     skills = recipient.home / "work/api/.agents/skills"
     before = files_of(skills)
     text = (mixed.home / ".claude/skills" / PRIVATE_SKILL / "SKILL.md").read_text()
@@ -1275,11 +761,7 @@ def test_a_gist_link_from_the_start_address_waits_for_open(
     saved = tmp_path / "download" / "kitden-kit-website.json"
     saved.parent.mkdir()
     with open_tab(browser, mixed.url) as page:
-        panel = open_share(page, mixed)
-        include_files(page, panel)
-        with page.expect_download() as saving:
-            panel.get_by_role("button", name="Download", exact=True).click()
-        saving.value.save_as(saved)
+        save_kit(page, saved, "review", "lint", PRIVATE_SKILL, "tok", files=True)
     link_recipient.gists[GIST_RAW] = saved.read_bytes()
     link = f"https://gist.github.com/someone/{GIST_ID}/{REVISION}"
     # As `kitden open <link>` opens it: the start link, through its redirect, with the fragment.
@@ -2029,7 +1511,7 @@ def test_a_row_refused_at_preview_can_be_checked_again_at_once(browser, kit_site
 # A sandbox home with Codex only and a fake Atlas project. Nine skills were added through Kitden
 # from one offline public repository, so each has its own valid public reference; design-tokens was
 # edited afterwards; skill-creator is built into Codex. The Library's Kit draft picks by task and
-# Review Kit asks /api/kits/export, as Share setup… does.
+# Review Kit asks /api/kits/export, as the Kits page does.
 
 ATLAS_REPO = "demo-owner/atlas-skills"
 ATLAS_COMMIT = "a7145" + "0" * 35
@@ -2461,52 +1943,6 @@ def test_a_pick_removed_while_a_public_copy_is_chosen_is_asked_again(browser, at
         assert len(sent) == 3
 
 
-def focused(page) -> str:
-    return page.evaluate("document.activeElement?.dataset?.focus || ''")
-
-
-def test_resume_kit_focuses_kit_line_once_a_held_list_is_in(browser, atlas):
-    """Resume Kit from Differences: Kit · N takes focus once the List read is in, not before; a
-    List drawn after the person left for another view takes no focus."""
-    with open_tab(browser, atlas.url) as page:
-        main = page.locator("#main")
-        drawer = page.locator("#drawer")
-        line = main.locator('[data-focus="kit:line"]')
-        atlas_list(page, atlas)
-        press_task(page, "Testing")
-        main.locator('[data-focus="kit:add"]').click()
-        expect(line).to_have_text("Kit · 3")
-
-        def resume_held():
-            main.get_by_role("button", name="Differences").click()
-            expect(main.locator(".kit-line")).to_have_count(0)
-            held: list = []
-            page.route("**/api/library-list*", held_first(held))
-            main.locator('[data-focus="share:open"]').click()
-            drawer.get_by_role("button", name="Resume Kit").click()
-            wait_until(lambda: held, 10)
-            return held
-
-        # The List's answer comes after Resume Kit: then Kit · N takes focus.
-        held = resume_held()
-        assert focused(page) != "kit:line"
-        with page.expect_response(lambda r: "/api/library-list" in r.url):
-            held[0].continue_()
-        expect(line).to_be_focused()
-        expect(line).to_have_attribute("aria-expanded", "true")
-        page.unroute("**/api/library-list*")
-
-        # Left for another view before the answer: the List drawn later takes no focus.
-        held = resume_held()
-        page.get_by_role("link", name="Overview", exact=True).click()
-        with page.expect_response(lambda r: "/api/library-list" in r.url):
-            held[0].continue_()
-        page.unroute("**/api/library-list*")
-        atlas_list(page, atlas)
-        expect(line).to_be_visible()
-        assert focused(page) != "kit:line"
-
-
 def test_a_view_on_its_way_takes_no_kit_add(browser, atlas):
     """Installed → Differences while that List is held: the old bulk action and row buttons add
     nothing, by mouse or by Enter, until the choice settles, and a removal still works; back on
@@ -2561,8 +1997,7 @@ def test_a_view_on_its_way_takes_no_kit_add(browser, atlas):
         expect(line).to_have_count(0)
 
 
-@pytest.mark.parametrize("way", ["review kit", "share setup"])
-def test_a_rescan_drops_the_document_before_its_reads_end(browser, atlas, tmp_path, way):
+def test_a_rescan_drops_the_document_before_its_reads_end(browser, atlas, tmp_path):
     """A document on screen, then Rescan with the setup's reads held: Download saves nothing, by
     mouse or by keys, until a review asked after the reads gives the new document. Review Kit
     pressed in the review while the place is read waits: no export, the panel stays."""
@@ -2574,15 +2009,9 @@ def test_a_rescan_drops_the_document_before_its_reads_end(browser, atlas, tmp_pa
         panel = page.locator("#drawer")
         download = panel.get_by_role("button", name="Download", exact=True)
         atlas_list(page, atlas)
-        if way == "review kit":
-            press_task(page, "Testing")
-            main.locator('[data-focus="kit:add"]').click()
-            review_kit(page)
-        else:
-            main.locator('[data-focus="share:open"]').click()
-            for name in ("a11y-check", "test-plan", "webapp-testing"):
-                tick(panel, name)
-            make_kit(page, panel)
+        press_task(page, "Testing")
+        main.locator('[data-focus="kit:add"]').click()
+        review_kit(page)
         expect(note(panel)).to_have_text("3 ready")
         box = download.bounding_box()
         assert box
@@ -2606,28 +2035,25 @@ def test_a_rescan_drops_the_document_before_its_reads_end(browser, atlas, tmp_pa
         page.wait_for_timeout(300)
         assert saved == []
         expect(download).to_be_hidden()
-        if way == "review kit":
-            # Review Kit in the review while the place is read: it waits.
-            asks = len(sent)
-            again = panel.get_by_role("button", name="Review Kit")
-            expect(again).to_have_attribute("aria-disabled", "true")
-            spot = again.bounding_box()
-            assert spot
-            page.mouse.click(spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2)
-            again.focus()
-            page.keyboard.press("Enter")
-            expect(panel.get_by_role("heading", name="Review Kit")).to_be_visible()
-            assert len(sent) == asks
+        # Review Kit in the review while the place is read: it waits.
+        asks = len(sent)
+        again = panel.get_by_role("button", name="Review Kit")
+        expect(again).to_have_attribute("aria-disabled", "true")
+        spot = again.bounding_box()
+        assert spot
+        page.mouse.click(spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2)
+        again.focus()
+        page.keyboard.press("Enter")
+        expect(panel.get_by_role("heading", name="Review Kit")).to_be_visible()
+        assert len(sent) == asks
         free.append(True)
         for route in held:
             route.continue_()
         # Asked again once the reads are in: the new document, without test-plan.
-        remake = "Review Kit" if way == "review kit" else "Make Kit"
-        if way == "review kit":
-            # It waits, said to a screen reader, until the reads are in.
-            expect(again).not_to_have_attribute("aria-disabled", "true", timeout=15000)
+        # It waits, said to a screen reader, until the reads are in.
+        expect(again).not_to_have_attribute("aria-disabled", "true", timeout=15000)
         with page.expect_response(lambda r: r.url.endswith(EXPORT)) as made:
-            panel.get_by_role("button", name=remake).click()
+            again.click()
         expect(note(panel)).to_have_text("2 ready · 1 left out")
         with page.expect_download() as saving:
             download.click()
