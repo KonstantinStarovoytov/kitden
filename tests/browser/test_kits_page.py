@@ -252,6 +252,38 @@ def test_a_failed_read_says_so_and_tries_again(page, demo):
     expect(key(page, "kits:new")).to_be_visible()
 
 
+def test_a_client_whose_skills_need_their_own_press_still_offers_new_kit(page, demo):
+    """No plugin, and one skill that no card takes: another source has its name too."""
+    left = ["design-tokens"]
+
+    def only(route):
+        found = route.fetch().json()
+        for group in found["groups"]:
+            group["items"] = [i for i in group["items"] if i["name"] in left]
+            for item in group["items"]:
+                item["same_name"] = True
+        route.fulfill(json=found)
+
+    for url in (LIST, MAP):
+        page.route(url, only)
+    main = page.locator("#main")
+    page.evaluate(f"location.hash = '#kits?project={project_id(page, 'atlas')}'")
+    expect(main.locator(".kit-card")).to_have_text(["New Kit"])
+    expect(main).not_to_contain_text("No plugins or skills here.")
+    expect(page.locator("#scanned")).not_to_contain_text("…")
+    key(page, "kits:new").click()
+    expect(main.locator(".mirror-note")).to_have_text("Another source has a skill with this name")
+    add(page, "design-tokens").click()
+    expect(in_kit(page)).to_have_text("1")
+    add(page, "design-tokens").click()
+    key(page, "kits:back").click()
+    # With nothing at all the sentence stands alone.
+    left.clear()
+    page.locator("#rescan").click()
+    expect(main).to_contain_text("No plugins or skills here.")
+    expect(main.locator(".kit-card")).to_have_count(0)
+
+
 def test_the_shelf_posts_nothing(page, demo):
     sent: list[str] = []
     page.on("request", lambda request: request.method != "GET" and sent.append(request.url))
@@ -1598,8 +1630,12 @@ def test_a_picked_skill_that_is_gone_says_so(tab, sender):
     assert names.index("brandkit") < names.index("lint") < names.index("review")
     expect(in_kit(tab)).to_have_text("3")
     expect(download(tab)).to_be_enabled()
-    add(tab, "lint").click()
+    add(tab, "lint").focus()
+    tab.keyboard.press("Enter")
+    # Nothing can put it back: its button goes, and the focus moves on to one that is there.
+    expect(add(tab, "lint")).to_have_count(0)
     expect(in_kit(tab)).to_have_text("2")
+    expect(tab.locator("#main button.mirror-cell:focus")).to_have_count(1)
     # The rest of the rows in, then all out: the pick with no row goes too.
     every = key(tab, "kits:all")
     every.click()

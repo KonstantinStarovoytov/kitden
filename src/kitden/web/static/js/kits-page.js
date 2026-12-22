@@ -272,7 +272,7 @@ function shelfNodes(project) {
   if (!place.got) return place.failed ? failedNodes() : [emptyShelf()];
   const groups = groupsNow(project);
   const cards = shelfCards(groups);
-  if (!cards.length && !groups.some((group) => group.id === "plugins")) return [el("p", "muted", NO_ITEMS)];
+  if (!groups.length) return [el("p", "muted", NO_ITEMS)];
   const start = (id) => () => { if (fresh(project)) clearFirst(() => startKit(id)); };
   return [shelfGrid(
     ...cards.map((card) => shelfCard({ key: `kits:card:${card.id}`, mark: KIND_MARKS[card.id], label: card.label, note: plural(card.count, "skill", "skills"), starts: true, press: start(card.id) })),

@@ -2168,10 +2168,10 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-75 cases with a test · 0 with no test yet.
+76 cases with a test · 0 with no test yet.
 
 <details>
-<summary><b>The shelf</b> · 5</summary>
+<summary><b>The shelf</b> · 6</summary>
 
 <details>
 <summary>K1. The shelf lists each kind of work with its count</summary>
@@ -2234,6 +2234,20 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K1, 390 px wide | All cards start at one left edge and stay inside the window |
+
+</details>
+<details>
+<summary>K74. A client whose skills need their own press still offers New Kit</summary>
+
+**Why:** the page would say there is nothing, and hide the way to those skills<br>
+**Test:** `test_kits_page.py::test_a_client_whose_skills_need_their_own_press_still_offers_new_kit`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1, with no plugin and one skill whose name another source has too | Only **New Kit**; no "No plugins or skills here." |
+| 2 | Click **New Kit** and the skill's plus | The row says why no group press takes it; the Kit counts 1 |
+| 3 | Take it out, click **Kits** over the title, take the skill away and click **Rescan** | "No plugins or skills here." and no card |
 
 </details>
 
@@ -2730,7 +2744,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K22 with review, lint and the private skill in. Delete the two and click **Rescan** | Both keep their place in the Kit's column, with "Left out · Not in this project and client" |
-| 2 | Click lint | The Kit counts 2 |
+| 2 | Press Enter on lint | The Kit counts 2; the row has no button; the focus is on another one |
 | 3 | Click **Select all**, then **Clear selection** | The Kit counts 0 |
 
 </details>

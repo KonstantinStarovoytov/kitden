@@ -141,8 +141,8 @@ function heldId(row, picked) {
 // that is always there, so nothing under it moves; while it has words, they are the button that
 // opens Details (`more`). It is never :disabled or hidden while its item is in: Details give the
 // focus back to it. Its spoken name starts with the item's: many rows have the same words. A `held`
-// row keeps its own why there, beside the server's words, and once its pick is out nothing can go
-// in: it has no cell in the Kit.
+// row keeps its own why there, beside the server's words. Once the pick of a `held` or `gone` row is
+// out nothing can go in: it has no cell in the Kit.
 function mirrorRow({ key, id, kind, name, why, gone, held }, on, press, more) {
   const item = { name };
   const note = why ? el("p", "note mirror-note", why) : null;
@@ -171,8 +171,8 @@ function mirrorRow({ key, id, kind, name, why, gone, held }, on, press, more) {
   const under = el("div", held ? "kit-row-note held" : "kit-row-note");
   under.append(...(note ? [note] : []), words);
   const set = (now, animate) => {
-    if (held && !now) {
-      link.node.replaceWith(el("span"));
+    if ((held || gone) && !now) {
+      if (link) link.node.replaceWith(el("span"));
       target.replaceWith(el("span"));
       return;
     }
