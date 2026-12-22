@@ -47,10 +47,9 @@ const RULES = [
   [/^Open a Kit…$/, () => "Compares a Kit file with one project. It only reads: nothing is added or kept."],
   [/^Open a Kit link…$/, () => "Compares the Kit a gist link holds with one project. Nothing is read before Open."],
   [/^Replace file…$/, () => "Compares another Kit file with the same project and client."],
-  [/^Share setup…$/, () => "Makes a Kit file of the items you pick, saved on this computer. The file is not sent anywhere."],
   [/^Choose project and client…$/, () => "A Kit holds skills of one project and one client. Nothing is installed."],
-  // The Kit builder's bulk action, in each of its words, Review Kit and Pick skills by task….
-  [/^(Add \d+ to Kit|Add \d+ more|All added|No skills to add|Review Kit|Pick skills by task…)$/, () => "Gathers skills for a Kit file. Nothing is installed."],
+  // The Kit builder's bulk action, in each of its words, and Review Kit.
+  [/^(Add \d+ to Kit|Add \d+ more|All added|No skills to add|Review Kit)$/, () => "Gathers skills for a Kit file. Nothing is installed."],
   [/^Choose a public copy…$/, () => "Search a catalog for the public item this one is a copy of. Kitden checks that they match."],
   [/^Add a marketplace…$/, () => "A marketplace is a list of plugins at an address, such as a GitHub repository."],
   [/^Update (to Kitden|the Kitden entry|.+'s Kitden entry)…$/, () => "The client's entry still starts an older Kitden. This points it at the one you run now."],
@@ -93,7 +92,7 @@ export function wordsOf(node, title = node.title) {
   const beside = String(node.parentElement?.textContent || "").replace(/\s+/g, " ");
   const extra = node.disabled ? null : tipFor(label);
   if (own && !shown.includes(own) && !beside.includes(own)) {
-    // An icon named by its title ("Share setup…"): its name, then the label's words.
+    // An icon named by its title: its name, then the label's words.
     return !shown && own === label && extra ? `${own} ${extra}` : own;
   }
   if (extra) return extra;

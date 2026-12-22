@@ -5,7 +5,7 @@ import { transition } from "./motion.js";
 import { afterPress } from "./press.js";
 import { TASKS } from "./words.js";
 
-const VIEWS = ["overview", "library", "context", "gateway", "changes", "agents"];
+const VIEWS = ["overview", "library", "kits", "context", "gateway", "changes", "agents"];
 // Places the Library replaced: they open it on what is installed.
 const OLD_VIEWS = ["map", "discover"];
 // The List shows what is installed, or only what differs between the clients. An old New or All
@@ -597,7 +597,7 @@ async function loadSetupServer() {
 // On the first load, a place draws as soon as what it shows is read, without waiting for the
 // rest: the Overview's read of the chat logs can take seconds, and the Gateway showed its
 // skeleton all that time. Later reloads draw once, at the end, as before.
-const PLACE_READS = { gateway: ["gateway", "setupServer"], overview: ["overview"] };
+const PLACE_READS = { gateway: ["gateway", "setupServer"], overview: ["overview"], kits: ["projects", "clients"] };
 let firstLoad = true;
 
 function drawWhenRead() {
@@ -628,6 +628,13 @@ export function onReadStart(fn) {
 export function readStarts(at = performance.now()) {
   for (const fn of [...startListeners]) fn(at);
 }
+
+// Whether a scan runs (app.js): `asked`, the Rescan button's request is out; `running`, the server
+// said that one started and not yet that it ended. A read meanwhile may still show the setup before
+// it. After each of them ends, everything is read again. Both can miss a scan while the event stream
+// is closed, so the Kit's file goes by what its own answer says of the scans (kit-share.js), and these
+// only show the wait early.
+export const scan = { asked: false, running: false };
 
 // Everything the current place shows, after a scan or a change (the Library's map only on the
 // Library). Nothing is read for a project no longer on the list.

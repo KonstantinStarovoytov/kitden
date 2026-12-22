@@ -69,6 +69,7 @@ export const NOT_READ = "Could not read this file.";
 export const CHOOSE_PROJECT = "Choose a project.";
 export const FAILED = "Could not compare this Kit.";
 export const READ_AGAIN = "Your setup was read again.";
+export const SCAN_FAILED = "The scan failed. Showing the setup from before.";
 export const KIND_WORDS = { skill: "Skill", plugin: "Plugin", mcp: "MCP server" };
 export const KIND_ICONS = { skill: "sparkles", plugin: "puzzle", mcp: "server" };
 // The server's keys (views/words.py KIT_STATUS): here or the same files, a conflict, or a doubt.
@@ -573,7 +574,7 @@ export const openKitLink = (link) => openKit(null, { link });
 
 // The project menu (the top bar's, with ids from `prefix` and no All projects row) and the client
 // pill of a Kit panel. `onProject(id)` and `onClient(id)` hear a change; `place()` seats the pill
-// once it is in the panel. Shared by Open a Kit… and Share setup… (kit-share.js).
+// once it is in the panel. Open a Kit… uses it.
 export function kitTarget({ prefix, project, client, clients, onProject, onClient }) {
   const node = el("div", "kit-target");
   const where = el("div", "where-box kit-where");

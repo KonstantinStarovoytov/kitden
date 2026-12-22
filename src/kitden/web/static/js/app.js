@@ -9,7 +9,8 @@ import { renderContext } from "./context.js";
 import { drawTray, initDock } from "./dock.js";
 import { renderGateway } from "./gateway.js";
 import { startGlow } from "./glow.js";
-import { addressHandler, addressLinks, openKitLink, takeKitLink } from "./kits.js";
+import { addressHandler, addressLinks, openKitLink, SCAN_FAILED, takeKitLink } from "./kits.js";
+import { leaveKits, renderKits } from "./kits-page.js";
 import { initLibraryDetails } from "./library-details.js";
 import { loadLibrary, loadLibraryFor, morphOnNextRender, raceSlow, renderLibrary, settleRows, showSources, snapshotRows } from "./library.js";
 import { startLogo } from "./logo.js";
@@ -20,17 +21,19 @@ import { renderOverview } from "./overview.js";
 import { closeForProject, closePanel, holding, holdPanel, initPanel, isPanelOpen } from "./panel.js";
 import { callout, demoTag, foldShownHints, GONE_PROJECT, projectButton, projectMenu, scanLine, setHint, versionsOpened } from "./parts.js";
 import {
-  arrival, busy, current, data, followHash, freshness, go, isOldAddress, loadContext, loadShared, onIdle, parseHash, projectGone, readForSearch, readLibraryMap, readStarts, reload, searchPlace, setRenderer, setState,
+  arrival, busy, current, data, followHash, freshness, go, isOldAddress, loadContext, loadShared, onIdle, parseHash, projectGone, readForSearch, readLibraryMap, readStarts, reload, scan, searchPlace, setRenderer, setState,
   setSwitcher, state, switchProject,
 } from "./store.js";
 import { refreshRestarts, startRestarts } from "./restarts.js";
 import { detailsAgain } from "./review.js";
+import { toast } from "./toast.js";
 import { checkTrayStale, leaveWarns, tray } from "./tray.js";
 import { startUpdate } from "./update.js";
 
 const PLACES = {
   overview: { title: "Overview", render: renderOverview },
   library: { title: "Library", render: renderLibrary, snapshot: snapshotRows, settle: settleRows },
+  kits: { title: "Kits", render: renderKits, leave: leaveKits },
   context: { title: "Context", render: renderContext },
   gateway: { title: "Gateway", render: renderGateway },
   changes: { title: "Changes", render: renderChanges },
@@ -42,7 +45,7 @@ let shownView = null;
 const FOCUSABLE = "[data-focus], tr[data-key]";
 // Places that show one project's setup. For a picked project no longer on the list they say so
 // instead; Changes and Agents draw as usual.
-const PROJECT_PLACES = ["overview", "library", "context", "gateway"];
+const PROJECT_PLACES = ["overview", "library", "kits", "context", "gateway"];
 // Places where the top search finds on the page itself. On the others it sends the search to the
 // Library. A map page's render returns what the search found there.
 const MAP_PAGES = ["gateway", "library"];
@@ -50,6 +53,7 @@ const MAP_PAGES = ["gateway", "library"];
 function renderPlace() {
   if (shownView !== state.view && isPanelOpen()) closePanel({ instant: true, keepSelection: true, focus: false });
   const samePlace = shownView === state.view;
+  if (!samePlace && PLACES[shownView]?.leave) PLACES[shownView].leave();
   shownView = state.view;
   const main = $("#main");
   // The page says which place it shows, for the few rules that differ by place.
@@ -165,6 +169,7 @@ function refreshForProject() {
 function drawIcons() {
   $('.nav [data-view="overview"]').prepend(icon("house"));
   $('.nav [data-view="library"]').prepend(icon("library"));
+  $('.nav [data-view="kits"]').prepend(icon("layers"));
   $('.nav [data-view="context"]').prepend(icon("gauge"));
   $('.nav [data-view="gateway"]').prepend(icon("network"));
   $('.nav [data-view="changes"]').prepend(icon("history"));
@@ -204,11 +209,32 @@ function switchTheme(event) {
   )).catch(() => {});
 }
 
+// Each failed scan is said once. `at` names it: the server's event and the Rescan button's answer
+// carry the same one, and a new event stream hears the last one again. An answer with none is said.
+let failedAt = 0;
+function sayFailed(at) {
+  if (at && at <= failedAt) return;
+  failedAt = at || failedAt;
+  toast(SCAN_FAILED);
+}
+
 async function rescan() {
   if ($("#rescan").dataset.working) return;
+  scan.asked = true;
   readStarts();
   await busyWhile($("#rescan"), (async () => {
-    await postJson("/api/rescan");
+    try {
+      const { ok, data: got } = await postJson("/api/rescan").finally(() => { scan.asked = false; });
+      // The event that says a scan ended may never come. If another scan runs, the Kit's answer says so.
+      if (ok) {
+        scan.running = false;
+        $("#topbar").classList.remove("scanning");
+      } else sayFailed(got?.failed_at);
+    } catch (error) {
+      // No answer: what waits for the read that follows a scan still gets one.
+      await refresh().catch(() => {});
+      throw error;
+    }
     await refresh();
     refreshRestarts();
   })());
@@ -304,17 +330,36 @@ function listen() {
   let events = null;
   let closing = 0;
   let checkIn = 0;
+  // Whether the page was read before the stream that opens now: a scan may have ended unheard.
+  let missed = false;
   const connect = () => {
     events = new EventSource("/api/events");
     // Read where the first scan is on every (re)connect: steps sent while not connected are lost.
     events.addEventListener("open", readScan);
+    // So is the end of a scan: open again after a break or a return, the page reads everything, and
+    // the Kit's file is old at once, also when that read waits. If a scan still runs, the server
+    // queues rescan_started for the new stream (app.py). That may come after the answers of the
+    // read: the Kit's own answer says that a scan runs.
+    events.addEventListener("open", () => {
+      if (missed) {
+        scan.running = false;
+        readStarts();
+        liveRefresh();
+      }
+      missed = true;
+    });
     events.addEventListener("scan_progress", (event) => {
       try { showScan(JSON.parse(event.data)); } catch { /* a broken message changes nothing */ }
     });
     // While the first scan's line runs, it already says that a scan runs: no sweep on top.
     events.addEventListener("rescan_started", () => {
+      scan.running = true;
       readStarts();
       if (!scanning) $("#topbar").classList.add("scanning");
+    });
+    // It comes before rescan_finished, and first on a stream that opens after a failed scan.
+    events.addEventListener("scan_failed", (event) => {
+      try { sayFailed(JSON.parse(event.data).at); } catch { /* a broken message changes nothing */ }
     });
     // How many steps of a running change are done; the tray's Apply counts them.
     events.addEventListener("change_progress", (event) => {
@@ -332,6 +377,7 @@ function listen() {
     // someone types: only the page's redraw waits. A Kit document made while the scan ran is
     // from the old setup: it goes stale now, not when the deferred read starts.
     events.addEventListener("rescan_finished", () => {
+      scan.running = false;
       readStarts();
       $("#topbar").classList.remove("scanning");
       checkTrayStale().catch(reportError);
@@ -348,6 +394,7 @@ function listen() {
         if (!events) return;
         events.close();
         events = null;
+        scan.running = false; // its end is not heard; the return reads everything
         checkIn = setInterval(readScan, CHECK_IN_MS);
       }, HIDDEN_CLOSE_MS);
       return;
@@ -355,7 +402,11 @@ function listen() {
     clearTimeout(closing);
     clearInterval(checkIn);
     if (events) return;
+    missed = true;
     connect();
+    // The stream may open late or never: the page reads now too, and again when it opens. The Kit's
+    // file is old now, not when a read that waits starts.
+    readStarts();
     checkTrayStale().catch(reportError);
     liveRefresh();
   });

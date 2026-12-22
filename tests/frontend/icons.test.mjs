@@ -77,9 +77,9 @@ test('a name from Object.prototype is not an icon', () => {
   }
 });
 
-test('the module holds the 57 icons, sorted, as shape data', () => {
+test('the module holds the 62 icons, sorted, as shape data', () => {
   const names = Object.keys(ICONS);
-  assert.equal(names.length, 57);
+  assert.equal(names.length, 62);
   assert.deepEqual(names, [...names].sort());
   for (const shapes of Object.values(ICONS)) {
     assert.ok(Array.isArray(shapes) && shapes.length > 0);
@@ -94,8 +94,8 @@ test('the module holds the 57 icons, sorted, as shape data', () => {
   }
 });
 
-test('funnel and share are Lucide shapes; the five icons of the old filter row are gone', () => {
+test('funnel and share are Lucide shapes; the old filter row\'s cog-cycle is gone', () => {
   assert.deepEqual(ICONS.funnel, [['path', { d: 'M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z' }]]);
   assert.deepEqual(ICONS.share, [['path', { d: 'M12 2v13' }], ['path', { d: 'm16 6-4-4-4 4' }], ['path', { d: 'M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8' }]]);
-  for (const name of ['palette', 'git-pull-request', 'clipboard-check', 'book-open', 'cog-cycle']) assert.equal(name in ICONS, false, name);
+  assert.equal('cog-cycle' in ICONS, false);
 });

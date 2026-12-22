@@ -1,6 +1,8 @@
 import asyncio
+import threading
 import time
 
+import pytest
 from starlette.testclient import TestClient
 
 from kitden.views.inventory import Inventory
@@ -19,6 +21,100 @@ def test_rescan_announces_start_and_finish():
         return [queue.get_nowait(), queue.get_nowait()]
 
     assert asyncio.run(scenario()) == ["rescan_started", "rescan_finished"]
+
+
+def test_a_rescan_that_fails_announces_its_finish_too():
+    def broken():
+        raise RuntimeError("no scan")
+
+    async def scenario():
+        events = Broadcaster()
+        state = State(broken, events, scan_now=False)
+        queue = events.subscribe()
+        with pytest.raises(RuntimeError, match="no scan"):
+            await state.rescan()
+        return _waiting(queue), state.failed_at
+
+    heard, at = asyncio.run(scenario())
+    assert at is not None
+    assert heard == ["rescan_started", ("scan_failed", {"at": at}), "rescan_finished"]
+
+
+def _held():
+    """A build that waits until the test lets it go (10 seconds at most): it, what says that it
+    began, and what lets it go."""
+    began, go = threading.Event(), threading.Event()
+
+    def build(**options):
+        began.set()
+        go.wait(10)
+        return Inventory()
+
+    return build, began, go
+
+
+def _waiting(queue):
+    return [queue.get_nowait() for _ in range(queue.qsize())]
+
+
+def test_a_stream_opened_in_a_rescan_hears_its_start_first():
+    build, began, go = _held()
+
+    async def scenario():
+        state = State(build, Broadcaster(), scan_now=False)
+        before = _waiting(state.subscribe())
+        scan = asyncio.ensure_future(state.rescan())
+        assert await asyncio.to_thread(began.wait, 10)
+        queue = state.subscribe()
+        first = _waiting(queue)
+        go.set()
+        await scan
+        return before, first, _waiting(queue), _waiting(state.subscribe())
+
+    started, finished = ["rescan_started"], ["rescan_finished"]
+    assert asyncio.run(scenario()) == ([], started, finished, [])
+
+
+def test_a_stream_opened_after_a_failed_rescan_hears_that_it_failed():
+    """Until a scan ends well; it hears no start."""
+    broken = [True]
+
+    def build(**options):
+        if broken[0]:
+            raise RuntimeError("no scan")
+        return Inventory()
+
+    async def scenario():
+        state = State(build, Broadcaster(), scan_now=False)
+        with pytest.raises(RuntimeError, match="no scan"):
+            await state.rescan()
+        failed, at = _waiting(state.subscribe()), state.failed_at
+        broken[0] = False
+        await state.rescan()
+        return failed, at, _waiting(state.subscribe())
+
+    failed, at, after = asyncio.run(scenario())
+    assert failed == [("scan_failed", {"at": at})]
+    assert after == []
+
+
+def test_a_stream_opened_in_the_first_scan_hears_no_rescan():
+    """The first scan says no end, so a start would leave the page waiting for good."""
+    build, began, go = _held()
+
+    async def scenario():
+        state = State(build, Broadcaster(), scan_now=False, quick_first=True)
+        scan = asyncio.ensure_future(state.first_scan())
+        assert await asyncio.to_thread(began.wait, 10)
+        queue = state.subscribe()
+        first = _waiting(queue)
+        go.set()
+        await scan
+        return first, [
+            event for event in _waiting(queue) if event in ("rescan_started", "rescan_finished")
+        ]
+
+    assert asyncio.run(scenario()) == ([], [])
 
 
 def _collect(queue, checks, heartbeat=15.0):

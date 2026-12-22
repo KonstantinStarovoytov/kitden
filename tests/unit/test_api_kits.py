@@ -12,6 +12,7 @@ import re
 import shutil
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -731,7 +732,7 @@ DOCS_SAMPLE = Path(__file__).parents[2] / "docs" / "kitden-kit.json"
 
 
 def test_the_sample_kit_in_the_docs_is_a_real_export(sender, no_network_or_install):
-    # docs/kitden-kit.json is what Share setup… saves on sandbox A for review, the team-tools
+    # docs/kitden-kit.json is what /api/kits/export makes on sandbox A for review, the team-tools
     # plugin and the reviews server: public fixture references only.
     # KITDEN_WRITE_SAMPLE=1 writes it.
     item = ids(sender.home)
@@ -1095,6 +1096,87 @@ def test_a_long_skill_md_is_cut_and_says_so(tmp_path, monkeypatch, extra, cut):
         (row,) = resolve(page, kit_text(skill_row("long")), [1]).json()["rows"]
     assert row["content"] == text[:20000]
     assert row["content_cut"] is cut
+
+
+# --- An export and the scans --------------------------------------------------------------------
+
+
+@contextmanager
+def scanned_page(tmp_path, monkeypatch):
+    """Sandbox A's page whose scans run `page.scan[0]` when a test sets it."""
+    home, project, _ = make_sandbox_a(tmp_path / "a", monkeypatch)
+    scan: list = [lambda: build_inventory(home)]
+    with page_for(home, lambda **options: scan[0]()) as page:
+        page.home, page.project, page.scan = home, project, scan
+        page.good = scan[0]
+        yield page
+
+
+def test_an_export_made_while_a_rescan_runs_says_so(tmp_path, monkeypatch):
+    with scanned_page(tmp_path, monkeypatch) as page:
+        items = [ids(page.home)["review"]]
+        private = [ids(page.home)["private"]]
+        state = page.app_.state.inventory
+        began, go = threading.Event(), threading.Event()
+
+        def slow():
+            began.set()
+            go.wait(20)
+            return page.good()
+
+        page.scan[0] = slow
+        with ThreadPoolExecutor(1) as pool:
+            rescan = pool.submit(page.post, "/api/rescan", headers=POST)
+            try:
+                assert began.wait(10)
+                during, none = export(page, items), export(page, private)
+            finally:
+                go.set()
+            assert rescan.result(20).status_code == 200
+        assert (during.status_code, none.status_code) == (200, 422)
+        for answer in (during.json(), none.json()):
+            assert answer["rescanning"] is True
+            assert "scan_failed" not in answer
+        assert not state.rescanning
+        assert set(export(page, items).json()) == {"kit", "shared", "excluded"}
+
+
+def test_an_export_says_a_scan_that_ended_while_it_was_made(tmp_path, monkeypatch):
+    """Its items are of the setup before that scan."""
+    with scanned_page(tmp_path, monkeypatch) as page:
+        items = [ids(page.home)["review"]]
+        real, scans = app_module.share_candidates, []
+
+        def scanned(*args, **options):
+            if not scans:
+                scans.append(1)
+                page.portal.call(page.app_.state.inventory.rescan)
+            return real(*args, **options)
+
+        monkeypatch.setattr(app_module, "share_candidates", scanned)
+        assert export(page, items).json()["rescanning"] is True
+        assert set(export(page, items).json()) == {"kit", "shared", "excluded"}
+
+
+def test_an_export_after_a_failed_scan_says_so_until_one_ends_well(tmp_path, monkeypatch, capsys):
+    with scanned_page(tmp_path, monkeypatch) as page:
+        items = [ids(page.home)["review"]]
+
+        def broken():
+            raise KeyError("skills")
+
+        page.scan[0] = broken
+        said = page.post("/api/rescan", headers=POST)
+        assert said.status_code == 500
+        assert said.json()["failed_at"] == page.app_.state.inventory.failed_at
+        assert "The scan failed (KeyError): 'skills'\n" in capsys.readouterr().err
+        for asked in (items, [ids(page.home)["private"]]):
+            answer = export(page, asked).json()
+            assert answer["scan_failed"] is True
+            assert "rescanning" not in answer
+        page.scan[0] = page.good
+        assert page.post("/api/rescan", headers=POST).status_code == 200
+        assert set(export(page, items).json()) == {"kit", "shared", "excluded"}
 
 
 # --- A Kit with files ---------------------------------------------------------------------------

@@ -18,10 +18,6 @@ test('every action label has hover words, or is known to say it all', () => {
   assert.deepEqual(labels.filter((label) => !tipFor(label) && !SAYS_IT_ALL.has(label)), []);
 });
 
-test("Pick skills by task… says the Kit builder's words, no new ones", () => {
-  assert.equal(tipFor('Pick skills by task…'), tipFor('Add 4 to Kit'));
-});
-
 test('hover words never repeat a plain label', () => {
   for (const label of ['Close', 'Done', 'Cancel', 'Cancel all', 'Details', 'More', 'Map', 'List', 'Remove', 'Preview', 'Sign in', 'Show all', 'Try again', 'Take it out', 'Add to Codex…']) {
     assert.equal(tipFor(label), null, label);
@@ -83,7 +79,7 @@ test('the Kit builder tip: the bulk action and Review Kit gather skills and inst
   assert.equal(tipFor('Add 4 to the tray'), null);
 });
 
-// An icon button whose title is its spoken name ("Share setup…" in the Library's head): its
+// An icon button whose title is its spoken name (as "Add…" in the Library's head): its
 // name, then the label's own words; a name with no words (Add's) stays as it is.
 const iconButton = (words) => ({
   title: words, textContent: '', dataset: {}, disabled: false, scrollWidth: 30, clientWidth: 30,
@@ -92,7 +88,7 @@ const iconButton = (words) => ({
 });
 
 test('an icon button named by its title says its name, then the words of the label', () => {
-  assert.equal(wordsOf(iconButton('Share setup…')), `Share setup… ${tipFor('Share setup…')}`);
+  assert.equal(wordsOf(iconButton('Choose a public copy…')), `Choose a public copy… ${tipFor('Choose a public copy…')}`);
   assert.equal(wordsOf(iconButton('Add plugins, skills or servers from the catalogs')), 'Add plugins, skills or servers from the catalogs');
   assert.equal(wordsOf(iconButton('Filter')), 'Filter');
 });
@@ -148,15 +144,15 @@ test('a tip adds its own id to what describes the element, and keeps the ids the
   // The funnel with a kind on: the chip's name describes it; its tip says only its name.
   const funnel = button('Filter');
   funnel.setAttribute('aria-describedby', 'filter-kind');
-  const share = button('Share setup…');
+  const named = button('Choose a public copy…');
   for (const event of ['pointerover', 'focusin']) {
-    fire(event, share, { pointerType: 'mouse' });
+    fire(event, named, { pointerType: 'mouse' });
     if (event === 'pointerover') await new Promise((done) => setTimeout(done, 450)); else await later();
     assert.equal(tip().hidden, false, event);
-    assert.equal(tip().textContent, `Share setup… ${tipFor('Share setup…')}`);
-    assert.equal(share.getAttribute('aria-describedby'), 'tip', event);
-    fire(event === 'pointerover' ? 'pointerout' : 'focusout', share, { relatedTarget: null });
-    assert.equal(share.getAttribute('aria-describedby'), null, event);
+    assert.equal(tip().textContent, `Choose a public copy… ${tipFor('Choose a public copy…')}`);
+    assert.equal(named.getAttribute('aria-describedby'), 'tip', event);
+    fire(event === 'pointerover' ? 'pointerout' : 'focusout', named, { relatedTarget: null });
+    assert.equal(named.getAttribute('aria-describedby'), null, event);
   }
   fire('focusin', funnel);
   await later();
@@ -166,7 +162,7 @@ test('a tip adds its own id to what describes the element, and keeps the ids the
   fire('focusout', funnel);
   assert.equal(funnel.getAttribute('aria-describedby'), 'filter-kind');
   // An element described by its own words keeps them beside the tip's.
-  const own = button('Share setup…');
+  const own = button('Choose a public copy…');
   own.setAttribute('aria-describedby', 'kit-note');
   fire('focusin', own);
   await later();
@@ -179,11 +175,11 @@ test('a scroll takes a tip away only when it moves the element', async () => {
   const { startTips } = await import('../../src/kitden/web/static/js/tips.js');
   const { root, fire, button, tip } = page();
   startTips(root);
-  const share = button('Share setup…');
+  const named = button('Choose a public copy…');
   let top = 0;
-  share.getBoundingClientRect = () => ({ top, bottom: top + 28, left: 0, width: 30, height: 28 });
+  named.getBoundingClientRect = () => ({ top, bottom: top + 28, left: 0, width: 30, height: 28 });
   // While the tip waits to show, and once it shows.
-  fire('focusin', share);
+  fire('focusin', named);
   fire('scroll', document);
   await later();
   assert.equal(tip().hidden, false);
@@ -192,7 +188,7 @@ test('a scroll takes a tip away only when it moves the element', async () => {
   top = -40;
   fire('scroll', document);
   assert.equal(tip().hidden, true);
-  fire('focusin', share);
+  fire('focusin', named);
   top = -80;
   fire('scroll', document);
   await later();

@@ -451,8 +451,8 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Open the Library's List and pick the project atlas, with one read held: the List's rows, the map or the Overview (one run each) | — |
-| 2 | Hold the mouse button down on **Share setup…** and let the read end | The button is still the same one |
-| 3 | Release the mouse button | The Share setup panel opens; then the page draws with the new data |
+| 2 | Hold the mouse button down on **+ Add** and let the read end | The button is still the same one |
+| 3 | Release the mouse button | The Add a plugin or skill panel opens; then the page draws with the new data |
 
 </details>
 <details>
@@ -480,7 +480,7 @@ How to read it:
 
 ## Library
 
-124 cases with a test · 8 with no test yet.
+112 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1132,125 +1132,11 @@ How to read it:
 </details>
 
 <details>
-<summary><b>Share setup</b> · 14</summary>
+<summary><b>A Kit from another home</b> · 3</summary>
 
 These run on two sandbox homes made from the test fixtures, with an offline catalog: A shares, B
 compares.
 
-<details>
-<summary>L42. Share a public skill and a plugin, and leave a private skill out</summary>
-
-**Why:** a private skill could reach the file, or the saved file could differ from what the server made<br>
-**Test:** `test_kits.py::test_share_a_public_skill_and_plugin_and_leave_a_private_skill_out`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | In A, Library on website → **Share setup…** | No item is ticked; **Make Kit** is disabled; nothing is sent |
-| 2 | Tick review, team-tools and the private skill; **Make Kit** | The request holds only the project, client and item ids; "Left out · 2", "In file · 1"; the private skill says "Skill · No public reference" |
-| 3 | On team-tools, **Choose a public copy…**; demo-owner/review-skills, **Search**, pick it; **Use for team-tools** | The request adds the catalog id and no download; "Left out · 1", "In file · 2" |
-| 4 | Open **Technical details** | The repository, commit and folder show |
-| 5 | **Download** | `kitden-kit-website.json`, byte for byte the server's text, with no private name |
-
-</details>
-<details>
-<summary>L43. A skill is checked against GitHub only after a yes</summary>
-
-**Why:** Kitden would contact GitHub without asking<br>
-**Test:** `test_kits.py::test_a_skill_is_checked_against_github_only_after_a_yes`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | In A, tick lint; **Make Kit** | "Skill · No public reference"; no GitHub line |
-| 2 | **Choose a public copy…**; pick lint | "This public copy is not on this computer yet"; "Kitden will contact GitHub to download the public copy."; no Download; no request said yes |
-| 3 | **Download from GitHub** | The request says yes; lint is shared, "Matches this public copy"; **Download** shows |
-
-</details>
-<details>
-<summary>L44. With nothing public, each item says why</summary>
-
-**Why:** an empty Kit could be saved, or the demo could offer the catalog it cannot read<br>
-**Test:** `test_kits.py::test_no_public_item_says_so_with_each_reason`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | In the demo, Library on atlas → **Share setup…**; tick brandkit and release-notes; **Make Kit** | "None of these items can be shared."; "Left out · 2" with reasons; no **Choose a public copy…**, no GitHub line, no Download; one request |
-
-</details>
-<details>
-<summary>L45. Closing Share setup sends nothing and keeps nothing</summary>
-
-**Why:** a cancelled share would leave names in the address or storage<br>
-**Test:** `test_kits.py::test_closing_share_setup_sends_nothing_and_keeps_nothing`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | In the demo, all projects → **Share setup…** | "Choose a project." |
-| 2 | Pick atlas in the panel; tick brandkit; **Close** | Nothing was sent; the page stays on All projects; nothing in the address, history or storage |
-| 3 | **Share setup…** again | "Choose a project." and no items |
-
-</details>
-<details>
-<summary>L46. Share and download with keys only; Esc goes back</summary>
-
-**Why:** a keyboard user could not reach the ticks or the download<br>
-**Test:** `test_kits.py::test_keys_only_share_download_and_escape_back`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Tab to **Share setup…**, Enter; Tab to review, Space | review is ticked |
-| 2 | Tab to **Make Kit**, Enter; Tab to **Download**, Enter | One shared row; `kitden-kit-website.json` is saved |
-| 3 | Press Esc | The panel closes; focus is on **Share setup…** |
-
-</details>
-<details>
-<summary>L47. A change after the Kit was made asks again</summary>
-
-**Why:** a Kit older than the setup or the ticks could be saved<br>
-**Test:** `test_kits.py::test_a_change_after_the_kit_was_made_asks_again`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | In A, make a Kit of review; **Rescan** | "Your setup was read again."; no Download |
-| 2 | **Make Kit** | Fresh rows; **Download** shows |
-| 3 | **Back**; tick lint; **Make Kit** | review is still ticked; two ids are sent; "Left out · 1" |
-| 4 | **Back**; Codex | The items are read again; none ticked; **Make Kit** disabled |
-
-</details>
-<details>
-<summary>L92. The panel keeps its content after Make Kit and Back</summary>
-
-**Why:** a finished "out" animation left on a node shown again hid the panel's head, then the whole panel<br>
-**Test:** `test_kits.py::test_the_panel_keeps_its_content_after_make_kit_and_back`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | At 1280 px with motion on, in A: **Share setup…**, tick review, **Make Kit**; wait until nothing moves | Every part of the panel, the head too, is fully shown and holds no animation |
-| 2 | **Back** | The same; review is still ticked |
-| 3 | **Make Kit** and **Back** once more | The same |
-
-</details>
-<details>
-<summary>L105. Make Kit stays in view in a long list</summary>
-
-**Why:** with a long list, **Make Kit** was below the fold<br>
-**Test:** `test_kits.py::test_make_kit_stays_in_view_in_a_long_list`<br>
-**Browsers:** all three, every night; 1280 × 800 and 390 × 800
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | A with 40 more personal skills: **Share setup…** | **Make Kit** is in the panel's view and the window, not scrolled; its foot is opaque, in the panel's colour |
-| 2 | Tick the first item; Tab to the last one | Each of the last five is fully above the foot |
-| 3 | Scroll to the end | The last item is above the foot |
-| 4 | Tick review; **Make Kit**; **Back** | The head, the list and **Make Kit** are fully shown |
-
-</details>
 <details>
 <summary>L48. A Kit shared in one home is all here in another, and both stay the same</summary>
 
@@ -1260,70 +1146,9 @@ compares.
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | In A, make a Kit of review and the private skill; **Download** | "Left out · 1"; the file is saved |
+| 1 | In A, on the Kits page, a **New Kit** of review and the private skill; **Download** | "1 ready · 1 left out"; the file is saved |
 | 2 | In B, Library on api → **+ Add** → **On this computer** → **Open a Kit…**; pick the file; Codex | One row, review, "Already here", in the all-here look |
 | 3 | Compare both homes with before | A is the same byte for byte; B too, but for the catalog results + Add's first search keeps; no address asked holds the private skill's name |
-
-</details>
-<details>
-<summary>L49. Choosing a public copy sends the name only on Search</summary>
-
-**Why:** a private skill's name could go to a catalog on one click<br>
-**Test:** `test_kits.py::test_choosing_a_public_copy_sends_the_name_only_on_search`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | In A, tick the private skill; **Make Kit**; **Choose a public copy…** | The box holds its name; no **Sources** |
-| 2 | Press demo-owner/review-skills, then All | No catalog search is asked; no address asked holds the name |
-| 3 | **Search** | One search, with the name |
-| 4 | **Back** | The review, asked again; focus on the row's **Choose a public copy…**; **Back** again: the skill is still ticked |
-
-</details>
-<details>
-<summary>L50. A second press while asking sends nothing, and a late answer leaves no rows</summary>
-
-**Why:** a double press could report a false download failure, or old rows could stay after a rescan<br>
-**Test:** `test_kits.py::test_a_second_press_while_asking_sends_nothing_and_a_late_answer_leaves_no_rows`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | In A, tick lint; **Make Kit**; **Choose a public copy…**; pick lint | The GitHub line and **Download from GitHub** |
-| 2 | Hold the answer; **Download from GitHub**, then press it again | It and the row's **Choose a public copy…** are disabled; one request says yes |
-| 3 | **Rescan**, then let the answer through | "Your setup was read again."; no rows, no GitHub line, no Download |
-| 4 | **Make Kit** | lint is shared, "Matches this public copy" |
-
-</details>
-<details>
-<summary>L108. Include files packs your own skills and leaves a secret out</summary>
-
-**Why:** a skill with a token could leave the computer, or the file could hold other text than the review showed<br>
-**Test:** `test_kits.py::test_include_files_packs_an_own_skill_and_leaves_a_secret_out`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup: A with lint changed by hand and a skill tok whose notes hold a token. Library on website → **Share setup…**; tick review, lint, the private skill and tok; **Make Kit** | **Include files** is off |
-| 2 | Turn **Include files** on | The request holds the ids, `with_files: true` and `name: "website"`; "3 ready · 1 left out"; "Files included · 2" lists lint ("Skill · 1 file") and the private skill; tok says "Skill · May hold a secret"; "In file · 1" |
-| 3 | Open the private skill's **Details** | `SKILL.md` with its size, and its text as written |
-| 4 | Open **Technical details**; **Download** | "kitden-kit-website.json"; the file is byte for byte the server's text, named "website", without the token |
-| 5 | **Back**, then **Make Kit** | **Include files** is off again; the request has no `with_files` |
-
-</details>
-<details>
-<summary>L110. Share link copies a gist address, or says why it cannot</summary>
-
-**Why:** a Kit could reach GitHub other than as reviewed, a missing scope could look like a link, or "Link copied" could show when nothing was copied<br>
-**Test:** `test_kits.py::test_share_link_copies_a_gist_address_or_says_why`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup: A with a fake `gh` that has no gist scope; the clipboard can be read. Library on website → **Share setup…**; tick review; **Make Kit** | **Share link** beside **Download**; "Saves to your GitHub account. Anyone with the link can read it." |
-| 2 | **Share link** | The request holds only the Kit's text, which `gh` gets byte for byte; "The GitHub CLI cannot make gists yet."; **Details** show `gh auth refresh -h github.com -s gist`; **Download** stays; no **Copy again** |
-| 3 | The fake `gh` can make gists; **Share link** | "Link copied"; the clipboard holds the gist's address with its revision; **Copy again**; **Open on GitHub** links to that address and is set to open in a new tab; **Details** show the address; the fact line stays |
-| 4 | **Copy again** | "Link copied" |
 
 </details>
 <details>
@@ -1551,7 +1376,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L108; download the Kit with files | — |
+| 1 | Setup as K71; download the Kit with files | — |
 | 2 | In B, Library on api → **Open a Kit…**; pick the file; Codex | "website" under the title; the private skill is "Missing" with a tick; lint is "Yours differs" with none |
 | 3 | Tick the private skill; **Check selected sources** | One check, no GitHub notice or **Check**; the row says "Checked"; its **Details** say "Kit file" and show the text; no **Open on GitHub** |
 | 4 | **Preview selected**; **Apply** | The skill's files are in api's `.agents/skills` |
@@ -1642,7 +1467,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 37</summary>
+<summary><b>Kit draft</b> · 36</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1653,7 +1478,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup: the medium sample with frontend-design, a11y-check, ui-review, design-tokens, pr-review, test-plan, webapp-testing, write-docs and changelog in ~/.claude/skills. Open Library → List in atlas | **Share setup…** shows; no row has a Kit button |
+| 1 | Setup: the medium sample with frontend-design, a11y-check, ui-review, design-tokens, pr-review, test-plan, webapp-testing, write-docs and changelog in ~/.claude/skills. Open Library → List in atlas | No row has a Kit button |
 | 2 | Pick **UI & design**; Enter on **Choose project and client…**, then on **Claude Code** and **Choose** | **Add 4 to Kit**; Claude Code's tile in its column head carries a small stack and is the button "Change the Kit's client" |
 | 3 | Enter on **Add 4 to Kit** | It says **All added**; **Kit · 4** shows; "4 skills added to the Kit" is said |
 | 4 | Pick **Testing**. At 1280 px: arrows to test-plan, Tab, Enter. At 390 and 520 px: arrows to test-plan, Enter; Tab to **Add to Kit**, Enter; Esc | At 1280 px: a11y-check's button is pressed; **Kit · 5**; test-plan's button is pressed. At 390 and 520 px: no row has a Kit button to see or reach; **Kit · 5**; focus on **Remove from Kit** |
@@ -1717,17 +1542,16 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>L72. At 390 px: Review Kit by keys, Edit Kit, then Resume Kit from the Map</summary>
+<summary>L72. At 390 px: Review Kit by keys, then Edit Kit</summary>
 
 **Why:** a narrow window could push Review Kit off screen, or lose focus on the way back<br>
-**Test:** `test_kit_draft.py::test_at_390_px_keys_review_the_kit_and_resume_it_from_the_map`<br>
+**Test:** `test_kit_draft.py::test_at_390_px_keys_review_the_kit_and_edit_it`<br>
 **Browsers:** all three, every night, 390 px wide
 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as L70; Enter on **Add 4 to Kit** | **Kit · 4**; **Review Kit** is inside the window, above the rows |
 | 2 | Enter on **Review Kit**; Enter on **Edit Kit** | One export; **Review Kit** shows, then focus is back on **Review Kit**; still **Kit · 4** |
-| 3 | Open the Map; **Share setup…**; **Resume Kit** | The List draws; focus is on **Kit · 4**, which is open |
 
 </details>
 <details>
@@ -1793,6 +1617,20 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
+<summary>L125. Review Kit asks again with a chosen copy, and after Back</summary>
+
+**Why:** a chosen copy could be lost, or a person could come back to an old review with no focus<br>
+**Test:** `test_kits.py::test_the_review_asks_again_with_a_chosen_copy_and_after_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **Testing**, add; **Review Kit**, its answer offering a public copy for test-plan; **Choose a public copy…**; search and open the result | **Use for test-plan** |
+| 2 | **Back**, the answer held; then let it come | The review, asked again with no choice; the row's **Choose a public copy…** is off until the answer, then on and in focus |
+| 3 | The same again, then **Use for test-plan** | One request with the three items and the choice; "3 ready"; no request says yes to a download |
+
+</details>
+<details>
 <summary>L77. A pick removed while a public copy is chosen is asked again</summary>
 
 **Why:** the review could come back with old rows and a Download that does nothing<br>
@@ -1804,20 +1642,6 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as L73; **Testing**, add; **Review Kit**, its answer offering a public copy for test-plan | "2 ready · 1 left out"; test-plan has **Choose a public copy…** |
 | 2 | **Choose a public copy…**; search the source; open test-plan; remove test-plan from the Kit by keys; **Use for test-plan** | One more export, of the two picks left; "2 ready"; no test-plan row; **Download** shows |
 | 3 | **Edit Kit**; the same for a11y-check, but **Clear Kit** before **Use for a11y-check** | The review closes; no export |
-
-</details>
-<details>
-<summary>L78. Resume Kit focuses Kit · N once a held List is in</summary>
-
-**Why:** focus could land nowhere, or jump to the Kit line after the person left<br>
-**Test:** `test_kits.py::test_resume_kit_focuses_kit_line_once_a_held_list_is_in`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L73; **Testing**, add; **Differences**; hold the List's read; **Share setup…**; **Resume Kit** | Kit · N has no focus yet |
-| 2 | Let the read come | Focus is on **Kit · 3**, which is open |
-| 3 | Again, but open the Overview before the read comes; then the List | The List draws; **Kit · 3** has no focus |
 
 </details>
 <details>
@@ -1848,17 +1672,16 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>L81. The project menu shows whole in Share setup… and the Kit's chooser</summary>
+<summary>L81. The project menu shows whole in the Kit's chooser</summary>
 
 **Why:** the Kit line's style could cut the project menu to a sliver, so no project could be seen or pressed<br>
-**Test:** `test_kit_draft.py::test_the_project_menu_shows_whole_in_share_setup_and_the_kit_chooser`<br>
+**Test:** `test_kit_draft.py::test_the_project_menu_shows_whole_in_the_kit_chooser`<br>
 **Browsers:** all three, every night, 390 and 1280 px wide
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L69, under All projects. **Share setup…**; Enter on the project menu | The first project row is what a pointer at its centre hits |
-| 2 | Esc twice; pick **UI & design**; **Choose project and client…**; Enter on the project menu | The same |
-| 3 | Esc; Enter on the project menu; Down; Enter | The project is picked; focus stays on the project menu |
+| 1 | Setup as L69, under All projects. Pick **UI & design**; **Choose project and client…**; Enter on the project menu | The first project row is what a pointer at its centre hits |
+| 2 | Esc; Enter on the project menu; Down; Enter | The project is picked; focus stays on the project menu |
 
 </details>
 <details>
@@ -1907,14 +1730,14 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 **Why:** while a rescan's reads were on their way, **Download** still saved the document made before it<br>
 **Test:** `test_kits.py::test_a_rescan_drops_the_document_before_its_reads_end`<br>
-**Browsers:** all three, every night; through **Review Kit** and through **Share setup…**
+**Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as L73; **Testing**, add; **Review Kit** (or **Share setup…**, tick the three, **Make Kit**) | "3 ready"; **Download** |
+| 1 | Setup as L73; **Testing**, add; **Review Kit** | "3 ready"; **Download** |
 | 2 | Edit test-plan; hold the reads of projects; **Rescan**; click where **Download** was; focus it, Enter, Space | No download; **Download** is hidden |
 | 3 | **Review Kit** in the review, by mouse and by Enter | It waits: no export; the review stays |
-| 4 | Let the reads come; **Review Kit** (or **Make Kit**); **Download** | "2 ready · 1 left out"; the file is the answer's text, without test-plan |
+| 4 | Let the reads come; **Review Kit**; **Download** | "2 ready · 1 left out"; the file is the answer's text, without test-plan |
 
 </details>
 <details>
@@ -1972,19 +1795,19 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 <details>
 <summary>L93. The Kit's action stands next to Task</summary>
 
-**Why:** the action stood about 610 px from **Task**, many Tabs away, and the head moved when it took **Share setup…**'s place<br>
+**Why:** the action stood about 610 px from **Task**, many Tabs away, and the head's buttons moved<br>
 **Test:** `test_kit_draft.py::test_the_bulk_action_stands_next_to_task`<br>
 **Browsers:** all three, every night, 390 and 1280 px wide
 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as L69. Note where **+ Add**, **Map** and **List** stand | — |
-| 2 | Pick **UI & design** by keys; Tab | Focus is on **Choose project and client…**; **Share setup…** is not shown; the head buttons have not moved |
+| 2 | Pick **UI & design** by keys; Tab | Focus is on **Choose project and client…**; the head buttons have not moved |
 | 3 | Enter; **Claude Code**; **Choose**; focus **Task**, Tab | **Add 4 to Kit** has focus |
 | 4 | **Rescan** | The List is drawn again; **Add 4 to Kit** keeps focus and is still one Tab from **Task** |
 | 5 | — | At 1280 px its centre is within 200 px of **Task**'s. At 390 px it is under **Task**, inside the window, above the List, over no row |
 | 6 | Enter | **All added**; **Kit · 4**; the Kit line and the List have not moved; nor has the head |
-| 7 | **All items** | **Share setup…** shows; no Kit action; the head buttons are where they were |
+| 7 | **All items** | No Kit action; the head buttons are where they were |
 
 </details>
 <details>
@@ -2011,24 +1834,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as L94, the answer held | **Edit Kit** alone in the foot's first row; no **Download** |
 | 2 | The answer fails | The same, with Try again |
 | 3 | Hide every foot button for a moment | The foot takes no height |
-| 4 | **Try again**, its answer giving 49 ready and one left out | **Download** and **Edit Kit** in the panel's view, not scrolled; the left-out row too |
+| 4 | **Try again**, its answer giving 49 ready and one left out | **Download** and **Edit Kit** in the panel's view, not scrolled; the left-out row too; the foot is opaque, in the panel's colour |
 | 5 | Shift+Tab from **Download** to **Technical details** | It is fully above the foot |
-
-</details>
-<details>
-<summary>L95. Pick skills by task… from Share setup…</summary>
-
-**Why:** a person in **Share setup…** could not tell that the List gathers skills by task<br>
-**Test:** `test_kit_draft.py::test_pick_skills_by_task_from_share_setup`<br>
-**Browsers:** all three, every night; by mouse and by keys
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L69. Library's Map under All projects; **Share setup…**; atlas in its project menu | **Pick skills by task…** shows; the page is still on All projects |
-| 2 | Tick an item, then untick it | It hides, then shows again |
-| 3 | **Pick skills by task…** | The panel closes; Library → List in atlas (in the address); the **Task** menu is open and has focus |
-| 4 | Esc | The menu closes; focus is on **Task**; the same List and rows |
-| 5 | **UI & design** | **Add 4 to Kit**; "From atlas · Claude Code": the panel's client is the Kit's |
 
 </details>
 
@@ -2271,7 +2078,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Filter by kind of work</b> · 6</summary>
+<summary><b>Filter by kind of work</b> · 7</summary>
 
 <details>
 <summary>L117. Each kind keeps the same skills as the List</summary>
@@ -2348,18 +2155,30 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>L122. The funnel is the map's; Share and Add are icons</summary>
+<summary>L122. The funnel is the map's, and Add is an icon</summary>
 
-**Why:** the filter could show where it does nothing, or the head's icons could lose their names.<br>
-**Test:** `test_library_filter.py::test_the_funnel_is_the_maps_and_the_head_buttons_are_icons`<br>
+**Why:** the filter could show where it does nothing, or the head's icon could lose its name.<br>
+**Test:** `test_library_filter.py::test_the_funnel_is_the_maps_and_add_is_an_icon`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Open the Library map | No line under the title |
-| 2 | Press **Share setup…**, then Escape | An icon with that spoken name and title, no words; **Share setup** opens, then closes |
-| 3 | Press **+ Add**, then Escape | An icon named "Add plugins, skills or servers from the catalogs", no words; the add panel opens, then closes |
-| 4 | Press List, then Map; then open Gateway, Overview, Context and Changes | The List has its line under the title and no funnel; the Map has the funnel; no other page has it |
+| 2 | Press **+ Add**, then Escape | An icon named "Add plugins, skills or servers from the catalogs", no words; the add panel opens, then closes |
+| 3 | Press List, then Map; then open Gateway, Overview, Context and Changes | The List has its line under the title and no funnel; the Map has the funnel; no other page has it |
+
+</details>
+<details>
+<summary>L124. The Library's head has no way to share</summary>
+
+**Why:** a Kit would be built in two places<br>
+**Test:** `test_library_filter.py::test_the_library_head_has_no_share_setup`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library map, then the List | The head has **+ Add**, **Map** and **List** only |
+| 2 | On the List pick **Docs** in **Task** | The Kit's action stands in the toolbar; the head is the same |
 
 </details>
 
@@ -2376,6 +2195,1171 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 - The map link's **×**
 - Unknown cells and the faint **—** say why
 - What your organization turns off in Claude Code shows **Off** with its reason and no switch
+
+</details>
+
+## Kits
+
+85 cases with a test · 0 with no test yet.
+
+<details>
+<summary><b>The shelf</b> · 6</summary>
+
+<details>
+<summary>K1. The shelf lists each kind of work with its count</summary>
+
+**Why:** a person could not see what they can make a Kit from<br>
+**Test:** `test_kits_page.py::test_the_shelf_lists_kinds_with_counts`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with the nine skills of L69 in ~/.claude/skills. Open Kits in atlas | **From your skills** with **UI & design**, 4 skills, and **New Kit**; the client pill holds Claude Code (pressed), Codex and Cursor |
+| 2 | Click **Codex** | Codex is pressed; no UI & design card, **New Kit** stays; no question |
+
+</details>
+<details>
+<summary>K2. All projects asks for a project</summary>
+
+**Why:** cards of no project would start a Kit that cannot be made<br>
+**Test:** `test_kits_page.py::test_all_projects_asks_for_a_project`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Kits with All projects | "Choose a project." and no card |
+
+</details>
+<details>
+<summary>K3. A direct load shows empty places, then the cards</summary>
+
+**Why:** the page would ask for a project that the address already names<br>
+**Test:** `test_kits_page.py::test_a_direct_load_shows_empty_places_until_the_cards_come`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Load the page at Kits in atlas while the list of projects is held back | **From your skills** over three empty places; no "Choose a project." |
+| 2 | Let the list of projects through | The cards show, no empty place is left |
+
+</details>
+<details>
+<summary>K4. A failed read says so and tries again</summary>
+
+**Why:** an error would look like a project with no skills<br>
+**Test:** `test_kits_page.py::test_a_failed_read_says_so_and_tries_again`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Pick website while the read of its items fails | "Could not read the items." |
+| 2 | Let reads work and click **Try again** | **New Kit** shows |
+
+</details>
+<details>
+<summary>K5. The cards stand in one column in a narrow window</summary>
+
+**Why:** a card could stick out of a phone-wide window<br>
+**Test:** `test_kits_page.py::test_the_cards_stand_in_one_column_in_a_narrow_window`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1, 390 px wide | All cards start at one left edge and stay inside the window |
+
+</details>
+<details>
+<summary>K74. A client whose skills need their own press still offers New Kit</summary>
+
+**Why:** the page would say there is nothing, and hide the way to those skills<br>
+**Test:** `test_kits_page.py::test_a_client_whose_skills_need_their_own_press_still_offers_new_kit`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1, with no plugin and one skill whose name another source has too | Only **New Kit**; no "No plugins or skills here." |
+| 2 | Click **New Kit** and the skill's plus | The row says why no group press takes it; the Kit counts 1 |
+| 3 | Take it out, click **Kits** over the title, take the skill away and click **Rescan** | "No plugins or skills here." and no card |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>One Kit at a time</b> · 8</summary>
+
+<details>
+<summary>K6. Another project asks before it clears a Kit</summary>
+
+**Why:** a person would lose the picks, or carry them into another project<br>
+**Test:** `test_kits_page.py::test_another_project_asks_before_clearing_a_kit`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **UI & design**, then **Kits** over the title | The Kit's card says UI & design, 4 items |
+| 2 | Pick website in the top bar | "Clear this Kit and switch?" in place of the cards |
+| 3 | Click **Cancel** | atlas is back, and the Kit's card with 4 items |
+| 4 | Pick website again and click **Clear and switch** | website's shelf shows, with no Kit card |
+
+</details>
+<details>
+<summary>K7. The question shows over an open Kit too</summary>
+
+**Why:** a Kit left open would stay on screen for the wrong project<br>
+**Test:** `test_kits_page.py::test_the_question_shows_over_the_build_screen_too`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **UI & design**, then pick website | "Clear this Kit and switch?" |
+| 2 | Click **Cancel** | The question goes; the title is still UI & design |
+
+</details>
+<details>
+<summary>K8. Another client, card or New Kit asks first</summary>
+
+**Why:** a press on the shelf would drop the picks without a word<br>
+**Test:** `test_kits_page.py::test_another_client_or_card_asks_before_clearing_a_kit`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **UI & design**, then **Kits** over the title | The Kit's card shows |
+| 2 | Click **Codex**, **Testing** and **New Kit**, with **Cancel** after each | Each asks, with focus on **Clear and switch**; **Cancel** gives focus to the Kit's card, and Claude Code stays pressed |
+| 3 | Click **Codex**, then **Clear and switch** | Codex is pressed and has the focus; no Kit card |
+
+</details>
+<details>
+<summary>K9. An empty Kit goes without a question</summary>
+
+**Why:** a person would be asked to clear nothing<br>
+**Test:** `test_kits_page.py::test_an_empty_kit_goes_without_a_question`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **New Kit** | The title is atlas |
+| 2 | Click **Kits** over the title | The shelf shows, focus on **New Kit**, no Kit card |
+
+</details>
+<details>
+<summary>K10. A Kit whose client is gone offers only Clear Kit</summary>
+
+**Why:** a Kit that can no longer be made would look ready<br>
+**Test:** `test_kits_page.py::test_a_kit_whose_client_is_gone_offers_only_clear`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **UI & design**, then **Kits** over the title | The Kit's card shows |
+| 2 | Turn Claude Code off (the clients' answer is changed in the test) and click **Rescan** | "Its project or client is not here any more." with **Clear Kit** as the only button |
+| 3 | Click **Clear Kit** | The shelf shows, on Codex |
+
+</details>
+<details>
+<summary>K11. The shelf posts nothing</summary>
+
+**Why:** a look at the shelf could send or change something<br>
+**Test:** `test_kits_page.py::test_the_shelf_posts_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **New Kit**, then **Kits** over the title | Only GET requests were sent |
+
+</details>
+<details>
+<summary>K12. The client pill names the client in force while a project is read</summary>
+
+**Why:** the pill could name a client the cards are not for<br>
+**Test:** `test_kits_page.py::test_the_pill_keeps_the_client_in_force_while_a_project_is_read`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Pick website and hold the read of the projects | The page waits, faded |
+| 2 | Focus **Codex** and press Enter | Claude Code stays pressed |
+
+</details>
+<details>
+<summary>K69. Leaving Kits and a reload keep nothing</summary>
+
+**Why:** a Kit's names would stay in the address or the browser<br>
+**Test:** `test_kits_page.py::test_leaving_kits_and_a_reload_keep_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. In a **New Kit** with its own name and **Include files** on add brandkit, then open the Library | Nothing new in the address, the history, cookies or storage holds the skill's id, the names or the Kit's text; the page sent only the question to Kitden on this computer |
+| 2 | Reload the page and open Kits | No Kit on the shelf; a **New Kit** is empty |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>The builder</b> · 10</summary>
+
+<details>
+<summary>K13. A plus puts a skill in the Kit, a second press takes it out</summary>
+
+**Why:** a pick could not be made or undone<br>
+**Test:** `test_kits_page.py::test_a_plus_puts_a_skill_in_the_kit_and_a_second_press_takes_it_out`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **New Kit**, then the plus beside design-tokens | The skill stands in the Kit's column; the Kit counts 1 |
+| 2 | Click it again | The plus is back; the Kit counts 0 |
+
+</details>
+<details>
+<summary>K14. A card opens the builder with its skills in</summary>
+
+**Why:** a person would pick the card's skills once more<br>
+**Test:** `test_kits_page.py::test_a_card_opens_the_builder_with_its_skills_in`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **UI & design** | Claude Code on the left, Kit on the right with 4; the group's four skills are in |
+
+</details>
+<details>
+<summary>K15. A failed read keeps the picks, and empty rows stand while it runs again</summary>
+
+**Why:** a failed read would cost the picks<br>
+**Test:** `test_kits_page.py::test_a_failed_read_keeps_the_picks_and_empty_rows_stand_while_it_runs_again`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **UI & design**, then **Rescan** while the read of the items fails | "Could not read the items." and no rows |
+| 2 | Click **Try again** and hold the read | Three empty rows |
+| 3 | Let the read end | The rows show, the four skills still in |
+
+</details>
+<details>
+<summary>K16. A group's button and Select all take their rows in and out</summary>
+
+**Why:** a person would press every row<br>
+**Test:** `test_kits_page.py::test_a_group_button_and_select_all`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **New Kit**, then the button beside UI & design | The Kit counts 4; the button now removes the group |
+| 2 | Click it again | The Kit counts 0 |
+| 3 | Click **Select all** | Every row is in; the words are **Clear selection** |
+| 4 | Click **Clear selection** | No row is in; the words are **Select all** |
+
+</details>
+<details>
+<summary>K17. A skill of two kinds turns in both groups</summary>
+
+**Why:** one skill could look both in and out, or count twice<br>
+**Test:** `test_kits_page.py::test_a_skill_with_two_kinds_turns_in_both_groups`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1, with design-tokens corrected to UI & design and Testing. Click **New Kit**, then its plus in the first group | Both of its rows are in; the Kit counts 1 |
+| 2 | Click its cell in the second group | Both are out; the Kit counts 0 |
+
+</details>
+<details>
+<summary>K18. A pick keeps the other rows and the focus</summary>
+
+**Why:** a pick would draw the page again and lose the focus<br>
+**Test:** `test_kits_page.py::test_a_pick_keeps_the_other_rows_nodes`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **New Kit**, focus the plus beside design-tokens and press Enter | Its arrow turns into a check; the title and the other rows are the same nodes; the focus stays on it |
+| 2 | Click **Rescan** | Still the same nodes, and the skill is in |
+
+</details>
+<details>
+<summary>K78. A row pressed while the page gets new data goes in</summary>
+
+**Why:** the page would draw again under the mouse, and the press would do nothing<br>
+**Test:** `test_kits_page.py::test_a_row_pressed_while_a_read_ends_goes_in`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **New Kit**, then **Rescan** with the read of the map held back | — |
+| 2 | Hold the mouse button down on the plus beside design-tokens and let the read end | The page does not draw |
+| 3 | Release the mouse button | The skill is in; then the page draws with the new data, and it is still in |
+
+</details>
+<details>
+<summary>K19. The Kit stays after a visit to the Library</summary>
+
+**Why:** a look elsewhere would cost the picks<br>
+**Test:** `test_kits_page.py::test_the_kit_stays_after_a_visit_to_the_library`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **New Kit**, the plus beside design-tokens, and **Library** at once | The Library shows |
+| 2 | Click **Kits** | The skill is in, with a whole check; the Kit counts 1 |
+
+</details>
+<details>
+<summary>K20. Past fifty a press adds none and says why</summary>
+
+**Why:** a Kit would be cut short without a word<br>
+**Test:** `test_kits_page.py::TestPastFifty::test_past_fifty_a_bulk_press_adds_none`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: 51 skills of one kind in ~/.claude/skills. Open Kits in atlas and click **Testing**, 51 skills | None is in; the foot says "0 selected. Choose up to 50 more." |
+| 2 | Add one and take it out | The foot's words go |
+| 3 | Click **Select all**, and later the button beside Testing | None is added; the words are back each time |
+| 4 | Add 50, then press one more plus | It stays out; the foot says "50 selected, the most a Kit holds." |
+| 5 | Press it again | A screen reader hears the same words again |
+
+</details>
+<details>
+<summary>K21. A row says why it cannot go in</summary>
+
+**Why:** a skill would be missing from the Kit with no reason<br>
+**Test:** `test_kits_page.py::test_a_row_says_why_it_cannot_go_in`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1; the read of the items is changed: design-tokens has a second source, frontend-design is off. Click **New Kit** | Words under both rows; frontend-design has no plus |
+| 2 | Click the button beside UI & design | The Kit counts 2: neither is in |
+| 3 | Click the plus beside design-tokens | The Kit counts 3; its words go |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>The Kit's file</b> · 61</summary>
+
+<details>
+<summary>K22. A card and Download make a Kit file</summary>
+
+**Why:** a Kit would take more than two presses, or the file would not be what the server made<br>
+**Test:** `test_kits_page.py::test_a_card_and_download_make_a_kit_file`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: sandbox A, a sender's home with a public skill (review), a hand copy of one (lint), a private skill and a public plugin. Open Kits in website and click **Other** | The builder shows; **Download** comes on |
+| 2 | Click **Download** | kitden-kit-other.json holds the server's text, byte for byte |
+
+</details>
+<details>
+<summary>K23. A private skill is left out with its reason</summary>
+
+**Why:** a person would think the skill went along<br>
+**Test:** `test_kits_page.py::test_a_private_skill_is_left_out_with_its_reason`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. In a **New Kit** add review and the private skill | The private skill says "Left out · No public reference"; the foot says "1 ready · 1 left out"; no row moved |
+| 2 | Click **Download** | The file holds review only |
+| 3 | Take review out | "None of these items can be shared."; **Download** is off |
+
+</details>
+<details>
+<summary>K24. Include files marks what goes as files before Download</summary>
+
+**Why:** a private text could leave without a word<br>
+**Test:** `test_kits_page.py::test_include_files_marks_what_goes_as_files_before_download`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. Add review and the private skill, turn **Include files** on and hold the answer | **Download** is off |
+| 2 | Let the answer in | The row says "Files included · 1 file", the foot "1 ready · 1 as files"; **Download** is on |
+| 3 | Start another **New Kit** | The switch is off |
+
+</details>
+<details>
+<summary>K25. A copy that is not on this computer goes as files and says so</summary>
+
+**Why:** the row would name a public copy while the file holds the text<br>
+**Test:** `test_kits_page.py::test_a_copy_not_on_this_computer_goes_as_files_and_says_so`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. Add lint and choose its public copy in its Details | "Left out · This public copy is not on this computer yet" |
+| 2 | Turn **Include files** on | "Files included · 1 file"; **Download** is on |
+
+</details>
+<details>
+<summary>K26. Nothing leaves this computer before Download from GitHub</summary>
+
+**Why:** a pick could contact GitHub with no yes<br>
+**Test:** `test_kits_page.py::test_no_request_leaves_this_computer_before_the_github_button`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K25, step 1 | **Download from GitHub** comes only with the copy; **Download** is off |
+| 2 | Add review | The page says Kitden will contact GitHub; no address outside was asked |
+| 3 | Press **Download from GitHub** | lint says "Matches this public copy"; the button goes and **Download** has the focus |
+
+</details>
+<details>
+<summary>K70. A public skill and a plugin go, a private skill stays</summary>
+
+**Why:** a private skill could reach the file, or the file could differ from what the server made<br>
+**Test:** `test_kits_page.py::test_share_a_public_skill_and_plugin_and_leave_a_private_skill_out`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. In a **New Kit** add review, team-tools and the private skill | "1 ready · 2 left out"; the request holds only the project, the client and the item ids |
+| 2 | In team-tools' Details choose its public copy | The request adds the choice, with no yes to download; "2 ready · 1 left out" |
+| 3 | Click **Download** | kitden-kit-website.json holds the server's text, byte for byte: review and team-tools, nothing of the private skill |
+| 4 | The client shows the plugin as Team Studio. Click **Rescan** and open its **Technical details** | Its repository and the Kit file's name |
+
+</details>
+<details>
+<summary>K71. Include files packs your own skills and leaves a secret out</summary>
+
+**Why:** a skill with a token could leave the computer<br>
+**Test:** `test_kits_page.py::test_include_files_packs_an_own_skill_and_leaves_a_secret_out`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22, with lint changed by hand and a skill tok whose notes hold a token. Add review, lint, the private skill and tok; turn **Include files** on | The request adds the switch and the name "website"; "1 ready · 2 as files · 1 left out"; tok says "Left out · May hold a secret" |
+| 2 | Click **Download** | kitden-kit-website.json holds the server's text, byte for byte, named "website", without the token |
+
+</details>
+<details>
+<summary>K72. A second press while asking sends nothing, and a late answer shows nothing</summary>
+
+**Why:** a double press could ask GitHub twice, or an old answer could stay after a rescan<br>
+**Test:** `test_kits_page.py::test_a_second_press_while_asking_sends_nothing_and_a_late_answer_leaves_no_rows`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K25, step 1. Hold the answer, press **Download from GitHub**, then press it again | One request, with the yes; the button is off, and Details offer no **Choose a public copy…** |
+| 2 | Click **Rescan**, then let the answer in | No count and no words on the row; **Download** is off |
+| 3 | Let the rescan end | One more request, without the yes; lint says "Matches this public copy"; **Download** is on |
+
+</details>
+<details>
+<summary>K27. Ten quick picks send one request</summary>
+
+**Why:** each press would make the server work again<br>
+**Test:** `test_kits_page.py::test_ten_quick_picks_send_one_export_request`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. In a **New Kit** press ten pluses at once | One request with ten items |
+
+</details>
+<details>
+<summary>K28. A new name asks nothing without files, and once with them</summary>
+
+**Why:** a file with files could carry the old name<br>
+**Test:** `test_kits_page.py::test_a_rename_without_files_asks_nothing_and_with_files_asks_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. Change the name of a Kit | Nothing is asked; the file is named from the new name |
+| 2 | Turn **Include files** on and change the name again | One more request; the file holds the new name |
+
+</details>
+<details>
+<summary>K29. A refused name says so and names no file</summary>
+
+**Why:** a name would be dropped without a word<br>
+**Test:** `test_kits_page.py::test_a_refused_name_says_so_and_names_no_file`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. Give a name of 61 letters, then one like a password | "This name cannot be used.", then "This name may hold a secret."; the file is kitden-kit.json |
+| 2 | Clear the name | No words; the file is kitden-kit.json |
+
+</details>
+<details>
+<summary>K30. No request starts during a rescan</summary>
+
+**Why:** the file would be made from the old setup<br>
+**Test:** `test_kits_page.py::test_no_export_starts_during_a_rescan`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. Click **Rescan** and hold it; add the private skill and turn **Include files** on | No request goes; **Download** is off |
+| 2 | Let the scan end | One request, after the page read its rows; **Download** is on |
+
+</details>
+<details>
+<summary>K31. An answer from before a scan never turns Download on</summary>
+
+**Why:** an old file could be saved<br>
+**Test:** `test_kits_page.py::test_an_answer_from_before_a_scan_never_enables_download`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. Add review, hold the answer, click **Rescan** and hold it; let the answer in | **Download** stays off |
+| 2 | Let the scan end | A new request; **Download** is on |
+
+</details>
+<details>
+<summary>K32. A read from before a scan does not end the wait</summary>
+
+**Why:** two reads at once could let an old file through<br>
+**Test:** `test_kits_page.py::test_a_read_from_before_a_scan_does_not_end_the_wait`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. While the page reads the setup, a scan starts; the read ends; add lint | No request goes; **Download** is off |
+| 2 | The scan ends | **Download** is on |
+
+</details>
+<details>
+<summary>K33. A failed read keeps the Kit waiting until it works</summary>
+
+**Why:** **Download** could stay off for good<br>
+**Test:** `test_kits_page.py::test_a_failed_read_of_the_rows_keeps_the_kit_waiting_until_it_works`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. Click **Rescan** while the read of the items fails | "Could not read the items."; no request goes |
+| 2 | Click **Try again** | The rows are back; one request; **Download** is on |
+
+</details>
+<details>
+<summary>K34. A scan seen from another page ends the wait on the way back</summary>
+
+**Why:** **Download** could stay off for good<br>
+**Test:** `test_kits_page.py::test_a_scan_seen_from_another_page_lets_the_kit_go_on_its_return`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. Go to Changes and click **Rescan**, then **Kits** | **Download** is on |
+
+</details>
+<details>
+<summary>K35. No Kit starts from the cards of before a scan</summary>
+
+**Why:** a Kit could hold items that are not there<br>
+**Test:** `test_kits_page.py::test_no_kit_starts_from_the_cards_of_before_a_scan`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1, with a Kit. Click **Testing**; while the question shows click **Rescan** and hold it; click **Clear and switch** | The Kit is gone; the cards take no press |
+| 2 | Let the scan end and click **Testing** | The Kit opens |
+
+</details>
+<details>
+<summary>K36. A direct load reads the items once</summary>
+
+**Why:** the page would be slower than it needs to be<br>
+**Test:** `test_kits_page.py::test_a_direct_load_reads_the_items_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Reload the page | The items were asked for once |
+
+</details>
+<details>
+<summary>K37. A picked skill that is gone says so</summary>
+
+**Why:** the Kit would hold an item nobody can see or take out<br>
+**Test:** `test_kits_page.py::test_a_picked_skill_that_is_gone_says_so`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review, lint and the private skill in. Delete the two and click **Rescan** | Both keep their place in the Kit's column, with "Left out · Not in this project and client" |
+| 2 | Press Enter on lint | The Kit counts 2; the row has no button; the focus is on another one |
+| 3 | Click **Select all**, then **Clear selection** | The Kit counts 0 |
+
+</details>
+<details>
+<summary>K38. An answer keeps the focus and a name being typed</summary>
+
+**Why:** letters would be lost<br>
+**Test:** `test_kits_page.py::test_an_answer_keeps_focus_and_a_name_being_typed`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. Add review, hold the answer, type three letters in the name, let the answer in | The letters and the focus are still there |
+
+</details>
+<details>
+<summary>K39. A failed request offers Try again, a lost place only Clear Kit</summary>
+
+**Why:** a person would have no way on<br>
+**Test:** `test_kits_page.py::test_a_failed_export_offers_try_again_and_a_lost_place_only_clear`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. The request fails | The server's words and **Try again**; **Download** is off |
+| 2 | Press **Try again** | "1 ready"; **Download** has the focus |
+| 3 | The next request says the place is gone | The server's words and only **Clear Kit** |
+| 4 | Click it | The shelf |
+
+</details>
+<details>
+<summary>K40. Presses while an answer is out end in the last state</summary>
+
+**Why:** the rows and the file would not match<br>
+**Test:** `test_kits_page.py::test_presses_while_an_answer_is_out_end_in_the_last_state`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. Add review, hold the answer and press lint's plus three times; let the answer in while the next one is held | No words on the rows and no count; **Download** is off |
+| 2 | Let the next answer in | review and lint are in; one more request went |
+
+</details>
+<details>
+<summary>K41. The demo builds a Kit and offers no GitHub button</summary>
+
+**Why:** the demo could contact GitHub<br>
+**Test:** `test_kits_page.py::test_the_demo_builds_a_kit_and_offers_no_github_button`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Pick **Cursor**, click **New Kit**, add code-review and ui-polish | "1 ready · 1 left out"; no **Download from GitHub** |
+| 2 | Open ui-polish's Details | "Left out · No public reference"; no **Choose a public copy…** |
+| 3 | Click **Download** | The file names code-review |
+
+</details>
+<details>
+<summary>K42. A read that starts in a scan does not end the wait</summary>
+
+**Why:** a file made from the old setup could be saved<br>
+**Test:** `test_kits_page.py::test_a_read_that_starts_in_a_scan_does_not_end_the_wait`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. A scan starts, and the gateway's tools make the page read everything meanwhile | No request goes; **Download** is off |
+| 2 | The scan ends | **Download** is on |
+
+</details>
+<details>
+<summary>K43. A break in the event stream during a scan does not hold the Kit</summary>
+
+**Why:** **Download** could stay off for good<br>
+**Test:** `test_kits_page.py::test_a_stream_that_breaks_in_a_scan_does_not_hold_the_kit`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. A scan starts and the page's event stream breaks | **Download** is off |
+| 2 | The stream opens again | The page reads everything; **Download** is on |
+
+</details>
+<details>
+<summary>K44. A Rescan with no answer does not hold the Kit</summary>
+
+**Why:** **Download** and **New Kit** could stay off for good<br>
+**Test:** `test_kits_page.py::test_a_rescan_with_no_answer_does_not_hold_the_kit`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. Click **Rescan** while its request fails | The scan line says "error" until the page draws its new rows; **Download** comes back on |
+| 2 | Click **Kits** over the title | **New Kit** can be pressed |
+
+</details>
+<details>
+<summary>K45. A pick that can no longer go in keeps its row and says why</summary>
+
+**Why:** the page would say that an installed skill is not installed<br>
+**Test:** `test_kits_page.py::test_a_pick_that_can_no_longer_go_in_keeps_its_row_and_says_why`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review and lint in. Turn lint off for Claude Code and click **Rescan** | lint has one row, still in the Kit, with "Turned off here" and "Left out · No public reference" |
+| 2 | Press Enter on it | The Kit counts 1; the row keeps its words and has no button; the focus is on the next one |
+
+</details>
+<details>
+<summary>K46. A pick hidden by a second copy stays on its one row</summary>
+
+**Why:** the page would say that an installed skill is not installed, and show it twice<br>
+**Test:** `test_kits_page.py::test_a_pick_hidden_by_a_second_copy_stays_on_its_one_row`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with a skill of the project in. Add a skill with the same name to the home folder and click **Rescan** | One row, in the Kit, with "Left out · Another copy with this name loads instead" |
+| 2 | Click it | The Kit counts 0 |
+| 3 | Click it again | The Kit counts 1: the copy that loads now, and only that one |
+
+</details>
+<details>
+<summary>K47. The all presses count a pick hidden by a second copy once</summary>
+
+**Why:** both copies could end up in the Kit<br>
+**Test:** `test_kits_page.py::test_all_presses_count_a_pick_hidden_by_a_second_copy_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K46. Click **Select all** | Each row is in the Kit once; the picked copy stays |
+| 2 | Click **Clear selection** | The Kit counts 0 |
+
+</details>
+<details>
+<summary>K48. A file's text can be read in Details before Download</summary>
+
+**Why:** a private text could leave unread<br>
+**Test:** `test_kits_page.py::test_a_file_text_can_be_read_in_details_before_download`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. Add review and the private skill, turn **Include files** on and click "Files included · 1 file" under the private skill | Its Details show the file's name, size and exact text, spaces and empty lines too; no row moved |
+| 2 | Click **Close** | The focus is back on the words |
+| 3 | Open review's Details by keys, then **Technical details**; press Escape | Its repository, commit and folder, no other item's, and the Kit file's name; the focus is back on its words |
+| 4 | Click **Download** | The file holds the text that was shown |
+
+</details>
+<details>
+<summary>K49. Open Details follow the new answer</summary>
+
+**Why:** the text on screen would not be the text in the file<br>
+**Test:** `test_kits_page.py::test_open_details_follow_the_new_answer`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K48, the private skill's Details open. Turn **Include files** off and hold the answer | The text is gone and a wait shows; **Download** is off |
+| 2 | Let the answer in | "Left out · No public reference" |
+| 3 | Turn the switch on, then click **Rescan** and hold it | The wait again, and the text only after the scan |
+| 4 | Take the skill out of the Kit by keys | Its Details close; the focus stays on its plus |
+
+</details>
+<details>
+<summary>K50. Choosing a public copy sends the name only on Search</summary>
+
+**Why:** a private name could leave without a press<br>
+**Test:** `test_kits_page.py::test_choosing_a_public_copy_sends_the_name_only_on_search`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K23. In the private skill's Details click **Choose a public copy…**, then a source and a filter | The name is in the search box; no **Sources**; no search went |
+| 2 | Click **Search** | One search, with that name |
+| 3 | Click **Back** | The Details again, the focus on their button; the Kit was not asked for again |
+| 4 | Open the catalog again and take the skill out of the Kit | The panel closes |
+
+</details>
+<details>
+<summary>K51. A chosen copy reads as the server says</summary>
+
+**Why:** the page would name a copy nobody checked<br>
+**Test:** `test_kits_page.py::test_a_chosen_copy_reads_as_the_server_says`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with lint in. Choose its public copy | "Left out · This public copy is not on this computer yet" on the row and in Details; **Download from GitHub** shows |
+| 2 | Turn **Include files** on, then off | "Files included · 1 file" with the text in Details, then as before |
+| 3 | Click **Download from GitHub** | "Matches this public copy", and its fields under **Technical details** |
+
+</details>
+<details>
+<summary>K52. A copy chosen during a Rescan waits for it</summary>
+
+**Why:** the file would be made from the setup before the scan<br>
+**Test:** `test_kits_page.py::test_a_copy_chosen_during_a_rescan_waits_for_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with lint in and its public copy found. Click **Rescan**, hold it, click **Use for lint** | A wait in Details; no request goes |
+| 2 | Let the scan end | One request, with the chosen copy |
+
+</details>
+<details>
+<summary>K53. A chosen public copy stays after a later pick</summary>
+
+**Why:** a yes to GitHub would be asked for again, or the copy lost<br>
+**Test:** `test_kits_page.py::test_a_chosen_public_copy_stays_after_a_later_pick`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K51 after **Download from GitHub**. Add review | lint still says "Matches this public copy"; its reference in the file is the same text; no address outside was asked |
+
+</details>
+<details>
+<summary>K54. Details of a held or gone pick are of the picked copy</summary>
+
+**Why:** Details would show another copy's text<br>
+**Test:** `test_kits_page.py::test_details_of_a_held_or_gone_pick_show_the_answer_for_the_picked_copy`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K46. Open its Details and turn **Include files** on | "Left out · Another copy with this name loads instead"; no text |
+| 2 | Delete both copies and click **Rescan** | The row and its Details say "Left out · Not in this project and client" |
+
+</details>
+<details>
+<summary>K55. The files of a pick turned off since can be read too</summary>
+
+**Why:** its text would go into the file with no way to read it<br>
+**Test:** `test_kits_page.py::test_the_files_of_a_pick_turned_off_since_can_be_read_too`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review and lint in and **Include files** on. Turn lint off for Claude Code and click **Rescan** | "Turned off here" and "Files included · 1 file"; its Details show the text |
+
+</details>
+<details>
+<summary>K56. Share link copies a gist address or says why</summary>
+
+**Why:** a link could fail with no reason<br>
+**Test:** `test_kits_page.py::test_share_link_copies_a_gist_address_or_says_why`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with a fake `gh` that cannot make gists. Start a **New Kit** | **Share link** is off |
+| 2 | Add review and click **Share link** | "The GitHub CLI cannot make gists yet.", the command behind **Details**; **Download** is on |
+| 3 | Let the fake `gh` make gists and click **Share link** | "Link copied", **Copy again** and **Open on GitHub**; the clipboard holds the link to the revision, which opens in a new tab |
+| 4 | Add lint | What the page said of the link is gone |
+
+</details>
+<details>
+<summary>K57. A link for an earlier Kit is not copied</summary>
+
+**Why:** a person would send a Kit they had changed since<br>
+**Test:** `test_kits_page.py::test_a_link_for_an_earlier_kit_is_not_copied`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K56, a link copied. Click **Share link**, hold the fake `gh`, add lint, let it answer | "A link was made for an earlier version of this Kit."; the clipboard is as before |
+| 2 | The same, but hold the export, take lint out, let `gh` answer, then let the export go | The same line, still there once **Download** is on again; the clipboard is as before |
+| 3 | The same as step 1, but go to the Library meanwhile | The clipboard is as before; nothing is said |
+| 4 | The same, but clear the Kit for another client meanwhile | The same |
+
+</details>
+<details>
+<summary>K58. A left-out pick turned off since still opens its Details</summary>
+
+**Why:** the real reason and **Choose a public copy…** would be nowhere on the page<br>
+**Test:** `test_kits_page.py::test_a_left_out_pick_turned_off_since_still_opens_its_details`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K23. Turn the private skill off for Claude Code and click **Rescan** | "Turned off here" and, beside it, "Left out · No public reference"; no row moved |
+| 2 | Click the second | Its Details offer **Choose a public copy…** |
+| 3 | Click **Close**, then open them again | The focus was back on the words; they open |
+
+</details>
+<details>
+<summary>K59. New rows after a read keep the focus</summary>
+
+**Why:** a keyboard user would start again from the top<br>
+**Test:** `test_kits_page.py::test_new_rows_after_a_read_keep_the_focus`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in and the focus on its cell. Add a skill to the home folder and rescan from another tab | The new row shows; the focus is still on review's cell |
+
+</details>
+<details>
+<summary>K60. A row whose hidden copy was taken out keeps the focus</summary>
+
+**Why:** the focus would be lost at the next read<br>
+**Test:** `test_kits_page.py::test_a_held_row_taken_out_keeps_the_focus_after_a_read`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K46. Take the pick out by keys, add another skill to the home folder and rescan from another tab | The focus is still on the same cell |
+
+</details>
+<details>
+<summary>K61. Include files takes the words of a refused press away</summary>
+
+**Why:** the foot would not say what goes in as files<br>
+**Test:** `test_kits_page.py::TestPastFifty::test_include_files_takes_the_words_of_a_refused_press_away`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K20 with one skill in. Click the button beside Testing | "1 selected. Choose up to 49 more." |
+| 2 | Turn **Include files** on | "1 as files" |
+
+</details>
+<details>
+<summary>K62. The page never scrolls sideways</summary>
+
+**Why:** a part of the page would be out of sight<br>
+**Test:** `test_kits_page.py::TestLongName::test_no_sideways_scroll`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a skill with a name of 60 letters. Open Kits at 390, 520, 1024 and 1280 px | No sideways scroll |
+| 2 | Open its card, give the Kit a name of 60 letters, the same widths | No sideways scroll; the hover words of the cell are the full name |
+
+</details>
+<details>
+<summary>K63. The foot stays in view in a long list</summary>
+
+**Why:** **Download**, or the row in focus, would be out of sight<br>
+**Test:** `test_kits_page.py::TestLongList::test_the_foot_stays_in_view_in_a_long_list`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: 40 skills of one kind. Open their card at 390 and at 1280 px, scroll to the end | **Download** is in view at the top and at the end |
+| 2 | Go down the rows with Tab, then up with Shift+Tab | The control in focus is never under the foot or the top bar |
+
+</details>
+<details>
+<summary>K64. A Kit is built and saved by keys only</summary>
+
+**Why:** a person without a pointer could not make one<br>
+**Test:** `test_kits_page.py::test_keys_only_build_and_download`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. With Tab and Enter only: **Kits**, **New Kit**, review, the private skill | After each plus the focus is still on it |
+| 2 | Open the private skill's Details, press Escape | The focus is back on its words |
+| 3 | **Include files**, then **Download** | The file holds both |
+
+</details>
+<details>
+<summary>K65. With reduced motion a pick changes at once</summary>
+
+**Why:** the page would move for a person who asked for no motion<br>
+**Test:** `test_kits_page.py::test_reduced_motion_changes_at_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1 with reduced motion on. Start a **New Kit** and add a skill | Nothing on the page is animated; the check and the count are there |
+
+</details>
+<details>
+<summary>K66. The foot has two rows in a narrow window</summary>
+
+**Why:** **Download** would stand alone, the count in a column of single words<br>
+**Test:** `test_kits_page.py::test_the_foot_has_two_rows_in_a_narrow_window`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K23 at 390 px | The count and **Select all**, then **Include files**, **Share link** and **Download** |
+
+</details>
+<details>
+<summary>K67. The words under a row are easy to press</summary>
+
+**Why:** a line of 16 px is easy to miss<br>
+**Test:** `test_kits_page.py::test_the_words_under_a_row_take_a_press_of_24_px`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K23. Press just over or under the words of the private skill | They take the press over 24 px; rows still stand 62 px apart |
+
+</details>
+<details>
+<summary>K68. A row's own reason is whole in a narrow window</summary>
+
+**Why:** a cut reason could be read only with a pointer<br>
+**Test:** `test_kits_page.py::test_a_rows_own_reason_is_whole_in_a_narrow_window`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K46 at 390 px, both copies off, with a long reason | The reason wraps; none of it is cut |
+| 2 | Take the pick out | No row moves |
+
+</details>
+<details>
+<summary>K73. A picked plugin turned off since says what the server does</summary>
+
+**Why:** the row would say a plugin on this computer is not installed<br>
+**Test:** `test_kits_page.py::test_a_picked_plugin_turned_off_since_says_what_the_server_does`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review and team-tools in. Turn the plugin off for Claude Code, hold the export and click **Rescan** | team-tools keeps its place in the Kit's column, with no words |
+| 2 | Let the export go and click the row's words | The row never says "Not installed"; its Details say the same words |
+
+</details>
+<details>
+<summary>K75. A scan that still runs when the event stream opens again keeps the Kit waiting</summary>
+
+**Why:** a file made from the old setup could be saved or shared<br>
+**Test:** `test_kits_page.py::test_a_stream_opened_again_in_a_scan_keeps_the_kit_waiting`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. A scan starts outside this tab; the page's event stream breaks and opens again, or the tab was hidden for over a minute and comes back | No request goes; **Download** and **Share link** are off |
+| 2 | The scan ends | One new request; both are on |
+
+</details>
+<details>
+<summary>K76. A failed Rescan says so</summary>
+
+**Why:** the old setup would look like the result of the scan<br>
+**Test:** `test_kits_page.py::test_a_failed_rescan_says_so`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. Click **Rescan** and answer it with an error; no scan failed on the server | "The scan failed. Showing the setup from before."; **Download** comes back on |
+| 2 | Add lint | "1 ready · 1 left out" |
+| 3 | Click **Rescan** again; the scan works | No such words |
+
+</details>
+<details>
+<summary>K77. Details name the file before Download</summary>
+
+**Why:** a person would see the file's name only after saving it<br>
+**Test:** `test_kits_page.py::test_details_name_the_file_before_download`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review and the private skill in. Open the private skill's Details | Left out, with no **Technical details** |
+| 2 | Open review's **Technical details** | The file's name, kitden-kit-website.json |
+| 3 | Name the Kit Team Kit, then give a name of 61 letters | The fields stay open; kitden-kit-team-kit.json, then kitden-kit.json, as **Download** saves it |
+| 4 | Name it Second and turn **Include files** on | Both items' Details show kitden-kit-second.json |
+| 5 | Take review out and name the Kit Third | The private skill's Details show kitden-kit-third.json, as **Download** saves it |
+
+</details>
+<details>
+<summary>K79. The first press after a return never takes the old file</summary>
+
+**Why:** a text removed while the tab was away could be saved or shared<br>
+**Test:** `test_kits_page.py::test_the_first_press_after_a_return_never_takes_the_old_file`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review and lint in and **Include files** on, focus in the Kit's name. Hide the tab for over a minute, or break its event stream; change lint's text meanwhile, so that a scan runs; come back | The focus is still in the name |
+| 2 | Press **Download**, or **Share link**, at once | Nothing is saved or sent |
+| 3 | Press again when it is on | The file has lint's new text |
+
+</details>
+<details>
+<summary>K80. A scan that fails elsewhere says so and keeps the file back</summary>
+
+**Why:** a file could hold what the person just removed<br>
+**Test:** `test_kits_page.py::test_a_scan_that_fails_elsewhere_says_so_and_keeps_the_file_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K79, lint's Details open. A scan this tab did not ask for fails | "The scan failed. Showing the setup from before.", once; **Download** and **Share link** are off |
+| 2 | Wait until the toast is gone | The foot and lint's Details say the same words; no progress bar |
+| 3 | Add the private skill, then take it out | Both stay off |
+| 4 | Change lint's text; the scan works | **Download** saves the new text; the words are gone |
+
+</details>
+<details>
+<summary>K81. Each tab says a failed scan once</summary>
+
+**Why:** the tab that pressed **Rescan** would say it twice, and another tab not at all<br>
+**Test:** `test_kits_page.py::test_each_tab_says_a_failed_scan_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Two tabs, one with a Kit of review. Click **Rescan** there while the scan fails | Each tab says so once; **Download** and **Share link** are off |
+| 2 | Reload the other tab | It says so again |
+| 3 | Click **Rescan** again; the scan works | **Download** is on |
+
+</details>
+<details>
+<summary>K82. A scan the event stream did not tell of keeps the file back</summary>
+
+**Why:** a file made from the old setup could be saved while a scan runs<br>
+**Test:** `test_kits_page.py::test_a_scan_the_stream_did_not_tell_of_keeps_the_file_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K79. Hide the tab for over a minute, start a slow scan and come back while the new event stream is held | **Download** and **Share link** are off, also after the reads end |
+| 2 | Let the stream open: in the scan, after it, or after it but before the Kit's answer comes | When the scan is over, **Download** saves lint's new text |
+
+</details>
+<details>
+<summary>K83. A press held while the file changes takes nothing</summary>
+
+**Why:** the person has not seen the text that came under the press<br>
+**Test:** `test_kits_page.py::test_a_press_held_while_the_file_changes_takes_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K79. Hold the mouse down on **Download**, or on **Share link**; change lint's text and wait until the button is on again | — |
+| 2 | Let the mouse go | Nothing is saved or sent |
+| 3 | Press again | The file has the new text |
+
+</details>
+<details>
+<summary>K84. Rescan brings the file back when the event stream is dead</summary>
+
+**Why:** both buttons would stay off until a reload, which ends the Kit<br>
+**Test:** `test_kits_page.py::test_rescan_brings_the_file_back_when_the_stream_is_dead`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. A scan starts, and the event stream ends for good | **Download** is off |
+| 2 | Click **Rescan** | **Download** and **Share link** are on; the line under the top bar stops |
+
+</details>
+<details>
+<summary>K85. A press on a row's words opens Details when a read begins under it</summary>
+
+**Why:** the press would do nothing<br>
+**Test:** `test_kits_page.py::test_a_press_on_a_rows_words_opens_details_when_a_read_begins_under_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review and lint in. Hold the mouse down on lint's words while a slow scan starts, then let go | lint's Details open and wait; they do not say the old words |
+| 2 | Close them and press where the words were | Nothing opens |
+| 3 | The scan ends; click lint's words | Its Details say the words |
+
+</details>
 
 </details>
 

@@ -1,0 +1,358 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+// kit-build.js: the Kit builder's rows, groups and shelf cards, from the Library's list and map
+// answers. No page: the fake document is only for the modules it imports.
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
+globalThis.document = { createElement: () => ({}), createElementNS: () => ({}) };
+
+const { buildGroups, buildLine, bulkPress, fullWords, keepCopies, quietAsk, rowPicks, rowView, shelfCards } = await import('../../src/kitden/web/static/js/kit-build.js');
+const { KIT_WHY, roomWords } = await import('../../src/kitden/web/static/js/kit-draft.js');
+const { FILES_IN, fileCount, IN_FILE, LEFT_OUT } = await import('../../src/kitden/web/static/js/kit-share.js');
+const { itemFields } = await import('../../src/kitden/web/static/js/kits-details.js');
+
+const on = { state: 'on' };
+const skill = (name, tasks = [], extra = {}) => ({ id: `row-${name}`, kind: 'skill', name, tasks, cells: { codex: on }, ...extra });
+const answer = { groups: [{ items: [
+  skill('tables', ['docs']),
+  skill('lint', ['testing', 'code-review']),
+  skill('plain'),
+  skill('twin', ['docs'], { same_name: true }),
+  skill('elsewhere', ['docs'], { cells: { 'claude-code': on } }),
+  skill('broken', ['automation']),
+] }] };
+const mapped = (name, kit) => ({ id: `row-${name}`, kind: 'skill', name, by: { codex: 'on' }, items: { codex: [`id-${name}`] }, kit: { codex: kit } });
+const map = { groups: [{ items: [
+  { id: 'row-zeta', kind: 'plugin', name: 'Zeta Studio', plugin: 'zeta@market', technical: { marketplace: 'github.com/o/zeta' }, by: { codex: 'on' }, items: { codex: ['p-zeta'] } },
+  mapped('tables', { id: 'id-tables' }),
+  mapped('lint', { id: 'id-lint' }),
+  mapped('plain', { id: 'id-plain' }),
+  mapped('twin', { id: 'id-twin' }),
+  { ...mapped('elsewhere', null), by: {}, items: {} },
+  mapped('broken', { why: 'No SKILL.md' }),
+  { id: 'row-alpha', kind: 'plugin', name: 'alpha', by: { codex: 'on' }, items: { codex: ['p-alpha'] } },
+] }] };
+const tasksOf = (entry) => entry.tasks;
+const built = () => buildGroups(answer, map, 'codex', tasksOf);
+const rowsOf = (group) => built().find((g) => g.id === group).rows;
+const rowNamed = (group, name) => rowsOf(group).find((r) => r.name === name);
+
+const bulkRow = (id, group = 'docs') => ({ key: `${group}:${id}`, id, kind: 'skill', name: `n-${id}`, why: null, bulk: true });
+const ids = (n, from = 0) => Array.from({ length: n }, (_, at) => `s${from + at}`);
+
+test('plugins stand first, in the map order, under Plugins', () => {
+  const [plugins] = built();
+  assert.equal(plugins.id, 'plugins');
+  assert.equal(plugins.label, 'Plugins');
+  assert.deepEqual(plugins.rows, [
+    { key: 'plugins:row-zeta', id: 'p-zeta', kind: 'plugin', name: 'Zeta Studio', plugin: 'zeta@market', market: 'github.com/o/zeta', why: null, bulk: true, own: 'row-zeta', copies: ['p-zeta'] },
+    { key: 'plugins:row-alpha', id: 'p-alpha', kind: 'plugin', name: 'alpha', plugin: null, market: null, why: null, bulk: true, own: 'row-alpha', copies: ['p-alpha'] },
+  ]);
+});
+
+test('task groups follow TASKS order, then Other; an empty group is left out', () => {
+  assert.deepEqual(built().map((g) => [g.id, g.label]), [
+    ['plugins', 'Plugins'], ['code-review', 'Code review'], ['testing', 'Testing'], ['docs', 'Docs'],
+    ['automation', 'Automation'], ['other', 'Other'],
+  ]);
+  assert.deepEqual(buildGroups({ groups: [] }, { groups: [] }, 'codex', tasksOf), []);
+});
+
+test('a skill not in the client is dropped', () => {
+  assert.equal(built().flatMap((g) => g.rows).some((r) => r.name === 'elsewhere'), false);
+});
+
+test('a skill with a copy gets a plus and joins bulk presses', () => {
+  assert.deepEqual(rowNamed('docs', 'tables'), { key: 'docs:row-tables', id: 'id-tables', kind: 'skill', name: 'tables', why: null, bulk: true, own: 'row-tables', copies: ['id-tables'] });
+});
+
+test('a same-name skill gets a plus that bulk presses skip', () => {
+  assert.deepEqual(rowNamed('docs', 'twin'), { key: 'docs:row-twin', id: 'id-twin', kind: 'skill', name: 'twin', why: KIT_WHY.same, bulk: false, own: 'row-twin', copies: ['id-twin'] });
+});
+
+test('a skill that cannot go in has no plus and says why', () => {
+  assert.deepEqual(rowNamed('automation', 'broken'), { key: 'automation:row-broken', id: null, kind: 'skill', name: 'broken', why: 'No SKILL.md', bulk: false, own: 'row-broken', copies: ['id-broken'] });
+});
+
+test('two skills with one name and no id in a group get two keys', () => {
+  const twice = { groups: [{ items: [skill('broken'), skill('broken', [], { id: 'row-broken-2' })] }] };
+  const why = { why: 'No SKILL.md' };
+  const entries = { groups: [{ items: [mapped('broken', why), { ...mapped('broken', why), id: 'row-broken-2' }] }] };
+  const [other] = buildGroups(twice, entries, 'codex', tasksOf);
+  assert.deepEqual(other.rows.map((r) => r.key), ['other:row-broken', 'other:row-broken-2']);
+});
+
+test('a skill with two tasks is in both groups, with one id and two keys', () => {
+  const [review] = rowsOf('code-review');
+  const [testing] = rowsOf('testing');
+  assert.equal(review.id, 'id-lint');
+  assert.equal(testing.id, 'id-lint');
+  assert.equal(review.key, 'code-review:row-lint');
+  assert.equal(testing.key, 'testing:row-lint');
+});
+
+test('a shelf card per task group and Other, none for plugins or a group with nothing to add', () => {
+  const cards = shelfCards(built());
+  assert.deepEqual(cards.map((c) => [c.id, c.label, c.count]), [
+    ['code-review', 'Code review', 1], ['testing', 'Testing', 1], ['docs', 'Docs', 1], ['other', 'Other', 1],
+  ]);
+  assert.deepEqual(cards.find((c) => c.id === 'docs').items, [{ id: 'id-tables', kind: 'skill', name: 'tables' }]);
+});
+
+test('a card counts an id once, and holds no items past the limit', () => {
+  const group = (rows) => [{ id: 'docs', label: 'Docs', rows }];
+  const [twice] = shelfCards(group([bulkRow('a'), bulkRow('a'), bulkRow('b')]));
+  assert.equal(twice.count, 2);
+  assert.equal(twice.items.length, 2);
+  const [fits] = shelfCards(group(ids(50).map((id) => bulkRow(id))));
+  assert.equal(fits.items.length, 50);
+  const [over] = shelfCards(group(ids(51).map((id) => bulkRow(id))));
+  assert.equal(over.count, 51);
+  assert.deepEqual(over.items, []);
+});
+
+test('a bulk press adds what is not picked and skips rows with no bulk', () => {
+  const rows = [...rowsOf('docs'), ...rowsOf('automation'), ...rowsOf('other')];
+  assert.deepEqual(bulkPress(rows, ['id-tables']), { add: [{ id: 'id-plain', kind: 'skill', name: 'plain' }], remove: [], room: null });
+});
+
+test('with every bulk id picked, a bulk press removes them all', () => {
+  const rows = [bulkRow('a'), bulkRow('a', 'testing'), bulkRow('b'), { ...bulkRow('c'), bulk: false }];
+  assert.deepEqual(bulkPress(rows, ['a', 'b', 'z']), { add: [], remove: ['a', 'b'], room: null });
+});
+
+// A second copy hides the first: the answers name only the one that loads now.
+const loads = (id, name = 'tables') => buildGroups(
+  { groups: [{ items: [skill(name, ['docs', 'testing'])] }] },
+  { groups: [{ items: [{ ...mapped(name, { id }), items: { codex: [id] } }] }] }, 'codex', tasksOf);
+const twoCopies = () => keepCopies(loads('new'), loads('old')).flatMap((g) => g.rows);
+
+test('a row keeps the copies its entry stood for on screen, through a second read too', () => {
+  for (const row of twoCopies()) assert.deepEqual([row.id, row.copies], ['new', ['new', 'old']]);
+  const [again] = keepCopies(loads('new'), keepCopies(loads('new'), loads('old')))[0].rows;
+  assert.deepEqual(again.copies, ['new', 'old']);
+  assert.deepEqual(keepCopies(loads('new'), loads('old', 'other'))[0].rows[0].copies, ['new']);
+  assert.deepEqual(keepCopies(loads('new'), null)[0].rows[0].copies, ['new']);
+});
+
+test('a row holds the picks of any of its copies', () => {
+  const [row] = twoCopies();
+  assert.equal(row.id, 'new');
+  assert.deepEqual(rowPicks(row, ['x', 'old']), ['old']);
+  assert.deepEqual(rowPicks(row, ['new']), ['new']);
+  assert.deepEqual(rowPicks(row, ['x']), []);
+  assert.deepEqual(rowPicks({ ...row, id: null }, ['old']), ['old']);
+  assert.deepEqual(rowPicks(bulkRow('a'), ['a', 'b']), ['a']);
+});
+
+test('a bulk press takes a row with another copy picked as in: never both', () => {
+  const rows = [...twoCopies(), bulkRow('a')];
+  assert.deepEqual(bulkPress(rows, ['old']).add.map((item) => item.id), ['a']);
+  assert.deepEqual(bulkPress(rows, ['old', 'a', 'z']), { add: [], remove: ['old', 'a'], room: null });
+  assert.equal(bulkPress(rows, ['old', ...ids(48)]).room, null);
+  assert.equal(bulkPress(rows, ['old', ...ids(49)]).room, roomWords(50, 50));
+});
+
+test('a bulk press past the limit adds none and says the room left', () => {
+  const rows = ids(51).map((id) => bulkRow(id));
+  assert.deepEqual(bulkPress(rows, []), { add: [], remove: [], room: roomWords(0, 50) });
+  assert.deepEqual(bulkPress([bulkRow('new')], ids(50, 100)), { add: [], remove: [], room: roomWords(50, 50) });
+});
+
+test('a bulk press over two groups adds a shared id once', () => {
+  const press = bulkPress([...rowsOf('code-review'), ...rowsOf('testing')], []);
+  assert.deepEqual(press.add, [{ id: 'id-lint', kind: 'skill', name: 'lint' }]);
+});
+
+test('50 distinct ids in 60 rows fit', () => {
+  const rows = [...ids(50).map((id) => bulkRow(id)), ...ids(10).map((id) => bulkRow(id, 'testing'))];
+  const press = bulkPress(rows, []);
+  assert.equal(press.add.length, 50);
+  assert.equal(press.room, null);
+});
+
+test('a single plus says the Kit is full only at the limit', () => {
+  assert.equal(fullWords(ids(49)), null);
+  assert.equal(fullWords(ids(50)), roomWords(50, 50));
+});
+
+const file = (path) => ({ path, size: 3, text: 'abc' });
+const doc = {
+  state: 'doc',
+  shared: [{ item: 'a', label: 'Public copy' }],
+  packed: [{ item: 'b', files: [file('SKILL.md'), file('run.sh')] }],
+  excluded: [{ item: 'c', reason: 'No public copy', download: false, pick: true }, { item: 'd', reason: 'Not on this computer', download: true, pick: false }],
+};
+const none = { state: 'none', message: 'Nothing to share', excluded: doc.excluded };
+const picks = ['a', 'b', 'c', 'd', 'e'];
+const onRow = (state, words = '', more = {}) => ({ state, words, pick: false, download: false, files: [], ...more });
+
+test('a row that is not picked is out, whatever the answer says', () => {
+  assert.deepEqual(rowView('a', [], doc), onRow('out'));
+  assert.deepEqual(rowView(null, picks, doc), onRow('out'));
+});
+
+test('a picked row says what the current answer did with it', () => {
+  assert.deepEqual(rowView('a', picks, doc), onRow('ready', 'Public copy'));
+  assert.deepEqual(rowView('b', picks, doc), onRow('files', `${FILES_IN} · ${fileCount(2)}`, { files: doc.packed[0].files }));
+  assert.deepEqual(rowView('c', picks, doc), onRow('left', `${LEFT_OUT} · No public copy`, { pick: true }));
+  assert.deepEqual(rowView('d', picks, none), onRow('left', `${LEFT_OUT} · Not on this computer`, { download: true }));
+  assert.deepEqual(rowView('e', picks, doc), onRow('in'));
+});
+
+test('a shared row the server gives no words for says it is in the file', () => {
+  assert.deepEqual(rowView('a', picks, { ...doc, shared: [{ item: 'a', label: null }] }), onRow('ready', IN_FILE));
+});
+
+test('the fields in Details are the picked item\'s own', () => {
+  const items = [
+    { kind: 'skill', name: 'review', repo: 'o/skills', commit: 'c1', path: 'skills/review' },
+    { kind: 'skill', name: 'lint', repo: 'o/skills', commit: 'c1', path: 'skills/lint' },
+    { kind: 'plugin', name: 'review', repo: 'o/plugins' },
+  ];
+  const paths = (item) => itemFields(JSON.stringify({ version: 1, items }), item).map((row) => [row.path, row.summary]);
+  assert.deepEqual(paths({ kind: 'skill', name: 'review' }), [['o/skills', 'skills/review']]);
+  assert.deepEqual(paths({ kind: 'plugin', name: 'review@market' }), [['o/plugins', null]]);
+  assert.deepEqual(paths({ kind: 'skill', name: 'other' }), []);
+});
+
+test('a plugin is found by its id, not by the name on screen', () => {
+  const items = [
+    { kind: 'plugin', name: 'app-6a3293e1', repo: 'o/apps' },
+    { kind: 'plugin', name: 'photos', repo: 'o/photos' },
+  ];
+  const repos = (item) => itemFields(JSON.stringify({ version: 1, items }), { kind: 'plugin', ...item }).map((row) => row.path);
+  assert.deepEqual(repos({ name: 'Photo Studio', plugin: 'app-6a3293e1@market' }), ['o/apps']);
+  // One plugin shows the name another marketplace's plugin has in the file.
+  assert.deepEqual(repos({ name: 'photos', plugin: 'app-6a3293e1@market' }), ['o/apps']);
+  assert.deepEqual(repos({ name: 'photos@other', plugin: 'photos@other' }), ['o/photos']);
+  assert.deepEqual(repos({ name: 'photos', plugin: 'lens@third' }), []);
+  assert.deepEqual(repos({ name: 'photos', plugin: null }), ['o/photos']);
+});
+
+test('two plugins of one name from two marketplaces have their own fields', () => {
+  const items = ['one/tools', 'two/tools'].map((repo) => ({ kind: 'plugin', name: 'notes', repo }));
+  const repos = (item) => itemFields(JSON.stringify({ version: 1, items }), { kind: 'plugin', name: 'notes', ...item }).map((row) => row.path);
+  assert.deepEqual(repos({ plugin: 'notes@first', market: 'github.com/one/tools' }), ['one/tools']);
+  assert.deepEqual(repos({ plugin: 'notes@second', market: 'github.com/two/tools' }), ['two/tools']);
+});
+
+test('two plugins of one name that nothing tells apart show no repository', () => {
+  const items = ['one/tools', 'two/tools'].map((repo) => ({ kind: 'plugin', name: 'notes', repo }));
+  const repos = (market) => itemFields(JSON.stringify({ version: 1, items }), { kind: 'plugin', name: 'notes', plugin: 'notes@kitden-abc', market }).map((row) => row.path);
+  assert.deepEqual(repos('/home/me/.cache/kitden/notes'), []);
+  assert.deepEqual(repos(null), []);
+  assert.deepEqual(repos(undefined), []);
+  assert.deepEqual(repos('github.com/two/tools'), ['two/tools']);
+});
+
+test('two skills of one name show no fields', () => {
+  const items = ['one/skills', 'two/skills'].map((repo) => ({ kind: 'skill', name: 'review', repo, commit: 'c1', path: 'skills/review' }));
+  assert.deepEqual(itemFields(JSON.stringify({ version: 1, items }), { kind: 'skill', name: 'review' }), []);
+});
+
+test('the letter case of a marketplace address does not matter', () => {
+  const items = ['one/tools', 'Two/Tools'].map((repo) => ({ kind: 'plugin', name: 'notes', repo }));
+  const repos = (item) => itemFields(JSON.stringify({ version: 1, items }), { kind: 'plugin', name: 'notes', ...item }).map((row) => row.path);
+  assert.deepEqual(repos({ plugin: 'notes@first', market: 'github.com/One/Tools' }), ['one/tools']);
+  assert.deepEqual(repos({ plugin: 'notes@second', market: 'github.com/two/tools' }), ['Two/Tools']);
+});
+
+test('a picked row is only in while there is no current answer', () => {
+  const waits = [null, { state: 'pick' }, { state: 'loading' }, { state: 'failed', message: 'x' }, { ...doc, stale: true }, { ...none, stale: true }];
+  for (const view of waits) for (const id of ['a', 'b', 'c']) assert.deepEqual(rowView(id, picks, view), onRow('in'));
+});
+
+test('the count line leaves out a zero part', () => {
+  const line = (shared, packed, excluded) => buildLine({ state: 'doc', shared: ids(shared), packed: ids(packed), excluded: ids(excluded) });
+  assert.equal(line(4, 0, 0), '4 ready');
+  assert.equal(line(3, 2, 0), '3 ready · 2 as files');
+  assert.equal(line(3, 2, 1), '3 ready · 2 as files · 1 left out');
+  assert.equal(line(0, 0, 1), '1 left out');
+  assert.equal(buildLine({ state: 'none', excluded: [{}] }), '1 left out');
+});
+
+test('there is no count line with no current answer', () => {
+  for (const view of [null, { state: 'loading' }, { state: 'failed' }, { ...doc, stale: true }]) assert.equal(buildLine(view), '');
+});
+
+// A timer moved by hand: `end()` runs the waits that are still set.
+function asker() {
+  const timers = new Map();
+  const calls = [];
+  let last = 0;
+  const quiet = quietAsk({
+    ask: () => calls.push(quiet.waiting),
+    setTimer: (run, wait) => {
+      assert.equal(wait, 300);
+      timers.set(++last, run);
+      return last;
+    },
+    clearTimer: (id) => timers.delete(id),
+  });
+  const end = () => {
+    for (const [id, run] of [...timers]) {
+      timers.delete(id);
+      run();
+    }
+  };
+  return { quiet, calls, timers, end };
+}
+
+test('ten touches ask once, after the last', () => {
+  const { quiet, calls, timers, end } = asker();
+  assert.equal(quiet.waiting, false);
+  for (let at = 0; at < 10; at += 1) quiet.touch();
+  assert.equal(timers.size, 1);
+  assert.equal(quiet.waiting, true);
+  assert.equal(calls.length, 0);
+  end();
+  // Nothing waits any more when ask() runs.
+  assert.deepEqual(calls, [false]);
+  assert.equal(quiet.waiting, false);
+});
+
+test('cancel drops the ask', () => {
+  const { quiet, calls, end } = asker();
+  quiet.touch();
+  quiet.cancel();
+  assert.equal(quiet.waiting, false);
+  end();
+  assert.equal(calls.length, 0);
+});
+
+test('nothing is asked while held, and release asks once', () => {
+  const { quiet, calls, end } = asker();
+  quiet.touch();
+  quiet.hold();
+  end();
+  for (let at = 0; at < 3; at += 1) quiet.touch();
+  end();
+  assert.equal(calls.length, 0);
+  assert.equal(quiet.waiting, true);
+  quiet.touch();
+  quiet.release();
+  end();
+  assert.equal(calls.length, 1);
+  assert.equal(quiet.waiting, false);
+});
+
+test('release asks once with no touch', () => {
+  const { quiet, calls } = asker();
+  quiet.hold();
+  assert.equal(quiet.waiting, true);
+  quiet.release();
+  assert.equal(calls.length, 1);
+});
+
+test('cancel does not end a hold: a later touch still waits for release', () => {
+  const { quiet, calls, end } = asker();
+  quiet.hold();
+  quiet.cancel();
+  assert.equal(quiet.waiting, true);
+  quiet.touch();
+  end();
+  assert.equal(calls.length, 0);
+  quiet.release();
+  assert.equal(calls.length, 1);
+});

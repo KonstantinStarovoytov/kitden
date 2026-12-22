@@ -10,7 +10,7 @@ from tests.browser.test_task_menu import settled
 
 pytestmark = pytest.mark.browser
 
-SHARE = '#main [data-focus="share:open"]'
+ADD = '#main [data-focus="add:plugins"]'
 
 
 @pytest.mark.parametrize("read", ["library-list", "library-map", "overview"])
@@ -29,21 +29,21 @@ def test_a_read_that_ends_during_a_press_draws_after_the_click(page, demo, read)
     # The other reads end and draw; the held one is all that is left.
     page.wait_for_timeout(1000)
     assert held
-    share = page.locator(SHARE)
-    share.evaluate("n => { n.dataset.old = '1'; }")
-    share.hover()
+    add = page.locator(ADD)
+    add.evaluate("n => { n.dataset.old = '1'; }")
+    add.hover()
     page.mouse.down()
     holding = False
     for route in held:
         route.continue_()
     page.wait_for_timeout(700)
     # The answer is in, and the pressed button is still the one on the page.
-    expect(page.locator(f"{SHARE}[data-old]")).to_have_count(1)
+    expect(page.locator(f"{ADD}[data-old]")).to_have_count(1)
     page.mouse.up()
     drawer = page.locator("#drawer")
-    expect(drawer.get_by_role("heading", name="Share setup")).to_be_visible()
+    expect(drawer.get_by_role("heading", name="Add a plugin or skill")).to_be_visible()
     # Then the page draws with the answer.
-    expect(page.locator(f"{SHARE}[data-old]")).to_have_count(0)
+    expect(page.locator(f"{ADD}[data-old]")).to_have_count(0)
     expect(page.locator("#main")).not_to_have_attribute("aria-busy", "true")
 
 

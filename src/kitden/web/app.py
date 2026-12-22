@@ -541,6 +541,9 @@ class State:
         self.loop: asyncio.AbstractEventLoop | None = None
         self.follow_ups: set[asyncio.Task] = set()
         self.reading_versions = False
+        self.rescanning = False  # from rescan_started until rescan_finished
+        # When the last rescan failed (monotonic: which failure it was); None once one ends well.
+        self.failed_at: float | None = None
         self.ready = asyncio.Event()
         self.called: float | None = None  # when a tab last asked the API (monotonic)
         self.inventory = build() if scan_now else Inventory()
@@ -647,12 +650,32 @@ class State:
         """A tab asked the API within TAB_SEEN_S: it is open, maybe hidden."""
         return self.called is not None and time.monotonic() - self.called < TAB_SEEN_S
 
+    def subscribe(self) -> asyncio.Queue[Event | None]:
+        """A new event stream. One that opens while a rescan runs is told so first; the first
+        scan is not said, because no event tells its end. So is one that opens after a rescan that
+        failed."""
+        queue = self.events.subscribe()
+        if self.failed_at is not None:
+            queue.put_nowait(("scan_failed", {"at": self.failed_at}))
+        if self.rescanning:
+            queue.put_nowait("rescan_started")
+        return queue
+
     async def rescan(self) -> dict:
         async with self.lock:
+            self.rescanning = True
             self.events.publish("rescan_started")
-            self.inventory = await asyncio.to_thread(self.build, **self._options())
-            self.data = inventory_dict(self.inventory)
-            self.events.publish("rescan_finished")
+            try:
+                self.inventory = await asyncio.to_thread(self.build, **self._options())
+                self.data = inventory_dict(self.inventory)
+                self.failed_at = None
+            except Exception:
+                self.failed_at = time.monotonic()
+                self.events.publish("scan_failed", {"at": self.failed_at})
+                raise
+            finally:  # a scan that fails ends too: the page waits for its end
+                self.rescanning = False
+                self.events.publish("rescan_finished")
         if not self.inventory.partial:
             self.progress.done(SLOW_STEP)
         return self.data
@@ -2608,10 +2631,11 @@ def create_app(
             return place
         assert discovery is not None  # the place is known only with a home folder
         fetch = discovery.checkout if download and not stand_ins else None
+        inventory = state.inventory
         try:
             found = await asyncio.to_thread(
                 share_candidates,
-                state.inventory,
+                inventory,
                 adapters,
                 discovery,
                 list(change_engine().changes.values()),
@@ -2635,6 +2659,13 @@ def create_app(
             }
             for e in found.excluded
         ]
+        # The answer may be of an older setup: a rescan runs, or ended while it was made, or the
+        # last one failed. Each is said only when it is so.
+        scans: dict = {}
+        if state.rescanning or state.inventory is not inventory:
+            scans["rescanning"] = True
+        if state.failed_at is not None:
+            scans["scan_failed"] = True
         refs = [c.ref for c in found.candidates]
         try:
             if found.packed:
@@ -2646,9 +2677,10 @@ def create_app(
         except KitError:
             nothing = "None of these items can be shared."
             words = nothing if not found.candidates else "These items cannot be shared together."
-            return JSONResponse({"detail": words, "excluded": excluded}, status_code=422)
+            nothing_in = {"detail": words, "excluded": excluded, **scans}
+            return JSONResponse(nothing_in, status_code=422)
         shared = [{"item": c.item, "label": c.label} for c in found.candidates]
-        answer: dict = {"kit": text, "shared": shared, "excluded": excluded}
+        answer: dict = {"kit": text, "shared": shared, "excluded": excluded, **scans}
         if with_files:  # the exact texts that would leave this computer
             answer["packed"] = [
                 {
@@ -2975,14 +3007,21 @@ def create_app(
     async def rescan(request: Request) -> JSONResponse:
         """The Rescan button: read every client again, then its version and the gateway's tools,
         and what the Official MCP Registry says of the gateway's servers (only on this button)."""
-        data = await state.rescan()
+        try:
+            data = await state.rescan()
+        except Exception as error:  # noqa: BLE001 - the page keeps the setup of before, and says so
+            kind = type(error).__name__
+            print(f"The scan failed ({kind}): {error}", file=sys.stderr, flush=True)
+            # `failed_at` is the event's `at`: a tab that heard both says it once.
+            failed = {"detail": "The scan failed.", "failed_at": state.failed_at}
+            return JSONResponse(failed, status_code=500)
         refresh_later()
         read_versions_later()
         check_catalogs_later()
         return JSONResponse({"items": len(data["items"]), "problems": len(data["problems"])})
 
     async def stream(request: Request) -> StreamingResponse:
-        queue = events.subscribe()
+        queue = state.subscribe()
 
         async def lines() -> AsyncIterator[str]:
             try:

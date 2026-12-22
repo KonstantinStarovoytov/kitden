@@ -150,6 +150,14 @@ def test_rail_says_let_agents_read_this_setup():
     assert "Agents can ask" not in INDEX and "show my setup" not in INDEX
 
 
+def test_the_rail_has_kits_between_library_and_context():
+    link = '<a href="#kits" data-view="kits"><span class="label">Kits</span></a>'
+    assert link in INDEX
+    assert INDEX.index('data-view="library"><') < INDEX.index(link)
+    assert INDEX.index(link) < INDEX.index('data-view="context"><')
+    assert """.nav [data-view="kits"]').prepend(icon("layers"))""" in script("app.js")
+
+
 def test_shell_words():
     assert "Appearance" in INDEX and "Dark theme" not in INDEX
     assert ">Project<" in INDEX or "Project</span>" in INDEX

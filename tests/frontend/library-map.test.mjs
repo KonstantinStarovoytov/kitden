@@ -168,7 +168,7 @@ function showMap(sample = MEDIUM, { q = '', open = true } = {}) {
   return { box: map(), found };
 }
 
-test('the head has icon buttons and Map | List; the map has no lede', () => {
+test('the head has an icon to add and Map | List; the map has no lede', () => {
   showMap();
   settle();
   const [head] = main.children;
@@ -177,12 +177,10 @@ test('the head has icon buttons and Map | List; the map has no lede', () => {
   // The add button and Map | List sit together, so a narrow head wraps them as one.
   const actions = head.children.at(-1);
   assert.equal(actions.className, 'head-actions');
-  assert.deepEqual(actions.children.map((n) => n.className), ['btn icon', 'btn add icon', 'seg']);
-  // "Share setup…" first (kit-share.js), then "+ Add", which opens the catalogs of plugins, skills
-  // and servers. Each is an icon with no words: its title and spoken name say what it does.
-  const [share, add] = actions.children;
-  assert.deepEqual([share.title, share.getAttribute('aria-label'), share.dataset.focus, texts(share)], ['Share setup…', 'Share setup…', 'share:open', []]);
-  assert.deepEqual(share.children.map((n) => [n.dataset.icon, n.getAttribute('width')]), [['share', '16']]);
+  assert.deepEqual(actions.children.map((n) => n.className), ['btn add icon', 'seg']);
+  // "+ Add" opens the catalogs of plugins, skills and servers. It is an icon with no words: its
+  // title and spoken name say what it does.
+  const [add] = actions.children;
   const words = 'Add plugins, skills or servers from the catalogs';
   assert.deepEqual([add.title, add.getAttribute('aria-label'), add.dataset.focus, add.getAttribute('aria-expanded'), texts(add)], [words, words, 'add:plugins', 'false', []]);
   assert.deepEqual(add.children.map((n) => [n.dataset.icon, n.getAttribute('width')]), [['plus', '16']]);

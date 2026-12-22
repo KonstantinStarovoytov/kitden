@@ -156,8 +156,8 @@ session to load a change.
 If you use only some of Claude Code, Codex and Cursor, press **Clients** at the bottom of the left
 bar (while a client is not installed, **Choose clients…** also stands at the top right of each page). A client that is not on this
 computer says **Not installed**. Turn a client off and Kitden stops reading it: it runs none of
-the client's commands, and the client leaves the Overview, the Library, the Gateway, **Let agents
-read this setup** and `kitden scan`. Turn it on and it comes back. Kitden keeps at least one client on.
+the client's commands, and the client leaves the Overview, the Library, Kits, the Gateway, **Let
+agents read this setup** and `kitden scan`. Turn it on and it comes back. Kitden keeps at least one client on.
 
 Nothing in a client's own settings changes. A change you made to a client that is now off stays
 in **Changes**, but its Undo waits until you turn the client on again. Kitden keeps your choice in
@@ -351,28 +351,39 @@ them. See [online sources](discovery.md) for formats and limits.
 ## Share a Kit
 
 A Kit is a small JSON file that names public skills, plugins and MCP servers, so a teammate can
-see what they already have. It can also carry your own skills as text files. **Share setup…**
-shares skills and plugins; servers cannot be shared from the page yet. In Library, pick a
-project, then **Share setup…** (the share icon in the head). Choose a client and tick items,
-then **Make Kit**. Or, before you tick any, **Pick skills by task…** to gather them in the List instead.
+see what they already have. It can also carry your own skills as text files. The **Kits** page
+makes one from the skills and plugins of one project and one client; servers cannot be shared
+from the page yet. Open **Kits**, then choose a project and a client.
 
-- **Left out** says why an item is not in the file; **In file** lists what it holds.
-  A skill in a hidden folder such as `.claude/skills` can be shared; a path through `.git` cannot.
-- **Choose a public copy…** on a left-out item puts its name in a catalog search; nothing is
-  sent until you press **Search**. Pick the public item it is a copy of, and Kitden checks that
-  the files match. **Back** returns to the Kit with your ticks. When that public copy is not on
-  this computer yet, Kitden asks first, then downloads it from GitHub to check.
-- **Name** names the file, for example `kitden-kit-website.json`, and, when files are included,
-  the Kit. It starts as the task or the project's folder name.
+- **From your skills** has a card for each kind of work, with how many skills can go in a Kit. A
+  card starts a Kit with those skills in it. **New Kit** starts an empty one, and so does a card
+  with more than 50 skills, the most items a Kit holds.
+- On the left are the client's plugins and skills, on the right the Kit. A row's plus puts the
+  item in; a second press takes it out. The button beside a group's name does the same for the
+  group, and **Select all** for every group. A row that cannot go in says why.
+- After each change the picked rows say what the file holds. **Left out** gives the reason. Press
+  those words for the item's **Details**. For an item in the file, **Technical details** there show
+  the file's name, and for a public skill its repository, commit and folder; for a plugin, its
+  repository. A skill in a hidden folder such as `.claude/skills` can be shared; a path through
+  `.git` cannot.
+- **Choose a public copy…** in a left-out item's Details puts its name in a catalog search;
+  nothing is sent until you press **Search**. Pick the public item it is a copy of, and Kitden
+  checks that the files match. When that public copy is not on this computer yet, **Download from
+  GitHub** gets it; nothing is downloaded before that press.
+- The title is the Kit's name. It starts as the kind of work or the project's folder name, and
+  names the file, for example `kitden-kit-website.json`. A Kit with files also holds it.
 - **Include files** (off at first) puts your own skills in the file as text: ones you wrote or
-  changed, from this client's own skills folder. They show under **Files included**; **Details**
+  changed, from this client's own skills folder. They say **Files included**, and their Details
   show each file's name, size and exact text. Read what you send. A skill is left out whole, with
   the reason, when a file cannot travel (a script, a link, another type), when it may hold a
   secret, or when the Kit would be too large. The secret check is a guess.
-- **Technical details** show each item's repository, commit and folder, and the file's name,
-  before you save. **Download** saves the file in your browser and sends it nowhere. Nothing is
-  kept when you close the panel. After a rescan, or any change of items, project or client, make
-  the Kit again.
+- **Download** saves the file in your browser and sends it nowhere. It and **Share link** wait
+  while Kitden scans your setup. When a scan fails, each open page of Kitden says so and shows the
+  setup from before; both then stay off until a scan works. When the file changes while you hold
+  the mouse button down on one of them, nothing is saved or sent: press again.
+- **Kits** holds one Kit at a time. It stays while the page is open, also when you go to another
+  page of Kitden, and a reload ends it. Another project, client or card asks before it clears
+  your picks.
 - **Share link** puts the same file in a secret gist in your own GitHub account, with your
   GitHub CLI (`gh`), and copies its address. Anyone with the link can read the Kit. GitHub keeps
   every edit of a gist, and anyone who can read it can copy it. Deleting the gist stops the link
@@ -389,16 +400,16 @@ one client; when Kitden cannot tell which, **Choose project and client…** asks
 skills with the button next to **Task**, or single rows, and **Kit · N** lists your picks from
 every task. Nothing is installed. If the task's skills are only in another client, **Use Cursor**
 (or that client's name) switches the Kit to that client; nothing is added or installed.
-**Review Kit** shows the same lists, Name and **Include files**, for example "5 ready · 1 left
-out", and **Download** or **Share link** acts only when you press it. **Edit Kit** returns to the List
-with your picks, search and task as they were. The picks stay in this tab only; a reload ends
-them. The file holds no task.
+**Review Kit** shows what is left out and what is in the file, **Name** and **Include files**, for
+example "5 ready · 1 left out", and **Download** or **Share link** acts only when you press it.
+**Edit Kit** returns to the List with your picks, search and task as they were. The List's Kit is
+apart from the one on **Kits**, and a reload ends it too. The file holds no task.
 
 [docs/kitden-kit.json](kitden-kit.json) is a sample Kit with one skill, one plugin and one
 server.
 
-To try both halves with no network, share on your own setup without **Download from GitHub**,
-then run `kitden demo` and open the file there: **+ Add → On this computer → Open a Kit…**,
+To try both halves with no network, make a Kit from your own setup without **Download from
+GitHub**, then run `kitden demo` and open the file there: **+ Add → On this computer → Open a Kit…**,
 pick the file, read the rows, then **Close**. Your setup and the demo stay as they were. The
 demo has one public skill of its own, `code-review`, so a Kit made in the demo names it; the
 rest are left out, each with the reason.
