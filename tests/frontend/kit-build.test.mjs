@@ -270,24 +270,12 @@ test('ten touches ask once, after the last', () => {
   assert.equal(quiet.waiting, false);
 });
 
-test('flush asks now, only while waiting', () => {
-  const { quiet, calls, end } = asker();
-  quiet.flush();
-  assert.equal(calls.length, 0);
-  quiet.touch();
-  quiet.flush();
-  assert.equal(calls.length, 1);
-  end();
-  assert.equal(calls.length, 1);
-});
-
 test('cancel drops the ask', () => {
   const { quiet, calls, end } = asker();
   quiet.touch();
   quiet.cancel();
   assert.equal(quiet.waiting, false);
   end();
-  quiet.flush();
   assert.equal(calls.length, 0);
 });
 
@@ -297,7 +285,6 @@ test('nothing is asked while held, and release asks once', () => {
   quiet.hold();
   end();
   for (let at = 0; at < 3; at += 1) quiet.touch();
-  quiet.flush();
   end();
   assert.equal(calls.length, 0);
   assert.equal(quiet.waiting, true);

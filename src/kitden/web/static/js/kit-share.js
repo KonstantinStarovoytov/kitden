@@ -6,11 +6,11 @@
 // holds ids, the switch and the Kit's name only. Any change of the items, project, client or
 // switch, or a read of the setup after the ask, drops the document. Nothing about it is stored or
 // put in the address.
-import { getJson, notPrepared, postJson, query } from "./api.js";
+import { notPrepared, postJson } from "./api.js";
 import { openDiscovery } from "./discovery.js";
 import { button, el, icon } from "./dom.js";
 import { switchNode, technical } from "./details.js";
-import { CHOOSE_PROJECT, KIND_ICONS, KIND_WORDS, KIT_LINK, READ_AGAIN, TRY_AGAIN } from "./kits.js";
+import { KIND_ICONS, KIND_WORDS, KIT_LINK, READ_AGAIN, TRY_AGAIN } from "./kits.js";
 import { openPanel, panelState, projectLabel, whenGone } from "./panel.js";
 import { data, onRead, onReadStart } from "./store.js";
 
@@ -130,8 +130,6 @@ export function shareItems(map, client) {
   return out;
 }
 
-const readItems = (project) => getJson(`/api/library-map${query({ project })}`);
-
 // The state an answer of the export route gives: the document with what is shared and left out;
 // none can be shared (422, with the left-out rows); or a failure in the server's words, which may be
 // tried again, except for a place the route cannot use (409). A 404 is `lost`: like a 409, the project
@@ -149,16 +147,14 @@ export function shareState(answer) {
   return { state: "failed", message: said || NOT_MADE };
 }
 
-// One share at a time: the project, the client, the ticked items and the catalog results picked
-// for some of them. `show(view)` hears each state; `post` is postJson, `list(project)` reads the
-// Library's map. Another project or client reads the items again and unticks all; a tick, Back or
-// a newer ask drops the document, and an answer to an older ask is dropped. `read(began)`: a read
-// of the setup that began after the ask marks the document stale; it cannot be downloaded then.
-// The Library's Kit draft (kit-draft.js) holds its place with no read (`hold`) and changes its
-// picks with `addMany`, `remove` and `clear`: each is one update, never a request. `files` (Include
-// files, off on each new review) and `name` go in the request only while the switch is on; a
-// switch drops the document, and so does a rename of a Kit with files.
-export function shareSession({ show, post = postJson, list = readItems, now = () => performance.now() }) {
+// One Kit's picks and its document: the project, the client, the picked items and the catalog results
+// chosen for some of them. `show(view)` hears each state; `post` is postJson. `hold` sets the place,
+// and `addMany`, `remove` and `clear` change the picks: each is one update, never a request. A
+// change of the picks or a newer ask drops the document, and an answer to an older ask is dropped.
+// `read(began)`: a read of the setup that began after the ask marks the document stale; it cannot
+// be downloaded then. `files` (Include files, off on each new review) and `name` go in the request
+// only while the switch is on; a switch drops the document, and so does a rename of a Kit with files.
+export function shareSession({ show, post = postJson, now = () => performance.now() }) {
   let project = "";
   let client = "";
   let items = null;
@@ -176,28 +172,6 @@ export function shareSession({ show, post = postJson, list = readItems, now = ()
     show(view);
   };
   const choosing = () => say({ state: "pick", items, picked: [...picked] });
-  async function read() {
-    const mine = ++turn;
-    items = null;
-    picked.clear();
-    chosen.clear();
-    if (!project) {
-      say({ state: "choose", message: CHOOSE_PROJECT });
-      return;
-    }
-    say({ state: "listing" });
-    let map = null;
-    try {
-      map = await list(project);
-    } catch {
-      map = null;
-    }
-    if (mine !== turn) return;
-    items = map ? shareItems(map, client) : null;
-    if (!items) say({ state: "unlisted", message: NOT_LISTED });
-    else if (!items.length) say({ state: "empty", message: NO_ITEMS });
-    else choosing();
-  }
   async function ask(download) {
     const mine = ++turn;
     if (!project || !picked.size) return;
@@ -228,16 +202,6 @@ export function shareSession({ show, post = postJson, list = readItems, now = ()
     return true;
   };
   return {
-    // Another project or client: the name starts again from its seed.
-    target(next) {
-      const was = [project, client];
-      ({ project = project, client = client } = next);
-      if (was[0] !== project || was[1] !== client) {
-        name = "";
-        edited = false;
-      }
-      return read();
-    },
     // A place for the draft: every pick goes, and nothing is read.
     hold(next) {
       turn += 1;
@@ -275,25 +239,12 @@ export function shareSession({ show, post = postJson, list = readItems, now = ()
     get picked() {
       return [...picked];
     },
-    toggle(id) {
-      if (!items || !items.some((item) => item.id === id)) return;
-      if (picked.has(id)) {
-        picked.delete(id);
-        chosen.delete(id);
-      } else picked.add(id);
-      turn += 1;
-      choosing();
-    },
     ask: () => ask(false),
     // The yes after the page said Kitden will contact GitHub.
     fetch: () => ask(true),
     choose: (id, result) => (take(id, result) ? ask(false) : Promise.resolve()),
     // The same with no ask: the Kits page asks once its wait ends.
     take,
-    back() {
-      turn += 1;
-      if (items) choosing();
-    },
     // The review is left (Edit Kit, closed, or the catalog opened in its place): its document goes
     // and a late answer is dropped. The picks stay, and nothing is shown.
     forget() {

@@ -231,7 +231,7 @@ test('nothing about the Kit is kept: no storage, address or history, no markup, 
 // only; what is shared and left out is drawn from text nodes; any change drops the document; the
 // yes to contact GitHub is its own ask; the download is the server's text.
 const SHARE_SOURCE = readFileSync(new URL('../../src/kitden/web/static/js/kit-share.js', import.meta.url), 'utf8');
-const { GITHUB, githubNotice, kitBlob, kitFields, KIT_FILE, NO_ITEMS, NOT_LISTED, saveKit, shareItems, shareRow, shareSession, shareState } = await import('../../src/kitden/web/static/js/kit-share.js');
+const { GITHUB, githubNotice, kitBlob, kitFields, KIT_FILE, saveKit, shareItems, shareRow, shareSession, shareState } = await import('../../src/kitden/web/static/js/kit-share.js');
 
 const KIT = '{\n  "version": 1,\n  "items": [\n    {\n      "kind": "skill",\n      "name": "review",\n      "repo": "demo-owner/review-skills",\n      "commit": "c0ffee0000000000000000000000000000000000",\n      "path": "skills/review"\n    }\n  ]\n}\n';
 const MAP = {
@@ -248,17 +248,16 @@ const MAP = {
   ],
 };
 const ids = { plugin: 'p0000000000000a1', review: 's0000000000000a1', private: 's0000000000000a4' };
+const item = { plugin: { id: ids.plugin, kind: 'plugin', name: 'team-tools' }, review: { id: ids.review, kind: 'skill', name: 'review' }, private: { id: ids.private, kind: 'skill', name: 'private' } };
 const made = (data, status = 200) => ({ ok: status === 200, status, data });
 
-// A session on a stand-in route and map read: each ask waits until the test answers it.
-function sharing(map = MAP) {
+// A session on a stand-in route: each ask waits until the test answers it.
+function sharing() {
   const views = [];
   const { asks, post } = route();
-  const reads = [];
-  const list = (project) => { reads.push(project); return Promise.resolve(map); };
   let clock = 10;
-  const session = shareSession({ show: (view) => views.push(view), post, list, now: () => clock });
-  return { views, asks, reads, session, at: (time) => { clock = time; } };
+  const session = shareSession({ show: (view) => views.push(view), post, now: () => clock });
+  return { views, asks, session, at: (time) => { clock = time; } };
 }
 
 test('the items to share are what the client loads here, once each, plugins and skills only', () => {
@@ -271,32 +270,23 @@ test('the items to share are what the client loads here, once each, plugins and 
   assert.deepEqual(shareItems(null, 'codex'), []);
 });
 
-test('the selection starts empty, and nothing is asked until an item is ticked', async () => {
-  const { views, asks, reads, session } = sharing();
-  await session.target({ project: '', client: 'claude_code' });
-  assert.deepEqual(views.at(-1), { state: 'choose', message: CHOOSE_PROJECT });
-  assert.deepEqual(reads, []);
-  await session.target({ project: 'p1' });
-  assert.deepEqual(reads, ['p1']);
-  assert.deepEqual(views.at(-1).picked, []);
-  assert.equal(views.at(-1).state, 'pick');
+test('the selection starts empty, and nothing is asked with no item or no project', async () => {
+  const { asks, session } = sharing();
+  session.hold({ project: 'p1', client: 'claude_code' });
+  assert.deepEqual(session.picked, []);
   await session.ask();
   assert.equal(asks.length, 0);
-  // No items here, or no map: said so.
-  const empty = sharing({ groups: [] });
-  await empty.session.target({ project: 'p1', client: 'claude_code' });
-  assert.deepEqual(empty.views.at(-1), { state: 'empty', message: NO_ITEMS });
-  const seen = [];
-  await shareSession({ show: (v) => seen.push(v), list: () => Promise.reject(new Error('no')) }).target({ project: 'p1', client: 'codex' });
-  assert.deepEqual(seen.at(-1), { state: 'unlisted', message: NOT_LISTED });
+  session.hold({ project: '', client: 'claude_code' });
+  session.addMany([item.review]);
+  await session.ask();
+  assert.equal(asks.length, 0);
 });
 
 test('the request holds ids only: the items, the picked catalog results, and a yes to download', async () => {
   const { asks, session } = sharing();
-  await session.target({ project: 'p1', client: 'claude_code' });
-  session.toggle(ids.review);
-  session.toggle(ids.plugin);
-  session.toggle('not-an-item-here');
+  session.hold({ project: 'p1', client: 'claude_code' });
+  session.addMany([item.review]);
+  session.addMany([item.plugin]);
   session.ask();
   assert.deepEqual(asks.map((a) => [a.url, a.body]), [['/api/kits/export', { project: 'p1', client: 'claude_code', items: [ids.review, ids.plugin] }]]);
   session.choose(ids.plugin, 'c'.repeat(24));
@@ -306,8 +296,8 @@ test('the request holds ids only: the items, the picked catalog results, and a y
   assert.equal(asks[2].body.download, true);
   session.ask();
   assert.equal('download' in asks[3].body, false);
-  // An unticked item takes its picked result with it.
-  session.toggle(ids.plugin);
+  // An item taken out takes its picked result with it.
+  session.remove(ids.plugin);
   session.ask();
   assert.deepEqual(asks[4].body, { project: 'p1', client: 'claude_code', items: [ids.review] });
   for (const ask of asks) for (const value of Object.values(ask.body.chosen || {})) assert.match(value, /^[0-9a-f]{24}$/);
@@ -322,39 +312,48 @@ test('each answer of the export route is one state, in the server words', () => 
   assert.equal(shareState(null).state, 'failed');
 });
 
-test('a tick, Back, another project or client, or a newer ask drops the document; an older answer is dropped', async () => {
-  const { views, asks, reads, session } = sharing();
-  await session.target({ project: 'p1', client: 'claude_code' });
-  session.toggle(ids.review);
+test('a pick, a removal, another project or client, or a newer ask drops the document; an older answer is dropped', async () => {
+  const { views, asks, session } = sharing();
+  session.hold({ project: 'p1', client: 'claude_code' });
+  session.addMany([item.review]);
   session.ask();
   asks[0].resolve(made({ kit: KIT, shared: [{ item: ids.review, label: null }], excluded: [] }));
   await settle();
   assert.equal(session.kit, KIT);
-  // A tick: no document, and the answer to the old ask is not shown.
+  // A pick: no document, and the answer to the old ask is not shown.
   session.ask();
-  session.toggle(ids.private);
+  session.addMany([item.private]);
   assert.equal(session.kit, null);
   asks[1].resolve(made({ kit: 'old', shared: [], excluded: [] }));
   await settle();
   assert.equal(session.kit, null);
   assert.ok(!views.some((view) => view.kit === 'old'));
-  // Back drops it too.
+  // A removal drops it too.
   session.ask();
   asks[2].resolve(made({ kit: KIT, shared: [], excluded: [] }));
   await settle();
-  session.back();
+  assert.equal(session.kit, KIT);
+  session.remove(ids.private);
   assert.equal(session.kit, null);
-  // Another client reads the items again and unticks them all.
-  await session.target({ client: 'codex' });
-  assert.deepEqual(reads, ['p1', 'p1']);
-  assert.deepEqual(views.at(-1).picked, []);
+  // So does another client, with every pick; the answer to an ask still out is not shown.
+  session.ask();
+  asks[3].resolve(made({ kit: KIT, shared: [], excluded: [] }));
+  await settle();
+  assert.equal(session.kit, KIT);
+  session.ask();
+  session.hold({ project: 'p1', client: 'codex' });
   assert.equal(session.kit, null);
+  assert.deepEqual(session.picked, []);
+  asks[4].resolve(made({ kit: 'old', shared: [], excluded: [] }));
+  await settle();
+  assert.equal(session.kit, null);
+  assert.ok(!views.some((view) => view.kit === 'old'));
 });
 
 test('a read of the setup after the ask makes the document stale: it is not downloaded', async () => {
   const { views, asks, session, at } = sharing();
-  await session.target({ project: 'p1', client: 'claude_code' });
-  session.toggle(ids.review);
+  session.hold({ project: 'p1', client: 'claude_code' });
+  session.addMany([item.review]);
   session.ask();
   asks[0].resolve(made({ kit: KIT, shared: [{ item: ids.review, label: null }], excluded: [] }));
   await settle();
@@ -403,8 +402,8 @@ test('what is shared and left out is drawn from text nodes, in the server words'
 
 test('choosing again replaces the earlier pick for that item', async () => {
   const { asks, session } = sharing();
-  await session.target({ project: 'p1', client: 'claude_code' });
-  session.toggle(ids.review);
+  session.hold({ project: 'p1', client: 'claude_code' });
+  session.addMany([item.review]);
   session.choose(ids.review, 'a'.repeat(24));
   session.choose(ids.review, 'b'.repeat(24));
   assert.deepEqual(asks.map((a) => a.body.chosen), [{ [ids.review]: 'a'.repeat(24) }, { [ids.review]: 'b'.repeat(24) }]);
@@ -461,10 +460,9 @@ const { KIT_ITEMS } = await import('../../src/kitden/web/static/js/kit-share.js'
 const pick = (n) => ({ id: `s${String(n).padStart(15, '0')}`, kind: 'skill', name: `skill-${n}` });
 
 test('the draft holds its place with no read; add-many is one update and no request, in order', async () => {
-  const { views, asks, reads, session } = sharing();
+  const { views, asks, session } = sharing();
   session.hold({ project: 'p1', client: 'codex' });
-  assert.deepEqual(reads, []);
-  views.length = 0;
+  assert.deepEqual([views.length, asks.length], [0, 0]);
   assert.equal(session.addMany([pick(1), pick(2), pick(1), pick(3)]), true);
   assert.equal(views.length, 1);
   assert.deepEqual(session.picked, [pick(1).id, pick(2).id, pick(3).id]);
@@ -998,8 +996,8 @@ const packAnswer = (more = {}) => made({ kit: PACKAGE, shared: [{ item: ids.revi
 
 test('shareSession sends with_files and name only when on', async () => {
   const { asks, session } = sharing();
-  await session.target({ project: 'p1', client: 'claude_code' });
-  session.toggle(ids.review);
+  session.hold({ project: 'p1', client: 'claude_code' });
+  session.addMany([item.review]);
   assert.equal(session.files, false);
   session.seedName('website');
   session.ask();
@@ -1016,8 +1014,8 @@ test('shareSession sends with_files and name only when on', async () => {
 
 test('toggling Include files drops the document until the new answer', async () => {
   const { asks, session } = sharing();
-  await session.target({ project: 'p1', client: 'claude_code' });
-  session.toggle(ids.review);
+  session.hold({ project: 'p1', client: 'claude_code' });
+  session.addMany([item.review]);
   session.ask();
   asks[0].resolve(made({ kit: KIT, shared: [{ item: ids.review, label: null }], excluded: [] }));
   await settle();
@@ -1037,8 +1035,8 @@ test('toggling Include files drops the document until the new answer', async () 
 
 test('an older answer is dropped after a rename', async () => {
   const { views, asks, session } = sharing();
-  await session.target({ project: 'p1', client: 'claude_code' });
-  session.toggle(ids.review);
+  session.hold({ project: 'p1', client: 'claude_code' });
+  session.addMany([item.review]);
   session.setFiles(true);
   session.ask();
   asks[0].resolve(packAnswer());
@@ -1055,8 +1053,8 @@ test('an older answer is dropped after a rename', async () => {
 
 test('a rename of a package drops it and asks again; of a plain Kit it only names the file', async () => {
   const { asks, session } = sharing();
-  await session.target({ project: 'p1', client: 'claude_code' });
-  session.toggle(ids.review);
+  session.hold({ project: 'p1', client: 'claude_code' });
+  session.addMany([item.review]);
   session.ask();
   asks[0].resolve(made({ kit: KIT, shared: [{ item: ids.review, label: null }], excluded: [] }));
   await settle();
@@ -1077,8 +1075,8 @@ test('a rename of a package drops it and asks again; of a plain Kit it only name
 
 test('a name the page refuses is not sent; the Kit then has no name', async () => {
   const { asks, session } = sharing();
-  await session.target({ project: 'p1', client: 'claude_code' });
-  session.toggle(ids.review);
+  session.hold({ project: 'p1', client: 'claude_code' });
+  session.addMany([item.review]);
   session.setFiles(true);
   for (const [i, bad] of ['!!!', 'a'.repeat(61), 'token: abc12345xyz'].entries()) {
     session.setName(bad);
@@ -1089,8 +1087,8 @@ test('a name the page refuses is not sent; the Kit then has no name', async () =
 
 test('after a refused name, a new name asks again', async () => {
   const { asks, session } = sharing();
-  await session.target({ project: 'p1', client: 'claude_code' });
-  session.toggle(ids.review);
+  session.hold({ project: 'p1', client: 'claude_code' });
+  session.addMany([item.review]);
   session.setFiles(true);
   session.setName('Fine name');
   session.ask();
@@ -1105,36 +1103,26 @@ test('after a refused name, a new name asks again', async () => {
   assert.equal(session.setName('Third'), false);
 });
 
-test('another project or client starts the name again; a retry in the same place keeps the edit', async () => {
+test('a retry keeps the name the person typed', async () => {
   const { asks, session } = sharing();
-  await session.target({ project: 'p1', client: 'claude_code' });
+  session.hold({ project: 'p1', client: 'claude_code' });
   session.seedName('website');
   session.setName('Mine');
-  session.toggle(ids.review);
+  session.addMany([item.review]);
   session.setFiles(true);
   session.ask();
   asks[0].resolve(made({ detail: 'Kitden is busy.' }, 500));
   await settle();
   session.ask();
   assert.equal(asks[1].body.name, 'Mine');
-  await session.target({ project: 'p1' });
   session.seedName('website');
   assert.equal(session.name, 'Mine');
-  // Another project: its own seed, not the name typed for p1.
-  await session.target({ project: 'p2' });
-  session.seedName('atlas');
-  session.toggle(ids.review);
-  session.ask();
-  assert.equal(asks[2].body.name, 'atlas');
-  session.setName('Edited');
-  await session.target({ client: 'codex' });
-  assert.equal(session.name, '');
 });
 
 test('resetFiles turns the switch off on a new review', async () => {
   const { asks, session } = sharing();
-  await session.target({ project: 'p1', client: 'claude_code' });
-  session.toggle(ids.review);
+  session.hold({ project: 'p1', client: 'claude_code' });
+  session.addMany([item.review]);
   session.setFiles(true);
   session.resetFiles();
   assert.equal(session.files, false);

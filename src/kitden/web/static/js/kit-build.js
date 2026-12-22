@@ -133,9 +133,6 @@ export function quietAsk({ ask, wait = 300, setTimer = setTimeout, clearTimer = 
       waiting = true;
       timer = setTimer(run, wait);
     },
-    flush() {
-      if (waiting) run();
-    },
     cancel() {
       stop();
       // While held, release still asks: an ask is owed.
