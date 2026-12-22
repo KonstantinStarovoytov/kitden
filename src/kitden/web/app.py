@@ -650,9 +650,11 @@ class State:
     async def rescan(self) -> dict:
         async with self.lock:
             self.events.publish("rescan_started")
-            self.inventory = await asyncio.to_thread(self.build, **self._options())
-            self.data = inventory_dict(self.inventory)
-            self.events.publish("rescan_finished")
+            try:
+                self.inventory = await asyncio.to_thread(self.build, **self._options())
+                self.data = inventory_dict(self.inventory)
+            finally:  # a scan that fails ends too: the page waits for its end
+                self.events.publish("rescan_finished")
         if not self.inventory.partial:
             self.progress.done(SLOW_STEP)
         return self.data

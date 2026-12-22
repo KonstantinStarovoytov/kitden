@@ -1,6 +1,7 @@
 import asyncio
 import time
 
+import pytest
 from starlette.testclient import TestClient
 
 from kitden.views.inventory import Inventory
@@ -17,6 +18,21 @@ def test_rescan_announces_start_and_finish():
         queue = events.subscribe()
         await state.rescan()
         return [queue.get_nowait(), queue.get_nowait()]
+
+    assert asyncio.run(scenario()) == ["rescan_started", "rescan_finished"]
+
+
+def test_a_rescan_that_fails_announces_its_finish_too():
+    def broken():
+        raise RuntimeError("no scan")
+
+    async def scenario():
+        events = Broadcaster()
+        state = State(broken, events, scan_now=False)
+        queue = events.subscribe()
+        with pytest.raises(RuntimeError, match="no scan"):
+            await state.rescan()
+        return [queue.get_nowait() for _ in range(queue.qsize())]
 
     assert asyncio.run(scenario()) == ["rescan_started", "rescan_finished"]
 
