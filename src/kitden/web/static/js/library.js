@@ -14,6 +14,7 @@ import { LEDE, leaveLibraryMap, letGoLibraryMap, libraryDetails, libraryMode, li
 import { addHeadButton, headActions, glidePill, modeSwitch, switchedNow } from "./map-page.js";
 import { CALM, afterDrawn, afterOldPage, animate, entrance, glide, reducedMotion, rise } from "./motion.js";
 import { projectNote } from "./offer.js";
+import { afterPress } from "./press.js";
 import { closePanel, isPanelOpen, openInfo, panelState, previewButton, projectLabel, review } from "./panel.js";
 import { filterByTask, fixedTasks, taskLabel, taskMenuRows, TASK_WORDS } from "./library-tasks.js";
 import { kindPill } from "./add-panel.js";
@@ -279,7 +280,8 @@ function load(asked = asking(), draw = true) {
     (error) => { if (latest()) Object.assign(cache, { error, errorKey: key, failedAt: at }); },
   ).finally(() => {
     if (pending === job) pending = null;
-    if (job.draw && state.view === "library" && cacheKey() === key) render();
+    // The caller goes on with the answer; only the page's own draw waits for a press.
+    afterPress(() => { if (job.draw && state.view === "library" && cacheKey() === key) render(); });
   });
   pending = job;
   return job.promise;
@@ -353,7 +355,7 @@ function plainRows() {
   return shown;
 }
 
-const drawMapAgain = () => { if (state.view === "library" && libraryMode() === "map") render(); };
+const drawMapAgain = () => afterPress(() => { if (state.view === "library" && libraryMode() === "map") render(); });
 
 // Read a List (`choice`: state keys such as show over the current state) without drawing,
 // unless its answer is fresh already. Never rejects.

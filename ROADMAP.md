@@ -9,6 +9,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **No lost presses:** a press on a button now works when the page gets new data while the mouse
+  button is down, and the Library and the Gateway take presses sooner after they open.
 - **Hover words and Details on a busy computer:** the words of a top bar button no longer go away
   when the page under it scrolls, and Details that load late no longer cause a page error.
 - **Add missing plugins and skills from a comparison.** Pick the empty cells for two
