@@ -1927,22 +1927,27 @@ def test_a_press_held_while_the_file_changes_takes_nothing(tab, sender, way):
     press_new(tab, way, out)
 
 
-def test_rescan_brings_the_file_back_when_the_stream_is_dead(tab):
+# Firefox says in the console that a stream ended for good (two lines); the others say nothing.
+STREAM_ENDED = '[JavaScript Error: "Firefox can’t establish a connection to the server at'
+
+
+def test_rescan_brings_the_file_back_when_the_stream_is_dead(browser, sender):
     """The stream ends for good in a scan: no event will say that the scan ended."""
-    events = held_stream(tab)
-    stream(events.pop(), "rescan_started", retry=300)
-    expect(download(tab)).to_be_disabled()
-    wait_held(tab, events)
-    # 204: the browser does not open the stream again.
-    events.pop().fulfill(status=204)
-    tab.wait_for_timeout(500)
-    expect(download(tab)).to_be_disabled()
-    tab.locator("#rescan").click()
-    expect(download(tab)).to_be_enabled()
-    expect(share(tab)).to_be_enabled()
-    expect(room(tab)).to_have_text("1 ready")
-    expect(tab.locator("#topbar")).not_to_have_class(re.compile(r"\bscanning\b"))
-    assert events == []
+    with kits_tab(browser, sender, says=(STREAM_ENDED, STREAM_ENDED)) as tab:
+        events = held_stream(tab)
+        stream(events.pop(), "rescan_started", retry=300)
+        expect(download(tab)).to_be_disabled()
+        wait_held(tab, events)
+        # 204: the browser does not open the stream again.
+        events.pop().fulfill(status=204)
+        tab.wait_for_timeout(500)
+        expect(download(tab)).to_be_disabled()
+        tab.locator("#rescan").click()
+        expect(download(tab)).to_be_enabled()
+        expect(share(tab)).to_be_enabled()
+        expect(room(tab)).to_have_text("1 ready")
+        expect(tab.locator("#topbar")).not_to_have_class(re.compile(r"\bscanning\b"))
+        assert events == []
 
 
 def test_a_press_on_a_rows_words_opens_details_when_a_read_begins_under_it(tab, sender):
