@@ -11,6 +11,7 @@ import { KIT_WORDS, switchLine } from "./kit-draft.js";
 import { buildGroups, shelfCards } from "./kit-build.js";
 import { CHOOSE_PROJECT, clientsHere, startProject, TRY_AGAIN } from "./kits.js";
 import { fixedTasks } from "./library-tasks.js";
+import { afterDrawn } from "./motion.js";
 import { banner, CLIENT_NAMES } from "./parts.js";
 import { data, onRead, render, retry, state, switchProject } from "./store.js";
 import { say } from "./toast.js";
@@ -136,9 +137,15 @@ function question(trouble) {
   };
   const no = async () => {
     waiting = null;
-    if (trouble) await switchProject(draft.project);
-    else render();
-    focusOn("kits:resume", "kits:back");
+    const back = () => focusOn("kits:resume", "kits:back");
+    if (trouble) {
+      await switchProject(draft.project);
+      // The page of the project cross-fades in: it is drawn after the switch ends.
+      afterDrawn(back);
+    } else {
+      render();
+      back();
+    }
   };
   return switchLine(yes, no);
 }

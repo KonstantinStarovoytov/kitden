@@ -7,7 +7,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from tests.browser.test_kit_draft import before_start
+from tests.browser.test_kit_draft import before_start, press
 
 pytestmark = pytest.mark.browser
 
@@ -103,8 +103,9 @@ def test_another_project_asks_before_clearing_a_kit(page, demo):
     pick_project(page, "website")
     expect(main).to_contain_text("Clear this Kit and switch?")
     expect(main.locator(".kit-card")).to_have_count(0)
-    main.get_by_role("button", name="Cancel").click()
+    press(page, main.get_by_role("button", name="Cancel"))
     expect(key(page, "kits:resume")).to_have_text("UI & design4 items")
+    expect(key(page, "kits:resume")).to_be_focused()
     assert f"project={atlas}" in page.url
 
     pick_project(page, "website")
@@ -120,8 +121,9 @@ def test_the_question_shows_over_the_build_screen_too(page, demo):
     main = page.locator("#main")
     pick_project(page, "website")
     expect(main).to_contain_text("Clear this Kit and switch?")
-    main.get_by_role("button", name="Cancel").click()
+    press(page, main.get_by_role("button", name="Cancel"))
     expect(main.locator(".kit-ask")).to_have_count(0)
+    expect(key(page, "kits:back")).to_be_focused()
     expect(main.locator("h1")).to_have_text("UI & design")
 
 
