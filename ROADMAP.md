@@ -1,6 +1,6 @@
 # Kitden roadmap
 
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
@@ -9,6 +9,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Hover words and Details on a busy computer:** the words of a top bar button no longer go away
+  when the page under it scrolls, and Details that load late no longer cause a page error.
 - **Add missing plugins and skills from a comparison.** Pick the empty cells for two
   clients on the Library map and preview the copies together. Details shows both clients
   right away and skips checks for servers to show the differences sooner (#393).

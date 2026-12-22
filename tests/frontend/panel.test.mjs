@@ -1042,6 +1042,27 @@ test('content that waits under the skeleton counts as shown, until other content
   }
 });
 
+// On a busy computer the first content's timer comes late: newer content then lands before it.
+test('content that lands takes the timer of earlier content with it', async () => {
+  const { drawer } = fakePanelPage();
+  try {
+    state.view = 'gateway';
+    windowIs(true);
+    loadPanel('Plugin');
+    openPanel(parts(1));
+    const since = performance.now();
+    while (performance.now() - since < 400);
+    const newer = parts(2);
+    openPanel(newer);
+    assert.deepEqual(drawer.children, newer);
+    // The old timer would throw here ("loading is null", the Firefox run of 2026-12-22).
+    await wait(20);
+    assert.deepEqual(drawer.children, newer);
+  } finally {
+    leaveFloatTest();
+  }
+});
+
 test("another block's Details swap in place", async () => {
   const { drawer } = fakePanelPage();
   try {

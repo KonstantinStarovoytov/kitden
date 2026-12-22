@@ -108,6 +108,8 @@ export function startTips(root = document) {
   tip.hidden = true;
   document.body.append(tip);
   let owner = null;
+  // The element whose tip shows or waits to, and where it stood then.
+  let at = null; // { node, top, left }
   let timer = 0;
   // The title of the element under the pointer or focus, held aside so the browser's own tooltip
   // never shows; it is put back when the element is left (unless the page set a new one).
@@ -139,7 +141,7 @@ export function startTips(root = document) {
   const hide = () => {
     clearTimeout(timer);
     if (owner) describe(owner, false);
-    owner = null;
+    owner = at = null;
     tip.hidden = true;
     tip.classList.remove("in");
   };
@@ -181,6 +183,8 @@ export function startTips(root = document) {
     clearTimeout(timer);
     if (owner && owner !== node) hide();
     if (owner === node) return;
+    const { top, left } = node.getBoundingClientRect();
+    at = { node, top, left };
     timer = setTimeout(() => show(node), ms);
   };
 
@@ -211,6 +215,12 @@ export function startTips(root = document) {
   root.addEventListener("focusout", hide);
   root.addEventListener("pointerdown", hide);
   root.addEventListener("keydown", (event) => { if (event.key === "Escape") hide(); });
-  addEventListener("scroll", hide, true);
+  // A scroll that moves the element away takes its tip; one that leaves it in place (a button of
+  // the top bar, which stays while the page under it scrolls) does not.
+  addEventListener("scroll", () => {
+    if (!at) return;
+    const { top, left } = at.node.getBoundingClientRect();
+    if (top !== at.top || left !== at.left) hide();
+  }, true);
   return { hide };
 }

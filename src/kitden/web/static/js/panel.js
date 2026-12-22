@@ -338,7 +338,8 @@ function settle(content) {
 
 function land() {
   const { content } = loading;
-  loading = null;
+  // The timer of content that came earlier goes too: left, it would land a second time.
+  stopLoading();
   put(content);
   if (floating) rise([...$("#drawer").children], { step: 20 });
 }

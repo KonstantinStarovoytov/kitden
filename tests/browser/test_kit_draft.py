@@ -241,7 +241,8 @@ def test_the_kits_client_keeps_its_whole_name_in_its_column_head(page, demo, wid
         and cell["x"] <= box["x"]
         and box["x"] + box["width"] <= cell["x"] + cell["width"]
     )
-    assert box["width"] >= 24 and box["height"] >= 24
+    # Firefox reads 24 px as 23.99997.
+    assert round(box["width"], 2) >= 24 and round(box["height"], 2) >= 24
     # The mark still changes the client, by keys.
     press(page, mark)
     expect(
@@ -1048,9 +1049,14 @@ class TestUseAnotherClient:
         # The project and the search live in the address.
         address = page.url
 
-        # While a read of the setup is held, the button waits and a press changes nothing.
+        # While the reads of the setup are held, the button waits and a press changes nothing.
+        # Every read: the live scan can start a second one, and its answer ends the wait.
         held: list = []
-        page.route("**/api/library-map*", held_first(held))
+        holding = True
+        page.route(
+            "**/api/library-map*",
+            lambda route: held.append(route) if holding else route.continue_(),
+        )
         page.locator("#rescan").click()
         for _ in range(100):
             if held:
@@ -1064,8 +1070,9 @@ class TestUseAnotherClient:
         press(page, use)
         page.wait_for_timeout(300)
         expect(main.locator(".kit-place")).to_have_text("From atlas · Claude Code")
-        held[0].continue_()
-        page.unroute("**/api/library-map*")
+        holding = False
+        for read in held:
+            read.continue_()
         expect(use).not_to_have_attribute("aria-disabled", "true")
 
         if way == "pointer":
