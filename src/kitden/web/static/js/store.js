@@ -628,6 +628,11 @@ export function readStarts(at = performance.now()) {
   for (const fn of [...startListeners]) fn(at);
 }
 
+// Whether a scan runs (app.js): `asked`, the Rescan button's request is out; `running`, the server
+// said that one started and not yet that it ended. A read meanwhile may still show the setup before
+// it. After each of them ends, everything is read again.
+export const scan = { asked: false, running: false };
+
 // Everything the current place shows, after a scan or a change (the Library's map only on the
 // Library). Nothing is read for a project no longer on the list.
 export async function reload() {

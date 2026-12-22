@@ -90,9 +90,14 @@ function columnHeads(client, stack) {
   return [from, el("span"), to];
 }
 
-// `groups` with the picks whose rows are gone since `before` (the groups on screen), each in its
-// old place as a `gone` row: the Kit still holds them, so they can be seen and taken out.
-function withGone(groups, before, picked) {
+// `groups` with every pick in a row that can take it out. A pick that can go in no more has its own
+// row still, which says why: `held`. One with no row (gone since `before`, the groups on screen)
+// stays in its old place: `gone`.
+function withPicks(found, before, picked) {
+  const groups = found.map((group) => ({ ...group, rows: group.rows.map((row) => {
+    const id = (row.copies || []).find((copy) => picked.includes(copy));
+    return id ? { ...row, key: `${group.id}:${id}`, id, held: true } : row;
+  }) }));
   const here = new Set(groups.flatMap((group) => group.rows.map((row) => row.id)));
   const gone = (row) => picked.includes(row.id) && !here.has(row.id);
   if (!before || !before.some((group) => group.rows.some(gone))) return groups;
@@ -102,7 +107,7 @@ function withGone(groups, before, picked) {
     let group = out.find((one) => one.id === id);
     if (!group) out.splice(at, 0, group = { id, label, rows: [] });
     rows.forEach((row, place) => {
-      if (gone(row)) group.rows.splice(place, 0, { ...row, why: null, bulk: false, gone: true });
+      if (gone(row)) group.rows.splice(place, 0, { ...row, why: null, bulk: false, held: false, gone: true });
     });
   });
   return out;
@@ -110,8 +115,8 @@ function withGone(groups, before, picked) {
 
 // One row of the grid: { nodes, set, say }. `set(on, animate)` shows whether its item is in the
 // Kit; null for a row that cannot go in. `say(rowView)` writes what the answer says of it, in a line
-// that is always there, so nothing under it moves.
-function mirrorRow({ key, id, kind, name, why, gone }, on, press) {
+// that is always there, so nothing under it moves; a `held` row keeps its own why there.
+function mirrorRow({ key, id, kind, name, why, gone, held }, on, press) {
   const item = { name };
   const note = why ? el("p", "note mirror-note", why) : null;
   const source = gone ? el("span") : cell(item, KIND_ICONS[kind]);
@@ -129,10 +134,11 @@ function mirrorRow({ key, id, kind, name, why, gone }, on, press) {
   under.append(...(note ? [note] : []), words);
   const set = (now, animate) => {
     target.setAttribute("aria-pressed", String(now));
-    if (note) note.classList.toggle("off", now);
+    if (note && !held) note.classList.toggle("off", now);
     if (link) link.set(now, animate);
   };
   const say = (view) => {
+    if (held) return;
     const now = gone ? { state: "left", words: STATE_WORDS.missing } : view;
     words.dataset.state = now.state;
     if (words.textContent === now.words) return;
@@ -311,7 +317,7 @@ export function drawBuilder(main, kit, instead = null) {
   if (instead) main.append(...instead);
   else if (!kit.groups) main.append(emptyRows());
   else {
-    kit.drawn = withGone(kit.groups, kit.drawn, kit.session.picked);
+    kit.drawn = withPicks(kit.groups, kit.drawn, kit.session.picked);
     const rows = JSON.stringify(kit.drawn);
     if (rows !== built.rows) Object.assign(built, { rows, ...bodyNodes(kit) });
     main.append(...built.body);

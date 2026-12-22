@@ -2349,7 +2349,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-41 cases with a test · 0 with no test yet.
+45 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 5</summary>
@@ -2649,7 +2649,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 20</summary>
+<summary><b>The Kit's file</b> · 24</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2792,7 +2792,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K22 with review in. While the page reads the setup, a scan starts; the read ends; add lint | No request goes; **Download** is off |
-| 2 | Click **Rescan** | **Download** is on |
+| 2 | The scan ends | **Download** is on |
 
 </details>
 <details>
@@ -2909,6 +2909,58 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K1. Pick **Cursor**, click **New Kit**, add code-review and ui-polish | "1 ready · 1 left out"; no **Download from GitHub** |
 | 2 | Click **Download** | The file names code-review |
+
+</details>
+<details>
+<summary>K42. A read that starts in a scan does not end the wait</summary>
+
+**Why:** a file made from the old setup could be saved<br>
+**Test:** `test_kits_page.py::test_a_read_that_starts_in_a_scan_does_not_end_the_wait`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. A scan starts, and the gateway's tools make the page read everything meanwhile | No request goes; **Download** is off |
+| 2 | The scan ends | **Download** is on |
+
+</details>
+<details>
+<summary>K43. A break in the event stream during a scan does not hold the Kit</summary>
+
+**Why:** **Download** could stay off for good<br>
+**Test:** `test_kits_page.py::test_a_stream_that_breaks_in_a_scan_does_not_hold_the_kit`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. A scan starts and the page's event stream breaks | **Download** is off |
+| 2 | The stream opens again | The page reads everything; **Download** is on |
+
+</details>
+<details>
+<summary>K44. A Rescan with no answer does not hold the Kit</summary>
+
+**Why:** **Download** and **New Kit** could stay off for good<br>
+**Test:** `test_kits_page.py::test_a_rescan_with_no_answer_does_not_hold_the_kit`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in. Click **Rescan** while its request fails | **Download** comes back on |
+| 2 | Click **Kits** over the title | **New Kit** can be pressed |
+
+</details>
+<details>
+<summary>K45. A pick that can no longer go in keeps its row and says why</summary>
+
+**Why:** the page would say that an installed skill is not installed<br>
+**Test:** `test_kits_page.py::test_a_pick_that_can_no_longer_go_in_keeps_its_row_and_says_why`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review and lint in. Turn lint off for Claude Code and click **Rescan** | lint has one row, still in the Kit, with "Turned off here" |
+| 2 | Click it | The Kit counts 1; the row keeps its words |
 
 </details>
 

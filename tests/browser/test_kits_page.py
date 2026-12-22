@@ -16,7 +16,7 @@ from kitden.kits import KitSkill, parse_kit
 from tests.browser.conftest import new_tab
 from tests.browser.test_kit_draft import before_start, press
 from tests.browser.test_kits import EXPORT, exports, held_first, sandbox_page
-from tests.unit.test_kit_sources import PRIVATE_SKILL, PUBLIC, make_sandbox_a
+from tests.unit.test_kit_sources import PRIVATE_SKILL, PUBLIC, edit_json, make_sandbox_a
 
 pytestmark = pytest.mark.browser
 
@@ -26,11 +26,12 @@ LIST = "**/api/library-list?*"
 
 
 @contextlib.contextmanager
-def kits_tab(browser, site, refusals: tuple[int, ...] = ()):
+def kits_tab(browser, site, refusals: tuple[int, ...] = (), says: tuple = ()):
     """A tab as open_tab's. An export that answers 422 (nothing can be shared), or one of
     `refusals`, is an answer here, but Chromium and WebKit log it in the console ("Failed to load
     resource: the server responded with a status of 422 …"): one such line for each is no error.
-    Any other refused request, and any other line, fails the test."""
+    Any other refused request, and any other line, fails the test. `says`: how other lines a test
+    causes on purpose start, one line for each (a tuple: any of these)."""
     context = browser.new_context(viewport={"width": 1280, "height": 800})
     page, errors = new_tab(context, site.url)
     refused: list = []
@@ -39,8 +40,8 @@ def kits_tab(browser, site, refusals: tuple[int, ...] = ()):
     context.close()
     known = [s for url, s in refused if url.endswith(EXPORT) and s in (422, *refusals)]
     assert len(known) == len(refused), refused
-    for status in known:
-        line = f"Failed to load resource: the server responded with a status of {status} "
+    lines = [f"Failed to load resource: the server responded with a status of {s} " for s in known]
+    for line in (*lines, *says):
         said = next((e for e in errors if e.startswith(line)), None)
         if said is not None:
             errors.remove(said)
@@ -783,23 +784,36 @@ def test_an_answer_from_before_a_scan_never_enables_download(tab):
     expect(download(tab)).to_be_enabled()
 
 
-def test_a_read_from_before_a_scan_does_not_end_the_wait(tab):
-    """The page's own read runs; a scan starts; the read ends. The Kit still waits: the read is
-    of the setup before the scan."""
+def stream(route, *events: str, retry: int = 600_000) -> None:
+    """The page's event stream says these events, then breaks; the page opens it again after
+    `retry` ms."""
+    said = "".join(f"event: {event}\ndata: {{}}\n\n" for event in events)
+    route.fulfill(
+        status=200,
+        headers={"Content-Type": "text/event-stream"},
+        body=f"retry: {retry}\n: connected\n\n{said}",
+    )
+
+
+def held_stream(tab) -> list:
+    """A Kit with review on a page whose event streams are all held: the test says what they do."""
     open_site(tab)
     events = hold(tab, "**/api/events")
     tab.reload()
     build(tab, "review")
     expect(download(tab)).to_be_enabled()
     wait_held(tab, events)
+    return events
+
+
+def test_a_read_from_before_a_scan_does_not_end_the_wait(tab):
+    """The page's own read runs; a scan starts; the read ends. The Kit still waits: the read is
+    of the setup before the scan."""
+    events = held_stream(tab)
     reads = hold(tab, "**/api/overview*")
     tab.locator("#rescan").click()
     wait_held(tab, reads)
-    events[-1].fulfill(
-        status=200,
-        headers={"Content-Type": "text/event-stream"},
-        body="retry: 600000\nevent: rescan_started\ndata: {}\n\n",
-    )
+    stream(events.pop(), "rescan_started", retry=300)
     expect(tab.locator("#topbar")).to_have_class(re.compile(r"\bscanning\b"))
     expect(download(tab)).to_be_disabled()
     sent = exports(tab)
@@ -810,9 +824,63 @@ def test_a_read_from_before_a_scan_does_not_end_the_wait(tab):
     tab.wait_for_timeout(800)
     assert sent == []
     expect(download(tab)).to_be_disabled()
-    tab.locator("#rescan").click()
+    wait_held(tab, events)
+    stream(events.pop(), "rescan_finished")
     expect(download(tab)).to_be_enabled()
     expect(room(tab)).to_have_text("1 ready · 1 left out")
+
+
+def test_a_read_that_starts_in_a_scan_does_not_end_the_wait(tab):
+    """A scan runs, and the gateway's tools make the page read everything again meanwhile."""
+    events = held_stream(tab)
+    sent = exports(tab)
+    with tab.expect_response(lambda r: "/api/library-map" in r.url):
+        stream(events.pop(), "rescan_started", "gateway_tools", retry=300)
+    tab.wait_for_timeout(800)
+    assert sent == []
+    expect(tab.locator("#topbar")).to_have_class(re.compile(r"\bscanning\b"))
+    expect(download(tab)).to_be_disabled()
+    wait_held(tab, events)
+    stream(events.pop(), "rescan_finished")
+    expect(download(tab)).to_be_enabled()
+    expect(room(tab)).to_have_text("1 ready")
+
+
+def test_a_stream_that_breaks_in_a_scan_does_not_hold_the_kit(tab):
+    events = held_stream(tab)
+    stream(events.pop(), "rescan_started", retry=300)
+    expect(download(tab)).to_be_disabled()
+    wait_held(tab, events)
+    # Open again: the end of the scan was said while nobody listened.
+    stream(events.pop())
+    expect(download(tab)).to_be_enabled()
+    expect(room(tab)).to_have_text("1 ready")
+
+
+# What the console says of a request with no answer: the browser's line (Chromium only), then the
+# page's error in the words of Chromium, WebKit and Firefox (which gives no words).
+NO_ANSWER = (
+    "Failed to load resource: net::ERR_FAILED",
+    ("TypeError: Failed to fetch", "TypeError: Load failed", "JSHandle@object"),
+)
+
+
+def test_a_rescan_with_no_answer_does_not_hold_the_kit(browser, sender):
+    """The request of the Rescan button fails; the page says so and reads the setup again."""
+    with kits_tab(
+        browser,
+        sender,
+        says=NO_ANSWER,
+    ) as page:
+        build(page, "review")
+        expect(download(page)).to_be_enabled()
+        page.route("**/api/rescan", lambda route: route.abort())
+        with page.expect_request("**/api/rescan"):
+            page.locator("#rescan").click()
+        expect(download(page)).to_be_enabled()
+        expect(room(page)).to_have_text("1 ready")
+        key(page, "kits:back").click()
+        expect(key(page, "kits:new")).to_be_enabled()
 
 
 def test_a_failed_read_of_the_rows_keeps_the_kit_waiting_until_it_works(tab):
@@ -901,6 +969,28 @@ def test_a_picked_skill_that_is_gone_says_so(tab, sender):
     every.click()
     expect(in_kit(tab)).to_have_text("0")
     expect(cells(tab, True)).to_have_count(0)
+
+
+def test_a_pick_that_can_no_longer_go_in_keeps_its_row_and_says_why(tab, sender):
+    """A picked skill turned off since: its one row says so, not that it is not installed."""
+    build(tab, "review", "lint")
+    settings = sender.home / ".claude/settings.json"
+    edit_json(settings, lambda d: d.update({"skillOverrides": {"lint": "off"}}))
+    tab.locator("#rescan").click()
+    main = tab.locator("#main")
+    why = main.locator(".mirror-note", has_text="Turned off here")
+    expect(why).to_be_visible()
+    expect(main).not_to_contain_text("Not installed")
+    expect(main.locator("span.mirror-cell", has_text="lint")).to_have_count(1)
+    lint = add(tab, "lint")
+    expect(lint).to_have_count(1)
+    expect(lint).to_have_attribute("aria-pressed", "true")
+    expect(room(tab)).to_have_text("1 ready · 1 left out")
+    expect(words(tab, "lint")).to_have_text("")
+    lint.click()
+    expect(lint).to_have_attribute("aria-pressed", "false")
+    expect(in_kit(tab)).to_have_text("1")
+    expect(why).to_be_visible()
 
 
 def test_an_answer_keeps_focus_and_a_name_being_typed(tab):

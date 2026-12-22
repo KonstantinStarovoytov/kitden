@@ -70,7 +70,7 @@ test('a same-name skill gets a plus that bulk presses skip', () => {
 });
 
 test('a skill that cannot go in has no plus and says why', () => {
-  assert.deepEqual(rowNamed('automation', 'broken'), { key: 'automation:row-broken', id: null, kind: 'skill', name: 'broken', why: 'No SKILL.md', bulk: false });
+  assert.deepEqual(rowNamed('automation', 'broken'), { key: 'automation:row-broken', id: null, kind: 'skill', name: 'broken', why: 'No SKILL.md', bulk: false, copies: ['id-broken'] });
 });
 
 test('two skills with one name and no id in a group get two keys', () => {

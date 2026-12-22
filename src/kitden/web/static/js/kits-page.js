@@ -18,7 +18,7 @@ import { CHOOSE_PROJECT, clientsHere, startProject, TRY_AGAIN } from "./kits.js"
 import { fixedTasks } from "./library-tasks.js";
 import { afterDrawn } from "./motion.js";
 import { banner, CLIENT_NAMES } from "./parts.js";
-import { data, freshness, onRead, onReadStart, render, retry, state, switchProject } from "./store.js";
+import { data, freshness, onRead, onReadStart, render, retry, scan, state, switchProject } from "./store.js";
 import { say } from "./toast.js";
 
 const TITLE = "Kits";
@@ -33,9 +33,9 @@ const place = { project: null, got: null, gotAt: -1, at: -1, failed: false, stal
 // When the last scan or read of the setup started.
 let startedAt = 0;
 
-// The rows on screen are `project`'s and of now: read after the last start, which a read of the
-// setup followed (a scan alone may still run).
-const fresh = (project) => place.project === project && Boolean(place.got)
+// The rows on screen are `project`'s and of now: no scan runs, and they were read after the last
+// start, which a read of the setup followed.
+const fresh = (project) => !scan.asked && !scan.running && place.project === project && Boolean(place.got)
   && place.gotAt >= startedAt && freshness.reloadStartedAt >= startedAt;
 
 onReadStart((at) => {

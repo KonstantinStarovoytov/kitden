@@ -3,7 +3,9 @@
 // here and no request of its own; quietAsk only times the caller's ask.
 //
 // Row = { key: string, id: string|null, kind: "plugin"|"skill", name: string, why: string|null,
-//   bulk: boolean }: `id` null: no plus; `bulk` false: group and all presses skip the row.
+//   bulk: boolean, copies?: string[] }: `id` null: no plus; `bulk` false: group and all presses
+//   skip the row. `copies`, only with no `id`: the inventory ids the row stands for, so a pick made
+//   before finds its row.
 // Group = { id: string, label: string, rows: Row[] }: `id` is "plugins", a task id or "other".
 // Item = { id: string, kind: "plugin"|"skill", name: string }
 // kit-share.js is imported first: the page's modules import each other in a circle, which loads
@@ -23,12 +25,14 @@ export function buildGroups(answer, map, client, tasksOf) {
     .map((item) => row("plugins", item.id, "plugin", item.name, null, true));
   const groups = [["plugins", "Plugins"], ...TASKS, ["other", "Other"]].map(([id, label]) => ({ id, label, rows: id === "plugins" ? plugins : [] }));
   const byId = new Map(groups.map((group) => [group.id, group]));
+  const mapped = new Map(((map && map.groups) || []).flatMap((group) => group.items || []).map((item) => [item.id, item]));
   for (const { entry, id, why, alone } of kitRows(answer, map, client)) {
     if (why === KIT_WHY.missing(client)) continue;
     const tasks = tasksOf(entry);
+    const more = id || alone ? {} : { copies: ((mapped.get(entry.id) || {}).items || {})[client] || [] };
     for (const task of tasks.length ? tasks : ["other"]) {
       const group = byId.get(task);
-      if (group) group.rows.push(row(task, id || alone || null, "skill", entry.name, why || null, Boolean(id), entry.id));
+      if (group) group.rows.push({ ...row(task, id || alone || null, "skill", entry.name, why || null, Boolean(id), entry.id), ...more });
     }
   }
   return groups.filter((group) => group.rows.length);
