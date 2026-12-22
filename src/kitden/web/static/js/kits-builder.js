@@ -30,7 +30,6 @@ import { arrow, cell } from "./library-mirror.js";
 import { CLIENT_NAMES, mark } from "./parts.js";
 import { data } from "./store.js";
 import { say as sayAloud } from "./toast.js";
-import { STATE_WORDS } from "./words.js";
 
 export const NEW_KIT = "New Kit";
 
@@ -182,15 +181,14 @@ function mirrorRow({ key, id, kind, name, why, gone, held }, on, press, more) {
     if (link) link.set(now, animate);
   };
   const say = (view) => {
-    const now = gone ? { state: "left", words: STATE_WORDS.missing } : view;
-    words.dataset.state = now.state;
-    const opens = Boolean(now.words) && view.state !== "out";
+    words.dataset.state = view.state;
+    const opens = Boolean(view.words) && view.state !== "out";
     words.tabIndex = opens ? 0 : -1;
     turnOff(words, !opens);
-    if (text.textContent === now.words) return;
-    text.textContent = now.words;
-    words.title = now.words;
-    words.setAttribute("aria-label", now.words ? `${name}: ${now.words}` : name);
+    if (text.textContent === view.words) return;
+    text.textContent = view.words;
+    words.title = view.words;
+    words.setAttribute("aria-label", view.words ? `${name}: ${view.words}` : name);
   };
   set(on, false);
   return { nodes: [source, link ? link.node : el("span"), target, under], set, say };

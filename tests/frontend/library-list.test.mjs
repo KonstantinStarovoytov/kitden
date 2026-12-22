@@ -2185,6 +2185,45 @@ test('a Share link answer after Review Kit closed copies nothing, also once the 
   }
 });
 
+test('Review Kit keeps the word of a link for an earlier Kit, and Share link comes back on', async () => {
+  const route = exportRoute();
+  const inner = globalThis.fetch;
+  const links = [];
+  globalThis.fetch = (url, init = {}) => (String(url).startsWith('/api/kits/link')
+    ? new Promise((done) => links.push((status, json) => done({ ok: status === 200, status, json: async () => json })))
+    : inner(url, init));
+  const said = () => texts(drawer).includes('A link was made for an earlier version of this Kit.');
+  try {
+    await sixPicks();
+    await press(reviewNode());
+    route.asks[0].answer(200, docAnswer);
+    await flush();
+    await press(inDrawer('Share link'));
+    // A switch asks again; the link comes before the new answer.
+    await press(switchOf());
+    links[0](200, { link: `https://gist.github.com/someone/0123456789abcdef0123/${'a'.repeat(40)}` });
+    await flush();
+    assert.ok(said());
+    route.asks[1].answer(200, docAnswer);
+    await flush();
+    assert.ok(said());
+    assert.equal(inDrawer('Share link').disabled, false);
+    // One more ask: off while it loads, on after it.
+    await press(switchOf());
+    assert.equal(inDrawer('Share link').disabled, true);
+    route.asks[2].answer(200, docAnswer);
+    await flush();
+    assert.equal(inDrawer('Share link').disabled, false);
+    await press(inDrawer('Share link'));
+    assert.equal(links.length, 2);
+    assert.ok(!said());
+    links[1](502, { detail: 'Could not make the link.' });
+    await flush();
+  } finally {
+    await endReview(route);
+  }
+});
+
 const switchOf = () => walk(drawer).find((n) => n.getAttribute('role') === 'switch') || null;
 const nameOf = () => walk(drawer).find((n) => n.tagName === 'INPUT') || null;
 const PACKAGE_TEXT = '{"format": "kitden-kit-with-files", "version": 1, "name": "Testing", "kit": null, "skills": []}\n';

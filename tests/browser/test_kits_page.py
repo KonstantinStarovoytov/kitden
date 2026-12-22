@@ -998,15 +998,38 @@ def test_details_of_a_held_or_gone_pick_show_the_answer_for_the_picked_copy(tab,
     expect(download(tab)).to_be_disabled()
     expect(shown).to_contain_text(hidden)
     expect(shown.locator("pre")).to_have_count(0)
-    # Both copies gone: the row says so, Details say what the server does.
+    # Both copies gone: the row and its Details say what the server does.
     for folder in (sender.home / ".claude/skills", sender.home / "work/website/.claude/skills"):
         shutil.rmtree(folder / "twocopy")
     with tab.expect_response(lambda r: r.url.endswith(EXPORT)):
         tab.locator("#rescan").click()
-    expect(words(tab, "twocopy")).to_have_text("Not installed")
-    expect(shown).to_contain_text("Left out · Not in this project and client")
+    gone = "Left out · Not in this project and client"
+    expect(words(tab, "twocopy")).to_have_text(gone)
+    expect(shown).to_contain_text(gone)
     shown.get_by_role("button", name="Close").click()
     expect(words(tab, "twocopy")).to_be_focused()
+
+
+def test_a_picked_plugin_turned_off_since_says_what_the_server_does(tab, sender):
+    """It has no row of its own any more, but it is installed: the row never says it is not."""
+    build(tab, "review", "team-tools")
+    main = tab.locator("#main")
+    names = main.locator("button.mirror-cell").all_inner_texts()
+    settings = sender.home / ".claude/settings.json"
+    edit_json(settings, lambda d: d["enabledPlugins"].update({"team-tools@demo-market": False}))
+    held = hold(tab, f"**{EXPORT}")
+    tab.locator("#rescan").click()
+    wait_held(tab, held)
+    # Its left cell went, the row stands where it was, and says nothing before the answer.
+    expect(main.locator("span.mirror-cell", has_text="team-tools")).to_have_count(0)
+    assert main.locator("button.mirror-cell").all_inner_texts() == names
+    expect(words(tab, "team-tools")).to_have_text("")
+    let_go(tab, f"**{EXPORT}", held)
+    expect(words(tab, "team-tools")).not_to_have_text("")
+    expect(main).not_to_contain_text("Not installed")
+    expect(add(tab, "team-tools")).to_have_attribute("aria-pressed", "true")
+    shown = details(tab, "team-tools")
+    expect(shown.locator(".kit-say")).to_have_text(words(tab, "team-tools").inner_text())
 
 
 def test_the_files_of_a_pick_turned_off_since_can_be_read_too(tab, sender):
@@ -1144,6 +1167,8 @@ def test_a_link_for_an_earlier_kit_is_not_copied(browser, linker):
             share(page).click()
             gh_started(page, linker)
             expect(share(page)).to_be_disabled()
+            # What the page said of the press before is gone.
+            expect(said(page)).to_be_hidden()
 
         press()
         add(page, "lint").click()
@@ -1152,7 +1177,21 @@ def test_a_link_for_an_earlier_kit_is_not_copied(browser, linker):
         expect(download(page)).to_be_enabled()
         expect(share(page)).to_be_disabled()
         gh_answers(page, linker)
-        expect(said(page)).to_have_text("A link was made for an earlier version of this Kit.")
+        stale = "A link was made for an earlier version of this Kit."
+        expect(said(page)).to_have_text(stale)
+        assert page.copied() == GIST_LINK
+
+        # gh answers before the new file is there: the line stays when it comes.
+        press()
+        held = hold(page, f"**{EXPORT}")
+        add(page, "lint").click()
+        wait_held(page, held)
+        gh_answers(page, linker)
+        expect(said(page)).to_have_text(stale)
+        let_go(page, f"**{EXPORT}", held)
+        expect(room(page)).to_have_text("1 ready")
+        expect(download(page)).to_be_enabled()
+        expect(said(page)).to_have_text(stale)
         assert page.copied() == GIST_LINK
 
         # The page left meanwhile, and the Kit gone meanwhile: nothing is copied or said.
@@ -1460,7 +1499,7 @@ def test_a_picked_skill_that_is_gone_says_so(tab, sender):
         shutil.rmtree(sender.home / ".claude/skills" / name)
     tab.locator("#rescan").click()
     for name in ("lint", PRIVATE_SKILL):
-        expect(words(tab, name)).to_have_text("Not installed")
+        expect(words(tab, name)).to_have_text("Left out · Not in this project and client")
         expect(add(tab, name)).to_have_attribute("aria-pressed", "true")
         expect(tab.locator("#main span.mirror-cell", has_text=name)).to_have_count(0)
     # In its old place: between brandkit and review.

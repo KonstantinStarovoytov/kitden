@@ -2168,7 +2168,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-72 cases with a test · 0 with no test yet.
+73 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 5</summary>
@@ -2729,7 +2729,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K22 with review, lint and the private skill in. Delete the two and click **Rescan** | Both keep their place in the Kit's column, with "Not installed" |
+| 1 | Setup as K22 with review, lint and the private skill in. Delete the two and click **Rescan** | Both keep their place in the Kit's column, with "Left out · Not in this project and client" |
 | 2 | Click lint | The Kit counts 2 |
 | 3 | Click **Select all**, then **Clear selection** | The Kit counts 0 |
 
@@ -2960,7 +2960,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K46. Open its Details and turn **Include files** on | "Left out · Another copy with this name loads instead"; no text |
-| 2 | Delete both copies and click **Rescan** | The row says "Not installed", Details "Left out · Not in this project and client" |
+| 2 | Delete both copies and click **Rescan** | The row and its Details say "Left out · Not in this project and client" |
 
 </details>
 <details>
@@ -3000,8 +3000,9 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K56, a link copied. Click **Share link**, hold the fake `gh`, add lint, let it answer | "A link was made for an earlier version of this Kit."; the clipboard is as before |
-| 2 | The same, but go to the Library meanwhile | The clipboard is as before; nothing is said |
-| 3 | The same, but clear the Kit for another client meanwhile | The same |
+| 2 | The same, but hold the export, take lint out, let `gh` answer, then let the export go | The same line, still there once **Download** is on again; the clipboard is as before |
+| 3 | The same as step 1, but go to the Library meanwhile | The clipboard is as before; nothing is said |
+| 4 | The same, but clear the Kit for another client meanwhile | The same |
 
 </details>
 <details>
@@ -3142,6 +3143,19 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K46 at 390 px, both copies off, with a long reason | The reason wraps; none of it is cut |
 | 2 | Take the pick out | No row moves |
+
+</details>
+<details>
+<summary>K73. A picked plugin turned off since says what the server does</summary>
+
+**Why:** the row would say a plugin on this computer is not installed<br>
+**Test:** `test_kits_page.py::test_a_picked_plugin_turned_off_since_says_what_the_server_does`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review and team-tools in. Turn the plugin off for Claude Code, hold the export and click **Rescan** | team-tools keeps its place in the Kit's column, with no words |
+| 2 | Let the export go and click the row's words | The row never says "Not installed"; its Details say the same words |
 
 </details>
 

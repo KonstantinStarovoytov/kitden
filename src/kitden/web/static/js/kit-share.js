@@ -400,15 +400,17 @@ const pinned = (link) => /\/[0-9a-f]{40}$/.test(link);
 // postJson, `copy(text)` writes the clipboard. `show(view)` hears "asking", "made" (with Link copied
 // or Could not copy, once the copy has ended), "failed", "stale" and "idle". `reset()` runs for each
 // new view of the review: an answer or a copy for an earlier one then copies and shows nothing but
-// LINK_STALE. `drop()` runs when the review closes: an answer or a copy still out then copies and
-// says nothing. One press at a time on the page, across reviews: `linkSharing()` is the one still
-// out (null when none), and a press while it is out does nothing.
+// LINK_STALE, which stays until the next press or `drop()`: that gist is in the person's account.
+// `drop()` runs when the review closes: an answer or a copy still out then copies and says nothing.
+// One press at a time on the page, across reviews: `linkSharing()` is the one still out (null when
+// none), and a press while it is out does nothing.
 let sharing = null;
 export const linkSharing = () => sharing;
 export function linkSession({ show, kit, post = postJson, copy = (text) => navigator.clipboard.writeText(text) }) {
   let turn = 0;
   let dropped = 0;
   let asking = false;
+  let stale = false;
   let link = null;
   const copied = async (mine) => {
     let ok = false;
@@ -426,6 +428,7 @@ export function linkSession({ show, kit, post = postJson, copy = (text) => navig
       if (sharing || text === null) return;
       const mine = ++turn;
       asking = true;
+      stale = false;
       link = null;
       const sent = (async () => {
         try {
@@ -444,7 +447,8 @@ export function linkSession({ show, kit, post = postJson, copy = (text) => navig
       const view = linkState(answer);
       if (mine !== turn || kit() !== text) {
         // A failure is still true of that press; a link is not for the document shown now.
-        show(view.state === "made" ? { state: "stale", message: LINK_STALE } : view);
+        stale = view.state === "made";
+        show(stale ? { state: "stale", message: LINK_STALE } : view);
         return;
       }
       if (view.state !== "made") return show(view);
@@ -457,11 +461,12 @@ export function linkSession({ show, kit, post = postJson, copy = (text) => navig
     reset() {
       turn += 1;
       link = null;
-      if (!asking) show({ state: "idle" });
+      if (!asking && !stale) show({ state: "idle" });
     },
     drop() {
       turn += 1;
       dropped = turn;
+      stale = false;
       link = null;
       show({ state: "idle" });
     },
@@ -760,7 +765,7 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
     linkFact.hidden = shareLink.hidden;
     // A new view: what Share link said was for the one before.
     linker.reset();
-    if (loading) shareLink.disabled = true;
+    shareLink.disabled = loading || linker.asking || sharingOut();
     if (view.stale) github.hidden = getCopy.hidden = true;
     hold();
     if (gonePlace) lost();

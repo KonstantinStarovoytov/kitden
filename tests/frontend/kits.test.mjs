@@ -1413,6 +1413,38 @@ test('a late answer for an earlier Kit copies nothing', async () => {
   assert.deepEqual(four.views.at(-1), { state: 'idle' });
 });
 
+test('the word of a link for an earlier Kit stays until the next press or the end of the Kit', async () => {
+  const { views, asks, session, setKit } = linking();
+  const stale = { state: 'stale', message: LINK_STALE };
+  session.press();
+  setKit(null);
+  asks[0].resolve(made({ link: GIST_LINK }));
+  await settle();
+  assert.deepEqual(views.at(-1), stale);
+  // The next views of the Kit: the gist is still in the person's account, so the line stays.
+  session.reset();
+  setKit(PACKAGE);
+  session.reset();
+  assert.deepEqual(views.at(-1), stale);
+  // The next press takes it away, and a view after it is an ordinary one.
+  session.press();
+  assert.deepEqual(views.at(-1), { state: 'asking' });
+  asks[1].resolve(made({ detail: 'Could not make the link.' }, 502));
+  await settle();
+  session.reset();
+  assert.deepEqual(views.at(-1), { state: 'idle' });
+  // The end of the Kit takes it away too.
+  session.press();
+  setKit(KIT);
+  asks[2].resolve(made({ link: GIST_LINK }));
+  await settle();
+  assert.deepEqual(views.at(-1), stale);
+  session.drop();
+  assert.deepEqual(views.at(-1), { state: 'idle' });
+  session.reset();
+  assert.deepEqual(views.at(-1), { state: 'idle' });
+});
+
 test('the page puts the link in as text and an address only, and never in the demo', () => {
   const source = readFileSync(new URL('../../src/kitden/web/static/js/kit-share.js', import.meta.url), 'utf8');
   assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(source));
