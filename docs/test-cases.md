@@ -225,7 +225,7 @@ How to read it:
 
 ## Every page
 
-13 cases with a test · 2 with no test yet.
+15 cases with a test · 2 with no test yet.
 
 <details>
 <summary><b>One state on every tab</b> · 3</summary>
@@ -433,6 +433,38 @@ How to read it:
 | 1 | Open the page | The heading is "Overview" |
 | 2 | Click **Library** in the menu | The heading is "Library" |
 | 3 | Press the browser's Back | The heading is "Overview"; the Overview link is marked as the current page |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Presses are not lost</b> · 2</summary>
+
+<details>
+<summary>E14. Data that comes while the mouse button is down waits for the click</summary>
+
+**Why:** the page would put a new button in place of the pressed one, and the press would do nothing<br>
+**Test:** `test_press.py::test_a_read_that_ends_during_a_press_draws_after_the_click`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library's List and pick the project atlas, with one read held: the List's rows, the map or the Overview (one run each) | — |
+| 2 | Hold the mouse button down on **Share setup…** and let the read end | The button is still the same one |
+| 3 | Release the mouse button | The Share setup panel opens; then the page draws with the new data |
+
+</details>
+<details>
+<summary>E15. A page change runs only as long as something moves</summary>
+
+**Why:** while it runs, the browser gives the page no press<br>
+**Test:** `test_press.py::test_a_page_change_runs_only_what_moves`<br>
+**Browsers:** skipped where the browser has no view transitions
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Go from the Overview to the Gateway, the Library or Context (one run each) | The old page fades; the rail and the top bar run no animation of their own |
 
 </details>
 

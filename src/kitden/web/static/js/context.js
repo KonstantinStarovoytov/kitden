@@ -18,6 +18,7 @@ import { animateTo, fold, riseHead } from "./motion.js";
 import { closePanel, drawQuietly, isPanelOpen, openPanel, panelState, stepTo, whenGone } from "./panel.js";
 import { banner, chatMenu, CLIENT_NAMES, folderName, mark, skeleton, STATE_WORDS, WAITING, waitsAs } from "./parts.js";
 import { dragPick, pickKeys } from "./pick.js";
+import { afterPress } from "./press.js";
 import { ALL_PROJECTS_SCOPE, skillRuleBody, skillSwitch } from "./skill-switch.js";
 import { context as libraryContext, OFF_ALL, ON_ALL, pluginSwitches, skillDetails } from "./library-details.js";
 import { current, currentError, data, dropChat, freshness, go, goTo, loadChats, loadContext, projectPath, readLibraryMap, render, retry, setContextDraft, setState, state, takeArrival, visits } from "./store.js";
@@ -125,7 +126,7 @@ function chipFor(card, shown) {
     // Details of another client's skill go with it.
     if (page.open && page.open.client !== card.client) closePanel({ keepSelection: true, focus: false });
     render();
-    if (picked) loadContext().then(render).catch(reportError);
+    if (picked) loadContext().then(() => afterPress(render)).catch(reportError);
   }, "ctx-client");
   chip.setAttribute("aria-label", CLIENT_NAMES[card.client] || card.client);
   chip.setAttribute("aria-pressed", String(card === shown));
@@ -1865,6 +1866,6 @@ function followDraft() {
   if (draft === page.draft) return;
   page.draft = draft;
   if (state.view !== "context") return;
-  loadContext().then(() => { if (state.view === "context") render(); }).catch(reportError);
+  loadContext().then(() => afterPress(() => { if (state.view === "context") render(); })).catch(reportError);
 }
 onTray(followDraft);

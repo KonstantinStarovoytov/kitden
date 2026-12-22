@@ -1419,6 +1419,9 @@ html.place-change #main, html.map-entrance #main { view-transition-name: page; }
 html.place-change::view-transition-old(root), html.place-change::view-transition-new(root),
 html.map-entrance::view-transition-old(root), html.map-entrance::view-transition-new(root) { animation: none; }
 ::view-transition-group(page) { animation: none; }
+/* The rest of the page stands still, so its part ends at once: until every part has ended, the
+   browser sends each press to the page change and none to the page. */
+html.place-change::view-transition-group(root), html.map-entrance::view-transition-group(root) { animation: none; }
 /* The old picture keeps its own size while it fades, so a wide page does not shrink onto a narrow one. */
 ::view-transition-old(page) { animation: 120ms ease both fade-out; inline-size: auto; block-size: auto; }
 ::view-transition-new(page) { animation: 260ms var(--ease-out) both page-in; }

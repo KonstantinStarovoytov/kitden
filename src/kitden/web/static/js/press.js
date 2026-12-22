@@ -1,0 +1,31 @@
+// A draw that follows a read waits while the mouse button is down. A draw puts new nodes on the page,
+// and a button replaced between the press and the release gets no click: the press would be lost.
+// A drag is a press too, so no late draw takes the node from under it.
+let pressed = false;
+let waiting = [];
+
+// Run `draw` now, or once the press under way is over and its click has run. During a press it
+// gives a promise that ends with the draw; else what `draw` gives.
+export function afterPress(draw) {
+  if (!pressed) return draw();
+  return new Promise((resolve) => { waiting.push(resolve); }).then(draw);
+}
+
+export function startPresses(root = window) {
+  const over = () => {
+    if (!pressed) return;
+    pressed = false;
+    // The click comes right after the release, in the same task.
+    setTimeout(() => {
+      const ready = waiting;
+      waiting = [];
+      for (const go of ready) go();
+    }, 0);
+  };
+  root.addEventListener("pointerdown", (event) => { if (event.button === 0) pressed = true; }, true);
+  root.addEventListener("pointerup", over, true);
+  root.addEventListener("pointercancel", over, true);
+  // A release outside the window may not be heard: the pointer then comes back with no button down.
+  root.addEventListener("pointermove", (event) => { if (!event.buttons) over(); }, true);
+  root.addEventListener("blur", over);
+}

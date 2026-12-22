@@ -13,6 +13,7 @@ import { linkRemoval } from "./library-rules.js";
 import { fixedTasks, kindLabel, kindRows, taskItems } from "./library-tasks.js";
 import { mapView } from "./map-view.js";
 import { afterOldPage, rise, riseHead } from "./motion.js";
+import { afterPress } from "./press.js";
 import { banner, chatMenu, CLIENT_NAMES, folderName, mark, ORIGIN_WORDS, scopeBar, setHint, skeleton, STATE_WORDS } from "./parts.js";
 import { busy, comparePair, compareNow, current, currentError, data, loadCompare, projectPath, retry, setCompare, setTask, state, viewMode } from "./store.js";
 import { say } from "./toast.js";
@@ -658,10 +659,10 @@ function askPair() {
   const { view } = onMap;
   const asked = state.compare;
   const same = () => onMap.view === view && state.compare === asked;
-  loadCompare().then((reply) => {
+  loadCompare().then((reply) => afterPress(() => {
     if (!reply || !same() || reply === onMap.compared) return;
     refreshPair();
-  }, (error) => {
+  }), (error) => {
     if (!same()) return;
     const card = onMap.selected;
     setCompare(null);
