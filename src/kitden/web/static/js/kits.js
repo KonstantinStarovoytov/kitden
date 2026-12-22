@@ -149,14 +149,21 @@ export function rowsLook(rows) {
   return keys.length && keys.every((key) => PRESENT.includes(key)) ? "all" : "partial";
 }
 
+// The server's facts on an answer (web/app.py _scan_facts), as a rows view says them.
+const scanFacts = (said) => ({
+  ...(said.rescanning || said.scan_failed ? { stale: true } : {}),
+  ...(said.scan_failed ? { scanFailed: true } : {}),
+});
+
 // The state an answer of the compare route gives (api.js postJson's { ok, status, data }, or null
-// when there was none): the rows, with the Kit's name when it has one; an invalid file (413 and
-// 422: replace the file); or a failure
-// with the server's own words, which may be tried again; a place the route cannot use (409) may not.
+// when there was none): the rows, with the Kit's name when it has one, `stale` when a scan ran
+// meanwhile or the last one failed (`scanFailed`); an invalid file (413 and 422: replace the
+// file); or a failure with the server's own words, which may be tried again; a place the route
+// cannot use (409) may not.
 export function kitState(answer) {
   const said = answer && answer.data && typeof answer.data.detail === "string" ? answer.data.detail : null;
   if (answer && answer.ok && answer.data && Array.isArray(answer.data.rows)) {
-    const view = { state: "rows", rows: answer.data.rows, look: rowsLook(answer.data.rows) };
+    const view = { state: "rows", rows: answer.data.rows, look: rowsLook(answer.data.rows), ...scanFacts(answer.data) };
     if (typeof answer.data.name === "string" && answer.data.name) view.name = answer.data.name;
     return view;
   }
@@ -176,14 +183,17 @@ export function kitState(answer) {
 // a file read or link answer still out after one is dropped. `edit()` (the link field changed)
 // drops the text, the rows ("idle") and all that is out, and reads nothing until Open.
 // One read at a time on the page, across panels: a `link()` while one is out does nothing.
-// The source check of the ticked rows: `check(view)` hears its state, { open (ticks can be used),
-// tickable, picked (ordinals), count, step ("idle", "confirm", "busy" or "done"), results (the
-// resolve rows), message, blocked (the tray holds other rows), ready (every tick passed),
+// `ask()` for the same source, project and client keeps the last rows on screen: the "loading"
+// view carries them, and they can be ticked meanwhile, as stale ones can.
+// The source check of the ticked rows: `check(view)` hears its state, { open (a check or a preview
+// may go), can (rows can be ticked), tickable, picked (ordinals), count, step ("idle", "confirm",
+// "busy" or "done"), results (the resolve rows), message, blocked (the tray holds other rows), ready (every tick passed),
 // previewing (Preview selected is out) }. `occupied(keys)` says the tray holds a row whose key is
 // not one of `keys`; `add(bodies, opts)` is addRowsToTray and `refusal()` the tray's notice
 // ({reason, key?}: a new one each time it refuses); `demo()` is true in
 // `kitden demo`. Results belong to one text, tick set, project, client and read of the setup:
-// any change of these drops them, and an answer to an older check is dropped.
+// any change of these drops them, and an answer to an older check is dropped. An answer the
+// server made in a scan, or after a failed one, gives no results and makes the rows stale.
 export function kitSession({
   show, post = postJson, now = () => performance.now(), check = () => {},
   occupied = trayHoldsOthers, add = addRowsToTray, refusal = trayRefusal, demo = () => Boolean(data.demo),
@@ -207,16 +217,19 @@ export function kitSession({
   let checkedAt = 0;
   let previewing = false;
   const fresh = () => Boolean(last && last.state === "rows" && !last.stale);
-  const tickable = () => (last && last.state === "rows" ? last.rows.filter(canTick).map((row) => row.ordinal) : []);
+  // The rows on screen: also stale ones, and the ones kept while they are asked again.
+  const shown = () => (last && last.rows) || [];
+  const tickable = () => shown().filter(canTick).map((row) => row.ordinal);
   const open = () => fresh() && !demo();
+  const can = () => shown().length > 0 && !demo();
   const passedRows = () => (results || []).filter((row) => row.id);
   const mine = () => new Set(passedRows().map((row) => keyFor(kitBody(row, client, project))));
   const ready = () => !previewing && step === "done" && picked.size > 0 && [...picked].every((ordinal) => passedRows().some((row) => row.ordinal === ordinal));
   // The ticked rows that are public references, not skills the file carries.
-  const refs = () => (last && last.state === "rows" ? last.rows.filter((row) => picked.has(row.ordinal) && !row.has_files).length : 0);
+  const refs = () => shown().filter((row) => picked.has(row.ordinal) && !row.has_files).length;
   const tell = () => {
     const ordinals = [...picked].sort((a, b) => a - b);
-    check({ open: open(), tickable: tickable(), picked: ordinals, count: ordinals.length, refs: refs(), step, results, message, blocked: occupied(mine()), ready: ready(), previewing });
+    check({ open: open(), can: can(), tickable: tickable(), picked: ordinals, count: ordinals.length, refs: refs(), step, results, message, blocked: occupied(mine()), ready: ready(), previewing });
   };
   const forget = (said = "") => {
     checkTurn += 1;
@@ -228,9 +241,9 @@ export function kitSession({
     last = view;
     // Results belong to the rows they were checked against: any other state drops them.
     if (!fresh()) forget();
-    else {
-      const can = tickable();
-      for (const ordinal of [...picked]) if (!can.includes(ordinal)) picked.delete(ordinal);
+    if (view.state === "rows") {
+      const missing = tickable();
+      for (const ordinal of [...picked]) if (!missing.includes(ordinal)) picked.delete(ordinal);
     }
     show(view);
     tell();
@@ -244,7 +257,8 @@ export function kitSession({
     }
     askedAt = now();
     late = false;
-    say({ state: "loading" });
+    const kept = last && last.rows ? { rows: last.rows, ...(last.name ? { name: last.name } : {}) } : {};
+    say({ state: "loading", ...kept });
     let answer = null;
     try {
       answer = await post("/api/kits/compare", { project, client, text });
@@ -257,6 +271,11 @@ export function kitSession({
   }
   async function resolve() {
     if (step !== "confirm" || !open() || !picked.size) return;
+    if (occupied(new Set())) { // the tray filled while the notice showed
+      forget();
+      tell();
+      return;
+    }
     const mine = ++checkTurn;
     checkedAt = now();
     step = "busy";
@@ -270,6 +289,11 @@ export function kitSession({
       answer = null;
     }
     if (mine !== checkTurn || text === null) return;
+    const old = answer && answer.ok && answer.data ? scanFacts(answer.data) : {};
+    if (old.stale) {
+      say({ ...last, ...old });
+      return;
+    }
     if (answer && answer.ok && answer.data && Array.isArray(answer.data.rows)) {
       step = "done";
       results = answer.data.rows;
@@ -289,6 +313,7 @@ export function kitSession({
       return Promise.resolve();
     }
     text = result.text;
+    last = null; // another source: no rows are kept
     return ask();
   }
   return {
@@ -339,7 +364,9 @@ export function kitSession({
       await ask();
     },
     target(next) {
+      const before = [project, client];
       ({ project = project, client = client } = next);
+      if (text !== null && (project !== before[0] || client !== before[1])) last = null; // no rows are kept
       return ask();
     },
     read(began) {
@@ -379,9 +406,19 @@ export function kitSession({
     },
     // A tick or an untick of a missing skill row: the results go.
     toggle(ordinal) {
-      if (!open() || !tickable().includes(ordinal)) return;
+      if (!can() || !tickable().includes(ordinal)) return;
       if (picked.has(ordinal)) picked.delete(ordinal);
       else picked.add(ordinal);
+      forget();
+      tell();
+    },
+    // Every missing skill, or none when all are ticked: one update.
+    toggleAll() {
+      const missing = tickable();
+      if (!can() || !missing.length) return;
+      const all = missing.every((ordinal) => picked.has(ordinal));
+      picked.clear();
+      if (!all) for (const ordinal of missing) picked.add(ordinal);
       forget();
       tell();
     },
@@ -405,7 +442,8 @@ export function kitSession({
     // Preview selected: one skill add per passed row joins the tray, unless it holds other rows.
     // A refusal that names one row puts the server's words on that row and keeps the others; one
     // that names none drops the results with the words. Rows the tray did not take for another
-    // cause (a change is being written) keep their results, with no words.
+    // cause (a change is being written) keep their results, with no words. True only when the rows
+    // joined and their check still stands; the tray keeps them either way.
     async preview() {
       if (!ready() || occupied(mine())) {
         tell();
@@ -433,7 +471,7 @@ export function kitSession({
         }
       }
       if (text !== null) tell();
-      return joined;
+      return joined && at === checkTurn && text !== null;
     },
     // The tray changed: say again whether it holds other rows.
     refresh: tell,

@@ -815,7 +815,7 @@ test('a new file, place, tick, compare, read of the setup or check drops the res
     assert.deepEqual([p.last().step, p.last().results, p.last().ready], ['idle', null, false], what);
     assert.equal(await p.session.preview(), false, what);
   }
-  // Ticks stay, except with a new file; while the rows wait or are stale nothing can be ticked.
+  // Ticks stay, except with a new file; a stale row can be ticked, and nothing is checked.
   const p = await picking();
   p.session.toggle(1);
   p.at(50);
@@ -823,9 +823,141 @@ test('a new file, place, tick, compare, read of the setup or check drops the res
   assert.deepEqual([p.last().open, p.last().picked], [false, [1]]);
   p.session.toggle(2);
   p.session.confirm();
-  assert.deepEqual([p.last().picked, p.last().step], [[1], 'idle']);
+  assert.deepEqual([p.last().picked, p.last().step], [[1, 2], 'idle']);
   p.session.file({ text: 'OTHER' });
   assert.deepEqual(p.last().picked, []);
+});
+
+const facts = (rows, more) => ({ ok: true, status: 200, data: { rows, ...more } });
+const compareAsks = (asks) => asks.filter((a) => a.url === '/api/kits/compare');
+
+test('an answer made in a scan or after a failed one is stale', async () => {
+  for (const [said, scanFailed] of [[{ rescanning: true }, undefined], [{ scan_failed: true }, true], [{ rescanning: true, scan_failed: true }, true]]) {
+    const p = await picking();
+    p.session.toggle(1);
+    p.session.ask();
+    compareAsks(p.asks).at(-1).resolve(facts(MIXED, said));
+    await settle();
+    const view = p.views.at(-1);
+    assert.deepEqual([view.state, view.stale, view.scanFailed, view.rows], ['rows', true, scanFailed, MIXED]);
+    assert.deepEqual([p.last().open, p.last().can, p.last().picked], [false, true, [1]]);
+    await p.session.confirm();
+    await p.session.check();
+    assert.equal(p.last().step, 'idle');
+    assert.equal(resolves(p.asks).length, 0);
+  }
+});
+
+test('asking again keeps the rows on screen and the picks', async () => {
+  const p = await picking();
+  p.session.toggle(1);
+  p.session.ask();
+  assert.deepEqual(p.views.at(-1), { state: 'loading', rows: MIXED });
+  assert.deepEqual([p.last().open, p.last().can], [false, true]);
+  p.session.toggle(2);
+  // A second ask before the first answer still has them, and so has a pick of the same place.
+  p.session.target({ project: 'p1', client: 'codex' });
+  assert.deepEqual(p.views.at(-1), { state: 'loading', rows: MIXED });
+  const now = [skill(1, 'tidy', 'here'), ...MIXED.slice(1)];
+  compareAsks(p.asks).at(-1).resolve(facts(now, { name: 'website' }));
+  await settle();
+  assert.deepEqual(p.last().picked, [2]);
+  p.session.ask();
+  assert.deepEqual(p.views.at(-1), { state: 'loading', rows: now, name: 'website' });
+  // A stale answer drops the picks that are not Missing any more too.
+  compareAsks(p.asks).at(-1).resolve(facts([now[0], skill(2, 'fmt', 'here')], { rescanning: true }));
+  await settle();
+  assert.deepEqual(p.last().picked, []);
+});
+
+test('another file, project or client carries no rows over', async () => {
+  const changes = {
+    file: (p) => p.session.file({ text: 'OTHER' }),
+    'the same file again': (p) => p.session.file({ text: 'KIT TEXT' }),
+    link: (p) => p.session.link('https://gist.github.com/someone/0123456789abcdef0123'),
+    project: (p) => p.session.target({ project: 'p2' }),
+    client: (p) => p.session.target({ client: 'cursor' }),
+  };
+  for (const [what, change] of Object.entries(changes)) {
+    const p = await picking();
+    change(p);
+    assert.deepEqual(p.views.at(-1), { state: 'loading' }, what);
+    assert.equal(p.last().can, false, what);
+    p.session.toggle(1);
+    assert.deepEqual(p.last().picked, [], what);
+    p.asks.at(-1).resolve({ ok: false, status: 500, data: null });
+    await settle();
+  }
+  const p = await picking();
+  p.session.edit();
+  assert.deepEqual([p.views.at(-1), p.last().can], [{ state: 'idle' }, false]);
+});
+
+test('toggleAll picks every missing skill once, then clears', async () => {
+  const p = await picking();
+  p.session.toggle(2);
+  const before = p.checks.length;
+  p.session.toggleAll();
+  assert.deepEqual([p.last().picked, p.checks.length], [[1, 2], before + 1]);
+  p.session.toggleAll();
+  assert.deepEqual([p.last().picked, p.checks.length], [[], before + 2]);
+  assert.notEqual(p.checks.at(-1), p.checks.at(-2));
+  // While the rows are asked again too; never in the demo.
+  p.session.ask();
+  p.session.toggleAll();
+  assert.deepEqual(p.last().picked, [1, 2]);
+  const demo = await picking({ demo: true });
+  demo.session.toggleAll();
+  assert.deepEqual([demo.last().picked, demo.last().can], [[], false]);
+});
+
+test('a check answered with a scan fact gives no results', async () => {
+  for (const [rows, said, scanFailed] of [
+    [[], { rescanning: true }, undefined], [[passed(1, 'tidy')], { rescanning: true }, undefined],
+    [[], { scan_failed: true }, true], [[passed(1, 'tidy')], { scan_failed: true }, true],
+  ]) {
+    const p = await picking();
+    p.session.toggle(1);
+    p.session.confirm();
+    p.session.check();
+    resolves(p.asks).at(-1).resolve(facts(rows, said));
+    await settle();
+    assert.deepEqual([p.last().step, p.last().results, p.last().open, p.last().picked], ['idle', null, false, [1]]);
+    const view = p.views.at(-1);
+    assert.deepEqual([view.state, view.stale, view.scanFailed, view.rows], ['rows', true, scanFailed, MIXED]);
+    assert.equal(await p.session.preview(), false);
+  }
+});
+
+test('a tray filled while the notice shows stops the check', async () => {
+  const p = await picking();
+  p.session.toggle(1);
+  p.session.confirm();
+  assert.equal(p.last().step, 'confirm');
+  p.trayKeys.list = ['other'];
+  p.session.check();
+  await settle();
+  assert.equal(resolves(p.asks).length, 0);
+  assert.deepEqual([p.last().step, p.last().blocked, p.last().picked], ['idle', true, [1]]);
+});
+
+test('a preview whose check is gone answers false', async () => {
+  const gone = {
+    tick: (p) => p.session.toggle(2),
+    read: (p) => { p.at(50); p.session.read(40); },
+    close: (p) => p.session.drop(),
+  };
+  for (const [what, go] of Object.entries(gone)) {
+    const p = await picking();
+    await checked(p, [1], [passed(1, 'tidy')]);
+    const letGo = p.holdAdds();
+    const out = p.session.preview();
+    go(p);
+    letGo();
+    assert.equal(await out, false, what);
+    // The tray keeps the rows.
+    assert.deepEqual(p.added.map((a) => a.bodies.length), [1], what);
+  }
 });
 
 test('an older check answer, or one a read began under, is dropped', async () => {

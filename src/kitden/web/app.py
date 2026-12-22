@@ -2578,18 +2578,29 @@ def create_app(
             return _error("The request is not valid.", 400)
         return given
 
-    def _kit_place(given: dict):
-        """The chosen project's folder and client, or the answer that refuses them. One real
-        project, never all projects; a client that is on and found, which is not read here."""
+    def _scan_facts(inventory: Inventory) -> dict:
+        """Why an answer made from `inventory` may be of an older setup: a rescan runs, or one
+        ended since, or the last one failed. Each is said only when it is so."""
+        facts = {}
+        if state.rescanning or state.inventory is not inventory:
+            facts["rescanning"] = True
+        if state.failed_at is not None:
+            facts["scan_failed"] = True
+        return facts
+
+    def _kit_place(given: dict, inventory: Inventory):
+        """The chosen project's folder and client in `inventory`, or the answer that refuses
+        them. One real project, never all projects; a client that is on and found, which is not
+        read here."""
         project, client = given.get("project"), given.get("client")
         if not isinstance(project, str) or not project:
             return _error("Choose a project.", 400)
         if not isinstance(client, str) or client not in CLIENTS:
             return _error("Choose Claude Code, Codex or Cursor.", 400)
-        known = _project_by_id(project)
-        path = known["path"] if known else ""
+        known = next((p for p in inventory.projects if p.id == project), None)
+        path = known.path if known else ""
         # The client first: a project known only to a client that is off is not listed.
-        problem = place_problem(state.inventory, path, client)
+        problem = place_problem(inventory, path, client)
         if known is None and problem in (None, UNKNOWN_PLACE):
             return _error("Unknown project.", 404)
         if problem is not None:
@@ -2609,6 +2620,7 @@ def create_app(
         )
         if isinstance(given, JSONResponse):
             return given
+        inventory = state.inventory
         items, chosen = given.get("items"), given.get("chosen", {})
         download = given.get("download", False)
         # `name` only with files: a Kit without files has no name field.
@@ -2626,12 +2638,11 @@ def create_app(
             or (name != "" and name_problem(name) is not None)
         ):
             return _error("The request is not valid.", 400)
-        place = _kit_place(given)
+        place = _kit_place(given, inventory)
         if isinstance(place, JSONResponse):
             return place
         assert discovery is not None  # the place is known only with a home folder
         fetch = discovery.checkout if download and not stand_ins else None
-        inventory = state.inventory
         try:
             found = await asyncio.to_thread(
                 share_candidates,
@@ -2659,13 +2670,7 @@ def create_app(
             }
             for e in found.excluded
         ]
-        # The answer may be of an older setup: a rescan runs, or ended while it was made, or the
-        # last one failed. Each is said only when it is so.
-        scans: dict = {}
-        if state.rescanning or state.inventory is not inventory:
-            scans["rescanning"] = True
-        if state.failed_at is not None:
-            scans["scan_failed"] = True
+        scans = _scan_facts(inventory)
         refs = [c.ref for c in found.candidates]
         try:
             if found.packed:
@@ -2752,10 +2757,11 @@ def create_app(
         given = await _kit_request(request, KIT_BODY, {"project", "client", "text"})
         if isinstance(given, JSONResponse):
             return given
+        inventory = state.inventory
         text = given.get("text")
         if not isinstance(text, str):
             return _error("Choose a Kit file.", 400)
-        place = _kit_place(given)
+        place = _kit_place(given, inventory)
         if isinstance(place, JSONResponse):
             return place
         try:
@@ -2767,7 +2773,7 @@ def create_app(
         changes = list(change_engine().changes.values())
         kit = doc.kit or Kit(())
         scope = await asyncio.to_thread(
-            local_scope, state.inventory, discovery, changes, *place, kit, adapters, _packed(doc)
+            local_scope, inventory, discovery, changes, *place, kit, adapters, _packed(doc)
         )
         rows = []
         for r in compare_kit(kit, scope):
@@ -2803,7 +2809,7 @@ def create_app(
         answer: dict = {"rows": rows}
         if doc.name:
             answer["name"] = doc.name
-        return JSONResponse(answer)
+        return JSONResponse({**answer, **_scan_facts(inventory)})
 
     def _packed(doc: KitDocument) -> dict[str, str] | None:
         """The names of the skills a Kit file carries and their files' digest; None for a
@@ -2883,7 +2889,9 @@ def create_app(
         except OSError:
             return {}, KIT_INCOMPLETE
 
-    def _resolve_rows(doc: KitDocument, asked: list[int], project: str, client: str) -> list[dict]:
+    def _resolve_rows(
+        inventory: Inventory, doc: KitDocument, asked: list[int], project: str, client: str
+    ) -> list[dict]:
         """Each asked row, in the order asked: its checked source, or why not. Only a skill
         that is Missing here and has a free place is checked, one row after another, and a
         source two rows share is read once. The Kit's rows come first, then the skills the
@@ -2892,7 +2900,7 @@ def create_app(
         kit = doc.kit or Kit(())
         changes = list(change_engine().changes.values())
         scope = local_scope(
-            state.inventory, discovery, changes, project, client, kit, adapters, _packed(doc)
+            inventory, discovery, changes, project, client, kit, adapters, _packed(doc)
         )
         rows = compare_kit(kit, scope)
         file_rows = compare_files(doc.skills, scope, len(kit.items) + 1)
@@ -2937,16 +2945,19 @@ def create_app(
 
     async def kit_resolve(request: Request) -> JSONResponse:
         """Check the public sources of the rows the person picked, at their commits. It goes
-        online only on this request, only for those rows, and never in the demo."""
+        online only on this request, only for those rows, and never in the demo. During a
+        rescan or after a failed one it looks nothing up: the answer has no rows and says so."""
         given = await _kit_request(request, KIT_BODY, {"project", "client", "text", "rows"})
         if isinstance(given, JSONResponse):
             return given
+        inventory = state.inventory
+        scans = _scan_facts(inventory)
         text, asked = given.get("text"), given.get("rows")
         if not isinstance(text, str):
             return _error("Choose a Kit file.", 400)
         if not _kit_rows(asked):
             return _error(KIT_ROWS, 400)
-        place = _kit_place(given)
+        place = _kit_place(given, inventory)
         if isinstance(place, JSONResponse):
             return place
         try:
@@ -2955,8 +2966,11 @@ def create_app(
             return _error(str(error), 422)
         if max(asked) > doc.rows():
             return _error(KIT_ROWS, 400)
-        rows = await asyncio.to_thread(_resolve_rows, doc, asked, *place)
-        return JSONResponse({"rows": rows})
+        scans |= _scan_facts(inventory)
+        if scans:
+            return JSONResponse({"rows": [], **scans})
+        rows = await asyncio.to_thread(_resolve_rows, inventory, doc, asked, *place)
+        return JSONResponse({"rows": rows, **_scan_facts(inventory)})
 
     async def commands(request: Request) -> JSONResponse:
         """Steps the developer runs themselves (FR-029, FR-035). Never run by the tool."""
