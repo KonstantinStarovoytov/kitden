@@ -11,7 +11,8 @@ import { KIT_ITEMS, shareItems } from "./kit-share.js";
 import { KIT_WHY, kitRows, roomWords } from "./kit-draft.js";
 import { TASKS } from "./words.js";
 
-const row = (group, id, kind, name, why, bulk) => ({ key: `${group}:${id || name}`, id, kind, name, why, bulk });
+// `own` keys a row with no id: two skills of one name must not share a key.
+const row = (group, id, kind, name, why, bulk, own) => ({ key: `${group}:${id || own}`, id, kind, name, why, bulk });
 
 // The groups for `client`: its plugins, then its skills under each of their tasks (`tasksOf(entry)`
 // gives a skill's task ids), in TASKS order, then Other. A skill not in the client is not a row;
@@ -26,7 +27,7 @@ export function buildGroups(answer, map, client, tasksOf) {
     const tasks = tasksOf(entry);
     for (const task of tasks.length ? tasks : ["other"]) {
       const group = byId.get(task);
-      if (group) group.rows.push(row(task, id || alone || null, "skill", entry.name, why || null, Boolean(id)));
+      if (group) group.rows.push(row(task, id || alone || null, "skill", entry.name, why || null, Boolean(id), entry.id));
     }
   }
   return groups.filter((group) => group.rows.length);

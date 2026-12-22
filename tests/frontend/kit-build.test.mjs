@@ -69,7 +69,15 @@ test('a same-name skill gets a plus that bulk presses skip', () => {
 });
 
 test('a skill that cannot go in has no plus and says why', () => {
-  assert.deepEqual(rowNamed('automation', 'broken'), { key: 'automation:broken', id: null, kind: 'skill', name: 'broken', why: 'No SKILL.md', bulk: false });
+  assert.deepEqual(rowNamed('automation', 'broken'), { key: 'automation:row-broken', id: null, kind: 'skill', name: 'broken', why: 'No SKILL.md', bulk: false });
+});
+
+test('two skills with one name and no id in a group get two keys', () => {
+  const twice = { groups: [{ items: [skill('broken'), skill('broken', [], { id: 'row-broken-2' })] }] };
+  const why = { why: 'No SKILL.md' };
+  const entries = { groups: [{ items: [mapped('broken', why), { ...mapped('broken', why), id: 'row-broken-2' }] }] };
+  const [other] = buildGroups(twice, entries, 'codex', tasksOf);
+  assert.deepEqual(other.rows.map((r) => r.key), ['other:row-broken', 'other:row-broken-2']);
 });
 
 test('a skill with two tasks is in both groups, with one id and two keys', () => {
