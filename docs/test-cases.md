@@ -2359,7 +2359,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K1. In a **New Kit** add brandkit, then open the Library | Nothing in the address, the history or storage names it; the page sent only the question to Kitden on this computer |
+| 1 | Setup as K1. In a **New Kit** with its own name and **Include files** on add brandkit, then open the Library | Nothing new in the address, the history, cookies or storage holds the skill's id, the names or the Kit's text; the page sent only the question to Kitden on this computer |
 | 2 | Reload the page and open Kits | No Kit on the shelf; a **New Kit** is empty |
 
 </details>
@@ -2784,7 +2784,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K22. Add review, hold the answer, press lint's plus three times, let the answer in | review and lint are in; one more request went |
+| 1 | Setup as K22. Add review, hold the answer and press lint's plus three times; let the answer in while the next one is held | No words on the rows and no count; **Download** is off |
+| 2 | Let the next answer in | review and lint are in; one more request went |
 
 </details>
 <details>
@@ -2889,7 +2890,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K22. Add review and the private skill, turn **Include files** on and click "Files included · 1 file" under the private skill | Its Details show the file's name, size and exact text; no row moved |
+| 1 | Setup as K22. Add review and the private skill, turn **Include files** on and click "Files included · 1 file" under the private skill | Its Details show the file's name, size and exact text, spaces and empty lines too; no row moved |
 | 2 | Click **Close** | The focus is back on the words |
 | 3 | Open review's Details by keys, then **Technical details**; press Escape | Its repository, commit and folder, and no other item's; the focus is back on its words |
 | 4 | Click **Download** | The file holds the text that was shown |

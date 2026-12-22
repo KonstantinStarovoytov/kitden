@@ -525,17 +525,40 @@ def test_the_kit_stays_after_a_visit_to_the_library(page, demo):
 
 def test_leaving_kits_and_a_reload_keep_nothing(page, demo):
     """The Kit lives in the page's memory only: not in the address, the history or storage."""
+
+    def kept() -> dict[str, str]:
+        return page.evaluate(
+            """() => {
+              const all = { history: JSON.stringify(history.state), address: location.href };
+              all.cookies = document.cookie;
+              for (const key of Object.keys(localStorage)) all[`local ${key}`] = localStorage[key];
+              const tab = sessionStorage;
+              for (const key of Object.keys(tab)) all[`tab ${key}`] = tab[key];
+              return all;
+            }"""
+        )
+
     posts: list[str] = []
     page.on("request", lambda r: r.method != "GET" and posts.append(r.url))
     new_kit(page)
-    with page.expect_response(lambda r: r.url.endswith(EXPORT)):
+    before = kept()
+    # With files on, the Kit's text holds its name and a skill's own text.
+    name = "zqxname4417"
+    key(page, "kits:name").fill(name)
+    page.get_by_role("switch", name="Include files").click()
+    with page.expect_response(lambda r: r.url.endswith(EXPORT)) as made:
         add(page, "brandkit").click()
+    expect(download(page)).to_be_enabled()
+    [picked] = made.value.request.post_data_json["items"]
+    text = made.value.json()["kit"]
+    assert name in text and "brandkit" in text
+    built = kept()
     page.get_by_role("link", name="Library", exact=True).click()
     expect(page.locator("#main h1")).to_have_text("Library")
-    kept = page.evaluate(
-        "JSON.stringify([{...localStorage}, {...sessionStorage}, history.state, location.href])"
-    )
-    assert "brandkit" not in kept and "kitden-kit" not in kept
+    for now in (built, kept()):
+        new = json.dumps([[k, v] for k, v in now.items() if before.get(k) != v])
+        for held in (picked, name, "brandkit", "kitden-kit", json.dumps(text)[1:-1]):
+            assert held not in new, held
     # Only the question to Kitden on this computer: what of these can go in a file.
     assert posts and all(url.endswith(EXPORT) for url in posts)
     page.reload()
@@ -862,18 +885,23 @@ def test_a_second_press_while_asking_sends_nothing_and_a_late_answer_leaves_no_r
 
 
 def test_a_file_text_can_be_read_in_details_before_download(tab, sender, tmp_path):
+    file = sender.home / ".claude/skills" / PRIVATE_SKILL / "SKILL.md"
+    # Spaces that a page could fold: an indent, two in a row, an empty line, a tab.
+    file.write_text(f"{file.read_text()}\n  - Two  spaces.\n\n\tThen a tab.\n")
     build(tab, "review", PRIVATE_SKILL)
     tab.get_by_role("switch", name="Include files").click()
     row = words(tab, PRIVATE_SKILL)
     expect(row).to_have_text("Files included · 1 file")
     below = add(tab, "site-style")
     top = below.evaluate("n => n.offsetTop")
-    text = (sender.home / ".claude/skills" / PRIVATE_SKILL / "SKILL.md").read_text()
+    text = file.read_text()
     shown = details(tab, PRIVATE_SKILL)
     expect(shown.locator(".kicker")).to_have_text("Kits")
     expect(shown).to_contain_text("Files included · 1 file")
     expect(shown).to_contain_text(f"SKILL.md · {len(text.encode())} B")
-    expect(shown.locator("pre")).to_have_text(text)
+    expect(shown.locator("pre")).to_have_count(1)
+    shown_text = shown.locator("pre").text_content()  # as it is: to_have_text folds spaces
+    assert shown_text == text
     assert below.evaluate("n => n.offsetTop") == top
     # The words are said with the row's toggle, and a close gives them the focus back.
     expect(add(tab, PRIVATE_SKILL)).to_have_accessible_description("Files included · 1 file")
@@ -1812,15 +1840,26 @@ def test_presses_while_an_answer_is_out_end_in_the_last_state(tab):
     open_site(tab)
     key(tab, "kits:new").click()
     sent = exports(tab)
-    held: list = []
-    tab.route(f"**{EXPORT}", held_first(held))
+    held = hold(tab, f"**{EXPORT}")
     add(tab, "review").click()
     wait_held(tab, held)
     lint = add(tab, "lint")
     for _ in range(3):
         lint.click()
     expect(lint).to_have_attribute("aria-pressed", "true")
-    held[0].continue_()
+    first = held.pop()
+
+    wait_held(tab, held)
+    # The first answer comes while the second is out. It is of the Kit without lint: it says
+    # nothing.
+    with tab.expect_response(lambda r: r.url.endswith(EXPORT)):
+        first.continue_()
+    tab.wait_for_timeout(300)
+    for name in ("review", "lint"):
+        expect(words(tab, name)).to_have_text("")
+    expect(room(tab)).to_have_text("")
+    expect(download(tab)).to_be_disabled()
+    let_go(tab, f"**{EXPORT}", held)
     expect(room(tab)).to_have_text("1 ready · 1 left out")
     expect(words(tab, "lint")).to_have_text("Left out · No public reference")
     tab.wait_for_timeout(600)
