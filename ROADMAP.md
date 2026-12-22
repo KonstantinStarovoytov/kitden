@@ -12,6 +12,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 - **Kits has its own page:** build a Kit from a project's skills and plugins, starting from a kind
   of work, and see what goes in the file as you pick. It replaces **Share setup…** in the Library.
 - **A failed Rescan says so:** the page still shows the setup from before.
+- **No lost presses:** a press on a button now works when the page gets new data while the mouse
+  button is down, and the Library and the Gateway take presses sooner after they open.
 - **Hover words and Details on a busy computer:** the words of a top bar button no longer go away
   when the page under it scrolls, and Details that load late no longer cause a page error.
 - **Add missing plugins and skills from a comparison.** Pick the empty cells for two

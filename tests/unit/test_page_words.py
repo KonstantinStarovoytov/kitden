@@ -2528,7 +2528,8 @@ def test_the_toast_lives_in_the_dock_and_is_its_own_module():
         return sorted(re.findall(r'from "(\./[^"]+)"', text))
 
     assert imports(toast) == ["./dom.js", "./motion.js", "./store.js"]
-    assert imports(script("store.js")) == ["./api.js", "./motion.js", "./words.js"]
+    assert imports(script("store.js")) == ["./api.js", "./motion.js", "./press.js", "./words.js"]
+    assert imports(script("press.js")) == []
     assert imports(script("words.js")) == []
     shell = script("panel.js")
     assert 'export { hideToast, toast } from "./toast.js";' in shell

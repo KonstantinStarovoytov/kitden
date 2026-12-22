@@ -88,6 +88,7 @@ def asked(page) -> list:
 
 def open_add(page):
     page.get_by_role("link", name="Library", exact=True).click()
+    drawn(page)
     page.get_by_role("button", name=ADD).click()
     panel = page.locator("#drawer")
     panel.get_by_role("button", name="On this computer").click()
@@ -103,6 +104,20 @@ def pick_file(page, panel, path, label="Open a Kit…"):
 
 def rows(panel):
     return panel.get_by_role("list", name="Kit items").get_by_role("listitem")
+
+
+def drawn(page) -> None:
+    """Wait until the Library has stopped drawing. Each late read puts new buttons in its head,
+    and a press during which its button is replaced is no click (seen in WebKit)."""
+    add = page.locator('#main [data-focus="add:plugins"]')
+    expect(add).to_be_visible()
+    deadline = time.monotonic() + 15
+    while True:
+        add.evaluate("n => { n.dataset.seen = '1'; }")
+        page.wait_for_timeout(700)
+        if add.get_attribute("data-seen"):
+            return
+        assert time.monotonic() < deadline, "the page kept drawing"
 
 
 def pick_page_project(page, demo, name: str):
@@ -2058,6 +2073,11 @@ def test_a_rescan_drops_the_document_before_its_reads_end(browser, atlas, tmp_pa
     mouse or by keys, until a review asked after the reads gives the new document. Review Kit
     pressed in the review while the place is read waits: no export, the panel stays."""
     with open_tab(browser, atlas.url) as page:
+        # The edit below starts a live scan too, whose read would drop the new document as well.
+        # With the page's event stream held, only the Rescan button reads.
+        atlas_list(page, atlas)
+        page.route("**/api/events", lambda r: None)
+        page.reload()
         sent = exports(page)
         saved: list = []
         page.on("download", lambda d: saved.append(d))

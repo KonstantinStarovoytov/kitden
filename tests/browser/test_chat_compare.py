@@ -56,9 +56,10 @@ def before_start():
     return compare_chats
 
 
-def context(page, demo, folder: str | None):
+def context(page, demo, folder: str | None, again: bool = False):
     """Context on Claude Code in the project `folder` (None: All projects), once its read is in
-    and the page has stopped drawing (as test_chat_menu.context)."""
+    and the page has stopped drawing (as test_chat_menu.context). `again`: the page is there
+    already and loads anew; the same address set once more would ask for nothing."""
     progress = page.url.split("#")[0].split("?")[0] + "api/progress"
     deadline = time.monotonic() + 30
     while not all(step["done"] for step in page.request.get(progress).json()["steps"]):
@@ -66,7 +67,10 @@ def context(page, demo, folder: str | None):
         time.sleep(0.1)
     scope = f"project={project_id(page, demo, folder)}&" if folder else ""
     with page.expect_response(lambda answer: "/api/context" in answer.url):
-        page.evaluate(f"location.hash = '#context?{scope}sel=client%3Aclaude_code'")
+        if again:
+            page.reload()
+        else:
+            page.evaluate(f"location.hash = '#context?{scope}sel=client%3Aclaude_code'")
     main = page.get_by_role("main")
     control = main.get_by_role("button", name="Compare with…")
     expect(control).to_be_visible()
@@ -301,8 +305,7 @@ def test_page_load_sends_no_comparison_and_one_chat_says_what_is_needed(page, de
     page.on("request", lambda request: "/api/context/compare" in request.url and asked.append(1))
     main, control = context(page, demo, None)
     main, control = context(page, demo, "solo")
-    page.reload()
-    main, control = context(page, demo, "solo")
+    main, control = context(page, demo, "solo", again=True)
     control.click()
     expect(
         main.get_by_role("listbox", name="Chats to compare").get_by_role("option")

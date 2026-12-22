@@ -14,6 +14,7 @@ import { leaveKits, renderKits } from "./kits-page.js";
 import { initLibraryDetails } from "./library-details.js";
 import { loadLibrary, loadLibraryFor, morphOnNextRender, raceSlow, renderLibrary, settleRows, showSources, snapshotRows } from "./library.js";
 import { startLogo } from "./logo.js";
+import { afterPress, startPresses } from "./press.js";
 import { startTips } from "./tips.js";
 import { drawChip } from "./map-page.js";
 import { renderOverview } from "./overview.js";
@@ -141,8 +142,7 @@ function drawPicker() {
 // rows are read beside everything else, so the page draws once with both.
 async function refresh({ fade = false } = {}) {
   await Promise.all([reload(), loadLibrary()]);
-  if (fade) transition(renderPlace);
-  else renderPlace();
+  await afterPress(() => { if (fade) transition(renderPlace); else renderPlace(); });
 }
 
 // Another project is picked (store.js switchProject, or an address on the Gateway): Details close,
@@ -425,7 +425,7 @@ function fromAddress() {
   closeForProject();
   if (!change.same && change.newProject) refresh().catch(reportError);
   // Back or Forward to another chat on Context: that chat is read, then drawn.
-  else if (change.newChat && state.view === "context") loadContext().then(renderPlace).catch(reportError);
+  else if (change.newChat && state.view === "context") loadContext().then(() => afterPress(renderPlace)).catch(reportError);
 }
 
 function start() {
@@ -497,6 +497,7 @@ function start() {
   startGlow($("#content"));
   startLogo($(".brand"));
   startTips();
+  startPresses();
   startUpdate($("#update-spot"));
   startRestarts($("#restarts"));
 

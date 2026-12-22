@@ -2,6 +2,7 @@
 // #library?kind=plugin&show=<mine|diff>&attention=1&view=<map|list>&project=<id>&q=<text>&sel=<kind>:<name>&task=<id>&compare=<client>,<client>
 import { getJson, query } from "./api.js";
 import { transition } from "./motion.js";
+import { afterPress } from "./press.js";
 import { TASKS } from "./words.js";
 
 const VIEWS = ["overview", "library", "kits", "context", "gateway", "changes", "agents"];
@@ -578,14 +579,14 @@ export function loadCompare() {
 // Context still shows.
 // The Library's map is read with it: a plugin's group offers the Library's own switches.
 function openContext() {
-  afterShared(() => Promise.all([loadContext(), readLibraryMap()])).then(() => { if (state.view === "context") renderPlace(); }).catch((error) => console.error(error));
+  afterShared(() => Promise.all([loadContext(), readLibraryMap()])).then(() => afterPress(() => { if (state.view === "context") renderPlace(); })).catch((error) => console.error(error));
 }
 
 // The Library opens: a map that may be out of date is read, and the page is drawn again with the
 // answer while the Library still shows.
 function openLibraryMap() {
   const read = readLibraryMap();
-  if (read) read.then(() => { if (state.view === "library") renderPlace(); }).catch((error) => console.error(error));
+  if (read) read.then(() => afterPress(() => { if (state.view === "library") renderPlace(); })).catch((error) => console.error(error));
 }
 
 async function loadSetupServer() {
@@ -605,7 +606,7 @@ function drawWhenRead() {
     const needs = PLACE_READS[state.view];
     if (!firstLoad || drawn || !needs || !needs.every((name) => data[name])) return;
     drawn = true;
-    renderPlace();
+    afterPress(renderPlace);
   };
 }
 
@@ -660,5 +661,5 @@ export async function reload() {
 // A page's Retry reads everything again, so the rail's time and its note are right after it.
 export async function retry() {
   await reload();
-  render();
+  await afterPress(render);
 }
