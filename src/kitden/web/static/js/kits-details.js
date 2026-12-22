@@ -14,12 +14,12 @@ import { closePanel, header, isPanelOpen, openPanel, panelState, whenGone } from
 
 // The file's fields for one item. A skill's have a commit, a plugin's none. The file names a plugin
 // by its id (`plugin`, "name@market"), which the name on screen may not be; of two plugins with one
-// name, the repository of its marketplace (`market`) tells which.
+// name, the repository of its marketplace (`market`) tells which. When nothing tells, none is shown.
 export function itemFields(text, { kind, name, plugin, market }) {
   const id = plugin || name;
   const found = kitFields(text).filter(({ title, key }) => (kind === "skill" ? Boolean(key) && title === name : !key && (title === id || id.startsWith(`${title}@`))));
   const own = found.filter(({ path }) => market?.toLowerCase() === `github.com/${path}`.toLowerCase());
-  return own.length ? own : found;
+  return [own, found].find((fields) => fields.length === 1) || [];
 }
 
 // Show `kit.shown` in the panel, and hear when it leaves it.

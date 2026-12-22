@@ -237,6 +237,15 @@ test('two plugins of one name from two marketplaces have their own fields', () =
   assert.deepEqual(repos({ plugin: 'notes@second', market: 'github.com/two/tools' }), ['two/tools']);
 });
 
+test('two plugins of one name that nothing tells apart show no repository', () => {
+  const items = ['one/tools', 'two/tools'].map((repo) => ({ kind: 'plugin', name: 'notes', repo }));
+  const repos = (market) => itemFields(JSON.stringify({ version: 1, items }), { kind: 'plugin', name: 'notes', plugin: 'notes@kitden-abc', market }).map((row) => row.path);
+  assert.deepEqual(repos('/home/me/.cache/kitden/notes'), []);
+  assert.deepEqual(repos(null), []);
+  assert.deepEqual(repos(undefined), []);
+  assert.deepEqual(repos('github.com/two/tools'), ['two/tools']);
+});
+
 test('the letter case of a marketplace address does not matter', () => {
   const items = ['one/tools', 'Two/Tools'].map((repo) => ({ kind: 'plugin', name: 'notes', repo }));
   const repos = (item) => itemFields(JSON.stringify({ version: 1, items }), { kind: 'plugin', name: 'notes', ...item }).map((row) => row.path);
