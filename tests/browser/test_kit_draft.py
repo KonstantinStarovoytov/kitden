@@ -917,6 +917,10 @@ def test_download_stays_in_view_in_a_long_review(browser, atlas_full, width):
         for target in [".share-foot .btn.primary", ".share-foot .btn:not(.primary)"]:
             seen = page.evaluate(FOOT_BOXES, [target, False])
             assert seen["top"] == 0 and seen["end"] > 0 and in_view(seen), (target, seen)
+        # The foot is opaque, in the panel's background: no row shows through it.
+        color = seen["footColor"]
+        assert color.startswith("rgb(") or color.endswith(", 1)"), seen
+        assert color == seen["panelColor"], seen
         seen = page.evaluate(IN_VIEW)
         assert seen["inside"] and seen["scrolled"] == 0, seen
         summary = panel.locator("details.tech > summary")

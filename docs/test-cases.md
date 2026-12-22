@@ -448,7 +448,7 @@ How to read it:
 
 ## Library
 
-111 cases with a test · 8 with no test yet.
+112 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1435,7 +1435,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 35</summary>
+<summary><b>Kit draft</b> · 36</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1582,6 +1582,20 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 2 | Again; remove a pick while it waits | The review closes; the late answer shows nothing |
 | 3 | Again; rescan while it waits | "Your setup was read again."; no rows, no **Download** |
 | 4 | **Review Kit** in the review | **Download** shows; four exports in all, none with the download flag |
+
+</details>
+<details>
+<summary>L125. Review Kit asks again with a chosen copy, and after Back</summary>
+
+**Why:** a chosen copy could be lost, or a person could come back to an old review with no focus<br>
+**Test:** `test_kits.py::test_the_review_asks_again_with_a_chosen_copy_and_after_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; **Testing**, add; **Review Kit**, its answer offering a public copy for test-plan; **Choose a public copy…**; search and open the result | **Use for test-plan** |
+| 2 | **Back**, the answer held; then let it come | The review, asked again with no choice; the row's **Choose a public copy…** is off until the answer, then on and in focus |
+| 3 | The same again, then **Use for test-plan** | One request with the three items and the choice; "3 ready"; no request says yes to a download |
 
 </details>
 <details>
@@ -1788,7 +1802,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as L94, the answer held | **Edit Kit** alone in the foot's first row; no **Download** |
 | 2 | The answer fails | The same, with Try again |
 | 3 | Hide every foot button for a moment | The foot takes no height |
-| 4 | **Try again**, its answer giving 49 ready and one left out | **Download** and **Edit Kit** in the panel's view, not scrolled; the left-out row too |
+| 4 | **Try again**, its answer giving 49 ready and one left out | **Download** and **Edit Kit** in the panel's view, not scrolled; the left-out row too; the foot is opaque, in the panel's colour |
 | 5 | Shift+Tab from **Download** to **Technical details** | It is fully above the foot |
 
 </details>

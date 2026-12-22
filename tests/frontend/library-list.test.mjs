@@ -2421,6 +2421,30 @@ test('the review shows the GitHub line and its button only while a left-out row 
   }
 });
 
+test('Review Kit says yes to a download only on the press of Download from GitHub, once while it asks', async () => {
+  const route = exportRoute();
+  try {
+    await sixPicks();
+    await press(reviewNode());
+    route.asks[0].answer(200, leftAnswer(true));
+    await flush();
+    assert.equal(fromGithub().disabled, false);
+    // Shown, and still no yes: nothing more was asked.
+    assert.deepEqual(route.asks.map((ask) => 'download' in ask.body), [false]);
+    await press(fromGithub());
+    assert.deepEqual(route.asks.map((ask) => ask.body.download), [undefined, true]);
+    assert.equal(fromGithub().disabled, true);
+    route.asks[1].answer(200, leftAnswer(true));
+    await flush();
+    assert.equal(fromGithub().disabled, false);
+    // The page's own next ask carries no yes.
+    await press(walk(drawer).find((n) => n.getAttribute('role') === 'switch'));
+    assert.equal('download' in route.asks[2].body, false);
+  } finally {
+    await endReview(route);
+  }
+});
+
 test('a late review answer after a rescan comes stale: no rows, no Download; Review Kit asks again', async () => {
   const route = exportRoute();
   const { reload } = await import('../../src/kitden/web/static/js/store.js');

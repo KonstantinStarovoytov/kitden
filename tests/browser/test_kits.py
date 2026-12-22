@@ -567,6 +567,8 @@ FOOT_BOXES = """([target, end]) => {
     panel: box(panel), foot: box(foot), target: box(node), window: [innerWidth, innerHeight],
     top: scroller.scrollTop, end: scroller.scrollHeight - scroller.clientHeight,
     floating, focused: node.textContent,
+    footColor: getComputedStyle(foot).backgroundColor,
+    panelColor: getComputedStyle(panel).backgroundColor,
   };
 }"""
 
@@ -1877,6 +1879,84 @@ def test_an_obsolete_review_answer_never_offers_download(browser, atlas):
         assert not any(r.post_data_json.get("download") for r in sent)
 
 
+def offer_copy(page, item: str) -> None:
+    """From now on an export's answer leaves `item` out and offers a public copy for it."""
+
+    def answer(route):
+        made = route.fetch().json()
+        made["shared"] = [row for row in made["shared"] if row["item"] != item]
+        left = {"item": item, "reason": "No public reference", "download": False}
+        made["excluded"] = [{**left, "pick": True}]
+        route.fulfill(json=made)
+
+    page.route(f"**{EXPORT}", answer)
+
+
+def search_copy(page, panel, name: str):
+    """Choose a public copy… on the left-out row `name`, and its result opened: its Use button."""
+    row = listed(panel, "Left out").filter(has_text=name)
+    row.get_by_role("button", name="Choose a public copy…").click()
+    expect(panel.get_by_role("heading", name="Choose a public copy")).to_be_visible()
+    panel.get_by_role("button", name=ATLAS_REPO, exact=True).click()
+    panel.get_by_role("button", name="Search", exact=True).click()
+    panel.locator(".discovery-results .res", has_text=name).first.click()
+    use = panel.get_by_role("button", name=f"Use for {name}")
+    expect(use).to_be_visible()
+    return use
+
+
+def to_catalog(page, copies: dict, name: str):
+    """Review Kit, with an answer that offers a public copy for `name`; then its catalog."""
+    offer_copy(page, copies[name])
+    panel, _ = review_kit(page)
+    page.unroute(f"**{EXPORT}")
+    return panel, search_copy(page, panel, name)
+
+
+def test_the_review_asks_again_with_a_chosen_copy_and_after_back(browser, atlas):
+    """Review Kit's catalog, with the pick still in the Kit: Back asks again and gives focus to the
+    row's button; Use for test-plan asks with the choice. Neither says yes to a download."""
+    with open_tab(browser, atlas.url) as page:
+        sent = exports(page)
+        atlas_list(page, atlas)
+        press_task(page, "Testing")
+        page.locator('#main [data-focus="kit:add"]').click()
+        copies = codex_copies(page, atlas)
+        offer_copy(page, copies["test-plan"])
+        panel, _ = review_kit(page)
+        search_copy(page, panel, "test-plan")
+        # The answer to Back's ask waits: until it comes, the row's button is off.
+        held: list = []
+
+        def hold(route):
+            held.append(route)
+
+        page.route(f"**{EXPORT}", hold)
+        with page.expect_request(lambda r: r.url.endswith(EXPORT)):
+            panel.get_by_role("button", name="Back", exact=True).click()
+        expect(panel.get_by_role("heading", name="Review Kit")).to_be_visible()
+        row = listed(panel, "Left out").filter(has_text="test-plan")
+        again = row.get_by_role("button", name="Choose a public copy…")
+        expect(again).to_be_disabled()
+        page.unroute(f"**{EXPORT}", hold)
+        with page.expect_response(lambda r: r.url.endswith(EXPORT)):
+            held[0].fallback()
+        expect(again).to_be_enabled()
+        expect(again).to_be_focused()
+        assert len(sent) == 2 and "chosen" not in sent[-1].post_data_json
+
+        use = search_copy(page, panel, "test-plan")
+        page.unroute(f"**{EXPORT}")
+        with page.expect_response(lambda r: r.url.endswith(EXPORT)):
+            use.click()
+        expect(panel.get_by_role("heading", name="Review Kit")).to_be_visible()
+        expect(note(panel)).to_have_text("3 ready")
+        body = sent[-1].post_data_json
+        assert len(sent) == 3 and len(body["items"]) == 3
+        assert list(body["chosen"]) == [copies["test-plan"]]
+        assert not any("download" in r.post_data_json for r in sent)
+
+
 def test_a_pick_removed_while_a_public_copy_is_chosen_is_asked_again(browser, atlas):
     """Choose a public copy… is open when its pick leaves the Kit: coming back asks again for the
     picks there are now, or, with none left, closes the review; no old row or dead Download."""
@@ -1890,36 +1970,12 @@ def test_a_pick_removed_while_a_public_copy_is_chosen_is_asked_again(browser, at
         expect(line).to_have_text("Kit · 3")
         copies = codex_copies(page, atlas)
 
-        def to_catalog(name: str):
-            """Review Kit, with an answer that offers a public copy for `name`; then its catalog."""
-
-            def offer_copy(route):
-                answer = route.fetch().json()
-                item = copies[name]
-                answer["shared"] = [row for row in answer["shared"] if row["item"] != item]
-                left = {"item": item, "reason": "No public reference", "download": False}
-                answer["excluded"] = [{**left, "pick": True}]
-                route.fulfill(json=answer)
-
-            page.route(f"**{EXPORT}", offer_copy)
-            panel, _ = review_kit(page)
-            page.unroute(f"**{EXPORT}")
-            row = listed(panel, "Left out").filter(has_text=name)
-            row.get_by_role("button", name="Choose a public copy…").click()
-            expect(panel.get_by_role("heading", name="Choose a public copy")).to_be_visible()
-            panel.get_by_role("button", name=ATLAS_REPO, exact=True).click()
-            panel.get_by_role("button", name="Search", exact=True).click()
-            panel.locator(".discovery-results .res", has_text=name).first.click()
-            use = panel.get_by_role("button", name=f"Use for {name}")
-            expect(use).to_be_visible()
-            return panel, use
-
         def by_keys(locator):
             locator.focus()
             page.keyboard.press("Enter")
 
         # The pick leaves the Kit while the catalog is open; Use for test-plan asks again.
-        panel, use = to_catalog("test-plan")
+        panel, use = to_catalog(page, copies, "test-plan")
         by_keys(main.get_by_role("button", name="Remove test-plan from Kit"))
         expect(line).to_have_text("Kit · 2")
         with page.expect_response(lambda r: r.url.endswith(EXPORT), timeout=10000):
@@ -1933,7 +1989,7 @@ def test_a_pick_removed_while_a_public_copy_is_chosen_is_asked_again(browser, at
         panel.get_by_role("button", name="Edit Kit").click()
 
         # The Kit cleared while the catalog is open: Use closes the review and asks nothing.
-        panel, use = to_catalog("a11y-check")
+        panel, use = to_catalog(page, copies, "a11y-check")
         by_keys(line)
         by_keys(main.locator('[data-focus="kit:clear"]'))
         expect(main.locator(".kit-open")).to_have_count(0)

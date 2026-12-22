@@ -25,7 +25,6 @@ export const KIT_WORDS = {
   switch: "Clear this Kit and switch?",
   clearSwitch: "Clear and switch",
   cancel: "Cancel",
-  resume: "Resume Kit",
   gone: STATE_WORDS.missing,
   lost: "Its project or client is not here any more.",
   from: (where) => `From ${where}`,
