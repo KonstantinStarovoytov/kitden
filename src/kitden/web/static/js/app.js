@@ -323,8 +323,9 @@ function listen() {
     events = new EventSource("/api/events");
     // Read where the first scan is on every (re)connect: steps sent while not connected are lost.
     events.addEventListener("open", readScan);
-    // So is the end of a scan: open again after a break, the page reads everything. A scan that
-    // still runs is said right after (rescan_started, app.py), before that read can end.
+    // So is the end of a scan: open again after a break, the page reads everything. If a scan
+    // still runs, the server queues rescan_started first for a new listener (app.py), so it comes
+    // before the answers of that read.
     let opened = false;
     events.addEventListener("open", () => {
       if (opened) {

@@ -18,7 +18,7 @@ import { closePanel, header, isPanelOpen, openPanel, panelState, whenGone } from
 export function itemFields(text, { kind, name, plugin, market }) {
   const id = plugin || name;
   const found = kitFields(text).filter(({ title, key }) => (kind === "skill" ? Boolean(key) && title === name : !key && (title === id || id.startsWith(`${title}@`))));
-  const own = found.filter(({ path }) => market === `github.com/${path}`);
+  const own = found.filter(({ path }) => market?.toLowerCase() === `github.com/${path}`.toLowerCase());
   return own.length ? own : found;
 }
 

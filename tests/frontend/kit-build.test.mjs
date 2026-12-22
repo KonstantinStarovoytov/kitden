@@ -237,6 +237,13 @@ test('two plugins of one name from two marketplaces have their own fields', () =
   assert.deepEqual(repos({ plugin: 'notes@second', market: 'github.com/two/tools' }), ['two/tools']);
 });
 
+test('the letter case of a marketplace address does not matter', () => {
+  const items = ['one/tools', 'Two/Tools'].map((repo) => ({ kind: 'plugin', name: 'notes', repo }));
+  const repos = (item) => itemFields(JSON.stringify({ version: 1, items }), { kind: 'plugin', name: 'notes', ...item }).map((row) => row.path);
+  assert.deepEqual(repos({ plugin: 'notes@first', market: 'github.com/One/Tools' }), ['one/tools']);
+  assert.deepEqual(repos({ plugin: 'notes@second', market: 'github.com/two/tools' }), ['Two/Tools']);
+});
+
 test('a picked row is only in while there is no current answer', () => {
   const waits = [null, { state: 'pick' }, { state: 'loading' }, { state: 'failed', message: 'x' }, { ...doc, stale: true }, { ...none, stale: true }];
   for (const view of waits) for (const id of ['a', 'b', 'c']) assert.deepEqual(rowView(id, picks, view), onRow('in'));
