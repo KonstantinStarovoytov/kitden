@@ -83,11 +83,11 @@ Kitden guesses this from the text and the check says so: read the files before y
 ## Share link
 
 **Share link** is the one step where Kitden sends a person's text to another company. On that
-press, `POST /api/kits/link` takes the Kit file the review shows and checks it again before
+press, `POST /api/kits/link` takes the Kit file on the page and checks it again before
 anything runs: it must pass the same strict check as an opened Kit, and no name, path or text
 in it may look like a secret, by the same check that leaves a skill out of a Kit with files. A
 file made by hand is checked the same way. The check is a guess: it misses secrets it does not
-know the shape of, so read what the review shows. Only then does Kitden run the person's own
+know the shape of, so read the files first. Only then does Kitden run the person's own
 `gh gist create` once, with the exact bytes on standard input, a secret gist, bound to
 github.com, without any GitHub token or debug switch from Kitden's environment, with `gh`'s usage
 reports off (`GH_TELEMETRY=false`), in a process group of its own that is stopped with its
@@ -96,7 +96,7 @@ Of what `gh` prints, it shows only the gist's address, once it has a gist addres
 nothing else `gh` prints is shown, kept or logged. An outcome that does not prove nothing was
 sent (an unknown failure, an output cut at its limit, a file not taken whole, a lost answer)
 says to check your gists before trying again. One run at a time, and the page sends no other
-press while one is out, also from a review opened again; never in the demo.
+press while one is out, also for another Kit; never in the demo.
 
 ## Open a Kit link
 

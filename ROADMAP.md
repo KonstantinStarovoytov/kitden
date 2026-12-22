@@ -9,6 +9,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Kits has its own page:** build a Kit from a project's skills and plugins, starting from a kind
+  of work, and see what goes in the file as you pick. It replaces **Share setup…** in the Library.
 - **Hover words and Details on a busy computer:** the words of a top bar button no longer go away
   when the page under it scrolls, and Details that load late no longer cause a page error.
 - **Add missing plugins and skills from a comparison.** Pick the empty cells for two
@@ -16,7 +18,7 @@ What Kitden does today and what comes next. Ideas and bugs:
   right away and skips checks for servers to show the differences sooner (#393).
 
 - **Gateway sign-ins keep refreshing with mcp 2.4:** a sign-in saved before 1.2.0 refreshes as
-  before instead of asking to sign in again. In Safari, a part reached with Tab in Share setup
+  before instead of asking to sign in again. In Safari, a part reached with Tab in Review Kit
   is no longer hidden under Download, and the map and the pointer dots no longer cause a page error when the window changes size.
 - **Filter the Library map by kind of work:** a menu in the search box lists the kinds your
   skills have, with how many skills each, and also works when you compare two clients (#388, #391).
