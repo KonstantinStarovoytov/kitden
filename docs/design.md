@@ -277,12 +277,13 @@ Keep the existing motion, keyboard focus, and reduced-motion support. Text is In
 ## Kits
 
 `kits-page.js` draws the shelf, `kits-builder.js` the builder, `kits-details.js` a picked item's
-Details. The client pill stands at the right of the title.
+Details.
 
 The shelf is a grid of cards (190 px wide or more, 68 px high): a 36 px tile with the kind's icon,
 its name and its count. **New Kit** is a dashed card. A Kit with picks stands first, over **From
 your skills**. While the items are read, three empty places of a card's size stand there. Under
-520 px the cards stand in one column.
+520 px the cards stand in one column. On the shelf the client pill stands at the right of the
+title.
 
 The builder is the Library comparison's mirror (below), at most 720 px wide: the client's items on
 the left under **Plugins**, each kind of work and **Other**, the Kit on the right with a stack that

@@ -362,9 +362,9 @@ from the page yet. Open **Kits**, then choose a project and a client.
   item in; a second press takes it out. The button beside a group's name does the same for the
   group, and **Select all** for every group. A row that cannot go in says why.
 - After each change the picked rows say what the file holds. **Left out** gives the reason. Press
-  those words for the item's **Details**; for a public item, **Technical details** there show its
-  repository, commit and folder. A skill in a hidden folder such as `.claude/skills` can be
-  shared; a path through `.git` cannot.
+  those words for the item's **Details**; for a public skill, **Technical details** there show its
+  repository, commit and folder; for a plugin, its repository. A skill in a hidden folder such as
+  `.claude/skills` can be shared; a path through `.git` cannot.
 - **Choose a public copy…** in a left-out item's Details puts its name in a catalog search;
   nothing is sent until you press **Search**. Pick the public item it is a copy of, and Kitden
   checks that the files match. When that public copy is not on this computer yet, **Download from
@@ -377,7 +377,7 @@ from the page yet. Open **Kits**, then choose a project and a client.
   the reason, when a file cannot travel (a script, a link, another type), when it may hold a
   secret, or when the Kit would be too large. The secret check is a guess.
 - **Download** saves the file in your browser and sends it nowhere.
-- There is one Kit at a time. It stays while the page is open, also when you go to another tab
+- **Kits** holds one Kit at a time. It stays while the page is open, also when you go to another tab
   of Kitden, and a reload ends it. Another project, client or card asks before it clears your
   picks.
 - **Share link** puts the same file in a secret gist in your own GitHub account, with your

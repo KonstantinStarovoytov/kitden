@@ -79,21 +79,23 @@ nothing from it.
   also looks for `.git` in each folder above the project, and reads the skill names in
   `.agents/skills` there up to the repository root, never in the home folder or above, so a Kit
   skill is not added twice. It keeps none of it.
-- To make a Kit, the items you choose in one project and client, Kitden's change records and
-  its catalog files. On the **Kits** page the picked items' ids go to Kitden on this computer
-  after each change of the Kit and after a rescan. Made without files, the file lists only public references: a skill's
-  name, GitHub repository, commit and folder, a plugin's name and repository, and an Official
-  MCP Registry name. It holds no local path, address, command, secret, setting or private name;
-  an item without a public reference is left out, with the reason. With **Include files** on,
-  the request also holds that choice and the Kit's name; when skills were packed, the file
-  also holds the name and their text, and you can read that text on the page before you save. Those
-  texts can hold local paths and other private material: Kitden leaves out a skill that looks
-  like it holds a secret or names a path in a named home folder (like `/Users/<name>/`), but
-  the secret check is a guess, so read the files before you share. The name, if
-  any, is also in the saved file's name. A Kit you build on the **Kits** page, or gather in the
-  Library's List, stays in that tab's memory only: it is not written or logged, and a reload ends
-  it. For the List's, only the review that **Review Kit** opens sends the ids, to Kitden on this
-  computer. The Kit file is saved only when you press **Download**, and sent only when you press **Share link**.
+- To make a Kit, the items you choose in one project and client, Kitden's change records and its
+  catalog files. On the **Kits** page the picked items' ids go to Kitden on this computer after
+  each change of the picks, of a public copy you chose or of **Include files**, and after a
+  rescan; with **Include files** on, a rename can send them again. Made without files, the file
+  lists only public references: a skill's name, GitHub repository, commit and folder, a plugin's
+  name and repository, and an Official MCP Registry name. It holds no local path, address,
+  command, secret, setting or private name; an item without a public reference is left out, with
+  the reason. With **Include files** on, the request also holds that choice and the Kit's name;
+  when skills were packed, the file also holds the name and their text, and you can read that text
+  on the page before you save. Those texts can hold local paths and other private material: Kitden
+  leaves out a skill that looks like it holds a secret or names a path in a named home folder
+  (like `/Users/<name>/`), but the secret check is a guess, so read the files before you share.
+  The name, if any, is also in the saved file's name. A Kit you build on the **Kits** page, or
+  gather in the Library's List, stays in that tab's memory only: it is not written or logged, and
+  a reload ends it. For the List's, only the review that **Review Kit** opens sends the ids, to
+  Kitden on this computer. The Kit file is saved only when you press **Download**, and sent only
+  when you press **Share link**.
 
 ## What stays on your computer
 
