@@ -9,7 +9,7 @@ import { keyFor, trayRow } from "./tray.js";
 
 // Shorten the shaft and bend the arrowhead into the same check in either direction.
 // A second press starts from the shape on screen.
-function arrow(right) {
+export function arrow(right) {
   const node = icon("arrow-right", 22, "mirror-arrow");
   const [shaft, head] = node.children;
   const x = (n) => 12 + (right ? n : -n);
@@ -35,17 +35,19 @@ function arrow(right) {
     if (!duration || from === to) return paint(to);
     const began = performance.now();
     function step(now) {
+      // Off the page: it comes back, if it does, as it would have ended.
+      if (!node.isConnected) return paint(to);
       const t = Math.min(1, Math.max(0, (now - began) / duration));
       const ease = 1 - (1 - t) ** 3 * (1 + 2.3 * t);
       paint(from + (to - from) * ease);
-      frame = t < 1 && node.isConnected ? requestAnimationFrame(step) : undefined;
+      frame = t < 1 ? requestAnimationFrame(step) : undefined;
     }
     frame = requestAnimationFrame(step);
   }
   return { node, set };
 }
 
-function cell(item, glyph, tag = "span") {
+export function cell(item, glyph, tag = "span") {
   const node = el(tag, "mirror-cell");
   node.append(icon(glyph, 14), el("span", "cut", item.name));
   node.title = item.name;

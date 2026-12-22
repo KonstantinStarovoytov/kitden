@@ -2349,7 +2349,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-11 cases with a test · 0 with no test yet.
+21 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 5</summary>
@@ -2421,7 +2421,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>One Kit at a time</b> · 6</summary>
+<summary><b>One Kit at a time</b> · 7</summary>
 
 <details>
 <summary>K6. Another project asks before it clears a Kit</summary>
@@ -2502,6 +2502,147 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K1. Click **UI & design**, then **Kits** over the title | Only GET requests were sent |
+
+</details>
+<details>
+<summary>K12. The client pill names the client in force while a project is read</summary>
+
+**Why:** the pill could name a client the cards are not for<br>
+**Test:** `test_kits_page.py::test_the_pill_keeps_the_client_in_force_while_a_project_is_read`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Pick website and hold the read of the projects | The page waits, faded |
+| 2 | Focus **Codex** and press Enter | Claude Code stays pressed |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>The builder</b> · 9</summary>
+
+<details>
+<summary>K13. A plus puts a skill in the Kit, a second press takes it out</summary>
+
+**Why:** a pick could not be made or undone<br>
+**Test:** `test_kits_page.py::test_a_plus_puts_a_skill_in_the_kit_and_a_second_press_takes_it_out`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **New Kit**, then the plus beside design-tokens | The skill stands in the Kit's column; the Kit counts 1 |
+| 2 | Click it again | The plus is back; the Kit counts 0 |
+
+</details>
+<details>
+<summary>K14. A card opens the builder with its skills in</summary>
+
+**Why:** a person would pick the card's skills once more<br>
+**Test:** `test_kits_page.py::test_a_card_opens_the_builder_with_its_skills_in`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **UI & design** | Claude Code on the left, Kit on the right with 4; the group's four skills are in |
+
+</details>
+<details>
+<summary>K15. A failed read keeps the picks, and empty rows stand while it runs again</summary>
+
+**Why:** a failed read would cost the picks<br>
+**Test:** `test_kits_page.py::test_a_failed_read_keeps_the_picks_and_empty_rows_stand_while_it_runs_again`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **UI & design**, then **Rescan** while the read of the items fails | "Could not read the items." and no rows |
+| 2 | Click **Try again** and hold the read | Three empty rows |
+| 3 | Let the read end | The rows show, the four skills still in |
+
+</details>
+<details>
+<summary>K16. A group's button and Select all take their rows in and out</summary>
+
+**Why:** a person would press every row<br>
+**Test:** `test_kits_page.py::test_a_group_button_and_select_all`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **New Kit**, then the button beside UI & design | The Kit counts 4; the button now removes the group |
+| 2 | Click it again | The Kit counts 0 |
+| 3 | Click **Select all** | Every row is in; the words are **Clear selection** |
+| 4 | Click **Clear selection** | No row is in; the words are **Select all** |
+
+</details>
+<details>
+<summary>K17. A skill of two kinds turns in both groups</summary>
+
+**Why:** one skill could look both in and out, or count twice<br>
+**Test:** `test_kits_page.py::test_a_skill_with_two_kinds_turns_in_both_groups`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1, with design-tokens corrected to UI & design and Testing. Click **New Kit**, then its plus in the first group | Both of its rows are in; the Kit counts 1 |
+| 2 | Click its cell in the second group | Both are out; the Kit counts 0 |
+
+</details>
+<details>
+<summary>K18. A pick keeps the other rows and the focus</summary>
+
+**Why:** a pick would draw the page again and lose the focus<br>
+**Test:** `test_kits_page.py::test_a_pick_keeps_the_other_rows_nodes`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **New Kit**, focus the plus beside design-tokens and press Enter | Its arrow turns into a check; the title and the other rows are the same nodes; the focus stays on it |
+| 2 | Click **Rescan** | Still the same nodes, and the skill is in |
+
+</details>
+<details>
+<summary>K19. The Kit stays after a visit to the Library</summary>
+
+**Why:** a look elsewhere would cost the picks<br>
+**Test:** `test_kits_page.py::test_the_kit_stays_after_a_visit_to_the_library`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **New Kit**, the plus beside design-tokens, and **Library** at once | The Library shows |
+| 2 | Click **Kits** | The skill is in, with a whole check; the Kit counts 1 |
+
+</details>
+<details>
+<summary>K20. Past fifty a press adds none and says why</summary>
+
+**Why:** a Kit would be cut short without a word<br>
+**Test:** `test_kits_page.py::TestPastFifty::test_past_fifty_a_bulk_press_adds_none`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: 51 skills of one kind in ~/.claude/skills. Open Kits in atlas and click **Testing**, 51 skills | None is in; the foot says "0 selected. Choose up to 50 more." |
+| 2 | Add one and take it out | The foot's words go |
+| 3 | Click **Select all**, and later the button beside Testing | None is added; the words are back each time |
+| 4 | Add 50, then press one more plus | It stays out; the foot says "50 selected, the most a Kit holds." |
+
+</details>
+<details>
+<summary>K21. A row says why it cannot go in</summary>
+
+**Why:** a skill would be missing from the Kit with no reason<br>
+**Test:** `test_kits_page.py::test_a_row_says_why_it_cannot_go_in`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1; the read of the items is changed: design-tokens has a second source, frontend-design is off. Click **New Kit** | Words under both rows; frontend-design has no plus |
+| 2 | Click the button beside UI & design | The Kit counts 2: neither is in |
+| 3 | Click the plus beside design-tokens | The Kit counts 3; its words go |
 
 </details>
 

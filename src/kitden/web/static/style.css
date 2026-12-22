@@ -1986,5 +1986,18 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-words > small { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .kit-card.dash { border-style: dashed; border-color: var(--preview-line); background: transparent; }
 .kit-card.dash > .kit-tile { border-color: transparent; background: var(--route-soft); color: var(--route); }
+/* The build screen (kits-builder.js): the comparison's mirror, wider, with group heads over their
+   rows. The foot sticks to the window's end, so a press that adds nothing always shows why. */
+.kit-mirror { max-width: 720px; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr); }
+.kit-mirror > .mirror-client { gap: 8px; font-size: 14px; font-weight: 600; }
+.kit-mirror > .mirror-client::after { content: none; }
+.kit-mirror > .mirror-cell { min-height: 38px; gap: 9px; padding: 5px 11px; font-size: 13px; scroll-margin-block: 60px; }
+.mirror-group { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; min-height: 26px; margin-top: 12px; }
+.mirror-group > h2 { margin: 0; font-size: 12px; color: var(--ink-2); }
+.mirror-group > .kit-pick { display: inline-grid; place-items: center; width: 26px; min-height: 24px; padding: 0; color: var(--route); scroll-margin-block: 60px; }
+.mirror-group > .kit-pick.on { color: var(--ink-3); }
+.kit-mark { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: var(--route); font-size: 12px; font-variant-numeric: tabular-nums; }
+.kit-build-foot { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 10px; max-width: 720px; min-height: 48px; margin-top: 18px; border-top: 1px solid var(--wire); background: var(--canvas); }
+.kit-room-line { flex: 1; min-width: 0; margin: 0; font-size: 12px; }
 @media (max-width: 519.98px) { .kit-shelf { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .kit-card { transition: none; } }

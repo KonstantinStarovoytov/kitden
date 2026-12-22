@@ -2,13 +2,15 @@
 // each kind of work the picked client has skills for, and New Kit. A press starts the one Kit.
 //
 // The Kit lives in this module's memory only: not in the address, in storage or in a log; a reload
-// ends it. It belongs to one project and one client, so a change of either asks before it goes.
+// ends it. It belongs to one project and one client, so a change of either asks before it goes. Its
+// build screen is kits-builder.js.
 import { kindPill } from "./add-panel.js";
 import { getJson, query } from "./api.js";
 import { $, button, el, icon, pageWaits, plural, reportError, withFocusKey } from "./dom.js";
 import { NO_ITEMS, NOT_LISTED, nameSeed, shareSession } from "./kit-share.js";
-import { KIT_WORDS, switchLine } from "./kit-draft.js";
+import { KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
 import { buildGroups, shelfCards } from "./kit-build.js";
+import { drawBuilder, NEW_KIT, updateBuilder } from "./kits-builder.js";
 import { CHOOSE_PROJECT, clientsHere, startProject, TRY_AGAIN } from "./kits.js";
 import { fixedTasks } from "./library-tasks.js";
 import { afterDrawn } from "./motion.js";
@@ -18,7 +20,6 @@ import { say } from "./toast.js";
 
 const TITLE = "Kits";
 const FROM_SKILLS = "From your skills";
-const NEW_KIT = "New Kit";
 const KIND_MARKS = { "ui-design": "palette", "code-review": "git-pull-request", testing: "clipboard-check", docs: "book-open", automation: "cog", other: "sparkles" };
 
 // What the page is made from: the Library's rows and map of one project. `stale`: the setup was
@@ -53,7 +54,8 @@ function wantPlace(project) {
   }).catch(reportError);
 }
 
-// The one Kit: { project, client, session }, or null; and the screen shown, "shelf" or "build".
+// The one Kit: { project, client, session } with what kits-builder.js names, or null; and the
+// screen shown, "shelf" or "build".
 let draft = null;
 let screen = "shelf";
 let client = "";
@@ -78,12 +80,15 @@ function dropKit() {
 // Start the Kit from a shelf's card, or an empty one (null).
 function startKit(card) {
   const { project } = state;
-  const session = shareSession({ show: () => {} });
+  const kit = { project, client, groups: null, leave: leaveToShelf, built: null };
+  const session = shareSession({ show: () => updateBuilder(kit) });
   session.hold({ project, client });
   session.resetFiles();
   session.seedName(nameSeed(card ? card.label : "", project));
   if (card) session.addMany(card.items);
-  draft = { project, client, session };
+  // A card that holds more than a Kit does has no items: the foot says at once how many fit.
+  const said = card && !card.items.length ? roomWords(0) : "";
+  draft = Object.assign(kit, { session, said });
   screen = "build";
   render();
   focusOn("kits:back");
@@ -186,16 +191,23 @@ function emptyShelf() {
   return grid;
 }
 
+// The items could not be read.
+function failedNodes() {
+  const again = button(TRY_AGAIN, () => { place.stale = true; render(); }, "btn small");
+  again.dataset.focus = "kits:read";
+  return [el("p", "muted", NOT_LISTED), again];
+}
+
+// The client's groups in the answer on screen.
+function groupsNow(project) {
+  const { rows, map } = place.got;
+  return buildGroups(rows, map, client, fixedTasks(rows, project));
+}
+
 // Under the heading: the cards for the client, the empty places, or why there is none.
 function shelfNodes(project) {
-  if (!place.got) {
-    if (!place.failed) return [emptyShelf()];
-    const again = button(TRY_AGAIN, () => { place.stale = true; render(); }, "btn small");
-    again.dataset.focus = "kits:read";
-    return [el("p", "muted", NOT_LISTED), again];
-  }
-  const { rows, map } = place.got;
-  const groups = buildGroups(rows, map, client, fixedTasks(rows, project));
+  if (!place.got) return place.failed ? failedNodes() : [emptyShelf()];
+  const groups = groupsNow(project);
   const cards = shelfCards(groups);
   if (!cards.length && !groups.some((group) => group.id === "plugins")) return [el("p", "muted", NO_ITEMS)];
   const start = (card) => () => clearFirst(() => startKit(card));
@@ -226,6 +238,8 @@ function clientPill(box, project) {
     pill.node.querySelectorAll("button")[at].dataset.focus = id === client ? "kits:client" : `kits:client:${id}`;
   });
   nameKeys();
+  // While another project is read a press does nothing (clearFirst), so the mark stays too.
+  pill.node.addEventListener("click", (event) => { if (pageWaits()) event.stopPropagation(); }, true);
   pill.node.setAttribute("role", "group");
   pill.node.setAttribute("aria-label", "Client");
   return pill;
@@ -259,11 +273,11 @@ function drawShelf(main, head) {
   pill.place();
 }
 
-function backLink() {
-  const back = button(TITLE, leaveToShelf, "btn ghost small kits-back");
-  back.prepend(icon("arrow-left", 14));
-  back.dataset.focus = "kits:back";
-  return back;
+// The one Kit's build screen, with the rows of the answer on screen.
+function drawBuild(main) {
+  wantPlace(draft.project);
+  draft.groups = place.got ? groupsNow(draft.project) : null;
+  drawBuilder(main, draft, !place.got && place.failed ? failedNodes() : null);
 }
 
 export function renderKits(main, { again = false } = {}) {
@@ -278,16 +292,21 @@ export function renderKits(main, { again = false } = {}) {
   if (draft) client = draft.client;
   else if (!here.includes(client)) client = here[0] || "";
 
-  const build = screen === "build";
-  const head = el("div", "page-head kits-head");
-  head.append(el("h1", null, build ? draft.session.name || NEW_KIT : TITLE));
-  if (build) main.append(backLink());
-  main.append(head);
-
   if (trouble === "project" && !asked) say(KIT_WORDS.switch);
   asked = trouble === "project";
-  if (trouble === "lost") main.append(lostLine());
-  else if (trouble || waiting) main.append(question(trouble));
-  else if (!build) drawShelf(main, head);
+  // What stands in the page's place: the lost line or the question.
+  let instead = null;
+  if (trouble === "lost") instead = lostLine();
+  else if (trouble || waiting) instead = question(trouble);
+  if (screen === "build") {
+    if (instead) drawBuilder(main, draft, [instead]);
+    else drawBuild(main);
+    return null;
+  }
+  const head = el("div", "page-head kits-head");
+  head.append(el("h1", null, TITLE));
+  main.append(head);
+  if (instead) main.append(instead);
+  else drawShelf(main, head);
   return null;
 }
