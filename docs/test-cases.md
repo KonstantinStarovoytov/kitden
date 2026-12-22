@@ -2200,7 +2200,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-77 cases with a test · 0 with no test yet.
+78 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2399,7 +2399,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The builder</b> · 9</summary>
+<summary><b>The builder</b> · 10</summary>
 
 <details>
 <summary>K13. A plus puts a skill in the Kit, a second press takes it out</summary>
@@ -2479,6 +2479,20 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K1. Click **New Kit**, focus the plus beside design-tokens and press Enter | Its arrow turns into a check; the title and the other rows are the same nodes; the focus stays on it |
 | 2 | Click **Rescan** | Still the same nodes, and the skill is in |
+
+</details>
+<details>
+<summary>K78. A row pressed while the page gets new data goes in</summary>
+
+**Why:** the page would draw again under the mouse, and the press would do nothing<br>
+**Test:** `test_kits_page.py::test_a_row_pressed_while_a_read_ends_goes_in`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1. Click **New Kit**, then **Rescan** with the read of the map held back | — |
+| 2 | Hold the mouse button down on the plus beside design-tokens and let the read end | The page does not draw |
+| 3 | Release the mouse button | The skill is in; then the page draws with the new data, and it is still in |
 
 </details>
 <details>

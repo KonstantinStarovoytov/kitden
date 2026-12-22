@@ -505,6 +505,36 @@ def test_a_pick_keeps_the_other_rows_nodes(page, demo):
     expect(plus).to_have_attribute("aria-pressed", "true")
 
 
+def test_a_row_pressed_while_a_read_ends_goes_in(page, demo):
+    """The page draws again with its items' answer after a rescan: that draw waits for the click."""
+    new_kit(page)
+    held = hold(page, MAP)
+    page.locator("#rescan").click()
+    wait_held(page, held)
+    # The other reads end and draw; the held one is all that is left.
+    expect(page.locator("#rescan")).not_to_have_attribute("data-working", "1")
+    page.wait_for_timeout(1000)
+    page.evaluate(
+        """() => {
+          window.draws = 0;
+          new MutationObserver(() => { window.draws += 1; })
+            .observe(document.querySelector("#main"), { childList: true });
+        }"""
+    )
+    plus = add(page, "design-tokens")
+    plus.hover()
+    page.mouse.down()
+    let_go(page, MAP, held)
+    page.wait_for_timeout(700)
+    # The answer is in, and the page has not drawn under the press.
+    assert page.evaluate("window.draws") == 0
+    page.mouse.up()
+    expect(plus).to_have_attribute("aria-pressed", "true")
+    # Then the page draws with the answer.
+    page.wait_for_function("() => window.draws > 0", timeout=15_000)
+    expect(plus).to_have_attribute("aria-pressed", "true")
+
+
 def test_the_kit_stays_after_a_visit_to_the_library(page, demo):
     new_kit(page)
     # The page is left while the arrow is still on its way: it comes back as a whole check.

@@ -19,6 +19,7 @@ import { CHOOSE_PROJECT, clientsHere, startProject, TRY_AGAIN } from "./kits.js"
 import { fixedTasks } from "./library-tasks.js";
 import { afterDrawn } from "./motion.js";
 import { banner, CLIENT_NAMES } from "./parts.js";
+import { afterPress } from "./press.js";
 import { data, freshness, onRead, onReadStart, render, retry, scan, state, switchProject } from "./store.js";
 import { say } from "./toast.js";
 
@@ -84,9 +85,9 @@ function readPlace(project) {
 // Read `project` when its answer is missing or old, and draw the page with it once.
 function wantPlace(project) {
   if (place.project === project && !place.stale) return;
-  readPlace(project).then(() => {
+  readPlace(project).then(() => afterPress(() => {
     if (state.view === "kits" && state.project === project) render();
-  }).catch(reportError);
+  })).catch(reportError);
 }
 
 // The one Kit: { project, client } with what kits-builder.js names, or null; and the
