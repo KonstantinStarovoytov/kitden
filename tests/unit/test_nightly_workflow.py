@@ -99,7 +99,7 @@ def test_engines_runs_the_browser_tests_in_chrome_firefox_and_webkit():
     assert "nobody presses every button of the page before a release" in " ".join(TEXT.split())
     assert "leg: [chrome, firefox, webkit]" in job and "fail-fast: false" in job
     assert "runs-on: ${{ matrix.leg == 'webkit' && 'macos-latest' || 'ubuntu-latest' }}" in job
-    assert "timeout-minutes: 20" in job and "contents: read" in job
+    assert "timeout-minutes: 40" in job and "contents: read" in job
     # The engine comes from the environment (tests/browser/engines.py), never a pytest
     # parameter, so the test ids are the same in every leg.
     assert "KITDEN_BROWSER: ${{ matrix.leg == 'chrome' && 'chromium' || matrix.leg }}" in job
