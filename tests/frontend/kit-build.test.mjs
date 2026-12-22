@@ -45,8 +45,8 @@ test('plugins stand first, in the map order, under Plugins', () => {
   assert.equal(plugins.id, 'plugins');
   assert.equal(plugins.label, 'Plugins');
   assert.deepEqual(plugins.rows, [
-    { key: 'plugins:p-zeta', id: 'p-zeta', kind: 'plugin', name: 'zeta', why: null, bulk: true, own: 'row-zeta', copies: ['p-zeta'] },
-    { key: 'plugins:p-alpha', id: 'p-alpha', kind: 'plugin', name: 'alpha', why: null, bulk: true, own: 'row-alpha', copies: ['p-alpha'] },
+    { key: 'plugins:row-zeta', id: 'p-zeta', kind: 'plugin', name: 'zeta', why: null, bulk: true, own: 'row-zeta', copies: ['p-zeta'] },
+    { key: 'plugins:row-alpha', id: 'p-alpha', kind: 'plugin', name: 'alpha', why: null, bulk: true, own: 'row-alpha', copies: ['p-alpha'] },
   ]);
 });
 
@@ -63,11 +63,11 @@ test('a skill not in the client is dropped', () => {
 });
 
 test('a skill with a copy gets a plus and joins bulk presses', () => {
-  assert.deepEqual(rowNamed('docs', 'tables'), { key: 'docs:id-tables', id: 'id-tables', kind: 'skill', name: 'tables', why: null, bulk: true, own: 'row-tables', copies: ['id-tables'] });
+  assert.deepEqual(rowNamed('docs', 'tables'), { key: 'docs:row-tables', id: 'id-tables', kind: 'skill', name: 'tables', why: null, bulk: true, own: 'row-tables', copies: ['id-tables'] });
 });
 
 test('a same-name skill gets a plus that bulk presses skip', () => {
-  assert.deepEqual(rowNamed('docs', 'twin'), { key: 'docs:id-twin', id: 'id-twin', kind: 'skill', name: 'twin', why: KIT_WHY.same, bulk: false, own: 'row-twin', copies: ['id-twin'] });
+  assert.deepEqual(rowNamed('docs', 'twin'), { key: 'docs:row-twin', id: 'id-twin', kind: 'skill', name: 'twin', why: KIT_WHY.same, bulk: false, own: 'row-twin', copies: ['id-twin'] });
 });
 
 test('a skill that cannot go in has no plus and says why', () => {
@@ -87,8 +87,8 @@ test('a skill with two tasks is in both groups, with one id and two keys', () =>
   const [testing] = rowsOf('testing');
   assert.equal(review.id, 'id-lint');
   assert.equal(testing.id, 'id-lint');
-  assert.equal(review.key, 'code-review:id-lint');
-  assert.equal(testing.key, 'testing:id-lint');
+  assert.equal(review.key, 'code-review:row-lint');
+  assert.equal(testing.key, 'testing:row-lint');
 });
 
 test('a shelf card per task group and Other, none for plugins or a group with nothing to add', () => {

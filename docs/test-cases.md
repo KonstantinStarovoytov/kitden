@@ -2349,7 +2349,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-58 cases with a test · 0 with no test yet.
+68 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 5</summary>
@@ -2629,6 +2629,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 2 | Add one and take it out | The foot's words go |
 | 3 | Click **Select all**, and later the button beside Testing | None is added; the words are back each time |
 | 4 | Add 50, then press one more plus | It stays out; the foot says "50 selected, the most a Kit holds." |
+| 5 | Press it again | A screen reader hears the same words again |
 
 </details>
 <details>
@@ -2946,7 +2947,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K22 with review in. Click **Rescan** while its request fails | **Download** comes back on |
+| 1 | Setup as K22 with review in. Click **Rescan** while its request fails | The scan line says "error" until the page draws its new rows; **Download** comes back on |
 | 2 | Click **Kits** over the title | **New Kit** can be pressed |
 
 </details>
@@ -3140,6 +3141,132 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as K23. Turn the private skill off for Claude Code and click **Rescan** | "Turned off here" and, beside it, "Left out · No public reference"; no row moved |
 | 2 | Click the second | Its Details offer **Choose a public copy…** |
 | 3 | Click **Close**, then open them again | The focus was back on the words; they open |
+
+</details>
+<details>
+<summary>K59. New rows after a read keep the focus</summary>
+
+**Why:** a keyboard user would start again from the top<br>
+**Test:** `test_kits_page.py::test_new_rows_after_a_read_keep_the_focus`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review in and the focus on its cell. Add a skill to the home folder and rescan from another tab | The new row shows; the focus is still on review's cell |
+
+</details>
+<details>
+<summary>K60. A row whose hidden copy was taken out keeps the focus</summary>
+
+**Why:** the focus would be lost at the next read<br>
+**Test:** `test_kits_page.py::test_a_held_row_taken_out_keeps_the_focus_after_a_read`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K46. Take the pick out by keys, add another skill to the home folder and rescan from another tab | The focus is still on the same cell |
+
+</details>
+<details>
+<summary>K61. Include files takes the words of a refused press away</summary>
+
+**Why:** the foot would not say what goes in as files<br>
+**Test:** `test_kits_page.py::TestPastFifty::test_include_files_takes_the_words_of_a_refused_press_away`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K20 with one skill in. Click the button beside Testing | "1 selected. Choose up to 49 more." |
+| 2 | Turn **Include files** on | "1 as files" |
+
+</details>
+<details>
+<summary>K62. The page never scrolls sideways</summary>
+
+**Why:** a part of the page would be out of sight<br>
+**Test:** `test_kits_page.py::TestLongName::test_no_sideways_scroll`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a skill with a name of 60 letters. Open Kits at 390, 520, 1024 and 1280 px | No sideways scroll |
+| 2 | Open its card, give the Kit a name of 60 letters, the same widths | No sideways scroll; the hover words of the cell are the full name |
+
+</details>
+<details>
+<summary>K63. The foot stays in view in a long list</summary>
+
+**Why:** **Download**, or the row in focus, would be out of sight<br>
+**Test:** `test_kits_page.py::TestLongList::test_the_foot_stays_in_view_in_a_long_list`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: 40 skills of one kind. Open their card at 390 and at 1280 px, scroll to the end | **Download** is in view at the top and at the end |
+| 2 | Go down the rows with Tab, then up with Shift+Tab | The control in focus is never under the foot or the top bar |
+
+</details>
+<details>
+<summary>K64. A Kit is built and saved by keys only</summary>
+
+**Why:** a person without a pointer could not make one<br>
+**Test:** `test_kits_page.py::test_keys_only_build_and_download`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. With Tab and Enter only: **Kits**, **New Kit**, review, the private skill | After each plus the focus is still on it |
+| 2 | Open the private skill's Details, press Escape | The focus is back on its words |
+| 3 | **Include files**, then **Download** | The file holds both |
+
+</details>
+<details>
+<summary>K65. With reduced motion a pick changes at once</summary>
+
+**Why:** the page would move for a person who asked for no motion<br>
+**Test:** `test_kits_page.py::test_reduced_motion_changes_at_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K1 with reduced motion on. Start a **New Kit** and add a skill | Nothing on the page is animated; the check and the count are there |
+
+</details>
+<details>
+<summary>K66. The foot has two rows in a narrow window</summary>
+
+**Why:** **Download** would stand alone, the count in a column of single words<br>
+**Test:** `test_kits_page.py::test_the_foot_has_two_rows_in_a_narrow_window`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K23 at 390 px | The count and **Select all**, then **Include files**, **Share link** and **Download** |
+
+</details>
+<details>
+<summary>K67. The words under a row are easy to press</summary>
+
+**Why:** a line of 16 px is easy to miss<br>
+**Test:** `test_kits_page.py::test_the_words_under_a_row_take_a_press_of_24_px`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K23. Press just over or under the words of the private skill | They take the press over 24 px; rows still stand 62 px apart |
+
+</details>
+<details>
+<summary>K68. A row's own reason is whole in a narrow window</summary>
+
+**Why:** a cut reason could be read only with a pointer<br>
+**Test:** `test_kits_page.py::test_a_rows_own_reason_is_whole_in_a_narrow_window`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K46 at 390 px, both copies off, with a long reason | The reason wraps; none of it is cut |
+| 2 | Take the pick out | No row moves |
 
 </details>
 

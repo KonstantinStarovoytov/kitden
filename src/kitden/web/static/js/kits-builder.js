@@ -29,6 +29,7 @@ import { KIND_ICONS, TRY_AGAIN } from "./kits.js";
 import { arrow, cell } from "./library-mirror.js";
 import { CLIENT_NAMES, mark } from "./parts.js";
 import { data } from "./store.js";
+import { say as sayAloud } from "./toast.js";
 import { STATE_WORDS } from "./words.js";
 
 export const NEW_KIT = "New Kit";
@@ -44,8 +45,10 @@ const named = (node) => {
   return node.id;
 };
 
-// A change the file on screen does not hold: ask again soon.
+// A change the file on screen does not hold: ask again soon. What the foot said of an earlier press
+// goes.
 function askAgain(kit) {
+  kit.said = "";
   kit.view = null;
   kit.linker.reset();
   kit.quiet.touch();
@@ -104,13 +107,12 @@ function columnHeads(client, stack) {
 }
 
 // `groups` with every pick in a row that can take it out. A pick whose row now stands for another
-// copy, or for none that can go in (`held`: the row says why), stays on that row, under the pick's
-// key: it keeps the focus. One with no row (gone since `before`, the groups on screen) stays in its
-// old place: `gone`.
+// copy, or for none that can go in (`held`: the row says why), stays on that row. One with no row
+// (gone since `before`, the groups on screen) stays in its old place: `gone`.
 function withPicks(found, before, picked) {
   const groups = keepCopies(found, before).map((group) => ({ ...group, rows: group.rows.map((row) => {
     const picks = rowPicks(row, picked);
-    return !picks.length || picks.includes(row.id) ? row : { ...row, key: `${group.id}:${picks[0]}`, held: !row.id };
+    return !picks.length || picks.includes(row.id) ? row : { ...row, held: !row.id };
   }) }));
   const here = new Set(groups.flatMap((group) => group.rows.flatMap((row) => [row.id, ...row.copies])));
   const gone = (row) => rowPicks(row, picked).filter((id) => !here.has(id));
@@ -121,8 +123,8 @@ function withPicks(found, before, picked) {
     let group = out.find((one) => one.id === id);
     if (!group) out.splice(at, 0, group = { id, label, rows: [] });
     rows.forEach((row, place) => {
-      for (const lost of gone(row)) {
-        group.rows.splice(place, 0, { ...row, key: `${id}:${lost}`, id: lost, copies: [], why: null, bulk: false, held: false, gone: true });
+      for (const [n, lost] of gone(row).entries()) {
+        group.rows.splice(place, 0, { ...row, key: n ? `${row.key}:${lost}` : row.key, id: lost, copies: [], why: null, bulk: false, held: false, gone: true });
       }
     });
   });
@@ -139,12 +141,12 @@ function heldId(row, picked) {
 // Kit; null for a row that cannot go in. `say(rowView)` writes what the answer says of it, in a line
 // that is always there, so nothing under it moves; while it has words, they are the button that
 // opens Details (`more`). It is never :disabled or hidden while its item is in: Details give the
-// focus back to it. A `held` row keeps its own why there, beside the server's words,
-// and once its pick is out nothing can go in: it has no cell in the Kit.
+// focus back to it. Its spoken name starts with the item's: many rows have the same words. A `held`
+// row keeps its own why there, beside the server's words, and once its pick is out nothing can go
+// in: it has no cell in the Kit.
 function mirrorRow({ key, id, kind, name, why, gone, held }, on, press, more) {
   const item = { name };
   const note = why ? el("p", "note mirror-note", why) : null;
-  if (note) note.title = why;
   const source = gone ? el("span") : cell(item, KIND_ICONS[kind]);
   if (!id && !held) return { nodes: [source, el("span"), el("span"), ...(note ? [note] : [])], set: null };
   const link = gone ? null : arrow(true);
@@ -158,13 +160,16 @@ function mirrorRow({ key, id, kind, name, why, gone, held }, on, press, more) {
   words.type = "button";
   words.dataset.focus = `kits:more:${key}`;
   words.dataset.state = "out";
+  words.setAttribute("aria-label", name);
+  const text = el("span");
+  words.append(text);
   words.addEventListener("click", () => {
     if (words.tabIndex < 0) return;
     words.focus({ preventScroll: true }); // Safari does not on a press: the way back is to here
     more();
   });
-  target.setAttribute("aria-describedby", held ? `${named(note)} ${named(words)}` : named(words));
-  const under = el("div", "kit-row-note");
+  target.setAttribute("aria-describedby", held ? `${named(note)} ${named(text)}` : named(text));
+  const under = el("div", held ? "kit-row-note held" : "kit-row-note");
   under.append(...(note ? [note] : []), words);
   const set = (now, animate) => {
     if (held && !now) {
@@ -182,9 +187,10 @@ function mirrorRow({ key, id, kind, name, why, gone, held }, on, press, more) {
     const opens = Boolean(now.words) && view.state !== "out";
     words.tabIndex = opens ? 0 : -1;
     turnOff(words, !opens);
-    if (words.textContent === now.words) return;
-    words.textContent = now.words;
+    if (text.textContent === now.words) return;
+    text.textContent = now.words;
     words.title = now.words;
+    words.setAttribute("aria-label", now.words ? `${name}: ${now.words}` : name);
   };
   set(on, false);
   return { nodes: [source, link ? link.node : el("span"), target, under], set, say };
@@ -286,21 +292,23 @@ function bodyNodes(kit) {
   let shown = new Set(session.picked);
   const stack = stackMark(shown.size);
 
+  // A press that adds nothing: the foot says why. The same words again change nothing on the page, so
+  // they are said aloud.
+  const refuse = (words) => {
+    if (kit.said === words) sayAloud(words);
+    kit.said = words;
+    updateBuilder(kit);
+  };
   const one = (row) => {
     const { id, kind, name } = row;
     const picks = rowPicks(row, session.picked);
     if (picks.length) for (const pick of picks) session.remove(pick);
-    else if (!session.addMany([{ id, kind, name }])) {
-      kit.said = fullWords(session.picked) || "";
-      return updateBuilder(kit);
-    }
-    kit.said = "";
+    else if (!session.addMany([{ id, kind, name }])) return refuse(fullWords(session.picked) || "");
     return askAgain(kit);
   };
   const many = (rows) => {
     const { add, remove, room } = bulkPress(rows, session.picked);
-    kit.said = room || "";
-    if (room) return updateBuilder(kit);
+    if (room) return refuse(room);
     if (add.length) session.addMany(add);
     for (const id of remove) session.remove(id);
     return askAgain(kit);
@@ -331,10 +339,10 @@ function bodyNodes(kit) {
     if (canBulk(group.rows)) {
       const press = rowButton(group.label, false, false, () => many(group.rows));
       press.dataset.focus = `kits:group:${group.id}`;
+      press.removeAttribute("aria-pressed"); // its name says the state
       names.push(() => {
         const on = allIn(group.rows);
         press.classList.toggle("on", on);
-        press.setAttribute("aria-pressed", String(on));
         press.setAttribute("aria-label", `${on ? "Remove" : "Add"} ${group.label} ${on ? "from" : "to"} Kit`);
       });
       head.append(press);
@@ -352,7 +360,6 @@ function bodyNodes(kit) {
   const clears = () => shown.size > 0 && allIn(every);
   const all = button("", () => {
     if (!clears()) return many(every);
-    kit.said = "";
     session.clear();
     return askAgain(kit);
   }, "btn ghost small");
@@ -362,6 +369,8 @@ function bodyNodes(kit) {
     all.hidden = !canBulk(every) && !shown.size;
   });
   const foot = footNodes(kit, all);
+  // How much of the window's end the foot covers: a row reached by Tab stops above it (style.css).
+  new ResizeObserver(() => grid.style.setProperty("--kit-foot", `${foot.node.offsetHeight}px`)).observe(foot.node);
 
   const update = () => {
     const was = shown;

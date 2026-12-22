@@ -4,8 +4,8 @@
 //
 // Row = { key: string, id: string|null, kind: "plugin"|"skill", name: string, why: string|null,
 //   bulk: boolean, own: string, copies: string[] }: `id` null: no plus; `bulk` false: group and
-//   all presses skip the row. `own`: the Library's entry, the same whichever copy loads. `copies`:
-//   the inventory ids the row stands for (rowPicks, keepCopies).
+//   all presses skip the row. `own`: the Library's entry, the same whichever copy loads, so `key` is
+//   too. `copies`: the inventory ids the row stands for (rowPicks, keepCopies).
 // Group = { id: string, label: string, rows: Row[] }: `id` is "plugins", a task id or "other".
 // Item = { id: string, kind: "plugin"|"skill", name: string }
 // kit-share.js is imported first: the page's modules import each other in a circle, which loads
@@ -14,8 +14,8 @@ import { FILES_IN, fileCount, IN_FILE, KIT_ITEMS, LEFT_OUT, shareItems } from ".
 import { KIT_WHY, kitRows, roomWords } from "./kit-draft.js";
 import { TASKS } from "./words.js";
 
-// `own` keys a row with no id: two skills of one name must not share a key.
-const row = (group, id, kind, name, why, bulk, own) => ({ key: `${group}:${id || own}`, id, kind, name, why, bulk, own });
+// `own` is in the key, not the name: two skills of one name must not share a key.
+const row = (group, id, kind, name, why, bulk, own) => ({ key: `${group}:${own}`, id, kind, name, why, bulk, own });
 
 // The groups for `client`: its plugins, then its skills under each of their tasks (`tasksOf(entry)`
 // gives a skill's task ids), in TASKS order, then Other. A skill not in the client is not a row;

@@ -25,6 +25,8 @@ from tests.browser.test_kits import (
     held_first,
     linker,
     sandbox_page,
+    tab_key,
+    tab_to,
 )
 from tests.unit.test_kit_link import fake_gh
 from tests.unit.test_kit_sources import (
@@ -349,6 +351,8 @@ def test_a_group_button_and_select_all(page, demo):
     group.click()
     expect(in_kit(page)).to_have_text("4")
     expect(group).to_have_accessible_name("Remove UI & design from Kit")
+    # The name says the state: "pressed" beside "Remove" would say the opposite.
+    assert group.get_attribute("aria-pressed") is None
     group.click()
     expect(in_kit(page)).to_have_text("0")
     expect(group).to_have_accessible_name("Add UI & design to Kit")
@@ -654,6 +658,9 @@ def test_include_files_marks_what_goes_as_files_before_download(tab, tmp_path):
     expect(words(tab, PRIVATE_SKILL)).to_have_text("")
     let_go(tab, f"**{EXPORT}", held)
     expect(words(tab, PRIVATE_SKILL)).to_have_text("Files included · 1 file")
+    expect(words(tab, PRIVATE_SKILL)).to_have_accessible_name(
+        f"{PRIVATE_SKILL}: Files included · 1 file"
+    )
     expect(room(tab)).to_have_text("1 ready · 1 as files")
     expect(download(tab)).to_be_enabled()
     _, text = saved(tab, tmp_path / "kit.json")
@@ -1254,8 +1261,18 @@ def test_a_rescan_with_no_answer_does_not_hold_the_kit(browser, sender):
         build(page, "review")
         expect(download(page)).to_be_enabled()
         page.route("**/api/rescan", lambda route: route.abort())
+        page.evaluate(
+            """() => {
+              window.states = [];
+              const line = document.querySelector("#scanned");
+              new MutationObserver(() => window.states.push(line.textContent))
+                .observe(line, { childList: true, characterData: true, subtree: true });
+            }"""
+        )
         with page.expect_request("**/api/rescan"):
             page.locator("#rescan").click()
+        # The line says the error until the page draws again with its new rows.
+        page.wait_for_function("() => window.states.includes('error')", timeout=15_000)
         expect(download(page)).to_be_enabled()
         expect(room(page)).to_have_text("1 ready")
         key(page, "kits:back").click()
@@ -1416,6 +1433,43 @@ def test_a_pick_hidden_by_a_second_copy_stays_on_its_one_row(tab, sender):
     expect(in_kit(tab)).to_have_text("1")
 
 
+def rescan_in_place(page) -> None:
+    """Rescan as from another tab: the focus stays where it is."""
+    page.locator("#rescan").evaluate("node => node.click()")
+
+
+def test_new_rows_after_a_read_keep_the_focus(tab, sender):
+    build(tab, "review")
+    plus = add(tab, "review")
+    plus.evaluate("node => { node.dataset.flag = '1'; }")
+    plus.focus()
+    write_skill(
+        sender.home / ".claude/skills/fresh-one",
+        {"SKILL.md": "---\nname: fresh-one\ndescription: New.\n---\n"},
+    )
+    rescan_in_place(tab)
+    expect(add(tab, "fresh-one")).to_be_visible()
+    # Other rows: the grid was made again, and the focus came back by the row's key.
+    expect(tab.locator("#main [data-flag]")).to_have_count(0)
+    expect(plus).to_be_focused()
+
+
+def test_a_held_row_taken_out_keeps_the_focus_after_a_read(tab, sender):
+    second_copy(tab, sender)
+    twocopy = add(tab, "twocopy")
+    press(tab, twocopy)
+    expect(twocopy).to_have_attribute("aria-pressed", "false")
+    twocopy.evaluate("node => { node.dataset.flag = '1'; }")
+    write_skill(
+        sender.home / ".claude/skills/fresh-one",
+        {"SKILL.md": "---\nname: fresh-one\ndescription: New.\n---\n"},
+    )
+    rescan_in_place(tab)
+    expect(add(tab, "fresh-one")).to_be_visible()
+    expect(tab.locator("#main [data-flag]")).to_have_count(0)
+    expect(twocopy).to_be_focused()
+
+
 def test_all_presses_count_a_pick_hidden_by_a_second_copy_once(tab, sender):
     old = second_copy(tab, sender)
     every = key(tab, "kits:all")
@@ -1558,9 +1612,247 @@ class TestPastFifty:
         expect(in_kit(page)).to_have_text("50")
         last = add(page, "unit-testing-50")
         last.click()
-        expect(room(page)).to_have_text("50 selected, the most a Kit holds.")
+        full = "50 selected, the most a Kit holds."
+        expect(room(page)).to_have_text(full)
         expect(room(page)).to_be_in_viewport()
+        # The line says it once by itself; the same words again go to the page's own live line.
+        expect(page.locator("#said")).not_to_have_text(full)
+        last.click()
+        expect(page.locator("#said")).to_have_text(full)
+        expect(room(page)).to_have_text(full)
         expect(last).to_have_attribute("aria-pressed", "false")
         expect(in_kit(page)).to_have_text("50")
         first.click()
         expect(room(page)).not_to_contain_text("selected")
+
+    def test_include_files_takes_the_words_of_a_refused_press_away(self, page, demo):
+        page.evaluate(f"location.hash = '#kits?project={project_id(page, 'atlas')}'")
+        expect(page.locator("#scanned")).not_to_contain_text("…")
+        key(page, "kits:new").click()
+        add(page, "unit-testing-00").click()
+        expect(room(page)).to_have_text("1 left out")
+        key(page, "kits:group:testing").click()
+        expect(room(page)).to_have_text("1 selected. Choose up to 49 more.")
+        page.get_by_role("switch", name="Include files").click()
+        expect(room(page)).to_have_text("1 as files")
+
+
+# A narrow window, keys and reduced motion ---------------------------------------------------------
+
+
+WIDTHS = (390, 520, 1024, 1280)
+# As long as a Kit's name and a skill's may be here.
+LONG = "a-very-long-name-of-a-unit-testing-skill-that-does-not-fit-x"
+
+# Whether nothing lies over the middle of the focused control and its lowest line.
+CLEAR = """() => {
+  const node = document.activeElement;
+  const box = node.getBoundingClientRect();
+  return [box.top + 1, box.top + box.height / 2, box.bottom - 1].every((y) =>
+    node.contains(document.elementFromPoint(box.left + box.width / 2, y)));
+}"""
+
+
+def skills_before_start(names):
+    def add_skills(home) -> None:
+        for name in names:
+            write_skill(
+                home / ".claude/skills" / name,
+                {"SKILL.md": f"---\nname: {name}\ndescription: Unit testing.\n---\n"},
+            )
+
+    return add_skills
+
+
+def fits(page) -> None:
+    wide, room_for = page.locator("#content").evaluate("n => [n.scrollWidth, n.clientWidth]")
+    assert wide <= room_for
+
+
+class TestLongName:
+    @pytest.fixture
+    def before_start(self):
+        return skills_before_start([LONG])
+
+    def test_no_sideways_scroll(self, page, demo):
+        assert len(LONG) == 60
+        page.evaluate(f"location.hash = '#kits?project={project_id(page, 'atlas')}'")
+        card = key(page, "kits:card:testing")
+        expect(card).to_be_enabled()
+        for width in WIDTHS:
+            page.set_viewport_size({"width": width, "height": 800})
+            fits(page)
+        card.click()
+        plus = add(page, LONG)
+        expect(plus).to_have_attribute("aria-pressed", "true")
+        expect(plus).to_have_attribute("title", LONG)
+        key(page, "kits:name").fill(LONG)
+        expect(words(page, LONG)).not_to_have_text("")
+        for width in WIDTHS:
+            page.set_viewport_size({"width": width, "height": 800})
+            fits(page)
+
+
+class TestLongList:
+    @pytest.fixture
+    def before_start(self):
+        return skills_before_start([f"unit-testing-{number:02}" for number in range(40)])
+
+    @pytest.mark.parametrize("width", [390, 1280])
+    def test_the_foot_stays_in_view_in_a_long_list(self, page, demo, width):
+        page.set_viewport_size({"width": width, "height": 800})
+        page.evaluate(f"location.hash = '#kits?project={project_id(page, 'atlas')}'")
+        card = key(page, "kits:card:testing")
+        expect(card).to_be_enabled()
+        card.click()
+        expect(room(page)).to_have_text("40 left out")
+        content = page.locator("#content")
+        assert content.evaluate("n => n.scrollHeight > 2 * n.clientHeight")
+        for end in (0, 1):
+            content.evaluate("(n, end) => { n.scrollTop = end * n.scrollHeight; }", end)
+            expect(download(page)).to_be_in_viewport(ratio=1)
+        # A row reached by Tab, down or up, is never under the foot or the top bar.
+        content.evaluate("n => { n.scrollTop = 0; }")
+        cells(page).first.focus()
+        for back in ("", "Shift+"):
+            for _ in range(30):
+                page.keyboard.press(back + tab_key(page))
+                assert page.evaluate(CLEAR), page.evaluate("document.activeElement.outerHTML")
+
+
+def test_keys_only_build_and_download(tab, tmp_path):
+    open_site(tab)
+    tab.locator('.nav [data-view="overview"]').click()
+    expect(tab.locator("#main h1")).to_have_text("Overview")
+
+    def go(name: str) -> None:
+        tab_to(tab, f"a.dataset.focus === '{name}'")
+
+    tab_to(tab, "a.dataset.view === 'kits'")
+    tab.keyboard.press("Enter")
+    expect(tab.locator("#main .kit-card:not([aria-disabled])")).not_to_have_count(0)
+    go("kits:new")
+    tab.keyboard.press("Enter")
+    expect(key(tab, "kits:back")).to_be_focused()
+    for name in ("review", PRIVATE_SKILL):
+        tab_to(tab, f"a.getAttribute('aria-label') === 'Add {name} to Kit'")
+        tab.keyboard.press("Enter")
+        expect(add(tab, name)).to_have_attribute("aria-pressed", "true")
+        expect(add(tab, name)).to_be_focused()
+    expect(words(tab, PRIVATE_SKILL)).to_have_text("Left out · No public reference")
+    expect(add(tab, PRIVATE_SKILL)).to_be_focused()
+    # The next stop is the row's words: they open its Details, and Escape gives the focus back.
+    tab.keyboard.press(tab_key(tab))
+    row = words(tab, PRIVATE_SKILL)
+    expect(row).to_be_focused()
+    tab.keyboard.press("Enter")
+    expect(panel(tab).get_by_role("heading", name=PRIVATE_SKILL, exact=True)).to_be_visible()
+    tab.keyboard.press("Escape")
+    expect(tab.locator("#drawer.open")).to_have_count(0)
+    expect(row).to_be_focused()
+    go("kits:files")
+    tab.keyboard.press("Enter")
+    expect(room(tab)).to_have_text("1 ready · 1 as files")
+    go("kits:download")
+    with tab.expect_download() as saving:
+        tab.keyboard.press("Enter")
+    saving.value.save_as(tmp_path / "kit.json")
+    kit = json.loads((tmp_path / "kit.json").read_text())
+    assert [i["name"] for i in kit["kit"]["items"]] == ["review"]
+    assert [s["name"] for s in kit["skills"]] == [PRIVATE_SKILL]
+    expect(download(tab)).to_be_focused()
+
+
+def test_reduced_motion_changes_at_once(page, demo):
+    page.emulate_media(reduced_motion="reduce")
+    new_kit(page)
+    page.wait_for_function("() => document.getAnimations().length === 0", timeout=15_000)
+    plus = add(page, "design-tokens")
+    plus.focus()
+    running = plus.evaluate(
+        """async (node) => {
+          const seen = [];
+          const name = (one) => one.transitionProperty || one.animationName || "script";
+          const look = () => document.getAnimations().forEach((one) => seen.push(
+            `${name(one)} on ${one.effect.target.getAttribute("class")}`));
+          node.click();
+          look();
+          // Styles set late (the answer's words, a turned-on button) must not move either.
+          for (let n = 0; n < 5; n++) {
+            await new Promise(requestAnimationFrame);
+            look();
+          }
+          return seen;
+        }"""
+    )
+    assert running == []
+    expect(in_kit(page)).to_have_text("1")
+    shaft = plus.locator("xpath=preceding-sibling::*[1]").locator("path").first
+    expect(shaft).to_have_css("opacity", "0")
+
+
+def boxes(page, *names: str) -> list[dict]:
+    return [key(page, f"kits:{name}").bounding_box() for name in names]
+
+
+def test_the_foot_has_two_rows_in_a_narrow_window(tab):
+    tab.set_viewport_size({"width": 390, "height": 844})
+    build(tab, "review", PRIVATE_SKILL)
+    line = room(tab).bounding_box()
+    every, files, link, save = boxes(tab, "all", "files", "link", "download")
+
+    def middle(box) -> float:
+        return box["y"] + box["height"] / 2
+
+    assert abs(middle(line) - middle(every)) <= 1 and line["x"] < every["x"]
+    assert max(middle(b) for b in (files, link, save)) - middle(files) <= 1
+    assert line["y"] + line["height"] <= link["y"]
+    assert files["x"] < link["x"] < save["x"]
+    # One line of words, and the buttons on the right edge of the rows.
+    assert line["height"] < 24
+    grid = tab.locator("#main .kit-mirror").bounding_box()
+    assert abs(save["x"] + save["width"] - grid["x"] - grid["width"]) <= 1
+
+
+def test_the_words_under_a_row_take_a_press_of_24_px(tab):
+    build(tab, "review", PRIVATE_SKILL)
+    row = words(tab, PRIVATE_SKILL)
+    expect(row).to_have_text("Left out · No public reference")
+    row.evaluate("node => node.scrollIntoView({ block: 'center' })")
+    first, second = (add(tab, name).bounding_box() for name in ("review", "shared-style"))
+    assert second["y"] - first["y"] == 62
+    hit = row.evaluate(
+        """(node) => {
+          const box = node.getBoundingClientRect();
+          const x = box.left + box.width / 2;
+          let count = 0;
+          for (let y = box.top - 20.5; y < box.bottom + 20; y++) {
+            if (node.contains(document.elementFromPoint(x, y))) count += 1;
+          }
+          return count;
+        }"""
+    )
+    assert hit >= 24
+
+
+def test_a_rows_own_reason_is_whole_in_a_narrow_window(tab, sender):
+    """It wraps beside the server's words, and no row moves when the pick goes out."""
+    second_copy(tab, sender)
+    tab.set_viewport_size({"width": 390, "height": 844})
+    settings = sender.home / ".claude/settings.json"
+    # The copy that loads is off too: the row says so, beside the server's words for the pick.
+    edit_json(settings, lambda d: d.update({"skillOverrides": {"twocopy": "off"}}))
+    with tab.expect_response(lambda r: r.url.endswith(EXPORT)):
+        tab.locator("#rescan").click()
+    expect(words(tab, "twocopy")).not_to_have_text("")
+    note = tab.locator("#main .kit-row-note > .mirror-note")
+    expect(note).to_have_count(1)
+    long = "Another skill with this name loads here instead of this one"
+    note.evaluate("(node, long) => { node.textContent = long; }", long)
+    assert note.evaluate("n => n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight")
+    assert note.bounding_box()["height"] > 20
+    below = tab.locator("#main .kit-row-note:has(> .mirror-note) + .mirror-cell")
+    top = below.evaluate("n => n.offsetTop")
+    press(tab, add(tab, "twocopy"))
+    expect(in_kit(tab)).to_have_text("0")
+    assert below.evaluate("n => n.offsetTop") == top

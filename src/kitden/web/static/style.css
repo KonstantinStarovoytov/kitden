@@ -1994,7 +1994,9 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-mirror { max-width: 720px; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr); }
 .kit-mirror > .mirror-client { gap: 8px; font-size: 14px; font-weight: 600; }
 .kit-mirror > .mirror-client::after { content: none; }
-.kit-mirror > .mirror-cell { min-height: 38px; gap: 9px; padding: 5px 11px; font-size: 13px; scroll-margin-block: 60px; }
+.kit-mirror > .mirror-cell { min-height: 38px; gap: 9px; padding: 5px 11px; font-size: 13px; }
+/* A row reached by Tab stops clear of the top bar and of the foot (--kit-foot: kits-builder.js). */
+.kit-mirror button { scroll-margin-block: 76px calc(var(--kit-foot, 60px) + 10px); }
 /* The Kit's name is the title, edited in place; the line under it is always there. */
 .kits-name { margin-bottom: 0; }
 .kits-name > h1, .kits-name input { min-width: 0; max-width: 100%; }
@@ -2006,10 +2008,14 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-row-note { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr); min-height: 16px; margin: -4px 0 0; font-size: 11px; line-height: 16px; }
 .kit-row-note > * { grid-row: 1; }
 .kit-row-note > .mirror-note { margin: 0; }
-/* Beside the server's words the row's own note keeps to its column, on one line. */
-.kit-row-note:has(> .kit-row-words:not(:empty)) > .mirror-note { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A held row's own note keeps to its column, beside the server's words. Its place is the same with or
+   without them, so no row under it moves. */
+.kit-row-note.held > .mirror-note { grid-column: 1; }
 .kit-row-note > .mirror-note.off { visibility: hidden; }
-.kit-row-words { grid-column: 3; justify-self: start; min-width: 0; max-width: 100%; margin: 0; padding: 0 6px 0 12px; border: 0; border-radius: 5px; background: none; overflow: hidden; color: var(--ink-3); font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; scroll-margin-block: 60px; }
+/* The button is a line high; what takes the press is 24 px, up to the cells over and under it. */
+.kit-row-words { position: relative; grid-column: 3; place-self: start; min-width: 0; max-width: 100%; margin: 0; padding: 0 6px 0 12px; border: 0; border-radius: 5px; background: none; color: var(--ink-3); font: inherit; text-align: left; cursor: pointer; }
+.kit-row-words::after { content: ""; position: absolute; inset: -2px 0 -6px; }
+.kit-row-words > span { display: block; min-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kit-row-words:hover { background: var(--wire-soft); }
 .kit-row-words[aria-disabled="true"] { background: none; cursor: default; }
 .kit-row-words[data-state="out"] { visibility: hidden; }
@@ -2017,10 +2023,10 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-row-words[data-state="left"] { color: var(--lamp-warn); }
 .mirror-group { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; min-height: 26px; margin-top: 12px; }
 .mirror-group > h2 { margin: 0; font-size: 12px; color: var(--ink-2); }
-.mirror-group > .kit-pick { display: inline-grid; place-items: center; width: 26px; min-height: 24px; padding: 0; color: var(--route); scroll-margin-block: 60px; }
+.mirror-group > .kit-pick { display: inline-grid; place-items: center; width: 26px; min-height: 24px; padding: 0; color: var(--route); }
 .mirror-group > .kit-pick.on { color: var(--ink-3); }
 .kit-mark { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: var(--route); font-size: 12px; font-variant-numeric: tabular-nums; }
-.kit-build-foot { position: sticky; bottom: 0; z-index: 1; max-width: 720px; margin-top: 18px; border-top: 1px solid var(--wire); background: var(--canvas); }
+.kit-build-foot { container: kit-foot / inline-size; position: sticky; bottom: 0; z-index: 1; max-width: 720px; margin-top: 18px; border-top: 1px solid var(--wire); background: var(--canvas); }
 .kit-foot-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 48px; padding: 6px 0; }
 .kit-foot-asks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-top: 10px; font-size: 12px; }
 .kit-files-switch { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 12px; cursor: pointer; }
@@ -2033,5 +2039,17 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-texts { display: grid; gap: 4px; }
 .kit-more > .kit-texts { display: contents; }
 .kit-room-line { flex: 1; min-width: 0; margin: 0; font-size: 12px; }
+/* Where the foot is narrow (also beside open Details) it has two rows: the count line and Select all,
+   then what acts on the file. */
+@container kit-foot (max-width: 639.98px) {
+  .kit-foot-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+  .kit-room-line { grid-area: 1 / 1 / auto / span 2; }
+  .kit-foot-row > .ghost { grid-area: 1 / 3; justify-self: end; margin-right: -9px; }
+  .kit-foot-row > .primary { grid-column: 3; }
+  .kit-link-fact { grid-column: 1 / -1; text-wrap: balance; }
+}
+/* Too narrow for the three controls side by side: Include files stands over the two buttons. */
+@container kit-foot (max-width: 299.98px) { .kit-files-switch { grid-column: 1 / -1; } }
+@media (max-width: 900px) { .kit-mirror button { scroll-margin-top: 110px; } }
 @media (max-width: 519.98px) { .kit-shelf { grid-template-columns: minmax(0, 1fr); } }
-@media (prefers-reduced-motion: reduce) { .kit-card { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #main[data-place="kits"] *, #main[data-place="kits"] ::before, #main[data-place="kits"] ::after { transition: none; } }
