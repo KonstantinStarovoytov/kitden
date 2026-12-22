@@ -8,7 +8,8 @@ globalThis.document = { createElement: () => ({}), createElementNS: () => ({}) }
 
 const { buildGroups, buildLine, bulkPress, fullWords, keepCopies, quietAsk, rowPicks, rowView, shelfCards } = await import('../../src/kitden/web/static/js/kit-build.js');
 const { KIT_WHY, roomWords } = await import('../../src/kitden/web/static/js/kit-draft.js');
-const { FILES_IN, fileCount, LEFT_OUT } = await import('../../src/kitden/web/static/js/kit-share.js');
+const { FILES_IN, fileCount, IN_FILE, LEFT_OUT } = await import('../../src/kitden/web/static/js/kit-share.js');
+const { itemFields } = await import('../../src/kitden/web/static/js/kits-details.js');
 
 const on = { state: 'on' };
 const skill = (name, tasks = [], extra = {}) => ({ id: `row-${name}`, kind: 'skill', name, tasks, cells: { codex: on }, ...extra });
@@ -197,6 +198,22 @@ test('a picked row says what the current answer did with it', () => {
   assert.deepEqual(rowView('c', picks, doc), onRow('left', `${LEFT_OUT} · No public copy`, { pick: true }));
   assert.deepEqual(rowView('d', picks, none), onRow('left', `${LEFT_OUT} · Not on this computer`, { download: true }));
   assert.deepEqual(rowView('e', picks, doc), onRow('in'));
+});
+
+test('a shared row the server gives no words for says it is in the file', () => {
+  assert.deepEqual(rowView('a', picks, { ...doc, shared: [{ item: 'a', label: null }] }), onRow('ready', IN_FILE));
+});
+
+test('the fields in Details are the picked item\'s own', () => {
+  const items = [
+    { kind: 'skill', name: 'review', repo: 'o/skills', commit: 'c1', path: 'skills/review' },
+    { kind: 'skill', name: 'lint', repo: 'o/skills', commit: 'c1', path: 'skills/lint' },
+    { kind: 'plugin', name: 'review', repo: 'o/plugins' },
+  ];
+  const paths = (item) => itemFields(JSON.stringify({ version: 1, items }), item).map((row) => [row.path, row.summary]);
+  assert.deepEqual(paths({ kind: 'skill', name: 'review' }), [['o/skills', 'skills/review']]);
+  assert.deepEqual(paths({ kind: 'plugin', name: 'review@market' }), [['o/plugins', null]]);
+  assert.deepEqual(paths({ kind: 'skill', name: 'other' }), []);
 });
 
 test('a picked row is only in while there is no current answer', () => {

@@ -2349,7 +2349,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-47 cases with a test · 0 with no test yet.
+57 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 5</summary>
@@ -2649,7 +2649,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 26</summary>
+<summary><b>The Kit's file</b> · 36</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2701,7 +2701,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K22, with a public copy chosen for lint. Add lint | "Left out · This public copy is not on this computer yet" |
+| 1 | Setup as K22. Add lint and choose its public copy in its Details | "Left out · This public copy is not on this computer yet" |
 | 2 | Turn **Include files** on | "Files included · 1 file"; **Download** is on |
 
 </details>
@@ -2714,7 +2714,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K25. Add lint, then review | The page says Kitden will contact GitHub; no address outside was asked |
+| 1 | Setup as K25, step 1. Add review | The page says Kitden will contact GitHub; no address outside was asked |
 | 2 | Press **Download from GitHub** | lint says "Matches this public copy"; the button goes and **Download** has the focus |
 
 </details>
@@ -2988,6 +2988,144 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K46. Click **Select all** | Each row is in the Kit once; the picked copy stays |
 | 2 | Click **Clear selection** | The Kit counts 0 |
+
+</details>
+<details>
+<summary>K48. A file's text can be read in Details before Download</summary>
+
+**Why:** a private text could leave unread<br>
+**Test:** `test_kits_page.py::test_a_file_text_can_be_read_in_details_before_download`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. Add review and the private skill, turn **Include files** on and click "Files included · 1 file" under the private skill | Its Details show the file's name, size and exact text; no row moved |
+| 2 | Click **Close** | The focus is back on the words |
+| 3 | Open review's Details by keys, then **Technical details**; press Escape | Its repository, commit and folder, and no other item's; the focus is back on its words |
+| 4 | Click **Download** | The file holds the text that was shown |
+
+</details>
+<details>
+<summary>K49. Open Details follow the new answer</summary>
+
+**Why:** the text on screen would not be the text in the file<br>
+**Test:** `test_kits_page.py::test_open_details_follow_the_new_answer`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K48, the private skill's Details open. Turn **Include files** off and hold the answer | The text is gone and a wait shows; **Download** is off |
+| 2 | Let the answer in | "Left out · No public reference" |
+| 3 | Turn the switch on, then click **Rescan** and hold it | The wait again, and the text only after the scan |
+| 4 | Take the skill out of the Kit | Its Details close; the focus stays on its plus |
+
+</details>
+<details>
+<summary>K50. Choosing a public copy sends the name only on Search</summary>
+
+**Why:** a private name could leave without a press<br>
+**Test:** `test_kits_page.py::test_choosing_a_public_copy_sends_the_name_only_on_search`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K23. In the private skill's Details click **Choose a public copy…**, then a source and a filter | The name is in the search box; no search went |
+| 2 | Click **Search** | One search, with that name |
+| 3 | Click **Back** | The Details again, the focus on their button; the Kit was not asked for again |
+| 4 | Open the catalog again and take the skill out of the Kit | The panel closes |
+
+</details>
+<details>
+<summary>K51. A chosen copy reads as the server says</summary>
+
+**Why:** the page would name a copy nobody checked<br>
+**Test:** `test_kits_page.py::test_a_chosen_copy_reads_as_the_server_says`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with lint in. Choose its public copy | "Left out · This public copy is not on this computer yet" on the row and in Details; **Download from GitHub** shows |
+| 2 | Turn **Include files** on, then off | "Files included · 1 file" with the text in Details, then as before |
+| 3 | Click **Download from GitHub** | "Matches this public copy", and its fields under **Technical details** |
+
+</details>
+<details>
+<summary>K52. A copy chosen during a Rescan waits for it</summary>
+
+**Why:** the file would be made from the setup before the scan<br>
+**Test:** `test_kits_page.py::test_a_copy_chosen_during_a_rescan_waits_for_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with lint in and its public copy found. Click **Rescan**, hold it, click **Use for lint** | A wait in Details; no request goes |
+| 2 | Let the scan end | One request, with the chosen copy |
+
+</details>
+<details>
+<summary>K53. A chosen public copy stays after a later pick</summary>
+
+**Why:** a yes to GitHub would be asked for again, or the copy lost<br>
+**Test:** `test_kits_page.py::test_a_chosen_public_copy_stays_after_a_later_pick`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K51 after **Download from GitHub**. Add review | lint still says "Matches this public copy"; its reference in the file is the same text; no address outside was asked |
+
+</details>
+<details>
+<summary>K54. Details of a held or gone pick are of the picked copy</summary>
+
+**Why:** Details would show another copy's text<br>
+**Test:** `test_kits_page.py::test_details_of_a_held_or_gone_pick_show_the_answer_for_the_picked_copy`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K46. Open its Details and turn **Include files** on | "Left out · Another copy with this name loads instead"; no text |
+| 2 | Delete both copies and click **Rescan** | The row says "Not installed", Details "Left out · Not in this project and client" |
+
+</details>
+<details>
+<summary>K55. The files of a pick turned off since can be read too</summary>
+
+**Why:** its text would go into the file with no way to read it<br>
+**Test:** `test_kits_page.py::test_the_files_of_a_pick_turned_off_since_can_be_read_too`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with review and lint in and **Include files** on. Turn lint off for Claude Code and click **Rescan** | "Turned off here" and "Files included · 1 file"; its Details show the text |
+
+</details>
+<details>
+<summary>K56. Share link copies a gist address or says why</summary>
+
+**Why:** a link could fail with no reason<br>
+**Test:** `test_kits_page.py::test_share_link_copies_a_gist_address_or_says_why`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with a fake `gh` that cannot make gists. Start a **New Kit** | **Share link** is off |
+| 2 | Add review and click **Share link** | "The GitHub CLI cannot make gists yet.", the command behind **Details**; **Download** is on |
+| 3 | Let the fake `gh` make gists and click **Share link** | "Link copied", **Copy again** and **Open on GitHub**; the clipboard holds the link to the revision |
+| 4 | Add lint | What the page said of the link is gone |
+
+</details>
+<details>
+<summary>K57. A link for an earlier Kit is not copied</summary>
+
+**Why:** a person would send a Kit they had changed since<br>
+**Test:** `test_kits_page.py::test_a_link_for_an_earlier_kit_is_not_copied`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K56, a link copied. Click **Share link**, hold the fake `gh`, add lint, let it answer | "A link was made for an earlier version of this Kit."; the clipboard is as before |
+| 2 | The same, but go to the Library meanwhile | The clipboard is as before; nothing is said |
+| 3 | The same, but clear the Kit for another client meanwhile | The same |
 
 </details>
 

@@ -1,7 +1,7 @@
 """The Kits page on the medium sample with the Kit draft's nine example skills in Claude Code: a
 shelf with a card for each kind of work, and the one Kit a card starts, which another project or
 client never clears without a question. On sandbox A of test_kits.py, the Kit's file: asked for
-after the picks, read on the rows, and saved. Only the asks for the file are posted."""
+after the picks, read on the rows and in Details, saved, and put in a gist by a fake `gh`."""
 
 import contextlib
 import json
@@ -15,8 +15,20 @@ from kitden.demo.sample import PUBLIC_SKILL
 from kitden.kits import KitSkill, parse_kit
 from tests.browser.conftest import new_tab
 from tests.browser.test_kit_draft import before_start, press
-from tests.browser.test_kits import EXPORT, exports, held_first, sandbox_page
+from tests.browser.test_kits import (
+    EXPORT,
+    GIST_LINK,
+    LINK,
+    REVISION,
+    clipboard_tab,
+    exports,
+    held_first,
+    linker,
+    sandbox_page,
+)
+from tests.unit.test_kit_link import fake_gh
 from tests.unit.test_kit_sources import (
+    COMMIT,
     PRIVATE_SKILL,
     PUBLIC,
     edit_json,
@@ -26,7 +38,7 @@ from tests.unit.test_kit_sources import (
 
 pytestmark = pytest.mark.browser
 
-__all__ = ["before_start"]  # the fixture: the example skills
+__all__ = ["before_start", "linker"]  # fixtures: the example skills; sandbox A with a fake gh
 
 LIST = "**/api/library-list?*"
 
@@ -557,34 +569,41 @@ def saved(page, path):
     return saving.value.suggested_filename, path.read_bytes()
 
 
-def with_copy(page, name: str) -> None:
-    """The page's asks carry a public copy chosen for `name`, one that is not on this computer
-    yet (the choice itself has no button here)."""
-    row = page.evaluate(
-        """async ([source, query]) => {
-          const headers = { "X-Tool-Request": "1", "Content-Type": "application/json" };
-          const body = JSON.stringify({ source, query, kind: "skill" });
-          const found = await fetch("/api/discovery/search", { method: "POST", headers, body });
-          return (await found.json()).results[0].id;
-        }""",
-        [PUBLIC, name],
-    )
-    listed = page.evaluate(
-        "p => fetch(`/api/library-map?project=${p}`).then(r => r.json())",
-        project_id(page, "website"),
-    )
-    item = next(
-        i["items"]["claude_code"][0]
-        for g in listed["groups"]
-        for i in g["items"]
-        if i["kind"] == "skill" and i["name"] == name
-    )
+def panel(page):
+    return page.locator("#drawer.open")
 
-    def chosen(route) -> None:
-        body = route.request.post_data_json
-        route.continue_(post_data=json.dumps({**body, "chosen": {item: row}}))
 
-    page.route(f"**{EXPORT}", chosen)
+def details(page, name: str):
+    """The Details of the picked item called `name`, opened from its words."""
+    words(page, name).click()
+    shown = panel(page)
+    expect(shown.get_by_role("heading", name=name, exact=True)).to_be_visible()
+    return shown
+
+
+def find_copy(page, shown, name: str) -> None:
+    """Choose a public copy… in the open Details, and the result called `name` picked."""
+    shown.get_by_role("button", name="Choose a public copy…").click()
+    expect(shown.get_by_role("heading", name="Choose a public copy")).to_be_visible()
+    shown.get_by_role("button", name=PUBLIC, exact=True).click()
+    shown.get_by_role("button", name="Search", exact=True).click()
+    shown.locator(".discovery-results .res", has_text=name).first.click()
+    expect(shown.get_by_role("button", name=f"Use for {name}")).to_be_visible()
+
+
+def choose_copy(page, name: str) -> None:
+    """The public copy of the picked `name` chosen in its Details; they stay open."""
+    shown = details(page, name)
+    find_copy(page, shown, name)
+    with page.expect_response(lambda r: r.url.endswith(EXPORT)):
+        shown.get_by_role("button", name=f"Use for {name}").click()
+    expect(shown.get_by_role("heading", name=name, exact=True)).to_be_visible()
+
+
+def reference(text: str, name: str) -> str:
+    """The text of the item called `name` in a Kit file."""
+    [found] = [row for row in re.findall(r"\{[^{}]*\}", text) if f'"name": "{name}"' in row]
+    return found
 
 
 def test_a_card_and_download_make_a_kit_file(tab, tmp_path):
@@ -647,10 +666,8 @@ def test_include_files_marks_what_goes_as_files_before_download(tab, tmp_path):
 
 
 def test_a_copy_not_on_this_computer_goes_as_files_and_says_so(tab):
-    open_site(tab)
-    with_copy(tab, "lint")
-    key(tab, "kits:new").click()
-    add(tab, "lint").click()
+    build(tab, "lint")
+    choose_copy(tab, "lint")
     expect(words(tab, "lint")).to_have_text(
         "Left out · This public copy is not on this computer yet"
     )
@@ -661,11 +678,9 @@ def test_a_copy_not_on_this_computer_goes_as_files_and_says_so(tab):
 
 def test_no_request_leaves_this_computer_before_the_github_button(tab, sender):
     sent = exports(tab)
-    open_site(tab)
-    with_copy(tab, "lint")
+    build(tab, "lint")
+    choose_copy(tab, "lint")
     asked = len(sender.urls)
-    key(tab, "kits:new").click()
-    add(tab, "lint").click()
     get = key(tab, "kits:github")
     expect(get).to_be_visible()
     expect(
@@ -684,6 +699,338 @@ def test_no_request_leaves_this_computer_before_the_github_button(tab, sender):
     assert [r.post_data_json.get("download") for r in sent][-1] is True
     expect(get).to_be_hidden()
     expect(download(tab)).to_be_focused()
+
+
+def test_a_file_text_can_be_read_in_details_before_download(tab, sender, tmp_path):
+    build(tab, "review", PRIVATE_SKILL)
+    tab.get_by_role("switch", name="Include files").click()
+    row = words(tab, PRIVATE_SKILL)
+    expect(row).to_have_text("Files included · 1 file")
+    below = add(tab, "site-style")
+    top = below.evaluate("n => n.offsetTop")
+    text = (sender.home / ".claude/skills" / PRIVATE_SKILL / "SKILL.md").read_text()
+    shown = details(tab, PRIVATE_SKILL)
+    expect(shown.locator(".kicker")).to_have_text("Kits")
+    expect(shown).to_contain_text("Files included · 1 file")
+    expect(shown).to_contain_text(f"SKILL.md · {len(text.encode())} B")
+    expect(shown.locator("pre")).to_have_text(text)
+    assert below.evaluate("n => n.offsetTop") == top
+    # The words are said with the row's toggle, and a close gives them the focus back.
+    expect(add(tab, PRIVATE_SKILL)).to_have_accessible_description("Files included · 1 file")
+    shown.get_by_role("button", name="Close").click()
+    expect(row).to_be_focused()
+    expect(tab.locator("#drawer.open")).to_have_count(0)
+    # A public one: its fields in the file, under Technical details; Escape gives the focus back.
+    words(tab, "review").focus()
+    tab.keyboard.press("Enter")
+    shown.get_by_text("Technical details").click()
+    for field in (PUBLIC, COMMIT, "skills/review"):
+        expect(shown.locator(".tech")).to_contain_text(field)
+    expect(shown.locator(".tech-row")).to_have_count(1)
+    tab.keyboard.press("Escape")
+    expect(words(tab, "review")).to_be_focused()
+    # The text read is the text saved.
+    _, saved_text = saved(tab, tmp_path / "kit.json")
+    [skill] = json.loads(saved_text)["skills"]
+    assert [f["text"] for f in skill["files"]] == [text]
+
+
+def test_open_details_follow_the_new_answer(tab):
+    build(tab, "review", PRIVATE_SKILL)
+    switch = tab.get_by_role("switch", name="Include files")
+    switch.click()
+    expect(words(tab, PRIVATE_SKILL)).to_have_text("Files included · 1 file")
+    shown = details(tab, PRIVATE_SKILL)
+    text = shown.locator("pre")
+    wait = shown.get_by_role("progressbar", name="Making the Kit")
+    expect(text).to_have_count(1)
+    expect(wait).to_be_hidden()
+    held = hold(tab, f"**{EXPORT}")
+    switch.click()
+    expect(text).to_have_count(0)
+    expect(wait).to_be_visible()
+    expect(download(tab)).to_be_disabled()
+    wait_held(tab, held)
+    let_go(tab, f"**{EXPORT}", held)
+    expect(download(tab)).to_be_enabled()
+    expect(wait).to_be_hidden()
+    expect(text).to_have_count(0)
+    expect(shown).to_contain_text("Left out · No public reference")
+    # A read of the setup: a wait until the answer after it.
+    switch.click()
+    expect(text).to_have_count(1)
+    scan = hold(tab, "**/api/rescan")
+    tab.locator("#rescan").click()
+    wait_held(tab, scan)
+    expect(wait).to_be_visible()
+    expect(text).to_have_count(0)
+    let_go(tab, "**/api/rescan", scan)
+    expect(text).to_have_count(1)
+    expect(download(tab)).to_be_enabled()
+    # The item leaves the Kit: its Details close, and the focus stays on its toggle.
+    add(tab, PRIVATE_SKILL).click()
+    expect(tab.locator("#drawer.open")).to_have_count(0)
+    expect(add(tab, PRIVATE_SKILL)).to_be_focused()
+
+
+def test_choosing_a_public_copy_sends_the_name_only_on_search(tab, sender):
+    searches: list = []
+    tab.on("request", lambda r: "/api/discovery/search" in r.url and searches.append(r))
+    build(tab, "review", PRIVATE_SKILL)
+    sent = exports(tab)
+    shown = details(tab, PRIVATE_SKILL)
+    choice = shown.get_by_role("button", name="Choose a public copy…")
+    choice.click()
+    expect(shown.get_by_role("heading", name="Choose a public copy")).to_be_visible()
+    expect(shown.get_by_role("searchbox", name="Search catalogs")).to_have_value(PRIVATE_SKILL)
+    # A source or a filter sends nothing; only Search does.
+    shown.get_by_role("button", name=PUBLIC, exact=True).click()
+    shown.get_by_role("button", name="All", exact=True).click()
+    tab.wait_for_timeout(500)
+    assert searches == []
+    assert not any(PRIVATE_SKILL in url for url in sender.urls)
+    with tab.expect_response(lambda r: "/api/discovery/search" in r.url):
+        shown.get_by_role("button", name="Search", exact=True).click()
+    assert [r.post_data_json["query"] for r in searches] == [PRIVATE_SKILL]
+    # Back: the Details again, with the focus on their button; the Kit is as it was.
+    shown.get_by_role("button", name="Back", exact=True).click()
+    expect(shown.get_by_role("heading", name=PRIVATE_SKILL, exact=True)).to_be_visible()
+    expect(choice).to_be_focused()
+    expect(download(tab)).to_be_enabled()
+    assert sent == []
+    # The item leaves the Kit while the catalog shows: the catalog closes too.
+    choice.click()
+    expect(shown.get_by_role("heading", name="Choose a public copy")).to_be_visible()
+    add(tab, PRIVATE_SKILL).click()
+    expect(tab.locator("#drawer.open")).to_have_count(0)
+
+
+def test_a_chosen_copy_reads_as_the_server_says(tab):
+    build(tab, "lint")
+    choose_copy(tab, "lint")
+    lint = words(tab, "lint")
+    not_here = "Left out · This public copy is not on this computer yet"
+    get = tab.get_by_role("button", name="Download from GitHub")
+    expect(lint).to_have_text(not_here)
+    expect(panel(tab)).to_contain_text(not_here)
+    expect(get).to_be_visible()
+    switch = tab.get_by_role("switch", name="Include files")
+    switch.click()
+    expect(lint).to_have_text("Files included · 1 file")
+    expect(panel(tab).locator("pre")).to_have_count(1)
+    expect(get).to_be_hidden()
+    switch.click()
+    expect(lint).to_have_text(not_here)
+    get.click()
+    expect(lint).to_have_text("Matches this public copy")
+    expect(panel(tab)).to_contain_text("Matches this public copy")
+    panel(tab).get_by_text("Technical details").click()
+    expect(panel(tab).locator(".tech")).to_contain_text("skills/lint")
+
+
+def test_a_copy_chosen_during_a_rescan_waits_for_it(tab):
+    build(tab, "lint")
+    shown = details(tab, "lint")
+    find_copy(tab, shown, "lint")
+    sent = exports(tab)
+    scan = hold(tab, "**/api/rescan")
+    tab.locator("#rescan").click()
+    wait_held(tab, scan)
+    shown.get_by_role("button", name="Use for lint").click()
+    expect(shown.get_by_role("progressbar", name="Making the Kit")).to_be_visible()
+    tab.wait_for_timeout(600)
+    assert sent == []
+    let_go(tab, "**/api/rescan", scan)
+    expect(words(tab, "lint")).to_have_text(
+        "Left out · This public copy is not on this computer yet"
+    )
+    assert (
+        len(sent) == 1 and list(sent[0].post_data_json["chosen"]) == sent[0].post_data_json["items"]
+    )
+
+
+def test_a_chosen_public_copy_stays_after_a_later_pick(tab, sender):
+    build(tab, "lint")
+    choose_copy(tab, "lint")
+    with tab.expect_response(lambda r: r.url.endswith(EXPORT)) as answer:
+        tab.get_by_role("button", name="Download from GitHub").click()
+    before = reference(answer.value.json()["kit"], "lint")
+    expect(words(tab, "lint")).to_have_text("Matches this public copy")
+    asked = len(sender.urls)
+    sent = exports(tab)
+    with tab.expect_response(lambda r: r.url.endswith(EXPORT)) as answer:
+        add(tab, "review").click()
+    expect(room(tab)).to_have_text("2 ready")
+    expect(words(tab, "lint")).to_have_text("Matches this public copy")
+    assert reference(answer.value.json()["kit"], "lint") == before
+    # The sandbox's guard fails a real connection; its catalog lists each address it answers.
+    assert len(sender.urls) == asked
+    assert not any("download" in r.post_data_json for r in sent)
+
+
+def test_details_of_a_held_or_gone_pick_show_the_answer_for_the_picked_copy(tab, sender):
+    second_copy(tab, sender)
+    hidden = "Left out · Another copy with this name loads instead"
+    shown = details(tab, "twocopy")
+    expect(shown).to_contain_text(hidden)
+    expect(shown.get_by_role("button", name="Choose a public copy…")).to_have_count(0)
+    # Also with files: the copy that loads now has them, the picked one does not go.
+    tab.get_by_role("switch", name="Include files").click()
+    expect(download(tab)).to_be_disabled()
+    expect(shown).to_contain_text(hidden)
+    expect(shown.locator("pre")).to_have_count(0)
+    # Both copies gone: the row says so, Details say what the server does.
+    for folder in (sender.home / ".claude/skills", sender.home / "work/website/.claude/skills"):
+        shutil.rmtree(folder / "twocopy")
+    with tab.expect_response(lambda r: r.url.endswith(EXPORT)):
+        tab.locator("#rescan").click()
+    expect(words(tab, "twocopy")).to_have_text("Not installed")
+    expect(shown).to_contain_text("Left out · Not in this project and client")
+    shown.get_by_role("button", name="Close").click()
+    expect(words(tab, "twocopy")).to_be_focused()
+
+
+def test_the_files_of_a_pick_turned_off_since_can_be_read_too(tab, sender):
+    build(tab, "review", "lint")
+    tab.get_by_role("switch", name="Include files").click()
+    expect(words(tab, "lint")).to_have_text("Files included · 1 file")
+    settings = sender.home / ".claude/settings.json"
+    edit_json(settings, lambda d: d.update({"skillOverrides": {"lint": "off"}}))
+    tab.locator("#rescan").click()
+    expect(tab.locator("#main .mirror-note", has_text="Turned off here")).to_be_visible()
+    expect(room(tab)).to_have_text("1 ready · 1 as files")
+    expect(words(tab, "lint")).to_have_text("Files included · 1 file")
+    text = (sender.home / ".claude/skills/lint/SKILL.md").read_text()
+    expect(details(tab, "lint").locator("pre").first).to_have_text(text)
+
+
+def share(page):
+    return key(page, "kits:link")
+
+
+def said(page):
+    """What the page says of Share link."""
+    return page.locator("#main .kit-check .kit-say")
+
+
+def test_share_link_copies_a_gist_address_or_says_why(browser, linker):
+    with clipboard_tab(browser, linker.url) as page:
+        open_site(page)
+        key(page, "kits:new").click()
+        expect(share(page)).to_be_disabled()
+        with page.expect_response(lambda r: r.url.endswith(EXPORT)) as made:
+            add(page, "review").click()
+        kit = made.value.json()["kit"]
+        expect(share(page)).to_be_enabled()
+        expect(share(page)).to_have_text("Share link")
+        expect(
+            page.get_by_text("Saves to your GitHub account. Anyone with the link can read it.")
+        ).to_be_visible()
+        # No gist scope: one fact line, the command behind Details; the file still downloads.
+        with page.expect_request(lambda r: r.url.endswith(LINK)) as asked:
+            share(page).click()
+        assert asked.value.post_data_json == {"text": kit}
+        expect(said(page)).to_have_text("The GitHub CLI cannot make gists yet.")
+        again = page.get_by_role("button", name="Copy again")
+        expect(again).to_be_hidden()
+        page.locator("#main .kit-check .kit-more > summary").click()
+        where = page.locator("#main .kit-check .kit-more .mono")
+        expect(where).to_have_text("gh auth refresh -h github.com -s gist")
+        expect(download(page)).to_be_enabled()
+        assert (linker.ran / "stdin").read_bytes() == kit.encode()
+        # Signed in with the scope: the link to the revision is made and copied.
+        fake_gh(linker.ran, f'echo "{GIST_LINK}"')
+        with page.expect_response(lambda r: r.url.endswith(LINK)) as answer:
+            share(page).click()
+        assert answer.value.json() == {"link": f"{GIST_LINK}/{REVISION}"}
+        expect(said(page)).to_have_text("Link copied")
+        assert page.copied() == f"{GIST_LINK}/{REVISION}"
+        expect(share(page)).to_be_enabled()
+        opens = page.get_by_role("link", name="Open on GitHub")
+        expect(opens).to_have_attribute("href", f"{GIST_LINK}/{REVISION}")
+        page.locator("#main .kit-check .kit-more > summary").click()
+        expect(where).to_have_text(f"{GIST_LINK}/{REVISION}")
+        again.click()
+        expect(said(page)).to_have_text("Link copied")
+        assert [(url.endswith(LINK), status) for url, status in page.refused] == [(True, 409)]
+        # A change of the Kit: the link was for the file before.
+        add(page, "lint").click()
+        expect(said(page)).to_be_hidden()
+        expect(again).to_be_hidden()
+
+
+def slow_gh(linker) -> None:
+    """The fake gh makes its gist once the file `go` is there (20 seconds at most)."""
+    wait = (
+        f'n=0; while [ ! -e "{linker.ran}/go" ] && [ $n -lt 200 ]; do sleep 0.1; n=$((n+1)); done'
+    )
+    fake_gh(linker.ran, f'{wait}; echo "{GIST_LINK}"')
+
+
+def gh_started(page, linker) -> None:
+    for _ in range(100):
+        if (linker.ran / "stdin").exists():
+            return
+        page.wait_for_timeout(100)
+    raise AssertionError("gh was not started")
+
+
+def gh_answers(page, linker) -> None:
+    with page.expect_response(lambda r: r.url.endswith(LINK)) as answer:
+        (linker.ran / "go").touch()
+    assert answer.value.ok
+    page.wait_for_timeout(300)
+
+
+def test_a_link_for_an_earlier_kit_is_not_copied(browser, linker):
+    with clipboard_tab(browser, linker.url) as page:
+        # The clipboard holds something the test can tell: a first link, made and copied.
+        fake_gh(linker.ran, f'echo "{GIST_LINK}"', api="exit 1")
+        build(page, "review")
+        share(page).click()
+        expect(said(page)).to_have_text("Link copied · latest version")
+        assert page.copied() == GIST_LINK
+
+        def press() -> None:
+            (linker.ran / "go").unlink(missing_ok=True)
+            (linker.ran / "stdin").unlink()
+            slow_gh(linker)
+            expect(share(page)).to_be_enabled()
+            share(page).click()
+            gh_started(page, linker)
+            expect(share(page)).to_be_disabled()
+
+        press()
+        add(page, "lint").click()
+        expect(room(page)).to_have_text("1 ready · 1 left out")
+        # The file is there again, and the press is still out.
+        expect(download(page)).to_be_enabled()
+        expect(share(page)).to_be_disabled()
+        gh_answers(page, linker)
+        expect(said(page)).to_have_text("A link was made for an earlier version of this Kit.")
+        assert page.copied() == GIST_LINK
+
+        # The page left meanwhile, and the Kit gone meanwhile: nothing is copied or said.
+        press()
+        page.get_by_role("link", name="Library", exact=True).click()
+        expect(page.get_by_role("heading", name="Library", level=1)).to_be_visible()
+        gh_answers(page, linker)
+        assert page.copied() == GIST_LINK
+        page.get_by_role("link", name="Kits", exact=True).click()
+        expect(download(page)).to_be_visible()
+        expect(said(page)).to_be_hidden()
+
+        press()
+        key(page, "kits:back").click()
+        page.locator("#main").get_by_role("group", name="Client").get_by_role(
+            "button", name="Codex"
+        ).click()
+        page.get_by_role("button", name="Clear and switch").click()
+        expect(key(page, "kits:resume")).to_have_count(0)
+        gh_answers(page, linker)
+        assert page.copied() == GIST_LINK
+        expect(page.locator("#main")).not_to_contain_text("A link was made")
+        assert page.refused == []
 
 
 def test_ten_quick_picks_send_one_export_request(page, demo):

@@ -10,7 +10,7 @@ import { drawTray, initDock } from "./dock.js";
 import { renderGateway } from "./gateway.js";
 import { startGlow } from "./glow.js";
 import { addressHandler, addressLinks, openKitLink, takeKitLink } from "./kits.js";
-import { renderKits } from "./kits-page.js";
+import { leaveKits, renderKits } from "./kits-page.js";
 import { initLibraryDetails } from "./library-details.js";
 import { loadLibrary, loadLibraryFor, morphOnNextRender, raceSlow, renderLibrary, settleRows, showSources, snapshotRows } from "./library.js";
 import { startLogo } from "./logo.js";
@@ -31,7 +31,7 @@ import { startUpdate } from "./update.js";
 const PLACES = {
   overview: { title: "Overview", render: renderOverview },
   library: { title: "Library", render: renderLibrary, snapshot: snapshotRows, settle: settleRows },
-  kits: { title: "Kits", render: renderKits },
+  kits: { title: "Kits", render: renderKits, leave: leaveKits },
   context: { title: "Context", render: renderContext },
   gateway: { title: "Gateway", render: renderGateway },
   changes: { title: "Changes", render: renderChanges },
@@ -51,6 +51,7 @@ const MAP_PAGES = ["gateway", "library"];
 function renderPlace() {
   if (shownView !== state.view && isPanelOpen()) closePanel({ instant: true, keepSelection: true, focus: false });
   const samePlace = shownView === state.view;
+  if (!samePlace && PLACES[shownView]?.leave) PLACES[shownView].leave();
   shownView = state.view;
   const main = $("#main");
   // The page says which place it shows, for the few rules that differ by place.

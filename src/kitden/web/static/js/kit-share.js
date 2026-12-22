@@ -224,6 +224,14 @@ export function shareSession({ show, post = postJson, list = readItems, now = ()
     const view = shareState(answer);
     say(late && view.state !== "failed" ? { ...view, stale: true } : view);
   }
+  // The catalog result chosen for a picked item. True when it was taken: the document goes.
+  const take = (id, result) => {
+    if (!picked.has(id)) return false;
+    chosen.set(id, result);
+    turn += 1;
+    last = null;
+    return true;
+  };
   return {
     // Another project or client: the name starts again from its seed.
     target(next) {
@@ -285,11 +293,9 @@ export function shareSession({ show, post = postJson, list = readItems, now = ()
     ask: () => ask(false),
     // The yes after the page said Kitden will contact GitHub.
     fetch: () => ask(true),
-    choose(id, result) {
-      if (!picked.has(id)) return Promise.resolve();
-      chosen.set(id, result);
-      return ask(false);
-    },
+    choose: (id, result) => (take(id, result) ? ask(false) : Promise.resolve()),
+    // The same with no ask: the Kits page asks once its wait ends.
+    take,
     back() {
       turn += 1;
       if (items) choosing();
@@ -549,12 +555,65 @@ function rowList(label) {
   return list;
 }
 
-function progress(label) {
+export function progress(label) {
   const node = el("div", "catalog-progress");
   node.setAttribute("role", "progressbar");
   node.setAttribute("aria-label", label);
   node.hidden = true;
   return node;
+}
+
+// The files a skill goes with: each one's name, size and exact text.
+export function filesBlock(files) {
+  const box = el("div", "kit-texts");
+  for (const file of files) box.append(el("div", "kit-label mono", `${file.path} · ${sizeWords(file.size)}`), el("pre", "diff", file.text));
+  return box;
+}
+
+// What Share link said (`show(view)`, a linkSession view): the line, Copy again and Open on GitHub,
+// and the address, or the command that helps, behind Details. The link is put in only once it has
+// a gist address's shape.
+export function linkPart(linker) {
+  const note = el("p", "muted kit-say");
+  note.setAttribute("aria-live", "polite");
+  const copyAgain = button(COPY_AGAIN, () => linker.again(), "btn small");
+  const open = el("a", "btn small", OPEN_GITHUB);
+  open.target = "_blank";
+  open.rel = "noopener noreferrer";
+  const acts = el("div", "kit-acts");
+  acts.append(copyAgain, open);
+  const where = el("div", "mono");
+  const more = el("details", "kit-more");
+  more.append(el("summary", null, "Details"), where);
+  const node = el("div", "kit-check");
+  node.append(note, acts, more);
+  const show = (view) => {
+    const made = view.state === "made" && Boolean(gistLink(view.link));
+    note.textContent = view.message || "";
+    note.classList.toggle("error", ["failed", "stale"].includes(view.state));
+    note.hidden = !note.textContent;
+    acts.hidden = !made;
+    if (made) open.href = view.link;
+    else open.removeAttribute("href");
+    where.textContent = made ? view.link : view.help || "";
+    more.hidden = !where.textContent;
+    more.open = false;
+    node.hidden = note.hidden && acts.hidden && more.hidden;
+  };
+  return { node, show };
+}
+
+// Choose a public copy…: the catalog search for `item` ({ id, kind, name }) in the panel's place.
+// `back(took)` draws the caller's own panel again: with `took`, a result was chosen for an item
+// still picked, and `session.choose` follows.
+export function pickCopy({ item, session, back }) {
+  const use = (row) => {
+    const took = session.picked.includes(item.id);
+    const shown = back(took);
+    return took ? session.choose(item.id, row.id) : shown;
+  };
+  const pick = { label: `Use for ${item.name}`, use, back: () => back(false) };
+  return openDiscovery(item.kind, { pick, title: PICK_TITLE, query: item.name });
 }
 
 // A Kit's review in the panel, for both ways in: Share setup…'s step after its ticks, and the
@@ -613,37 +672,14 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
     if (session.kit !== null) saveKit(session.kit, usable());
   }, "btn primary");
   const leave = button(back[0], back[1], "btn");
-  // Share link, for the document shown: its outcome above the foot, the address or the command
-  // that helps behind Details. The link is put in only once it has a gist address's shape.
+  // Share link, for the document shown: its outcome (linkPart) above the foot.
   const linker = linkSession({ show: (view) => showLink(view), kit: () => session.kit });
   const shareLink = button(SHARE_LINK, () => linker.press(), "btn");
   const linkFact = el("span", "kit-label", LINK_FACT);
   foot.append(download, shareLink, leave, linkFact);
-  const linkNote = el("p", "muted kit-say");
-  linkNote.setAttribute("aria-live", "polite");
-  const copyAgain = button(COPY_AGAIN, () => linker.again(), "btn small");
-  const openGithub = el("a", "btn small", OPEN_GITHUB);
-  openGithub.target = "_blank";
-  openGithub.rel = "noopener noreferrer";
-  const linkActs = el("div", "kit-acts");
-  linkActs.append(copyAgain, openGithub);
-  const linkWhere = el("div", "mono");
-  const linkMore = el("details", "kit-more");
-  linkMore.append(el("summary", null, "Details"), linkWhere);
-  const linkPart = el("div", "kit-check");
-  linkPart.append(linkNote, linkActs, linkMore);
+  const outcome = linkPart(linker);
   const showLink = (view) => {
-    const made = view.state === "made" && Boolean(gistLink(view.link));
-    linkNote.textContent = view.message || "";
-    linkNote.classList.toggle("error", ["failed", "stale"].includes(view.state));
-    linkNote.hidden = !linkNote.textContent;
-    linkActs.hidden = !made;
-    if (made) openGithub.href = view.link;
-    else openGithub.removeAttribute("href");
-    linkWhere.textContent = made ? view.link : view.help || "";
-    linkMore.hidden = !linkWhere.textContent;
-    linkMore.open = false;
-    linkPart.hidden = linkNote.hidden && linkActs.hidden && linkMore.hidden;
+    outcome.show(view);
     shareLink.disabled = view.state === "asking" || sharingOut();
   };
   // While a press is out on the page (this review's or a closed one's), Share link is off; when
@@ -666,8 +702,7 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
   // A skill that goes as files: its file count, and under Details each file's name, size and text.
   const packedRow = (row) => {
     const more = el("details", "kit-more");
-    more.append(el("summary", null, "Details"));
-    for (const file of row.files) more.append(el("div", "kit-label mono", `${file.path} · ${sizeWords(file.size)}`), el("pre", "diff", file.text));
+    more.append(el("summary", null, "Details"), filesBlock(row.files));
     return shareRow(named(row.item), fileCount(row.files.length), more);
   };
   // Technical details: the fields the file holds and the download's name.
@@ -759,8 +794,7 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
   const choose = (item) => {
     away = true;
     session.forget();
-    const pick = { label: `Use for ${item.name}`, use: (row) => cameBack(item, row), back: () => cameBack(item, null) };
-    return openDiscovery(item.kind, { pick, title: PICK_TITLE, query: item.name });
+    return pickCopy({ item, session, back: (took) => cameBack(item, took) });
   };
   const listen = () => {
     panelState.current = { type: "share" };
@@ -776,18 +810,18 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
       if (!away) gone();
     });
   };
-  const cameBack = async (item, row) => {
+  const cameBack = async (item, took) => {
     away = false;
     openPanel([head, body]);
     listen();
     // A pick that left the Kit meanwhile takes no copy: the picks there are now are asked.
-    if (row && session.picked.includes(item.id)) return session.choose(item.id, row.id);
+    if (took) return;
     await ask();
     const again = left.querySelector(`[data-item="${item.id}"] button`);
     if (body.isConnected) (again || leave).focus({ preventScroll: true });
   };
 
-  body.append(note, action, wait, nameField, filesBox, leftHead, left, github, getCopy, packedPart, sharedHead, shared, fields, linkPart, foot);
+  body.append(note, action, wait, nameField, filesBox, leftHead, left, github, getCopy, packedPart, sharedHead, shared, fields, outcome.node, foot);
   clearFoot(body);
   // Each review starts with the switch off, from either way in.
   session.resetFiles();

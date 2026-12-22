@@ -10,7 +10,7 @@
 // Item = { id: string, kind: "plugin"|"skill", name: string }
 // kit-share.js is imported first: the page's modules import each other in a circle, which loads
 // from there and fails when it is entered at kit-draft.js.
-import { FILES_IN, fileCount, KIT_ITEMS, LEFT_OUT, shareItems } from "./kit-share.js";
+import { FILES_IN, fileCount, IN_FILE, KIT_ITEMS, LEFT_OUT, shareItems } from "./kit-share.js";
 import { KIT_WHY, kitRows, roomWords } from "./kit-draft.js";
 import { TASKS } from "./words.js";
 
@@ -95,7 +95,8 @@ export function rowView(id, picked, view) {
   if (!current(view)) return as("in");
   const of = (list) => (list || []).find((entry) => entry.item === id);
   const shared = of(view.shared);
-  if (shared) return as("ready", shared.label);
+  // The server names no reason for a copy whose public source Kitden knows.
+  if (shared) return as("ready", shared.label || IN_FILE);
   const packed = of(view.packed);
   if (packed) return as("files", `${FILES_IN} · ${fileCount(packed.files.length)}`, { files: packed.files });
   const left = of(view.excluded);

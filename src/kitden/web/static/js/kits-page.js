@@ -10,10 +10,11 @@
 import { kindPill } from "./add-panel.js";
 import { getJson, query } from "./api.js";
 import { $, $$, button, el, icon, pageWaits, plural, reportError, withFocusKey } from "./dom.js";
-import { NO_ITEMS, NOT_LISTED, nameSeed, shareSession } from "./kit-share.js";
+import { linkPart, linkSession, NO_ITEMS, NOT_LISTED, nameSeed, shareSession } from "./kit-share.js";
 import { KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
 import { buildGroups, quietAsk, shelfCards } from "./kit-build.js";
-import { drawBuilder, NEW_KIT, showView, updateBuilder } from "./kits-builder.js";
+import { drawBuilder, NEW_KIT, showLink, showView, updateBuilder } from "./kits-builder.js";
+import { closeRow } from "./kits-details.js";
 import { CHOOSE_PROJECT, clientsHere, startProject, TRY_AGAIN } from "./kits.js";
 import { fixedTasks } from "./library-tasks.js";
 import { afterDrawn } from "./motion.js";
@@ -107,6 +108,8 @@ function focusOn(...keys) {
 
 function dropKit() {
   if (draft) {
+    closeRow(draft);
+    draft.linker.drop();
     draft.quiet.cancel();
     draft.session.drop();
   }
@@ -124,8 +127,11 @@ function startKit(id) {
     afterClear();
     return;
   }
-  const kit = { project, client, groups: null, leave: leaveToShelf, clear: clearKit, view: null, last: null, drawn: null, built: null };
+  const kit = { project, client, groups: null, leave: leaveToShelf, clear: clearKit, view: null, last: null, shown: null, drawn: null, built: null };
   const session = shareSession({ show: (view) => showView(kit, view) });
+  const linker = linkSession({ show: (view) => showLink(kit, view), kit: () => session.kit });
+  Object.assign(kit, { linker, outcome: linkPart(linker) });
+  linker.reset();
   const quiet = quietAsk({ ask: () => { if (session.picked.length) session.ask(); } });
   session.hold({ project, client });
   session.resetFiles();
@@ -143,9 +149,15 @@ function startKit(id) {
 // Back to the shelf. A Kit with nothing in it goes.
 function leaveToShelf() {
   if (!hasPicks()) dropKit();
+  else closeRow(draft);
   screen = "shelf";
   render();
   focusOn("kits:resume", "kits:new");
+}
+
+// Another place opens (app.js): a link still on its way is then not copied, and nothing is said.
+export function leaveKits() {
+  if (draft) draft.linker.drop();
 }
 
 // Do `next`, which needs the Kit gone: at once when it holds nothing, else after the question.
