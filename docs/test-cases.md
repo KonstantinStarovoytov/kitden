@@ -2200,7 +2200,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-95 cases with a test · 0 with no test yet.
+109 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -3364,7 +3364,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>An opened Kit</b> · 10</summary>
+<summary><b>An opened Kit</b> · 24</summary>
 
 <details>
 <summary>K86. An opened Kit keeps every row in file order</summary>
@@ -3492,6 +3492,195 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K86, with no plugin or skill in the client | "No plugins or skills here." and only **Open a Kit…** |
 | 2 | Open the file | Six rows |
+
+</details>
+<details>
+<summary>K96. A rescan compares again by itself</summary>
+
+**Why:** an opened Kit would go on showing yesterday's setup<br>
+**Test:** `test_kits_opened.py::test_a_rescan_compares_again_by_itself`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open. Click **Rescan** | The rows are compared again with no press and end up not faded, as the last answer gives them; the same rows were not drawn again |
+
+</details>
+<details>
+<summary>K97. A comparison from before a scan is never current</summary>
+
+**Why:** an answer of the old setup would look like one of now<br>
+**Test:** `test_kits_opened.py::test_a_comparison_from_before_a_scan_is_never_current`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a sandbox home, the file open in website. Click **Codex** and hold its answer; a slow scan starts; the answer comes | Six rows, faded, as long as the scan runs |
+| 2 | The scan ends | The rows are compared again and are not faded |
+
+</details>
+<details>
+<summary>K98. A scan the event stream did not tell of keeps the rows old</summary>
+
+**Why:** a comparison made in a scan would look current<br>
+**Test:** `test_kits_opened.py::test_a_scan_the_stream_did_not_tell_of_keeps_the_rows_old`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K97, with no event stream. A slow scan runs; click **Compare again** | The rows are faded and stay so |
+| 2 | The scan ends; click **Compare again** | The rows are not faded; the button keeps the focus |
+
+</details>
+<details>
+<summary>K99. A tab that comes back marks the rows old at once</summary>
+
+**Why:** a person who returns would act on rows of an hour ago<br>
+**Test:** `test_kits_opened.py::test_a_tab_that_comes_back_marks_the_rows_old_at_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K97. Hide the tab for over a minute; a skill of the Kit is added by hand. Show the tab, once while the scan runs and once after it, with the event stream held | The rows fade in the same moment; in the scan they stay faded |
+| 2 | The scan is over and the page has read again | The rows are not faded; the skill is not Missing any more |
+
+</details>
+<details>
+<summary>K100. A failed scan is said until a good one</summary>
+
+**Why:** a person would think the rows are of now<br>
+**Test:** `test_kits_opened.py::test_a_failed_scan_is_said_until_a_good_one`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K97. A scan fails | A toast, and by the title "The scan failed. Showing the setup from before.", which stays when the toast is gone; six faded rows, no progress bar |
+| 2 | Click **Compare again** | The words stay |
+| 3 | Click **Rescan**; the scan is good | The words go; the rows are not faded |
+
+</details>
+<details>
+<summary>K101. An older answer never replaces the newer rows</summary>
+
+**Why:** one client's rows would show under another's name<br>
+**Test:** `test_kits_opened.py::test_an_older_answer_never_replaces_the_newer_rows`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86. Open the file while the first answer is held; click **Codex** | Three empty rows, then six rows for Codex |
+| 2 | The first answer comes; click **Cursor** | No row of the first answer ever shows; six rows for Cursor |
+
+</details>
+<details>
+<summary>K102. Replace file takes the old rows at once</summary>
+
+**Why:** one Kit's rows would show under another Kit's name<br>
+**Test:** `test_kits_opened.py::test_replace_file_takes_the_old_rows_at_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, with a named Kit open. Click **Replace file…** and pick no file | Nothing changes |
+| 2 | Pick a file with a repeated field; its read waits | The rows, the name and **Compare again** go at once; focus stays on **Replace file…** |
+| 3 | The read ends | "The top level repeats a field." in amber, no rows |
+| 4 | Pick a file with bad bytes | "The file is not valid UTF-8." in amber; nothing is sent |
+| 5 | Pick the named Kit, then one with no name | Six rows each time; the title is the name, then "Compare a Kit" |
+
+</details>
+<details>
+<summary>K103. A slow replacement does not follow another project</summary>
+
+**Why:** a late file would open for a project it was not picked for<br>
+**Test:** `test_kits_opened.py::test_a_slow_replacement_does_not_follow_another_project`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open. Pick another with **Replace file…**; its read waits. Go to another project and back, or to another client and back | The first Kit's rows come back each time |
+| 2 | The late read ends, once well and once badly | The first Kit's rows stay; the late file is never sent |
+
+</details>
+<details>
+<summary>K104. Another project is followed and a built Kit waits</summary>
+
+**Why:** a change of project would lose the picks, or show rows of the old project<br>
+**Test:** `test_kits_opened.py::test_another_project_is_followed_and_a_built_kit_waits`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86. Put two items in a New Kit, go back, open the file, pick the project web | The rows are web's; no question and no toast |
+| 2 | Pick **All projects** | "Choose a project.", no rows; nothing is sent |
+| 3 | Click **Kits** over the title | "Clear this Kit and switch?" with the focus on its first button |
+| 4 | Click **Cancel** | The project is atlas; the Kit's card says 2 items |
+
+</details>
+<details>
+<summary>K105. Back with All projects keeps the focus on the page</summary>
+
+**Why:** a person on keys would start again from the top of the window<br>
+**Test:** `test_kits_opened.py::test_back_with_all_projects_keeps_the_focus_on_the_page`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open. Pick **All projects**, click **Kits** over the title | "Choose a project." with no cards; the focus is on the page's content |
+
+</details>
+<details>
+<summary>K106. A lost client says the server's words and another can be chosen</summary>
+
+**Why:** one client that is off would end the comparison with no reason<br>
+**Test:** `test_kits_opened.py::test_a_lost_client_says_the_servers_words_and_another_can_be_chosen`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open; the server refuses Codex. Click **Codex** | "Codex is turned off in Kitden." in amber, no rows |
+| 2 | Click **Compare again** | The same words; there is no **Try again** |
+| 3 | Click **Cursor** | Six rows |
+
+</details>
+<details>
+<summary>K107. A file read while the question shows is dropped</summary>
+
+**Why:** the question would go away with no answer<br>
+**Test:** `test_kits_opened.py::test_a_file_read_while_the_question_shows_is_dropped`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86. Put two items in a New Kit, go back, pick the file; its read waits. Click **Codex** | "Clear this Kit and switch?" |
+| 2 | The read ends | The question stays with the focus; nothing is sent |
+| 3 | Click **Cancel** | The shelf, with the Kit's 2 items; the file does not open |
+
+</details>
+<details>
+<summary>K108. A file read during a press waits for it</summary>
+
+**Why:** the press would be lost, or the file would open over a new Kit<br>
+**Test:** `test_kits_opened.py::test_a_file_read_during_a_press_waits_for_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86. Pick the file; its read waits. Hold the mouse down on the title; the read ends | The shelf stays; nothing is sent |
+| 2 | Let the mouse go | The file opens |
+| 3 | The same with the mouse on **New Kit** | A new Kit starts and the file does not open |
+
+</details>
+<details>
+<summary>K109. A comparison that ends during a press is drawn after it</summary>
+
+**Why:** a button under the mouse would be replaced and its press lost<br>
+**Test:** `test_kits_opened.py::test_a_comparison_that_ends_during_a_press_is_drawn_after_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open. Click **Codex** while the answer is held; hold the mouse down; the answer comes | Three empty rows stay |
+| 2 | Let the mouse go | Six rows for Codex |
 
 </details>
 

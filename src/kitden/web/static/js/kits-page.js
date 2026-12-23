@@ -16,7 +16,7 @@ import { KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
 import { buildGroups, quietAsk, shelfCards } from "./kit-build.js";
 import { drawBuilder, NEW_KIT, showLink, showView, updateBuilder } from "./kits-builder.js";
 import { closeRow } from "./kits-details.js";
-import { drawOpened, dropOpened, openedKit } from "./kits-opened.js";
+import { drawOpened, dropOpened, openedKit, syncOpened } from "./kits-opened.js";
 import { CHOOSE_PROJECT, clientPill, clientsHere, fileInput, OPEN_KIT, readKitFile, startProject, TRY_AGAIN } from "./kits.js";
 import { fixedTasks } from "./library-tasks.js";
 import { afterDrawn } from "./motion.js";
@@ -45,6 +45,10 @@ const fresh = (project) => !scan.asked && !scan.running && place.project === pro
 onReadStart((at) => {
   startedAt = at;
   notePlace();
+  if (opened) {
+    syncOpened(opened); // another project is known before any late answer
+    opened.session.read(at);
+  }
   if (draft) {
     draft.quiet.hold();
     draft.session.read(at);
@@ -54,6 +58,8 @@ onReadStart((at) => {
 });
 onRead((began) => {
   if (place.at < began) place.stale = true;
+  // A read that a newer start overtook compares nothing: the read of that start does.
+  if (opened && began >= startedAt) opened.session.target({ project: startProject() }).catch(reportError);
   // The page may be drawn later, or not at all when another read failed: the Kit waits for its rows.
   if (state.view === "kits" && startProject() && !kitTrouble()) wantPlace(state.project);
 });
@@ -328,8 +334,9 @@ const input = fileInput(async (file) => {
   const mine = ++picks;
   const from = pressedAt;
   const result = await readKitFile(file);
-  // Asked again once a press under way is over: it may start a Kit.
-  const wanted = () => mine === picks && from === shelfTurn;
+  // Asked again once a press under way is over: it may start a Kit. Clear this Kit and switch? waits
+  // for its answer: the file is dropped.
+  const wanted = () => mine === picks && from === shelfTurn && !waiting;
   if (wanted()) await afterPress(() => { if (wanted()) openFile(result); });
 });
 function chooseFile() {
@@ -351,6 +358,9 @@ function leaveOpened() {
   dropOpen();
   render();
   focusOn("kits:open");
+  // No such card with All projects: the first control there is, else the page itself.
+  const main = $("#main");
+  if (!main.contains(document.activeElement)) ($("button:not(:disabled)", main) || main).focus({ preventScroll: true });
 }
 
 function dropOpen() {
@@ -402,6 +412,7 @@ export function renderKits(main, { again = false } = {}) {
   // What follows is about the Kit being built: it waits for the shelf.
   if (opened) {
     waiting = null;
+    syncOpened(opened);
     drawOpened(main, opened);
     return null;
   }

@@ -194,8 +194,10 @@ export function kitState(answer) {
 // also when it began while they were still being asked: they are stale when they come.
 // `drop()` forgets the text; nothing answers after it. `link(value)` reads a Kit link's file
 // and holds its text as `file` would. A file, a pick, a link and `drop()` each start a new source:
-// a file read or link answer still out after one is dropped. `edit()` (the link field changed)
-// drops the text, the rows ("idle") and all that is out, and reads nothing until Open.
+// a file read or link answer still out after one is dropped. So is a pick or a link still read when
+// `target()` changes the project or the client: the text held before it comes back, or "idle" with
+// none. `edit()` (the link field changed) drops the text, the rows ("idle") and all that is out, and
+// reads nothing until Open.
 // One read at a time on the page, across panels: a `link()` while one is out does nothing.
 // `ask()` for the same source, project and client keeps the last rows on screen: the "loading"
 // view carries them, and they can be ticked meanwhile, as stale ones can.
@@ -219,6 +221,9 @@ export function kitSession({
   // Each new source (a file, a Replace pick, a link, a close) counts one: a file read or a link
   // answer that is still out counts only while no newer source came.
   let reads = 0;
+  // While a Replace pick or a link is read (`unread`), the text held before it is `kept`.
+  let unread = false;
+  let kept = null;
   let askedAt = 0;
   let late = false;
   let last = null;
@@ -262,6 +267,19 @@ export function kitSession({
     show(view);
     tell();
   };
+  // What was shown goes at once. The new read's number.
+  const startRead = () => {
+    if (!unread) kept = text;
+    unread = true;
+    text = null;
+    picked.clear();
+    turn += 1;
+    return ++reads;
+  };
+  const endRead = () => {
+    unread = false;
+    kept = null;
+  };
   async function ask() {
     const mine = ++turn;
     if (text === null) return;
@@ -271,8 +289,8 @@ export function kitSession({
     }
     askedAt = now();
     late = false;
-    const kept = last && last.rows ? { rows: last.rows, ...(last.name ? { name: last.name } : {}) } : {};
-    say({ state: "loading", ...kept });
+    const before = last && last.rows ? { rows: last.rows, ...(last.name ? { name: last.name } : {}) } : {};
+    say({ state: "loading", ...before });
     let answer = null;
     try {
       answer = await post("/api/kits/compare", { project, client, text });
@@ -319,6 +337,7 @@ export function kitSession({
   }
   function file(result) {
     reads += 1;
+    endRead();
     picked.clear();
     if (result.error) {
       text = null;
@@ -336,22 +355,17 @@ export function kitSession({
     // Replace file…: `reading` is readKitFile's promise for the new file. What was shown goes at
     // once; the read counts only while no newer source or close came.
     async pick(reading) {
-      const mine = ++reads;
-      text = null;
-      picked.clear();
-      turn += 1;
+      const mine = startRead();
       say({ state: "loading" });
       const result = await reading;
       if (mine === reads) await file(result);
     },
     async link(value) {
       if (reading) return;
-      const mine = ++reads;
-      picked.clear();
-      text = null;
-      turn += 1;
+      const mine = startRead();
       const link = kitLink(typeof value === "string" ? value.trim() : null);
       if (!link) {
+        endRead();
         say({ state: "invalid", message: LINK_NOT_GIST });
         return;
       }
@@ -368,6 +382,7 @@ export function kitSession({
       reading = read;
       const answer = await read;
       if (mine !== reads) return;
+      endRead();
       const got = answer && answer.ok && answer.data && typeof answer.data.text === "string" ? answer.data.text : null;
       if (got === null) {
         const said = answer && answer.data && typeof answer.data.detail === "string" ? answer.data.detail : null;
@@ -380,7 +395,17 @@ export function kitSession({
     target(next) {
       const before = [project, client];
       ({ project = project, client = client } = next);
-      if (text !== null && (project !== before[0] || client !== before[1])) last = null; // no rows are kept
+      if (project === before[0] && client === before[1]) return ask();
+      if (unread) {
+        reads += 1;
+        text = kept;
+        endRead();
+        if (text === null) {
+          say({ state: "idle" });
+          return Promise.resolve();
+        }
+      }
+      if (text !== null) last = null; // no rows are kept
       return ask();
     },
     read(began) {
@@ -396,6 +421,7 @@ export function kitSession({
     },
     edit() {
       reads += 1;
+      endRead();
       text = null;
       turn += 1;
       picked.clear();
@@ -406,6 +432,7 @@ export function kitSession({
       last = null;
       turn += 1;
       reads += 1;
+      endRead();
       checkTurn += 1;
       picked.clear();
     },

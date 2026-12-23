@@ -1910,6 +1910,81 @@ test('an edit before Replace file…: the new file is compared, the old text nev
   assert.deepEqual(compares(p.asks), ['KIT TEXT', 'C']);
 });
 
+// --- Another project or client while a file or a link is still read: the Kit held before comes back
+
+test('a new place drops a file or link that is still read', async () => {
+  const asked = (p) => compareAsks(p.asks).map((a) => [a.body.project, a.body.client, a.body.text]);
+  for (const way of ['file', 'link']) {
+    for (const good of [true, false]) {
+      for (const held of [true, false]) {
+        const what = `${way}, ${good ? 'read' : 'failed'}, ${held ? 'a Kit held' : 'none held'}`;
+        const p = await picking();
+        if (!held) p.session.edit();
+        else p.session.toggle(1);
+        const slow = slowFile();
+        if (way === 'file') p.session.pick(readKitFile(slow.file));
+        else p.session.link(KIT_GIST);
+        assert.deepEqual(p.views.at(-1), { state: 'loading' }, what);
+        p.session.target({ project: 'p2' });
+        assert.deepEqual([p.views.at(-1), p.session.held], [{ state: held ? 'loading' : 'idle' }, held], what);
+        p.session.target({ project: 'p1' });
+        const late = good ? { ok: true, status: 200, data: { text: 'LATE' } } : { ok: false, status: 500, data: null };
+        if (way === 'link') fetches(p.asks)[0].resolve(late);
+        else if (good) slow.give('LATE');
+        else slow.fail();
+        await settle();
+        const kept = [['p1', 'codex', 'KIT TEXT'], ['p2', 'codex', 'KIT TEXT'], ['p1', 'codex', 'KIT TEXT']];
+        assert.deepEqual(asked(p), held ? kept : kept.slice(0, 1), what);
+        if (held) {
+          compareAsks(p.asks).at(-1).resolve(answer(MIXED));
+          await settle();
+        }
+        assert.equal(p.views.at(-1).state, held ? 'rows' : 'idle', what);
+        assert.deepEqual([p.last().picked, p.last().step], [[], 'idle'], what);
+      }
+    }
+  }
+});
+
+test('the same place again leaves a read alone, and a read that ended forgets the Kit before it', async () => {
+  const p = await picking();
+  const first = slowFile();
+  const second = slowFile();
+  p.session.pick(readKitFile(first.file));
+  p.session.target({ project: 'p1', client: 'codex' });
+  assert.deepEqual([p.views.at(-1), p.session.held], [{ state: 'loading' }, false]);
+  // Two reads with no end between them: the last held Kit is still the one that comes back.
+  p.session.pick(readKitFile(second.file));
+  p.session.target({ client: 'cursor' });
+  assert.deepEqual(compares(p.asks), ['KIT TEXT', 'KIT TEXT']);
+  const good = slowFile();
+  p.session.pick(readKitFile(good.file));
+  p.session.target({ client: 'cursor' });
+  good.give('NEW');
+  await settle();
+  p.session.target({ client: 'codex' });
+  assert.deepEqual(compares(p.asks).slice(2), ['NEW', 'NEW']);
+  // After a bad file nothing comes back.
+  const bad = slowFile();
+  p.session.pick(readKitFile(bad.file));
+  bad.fail();
+  await settle();
+  p.session.target({ client: 'cursor' });
+  assert.deepEqual([p.views.at(-1).message, p.session.held, compares(p.asks).length], [NOT_READ, false, 4]);
+  const after = slowFile();
+  p.session.pick(readKitFile(after.file));
+  p.session.target({ client: 'codex' });
+  assert.deepEqual([p.views.at(-1), compares(p.asks).length], [{ state: 'idle' }, 4]);
+  // An edited link and a close forget it too.
+  for (const end of ['edit', 'drop']) {
+    const q = await picking();
+    q.session.pick(readKitFile(slowFile().file));
+    q.session[end]();
+    q.session.target({ project: 'p2' });
+    assert.deepEqual([q.session.held, compares(q.asks)], [false, ['KIT TEXT']], end);
+  }
+});
+
 // --- A Kit link in the address, at the start and later: the newest address wins -------------
 
 test('only the newest address opens its Kit link, once the start reads are done', async () => {

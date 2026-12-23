@@ -2037,9 +2037,13 @@ html.map-entrance::view-transition-new(page) { animation: none; }
    are boxes for a screen reader only. A name that does not fit wraps: it may differ at its end. */
 .kits-opened-head { margin-bottom: 0; }
 .kits-opened-head > h1 { min-width: 0; overflow-wrap: anywhere; }
+.kits-opened-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .kits-opened-say { min-height: 18px; margin: 4px 0 8px; font-size: 12px; line-height: 18px; }
 .kit-items, .kit-item { display: contents; }
 .kit-items .mirror-cell > .cut { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+/* Rows of an older setup, or asked for again. */
+.kit-item > * { transition: opacity var(--t-fast) ease; }
+.kit-old .kit-item > * { opacity: .55; }
 .kit-items .mirror-cell { align-self: stretch; }
 .kit-items .mirror-cell > .ic { flex: none; }
 .kit-sign { display: grid; place-items: center; color: var(--ink-3); }
