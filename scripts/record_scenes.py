@@ -471,7 +471,7 @@ SCENES = (
     ("compare", scene_compare, (175, 158, 1076, 488)),  # two clients and what each lacks
     ("kit", scene_kit, (175, 100, 1076, 440)),  # an opened Kit beside a client, a still
     ("find", scene_find, (661, 110, 580, 850)),  # two add panels after a search, a still
-    ("context", scene_context, (175, 190, 960, 886)),  # the skill list and its groups, a still
+    ("context", scene_context, (175, 176, 960, 668)),  # the verdict and the groups it names
     ("pick", scene_pick, (355, 298, 450, 368)),  # the gateway and the servers outside it
     ("tools", scene_tools, (180, 205, 860, 550)),  # memory, its tools and the changes waiting
 )
