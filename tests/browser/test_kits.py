@@ -6,6 +6,7 @@ is opened in another home, and Review Kit on the List asks /api/kits/export too.
 import contextlib
 import json
 import re
+import shutil
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -924,9 +925,8 @@ def github_table() -> dict:
     return table
 
 
-@pytest.fixture
-def kit_site(sample, monkeypatch, tmp_path):
-    """The sample with GitHub's table: every address the server asks for goes in `seen`."""
+def recorded_github(monkeypatch) -> list[str]:
+    """GitHub answers from the table: every address the server asks it for goes in the list."""
     table = github_table()
     seen: list[str] = []
 
@@ -940,11 +940,31 @@ def kit_site(sample, monkeypatch, tmp_path):
             raise not_found(url)
         return canned_download(url)
 
+    # A sandbox reads JSON from a table of its own: this repository's comes from here there too.
+    read = discovery.read_json
+
+    def read_json(url):
+        return json.loads(fetch(url)) if KIT_REPO in url else read(url)
+
     monkeypatch.setattr(discovery, "download", fetch)
-    # The sample's broken Cursor file is in another project (website): it does not stop an add.
+    monkeypatch.setattr(discovery, "read_json", read_json)
+    return seen
+
+
+def add_kit(tmp_path: Path) -> Path:
+    """ADD_KIT as a sender's download."""
     path = tmp_path / "download" / "kitden-kit.json"
     path.parent.mkdir()
     path.write_text(json.dumps(ADD_KIT, indent=2))
+    return path
+
+
+@pytest.fixture
+def kit_site(sample, monkeypatch, tmp_path):
+    """The sample with GitHub's table: every address the server asks for goes in `seen`."""
+    seen = recorded_github(monkeypatch)
+    # The sample's broken Cursor file is in another project (website): it does not stop an add.
+    path = add_kit(tmp_path)
     return SimpleNamespace(home=sample.home, url=sample.url, seen=seen, kit=path, tmp=tmp_path)
 
 
@@ -1353,15 +1373,15 @@ def test_keys_only_tick_check_preview_and_cancel(browser, kit_site):
         expect(page.get_by_role("heading", name="Compare a Kit")).to_have_count(0)
 
 
-def test_a_mixed_kit_lets_only_its_missing_skills_be_ticked(browser, kit_site):
+def mixed_kit(kit_site) -> None:
+    """The site's Kit with two more skills: one that is here with the same files, and one with
+    two copies here."""
     home = kit_site.home
     # A matching skill: the local api-style is the same as its public copy Kitden holds.
     local = home / "work/atlas" / SKILLS / "api-style"
     cache = discovery.Discovery(home)._cache_folder(KIT_REPO, KIT_SHA, "skills/api-style")
     held = cache / "skills/api-style"
     held.parent.mkdir(parents=True)
-    import shutil
-
     shutil.copytree(local, held)
     # A same-name conflict: a second code-review in atlas, beside the one for all projects.
     (home / "work/atlas" / SKILLS / "code-review").mkdir()
@@ -1377,6 +1397,10 @@ def test_a_mixed_kit_lets_only_its_missing_skills_be_ticked(browser, kit_site):
         *doc["items"][2:],
     ]
     kit_site.kit.write_text(json.dumps(doc))
+
+
+def test_a_mixed_kit_lets_only_its_missing_skills_be_ticked(browser, kit_site):
+    mixed_kit(kit_site)
     with kit_tab(browser, kit_site) as page:
         sent = resolves(page)
         panel = open_kit(page, kit_site.kit)

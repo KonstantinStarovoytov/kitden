@@ -1,38 +1,81 @@
 // The Kits page's screen for a Kit file that someone sent: the Kit on the left, the client on the
 // right, drawn as the Library's comparison (library-mirror.js). Each row says what the server says
-// of it (kits.js rowLook), in file order. The session (kits.js kitSession) holds the file's text and
-// asks; nothing about the Kit is stored, and the file's own name is not read.
+// of it (kits.js rowLook), in file order. A Missing skill has a plus: a press picks it, and the foot
+// checks the picked ones, after a notice when that asks GitHub. The session (kits.js kitSession)
+// holds the file's text, the picks and the results, and asks; nothing about the Kit is stored, and
+// the file's own name is not read.
 //
 // The page (kits-page.js) owns the opened Kit and tells it of each read of the setup: its rows are old
 // (faded) from the start of one until a comparison asked after it is in. It is { session, client (its
-// own, not the shelf's), view (the session's last), name (the Kit's, "" when it has none), scanFailed
-// (the last answer was made after a failed scan), nodes }. The nodes are made once and
-// put back at each draw; the rows are made again only when they differ (`nodes.rows`, `nodes.body` and
-// `nodes.client` say what is drawn).
-import { el, button, icon, reportError } from "./dom.js";
-import { clientPill, COMPARE_AGAIN, fileInput, KIND_ICONS, KIT_TITLE, kitSession, readKitFile, REPLACE, rowLook, SCAN_FAILED, startProject } from "./kits.js";
-import { cell } from "./library-mirror.js";
+// own, not the shelf's), compared (the session's last comparison), view (its last check view),
+// scanFailed (the last answer was made after a failed scan), awaits (a read of the setup began, and
+// nothing was asked since), stop (hear the tray no more), nodes }. The nodes are made once and put
+// back at each draw. A row is made again only when it differs (`nodes.parts`: the rows on screen).
+import { IN_PREVIEW } from "./details.js";
+import { button, el, icon, pageWaits, reportError } from "./dom.js";
+import {
+  CANCEL, CHECK, CHECKED, checkWords, clientPill, COMPARE_AGAIN, CONFIRM, fileInput, kitBody, KIND_ICONS, KIT_TITLE,
+  kitSession, offersCheck, readKitFile, refCount, refsBlock, REPLACE, resultBlock, rowLook, SCAN_FAILED, startProject,
+} from "./kits.js";
+import { arrow, cell } from "./library-mirror.js";
 import { CLIENT_NAMES, mark } from "./parts.js";
 import { afterPress } from "./press.js";
+import { data } from "./store.js";
+import { keyFor, onTray, shownInTray } from "./tray.js";
 
+// A control that takes no press now. Never :disabled: it would lose the focus.
+const turnOff = (node, off) => (off ? node.setAttribute("aria-disabled", "true") : node.removeAttribute("aria-disabled"));
 const write = (node, words) => { if (node.textContent !== words) node.textContent = words; };
 
 // A Kit to show, with no file yet: `session.file(result)` gives it one. `leave()`: back to the shelf.
 export function openedKit({ client, leave }) {
-  const opened = { client, view: null, name: "", scanFailed: false, nodes: null };
-  // The state is kept at once; a press under way delays only its drawing, which shows the latest.
-  const show = (view) => {
-    opened.view = view;
-    if (view.state === "rows") opened.name = view.name || "";
-    else if (["invalid", "idle"].includes(view.state)) opened.name = "";
-    // The rows kept while they are compared again are still of the setup from before.
-    if (!(view.state === "loading" && view.rows)) opened.scanFailed = Boolean(view.scanFailed);
-    afterPress(() => update(opened));
+  const opened = { client, compared: null, view: null, scanFailed: false, awaits: false, stop: null, nodes: null };
+  // What the session says is kept at once; a press under way delays only the drawing, which shows the
+  // latest. The session gives `check` its view right after each comparison, so that one draws.
+  const show = (compared) => {
+    opened.compared = compared;
+    const asks = compared.state === "loading";
+    if (asks) opened.awaits = false;
+    // A Kit that is compared again is still of the setup from before.
+    if (!(asks && opened.session.held)) opened.scanFailed = Boolean(compared.scanFailed);
   };
-  opened.session = kitSession({ show });
+  const check = (view) => {
+    opened.view = view;
+    draw(opened);
+  };
+  opened.session = kitSession({ show, check });
   opened.nodes = makeNodes(opened, leave);
+  opened.stop = onTray(() => opened.session.refresh());
   opened.session.target({ project: startProject(), client }).catch(reportError);
   return opened;
+}
+
+const draw = (opened) => afterPress(() => update(opened));
+
+// A button of the foot that acts on what is on screen. Its press counts only when nothing changed
+// between its start and its click: a read, an answer or the tray may have put another state under
+// it, unseen. A click with no start heard (a screen reader's) goes by the state it finds. A held key
+// presses once, and so does a double click: the next step's button may stand in the same place.
+// `act`'s promise is not given to button(), which would turn a slow one :disabled.
+export function stepButton(opened, label, can, act, className) {
+  const { session } = opened;
+  const works = () => session.held && node.isConnected && !pageWaits() && session.project === startProject()
+    && Boolean(opened.view) && can();
+  let from; // the view the press started on; null: the button was off
+  const start = () => { from = works() ? opened.view : null; };
+  const node = button(label, (event) => {
+    const began = from;
+    from = undefined;
+    if (event.detail > 1 || !works() || (began !== undefined && began !== opened.view)) return;
+    Promise.resolve(act()).catch(reportError);
+  }, className);
+  node.addEventListener("pointerdown", start);
+  node.addEventListener("keydown", (event) => {
+    if (!["Enter", " "].includes(event.key)) return;
+    if (event.repeat) event.preventDefault();
+    else start();
+  });
+  return node;
 }
 
 function makeNodes(opened, leave) {
@@ -45,10 +88,7 @@ function makeNodes(opened, leave) {
     pill.take(id);
     opened.session.target({ client: id }).catch(reportError);
   } });
-  const input = fileInput((file) => {
-    opened.name = "";
-    return opened.session.pick(readKitFile(file));
-  });
+  const input = fileInput((file) => opened.session.pick(readKitFile(file)));
   // Not given ask's promise, which would turn the button off (dom.js button).
   const compare = button(COMPARE_AGAIN, () => { opened.session.ask().catch(reportError); }, "btn ghost small");
   compare.dataset.focus = "kits:compare";
@@ -68,7 +108,10 @@ function makeNodes(opened, leave) {
   list.setAttribute("role", "list");
   list.setAttribute("aria-label", "Kit items");
   const grid = el("div", "mirror kit-mirror");
-  return { back, head, title, compare, replace, pill, say, heads, theirs, list, grid, client: null, rows: null, body: null };
+  const foot = footNodes(opened);
+  // How much of the window's end the foot covers: a row reached by Tab stops above it (style.css).
+  new ResizeObserver(() => grid.style.setProperty("--kit-foot", `${foot.node.offsetHeight}px`)).observe(foot.node);
+  return { back, head, title, compare, replace, pill, say, heads, theirs, list, grid, foot, client: null, parts: [], body: null };
 }
 
 // The sign between two cells, or the warning mark in one: the server's status is its name.
@@ -81,51 +124,190 @@ function signNode(glyph, status, warn) {
   return node;
 }
 
-function rowNode(row) {
-  const look = rowLook(row, false);
+// One row: { key (what it was made from), row, node, plus, set }. `plus`: the button in the client's
+// place, for a Missing skill; `set(on)` shows whether it is picked. Else both are null.
+function rowPart({ session }, row, key) {
+  const look = rowLook(row, !data.demo);
   const warn = look.client === "warn" || look.sign === "equal-not";
   const glyph = KIND_ICONS[row.kind] || "file-text";
   const node = el("div", "kit-item");
   node.setAttribute("role", "listitem");
   node.dataset.kit = row.key;
+  const part = { key, row, node, plus: null, set: null, on: false, found: null, state: null, block: null };
+  if (look.client === "plus") {
+    const link = arrow(true);
+    const plus = cell(row, glyph, "button");
+    plus.type = "button";
+    plus.dataset.focus = `kits:want:${row.ordinal}`;
+    plus.setAttribute("aria-label", `Add ${row.name} to ${CLIENT_NAMES[session.client] || session.client}`);
+    plus.setAttribute("aria-pressed", "false");
+    plus.append(icon("plus", 15, "mirror-plus"));
+    // No press guard: a pick only marks the row, and the session takes it while the skill is Missing.
+    const press = () => session.toggle(row.ordinal);
+    plus.addEventListener("click", press);
+    // A browser forgets a held Space when the page is drawn again meanwhile, though the focus comes
+    // back to this node: Space presses here by itself.
+    let held = false;
+    plus.addEventListener("keydown", (event) => {
+      if (event.key !== " ") return;
+      event.preventDefault();
+      if (!event.repeat) held = true;
+    });
+    plus.addEventListener("keyup", (event) => {
+      if (event.key !== " ") return;
+      event.preventDefault();
+      if (held) press();
+      held = false;
+    });
+    node.append(cell(row, glyph), link.node, plus);
+    const set = (on) => {
+      plus.setAttribute("aria-pressed", String(on));
+      link.set(on, true);
+    };
+    return Object.assign(part, { plus, set });
+  }
   node.append(cell(row, glyph), look.sign ? signNode(look.sign, row.status, warn) : el("span"));
   if (look.client === "flat") {
     node.append(el("span", "kit-flat", look.words));
-    return node;
+    return part;
   }
   const theirs = cell(row, glyph);
   if (look.client === "warn") theirs.append(signNode("triangle-alert", row.status, true));
   node.append(theirs);
   if (look.words) node.append(el("p", warn ? "note mirror-note warn" : "note mirror-note", look.words));
-  return node;
+  return part;
+}
+
+// The rows of a comparison, on the nodes of the rows that did not change.
+function drawRows(opened, rows) {
+  const { list, parts } = opened.nodes;
+  opened.nodes.parts = rows.map((row, at) => {
+    const key = JSON.stringify([opened.session.client, Boolean(data.demo), row]);
+    const old = parts[at];
+    if (old && old.key === key) return old;
+    const part = rowPart(opened, row, key);
+    if (old) old.node.replaceWith(part.node);
+    else list.append(part.node);
+    return part;
+  });
+  for (const old of parts.slice(rows.length)) old.node.remove();
+}
+
+// The picks and the results on the rows: a checked row says Checked, or In preview while its add
+// waits in the tray, over its Details; one that did not pass, the server's reason.
+function drawPicks({ session, view, nodes }) {
+  for (const part of nodes.parts) {
+    const { ordinal } = part.row;
+    const on = view.picked.includes(ordinal);
+    if (part.set && on !== part.on) part.set(on);
+    part.on = on;
+    const found = (view.results || []).find((row) => row.ordinal === ordinal) || null;
+    if (found !== part.found) {
+      if (part.found) for (const old of [part.state, part.block]) old.remove();
+      part.found = found;
+      if (found) {
+        part.state = el("p", "kit-item-state");
+        part.block = resultBlock(found, session.client);
+        part.node.append(part.state, part.block);
+        part.state.hidden = !found.id;
+      }
+    }
+    if (found && found.id) write(part.state, shownInTray(keyFor(kitBody(found, session.client, session.project))) ? IN_PREVIEW : CHECKED);
+  }
+}
+
+// The foot: the references a check asks GitHub for, while its notice shows, then Select all, the
+// words and the step that comes next.
+function footNodes(opened) {
+  const { session } = opened;
+  const all = button("Select all", () => session.toggleAll(), "btn ghost small");
+  all.dataset.focus = "kits:want-all";
+  const words = el("p", "muted kit-room-line");
+  words.setAttribute("aria-live", "polite");
+  const ready = (view) => view.open && view.picked.length > 0 && !view.blocked;
+  const canPick = () => ready(opened.view) && offersCheck(opened.view);
+  const canCheck = () => ready(opened.view) && opened.view.step === "confirm";
+  const check = stepButton(opened, CHECK, canPick, () => session.confirm(), "btn");
+  check.dataset.focus = "kits:check";
+  const confirm = stepButton(opened, CONFIRM, canCheck, () => session.check(), "btn primary");
+  confirm.dataset.focus = "kits:confirm";
+  const cancel = stepButton(opened, CANCEL, canCheck, () => session.cancel(), "btn");
+  cancel.dataset.focus = "kits:cancel";
+  const steps = el("div", "kit-steps");
+  steps.append(check, confirm, cancel);
+  const refs = el("div", "kit-check kit-refs");
+  const row = el("div", "kit-foot-row");
+  row.append(all, words, steps);
+  const node = el("div", "kit-build-foot");
+  node.append(refs, row);
+
+  let drawnRefs = "";
+  const update = () => {
+    const { view, compared, scanFailed } = opened;
+    const { blocked, step } = view;
+    const online = ["confirm", "busy"].includes(step) && refCount(view) > 0;
+    node.hidden = !view.can;
+    write(all, view.picked.length && view.picked.length === view.tickable.length ? "Clear selection" : "Select all");
+    turnOff(all, !view.tickable.length);
+    write(words, scanFailed ? SCAN_FAILED : checkWords(view).join(" "));
+    words.classList.toggle("error", !scanFailed && !blocked && step === "idle" && Boolean(view.message));
+    check.hidden = blocked || online || !(offersCheck(view) || step === "busy");
+    confirm.hidden = cancel.hidden = blocked || !online;
+    turnOff(check, !canPick());
+    for (const press of [confirm, cancel]) turnOff(press, !canCheck());
+    confirm.classList.toggle("busy", step === "busy");
+    confirm.setAttribute("aria-busy", String(step === "busy"));
+    const asked = online && !blocked ? compared.rows.filter((one) => view.picked.includes(one.ordinal)) : [];
+    const key = JSON.stringify(asked);
+    if (key !== drawnRefs) refs.replaceChildren(...(asked.length ? [refsBlock(asked)] : []));
+    drawnRefs = key;
+    refs.hidden = !asked.length;
+  };
+  return { node, all, steps: [confirm, check], update };
 }
 
 // The empty places of three rows, while a first answer is out.
 const emptyPlaces = () => [0, 1, 2].flatMap(() => [el("span", "sk"), el("span"), el("span", "sk")]);
 
-// Show the latest view on the nodes that are there.
-function update({ session, client, view, name, scanFailed, nodes }) {
-  const waits = view.state === "loading";
-  write(nodes.title, name || KIT_TITLE);
-  write(nodes.say, scanFailed ? SCAN_FAILED : view.message || "");
-  nodes.say.classList.toggle("error", ["invalid", "failed"].includes(view.state));
-  const again = session.held && Boolean(session.project);
-  if (!again && document.activeElement === nodes.compare) nodes.replace.focus({ preventScroll: true });
-  nodes.compare.hidden = !again;
+const seen = (node) => Boolean(node) && node.isConnected && !node.closest("[hidden]");
+
+// Show the latest state on the nodes that are there.
+function update(opened) {
+  const { session, client, compared, view, scanFailed, awaits, nodes } = opened;
+  if (!compared || !view) return;
+  const had = document.activeElement;
+  const inside = [nodes.head, nodes.grid, nodes.foot.node].some((node) => node.contains(had));
+  const at = nodes.parts.findIndex((part) => part.node.contains(had));
+  const waits = compared.state === "loading";
+  write(nodes.title, session.name || KIT_TITLE);
+  write(nodes.say, scanFailed ? SCAN_FAILED : compared.message || "");
+  nodes.say.classList.toggle("error", ["invalid", "failed"].includes(compared.state));
+  nodes.compare.hidden = !(session.held && session.project);
   if (nodes.client !== client) nodes.theirs.replaceChildren(mark(client), CLIENT_NAMES[client] || client);
   nodes.client = client;
-  if (view.rows) {
-    const rows = JSON.stringify(view.rows);
-    if (rows !== nodes.rows) nodes.list.replaceChildren(...view.rows.map(rowNode));
-    nodes.rows = rows;
-  }
-  const body = view.rows ? "rows" : waits ? "empty" : "none";
+  if (compared.rows) drawRows(opened, compared.rows);
+  drawPicks(opened);
+  const body = compared.rows ? "rows" : waits ? "empty" : "none";
   if (body !== nodes.body) nodes.grid.replaceChildren(...nodes.heads, ...(body === "rows" ? [nodes.list] : body === "empty" ? emptyPlaces() : []));
   nodes.body = body;
   nodes.grid.hidden = body === "none";
-  // After a failed scan nothing is on its way: the rows only fade.
-  nodes.grid.classList.toggle("kit-old", body === "rows" && (waits || Boolean(view.stale)));
-  nodes.grid.setAttribute("aria-busy", String(waits || Boolean(view.stale && !scanFailed)));
+  // After a failed scan nothing is on its way until the next read begins: the rows only fade.
+  nodes.grid.classList.toggle("kit-old", body === "rows" && (waits || Boolean(compared.stale)));
+  nodes.grid.setAttribute("aria-busy", String(waits || awaits || Boolean(compared.stale && !scanFailed)));
+  nodes.foot.update();
+  // What had the focus went: on to the row's own plus or the next one, the next step, or what is left.
+  if (inside && !seen(had)) {
+    const near = at < 0 ? [] : [...nodes.parts.slice(at), ...nodes.parts.slice(0, at).reverse()].map((part) => part.plus);
+    [...near, ...nodes.foot.steps, nodes.foot.all, nodes.replace].find(seen)?.focus({ preventScroll: true });
+  }
+}
+
+// A read of the setup began at `at`. Another project is known before any late answer.
+export function readOpened(opened, at) {
+  opened.awaits = true;
+  syncOpened(opened);
+  opened.session.read(at);
+  draw(opened);
 }
 
 // Compare the opened Kit with the top bar's project, when that is another one now.
@@ -136,11 +318,12 @@ export function syncOpened({ session }) {
 
 // Draw the opened Kit in `main`.
 export function drawOpened(main, { nodes }) {
-  main.append(nodes.back, nodes.head, nodes.say, nodes.grid);
+  main.append(nodes.back, nodes.head, nodes.say, nodes.grid, nodes.foot.node);
   nodes.pill.place();
 }
 
 // The Kit goes: its text is forgotten, and no answer comes after it.
-export function dropOpened({ session }) {
+export function dropOpened({ session, stop }) {
+  stop();
   session.drop();
 }

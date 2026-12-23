@@ -16,7 +16,7 @@ import { KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
 import { buildGroups, quietAsk, shelfCards } from "./kit-build.js";
 import { drawBuilder, NEW_KIT, showLink, showView, updateBuilder } from "./kits-builder.js";
 import { closeRow } from "./kits-details.js";
-import { drawOpened, dropOpened, openedKit, syncOpened } from "./kits-opened.js";
+import { drawOpened, dropOpened, openedKit, readOpened, syncOpened } from "./kits-opened.js";
 import { CHOOSE_PROJECT, clientPill, clientsHere, fileInput, OPEN_KIT, readKitFile, startProject, TRY_AGAIN } from "./kits.js";
 import { fixedTasks } from "./library-tasks.js";
 import { afterDrawn } from "./motion.js";
@@ -45,10 +45,7 @@ const fresh = (project) => !scan.asked && !scan.running && place.project === pro
 onReadStart((at) => {
   startedAt = at;
   notePlace();
-  if (opened) {
-    syncOpened(opened); // another project is known before any late answer
-    opened.session.read(at);
-  }
+  if (opened) readOpened(opened, at);
   if (draft) {
     draft.quiet.hold();
     draft.session.read(at);

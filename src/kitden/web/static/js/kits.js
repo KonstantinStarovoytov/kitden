@@ -196,7 +196,8 @@ export function kitState(answer) {
 // and holds its text as `file` would. A file, a pick, a link and `drop()` each start a new source:
 // a file read or link answer still out after one is dropped. So is a pick or a link still read when
 // `target()` changes the project or the client: the text held before it comes back, or "idle" with
-// none. `edit()` (the link field changed) drops the text, the rows ("idle") and all that is out, and
+// none. `name`: the Kit's, kept with its text ("" when it has none, or while another is read).
+// `edit()` (the link field changed) drops the text, the rows ("idle") and all that is out, and
 // reads nothing until Open.
 // One read at a time on the page, across panels: a `link()` while one is out does nothing.
 // `ask()` for the same source, project and client keeps the last rows on screen: the "loading"
@@ -215,13 +216,15 @@ export function kitSession({
   occupied = trayHoldsOthers, add = addRowsToTray, refusal = trayRefusal, demo = () => Boolean(data.demo),
 }) {
   let text = null;
+  let name = "";
   let project = "";
   let client = "";
   let turn = 0;
   // Each new source (a file, a Replace pick, a link, a close) counts one: a file read or a link
   // answer that is still out counts only while no newer source came.
   let reads = 0;
-  // While a Replace pick or a link is read (`unread`), the text held before it is `kept`.
+  // While a Replace pick or a link is read (`unread`), the text held before it is `kept`, with its
+  // name.
   let unread = false;
   let kept = null;
   let askedAt = 0;
@@ -269,9 +272,10 @@ export function kitSession({
   };
   // What was shown goes at once. The new read's number.
   const startRead = () => {
-    if (!unread) kept = text;
+    if (!unread) kept = { text, name };
     unread = true;
     text = null;
+    name = "";
     picked.clear();
     turn += 1;
     return ++reads;
@@ -299,6 +303,7 @@ export function kitSession({
     }
     if (mine !== turn || text === null) return;
     const view = kitState(answer);
+    if (view.state === "rows") name = view.name || "";
     say(late && view.state === "rows" ? { ...view, stale: true } : view);
   }
   async function resolve() {
@@ -339,6 +344,7 @@ export function kitSession({
     reads += 1;
     endRead();
     picked.clear();
+    name = "";
     if (result.error) {
       text = null;
       turn += 1;
@@ -398,7 +404,7 @@ export function kitSession({
       if (project === before[0] && client === before[1]) return ask();
       if (unread) {
         reads += 1;
-        text = kept;
+        ({ text, name } = kept);
         endRead();
         if (text === null) {
           say({ state: "idle" });
@@ -423,12 +429,14 @@ export function kitSession({
       reads += 1;
       endRead();
       text = null;
+      name = "";
       turn += 1;
       picked.clear();
       say({ state: "idle" });
     },
     drop() {
       text = null;
+      name = "";
       last = null;
       turn += 1;
       reads += 1;
@@ -438,6 +446,9 @@ export function kitSession({
     },
     get held() {
       return text !== null;
+    },
+    get name() {
+      return name;
     },
     get project() {
       return project;
@@ -547,7 +558,7 @@ function fact(label, value, className = null, title = null) {
 }
 
 // What a check said of one row, text only: a failed row's reason as the server gives it; for a
-// passed one, under Details, where it would be added, who reads that folder, the source with its
+// passed one, under Details, its whole name, where it would be added, who reads that folder, the source with its
 // link, the files and the SKILL.md text. A skill the Kit file carries has no link: its source is
 // the file, and each of its files' text shows whole.
 export function resultBlock(result, client) {
@@ -557,7 +568,7 @@ export function resultBlock(result, client) {
     return box;
   }
   const more = el("details", "kit-more");
-  more.append(el("summary", null, "Details"));
+  more.append(el("summary", null, "Details"), el("b", "kit-whole", result.name));
   if (result.description) more.append(el("p", "muted", result.description));
   const readers = (result.readers || []).map((id) => CLIENT_NAMES[id] || id);
   more.append(

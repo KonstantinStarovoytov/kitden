@@ -1007,6 +1007,9 @@ test('a result is drawn from text nodes, in the server words', () => {
   const good = resultBlock(passed(1, 'tidy', { content: name, content_cut: false }), 'codex');
   const all = texts(good);
   assert.equal(CHECKED, 'Checked');
+  // Under Details the whole name comes first.
+  const details = good.children[0];
+  assert.deepEqual([details.children[0].textContent, details.children[1].textContent], ['Details', 'tidy']);
   for (const word of ['acme/kit-skills', SHA, 'skills/tidy', 'SKILL.md', 'run.sh', name, '/p1/.agents/skills/tidy', 'Cursor']) {
     assert.ok(all.some((text) => text.includes(word)), word);
   }
@@ -1982,6 +1985,33 @@ test('the same place again leaves a read alone, and a read that ended forgets th
     q.session[end]();
     q.session.target({ project: 'p2' });
     assert.deepEqual([q.session.held, compares(q.asks)], [false, ['KIT TEXT']], end);
+  }
+});
+
+test('the Kit\'s name is kept with its text and comes back with it', async () => {
+  const named = (name) => ({ ok: true, status: 200, data: { rows: MIXED, ...(name ? { name } : {}) } });
+  const p = await picking();
+  assert.equal(p.session.name, '');
+  p.session.file({ text: 'OURS' });
+  compareAsks(p.asks).at(-1).resolve(named('Ours'));
+  await settle();
+  assert.equal(p.session.name, 'Ours');
+  // Compared again: still this Kit. Another is read: no name. The place changes: the held one is back.
+  p.session.ask();
+  assert.equal(p.session.name, 'Ours');
+  p.session.pick(readKitFile(slowFile().file));
+  assert.equal(p.session.name, '');
+  p.session.target({ project: '' });
+  assert.deepEqual([p.session.name, p.views.at(-1).state], ['Ours', 'choose']);
+  // Another file, a bad one, an edited link and a close each end it.
+  const ends = [(q) => q.file({ text: 'NEXT' }), (q) => q.file({ error: NOT_READ }), (q) => q.edit(), (q) => q.drop()];
+  for (const end of ends) {
+    const q = await picking();
+    q.session.file({ text: 'OURS' });
+    compareAsks(q.asks).at(-1).resolve(named('Ours'));
+    await settle();
+    end(q.session);
+    assert.equal(q.session.name, '', String(end));
   }
 });
 

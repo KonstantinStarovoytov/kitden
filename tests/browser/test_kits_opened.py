@@ -9,21 +9,38 @@ from playwright.sync_api import expect
 
 from kitden.kit_files import PackageSkill, export_package, package_file
 from kitden.views.words import KIT_STATUS
+from tests.browser.conftest import new_tab
 from tests.browser.test_kits import (
     COMPARE,
+    GITHUB_FILES,
+    GONE_SHA,
     KIT,
+    KIT_REPO,
+    KIT_SHA,
+    RESOLVE,
     ROWS,
+    SKILLS,
+    add_kit,
     asked,
     before_start,
+    github_asks,
     held_first,
     kit_file,
+    kit_site,
+    kit_skill,
+    kit_tab,
+    mixed_kit,
+    recorded_github,
     refusing_tab,
+    resolves,
+    sandbox_page,
     skill,
 )
 from tests.browser.test_kits_page import (
     FAILED_SCAN,
     broken_scans,
     cells,
+    fits,
     hide_past_the_minute,
     hold,
     key,
@@ -40,13 +57,13 @@ from tests.browser.test_kits_page import (
     wait_held,
     wait_until,
 )
-from tests.unit.test_kit_sources import write_skill
+from tests.unit.test_kit_sources import make_sandbox_b, write_skill
 
 pytestmark = pytest.mark.browser
 
 # Fixtures: a second brandkit in atlas; the Kit as a file; a tab where a built Kit may have nothing
-# to share; sandbox A, whose scans a test can hold.
-__all__ = ["before_start", "kit_file", "page", "sender", "tab"]
+# to share; sandbox A, whose scans a test can hold; the sample with GitHub's table.
+__all__ = ["before_start", "kit_file", "kit_site", "page", "sender", "tab"]
 
 CELL = ".mirror-cell"
 
@@ -468,7 +485,7 @@ def test_a_tab_that_comes_back_marks_the_rows_old_at_once(tab, sender, kit_file,
     tab.clock.install()
     tab.reload()
     open_kit(tab, kit_file, "website")
-    expect(rows(tab).first).to_contain_text("Missing")
+    expect(rows(tab).first).to_have_attribute("data-kit", "missing")
     hide_past_the_minute(tab, sender)
     state = sender.app.state.inventory
     before = state.inventory
@@ -498,7 +515,7 @@ def test_a_tab_that_comes_back_marks_the_rows_old_at_once(tab, sender, kit_file,
             old(tab)
             let_go(tab, "**/api/events", events)
     current(tab)
-    expect(rows(tab).first).not_to_contain_text("Missing")
+    expect(rows(tab).first).not_to_have_attribute("data-kit", "missing")
 
 
 def test_a_failed_scan_is_said_until_a_good_one(tab, sender, kit_file):
@@ -794,3 +811,809 @@ def test_a_comparison_that_ends_during_a_press_is_drawn_after_it(page, kit_file)
     page.mouse.up()
     current(page)
     expect(rows(page).nth(1)).not_to_contain_text("Multiple copies")
+
+
+# A failed scan, and a Kit that comes back ---------------------------------------------------------
+
+
+def test_a_failed_scan_stays_said_while_another_client_is_compared(tab, sender, kit_file):
+    open_kit(tab, kit_file, "website")
+    with broken_scans(sender):
+        scan_elsewhere(sender)
+        expect(line(tab)).to_have_text(FAILED_SCAN)
+    old(tab)
+    expect(tab.locator("#topbar")).not_to_have_class(re.compile(r"\bscanning\b"))
+    tab.wait_for_timeout(800)
+    line(tab).evaluate(
+        """node => { window.said = [];
+          new MutationObserver(() => said.push(node.textContent))
+            .observe(node, { childList: true, characterData: true, subtree: true }); }"""
+    )
+    held = hold(tab, f"**{COMPARE}")
+    client(tab, "Codex").click()
+    wait_held(tab, held)
+    expect(tab.locator("#main .mirror .sk")).to_have_count(6)
+    expect(line(tab)).to_have_text(FAILED_SCAN)
+    let_go(tab, f"**{COMPARE}", held)
+    old(tab)
+    expect(line(tab)).to_have_text(FAILED_SCAN)
+    assert tab.evaluate("said") == []
+
+
+def test_a_read_after_a_failed_scan_is_busy_at_once(tab, sender, kit_file):
+    open_kit(tab, kit_file, "website")
+    grid = tab.locator("#main .kit-mirror")
+    with broken_scans(sender):
+        scan_elsewhere(sender)
+        expect(line(tab)).to_have_text(FAILED_SCAN)
+    expect(tab.locator("#topbar")).not_to_have_class(re.compile(r"\bscanning\b"))
+    tab.wait_for_timeout(800)
+    expect(grid).to_have_attribute("aria-busy", "false")
+    # Looked at in the same task as the read starts.
+    at_once = tab.evaluate(
+        """async () => {
+          const { reload } = await import('/static/js/store.js');
+          const read = reload();
+          const busy = document.querySelector('#main .kit-mirror').getAttribute('aria-busy');
+          await read;
+          return busy;
+        }"""
+    )
+    assert at_once == "true"
+    expect(grid).to_have_attribute("aria-busy", "false")
+    old(tab)
+
+
+def test_a_kit_that_comes_back_keeps_its_name(page, kit_file, tmp_path):
+    named = tmp_path / "named.json"
+    packed = PackageSkill("packed", (package_file("SKILL.md", "---\nname: packed\n---\nDo it.\n"),))
+    five = json.dumps({**KIT, "items": KIT["items"][1:]})
+    named.write_text(export_package(five, [packed], "Ours"))
+    open_kit(page, named)
+    expect(title(page)).to_have_text("Ours")
+    page.evaluate(HOLD_READS)
+    pick(page, kit_file, "kits:replace")
+    page.wait_for_function("held.length === 1")
+    expect(title(page)).to_have_text("Compare a Kit")
+    pick_project(page, "All projects")
+    expect(line(page)).to_have_text("Choose a project.")
+    expect(title(page)).to_have_text("Ours")
+    expect(page.locator("#main")).not_to_have_class(re.compile("pending"))
+    page.wait_for_timeout(300)
+    pick_project(page, "web")
+    current(page)
+    expect(title(page)).to_have_text("Ours")
+
+
+# Pick the missing skills and check them -----------------------------------------------------------
+# The Kit of test_kits.py's kit_site, compared with Codex in atlas; GitHub answers from its table.
+
+NOTICE = "Kitden will contact GitHub to check the selected public revisions."
+NOT_SAFE = "A check shows which files would be added, not whether they are safe."
+WAITS_FOR_TRAY = "Apply or cancel the changes in preview first."
+# The page's own read of everything, as after a scan.
+READ = "async () => { await (await import('/static/js/store.js')).reload(); }"
+# A change of another kind joins the tray, as a press elsewhere on the page puts it there.
+FILL_TRAY = """async () => {
+  const { addToTray } = await import('/static/js/tray.js');
+  await addToTray({ action: 'skill.limit', targets: [{ client: 'claude_code' }],
+    params: { fraction: 0.02 } });
+}"""
+
+
+def settled(page) -> None:
+    """The rows on screen are of now."""
+    expect(page.locator("#main .kit-mirror")).not_to_have_class(re.compile(r"\bkit-old\b"))
+    expect(page.locator("#main .kit-mirror")).to_have_attribute("aria-busy", "false")
+    expect(rows(page)).not_to_have_count(0)
+
+
+def faded(page) -> None:
+    expect(page.locator("#main .kit-mirror")).to_have_class(re.compile(r"\bkit-old\b"))
+
+
+def open_for(page, path, project: str = "atlas", name: str = "Codex") -> None:
+    """The Kit opened and compared with the client called `name`."""
+    shelf(page, project)
+    pick(page, path)
+    settled(page)
+    client(page, name).click()
+    expect(page.locator("#main .mirror-client")).to_have_text(["Kit", name])
+    settled(page)
+
+
+def want(page, name: str, to: str = "Codex"):
+    return page.locator("#main").get_by_role("button", name=f"Add {name} to {to}", exact=True)
+
+
+def item(page, name: str):
+    exact = re.compile(rf"^{re.escape(name)}$")
+    return rows(page).filter(has=page.locator(f"{CELL}:first-child .cut", has_text=exact))
+
+
+def picked(page, *names: str) -> None:
+    """Exactly these skills are picked."""
+    on = page.locator('#main button.mirror-cell[aria-pressed="true"]')
+    expect(on.locator(".cut")).to_have_text(list(names))
+
+
+def words(page):
+    return page.locator("#main .kit-build-foot .kit-room-line")
+
+
+def off(page, name: str) -> None:
+    expect(key(page, name)).to_have_attribute("aria-disabled", "true")
+
+
+def on(page, name: str) -> None:
+    expect(key(page, name)).to_be_visible()
+    expect(key(page, name)).not_to_have_attribute("aria-disabled", "true")
+
+
+def notice(page) -> None:
+    """Check selected sources, pressed; the notice shows."""
+    on(page, "kits:check")
+    key(page, "kits:check").click()
+    expect(words(page)).to_contain_text(NOTICE)
+    on(page, "kits:confirm")
+
+
+def check(page):
+    """The yes after the notice: the resolve answer."""
+    with page.expect_response(lambda r: r.url.endswith(RESOLVE)) as answer:
+        key(page, "kits:confirm").click()
+    return answer.value
+
+
+def state_of(page, name: str):
+    return item(page, name).locator(".kit-item-state")
+
+
+def read_again(page) -> None:
+    """The page reads the setup, and the Kit is compared after it."""
+    with page.expect_response(lambda r: r.url.endswith(COMPARE)):
+        page.evaluate(READ)
+
+
+def rescan(page) -> None:
+    with page.expect_response(lambda r: r.url.endswith(COMPARE)):
+        page.locator("#rescan").click()
+    expect(page.locator("#topbar")).not_to_have_class(re.compile(r"\bscanning\b"))
+    page.wait_for_timeout(800)
+    settled(page)
+
+
+def file_skill(name: str, text: str = "Do it.\n") -> PackageSkill:
+    text = f"---\nname: {name}\ndescription: About {name}.\n---\n{text}"
+    return PackageSkill(name, (package_file("SKILL.md", text),))
+
+
+def with_files(site, items: list | None, *skills: PackageSkill) -> None:
+    """The site's Kit file holds these items and carries these skills."""
+    kit = None if items is None else json.dumps({"version": 1, "items": items})
+    site.kit.write_text(export_package(kit, list(skills)))
+
+
+@pytest.fixture
+def scan_site(tmp_path, monkeypatch):
+    """Sandbox B, whose scans a test can hold, and GitHub's table, put in once the page is made.
+    The Kit's tidy is Missing there, and Kitden has no copy of it."""
+    with sandbox_page(make_sandbox_b, tmp_path / "b", monkeypatch) as site:
+        site.seen = recorded_github(monkeypatch)
+        site.kit = add_kit(tmp_path)
+        yield site
+
+
+def test_only_missing_skills_have_a_plus_and_a_pick_asks_nothing(browser, kit_site):
+    mixed_kit(kit_site)
+    with kit_tab(browser, kit_site) as page:
+        open_for(page, kit_site.kit)
+        asks = [resolves(page), asked(page)]
+        expect(rows(page)).to_have_count(6)
+        presses = rows(page).get_by_role("button")
+        expect(presses).to_have_count(2)
+        for name in ("tidy", "fmt"):
+            expect(want(page, name)).to_have_attribute("aria-pressed", "false")
+        expect(item(page, "api-style").get_by_role("img")).to_have_attribute("title", "Same files")
+        expect(item(page, "code-review")).to_contain_text("Multiple copies")
+        off(page, "kits:check")
+        want(page, "tidy").click()
+        expect(want(page, "tidy")).to_have_attribute("aria-pressed", "true")
+        expect(item(page, "tidy").locator(".mirror-arrow")).to_have_class(re.compile("checked"))
+        picked(page, "tidy")
+        on(page, "kits:check")
+        want(page, "tidy").click()
+        picked(page)
+        off(page, "kits:check")
+        page.wait_for_timeout(300)
+        assert asks == [[], []] and kit_site.seen == []
+
+
+def test_the_notice_comes_before_github_and_cancel_sends_nothing(browser, kit_site):
+    with kit_tab(browser, kit_site) as page:
+        sent = resolves(page)
+        open_for(page, kit_site.kit)
+        for name in ("tidy", "fmt"):
+            want(page, name).click()
+        notice(page)
+        expect(words(page)).to_have_text(f"2 sources to check. {NOTICE}")
+        expect(key(page, "kits:check")).to_be_hidden()
+        refs = page.locator("#main .kit-build-foot details.tech")
+        refs.locator("summary").click()
+        for said in (KIT_REPO, KIT_SHA, "skills/tidy", "skills/fmt"):
+            expect(refs).to_contain_text(said)
+        key(page, "kits:cancel").click()
+        expect(words(page)).to_have_text("")
+        expect(refs).to_have_count(0)
+        on(page, "kits:check")
+        page.wait_for_timeout(300)
+        assert sent == [] and kit_site.seen == []
+        picked(page, "tidy", "fmt")
+        notice(page)
+        check(page)
+        for name in ("tidy", "fmt"):
+            expect(state_of(page, name)).to_have_text("Checked")
+        expect(words(page)).to_have_text(NOT_SAFE)
+        assert [r.post_data_json for r in sent] == [
+            {
+                "project": project_id(page, "atlas"),
+                "client": "codex",
+                "text": kit_site.kit.read_text(),
+                "rows": [1, 2],
+            }
+        ]
+        assert set(kit_site.seen) == github_asks("tidy", "fmt")
+
+
+def test_select_all_picks_only_the_missing_skills(browser, kit_site):
+    mixed_kit(kit_site)
+    notes = file_skill("notes")
+    with_files(kit_site, json.loads(kit_site.kit.read_text())["items"], notes)
+    with kit_tab(browser, kit_site) as page:
+        sent = resolves(page)
+        open_for(page, kit_site.kit)
+        expect(rows(page)).to_have_count(7)
+        every = key(page, "kits:want-all")
+        expect(every).to_have_text("Select all")
+        every.click()
+        picked(page, "tidy", "fmt", "notes")
+        expect(every).to_have_text("Clear selection")
+        every.click()
+        picked(page)
+        expect(every).to_have_text("Select all")
+        every.click()
+        notice(page)
+        expect(words(page)).to_have_text(f"2 sources to check. {NOTICE}")
+        check(page)
+        expect(state_of(page, "notes")).to_have_text("Checked")
+        assert [r.post_data_json["rows"] for r in sent] == [[1, 2, 7]]
+
+        # notes is put in the project by hand, with the same files.
+        folder = kit_site.home / "work/atlas" / SKILLS / "notes"
+        write_skill(folder, {f.path: f.text for f in notes.files})
+        rescan(page)
+        expect(want(page, "notes")).to_have_count(0)
+        expect(item(page, "notes")).to_have_attribute("data-kit", re.compile("here|same"))
+        picked(page, "tidy", "fmt")
+        expect(every).to_have_text("Clear selection")
+
+        with_files(kit_site, [{"kind": "mcp", "registry": "org.example/reviews"}], notes)
+        pick(page, kit_site.kit, "kits:replace")
+        expect(rows(page)).to_have_count(2)
+        off(page, "kits:want-all")
+        off(page, "kits:check")
+
+
+def test_only_the_picked_reference_is_asked_from_github(browser, kit_site):
+    with kit_tab(browser, kit_site) as page:
+        open_for(page, kit_site.kit)
+        want(page, "tidy").click()
+        notice(page)
+        expect(words(page)).to_have_text(f"1 source to check. {NOTICE}")
+        expect(page.locator("#main .kit-build-foot")).not_to_contain_text("skills/fmt")
+        answer = check(page)
+        assert [row["ordinal"] for row in answer.json()["rows"]] == [1]
+        assert set(kit_site.seen) == github_asks("tidy")
+        expect(state_of(page, "tidy")).to_have_text("Checked")
+        expect(state_of(page, "fmt")).to_have_count(0)
+
+
+def test_a_checked_rows_details_show_what_would_be_added(browser, kit_site):
+    with kit_tab(browser, kit_site) as page:
+        open_for(page, kit_site.kit)
+        key(page, "kits:want-all").click()
+        notice(page)
+        check(page)
+        expect(words(page)).to_have_text(NOT_SAFE)
+        for name in ("tidy", "fmt"):
+            shown = item(page, name).locator("details")
+            expect(shown).not_to_have_attribute("open", "")
+            shown.locator("summary").click()
+            expect(shown.locator("summary + *")).to_have_text(name)
+            expect(shown).to_contain_text(f"/work/atlas/{SKILLS}/{name}Read by")
+            expect(shown).to_contain_text(re.compile("Read by.*Codex"))
+            expect(shown.get_by_role("link", name="Open on GitHub")).to_have_attribute(
+                "href", f"https://github.com/{KIT_REPO}/tree/{KIT_SHA}/skills/{name}"
+            )
+        cut = "Only the start of SKILL.md is shown."
+        expect(item(page, "fmt")).to_contain_text("run.sh · Script")
+        expect(item(page, "fmt")).to_contain_text(cut)
+        expect(item(page, "tidy")).not_to_contain_text(cut)
+
+
+def test_a_skill_the_file_carries_is_checked_at_once_offline(browser, kit_site):
+    plain = file_skill("notes", "Two  spaces,\n\ta tab & <b>markup</b>.\n")
+    runs = file_skill("runner", "!`date`\n")
+    with_files(kit_site, None, plain, runs)
+    with kit_tab(browser, kit_site) as page:
+        sent = resolves(page)
+        open_for(page, kit_site.kit)
+        page.evaluate(
+            """() => { window.said = [];
+              const foot = document.querySelector('#main .kit-build-foot');
+              new MutationObserver(() => said.push(foot.textContent))
+                .observe(foot, { childList: true, characterData: true, subtree: true }); }"""
+        )
+        key(page, "kits:want-all").click()
+        key(page, "kits:check").click()
+        for name in ("notes", "runner"):
+            expect(state_of(page, name)).to_have_text("Checked")
+            item(page, name).locator("summary").click()
+        shown = item(page, "notes")
+        assert shown.locator("pre").evaluate("n => n.textContent") == plain.files[0].text
+        expect(shown).to_contain_text("SourceKit file")
+        expect(shown.get_by_role("link")).to_have_count(0)
+        fact = "Claude Code can run commands from this skill by itself."
+        expect(item(page, "runner")).to_contain_text(fact)
+        expect(shown).not_to_contain_text(fact)
+        assert len(sent) == 1 and kit_site.seen == []
+        assert not any("GitHub" in said for said in page.evaluate("said"))
+
+
+def test_a_failed_check_beside_a_passed_one_says_why(browser, kit_site):
+    doc = json.loads(kit_site.kit.read_text())
+    doc["items"][1] = kit_skill("fmt", GONE_SHA)
+    kit_site.kit.write_text(json.dumps(doc))
+    with kit_tab(browser, kit_site) as page:
+        sent = resolves(page)
+        open_for(page, kit_site.kit)
+        key(page, "kits:want-all").click()
+        notice(page)
+        reason = check(page).json()["rows"][1]["reason"]
+        assert reason == "GitHub has no public copy of this skill at this commit."
+        expect(item(page, "fmt")).to_contain_text(reason)
+        expect(state_of(page, "fmt")).to_be_hidden()
+        expect(state_of(page, "tidy")).to_have_text("Checked")
+        expect(page.get_by_role("button", name=re.compile("^Preview"))).to_have_count(0)
+        # The step stands again; the reason goes with its result.
+        on(page, "kits:check")
+        want(page, "fmt").click()
+        expect(item(page, "fmt")).not_to_contain_text(reason)
+        expect(state_of(page, "tidy")).to_have_count(0)
+        notice(page)
+        check(page)
+        expect(state_of(page, "tidy")).to_have_text("Checked")
+        assert [r.post_data_json["rows"] for r in sent] == [[1, 2], [1]]
+
+
+def test_a_read_that_a_newer_one_overtook_is_ignored(browser, kit_site):
+    with kit_tab(browser, kit_site) as page:
+        open_for(page, kit_site.kit)
+        want(page, "tidy").click()
+        held: list = []
+        page.route("**/api/overview*", held_first(held))
+        page.evaluate(
+            """async () => { const { reload } = await import('/static/js/store.js');
+              window.first = reload().then(() => { window.firstOver = true; }); }"""
+        )
+        wait_held(page, held)
+        read_again(page)
+        settled(page)
+        notice(page)
+        check(page)
+        expect(state_of(page, "tidy")).to_have_text("Checked")
+        compared = asked(page)
+        held[0].continue_()
+        wait_until(page, lambda: page.evaluate("window.firstOver === true"), "the read did not end")
+        page.wait_for_timeout(500)
+        expect(state_of(page, "tidy")).to_have_text("Checked")
+        assert compared == []
+
+
+def test_a_read_ends_the_notice_and_drops_a_check_on_its_way(browser, kit_site):
+    with kit_tab(browser, kit_site) as page:
+        sent = resolves(page)
+        open_for(page, kit_site.kit)
+        want(page, "tidy").click()
+        notice(page)
+        rescan(page)
+        expect(words(page)).to_have_text("")
+        expect(key(page, "kits:confirm")).to_be_hidden()
+        picked(page, "tidy")
+        assert sent == [] and kit_site.seen == []
+
+        held = hold(page, f"**{RESOLVE}")
+        notice(page)
+        key(page, "kits:confirm").click()
+        wait_held(page, held)
+        rescan(page)
+        with page.expect_response(lambda r: r.url.endswith(RESOLVE)):
+            let_go(page, f"**{RESOLVE}", held)
+        page.wait_for_timeout(300)
+        expect(state_of(page, "tidy")).to_have_count(0)
+        expect(words(page)).to_have_text("")
+        picked(page, "tidy")
+        on(page, "kits:check")
+
+
+def test_a_scan_the_page_did_not_hear_of_stops_the_check(browser, scan_site):
+    with kit_tab(browser, scan_site) as page:
+        page.evaluate(f"location.hash = '#kits?project={project_id(page, 'api')}'")
+        hold(page, "**/api/events")
+        page.reload()
+        open_for(page, scan_site.kit, "api")
+        sent = resolves(page)
+        state = scan_site.app.state.inventory
+        want(page, "tidy").click()
+        notice(page)
+        with slow_scans(scan_site) as (began, go):
+            scan_elsewhere(scan_site)
+            assert began.wait(15)
+            expect(words(page)).to_contain_text(NOTICE)
+            answer = check(page)
+            assert answer.json() == {"rows": [], "rescanning": True}
+            faded(page)
+            page.wait_for_timeout(300)
+            assert len(sent) == 1 and scan_site.seen == []
+            picked(page, "tidy")
+            off(page, "kits:check")
+            expect(key(page, "kits:confirm")).to_be_hidden()
+            go.set()
+            wait_until(page, lambda: not state.rescanning, "the scan did not end")
+        compare_again(page)
+        settled(page)
+        picked(page, "tidy")
+        notice(page)
+        check(page)
+        expect(state_of(page, "tidy")).to_have_text("Checked")
+        assert set(scan_site.seen) == github_asks("tidy")
+
+
+def press_down(page, node, way: str) -> None:
+    if way == "mouse":
+        mouse_over(page, node)
+        page.mouse.down()
+    else:
+        node.focus()
+        page.keyboard.down("Space")
+
+
+def press_up(page, way: str) -> None:
+    if way == "mouse":
+        page.mouse.up()
+    else:
+        page.keyboard.up("Space")
+    page.wait_for_timeout(300)
+
+
+@pytest.mark.parametrize("way", ["mouse", "space"])
+def test_a_press_that_a_read_crosses(browser, kit_site, way):
+    items = json.loads(kit_site.kit.read_text())["items"]
+    with_files(kit_site, items, file_skill("notes"))
+    other = {"on": False}
+
+    def compared(route) -> None:
+        found = route.fetch().json()
+        if other["on"]:
+            found["rows"][2].update(key="here", status="Already here", reason="Now.")
+        route.fulfill(json=found)
+
+    with kit_tab(browser, kit_site) as page:
+        page.route(f"**{COMPARE}", compared)
+        sent = resolves(page)
+        open_for(page, kit_site.kit)
+        # A plus counts: the skill is still Missing.
+        other["on"] = way == "mouse"
+        press_down(page, want(page, "notes"), way)
+        read_again(page)
+        page.wait_for_timeout(300)
+        press_up(page, way)
+        picked(page, "notes")
+        settled(page)
+        if way == "mouse":
+            expect(item(page, "team-tools")).to_have_attribute("data-kit", "here")
+
+        # A step does nothing: its comparison is another one now.
+        press_down(page, key(page, "kits:check"), way)
+        read_again(page)
+        page.wait_for_timeout(300)
+        press_up(page, way)
+        assert sent == []
+        picked(page, "notes")
+        on(page, "kits:check")
+
+        want(page, "notes").click()
+        want(page, "tidy").click()
+        notice(page)
+        press_down(page, key(page, "kits:confirm"), way)
+        read_again(page)
+        page.wait_for_timeout(300)
+        press_up(page, way)
+        assert sent == [] and kit_site.seen == []
+        expect(key(page, "kits:confirm")).to_be_hidden()
+        picked(page, "tidy")
+        # The next press counts.
+        notice(page)
+        check(page)
+        expect(state_of(page, "tidy")).to_have_text("Checked")
+
+
+def test_a_step_that_was_off_at_the_press_does_nothing(browser, kit_site):
+    with kit_tab(browser, kit_site) as page:
+        sent = resolves(page)
+        open_for(page, kit_site.kit)
+        want(page, "tidy").click()
+        held = hold(page, f"**{COMPARE}")
+        key(page, "kits:compare").click()
+        wait_held(page, held)
+        off(page, "kits:check")
+        press_down(page, key(page, "kits:check"), "mouse")
+        with page.expect_response(lambda r: r.url.endswith(COMPARE)):
+            let_go(page, f"**{COMPARE}", held)
+        page.wait_for_timeout(300)
+        press_up(page, "mouse")
+        settled(page)
+        expect(words(page)).to_have_text("")
+        notice(page)
+        assert sent == []
+
+
+def test_a_held_enter_stops_at_the_notice(browser, kit_site):
+    with kit_tab(browser, kit_site) as page:
+        sent = resolves(page)
+        open_for(page, kit_site.kit)
+        want(page, "tidy").click()
+        key(page, "kits:check").focus()
+        for _ in range(6):
+            page.keyboard.down("Enter")  # each one after the first is a repeat
+            page.wait_for_timeout(60)
+        expect(words(page)).to_contain_text(NOTICE)
+        expect(key(page, "kits:confirm")).to_be_focused()
+        page.keyboard.up("Enter")
+        page.wait_for_timeout(300)
+        assert sent == [] and kit_site.seen == []
+        with page.expect_response(lambda r: r.url.endswith(RESOLVE)):
+            page.keyboard.press("Enter")
+        expect(state_of(page, "tidy")).to_have_text("Checked")
+
+
+def test_a_double_click_stops_at_the_notice(browser, kit_site):
+    with kit_tab(browser, kit_site) as page:
+        sent = resolves(page)
+        # So low that the foot stands at the window's end: its last row stays in one place.
+        page.set_viewport_size({"width": 1280, "height": 420})
+        open_for(page, kit_site.kit)
+        want(page, "tidy").click()
+        first = key(page, "kits:check").bounding_box()
+        notice(page)
+        then = key(page, "kits:confirm").bounding_box()
+        key(page, "kits:cancel").click()
+        on(page, "kits:check")
+        # A place that both buttons cover, one after the other.
+        x, y = then["x"] + then["width"] / 2, then["y"] + then["height"] / 2
+        assert first["x"] < x < first["x"] + first["width"]
+        assert first["y"] < y < first["y"] + first["height"]
+        page.mouse.dblclick(x, y)
+        page.wait_for_timeout(500)
+        expect(words(page)).to_contain_text(NOTICE)
+        assert sent == [] and kit_site.seen == []
+        check(page)
+        expect(state_of(page, "tidy")).to_have_text("Checked")
+
+
+@pytest.mark.parametrize("when", ["before", "notice", "press", "check out"])
+def test_a_filled_tray_keeps_the_kit_out(browser, kit_site, when):
+    dock_title = "#dock b"
+    with kit_tab(browser, kit_site) as page:
+        sent = resolves(page)
+        if when == "before":
+            page.evaluate(FILL_TRAY)
+            expect(page.locator(dock_title).first).to_be_visible()
+        open_for(page, kit_site.kit)
+        want(page, "tidy").click()
+        held: list = []
+        if when != "before":
+            notice(page)
+            if when == "press":
+                press_down(page, key(page, "kits:confirm"), "mouse")
+            elif when == "check out":
+                held = hold(page, f"**{RESOLVE}")
+                key(page, "kits:confirm").click()
+                wait_held(page, held)
+            page.evaluate(FILL_TRAY)
+            if when == "press":
+                page.wait_for_timeout(300)
+                press_up(page, "mouse")
+            elif when == "check out":
+                with page.expect_response(lambda r: r.url.endswith(RESOLVE)):
+                    let_go(page, f"**{RESOLVE}", held)
+                expect(state_of(page, "tidy")).to_have_text("Checked")
+        expect(words(page)).to_have_text(WAITS_FOR_TRAY)
+        shown = page.locator(dock_title).first
+        said = shown.inner_text()
+        assert said and "tidy" not in said
+        for name in ("check", "confirm", "cancel"):
+            expect(key(page, f"kits:{name}")).to_be_hidden()
+        expect(page.locator("#main").get_by_role("button", name="Preview")).to_have_count(0)
+        assert len(sent) == (1 if when == "check out" else 0)
+        page.wait_for_timeout(300)
+        expect(shown).to_have_text(said)
+        page.locator("#dock").get_by_role("button", name="Cancel").click()
+        picked(page, "tidy")
+        if when == "check out":
+            expect(words(page)).to_have_text(NOT_SAFE)
+            expect(state_of(page, "tidy")).to_have_text("Checked")
+            return
+        assert kit_site.seen == []
+        if when == "before":
+            notice(page)
+        expect(words(page)).to_contain_text(NOTICE)
+        check(page)
+        expect(state_of(page, "tidy")).to_have_text("Checked")
+
+
+def test_a_slow_check_keeps_the_focus(browser, kit_site):
+    with kit_tab(browser, kit_site) as page:
+        sent = resolves(page)
+        open_for(page, kit_site.kit)
+        want(page, "tidy").click()
+        key(page, "kits:check").focus()
+        page.keyboard.press("Enter")
+        confirm = key(page, "kits:confirm")
+        expect(confirm).to_be_focused()
+        held = hold(page, f"**{RESOLVE}")
+        page.keyboard.press("Enter")
+        wait_held(page, held)
+        page.wait_for_timeout(400)
+        off(page, "kits:confirm")
+        off(page, "kits:cancel")
+        assert confirm.evaluate("n => n.disabled") is False
+        expect(confirm).to_be_focused()
+        expect(words(page)).to_have_text(f"1 source to check. {NOTICE}")
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(300)
+        assert len(sent) == 1
+        let_go(page, f"**{RESOLVE}", held)
+        expect(state_of(page, "tidy")).to_have_text("Checked")
+        assert page.evaluate("document.activeElement !== document.body")
+
+
+SAME_START = "a-very-long-name-of-a-skill-with-the-same-start-as"
+TWINS = [f"{SAME_START}-one", f"{SAME_START}-two"]
+LONG_SERVER = "org.example/a-very-long-name-of-a-server-that-does-not-fit-here"
+
+
+@pytest.fixture
+def twin_files(monkeypatch):
+    """GitHub has two skills whose names differ only at their ends."""
+    for name in TWINS:
+        text = f"---\nname: {name}\ndescription: One of two.\n---\nDo it.\n"
+        monkeypatch.setitem(GITHUB_FILES, f"skills/{name}/SKILL.md", text)
+
+
+# Whether the words of `n` show whole, inside the cell that holds them and inside the window.
+SHOWN_WHOLE = """n => {
+  const range = document.createRange();
+  range.selectNodeContents(n);
+  const words = range.getBoundingClientRect();
+  const cell = n.closest('.mirror-cell').getBoundingClientRect();
+  return words.width > 0 && words.left >= cell.left && words.right <= cell.right
+    && words.top >= cell.top && words.bottom <= cell.bottom && cell.left >= 0
+    && cell.right <= innerWidth && n.scrollWidth <= n.clientWidth
+    && getComputedStyle(n).opacity === '1';
+}"""
+
+
+def test_two_long_names_can_be_told_apart_at_390(browser, twin_files, kit_site):
+    assert len(SAME_START) == 50
+    items = [*map(kit_skill, TWINS), {"kind": "mcp", "registry": LONG_SERVER}]
+    kit_site.kit.write_text(json.dumps({"version": 1, "items": items}))
+    context = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True)
+    page, errors = new_tab(context, kit_site.url)
+
+    def told_apart() -> None:
+        for name in (*TWINS, LONG_SERVER):
+            cut = item(page, name).locator(f"{CELL}:first-child .cut")
+            expect(cut).to_have_text(name)
+            assert cut.evaluate(SHOWN_WHOLE), f"{name} is not whole"
+        for name in TWINS:
+            expect(want(page, name)).to_be_visible()
+        fits(page)
+        assert not page.evaluate("document.documentElement.scrollWidth > innerWidth")
+
+    try:
+        open_for(page, kit_site.kit)
+        told_apart()
+        key(page, "kits:want-all").tap()
+        key(page, "kits:check").tap()
+        expect(words(page)).to_have_text(f"2 sources to check. {NOTICE}")
+        page.locator("#main .kit-build-foot details.tech summary").tap()
+        told_apart()
+        # Two rows, the words first.
+        line_box = words(page).bounding_box()
+        for name in ("confirm", "cancel"):
+            box = key(page, f"kits:{name}").bounding_box()
+            assert box["y"] >= line_box["y"] + line_box["height"]
+            assert box["x"] + box["width"] <= 390
+        key(page, "kits:confirm").tap()
+        for name in TWINS:
+            expect(state_of(page, name)).to_have_text("Checked")
+            shown = item(page, name).locator("details")
+            shown.locator("summary").tap()
+            expect(shown.locator("summary + *")).to_have_text(name)
+        told_apart()
+    finally:
+        context.close()
+    assert errors == []
+
+
+def test_the_project_changes_at_390_while_a_kit_is_open(page, kit_file):
+    page.set_viewport_size({"width": 390, "height": 844})
+    open_kit(page, kit_file)
+    expect(rows(page).nth(1)).to_contain_text("Multiple copies")
+    pick_project(page, "web")
+    expect(page.locator("#where-picked")).to_have_text("web")
+    expect(rows(page).nth(1)).not_to_contain_text("Multiple copies")
+    current(page)
+    expect(title(page)).to_have_text("Compare a Kit")
+    expect(key(page, "kits:back")).to_be_visible()
+    fits(page)
+
+
+def test_a_pick_keeps_focus_and_the_other_rows_nodes(browser, kit_site):
+    with kit_tab(browser, kit_site) as page:
+        open_for(page, kit_site.kit)
+        for row in rows(page).all():
+            row.evaluate("n => { n.dataset.kept = '1'; }")
+        fmt = want(page, "fmt")
+        fmt.focus()
+        page.keyboard.press("Space")
+        picked(page, "fmt")
+        expect(fmt).to_be_focused()
+        expect(page.locator("#main .kit-item[data-kept]")).to_have_count(4)
+        # A read with the same rows leaves them too.
+        read_again(page)
+        settled(page)
+        picked(page, "fmt")
+        expect(fmt).to_be_focused()
+        expect(page.locator("#main .kit-item[data-kept]")).to_have_count(4)
+
+
+def test_a_focused_row_that_is_here_now_hands_the_focus_on(browser, kit_site):
+    here = {"on": False}
+
+    def compared(route) -> None:
+        found = route.fetch().json()
+        if here["on"]:
+            found["rows"][0].update(key="here", status="Already here", reason="Now.")
+        route.fulfill(json=found)
+
+    with kit_tab(browser, kit_site) as page:
+        page.route(f"**{COMPARE}", compared)
+        open_for(page, kit_site.kit)
+        want(page, "tidy").focus()
+        here["on"] = True
+        read_again(page)
+        settled(page)
+        expect(want(page, "tidy")).to_have_count(0)
+        expect(want(page, "fmt")).to_be_focused()
+
+
+def test_the_demo_never_checks_a_source(page, kit_file):
+    sent = resolves(page)
+    open_kit(page, kit_file)
+    expect(rows(page).nth(3)).to_contain_text("Missing")
+    expect(rows(page).get_by_role("button")).to_have_count(0)
+    expect(page.locator("#main .kit-build-foot")).to_be_hidden()
+    expect(page.locator("#main")).not_to_contain_text("GitHub")
+    assert sent == []

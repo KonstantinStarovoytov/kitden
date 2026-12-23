@@ -2200,7 +2200,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-109 cases with a test · 0 with no test yet.
+133 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -3364,7 +3364,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>An opened Kit</b> · 24</summary>
+<summary><b>An opened Kit</b> · 48</summary>
 
 <details>
 <summary>K86. An opened Kit keeps every row in file order</summary>
@@ -3681,6 +3681,321 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K86, the file open. Click **Codex** while the answer is held; hold the mouse down; the answer comes | Three empty rows stay |
 | 2 | Let the mouse go | Six rows for Codex |
+
+</details>
+<details>
+<summary>K110. A failed scan stays said while another client is compared</summary>
+
+**Why:** the warning would go away while the setup is still old<br>
+**Test:** `test_kits_opened.py::test_a_failed_scan_stays_said_while_another_client_is_compared`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: sandbox A, a Kit file open in website; a scan fails | "The scan failed. Showing the setup from before." |
+| 2 | Click **Codex** while the answer is held; the answer comes | Three empty rows, then faded rows; the words never go |
+
+</details>
+<details>
+<summary>K111. A read after a failed scan is busy at once</summary>
+
+**Why:** a screen reader would not hear that new rows are on their way<br>
+**Test:** `test_kits_opened.py::test_a_read_after_a_failed_scan_is_busy_at_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K110, the scan failed | The rows are faded and not busy |
+| 2 | The page reads the setup | The rows are busy in the same moment, and not busy after it |
+
+</details>
+<details>
+<summary>K112. A Kit that comes back keeps its name</summary>
+
+**Why:** the Kit on screen would look like one with no name<br>
+**Test:** `test_kits_opened.py::test_a_kit_that_comes_back_keeps_its_name`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86 with a file named Ours. Click **Replace file…** and pick another; its read waits | "Compare a Kit" |
+| 2 | Pick **All projects**, then web | The title is Ours both times |
+
+</details>
+<details>
+<summary>K113. Only Missing skills have a plus and a pick asks nothing</summary>
+
+**Why:** a person could pick what cannot be added<br>
+**Test:** `test_kits_opened.py::test_only_missing_skills_have_a_plus_and_a_pick_asks_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample and a Kit of two public skills (tidy, fmt), a plugin and a server; GitHub answers from a table. Open the file in atlas on Codex; the file also has a skill with the same files here and one with two copies here | A plus for tidy and fmt only; **Check selected sources** is off |
+| 2 | Click tidy's plus | It is pressed and the arrow is a check; **Check selected sources** is on; nothing is sent |
+| 3 | Click it again | Not pressed; the button is off |
+
+</details>
+<details>
+<summary>K114. The notice comes before GitHub and Cancel sends nothing</summary>
+
+**Why:** Kitden would go online with no yes<br>
+**Test:** `test_kits_opened.py::test_the_notice_comes_before_github_and_cancel_sends_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample and a Kit of two public skills (tidy, fmt), a plugin and a server; GitHub answers from a table. Open the file in atlas on Codex, pick tidy and fmt, click **Check selected sources** | "2 sources to check. Kitden will contact GitHub to check the selected public revisions."; Technical details hold the repository, the commit and both paths |
+| 2 | Click **Cancel** | The notice goes; nothing is sent; both stay picked |
+| 3 | Click **Check selected sources**, then **Check** | One request with rows 1 and 2; GitHub is asked only for these two; both say Checked |
+
+</details>
+<details>
+<summary>K115. Select all picks only the Missing skills</summary>
+
+**Why:** a person would check too much or too little<br>
+**Test:** `test_kits_opened.py::test_select_all_picks_only_the_missing_skills`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K113, with one more skill that the file carries. Click **Select all** | Three are picked; the button says **Clear selection** |
+| 2 | Click it, click **Select all** again, then **Check selected sources** and **Check** | The notice counts 2 sources; the request has the three rows |
+| 3 | Put the third skill in the project by hand and click **Rescan** | Its row has no plus; the other two stay picked |
+| 4 | Replace the file with one that has nothing Missing | **Select all** and **Check selected sources** are off |
+
+</details>
+<details>
+<summary>K116. Only the picked reference is asked from GitHub</summary>
+
+**Why:** GitHub would hear of a skill nobody picked<br>
+**Test:** `test_kits_opened.py::test_only_the_picked_reference_is_asked_from_github`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample and a Kit of two public skills (tidy, fmt), a plugin and a server; GitHub answers from a table. Open the file in atlas on Codex, pick tidy, check it | "1 source to check."; GitHub is asked for tidy only; fmt's row does not change |
+
+</details>
+<details>
+<summary>K117. A checked row's Details show what would be added</summary>
+
+**Why:** a person would add files they have not seen<br>
+**Test:** `test_kits_opened.py::test_a_checked_rows_details_show_what_would_be_added`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample and a Kit of two public skills (tidy, fmt), a plugin and a server; GitHub answers from a table. Open the file in atlas on Codex, **Select all**, check them | "A check shows which files would be added, not whether they are safe."; Details are folded |
+| 2 | Open both Details | Each starts with the skill's name, then where it is added, who reads it and a link to its commit; fmt lists "run.sh · Script" and says that only the start of SKILL.md is shown |
+
+</details>
+<details>
+<summary>K118. A skill the file carries is checked at once, offline</summary>
+
+**Why:** a person would be asked about GitHub for no reason<br>
+**Test:** `test_kits_opened.py::test_a_skill_the_file_carries_is_checked_at_once_offline`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114 with a file that only carries two skills. **Select all**, **Check selected sources** | Both say Checked; no word of GitHub shows and GitHub is not asked |
+| 2 | Open both Details | The file's exact text, "Kit file" as the source; the one with a command says that Claude Code can run commands from it by itself |
+
+</details>
+<details>
+<summary>K119. A failed check beside a passed one says why</summary>
+
+**Why:** a person would not know which skill stops the add<br>
+**Test:** `test_kits_opened.py::test_a_failed_check_beside_a_passed_one_says_why`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, but fmt's commit is not on GitHub. Check both | tidy says Checked; fmt says "GitHub has no public copy of this skill at this commit."; no **Preview** |
+| 2 | Click fmt's plus and check again | Only tidy is asked for, and says Checked |
+
+</details>
+<details>
+<summary>K120. A read that a newer one overtook is ignored</summary>
+
+**Why:** a good check would be lost for nothing<br>
+**Test:** `test_kits_opened.py::test_a_read_that_a_newer_one_overtook_is_ignored`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked. A read of the setup waits; a second one ends; check tidy | Checked |
+| 2 | The first read ends | Checked stays; the Kit is not compared again |
+
+</details>
+<details>
+<summary>K121. A read ends the notice and drops a check on its way</summary>
+
+**Why:** an old answer would stand on new rows<br>
+**Test:** `test_kits_opened.py::test_a_read_ends_the_notice_and_drops_a_check_on_its_way`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked, the notice up. Click **Rescan** | The notice goes; nothing is sent; tidy stays picked |
+| 2 | Click **Check selected sources** and **Check** while the answer is held; click **Rescan**; the answer comes | No Checked; tidy stays picked |
+
+</details>
+<details>
+<summary>K122. A scan the page did not hear of stops the check</summary>
+
+**Why:** GitHub would be asked for a comparison that is already old<br>
+**Test:** `test_kits_opened.py::test_a_scan_the_page_did_not_hear_of_stops_the_check`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: sandbox B, the Kit open on Codex, tidy picked, the notice up, the event stream held; a scan starts | The notice stays: the page does not know |
+| 2 | Click **Check** | One request, which says that a scan runs; GitHub is not asked; the rows fade; tidy stays picked |
+| 3 | The scan ends. Click **Compare again**, **Check selected sources**, **Check** | GitHub is asked for tidy, which says Checked |
+
+</details>
+<details>
+<summary>K123. A press that a read crosses</summary>
+
+**Why:** a press would act on rows the person has not seen<br>
+**Test:** `test_kits_opened.py::test_a_press_that_a_read_crosses`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, and a skill the file carries. Hold the mouse, or Space, down on its plus; the setup is read; let go | It is picked |
+| 2 | The same on **Check selected sources** | Nothing is sent |
+| 3 | Pick tidy instead; with the notice up, the same on **Check** | Nothing is sent; the notice is gone; the next press works |
+
+</details>
+<details>
+<summary>K124. A step that was off at the press does nothing</summary>
+
+**Why:** a button that turns on under the mouse would act<br>
+**Test:** `test_kits_opened.py::test_a_step_that_was_off_at_the_press_does_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked. Click **Compare again** while the answer is held; mouse down on **Check selected sources**; the answer comes; mouse up | No notice |
+| 2 | Click it | The notice |
+
+</details>
+<details>
+<summary>K125. A held Enter stops at the notice</summary>
+
+**Why:** one long press would go past the notice to GitHub<br>
+**Test:** `test_kits_opened.py::test_a_held_enter_stops_at_the_notice`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked. Hold Enter down on **Check selected sources** | The notice, focus on **Check**; nothing is sent |
+| 2 | Let go and press Enter | tidy says Checked |
+
+</details>
+<details>
+<summary>K126. A double click stops at the notice</summary>
+
+**Why:** the second click would land on Check before the notice is read<br>
+**Test:** `test_kits_opened.py::test_a_double_click_stops_at_the_notice`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114 in a low window, tidy picked. Double-click **Check selected sources** where **Check** comes | The notice; nothing is sent |
+| 2 | Click **Check** | tidy says Checked |
+
+</details>
+<details>
+<summary>K127. A filled tray keeps the Kit out</summary>
+
+**Why:** a Kit's skills would mix with another change<br>
+**Test:** `test_kits_opened.py::test_a_filled_tray_keeps_the_kit_out`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked. Another change joins the preview: before the file is opened, under the notice, under a held press on **Check**, or while the check is out | "Apply or cancel the changes in preview first." and no step button; no new request; the other change stays as it was |
+| 2 | Click **Cancel** in the preview | The step, or what the check said, is back |
+
+</details>
+<details>
+<summary>K128. A slow check keeps the focus</summary>
+
+**Why:** a person on keys would lose their place<br>
+**Test:** `test_kits_opened.py::test_a_slow_check_keeps_the_focus`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked. By keys: **Check selected sources**, **Check**; the answer is held | **Check** and **Cancel** take no press; the focus stays on **Check**; Enter sends nothing more |
+| 2 | The answer comes | tidy says Checked; the focus is on the page |
+
+</details>
+<details>
+<summary>K129. Two long names can be told apart at 390 px</summary>
+
+**Why:** a person would pick the wrong skill of two<br>
+**Test:** `test_kits_opened.py::test_two_long_names_can_be_told_apart_at_390`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114 with two skills whose names differ only at the end and a server with a long name, on a touch screen 390 px wide | Each name shows whole in its cell; no sideways scroll |
+| 2 | Tap **Select all**, **Check selected sources** | The same under the notice; the words stand over the buttons |
+| 3 | Tap **Check** and open both Details | The same; each starts with the whole name |
+
+</details>
+<details>
+<summary>K130. The project changes at 390 px while a Kit is open</summary>
+
+**Why:** a phone-wide window could not follow another project<br>
+**Test:** `test_kits_opened.py::test_the_project_changes_at_390_while_a_kit_is_open`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86 at 390 px, the file open. Pick web in the top bar | web's rows; the Kit stays open; no sideways scroll |
+
+</details>
+<details>
+<summary>K131. A pick keeps the focus and the other rows</summary>
+
+**Why:** a person on keys would start over after each pick<br>
+**Test:** `test_kits_opened.py::test_a_pick_keeps_focus_and_the_other_rows_nodes`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114. Press Space on fmt's plus | Picked; the focus stays; no row is drawn again |
+| 2 | The setup is read | The same |
+
+</details>
+<details>
+<summary>K132. A focused row that is here now hands the focus on</summary>
+
+**Why:** the focus would fall to the top of the page<br>
+**Test:** `test_kits_opened.py::test_a_focused_row_that_is_here_now_hands_the_focus_on`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, focus on tidy's plus. The setup is read and tidy is here now | The focus is on fmt's plus |
+
+</details>
+<details>
+<summary>K133. The demo never checks a source</summary>
+
+**Why:** the demo would go online<br>
+**Test:** `test_kits_opened.py::test_the_demo_never_checks_a_source`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open | No plus, no foot, no word of GitHub; nothing is sent |
 
 </details>
 
