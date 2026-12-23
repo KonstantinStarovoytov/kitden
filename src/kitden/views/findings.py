@@ -58,6 +58,7 @@ def _finding(
         items=tuple(i.id for i in items),
         names=tuple(i.name for i in items),
         kinds=tuple(str(i.kind) for i in items),
+        about=tuple(items),
         explanation=text,
         client=client,
         clients=clients or ((client,) if client else ()),

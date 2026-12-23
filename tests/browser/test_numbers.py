@@ -37,8 +37,7 @@ def keep_one(page):
 def test_keep_one_lands_on_the_skill_with_its_copies_named(page, demo):
     details = keep_one(page)
     expect(details).to_contain_text("dup-skill")
-    row = page.get_by_role("row", name=re.compile(r"^dup-skill "))
-    expect(row).to_be_in_viewport()
+    expect(page.get_by_role("button", name=re.compile(r"^dup-skill, "))).to_be_in_viewport(ratio=1)
     copies = details.get_by_role("list", name="Copies in Cursor")
     expect(copies.get_by_role("listitem")).to_have_count(2)
     for folder in FOLDERS:
@@ -71,5 +70,6 @@ def test_keep_one_copy_goes_through_preview_apply_and_undo(page, demo):
 
 def test_the_library_counts_the_copies_the_overview_counts(page, demo):
     keep_one(page)
+    page.evaluate("location.hash = '#library?kind=skill&view=list'")
     row = page.get_by_role("row", name=re.compile(r"^dup-skill "))
     expect(row).to_contain_text("Cursor loads it twice")

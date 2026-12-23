@@ -244,6 +244,28 @@ def test_several_rows_map_to_one_item_only_when_every_row_names_one():
     assert _map(None, [remove, remove], 2, inventory) == target
 
 
+def test_a_rule_on_codexs_own_skill_names_the_built_in_card():
+    def skill(kind, path, project=None):
+        source = Source(kind=kind, path=path, owner_client="codex")
+        scope = Scope.PROJECT if project else Scope.USER
+        return Item("codex", ItemKind.SKILL, "skill-creator", source, scope, project=project)
+
+    own = skill(SourceKind.BUILT_IN, "/h/.codex/skills/.system/skill-creator/SKILL.md")
+    copy = skill(SourceKind.FOLDER, "/w/atlas/.agents/skills/skill-creator/SKILL.md", "/w/atlas")
+
+    def rule(*items):
+        targets = [{"item": i.id} for i in items]
+        return [{"action": "skill.disable", "targets": targets, "params": {}}]
+
+    built_in = {"view": "library", "sel": "built_in:skill-creator", "gone": False}
+    assert _map(None, rule(own), 1, SimpleNamespace(items=[own])) == built_in
+    both = SimpleNamespace(items=[own, copy])
+    assert _map(None, rule(own), 1, both) == built_in
+    assert _map(None, rule(copy), 1, both) == {**built_in, "sel": "skill:skill-creator"}
+    # Two cards: none.
+    assert _map(None, rule(own, copy), 1, both) is None
+
+
 def test_a_preview_keeps_its_row_titles_and_details_with_secrets_hidden(tmp_path):
     with _page(tmp_path) as page:
         n8n = _ids(page, "cursor")["n8n"]

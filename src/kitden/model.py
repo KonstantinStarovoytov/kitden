@@ -205,6 +205,9 @@ class Finding:
     client: str | None = None
     clients: tuple[str, ...] = ()  # every client the finding is about; not part of the id
     kinds: tuple[str, ...] = ()  # each item's kind, beside `names` ("skill", "mcp_server")
+    # The items themselves, in the order of `items`: two of them can have one id (two links to one
+    # skill folder), so an id does not find the item again.
+    about: tuple[Item, ...] = field(default=(), repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if not self.items:

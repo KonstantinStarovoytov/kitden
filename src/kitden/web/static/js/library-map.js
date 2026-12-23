@@ -5,9 +5,9 @@
 // plugin or a skill drags onto a client (map-drag.js), which only adds a row to the tray.
 import { offLine } from "./clients-choice.js";
 import { $, button, cutName, el, icon, joinWords, pageWaits, plural, reportError } from "./dom.js";
-import { findIn, focusAfter, foldStep, groupsWith, layoutTree, linkKey, litFor, litFrom, newCards, pagesNow, pagesWith, shownFound } from "./map.js";
+import { findIn, focusAfter, foldable, foldStep, groupsWith, layoutTree, linkKey, litFor, litFrom, newCards, pagesNow, pagesWith, shownFound } from "./map.js";
 import { aimClient, aimWords, covered, dropOnClient, flyGhost, follow, liftGhost, mapArea, moveGhost, pointOf, startDrag } from "./map-drag.js";
-import { drawChip, revealMatch } from "./map-page.js";
+import { bringInSight, drawChip, floatingNow, revealMatch, scrolls } from "./map-page.js";
 import { compareTree, differing, keepTree, nextPair } from "./library-compare.js";
 import { linkRemoval } from "./library-rules.js";
 import { fixedTasks, kindLabel, kindRows, taskItems } from "./library-tasks.js";
@@ -15,7 +15,7 @@ import { mapView } from "./map-view.js";
 import { afterOldPage, rise, riseHead } from "./motion.js";
 import { afterPress } from "./press.js";
 import { banner, chatMenu, CLIENT_NAMES, folderName, mark, ORIGIN_WORDS, scopeBar, setHint, skeleton, STATE_WORDS } from "./parts.js";
-import { busy, comparePair, compareNow, current, currentError, data, loadCompare, projectPath, retry, setCompare, setTask, state, viewMode } from "./store.js";
+import { arrival, busy, comparePair, compareNow, current, currentError, data, libraryMapNow, loadCompare, projectPath, retry, samePlace, sameSel, setCompare, setState, setTask, state, takeArrival, viewMode } from "./store.js";
 import { say } from "./toast.js";
 import { addToTray, IN_PREVIEW_MARK, inTray, keyFor, LEAVES, linksWait, onTray, rowsAbout, TAKE_OUT, takeOut, toggleInTray, tray } from "./tray.js";
 
@@ -43,6 +43,8 @@ const INSIDE_KINDS = [
   ["skills", "Skill", "sparkles"], ["commands", "Command", "square-terminal"], ["agents", "Agent", "bot"],
   ["hooks", "Hook", "webhook"], ["mcp_servers", "MCP server", "server"],
 ];
+// The group of the skills built into Codex (views/library_map.py BUILT_IN_CODEX).
+const BUILT_IN_GROUP = "group:built_in_codex";
 const ROW_LABELS = { skill: { icon: "sparkles", words: "Skill" }, hook: { icon: "webhook", words: "Hook" } };
 // The clients' lamps: green while it loads something ("5 plugins · 62 skills", or "Via Claude
 // Code"), none where Kitden could not read it, grey otherwise.
@@ -83,9 +85,11 @@ export function lampOf(item) {
   return states.includes("unknown") ? "unk" : "off";
 }
 
+// Each card has one name in the address, `sel: { kind, name }`, from its own data only: a neighbour
+// or a new order never changes it. A preview card has none.
 function clientBlock(client) {
   const lamp = client.state in CLIENT_LAMPS ? CLIENT_LAMPS[client.state] : "off";
-  return { id: `client:${client.id}`, column: "clients", kind: "client", name: client.name, meta: client.words, lamp, state: lamp ? (lamp === "on" ? "on" : "off") : "unk", stateInMeta: true, client: client.id, ports: { right: true } };
+  return { id: `client:${client.id}`, column: "clients", kind: "client", name: client.name, meta: client.words, lamp, state: lamp ? (lamp === "on" ? "on" : "off") : "unk", stateInMeta: true, client: client.id, sel: { kind: "client", name: client.id }, ports: { right: true } };
 }
 
 // A plugin card says how many things Kitden read inside it, and has their count in its badge; with
@@ -93,7 +97,7 @@ function clientBlock(client) {
 // "This project" marks an item whose state there comes from the project's own settings.
 function itemBlock(item, group) {
   const lamp = lampOf(item);
-  const block = { id: `item:${item.id}`, column: "plugins", parent: group, kind: item.kind, name: item.name, lamp, state: lamp, item, ports: { left: true }, drags: item.kind in INSTALLS };
+  const block = { id: `item:${item.id}`, column: "plugins", parent: group, kind: item.kind, name: item.name, lamp, state: lamp, item, sel: itemSel(item, group), ports: { left: true }, drags: item.kind in INSTALLS };
   if (decidedHere(item)) block.tag = ORIGIN_WORDS.override;
   if (item.kind !== "plugin") return { ...block, h: ROW_H, label: ROW_LABELS[item.kind] };
   // A plugin that shows its own name is still found by its id, without its marketplace.
@@ -102,6 +106,13 @@ function itemBlock(item, group) {
   Object.assign(block, { meta: counted ? plural(item.count, "item", "items") : STATE_WORDS[lamp], stateInMeta: !counted });
   if (counted && item.count > 0) Object.assign(block, { count: item.count, unit: "item", ports: { left: true, right: true } });
   return block;
+}
+
+// An item's name in the address: a plugin's full id, else its own name. A skill built into Codex has
+// a kind of its own, since it can stand beside your skill of the same name.
+function itemSel(item, group) {
+  if (item.kind === "plugin") return { kind: "plugin", name: item.plugin };
+  return { kind: group === BUILT_IN_GROUP ? "built_in" : item.kind, name: item.name };
 }
 
 // A solid link from each client that loads the item, a faint one where it loads it through
@@ -127,7 +138,7 @@ function insideParts(item, plugin) {
     parent = `inside:${plugin.id}`;
     blocks.push({ id: parent, column: "inside", parent: plugin.id, kind: "group", name: item.name, pageName: cutName(item.name, INSIDE_NAME), icon: "puzzle", pageSize: INSIDE_PAGE, rowGap: LIBRARY_COLUMNS[2].rowGap, grows: true });
   }
-  for (const part of parts) blocks.push({ id: `part:${item.id}:${part.key}:${part.name}`, column: "inside", parent, kind: "part", name: part.name, label: part.label, ports: { left: true }, plugin: item, grows: true });
+  for (const part of parts) blocks.push({ id: `part:${item.id}:${part.key}:${part.name}`, column: "inside", parent, kind: "part", name: part.name, label: part.label, ports: { left: true }, plugin: item, sel: { kind: "part", name: `${item.plugin}/${part.key}/${part.name}` }, grows: true });
   const links = parts.map((part) => ({ from: plugin.id, to: `part:${item.id}:${part.key}:${part.name}`, kind: "on" }));
   return { blocks, links };
 }
@@ -143,7 +154,8 @@ export function libraryTree(answer) {
     const id = `group:${group.key}`;
     // A marketplace's caption opens its Details.
     const details = group.kind === "marketplace";
-    blocks.push({ id, column: "plugins", kind: "group", name: group.name, icon: group.icon, before: GROUP_BEFORE, rowGap: LIBRARY_COLUMNS[1].rowGap, details, group, folds: true });
+    const sel = details ? { sel: { kind: "marketplace", name: group.name } } : {};
+    blocks.push({ id, column: "plugins", kind: "group", name: group.name, icon: group.icon, before: GROUP_BEFORE, rowGap: LIBRARY_COLUMNS[1].rowGap, details, group, folds: true, ...sel });
     for (const item of group.items) {
       const block = itemBlock(item, id);
       blocks.push(block);
@@ -154,6 +166,21 @@ export function libraryTree(answer) {
     }
   }
   return { columns: LIBRARY_COLUMNS, blocks, links };
+}
+
+// The name of a block in the address, { kind, name }; null for a line, "pair" and null.
+export function nameOf(model, id) {
+  const block = model.blocks.find((b) => b.id === id);
+  return (block && block.sel) || null;
+}
+
+// The id of the card a name in the address means, or null when the map has none. `skill:<name>` is
+// the skill of that name, else the one built into Codex; never a skill inside a plugin.
+export function itemAt(model, selected) {
+  if (!selected) return null;
+  const named = (sel) => model.blocks.find((b) => b.sel && sameSel(b.sel, sel));
+  const block = named(selected) || (selected.kind === "skill" && named({ kind: "built_in", name: selected.name }));
+  return block ? block.id : null;
 }
 
 // Add `item` to one client, for all projects: the same body as a cell's add (library.js
@@ -273,6 +300,7 @@ function marketGroup(model, name) {
   const roots = model.blocks.filter((b) => b.kind === "group" && b.column === "plugins" && !b.parent);
   const next = roots.find((b) => !b.group || b.group.kind !== "marketplace" || b.name.toLowerCase() > name.toLowerCase());
   const group = { key: `marketplace:${name}`, name, icon: "store", kind: "marketplace", items: [] };
+  // No `sel` on purpose: like the preview cards under it, this caption has no name in the address.
   const caption = { id, column: "plugins", kind: "group", name, icon: "store", before: GROUP_BEFORE, rowGap: LIBRARY_COLUMNS[1].rowGap, details: true, group, folds: true };
   model.blocks.splice(next ? model.blocks.indexOf(next) : model.blocks.length, 0, caption);
   return id;
@@ -324,7 +352,8 @@ function tile(block) {
 // another project's are read) and `task` (the task the map was drawn for last, "" for none).
 // It is the drag engine's map too (map-drag.js): the layout drawn last, the drag that runs, the
 // block held off its place, and how to draw again.
-const onMap = { view: null, answer: null, model: null, open: new Set(), selected: null, pages: new Map(), spread: new Set(), found: null, searched: "", project: null, unfolds: false, folded: false, pair: null, full: null, diff: null, compared: null, held: null, before: null, rows: null, task: "", layout: null, drag: null, home: null, redraw: () => drawMap() };
+// `detailed`: what the open drawer was drawn for (`tell`), or null.
+const onMap = { view: null, answer: null, model: null, open: new Set(), selected: null, pages: new Map(), spread: new Set(), found: null, searched: "", project: null, unfolds: false, folded: false, pair: null, full: null, diff: null, compared: null, held: null, before: null, rows: null, task: "", layout: null, drag: null, home: null, detailed: null, redraw: () => drawMap() };
 
 // "+ Add" in the page header: `fn(button)` opens the add panel (library-add.js).
 let addHook = null;
@@ -340,10 +369,26 @@ export function pressLibraryAdd(node) {
 // is selected, and `fn(id or null, { follow: true })` once another project is drawn in place: the
 // same selection, or null when that project does not have it. With a pair on and no card open, the
 // pair's answer or another project sends `fn("pair", { follow: true })`: the pair's open Details
-// draw again.
+// draw again. `fn(null, { keep: true })` when another address is followed (letGoForAddress).
 let selectHook = null;
 export function onLibrarySelect(fn) {
   selectHook = fn;
+}
+
+// Details hear what the map selected (`id` and `how`, as above), then the address takes its name:
+// Details that close clear the selection, so a name written before would be lost.
+function tell(id, how) {
+  if (selectHook) selectHook(id, how);
+  onMap.detailed = $("#drawer")?.classList.contains("open") ? id : null;
+  writeName();
+}
+
+// The open card's name goes into the address, in place of its entry; none while a pair or a task is
+// on. A name that waits to open stays, and nothing is written once the map does not show.
+function writeName() {
+  if (!mapShows() || arrival.pending) return;
+  const selected = state.compare || state.task ? null : nameOf(onMap.model, onMap.selected);
+  if (!sameSel(selected, state.selected)) setState({ selected });
 }
 
 // The two clients compared on the map, for Details: `{ pair, diff, model }` (diff null while the
@@ -399,14 +444,29 @@ export function leaveLibraryMap() {
 }
 
 // Map | List lets go of what the map has selected, and of the pair whole (`pair`): Details close
-// and the address drops it. "+ Add" keeps the pair.
+// and the address drops it. "+ Add" keeps the pair. An item of the address that still waits to open
+// on the map goes too, also before there is a map; one that waits on the List is not the map's.
 export function letGoLibraryMap({ pair = false } = {}) {
+  if (arrival.pending && state.view === "library" && viewMode(state) === "map") {
+    arrival.pending = false;
+    setState({ selected: null });
+  }
   if (pair && onMap.pair) {
     onMap.selected = null;
     setCompare(null);
     drawPair();
-    if (selectHook) selectHook(null);
+    tell(null);
   } else if (onMap.selected) letGo();
+}
+
+// Another address of the Library is followed (store.js followHash; Back, Forward or an edited one):
+// what is open goes before that address is drawn. Nothing is written: the address is the new one
+// already. The pair goes first, so its Details that close have none to let go (letGoPair).
+export function letGoForAddress(next) {
+  const bothLists = viewMode(state) === "list" && viewMode(next) === "list";
+  if (state.view !== "library" || next.view !== "library" || bothLists || samePlace(next)) return;
+  Object.assign(onMap, { selected: null, pair: null, detailed: null });
+  if (selectHook) selectHook(null, { keep: true });
 }
 
 // Draws the Map under the page head (`head`, library.js): the scope bar, the map and the hint line,
@@ -431,12 +491,21 @@ export function renderLibraryMap(main, { head, again = false, switched = false, 
   const fresh = !onMap.view;
   // A new map opens with no plugin open and nothing selected: a real setup has no first plugin.
   // The groups a pair or a filter of the last visit opened fold back as they were before it.
-  if (fresh) Object.assign(onMap, { view: newMap(), open: new Set(), selected: null, pages: new Map(), spread: onMap.before ? onMap.before.spread : onMap.spread, pair: null, diff: null, compared: null, held: null, before: null, task: "" });
+  if (fresh) Object.assign(onMap, { view: newMap(), open: new Set(), selected: null, detailed: null, pages: new Map(), spread: onMap.before ? onMap.before.spread : onMap.spread, pair: null, diff: null, compared: null, held: null, before: null, task: "" });
   const projectChanged = !fresh && onMap.project !== state.project;
   onMap.project = state.project;
   const had = onMap.selected;
   const paired = onMap.pair;
+  // The item the address names waits until the map read since the last reload began is in. The
+  // project picker clears the name: then nothing waits.
+  if (!state.selected) arrival.pending = false;
+  const waits = arrival.pending;
+  const isIn = waits && Boolean(libraryMapNow());
   keepWhatShows(answer, { opens: !fresh && !projectChanged });
+  const named = isIn ? itemAt(onMap.model, takeArrival()) : null;
+  if (isIn) onMap.selected = named;
+  // The same card open already (only the search words changed) is left alone.
+  const arrived = named === had ? null : named;
   const off = offLine(data.clients);
   if (off) main.append(off);
   main.append(onMap.view.box);
@@ -447,20 +516,60 @@ export function renderLibraryMap(main, { head, again = false, switched = false, 
   onMap.searched = text;
   onMap.pages = pagesWith(onMap.model, pagesNow(onMap.model, onMap.pages), matches);
   onMap.spread = groupsWith(onMap.model, onMap.spread, matches);
+  // The item's own page and group come after those of the matches, and its plugin unfolds.
+  if (named) {
+    onMap.pages = pagesWith(onMap.model, onMap.pages, [named]);
+    onMap.spread = groupsWith(onMap.model, onMap.spread, [named]);
+  }
+  if (arrived) unfoldFor(arrived);
   const motion = fresh ? (switched ? "none" : "enter") : projectChanged ? "project" : "move";
-  drawMap({ motion });
+  const drawn = drawMap({ motion, arrives: Boolean(arrived) });
   if (switched) rise([onMap.view.box], { delay: afterOldPage() });
+  // An item that waits, is open already or is not on the map tells Details nothing.
+  if (waits) {
+    if (arrived) openArrived(arrived, drawn);
+  }
   // Details follow the project drawn in place: the same selection, or none.
-  if (projectChanged && (had || onMap.pair) && selectHook) selectHook(onMap.selected || (onMap.pair ? "pair" : null), { follow: true });
+  else if (projectChanged && (had || onMap.pair)) tell(onMap.selected || (onMap.pair ? "pair" : null), { follow: true });
   // The address let the pair go (Back, an edited address): its Details close.
-  else if (paired && !onMap.pair && !onMap.selected && selectHook) selectHook(null);
+  else if (paired && !onMap.pair && !onMap.selected) tell(null);
   // A card or a link the filter hides now (a correction in its Details) is let go: Details hear it,
   // and focus goes to the funnel, not to the page.
-  else if (had && !onMap.selected && onMap.task && shownIn(onMap.full, had) && selectHook) {
-    selectHook(onMap.pair ? "pair" : null);
+  else if (had && !onMap.selected && onMap.task && shownIn(onMap.full, had)) {
+    tell(onMap.pair ? "pair" : null);
     focusFunnel();
   }
+  // The project picker clears the name and the map keeps the item: it is named again.
+  writeName();
   return chipFound(onMap.found);
+}
+
+// The plugin that is this item, or holds it, opens in place of the one open; any other item leaves
+// the open plugin as it is, as a press does.
+function unfoldFor(id) {
+  const { plugin } = onMap.model.blocks.find((b) => b.id === id);
+  const holder = plugin ? `item:${plugin.id}` : id;
+  if (foldable(onMap.model).has(holder)) onMap.open = new Set([holder]);
+}
+
+// The item of the address opens: its card takes the focus, so Details that close return to it, and
+// once the map stands still (`drawn`) the card comes into view.
+function openArrived(id, drawn) {
+  const { view } = onMap;
+  view.node(id)?.focus({ preventScroll: true });
+  tell(id);
+  drawn.then(() => {
+    const node = onMap.view === view && onMap.selected === id && mapShows() && view.node(id);
+    if (node) bringInSight(node);
+  }, () => {});
+}
+
+// What the person does on the map wins over an item of the address that still waits to open: it
+// opens no more, and its name goes.
+function endWait() {
+  if (!arrival.pending) return;
+  arrival.pending = false;
+  writeName();
 }
 
 // The tree for a new answer: the open plugin and the selection (a block, or a link) stay while the
@@ -667,7 +776,7 @@ function askPair() {
     const card = onMap.selected;
     setCompare(null);
     drawPair();
-    if (!card && selectHook) selectHook(null);
+    if (!card) tell(null);
     reportError(error);
   });
 }
@@ -676,7 +785,7 @@ function askPair() {
 function refreshPair() {
   const card = onMap.selected;
   drawPair();
-  if (!card && onMap.pair && selectHook) selectHook("pair", { follow: true });
+  if (!card && onMap.pair) tell("pair", { follow: true });
 }
 
 // Draw again for a pair that came, went or got its answer, or a filter that came, changed or went:
@@ -692,7 +801,9 @@ function drawPair() {
   // Restoring folded groups or a different page can also hide the selection.
   if (onMap.selected && !shownIn(layoutNow(), onMap.selected)) onMap.selected = null;
   const drawn = drawMap();
-  if (card && !onMap.selected && selectHook) selectHook(onMap.pair ? "pair" : null);
+  if (card && !onMap.selected) tell(onMap.pair ? "pair" : null);
+  // A pair or a filter that comes or goes by a press takes the open card's name out, or back in.
+  writeName();
   return drawn;
 }
 
@@ -743,6 +854,10 @@ function newMap() {
     stepBack();
   });
   view.box.addEventListener("pointerdown", pressItem);
+  // Home again (goHome), the map gives up the room beside Details.
+  view.box.addEventListener("scroll", () => {
+    if (!view.box.scrollLeft && !floatingNow()) view.box.classList.remove("beside");
+  }, { passive: true });
   watchDrawer();
   return view;
 }
@@ -791,6 +906,7 @@ function removeLink(link) {
 // A press on a link selects it: its two ends light and its Details open. A second press lets go.
 // A link the tray draws (a preview, or leaving) is taken out of it instead.
 function pressLink(link) {
+  endWait();
   const key = linkKey(link);
   const row = rowOfLink(link);
   if (row) {
@@ -803,25 +919,40 @@ function pressLink(link) {
   }
   onMap.selected = key;
   drawMap();
-  if (selectHook) selectHook(key);
+  tell(key);
 }
 
-// Details closing (Escape, Close, another place) lets go of what the map selected.
+// Details closing (Escape, Close, another place) lets go of the item they were drawn for. Any other
+// one stays, and is named again: a panel that closes takes the name out (panel.js closePanel).
 let watching = false;
 function watchDrawer() {
   const drawer = $("#drawer");
   if (watching || !drawer) return;
   watching = true;
   new MutationObserver(() => {
-    if (!drawer.classList.contains("open") && onMap.selected) letGo();
+    if (drawer.classList.contains("open")) return;
+    goHome();
+    if (!onMap.selected) return;
+    if (onMap.selected === onMap.detailed) letGo();
+    else writeName();
   }).observe(drawer, { attributes: true, attributeFilter: ["class"] });
 }
 
+// Details closed: a map that scrolled beside them (map-page.js bringBeside) scrolls home, and gives
+// up the room once it is there. Where the person scrolled it in a small window stays.
+function goHome() {
+  const box = onMap.view && onMap.view.box;
+  if (!box || !box.classList.contains("beside")) return;
+  if (box.scrollLeft) box.scrollTo({ left: 0, behavior: scrolls() });
+  else box.classList.remove("beside");
+}
+
 // Draw the map as it is now. A press that opened a plugin draws its selection first and lights
-// its path once what it holds has come in.
+// its path once what it holds has come in. `arrives`: the draw opens the item of the address, which
+// comes into view in place of a match.
 // Two clients compared both take the selected look; once a pair's tree is drawn, the other clients
 // dim, and an open card lights its path on top.
-function drawMap({ motion = "move", lightLater = false } = {}) {
+function drawMap({ motion = "move", lightLater = false, arrives = false } = {}) {
   const { view, model, selected, pair } = onMap;
   if (!view) return Promise.resolve();
   const layout = layoutNow();
@@ -834,7 +965,7 @@ function drawMap({ motion = "move", lightLater = false } = {}) {
   const drawn = view.draw(model, layout, { selected: own.size ? selected : null, chosen: new Set(pair || []), lit: later ? base : lit, found: foundOnMap(onMap.found), open: onMap.open, motion });
   if (later) drawn.then(() => onMap.view === view && onMap.selected === selected && drawMap());
   // A search whose matches are all out of sight scrolls to the first one, once.
-  drawn.then(() => onMap.view === view && revealMatch("library", view.box, state.q), () => {});
+  drawn.then(() => onMap.view === view && revealMatch("library", view.box, state.q, { scroll: !arrives }), () => {});
   // A block dragged while the map draws again stays with the pointer.
   if (onMap.drag) follow(onMap);
   return drawn;
@@ -874,6 +1005,7 @@ function pressBlock(id) {
     foldOnMap(id);
     return;
   }
+  endWait();
   const { folded, unfolds } = onMap;
   onMap.folded = false;
   onMap.unfolds = false;
@@ -897,7 +1029,7 @@ function pressBlock(id) {
   if (!block) return;
   onMap.selected = id;
   drawMap({ lightLater: unfolds });
-  if (selectHook) selectHook(id);
+  tell(id);
 }
 
 // A press on a client (library-compare.js nextPair): a second client makes a pair with the one
@@ -912,7 +1044,7 @@ function pressClient(id) {
     setCompare(next.pair);
     drawPair();
   } else drawMap();
-  if (selectHook) selectHook(next.selected || (next.pair ? "pair" : null));
+  tell(next.selected || (next.pair ? "pair" : null));
 }
 
 // A press on a stack opens its group or turns its page, and Collapse folds the group (map.js
@@ -932,7 +1064,7 @@ function foldOnMap(id) {
 function letGo() {
   onMap.selected = null;
   drawMap();
-  if (selectHook) selectHook(onMap.pair && mapShows() ? "pair" : null);
+  tell(onMap.pair && mapShows() ? "pair" : null);
 }
 
 // The map is on the page now.
@@ -948,11 +1080,12 @@ export function letGoPair() {
 
 // Escape, or a press on empty map: the open card goes first, then the pair.
 function stepBack() {
+  endWait();
   if (onMap.selected) letGo();
   else if (onMap.pair) {
     setCompare(null);
     drawPair();
-    if (selectHook) selectHook(null);
+    tell(null);
   }
 }
 

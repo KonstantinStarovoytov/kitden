@@ -1736,3 +1736,54 @@ test('the comparison mirrors only offered items, in either direction, without mo
     await reset();
   }
 });
+
+// Another address is followed (library-map.js letGoForAddress): Details close, whatever they show,
+// and the address and the selection stay as they are.
+const { letGoForAddress } = await import('../../src/kitden/web/static/js/library-map.js');
+const { followHash } = await import('../../src/kitden/web/static/js/store.js');
+
+test('`keep` closes Details with a step open and keeps the selection', async () => {
+  await reset();
+  const box = await showMap();
+  press(node(box, 'block:item:p2'));
+  await flush();
+  press(node(drawer, 'action:Add to Codex…'));
+  await flush();
+  assert.equal(panelState.current.step, 'add');
+  const selected = { kind: 'skill', name: 'release-notes' };
+  state.selected = selected;
+  libraryDetails(null, { keep: true });
+  assert.equal(isPanelOpen(), false);
+  assert.deepEqual(state.selected, selected);
+  // A row's review goes too: it was opened over the old address.
+  press(node(box, 'block:item:h1'));
+  await flush();
+  panelState.current = { type: 'row-review' };
+  libraryDetails(null, { keep: true });
+  assert.equal(isPanelOpen(), false);
+  state.selected = null;
+  await reset();
+});
+
+test("another address closes the pair's Details and writes nothing", async () => {
+  await comparingMap(async ({ pressOn, answer }) => {
+    await pressOn('client:claude_code');
+    await pressOn('client:codex');
+    await answer(PAIR_ROWS);
+    assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
+    const written = [];
+    globalThis.history = { pushState: (_, __, hash) => written.push(hash), replaceState: (_, __, hash) => written.push(hash) };
+    try {
+      followHash('#library?view=map&attention=1', { before: letGoForAddress });
+      assert.equal(isPanelOpen(), false);
+      main.replaceChildren();
+      renderLibrary(main, { again: true });
+      await flush();
+      assert.deepEqual([state.compare, state.attention], ['', true]);
+      assert.deepEqual(written, []);
+    } finally {
+      delete globalThis.history;
+      state.attention = false;
+    }
+  });
+});

@@ -1882,7 +1882,8 @@ test("a plugin group's name opens the Library with that plugin, whose Details op
   assert.equal(name.getAttribute('aria-label'), 'plug: Details in the Library');
   assert.equal(byClass(headOf('own'), 'ctx-gname')[0].tagName, 'SPAN');
   await fire(name, 'click');
-  assert.equal(state.view, 'library');
+  await flush();
+  assert.deepEqual([state.view, state.mode], ['library', '']);
   assert.deepEqual(state.selected, { kind: 'plugin', name: 'plug@m' });
   assert.equal(arrival.pending, true);
 });

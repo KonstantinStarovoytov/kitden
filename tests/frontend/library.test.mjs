@@ -40,7 +40,7 @@ globalThis.fetch = (url) => new Promise((resolve) => {
   requests.push({ url, answer: (body) => resolve({ ok: true, status: 200, json: async () => body }) });
 });
 const { addChoiceButtons, addChoices, addName, scopeLine, cellHint, cellNode, emptyState, hiddenClients, hiddenLine, hideButton, loadLibrary, loadLibraryFor, noClients, noteFor, showSources, previewFor, setHidden, startAdd } = await import('../../src/kitden/web/static/js/library.js');
-const { data, freshness, hashFor, loadShared, parseHash, state } = await import('../../src/kitden/web/static/js/store.js');
+const { data, freshness, hashFor, loadShared, parseHash, state, visits } = await import('../../src/kitden/web/static/js/store.js');
 const { addToTray, cancelTray, keyFor, onTray, takeOut, tray } = await import('../../src/kitden/web/static/js/tray.js');
 const { syncTray } = await import('../../src/kitden/web/static/js/details.js');
 const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -404,7 +404,7 @@ test('a hide button saves the choice, asks again, then focuses the next column o
 });
 
 // Smooth changes: rows that stay slide from where they were, new rows rise in.
-const { raceSlow, rowMoves } = await import('../../src/kitden/web/static/js/library.js');
+const { linkPress, raceSlow, readyLibrary, rowMoves } = await import('../../src/kitden/web/static/js/library.js');
 
 test('rows that stay move from their old place; new rows are the ones that rise in', () => {
   const before = new Map([['a', 100], ['b', 140], ['c', 180]]);
@@ -417,6 +417,36 @@ test('a quick answer is waited for; a slow one is not', async () => {
   assert.equal(await raceSlow(new Promise((done) => setTimeout(done, 5)), 100), true);
   assert.equal(await raceSlow(new Promise((done) => setTimeout(done, 200)), 20), false);
   assert.equal(await raceSlow(Promise.reject(new Error('no')), 100), true); // an error is an answer too
+});
+
+test('a link that waits is dropped when the person moves on', async () => {
+  Object.assign(state, { view: 'overview', kind: 'plugin', show: 'mine', category: '', attention: false, project: '', q: '', selected: null });
+  // Every read is held: nothing answers before the link's 300 ms.
+  freshness.reloadStartedAt = performance.now();
+  requests.length = 0;
+  const choice = { kind: 'skill', show: 'mine', category: '', attention: false, q: '' };
+  const began = performance.now();
+  assert.equal(await readyLibrary(choice), true); // a slow read alone opens the page
+  assert.ok(performance.now() - began >= 290);
+  assert.ok(requests.some((r) => r.url.startsWith('/api/library-list')));
+  assert.ok(requests.some((r) => r.url.startsWith('/api/library-map')));
+  // Another page, also when they are back before the read ends.
+  const away = readyLibrary(choice);
+  visits.n += 1;
+  assert.equal(await away, false);
+  // Another project on the same page.
+  const switched = readyLibrary(choice);
+  state.project = 'b';
+  assert.equal(await switched, false);
+  state.project = '';
+  // Another such link: only the newer one opens.
+  assert.deepEqual(await Promise.all([readyLibrary(choice), readyLibrary(choice)]), [false, true]);
+  // A press that waits for something else first counts from the press.
+  const still = linkPress();
+  visits.n += 1;
+  assert.equal(await readyLibrary(choice, still), false);
+  const older = linkPress();
+  assert.deepEqual(await Promise.all([readyLibrary(choice), readyLibrary(choice, older)]), [true, false]);
 });
 
 test('an Add names its scope when a project is picked', () => {

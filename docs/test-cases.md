@@ -15,7 +15,7 @@ How to read it:
 
 ## Overview
 
-13 cases with a test · 4 with no test yet.
+16 cases with a test · 3 with no test yet.
 
 <details>
 <summary><b>Cards, worst first</b> · 8</summary>
@@ -160,7 +160,7 @@ How to read it:
 |---|---|---|
 | 1 | Setup: the medium sample with dup-skill in ~/.claude/skills and ~/.cursor/skills | — |
 | 2 | Open the Overview | The dup-skill card says "Two copies" |
-| 3 | Press **Keep one…** on that card | Details mention dup-skill; the dup-skill row is on screen; **Copies in Cursor** has 2 items, naming ~/.claude/skills and ~/.cursor/skills |
+| 3 | Press **Keep one…** on that card | Details mention dup-skill; the dup-skill card is on screen; **Copies in Cursor** has 2 items, naming ~/.claude/skills and ~/.cursor/skills |
 
 </details>
 <details>
@@ -189,7 +189,8 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with dup-skill in ~/.claude/skills and ~/.cursor/skills | — |
-| 2 | Open the Overview; press **Keep one…** on the dup-skill card | The card says "Two copies"; the dup-skill row in the Library says "Cursor loads it twice" |
+| 2 | Open the Overview; press **Keep one…** on the dup-skill card | The card says "Two copies" |
+| 3 | Open the Library's List | The dup-skill row says "Cursor loads it twice" |
 
 </details>
 
@@ -214,11 +215,57 @@ How to read it:
 </details>
 
 <details>
-<summary><b>No test yet</b> · 4</summary>
+<summary><b>Notes</b> · 3</summary>
+
+<details>
+<summary>O14. A note opens the card it is about</summary>
+
+**Why:** the note would open another skill of the same name<br>
+**Test:** `test_library_links.py::test_a_note_opens_the_card_it_is_about`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: brainstorming in superpowers and in pr-review; superpowers' planning in a folder alias-folder; pr-review's folder planning holds different-skill; an older superpowers with old-skill; Claude Code's settings cannot be read | — |
+| 2 | Press **Show N notes**, open the folded rows, press the note on brainstorming | The Library's map; superpowers' brainstorming is selected; its Details open first; the address names it |
+| 3 | Reload | The same |
+| 4 | Do the same with the notes on planning and different-skill | superpowers' alias-folder; pr-review's planning |
+
+</details>
+<details>
+<summary>O15. A note whose item has no card on the map opens the List</summary>
+
+**Why:** the note would open another item, or nothing<br>
+**Test:** `test_library_links.py::test_a_note_kitden_cannot_place_opens_the_list`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: as O14 | — |
+| 2 | Press the note on old-skill | The Library's List; the address names old-skill; no other item's Details show |
+
+</details>
+<details>
+<summary>O16. The note on the Claude account opens the List</summary>
+
+**Why:** the person would not learn where the account's plugins are kept<br>
+**Test:** `test_library_links.py::test_the_account_note_opens_the_list`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Overview; press **Show N notes**, then the note on Claude account plugins and connectors | The Library's List; Details say "Stored in your Claude account." |
+| 2 | Reload | The same |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>No test yet</b> · 3</summary>
 
 - **Can improve**: the "servers can move" card and **Open in Gateway**
 - **Connect** on a card for a client the gateway does not reach
-- **Show N notes (nothing to fix)**
 - **Your setup** map: pointing at a card shows it there
 
 </details>
@@ -480,7 +527,7 @@ How to read it:
 
 ## Library
 
-90 cases with a test · 8 with no test yet.
+107 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -496,7 +543,7 @@ How to read it:
 |---|---|---|
 | 1 | Open Context; then the Library's plugin list with superpowers picked | Details show "superpowers" and "In Claude Code's skill list: 2 skills · " |
 | 2 | Press **Show in Context** | Context opens; the superpowers group is open and its toggle has focus |
-| 3 | Press the group's name (**superpowers: Details in the Library**) | The Library opens; Details show "superpowers" |
+| 3 | Press the group's name (**superpowers: Details in the Library**) | The Library's map opens; the superpowers card is selected; Details show "superpowers" |
 
 </details>
 <details>
@@ -1869,6 +1916,252 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Open the Library map, then the List | The head has **+ Add**, **Map** and **List** only |
 | 2 | On the List pick **Docs** in **Task** | The Kit's action stands in the toolbar; the head is the same |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>An item in the address</b> · 12</summary>
+
+<details>
+<summary>L129. Leaving the map leaves Context its client</summary>
+
+**Why:** a visit to the map, or a client pressed there, would change the client Context shows<br>
+**Test:** `test_library_address.py::test_leaving_the_map_leaves_context_its_client`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context; press **Cursor**; open **Library** in the rail; press **Codex** | The address names Codex |
+| 2 | Open **Context** in the rail | **Cursor** is pressed; the address names Cursor, not Codex |
+| 3 | Go Back | The Library's address names Codex |
+| 4 | Go Back again | Context's address names Cursor; **Cursor** is pressed |
+| 5 | In a new browser, `/api/library-map` fails from the start. Open Context on Codex, then **Library** in the rail | **Retry** shows; the address names no item |
+| 6 | Let the read work; press **Retry**; open superpowers; press **Show in Context** | Context opens on **Claude Code**, the client the link names |
+
+</details>
+<details>
+<summary>L130. A followed address stays as it is</summary>
+
+**Why:** Back would write the old item, pair or project into another entry, or leave its Details open<br>
+**Test:** `test_library_address.py::test_a_followed_address_stays_as_it_is`, `test_library_address.py::test_a_review_closed_in_a_narrow_window_leaves_the_client_its_name`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | On the map press **Claude Code**, then **Codex** | The pair's Details open; the address has `compare=` |
+| 2 | Edit the address to atlas's map; its reads are held, then let go | Details close at once; the address is atlas's while the reads are held and after |
+| 3 | Press **Codex**; edit the address to the List with superpowers picked, its reads held, then let go | The same; then superpowers' Details open |
+| 4 | Go Back twice, then Forward, each with Details open and the reads held | The same for each entry |
+| 5 | Edit the address to `#library`, then `#library?task=code-review`; open a card; go Back, then Forward | Each address is as it was; no card is open |
+| 6 | On a new page put a change in the tray; make the window 900 px wide; press **Codex**, **Show changes**, then **Close** | **Codex** stays selected; the address names it |
+
+</details>
+<details>
+<summary>L131. A redraw of the map keeps the focus</summary>
+
+**Why:** a person on the keyboard would lose their place after a rescan<br>
+**Test:** `test_library_address.py::test_a_redraw_of_the_map_keeps_the_focus`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | On the map press **Rescan**; the map's read is held; put the focus on **Codex** | — |
+| 2 | Let the read answer | The map draws again; **Codex** has the focus |
+
+</details>
+<details>
+<summary>L132. An address opens an item inside a folded stack</summary>
+
+**Why:** a copied link would open the plain map, or a card out of sight<br>
+**Test:** `test_library_address.py::test_an_address_opens_an_item_inside_a_folded_stack`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In a 1280×500 window open the map's address with `sel=skill:zz-last`, a skill on the last page of a folded stack | Its Details open; its card is selected and all in sight; the demo-market stack stays folded |
+| 2 | Press **Close** | The card has the focus |
+
+</details>
+<details>
+<summary>L133. A press is kept by reload and Back</summary>
+
+**Why:** a reload or Back would lose the open item, or each press would add a step to Back<br>
+**Test:** `test_library_address.py::test_a_press_is_kept_by_reload_and_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open demo-market; press superpowers, its skill brainstorming, then **Codex**; reload after each | The address names each one; the reload opens the same Details; no history entry is added |
+| 2 | Open **Overview** in the rail; go Back | Codex's Details open |
+| 3 | Open **Overview**, then **Library** in the rail | The map with no Details; the address names no item |
+
+</details>
+<details>
+<summary>L134. A name with no item leaves the plain map</summary>
+
+**Why:** an old link would leave a wrong name in the address, or keep other Details open<br>
+**Test:** `test_library_address.py::test_a_name_with_no_item_leaves_the_plain_map`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the map's address with `sel=skill:gone` | The plain map; the address names no item |
+| 2 | Follow `sel=skill:zz-last`, then `sel=skill:zy-0` | Each one's Details open and take the focus |
+| 3 | Follow `sel=skill:gone` | Details close; the focus is not left in them |
+| 4 | Follow `sel=skill:zz-last`; press **Close** | Its card has the focus |
+
+</details>
+<details>
+<summary>L135. A pair or a filter in the address wins over an item</summary>
+
+**Why:** two things would be open at once, and the address would say a third<br>
+**Test:** `test_library_address.py::test_a_pair_or_a_filter_in_the_address_wins_over_an_item`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the map's address with `compare=claude_code,codex` and an item; reload | Both clients are selected; no Details; the address keeps the pair and names no item |
+| 2 | The same with `task=code-review` | The filter's chip shows; no Details; the address keeps the task and names no item |
+
+</details>
+<details>
+<summary>L136. Back to another project never shows the old Details</summary>
+
+**Why:** a switch in the old Details would act on the wrong project<br>
+**Test:** `test_library_address.py::test_back_to_another_project_never_shows_the_old_details`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Follow four addresses: atlas with superpowers, website with zy-0, atlas with zy-0, website with no item | Each opens its item, the last none |
+| 2 | Go Back through them, the map's read held each time | Details close at once; once the read is in, the entry's item opens |
+| 3 | Open **Commands…** in superpowers' Details; go Forward through them, the read held | The same; the last entry shows no Details and names no item |
+| 4 | In a new tab open atlas with superpowers; let the map's read fail; follow website with zy-0 | **Retry** shows; no Details; the address still names zy-0 |
+| 5 | Let the read work; press **Retry** | zy-0's Details open |
+
+</details>
+<details>
+<summary>L137. A Rescan neither drops nor reopens Details</summary>
+
+**Why:** a rescan would close what the person reads, or open what they closed<br>
+**Test:** `test_library_address.py::test_a_rescan_neither_drops_nor_reopens_details`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Follow `sel=skill:zz-last`; press **Rescan** | Its Details and its name stay |
+| 2 | Press **Rescan** with `/api/context` held; follow `sel=skill:zy-0`; let the read answer | zy-0's Details open and stay |
+| 3 | Press **Close**, then **Rescan** | Details stay closed; the address names no item |
+| 4 | In a new tab the map's read fails on **Rescan**; follow `sel=skill:zz-last` | No Details; the address still names zz-last |
+| 5 | Let the read work; press **Rescan** | zz-last's Details open |
+
+</details>
+<details>
+<summary>L138. An address goes between the List and the map</summary>
+
+**Why:** the Details of one view would stay over the other<br>
+**Test:** `test_library_address.py::test_an_address_goes_between_the_list_and_the_map`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | With superpowers open on the map, follow the List's address with zz-last | That row's Details open |
+| 2 | Follow the map's address with no item | No Details |
+| 3 | Follow the List's address again, then the map's with zy-0 | zy-0's Details open; its card is selected |
+
+</details>
+<details>
+<summary>L139. An item in a narrow window</summary>
+
+**Why:** on a phone the focus would be lost, or the page would scroll sideways<br>
+**Test:** `test_library_address.py::test_an_item_in_a_narrow_window`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In a 390×800 window follow `sel=skill:zz-last`, then `sel=skill:zy-0`; press **Close** | Each opens in the drawer; then zy-0's card has the focus |
+| 2 | Follow `sel=skill:zz-last`, `sel=client:codex`, then `sel=client:cursor` | The drawer closes; each client is selected and has the focus |
+| 3 | Press **Codex**, then **Cursor** | A pair, then **Codex** alone; the address names Codex |
+| 4 | Look at the page's width | It does not scroll sideways |
+
+</details>
+<details>
+<summary>L140. Details do not cover the item an address opens</summary>
+
+**Why:** the card the link is about would sit under its own Details<br>
+**Test:** `test_library_address.py::test_details_do_not_cover_the_item_an_address_opens`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In a 1024×800 window follow the address of superpowers' skill brainstorming | Its Details open; the map scrolls until they do not cover the card |
+| 2 | Press **Close** | The map is back at its left edge |
+
+</details>
+<details>
+<summary>L141. See it on the map in Changes opens the Library's map</summary>
+
+**Why:** the person would land on a list, not on the card<br>
+**Test:** `test_library_address.py::test_see_it_on_the_map_from_changes`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Turn superpowers off for all projects; **Apply**; open **Changes**; click the row; **See it on the map** | The map; superpowers is selected; its Details open |
+| 2 | Go **Back** | Changes shows |
+
+</details>
+<details>
+<summary>L142. A client on the Gateway opens on the Library's map</summary>
+
+**Why:** the person would have to find the client again<br>
+**Test:** `test_library_address.py::test_a_client_on_the_gateway_opens_on_the_library_map`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | On the Gateway's map press **Codex**, then **See what it loads in Library** | The Library's map; Codex is selected; its Library Details open |
+
+</details>
+<details>
+<summary>L143. A link from a page opened first has the filter</summary>
+
+**Why:** the filter would be missing until the next visit<br>
+**Test:** `test_library_address.py::test_a_link_from_a_cold_context_has_the_filter`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Load the page on Context; press superpowers' name | The Library's map; superpowers is selected; its Details open; **Filter** shows |
+
+</details>
+<details>
+<summary>L144. A slow link does not pull the person back</summary>
+
+**Why:** a late answer would take the person off the page they went to<br>
+**Test:** `test_library_address.py::test_a_slow_link_does_not_pull_the_person_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | The Library's rows are held back; press **Keep one…** on the zz-last card; go to Changes at once | Changes shows |
+| 2 | Let the rows come | Still Changes |
+
+</details>
+<details>
+<summary>L145. A change to Codex's own skill opens the built-in card</summary>
+
+**Why:** the project's own skill of the same name would open instead<br>
+**Test:** `test_library_links.py::test_a_change_to_a_built_in_skill_opens_the_built_in_card`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the project atlas has its own skill-installer; Codex has one built in | — |
+| 2 | Turn the built-in one **Off** for all projects; **Apply**; pick atlas; open **Changes**; click the row; **See it on the map** | The built-in card is selected; its Details open; the address says `sel=built_in:skill-installer` |
+| 3 | Press the project's card; reload | The project's card is selected, with its own Details; the address says `sel=skill:skill-installer` |
 
 </details>
 
@@ -6330,7 +6623,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Apply and Undo
 
-13 cases with a test · 5 with no test yet.
+13 cases with a test · 4 with no test yet.
 
 <details>
 <summary><b>Apply after a restart</b> · 2</summary>
@@ -6560,11 +6853,10 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>No test yet</b> · 5</summary>
+<summary><b>No test yet</b> · 4</summary>
 
 - **Apply all** fails: the tray names the change and every file is put back
 - Undo stops when it would overwrite newer edits
-- **See it on the map** from Changes
 - An app writes a removed server back: the review warns
 - Reload or close with a waiting preview: the browser asks first
 
