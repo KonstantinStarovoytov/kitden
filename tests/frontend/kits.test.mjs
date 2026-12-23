@@ -246,9 +246,8 @@ const made = (data, status = 200) => ({ ok: status === 200, status, data });
 function sharing() {
   const views = [];
   const { asks, post } = route();
-  let clock = 10;
-  const session = shareSession({ show: (view) => views.push(view), post, now: () => clock });
-  return { views, asks, session, at: (time) => { clock = time; } };
+  const session = shareSession({ show: (view) => views.push(view), post });
+  return { views, asks, session };
 }
 
 test('the items to share are what the client loads here, once each, plugins and skills only', () => {
@@ -308,7 +307,7 @@ test('an answer made in a scan or after a failed one gives no document', async (
   const none = { detail: 'None of these items can be shared.', excluded: [] };
   for (const [fact, view] of [['rescanning', { stale: true }], ['scan_failed', { stale: true, scanFailed: true }]]) {
     for (const [data, status] of [[doc, 200], [none, 422]]) {
-      const { views, asks, session, at } = sharing();
+      const { views, asks, session } = sharing();
       session.hold({ project: 'p1', client: 'claude_code' });
       session.addMany([item.review]);
       session.ask();
@@ -316,10 +315,9 @@ test('an answer made in a scan or after a failed one gives no document', async (
       await settle();
       assert.equal(session.kit, null);
       assert.deepEqual(views.at(-1), { ...shareState(made(data, status)), ...view });
-      // A read that began after the ask will ask again by itself.
+      // A read that began before the ask changes nothing.
+      session.read();
       session.ask();
-      at(20);
-      session.read(15);
       asks[1].resolve(made({ ...data, [fact]: true }, status));
       await settle();
       assert.equal(session.kit, null);
@@ -370,27 +368,26 @@ test('a pick, a removal, another project or client, or a newer ask drops the doc
 });
 
 test('a read of the setup after the ask makes the document stale: it is not downloaded', async () => {
-  const { views, asks, session, at } = sharing();
+  const { views, asks, session } = sharing();
   session.hold({ project: 'p1', client: 'claude_code' });
   session.addMany([item.review]);
+  // One before the ask changes nothing; one after it does.
+  session.read();
   session.ask();
   asks[0].resolve(made({ kit: KIT, shared: [{ item: ids.review, label: null }], excluded: [] }));
   await settle();
-  session.read(5);
   assert.equal(session.kit, KIT);
-  session.read(20);
+  session.read();
   assert.equal(views.at(-1).stale, true);
   assert.equal(session.kit, null);
   // One that began while it was asked: stale when it comes.
-  at(30);
   session.ask();
-  session.read(40);
+  session.read();
   asks[1].resolve(made({ kit: KIT, shared: [], excluded: [] }));
   await settle();
   assert.equal(views.at(-1).stale, true);
   assert.equal(session.kit, null);
   // Asked again after it: fresh.
-  at(50);
   session.ask();
   asks[2].resolve(made({ kit: KIT, shared: [], excluded: [] }));
   await settle();
@@ -403,6 +400,26 @@ test('a read of the setup after the ask makes the document stale: it is not down
   await settle();
   assert.equal(views.length, before);
   assert.equal(session.kit, null);
+});
+
+// The browser's clock may give the ask and the read the same time: their order counts.
+test('a read of the setup heard right after the ask makes the document stale', async (t) => {
+  t.mock.method(performance, 'now', () => 10);
+  const { views, asks, session } = sharing();
+  session.hold({ project: 'p1', client: 'claude_code' });
+  session.addMany([item.review]);
+  session.ask();
+  session.read();
+  asks[0].resolve(made({ kit: KIT, shared: [], excluded: [] }));
+  await settle();
+  assert.deepEqual([views.at(-1).stale, session.kit], [true, null]);
+  // The same for a document already shown.
+  session.ask();
+  asks[1].resolve(made({ kit: KIT, shared: [], excluded: [] }));
+  await settle();
+  assert.equal(session.kit, KIT);
+  session.read();
+  assert.deepEqual([views.at(-1).stale, session.kit], [true, null]);
 });
 
 test('what is shared and left out is drawn from text nodes, in the server words', () => {

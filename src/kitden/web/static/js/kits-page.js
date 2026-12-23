@@ -30,34 +30,34 @@ const TITLE = "Kits";
 const FROM_SKILLS = "From your skills";
 const KIND_MARKS = { "ui-design": "palette", "code-review": "git-pull-request", testing: "clipboard-check", docs: "book-open", automation: "cog", other: "sparkles" };
 
-// What the page is made from: the Library's rows and map of one project. `at`: when the latest read
-// of them began, `gotAt`: when the read of the answer on screen did. `stale`: the setup was read
-// again since; the old answer stays on screen until the new one is in. `turn` drops an answer to an
-// older read.
+// What the page is made from: the Library's rows and map of one project. `at`: the last start heard
+// (`lastStart`) when the latest read of them began, `gotAt`: the same for the answer on screen.
+// `stale`: the setup was read again since; the old answer stays on screen until the new one is in.
+// `turn` drops an answer to an older read.
 const place = { project: null, got: null, gotAt: -1, at: -1, failed: false, stale: true, running: null, turn: 0 };
-// When the last scan or read of the setup started.
-let startedAt = 0;
+// The last start of a scan or a read of the setup heard (store.js readStarts).
+let lastStart = 0;
 
 // The rows on screen are `project`'s and of now: no scan runs, and they were read after the last
 // start, which a read of the setup followed.
 const fresh = (project) => !scan.asked && !scan.running && place.project === project && Boolean(place.got)
-  && place.gotAt >= startedAt && freshness.reloadStartedAt >= startedAt;
+  && place.gotAt === lastStart && freshness.reloadStart === lastStart;
 
-onReadStart((at) => {
-  startedAt = at;
+onReadStart((start) => {
+  lastStart = start;
   notePlace();
   if (opened) readOpened(opened);
   if (draft) {
     draft.quiet.hold();
-    draft.session.read(at);
+    draft.session.read();
     updateBuilder(draft);
   }
   for (const card of $$("#main .kit-card[data-start]")) card.setAttribute("aria-disabled", "true");
 });
-onRead((began) => {
-  if (place.at < began) place.stale = true;
+onRead((start) => {
+  if (place.at < start) place.stale = true;
   // A read that a newer start overtook compares nothing: the read of that start does.
-  if (opened && began >= startedAt) comparedAgain(opened);
+  if (opened && start === lastStart) comparedAgain(opened);
   // The page may be drawn later, or not at all when another read failed: the Kit waits for its rows.
   if (state.view === "kits" && startProject() && !kitTrouble()) wantPlace(state.project);
 });
@@ -75,7 +75,7 @@ function readPlace(project) {
   if (place.project !== project) Object.assign(place, { project, got: null, stale: true });
   if (!place.stale) return place.running || Promise.resolve(place.got);
   const turn = ++place.turn;
-  const began = performance.now();
+  const began = lastStart;
   const done = (got) => {
     if (turn !== place.turn) return null;
     Object.assign(place, { got, gotAt: began, failed: !got, running: null });

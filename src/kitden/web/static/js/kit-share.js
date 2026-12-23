@@ -153,18 +153,18 @@ export function shareState(answer) {
 // chosen for some of them. `show(view)` hears each state; `post` is postJson. `hold` sets the place,
 // and `addMany`, `remove` and `clear` change the picks: each is one update, never a request. A
 // change of the picks or a newer ask drops the document, and an answer to an older ask is dropped.
-// `read(began)`: a read of the setup that began after the ask marks the document stale; it cannot
-// be downloaded then. So does the server, when it made the answer while a scan ran or after one that
-// failed (`scanFailed`). `files` (Include files, off on each new review) and `name` go in the request
-// only while the switch is on; a switch drops the document, and so does a rename of a Kit with files.
-export function shareSession({ show, post = postJson, now = () => performance.now() }) {
+// `read()`: a read of the setup begins now. The document is stale, and so is one still being asked
+// when it comes: it cannot be downloaded then. It goes by the order of the calls, as in kits.js. The
+// server makes one stale too, when it made the answer while a scan ran or after one that failed
+// (`scanFailed`). `files` (Include files, off on each new review) and `name` go in the request only
+// while the switch is on; a switch drops the document, and so does a rename of a Kit with files.
+export function shareSession({ show, post = postJson }) {
   let project = "";
   let client = "";
   let items = null;
   const picked = new Set();
   const chosen = new Map();
   let turn = 0;
-  let askedAt = 0;
   let late = false;
   let last = null;
   let files = false;
@@ -178,7 +178,6 @@ export function shareSession({ show, post = postJson, now = () => performance.no
   async function ask(download) {
     const mine = ++turn;
     if (!project || !picked.size) return;
-    askedAt = now();
     late = false;
     say({ state: "loading" });
     const body = { project, client, items: [...picked] };
@@ -256,8 +255,8 @@ export function shareSession({ show, post = postJson, now = () => performance.no
       turn += 1;
       last = null;
     },
-    read(began) {
-      if (!last || began <= askedAt) return;
+    read() {
+      if (!last) return;
       if (last.state === "loading") late = true;
       else if (["doc", "none"].includes(last.state) && !last.stale) say({ ...last, stale: true });
     },
@@ -750,8 +749,8 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
   };
   const listen = () => {
     panelState.current = { type: "share" };
-    const starts = onReadStart((at) => {
-      session.read(at);
+    const starts = onReadStart(() => {
+      session.read();
       hold();
     });
     const ends = onRead(hold);
