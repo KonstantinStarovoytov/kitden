@@ -1925,6 +1925,36 @@ def test_a_slow_preview_keeps_its_button_and_the_focus(browser, kit_site, end):
         expect(key(page, "kits:check")).to_be_focused()
 
 
+@pytest.mark.parametrize("to", ["kits:replace", "kits:opened-client", "kits:want-all", "nothing"])
+def test_a_slow_preview_leaves_the_focus_where_the_person_moved_it(browser, kit_site, to):
+    before = tree(kit_site.home)
+    with kit_tab(browser, kit_site) as page:
+        applied = asks_to(page, "/apply")
+        open_checked(page, kit_site.kit, "tidy")
+        held = hold(page, f"**{BATCH}")
+        key(page, "kits:preview").focus()
+        page.keyboard.press("Enter")
+        wait_held(page, held)
+        if to == "nothing":
+            page.evaluate("document.activeElement.blur()")
+        else:
+            key(page, to).focus()
+        with answer_to(page, BATCH):
+            let_go(page, f"**{BATCH}", held)
+        expect(tray_apply(page)).to_be_visible()
+        expect(state_of(page, "tidy")).to_have_text("In preview")
+        page.wait_for_timeout(300)
+        if to == "nothing":
+            expect(tray_apply(page)).to_be_focused()
+            return
+        expect(key(page, to)).to_be_focused()
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(500)
+        assert applied == []
+        expect(tray_apply(page)).to_have_text("Apply")
+    assert tree(kit_site.home) == before
+
+
 @pytest.mark.parametrize("way", ["file", "project", "shelf"])
 def test_a_late_preview_answer_does_not_take_the_focus(browser, kit_site, way):
     other = kit_site.tmp / "other.json"

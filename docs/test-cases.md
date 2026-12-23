@@ -2200,7 +2200,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-151 cases with a test · 0 with no test yet.
+152 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -3364,7 +3364,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>An opened Kit</b> · 66</summary>
+<summary><b>An opened Kit</b> · 67</summary>
 
 <details>
 <summary>K86. An opened Kit keeps every row in file order</summary>
@@ -4225,6 +4225,20 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K86, the file open. Hold Enter down on **Compare again**; let go | One comparison |
+
+</details>
+<details>
+<summary>K152. A slow preview leaves the focus where the person moved it</summary>
+
+**Why:** an Enter meant for another control would apply a change<br>
+**Test:** `test_kits_opened.py::test_a_slow_preview_leaves_the_focus_where_the_person_moved_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked and checked. Press Enter on **Preview (1)** while the answer is held; move the focus to **Replace file…**, the client or the button before the words; the answer comes | tidy says In preview; the focus stays |
+| 2 | Press Enter | Nothing is applied |
+| 3 | The same, with the focus on nothing when the answer comes | Focus on **Apply** |
 
 </details>
 

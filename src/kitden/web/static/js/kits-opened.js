@@ -257,10 +257,15 @@ function footNodes(opened) {
   const cancel = stepButton(opened, CANCEL, canCheck, () => session.cancel(), "btn");
   cancel.dataset.focus = "kits:cancel";
   const canPreview = () => ready(opened.view) && opened.view.ready;
-  // The checked skills join the tray. The focus goes to its Apply only when they did and their
-  // check still stands: the person may be elsewhere by then.
+  // The checked skills join the tray. The focus goes on to its Apply when they did and their check
+  // still stands, but only from Preview or from nothing: an Enter meant for another control must not
+  // apply. `passedTo`: where update() put the focus as Preview went, right before the answer is said.
+  let passedTo = null;
   const toTray = async () => {
-    if (await session.preview()) $('#dock [data-focus="tray:apply"]')?.focus({ preventScroll: true });
+    passedTo = null;
+    if (!await session.preview()) return;
+    const at = document.activeElement;
+    if (!at || !at.isConnected || [document.body, preview, passedTo].includes(at)) $('#dock [data-focus="tray:apply"]')?.focus({ preventScroll: true });
   };
   const preview = stepButton(opened, "", canPreview, toTray, "btn primary");
   preview.dataset.focus = "kits:preview";
@@ -272,7 +277,11 @@ function footNodes(opened) {
   const node = el("div", "kit-build-foot");
   node.append(refs, row);
 
+  // The focus went on from `had`, which went, to `next`.
+  const passed = (had, next) => { if (had === preview && inTray) passedTo = next; };
+
   let drawnRefs = "";
+  let inTray = false; // every pick is in the tray
   const update = () => {
     const { view, compared, scanFailed } = opened;
     const { blocked, step } = view;
@@ -286,8 +295,8 @@ function footNodes(opened) {
     confirm.hidden = cancel.hidden = blocked || !online;
     turnOff(check, !canPick());
     for (const press of [confirm, cancel]) turnOff(press, !canCheck());
-    const passed = (view.results || []).filter((row) => row.id && view.picked.includes(row.ordinal));
-    const inTray = passed.length > 0 && passed.every((row) => waits(session, row));
+    const adds = (view.results || []).filter((row) => row.id && view.picked.includes(row.ordinal));
+    inTray = adds.length > 0 && adds.every((row) => waits(session, row));
     preview.hidden = blocked || inTray || !(view.ready || view.previewing);
     write(preview, `Preview (${view.picked.length})`);
     turnOff(preview, !canPreview());
@@ -299,7 +308,7 @@ function footNodes(opened) {
     drawnRefs = key;
     refs.hidden = !asked.length;
   };
-  return { node, all, steps: [confirm, preview, check], update };
+  return { node, all, steps: [confirm, preview, check], passed, update };
 }
 
 // The empty places of three rows, while a first answer is out.
@@ -335,6 +344,7 @@ function update(opened) {
   if (inside && !seen(had)) {
     const near = at < 0 ? [] : [...nodes.parts.slice(at), ...nodes.parts.slice(0, at).reverse()].map((part) => part.plus);
     [...near, ...nodes.foot.steps, nodes.foot.all, nodes.replace].find(seen)?.focus({ preventScroll: true });
+    nodes.foot.passed(had, document.activeElement);
   }
 }
 
