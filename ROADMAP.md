@@ -1,11 +1,18 @@
 # Kitden roadmap
 
-Last updated: 2026-12-23
+Last updated: 2026-12-24
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
 
 ## Done
+
+### Not yet released
+
+- **The README starts with "Skills not triggering?":** it says in one sentence what Kitden
+  does, shows `kitden demo` first, and gives the comparison of two clients and Kits a part and
+  a picture each. It no longer says that every change can be undone or that everything stays
+  on your computer: backups stay 30 days, and Kitden goes online for what you open.
 
 ### 2.1.0
 

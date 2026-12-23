@@ -1,5 +1,5 @@
-"""The README's pictures, played on the real page with Playwright: three stills and two short
-animations (one of them, `pick`, is for posts).
+"""The README's pictures and three kept for posts, played on the real page with Playwright:
+stills and short animations. docs/readme-media.md says which is which.
 
 Used by scripts/record_readme.py, which starts a fresh page for each one. An animated scene is
 set up first, then filmed: the page runs on a paused clock that moves one frame at a time, and
