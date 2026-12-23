@@ -17,7 +17,7 @@
 // loses no focus and stops no arrow on its way.
 import { button, el, icon, reportError } from "./dom.js";
 import {
-  DOWNLOAD, FROM_GITHUB, githubNotice, INCLUDE_FILES, LINK_FACT, linkSharing, NAME_LABEL, nameWords, NO_ITEMS, saveKit,
+  clearFoot, DOWNLOAD, FROM_GITHUB, githubNotice, INCLUDE_FILES, LINK_FACT, linkSharing, NAME_LABEL, nameWords, NO_ITEMS, saveKit,
   SHARE_LINK, usableName,
 } from "./kit-share.js";
 import { KIT_WORDS, rowButton } from "./kit-draft.js";
@@ -386,6 +386,7 @@ function bodyNodes(kit) {
   const foot = footNodes(kit, all);
   // How much of the window's end the foot covers: a row reached by Tab stops above it (style.css).
   new ResizeObserver(() => grid.style.setProperty("--kit-foot", `${foot.node.offsetHeight}px`)).observe(foot.node);
+  clearFoot(grid);
 
   const update = () => {
     const was = shown;

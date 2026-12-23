@@ -393,9 +393,11 @@ function leaveOpened(card) {
   dropOpen();
   render();
   focusOn(card);
-  // No such card with All projects: the first control there is, else the page itself.
+  // No such card with All projects: the first control there is, else the page itself. In Safari the
+  // page has the focus after a click on a button.
   const main = $("#main");
-  if (!main.contains(document.activeElement)) ($("button:not(:disabled)", main) || main).focus({ preventScroll: true });
+  const at = document.activeElement;
+  if (at === main || !main.contains(at)) ($("button:not(:disabled)", main) || main).focus({ preventScroll: true });
 }
 
 function dropOpen() {

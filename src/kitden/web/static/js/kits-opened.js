@@ -16,6 +16,7 @@
 // (`nodes.parts`: the rows on screen).
 import { IN_PREVIEW } from "./details.js";
 import { $, button, el, icon, pageWaits, reportError, withFocusKey } from "./dom.js";
+import { clearFoot } from "./kit-share.js";
 import {
   CANCEL, canTick, CHECK, CHECKED, checkWords, clientPill, clientsHere, COMPARE_AGAIN, CONFIRM, fileInput, GITHUB_READ, kitBody, KIND_ICONS, KIND_WORDS, KIT_TITLE,
   kitSession, LINK_LABEL, linkReading, offersCheck, OPEN, readKitFile, refCount, refsBlock, REPLACE, resultBlock, rowLook, SCAN_FAILED, startProject,
@@ -179,6 +180,7 @@ function makeNodes(opened, leave, link) {
   const foot = footNodes(opened);
   // How much of the window's end the foot covers: a row reached by Tab stops above it (style.css).
   new ResizeObserver(() => grid.style.setProperty("--kit-foot", `${foot.node.offsetHeight}px`)).observe(foot.node);
+  clearFoot(grid);
   return { back, head, title, compare, replace, pill, byLink, say, heads, theirs, list, grid, foot, client: null, parts: [], body: null };
 }
 

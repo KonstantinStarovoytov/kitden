@@ -462,11 +462,12 @@ export function shareRow(item, words, extra = null) {
   return node;
 }
 
-// A part reached by keys comes out from under the foot (style.css .share-foot). Firefox scrolls
-// a focused part only once it leaves the scroller, not when the foot covers it. WebKit's
+// A part of `body` reached by keys comes out from under the top bar and the foot: this review's
+// (style.css .share-foot), or the Kits page's, which its rows' scroll margin keeps clear. Firefox
+// scrolls a focused part only once it leaves the scroller, not when a bar covers it. WebKit's
 // scrollIntoView leaves out the scroller's scroll-padding (checked 2026-12-21, WebKit 27.2), so
-// what the foot still covers, and the gap above it (--foot-pad), is scrolled by hand.
-function clearFoot(body) {
+// what this review's foot still covers, and the gap above it (--foot-pad), is scrolled by hand.
+export function clearFoot(body) {
   body.addEventListener("focusin", (event) => {
     const part = event.target;
     if (!part.matches(":focus-visible") || part.closest(".share-foot")) return;
