@@ -409,61 +409,60 @@ apart from the one on **Kits**, and a reload ends it too. The file holds no task
 server.
 
 To try both halves with no network, make a Kit from your own setup without **Download from
-GitHub**, then run `kitden demo` and open the file there: **+ Add → On this computer → Open a Kit…**,
-pick the file, read the rows, then **Close**. Your setup and the demo stay as they were. The
-demo has one public skill of its own, `code-review`, so a Kit made in the demo names it; the
-rest are left out, each with the reason.
+GitHub**, then run `kitden demo` and open the file there: on **Kits**, choose a project, press
+**Open a Kit…** and pick the file. Your setup and the demo stay as they were. The demo has
+one public skill of its own, `code-review`, so a Kit made in the demo names it; the rest are left
+out, each with the reason.
 
 ## Compare a Kit
 
 Someone sent you a Kit file: a list of public skills, plugins and MCP servers, and maybe skills
-as files. In Library, **+ Add → On this computer → Open a Kit…** and pick the file. Choose a
-project and a client: each item gets a row, in the file's order, with its status and why. A
-named Kit shows its name under the title.
+as files. On **Kits**, choose a project, press **Open a Kit…** and pick the file. The Kit is on
+the left, your client on the right, in the file's order. The title is the Kit's name, if it has
+one. Another client or project compares again; a Kit you are building keeps its picks.
 
-- **Already here** or **Same files:** you have it. **Different source**, **Local edits** or
-  **Multiple copies:** a skill with that name is here, but not the same one. **Yours differs:**
-  your own skill has that name and other files; it stays as it is. **Missing:** you do not have
-  it. **Cannot verify** and **Off** say why. When the project or client cannot be
-  compared at all (Unavailable), the panel says why instead of rows.
-- Plugins say **Review separately** and servers **Check access**: Kitden does not check them.
-- A Kit file can also carry skills as text files. Such a skill says **Missing**, **Same files**
-  ("The same files are here.") or **Yours differs**, and a skill you have under that name is
-  never replaced.
-- Comparing only reads this computer. Nothing is added, and nothing about the file is kept:
-  close the panel and it is gone. After a rescan, **Compare again** reads the rows again.
+- **Equal sign:** you have it, or a skill with the same files.
+- **Not-equal sign:** a skill with that name is here, but not the same one: **Different source**,
+  **Local edits**, or **Yours differs** when the Kit carries the skill as files. Yours is never
+  replaced.
+- **Warning mark:** **Multiple copies**, **Off** or **Cannot verify**, with the reason.
+- **Plus:** the skill is missing and can be added (below).
+- **Words only:** plugins say **Review separately** and servers **Check access**: Kitden does not
+  check them. **Unavailable** says why the project or client cannot be compared at all.
 
-**Open a Kit link.** For a link that **Share link** made, press **Open a Kit link…** beside
-**Open a Kit…**, paste it and press **Open**. Kitden reads the gist's one file,
-`kitden-kit.json`, with no sign-in, and compares it as a file. A link with a revision always
-reads that revision; one without reads the newest, and may show an older version for some
-minutes after an edit. `kitden open <link>` opens the page with the link in the field; nothing
-is read until **Open**. The command stays in your shell history; pasting the link on the page
-does not. Not in the demo.
+Comparing only reads this computer. Kitden compares again by itself after each read of your setup,
+such as a rescan or a change you apply; **Compare again** does it at once. After a failed scan the
+rows stay, faded: press **Rescan** in the top bar. **Replace file…** opens another file. Nothing
+about the Kit is kept: go back to the cards or to another page and it is gone.
+
+**Open a Kit link.** For a link that **Share link** made, press **Open a Kit link…** on **Kits**,
+paste it and press **Open**. Kitden reads the gist's one file, `kitden-kit.json`, from GitHub with
+no sign-in, and compares it as a file. A link with a revision always reads that revision; one
+without reads the newest, and may show an older version for some minutes after an edit.
+`kitden open <link>` opens the page with the link in the field; nothing is read until **Open**.
+The command stays in your shell history; pasting the link on the page does not. Not in the demo.
 
 ## Add a Kit's missing skills
 
-In **Compare a Kit**, a skill that says **Missing** has a check box. Plugins, servers and skills
-you already have do not. Tick the skills you want, then **Check selected sources**. The panel
-says how many sources it will check and that Kitden will contact GitHub; **Technical details**
-list each repository, commit and folder. Nothing goes online before you press **Check**;
-**Cancel** sends nothing. The demo has no check.
+In an opened Kit, press the plus of each skill you want, or **Select all**, then **Check selected
+sources**. Kitden says how many sources it will check and that it will contact GitHub;
+**Technical details** list each repository, commit and folder. Nothing goes online before you
+press **Check**; **Cancel** sends nothing. The demo has no plus.
 
 - Each checked skill says **Checked**, or why not. Its **Details** show where it would be added,
   which clients read that folder, the source and commit (**Open on GitHub** opens it), the files
   and its `SKILL.md`. A check shows which files would be added, not whether they are safe: read
   them first.
-- A skill the file carries needs no GitHub check: **Check selected sources** checks it at once,
-  offline. Its **Details** say "Kit file" and show each file's text. When the skill can make
-  Claude Code run commands by itself, they say so.
-- Untick a skill that failed and check again, or press **Check selected sources** again to
-  check them all. **Preview selected** puts the checked skills in the preview tray, for the
-  chosen project only. Apply, Undo and Changes work as for any other
-  change.
+- A skill the file carries needs no GitHub check: it is checked at once, offline. Its **Details**
+  say "Kit file" and show each file's text. When the skill can make Claude Code run commands by
+  itself, they say so.
+- If a skill failed, take it out and check again, or check them all again.
+- When every picked skill passed, **Preview (2)**, with their number, puts them in the preview
+  tray, for the chosen project only. Apply, Undo and Changes work as for any other change.
 - If the tray already holds other changes, apply or cancel them first: the Kit's skills are not
   mixed in.
-- A tick, another project, client or file, or a rescan drops the results: check again. After
-  Apply, **Compare again** shows the added skills as **Already here**.
+- Another pick, project or client, or a read of your setup, drops the check: check again. Picks
+  that are still missing stay.
 
 ## Share a server between your agents
 

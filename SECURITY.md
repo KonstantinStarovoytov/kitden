@@ -114,12 +114,13 @@ opened meanwhile are refused. The page sends none while one is out. Never in the
 goes through the same checks as a Kit file opened from disk and is shown only as text. The page
 shows fixed words for every failure, never what the server said.
 
-Kitden writes the link nowhere on disk and logs it nowhere; the page holds it in the field until
-the drawer closes or the link is edited. `kitden open <link>` passes it in the address's `#`
-part, which the browser does not send to the page's server; the page removes it from the
-address, also when it is put there later. Your shell history keeps the `kitden open <link>`
-command, and your browser's history may keep the address it opened. After **Share link**, your
-clipboard holds the link until you copy something else.
+Kitden writes the link nowhere on disk and logs it nowhere; the page holds it and the Kit's
+text until the opened Kit is left. [PRIVACY.md](PRIVACY.md) says what it holds while another
+file or link is read. `kitden open <link>` passes it in the address's `#` part, which the
+browser does not send to the page's server; the page removes it from the address, also when it
+is put there later. Your shell history keeps the `kitden open <link>` command, and your
+browser's history may keep the address it opened. After **Share link**, your clipboard holds
+the link until you copy something else.
 
 ## What happens next
 

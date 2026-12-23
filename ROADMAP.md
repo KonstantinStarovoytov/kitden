@@ -1,6 +1,6 @@
 # Kitden roadmap
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
@@ -12,6 +12,9 @@ What Kitden does today and what comes next. Ideas and bugs:
 - **Kits has its own page:** build a Kit from a project's skills and plugins, starting from a kind
   of work, and see what goes in the file as you pick. It replaces **Share setup…** in the Library
   (#399).
+- **Open a Kit on the Kits page:** a Kit file or link that someone sent opens beside your client, row
+  by row, and is compared again after each scan. Pick the missing skills, check them and add them
+  through the preview. It replaces **Open a Kit…** and **Open a Kit link…** in the Library.
 - **A failed scan says so:** every open page still shows the setup from before, and a Kit's file
   waits for a scan that works (#399).
 - **No lost presses:** a press on a button now works when the page gets new data while the mouse
