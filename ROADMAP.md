@@ -14,7 +14,8 @@ What Kitden does today and what comes next. Ideas and bugs:
   (#399).
 - **Open a Kit on the Kits page:** a Kit file or link that someone sent opens beside your client, row
   by row, and is compared again after each scan. Pick the missing skills, check them and add them
-  through the preview. It replaces **Open a Kit…** and **Open a Kit link…** in the Library.
+  through the preview. It replaces **Open a Kit…** and **Open a Kit link…** in the Library
+  (#402).
 - **A failed scan says so:** every open page still shows the setup from before, and a Kit's file
   waits for a scan that works (#399).
 - **No lost presses:** a press on a button now works when the page gets new data while the mouse
