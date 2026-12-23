@@ -491,7 +491,7 @@ export function renderLibraryMap(main, { head, again = false, switched = false, 
   const fresh = !onMap.view;
   // A new map opens with no plugin open and nothing selected: a real setup has no first plugin.
   // The groups a pair or a filter of the last visit opened fold back as they were before it.
-  if (fresh) Object.assign(onMap, { view: newMap(), open: new Set(), selected: null, pages: new Map(), spread: onMap.before ? onMap.before.spread : onMap.spread, pair: null, diff: null, compared: null, held: null, before: null, task: "" });
+  if (fresh) Object.assign(onMap, { view: newMap(), open: new Set(), selected: null, detailed: null, pages: new Map(), spread: onMap.before ? onMap.before.spread : onMap.spread, pair: null, diff: null, compared: null, held: null, before: null, task: "" });
   const projectChanged = !fresh && onMap.project !== state.project;
   onMap.project = state.project;
   const had = onMap.selected;
