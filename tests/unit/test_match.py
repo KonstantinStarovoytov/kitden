@@ -242,6 +242,13 @@ def test_a_skill_only_the_second_installed_version_has_has_no_card(tmp_path):
     _skill_file(first / "skills/planning", "planning")
     _skill_file(second / "skills/planning", "planning")
     _skill_file(second / "skills/old-skill", "old-skill")
-    folders = {SUPERPOWERS: first}
+    # A link of its own into another plugin is not that plugin's card.
+    other = _plugin_root(tmp_path, "pr-review@demo-market")
+    (second / "skills/shared").symlink_to(_skill_file(other / "skills/shared", "shared"))
+    folders = {SUPERPOWERS: first, "pr-review@demo-market": other}
     cards = {i.name: library_card(i, folders, _held(folders)) for i in _plugin_skills(second)}
-    assert cards == {"old-skill": None, "planning": f"part:{SUPERPOWERS}/skills/planning"}
+    assert cards == {
+        "old-skill": None,
+        "planning": f"part:{SUPERPOWERS}/skills/planning",
+        "shared": None,
+    }

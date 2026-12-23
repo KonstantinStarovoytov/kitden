@@ -55,7 +55,7 @@ def library_card(item: Item, folders: dict[str, Path], held: dict[str, dict]) ->
     folder = Path(item.source.link_path or os.path.dirname(item.source.path or ""))
     place = os.path.realpath(folder.parent)
     holders = (p for p, root in folders.items() if os.path.realpath(root / "skills") == place)
-    plugin = next(holders, None) or plugin_of(item)
+    plugin = next(holders, None) or item.plugin or plugin_at(str(folder))
     if plugin is None or folder.name not in held.get(plugin, {}).get("skills", ()):
         return None
     return f"part:{plugin}/skills/{folder.name}"
