@@ -1864,7 +1864,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-181 cases with a test · 0 with no test yet.
+182 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -3040,7 +3040,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>An opened Kit</b> · 95</summary>
+<summary><b>An opened Kit</b> · 96</summary>
 
 <details>
 <summary>K86. An opened Kit keeps every row in file order</summary>
@@ -4296,6 +4296,19 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K179. Add one skill with **Apply**. Hold the mouse down on **Select all** until the toast has gone; let go | The 29 Missing skills are picked |
+
+</details>
+<details>
+<summary>K181. A plus held while a change lands is picked</summary>
+
+**Why:** a skill picked right after **Apply** or **Undo** would be lost<br>
+**Test:** `test_kits_opened.py::test_a_plus_held_while_a_change_lands_is_picked`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K179, one skill in the tray. **Apply**, with its answer held. Hold the mouse down on a plus; let the answer in; when the toast is there, let the mouse go | That skill is picked; the added one says "Already here" |
+| 2 | The same with the toast's **Undo** | That skill is picked; the added one has its plus again |
 
 </details>
 

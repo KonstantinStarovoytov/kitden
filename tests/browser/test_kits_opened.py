@@ -2358,6 +2358,42 @@ def test_select_all_pressed_as_the_toast_goes_selects(browser, kit_site):
         picked(page, *names[1:])
 
 
+@pytest.mark.parametrize("change", ["apply", "undo"])
+def test_a_plus_held_while_a_change_lands_is_picked(browser, kit_site, change):
+    thirty(kit_site)
+    with kit_tab(browser, kit_site) as page:
+        page.set_viewport_size({"width": 1280, "height": 844})
+        open_checked(page, kit_site.kit, "tidy")
+        preview(page, 1)
+        press = tray_apply(page)
+        if change == "undo":
+            with answer_to(page, "/apply"):
+                press.click()
+            press = dock(page).get_by_role("button", name="Undo")
+            expect(press).to_be_visible()
+            settled(page)
+        held = hold(page, f"**/{change}")
+        press.click()
+        wait_held(page, held)
+        plus = want(page, "long-03")
+        page.mouse.move(*middle(plus))
+        page.mouse.down()
+        let_go(page, f"**/{change}", held)
+        expect(dock(page).locator(".toast")).to_contain_text(
+            "Add" if change == "apply" else "Undid"
+        )
+        page.wait_for_timeout(600)
+        page.mouse.up()
+        expect(plus).to_have_attribute("aria-pressed", "true")
+        picked(page, "long-03")
+        # Then the rows show the change.
+        settled(page)
+        if change == "apply":
+            expect(item(page, "tidy").get_by_role("img", name="Already here")).to_be_visible()
+        else:
+            expect(want(page, "tidy")).to_be_visible()
+
+
 def test_the_tray_keeps_the_first_kits_adds_when_another_file_comes(browser, kit_site):
     before = tree(kit_site.home)
     other = kit_site.tmp / "other.json"
