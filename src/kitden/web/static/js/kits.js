@@ -36,12 +36,13 @@ let reading = null;
 export const linkReading = () => reading;
 // The Kit link of each address, at the start and later (`want(link)`, null for an address with
 // none): the newest is opened with `open(link)` once `ready()` is done; an older one that is
-// still waiting then never opens. Nothing is read.
+// still waiting then never opens. Nothing is read. An `open` that waits itself asks `newest()` again.
 export function addressLinks(open, ready) {
   let turn = 0;
   return (link) => {
     const mine = ++turn;
-    if (link) ready().then(() => mine === turn && open(link)).catch(reportError);
+    const newest = () => mine === turn;
+    if (link) ready().then(() => newest() && open(link, newest)).catch(reportError);
   };
 }
 // Back, Forward or an edited address, on its popstate or hashchange `event`: `take()` takes a

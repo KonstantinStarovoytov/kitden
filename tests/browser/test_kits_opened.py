@@ -2447,6 +2447,98 @@ def test_a_link_put_in_the_address_while_the_page_starts_wins(browser, link_reci
         pytest.fail("The page had errors:\n" + "\n".join(errors))
 
 
+@contextlib.contextmanager
+def starting_tab(browser, site):
+    """A tab at a start link, still starting: the read of /api/about is held until `ready()`."""
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    held: list = []
+    context.route("**/api/about", lambda route: held.append(route))
+    fetches: list = []
+    context.on("request", lambda r: r.url.endswith(FETCH) and fetches.append(r))
+    page, errors = new_tab(context, f"{site.url}#kit=someone/{GIST_ID}/{REVISION}")
+
+    def ready() -> None:
+        with page.expect_response(lambda r: r.url.endswith("/api/about")):
+            held[0].continue_()
+
+    try:
+        wait_held(page, held)
+        expect(page.locator("#scanned")).not_to_contain_text("…")
+        yield page, fetches, ready
+    finally:
+        context.close()
+    if errors:
+        pytest.fail("The page had errors:\n" + "\n".join(errors))
+
+
+@pytest.mark.parametrize("moved", [False, True])
+def test_a_late_start_link_takes_the_focus_only_from_nothing(browser, link_recipient, moved):
+    with starting_tab(browser, link_recipient) as (page, fetches, ready):
+        theme = page.locator("#theme")
+        if moved:
+            theme.focus()
+        ready()
+        expect(field(page)).to_have_value(GIST)
+        page.wait_for_timeout(300)
+        if not moved:
+            expect(field(page)).to_be_focused()
+            assert fetches == []
+            return
+        expect(theme).to_be_focused()
+        before = page.evaluate("document.documentElement.dataset.theme || ''")
+        page.keyboard.press("Enter")
+        # The Enter did what it was meant for, and nothing else.
+        page.wait_for_function(
+            "b => (document.documentElement.dataset.theme || '') !== b", arg=before
+        )
+        page.wait_for_timeout(300)
+        assert fetches == [] and link_recipient.asked == []
+
+
+@pytest.mark.parametrize("way", ["library", "there and back", "during the press", "search"])
+def test_a_waiting_link_goes_when_the_person_opens_another_page(browser, link_recipient, way):
+    with starting_tab(browser, link_recipient) as (page, fetches, ready):
+        # Any link screen is seen, also one that shows for a moment.
+        page.evaluate(
+            """() => { window.sawLink = false; new MutationObserver(() => {
+              if (document.querySelector('.kits-link')) sawLink = true;
+            }).observe(document.querySelector('#main'), { childList: true, subtree: true }); }"""
+        )
+        library = page.get_by_role("link", name="Library", exact=True)
+        if way == "during the press":
+            # The Library waits a moment for its rows, so the link has time to come first.
+            held = hold(page, "**/api/library-map*")
+            mouse_over(page, library)
+            page.mouse.down()
+            ready()
+            page.wait_for_timeout(300)
+            page.mouse.up()
+            wait_held(page, held)
+            page.wait_for_timeout(100)
+            let_go(page, "**/api/library-map*", held)
+        elif way == "search":
+            page.locator("#q").fill("lint")
+        else:
+            library.click()
+        expect(title(page)).to_have_text("Library")
+        if way == "there and back":
+            page.get_by_role("link", name="Kits", exact=True).click()
+            expect(title(page)).to_have_text("Kits")
+        if way != "during the press":
+            ready()
+        page.wait_for_timeout(500)
+        expect(title(page)).to_have_text("Kits" if way == "there and back" else "Library")
+        assert page.evaluate("sawLink") is False
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(300)
+        assert fetches == [] and link_recipient.asked == []
+        # It is dropped, not kept for later.
+        page.get_by_role("link", name="Kits", exact=True).click()
+        expect(title(page)).to_have_text("Kits")
+        page.wait_for_timeout(300)
+        assert page.evaluate("sawLink") is False
+
+
 def test_a_link_in_the_address_keeps_the_project_and_the_built_kit(browser, kit_site):
     # The built Kit's two items cannot be shared: its export says so with a 422.
     with kit_tab(browser, kit_site, answers=(422,)) as page:

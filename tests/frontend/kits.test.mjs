@@ -2042,6 +2042,14 @@ test('only the newest address opens its Kit link, once the start reads are done'
   two.done();
   await settle();
   assert.deepEqual(two.opened, []);
+  // An open that waits can ask whether its link is still the newest.
+  const asks = [];
+  const three = addressLinks((link, newest) => asks.push(newest), () => Promise.resolve());
+  three(KIT_GIST);
+  await settle();
+  assert.equal(asks[0](), true);
+  three(null);
+  assert.equal(asks[0](), false);
   // Once ready, a later link opens at once, and an older one never opens after it (so a closed
   // panel stays closed).
   one.want(KIT_GIST);

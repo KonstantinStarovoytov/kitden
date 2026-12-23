@@ -23,7 +23,7 @@ import { fixedTasks } from "./library-tasks.js";
 import { afterDrawn } from "./motion.js";
 import { banner } from "./parts.js";
 import { afterPress, pressesOnce } from "./press.js";
-import { data, freshness, go, onRead, onReadStart, render, retry, scan, state, switchProject } from "./store.js";
+import { data, freshness, onRead, onReadStart, render, retry, scan, state, switchProject } from "./store.js";
 import { say } from "./toast.js";
 
 const TITLE = "Kits";
@@ -361,12 +361,18 @@ function openFile(result) {
   focusOn("kits:back");
 }
 
-// The link field, holding `link`, on the Kits page. Nothing is read before Open.
-export function openLink(link) {
-  if (state.view !== "kits") go("kits", { q: "", selected: null });
+// The link field, holding `link`; the Kits page shows. Nothing is read before Open. The focus goes to
+// the field. A link from the address may open late: it takes the focus only from `had`, which had it
+// when the link came, or from nothing, so an Enter meant for another control never presses Open.
+export function openLink(link, had = null) {
+  const main = $("#main");
+  const at = document.activeElement;
+  const free = !had || !at || [had, document.body, main].includes(at);
   openNew("kits:open-link", link);
   render();
-  focusOn("kits:link-field");
+  if (free) focusOn("kits:link-field");
+  // What had the focus went with the shelf: the page itself has it.
+  else if (!at.isConnected) main.focus({ preventScroll: true });
 }
 
 function linkCard() {

@@ -2168,7 +2168,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-167 cases with a test · 0 with no test yet.
+169 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -3332,7 +3332,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>An opened Kit</b> · 82</summary>
+<summary><b>An opened Kit</b> · 84</summary>
 
 <details>
 <summary>K86. An opened Kit keeps every row in file order</summary>
@@ -4414,6 +4414,35 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | The demo on atlas | **Open a Kit…**, and no **Open a Kit link…** |
 | 2 | Put `#kit=someone/<id>` in the address | The link leaves the address; no link field |
+
+</details>
+<details>
+<summary>K168. A late start link takes the focus only from nothing</summary>
+
+**Why:** an Enter meant for another control would contact GitHub<br>
+**Test:** `test_kits_opened.py::test_a_late_start_link_takes_the_focus_only_from_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K156, one start link; the start read is let go with the focus untouched | **Kit link** holds the link and has the focus; no request to read it |
+| 2 | The same, with the focus moved to **Appearance** first | The link screen opens; the focus stays on **Appearance** |
+| 3 | Enter | The theme changes; no request to read the link |
+
+</details>
+<details>
+<summary>K169. A waiting link goes when the person opens another page</summary>
+
+**Why:** the link would pull the person back from the page they chose<br>
+**Test:** `test_kits_opened.py::test_a_waiting_link_goes_when_the_person_opens_another_page`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K156, one start link. Open the Library; let the start read answer | The Library stays; no link screen; Enter sends no request to read the link; back on Kits, the shelf |
+| 2 | The same, with a search that opens the Library | The same |
+| 3 | The same, there and back to Kits first | The shelf, and no link screen |
+| 4 | The same, with the answer during the press on **Library** | The Library opens; no link screen shows, not even for a moment |
 
 </details>
 

@@ -22,7 +22,7 @@ import { closeForProject, closePanel, holding, holdPanel, initPanel, isPanelOpen
 import { callout, demoTag, foldShownHints, GONE_PROJECT, projectButton, projectMenu, scanLine, setHint, versionsOpened } from "./parts.js";
 import {
   arrival, busy, current, data, followHash, freshness, go, hashFor, isOldAddress, loadContext, loadShared, onIdle, parseHash, projectGone, readForSearch, readLibraryMap, readStarts, reload, scan, searchPlace, setRenderer, setState,
-  setSwitcher, state, switchProject,
+  setSwitcher, state, switchProject, visits,
 } from "./store.js";
 import { refreshRestarts, startRestarts } from "./restarts.js";
 import { detailsAgain } from "./review.js";
@@ -315,6 +315,8 @@ function readScan() {
 // and its map are read first (up to a moment), so the page changes once, already full, instead of
 // a skeleton turning into a table after the change.
 async function openPlace(view) {
+  // The page may open a moment later: a Kit link that waits goes at the press.
+  if (view !== "kits") wantKitLink(null);
   if (view === "library" && state.view !== "library") await raceSlow(Promise.all([loadLibraryFor({}), readLibraryMap()]), 300);
   go(view);
 }
@@ -426,9 +428,13 @@ function takeLinkFromAddress() {
 }
 
 // The start reads (clients, projects, about) a Kit link waits for; the newest address's link
-// opens, never in the demo.
+// opens, never in the demo. A person who opened another page meanwhile stays there: the link is
+// dropped. `had`: what had the focus when the link came (kits-page.js openLink).
 let startReads = Promise.resolve();
-const wantKitLink = addressLinks((link) => data.demo || afterPress(() => openLink(link)), () => startReads);
+const waitingLinks = addressLinks(({ link, visit, had }, newest) => data.demo || afterPress(() => {
+  if (newest() && visit === visits.n) openLink(link, had);
+}), () => startReads);
+const wantKitLink = (link) => waitingLinks(link && { link, visit: visits.n, had: document.activeElement });
 
 // Back, Forward or an edited address. A Kit link is taken out first and, as at the start, waits
 // in its field until Open; nothing is read. Any later address drops a link still waiting.
