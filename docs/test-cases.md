@@ -1864,7 +1864,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-170 cases with a test · 0 with no test yet.
+173 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -3028,7 +3028,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>An opened Kit</b> · 85</summary>
+<summary><b>An opened Kit</b> · 88</summary>
 
 <details>
 <summary>K86. An opened Kit keeps every row in file order</summary>
@@ -4153,6 +4153,45 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K86. Pick the file, then another; both reads wait. The newer one's read ends | The newer file opens |
 | 2 | The older one's read ends, once well and once badly | The newer file stays; only it was compared; no message |
+
+</details>
+<details>
+<summary>K171. An opened Kit fits every width</summary>
+
+**Why:** names and buttons would go past the window's edge<br>
+**Test:** `test_kits_opened.py::test_an_opened_kit_fits_every_width`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, with two skills and a server of long names, on Codex. Make the window 390, 520, 1024 and 1280 px wide | No sideways scroll |
+| 2 | Pick both; **Check selected sources**; open **Technical details**. The same widths | The same |
+| 3 | **Check**; open both rows' **Details**. The same widths | The same |
+
+</details>
+<details>
+<summary>K172. The opened Kit's foot stays in view</summary>
+
+**Why:** in a long Kit a person could not find the next step, or see the row the keys are on<br>
+**Test:** `test_kits_opened.py::test_the_opened_kits_foot_stays_in_view`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114 with 50 skills, on Codex, at 390 and at 1280 px. Scroll to the top, then to the end | **Check selected sources** is whole in the window at both |
+| 2 | From the first row, Tab 30 times, then Shift+Tab 30 times | The row with the focus is never under the foot or the top bar |
+
+</details>
+<details>
+<summary>K173. Reduced motion changes an opened Kit at once</summary>
+
+**Why:** a person who asked for less motion would still get it<br>
+**Test:** `test_kits_opened.py::test_reduced_motion_changes_an_opened_kit_at_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, on Codex, with reduced motion on. Press a skill's plus | The arrow is a check at once; nothing animates |
 
 </details>
 

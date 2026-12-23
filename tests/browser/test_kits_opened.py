@@ -54,7 +54,9 @@ from tests.browser.test_kits import (
     watch_dock,
 )
 from tests.browser.test_kits_page import (
+    CLEAR,
     FAILED_SCAN,
+    WIDTHS,
     broken_scans,
     cells,
     fits,
@@ -1675,6 +1677,82 @@ def test_two_long_names_can_be_told_apart_at_390(browser, twin_files, kit_site):
     finally:
         context.close()
     assert errors == []
+
+
+def test_an_opened_kit_fits_every_width(browser, twin_files, kit_site):
+    items = [*map(kit_skill, TWINS), {"kind": "mcp", "registry": LONG_SERVER}]
+    kit_site.kit.write_text(json.dumps({"version": 1, "items": items}))
+    with kit_tab(browser, kit_site) as page:
+
+        def every_width() -> None:
+            for width in WIDTHS:
+                page.set_viewport_size({"width": width, "height": 800})
+                fits(page)
+                assert not page.evaluate("document.documentElement.scrollWidth > innerWidth"), width
+
+        open_for(page, kit_site.kit)
+        every_width()
+        for name in TWINS:
+            want(page, name).click()
+        notice(page)
+        page.locator("#main .kit-build-foot details.tech summary").click()
+        every_width()
+        check(page)
+        for name in TWINS:
+            expect(state_of(page, name)).to_have_text("Checked")
+            item(page, name).locator("details summary").click()
+        every_width()
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_the_opened_kits_foot_stays_in_view(browser, kit_site, width):
+    items = [kit_skill(f"long-{number:02}") for number in range(50)]
+    kit_site.kit.write_text(json.dumps({"version": 1, "items": items}))
+    with kit_tab(browser, kit_site) as page:
+        page.set_viewport_size({"width": width, "height": 800})
+        open_for(page, kit_site.kit)
+        expect(rows(page)).to_have_count(50)
+        content = page.locator("#content")
+        assert content.evaluate("n => n.scrollHeight > 2 * n.clientHeight")
+        for end in (0, 1):
+            content.evaluate("(n, end) => { n.scrollTop = end * n.scrollHeight; }", end)
+            expect(key(page, "kits:check")).to_be_in_viewport(ratio=1)
+        # A row reached by Tab, down or up, is never under the foot or the top bar.
+        content.evaluate("n => { n.scrollTop = 0; }")
+        want(page, "long-00").focus()
+        for back in ("", "Shift+"):
+            for _ in range(30):
+                page.keyboard.press(back + tab_key(page))
+                assert page.evaluate(CLEAR), page.evaluate("document.activeElement.outerHTML")
+
+
+def test_reduced_motion_changes_an_opened_kit_at_once(browser, kit_site):
+    with kit_tab(browser, kit_site) as page:
+        page.emulate_media(reduced_motion="reduce")
+        open_for(page, kit_site.kit)
+        page.wait_for_function("() => document.getAnimations().length === 0", timeout=15_000)
+        plus = want(page, "tidy")
+        plus.focus()
+        arrow = plus.locator("xpath=preceding-sibling::*[1]")
+        running, shaft = plus.evaluate(
+            """async (node) => {
+              const seen = [];
+              const look = () => seen.push(document.getAnimations().length);
+              node.click();
+              look();
+              // The page draws the arrow by itself, not as an animation: a check at once.
+              const shaft = node.previousElementSibling.firstElementChild.style.opacity;
+              for (let n = 0; n < 5; n++) {
+                await new Promise(requestAnimationFrame);
+                look();
+              }
+              return [seen, shaft];
+            }"""
+        )
+        assert running == [0] * 6
+        assert shaft == "0"
+        expect(arrow).to_have_class(re.compile(r"\bchecked\b"))
+        picked(page, "tidy")
 
 
 def test_the_project_changes_at_390_while_a_kit_is_open(page, kit_file):
