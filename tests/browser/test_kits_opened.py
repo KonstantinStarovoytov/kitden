@@ -1387,6 +1387,53 @@ def test_a_held_enter_stops_at_the_notice(browser, kit_site):
         expect(state_of(page, "tidy")).to_have_text("Checked")
 
 
+def test_a_held_enter_keeps_what_an_offline_check_said(browser, kit_site):
+    items = json.loads(kit_site.kit.read_text())["items"]
+    with_files(kit_site, items, file_skill("notes"))
+    with kit_tab(browser, kit_site) as page:
+        sent = resolves(page)
+        open_for(page, kit_site.kit)
+        want(page, "notes").click()
+        key(page, "kits:check").focus()
+        page.keyboard.down("Enter")
+        expect(state_of(page, "notes")).to_have_text("Checked")
+        # The step went: the focus is on Select all while Enter is still down.
+        expect(key(page, "kits:want-all")).to_be_focused()
+        for _ in range(5):  # an odd count: presses that pass would not undo each other
+            page.keyboard.down("Enter")
+            page.wait_for_timeout(60)
+        page.keyboard.up("Enter")
+        page.wait_for_timeout(300)
+        expect(state_of(page, "notes")).to_have_text("Checked")
+        picked(page, "notes")
+        assert len(sent) == 1 and kit_site.seen == []
+        # A press of its own works.
+        page.keyboard.press("Enter")
+        picked(page, "tidy", "fmt", "notes")
+
+
+@pytest.mark.parametrize("name", ["Enter", "Space"])
+def test_a_held_key_presses_a_plus_once(browser, kit_site, name):
+    with kit_tab(browser, kit_site) as page:
+        open_for(page, kit_site.kit)
+        plus = want(page, "tidy")
+        plus.evaluate(
+            """n => { window.turns = 0;
+              new MutationObserver((all) => { turns += all.length; })
+                .observe(n, { attributes: true, attributeFilter: ['aria-pressed'] }); }"""
+        )
+        plus.focus()
+        for _ in range(6):
+            page.keyboard.down(name)
+            page.wait_for_timeout(60)
+        page.keyboard.up(name)
+        page.wait_for_timeout(300)
+        assert page.evaluate("turns") == 1
+        picked(page, "tidy")
+        page.keyboard.press(name)
+        picked(page)
+
+
 def test_a_double_click_stops_at_the_notice(browser, kit_site):
     with kit_tab(browser, kit_site) as page:
         sent = resolves(page)

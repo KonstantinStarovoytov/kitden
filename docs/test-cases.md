@@ -2200,7 +2200,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-133 cases with a test · 0 with no test yet.
+135 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -3364,7 +3364,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>An opened Kit</b> · 48</summary>
+<summary><b>An opened Kit</b> · 50</summary>
 
 <details>
 <summary>K86. An opened Kit keeps every row in file order</summary>
@@ -3996,6 +3996,32 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K86, the file open | No plus, no foot, no word of GitHub; nothing is sent |
+
+</details>
+<details>
+<summary>K134. A held Enter keeps what an offline check said</summary>
+
+**Why:** one long press would drop the result and change the picks<br>
+**Test:** `test_kits_opened.py::test_a_held_enter_keeps_what_an_offline_check_said`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, and a skill the file carries, picked. Hold Enter down on **Check selected sources** | The skill says Checked and stays the only one picked; one request, and GitHub is not asked |
+| 2 | Let go and press Enter on **Select all** | All three Missing skills are picked |
+
+</details>
+<details>
+<summary>K135. A held key presses a plus once</summary>
+
+**Why:** a skill would be picked and let go again and again<br>
+**Test:** `test_kits_opened.py::test_a_held_key_presses_a_plus_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114. Hold Enter, or Space, down on tidy's plus; let go | It is pressed once: tidy is picked |
+| 2 | Press the key again | tidy is not picked |
 
 </details>
 

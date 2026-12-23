@@ -52,6 +52,12 @@ export function openedKit({ client, leave }) {
 
 const draw = (opened) => afterPress(() => update(opened));
 
+// A held Enter or Space presses `node` no more after its first press, also when it was pressed on
+// another control and the focus came here since.
+const pressesOnce = (node) => node.addEventListener("keydown", (event) => {
+  if (event.repeat && ["Enter", " "].includes(event.key)) event.preventDefault();
+});
+
 // A button of the foot that acts on what is on screen. Its press counts only when nothing changed
 // between its start and its click: a read, an answer or the tray may have put another state under
 // it, unseen. A click with no start heard (a screen reader's) goes by the state it finds. A held key
@@ -71,10 +77,9 @@ export function stepButton(opened, label, can, act, className) {
   }, className);
   node.addEventListener("pointerdown", start);
   node.addEventListener("keydown", (event) => {
-    if (!["Enter", " "].includes(event.key)) return;
-    if (event.repeat) event.preventDefault();
-    else start();
+    if (["Enter", " "].includes(event.key) && !event.repeat) start();
   });
+  pressesOnce(node);
   return node;
 }
 
@@ -145,6 +150,7 @@ function rowPart({ session }, row, key) {
     // No press guard: a pick only marks the row, and the session takes it while the skill is Missing.
     const press = () => session.toggle(row.ordinal);
     plus.addEventListener("click", press);
+    pressesOnce(plus);
     // A browser forgets a held Space when the page is drawn again meanwhile, though the focus comes
     // back to this node: Space presses here by itself.
     let held = false;
@@ -222,6 +228,7 @@ function footNodes(opened) {
   const { session } = opened;
   const all = button("Select all", () => session.toggleAll(), "btn ghost small");
   all.dataset.focus = "kits:want-all";
+  pressesOnce(all);
   const words = el("p", "muted kit-room-line");
   words.setAttribute("aria-live", "polite");
   const ready = (view) => view.open && view.picked.length > 0 && !view.blocked;
