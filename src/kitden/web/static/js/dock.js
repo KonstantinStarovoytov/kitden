@@ -179,12 +179,12 @@ const later = (fn, ms) => (ms > 0 ? setTimeout(fn, ms) : fn());
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const set = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
-// A button that runs `run` and reports an error. `key` is its data-focus, so a redraw can give it
-// focus back.
+// A button that runs `run(event)` and reports an error. `key` is its data-focus, so a redraw can
+// give it focus back.
 function wire(node, key, run) {
   node.type = "button";
   node.dataset.focus = key;
-  node.addEventListener("click", () => Promise.resolve(run(node)).catch(reportError));
+  node.addEventListener("click", (event) => Promise.resolve(run(event)).catch(reportError));
   return node;
 }
 
@@ -209,10 +209,11 @@ const sigOf = (view) => [view.kind, counting(view), view.words.apply !== null, v
 // The arrow, the spinner or the check: the icon in Apply's place.
 const APPLY_ICONS = { "arrow-right": ["arrow-right", "ic"], again: ["rotate-cw", "ic"], spin: ["rotate-cw", "ic spin"], check: ["check", "ic"] };
 
-// Focus can come here while the key that asked for the preview is still down: Apply needs a press of
-// its own.
+// The bar can come while the press that asked for the preview goes on: the focus comes here with the
+// key still down, or the button comes under the pointer between the two clicks of a double click.
+// Apply needs a press of its own. A screen reader's click has a `detail` of 0.
 function applyButton() {
-  const node = textButton("", "btn primary apply", "tray:apply", onApply);
+  const node = textButton("", "btn primary apply", "tray:apply", (event) => (event.detail > 1 ? undefined : onApply()));
   pressesOnce(node);
   const label = el("span", "lbl");
   const meter = el("i", "meter");

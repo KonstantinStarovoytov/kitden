@@ -258,14 +258,15 @@ function footNodes(opened) {
   cancel.dataset.focus = "kits:cancel";
   const canPreview = () => ready(opened.view) && opened.view.ready;
   // The checked skills join the tray. The focus goes on to its Apply when they did and their check
-  // still stands, but only from Preview or from nothing: an Enter meant for another control must not
-  // apply. `passedTo`: where update() put the focus as Preview went, right before the answer is said.
+  // still stands, but only from Preview, from nothing or from the page itself, where Safari puts it
+  // at a click on a button: an Enter meant for another control must not apply. `passedTo`: where
+  // update() put the focus as Preview went, right before the answer is said.
   let passedTo = null;
   const toTray = async () => {
     passedTo = null;
     if (!await session.preview()) return;
     const at = document.activeElement;
-    if (!at || !at.isConnected || [document.body, preview, passedTo].includes(at)) $('#dock [data-focus="tray:apply"]')?.focus({ preventScroll: true });
+    if (!at || !at.isConnected || [document.body, $("#main"), preview, passedTo].includes(at)) $('#dock [data-focus="tray:apply"]')?.focus({ preventScroll: true });
   };
   const preview = stepButton(opened, "", canPreview, toTray, "btn primary");
   preview.dataset.focus = "kits:preview";

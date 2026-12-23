@@ -1797,6 +1797,58 @@ def test_a_held_enter_stops_before_apply(browser, kit_site, names):
         assert len(sent) == 1 and len(applied) == 1
 
 
+def middle_of_both(one: dict, two: dict) -> tuple[float, float]:
+    """The middle of the place that two boxes share."""
+    left, top = max(one["x"], two["x"]), max(one["y"], two["y"])
+    right = min(one["x"] + one["width"], two["x"] + two["width"])
+    bottom = min(one["y"] + one["height"], two["y"] + two["height"])
+    assert right - left > 4 and bottom - top > 4, (one, two)
+    return (left + right) / 2, (top + bottom) / 2
+
+
+@pytest.mark.parametrize("names", [("tidy",), ("tidy", "fmt")], ids=["one", "two"])
+def test_a_double_click_on_preview_stops_before_apply(browser, kit_site, names):
+    before = tree(kit_site.home)
+    count = len(names)
+    with kit_tab(browser, kit_site) as page:
+        open_checked(page, kit_site.kit, *names)
+        page.set_viewport_size({"width": 390, "height": 932})
+        page.wait_for_timeout(400)
+        # Where the tray's Apply comes over Preview (N), seen once and cancelled.
+        first = preview_button(page, count).bounding_box()
+        preview(page, count)
+        page.wait_for_timeout(400)
+        x, y = middle_of_both(first, tray_apply(page).bounding_box())
+        page.locator('#dock [data-focus="tray:cancel"]').click()
+        expect(dock(page).locator(".tray")).to_have_count(0)
+        page.wait_for_timeout(400)
+        assert preview_button(page, count).bounding_box() == first
+
+        sent, applied = asks_to(page, BATCH), asks_to(page, "/apply")
+        page.evaluate(
+            """() => { window.clicks = [];
+              addEventListener('click', (e) => clicks.push(
+                [e.target.closest('[data-focus]')?.dataset.focus, e.detail]), true); }"""
+        )
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.up()
+        expect(tray_apply(page)).to_be_focused()
+        page.wait_for_timeout(150)
+        # The system counts the clicks of a real mouse; here the test says that this is the second.
+        page.mouse.down(click_count=2)
+        page.mouse.up(click_count=2)
+        page.wait_for_timeout(600)
+        assert page.evaluate("clicks") == [["kits:preview", 1], ["tray:apply", 2]]
+        assert len(sent) == 1 and applied == []
+        assert tree(kit_site.home) == before
+        # A click of its own applies.
+        with answer_to(page, "/apply"):
+            page.mouse.click(x, y)
+        expect(dock(page).get_by_role("button", name=re.compile("^Undo"))).to_be_visible()
+        assert len(sent) == 1 and len(applied) == 1
+
+
 def test_check_preview_apply_and_undo(browser, kit_site):
     before = tree(kit_site.home)
     with kit_tab(browser, kit_site) as page:
@@ -1910,10 +1962,12 @@ def test_a_slow_preview_keeps_its_button_and_the_focus(browser, kit_site, end):
         expect(node).to_be_focused()
         assert node.evaluate("n => n.disabled") is False
         page.keyboard.press("Enter")
+        page.wait_for_timeout(300)
+        expect(node).to_be_focused()
         node.click(force=True)
         page.wait_for_timeout(300)
         assert len(sent) == 1
-        expect(node).to_be_focused()
+        node.focus()  # a click takes the focus off a button in WebKit, as in Safari
         if end == "joined":
             let_go(page, f"**{BATCH}", held)
             expect(tray_apply(page)).to_be_focused()
@@ -1925,7 +1979,9 @@ def test_a_slow_preview_keeps_its_button_and_the_focus(browser, kit_site, end):
         expect(key(page, "kits:check")).to_be_focused()
 
 
-@pytest.mark.parametrize("to", ["kits:replace", "kits:opened-client", "kits:want-all", "nothing"])
+@pytest.mark.parametrize(
+    "to", ["kits:replace", "kits:opened-client", "kits:want-all", "nothing", "the page"]
+)
 def test_a_slow_preview_leaves_the_focus_where_the_person_moved_it(browser, kit_site, to):
     before = tree(kit_site.home)
     with kit_tab(browser, kit_site) as page:
@@ -1937,6 +1993,8 @@ def test_a_slow_preview_leaves_the_focus_where_the_person_moved_it(browser, kit_
         wait_held(page, held)
         if to == "nothing":
             page.evaluate("document.activeElement.blur()")
+        elif to == "the page":  # as Safari does at a click on a button
+            page.locator("#main").focus()
         else:
             key(page, to).focus()
         with answer_to(page, BATCH):
@@ -1944,7 +2002,7 @@ def test_a_slow_preview_leaves_the_focus_where_the_person_moved_it(browser, kit_
         expect(tray_apply(page)).to_be_visible()
         expect(state_of(page, "tidy")).to_have_text("In preview")
         page.wait_for_timeout(300)
-        if to == "nothing":
+        if to in ("nothing", "the page"):
             expect(tray_apply(page)).to_be_focused()
             return
         expect(key(page, to)).to_be_focused()
@@ -2220,3 +2278,17 @@ def test_a_held_enter_compares_again_once(page, kit_file):
     page.wait_for_timeout(300)
     current(page)
     assert len(sent) == 1
+
+
+@pytest.mark.parametrize("name", ["Enter", "Space"])
+def test_a_held_key_opens_the_file_chooser_once(page, kit_file, name):
+    open_kit(page, kit_file)
+    choosers: list = []
+    page.on("filechooser", lambda chooser: choosers.append(chooser))
+    key(page, "kits:replace").focus()
+    for _ in range(6):
+        page.keyboard.down(name)
+        page.wait_for_timeout(60)
+    page.keyboard.up(name)
+    page.wait_for_timeout(500)
+    assert len(choosers) == 1

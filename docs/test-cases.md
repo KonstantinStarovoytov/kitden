@@ -2200,7 +2200,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-152 cases with a test · 0 with no test yet.
+154 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -3364,7 +3364,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>An opened Kit</b> · 67</summary>
+<summary><b>An opened Kit</b> · 69</summary>
 
 <details>
 <summary>K86. An opened Kit keeps every row in file order</summary>
@@ -4238,7 +4238,32 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K114, tidy picked and checked. Press Enter on **Preview (1)** while the answer is held; move the focus to **Replace file…**, the client or the button before the words; the answer comes | tidy says In preview; the focus stays |
 | 2 | Press Enter | Nothing is applied |
-| 3 | The same, with the focus on nothing when the answer comes | Focus on **Apply** |
+| 3 | The same, with the focus on nothing, or on the page itself, when the answer comes | Focus on **Apply** |
+
+</details>
+<details>
+<summary>K153. A double click on Preview stops before Apply</summary>
+
+**Why:** the second click would write a client's settings unseen<br>
+**Test:** `test_kits_opened.py::test_a_double_click_on_preview_stops_before_apply`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114 at 390 px, one skill, or two, picked and checked. Double-click **Preview (N)** where the preview's **Apply** comes | One preview; nothing is applied; no file is written |
+| 2 | Click **Apply** | One Apply; **Undo** |
+
+</details>
+<details>
+<summary>K154. A held key opens the file chooser once</summary>
+
+**Why:** one long press would open it again and again<br>
+**Test:** `test_kits_opened.py::test_a_held_key_opens_the_file_chooser_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open. Hold Enter, or Space, down on **Replace file…**; let go | The file chooser opens once |
 
 </details>
 

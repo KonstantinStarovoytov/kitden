@@ -1615,3 +1615,32 @@ test('a held key does not press Apply', async () => {
   }
   assert.deepEqual(posted().filter((url) => url.endsWith('/apply')), []);
 });
+
+// The bar can come up under the pointer: the second click of a double click on Preview lands on Apply.
+test('the second click of a double click does not press Apply', async () => {
+  const click = (node, detail) => Promise.all(node.listeners.click.map((listener) => listener({ detail, preventDefault() {} })));
+  const applies = () => posted().filter((url) => url.endsWith('/apply')).length;
+  await fresh();
+  queue(PREVIEW, previewed('c1'), previewed('c2'), previewed('c3'));
+  await addToTray(add('github'));
+  await click(button(bar(), 'Apply'), 2);
+  await addToTray(add('docs'));
+  for (const detail of [2, 3]) await click(button(bar(), 'Apply all'), detail);
+  await settle();
+  assert.deepEqual([applies(), tray.phase], [0, 'ready']);
+  // A click of its own, or a screen reader's (0), acts. Try again goes by the same rule.
+  queue('/api/changes/c2/apply', stale('c2'));
+  await click(button(bar(), 'Apply all'), 1);
+  await settle();
+  assert.deepEqual([applies(), tray.phase], [1, 'failed']);
+  await click(button(bar(), 'Try again'), 2);
+  await settle();
+  assert.equal(tray.phase, 'failed');
+  await click(button(bar(), 'Try again'), 0);
+  await settle();
+  assert.equal(tray.phase, 'ready');
+  queue('/api/changes/c3/apply', verified('c3'));
+  await click(button(bar(), 'Apply all'), 0);
+  await settle();
+  assert.equal(applies(), 2);
+});
