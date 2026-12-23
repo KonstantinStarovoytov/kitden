@@ -229,7 +229,7 @@ from kitden.views.kit_sources import (
 from kitden.views.library import KINDS, LIST_SHOWS, SHOWS, library, library_list
 from kitden.views.library_map import cursor_imports, library_map
 from kitden.views.load_map import load_map, map_dict
-from kitden.views.match import library_card
+from kitden.views.match import library_card, skill_places
 from kitden.views.overview import overview
 from kitden.views.project_rows import ProjectRow, own_rule_paths, project_rows, row_dict
 from kitden.views.restarts_view import pending_restarts
@@ -1255,9 +1255,10 @@ def create_app(
 
         def named() -> list[dict]:
             """Each finding with the Library card of each of its items (null: it has none)."""
-            folders, held = plugin_folders(adapters), installed_inside(adapters)
+            places = skill_places(plugin_folders(adapters))
+            held = installed_inside(adapters)
             return [
-                {**finding_dict(f), "cards": [library_card(i, folders, held) for i in f.about]}
+                {**finding_dict(f), "cards": [library_card(i, places, held) for i in f.about]}
                 for f in found
             ]
 

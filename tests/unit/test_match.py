@@ -12,7 +12,7 @@ from kitden.views import match
 from kitden.views.findings import find_findings
 from kitden.views.inventory import Inventory
 from kitden.views.load_map import load_map
-from kitden.views.match import library_card, odd_ones, plugin_of, source_keys
+from kitden.views.match import library_card, odd_ones, plugin_of, skill_places, source_keys
 
 CLIENTS = ("claude_code", "codex", "cursor")
 
@@ -199,7 +199,7 @@ def test_a_plugins_skill_is_named_by_its_folder(tmp_path):
     (skill,) = _plugin_skills(root)
     assert skill.name == "planning"
     card = f"part:{SUPERPOWERS}/skills/alias-folder"
-    assert library_card(skill, folders, _held(folders)) == card
+    assert library_card(skill, skill_places(folders), _held(folders)) == card
 
 
 def test_a_linked_skill_folder_keeps_the_links_name_and_its_own_plugin(tmp_path):
@@ -216,7 +216,7 @@ def test_a_linked_skill_folder_keeps_the_links_name_and_its_own_plugin(tmp_path)
     both = _plugin_skills(root)
     # One id for both links, a card for each.
     assert both[0].id == both[1].id
-    assert {library_card(i, folders, held) for i in both} == {
+    assert {library_card(i, skill_places(folders), held) for i in both} == {
         f"part:{SUPERPOWERS}/skills/another",
         f"part:{SUPERPOWERS}/skills/linked",
     }
@@ -229,11 +229,11 @@ def test_a_plugin_outside_the_cache_is_known_by_its_folder(tmp_path):
     assert plugin_of(skill) is None
     folders = {"my-plugin@demo-market": root}
     card = "part:my-plugin@demo-market/skills/outside-skill"
-    assert library_card(skill, folders, _held(folders)) == card
+    assert library_card(skill, skill_places(folders), _held(folders)) == card
     # The folder can be reached through a link.
     (tmp_path / "link").symlink_to(root)
     linked = {"my-plugin@demo-market": tmp_path / "link"}
-    assert library_card(skill, linked, _held(linked)) == card
+    assert library_card(skill, skill_places(linked), _held(linked)) == card
 
 
 def test_a_skill_only_the_second_installed_version_has_has_no_card(tmp_path):
@@ -246,7 +246,10 @@ def test_a_skill_only_the_second_installed_version_has_has_no_card(tmp_path):
     other = _plugin_root(tmp_path, "pr-review@demo-market")
     (second / "skills/shared").symlink_to(_skill_file(other / "skills/shared", "shared"))
     folders = {SUPERPOWERS: first, "pr-review@demo-market": other}
-    cards = {i.name: library_card(i, folders, _held(folders)) for i in _plugin_skills(second)}
+    cards = {
+        i.name: library_card(i, skill_places(folders), _held(folders))
+        for i in _plugin_skills(second)
+    }
     assert cards == {
         "old-skill": None,
         "planning": f"part:{SUPERPOWERS}/skills/planning",
