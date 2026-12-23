@@ -480,7 +480,7 @@ How to read it:
 
 ## Library
 
-112 cases with a test · 8 with no test yet.
+110 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1132,7 +1132,7 @@ How to read it:
 </details>
 
 <details>
-<summary><b>A Kit from another home</b> · 3</summary>
+<summary><b>A Kit from another home</b> · 1</summary>
 
 These run on two sandbox homes made from the test fixtures, with an offline catalog: A shares, B
 compares.
@@ -1149,38 +1149,6 @@ compares.
 | 1 | In A, on the Kits page, a **New Kit** of review and the private skill; **Download** | "1 ready · 1 left out"; the file is saved |
 | 2 | In B, Library on api → **+ Add** → **On this computer** → **Open a Kit…**; pick the file; Codex | One row, review, "Already here", in the all-here look |
 | 3 | Compare both homes with before | A is the same byte for byte; B too, but for the catalog results + Add's first search keeps; no address asked holds the private skill's name |
-
-</details>
-<details>
-<summary>L111. A gist link from the start address waits for Open</summary>
-
-**Why:** a link could be read before the person agreed, reach another address, or stay in the page's address<br>
-**Test:** `test_kits.py::test_a_gist_link_from_the_start_address_waits_for_open`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L109; the gist's file at its revision is L109's file, served from a table | — |
-| 2 | Open B's start link with `#kit=someone/<id>/<revision>`, as `kitden open <link>` does | Library; "Compare a Kit" with **Kit link** holding the gist's address; the page's address holds no gist id |
-| 3 | Pick api and Codex | No request to read the link |
-| 4 | **Open** | One request with the link alone; one read, of the gist's `kitden-kit.json` at that revision; the same rows as L109 step 2; the address still holds no gist id |
-| 5 | Edit the link | The rows and the Kit's name go at once; no request |
-| 6 | Put `#kit=someone/<id>` in the page's address | The address says `#library`; **Kit link** holds that gist's address; no request |
-
-</details>
-<details>
-<summary>L112. A link put in the address while the page starts wins</summary>
-
-**Why:** the start link could replace a newer one, or the browser's two events for one change could drop it<br>
-**Test:** `test_kits.py::test_a_link_put_in_the_address_while_the_page_starts_wins`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L111; the page's start read of `/api/about` is held | — |
-| 2 | Open B's start link with `#kit=someone/<id>` | — |
-| 3 | Put `#kit=other/<another id>` in the page's address | The address says `#library` |
-| 4 | Let the start read answer | **Kit link** holds the second gist's address; the address says `#library`; no request to read a link |
 
 </details>
 
@@ -2200,7 +2168,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-154 cases with a test · 0 with no test yet.
+167 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -3364,7 +3332,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>An opened Kit</b> · 69</summary>
+<summary><b>An opened Kit</b> · 82</summary>
 
 <details>
 <summary>K86. An opened Kit keeps every row in file order</summary>
@@ -4264,6 +4232,188 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K86, the file open. Hold Enter, or Space, down on **Replace file…**; let go | The file chooser opens once |
+
+</details>
+<details>
+<summary>K155. A gist link from the start address waits for Open</summary>
+
+**Why:** a link could be read before the person agreed, reach another address, or stay in the page's address<br>
+**Test:** `test_kits_opened.py::test_a_gist_link_from_the_start_address_waits_for_open`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Save a Kit of review, lint, a private skill and one with a secret in A, with **Include files**; that file is the gist's file at its revision, served from a table | — |
+| 2 | Open B's start link with `#kit=someone/<id>/<revision>`, as `kitden open <link>` does | Kits; the address says `#kits`; **Kit link** holds the gist's address and has the focus; "Kitden will contact GitHub to read this Kit." by **Open** |
+| 3 | Codex; api in the top bar; edit the link and put it back | No request to read the link |
+| 4 | **Open** | One request with the link alone; one read, of the gist's `kitden-kit.json` at that revision; the title says website; the private skill has a plus, lint says "Yours differs" |
+| 5 | Edit the link | The rows, the name and **Compare again** go at once; no request |
+| 6 | Put `#kit=someone/<id>` in the page's address | The address says Kits on api; **Kit link** holds that gist's address; no request |
+
+</details>
+<details>
+<summary>K156. A link put in the address while the page starts wins</summary>
+
+**Why:** the start link could replace a newer one, or the browser's two events for one change could drop it<br>
+**Test:** `test_kits_opened.py::test_a_link_put_in_the_address_while_the_page_starts_wins`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K155; the page's start read of `/api/about` is held. Open B's start link with `#kit=someone/<id>` | — |
+| 2 | Put `#kit=other/<another id>` in the page's address | The address says `#kits`; no link field yet |
+| 3 | Let the start read answer | **Kit link** holds the second gist's address; no request to read a link |
+
+</details>
+<details>
+<summary>K157. A link in the address keeps the project and the built Kit</summary>
+
+**Why:** a link from someone would take the person's own work or place away<br>
+**Test:** `test_kits_opened.py::test_a_link_in_the_address_keeps_the_project_and_the_built_kit`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114; atlas; a **New Kit** with two items; back on the shelf. Put `#kit=someone/<id>` in the address | Kits on atlas; **Kit link** holds the link and has the focus |
+| 2 | Back | The focus is on **Open a Kit link…**; the built Kit has its 2 items |
+| 3 | The same with a Kit file open, and from the Library with a search | The same; the file's rows are gone, and the address has no search |
+
+</details>
+<details>
+<summary>K158. The link card says GitHub before Open</summary>
+
+**Why:** GitHub would be asked before the person knew<br>
+**Test:** `test_kits_opened.py::test_the_link_card_says_github_before_open`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | B on api. **Open a Kit link…** | An empty **Kit link** with the focus; the words about GitHub are there before any key |
+| 2 | Type a link | No request |
+| 3 | Enter | One request, with the link; its rows |
+| 4 | Back; **Open a Kit link…** again | The focus was on the card; the field is empty; no request |
+
+</details>
+<details>
+<summary>K159. A held Enter reads a link once</summary>
+
+**Why:** one long press would ask GitHub again and again<br>
+**Test:** `test_kits_opened.py::test_a_held_enter_reads_a_link_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158. Hold Enter down on **Open a Kit link…** | The field has the focus; the empty link is not tried |
+| 2 | Type a link; hold Enter down in the field, then on **Open** | One request for each hold |
+
+</details>
+<details>
+<summary>K160. Replace file takes the link field away</summary>
+
+**Why:** the field would name a Kit that is not the one on screen<br>
+**Test:** `test_kits_opened.py::test_replace_file_takes_the_link_field_away`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158, a link's rows in. **Replace file…**, with the file's read held | The field still holds the link |
+| 2 | Focus the field; let the file be read | The file's rows; the field and the words about GitHub are gone; the focus is on **Replace file…** |
+
+</details>
+<details>
+<summary>K161. An edit while a link is read drops its text</summary>
+
+**Why:** a Kit the person no longer asked for would show<br>
+**Test:** `test_kits_opened.py::test_an_edit_while_a_link_is_read_drops_its_text`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158. Open a link, with its read held; edit the field, or go to the Library and back | — |
+| 2 | Let the read end, with a Kit or a failure | No rows, no words, no comparison; the focus stays; after an edit **Open** is on |
+
+</details>
+<details>
+<summary>K162. A second link waits until the first read ends</summary>
+
+**Why:** one press after another would send GitHub many reads<br>
+**Test:** `test_kits_opened.py::test_a_second_link_waits_until_the_first_read_ends`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158. Open a link, with its read held; Enter again | **Open** is off; one request |
+| 2 | Back; **Open a Kit link…**; a link; Enter | **Open** is off; still one request |
+| 3 | Let the first read end | No rows, no comparison; **Open** is on |
+| 4 | **Open** | The second request; its rows |
+
+</details>
+<details>
+<summary>K163. A slow link does not follow another project</summary>
+
+**Why:** an answer asked for one project would show in another<br>
+**Test:** `test_kits_opened.py::test_a_slow_link_does_not_follow_another_project`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158, with a second project. Open a link, with its read held; pick the second project, then api | — |
+| 2 | Let the read end, with a Kit or a failure | No rows, no words, no comparison; the field keeps the link |
+| 3 | **Open** | Read again: the rows for api, or "No Kit at this link." |
+
+</details>
+<details>
+<summary>K164. A rescan while a link is read cancels nothing</summary>
+
+**Why:** a scan would lose the Kit the person asked for<br>
+**Test:** `test_kits_opened.py::test_a_rescan_while_a_link_is_read_cancels_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158. Open a link, with its read held; **Rescan** | No comparison yet |
+| 2 | Let the read end | The Kit's rows, not faded; one request to read the link |
+
+</details>
+<details>
+<summary>K165. Compare again alone brings the check back</summary>
+
+**Why:** with the focus in the field the page's own read waits, and the check would stay off<br>
+**Test:** `test_kits_opened.py::test_compare_again_alone_brings_the_check_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158, a link's rows in, the focus in the field; a scan runs elsewhere and ends | The rows stay faded |
+| 2 | The page's own reads are held. **Compare again** | One comparison; the rows are current |
+| 3 | Pick a skill; **Check selected sources** | The notice about GitHub shows, with the reads still held |
+
+</details>
+<details>
+<summary>K166. A tab that comes back with the focus in the field</summary>
+
+**Why:** rows of an old setup would look current<br>
+**Test:** `test_kits_opened.py::test_a_tab_that_comes_back_with_the_focus_in_the_field`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158, a link's rows in, the focus in the field; the tab is hidden for over a minute; the Kit's first skill is added by hand and scanned | — |
+| 2 | The tab comes back, its event stream late | The rows are faded at once, and stay so while the focus is in the field |
+| 3 | Move the focus to **Replace file…** | The rows are current; the first is not Missing any more |
+
+</details>
+<details>
+<summary>K167. The demo has no link card</summary>
+
+**Why:** the demo never goes online<br>
+**Test:** `test_kits_opened.py::test_the_demo_has_no_link_card`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | The demo on atlas | **Open a Kit…**, and no **Open a Kit link…** |
+| 2 | Put `#kit=someone/<id>` in the address | The link leaves the address; no link field |
 
 </details>
 

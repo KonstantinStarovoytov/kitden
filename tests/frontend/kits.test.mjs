@@ -2053,10 +2053,11 @@ test('only the newest address opens its Kit link, once the start reads are done'
 // whose newURL is the address before Kitden took the link out of it.
 test('a Kit link put in the address while the start reads run opens once they end', async () => {
   const { addressHandler, addressLinks } = await import('../../src/kitden/web/static/js/kits.js');
+  const { hashFor, state } = await import('../../src/kitden/web/static/js/store.js');
   // app.js's takeLinkFromAddress, pinned to the page's below.
   const takeLinkFromAddress = () => {
     const given = takeKitLink(location.hash);
-    if (location.hash.startsWith('#kit=')) history.replaceState(null, '', `${location.pathname}${location.search}#library`);
+    if (location.hash.startsWith('#kit=')) history.replaceState(null, '', `${location.pathname}${location.search}${hashFor({ ...state, view: 'kits', q: '', selected: null })}`);
     return given;
   };
   const B = `https://gist.github.com/other/${'f'.repeat(32)}`;
@@ -2086,9 +2087,9 @@ test('a Kit link put in the address while the start reads run opens once they en
     go('#kit=someone/0123456789abcdef0123');
     const one = page();
     one.want(takeLinkFromAddress());
-    assert.equal(location.hash, '#library');
+    assert.equal(location.hash, '#kits');
     one.change(`#kit=other/${'f'.repeat(32)}`);
-    assert.equal(location.hash, '#library');
+    assert.equal(location.hash, '#kits');
     one.done();
     await settle();
     assert.deepEqual(one.opened, [B]);
@@ -2115,11 +2116,11 @@ test('a Kit link put in the address while the start reads run opens once they en
   assert.match(app, /const addressChanged = addressHandler\(\{ take: takeLinkFromAddress, follow: fromAddress, want: wantKitLink, here: \(\) => location\.href \}\);/);
   assert.ok(app.includes(`function takeLinkFromAddress() {
   const given = takeKitLink(location.hash);
-  if (location.hash.startsWith("#kit=")) history.replaceState(null, "", \`\${location.pathname}\${location.search}#library\`);
+  if (location.hash.startsWith("#kit=")) history.replaceState(null, "", \`\${location.pathname}\${location.search}\${hashFor({ ...state, view: "kits", q: "", selected: null })}\`);
   return given;
 }`));
   assert.match(app, /window\.addEventListener\("hashchange", addressChanged\);\n\s+window\.addEventListener\("popstate", addressChanged\);/);
   assert.match(app, /const kitLinkGiven = takeLinkFromAddress\(\);/);
   assert.match(app, /wantKitLink\(kitLinkGiven\);/);
-  assert.ok(!/openKitLink\(kitLinkGiven\)/.test(app));
+  assert.ok(!/openLink\(kitLinkGiven\)/.test(app));
 });

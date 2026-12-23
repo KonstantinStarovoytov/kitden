@@ -21,6 +21,8 @@ export const OPEN_KIT = "Open a Kit…";
 export const OPEN_LINK = "Open a Kit link…";
 export const LINK_LABEL = "Kit link";
 export const OPEN = "Open";
+// By Open on the Kits page: the server reads the link from GitHub, and only then.
+export const GITHUB_READ = "Kitden will contact GitHub to read this Kit.";
 const LINK_NOT_GIST = "Use a gist.github.com link.";
 const LINK_FAILED = "Could not read this link. Try again later.";
 const FETCH = "/api/kits/fetch";
@@ -33,7 +35,7 @@ export const kitLink = (value) => (typeof value === "string" && KIT_LINK.test(va
 let reading = null;
 export const linkReading = () => reading;
 // The Kit link of each address, at the start and later (`want(link)`, null for an address with
-// none): the newest opens its panel with `open(link)` once `ready()` is done; an older one that is
+// none): the newest is opened with `open(link)` once `ready()` is done; an older one that is
 // still waiting then never opens. Nothing is read.
 export function addressLinks(open, ready) {
   let turn = 0;
@@ -359,12 +361,14 @@ export function kitSession({
     ask,
     file,
     // Replace file…: `reading` is readKitFile's promise for the new file. What was shown goes at
-    // once; the read counts only while no newer source or close came.
-    async pick(reading) {
+    // once; the read counts only while no newer source or close came. `taken()` hears that it did.
+    async pick(reading, taken = () => {}) {
       const mine = startRead();
       say({ state: "loading" });
       const result = await reading;
-      if (mine === reads) await file(result);
+      if (mine !== reads) return;
+      taken();
+      await file(result);
     },
     async link(value) {
       if (reading) return;

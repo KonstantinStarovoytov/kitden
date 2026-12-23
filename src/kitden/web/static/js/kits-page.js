@@ -4,7 +4,8 @@
 // The Kit lives in this module's memory only: not in the address, in storage or in a log; a reload
 // ends it. It belongs to one project and one client, so a change of either asks before it goes. Its
 // build screen is kits-builder.js. Open a Kit… shows a Kit file that someone sent beside it
-// (kits-opened.js): one at a time, dropped when the page is left.
+// (kits-opened.js), and Open a Kit link… one that a link names: one at a time, dropped when the page
+// is left.
 //
 // While the setup is scanned or read again the Kit's file is not asked for (quietAsk hold), and no
 // Kit starts from the rows of before: both wait until the page's own rows are read after it. An answer
@@ -17,12 +18,12 @@ import { buildGroups, quietAsk, shelfCards } from "./kit-build.js";
 import { drawBuilder, NEW_KIT, showLink, showView, updateBuilder } from "./kits-builder.js";
 import { closeRow } from "./kits-details.js";
 import { drawOpened, dropOpened, openedKit, readOpened, syncOpened } from "./kits-opened.js";
-import { CHOOSE_PROJECT, clientPill, clientsHere, fileInput, OPEN_KIT, readKitFile, startProject, TRY_AGAIN } from "./kits.js";
+import { CHOOSE_PROJECT, clientPill, clientsHere, fileInput, OPEN_KIT, OPEN_LINK, readKitFile, startProject, TRY_AGAIN } from "./kits.js";
 import { fixedTasks } from "./library-tasks.js";
 import { afterDrawn } from "./motion.js";
 import { banner } from "./parts.js";
-import { afterPress } from "./press.js";
-import { data, freshness, onRead, onReadStart, render, retry, scan, state, switchProject } from "./store.js";
+import { afterPress, pressesOnce } from "./press.js";
+import { data, freshness, go, onRead, onReadStart, render, retry, scan, state, switchProject } from "./store.js";
 import { say } from "./toast.js";
 
 const TITLE = "Kits";
@@ -342,19 +343,42 @@ function chooseFile() {
   input.click();
 }
 
-// Show the Kit of a read file (readKitFile). The one being built stays as it is.
-function openFile(result) {
-  opened = openedKit({ client, leave: leaveOpened });
+// A new opened Kit in place of an earlier one; the Kit being built stays as it is. `card`: the focus
+// key of the shelf's card that opens it. `link`: what its link field holds, or null for none. Its
+// client is the shelf's, or the first when no shelf was drawn yet.
+function openNew(card, link = null) {
+  dropOpen();
+  const here = clientsHere();
+  opened = openedKit({ client: here.includes(client) ? client : here[0] || "", link, leave: () => leaveOpened(card) });
   showScreen("open");
+}
+
+// Show the Kit of a read file (readKitFile).
+function openFile(result) {
+  openNew("kits:open");
   opened.session.file(result).catch(reportError);
   render();
   focusOn("kits:back");
 }
 
-function leaveOpened() {
+// The link field, holding `link`, on the Kits page. Nothing is read before Open.
+export function openLink(link) {
+  if (state.view !== "kits") go("kits", { q: "", selected: null });
+  openNew("kits:open-link", link);
+  render();
+  focusOn("kits:link-field");
+}
+
+function linkCard() {
+  const card = shelfCard({ key: "kits:open-link", mark: "globe", label: OPEN_LINK, dash: true, press: () => { if (!pageWaits() && !data.demo) openLink(""); } });
+  pressesOnce(card);
+  return card;
+}
+
+function leaveOpened(card) {
   dropOpen();
   render();
-  focusOn("kits:open");
+  focusOn(card);
   // No such card with All projects: the first control there is, else the page itself.
   const main = $("#main");
   if (!main.contains(document.activeElement)) ($("button:not(:disabled)", main) || main).focus({ preventScroll: true });
@@ -393,8 +417,8 @@ function drawShelf(main, head) {
   }
   box.append(...shelfNodes(project));
   main.append(el("h2", null, FROM_SKILLS), box);
-  // It starts nothing from the rows, so it waits for no read.
-  if (some) main.append(shelfGrid(shelfCard({ key: "kits:open", mark: "package-open", label: OPEN_KIT, dash: true, press: chooseFile })), input);
+  // They start nothing from the rows, so they wait for no read.
+  if (some) main.append(shelfGrid(shelfCard({ key: "kits:open", mark: "package-open", label: OPEN_KIT, dash: true, press: chooseFile }), ...(data.demo ? [] : [linkCard()])), input);
   pill.place();
 }
 

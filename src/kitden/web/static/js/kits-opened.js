@@ -4,19 +4,21 @@
 // checks the picked ones, after a notice when that asks GitHub, and hands the checked ones to the
 // preview tray, whose Apply writes them. The session (kits.js kitSession)
 // holds the file's text, the picks and the results, and asks; nothing about the Kit is stored, and
-// the file's own name is not read.
+// the file's own name is not read. A Kit opened by its link has the link's field and Open over the
+// rows: the server reads the link from GitHub on Open, never before.
 //
 // The page (kits-page.js) owns the opened Kit and tells it of each read of the setup: its rows are old
 // (faded) from the start of one until a comparison asked after it is in. It is { session, client (its
 // own, not the shelf's), compared (the session's last comparison), view (its last check view),
 // scanFailed (the last answer was made after a failed scan), awaits (a read of the setup began, and
-// nothing was asked since), stop (hear the tray no more), nodes }. The nodes are made once and put
-// back at each draw. A row is made again only when it differs (`nodes.parts`: the rows on screen).
+// nothing was asked since), linked (the link's field shows), stop (hear the tray no more), nodes }.
+// The nodes are made once and put back at each draw. A row is made again only when it differs
+// (`nodes.parts`: the rows on screen).
 import { IN_PREVIEW } from "./details.js";
 import { $, button, el, icon, pageWaits, reportError } from "./dom.js";
 import {
-  CANCEL, canTick, CHECK, CHECKED, checkWords, clientPill, COMPARE_AGAIN, CONFIRM, fileInput, kitBody, KIND_ICONS, KIT_TITLE,
-  kitSession, offersCheck, readKitFile, refCount, refsBlock, REPLACE, resultBlock, rowLook, SCAN_FAILED, startProject,
+  CANCEL, canTick, CHECK, CHECKED, checkWords, clientPill, COMPARE_AGAIN, CONFIRM, fileInput, GITHUB_READ, kitBody, KIND_ICONS, KIT_TITLE,
+  kitSession, LINK_LABEL, linkReading, offersCheck, OPEN, readKitFile, refCount, refsBlock, REPLACE, resultBlock, rowLook, SCAN_FAILED, startProject,
 } from "./kits.js";
 import { arrow, cell } from "./library-mirror.js";
 import { CLIENT_NAMES, mark } from "./parts.js";
@@ -28,9 +30,10 @@ import { keyFor, onTray, shownInTray } from "./tray.js";
 const turnOff = (node, off) => (off ? node.setAttribute("aria-disabled", "true") : node.removeAttribute("aria-disabled"));
 const write = (node, words) => { if (node.textContent !== words) node.textContent = words; };
 
-// A Kit to show, with no file yet: `session.file(result)` gives it one. `leave()`: back to the shelf.
-export function openedKit({ client, leave }) {
-  const opened = { client, compared: null, view: null, scanFailed: false, awaits: false, stop: null, nodes: null };
+// A Kit to show, with no file yet: `session.file(result)` gives it one, or, with `link` (a string, the
+// field's first text), Open does. `leave()`: back to the shelf.
+export function openedKit({ client, leave, link = null }) {
+  const opened = { client, compared: null, view: null, scanFailed: false, awaits: false, linked: link !== null, stop: null, nodes: null };
   // What the session says is kept at once; a press under way delays only the drawing, which shows the
   // latest. The session gives `check` its view right after each comparison, so that one draws.
   const show = (compared) => {
@@ -45,9 +48,10 @@ export function openedKit({ client, leave }) {
     draw(opened);
   };
   opened.session = kitSession({ show, check });
-  opened.nodes = makeNodes(opened, leave);
+  opened.nodes = makeNodes(opened, leave, link);
   opened.stop = onTray(() => opened.session.refresh());
   opened.session.target({ project: startProject(), client }).catch(reportError);
+  if (opened.linked) opened.session.edit(); // draws the screen with no Kit yet
   return opened;
 }
 
@@ -88,7 +92,45 @@ export function stepButton(opened, label, can, act, className) {
   return node;
 }
 
-function makeNodes(opened, leave) {
+// The Kit link's field, Open and by it the words that Open contacts GitHub. Open is off only while a
+// link is read, also one that was dropped: one is read at a time.
+function linkNodes({ session }, link) {
+  const field = el("input");
+  field.type = "text";
+  field.inputMode = "url";
+  field.autocomplete = "off";
+  field.spellcheck = false;
+  field.value = link;
+  field.dataset.focus = "kits:link-field";
+  field.addEventListener("input", () => session.edit());
+  const label = el("label", "field grow");
+  label.append(el("span", null, LINK_LABEL), field);
+  const open = el("button", "btn primary", OPEN);
+  open.type = "submit";
+  open.dataset.focus = "kits:link-open";
+  const notice = el("p", "muted", GITHUB_READ);
+  notice.id = "kits-link-notice";
+  open.setAttribute("aria-describedby", notice.id);
+  const node = el("form", "form kits-link");
+  node.append(label, open, notice);
+  const showReading = () => {
+    const out = linkReading();
+    turnOff(open, Boolean(out));
+    if (out) out.then(() => afterPress(showReading)).catch(reportError);
+  };
+  node.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (linkReading()) return;
+    session.link(field.value).catch(reportError);
+    showReading();
+  });
+  // Enter in the field and a press on Open: a held key reads a link once.
+  pressesOnce(node);
+  showReading();
+  return { node, field };
+}
+
+function makeNodes(opened, leave, link) {
   const back = button("Kits", leave, "btn ghost small kits-back");
   back.prepend(icon("arrow-left", 14));
   back.dataset.focus = "kits:back";
@@ -98,7 +140,8 @@ function makeNodes(opened, leave) {
     pill.take(id);
     opened.session.target({ client: id }).catch(reportError);
   } });
-  const input = fileInput((file) => opened.session.pick(readKitFile(file)));
+  // Once a file is read it is the source, not the link.
+  const input = fileInput((file) => opened.session.pick(readKitFile(file), () => { opened.linked = false; }));
   // Not given ask's promise, which would turn the button off (dom.js button).
   const compare = button(COMPARE_AGAIN, () => { opened.session.ask().catch(reportError); }, "btn ghost small");
   compare.dataset.focus = "kits:compare";
@@ -110,6 +153,7 @@ function makeNodes(opened, leave) {
   acts.append(compare, replace, input, pill.node);
   const head = el("div", "page-head kits-head kits-opened-head");
   head.append(title, acts);
+  const byLink = opened.linked ? linkNodes(opened, link) : null;
   const say = el("p", "muted kit-say kits-opened-say");
   say.setAttribute("aria-live", "polite");
   const kit = el("span", "mirror-client");
@@ -123,7 +167,7 @@ function makeNodes(opened, leave) {
   const foot = footNodes(opened);
   // How much of the window's end the foot covers: a row reached by Tab stops above it (style.css).
   new ResizeObserver(() => grid.style.setProperty("--kit-foot", `${foot.node.offsetHeight}px`)).observe(foot.node);
-  return { back, head, title, compare, replace, pill, say, heads, theirs, list, grid, foot, client: null, parts: [], body: null };
+  return { back, head, title, compare, replace, pill, byLink, say, heads, theirs, list, grid, foot, client: null, parts: [], body: null };
 }
 
 // The sign between two cells, or the warning mark in one: the server's status is its name.
@@ -322,10 +366,11 @@ function update(opened) {
   const { session, client, compared, view, scanFailed, awaits, nodes } = opened;
   if (!compared || !view) return;
   const had = document.activeElement;
-  const inside = [nodes.head, nodes.grid, nodes.foot.node].some((node) => node.contains(had));
+  const inside = [nodes.head, nodes.byLink?.node, nodes.grid, nodes.foot.node].some((node) => node?.contains(had));
   const at = nodes.parts.findIndex((part) => part.node.contains(had));
   const waits = compared.state === "loading";
   write(nodes.title, session.name || KIT_TITLE);
+  if (nodes.byLink) nodes.byLink.node.hidden = !opened.linked;
   write(nodes.say, scanFailed ? SCAN_FAILED : compared.message || "");
   nodes.say.classList.toggle("error", ["invalid", "failed"].includes(compared.state));
   nodes.compare.hidden = !(session.held && session.project);
@@ -365,12 +410,13 @@ export function syncOpened({ session }) {
 
 // Draw the opened Kit in `main`.
 export function drawOpened(main, { nodes }) {
-  main.append(nodes.back, nodes.head, nodes.say, nodes.grid, nodes.foot.node);
+  main.append(nodes.back, nodes.head, ...(nodes.byLink ? [nodes.byLink.node] : []), nodes.say, nodes.grid, nodes.foot.node);
   nodes.pill.place();
 }
 
-// The Kit goes: its text is forgotten, and no answer comes after it.
-export function dropOpened({ session, stop }) {
+// The Kit goes: its text and its link are forgotten, and no answer comes after it.
+export function dropOpened({ session, stop, nodes }) {
   stop();
   session.drop();
+  if (nodes.byLink) nodes.byLink.field.value = "";
 }

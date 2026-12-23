@@ -2039,6 +2039,11 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kits-opened-head > h1 { min-width: 0; overflow-wrap: anywhere; }
 .kits-opened-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .kits-opened-say { min-height: 18px; margin: 4px 0 8px; font-size: 12px; line-height: 18px; }
+/* A Kit link's field and Open, with the words about GitHub under them. */
+.kits-link { max-width: 720px; margin-bottom: 0; }
+.kits-link > .grow { flex-basis: 200px; }
+.kits-link > p { flex-basis: 100%; margin: -6px 0 0; font-size: 12px; }
+.kits-link .btn[aria-disabled="true"] { cursor: default; opacity: .5; }
 .kit-items, .kit-item { display: contents; }
 .kit-items .mirror-cell > .cut { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 /* Rows of an older setup, or asked for again. */

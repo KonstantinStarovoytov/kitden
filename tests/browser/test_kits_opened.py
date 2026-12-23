@@ -1,6 +1,8 @@
-"""Open a Kit… on the Kits page: a file someone sent is compared with the top bar's project and one
-client, read-only, on the medium sample with the two brandkits of test_kits.py."""
+"""Open a Kit… and Open a Kit link… on the Kits page: a Kit someone sent is compared with the top
+bar's project and one client, read-only, on the medium sample with the two brandkits of
+test_kits.py. A link's file comes from a table, never from GitHub."""
 
+import contextlib
 import json
 import re
 import shutil
@@ -11,9 +13,13 @@ from playwright.sync_api import expect
 from kitden.discovery import Discovery
 from kitden.kit_files import PackageSkill, export_package, package_file
 from kitden.views.words import KIT_STATUS
-from tests.browser.conftest import new_tab
+from tests.browser.conftest import new_tab, open_tab
 from tests.browser.test_kits import (
     COMPARE,
+    EXPORT,
+    FETCH,
+    GIST_ID,
+    GIST_RAW,
     GITHUB_FILES,
     GONE_SHA,
     KIT,
@@ -21,6 +27,7 @@ from tests.browser.test_kits import (
     KIT_SHA,
     OTHER_TIDY,
     RESOLVE,
+    REVISION,
     ROWS,
     SKILLS,
     add_kit,
@@ -32,11 +39,14 @@ from tests.browser.test_kits import (
     kit_site,
     kit_skill,
     kit_tab,
+    link_recipient,
+    mixed,
     mixed_kit,
     recorded_github,
     refusing_tab,
     resolves,
     sandbox_page,
+    save_kit,
     skill,
     tab_key,
     tab_to,
@@ -64,13 +74,23 @@ from tests.browser.test_kits_page import (
     wait_held,
     wait_until,
 )
-from tests.unit.test_kit_sources import make_sandbox_b, write_skill
+from tests.unit.test_kit_sources import PRIVATE_SKILL, edit_json, make_sandbox_b, write_skill
 
 pytestmark = pytest.mark.browser
 
 # Fixtures: a second brandkit in atlas; the Kit as a file; a tab where a built Kit may have nothing
-# to share; sandbox A, whose scans a test can hold; the sample with GitHub's table.
-__all__ = ["before_start", "kit_file", "kit_site", "page", "sender", "tab"]
+# to share; sandbox A, whose scans a test can hold; the sample with GitHub's table; a
+# sender's home, and a home where a link's file comes from a table.
+__all__ = [
+    "before_start",
+    "kit_file",
+    "kit_site",
+    "link_recipient",
+    "mixed",
+    "page",
+    "sender",
+    "tab",
+]
 
 CELL = ".mirror-cell"
 
@@ -2292,3 +2312,430 @@ def test_a_held_key_opens_the_file_chooser_once(page, kit_file, name):
     page.keyboard.up(name)
     page.wait_for_timeout(500)
     assert len(choosers) == 1
+
+
+# Open a Kit link… ---------------------------------------------------------------------------------
+# On sandbox B; the link names a gist whose file comes from link_recipient's table.
+
+GIST = f"https://gist.github.com/someone/{GIST_ID}/{REVISION}"
+GITHUB_READ = "Kitden will contact GitHub to read this Kit."
+
+
+@contextlib.contextmanager
+def link_tab(browser, site, parts: str = "", refuses: bool = False):
+    """A tab at the site's start link and `parts`, and every request to read a Kit link, from the
+    page's start on. `refuses`: a link is refused on purpose, which the browser logs."""
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    fetches: list = []
+    context.on("request", lambda r: r.url.endswith(FETCH) and fetches.append(r))
+    page, errors = new_tab(context, f"{site.url}{parts}")
+    try:
+        yield page, fetches
+    finally:
+        context.close()
+    own = [e for e in errors if not (refuses and e.startswith("Failed to load resource:"))]
+    if own:
+        pytest.fail("The page had errors:\n" + "\n".join(own))
+
+
+def field(page):
+    return page.locator("#main").get_by_role("textbox", name="Kit link")
+
+
+def by_card(page, project: str = "api") -> None:
+    """The link screen, opened by its card on `project`'s shelf."""
+    shelf(page, project)
+    key(page, "kits:open-link").click()
+    expect(field(page)).to_be_focused()
+
+
+def read_link(page, link: str = GIST) -> None:
+    """The link typed and opened by Enter: its Kit's rows are in, and the focus is in the field."""
+    field(page).fill(link)
+    with page.expect_response(lambda r: r.url.endswith(FETCH)):
+        field(page).press("Enter")
+    current(page)
+    expect(field(page)).to_be_focused()
+
+
+def link_ends(page, held: list) -> None:
+    """The held reads of a link go on, and the page has had their answer for a moment."""
+    with page.expect_response(lambda r: r.url.endswith(FETCH)) as answer:
+        let_go(page, f"**{FETCH}", held)
+    answer.value.finished()
+    page.wait_for_timeout(300)
+
+
+def test_a_gist_link_from_the_start_address_waits_for_open(
+    browser, mixed, link_recipient, tmp_path
+):
+    # The file as the sender downloads it is the gist's file at its revision.
+    saved = tmp_path / "download" / "kitden-kit-website.json"
+    saved.parent.mkdir()
+    with open_tab(browser, mixed.url) as page:
+        save_kit(page, saved, "review", "lint", PRIVATE_SKILL, "tok", files=True)
+    link_recipient.gists[GIST_RAW] = saved.read_bytes()
+    # As `kitden open <link>` opens it: the start link, through its redirect, with the fragment.
+    parts = f"#kit=someone/{GIST_ID}/{REVISION}"
+    with link_tab(browser, link_recipient, parts) as (page, fetches):
+        expect(field(page)).to_have_value(GIST)
+        expect(field(page)).to_be_focused()
+        expect(title(page)).to_have_text("Compare a Kit")
+        kits = page.get_by_role("link", name="Kits", exact=True)
+        expect(kits).to_have_attribute("aria-current", "page")
+        expect(page).to_have_url(re.compile(r"#kits$"))
+        expect(page.get_by_text(GITHUB_READ)).to_be_visible()
+        expect(key(page, "kits:link-open")).to_have_accessible_description(GITHUB_READ)
+        # Nothing is read before Open: not for another client, another project or an edit.
+        client(page, "Codex").click()
+        expect(key(page, "kits:opened-client")).to_have_text("Codex")
+        pick_project(page, "api")
+        expect(page.locator("#where-picked")).to_have_text("api")
+        expect(page.locator("#main")).not_to_have_class(re.compile("pending"))
+        field(page).fill(f"{GIST}x")
+        field(page).fill(GIST)
+        page.wait_for_timeout(300)
+        assert fetches == [] and link_recipient.asked == []
+        with page.expect_response(lambda r: r.url.endswith(COMPARE)):
+            key(page, "kits:link-open").click()
+        assert [r.post_data_json for r in fetches] == [{"link": GIST}]
+        assert link_recipient.asked == [GIST_RAW]
+        settled(page)
+        expect(title(page)).to_have_text("website")
+        expect(want(page, PRIVATE_SKILL)).to_be_visible()
+        expect(item(page, "lint")).to_contain_text("Yours differs")
+        expect(want(page, "lint")).to_have_count(0)
+        on(page, "kits:link-open")
+        assert GIST_ID not in page.url
+        # An edit drops the rows and the name at once.
+        other = f"https://gist.github.com/someone/{GIST_ID}"
+        field(page).fill(f"{other}/")
+        expect(rows(page)).to_have_count(0)
+        expect(title(page)).to_have_text("Compare a Kit")
+        expect(key(page, "kits:compare")).to_be_hidden()
+        # A link put in the address later leaves it at once and waits in the field too.
+        page.evaluate(f"location.hash = '#kit=someone/{GIST_ID}'")
+        expect(field(page)).to_have_value(other)
+        assert page.url.endswith(f"#kits?project={project_id(page, 'api')}")
+        page.wait_for_timeout(300)
+        assert len(fetches) == 1 and link_recipient.asked == [GIST_RAW]
+
+
+def test_a_link_put_in_the_address_while_the_page_starts_wins(browser, link_recipient):
+    # The start read of /api/about is held, so the page is still starting when B is put in.
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    held: list = []
+    context.route("**/api/about", lambda route: held.append(route))
+    fetches: list = []
+    context.on("request", lambda r: r.url.endswith(FETCH) and fetches.append(r))
+    other = "f" * 32
+    page, errors = new_tab(context, f"{link_recipient.url}#kit=someone/{GIST_ID}")
+    try:
+        wait_held(page, held)
+        # One change of the address: the browser sends popstate and hashchange.
+        page.evaluate(f"location.hash = '#kit=other/{other}'")
+        expect(page).to_have_url(re.compile(r"#kits$"))
+        expect(field(page)).to_have_count(0)
+        held[0].continue_()
+        expect(field(page)).to_have_value(f"https://gist.github.com/other/{other}")
+        expect(field(page)).to_have_count(1)
+        expect(page).to_have_url(re.compile(r"#kits$"))
+        assert fetches == [] and link_recipient.asked == []
+    finally:
+        context.close()
+    if errors:
+        pytest.fail("The page had errors:\n" + "\n".join(errors))
+
+
+def test_a_link_in_the_address_keeps_the_project_and_the_built_kit(browser, kit_site):
+    # The built Kit's two items cannot be shared: its export says so with a 422.
+    with kit_tab(browser, kit_site, answers=(422,)) as page:
+        refused: list = []
+        page.on("response", lambda r: r.status >= 400 and refused.append(r.url))
+        shelf(page)
+        build_two(page)
+        place = f"#kits?project={project_id(page, 'atlas')}"
+        # From the shelf, over an opened Kit, and from another page with a search.
+        for start in ("shelf", "opened", "library"):
+            if start == "opened":
+                pick(page, kit_site.kit)
+                expect(rows(page)).not_to_have_count(0)
+            elif start == "library":
+                page.get_by_role("link", name="Library", exact=True).click()
+                expect(title(page)).to_have_text("Library")
+                page.locator("#q").fill("tidy")
+                expect(page).to_have_url(re.compile("q=tidy"))
+            page.evaluate(f"location.hash = '#kit=someone/{GIST_ID}'")
+            expect(field(page)).to_have_value(f"https://gist.github.com/someone/{GIST_ID}")
+            expect(field(page)).to_be_focused()
+            expect(rows(page)).to_have_count(0)
+            expect(page.locator("#where-picked")).to_have_text("atlas")
+            assert page.url.endswith(place), start
+            key(page, "kits:back").click()
+            expect(key(page, "kits:open-link")).to_be_focused()
+            expect(key(page, "kits:resume")).to_contain_text("2 items")
+        assert all(url.endswith(EXPORT) for url in refused), refused
+
+
+def test_the_link_card_says_github_before_open(browser, link_recipient):
+    link_recipient.gists[GIST_RAW] = json.dumps(KIT).encode()
+    with link_tab(browser, link_recipient) as (page, fetches):
+        shelf(page, "api")
+        card = key(page, "kits:open-link")
+        expect(card).to_have_text("Open a Kit link…")
+        expect(card.locator("svg")).to_have_attribute("data-icon", "globe")
+        card.click()
+        expect(page.get_by_text(GITHUB_READ)).to_be_visible()
+        expect(field(page)).to_be_focused()
+        expect(field(page)).to_have_value("")
+        expect(rows(page)).to_have_count(0)
+        # The words stand before the first letter, and typing reads nothing.
+        field(page).press_sequentially(GIST)
+        page.wait_for_timeout(300)
+        assert fetches == []
+        with page.expect_response(lambda r: r.url.endswith(FETCH)):
+            field(page).press("Enter")
+        current(page)
+        assert [r.post_data_json for r in fetches] == [{"link": GIST}]
+        # Going back forgets the link.
+        key(page, "kits:back").click()
+        expect(card).to_be_focused()
+        card.click()
+        expect(field(page)).to_have_value("")
+        assert len(fetches) == 1
+
+
+def test_a_held_enter_reads_a_link_once(browser, link_recipient):
+    link_recipient.gists[GIST_RAW] = json.dumps(KIT).encode()
+
+    def hold_enter(page) -> None:
+        for _ in range(8):
+            page.keyboard.down("Enter")
+            page.wait_for_timeout(80)
+        page.keyboard.up("Enter")
+        page.wait_for_timeout(300)
+
+    with link_tab(browser, link_recipient) as (page, fetches):
+        shelf(page, "api")
+        key(page, "kits:open-link").focus()
+        hold_enter(page)
+        # The held key opened the screen and went no further: the empty link was not tried.
+        expect(field(page)).to_be_focused()
+        expect(line(page)).to_have_text("")
+        field(page).fill(GIST)
+        for count, at in enumerate((field(page), key(page, "kits:link-open")), 1):
+            at.focus()
+            hold_enter(page)
+            current(page)
+            assert len(fetches) == count
+
+
+def test_replace_file_takes_the_link_field_away(browser, link_recipient, tmp_path):
+    link_recipient.gists[GIST_RAW] = json.dumps(KIT).encode()
+    newer = tmp_path / "newer.json"
+    newer.write_text(json.dumps({"version": 1, "items": [skill("newer")]}))
+    with link_tab(browser, link_recipient) as (page, fetches):
+        by_card(page)
+        read_link(page)
+        page.evaluate(HOLD_READS)
+        pick(page, newer, "kits:replace")
+        page.wait_for_function("held.length === 1")
+        # The file is not read yet: the link still stands.
+        expect(field(page)).to_have_value(GIST)
+        field(page).focus()
+        page.evaluate("held[0].read()")
+        expect(rows(page).locator(".cut").first).to_have_text("newer")
+        expect(field(page)).to_have_count(0)
+        expect(page.get_by_text(GITHUB_READ)).to_be_hidden()
+        expect(key(page, "kits:replace")).to_be_focused()
+        assert len(fetches) == 1
+
+
+@pytest.mark.parametrize("end", ["read", "fail"])
+@pytest.mark.parametrize("way", ["edit", "leave"])
+def test_an_edit_while_a_link_is_read_drops_its_text(browser, link_recipient, way, end):
+    if end == "read":
+        link_recipient.gists[GIST_RAW] = json.dumps(KIT).encode()
+    with link_tab(browser, link_recipient, refuses=end == "fail") as (page, fetches):
+        by_card(page)
+        sent = asked(page)
+        held = hold(page, f"**{FETCH}")
+        field(page).fill(GIST)
+        field(page).press("Enter")
+        wait_held(page, held)
+        if way == "edit":
+            field(page).fill(f"{GIST}x")
+        else:
+            page.get_by_role("link", name="Library", exact=True).click()
+            expect(title(page)).to_have_text("Library")
+            page.get_by_role("link", name="Kits", exact=True).click()
+            expect(key(page, "kits:open-link")).to_be_visible()
+        focused = "document.activeElement.dataset.focus || document.activeElement.tagName"
+        before = page.evaluate(focused)
+        link_ends(page, held)
+        assert page.evaluate(focused) == before
+        expect(rows(page)).to_have_count(0)
+        if way == "edit":
+            expect(field(page)).to_have_value(f"{GIST}x")
+            expect(line(page)).to_have_text("")
+            on(page, "kits:link-open")
+        else:
+            expect(field(page)).to_have_count(0)
+            expect(key(page, "kits:open-link")).to_be_visible()
+        assert sent == [] and len(fetches) == 1
+
+
+def test_a_second_link_waits_until_the_first_read_ends(browser, link_recipient):
+    link_recipient.gists[GIST_RAW] = json.dumps(KIT).encode()
+    with link_tab(browser, link_recipient) as (page, fetches):
+        by_card(page)
+        sent = asked(page)
+        held = hold(page, f"**{FETCH}")
+        field(page).fill(GIST)
+        field(page).press("Enter")
+        wait_held(page, held)
+        off(page, "kits:link-open")
+        field(page).press("Enter")
+        key(page, "kits:back").click()
+        key(page, "kits:open-link").click()
+        off(page, "kits:link-open")
+        field(page).fill(GIST)
+        field(page).press("Enter")
+        page.wait_for_timeout(300)
+        assert len(fetches) == 1
+        link_ends(page, held)
+        # The first read's Kit is not this screen's: nothing is drawn, and Open is on again.
+        expect(rows(page)).to_have_count(0)
+        expect(line(page)).to_have_text("")
+        assert sent == []
+        on(page, "kits:link-open")
+        key(page, "kits:link-open").click()
+        current(page)
+        assert len(fetches) == 2
+
+
+@pytest.mark.parametrize("end", ["read", "fail"])
+def test_a_slow_link_does_not_follow_another_project(browser, link_recipient, end):
+    if end == "read":
+        link_recipient.gists[GIST_RAW] = json.dumps(KIT).encode()
+    second = link_recipient.home / "work/second"
+    second.mkdir(parents=True)
+    edit_json(
+        link_recipient.home / ".claude.json",
+        lambda d: d.setdefault("projects", {}).setdefault(str(second), {}),
+    )
+    with link_tab(browser, link_recipient, refuses=end == "fail") as (page, fetches):
+        with page.expect_response(lambda r: "/api/overview" in r.url, timeout=15000):
+            page.locator("#rescan").click()
+        by_card(page)
+        sent = asked(page)
+        held = hold(page, f"**{FETCH}")
+        field(page).fill(GIST)
+        key(page, "kits:link-open").click()
+        wait_held(page, held)
+        for name in ("second", "api"):
+            pick_project(page, name)
+            expect(page.locator("#where-picked")).to_have_text(name)
+            expect(page.locator("#main")).not_to_have_class(re.compile("pending"))
+        link_ends(page, held)
+        assert sent == []
+        expect(line(page)).to_have_text("")
+        expect(rows(page)).to_have_count(0)
+        expect(field(page)).to_have_value(GIST)
+        # Open reads it for the project on screen.
+        on(page, "kits:link-open")
+        key(page, "kits:link-open").click()
+        if end == "fail":
+            expect(line(page)).to_have_text("No Kit at this link.")
+            assert sent == []
+        else:
+            current(page)
+            assert [r.post_data_json["project"] for r in sent] == [project_id(page, "api")]
+        assert len(fetches) == 2
+
+
+def test_a_rescan_while_a_link_is_read_cancels_nothing(browser, link_recipient):
+    link_recipient.gists[GIST_RAW] = json.dumps(KIT).encode()
+    with link_tab(browser, link_recipient) as (page, fetches):
+        by_card(page)
+        sent = asked(page)
+        held = hold(page, f"**{FETCH}")
+        field(page).fill(GIST)
+        key(page, "kits:link-open").click()
+        wait_held(page, held)
+        with page.expect_response(lambda r: "/api/overview" in r.url):
+            page.locator("#rescan").click()
+        expect(page.locator("#topbar")).not_to_have_class(re.compile(r"\bscanning\b"))
+        page.wait_for_timeout(800)
+        assert sent == []
+        link_ends(page, held)
+        current(page)
+        assert len(fetches) == 1
+
+
+def test_compare_again_alone_brings_the_check_back(browser, link_recipient):
+    link_recipient.gists[GIST_RAW] = json.dumps(KIT).encode()
+    with link_tab(browser, link_recipient) as (page, fetches):
+        by_card(page)
+        read_link(page)
+        scan_elsewhere(link_recipient)
+        old(page)
+        state = link_recipient.app.state.inventory
+        wait_until(page, lambda: not state.rescanning, "the scan did not end")
+        expect(page.locator("#topbar")).not_to_have_class(re.compile(r"\bscanning\b"))
+        page.wait_for_timeout(300)
+        # The focus is in the field, so the page's own read waits: the rows stay faded.
+        old(page)
+        expect(field(page)).to_be_focused()
+        sent = asked(page)
+        held = hold(page, "**/api/overview*")
+        # Pressed as a person does: the read that the field held back starts at the press.
+        key(page, "kits:compare").click(delay=100)
+        wait_held(page, held)
+        current(page)
+        assert len(sent) == 1
+        want(page, ROWS[0], "Claude Code").click()
+        notice(page)
+        page.wait_for_timeout(300)
+        assert len(sent) == 1 and held and len(fetches) == 1
+        let_go(page, "**/api/overview*", held)
+
+
+def test_a_tab_that_comes_back_with_the_focus_in_the_field(browser, link_recipient):
+    link_recipient.gists[GIST_RAW] = json.dumps(KIT).encode()
+    with link_tab(browser, link_recipient) as (page, _):
+        page.clock.install()
+        page.reload()
+        by_card(page)
+        read_link(page)
+        expect(rows(page).first).to_have_attribute("data-kit", "missing")
+        hide_past_the_minute(page, link_recipient)
+        state = link_recipient.app.state.inventory
+        before = state.inventory
+        add_first(link_recipient)
+        wait_until(page, lambda: state.inventory is not before and not state.rescanning, "no scan")
+        # The stream opens late: only the return says that the rows may be old.
+        events = hold(page, "**/api/events")
+        assert page.evaluate(IS_OLD) is False
+        show_tab(page, True)
+        assert page.evaluate(IS_OLD) is True
+        page.wait_for_timeout(800)
+        old(page)
+        expect(field(page)).to_be_focused()
+        let_go(page, "**/api/events", events)
+        page.wait_for_timeout(500)
+        old(page)
+        key(page, "kits:replace").focus()
+        current(page)
+        expect(rows(page).first).not_to_have_attribute("data-kit", "missing")
+
+
+def test_the_demo_has_no_link_card(page):
+    shelf(page)
+    expect(key(page, "kits:open-link")).to_have_count(0)
+    # Nor does a link in the address open there; it leaves the address all the same.
+    page.evaluate(f"location.hash = '#kit=someone/{GIST_ID}'")
+    expect(page).to_have_url(re.compile(r"#kits\?project="))
+    page.wait_for_timeout(300)
+    expect(field(page)).to_have_count(0)
+    expect(key(page, "kits:open")).to_be_visible()
