@@ -1864,7 +1864,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-189 cases with a test · 0 with no test yet.
+190 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -3040,7 +3040,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>An opened Kit</b> · 103</summary>
+<summary><b>An opened Kit</b> · 104</summary>
 
 <details>
 <summary>K86. An opened Kit keeps every row in file order</summary>
@@ -4026,7 +4026,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K158, a link's rows in. **Replace file…**, with the file's read held | The field still holds the link |
-| 2 | Focus the field; let the file be read | The file's rows; the field and the words about GitHub are gone; the focus is on **Replace file…** |
+| 2 | Focus the field; let the file be read | The file's rows; the field, the link in it and the words about GitHub are gone; the focus is on **Replace file…** |
 
 </details>
 <details>
@@ -4403,6 +4403,22 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as K158; the page's start read of `/api/about` is held. The shelf, the focus on **Open a Kit…** | No **Open a Kit link…** |
 | 2 | Let the read answer, or fail | **Open a Kit link…** comes; the focus stays |
 | 3 | The same with the Kit file open | The Missing skill's plus comes in place, and a press picks it |
+
+</details>
+<details>
+<summary>K189. The client choice follows the clients Kitden reads</summary>
+
+**Why:** a client just turned on could not be chosen until the file was opened again<br>
+**Test:** `test_kits_opened.py::test_the_client_choice_follows_the_clients_kitden_reads`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, Cursor turned off under **Clients**. Open the Kit on Codex | The choice has Claude Code and Codex |
+| 2 | Turn Cursor on | Cursor joins the choice; the Kit is still compared with Codex |
+| 3 | **Cursor**; turn Cursor off | "Cursor is turned off in Kitden."; no client is chosen in its place |
+| 4 | **Codex** | Its rows |
+| 5 | **Open a Kit link…**, the focus on **Codex**; Cursor is turned on elsewhere | Cursor joins the choice; the focus stays |
 
 </details>
 

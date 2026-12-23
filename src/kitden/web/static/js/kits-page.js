@@ -17,7 +17,7 @@ import { KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
 import { buildGroups, quietAsk, shelfCards } from "./kit-build.js";
 import { drawBuilder, NEW_KIT, showLink, showView, updateBuilder } from "./kits-builder.js";
 import { closeRow } from "./kits-details.js";
-import { drawOpened, dropOpened, openedKit, readOpened, syncOpened } from "./kits-opened.js";
+import { comparedAgain, drawOpened, dropOpened, openedKit, readOpened, syncOpened } from "./kits-opened.js";
 import { CHOOSE_PROJECT, clientPill, clientsHere, fileInput, OPEN_KIT, OPEN_LINK, readKitFile, startProject, TRY_AGAIN } from "./kits.js";
 import { fixedTasks } from "./library-tasks.js";
 import { afterDrawn } from "./motion.js";
@@ -57,7 +57,7 @@ onReadStart((at) => {
 onRead((began) => {
   if (place.at < began) place.stale = true;
   // A read that a newer start overtook compares nothing: the read of that start does.
-  if (opened && began >= startedAt) opened.session.target({ project: startProject() }).catch(reportError);
+  if (opened && began >= startedAt) comparedAgain(opened);
   // The page may be drawn later, or not at all when another read failed: the Kit waits for its rows.
   if (state.view === "kits" && startProject() && !kitTrouble()) wantPlace(state.project);
 });

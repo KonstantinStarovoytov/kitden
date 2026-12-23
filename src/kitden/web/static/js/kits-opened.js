@@ -15,9 +15,9 @@
 // The nodes are made once and put back at each draw. A row is made again only when it differs
 // (`nodes.parts`: the rows on screen).
 import { IN_PREVIEW } from "./details.js";
-import { $, button, el, icon, pageWaits, reportError } from "./dom.js";
+import { $, button, el, icon, pageWaits, reportError, withFocusKey } from "./dom.js";
 import {
-  CANCEL, canTick, CHECK, CHECKED, checkWords, clientPill, COMPARE_AGAIN, CONFIRM, fileInput, GITHUB_READ, kitBody, KIND_ICONS, KIND_WORDS, KIT_TITLE,
+  CANCEL, canTick, CHECK, CHECKED, checkWords, clientPill, clientsHere, COMPARE_AGAIN, CONFIRM, fileInput, GITHUB_READ, kitBody, KIND_ICONS, KIND_WORDS, KIT_TITLE,
   kitSession, LINK_LABEL, linkReading, offersCheck, OPEN, readKitFile, refCount, refsBlock, REPLACE, resultBlock, rowLook, SCAN_FAILED, startProject,
 } from "./kits.js";
 import { arrow, cell } from "./library-mirror.js";
@@ -120,18 +120,40 @@ function linkNodes({ session }, link) {
   return { node, field };
 }
 
-function makeNodes(opened, leave, link) {
-  const back = button("Kits", leave, "btn ghost small kits-back");
-  back.prepend(icon("arrow-left", 14));
-  back.dataset.focus = "kits:back";
-  const title = el("h1", null, KIT_TITLE);
+// The Kit's client among those Kitden reads now (`here`).
+function openedPill(opened) {
   const pill = clientPill({ client: opened.client, key: "kits-opened-client", focus: "kits:opened-client", pick: (id) => {
     opened.client = id;
     pill.take(id);
     opened.session.target({ client: id }).catch(reportError);
   } });
-  // Once a file is read it is the source, not the link.
-  const input = fileInput((file) => opened.session.pick(readKitFile(file), () => { opened.linked = false; }));
+  return { ...pill, here: String(clientsHere()) };
+}
+
+// A client was turned on or off in Kitden: the choice lists the ones there are now. The Kit's own
+// client stays, also when it went: the server says so, and the person picks another.
+function followClients(opened) {
+  const old = opened.nodes.pill;
+  if (old.here === String(clientsHere())) return;
+  const at = old.node.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
+  const pill = openedPill(opened);
+  opened.nodes.pill = pill;
+  old.node.replaceWith(pill.node);
+  pill.place();
+  if (at) (withFocusKey(pill.node, at) || opened.nodes.replace).focus({ preventScroll: true });
+}
+
+function makeNodes(opened, leave, link) {
+  const back = button("Kits", leave, "btn ghost small kits-back");
+  back.prepend(icon("arrow-left", 14));
+  back.dataset.focus = "kits:back";
+  const title = el("h1", null, KIT_TITLE);
+  const pill = openedPill(opened);
+  // Once a file is read it is the source, not the link: the hidden field forgets it.
+  const input = fileInput((file) => opened.session.pick(readKitFile(file), () => {
+    opened.linked = false;
+    if (byLink) byLink.field.value = "";
+  }));
   // Not given ask's promise, which would turn the button off (dom.js button).
   const compare = button(COMPARE_AGAIN, () => { opened.session.ask().catch(reportError); }, "btn ghost small");
   compare.dataset.focus = "kits:compare";
@@ -367,6 +389,7 @@ const seen = (node) => Boolean(node) && node.isConnected && !node.closest("[hidd
 function update(opened) {
   const { session, client, compared, view, scanFailed, awaits, nodes } = opened;
   if (!compared || !view) return;
+  followClients(opened);
   const had = document.activeElement;
   const inside = [nodes.head, nodes.byLink?.node, nodes.grid, nodes.foot.node].some((node) => node?.contains(had));
   const at = nodes.parts.findIndex((part) => part.node.contains(had));
@@ -401,6 +424,12 @@ export function readOpened(opened) {
   opened.awaits = true;
   opened.session.read();
   syncOpened(opened);
+  draw(opened);
+}
+
+// That read ended: its clients may be others, also with no Kit to compare yet.
+export function comparedAgain(opened) {
+  opened.session.target({ project: startProject() }).catch(reportError);
   draw(opened);
 }
 

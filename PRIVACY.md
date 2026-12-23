@@ -73,8 +73,8 @@ nothing from it.
   Comparing does not go online and writes nothing; the page asks for it again, on this computer,
   after each read of the setup. The file as you opened it, the Kit link and the comparison's
   result are not written to disk, logged or added to Changes; the page holds the file and the
-  link until you leave the opened Kit. **Replace file…** takes the old rows and actions away at
-  once. The old text stays in memory while the new file is read: it comes back, without your
+  link until you leave the opened Kit, and the link only until another file takes its place.
+  **Replace file…** takes the old rows and actions away at once. The old text stays in memory while the new file is read: it comes back, without your
   picks, if the project or client changes meanwhile, and is dropped when the read ends, when you
   edit the link or when you leave. The same holds while a link is read. Only the last file held
   can come back, never its old check or preview. Cancelling the file chooser changes nothing. A

@@ -820,6 +820,58 @@ def test_a_lost_client_says_the_servers_words_and_another_can_be_chosen(browser,
         assert {status for _, status in refused} == {409}
 
 
+# Kitden reads Cursor again, with no press on the page.
+CURSOR_ON = """async () => {
+  const { postJson } = await import('/static/js/api.js');
+  await postJson('/api/clients/choice', { client: 'cursor', on: true });
+  await (await import('/static/js/store.js')).reload();
+}"""
+
+
+def turn_client(page, name: str) -> None:
+    """The client's switch under Clients, pressed; the page has read the setup after it."""
+    page.locator("#clients").click()
+    page.locator("#drawer").get_by_role("switch", name=f"Kitden reads {name}").click()
+    expect(dock(page).locator(".toast")).to_contain_text(name)
+    page.locator("#drawer").get_by_role("button", name="Close").first.click()
+    expect(page.locator("#drawer.open")).to_have_count(0)
+
+
+def test_the_client_choice_follows_the_clients_kitden_reads(browser, kit_site):
+    choices = "#main .kits-opened-acts .seg button"
+    with kit_tab(browser, kit_site, (409,)) as page:
+        shelf(page)
+        turn_client(page, "Cursor")
+        open_for(page, kit_site.kit)
+        expect(page.locator(choices)).to_have_text(["Claude Code", "Codex"])
+        sent = asked(page)
+        turn_client(page, "Cursor")
+        expect(page.locator(choices)).to_have_text(["Claude Code", "Codex", "Cursor"])
+        settled(page)
+        # The same client is compared.
+        expect(key(page, "kits:opened-client")).to_have_text("Codex")
+        assert sent and {r.post_data_json["client"] for r in sent} == {"codex"}
+        client(page, "Cursor").click()
+        expect(page.locator("#main .mirror-client")).to_have_text(["Kit", "Cursor"])
+        settled(page)
+        # The picked client goes: the page says so, and picks no other one.
+        turn_client(page, "Cursor")
+        expect(page.locator(choices)).to_have_text(["Claude Code", "Codex"])
+        expect(line(page)).to_have_text("Cursor is turned off in Kitden.")
+        expect(page.locator(f'{choices}[aria-pressed="true"]')).to_have_count(0)
+        client(page, "Codex").click()
+        settled(page)
+        expect(line(page)).to_have_text("")
+        # A choice that has the focus keeps it as the list changes, also with no Kit yet.
+        key(page, "kits:back").click()
+        key(page, "kits:open-link").click()
+        expect(field(page)).to_be_focused()
+        client(page, "Codex").focus()
+        page.evaluate(CURSOR_ON)
+        expect(page.locator(choices)).to_have_text(["Claude Code", "Codex", "Cursor"])
+        expect(client(page, "Codex")).to_be_focused()
+
+
 # What ends while the person does something else ---------------------------------------------------
 
 
@@ -2751,6 +2803,10 @@ def link_tab(browser, site, parts: str = "", refuses: bool = False):
         pytest.fail("The page had errors:\n" + "\n".join(own))
 
 
+# The link field, also when it is hidden.
+RAW_FIELD = '#main .kits-link [data-focus="kits:link-field"]'
+
+
 def field(page):
     return page.locator("#main").get_by_role("textbox", name="Kit link")
 
@@ -3085,6 +3141,8 @@ def test_replace_file_takes_the_link_field_away(browser, link_recipient, tmp_pat
         expect(rows(page).locator(".cut").first).to_have_text("newer")
         expect(field(page)).to_have_count(0)
         expect(page.get_by_text(GITHUB_READ)).to_be_hidden()
+        # Nor does the hidden field keep the old link.
+        expect(page.locator(RAW_FIELD)).to_have_value("")
         expect(key(page, "kits:replace")).to_be_focused()
         assert len(fetches) == 1
 
