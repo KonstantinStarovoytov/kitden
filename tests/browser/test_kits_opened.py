@@ -111,9 +111,19 @@ def shelf(page, project: str = "atlas"):
     return card
 
 
-def pick(page, path, by: str = "kits:open") -> None:
+def by_key(page, node) -> None:
+    """`node` pressed by Enter, for a test that looks at the focus after it: a click gives a button
+    no focus in WebKit, as in Safari."""
+    node.focus()
+    page.keyboard.press("Enter")
+
+
+def pick(page, path, by: str = "kits:open", keys: bool = False) -> None:
     with page.expect_file_chooser() as chooser:
-        key(page, by).click()
+        if keys:
+            by_key(page, key(page, by))
+        else:
+            key(page, by).click()
     chooser.value.set_files(str(path))
 
 
@@ -273,7 +283,7 @@ def test_another_client_compares_again_and_leaves_the_shelfs_client(page, kit_fi
     expect(page.locator("#main .mirror-client")).to_have_text(["Kit", "Claude Code"])
     held: list = []
     page.route(f"**{COMPARE}", lambda route: held.append(route))
-    client(page, "Codex").click()
+    by_key(page, client(page, "Codex"))
     # Another client's rows are not these: empty places stand until they come.
     expect(page.locator("#main .mirror .sk")).to_have_count(6)
     expect(rows(page)).to_have_count(0)
@@ -549,7 +559,8 @@ def test_a_scan_the_stream_did_not_tell_of_keeps_the_rows_old(tab, sender, kit_f
         go.set()
         wait_until(tab, lambda: not state.rescanning, "the scan did not end")
     old(tab)
-    compare_again(tab)
+    with tab.expect_response(lambda r: r.url.endswith(COMPARE)):
+        by_key(tab, key(tab, "kits:compare"))
     current(tab)
     expect(key(tab, "kits:compare")).to_be_focused()
 
@@ -671,7 +682,7 @@ def test_replace_file_takes_the_old_rows_at_once(browser, demo, kit_file, tmp_pa
         assert len(sent) == 1
         # While the new file is read, nothing of the old Kit is on screen.
         page.evaluate(HOLD_READS)
-        pick(page, repeated, "kits:replace")
+        pick(page, repeated, "kits:replace", keys=True)
         page.wait_for_function("held.length === 1")
         expect(rows(page)).to_have_count(0)
         expect(title(page)).to_have_text("Compare a Kit")
@@ -2417,17 +2428,27 @@ def test_a_plus_held_while_a_change_lands_is_picked(browser, kit_site, change):
         page.set_viewport_size({"width": 1280, "height": 844})
         open_checked(page, kit_site.kit, "tidy")
         preview(page, 1)
-        press = tray_apply(page)
+
+        def press(node) -> None:
+            """By hand: Playwright's own click scrolls the rows in Firefox and WebKit, and the plus
+            is then not where the mouse goes."""
+            page.wait_for_timeout(400)  # the bar or the toast has come in
+            page.mouse.move(*middle(node))
+            page.mouse.down()
+            page.mouse.up()
+
+        plus = want(page, "long-03")
+        plus.scroll_into_view_if_needed()
+        node = tray_apply(page)
         if change == "undo":
             with answer_to(page, "/apply"):
-                press.click()
-            press = dock(page).get_by_role("button", name="Undo")
-            expect(press).to_be_visible()
+                press(node)
+            node = dock(page).get_by_role("button", name="Undo")
+            expect(node).to_be_visible()
             settled(page)
         held = hold(page, f"**/{change}")
-        press.click()
+        press(node)
         wait_held(page, held)
-        plus = want(page, "long-03")
         page.mouse.move(*middle(plus))
         page.mouse.down()
         let_go(page, f"**/{change}", held)
