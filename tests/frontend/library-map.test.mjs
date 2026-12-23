@@ -2516,3 +2516,142 @@ test('Map | List drops a name that waits', async () => {
     }
   }
 });
+
+// Another address is followed (Back, Forward, an edited one): app.js gives followHash
+// letGoForAddress.
+const { letGoForAddress } = await import('../../src/kitden/web/static/js/library-map.js');
+const follow = (address) => followHash(address, { before: letGoForAddress });
+const LET_GO = [null, { keep: true }];
+
+// `fn({ told, entries, ...tools })` on the map with the List's rows read: `told` is what Details
+// hear, with how. The page redraws in place, as app.js does.
+async function following(fn) {
+  await withAddress(async (entries) => {
+    try {
+      await filtering(async (tools) => {
+        const told = [];
+        onLibrarySelect((id, how) => told.push([id, how]));
+        state.kind = 'plugin';
+        await fn({ ...tools, told, entries });
+      }, { rows: listRows() });
+    } finally {
+      data.projects = [];
+      Object.assign(state, { project: '', mode: 'map', kind: 'plugin', show: 'mine' });
+      arrival.pending = false;
+    }
+  });
+}
+
+test('another address lets the open item go before it is drawn, and stays as it is', async () => {
+  for (const address of ['#library?view=map&sel=client:codex', '#library?view=map&project=a&sel=skill:release-notes', '#library?view=map&project=a', '#library?view=map', '#library?kind=plugin&view=list']) {
+    await following(async ({ box, press, told, entries }) => {
+      data.projects = [{ id: 'a', path: '/home/work/atlas' }];
+      await press('item:s1');
+      told.length = 0;
+      entries.length = 0;
+      let selectedThen;
+      onLibrarySelect((id, how) => { told.push([id, how]); selectedThen = selFor(state.selected); });
+      follow(address);
+      await flush();
+      assert.deepEqual(told, [LET_GO], address);
+      assert.equal(selectedThen, 'skill:release-notes', address); // before the state changed
+      const next = parseHash(address);
+      assert.deepEqual([state.project, state.mode, state.selected], [next.project, next.mode, next.selected], address);
+      assert.ok(entries.every(([how, hash]) => how === 'replace' && hash === hashFor(next)), `${address}: ${entries}`);
+      if (map()) assert.ok(!looks(box, 'item:s1').includes('selected'), address);
+    });
+  }
+  // "+ Add" is open, and nothing is selected.
+  await following(async ({ told }) => {
+    follow('#library?view=map&attention=1');
+    assert.deepEqual(told, [LET_GO]);
+  });
+});
+
+test('the same item with other search words, or with the Map written out, stays open', async () => {
+  for (const address of ['#library?q=plan&sel=skill:release-notes', '#library?view=map&sel=skill:release-notes']) {
+    await following(async ({ box, press, told }) => {
+      state.mode = '';
+      await press('item:s1');
+      told.length = 0;
+      follow(address);
+      await flush();
+      assert.deepEqual(told, [], address);
+      assert.ok(looks(box, 'item:s1').includes('selected'), address);
+    });
+  }
+});
+
+test('from the List to the map lets go; from List to List does not', async () => {
+  await following(async ({ told }) => {
+    Object.assign(state, { mode: 'list', selected: { kind: 'skill', name: 'release-notes' } });
+    follow('#library?kind=plugin&view=list&sel=skill:ui-polish');
+    assert.deepEqual(told.filter(([, how]) => how && how.keep), []);
+    follow('#library?view=map&sel=skill:ui-polish');
+    assert.deepEqual(told.filter(([, how]) => how && how.keep), [LET_GO]);
+  });
+  // Another page's address is not the map's to answer.
+  await following(async ({ press, told }) => {
+    await press('item:s1');
+    told.length = 0;
+    letGoForAddress(parseHash('#context'));
+    assert.deepEqual(told, []);
+  });
+});
+
+test('a card open under a filter or a pair does not follow to another entry', async () => {
+  for (const under of ['task=docs', 'compare=claude_code,codex']) {
+    await following(async ({ box, press, answer, told, entries }) => {
+      follow('#library');
+      follow(`#library?${under}`);
+      await flush();
+      if (under.startsWith('compare')) await answer(PAIR_LIST);
+      await press('item:s1');
+      assert.deepEqual(told.at(-1).slice(0, 1), ['item:s1'], under);
+      told.length = 0;
+      follow('#library');
+      await flush();
+      assert.deepEqual(told, [LET_GO], under);
+      assert.equal(state.selected, null, under);
+      assert.ok(!looks(box, 'item:s1').includes('selected'), under);
+      assert.ok(entries.every(([how, hash]) => how === 'replace' && selIn(hash) === null), under);
+      assert.ok(!hashFor(state).includes('compare='), under);
+    });
+  }
+  // The filter's own × keeps the card, and it gets its name.
+  await following(async ({ box, press, entries }) => {
+    follow('#library');
+    follow('#library?task=docs');
+    await flush();
+    await press('item:s1');
+    await removeFilter();
+    assert.ok(looks(box, 'item:s1').includes('selected'));
+    assert.equal(selIn(entries.at(-1)[1]), 'skill:release-notes');
+  });
+});
+
+test('a drawer that closes lets go of its own item only', async () => {
+  const drawer = pages['#drawer'];
+  await following(async ({ box, press }) => {
+    // A narrow window: a card opens the drawer, a client closes it.
+    onLibrarySelect((id) => drawer.classList.toggle('open', id === 'item:s1'));
+    try {
+      await press('item:s1');
+      follow('#library?view=map&sel=client:codex');
+      await press('client:codex');
+      // The browser tells of the drawer's class once the press has run.
+      changed(drawer);
+      await flush();
+      assert.ok(looks(box, 'client:codex').includes('selected'));
+      assert.equal(selFor(state.selected), 'client:codex');
+      // The drawer of the open card closes: the card goes.
+      await press('item:s1');
+      drawer.classList.remove('open');
+      changed(drawer);
+      await flush();
+      assert.ok(!looks(box, 'item:s1').includes('selected'));
+    } finally {
+      drawer.classList.remove('open');
+    }
+  });
+});

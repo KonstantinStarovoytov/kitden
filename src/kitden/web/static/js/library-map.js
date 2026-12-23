@@ -15,7 +15,7 @@ import { mapView } from "./map-view.js";
 import { afterOldPage, rise, riseHead } from "./motion.js";
 import { afterPress } from "./press.js";
 import { banner, chatMenu, CLIENT_NAMES, folderName, mark, ORIGIN_WORDS, scopeBar, setHint, skeleton, STATE_WORDS } from "./parts.js";
-import { arrival, busy, comparePair, compareNow, current, currentError, data, loadCompare, projectPath, retry, sameSel, setCompare, setState, setTask, state, viewMode } from "./store.js";
+import { arrival, busy, comparePair, compareNow, current, currentError, data, loadCompare, projectPath, retry, samePlace, sameSel, setCompare, setState, setTask, state, viewMode } from "./store.js";
 import { say } from "./toast.js";
 import { addToTray, IN_PREVIEW_MARK, inTray, keyFor, LEAVES, linksWait, onTray, rowsAbout, TAKE_OUT, takeOut, toggleInTray, tray } from "./tray.js";
 
@@ -300,6 +300,7 @@ function marketGroup(model, name) {
   const roots = model.blocks.filter((b) => b.kind === "group" && b.column === "plugins" && !b.parent);
   const next = roots.find((b) => !b.group || b.group.kind !== "marketplace" || b.name.toLowerCase() > name.toLowerCase());
   const group = { key: `marketplace:${name}`, name, icon: "store", kind: "marketplace", items: [] };
+  // No `sel` on purpose: like the preview cards under it, this caption has no name in the address.
   const caption = { id, column: "plugins", kind: "group", name, icon: "store", before: GROUP_BEFORE, rowGap: LIBRARY_COLUMNS[1].rowGap, details: true, group, folds: true };
   model.blocks.splice(next ? model.blocks.indexOf(next) : model.blocks.length, 0, caption);
   return id;
@@ -351,7 +352,8 @@ function tile(block) {
 // another project's are read) and `task` (the task the map was drawn for last, "" for none).
 // It is the drag engine's map too (map-drag.js): the layout drawn last, the drag that runs, the
 // block held off its place, and how to draw again.
-const onMap = { view: null, answer: null, model: null, open: new Set(), selected: null, pages: new Map(), spread: new Set(), found: null, searched: "", project: null, unfolds: false, folded: false, pair: null, full: null, diff: null, compared: null, held: null, before: null, rows: null, task: "", layout: null, drag: null, home: null, redraw: () => drawMap() };
+// `detailed`: what the open drawer was drawn for (`tell`), or null.
+const onMap = { view: null, answer: null, model: null, open: new Set(), selected: null, pages: new Map(), spread: new Set(), found: null, searched: "", project: null, unfolds: false, folded: false, pair: null, full: null, diff: null, compared: null, held: null, before: null, rows: null, task: "", layout: null, drag: null, home: null, detailed: null, redraw: () => drawMap() };
 
 // "+ Add" in the page header: `fn(button)` opens the add panel (library-add.js).
 let addHook = null;
@@ -367,7 +369,7 @@ export function pressLibraryAdd(node) {
 // is selected, and `fn(id or null, { follow: true })` once another project is drawn in place: the
 // same selection, or null when that project does not have it. With a pair on and no card open, the
 // pair's answer or another project sends `fn("pair", { follow: true })`: the pair's open Details
-// draw again.
+// draw again. `fn(null, { keep: true })` when another address is followed (letGoForAddress).
 let selectHook = null;
 export function onLibrarySelect(fn) {
   selectHook = fn;
@@ -377,6 +379,7 @@ export function onLibrarySelect(fn) {
 // Details that close clear the selection, so a name written before would be lost.
 function tell(id, how) {
   if (selectHook) selectHook(id, how);
+  onMap.detailed = $("#drawer")?.classList.contains("open") ? id : null;
   writeName();
 }
 
@@ -454,6 +457,16 @@ export function letGoLibraryMap({ pair = false } = {}) {
     drawPair();
     tell(null);
   } else if (onMap.selected) letGo();
+}
+
+// Another address of the Library is followed (store.js followHash; Back, Forward or an edited one):
+// what is open goes before that address is drawn. Nothing is written: the address is the new one
+// already. The pair goes first, so its Details that close have none to let go (letGoPair).
+export function letGoForAddress(next) {
+  const bothLists = viewMode(state) === "list" && viewMode(next) === "list";
+  if (state.view !== "library" || next.view !== "library" || bothLists || samePlace(next)) return;
+  Object.assign(onMap, { selected: null, pair: null, detailed: null });
+  if (selectHook) selectHook(null, { keep: true });
 }
 
 // Draws the Map under the page head (`head`, library.js): the scope bar, the map and the hint line,
@@ -857,14 +870,15 @@ function pressLink(link) {
   tell(key);
 }
 
-// Details closing (Escape, Close, another place) lets go of what the map selected.
+// Details closing (Escape, Close, another place) lets go of the item they were drawn for, not of one
+// selected since.
 let watching = false;
 function watchDrawer() {
   const drawer = $("#drawer");
   if (watching || !drawer) return;
   watching = true;
   new MutationObserver(() => {
-    if (!drawer.classList.contains("open") && onMap.selected) letGo();
+    if (!drawer.classList.contains("open") && onMap.selected && onMap.selected === onMap.detailed) letGo();
   }).observe(drawer, { attributes: true, attributeFilter: ["class"] });
 }
 

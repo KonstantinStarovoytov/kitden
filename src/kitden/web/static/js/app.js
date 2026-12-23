@@ -12,6 +12,7 @@ import { startGlow } from "./glow.js";
 import { addressHandler, addressLinks, SCAN_FAILED, takeKitLink } from "./kits.js";
 import { demoKnown, leaveKits, openLink, renderKits } from "./kits-page.js";
 import { initLibraryDetails } from "./library-details.js";
+import { letGoForAddress } from "./library-map.js";
 import { loadLibrary, loadLibraryFor, morphOnNextRender, raceSlow, renderLibrary, settleRows, showSources, snapshotRows } from "./library.js";
 import { startLogo } from "./logo.js";
 import { afterPress, startPresses } from "./press.js";
@@ -78,7 +79,8 @@ function renderPlace() {
   else found = place.render(main, { again: samePlace });
   if (scrolled && content.scrollTop !== scrolled) content.scrollTop = scrolled;
   if (place.settle) place.settle(before);
-  if (key) {
+  // A page that placed the focus itself keeps it.
+  if (key && document.activeElement === document.body) {
     const same = $$(FOCUSABLE, main).find((node) => focusKey(node) === key);
     if (same) same.focus({ preventScroll: true });
   }
@@ -442,9 +444,9 @@ const addressChanged = addressHandler({ take: takeLinkFromAddress, follow: fromA
 
 // The address followed (store.js followHash). Unknown places (like the skip link's #main) are
 // ignored; another project closes the panel and is read. On the Gateway another project changes
-// the page in place, as the picker does.
+// the page in place, as the picker does. The Library's map lets its open item go first.
 function fromAddress() {
-  const change = followHash(location.hash);
+  const change = followHash(location.hash, { before: letGoForAddress });
   if (!change) return;
   if (change.inPlace) {
     refreshForProject();

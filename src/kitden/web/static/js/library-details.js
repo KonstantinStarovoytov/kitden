@@ -891,8 +891,13 @@ const STEPS = { add: addStep, some: someStep, commands: commandsStep };
 // The map selected something (`id`), let go (null), or drew another project in place (`follow`).
 // Letting go closes these Details (not a row's review: that belongs to the tray). In a narrow
 // window Details are the drawer over the map: a client and the pair open none, so a second client
-// can still be pressed; they close what is open, as letting go does.
-function heard(id, { follow = false } = {}) {
+// can still be pressed; they close what is open, as letting go does. Another address (`keep`)
+// closes the panel whatever it shows, and the selection stays: it is the new address's.
+function heard(id, { follow = false, keep = false } = {}) {
+  if (keep) {
+    closePanel({ focus: false, keepSelection: true });
+    return Promise.resolve();
+  }
   if (follow) return followProject(id);
   if (id && !(coversMap() && (id === "pair" || isClient(id)))) return showLibrary(id);
   const now = panelState.current;

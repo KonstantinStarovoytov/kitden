@@ -18,7 +18,7 @@ function fetchAnswers(map) { answers = map; failing = null; }
 function fetchFails(url) { failing = url; }
 const ALL_OK = {};
 
-const { arrival, compareNow, comparePair, current, currentError, data, dropChat, foldedInto, followHash, freshness, go, goTo, hashFor, isOldAddress, loadChats, loadCompare, loadContext, loadLibraryMap, loadMap, parseHash, parseSel, projectGone, readForSearch, readLibraryMap, reload, retry, searchPlace, selFor, setCompare, setRenderer, setState, setSwitcher, setTask, state, switchProject, takeArrival, toolSel, viewMode } = await import('../../src/kitden/web/static/js/store.js');
+const { arrival, compareNow, comparePair, current, currentError, data, dropChat, foldedInto, followHash, freshness, go, goTo, hashFor, isOldAddress, loadChats, loadCompare, loadContext, loadLibraryMap, loadMap, parseHash, parseSel, projectGone, readForSearch, readLibraryMap, reload, retry, samePlace, searchPlace, selFor, setCompare, setRenderer, setState, setSwitcher, setTask, state, switchProject, takeArrival, toolSel, viewMode } = await import('../../src/kitden/web/static/js/store.js');
 
 beforeEach(() => { state.project = ''; });
 
@@ -800,4 +800,78 @@ test('a pair or a task that comes takes the item out of the address, also one th
     delete globalThis.history;
     go('overview', { project: '', selected: null, compare: '', task: '' });
   }
+});
+
+test('`before` hears another address first, with the old state still there', () => {
+  const heard = [];
+  const before = (next) => heard.push([selFor(state.selected), selFor(next.selected), next.project]);
+  try {
+    go('library', { project: '', selected: { kind: 'skill', name: 'tidy' }, mode: '' });
+    followHash('#library?project=a&sel=client:codex', { before });
+    assert.deepEqual(heard, [['skill:tidy', 'client:codex', 'a']]);
+    assert.deepEqual([selFor(state.selected), state.project], ['client:codex', 'a']);
+    // The address shown already, and one that is not a page.
+    followHash('#library?project=a&sel=client:codex', { before });
+    followHash('#main', { before });
+    assert.equal(heard.length, 1);
+  } finally {
+    go('overview', { project: '', selected: null });
+  }
+});
+
+test('the same place: every field but the search words, and no view is the Map', () => {
+  try {
+    followHash('#library?project=a&sel=skill:tidy');
+    for (const same of ['#library?project=a&sel=skill:tidy', '#library?view=map&project=a&sel=skill:tidy', '#library?project=a&q=words&sel=skill:tidy']) assert.equal(samePlace(parseHash(same)), true, same);
+    for (const other of ['#context?project=a&sel=skill:tidy', '#library?sel=skill:tidy', '#library?project=a', '#library?project=a&sel=skill:other', '#library?project=a&sel=skill:tidy&attention=1',
+      '#library?project=a&sel=skill:tidy&show=diff', '#library?view=list&project=a&sel=skill:tidy', '#library?project=a&compare=codex,cursor', '#library?project=a&task=docs']) assert.equal(samePlace(parseHash(other)), false, other);
+    // followHash still takes the search words and the view as they are written.
+    assert.equal(followHash('#library?view=map&project=a&sel=skill:tidy').same, false);
+    assert.equal(followHash('#library?view=map&project=a&q=words&sel=skill:tidy').same, false);
+  } finally {
+    go('overview', { project: '', selected: null, q: '' });
+  }
+});
+
+// `fn(entries)` on `address`, with an address bar that keeps what the page pushes and replaces.
+function onAddress(address, fn) {
+  const entries = [];
+  followHash(address);
+  globalThis.history = { pushState: (_, __, hash) => entries.push(['push', hash]), replaceState: (_, __, hash) => entries.push(['replace', hash]) };
+  try {
+    fn(entries);
+  } finally {
+    delete globalThis.history;
+    go('overview', { project: '', selected: null });
+  }
+}
+
+test("leaving the Library's map drops its item from the new entry only", () => {
+  onAddress('#library?sel=client:codex', (entries) => {
+    go('context');
+    assert.equal(state.selected, null);
+    // One new entry and nothing replaced: the entry left keeps its name.
+    assert.deepEqual(entries, [['push', '#context']]);
+  });
+  onAddress('#library?sel=client:codex', (entries) => {
+    goTo('context', { kind: 'client', name: 'cursor' });
+    assert.deepEqual(entries, [['push', '#context?sel=client%3Acursor']]);
+  });
+  // The List carries its item on, as before.
+  onAddress('#library?view=list&sel=skill:tidy', (entries) => {
+    go('context');
+    assert.deepEqual(entries, [['push', '#context?sel=skill%3Atidy']]);
+  });
+});
+
+test('a plain visit to the map brings no item', () => {
+  onAddress('#context?sel=client:codex', (entries) => {
+    go('library');
+    assert.equal(state.selected, null);
+    assert.deepEqual(entries, [['push', '#library']]);
+  });
+  onAddress('#context?sel=client:codex', (entries) => {
+    goTo('library', { kind: 'skill', name: 'tidy' }, { mode: 'map' });
+    assert.deepEqual(entries, [['push', '#library?view=map&sel=skill%3Atidy']]);
+  });
 });

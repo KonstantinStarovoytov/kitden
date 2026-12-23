@@ -233,7 +233,8 @@ function writeHash(addEntry = false) {
 // A place change keeps the rail and the top bar still. The Gateway rises on its own (head, then its
 // map or List), so its change only fades the old page out (style.css).
 // The Library's map rises the same way; its List does not.
-const RISES_ON_ITS_OWN = (s) => s.view === "gateway" || (s.view === "library" && s.mode !== "list");
+const onLibraryMap = (s) => (s.view === "library" && s.mode !== "list");
+const RISES_ON_ITS_OWN = (s) => s.view === "gateway" || onLibraryMap(s);
 // Each change of place counts here, so work a page began can tell the person left it, also when
 // they came back before it ended (context.js: a comparison on its way).
 export const visits = { n: 0 };
@@ -259,7 +260,8 @@ export function takeArrival() {
   return selected;
 }
 
-// Change place or filters. The selection stays for the next page, but nothing opens.
+// Change place or filters. The selection stays for the next page (not from or to the Library's map,
+// place() below), but nothing opens.
 export function go(view, params = {}) {
   arrival.pending = false;
   place(view, params);
@@ -282,13 +284,15 @@ export async function goTo(view, selected, { project, mode } = {}) {
 // Place changes cross-fade; filter changes are instant. The Map or List choice belongs to its
 // place: another place starts without one, unless `params` brings one. A switch between Map and
 // List gets its own history entry, so Back switches back. Leaving the Library clears the
-// pair it compares.
+// pair it compares. The item open on the Library's map is that map's own: a move from it to another
+// page, or to it from one, brings only the item its link names.
 function place(view, params) {
   ({ view, params } = newPlace(view, params));
   const moving = view !== state.view;
   const newProject = params.project !== undefined && params.project !== state.project;
   const newMode = params.mode !== undefined && params.mode !== state.mode;
-  Object.assign(state, { view }, moving ? { mode: "", chat: "", compare: "", task: "" } : {}, params);
+  const letsGo = moving && (onLibraryMap(state) || onLibraryMap({ view, mode: params.mode }));
+  Object.assign(state, { view }, moving ? { mode: "", chat: "", compare: "", task: "" } : {}, letsGo ? { selected: null } : {}, params);
   if (state.mode === "list") state.task = "";
   writeHash(moving || newProject || newMode);
   show(moving);
@@ -326,19 +330,28 @@ function followAddress(next, { draw = true } = {}) {
   if (draw) show(moving);
 }
 
+// What an address says besides its search words, Map or List and its selection.
+const ADDRESS_FIELDS = ["view", "project", "kind", "show", "category", "attention", "chat", "compare", "task"];
+
+// Whether `next` (parseHash) is what is shown now, whatever the search words. No view is the Map.
+export function samePlace(next) {
+  return ADDRESS_FIELDS.every((key) => next[key] === state[key]) && viewMode(next) === viewMode(state) && sameSel(next.selected, state.selected);
+}
+
 // The same from the address itself. Null for one that is not a page (like the skip link's
 // #main); an address with no place is the Overview. Else whether it is the state shown already, whether the project changed, and whether
 // that is a project switch in place: on the Gateway, staying there, the page is drawn once the
 // project is read (app.js refreshForProject), not before. An old #map or #discover address opens
 // the Library and the address says so.
-export function followHash(hash) {
+// `before(next)` runs first, with the old state still there, when the address is another one.
+export function followHash(hash, { before } = {}) {
   const view = String(hash || "").replace(/^#/, "").split("?")[0];
   const old = isOldAddress(hash);
   // The first page's address has no place: it is the Overview (parseHash).
   if (view && !VIEWS.includes(view) && !OLD_VIEWS.includes(view)) return null;
   const next = parseHash(hash);
-  const same = ["view", "project", "kind", "show", "category", "attention", "mode", "q", "chat", "compare", "task"].every((key) => next[key] === state[key])
-    && sameSel(next.selected, state.selected);
+  const same = samePlace(next) && next.q === state.q && next.mode === state.mode;
+  if (!same && before) before(next);
   const newProject = next.project !== state.project;
   // Another chat on Context: the page reads it again (app.js).
   const newChat = next.chat !== state.chat;

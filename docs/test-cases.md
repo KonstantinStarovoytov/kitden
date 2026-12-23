@@ -480,7 +480,7 @@ How to read it:
 
 ## Library
 
-90 cases with a test · 8 with no test yet.
+93 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1869,6 +1869,58 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Open the Library map, then the List | The head has **+ Add**, **Map** and **List** only |
 | 2 | On the List pick **Docs** in **Task** | The Kit's action stands in the toolbar; the head is the same |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>An item in the address</b> · 3</summary>
+
+<details>
+<summary>L129. Leaving the map leaves Context its client</summary>
+
+**Why:** a client pressed on the map would change the client Context shows<br>
+**Test:** `test_library_address.py::test_leaving_the_map_leaves_context_its_client`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open Context and note its first client; press **Cursor**; open **Library** in the rail; press **Codex** | The address names Codex |
+| 2 | Open **Context** in the rail | Its first client is pressed, not Codex; the address is `#context` |
+| 3 | Go Back | The Library's address names Codex |
+| 4 | Go Back again | Context's address names Cursor; **Cursor** is pressed |
+| 5 | In a new browser, `/api/library-map` fails from the start. Open Context on Codex, then **Library** in the rail | **Retry** shows; the address names no item |
+| 6 | Let the read work; press **Retry**; open superpowers; press **Show in Context** | Context opens on **Claude Code**, the client the link names |
+
+</details>
+<details>
+<summary>L130. A followed address stays as it is</summary>
+
+**Why:** Back would write the old item, pair or project into another entry, or leave its Details open<br>
+**Test:** `test_library_address.py::test_a_followed_address_stays_as_it_is`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | On the map press **Claude Code**, then **Codex** | The pair's Details open; the address has `compare=` |
+| 2 | Edit the address to atlas's map; its reads are held, then let go | Details close at once; the address is atlas's while the reads are held and after |
+| 3 | Press **Codex**; edit the address to the List with superpowers picked, its reads held, then let go | The same; then superpowers' Details open |
+| 4 | Go Back twice, then Forward, each with Details open and the reads held | The same for each entry |
+| 5 | Edit the address to `#library`, then `#library?task=code-review`; open a card; go Back, then Forward | Each address is as it was; no card is open |
+
+</details>
+<details>
+<summary>L131. A redraw of the map keeps the focus</summary>
+
+**Why:** a person on the keyboard would lose their place after a rescan<br>
+**Test:** `test_library_address.py::test_a_redraw_of_the_map_keeps_the_focus`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | On the map press **Rescan**; the map's read is held; put the focus on **Codex** | — |
+| 2 | Let the read answer | The map draws again; **Codex** has the focus |
 
 </details>
 
