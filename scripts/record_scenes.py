@@ -327,6 +327,25 @@ def scene_library(page: Page, film: Film, pointer: Pointer) -> None:
     film.still()
 
 
+def scene_compare(page: Page, film: Film, pointer: Pointer) -> None:
+    """Two clients are pressed, and the map keeps only what they do not share. A plus in an
+    empty cell picks the plugin Codex lacks, and Preview lights with the count."""
+    pointer.jump(300, 560)
+    film.start()
+    film.hold(0.6)
+    pointer.click('[data-focus="block:client:claude_code"]', 0.7)
+    film.hold(0.5)
+    pointer.click('[data-focus="block:client:codex"]', 0.5)
+    film.until("#drawer .mirror-client")
+    film.hold(1.3)  # the panel has come and the map has settled
+    pointer.click("#drawer button[aria-label='Add superpowers to Codex']", 0.8)
+    film.hold(0.7)
+    # Lit, and not pressed: the tray would cover the map.
+    pointer.to("#drawer button:has-text('Preview')", 0.8)
+    film.hold(2.2)
+    film.loop()
+
+
 def open_find(page: Page, link: str) -> None:
     open_library(page, link)
     page.locator('.head-actions [data-focus="add:plugins"]').first.click()
@@ -388,12 +407,19 @@ VIEWS = {
     "find": {"width": 1280, "height": 1000},
     "context": {"width": 1280, "height": 1250},
     "tools": {"width": 1280, "height": 780},
+    "compare": {"width": 1280, "height": 700},
 }
-OPEN = {"library": open_library, "find": open_find, "context": open_context}
+OPEN = {
+    "library": open_library,
+    "compare": open_library,
+    "find": open_find,
+    "context": open_context,
+}
 
 # The part of the page each animation shows, in CSS pixels: x, y, width, height.
 SCENES = (
     ("library", scene_library, (180, 173, 520, 370)),  # the clients and their plugins, a still
+    ("compare", scene_compare, (175, 158, 1076, 488)),  # two clients and what each lacks
     ("find", scene_find, (661, 110, 580, 850)),  # two add panels after a search, a still
     ("context", scene_context, (175, 190, 960, 886)),  # the skill list and its groups, a still
     ("pick", scene_pick, (355, 298, 450, 368)),  # the gateway and the servers outside it

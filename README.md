@@ -43,8 +43,8 @@ in an empty cell copies a missing plugin or skill to the other agent, through a 
 the map by kind of work. Search skills.sh, the Claude plugins marketplace and public GitHub
 repositories from the same page. Hooks are shown, not changed.
 
-<img src="docs/images/readme/compare-light.webp#gh-light-mode-only" width="860" alt="COMPARE_ALT">
-<img src="docs/images/readme/compare-dark.webp#gh-dark-mode-only" width="860" alt="COMPARE_ALT">
+<img src="docs/images/readme/compare-light.webp#gh-light-mode-only" width="860" alt="The Library map with Claude Code and Codex pressed. It keeps only what the two do not share: the superpowers plugin, which only Claude Code has, and four skills, which only Codex has. In the Comparison panel a plus in Codex's empty cell has picked superpowers, and the button reads Preview (1).">
+<img src="docs/images/readme/compare-dark.webp#gh-dark-mode-only" width="860" alt="The Library map with Claude Code and Codex pressed. It keeps only what the two do not share: the superpowers plugin, which only Claude Code has, and four skills, which only Codex has. In the Comparison panel a plus in Codex's empty cell has picked superpowers, and the button reads Preview (1).">
 
 ### Send your skills to a teammate
 
