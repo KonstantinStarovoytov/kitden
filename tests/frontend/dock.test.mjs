@@ -1644,3 +1644,35 @@ test('the second click of a double click does not press Apply', async () => {
   await settle();
   assert.equal(applies(), 2);
 });
+
+// The press began on another preview, or on another word: what is on the button now was not seen.
+test('a press writes only the preview it began on', async () => {
+  const down = (node) => node.listeners.pointerdown.forEach((listener) => listener({ button: 0 }));
+  const click = (node) => Promise.all(node.listeners.click.map((listener) => listener({ detail: 1, preventDefault() {} })));
+  const applies = () => posted().filter((url) => url.endsWith('/apply')).length;
+  await fresh();
+  queue(PREVIEW, previewed('c1'), previewed('c1b'), previewed('c2'));
+  await addToTray(add('github'));
+  // The same row is previewed again under the press: the same button, another change.
+  const apply = button(bar(), 'Apply');
+  down(apply);
+  await addToTray(add('github'));
+  assert.equal(button(bar(), 'Apply'), apply);
+  await click(apply);
+  await settle();
+  assert.deepEqual([applies(), tray.phase], [0, 'ready']);
+  // A press that began on Apply does not press Preview again.
+  down(apply);
+  tray.stale = true;
+  drawTray();
+  await click(button(bar(), 'Preview again'));
+  await settle();
+  assert.equal(tray.stale, true);
+  tray.stale = false;
+  drawTray();
+  queue('/api/changes/c1b/apply', verified('c1b'));
+  down(apply);
+  await click(apply);
+  await settle();
+  assert.equal(applies(), 1);
+});

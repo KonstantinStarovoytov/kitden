@@ -1864,7 +1864,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-185 cases with a test · 0 with no test yet.
+187 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -3040,7 +3040,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>An opened Kit</b> · 99</summary>
+<summary><b>An opened Kit</b> · 101</summary>
 
 <details>
 <summary>K86. An opened Kit keeps every row in file order</summary>
@@ -4347,6 +4347,34 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K86, the file open. Hold Enter down on **Kits** over the title; let go | The shelf, with the focus on **Open a Kit…**; no file chooser |
 | 2 | Enter | The file chooser opens |
+
+</details>
+<details>
+<summary>K185. An Apply that was off at the press writes nothing</summary>
+
+**Why:** a change would be written from a preview nobody has seen<br>
+**Test:** `test_kits_opened.py::test_an_apply_that_was_off_at_the_press_writes_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy in the tray. Cursor gets a tidy of its own; **Apply**; take that tidy away; **Rescan** | The bar says **Preview again** |
+| 2 | **Preview again**, with its answer held. Hold the mouse, or Space, down on **Apply** while it is off; let the answer in; let go | **Apply** is on; nothing is written |
+| 3 | Press **Apply** again | One write; **Undo** shows |
+
+</details>
+<details>
+<summary>K186. An Open that was off at the press reads nothing</summary>
+
+**Why:** a press on a button that is off would contact GitHub again<br>
+**Test:** `test_kits_opened.py::test_an_open_that_was_off_at_the_press_reads_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158. Open a link, with its read held. Hold the mouse, or Space, down on **Open** while it is off; let the read end; let go | One request to read the link; **Open** is on |
+| 2 | Enter in the field, with its read held. Hold the mouse down on **Open** and let go beside it; let the read end; Enter in the field | That Enter reads the link |
+| 3 | Press **Open** again | It reads the link |
 
 </details>
 

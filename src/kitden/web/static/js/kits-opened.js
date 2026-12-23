@@ -22,7 +22,7 @@ import {
 } from "./kits.js";
 import { arrow, cell } from "./library-mirror.js";
 import { CLIENT_NAMES, mark } from "./parts.js";
-import { afterPress, pressesOnce } from "./press.js";
+import { afterPress, atPressStart, pressesOnce } from "./press.js";
 import { data } from "./store.js";
 import { keyFor, onTray, shownInTray } from "./tray.js";
 
@@ -56,22 +56,6 @@ export function openedKit({ client, leave, link = null }) {
 }
 
 const draw = (opened) => afterPress(() => update(opened));
-
-// What `read()` gave when the press on `node` began: ask once, at its click. Undefined when no start
-// was heard (a screen reader's click).
-function atPressStart(node, read) {
-  let from;
-  const start = () => { from = read(); };
-  node.addEventListener("pointerdown", start);
-  node.addEventListener("keydown", (event) => {
-    if (["Enter", " "].includes(event.key) && !event.repeat) start();
-  });
-  return () => {
-    const began = from;
-    from = undefined;
-    return began;
-  };
-}
 
 // A button of the foot that acts on what is on screen. Its press counts only when nothing changed
 // between its start and its click: a read, an answer or the tray may have put another state under
@@ -113,8 +97,12 @@ function linkNodes({ session }, link) {
   open.setAttribute("aria-describedby", notice.id);
   const node = el("form", "form kits-link");
   node.append(label, open, notice);
-  // A double click reads a link once, also when the first answer came between the clicks.
-  open.addEventListener("click", (event) => { if (event.detail > 1) event.preventDefault(); });
+  // A double click reads a link once, also when the first answer came between the clicks. A press that
+  // began while Open was off reads nothing. Enter in the field clicks Open too: it is no part of an
+  // earlier press on Open that ended elsewhere.
+  const startedOn = atPressStart(open, () => open.getAttribute("aria-disabled") !== "true");
+  field.addEventListener("keydown", () => { startedOn(); });
+  open.addEventListener("click", (event) => { if (startedOn() === false || event.detail > 1) event.preventDefault(); });
   const showReading = () => {
     const out = linkReading();
     turnOff(open, Boolean(out));

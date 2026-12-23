@@ -2492,6 +2492,42 @@ def test_an_apply_after_the_place_changed_writes_nothing(browser, kit_site):
         assert tree(kit_site.home) == made
 
 
+@pytest.mark.parametrize("way", ["mouse", "space"])
+def test_an_apply_that_was_off_at_the_press_writes_nothing(browser, kit_site, way):
+    """The press begins while Preview again waits, and ends once the new preview is in."""
+    with kit_tab(browser, kit_site, (409,)) as page:
+        open_checked(page, kit_site.kit, "tidy")
+        preview(page, 1)
+        # Cursor, which reads that folder too, gets a tidy of its own: Apply is refused.
+        theirs = kit_site.home / "work/atlas/.cursor/skills/tidy"
+        write_skill(theirs, {"SKILL.md": OTHER_TIDY})
+        with answer_to(page, "/apply") as refused:
+            tray_apply(page).click()
+        assert refused.value.status == 409
+        expect(tray_apply(page)).to_have_text("Preview again")
+        shutil.rmtree(theirs)
+        rescan(page)
+        before = tree(kit_site.home)
+        applied = asks_to(page, "/apply")
+        held = hold(page, f"**{BATCH}")
+        tray_apply(page).click()
+        wait_held(page, held)
+        expect(tray_apply(page)).to_have_attribute("aria-disabled", "true")
+        press_down(page, tray_apply(page), way)
+        let_go(page, f"**{BATCH}", held)
+        expect(tray_apply(page)).to_have_text("Apply")
+        expect(tray_apply(page)).not_to_have_attribute("aria-disabled", "true")
+        press_up(page, way)
+        assert applied == [] and tree(kit_site.home) == before
+        expect(tray_apply(page)).not_to_have_attribute("aria-disabled", "true")
+        # A press of its own writes, once.
+        press_down(page, tray_apply(page), way)
+        press_up(page, way)
+        expect(dock(page).get_by_role("button", name="Undo")).to_be_visible()
+        assert len(applied) == 1
+        assert added_to(kit_site.home, before) == {TIDY, f"{TIDY}/SKILL.md"}
+
+
 @pytest.mark.parametrize("then", ["both again", "one"])
 def test_a_row_refused_at_preview_says_so_on_that_row(browser, kit_site, then):
     with kit_tab(browser, kit_site, (422,)) as page:
@@ -3134,6 +3170,43 @@ def test_a_second_link_waits_until_the_first_read_ends(browser, link_recipient):
         key(page, "kits:link-open").click()
         current(page)
         assert len(fetches) == 2
+
+
+@pytest.mark.parametrize("way", ["mouse", "space"])
+def test_an_open_that_was_off_at_the_press_reads_nothing(browser, link_recipient, way):
+    """The press begins while a link is read, and ends once its Kit is in."""
+    link_recipient.gists[GIST_RAW] = json.dumps(KIT).encode()
+    with link_tab(browser, link_recipient) as (page, fetches):
+        by_card(page)
+        held = hold(page, f"**{FETCH}")
+        field(page).fill(GIST)
+        field(page).press("Enter")
+        wait_held(page, held)
+        off(page, "kits:link-open")
+        press_down(page, key(page, "kits:link-open"), way)
+        link_ends(page, held)
+        press_up(page, way)
+        current(page)
+        on(page, "kits:link-open")
+        assert len(fetches) == 1
+        # A press that slid off the button takes nothing from Enter in the field.
+        held = hold(page, f"**{FETCH}")
+        field(page).press("Enter")
+        wait_held(page, held)
+        press_down(page, key(page, "kits:link-open"), "mouse")
+        page.mouse.move(5, 5)
+        page.mouse.up()
+        link_ends(page, held)
+        on(page, "kits:link-open")
+        assert len(fetches) == 2
+        with page.expect_response(lambda r: r.url.endswith(FETCH)):
+            field(page).press("Enter")
+        on(page, "kits:link-open")
+        # A press of its own reads the link again.
+        press_down(page, key(page, "kits:link-open"), way)
+        with page.expect_response(lambda r: r.url.endswith(FETCH)):
+            press_up(page, way)
+        assert len(fetches) == 4
 
 
 @pytest.mark.parametrize("end", ["read", "fail"])

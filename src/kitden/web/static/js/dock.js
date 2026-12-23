@@ -6,7 +6,7 @@ import { $, button, el, icon, joinWords, reportError, showWaits, withFocusKey } 
 import { animateTo, D, DRAW, rollTo, shake } from "./motion.js";
 import { closePanel, isPanelOpen, panelState } from "./panel.js";
 import { baseNames, stepParts, stepText } from "./parts.js";
-import { pressesOnce } from "./press.js";
+import { atPressStart, pressesOnce } from "./press.js";
 import { afterParts, changeWords, detailsAgain, nothingChanged, reloadAll, showEffect, showRowReview, undoChange } from "./review.js";
 import { busy, go, onBusy, state } from "./store.js";
 import { hideToast, makeRoom, onToastGone, say, toast } from "./toast.js";
@@ -211,9 +211,16 @@ const APPLY_ICONS = { "arrow-right": ["arrow-right", "ic"], again: ["rotate-cw",
 
 // The bar can come while the press that asked for the preview goes on: the focus comes here with the
 // key still down, or the button comes under the pointer between the two clicks of a double click.
-// Apply needs a press of its own. A screen reader's click has a `detail` of 0.
+// Apply needs a press of its own. A screen reader's click has a `detail` of 0. A press that began
+// while Apply was off, on another preview or on another step (Apply, Preview again) does nothing: what
+// it would do now was not seen.
 function applyButton() {
-  const node = textButton("", "btn primary apply", "tray:apply", (event) => (event.detail > 1 ? undefined : onApply()));
+  const node = textButton("", "btn primary apply", "tray:apply", (event) => {
+    const began = startedOn();
+    return event.detail > 1 || (began !== undefined && began !== standsFor()) ? undefined : onApply();
+  });
+  const standsFor = () => (node.getAttribute("aria-disabled") === "true" ? null : `${tray.change?.id}|${shown?.words.retry}`);
+  const startedOn = atPressStart(node, standsFor);
   pressesOnce(node);
   const label = el("span", "lbl");
   const meter = el("i", "meter");

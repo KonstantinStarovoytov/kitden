@@ -17,6 +17,22 @@ export const pressesOnce = (node) => node.addEventListener("keydown", (event) =>
   if (event.repeat && ["Enter", " "].includes(event.key)) event.preventDefault();
 });
 
+// What `read()` gave when the press on `node` began: ask once, at its click. Undefined when no start
+// was heard (a screen reader's click).
+export function atPressStart(node, read) {
+  let from;
+  const start = () => { from = read(); };
+  node.addEventListener("pointerdown", start);
+  node.addEventListener("keydown", (event) => {
+    if (["Enter", " "].includes(event.key) && !event.repeat) start();
+  });
+  return () => {
+    const began = from;
+    from = undefined;
+    return began;
+  };
+}
+
 export function startPresses(root = window) {
   const over = () => {
     if (!pressed) return;
