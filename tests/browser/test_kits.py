@@ -886,6 +886,28 @@ def test_all_skills_adds_nine_and_their_review_has_eight_ready(browser, atlas):
         assert answer.status == 200 and len(sent) == 1
 
 
+@pytest.mark.parametrize("end", ["read", "fail"])
+def test_the_reviews_share_link_comes_with_a_late_start(browser, atlas, end):
+    from tests.browser.test_kits_page import LINK_FACT, end_start, slow_start
+
+    with refusing_tab(browser, atlas) as (page, _):
+        held = slow_start(page)
+        atlas_list(page, atlas)
+        press_task(page, "All skills")
+        page.locator('#main [data-focus="kit:add"]').click()
+        panel, _ = review_kit(page)
+        download = panel.get_by_role("button", name="Download", exact=True)
+        expect(download).to_be_enabled()
+        share = panel.get_by_role("button", name="Share link")
+        expect(share).to_have_count(0)
+        expect(panel.get_by_text(LINK_FACT)).to_be_hidden()
+        download.focus()
+        end_start(page, held, end)
+        expect(share).to_be_enabled()
+        expect(panel.get_by_text(LINK_FACT)).to_be_visible()
+        expect(download).to_be_focused()
+
+
 def test_the_ten_skill_run_reviews_and_downloads_five_references(browser, atlas, tmp_path):
     from tests.browser.test_task_menu import counts
 

@@ -480,7 +480,7 @@ How to read it:
 
 ## Library
 
-88 cases with a test · 8 with no test yet.
+90 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1131,7 +1131,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 36</summary>
+<summary><b>Kit draft</b> · 38</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1652,6 +1652,32 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 3 | **Download** | `kitden-kit-code-review.json` holds one skill: code-review at the sample's repository, commit and folder; Changes is empty before and after |
 
 </details>
+<details>
+<summary>L127. A review in a demo that answers late shows no Share link</summary>
+
+**Why:** the demo would offer to send a file to GitHub<br>
+**Test:** `test_kit_draft.py::TestUseAnotherClient::test_a_review_in_a_demo_that_answers_late_shows_no_share_link`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | The page's start read of `/api/about` is held; the rest as L107, to **Review Kit** | **Download** is on; ui-polish is left out with no **Choose a public copy…**; no **Share link** and no line about it |
+| 2 | Let the read answer | The same |
+
+</details>
+<details>
+<summary>L128. The review's Share link comes with a late start</summary>
+
+**Why:** outside the demo it would stay away after a slow start<br>
+**Test:** `test_kits.py::test_the_reviews_share_link_comes_with_a_late_start`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; the page's start read of `/api/about` is held. **All skills**, **Add 9 to Kit**, **Review Kit**; the focus on **Download** | **Download** is on; no **Share link** |
+| 2 | Let the read answer, or fail | **Share link** and its line come; the focus stays |
+
+</details>
 
 </details>
 
@@ -1864,7 +1890,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-192 cases with a test · 0 with no test yet.
+194 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2206,7 +2232,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 63</summary>
+<summary><b>The Kit's file</b> · 65</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2511,6 +2537,32 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as K1. Pick **Cursor**, click **New Kit**, add code-review and ui-polish | "1 ready · 1 left out"; no **Download from GitHub** |
 | 2 | Open ui-polish's Details | "Left out · No public reference"; no **Choose a public copy…** |
 | 3 | Click **Download** | The file names code-review |
+
+</details>
+<details>
+<summary>K193. A demo that answers late shows no Share link</summary>
+
+**Why:** the demo would offer to send a file to GitHub<br>
+**Test:** `test_kits_page.py::test_a_demo_that_answers_late_shows_no_share_link`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K41; the page's start read of `/api/about` is held. Pick **Cursor**, click **New Kit**, add code-review | **Download** is on; no **Share link** and no line about it |
+| 2 | Let the read answer | The same |
+
+</details>
+<details>
+<summary>K194. Share link comes with a late start</summary>
+
+**Why:** outside the demo it would stay away after a slow start<br>
+**Test:** `test_kits_page.py::test_share_link_comes_with_a_late_start`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22; the page's start read of `/api/about` is held. In a **New Kit** add review; the focus on **Download** | **Download** is on; no **Share link** |
+| 2 | Let the read answer, or fail | **Share link** and its line come; the focus stays |
 
 </details>
 <details>

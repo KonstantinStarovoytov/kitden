@@ -640,6 +640,8 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
     return Boolean(out);
   };
   showLink({ state: "idle" });
+  // Share link stands beside Download, once the page knows that this is not the demo.
+  const offerLink = () => { shareLink.hidden = linkFact.hidden = download.hidden || data.demo !== false; };
 
   // What the server said of each item, by id: the items are the page's own Library rows. A row
   // the server marks `pick` can take a catalog result, again after a wrong one.
@@ -669,7 +671,8 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
   // yes to download); otherwise only the file's name changes.
   nameInput.addEventListener("change", () => {
     if (session.setName(nameInput.value)) {
-      download.hidden = shareLink.hidden = linkFact.hidden = true;
+      download.hidden = true;
+      offerLink();
       ask();
     } else nameFile();
   });
@@ -728,8 +731,7 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
     action.hidden = !(view.stale || (view.state === "failed" && view.again !== false && !gonePlace));
     if (!held) download.hidden = !(view.state === "doc" && !view.stale);
     download.disabled = loading;
-    shareLink.hidden = download.hidden || Boolean(data.demo);
-    linkFact.hidden = shareLink.hidden;
+    offerLink();
     // A new view: what Share link said was for the one before.
     linker.reset();
     shareLink.disabled = loading || linker.asking || sharingOut();
@@ -775,5 +777,5 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
   clearFoot(body);
   // Each review starts with the switch off.
   session.resetFiles();
-  return { body, show, listen };
+  return { body, show, listen, offerLink };
 }

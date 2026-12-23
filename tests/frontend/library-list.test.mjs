@@ -108,6 +108,8 @@ globalThis.fetch = (url) => {
 const { hiddenClients, listRows, loadLibrary, loadLibraryFor, renderLibrary, setHidden } = await import('../../src/kitden/web/static/js/library.js');
 const { libraryThing, onLibrarySelect } = await import('../../src/kitden/web/static/js/library-map.js');
 const { data, freshness, go, hashFor, parseHash, setRenderer, state } = await import('../../src/kitden/web/static/js/store.js');
+data.demo = false; // the page knows that this is not the demo
+
 const { setHint } = await import('../../src/kitden/web/static/js/parts.js');
 
 // The medium sample, cut short: the List's answer (views/library.py library_list) and the map's

@@ -51,6 +51,8 @@ let reviewing = null;
 const reviewShown = () => Boolean(reviewing && reviewing.body.isConnected);
 const endReview = () => { if (reviewShown()) closePanel({ focus: false }); };
 export const closeReview = endReview;
+// Whether this is the demo is known now: Share link comes when it is not.
+export const reviewDemoKnown = () => { if (reviewing) reviewing.offerLink(); };
 
 export const draftOf = () => draft;
 export const draftPicks = () => (draft ? draft.session.picked.map((id) => draft.session.items.find((item) => item.id === id) || { id, kind: "skill", name: id }) : []);

@@ -27,6 +27,7 @@ from tests.browser.test_kits import (
     held_first,
     linker,
     mixed,
+    refusing_tab,
     sandbox_page,
     tab_key,
     tab_to,
@@ -2322,6 +2323,57 @@ def test_the_demo_builds_a_kit_and_offers_no_github_button(page, demo, tmp_path)
     expect(shown.get_by_role("button", name="Choose a public copy…")).to_have_count(0)
     _, text = saved(page, tmp_path / "kit.json")
     assert parse_kit(text).items == (KitSkill(*PUBLIC_SKILL),)
+
+
+LINK_FACT = "Saves to your GitHub account. Anyone with the link can read it."
+
+
+def slow_start(page) -> list:
+    """The tab starts again; its read of whether this is the demo is held."""
+    held = hold(page, "**/api/about")
+    page.reload()
+    wait_held(page, held)
+    return held
+
+
+def end_start(page, held: list, end: str) -> None:
+    """That read answers, or fails, which is taken as no demo."""
+    if end == "read":
+        let_go(page, "**/api/about", held)
+    else:
+        held[0].fulfill(status=500, json={})
+
+
+def test_a_demo_that_answers_late_shows_no_share_link(page, demo):
+    held = slow_start(page)
+    open_kits(page)
+    page.locator("#main").get_by_role("group", name="Client").get_by_role(
+        "button", name="Cursor"
+    ).click()
+    key(page, "kits:new").click()
+    add(page, "code-review").click()
+    for answered in (False, True):
+        if answered:
+            end_start(page, held, "read")
+            expect(page.locator(".brand")).to_contain_text("Demo")
+            page.wait_for_timeout(300)
+        expect(download(page)).to_be_enabled()
+        expect(share(page)).to_be_hidden()
+        expect(page.get_by_text(LINK_FACT)).to_be_hidden()
+
+
+@pytest.mark.parametrize("end", ["read", "fail"])
+def test_share_link_comes_with_a_late_start(browser, sender, end):
+    with refusing_tab(browser, sender) as (page, _):
+        held = slow_start(page)
+        build(page, "review")
+        expect(download(page)).to_be_enabled()
+        expect(share(page)).to_be_hidden()
+        download(page).focus()
+        end_start(page, held, end)
+        expect(share(page)).to_be_enabled()
+        expect(page.get_by_text(LINK_FACT)).to_be_visible()
+        expect(download(page)).to_be_focused()
 
 
 class TestPastFifty:

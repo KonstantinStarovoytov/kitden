@@ -265,7 +265,7 @@ function footNodes(kit, all) {
     const now = linkSharing();
     if (now && now !== out) now.then(share);
     out = now;
-    link.hidden = fact.hidden = Boolean(data.demo);
+    link.hidden = fact.hidden = data.demo !== false;
     turnOff(link, !ready() || Boolean(now));
     const works = Boolean(now) && kit.linker.asking;
     link.classList.toggle("busy", works);
