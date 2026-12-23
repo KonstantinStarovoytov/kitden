@@ -156,8 +156,10 @@ nothing from it.
   dismissed, and, while an update runs, the old version number. They never leave your browser.
   Tasks you set for a skill in the Library are kept the same way: the task ids under a short code
   made from the skill's name and, for a project's own skill, from the project too. The name
-  itself, a path or a description is not kept. The Library map keeps the active filter in the
-  part of the page address after `#`, as a task id such as `task=testing`.
+  itself, a path or a description is not kept. The Library map keeps the active filter and the
+  two clients you compare in the part of the page address after `#`, as a task id such as
+  `task=testing` (or `task=other`) and the clients' ids such as `compare=claude_code,codex`.
+  Your browser's history may keep that address. Neither holds a path or a skill's name.
 
 - Comparing two clients uses the local inventory. Preview sends the chosen item keys,
   client ids and project choice to Kitden on this computer. The page keeps no saved
