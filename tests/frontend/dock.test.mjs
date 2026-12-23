@@ -846,6 +846,37 @@ test('a toast that comes while a row slides out stays when the row has gone', as
   reduce(true);
 });
 
+// The bar still shows the row that goes, so a press then would write what was not seen.
+test('Apply writes nothing while a row slides out, also when the new preview is there', async () => {
+  const press = (node, event) => node.listeners[event].forEach((listener) => listener({ button: 0, detail: 1, preventDefault() {} }));
+  const applies = () => posted().filter((url) => url.endsWith('/apply')).length;
+  await fresh();
+  reduce(false);
+  queue(PREVIEW, previewed('c1'), previewed('c2'), previewed('c3'), previewed('c4'));
+  await addToTray(add('github'));
+  await addToTray(add('neon'));
+  await addToTray(add('slack'));
+  await button(named(bar(), 'tray-list')[0].children[0], 'Take it out of the preview').click();
+  assert.deepEqual([tray.change.id, named(bar(), 'tray-list')[0].children.length], ['c4', 3]);
+  const apply = button(bar(), 'Apply all');
+  // A whole press, a screen reader's click, and a press that ends after the row has gone.
+  press(apply, 'pointerdown');
+  press(apply, 'click');
+  press(apply, 'click');
+  press(apply, 'pointerdown');
+  await sleep(220);
+  assert.equal(named(bar(), 'tray-list')[0].children.length, 2);
+  press(apply, 'click');
+  await settle();
+  assert.deepEqual([applies(), tray.phase], [0, 'ready']);
+  reduce(true);
+  queue('/api/changes/c4/apply', verified('c4'));
+  press(apply, 'pointerdown');
+  press(apply, 'click');
+  await settle();
+  assert.equal(applies(), 1);
+});
+
 test('a failed Apply stays in the bar, shakes it and puts focus on Try again', async () => {
   await fresh();
   queue(PREVIEW, previewed('c1'), previewed('c2'));

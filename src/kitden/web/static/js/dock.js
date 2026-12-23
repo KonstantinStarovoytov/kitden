@@ -213,13 +213,14 @@ const APPLY_ICONS = { "arrow-right": ["arrow-right", "ic"], again: ["rotate-cw",
 // key still down, or the button comes under the pointer between the two clicks of a double click.
 // Apply needs a press of its own. A screen reader's click has a `detail` of 0. A press that began
 // while Apply was off, on another preview or on another step (Apply, Preview again) does nothing: what
-// it would do now was not seen.
+// it would do now was not seen. The same while rows slide out: the bar still shows the preview before.
 function applyButton() {
   const node = textButton("", "btn primary apply", "tray:apply", (event) => {
     const began = startedOn();
-    return event.detail > 1 || (began !== undefined && began !== standsFor()) ? undefined : onApply();
+    const now = standsFor();
+    return event.detail > 1 || now === null || (began !== undefined && began !== now) ? undefined : onApply();
   });
-  const standsFor = () => (node.getAttribute("aria-disabled") === "true" ? null : `${tray.change?.id}|${shown?.words.retry}`);
+  const standsFor = () => (node.getAttribute("aria-disabled") === "true" || shown?.change !== tray.change?.id ? null : `${tray.change?.id}|${shown?.words.retry}`);
   const startedOn = atPressStart(node, standsFor);
   pressesOnce(node);
   const label = el("span", "lbl");
@@ -433,6 +434,7 @@ function patchApply(view) {
 function patch(view, { known = new Set(), animate = true } = {}) {
   const { t, kind, words } = view;
   shown.words = words;
+  shown.change = t.change?.id;
   bar.classList.toggle("many", kind === "many");
   bar.classList.toggle("err", t.phase === "failed" || kind === "refusal");
   bar.setAttribute("aria-label", words.head);
