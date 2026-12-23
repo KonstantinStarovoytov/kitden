@@ -53,8 +53,9 @@ take a larger limit: the page shows what it costs. For Claude Code it also shows
 
 Claude Code, Codex and Cursor each keep their own settings. Kitden puts their plugins, skills,
 MCP servers and hooks on one map, so what one agent has and another lacks shows
-at a glance. Add a plugin, skill or server an agent is missing, turn one off or remove it, on the
-same page. Hooks are shown, not changed.
+at a glance. Press two clients to keep only what they do not have the same, then copy what one
+lacks from the other. Add a plugin, skill or server an agent is missing, turn one off or remove
+it, on the same page. Hooks are shown, not changed.
 
 <img src="docs/images/readme/library-light.png#gh-light-mode-only" width="470" alt="The Library map: Claude Code and Cursor load the superpowers plugin. Codex and Cursor load four skills, folded as a stack: frontend-design, pdf, skill-creator and one more.">
 <img src="docs/images/readme/library-dark.png#gh-dark-mode-only" width="470" alt="The Library map: Claude Code and Cursor load the superpowers plugin. Codex and Cursor load four skills, folded as a stack: frontend-design, pdf, skill-creator and one more.">
@@ -104,7 +105,7 @@ Add only servers and plugins you trust: they run with your permissions.
 | --- | --- |
 | **Per project** | Turn a gateway server or tool, or a Claude Code skill or plugin, on or off for one project only. |
 | **See what runs** | For tools in the gateway: how often each is called, which only read, and which nobody calls, to turn off together. |
-| **Share a Kit** | Make a small `kitden-kit.json` from your skills and plugins, picking skills by task if you like, and share it as a file or a link. Open someone else's Kit to see what you lack and add it, with a preview and Undo. [How](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#share-a-kit) |
+| **Share a Kit** | On the **Kits** page, make a small `kitden-kit.json` from your skills and plugins, picking skills by task if you like, and share it as a file or a link. Open someone else's Kit there to see what you lack and add it, with a preview and Undo. [How](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#share-a-kit) |
 | **For agents** | Your agent can ask Kitden what each client loads, its CLAUDE.md, AGENTS.md and rules too, and which skills your last chat cut. Both ways only read; use one per client. The **plugin**, for Claude Code and Codex: `/plugin install kitden --marketplace KonstantinStarovoytov/kitden` adds six skills and no server, such as `/kitden:audit` and `/kitden:context`. The **MCP server** `kitden mcp`, for Claude Code, Codex and Cursor: add it on the page, **Let agents read this setup**. [Which to use, and how to remove each](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#for-agents-the-plugin-or-the-mcp-server). <!-- Checked 2026-11-05: https://code.claude.com/docs/en/discover-plugins --> |
 
 ## Get started
