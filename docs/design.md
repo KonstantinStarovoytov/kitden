@@ -325,13 +325,14 @@ fade to 55 %; a first answer has three empty rows. After a failed scan they stay
 scan failed. Showing the setup from before."
 
 A plus picks its skill, and the arrow between the cells becomes a check. The foot stays at the
-window's end, above the tray's bar: **Select all**, the words, and one step at a time: **Check
-selected sources**; **Check** and **Cancel** under the GitHub notice, with the references under
-**Technical details**; then **Preview (N)**, only when every pick passed. Picks that the Kit carries
-as files need no notice. A checked row says "Checked", or "In preview" while its add waits in the
-tray, over its folded **Details**; one that did not pass says why in amber. A step that takes no
-press is dimmed, not disabled. A press counts only when nothing changed since it began. After
-**Preview (N)** the focus goes to the tray's Apply, only if it is still on **Preview (N)**.
+window's end; in a window 640 px high or more it stands above the tray's bar. It holds **Select
+all**, the words, and one step at a time: **Check selected sources**; **Check** and **Cancel** under
+the GitHub notice, with the references under **Technical details**; then **Preview (N)**, only when
+every pick passed. Picks that the Kit carries as files need no notice. A checked row says "Checked",
+or "In preview" while its add waits in the tray, over its folded **Details**; one that did not pass
+says why in amber. A step that takes no press is dimmed, not disabled. A press counts only when
+nothing changed since it began. After **Preview (N)** the focus goes to the tray's Apply, only if it
+is still on **Preview (N)**.
 
 ## Add from a Library comparison
 

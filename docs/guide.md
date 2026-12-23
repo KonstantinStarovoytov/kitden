@@ -428,7 +428,9 @@ one. Another client or project compares again; a Kit you are building keeps its 
 - **Warning mark:** **Multiple copies**, **Off** or **Cannot verify**, with the reason.
 - **Plus:** the skill is missing and can be added (below).
 - **Words only:** plugins say **Review separately** and servers **Check access**: Kitden does not
-  check them. **Unavailable** says why the project or client cannot be compared at all.
+  check them.
+
+When the project or client cannot be compared at all, the page says why instead of rows.
 
 Comparing only reads this computer. Kitden compares again by itself after each read of your setup,
 such as a rescan or a change you apply; **Compare again** does it at once. After a failed scan the
@@ -453,16 +455,17 @@ press **Check**; **Cancel** sends nothing. The demo has no plus.
   which clients read that folder, the source and commit (**Open on GitHub** opens it), the files
   and its `SKILL.md`. A check shows which files would be added, not whether they are safe: read
   them first.
-- A skill the file carries needs no GitHub check: it is checked at once, offline. Its **Details**
-  say "Kit file" and show each file's text. When the skill can make Claude Code run commands by
-  itself, they say so.
+- A skill the file carries needs no GitHub check: **Check selected sources** checks it offline. When
+  a public skill is picked too, both are checked after **Check**. The file skill's **Details** say
+  "Kit file" and show each file's text. When the skill can make Claude Code run commands by itself,
+  they say so.
 - If a skill failed, take it out and check again, or check them all again.
 - When every picked skill passed, **Preview (2)**, with their number, puts them in the preview
   tray, for the chosen project only. Apply, Undo and Changes work as for any other change.
 - If the tray already holds other changes, apply or cancel them first: the Kit's skills are not
   mixed in.
-- Another pick, project or client, or a read of your setup, drops the check: check again. Picks
-  that are still missing stay.
+- Another pick, project or client, **Compare again**, or a read of your setup drops the check:
+  check again. Picks that are still missing stay. Another file drops the picks too.
 
 ## Share a server between your agents
 
