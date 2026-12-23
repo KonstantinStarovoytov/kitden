@@ -116,8 +116,8 @@ text goes through the same checks as a Kit file opened from disk and is shown on
 the gist cannot be read, the page shows Kitden's own fixed words, never what the gist service said.
 
 Kitden writes the link nowhere on disk and logs it nowhere; the page holds it and the Kit's
-text until the opened Kit is left or a file takes its place. [PRIVACY.md](PRIVACY.md) says what it holds while another
-file or link is read. `kitden open <link>` passes it in the address's `#` part, which the
+text until the opened Kit is left or a file takes its place. [PRIVACY.md](PRIVACY.md) says what
+it holds while another file or link is read. `kitden open <link>` passes it in the address's `#` part, which the
 browser does not send to the page's server; the page removes it from the address, also when it
 is put there later. Your shell history keeps the `kitden open <link>` command, and your
 browser's history may keep the address it opened. After **Share link**, your clipboard holds
