@@ -1864,7 +1864,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-182 cases with a test · 0 with no test yet.
+185 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -3040,7 +3040,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>An opened Kit</b> · 96</summary>
+<summary><b>An opened Kit</b> · 99</summary>
 
 <details>
 <summary>K86. An opened Kit keeps every row in file order</summary>
@@ -4309,6 +4309,44 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K179, one skill in the tray. **Apply**, with its answer held. Hold the mouse down on a plus; let the answer in; when the toast is there, let the mouse go | That skill is picked; the added one says "Already here" |
 | 2 | The same with the toast's **Undo** | That skill is picked; the added one has its plus again |
+
+</details>
+<details>
+<summary>K182. The foot asks for nothing while an Apply runs</summary>
+
+**Why:** it would ask a person to apply what they just applied, and a screen reader would say it<br>
+**Test:** `test_kits_opened.py::test_the_foot_asks_for_nothing_while_an_apply_runs`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114. Add one skill with **Apply**; read every word the foot says until the toast is there | Never "Apply or cancel the changes in preview first." |
+
+</details>
+<details>
+<summary>K183. The second click of a double click picks nothing</summary>
+
+**Why:** a double click on **Cancel** would pick a skill nobody chose, and drop the check<br>
+**Test:** `test_kits_opened.py::test_the_second_click_of_a_double_click_picks_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K179, at 390 × 844, one skill in the tray. Double click the tray's **Cancel**, so that a plus is under the second click | Only the first skill is picked, and it still says "Checked" |
+| 2 | The second click of a double click on **Select all**; then a click of its own there and on a plus | Nothing changes; then each counts |
+
+</details>
+<details>
+<summary>K184. A held Enter on back opens no file chooser</summary>
+
+**Why:** one long press would open a file chooser nobody asked for<br>
+**Test:** `test_kits_opened.py::test_a_held_enter_on_back_opens_no_file_chooser`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open. Hold Enter down on **Kits** over the title; let go | The shelf, with the focus on **Open a Kit…**; no file chooser |
+| 2 | Enter | The file chooser opens |
 
 </details>
 

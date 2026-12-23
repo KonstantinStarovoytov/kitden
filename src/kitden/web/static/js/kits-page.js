@@ -376,6 +376,13 @@ export function openLink(link, had = null) {
   else if (!at.isConnected) main.focus({ preventScroll: true });
 }
 
+// Enter held on Kits over an opened Kit goes on to these two cards: a repeat opens nothing.
+function fileCard() {
+  const card = shelfCard({ key: "kits:open", mark: "package-open", label: OPEN_KIT, dash: true, press: chooseFile });
+  pressesOnce(card);
+  return card;
+}
+
 function linkCard() {
   const card = shelfCard({ key: "kits:open-link", mark: "globe", label: OPEN_LINK, dash: true, press: () => { if (!pageWaits() && !data.demo) openLink(""); } });
   pressesOnce(card);
@@ -425,7 +432,7 @@ function drawShelf(main, head) {
   box.append(...shelfNodes(project));
   main.append(el("h2", null, FROM_SKILLS), box);
   // They start nothing from the rows, so they wait for no read.
-  if (some) main.append(shelfGrid(shelfCard({ key: "kits:open", mark: "package-open", label: OPEN_KIT, dash: true, press: chooseFile }), ...(data.demo ? [] : [linkCard()])), input);
+  if (some) main.append(shelfGrid(fileCard(), ...(data.demo ? [] : [linkCard()])), input);
   pill.place();
 }
 

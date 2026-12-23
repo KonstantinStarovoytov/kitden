@@ -210,9 +210,10 @@ function rowPart({ session }, row, key) {
     plus.setAttribute("aria-label", `Add ${row.name} to ${CLIENT_NAMES[session.client] || session.client}`);
     plus.setAttribute("aria-pressed", "false");
     plus.append(icon("plus", 15, "mirror-plus"));
-    // No press guard: a pick only marks the row, and the session takes it while the skill is Missing.
+    // A read may cross the press: a pick only marks the row, and the session takes it while the
+    // skill is Missing. The second click of a double click may be meant for the tray that stood here.
     const press = () => session.toggle(row.ordinal);
-    plus.addEventListener("click", press);
+    plus.addEventListener("click", (event) => { if (event.detail < 2) press(); });
     pressesOnce(plus);
     // A browser forgets a held Space when the page is drawn again meanwhile, though the focus comes
     // back to this node: Space presses here by itself.
@@ -294,8 +295,9 @@ function footNodes(opened) {
   const { session } = opened;
   // A press acts on the rows and the picks it began on, or on nothing.
   const choice = () => JSON.stringify([session.project, session.client, opened.view.picked, (opened.compared.rows || []).filter(canTick)]);
-  const all = button("Select all", () => {
+  const all = button("Select all", (event) => {
     const began = allStartedOn();
+    if (event.detail > 1) return;
     if (began === undefined || began === choice()) session.toggleAll();
   }, "btn ghost small");
   const allStartedOn = atPressStart(all, choice);

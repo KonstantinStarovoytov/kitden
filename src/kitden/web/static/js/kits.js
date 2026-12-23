@@ -13,7 +13,7 @@ import { el, joinWords, pageWaits, reportError, shortPath } from "./dom.js";
 import { technical } from "./panel.js";
 import { CLIENT_NAMES, shownClients } from "./parts.js";
 import { data, state } from "./store.js";
-import { addRowsToTray, keyFor, tray } from "./tray.js";
+import { addRowsToTray, keyFor, tray, writing } from "./tray.js";
 
 export const OPEN_KIT = "Open a Kit…";
 export const OPEN_LINK = "Open a Kit link…";
@@ -103,7 +103,8 @@ export const refCount = (view) => view.refs || 0;
 // The words over the check: the tray first; the GitHub notice and the count while references are
 // asked (none for skills the file carries); then what a check shows, or why it failed.
 export function checkWords(view) {
-  if (view.blocked) return [OCCUPIED];
+  // While the tray is being written there is nothing to apply or cancel.
+  if (view.blocked) return writing() ? [] : [OCCUPIED];
   if (["confirm", "busy"].includes(view.step)) return refCount(view) ? [checkCount(refCount(view)), GITHUB_CHECK] : [];
   if (view.step === "done") return [NOT_SAFETY];
   return view.message ? [view.message] : [];

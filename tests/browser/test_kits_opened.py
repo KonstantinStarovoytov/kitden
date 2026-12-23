@@ -2394,6 +2394,58 @@ def test_a_plus_held_while_a_change_lands_is_picked(browser, kit_site, change):
             expect(want(page, "tidy")).to_be_visible()
 
 
+def test_the_foot_asks_for_nothing_while_an_apply_runs(browser, kit_site):
+    with kit_tab(browser, kit_site) as page:
+        open_checked(page, kit_site.kit, "tidy")
+        preview(page, 1)
+        # Every word the foot's live line says from now on.
+        words(page).evaluate(
+            """n => { window.said = [n.textContent];
+              new MutationObserver(() => said.push(n.textContent))
+                .observe(n, { childList: true, characterData: true, subtree: true }); }"""
+        )
+        with answer_to(page, "/apply"):
+            tray_apply(page).click()
+        expect(dock(page).locator(".toast")).to_be_visible()
+        settled(page)
+        said = page.evaluate("said")
+        assert said[0] == NOT_SAFE and WAITS_FOR_TRAY not in said, said
+
+
+def test_the_second_click_of_a_double_click_picks_nothing(browser, kit_site):
+    names = thirty(kit_site)
+
+    def click(count: int) -> None:
+        page.mouse.down(click_count=count)
+        page.mouse.up(click_count=count)
+
+    with kit_tab(browser, kit_site) as page:
+        page.set_viewport_size({"width": 390, "height": 844})
+        open_checked(page, kit_site.kit, "tidy")
+        preview(page, 1)
+        # A double click on the tray's Cancel: the bar goes, and a plus is under the second click.
+        x, y = middle(page.locator('#dock [data-focus="tray:cancel"]'))
+        page.mouse.move(x, y)
+        click(1)
+        page.wait_for_function(
+            "([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('button.mirror-cell'))",
+            arg=[x, y],
+        )
+        click(2)
+        page.wait_for_timeout(300)
+        picked(page, "tidy")
+        expect(state_of(page, "tidy")).to_have_text("Checked")
+        # The same on Select all; a click of its own counts on both.
+        page.mouse.move(*middle(key(page, "kits:want-all")))
+        click(2)
+        page.wait_for_timeout(300)
+        picked(page, "tidy")
+        click(1)
+        picked(page, *names)
+        want(page, "tidy").click()
+        picked(page, *names[1:])
+
+
 def test_the_tray_keeps_the_first_kits_adds_when_another_file_comes(browser, kit_site):
     before = tree(kit_site.home)
     other = kit_site.tmp / "other.json"
@@ -2619,6 +2671,24 @@ def test_a_held_key_opens_the_file_chooser_once(page, kit_file, name):
     page.keyboard.up(name)
     page.wait_for_timeout(500)
     assert len(choosers) == 1
+
+
+def test_a_held_enter_on_back_opens_no_file_chooser(page, kit_file):
+    open_kit(page, kit_file)
+    choosers: list = []
+    page.on("filechooser", lambda chooser: choosers.append(chooser))
+    key(page, "kits:back").focus()
+    page.keyboard.down("Enter")
+    expect(key(page, "kits:open")).to_be_focused()
+    for _ in range(6):
+        page.keyboard.down("Enter")  # a repeat
+        page.wait_for_timeout(60)
+    page.keyboard.up("Enter")
+    page.wait_for_timeout(500)
+    assert choosers == []
+    # A press of its own opens it.
+    with page.expect_file_chooser():
+        page.keyboard.press("Enter")
 
 
 # Open a Kit link… ---------------------------------------------------------------------------------

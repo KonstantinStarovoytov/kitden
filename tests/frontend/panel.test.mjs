@@ -1350,9 +1350,17 @@ test("Ctrl Enter presses the tray's Apply when ready", async () => {
     openPanel([]);
     document.activeElement = inDrawer;
     assert.deepEqual([ctrl({ metaKey: true }), pressed], [true, 2]);
+    // A held key: its repeats press nothing, also not the control that has the focus, and also once
+    // the press before them has Apply running.
+    for (const phase of ['ready', 'applying']) {
+      tray.phase = phase;
+      assert.deepEqual([ctrl({ metaKey: true, repeat: true }), pressed], [true, 2], phase);
+    }
+    tray.phase = 'ready';
     // Focus on the page, or Enter alone: nothing.
     document.activeElement = onPage;
     assert.deepEqual([ctrl(), pressed], [false, 2]);
+    assert.deepEqual([ctrl({ ctrlKey: true, repeat: true }), pressed], [false, 2]);
     document.activeElement = inDrawer;
     assert.deepEqual([ctrl({}), pressed], [false, 2]);
     // While a preview is on its way Apply waits, and so does the key.
