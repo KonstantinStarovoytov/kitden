@@ -3,10 +3,12 @@ client, read-only, on the medium sample with the two brandkits of test_kits.py."
 
 import json
 import re
+import shutil
 
 import pytest
 from playwright.sync_api import expect
 
+from kitden.discovery import Discovery
 from kitden.kit_files import PackageSkill, export_package, package_file
 from kitden.views.words import KIT_STATUS
 from tests.browser.conftest import new_tab
@@ -17,6 +19,7 @@ from tests.browser.test_kits import (
     KIT,
     KIT_REPO,
     KIT_SHA,
+    OTHER_TIDY,
     RESOLVE,
     ROWS,
     SKILLS,
@@ -35,6 +38,10 @@ from tests.browser.test_kits import (
     resolves,
     sandbox_page,
     skill,
+    tab_key,
+    tab_to,
+    tree,
+    watch_dock,
 )
 from tests.browser.test_kits_page import (
     FAILED_SCAN,
@@ -816,7 +823,8 @@ def test_a_comparison_that_ends_during_a_press_is_drawn_after_it(page, kit_file)
 # A failed scan, and a Kit that comes back ---------------------------------------------------------
 
 
-def test_a_failed_scan_stays_said_while_another_client_is_compared(tab, sender, kit_file):
+@pytest.mark.parametrize("other", ["client", "project"])
+def test_a_failed_scan_stays_said_while_another_place_is_compared(tab, sender, kit_file, other):
     open_kit(tab, kit_file, "website")
     with broken_scans(sender):
         scan_elsewhere(sender)
@@ -830,7 +838,11 @@ def test_a_failed_scan_stays_said_while_another_client_is_compared(tab, sender, 
             .observe(node, { childList: true, characterData: true, subtree: true }); }"""
     )
     held = hold(tab, f"**{COMPARE}")
-    client(tab, "Codex").click()
+    if other == "client":
+        client(tab, "Codex").click()
+    else:
+        pick_project(tab, "api")
+        expect(tab.locator("#where-picked")).to_have_text("api")
     wait_held(tab, held)
     expect(tab.locator("#main .mirror .sk")).to_have_count(6)
     expect(line(tab)).to_have_text(FAILED_SCAN)
@@ -1397,8 +1409,8 @@ def test_a_held_enter_keeps_what_an_offline_check_said(browser, kit_site):
         key(page, "kits:check").focus()
         page.keyboard.down("Enter")
         expect(state_of(page, "notes")).to_have_text("Checked")
-        # The step went: the focus is on Select all while Enter is still down.
-        expect(key(page, "kits:want-all")).to_be_focused()
+        # The step went: the focus is on Preview (1) while Enter is still down.
+        expect(key(page, "kits:preview")).to_be_focused()
         for _ in range(5):  # an odd count: presses that pass would not undo each other
             page.keyboard.down("Enter")
             page.wait_for_timeout(60)
@@ -1407,9 +1419,10 @@ def test_a_held_enter_keeps_what_an_offline_check_said(browser, kit_site):
         expect(state_of(page, "notes")).to_have_text("Checked")
         picked(page, "notes")
         assert len(sent) == 1 and kit_site.seen == []
+        expect(page.locator("#dock .tray")).to_have_count(0)
         # A press of its own works.
         page.keyboard.press("Enter")
-        picked(page, "tidy", "fmt", "notes")
+        expect(state_of(page, "notes")).to_have_text("In preview")
 
 
 @pytest.mark.parametrize("name", ["Enter", "Space"])
@@ -1509,7 +1522,7 @@ def test_a_filled_tray_keeps_the_kit_out(browser, kit_site, when):
         expect(state_of(page, "tidy")).to_have_text("Checked")
 
 
-def test_a_slow_check_keeps_the_focus(browser, kit_site):
+def test_a_slow_check_hands_the_focus_to_the_preview(browser, kit_site):
     with kit_tab(browser, kit_site) as page:
         sent = resolves(page)
         open_for(page, kit_site.kit)
@@ -1532,7 +1545,8 @@ def test_a_slow_check_keeps_the_focus(browser, kit_site):
         assert len(sent) == 1
         let_go(page, f"**{RESOLVE}", held)
         expect(state_of(page, "tidy")).to_have_text("Checked")
-        assert page.evaluate("document.activeElement !== document.body")
+        expect(key(page, "kits:preview")).to_be_focused()
+        expect(key(page, "kits:preview")).to_have_text("Preview (1)")
 
 
 SAME_START = "a-very-long-name-of-a-skill-with-the-same-start-as"
@@ -1664,3 +1678,515 @@ def test_the_demo_never_checks_a_source(page, kit_file):
     expect(page.locator("#main .kit-build-foot")).to_be_hidden()
     expect(page.locator("#main")).not_to_contain_text("GitHub")
     assert sent == []
+
+
+# Preview the checked skills, and Apply ------------------------------------------------------------
+# "Preview (N)" hands the checked skills to the tray; only the tray's Apply writes.
+
+BATCH = "/api/batch/preview"
+TIDY = f"work/atlas/{SKILLS}/tidy"
+ADDED = {
+    TIDY,
+    f"{TIDY}/SKILL.md",
+    f"work/atlas/{SKILLS}/fmt",
+    f"work/atlas/{SKILLS}/fmt/SKILL.md",
+    f"work/atlas/{SKILLS}/fmt/run.sh",
+}
+# What the dock says of a preview that went stale or was lost, or of an Apply that failed.
+DOCK_TROUBLE = (
+    "Settings changed since this preview",
+    "Preview again",
+    "Nothing was changed",
+    "Could not confirm",
+    "Check Changes",
+    "Could not prepare",
+)
+# Whether the focus is ever on nothing, looked at in every frame from now on.
+WATCH_FOCUS = """() => {
+  window.lostFocus = 0;
+  const look = () => {
+    if (!document.activeElement || document.activeElement === document.body) window.lostFocus += 1;
+    requestAnimationFrame(look);
+  };
+  look();
+}"""
+FOCUSED = """() => { const at = document.activeElement;
+  return at.dataset.focus || at.id || at.tagName; }"""
+
+
+def dock(page):
+    return page.locator("#dock")
+
+
+def tray_apply(page):
+    return page.locator('#dock [data-focus="tray:apply"]')
+
+
+def asks_to(page, end: str) -> list:
+    """Every request whose address ends so, from now on."""
+    sent: list = []
+    page.on("request", lambda r: r.url.endswith(end) and sent.append(r))
+    return sent
+
+
+def answer_to(page, end: str):
+    return page.expect_response(lambda r: r.url.endswith(end))
+
+
+def preview_button(page, count: int):
+    """Preview (N), which takes a press."""
+    node = key(page, "kits:preview")
+    expect(node).to_be_visible()
+    expect(node).to_have_text(f"Preview ({count})")
+    expect(node).not_to_have_attribute("aria-disabled", "true")
+    return node
+
+
+def pick_and_check(page, *names: str, to: str = "Codex"):
+    """Exactly these skills picked and checked: the resolve answer."""
+    for name in names:
+        if want(page, name, to).get_attribute("aria-pressed") == "false":
+            want(page, name, to).click()
+    picked(page, *names)
+    notice(page)
+    answer = check(page)
+    preview_button(page, len(names))
+    return answer
+
+
+def open_checked(page, path, *names: str):
+    open_for(page, path)
+    return pick_and_check(page, *names)
+
+
+def preview(page, count: int) -> None:
+    """Preview (N), pressed; the adds are in the tray."""
+    with answer_to(page, BATCH):
+        preview_button(page, count).click()
+    expect(tray_apply(page)).to_be_focused()
+
+
+def added_to(home, before: dict) -> set:
+    after = tree(home)
+    assert set(before) <= set(after)
+    return {path for path in after if after[path] != before.get(path)}
+
+
+@pytest.mark.parametrize("names", [("tidy",), ("tidy", "fmt")], ids=["one", "two"])
+def test_a_held_enter_stops_before_apply(browser, kit_site, names):
+    before = tree(kit_site.home)
+    with kit_tab(browser, kit_site) as page:
+        sent, applied = asks_to(page, BATCH), asks_to(page, "/apply")
+        open_checked(page, kit_site.kit, *names)
+        preview_button(page, len(names)).focus()
+        page.keyboard.down("Enter")
+        expect(tray_apply(page)).to_be_focused()
+        expect(tray_apply(page)).to_have_text("Apply" if len(names) == 1 else "Apply all")
+        for _ in range(6):
+            page.keyboard.down("Enter")  # a repeat
+            page.wait_for_timeout(60)
+        page.keyboard.up("Enter")
+        page.wait_for_timeout(300)
+        assert len(sent) == 1 and applied == []
+        assert tree(kit_site.home) == before
+        expect(tray_apply(page)).to_be_focused()
+        # A press of its own applies.
+        with answer_to(page, "/apply"):
+            page.keyboard.press("Enter")
+        expect(dock(page).get_by_role("button", name=re.compile("^Undo"))).to_be_visible()
+        assert len(sent) == 1 and len(applied) == 1
+
+
+def test_check_preview_apply_and_undo(browser, kit_site):
+    before = tree(kit_site.home)
+    with kit_tab(browser, kit_site) as page:
+        sent = asks_to(page, BATCH)
+        ids = [row["id"] for row in open_checked(page, kit_site.kit, "tidy", "fmt").json()["rows"]]
+        assert tree(kit_site.home) == before
+        preview(page, 2)
+        atlas = project_id(page, "atlas")
+        assert [
+            (r["kind"], r["targets"], r["params"]) for r in sent[0].post_data_json["requests"]
+        ] == [
+            ("skill.install", [{"client": "codex"}], {"discovery": i, "project": atlas})
+            for i in ids
+        ]
+        for name in ("tidy", "fmt"):
+            expect(state_of(page, name)).to_have_text("In preview")
+        expect(key(page, "kits:preview")).to_be_hidden()
+        assert tree(kit_site.home) == before
+
+        expect(tray_apply(page)).to_have_text("Apply all")
+        watch_dock(page)
+        page.evaluate(WATCH_FOCUS)
+        with answer_to(page, "/apply"):
+            page.keyboard.press("Enter")
+        expect(dock(page).get_by_role("button", name="Undo all")).to_be_visible()
+        for name in ("tidy", "fmt"):
+            expect(item(page, name).get_by_role("img", name="Already here")).to_be_visible()
+            expect(want(page, name)).to_have_count(0)
+        settled(page)
+        said = page.evaluate("window.dockWords")
+        for trouble in DOCK_TROUBLE:
+            assert not any(trouble in text for text in said), (trouble, said)
+        assert any("Applied" in text for text in said), said
+        assert page.evaluate("window.lostFocus") == 0
+        assert added_to(kit_site.home, before) == ADDED
+
+        page.get_by_role("link", name="Changes", exact=True).click()
+        change = page.get_by_role("listitem").filter(has_text="Added tidy")
+        with answer_to(page, "/undo"):
+            change.get_by_role("button", name="Undo").click()
+        expect(page.locator("#dock .toast")).to_contain_text("The previous settings are back.")
+    assert tree(kit_site.home) == before
+
+
+def test_cancel_in_the_tray_writes_nothing_and_the_rows_stay_checked(browser, kit_site):
+    before = tree(kit_site.home)
+    with kit_tab(browser, kit_site) as page:
+        sent, applied = resolves(page), asks_to(page, "/apply")
+        open_checked(page, kit_site.kit, "tidy", "fmt")
+        preview(page, 2)
+        dock(page).get_by_role("button", name="Cancel all").click()
+        expect(tray_apply(page)).to_have_count(0)
+        for name in ("tidy", "fmt"):
+            expect(state_of(page, name)).to_have_text("Checked")
+        picked(page, "tidy", "fmt")
+        preview_button(page, 2)
+        assert len(sent) == 1 and applied == []
+    assert tree(kit_site.home) == before
+
+
+def test_undo_from_the_toast_makes_the_rows_missing_again(browser, kit_site):
+    before = tree(kit_site.home)
+    with kit_tab(browser, kit_site) as page:
+        open_checked(page, kit_site.kit, "tidy")
+        preview(page, 1)
+        with answer_to(page, "/apply"):
+            tray_apply(page).click()
+        undo = dock(page).get_by_role("button", name="Undo")
+        expect(undo).to_be_visible()
+        expect(item(page, "tidy").get_by_role("img", name="Already here")).to_be_visible()
+        with answer_to(page, "/undo"):
+            undo.click()
+        expect(want(page, "tidy")).to_have_attribute("aria-pressed", "false")
+        settled(page)
+        expect(item(page, "tidy")).to_have_attribute("data-kit", "missing")
+    assert tree(kit_site.home) == before
+
+
+@pytest.mark.parametrize("way", ["mouse", "space"])
+def test_a_preview_held_while_the_setup_is_read_adds_nothing(browser, kit_site, way):
+    with kit_tab(browser, kit_site) as page:
+        sent = asks_to(page, BATCH)
+        open_checked(page, kit_site.kit, "tidy")
+        press_down(page, preview_button(page, 1), way)
+        with answer_to(page, COMPARE):
+            page.evaluate("document.querySelector('#rescan').click()")
+        expect(page.locator("#topbar")).not_to_have_class(re.compile(r"\bscanning\b"))
+        page.wait_for_timeout(800)
+        press_up(page, way)
+        settled(page)
+        assert sent == []
+        expect(dock(page).locator(".tray")).to_have_count(0)
+        expect(key(page, "kits:preview")).to_be_hidden()
+        picked(page, "tidy")
+        on(page, "kits:check")
+
+
+@pytest.mark.parametrize("end", ["joined", "refused"])
+def test_a_slow_preview_keeps_its_button_and_the_focus(browser, kit_site, end):
+    with kit_tab(browser, kit_site, (422,)) as page:
+        sent = asks_to(page, BATCH)
+        open_checked(page, kit_site.kit, "tidy")
+        held = hold(page, f"**{BATCH}")
+        node = key(page, "kits:preview")
+        node.focus()
+        page.keyboard.press("Enter")
+        wait_held(page, held)
+        page.wait_for_timeout(400)
+        off(page, "kits:preview")
+        expect(node).to_have_text("Preview (1)")
+        expect(node).to_be_focused()
+        assert node.evaluate("n => n.disabled") is False
+        page.keyboard.press("Enter")
+        node.click(force=True)
+        page.wait_for_timeout(300)
+        assert len(sent) == 1
+        expect(node).to_be_focused()
+        if end == "joined":
+            let_go(page, f"**{BATCH}", held)
+            expect(tray_apply(page)).to_be_focused()
+            expect(node).to_be_hidden()
+            return
+        held[0].fulfill(status=422, json={"detail": "Not now."})
+        expect(words(page)).to_have_text("Not now.")
+        expect(tray_apply(page)).to_have_count(0)
+        expect(key(page, "kits:check")).to_be_focused()
+
+
+@pytest.mark.parametrize("way", ["file", "project", "shelf"])
+def test_a_late_preview_answer_does_not_take_the_focus(browser, kit_site, way):
+    other = kit_site.tmp / "other.json"
+    other.write_text(json.dumps({"version": 1, "items": [kit_skill("fmt")]}))
+    with kit_tab(browser, kit_site) as page:
+        open_checked(page, kit_site.kit, "tidy")
+        held = hold(page, f"**{BATCH}")
+        preview_button(page, 1).click()
+        wait_held(page, held)
+        if way == "file":
+            pick(page, other, "kits:replace")
+            expect(rows(page)).to_have_count(1)
+            settled(page)
+            put = key(page, "kits:replace")
+        elif way == "project":
+            pick_project(page, "web")
+            expect(page.locator("#where-picked")).to_have_text("web")
+            expect(page.locator("#main")).not_to_have_class(re.compile("pending"))
+            settled(page)
+            put = page.locator("#where")
+        else:
+            key(page, "kits:back").click()
+            put = key(page, "kits:open")
+        expect(put).to_be_visible()
+        put.focus()
+        where = page.evaluate(FOCUSED)
+        with answer_to(page, BATCH):
+            let_go(page, f"**{BATCH}", held)
+        expect(tray_apply(page)).to_be_visible()
+        page.wait_for_timeout(300)
+        assert page.evaluate(FOCUSED) == where
+        for said in ("tidy", "Codex", "atlas"):
+            expect(dock(page)).to_contain_text(said)
+
+
+@pytest.mark.parametrize("change", ["rescan", "client", "file"])
+def test_a_preview_goes_only_for_the_comparison_on_screen(browser, kit_site, change):
+    other = kit_site.tmp / "other.json"
+    other.write_text(json.dumps({"version": 1, "items": [kit_skill("fmt"), kit_skill("tidy")]}))
+    with kit_tab(browser, kit_site) as page:
+        sent = asks_to(page, BATCH)
+        open_checked(page, kit_site.kit, "tidy")
+        to = "Codex"
+        if change == "rescan":
+            rescan(page)
+        elif change == "client":
+            to = "Claude Code"
+            client(page, to).click()
+            expect(page.locator("#main .mirror-client")).to_have_text(["Kit", to])
+        else:
+            pick(page, other, "kits:replace")
+            expect(rows(page)).to_have_count(2)
+        settled(page)
+        expect(key(page, "kits:preview")).to_be_hidden()
+        expect(state_of(page, "tidy")).to_have_count(0)
+        pick_and_check(page, "tidy", to=to)
+        assert sent == []
+
+
+def test_the_tray_keeps_the_first_kits_adds_when_another_file_comes(browser, kit_site):
+    before = tree(kit_site.home)
+    other = kit_site.tmp / "other.json"
+    other.write_text(json.dumps({"version": 1, "items": [kit_skill("fmt")]}))
+    with kit_tab(browser, kit_site) as page:
+        open_checked(page, kit_site.kit, "tidy")
+        preview(page, 1)
+        expect(dock(page)).to_contain_text("Add tidy to Codex")
+        pick(page, other, "kits:replace")
+        expect(rows(page)).to_have_count(1)
+        settled(page)
+        want(page, "fmt").click()
+        picked(page, "fmt")
+        expect(words(page)).to_have_text(WAITS_FOR_TRAY)
+        for name in ("check", "preview"):
+            expect(key(page, f"kits:{name}")).to_be_hidden()
+        expect(dock(page)).to_contain_text("Add tidy to Codex")
+        with answer_to(page, "/apply"):
+            tray_apply(page).click()
+        expect(dock(page).get_by_role("button", name="Undo")).to_be_visible()
+        assert added_to(kit_site.home, before) == {TIDY, f"{TIDY}/SKILL.md"}
+        # The tray is free: the new file's pick can be checked.
+        picked(page, "fmt")
+        on(page, "kits:check")
+
+
+def test_an_apply_after_the_place_changed_writes_nothing(browser, kit_site):
+    with kit_tab(browser, kit_site, (409,)) as page:
+        open_checked(page, kit_site.kit, "tidy", "fmt")
+        preview(page, 2)
+        # Cursor, which reads that folder too, gets a tidy of its own.
+        write_skill(kit_site.home / "work/atlas/.cursor/skills/tidy", {"SKILL.md": OTHER_TIDY})
+        made = tree(kit_site.home)
+        with answer_to(page, "/apply") as applied:
+            tray_apply(page).click()
+        assert applied.value.status == 409
+        expect(dock(page)).to_contain_text("Nothing was changed")
+        expect(dock(page)).to_contain_text(applied.value.json()["detail"])
+        expect(dock(page).get_by_role("listitem")).to_have_count(2)
+        expect(tray_apply(page)).to_have_text("Preview again")
+        settled(page)
+        picked(page, "tidy", "fmt")
+        assert tree(kit_site.home) == made
+
+
+@pytest.mark.parametrize("then", ["both again", "one"])
+def test_a_row_refused_at_preview_says_so_on_that_row(browser, kit_site, then):
+    with kit_tab(browser, kit_site, (422,)) as page:
+        answer = open_checked(page, kit_site.kit, "tidy", "fmt")
+        # The copy that was checked goes, as after a cache clean-up.
+        found = Discovery(kit_site.home)
+        shutil.rmtree(found._cache_folder(KIT_REPO, KIT_SHA, "skills/tidy"))
+        shutil.rmtree(found.root / "skills" / answer.json()["rows"][0]["id"], ignore_errors=True)
+        with answer_to(page, BATCH) as asked_tray:
+            preview_button(page, 2).click()
+        assert asked_tray.value.status == 422
+        expect(item(page, "tidy")).to_contain_text("Check this skill's source again.")
+        expect(state_of(page, "tidy")).to_be_hidden()
+        expect(state_of(page, "fmt")).to_have_text("Checked")
+        expect(tray_apply(page)).to_have_count(0)
+        expect(key(page, "kits:preview")).to_be_hidden()
+        if then == "both again":
+            pick_and_check(page, "tidy", "fmt")
+            preview(page, 2)
+            expect(dock(page)).to_contain_text("2 changes in preview")
+        else:
+            want(page, "tidy").click()
+            pick_and_check(page, "fmt")
+            preview(page, 1)
+            expect(dock(page)).to_contain_text("Add fmt to Codex")
+
+
+def test_an_opened_kit_works_by_keys_only(browser, kit_site):
+    before = tree(kit_site.home)
+    with kit_tab(browser, kit_site) as page:
+
+        def tab_on(name: str) -> None:
+            tab_to(page, f"a.dataset.focus === '{name}'")
+
+        def press_in(name: str) -> None:
+            page.keyboard.press("Enter")
+            expect(key(page, name)).to_be_focused()
+
+        page.evaluate("location.hash = '#kits'")
+        expect(page.locator("#main")).to_contain_text("project")
+        expect(key(page, "kits:open")).to_have_count(0)
+        tab_to(page, "a.closest('#where') !== null")
+        page.keyboard.press("Enter")
+        page.keyboard.type("atlas")
+        page.keyboard.press("Enter")
+        expect(page.locator("#where-picked")).to_have_text("atlas")
+        expect(key(page, "kits:open")).to_be_visible()
+        expect(key(page, "kits:new")).to_be_enabled()
+        expect(page.locator("#main")).not_to_have_class(re.compile("pending"))
+        tab_on("kits:open")
+        with page.expect_file_chooser() as chooser:
+            page.keyboard.press("Enter")
+        chooser.value.set_files(str(kit_site.kit))
+        settled(page)
+        expect(key(page, "kits:back")).to_be_focused()
+        tab_on("kits:opened-client:codex")
+        page.keyboard.press("Enter")
+        expect(page.locator("#main .mirror-client")).to_have_text(["Kit", "Codex"])
+        settled(page)
+        tab_on("kits:want:1")
+        page.keyboard.press("Space")
+        picked(page, "tidy")
+        expect(want(page, "tidy")).to_be_focused()
+        tab_on("kits:check")
+        press_in("kits:confirm")
+        page.keyboard.press(tab_key(page))
+        expect(key(page, "kits:cancel")).to_be_focused()
+        press_in("kits:check")
+        press_in("kits:confirm")
+        press_in("kits:preview")
+        expect(key(page, "kits:preview")).to_have_text("Preview (1)")
+        page.keyboard.press("Enter")
+        expect(tray_apply(page)).to_be_focused()
+        expect(tray_apply(page)).to_have_text("Apply")
+        page.keyboard.press(f"Shift+{tab_key(page)}")
+        expect(page.locator(":focus")).to_have_text("Cancel")
+        page.keyboard.press("Enter")
+        expect(tray_apply(page)).to_have_count(0)
+        expect(state_of(page, "tidy")).to_have_text("Checked")
+        key(page, "kits:back").focus()
+        press_in("kits:open")
+    assert tree(kit_site.home) == before
+
+
+# Presses on the other controls --------------------------------------------------------------------
+
+
+def test_select_all_does_nothing_when_its_rows_changed_under_the_press(browser, kit_site):
+    here = {"on": False}
+
+    def compared(route) -> None:
+        found = route.fetch().json()
+        if here["on"]:
+            found["rows"][1].update(key="here", status="Already here", reason="Now.")
+        route.fulfill(json=found)
+
+    with kit_tab(browser, kit_site) as page:
+        page.route(f"**{COMPARE}", compared)
+        open_for(page, kit_site.kit)
+        want(page, "tidy").click()
+        every = key(page, "kits:want-all")
+        expect(every).to_have_text("Select all")
+        here["on"] = True
+        press_down(page, every, "mouse")
+        read_again(page)
+        page.wait_for_timeout(300)
+        press_up(page, "mouse")
+        settled(page)
+        picked(page, "tidy")
+        expect(every).to_have_text("Clear selection")
+        # A read that left the rows as they were takes no press away.
+        press_down(page, every, "mouse")
+        read_again(page)
+        page.wait_for_timeout(300)
+        press_up(page, "mouse")
+        picked(page)
+
+
+def test_a_click_with_no_press_before_it_goes_by_what_is_on_screen(browser, kit_site):
+    """A screen reader clicks with no pointer or key before it."""
+    with kit_tab(browser, kit_site) as page:
+        sent = resolves(page)
+        open_for(page, kit_site.kit)
+        step = key(page, "kits:check")
+        off(page, "kits:check")
+        step.evaluate("n => n.click()")
+        page.wait_for_timeout(300)
+        expect(words(page)).to_have_text("")
+        key(page, "kits:want-all").evaluate("n => n.click()")
+        picked(page, "tidy", "fmt")
+        # The last press was before a read: it says nothing of this click.
+        read_again(page)
+        settled(page)
+        step.evaluate("n => n.click()")
+        expect(words(page)).to_contain_text(NOTICE)
+        assert sent == []
+
+
+def test_a_held_space_presses_select_all_once(browser, kit_site):
+    with kit_tab(browser, kit_site) as page:
+        open_for(page, kit_site.kit)
+        key(page, "kits:want-all").focus()
+        for _ in range(6):
+            page.keyboard.down("Space")
+            page.wait_for_timeout(60)
+        page.keyboard.up("Space")
+        page.wait_for_timeout(300)
+        picked(page, "tidy", "fmt")
+
+
+def test_a_held_enter_compares_again_once(page, kit_file):
+    open_kit(page, kit_file)
+    sent = asked(page)
+    key(page, "kits:compare").focus()
+    for _ in range(6):
+        page.keyboard.down("Enter")
+        page.wait_for_timeout(60)
+    page.keyboard.up("Enter")
+    page.wait_for_timeout(300)
+    current(page)
+    assert len(sent) == 1

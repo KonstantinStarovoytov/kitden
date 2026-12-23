@@ -1592,3 +1592,26 @@ test('a partial apply toasts only what it wrote and keeps the waiting row in the
   await settle();
   assert.ok(button(bar(), 'Add token'));
 });
+
+// Focus can come to Apply while the key that asked for the preview is still down: its repeats must
+// not write anything.
+test('a held key does not press Apply', async () => {
+  const key = (node, name, repeat) => {
+    let stopped = false;
+    for (const listener of node.listeners.keydown || []) listener({ key: name, repeat, preventDefault() { stopped = true; } });
+    return stopped;
+  };
+  await fresh();
+  queue(PREVIEW, previewed('c1'), previewed('c2'));
+  for (const [name, label] of [['github', 'Apply'], ['docs', 'Apply all']]) {
+    await addToTray(add(name));
+    await settle();
+    const apply = button(bar(), label);
+    for (const pressed of ['Enter', ' ']) {
+      assert.equal(key(apply, pressed, true), true, `${label}: a repeated "${pressed}"`);
+      assert.equal(key(apply, pressed, false), false, `${label}: a first "${pressed}"`);
+    }
+    assert.equal(key(apply, 'Tab', true), false);
+  }
+  assert.deepEqual(posted().filter((url) => url.endsWith('/apply')), []);
+});

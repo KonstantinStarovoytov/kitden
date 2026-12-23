@@ -2200,7 +2200,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-135 cases with a test · 0 with no test yet.
+151 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -3364,7 +3364,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>An opened Kit</b> · 50</summary>
+<summary><b>An opened Kit</b> · 66</summary>
 
 <details>
 <summary>K86. An opened Kit keeps every row in file order</summary>
@@ -3684,16 +3684,16 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>K110. A failed scan stays said while another client is compared</summary>
+<summary>K110. A failed scan stays said while another client or project is compared</summary>
 
 **Why:** the warning would go away while the setup is still old<br>
-**Test:** `test_kits_opened.py::test_a_failed_scan_stays_said_while_another_client_is_compared`<br>
+**Test:** `test_kits_opened.py::test_a_failed_scan_stays_said_while_another_place_is_compared`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: sandbox A, a Kit file open in website; a scan fails | "The scan failed. Showing the setup from before." |
-| 2 | Click **Codex** while the answer is held; the answer comes | Three empty rows, then faded rows; the words never go |
+| 2 | Click **Codex**, or pick api in the top bar, while the answer is held; the answer comes | Three empty rows, then faded rows; the words never go |
 
 </details>
 <details>
@@ -3923,16 +3923,16 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>K128. A slow check keeps the focus</summary>
+<summary>K128. A slow check hands the focus to the preview</summary>
 
 **Why:** a person on keys would lose their place<br>
-**Test:** `test_kits_opened.py::test_a_slow_check_keeps_the_focus`<br>
+**Test:** `test_kits_opened.py::test_a_slow_check_hands_the_focus_to_the_preview`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K114, tidy picked. By keys: **Check selected sources**, **Check**; the answer is held | **Check** and **Cancel** take no press; the focus stays on **Check**; Enter sends nothing more |
-| 2 | The answer comes | tidy says Checked; the focus is on the page |
+| 2 | The answer comes | tidy says Checked; the focus is on **Preview (1)** |
 
 </details>
 <details>
@@ -4008,7 +4008,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K114, and a skill the file carries, picked. Hold Enter down on **Check selected sources** | The skill says Checked and stays the only one picked; one request, and GitHub is not asked |
-| 2 | Let go and press Enter on **Select all** | All three Missing skills are picked |
+| 2 | Let go and press Enter on **Preview (1)** | The skill says In preview |
 
 </details>
 <details>
@@ -4022,6 +4022,209 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K114. Hold Enter, or Space, down on tidy's plus; let go | It is pressed once: tidy is picked |
 | 2 | Press the key again | tidy is not picked |
+
+</details>
+<details>
+<summary>K136. A held Enter stops before Apply</summary>
+
+**Why:** one long press would write a client's settings unseen<br>
+**Test:** `test_kits_opened.py::test_a_held_enter_stops_before_apply`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, one skill, or two, picked and checked. Hold Enter down on **Preview (N)** | The preview comes and the focus is on **Apply** (**Apply all**); nothing is written |
+| 2 | Let go and press Enter | One Apply; **Undo** |
+
+</details>
+<details>
+<summary>K137. Check, Preview, Apply and Undo</summary>
+
+**Why:** the skills of a Kit would not arrive, or not go away again<br>
+**Test:** `test_kits_opened.py::test_check_preview_apply_and_undo`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, both skills picked and checked. Click **Preview (2)** | Both rows say In preview; focus on **Apply all**; no file is written |
+| 2 | Press Enter | Only the files of the two skills are added; both rows turn to Already here by themselves; the preview never says that it went stale; the focus is never lost |
+| 3 | In **Changes** click **Undo** | The home is as it was, byte for byte |
+
+</details>
+<details>
+<summary>K138. Cancel in the preview writes nothing</summary>
+
+**Why:** a person would have to check the sources again<br>
+**Test:** `test_kits_opened.py::test_cancel_in_the_tray_writes_nothing_and_the_rows_stay_checked`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, both skills picked, checked and in preview. Click **Cancel all** | Both rows say Checked; **Preview (2)** is back; no second check; no file is written |
+
+</details>
+<details>
+<summary>K139. Undo from the toast makes the row Missing again</summary>
+
+**Why:** the page would show a skill that is gone<br>
+**Test:** `test_kits_opened.py::test_undo_from_the_toast_makes_the_rows_missing_again`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked and checked. **Preview (1)**, **Apply**, then **Undo** in the toast | tidy has its plus again and is not picked; the home is as it was |
+
+</details>
+<details>
+<summary>K140. A press on Preview that a read crosses adds nothing</summary>
+
+**Why:** a change would be prepared for a setup the person has not seen<br>
+**Test:** `test_kits_opened.py::test_a_preview_held_while_the_setup_is_read_adds_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked and checked. Hold the mouse, or Space, down on **Preview (1)**; a scan runs to its end; let go | Nothing is asked and nothing is in preview; tidy stays picked; **Check selected sources** is back |
+
+</details>
+<details>
+<summary>K141. A slow preview keeps its button and the focus</summary>
+
+**Why:** a person on keys would lose their place or ask twice<br>
+**Test:** `test_kits_opened.py::test_a_slow_preview_keeps_its_button_and_the_focus`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked and checked. Press Enter on **Preview (1)** while the answer is held; press Enter and click again | The button stays, takes no press and keeps the focus; one request |
+| 2 | The answer comes | Focus on **Apply**; after a refusal its words show and the focus is on **Check selected sources** |
+
+</details>
+<details>
+<summary>K142. A late preview answer does not take the focus</summary>
+
+**Why:** an Enter meant for another place would apply a change<br>
+**Test:** `test_kits_opened.py::test_a_late_preview_answer_does_not_take_the_focus`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked and checked. Click **Preview (1)** while the answer is held; choose another file, or another project, or go back to the shelf; the answer comes | The preview names tidy, Codex and atlas; the focus stays where the person put it |
+
+</details>
+<details>
+<summary>K143. A preview goes only for the comparison on screen</summary>
+
+**Why:** an old check would be used for another place<br>
+**Test:** `test_kits_opened.py::test_a_preview_goes_only_for_the_comparison_on_screen`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked and checked. Click **Rescan**, or choose another client, or another file | **Preview (1)** is gone |
+| 2 | Pick tidy if it is not picked, and check it | **Preview (1)** is back |
+
+</details>
+<details>
+<summary>K144. The preview keeps the first Kit's adds when another file comes</summary>
+
+**Why:** two Kits would mix in one change<br>
+**Test:** `test_kits_opened.py::test_the_tray_keeps_the_first_kits_adds_when_another_file_comes`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked and checked and in preview. Choose another file and pick its fmt | "Add tidy to Codex" stays; the foot says "Apply or cancel the changes in preview first." |
+| 2 | Click **Apply** | Only tidy is added, for Codex in atlas; fmt can be checked |
+
+</details>
+<details>
+<summary>K145. An Apply after the place changed writes nothing</summary>
+
+**Why:** a skill would be added beside one of the same name<br>
+**Test:** `test_kits_opened.py::test_an_apply_after_the_place_changed_writes_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, both skills picked, checked and in preview. Another tidy is put in the project by hand. Click **Apply all** | "Nothing was changed" and why; both changes stay, with **Preview again**; both skills stay picked; no file is written |
+
+</details>
+<details>
+<summary>K146. A row refused at the preview says so on that row</summary>
+
+**Why:** a person would not know which skill stops the add<br>
+**Test:** `test_kits_opened.py::test_a_row_refused_at_preview_says_so_on_that_row`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, both skills picked and checked. Kitden's copy of tidy goes. Click **Preview (2)** | tidy says "Check this skill's source again."; fmt says Checked; nothing is in preview |
+| 2 | Check both again; or let tidy go and check fmt | **Preview (2)**; or **Preview (1)** and "Add fmt to Codex" |
+
+</details>
+<details>
+<summary>K147. An opened Kit works by keys only</summary>
+
+**Why:** a person without a mouse could not add a skill<br>
+**Test:** `test_kits_opened.py::test_an_opened_kit_works_by_keys_only`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114 on All projects. By keys: pick atlas in the top bar, **Open a Kit…**, the file, **Codex**, tidy's plus | **Open a Kit…** comes only with the project; the focus stays on the plus |
+| 2 | **Check selected sources**, **Cancel**, again, **Check**, **Preview (1)** | The focus goes to each next button, at last to **Apply** |
+| 3 | Shift+Tab to **Cancel**, Enter; then the back link | Nothing is in preview; tidy says Checked; focus on **Open a Kit…** |
+
+</details>
+<details>
+<summary>K148. Select all does nothing when its rows changed under the press</summary>
+
+**Why:** the press would let the picks go instead<br>
+**Test:** `test_kits_opened.py::test_select_all_does_nothing_when_its_rows_changed_under_the_press`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked. Hold the mouse down on **Select all**; the setup is read and fmt is here now; let go | tidy stays picked; the button says **Clear selection** |
+| 2 | The same again, with a read that changes no row | Nothing is picked |
+
+</details>
+<details>
+<summary>K149. A click with no press before it counts</summary>
+
+**Why:** a screen reader could not press the steps<br>
+**Test:** `test_kits_opened.py::test_a_click_with_no_press_before_it_goes_by_what_is_on_screen`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114. Click **Check selected sources** as a screen reader does, with nothing picked | Nothing happens |
+| 2 | **Select all**, a read of the setup, then **Check selected sources**, the same way | Both are picked; the notice shows |
+
+</details>
+<details>
+<summary>K150. A held Space presses Select all once</summary>
+
+**Why:** the picks would come and go<br>
+**Test:** `test_kits_opened.py::test_a_held_space_presses_select_all_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114. Hold Space down on **Select all**; let go | Both Missing skills are picked |
+
+</details>
+<details>
+<summary>K151. A held Enter compares again once</summary>
+
+**Why:** one long press would ask again and again<br>
+**Test:** `test_kits_opened.py::test_a_held_enter_compares_again_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open. Hold Enter down on **Compare again**; let go | One comparison |
 
 </details>
 

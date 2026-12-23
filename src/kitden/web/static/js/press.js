@@ -11,6 +11,12 @@ export function afterPress(draw) {
   return new Promise((resolve) => { waiting.push(resolve); }).then(draw);
 }
 
+// A held Enter or Space presses `node` no more after its first press, also when it was pressed on
+// another control and the focus came here since.
+export const pressesOnce = (node) => node.addEventListener("keydown", (event) => {
+  if (event.repeat && ["Enter", " "].includes(event.key)) event.preventDefault();
+});
+
 export function startPresses(root = window) {
   const over = () => {
     if (!pressed) return;

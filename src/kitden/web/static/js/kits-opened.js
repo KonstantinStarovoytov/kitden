@@ -1,7 +1,8 @@
 // The Kits page's screen for a Kit file that someone sent: the Kit on the left, the client on the
 // right, drawn as the Library's comparison (library-mirror.js). Each row says what the server says
 // of it (kits.js rowLook), in file order. A Missing skill has a plus: a press picks it, and the foot
-// checks the picked ones, after a notice when that asks GitHub. The session (kits.js kitSession)
+// checks the picked ones, after a notice when that asks GitHub, and hands the checked ones to the
+// preview tray, whose Apply writes them. The session (kits.js kitSession)
 // holds the file's text, the picks and the results, and asks; nothing about the Kit is stored, and
 // the file's own name is not read.
 //
@@ -12,14 +13,14 @@
 // nothing was asked since), stop (hear the tray no more), nodes }. The nodes are made once and put
 // back at each draw. A row is made again only when it differs (`nodes.parts`: the rows on screen).
 import { IN_PREVIEW } from "./details.js";
-import { button, el, icon, pageWaits, reportError } from "./dom.js";
+import { $, button, el, icon, pageWaits, reportError } from "./dom.js";
 import {
-  CANCEL, CHECK, CHECKED, checkWords, clientPill, COMPARE_AGAIN, CONFIRM, fileInput, kitBody, KIND_ICONS, KIT_TITLE,
+  CANCEL, canTick, CHECK, CHECKED, checkWords, clientPill, COMPARE_AGAIN, CONFIRM, fileInput, kitBody, KIND_ICONS, KIT_TITLE,
   kitSession, offersCheck, readKitFile, refCount, refsBlock, REPLACE, resultBlock, rowLook, SCAN_FAILED, startProject,
 } from "./kits.js";
 import { arrow, cell } from "./library-mirror.js";
 import { CLIENT_NAMES, mark } from "./parts.js";
-import { afterPress } from "./press.js";
+import { afterPress, pressesOnce } from "./press.js";
 import { data } from "./store.js";
 import { keyFor, onTray, shownInTray } from "./tray.js";
 
@@ -52,11 +53,21 @@ export function openedKit({ client, leave }) {
 
 const draw = (opened) => afterPress(() => update(opened));
 
-// A held Enter or Space presses `node` no more after its first press, also when it was pressed on
-// another control and the focus came here since.
-const pressesOnce = (node) => node.addEventListener("keydown", (event) => {
-  if (event.repeat && ["Enter", " "].includes(event.key)) event.preventDefault();
-});
+// What `read()` gave when the press on `node` began: ask once, at its click. Undefined when no start
+// was heard (a screen reader's click).
+function atPressStart(node, read) {
+  let from;
+  const start = () => { from = read(); };
+  node.addEventListener("pointerdown", start);
+  node.addEventListener("keydown", (event) => {
+    if (["Enter", " "].includes(event.key) && !event.repeat) start();
+  });
+  return () => {
+    const began = from;
+    from = undefined;
+    return began;
+  };
+}
 
 // A button of the foot that acts on what is on screen. Its press counts only when nothing changed
 // between its start and its click: a read, an answer or the tray may have put another state under
@@ -67,18 +78,12 @@ export function stepButton(opened, label, can, act, className) {
   const { session } = opened;
   const works = () => session.held && node.isConnected && !pageWaits() && session.project === startProject()
     && Boolean(opened.view) && can();
-  let from; // the view the press started on; null: the button was off
-  const start = () => { from = works() ? opened.view : null; };
   const node = button(label, (event) => {
-    const began = from;
-    from = undefined;
+    const began = startedOn();
     if (event.detail > 1 || !works() || (began !== undefined && began !== opened.view)) return;
     Promise.resolve(act()).catch(reportError);
   }, className);
-  node.addEventListener("pointerdown", start);
-  node.addEventListener("keydown", (event) => {
-    if (["Enter", " "].includes(event.key) && !event.repeat) start();
-  });
+  const startedOn = atPressStart(node, () => (works() ? opened.view : null)); // null: it was off
   pressesOnce(node);
   return node;
 }
@@ -97,8 +102,10 @@ function makeNodes(opened, leave) {
   // Not given ask's promise, which would turn the button off (dom.js button).
   const compare = button(COMPARE_AGAIN, () => { opened.session.ask().catch(reportError); }, "btn ghost small");
   compare.dataset.focus = "kits:compare";
+  pressesOnce(compare);
   const replace = button(REPLACE, () => { input.click(); }, "btn ghost small");
   replace.dataset.focus = "kits:replace";
+  pressesOnce(replace);
   const acts = el("div", "kits-opened-acts");
   acts.append(compare, replace, input, pill.node);
   const head = el("div", "page-head kits-head kits-opened-head");
@@ -199,6 +206,9 @@ function drawRows(opened, rows) {
   for (const old of parts.slice(rows.length)) old.node.remove();
 }
 
+// Whether the add of a checked row waits in the tray.
+const waits = (session, found) => shownInTray(keyFor(kitBody(found, session.client, session.project)));
+
 // The picks and the results on the rows: a checked row says Checked, or In preview while its add
 // waits in the tray, over its Details; one that did not pass, the server's reason.
 function drawPicks({ session, view, nodes }) {
@@ -218,7 +228,7 @@ function drawPicks({ session, view, nodes }) {
         part.state.hidden = !found.id;
       }
     }
-    if (found && found.id) write(part.state, shownInTray(keyFor(kitBody(found, session.client, session.project))) ? IN_PREVIEW : CHECKED);
+    if (found && found.id) write(part.state, waits(session, found) ? IN_PREVIEW : CHECKED);
   }
 }
 
@@ -226,7 +236,13 @@ function drawPicks({ session, view, nodes }) {
 // words and the step that comes next.
 function footNodes(opened) {
   const { session } = opened;
-  const all = button("Select all", () => session.toggleAll(), "btn ghost small");
+  // A press acts on the rows and the picks it began on, or on nothing.
+  const choice = () => JSON.stringify([session.project, session.client, opened.view.picked, (opened.compared.rows || []).filter(canTick)]);
+  const all = button("Select all", () => {
+    const began = allStartedOn();
+    if (began === undefined || began === choice()) session.toggleAll();
+  }, "btn ghost small");
+  const allStartedOn = atPressStart(all, choice);
   all.dataset.focus = "kits:want-all";
   pressesOnce(all);
   const words = el("p", "muted kit-room-line");
@@ -240,8 +256,16 @@ function footNodes(opened) {
   confirm.dataset.focus = "kits:confirm";
   const cancel = stepButton(opened, CANCEL, canCheck, () => session.cancel(), "btn");
   cancel.dataset.focus = "kits:cancel";
+  const canPreview = () => ready(opened.view) && opened.view.ready;
+  // The checked skills join the tray. The focus goes to its Apply only when they did and their
+  // check still stands: the person may be elsewhere by then.
+  const toTray = async () => {
+    if (await session.preview()) $('#dock [data-focus="tray:apply"]')?.focus({ preventScroll: true });
+  };
+  const preview = stepButton(opened, "", canPreview, toTray, "btn primary");
+  preview.dataset.focus = "kits:preview";
   const steps = el("div", "kit-steps");
-  steps.append(check, confirm, cancel);
+  steps.append(check, confirm, cancel, preview);
   const refs = el("div", "kit-check kit-refs");
   const row = el("div", "kit-foot-row");
   row.append(all, words, steps);
@@ -262,6 +286,11 @@ function footNodes(opened) {
     confirm.hidden = cancel.hidden = blocked || !online;
     turnOff(check, !canPick());
     for (const press of [confirm, cancel]) turnOff(press, !canCheck());
+    const passed = (view.results || []).filter((row) => row.id && view.picked.includes(row.ordinal));
+    const inTray = passed.length > 0 && passed.every((row) => waits(session, row));
+    preview.hidden = blocked || inTray || !(view.ready || view.previewing);
+    write(preview, `Preview (${view.picked.length})`);
+    turnOff(preview, !canPreview());
     confirm.classList.toggle("busy", step === "busy");
     confirm.setAttribute("aria-busy", String(step === "busy"));
     const asked = online && !blocked ? compared.rows.filter((one) => view.picked.includes(one.ordinal)) : [];
@@ -270,7 +299,7 @@ function footNodes(opened) {
     drawnRefs = key;
     refs.hidden = !asked.length;
   };
-  return { node, all, steps: [confirm, check], update };
+  return { node, all, steps: [confirm, preview, check], update };
 }
 
 // The empty places of three rows, while a first answer is out.

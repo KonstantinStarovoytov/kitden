@@ -6,6 +6,7 @@ import { $, button, el, icon, joinWords, reportError, showWaits, withFocusKey } 
 import { animateTo, D, DRAW, rollTo, shake } from "./motion.js";
 import { closePanel, isPanelOpen, panelState } from "./panel.js";
 import { baseNames, stepParts, stepText } from "./parts.js";
+import { pressesOnce } from "./press.js";
 import { afterParts, changeWords, detailsAgain, nothingChanged, reloadAll, showEffect, showRowReview, undoChange } from "./review.js";
 import { busy, go, onBusy, state } from "./store.js";
 import { hideToast, makeRoom, onToastGone, say, toast } from "./toast.js";
@@ -208,8 +209,11 @@ const sigOf = (view) => [view.kind, counting(view), view.words.apply !== null, v
 // The arrow, the spinner or the check: the icon in Apply's place.
 const APPLY_ICONS = { "arrow-right": ["arrow-right", "ic"], again: ["rotate-cw", "ic"], spin: ["rotate-cw", "ic spin"], check: ["check", "ic"] };
 
+// Focus can come here while the key that asked for the preview is still down: Apply needs a press of
+// its own.
 function applyButton() {
   const node = textButton("", "btn primary apply", "tray:apply", onApply);
+  pressesOnce(node);
   const label = el("span", "lbl");
   const meter = el("i", "meter");
   meter.setAttribute("aria-hidden", "true");
