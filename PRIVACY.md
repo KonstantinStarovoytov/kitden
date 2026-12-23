@@ -70,15 +70,21 @@ nothing from it.
 - A Kit file (`kitden-kit.json`) you open on the page, from a file or a Kit link. Kitden checks
   it on this computer and compares it with the one project and client you choose: the skills
   with the Kit's names, Kitden's own change records and the public copies it downloaded before.
-  Comparing does not go online and writes nothing. The file as you opened it, the Kit link and
-  the comparison's result are not written to disk, logged or added to Changes; the page holds
-  the link in its field until the drawer closes. A Kit with files also holds
-  the text of the skills it carries, and may hold a name for the Kit. Checking one of those
-  skills keeps one copy of its files in `discovery/skills/<id>/` in Kitden's folder, like the
-  copy a catalog add makes: it stays there even if you add nothing. For a Codex project, Kitden
-  also looks for `.git` in each folder above the project, and reads the skill names in
-  `.agents/skills` there up to the repository root, never in the home folder or above, so a Kit
-  skill is not added twice. It keeps none of it.
+  Comparing does not go online and writes nothing; the page asks for it again, on this computer,
+  after each read of the setup. The file as you opened it, the Kit link and the comparison's
+  result are not written to disk, logged or added to Changes; the page holds the file and the
+  link until you leave the opened Kit, and the link only until another file takes its place.
+  **Replace file…** takes the old rows and actions away at once. The old
+  text stays in memory while the new file is read: it comes back, without your
+  picks, if the project or client changes meanwhile, and is dropped when the read ends, when you
+  edit the link or when you leave. The same holds while a link is read. Only the last file held
+  can come back, never its old check or preview. Cancelling the file chooser changes nothing. A
+  Kit with files also holds the text of the skills it carries, and may hold a name for the Kit.
+  Checking one of those skills keeps one copy of its files in `discovery/skills/<id>/` in
+  Kitden's folder, like the copy a catalog add makes: it stays there even if you add nothing.
+  For a Codex project, Kitden also looks for `.git` in each folder above the project, and reads
+  the skill names in `.agents/skills` there up to the repository root, never in the home folder
+  or above, so a Kit skill is not added twice. It keeps none of it.
 - To make a Kit, the items you choose in one project and client, Kitden's change records and its
   catalog files. On the **Kits** page the picked items' ids go to Kitden on this computer after
   each change of the picks, of a public copy you chose or of **Include files**, and each time

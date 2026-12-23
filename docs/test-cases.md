@@ -480,7 +480,7 @@ How to read it:
 
 ## Library
 
-112 cases with a test · 8 with no test yet.
+90 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -990,149 +990,25 @@ How to read it:
 </details>
 
 <details>
-<summary><b>Open a Kit</b> · 10</summary>
+<summary><b>The add panel</b> · 1</summary>
 
 <details>
-<summary>L33. A Kit compares with a project and keeps every row</summary>
+<summary>L126. The add panel has no Kit entry</summary>
 
-**Why:** a person would read a shorter or reordered list than the file holds, or the page would compare all projects<br>
-**Test:** `test_kits.py::test_a_kit_compares_with_a_project_and_keeps_every_row`<br>
+**Why:** a Kit would open in two places<br>
+**Test:** `test_kits.py::test_the_add_panel_has_no_kit_entry`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Library → **+ Add** → **On this computer** → **Open a Kit…**; pick a Kit file of four skills, a plugin and a server | "Compare a Kit" shows "Choose a project."; the project reads "—"; nothing is sent |
-| 2 | Pick atlas in the panel's project menu | Six rows in file order; brandkit says "Multiple copies" and why; the plugin says "Review separately", the server "Check access"; the request is JSON with the file's text as written; no Add, Preview or Install button |
-| 3 | Pick web in the panel's project menu | The rows are compared again; the page's own project is still All projects |
-| 4 | Press **Codex** | The rows are compared for Codex; the tray stays empty |
-
-</details>
-<details>
-<summary>L34. A cancelled pick leaves the add panel as it was</summary>
-
-**Why:** a person who closes the file picker would lose the add panel<br>
-**Test:** `test_kits.py::test_a_cancelled_pick_leaves_the_add_panel_as_it_was`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Press **Open a Kit…** and pick no file | "Add a plugin or skill" and **Open a Kit…** still show; nothing is sent |
-
-</details>
-<details>
-<summary>L35. Keys only: open, pick, read the rows, Esc back</summary>
-
-**Why:** a keyboard user could not compare a Kit or would lose their place<br>
-**Test:** `test_kits.py::test_keys_only_open_pick_read_the_rows_and_escape_back`<br>
-**Browsers:** all three, every night (WebKit moves with Option+Tab, as Safari)
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Tab to **+ Add**, Enter; Tab to **On this computer**, Enter; Tab to **Open a Kit…**, Enter; pick the file | "Compare a Kit" shows |
-| 2 | Tab to the project button, Enter, type "atlas", Enter | Six rows; focus is back on the project button |
-| 3 | Tab into the list; Down, End, Home | Focus moves to release-notes, brandkit, org.example/reviews, release-notes |
-| 4 | Press Esc | The panel closes; focus is on **+ Add** |
-
-</details>
-<details>
-<summary>L36. An older answer never replaces the newer rows</summary>
-
-**Why:** a slow answer for the last client would show rows for a client no longer picked<br>
-**Test:** `test_kits.py::test_an_older_answer_never_replaces_the_newer_rows`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Open the Library on atlas by the address; open a Kit and wait for its request (its answer is held) | The panel starts on atlas and shows its progress bar |
-| 2 | Press **Codex** | Codex's rows show |
-| 3 | Check the first answer is still held; let it arrive, then press **Cursor** | Cursor's rows show; the held answer's row was never drawn |
-
-</details>
-<details>
-<summary>L37. Closing drops the Kit, and a new open starts fresh</summary>
-
-**Why:** a stranger's file would stay in the page, the address or the browser's storage<br>
-**Test:** `test_kits.py::test_closing_drops_the_kit_and_a_new_open_starts_fresh`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Open a Kit, pick atlas, press **Close** | The panel closes; the address is as before; no name from the Kit is in the address, history or storage |
-| 2 | Open a Kit again | "Choose a project." and no rows |
-
-</details>
-<details>
-<summary>L38. An invalid file says why, and another file replaces it</summary>
-
-**Why:** a person would not know why a file shows nothing, or could not try another<br>
-**Test:** `test_kits.py::test_an_invalid_file_says_why_and_another_file_replaces_it`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | With atlas picked, open a file that repeats "version" | "The top level repeats a field."; no rows; the route refused it once (422) |
-| 2 | **Replace file…** with bad UTF-8 bytes | "The file is not valid UTF-8."; nothing is sent |
-| 3 | **Replace file…** with the Kit | Six rows; no message |
-
-</details>
-<details>
-<summary>L39. A file over 2 MiB is refused before it is sent</summary>
-
-**Why:** the page would send a file the server must refuse, or say it in other words<br>
-**Test:** `test_kits.py::test_a_file_over_2_mib_is_refused_before_it_is_sent`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | With atlas picked, open a file just over 2 MiB | "The file is larger than 2 MiB."; no rows; nothing is sent |
-
-</details>
-<details>
-<summary>L40. A rescan marks the rows, and Compare again reads them</summary>
-
-**Why:** rows from before a scan would look current<br>
-**Test:** `test_kits.py::test_a_rescan_marks_the_rows_and_compare_again_reads_them`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Open a Kit on atlas; press **Rescan** | "Your setup was read again." and **Compare again**; the rows fade and stay |
-| 2 | Press **Compare again** | The rows are read again; the message and the button go |
-
-</details>
-<details>
-<summary>L41. In a narrow window the Kit compares in the drawer</summary>
-
-**Why:** under 1024 px the drawer covers the top bar, so a person could not pick a project<br>
-**Test:** `test_kits.py::test_a_narrow_window_compares_in_the_drawer`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | At 390 px wide, open a Kit | The drawer "Compare a Kit" shows |
-| 2 | Pick atlas in the panel's project menu | Six rows; the drawer stays open; nothing is wider than the window |
-| 3 | Press Esc | The drawer closes |
-
-</details>
-<details>
-<summary>L51. A rescan while comparing leaves no old rows</summary>
-
-**Why:** rows of another client or file would stay on screen after a late answer<br>
-**Test:** `test_kits.py::test_a_rescan_while_comparing_leaves_no_old_rows`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Open a Kit on atlas; hold the next answer; Codex | The Claude Code rows fade while it loads |
-| 2 | **Rescan**, then let the answer through | "Your setup was read again."; no rows |
-| 3 | **Compare again** | Codex's rows |
+| 1 | On a home with GitHub (not the demo), Library → **+ Add** → **On this computer** | **Add a marketplace…** shows; no **Open a Kit…**, no **Open a Kit link…** and no file field |
 
 </details>
 
 </details>
 
 <details>
-<summary><b>A Kit from another home</b> · 3</summary>
+<summary><b>A Kit from another home</b> · 1</summary>
 
 These run on two sandbox homes made from the test fixtures, with an offline catalog: A shares, B
 compares.
@@ -1147,83 +1023,18 @@ compares.
 | # | Step | Expect |
 |---|---|---|
 | 1 | In A, on the Kits page, a **New Kit** of review and the private skill; **Download** | "1 ready · 1 left out"; the file is saved |
-| 2 | In B, Library on api → **+ Add** → **On this computer** → **Open a Kit…**; pick the file; Codex | One row, review, "Already here", in the all-here look |
-| 3 | Compare both homes with before | A is the same byte for byte; B too, but for the catalog results + Add's first search keeps; no address asked holds the private skill's name |
-
-</details>
-<details>
-<summary>L111. A gist link from the start address waits for Open</summary>
-
-**Why:** a link could be read before the person agreed, reach another address, or stay in the page's address<br>
-**Test:** `test_kits.py::test_a_gist_link_from_the_start_address_waits_for_open`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L109; the gist's file at its revision is L109's file, served from a table | — |
-| 2 | Open B's start link with `#kit=someone/<id>/<revision>`, as `kitden open <link>` does | Library; "Compare a Kit" with **Kit link** holding the gist's address; the page's address holds no gist id |
-| 3 | Pick api and Codex | No request to read the link |
-| 4 | **Open** | One request with the link alone; one read, of the gist's `kitden-kit.json` at that revision; the same rows as L109 step 2; the address still holds no gist id |
-| 5 | Edit the link | The rows and the Kit's name go at once; no request |
-| 6 | Put `#kit=someone/<id>` in the page's address | The address says `#library`; **Kit link** holds that gist's address; no request |
-
-</details>
-<details>
-<summary>L112. A link put in the address while the page starts wins</summary>
-
-**Why:** the start link could replace a newer one, or the browser's two events for one change could drop it<br>
-**Test:** `test_kits.py::test_a_link_put_in_the_address_while_the_page_starts_wins`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L111; the page's start read of `/api/about` is held | — |
-| 2 | Open B's start link with `#kit=someone/<id>` | — |
-| 3 | Put `#kit=other/<another id>` in the page's address | The address says `#library` |
-| 4 | Let the start read answer | **Kit link** holds the second gist's address; the address says `#library`; no request to read a link |
+| 2 | In B, Kits on api → **Open a Kit…**; pick the file; Codex | One row, review, "Already here" |
+| 3 | Compare both homes with before | Both are the same byte for byte; no address asked holds the private skill's name |
 
 </details>
 
 </details>
 
 <details>
-<summary><b>Add a Kit's skills</b> · 16</summary>
+<summary><b>Add a Kit's skills</b> · 3</summary>
 
 On the sample served as `kitden open` serves a home, with GitHub answering from a table at one commit (tidy, and fmt with a script and a SKILL.md longer than the page is given). The sample's broken Cursor file is in another project and does not stop an add. The Kit is compared with Codex in atlas, whose `.agents/skills` folder is there already.
 
-<details>
-<summary>L51. A checked Kit previews in the tray, and Cancel writes nothing</summary>
-
-**Why:** a tick could go online, a check could fetch more than was picked, or a preview could write<br>
-**Test:** `test_kits.py::test_a_checked_kit_previews_in_the_tray_and_cancel_writes_nothing`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Open the Kit (tidy, fmt, a plugin, a server); atlas; Codex | Two check boxes, none ticked; no **Check selected sources** |
-| 2 | Tick tidy and fmt; **Check selected sources** | "2 sources to check." and "Kitden will contact GitHub to check the selected public revisions."; **Technical details** name the repository, commit and folders |
-| 3 | **Cancel** | No source check asked; nothing fetched |
-| 4 | **Check selected sources**, **Check** | One request: the file's text, rows 1 and 2, atlas's id and Codex; GitHub is asked for exactly the file list at that commit and the two skills' files; both rows say "Checked" |
-| 5 | Open fmt's **Details** | "run.sh · Script", "Only the start of SKILL.md is shown.", Codex, the folder in atlas, **Open on GitHub** to the folder at that commit |
-| 6 | **Preview selected** | One batch preview of two `skill.install` rows with the checked ids and atlas's id; "2 changes in preview"; the rows say "In preview" |
-| 7 | **Cancel all** | The rows say "Checked" again; the home is the same, folders and links included |
-
-</details>
-<details>
-<summary>L52. A Kit add applies, the page reads again, and Undo restores the home</summary>
-
-**Why:** an add could reach another project, offer a second install, or leave something behind after Undo<br>
-**Test:** `test_kits.py::test_a_kit_add_applies_reads_again_and_undo_restores_the_home`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Check and preview tidy and fmt; **Apply all** | While the server reads the setup again, the bar never says stale, lost or "Preview again", and says "Applied"; focus stays on the page; **Undo all** shows; the panel says "Your setup was read again."; the ticks are off; no **Preview selected** |
-| 2 | Compare the home with before | Only tidy and fmt in atlas's `.agents/skills` are new |
-| 3 | **Compare again** | Both rows say "Already here" and cannot be ticked |
-| 4 | Changes → Undo on "Added tidy…" | The toast says "The previous settings are back."; the home is as before, folders included |
-
-</details>
 <details>
 <summary>L53. A failed second step is put back and said as the engine says</summary>
 
@@ -1233,7 +1044,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Check and preview tidy and fmt; writing fmt fails; **Apply all** | The change is "restored" and its error ends with "The original settings were restored."; the bar says "Nothing was changed", "… did not go through." and "Kitden put the files back."; **Try again**; the home is as before |
+| 1 | Pick, check and preview tidy and fmt; writing fmt fails; **Apply all** | The change is "restored" and its error ends with "The original settings were restored."; the bar says "Nothing was changed", "… did not go through." and "Kitden put the files back."; **Try again**; the home is as before |
 
 </details>
 <details>
@@ -1249,125 +1060,6 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>L55. The demo never checks a source</summary>
-
-**Why:** the demo would promise an online check it cannot make<br>
-**Test:** `test_kits.py::test_the_demo_never_checks_a_source`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | In the demo, open a Kit; atlas; focus a row | No check box, no **Check selected sources**, no word of GitHub; no source check asked |
-
-</details>
-<details>
-<summary>L56. An occupied tray is kept, and the Kit waits for it</summary>
-
-**Why:** an unrelated change could be applied together with the Kit's adds<br>
-**Test:** `test_kits.py::test_an_occupied_tray_is_kept_and_the_kit_waits_for_it`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Add a row from **On this computer**; open the Kit; atlas; Codex; tick tidy | "Apply or cancel the changes in preview first."; no **Check selected sources**; nothing asked; the tray is as it was |
-| 2 | **Cancel** in the tray; check tidy | "Checked"; **Preview selected** can be pressed |
-
-</details>
-<details>
-<summary>L57. A failed row beside a passed one waits to be unticked</summary>
-
-**Why:** one bad source could block the others, or go to the tray<br>
-**Test:** `test_kits.py::test_a_failed_row_beside_a_passed_one_waits_to_be_unticked`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | fmt at a commit GitHub does not have; tick and check tidy and fmt | fmt says "GitHub has no public copy of this skill at this commit."; tidy "Checked"; **Preview selected** is off |
-| 2 | Untick fmt; check again | The reason goes; row 1 only is asked; **Preview selected** adds only tidy |
-
-</details>
-<details>
-<summary>L58. A rescan after the check drops the results</summary>
-
-**Why:** a preview could be made from a check older than the setup<br>
-**Test:** `test_kits.py::test_a_rescan_after_the_check_drops_the_results`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Check tidy; **Rescan** | "Your setup was read again."; tidy says "Missing"; no **Preview selected**; its tick is kept but off |
-| 2 | **Compare again** | tidy is still ticked; **Check selected sources** shows |
-
-</details>
-<details>
-<summary>L59. Keys only: tick, check, preview and cancel</summary>
-
-**Why:** a keyboard user could not add a Kit's skill, or would lose their place<br>
-**Test:** `test_kits.py::test_keys_only_tick_check_preview_and_cancel`<br>
-**Browsers:** all three, every night (WebKit moves with Option+Tab, as Safari)
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Space on tidy's check box; Tab to **Check selected sources**, Enter | Focus on **Check**; Tab: **Cancel**; Enter: back on **Check selected sources** |
-| 2 | Enter, Enter | The check runs; focus on **Preview selected** |
-| 3 | Enter | The tray holds tidy; focus on its **Apply** |
-| 4 | Shift+Tab, Enter | **Cancel**: the tray is empty; tidy says "Checked" |
-| 5 | Escape | The panel closes |
-
-</details>
-<details>
-<summary>L60. A mixed Kit lets only its missing skills be ticked</summary>
-
-**Why:** a plugin, a server, a skill already here or a same-name conflict could be added<br>
-**Test:** `test_kits.py::test_a_mixed_kit_lets_only_its_missing_skills_be_ticked`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | A Kit of tidy, fmt, api-style (the same files as its public copy Kitden holds), code-review (two copies here), a plugin and a server | api-style says "Same files", code-review "Multiple copies"; only tidy and fmt have a check box; nothing is asked |
-
-</details>
-<details>
-<summary>L61. A refused Apply keeps the draft and says why</summary>
-
-**Why:** an add could go to a place that changed after its preview, or the bar could say to check Changes when nothing was written<br>
-**Test:** `test_kits.py::test_a_refused_apply_keeps_the_draft_and_says_why`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Check and preview tidy and fmt; give Cursor a tidy in atlas; **Apply all** | 409 with the server's reason; the bar says "Nothing was changed" and that reason; **Preview again**; both rows still in the tray; only Cursor's tidy is new in the home |
-| 2 | Look at the panel | "Your setup was read again."; the ticks are kept; no **Preview selected** |
-
-</details>
-
-<details>
-<summary>L62. Only the ticked reference is asked from GitHub</summary>
-
-**Why:** a check could fetch a skill the person did not pick<br>
-**Test:** `test_kits.py::test_only_the_ticked_reference_is_asked_from_github`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Open the Kit; atlas; Codex; tick tidy only (fmt is missing too); check | Row 1 only is asked; GitHub is asked for the file list at that commit and tidy's file, nothing with `skills/fmt`; fmt still says "Missing" |
-
-</details>
-<details>
-<summary>L63. A tray filled while the check is out keeps the Kit out</summary>
-
-**Why:** the Kit's adds could join an unrelated change, or a disabled button could promise a preview<br>
-**Test:** `test_kits.py::test_a_tray_filled_while_the_check_is_out_keeps_the_kit_out`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Tick tidy; check, and hold the answer | — |
-| 2 | Delete on a link of the Library map | An unrelated change waits in the tray; the panel stays open |
-| 3 | Let the answer through | tidy says "Checked"; "Apply or cancel the changes in preview first." in place of the buttons: no **Preview selected**, no **Check selected sources**; the tray is as it was |
-
-</details>
-<details>
 <summary>L109. A Kit with files adds a skill, and Undo takes it away</summary>
 
 **Why:** a skill from a Kit file could overwrite a person's own copy, go online, or stay after Undo<br>
@@ -1377,38 +1069,10 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K71; download the Kit with files | — |
-| 2 | In B, Library on api → **Open a Kit…**; pick the file; Codex | "website" under the title; the private skill is "Missing" with a tick; lint is "Yours differs" with none |
-| 3 | Tick the private skill; **Check selected sources** | One check, no GitHub notice or **Check**; the row says "Checked"; its **Details** say "Kit file" and show the text; no **Open on GitHub** |
-| 4 | **Preview selected**; **Apply** | The skill's files are in api's `.agents/skills` |
-| 5 | **Compare again** | The private skill says "Same files" |
-| 6 | In Changes, **Undo** | `.agents/skills` is as before, byte for byte |
-
-</details>
-<details>
-<summary>L64. A preview refused for one row says so on that row</summary>
-
-**Why:** a refused row could not be told from the others, or the rest could join without it<br>
-**Test:** `test_kits.py::test_a_preview_refused_for_one_row_says_so_on_that_row`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Check tidy and fmt; tidy's checked copy goes; **Preview selected** | 422 naming tidy's request: "Check this skill's source again." on tidy, which says "Missing"; fmt still "Checked"; nothing joins the tray; **Preview selected** is off |
-| 2 | Untick tidy; check; **Preview selected** | "Add fmt to Codex…" in the tray |
-
-</details>
-<details>
-<summary>L65. A row refused at preview can be checked again at once</summary>
-
-**Why:** the row asked to check its source again with no button to do it<br>
-**Test:** `test_kits.py::test_a_row_refused_at_preview_can_be_checked_again_at_once`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Check tidy and fmt; tidy's checked copy goes; **Preview selected** | "Check this skill's source again." on tidy |
-| 2 | **Check selected sources** with both still ticked; **Check** | tidy and fmt say "Checked" |
-| 3 | **Preview selected** | "2 changes in preview" in the tray |
+| 2 | In B, Kits on api → **Open a Kit…**; pick the file; Codex | The title is "website"; the private skill has a plus; lint is "Yours differs" with none |
+| 3 | Pick the private skill; **Check selected sources** | One check, no GitHub notice or **Check**; the row says "Checked"; its **Details** say "Kit file" and show the text; no **Open on GitHub** |
+| 4 | **Preview (1)**; **Apply** | The skill's files are in api's `.agents/skills`; compared again by itself, the private skill says "Same files" |
+| 5 | In Changes, **Undo** | `.agents/skills` is as before, byte for byte |
 
 </details>
 
@@ -1467,7 +1131,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Kit draft</b> · 36</summary>
+<summary><b>Kit draft</b> · 38</summary>
 
 <details>
 <summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
@@ -1988,6 +1652,32 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 3 | **Download** | `kitden-kit-code-review.json` holds one skill: code-review at the sample's repository, commit and folder; Changes is empty before and after |
 
 </details>
+<details>
+<summary>L127. A review in a demo that answers late shows no Share link</summary>
+
+**Why:** the demo would offer to send a file to GitHub<br>
+**Test:** `test_kit_draft.py::TestUseAnotherClient::test_a_review_in_a_demo_that_answers_late_shows_no_share_link`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | The page's start read of `/api/about` is held; the rest as L107, to **Review Kit** | **Download** is on; ui-polish is left out with no **Choose a public copy…**; no **Share link** and no line about it |
+| 2 | Let the read answer | The same |
+
+</details>
+<details>
+<summary>L128. The review's Share link comes with a late start</summary>
+
+**Why:** outside the demo it would stay away after a slow start<br>
+**Test:** `test_kits.py::test_the_reviews_share_link_comes_with_a_late_start`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as L73; the page's start read of `/api/about` is held. **All skills**, **Add 9 to Kit**, **Review Kit**; the focus on **Download** | **Download** is on; no **Share link** |
+| 2 | Let the read answer, or fail | **Share link** and its line come; the focus stays |
+
+</details>
 
 </details>
 
@@ -2200,7 +1890,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-85 cases with a test · 0 with no test yet.
+194 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2277,9 +1967,9 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K1, with no plugin and one skill whose name another source has too | Only **New Kit**; no "No plugins or skills here." |
+| 1 | Setup as K1, with no plugin and one skill whose name another source has too | Only **New Kit** and **Open a Kit…**; no "No plugins or skills here." |
 | 2 | Click **New Kit** and the skill's plus | The row says why no group press takes it; the Kit counts 1 |
-| 3 | Take it out, click **Kits** over the title, take the skill away and click **Rescan** | "No plugins or skills here." and no card |
+| 3 | Take it out, click **Kits** over the title, take the skill away and click **Rescan** | "No plugins or skills here." and only **Open a Kit…** |
 
 </details>
 
@@ -2542,7 +2232,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 61</summary>
+<summary><b>The Kit's file</b> · 65</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2850,6 +2540,32 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
+<summary>K193. A demo that answers late shows no Share link</summary>
+
+**Why:** the demo would offer to send a file to GitHub<br>
+**Test:** `test_kits_page.py::test_a_demo_that_answers_late_shows_no_share_link`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K41; the page's start read of `/api/about` is held. Pick **Cursor**, click **New Kit**, add code-review | **Download** is on; no **Share link** and no line about it |
+| 2 | Let the read answer | The same |
+
+</details>
+<details>
+<summary>K194. Share link comes with a late start</summary>
+
+**Why:** outside the demo it would stay away after a slow start<br>
+**Test:** `test_kits_page.py::test_share_link_comes_with_a_late_start`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22; the page's start read of `/api/about` is held. In a **New Kit** add review; the focus on **Download** | **Download** is on; no **Share link** |
+| 2 | Let the read answer, or fail | **Share link** and its line come; the focus stays |
+
+</details>
+<details>
 <summary>K42. A read that starts in a scan does not end the wait</summary>
 
 **Why:** a file made from the old setup could be saved<br>
@@ -3145,6 +2861,31 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
+<summary>K190. A scan keeps the scroll away from the row in focus</summary>
+
+**Why:** the page would jump back while a person reads another part of the list<br>
+**Test:** `test_kits_page.py::TestLongList::test_a_scan_keeps_the_scroll_away_from_the_row_in_focus`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K63. Tab to a row, then scroll to the middle | The row is out of view |
+| 2 | Let a scan end | The page is drawn again; the row still has the focus and the page does not scroll |
+
+</details>
+<details>
+<summary>K181. A press at the page's end counts as a toast goes</summary>
+
+**Why:** the page would move under the pointer and the press would be lost<br>
+**Test:** `test_kits_page.py::TestPageEnd::test_a_press_at_the_pages_end_counts_as_a_toast_goes`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K63. **New Kit**; a toast shows; scroll to the end. Hold the mouse down near the top of the last plus until the toast has gone; let go | The item is in the Kit |
+
+</details>
+<details>
 <summary>K64. A Kit is built and saved by keys only</summary>
 
 **Why:** a person without a pointer could not make one<br>
@@ -3358,6 +3099,1404 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as K22 with review and lint in. Hold the mouse down on lint's words while a slow scan starts, then let go | lint's Details open and wait; they do not say the old words |
 | 2 | Close them and press where the words were | Nothing opens |
 | 3 | The scan ends; click lint's words | Its Details say the words |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>An opened Kit</b> · 105</summary>
+
+<details>
+<summary>K86. An opened Kit keeps every row in file order</summary>
+
+**Why:** a person would read a shorter or reordered list than the file holds<br>
+**Test:** `test_kits_opened.py::test_an_opened_kit_keeps_every_row_in_file_order`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with a second brandkit in atlas, and a Kit file of four skills, a plugin and a server. Open Kits in atlas, click **Open a Kit…** and pick the file | "Compare a Kit" with six rows in file order; brandkit says "Multiple copies" and why, the plugin "Review separately", the server "Check access"; each has the icon of its kind, which says the kind aloud; focus on **Kits** over the title |
+| 2 | Look at the requests and the rows | One comparison was sent, as JSON, with the file's text as written; nothing in the rows can be pressed, no Add, Preview or Install button, nothing in preview; their words can be selected |
+
+</details>
+<details>
+<summary>K87. Each status has its look</summary>
+
+**Why:** a different skill would look the same as yours, or a doubt like a fact<br>
+**Test:** `test_kits_opened.py::test_each_status_has_its_look`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86; the answer holds a row of each status and one the page does not know | Already here and Same files have an equal sign; Different source, Local edits and Yours differs a not-equal sign with amber words; Multiple copies, Off and Cannot verify a warning mark with amber words; each other one, the unknown too, only words. Each sign and mark says its status aloud. A name with HTML in it, the Kit's or a row's, shows as text |
+
+</details>
+<details>
+<summary>K88. A place that cannot be read says so on every row</summary>
+
+**Why:** rows would look missing where nothing was compared<br>
+**Test:** `test_kits_opened.py::test_an_unavailable_place_says_so_on_every_row`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86; the answer says that Codex's files could not be read | Each of the six rows says "Unavailable" and why; no sign |
+
+</details>
+<details>
+<summary>K89. Another client compares again and leaves the shelf's client</summary>
+
+**Why:** a look at another client would change what the shelf shows<br>
+**Test:** `test_kits_opened.py::test_another_client_compares_again_and_leaves_the_shelfs_client`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open. Click **Codex** while the answer is held back | Three empty rows; Codex is pressed and keeps the focus |
+| 2 | The answer comes | Six rows for Codex; the column says Codex |
+| 3 | Click **Kits** over the title | The shelf is on Claude Code; focus on **Open a Kit…** |
+
+</details>
+<details>
+<summary>K90. An opened Kit does not clear the one being built</summary>
+
+**Why:** a person would lose their picks by reading a file<br>
+**Test:** `test_kits_opened.py::test_an_opened_kit_does_not_clear_the_one_being_built`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86. Click **New Kit**, put two items in, click **Kits** over the title | The Kit's card says 2 items |
+| 2 | Open the file, click **Codex**, go back | The card still says 2 items; no question; the shelf is on Claude Code |
+
+</details>
+<details>
+<summary>K91. A cancelled pick leaves the shelf</summary>
+
+**Why:** closing the file picker would open an empty page<br>
+**Test:** `test_kits_opened.py::test_a_cancelled_pick_leaves_the_shelf`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86. Click **Open a Kit…** and pick no file | The shelf stays; nothing is sent |
+
+</details>
+<details>
+<summary>K92. A file over 2 MiB is refused before it is sent</summary>
+
+**Why:** a wrong file would be read whole and sent<br>
+**Test:** `test_kits_opened.py::test_a_file_over_2_mib_is_refused_before_it_is_sent`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86. Open a file of more than 2 MiB | "The file is larger than 2 MiB." in amber, no rows; nothing is sent |
+
+</details>
+<details>
+<summary>K93. A slow file opens only where it was picked</summary>
+
+**Why:** a file would open over other work, or for another project<br>
+**Test:** `test_kits_opened.py::test_a_slow_file_opens_only_where_it_was_picked`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86. Pick the file; its read waits. Then one of: pick another file; go to the Library and back; **New Kit** and back; another project and back; another client and back | The shelf shows |
+| 2 | The first file's read ends, once well and once badly | The shelf stays, the focus does not move, nothing is sent |
+| 3 | After another pick: that file's read ends | That file opens |
+
+</details>
+<details>
+<summary>K94. Leaving an opened Kit keeps nothing</summary>
+
+**Why:** what someone sent would stay in the browser<br>
+**Test:** `test_kits_opened.py::test_leaving_an_opened_kit_keeps_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open. Click **Kits** over the title | The shelf; no word of the Kit in the address, the history or the browser's storage |
+| 2 | Open the file again, go to the Library and back to Kits | The same |
+
+</details>
+<details>
+<summary>K95. A client with nothing can still open a Kit</summary>
+
+**Why:** the person who needs a Kit most could not open one<br>
+**Test:** `test_kits_opened.py::test_a_client_with_nothing_can_still_open_a_kit`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, with no plugin or skill in the client | "No plugins or skills here." and only **Open a Kit…** |
+| 2 | Open the file | Six rows |
+
+</details>
+<details>
+<summary>K96. A rescan compares again by itself</summary>
+
+**Why:** an opened Kit would go on showing yesterday's setup<br>
+**Test:** `test_kits_opened.py::test_a_rescan_compares_again_by_itself`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open. Click **Rescan** | The rows are compared again with no press and end up not faded, as the last answer gives them; the same rows were not drawn again |
+
+</details>
+<details>
+<summary>K97. A comparison from before a scan is never current</summary>
+
+**Why:** an answer of the old setup would look like one of now<br>
+**Test:** `test_kits_opened.py::test_a_comparison_from_before_a_scan_is_never_current`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a sandbox home, the file open in website. Click **Codex** and hold its answer; a slow scan starts; the answer comes | Six rows, faded, as long as the scan runs |
+| 2 | The scan ends | The rows are compared again and are not faded |
+
+</details>
+<details>
+<summary>K98. A scan the event stream did not tell of keeps the rows old</summary>
+
+**Why:** a comparison made in a scan would look current<br>
+**Test:** `test_kits_opened.py::test_a_scan_the_stream_did_not_tell_of_keeps_the_rows_old`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K97, with no event stream. A slow scan runs; click **Compare again** | The rows are faded and stay so |
+| 2 | The scan ends; click **Compare again** | The rows are not faded; the button keeps the focus |
+
+</details>
+<details>
+<summary>K99. A tab that comes back marks the rows old at once</summary>
+
+**Why:** a person who returns would act on rows of an hour ago<br>
+**Test:** `test_kits_opened.py::test_a_tab_that_comes_back_marks_the_rows_old_at_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K97. Hide the tab for over a minute; a skill of the Kit is added by hand. Show the tab, once while the scan runs and once after it, with the event stream held | The rows fade in the same moment; in the scan they stay faded |
+| 2 | The scan is over and the page has read again | The rows are not faded; the skill is not Missing any more |
+
+</details>
+<details>
+<summary>K100. A failed scan is said until a good one</summary>
+
+**Why:** a person would think the rows are of now<br>
+**Test:** `test_kits_opened.py::test_a_failed_scan_is_said_until_a_good_one`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K97. A scan fails | A toast, and by the title "The scan failed. Showing the setup from before.", which stays when the toast is gone; six faded rows, no progress bar |
+| 2 | Click **Compare again** | The words stay |
+| 3 | Click **Rescan**; the scan is good | The words go; the rows are not faded |
+
+</details>
+<details>
+<summary>K101. An older answer never replaces the newer rows</summary>
+
+**Why:** one client's rows would show under another's name<br>
+**Test:** `test_kits_opened.py::test_an_older_answer_never_replaces_the_newer_rows`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86. Open the file while the first answer is held; click **Codex** | Three empty rows, then six rows for Codex |
+| 2 | The first answer comes; click **Cursor** | No row of the first answer ever shows; six rows for Cursor |
+
+</details>
+<details>
+<summary>K102. Replace file takes the old rows at once</summary>
+
+**Why:** one Kit's rows would show under another Kit's name<br>
+**Test:** `test_kits_opened.py::test_replace_file_takes_the_old_rows_at_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, with a named Kit open. Click **Replace file…** and pick no file | Nothing changes |
+| 2 | Pick a file with a repeated field; its read waits | The rows, the name and **Compare again** go at once; focus stays on **Replace file…** |
+| 3 | The read ends | "The top level repeats a field." in amber, no rows |
+| 4 | Pick a file with bad bytes | "The file is not valid UTF-8." in amber; nothing is sent |
+| 5 | Pick the named Kit, then one with no name | Six rows each time; the title is the name, then "Compare a Kit" |
+
+</details>
+<details>
+<summary>K103. A slow replacement does not follow another project</summary>
+
+**Why:** a late file would open for a project it was not picked for<br>
+**Test:** `test_kits_opened.py::test_a_slow_replacement_does_not_follow_another_project`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open. Pick another with **Replace file…**; its read waits. Go to another project and back, or to another client and back | The first Kit's rows come back each time |
+| 2 | The late read ends, once well and once badly | The first Kit's rows stay; the late file is never sent |
+
+</details>
+<details>
+<summary>K104. Another project is followed and a built Kit waits</summary>
+
+**Why:** a change of project would lose the picks, or show rows of the old project<br>
+**Test:** `test_kits_opened.py::test_another_project_is_followed_and_a_built_kit_waits`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86. Put two items in a New Kit, go back, open the file, pick the project web | The rows are web's; no question and no toast |
+| 2 | Pick **All projects** | "Choose a project.", no rows; nothing is sent |
+| 3 | Click **Kits** over the title | "Clear this Kit and switch?" with the focus on its first button |
+| 4 | Click **Cancel** | The project is atlas; the Kit's card says 2 items |
+
+</details>
+<details>
+<summary>K105. Back with All projects keeps the focus on the page</summary>
+
+**Why:** a person on keys would start again from the top of the window<br>
+**Test:** `test_kits_opened.py::test_back_with_all_projects_keeps_the_focus_on_the_page`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open. Pick **All projects**, click **Kits** over the title | "Choose a project." with no cards; the focus is on the page's content |
+
+</details>
+<details>
+<summary>K106. A lost client says the server's words and another can be chosen</summary>
+
+**Why:** one client that is off would end the comparison with no reason<br>
+**Test:** `test_kits_opened.py::test_a_lost_client_says_the_servers_words_and_another_can_be_chosen`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open; the server refuses Codex. Click **Codex** | "Codex is turned off in Kitden." in amber, no rows |
+| 2 | Click **Compare again** | The same words; there is no **Try again** |
+| 3 | Click **Cursor** | Six rows |
+
+</details>
+<details>
+<summary>K107. A file read while the question shows is dropped</summary>
+
+**Why:** the question would go away with no answer<br>
+**Test:** `test_kits_opened.py::test_a_file_read_while_the_question_shows_is_dropped`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86. Put two items in a New Kit, go back, pick the file; its read waits. Click **Codex** | "Clear this Kit and switch?" |
+| 2 | The read ends | The question stays with the focus; nothing is sent |
+| 3 | Click **Cancel** | The shelf, with the Kit's 2 items; the file does not open |
+
+</details>
+<details>
+<summary>K108. A file read during a press waits for it</summary>
+
+**Why:** the press would be lost, or the file would open over a new Kit<br>
+**Test:** `test_kits_opened.py::test_a_file_read_during_a_press_waits_for_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86. Pick the file; its read waits. Hold the mouse down on the title; the read ends | The shelf stays; nothing is sent |
+| 2 | Let the mouse go | The file opens |
+| 3 | The same with the mouse on **New Kit** | A new Kit starts and the file does not open |
+
+</details>
+<details>
+<summary>K109. A comparison that ends during a press is drawn after it</summary>
+
+**Why:** a button under the mouse would be replaced and its press lost<br>
+**Test:** `test_kits_opened.py::test_a_comparison_that_ends_during_a_press_is_drawn_after_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open. Click **Codex** while the answer is held; hold the mouse down; the answer comes | Three empty rows stay |
+| 2 | Let the mouse go | Six rows for Codex |
+
+</details>
+<details>
+<summary>K110. A failed scan stays said while another client or project is compared</summary>
+
+**Why:** the warning would go away while the setup is still old<br>
+**Test:** `test_kits_opened.py::test_a_failed_scan_stays_said_while_another_place_is_compared`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: sandbox A, a Kit file open in website; a scan fails | "The scan failed. Showing the setup from before." |
+| 2 | Click **Codex**, or pick api in the top bar, while the answer is held; the answer comes | Three empty rows, then faded rows; the words never go |
+
+</details>
+<details>
+<summary>K111. A read after a failed scan is busy at once</summary>
+
+**Why:** a screen reader would not hear that new rows are on their way<br>
+**Test:** `test_kits_opened.py::test_a_read_after_a_failed_scan_is_busy_at_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K110, the scan failed | The rows are faded and not busy |
+| 2 | The page reads the setup | The rows are busy in the same moment, and not busy after it |
+
+</details>
+<details>
+<summary>K112. A Kit that comes back keeps its name</summary>
+
+**Why:** the Kit on screen would look like one with no name<br>
+**Test:** `test_kits_opened.py::test_a_kit_that_comes_back_keeps_its_name`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86 with a file named Ours. Click **Replace file…** and pick another; its read waits | "Compare a Kit" |
+| 2 | Pick **All projects**, then web | The title is Ours both times |
+
+</details>
+<details>
+<summary>K113. Only Missing skills have a plus and a pick asks nothing</summary>
+
+**Why:** a person could pick what cannot be added<br>
+**Test:** `test_kits_opened.py::test_only_missing_skills_have_a_plus_and_a_pick_asks_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample and a Kit of two public skills (tidy, fmt), a plugin and a server; GitHub answers from a table. Open the file in atlas on Codex; the file also has a skill with the same files here and one with two copies here | A plus for tidy and fmt only; **Check selected sources** is off |
+| 2 | Click tidy's plus | It is pressed and the arrow is a check; **Check selected sources** is on; nothing is sent |
+| 3 | Click it again | Not pressed; the button is off |
+
+</details>
+<details>
+<summary>K114. The notice comes before GitHub and Cancel sends nothing</summary>
+
+**Why:** Kitden would go online with no yes<br>
+**Test:** `test_kits_opened.py::test_the_notice_comes_before_github_and_cancel_sends_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample and a Kit of two public skills (tidy, fmt), a plugin and a server; GitHub answers from a table. Open the file in atlas on Codex, pick tidy and fmt, click **Check selected sources** | "2 sources to check. Kitden will contact GitHub to check the selected public revisions."; Technical details hold the repository, the commit and both paths |
+| 2 | Click **Cancel** | The notice goes; nothing is sent; both stay picked |
+| 3 | Click **Check selected sources**, then **Check** | One request with rows 1 and 2; GitHub is asked only for these two; both say Checked |
+
+</details>
+<details>
+<summary>K115. Select all picks only the Missing skills</summary>
+
+**Why:** a person would check too much or too little<br>
+**Test:** `test_kits_opened.py::test_select_all_picks_only_the_missing_skills`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K113, with one more skill that the file carries. Click **Select all** | Three are picked; the button says **Clear selection** |
+| 2 | Click it, click **Select all** again, then **Check selected sources** and **Check** | The notice counts 2 sources; the request has the three rows |
+| 3 | Put the third skill in the project by hand and click **Rescan** | Its row has no plus; the other two stay picked |
+| 4 | Replace the file with one that has nothing Missing | **Select all** and **Check selected sources** are off |
+
+</details>
+<details>
+<summary>K116. Only the picked reference is asked from GitHub</summary>
+
+**Why:** GitHub would hear of a skill nobody picked<br>
+**Test:** `test_kits_opened.py::test_only_the_picked_reference_is_asked_from_github`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample and a Kit of two public skills (tidy, fmt), a plugin and a server; GitHub answers from a table. Open the file in atlas on Codex, pick tidy, check it | "1 source to check."; GitHub is asked for tidy only; fmt's row does not change |
+
+</details>
+<details>
+<summary>K117. A checked row's Details show what would be added</summary>
+
+**Why:** a person would add files they have not seen<br>
+**Test:** `test_kits_opened.py::test_a_checked_rows_details_show_what_would_be_added`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample and a Kit of two public skills (tidy, fmt), a plugin and a server; GitHub answers from a table. Open the file in atlas on Codex, **Select all**, check them | "A check shows which files would be added, not whether they are safe."; Details are folded |
+| 2 | Open both Details | Each starts with the skill's name, then where it is added, who reads it and a link to its commit; fmt lists "run.sh · Script" and says that only the start of SKILL.md is shown |
+
+</details>
+<details>
+<summary>K118. A skill the file carries is checked at once, offline</summary>
+
+**Why:** a person would be asked about GitHub for no reason<br>
+**Test:** `test_kits_opened.py::test_a_skill_the_file_carries_is_checked_at_once_offline`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114 with a file that only carries two skills. **Select all**, **Check selected sources** | Both say Checked; no word of GitHub shows and GitHub is not asked |
+| 2 | Open both Details | The file's exact text, "Kit file" as the source; the one with a command says that Claude Code can run commands from it by itself |
+
+</details>
+<details>
+<summary>K119. A failed check beside a passed one says why</summary>
+
+**Why:** a person would not know which skill stops the add<br>
+**Test:** `test_kits_opened.py::test_a_failed_check_beside_a_passed_one_says_why`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, but fmt's commit is not on GitHub. Check both | tidy says Checked; fmt says "GitHub has no public copy of this skill at this commit."; no **Preview** |
+| 2 | Click fmt's plus and check again | Only tidy is asked for, and says Checked |
+| 3 | **Preview (1)** | Only tidy is in preview |
+
+</details>
+<details>
+<summary>K120. A read that a newer one overtook is ignored</summary>
+
+**Why:** a good check would be lost for nothing<br>
+**Test:** `test_kits_opened.py::test_a_read_that_a_newer_one_overtook_is_ignored`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked. A read of the setup waits; a second one ends; check tidy | Checked |
+| 2 | The first read ends | Checked stays; the Kit is not compared again |
+
+</details>
+<details>
+<summary>K121. A read ends the notice and drops a check on its way</summary>
+
+**Why:** an old answer would stand on new rows<br>
+**Test:** `test_kits_opened.py::test_a_read_ends_the_notice_and_drops_a_check_on_its_way`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked, the notice up. Click **Rescan** | The notice goes; nothing is sent; tidy stays picked |
+| 2 | Click **Check selected sources** and **Check** while the answer is held; click **Rescan**; the answer comes | No Checked; tidy stays picked |
+
+</details>
+<details>
+<summary>K122. A scan the page did not hear of stops the check</summary>
+
+**Why:** GitHub would be asked for a comparison that is already old<br>
+**Test:** `test_kits_opened.py::test_a_scan_the_page_did_not_hear_of_stops_the_check`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: sandbox B, the Kit open on Codex, tidy picked, the notice up, the event stream held; a scan starts | The notice stays: the page does not know |
+| 2 | Click **Check** | One request, which says that a scan runs; GitHub is not asked; the rows fade; tidy stays picked |
+| 3 | The scan ends. Click **Compare again**, **Check selected sources**, **Check** | GitHub is asked for tidy, which says Checked |
+
+</details>
+<details>
+<summary>K123. A press that a read crosses</summary>
+
+**Why:** a press would act on rows the person has not seen<br>
+**Test:** `test_kits_opened.py::test_a_press_that_a_read_crosses`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, and a skill the file carries. Hold the mouse, or Space, down on its plus; the setup is read; let go | It is picked |
+| 2 | The same on **Check selected sources** | Nothing is sent |
+| 3 | Pick tidy instead; with the notice up, the same on **Check** | Nothing is sent; the notice is gone; the next press works |
+
+</details>
+<details>
+<summary>K124. A step that was off at the press does nothing</summary>
+
+**Why:** a button that turns on under the mouse would act<br>
+**Test:** `test_kits_opened.py::test_a_step_that_was_off_at_the_press_does_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked. Click **Compare again** while the answer is held; mouse down on **Check selected sources**; the answer comes; mouse up | No notice |
+| 2 | Click it | The notice |
+
+</details>
+<details>
+<summary>K125. A held Enter stops at the notice</summary>
+
+**Why:** one long press would go past the notice to GitHub<br>
+**Test:** `test_kits_opened.py::test_a_held_enter_stops_at_the_notice`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked. Hold Enter down on **Check selected sources** | The notice, focus on **Check**; nothing is sent |
+| 2 | Let go and press Enter | tidy says Checked |
+
+</details>
+<details>
+<summary>K126. A double click stops at the notice</summary>
+
+**Why:** the second click would land on Check before the notice is read<br>
+**Test:** `test_kits_opened.py::test_a_double_click_stops_at_the_notice`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114 in a low window, tidy picked. Double-click **Check selected sources** where **Check** comes | The notice; nothing is sent |
+| 2 | Click **Check** | tidy says Checked |
+
+</details>
+<details>
+<summary>K127. A filled tray keeps the Kit out</summary>
+
+**Why:** a Kit's skills would mix with another change<br>
+**Test:** `test_kits_opened.py::test_a_filled_tray_keeps_the_kit_out`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked. Another change joins the preview: before the file is opened, under the notice, under a held press on **Check**, or while the check is out | "Apply or cancel the changes in preview first." and no step button; no new request; the other change stays as it was |
+| 2 | Click **Cancel** in the preview | The step, or what the check said, is back; once tidy is checked, **Preview (1)** can be pressed |
+
+</details>
+<details>
+<summary>K128. A slow check hands the focus to the preview</summary>
+
+**Why:** a person on keys would lose their place<br>
+**Test:** `test_kits_opened.py::test_a_slow_check_hands_the_focus_to_the_preview`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked. By keys: **Check selected sources**, **Check**; the answer is held | **Check** and **Cancel** take no press; the focus stays on **Check**; Enter sends nothing more |
+| 2 | The answer comes | tidy says Checked; the focus is on **Preview (1)** |
+
+</details>
+<details>
+<summary>K129. Two long names can be told apart at 390 px</summary>
+
+**Why:** a person would pick the wrong skill of two<br>
+**Test:** `test_kits_opened.py::test_two_long_names_can_be_told_apart_at_390`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114 with two skills whose names differ only at the end and a server with a long name, on a touch screen 390 px wide | Each name shows whole in its cell; no sideways scroll |
+| 2 | Tap **Select all**, **Check selected sources** | The same under the notice; the words stand over the buttons |
+| 3 | Tap **Check** and open both Details | The same; each starts with the whole name |
+
+</details>
+<details>
+<summary>K130. The project changes at 390 px while a Kit is open</summary>
+
+**Why:** a phone-wide window could not follow another project<br>
+**Test:** `test_kits_opened.py::test_the_project_changes_at_390_while_a_kit_is_open`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86 at 390 px, the file open. Pick web in the top bar | web's rows; the Kit stays open; no sideways scroll |
+
+</details>
+<details>
+<summary>K131. A pick keeps the focus and the other rows</summary>
+
+**Why:** a person on keys would start over after each pick<br>
+**Test:** `test_kits_opened.py::test_a_pick_keeps_focus_and_the_other_rows_nodes`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114. Press Space on fmt's plus | Picked; the focus stays; no row is drawn again |
+| 2 | The setup is read | The same |
+
+</details>
+<details>
+<summary>K132. A focused row that is here now hands the focus on</summary>
+
+**Why:** the focus would fall to the top of the page<br>
+**Test:** `test_kits_opened.py::test_a_focused_row_that_is_here_now_hands_the_focus_on`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, focus on tidy's plus. The setup is read and tidy is here now | The focus is on fmt's plus |
+
+</details>
+<details>
+<summary>K133. The demo never checks a source</summary>
+
+**Why:** the demo would go online<br>
+**Test:** `test_kits_opened.py::test_the_demo_never_checks_a_source`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open | No plus, no foot, no word of GitHub; nothing is sent |
+
+</details>
+<details>
+<summary>K134. A held Enter keeps what an offline check said</summary>
+
+**Why:** one long press would drop the result and change the picks<br>
+**Test:** `test_kits_opened.py::test_a_held_enter_keeps_what_an_offline_check_said`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, and a skill the file carries, picked. Hold Enter down on **Check selected sources** | The skill says Checked and stays the only one picked; one request, and GitHub is not asked |
+| 2 | Let go and press Enter on **Preview (1)** | The skill says In preview |
+
+</details>
+<details>
+<summary>K135. A held key presses a plus once</summary>
+
+**Why:** a skill would be picked and let go again and again<br>
+**Test:** `test_kits_opened.py::test_a_held_key_presses_a_plus_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114. Hold Enter, or Space, down on tidy's plus; let go | It is pressed once: tidy is picked |
+| 2 | Press the key again | tidy is not picked |
+
+</details>
+<details>
+<summary>K136. A held Enter stops before Apply</summary>
+
+**Why:** one long press would write a client's settings unseen<br>
+**Test:** `test_kits_opened.py::test_a_held_enter_stops_before_apply`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, one skill, or two, picked and checked. Hold Enter down on **Preview (N)** | The preview comes and the focus is on **Apply** (**Apply all**); nothing is written |
+| 2 | Let go and press Enter | One Apply; **Undo** |
+
+</details>
+<details>
+<summary>K137. Check, Preview, Apply and Undo</summary>
+
+**Why:** the skills of a Kit would not arrive, or not go away again<br>
+**Test:** `test_kits_opened.py::test_check_preview_apply_and_undo`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, both skills picked and checked. Click **Preview (2)** | Both rows say In preview; focus on **Apply all**; no file is written |
+| 2 | Press Enter | Only the files of the two skills are added; both rows turn to Already here by themselves; the preview never says that it went stale; the focus is never lost |
+| 3 | In **Changes** click **Undo** | The home is as it was, byte for byte |
+
+</details>
+<details>
+<summary>K138. Cancel in the preview writes nothing</summary>
+
+**Why:** a person would have to check the sources again<br>
+**Test:** `test_kits_opened.py::test_cancel_in_the_tray_writes_nothing_and_the_rows_stay_checked`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, both skills picked, checked and in preview. Click **Cancel all** | Both rows say Checked; **Preview (2)** is back; no second check; no file is written |
+
+</details>
+<details>
+<summary>K139. Undo from the toast makes the row Missing again</summary>
+
+**Why:** the page would show a skill that is gone<br>
+**Test:** `test_kits_opened.py::test_undo_from_the_toast_makes_the_rows_missing_again`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked and checked. **Preview (1)**, **Apply**, then **Undo** in the toast | tidy has its plus again and is not picked; the home is as it was |
+
+</details>
+<details>
+<summary>K140. A press on Preview that a read crosses adds nothing</summary>
+
+**Why:** a change would be prepared for a setup the person has not seen<br>
+**Test:** `test_kits_opened.py::test_a_preview_held_while_the_setup_is_read_adds_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked and checked. Hold the mouse, or Space, down on **Preview (1)**; a scan runs to its end; let go | Nothing is asked and nothing is in preview; tidy stays picked; **Check selected sources** is back |
+
+</details>
+<details>
+<summary>K141. A slow preview keeps its button and the focus</summary>
+
+**Why:** a person on keys would lose their place or ask twice<br>
+**Test:** `test_kits_opened.py::test_a_slow_preview_keeps_its_button_and_the_focus`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked and checked. Press Enter on **Preview (1)** while the answer is held; press Enter and click again | The button stays, takes no press and keeps the focus; one request |
+| 2 | The answer comes | Focus on **Apply**; after a refusal its words show and the focus is on **Check selected sources** |
+
+</details>
+<details>
+<summary>K142. A late preview answer does not take the focus</summary>
+
+**Why:** an Enter meant for another place would apply a change<br>
+**Test:** `test_kits_opened.py::test_a_late_preview_answer_does_not_take_the_focus`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked and checked. Click **Preview (1)** while the answer is held; choose another file, or another project, or go back to the shelf; the answer comes | The preview names tidy, Codex and atlas; the focus stays where the person put it |
+
+</details>
+<details>
+<summary>K143. A preview goes only for the comparison on screen</summary>
+
+**Why:** an old check would be used for another place<br>
+**Test:** `test_kits_opened.py::test_a_preview_goes_only_for_the_comparison_on_screen`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked and checked. Click **Rescan**, or choose another client, or another file | **Preview (1)** is gone; after **Rescan** tidy stays picked |
+| 2 | Pick tidy if it is not picked, and check it | **Preview (1)** is back |
+
+</details>
+<details>
+<summary>K144. The preview keeps the first Kit's adds when another file comes</summary>
+
+**Why:** two Kits would mix in one change<br>
+**Test:** `test_kits_opened.py::test_the_tray_keeps_the_first_kits_adds_when_another_file_comes`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked and checked and in preview. Choose another file and pick its fmt | "Add tidy to Codex" stays; the foot says "Apply or cancel the changes in preview first." |
+| 2 | Click **Apply** | Only tidy is added, for Codex in atlas; fmt can be checked |
+
+</details>
+<details>
+<summary>K145. An Apply after the place changed writes nothing</summary>
+
+**Why:** a skill would be added beside one of the same name<br>
+**Test:** `test_kits_opened.py::test_an_apply_after_the_place_changed_writes_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, both skills picked, checked and in preview. Another tidy is put in the project by hand. Click **Apply all** | "Nothing was changed" and why; both changes stay, with **Preview again**; both skills stay picked, with no **Preview**; no file is written |
+
+</details>
+<details>
+<summary>K146. A row refused at the preview says so on that row</summary>
+
+**Why:** a person would not know which skill stops the add<br>
+**Test:** `test_kits_opened.py::test_a_row_refused_at_preview_says_so_on_that_row`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, both skills picked and checked. Kitden's copy of tidy goes. Click **Preview (2)** | tidy says "Check this skill's source again."; fmt says Checked; nothing is in preview |
+| 2 | Check both again; or let tidy go and check fmt | **Preview (2)**; or **Preview (1)** and "Add fmt to Codex" |
+
+</details>
+<details>
+<summary>K147. An opened Kit works by keys only</summary>
+
+**Why:** a person without a mouse could not add a skill<br>
+**Test:** `test_kits_opened.py::test_an_opened_kit_works_by_keys_only`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114 on All projects. By keys: pick atlas in the top bar, **Open a Kit…**, the file, **Codex**, tidy's plus | **Open a Kit…** comes only with the project; the focus stays on the plus |
+| 2 | **Check selected sources**, **Cancel**, again, **Check**, **Preview (1)** | The focus goes to each next button, at last to **Apply** |
+| 3 | Shift+Tab to **Cancel**, Enter; then the back link | Nothing is in preview; tidy says Checked; focus on **Open a Kit…** |
+
+</details>
+<details>
+<summary>K148. Select all does nothing when its rows changed under the press</summary>
+
+**Why:** the press would let the picks go instead<br>
+**Test:** `test_kits_opened.py::test_select_all_does_nothing_when_its_rows_changed_under_the_press`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked. Hold the mouse down on **Select all**; the setup is read and fmt is here now; let go | tidy stays picked; the button says **Clear selection** |
+| 2 | The same again, with a read that changes no row | Nothing is picked |
+
+</details>
+<details>
+<summary>K149. A click with no press before it counts</summary>
+
+**Why:** a screen reader could not press the steps<br>
+**Test:** `test_kits_opened.py::test_a_click_with_no_press_before_it_goes_by_what_is_on_screen`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114. Click **Check selected sources** as a screen reader does, with nothing picked | Nothing happens |
+| 2 | **Select all**, a read of the setup, then **Check selected sources**, the same way | Both are picked; the notice shows |
+
+</details>
+<details>
+<summary>K150. A held Space presses Select all once</summary>
+
+**Why:** the picks would come and go<br>
+**Test:** `test_kits_opened.py::test_a_held_space_presses_select_all_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114. Hold Space down on **Select all**; let go | Both Missing skills are picked |
+
+</details>
+<details>
+<summary>K151. A held Enter compares again once</summary>
+
+**Why:** one long press would ask again and again<br>
+**Test:** `test_kits_opened.py::test_a_held_enter_compares_again_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open. Hold Enter down on **Compare again**; let go | One comparison |
+
+</details>
+<details>
+<summary>K152. A slow preview leaves the focus where the person moved it</summary>
+
+**Why:** an Enter meant for another control would apply a change<br>
+**Test:** `test_kits_opened.py::test_a_slow_preview_leaves_the_focus_where_the_person_moved_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy picked and checked. Press Enter on **Preview (1)** while the answer is held; move the focus to **Replace file…**, the client or the button before the words; the answer comes | tidy says In preview; the focus stays |
+| 2 | Press Enter | Nothing is applied |
+| 3 | The same, with the focus on nothing, or on the page itself, when the answer comes | Focus on **Apply** |
+
+</details>
+<details>
+<summary>K153. A double click on Preview stops before Apply</summary>
+
+**Why:** the second click would write a client's settings unseen<br>
+**Test:** `test_kits_opened.py::test_a_double_click_on_preview_stops_before_apply`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114 at 390 px, one skill, or two, picked and checked. Double-click **Preview (N)** where the preview's **Apply** comes | One preview; nothing is applied; no file is written |
+| 2 | Click **Apply** | One Apply; **Undo** |
+
+</details>
+<details>
+<summary>K154. A held key opens the file chooser once</summary>
+
+**Why:** one long press would open it again and again<br>
+**Test:** `test_kits_opened.py::test_a_held_key_opens_the_file_chooser_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open. Hold Enter, or Space, down on **Replace file…**; let go | The file chooser opens once |
+
+</details>
+<details>
+<summary>K155. A gist link from the start address waits for Open</summary>
+
+**Why:** a link could be read before the person agreed, reach another address, or stay in the page's address<br>
+**Test:** `test_kits_opened.py::test_a_gist_link_from_the_start_address_waits_for_open`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Save a Kit of review, lint, a private skill and one with a secret in A, with **Include files**; that file is the gist's file at its revision, served from a table | — |
+| 2 | Open B's start link with `#kit=someone/<id>/<revision>`, as `kitden open <link>` does | Kits; the address says `#kits`; **Kit link** holds the gist's address and has the focus; "Kitden will contact GitHub to read this Kit." by **Open** |
+| 3 | Codex; api in the top bar; edit the link and put it back | No request to read the link |
+| 4 | **Open** | One request with the link alone; one read, of the gist's `kitden-kit.json` at that revision; the title says website; the private skill has a plus, lint says "Yours differs" |
+| 5 | Edit the link | The rows, the name and **Compare again** go at once; no request |
+| 6 | Put `#kit=someone/<id>` in the page's address | The address says Kits on api; **Kit link** holds that gist's address; no request |
+
+</details>
+<details>
+<summary>K156. A link put in the address while the page starts wins</summary>
+
+**Why:** the start link could replace a newer one, or the browser's two events for one change could drop it<br>
+**Test:** `test_kits_opened.py::test_a_link_put_in_the_address_while_the_page_starts_wins`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K155; the page's start read of `/api/about` is held. Open B's start link with `#kit=someone/<id>` | — |
+| 2 | Put `#kit=other/<another id>` in the page's address | The address says `#kits`; no link field yet |
+| 3 | Let the start read answer | **Kit link** holds the second gist's address; no request to read a link |
+
+</details>
+<details>
+<summary>K157. A link in the address keeps the project and the built Kit</summary>
+
+**Why:** a link from someone would take the person's own work or place away<br>
+**Test:** `test_kits_opened.py::test_a_link_in_the_address_keeps_the_project_and_the_built_kit`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114; atlas; a **New Kit** with two items; back on the shelf. Put `#kit=someone/<id>` in the address | Kits on atlas; **Kit link** holds the link and has the focus |
+| 2 | Back | The focus is on **Open a Kit link…**; the built Kit has its 2 items |
+| 3 | The same with a Kit file open, and from the Library with a search | The same; the file's rows are gone, and the address has no search |
+
+</details>
+<details>
+<summary>K158. The link card says GitHub before Open</summary>
+
+**Why:** GitHub would be asked before the person knew<br>
+**Test:** `test_kits_opened.py::test_the_link_card_says_github_before_open`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | B on api. **Open a Kit link…** | An empty **Kit link** with the focus; the words about GitHub are there before any key |
+| 2 | Type a link | No request |
+| 3 | Enter | One request, with the link; its rows |
+| 4 | Back; **Open a Kit link…** again | The focus was on the card; the field is empty; no request |
+
+</details>
+<details>
+<summary>K159. A held Enter reads a link once</summary>
+
+**Why:** one long press would ask GitHub again and again<br>
+**Test:** `test_kits_opened.py::test_a_held_enter_reads_a_link_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158. Hold Enter down on **Open a Kit link…** | The field has the focus; the empty link is not tried |
+| 2 | Type a link; hold Enter down in the field, then on **Open** | One request for each hold |
+
+</details>
+<details>
+<summary>K160. Replace file takes the link field away</summary>
+
+**Why:** the field would name a Kit that is not the one on screen<br>
+**Test:** `test_kits_opened.py::test_replace_file_takes_the_link_field_away`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158, a link's rows in. **Replace file…**, with the file's read held | The field still holds the link |
+| 2 | Focus the field; let the file be read | The file's rows; the field, the link in it and the words about GitHub are gone; the focus is on **Replace file…** |
+
+</details>
+<details>
+<summary>K161. An edit while a link is read drops its text</summary>
+
+**Why:** a Kit the person no longer asked for would show<br>
+**Test:** `test_kits_opened.py::test_an_edit_while_a_link_is_read_drops_its_text`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158. Open a link, with its read held; edit the field, or go to the Library and back | — |
+| 2 | Let the read end, with a Kit or a failure | No rows, no words, no comparison; the focus stays; after an edit **Open** is on |
+
+</details>
+<details>
+<summary>K162. A second link waits until the first read ends</summary>
+
+**Why:** one press after another would send GitHub many reads<br>
+**Test:** `test_kits_opened.py::test_a_second_link_waits_until_the_first_read_ends`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158. Open a link, with its read held; Enter again | **Open** is off; one request |
+| 2 | Back; **Open a Kit link…**; a link; Enter | **Open** is off; still one request |
+| 3 | Let the first read end | No rows, no comparison; **Open** is on |
+| 4 | **Open** | The second request; its rows |
+
+</details>
+<details>
+<summary>K163. A slow link does not follow another project</summary>
+
+**Why:** an answer asked for one project would show in another<br>
+**Test:** `test_kits_opened.py::test_a_slow_link_does_not_follow_another_project`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158, with a second project. Open a link, with its read held; pick the second project, then api | — |
+| 2 | Let the read end, with a Kit or a failure | No rows, no words, no comparison; the field keeps the link |
+| 3 | **Open** | Read again: the rows for api, or "No Kit at this link." |
+
+</details>
+<details>
+<summary>K164. A rescan while a link is read cancels nothing</summary>
+
+**Why:** a scan would lose the Kit the person asked for<br>
+**Test:** `test_kits_opened.py::test_a_rescan_while_a_link_is_read_cancels_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158. Open a link, with its read held; **Rescan** | No comparison yet |
+| 2 | Let the read end | The Kit's rows, not faded; one request to read the link |
+
+</details>
+<details>
+<summary>K165. Compare again alone brings the check back</summary>
+
+**Why:** with the focus in the field the page's own read waits, and the check would stay off<br>
+**Test:** `test_kits_opened.py::test_compare_again_alone_brings_the_check_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158, a link's rows in, the focus in the field; a scan runs elsewhere and ends | The rows stay faded |
+| 2 | The page's own reads are held. **Compare again** | One comparison; the rows are current |
+| 3 | Pick a skill; **Check selected sources** | The notice about GitHub shows, with the reads still held |
+
+</details>
+<details>
+<summary>K166. A tab that comes back with the focus in the field</summary>
+
+**Why:** rows of an old setup would look current<br>
+**Test:** `test_kits_opened.py::test_a_tab_that_comes_back_with_the_focus_in_the_field`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158, a link's rows in, the focus in the field; the tab is hidden for over a minute; the Kit's first skill is added by hand and scanned | — |
+| 2 | The tab comes back, its event stream late | The rows are faded at once, and stay so while the focus is in the field |
+| 3 | Move the focus to **Replace file…** | The rows are current; the first is not Missing any more |
+
+</details>
+<details>
+<summary>K167. The demo has no link card</summary>
+
+**Why:** the demo never goes online<br>
+**Test:** `test_kits_opened.py::test_the_demo_has_no_link_card`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | The demo on atlas | **Open a Kit…**, and no **Open a Kit link…** |
+| 2 | Put `#kit=someone/<id>` in the address | The link leaves the address; no link field |
+
+</details>
+<details>
+<summary>K168. A late start link takes the focus only from nothing</summary>
+
+**Why:** an Enter meant for another control would contact GitHub<br>
+**Test:** `test_kits_opened.py::test_a_late_start_link_takes_the_focus_only_from_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K156, one start link; the start read is let go with the focus untouched | **Kit link** holds the link and has the focus; no request to read it |
+| 2 | The same, with the focus moved to **Appearance** first | The link screen opens; the focus stays on **Appearance** |
+| 3 | Enter | The theme changes; no request to read the link |
+
+</details>
+<details>
+<summary>K169. A waiting link goes when the person opens another page</summary>
+
+**Why:** the link would pull the person back from the page they chose<br>
+**Test:** `test_kits_opened.py::test_a_waiting_link_goes_when_the_person_opens_another_page`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K156, one start link. Open the Library; let the start read answer | The Library stays; no link screen; Enter sends no request to read the link; back on Kits, the shelf |
+| 2 | The same, with a search that opens the Library | The same |
+| 3 | The same, there and back to Kits first | The shelf, and no link screen |
+| 4 | The same, with the answer during the press on **Library** | The Library opens; no link screen shows, not even for a moment |
+
+</details>
+<details>
+<summary>K170. An older file that ends last does not replace the newer one</summary>
+
+**Why:** a person would read, and add from, a file they no longer want<br>
+**Test:** `test_kits_opened.py::test_an_older_file_that_ends_last_does_not_replace_the_newer_one`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86. Pick the file, then another; both reads wait. The newer one's read ends | The newer file opens |
+| 2 | The older one's read ends, once well and once badly | The newer file stays; only it was compared; no message |
+
+</details>
+<details>
+<summary>K171. An opened Kit fits every width</summary>
+
+**Why:** names and buttons would go past the window's edge<br>
+**Test:** `test_kits_opened.py::test_an_opened_kit_fits_every_width`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, with two skills and a server of long names, on Codex. Make the window 390, 520, 1024 and 1280 px wide | No sideways scroll |
+| 2 | Pick both; **Check selected sources**; open **Technical details**. The same widths | The same |
+| 3 | **Check**; open both rows' **Details**. The same widths | The same |
+
+</details>
+<details>
+<summary>K172. The opened Kit's foot stays in view</summary>
+
+**Why:** in a long Kit a person could not find the next step, or see the row the keys are on<br>
+**Test:** `test_kits_opened.py::test_the_opened_kits_foot_stays_in_view`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114 with 50 skills, on Codex, at 390 and at 1280 px. Scroll to the top, then to the end | **Check selected sources** is whole in the window at both |
+| 2 | From the first row, Tab 30 times, then Shift+Tab 30 times | The row with the focus is never under the foot or the top bar |
+
+</details>
+<details>
+<summary>K191. A scan keeps the scroll of an opened Kit</summary>
+
+**Why:** the page would jump back while a person reads another part of the Kit<br>
+**Test:** `test_kits_opened.py::test_a_scan_keeps_the_scroll_away_from_the_opened_kits_row_in_focus`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K172, at 1280 px. Tab to a row, then scroll to the middle | The row is out of view |
+| 2 | Let a scan end | The page is drawn again; the row still has the focus and the page does not scroll |
+
+</details>
+<details>
+<summary>K173. Reduced motion changes an opened Kit at once</summary>
+
+**Why:** a person who asked for less motion would still get it<br>
+**Test:** `test_kits_opened.py::test_reduced_motion_changes_an_opened_kit_at_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, on Codex, with reduced motion on. Press a skill's plus | The arrow is a check at once; nothing animates |
+
+</details>
+<details>
+<summary>K174. Only an opened Kit wraps a long name</summary>
+
+**Why:** two names that differ at the end would look the same, or the short lists would grow<br>
+**Test:** `test_kits_opened.py::test_only_an_opened_kit_wraps_a_long_name`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114 with one skill whose name has 60 letters, also in Claude Code. Open the Kit on Codex | The name is whole, on two lines |
+| 2 | Back; Claude Code; **New Kit** | The name is on one line and ends in "…" |
+| 3 | Library: press Claude Code, then Codex | The same in the comparison |
+
+</details>
+<details>
+<summary>K175. The open tray leaves the foot free</summary>
+
+**Why:** the tray would hide the foot's words and **Select all**<br>
+**Test:** `test_kits_opened.py::test_the_open_tray_leaves_the_foot_free`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114 with 2 and with 30 skills, at 390 × 844 and 1280 × 800. Check tidy and fmt; **Preview (2)**. Scroll to the top, then to the end | The foot stands whole above the tray at both; no piece of a row shows under it |
+| 2 | Tab through the rows, then to **Select all** | The row with the focus is never under the foot or the tray |
+| 3 | Click **Select all** (**Clear selection** with 2 skills) | It works |
+
+</details>
+<details>
+<summary>K176. A link in the address closes the built Kit's Details</summary>
+
+**Why:** Details of another Kit would stand beside the link<br>
+**Test:** `test_kits_opened.py::test_a_link_in_the_address_closes_the_built_kits_details`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with a private skill in the Kit and its Details open. Put `#kit=someone/<id>` in the address | **Kit link** has the focus; the Details are closed |
+| 2 | **Kits** | The built Kit waits on the shelf with its item |
+
+</details>
+<details>
+<summary>K177. A double click on Open reads a link once</summary>
+
+**Why:** one double click would contact GitHub twice<br>
+**Test:** `test_kits_opened.py::test_a_double_click_on_open_reads_a_link_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158, a link in the field. Double-click **Open**; the answer comes between the clicks | One request to read the link |
+| 2 | Click **Open** again | It is read again |
+
+</details>
+<details>
+<summary>K178. A file that cannot be read leaves the link field</summary>
+
+**Why:** a person would lose the link though no file took its place<br>
+**Test:** `test_kits_opened.py::test_a_file_that_cannot_be_read_leaves_the_link_field`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158, a link's rows in. **Replace file…** with a file that cannot be read | "Could not read this file."; **Kit link** still holds the link |
+| 2 | **Open** | The link is read again |
+
+</details>
+<details>
+<summary>K179. A plus pressed as the tray comes is picked</summary>
+
+**Why:** the foot would move under the pointer and the press would be lost<br>
+**Test:** `test_kits_opened.py::test_a_plus_pressed_as_the_tray_comes_is_picked`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114 with 30 skills, at 1280 × 844. Check two; **Preview (2)**, with its answer held. Hold the mouse down on a plus right over the foot; let the answer in | The tray comes; the foot does not move |
+| 2 | Let the mouse go | The skill is picked; then the foot stands above the tray |
+
+</details>
+<details>
+<summary>K180. Select all pressed as the toast goes selects</summary>
+
+**Why:** the foot would move under the pointer and nothing would be picked<br>
+**Test:** `test_kits_opened.py::test_select_all_pressed_as_the_toast_goes_selects`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K179. Add one skill with **Apply**. Hold the mouse down on **Select all** until the toast has gone; let go | The 29 Missing skills are picked |
+
+</details>
+<details>
+<summary>K192. A plus held while a change lands is picked</summary>
+
+**Why:** a skill picked right after **Apply** or **Undo** would be lost<br>
+**Test:** `test_kits_opened.py::test_a_plus_held_while_a_change_lands_is_picked`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K179, one skill in the tray. **Apply**, with its answer held. Hold the mouse down on a plus; let the answer in; when the toast is there, let the mouse go | That skill is picked; the added one says "Already here" |
+| 2 | The same with the toast's **Undo** | That skill is picked; the added one has its plus again |
+
+</details>
+<details>
+<summary>K182. The foot asks for nothing while an Apply runs</summary>
+
+**Why:** it would ask a person to apply what they just applied, and a screen reader would say it<br>
+**Test:** `test_kits_opened.py::test_the_foot_asks_for_nothing_while_an_apply_runs`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114. Add one skill with **Apply**; read every word the foot says until the toast is there | Never "Apply or cancel the changes in preview first." |
+
+</details>
+<details>
+<summary>K183. The second click of a double click picks nothing</summary>
+
+**Why:** a double click on **Cancel** would pick a skill nobody chose, and drop the check<br>
+**Test:** `test_kits_opened.py::test_the_second_click_of_a_double_click_picks_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K179, at 390 × 844, one skill in the tray. Double click the tray's **Cancel**, so that a plus is under the second click | Only the first skill is picked, and it still says "Checked" |
+| 2 | The second click of a double click on **Select all**; then a click of its own there and on a plus | Nothing changes; then each counts |
+
+</details>
+<details>
+<summary>K184. A held Enter on back opens no file chooser</summary>
+
+**Why:** one long press would open a file chooser nobody asked for<br>
+**Test:** `test_kits_opened.py::test_a_held_enter_on_back_opens_no_file_chooser`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open. Hold Enter down on **Kits** over the title; let go | The shelf, with the focus on **Open a Kit…**; no file chooser |
+| 2 | Enter | The file chooser opens |
+
+</details>
+<details>
+<summary>K185. An Apply that was off at the press writes nothing</summary>
+
+**Why:** a change would be written from a preview nobody has seen<br>
+**Test:** `test_kits_opened.py::test_an_apply_that_was_off_at_the_press_writes_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, tidy in the tray. Cursor gets a tidy of its own; **Apply**; take that tidy away; **Rescan** | The bar says **Preview again** |
+| 2 | **Preview again**, with its answer held. Hold the mouse, or Space, down on **Apply** while it is off; let the answer in; let go | **Apply** is on; nothing is written |
+| 3 | Press **Apply** again | One write; **Undo** shows |
+
+</details>
+<details>
+<summary>K186. An Open that was off at the press reads nothing</summary>
+
+**Why:** a press on a button that is off would contact GitHub again<br>
+**Test:** `test_kits_opened.py::test_an_open_that_was_off_at_the_press_reads_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158. Open a link, with its read held. Hold the mouse, or Space, down on **Open** while it is off; let the read end; let go | One request to read the link; **Open** is on |
+| 2 | Enter in the field, with its read held. Hold the mouse down on **Open** and let go beside it; let the read end; Enter in the field | That Enter reads the link |
+| 3 | Press **Open** again | It reads the link |
+
+</details>
+<details>
+<summary>K187. A demo that answers late offers nothing online</summary>
+
+**Why:** the demo would offer to read a link from GitHub and to add skills<br>
+**Test:** `test_kits_opened.py::test_a_demo_that_answers_late_offers_nothing_online`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86; the page's start read of `/api/about` is held. The shelf; **Open a Kit…**, the file | No **Open a Kit link…**; the Missing skill has no plus, and there is no foot |
+| 2 | Let the read answer | The same |
+| 3 | **Kits** | The shelf, with no **Open a Kit link…** |
+
+</details>
+<details>
+<summary>K188. The link card and the pluses come with a late start</summary>
+
+**Why:** outside the demo they would stay away after a slow start<br>
+**Test:** `test_kits_opened.py::test_the_link_card_and_the_pluses_come_with_a_late_start`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158; the page's start read of `/api/about` is held. The shelf, the focus on **Open a Kit…** | No **Open a Kit link…** |
+| 2 | Let the read answer, or fail | **Open a Kit link…** comes; the focus stays |
+| 3 | The same with the Kit file open | The Missing skill's plus comes in place, and a press picks it |
+
+</details>
+<details>
+<summary>K189. The client choice follows the clients Kitden reads</summary>
+
+**Why:** a client just turned on could not be chosen until the file was opened again<br>
+**Test:** `test_kits_opened.py::test_the_client_choice_follows_the_clients_kitden_reads`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114, Cursor turned off under **Clients**. Open the Kit on Codex | The choice has Claude Code and Codex |
+| 2 | Turn Cursor on | Cursor joins the choice; the Kit is still compared with Codex |
+| 3 | **Cursor**; turn Cursor off | "Cursor is turned off in Kitden."; no client is chosen in its place |
+| 4 | **Codex** | Its rows |
+| 5 | **Open a Kit link…**, the focus on **Codex**; Cursor is turned on elsewhere | Cursor joins the choice; the focus stays |
 
 </details>
 

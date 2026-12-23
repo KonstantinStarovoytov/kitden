@@ -1238,10 +1238,10 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 .seg.sm { justify-self: start; }
 .seg.sm button { padding: 3px 8px; font-size: 11px; }
 .add-list { display: flex; flex-direction: column; gap: 8px; }
-/* The Kit panel (kits.js): its project menu (parts.js projectMenu, framed as a control here, its
-   menu as wide as the panel) and client pill over the rows. A row only reads: no hover, no grab, and
-   its name wraps. While a comparison runs, or after the setup was read again, the rows fade. */
-.kit-target { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* A Kit's review (kit-share.js) and the chooser before it (library.js), whose project menu (parts.js
+   projectMenu) is framed as a control here, as wide as the panel. A row only reads: no hover, no
+   grab, and its name wraps. While the review is asked, or after the setup was read again, the rows
+   fade. */
 .kit-where { flex: 1 1 160px; margin-left: 0; max-width: 100%; }
 .kit-where .where-pick { flex: 1; }
 .kit-where .where { flex: 1; max-width: 100%; border: 1px solid var(--wire); background: var(--panel-raised); }
@@ -1254,7 +1254,7 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 .kit-list.kit-wait, .kit-list.kit-stale { opacity: .55; }
 .kit-note, .kit-say { margin: 0; }
 /* A file or an answer the panel cannot use: the Add forms' error tone. */
-.kit-note.error, .kit-say.error { color: var(--lamp-warn); }
+.kit-note.error, .kit-say.error, .kit-room-line.error { color: var(--lamp-warn); }
 /* A Kit's review (kit-share.js): Download, Share link and Edit Kit side by side, in a foot that sticks
    to the bottom of the panel's scroller (the floating panel scrolls as a whole, the drawer its
    body), in the panel's background with a line above. It covers the scroller's bottom padding
@@ -1274,14 +1274,8 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 .kit-list .res .tx > .kit-more { margin-top: 4px; }
 /* A Kit row only reads, so its words can be selected (a row that adds cannot be). */
 .kit-list .res:not(.off) { user-select: text; -webkit-user-select: text; }
-/* A missing skill's tick sits after its status; a checked row's result under its words. */
-.kit-tick { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: -4px -4px -4px 0; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; }
-.kit-tick:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
-.kit-tick:disabled { cursor: default; opacity: .5; }
-.kit-tick.on .chk { background: var(--route); border-color: var(--route); }
-.kit-tick.on .chk .ic { opacity: 1; transform: none; }
-.kit-row:has(.kit-result) { flex-wrap: wrap; }
-.kit-result { display: grid; gap: 4px; flex: 1 0 100%; min-width: 0; padding-left: 38px; }
+/* What a check said of an opened Kit's row (kits.js resultBlock). */
+.kit-result { display: grid; gap: 4px; min-width: 0; }
 .kit-result .kit-why { color: var(--lamp-warn); }
 .kit-more > summary { cursor: pointer; font-size: 11px; color: var(--ink-2); }
 .kit-more { display: grid; gap: 4px; min-width: 0; }
@@ -1974,6 +1968,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-shelf + h2 { margin-top: 22px; }
 .kit-shelf > .sk { height: 68px; border-radius: 10px; }
 .kit-shelf-box > p { margin: 0 0 10px; }
+.kit-shelf-box + .kit-shelf { margin-top: 12px; }
 .kit-card { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 68px; padding: 0 14px; border: 1px solid var(--wire); border-radius: 10px; background: var(--panel); color: var(--ink); text-align: left; cursor: pointer; transition: border-color var(--t-fast) ease, transform 160ms var(--ease-out); }
 .kit-card:hover { border-color: color-mix(in srgb, var(--route) 40%, var(--wire)); }
 .kit-card:active { transform: scale(0.985); }
@@ -1993,9 +1988,9 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-mirror { max-width: 720px; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr); }
 .kit-mirror > .mirror-client { gap: 8px; font-size: 14px; font-weight: 600; }
 .kit-mirror > .mirror-client::after { content: none; }
-.kit-mirror > .mirror-cell { min-height: 38px; gap: 9px; padding: 5px 11px; font-size: 13px; }
+.kit-mirror .mirror-cell { min-height: 38px; gap: 9px; padding: 5px 11px; font-size: 13px; }
 /* A row reached by Tab stops clear of the top bar and of the foot (--kit-foot: kits-builder.js). */
-.kit-mirror button { scroll-margin-block: 76px calc(var(--kit-foot, 60px) + 28px); }
+.kit-mirror :is(button, summary, a) { scroll-margin-block: 76px calc(var(--kit-foot, 60px) + 28px); }
 /* The Kit's name is the title, edited in place; the line under it is always there. */
 .kits-name { margin-bottom: 0; }
 .kits-name > h1, .kits-name input { min-width: 0; max-width: 100%; }
@@ -2032,6 +2027,45 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-build-foot .btn[aria-disabled="true"] { cursor: default; opacity: .5; }
 .kit-build-foot > .kit-check { padding-top: 10px; font-size: 12px; }
 .kit-link-fact { flex-basis: 100%; margin: -4px 0 4px; text-align: right; }
+/* An opened Kit (kits-opened.js): the Kit on the left, the client on the right. The list and its rows
+   are boxes for a screen reader only. A name that does not fit wraps: it may differ at its end. */
+.kits-opened-head { margin-bottom: 0; }
+.kits-opened-head > h1 { min-width: 0; overflow-wrap: anywhere; }
+.kits-opened-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.kits-opened-say { min-height: 18px; margin: 4px 0 8px; font-size: 12px; line-height: 18px; }
+/* A Kit link's field and Open, with the words about GitHub under them. */
+.kits-link { max-width: 720px; margin-bottom: 0; }
+.kits-link > .grow { flex-basis: 200px; }
+.kits-link > p { flex-basis: 100%; margin: -6px 0 0; font-size: 12px; }
+.kits-link .btn[aria-disabled="true"] { cursor: default; opacity: .5; }
+.kit-items, .kit-item { display: contents; }
+.kit-items .mirror-cell > .cut { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+/* Rows of an older setup, or asked for again. */
+.kit-item > * { transition: opacity var(--t-fast) ease; }
+.kit-old .kit-item > * { opacity: .55; }
+.kit-items .mirror-cell { align-self: stretch; text-align: left; }
+.kit-items .mirror-cell > .ic { flex: none; }
+.kit-kind { flex: none; display: grid; color: var(--ink-3); }
+.kit-sign { display: grid; place-items: center; color: var(--ink-3); }
+.kit-sign.warn, .kit-items .mirror-note.warn { color: var(--lamp-warn); }
+.mirror-cell > .kit-sign { flex: none; margin-left: auto; }
+.kit-items .mirror-note, .kit-flat { min-width: 0; font-size: 12px; color: var(--ink-3); overflow-wrap: anywhere; }
+/* A checked row's word stands under the client's cell; its Details, or why it did not pass, take the
+   whole width. */
+.kit-item-state { grid-column: 3; margin: 0; font-size: 12px; color: var(--route); }
+.kit-items .kit-result { grid-column: 1 / -1; padding-bottom: 8px; font-size: 12px; }
+.kit-whole { font-size: 12px; overflow-wrap: anywhere; }
+/* The foot stands above the tray's bar or a toast (--dock-room), and a row reached by Tab above both.
+   In a short window it stays at the end: over the bar it would leave no room for the rows. */
+.kit-items :is(button, summary, a) { scroll-margin-bottom: calc(var(--kit-foot, 60px) + var(--dock-room, 0px) + 28px); }
+@media (min-height: 640px) {
+  .kits-opened-foot { bottom: var(--dock-room, 0px); }
+  /* No pieces of rows show under the foot, around the bar. */
+  .kits-opened-foot::after { content: ""; position: absolute; inset: 100% 0 auto; height: var(--dock-room, 0px); background: var(--canvas); }
+}
+/* Many references scroll in the foot: the rows stay in sight over it. */
+.kit-refs { max-height: 40vh; overflow: auto; }
+.kit-steps { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }
 /* A picked row's Details (kits-details.js): each file's name over its text. */
 .kit-row-part { display: grid; justify-items: start; gap: 16px; min-width: 0; }
 .kit-row-part > .fold, .kit-row-part > .tech, .kit-row-part > .kit-texts { justify-self: stretch; min-width: 0; }
@@ -2045,10 +2079,10 @@ html.map-entrance::view-transition-new(page) { animation: none; }
   .kit-room-line { grid-area: 1 / 1 / auto / span 2; }
   .kit-foot-row > .ghost { grid-area: 1 / 3; justify-self: end; margin-right: -9px; }
   .kit-foot-row > .primary { grid-column: 3; }
-  .kit-link-fact { grid-column: 1 / -1; text-wrap: balance; }
+  .kit-link-fact, .kit-steps { grid-column: 1 / -1; text-wrap: balance; }
 }
 /* Too narrow for the three controls side by side: Include files stands over the two buttons. */
 @container kit-foot (max-width: 299.98px) { .kit-files-switch { grid-column: 1 / -1; } }
-@media (max-width: 900px) { .kit-mirror button { scroll-margin-top: 110px; } }
+@media (max-width: 900px) { .kit-mirror :is(button, summary, a) { scroll-margin-top: 110px; } }
 @media (max-width: 519.98px) { .kit-shelf { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { #main[data-place="kits"] *, #main[data-place="kits"] ::before, #main[data-place="kits"] ::after { transition: none; } }

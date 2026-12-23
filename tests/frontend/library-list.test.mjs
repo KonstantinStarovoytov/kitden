@@ -108,6 +108,8 @@ globalThis.fetch = (url) => {
 const { hiddenClients, listRows, loadLibrary, loadLibraryFor, renderLibrary, setHidden } = await import('../../src/kitden/web/static/js/library.js');
 const { libraryThing, onLibrarySelect } = await import('../../src/kitden/web/static/js/library-map.js');
 const { data, freshness, go, hashFor, parseHash, setRenderer, state } = await import('../../src/kitden/web/static/js/store.js');
+data.demo = false; // the page knows that this is not the demo
+
 const { setHint } = await import('../../src/kitden/web/static/js/parts.js');
 
 // The medium sample, cut short: the List's answer (views/library.py library_list) and the map's
@@ -2731,112 +2733,5 @@ test('a pick outside the task on is checked too; an open review closes when a pi
     assert.equal(route.asks.length, 1);
   } finally {
     await endReview(route);
-  }
-});
-
-// Open a Kit… (kits.js kitEntry) in the real panel: a read opens the Kit only while its pick is the
-// newest and the same Add panel is still open. A close keeps the drawer's children mounted.
-test('Open a Kit…: only the newest pick opens, and none after the Add panel closed or was opened again', async () => {
-  const { kitEntry } = await import('../../src/kitden/web/static/js/kits.js');
-  const { closePanel, openPanel, panelState } = await import('../../src/kitden/web/static/js/panel.js');
-  // A picked file whose read the test ends later: `give(text)` or `fail()`.
-  const slowFile = () => {
-    let give;
-    let fail;
-    const bytes = new Promise((resolve, reject) => { give = resolve; fail = reject; });
-    return { file: { size: 10, arrayBuffer: () => bytes }, give: (text) => give(new TextEncoder().encode(text).buffer), fail: () => fail(new Error('gone')) };
-  };
-  const addPanel = (opened) => {
-    const [open, ...rest] = kitEntry({ open: (result) => opened.push(result) });
-    const input = rest.at(-1);
-    const body = element('DIV');
-    body.append(open, input);
-    panelState.current = { type: 'library-add' };
-    openPanel([body], { instant: true });
-    return { open, pick: (one) => { input.files = [one.file]; for (const fn of input.listeners.change) fn(); } };
-  };
-  try {
-    for (const late of ['text', 'error']) {
-      // A newer pick wins, whichever way the older read ends.
-      const opened = [];
-      const panel = addPanel(opened);
-      const a = slowFile();
-      const b = slowFile();
-      panel.pick(a);
-      panel.pick(b);
-      b.give('B');
-      await flush();
-      if (late === 'text') a.give('A');
-      else a.fail();
-      await flush();
-      assert.deepEqual(opened, [{ text: 'B' }], late);
-      // Closed while read: the button is still in the drawer, and nothing opens.
-      const shut = [];
-      const again = addPanel(shut);
-      const c = slowFile();
-      again.pick(c);
-      closePanel({ instant: true, focus: false });
-      assert.ok(again.open.isConnected, late);
-      if (late === 'text') c.give('C');
-      else c.fail();
-      await flush();
-      assert.deepEqual(shut, [], late);
-      // Closed and opened again while read: the old read opens nothing.
-      const old = [];
-      const first = addPanel(old);
-      const d = slowFile();
-      first.pick(d);
-      closePanel({ instant: true, focus: false });
-      addPanel([]);
-      if (late === 'text') d.give('D');
-      else d.fail();
-      await flush();
-      assert.deepEqual(old, [], late);
-      closePanel({ instant: true, focus: false });
-    }
-  } finally {
-    closePanel({ instant: true, focus: false });
-    drawer.replaceChildren();
-  }
-});
-
-// Open a Kit link… (kits.js openKit with a link) in the real panel: the field and the source agree.
-test('Open a Kit link: an edit drops what was read, a picked file empties the field, and so does a close', async () => {
-  const { openKitLink } = await import('../../src/kitden/web/static/js/kits.js');
-  const { closePanel } = await import('../../src/kitden/web/static/js/panel.js');
-  const before = globalThis.fetch;
-  const sent = [];
-  globalThis.fetch = (url, init = {}) => (String(url).startsWith('/api/kits/')
-    ? new Promise((done) => sent.push({ path: String(url), body: JSON.parse(init.body), answer: (status, json) => done({ ok: status === 200, status, json: async () => json }) }))
-    : before(url, init));
-  const A = 'https://gist.github.com/someone/0123456789abcdef0123';
-  const fieldOf = () => walk(drawer).find((n) => n.dataset.focus === 'kit:link');
-  try {
-    openKitLink(A);
-    await flush();
-    const input = fieldOf();
-    const form = walk(drawer).find((n) => n.tagName === 'FORM');
-    form.listeners.submit[0]({ preventDefault() {} });
-    await flush();
-    assert.deepEqual(sent.map((s) => s.path), ['/api/kits/fetch']);
-    // The person types another link before the first answers: its text is never compared.
-    input.value = `${A}0`;
-    for (const fn of input.listeners.input) fn();
-    sent[0].answer(200, { text: 'OLD-LINK-TEXT' });
-    await flush();
-    assert.ok(!sent.some((s) => s.body.text === 'OLD-LINK-TEXT'));
-    // A picked file is the source now: the field empties.
-    const files = walk(drawer).find((n) => n.tagName === 'INPUT' && n.type === 'file');
-    files.files = [new Blob(['{}'])];
-    for (const fn of files.listeners.change) fn();
-    assert.equal(input.value, '');
-    await flush();
-    input.value = A;
-    closePanel({ instant: true, focus: false });
-    assert.equal(input.value, '');
-  } finally {
-    globalThis.fetch = before;
-    closePanel({ instant: true, focus: false });
-    drawer.replaceChildren();
   }
 });

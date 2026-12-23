@@ -66,7 +66,8 @@ export function setBusy(value) {
 }
 // When the last full reload started, so a skipped rescan can tell whether it was covered;
 // when the last reload with no failed read ended, and whether the latest one had a failure.
-export const freshness = { reloadStartedAt: 0, lastGoodRead: null, lastReadFailed: false };
+// `reloadStart`: which start (readStarts) the last full reload was.
+export const freshness = { reloadStartedAt: 0, reloadStart: 0, lastGoodRead: null, lastReadFailed: false };
 // scope: the project each read was for. readAt: when the last read that worked began (an answer
 // that began before a change was applied may not show it yet).
 // errorScope: the project each failed read was for.
@@ -74,7 +75,7 @@ export const freshness = { reloadStartedAt: 0, lastGoodRead: null, lastReadFaile
 export const data = {
   clients: null, projects: null, overview: null, map: null, gateway: null, changes: null, context: null, contextChat: "", setupServer: null, libraryMap: null,
   progress: null, // where the first scan is, from /api/progress and its events
-  demo: false, // `kitden demo` (/api/about): no catalog and no download is offered
+  demo: null, // `kitden demo` (/api/about): no catalog and no download is offered; null until it is known
   errors: {}, scope: {}, readAt: {}, errorScope: {},
 };
 
@@ -610,23 +611,27 @@ function drawWhenRead() {
   };
 }
 
-// `fn(began)` after each read of everything (reload), with when it began (performance.now()): the
-// Kit panel (kits.js) then says its comparison is older than the setup it shows.
+// `fn(start)` after each read of everything (reload), with which start (readStarts) it was: the
+// Kits page and a Kit review (kit-share.js) then know that their answers are older than the setup.
 const readListeners = new Set();
 export function onRead(fn) {
   readListeners.add(fn);
   return () => readListeners.delete(fn);
 }
 
-// `fn(at)` as a scan or a read of everything starts (performance.now()): a Kit review on screen
-// is then older than the setup (kit-share.js kitReview), before the read ends.
+// `fn(start)` as a scan or a read of everything starts: a Kit review on screen is then older than the
+// setup (kit-share.js kitReview), before the read ends. `start` counts them, 1 for the first: they go
+// by the order of the calls, not by a clock that may tie.
 const startListeners = new Set();
 export function onReadStart(fn) {
   startListeners.add(fn);
   return () => startListeners.delete(fn);
 }
-export function readStarts(at = performance.now()) {
-  for (const fn of [...startListeners]) fn(at);
+let starts = 0;
+export function readStarts() {
+  const start = ++starts;
+  for (const fn of [...startListeners]) fn(start);
+  return start;
 }
 
 // Whether a scan runs (app.js): `asked`, the Rescan button's request is out; `running`, the server
@@ -639,9 +644,9 @@ export const scan = { asked: false, running: false };
 // Everything the current place shows, after a scan or a change (the Library's map only on the
 // Library). Nothing is read for a project no longer on the list.
 export async function reload() {
-  const began = performance.now();
-  freshness.reloadStartedAt = began;
-  readStarts(began);
+  freshness.reloadStartedAt = performance.now();
+  const start = readStarts();
+  freshness.reloadStart = start;
   await loadShared();
   const library = state.view === "library";
   // Context draws a plugin's switches from the Library's map, so it reads that map too.
@@ -657,7 +662,7 @@ export async function reload() {
   // The Library's map counts only while the Library shows: it is not read elsewhere.
   freshness.lastReadFailed = Object.keys(data.errors).some((name) => !LIBRARY_READS.includes(name) || state.view === "library");
   if (!freshness.lastReadFailed) freshness.lastGoodRead = Date.now();
-  for (const fn of [...readListeners]) fn(began);
+  for (const fn of [...readListeners]) fn(start);
 }
 
 // A page's Retry reads everything again, so the rail's time and its note are right after it.

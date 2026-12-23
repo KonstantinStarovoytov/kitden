@@ -7,6 +7,7 @@ import { loadLibrary, morphOnNextRender } from "./library.js";
 import { fold, transition } from "./motion.js";
 import { closePanel, drawQuietly, header, hideToast, isPanelOpen, openPanel, panelState, toast } from "./panel.js";
 import { allPutBack, baseNames, byClientOrder, callout, changeTitle, checkBox, CLIENT_ORDER, diffCounts, mark, movedNames, notesSection, PLACE_IN_TITLE, possessive, ruleText, rulesText, skillRemoval, socket, strictText, targetWords } from "./parts.js";
+import { afterPress } from "./press.js";
 import { busy, data, gatewayShows, reload, render, setBusy, state } from "./store.js";
 import { projectLabel } from "./tools.js";
 import { addToTray, changeOutcome, checkTrayStale, onTray, ruleState, takeOut, tray, undone, writing } from "./tray.js";
@@ -547,17 +548,19 @@ export async function reloadAll() {
 }
 
 // The page shows the effect where it happened: the Library morphs its cells, every other
-// place cross-fades to its new state.
+// place cross-fades to its new state. Kits draws once a press under way is over: a skill may be
+// picked while a change is written, and a cross-fade or a draw then would lose that press.
 export function showEffect() {
   if (state.view === "library") morphOnNextRender();
-  if (drawsInPlace()) render();
+  if (state.view === "kits") afterPress(render);
+  else if (drawsInPlace()) render();
   else transition(render);
 }
 
 // The Library morphs its cells, the Gateway map lands its rows (gateway.js landRows), the
 // Overview's card leaves or comes back, a Changes row draws its Undo (changes.js) and Context
 // draws again in place: each is the one motion of the change, so none cross-fades the page too.
-// Other places cross-fade.
+// Kits draws in its own time (showEffect). Other places cross-fade.
 function drawsInPlace(view = state.view, mode = gatewayShows.mode) {
   return view === "library" || view === "overview" || view === "context" || view === "changes" || (view === "gateway" && mode === "map");
 }

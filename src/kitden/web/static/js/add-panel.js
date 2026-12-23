@@ -120,7 +120,7 @@ function addParts(config, rows, retry) {
 }
 
 // The pill (All, then one choice per kind): `pick(kind)` on a press; the raised mark glides to it
-// in 280 ms (motion.js glide), and starts in place. The Kit panel's client pill is one too: it
+// in 280 ms (motion.js glide), and starts in place. The Kits page's client pill is one too: it
 // starts on `start` and has its own glide `key`.
 export function kindPill(choicesOf, pick, { start = "all", key = "add-kind" } = {}) {
   const node = el("div", "seg sm");

@@ -83,6 +83,7 @@ globalThis.document = {
 };
 
 const { hideToast, makeRoom, onToastGone, toast } = await import('../../src/kitden/web/static/js/toast.js');
+const { startPresses } = await import('../../src/kitden/web/static/js/press.js');
 const dock = pages['#dock'];
 
 const toastNode = () => dock.children.find((node) => node.classList.contains('toast')) || null;
@@ -313,6 +314,25 @@ test('the page keeps room under the toast and gives it back when the dock is emp
   hideToast();
   assert.equal(room(), '98px', 'the room stays while it leaves');
   t.mock.timers.tick(160);
+  assert.equal(room(), undefined);
+});
+
+test('the room changes only after a press under way, to the latest size', async () => {
+  fresh();
+  const heard = {};
+  startPresses({ addEventListener: (type, fn) => { heard[type] = fn; } });
+  heard.pointerdown({ button: 0 });
+  toast('Applied', () => {}, { ok: true });
+  assert.equal(room(), undefined);
+  toastNode().height = 52;
+  makeRoom();
+  assert.equal(room(), undefined);
+  toastNode().height = 45; // a size on its way, in an animation: not the dock's own
+  heard.pointerup({});
+  assert.equal(room(), undefined, 'the click comes first');
+  await new Promise((done) => setTimeout(done, 5));
+  assert.equal(room(), '98px');
+  hideToast({ now: true });
   assert.equal(room(), undefined);
 });
 

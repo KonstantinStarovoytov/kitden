@@ -108,18 +108,20 @@ revision; anything else is refused before any request. That address is
 host, scheme, port, path or query can be reached, whatever is pasted, put in the page's address
 or sent to the route. It sends one GET with no cookie, sign-in or token, follows no redirect,
 keeps the certificate check, reads at most 2 MiB and one byte, and refuses a body cut short of its
-declared length, a length that is not a number, or two lengths that differ. The page gets its
-answer within 20 seconds; a read that hangs longer keeps the one slot until it ends, and links
-opened meanwhile are refused. The page sends none while one is out. Never in the demo. The text
-goes through the same checks as a Kit file opened from disk and is shown only as text. The page
-shows fixed words for every failure, never what the server said.
+declared length, a length that is not a number, or two lengths that differ. Kitden's server waits
+up to 20 seconds for the read, then answers that it failed; a read that hangs longer keeps the
+one slot until it ends, and links opened meanwhile are refused. The page sets no time limit of its
+own: it waits for that answer, and sends no other link while one is out. Never in the demo. The
+text goes through the same checks as a Kit file opened from disk and is shown only as text. When
+the gist cannot be read, the page shows Kitden's own fixed words, never what the gist service said.
 
-Kitden writes the link nowhere on disk and logs it nowhere; the page holds it in the field until
-the drawer closes or the link is edited. `kitden open <link>` passes it in the address's `#`
-part, which the browser does not send to the page's server; the page removes it from the
-address, also when it is put there later. Your shell history keeps the `kitden open <link>`
-command, and your browser's history may keep the address it opened. After **Share link**, your
-clipboard holds the link until you copy something else.
+Kitden writes the link nowhere on disk and logs it nowhere; the page holds it and the Kit's
+text until the opened Kit is left or a file takes its place. [PRIVACY.md](PRIVACY.md) says what
+it holds while another file or link is read. `kitden open <link>` passes it in the address's `#` part, which the
+browser does not send to the page's server; the page removes it from the address, also when it
+is put there later. Your shell history keeps the `kitden open <link>` command, and your
+browser's history may keep the address it opened. After **Share link**, your clipboard holds
+the link until you copy something else.
 
 ## What happens next
 

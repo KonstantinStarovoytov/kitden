@@ -846,6 +846,37 @@ test('a toast that comes while a row slides out stays when the row has gone', as
   reduce(true);
 });
 
+// The bar still shows the row that goes, so a press then would write what was not seen.
+test('Apply writes nothing while a row slides out, also when the new preview is there', async () => {
+  const press = (node, event) => node.listeners[event].forEach((listener) => listener({ button: 0, detail: 1, preventDefault() {} }));
+  const applies = () => posted().filter((url) => url.endsWith('/apply')).length;
+  await fresh();
+  reduce(false);
+  queue(PREVIEW, previewed('c1'), previewed('c2'), previewed('c3'), previewed('c4'));
+  await addToTray(add('github'));
+  await addToTray(add('neon'));
+  await addToTray(add('slack'));
+  await button(named(bar(), 'tray-list')[0].children[0], 'Take it out of the preview').click();
+  assert.deepEqual([tray.change.id, named(bar(), 'tray-list')[0].children.length], ['c4', 3]);
+  const apply = button(bar(), 'Apply all');
+  // A whole press, a screen reader's click, and a press that ends after the row has gone.
+  press(apply, 'pointerdown');
+  press(apply, 'click');
+  press(apply, 'click');
+  press(apply, 'pointerdown');
+  await sleep(220);
+  assert.equal(named(bar(), 'tray-list')[0].children.length, 2);
+  press(apply, 'click');
+  await settle();
+  assert.deepEqual([applies(), tray.phase], [0, 'ready']);
+  reduce(true);
+  queue('/api/changes/c4/apply', verified('c4'));
+  press(apply, 'pointerdown');
+  press(apply, 'click');
+  await settle();
+  assert.equal(applies(), 1);
+});
+
 test('a failed Apply stays in the bar, shakes it and puts focus on Try again', async () => {
   await fresh();
   queue(PREVIEW, previewed('c1'), previewed('c2'));
@@ -1591,4 +1622,88 @@ test('a partial apply toasts only what it wrote and keeps the waiting row in the
   hideToast();
   await settle();
   assert.ok(button(bar(), 'Add token'));
+});
+
+// Focus can come to Apply while the key that asked for the preview is still down: its repeats must
+// not write anything.
+test('a held key does not press Apply', async () => {
+  const key = (node, name, repeat) => {
+    let stopped = false;
+    for (const listener of node.listeners.keydown || []) listener({ key: name, repeat, preventDefault() { stopped = true; } });
+    return stopped;
+  };
+  await fresh();
+  queue(PREVIEW, previewed('c1'), previewed('c2'));
+  for (const [name, label] of [['github', 'Apply'], ['docs', 'Apply all']]) {
+    await addToTray(add(name));
+    await settle();
+    const apply = button(bar(), label);
+    for (const pressed of ['Enter', ' ']) {
+      assert.equal(key(apply, pressed, true), true, `${label}: a repeated "${pressed}"`);
+      assert.equal(key(apply, pressed, false), false, `${label}: a first "${pressed}"`);
+    }
+    assert.equal(key(apply, 'Tab', true), false);
+  }
+  assert.deepEqual(posted().filter((url) => url.endsWith('/apply')), []);
+});
+
+// The bar can come up under the pointer: the second click of a double click on Preview lands on Apply.
+test('the second click of a double click does not press Apply', async () => {
+  const click = (node, detail) => Promise.all(node.listeners.click.map((listener) => listener({ detail, preventDefault() {} })));
+  const applies = () => posted().filter((url) => url.endsWith('/apply')).length;
+  await fresh();
+  queue(PREVIEW, previewed('c1'), previewed('c2'), previewed('c3'));
+  await addToTray(add('github'));
+  await click(button(bar(), 'Apply'), 2);
+  await addToTray(add('docs'));
+  for (const detail of [2, 3]) await click(button(bar(), 'Apply all'), detail);
+  await settle();
+  assert.deepEqual([applies(), tray.phase], [0, 'ready']);
+  // A click of its own, or a screen reader's (0), acts. Try again goes by the same rule.
+  queue('/api/changes/c2/apply', stale('c2'));
+  await click(button(bar(), 'Apply all'), 1);
+  await settle();
+  assert.deepEqual([applies(), tray.phase], [1, 'failed']);
+  await click(button(bar(), 'Try again'), 2);
+  await settle();
+  assert.equal(tray.phase, 'failed');
+  await click(button(bar(), 'Try again'), 0);
+  await settle();
+  assert.equal(tray.phase, 'ready');
+  queue('/api/changes/c3/apply', verified('c3'));
+  await click(button(bar(), 'Apply all'), 0);
+  await settle();
+  assert.equal(applies(), 2);
+});
+
+// The press began on another preview, or on another word: what is on the button now was not seen.
+test('a press writes only the preview it began on', async () => {
+  const down = (node) => node.listeners.pointerdown.forEach((listener) => listener({ button: 0 }));
+  const click = (node) => Promise.all(node.listeners.click.map((listener) => listener({ detail: 1, preventDefault() {} })));
+  const applies = () => posted().filter((url) => url.endsWith('/apply')).length;
+  await fresh();
+  queue(PREVIEW, previewed('c1'), previewed('c1b'), previewed('c2'));
+  await addToTray(add('github'));
+  // The same row is previewed again under the press: the same button, another change.
+  const apply = button(bar(), 'Apply');
+  down(apply);
+  await addToTray(add('github'));
+  assert.equal(button(bar(), 'Apply'), apply);
+  await click(apply);
+  await settle();
+  assert.deepEqual([applies(), tray.phase], [0, 'ready']);
+  // A press that began on Apply does not press Preview again.
+  down(apply);
+  tray.stale = true;
+  drawTray();
+  await click(button(bar(), 'Preview again'));
+  await settle();
+  assert.equal(tray.stale, true);
+  tray.stale = false;
+  drawTray();
+  queue('/api/changes/c1b/apply', verified('c1b'));
+  down(apply);
+  await click(apply);
+  await settle();
+  assert.equal(applies(), 1);
 });

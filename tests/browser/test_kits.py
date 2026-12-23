@@ -1,11 +1,12 @@
-"""Open a Kit… in the Library's add panel: a Kit file written by the test is compared with one
-project and one client of the demo sample, read-only. The rows come from /api/kits/compare;
-nothing is staged, stored or put in the address. The file the Kits page saves (test_kits_page.py)
-is opened in another home, and Review Kit on the List asks /api/kits/export too."""
+"""A Kit between homes: the file the Kits page saves (test_kits_page.py) is opened in another home
+(test_kits_opened.py), its skills are added and taken away, and Review Kit on the List asks
+/api/kits/export too. The Library's + Add names no Kit. What the Kit tests share is here: the Kit
+files, the sandbox homes and GitHub's table."""
 
 import contextlib
 import json
 import re
+import shutil
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -96,16 +97,6 @@ def open_add(page):
     return panel
 
 
-def pick_file(page, panel, path, label="Open a Kit…"):
-    with page.expect_file_chooser() as chooser:
-        panel.get_by_role("button", name=label).click()
-    chooser.value.set_files(str(path))
-
-
-def rows(panel):
-    return panel.get_by_role("list", name="Kit items").get_by_role("listitem")
-
-
 def drawn(page) -> None:
     """Wait until the Library has stopped drawing. Each late read puts new buttons in its head,
     and a press during which its button is replaced is no click (seen in WebKit)."""
@@ -120,75 +111,13 @@ def drawn(page) -> None:
         assert time.monotonic() < deadline, "the page kept drawing"
 
 
-def pick_page_project(page, demo, name: str):
-    """The page's own project, by the address, as Back or a link sets it. The top bar's menu is
-    drawn again while the first reads end, which can close it under a test's press (seen in
-    Firefox); the Kit panel's own menu is tested by pressing it."""
-    projects = page.request.get(f"{origin(demo)}/api/projects").json()
-    project = next(p["id"] for p in projects if p["path"].endswith(f"/{name}"))
-    page.evaluate(f"location.hash = '#library?project={project}'")
-    expect(page.locator("#where-picked")).to_have_text(name)
-
-
-def pick_project(panel, name: str):
-    panel.locator("#kit-where").click()
-    panel.get_by_role("option", name=re.compile(rf"^{name}\b")).click()
-
-
-def test_a_kit_compares_with_a_project_and_keeps_every_row(page, kit_file):
-    sent = asked(page)
-    panel = open_add(page)
-    pick_file(page, panel, kit_file)
-    expect(panel.get_by_role("heading", name="Compare a Kit")).to_be_visible()
-    # All projects is not a place to compare: the panel asks for one and sends nothing.
-    expect(panel.locator(".kit-note")).to_have_text("Choose a project.")
-    expect(panel.locator("#kit-where .where-name")).to_have_text("—")
-    assert sent == []
-    pick_project(panel, "atlas")
-    expect(rows(panel)).to_have_count(len(ROWS))
-    expect(panel.locator(".kit-list")).not_to_have_class(re.compile("kit-wait"))
-    # File order, every row kept: the conflict, the missing skill, the plugin and the server.
-    names = [r.locator("b").inner_text() for r in rows(panel).all()]
-    assert names == ROWS
-    brandkit = rows(panel).nth(1)
-    expect(brandkit).to_contain_text("Multiple copies")
-    expect(brandkit).to_contain_text("Skill · More than one skill here has this name.")
-    expect(rows(panel).nth(3)).to_contain_text("Missing")
-    expect(rows(panel).nth(4)).to_contain_text("Plugin · Plugins are not checked here.")
-    expect(rows(panel).nth(4)).to_contain_text("Review separately")
-    expect(rows(panel).nth(5)).to_contain_text("MCP server · Servers are not checked here.")
-    expect(panel.locator(".kit-list")).to_have_attribute("data-look", "conflict")
-    # A row only reads: its words can be selected and copied.
-    picked = "n => getComputedStyle(n).userSelect || getComputedStyle(n).webkitUserSelect"
-    assert rows(panel).nth(5).evaluate(picked) in ("text", "auto")
-    # The request reached the route as JSON, with the file's text as it was written.
-    body = sent[-1].post_data_json
-    assert sent[-1].headers["content-type"] == "application/json"
-    assert body["client"] == "claude_code" and body["text"] == kit_file.read_text()
-    # Nothing to add, nothing promised.
-    expect(panel.get_by_role("button", name=re.compile("Add|Preview|Install"))).to_have_count(0)
-    # Another project in the panel compares again; the page's own project stays.
-    pick_project(panel, "web")
-    expect(brandkit).not_to_contain_text("Multiple copies")
-    expect(panel.locator(".kit-list")).to_have_attribute("data-look", "partial")
-    assert sent[-1].post_data_json["project"] != body["project"]
-    expect(page.locator("#where-picked")).to_have_text("All projects")
-    # Another client compares again.
-    panel.get_by_role("group", name="Client").get_by_role("button", name="Codex").click()
-    expect(panel.locator(".kit-list")).not_to_have_class(re.compile("kit-wait"))
-    assert sent[-1].post_data_json["client"] == "codex"
-    expect(page.locator("#dock").get_by_role("button", name="Apply")).to_be_hidden()
-
-
-def test_a_cancelled_pick_leaves_the_add_panel_as_it_was(page):
-    sent = asked(page)
-    panel = open_add(page)
-    with page.expect_file_chooser():
-        panel.get_by_role("button", name="Open a Kit…").click()
-    # No file chosen: the add panel stays, nothing is asked.
-    expect(panel.get_by_role("heading", name="Add a plugin or skill")).to_be_visible()
-    expect(panel.get_by_role("button", name="Open a Kit…")).to_be_visible()
-    assert sent == []
+def test_the_add_panel_has_no_kit_entry(browser, kit_site):
+    # Not the demo: only here the old panel had both entries.
+    with kit_tab(browser, kit_site) as page:
+        panel = open_add(page)
+        expect(panel.get_by_role("button", name="Add a marketplace…")).to_be_visible()
+        expect(panel.get_by_role("button", name=re.compile("Open a Kit"))).to_have_count(0)
+        expect(panel.locator('input[type="file"]')).to_have_count(0)
 
 
 def tab_to(page, test: str, limit: int = 80) -> None:
@@ -202,115 +131,6 @@ def tab_to(page, test: str, limit: int = 80) -> None:
         ):
             return
     raise AssertionError(f"Tab never reached: {test}")
-
-
-def focused_text(page) -> str:
-    return page.evaluate("document.activeElement.innerText || document.activeElement.textContent")
-
-
-def test_keys_only_open_pick_read_the_rows_and_escape_back(page, kit_file):
-    page.get_by_role("link", name="Library", exact=True).click()
-    expect(page.get_by_role("button", name=ADD)).to_be_visible()
-    page.locator("body").click(position={"x": 5, "y": 5})
-    tab_to(
-        page, f"a.getAttribute('aria-label') === {json.dumps(ADD)} || a.title === {json.dumps(ADD)}"
-    )
-    page.keyboard.press("Enter")
-    panel = page.locator("#drawer")
-    tab_to(page, "a.textContent === 'On this computer'")
-    page.keyboard.press("Enter")
-    expect(panel.get_by_role("heading", name="Add a plugin or skill")).to_be_visible()
-    tab_to(page, "a.textContent === 'Open a Kit…'")
-    with page.expect_file_chooser() as chooser:
-        page.keyboard.press("Enter")
-    chooser.value.set_files(str(kit_file))
-    expect(panel.get_by_role("heading", name="Compare a Kit")).to_be_visible()
-    tab_to(page, "a.id === 'kit-where'")
-    page.keyboard.press("Enter")
-    page.keyboard.type("atlas")
-    page.keyboard.press("Enter")
-    expect(rows(panel)).to_have_count(len(ROWS))
-    expect(page.locator("#kit-where")).to_be_focused()
-    # The list is one stop; the arrows move through its rows.
-    tab_to(page, "a.getAttribute('role') === 'listitem'")
-    assert focused_text(page).startswith("release-notes")
-    page.keyboard.press("ArrowDown")
-    assert focused_text(page).startswith("brandkit")
-    page.keyboard.press("End")
-    assert focused_text(page).startswith("org.example/reviews")
-    page.keyboard.press("Home")
-    assert focused_text(page).startswith("release-notes")
-    page.keyboard.press("Escape")
-    expect(panel.get_by_role("heading", name="Compare a Kit")).to_have_count(0)
-    expect(page.get_by_role("button", name=ADD)).to_be_focused()
-
-
-def test_an_older_answer_never_replaces_the_newer_rows(page, demo, kit_file):
-    held: list = []
-
-    def hold_first(route):
-        if not held:
-            held.append(route)
-        else:
-            route.continue_()
-
-    page.route(f"**{COMPARE}", hold_first)
-    # Atlas picked on the page: the panel starts on it and asks at once.
-    page.get_by_role("link", name="Library", exact=True).click()
-    pick_page_project(page, demo, "atlas")
-    expect(page.locator("#where-picked")).to_have_text("atlas")
-    panel = open_add(page)
-    # Wait on the request itself: the progress bar shows in the same task as the fetch, before
-    # the route handler has heard of it.
-    with page.expect_request(lambda r: r.url.endswith(COMPARE)) as first:
-        pick_file(page, panel, kit_file)
-    assert first.value.post_data_json["client"] == "claude_code"
-    expect(panel.locator("#kit-where .where-name")).to_have_text("atlas")
-    expect(panel.get_by_role("progressbar", name="Comparing")).to_be_visible()
-    panel.get_by_role("group", name="Client").get_by_role("button", name="Codex").click()
-    expect(rows(panel)).to_have_count(len(ROWS))
-    expect(rows(panel).first).to_contain_text("Missing")
-    # Route events come in order: Codex's answer was let through, so the first one was held
-    # before it, and it is still held.
-    assert len(held) == 1 and held[0].request.post_data_json["client"] == "claude_code"
-    # Any row the late answer draws is seen.
-    page.evaluate(
-        """() => { window.sawOld = false; new MutationObserver(() => {
-          if (document.querySelector('.kit-row b')?.textContent === 'late') window.sawOld = true;
-        }).observe(document.querySelector('.kit-list'), { childList: true, subtree: true }); }"""
-    )
-    late = {"ordinal": 1, "name": "late", "kind": "skill", "key": "here"}
-    with page.expect_response(lambda r: r.url.endswith(COMPARE)) as answer:
-        held[0].fulfill(json={"rows": [{**late, "status": "Already here", "reason": "Late."}]})
-    answer.value.finished()
-    # A newer ask after it: its rows come after the late answer was read.
-    panel.get_by_role("group", name="Client").get_by_role("button", name="Cursor").click()
-    expect(panel.locator(".kit-list")).not_to_have_class(re.compile("kit-wait"))
-    expect(rows(panel)).to_have_count(len(ROWS))
-    assert page.evaluate("window.sawOld") is False
-    expect(panel.locator(".kit-row b", has_text="late")).to_have_count(0)
-
-
-def test_closing_drops_the_kit_and_a_new_open_starts_fresh(page, kit_file):
-    panel = open_add(page)
-    before = page.evaluate("location.hash")
-    pick_file(page, panel, kit_file)
-    pick_project(panel, "atlas")
-    expect(rows(panel)).to_have_count(len(ROWS))
-    panel.get_by_role("button", name="Close").click()
-    expect(panel.get_by_role("heading", name="Compare a Kit")).to_have_count(0)
-    # Nothing about the Kit stays in the address, the history or the browser's storage.
-    assert page.evaluate("location.hash") == before
-    kept = page.evaluate(
-        "JSON.stringify([{...localStorage}, {...sessionStorage}, history.state, location.href])"
-    )
-    for word in ("brandkit", "team-tools", "review-skills", "kitden-kit", "reviews"):
-        assert word not in kept, word
-    # Open again: the add list, then a new Kit asks for its project again.
-    panel = open_add(page)
-    pick_file(page, panel, kit_file)
-    expect(panel.locator(".kit-note")).to_have_text("Choose a project.")
-    expect(rows(panel)).to_have_count(0)
 
 
 @contextlib.contextmanager
@@ -331,69 +151,6 @@ def refusing_tab(browser, demo):
         pytest.fail("The page had errors:\n" + "\n".join(own))
 
 
-def test_an_invalid_file_says_why_and_another_file_replaces_it(browser, demo, kit_file, tmp_path):
-    with refusing_tab(browser, demo) as (page, refused):
-        invalid_then_replaced(page, demo, kit_file, tmp_path)
-        assert [(url.endswith(COMPARE), status) for url, status in refused] == [(True, 422)]
-
-
-def invalid_then_replaced(page, demo, kit_file, tmp_path):
-    sent = asked(page)
-    page.get_by_role("link", name="Library", exact=True).click()
-    pick_page_project(page, demo, "atlas")
-    panel = open_add(page)
-    repeated = tmp_path / "repeated.json"
-    repeated.write_text('{"version": 1, "version": 1, "items": []}')
-    pick_file(page, panel, repeated)
-    expect(panel.locator(".kit-note")).to_have_text("The top level repeats a field.")
-    expect(panel.locator(".kit-note")).to_have_class(re.compile(r"\berror\b"))
-    expect(rows(panel)).to_have_count(0)
-    assert len(sent) == 1
-    # Bad bytes are said at once, with no request.
-    bad = tmp_path / "bad.json"
-    bad.write_bytes(b'{"version": 1, "items": ["\xff"]}')
-    pick_file(page, panel, bad, "Replace file…")
-    expect(panel.locator(".kit-note")).to_have_text("The file is not valid UTF-8.")
-    assert len(sent) == 1
-    pick_file(page, panel, kit_file, "Replace file…")
-    expect(rows(panel)).to_have_count(len(ROWS))
-    expect(panel.locator(".kit-note")).to_be_hidden()
-
-
-def test_a_file_over_2_mib_is_refused_before_it_is_sent(page, demo, kit_file, tmp_path):
-    sent = asked(page)
-    page.get_by_role("link", name="Library", exact=True).click()
-    pick_page_project(page, demo, "atlas")
-    panel = open_add(page)
-    big = tmp_path / "big.json"
-    big.write_text(json.dumps({**KIT, "pad": " " * (2 * 1024 * 1024)}))
-    pick_file(page, panel, big)
-    expect(panel.locator(".kit-note")).to_have_text("The file is larger than 2 MiB.")
-    expect(rows(panel)).to_have_count(0)
-    assert sent == []
-
-
-def test_a_rescan_marks_the_rows_and_compare_again_reads_them(page, kit_file):
-    panel = open_add(page)
-    pick_file(page, panel, kit_file)
-    pick_project(panel, "atlas")
-    expect(rows(panel)).to_have_count(len(ROWS))
-    # The rows shown now; only a fresh answer draws rows without this mark.
-    rows(panel).first.evaluate("n => { n.dataset.old = '1'; }")
-    with page.expect_response(lambda r: "/api/overview" in r.url, timeout=15000):
-        page.locator("#rescan").click()
-    expect(panel.locator(".kit-note")).to_have_text("Your setup was read again.")
-    expect(panel.locator(".kit-list")).to_have_class(re.compile("kit-stale"))
-    expect(rows(panel)).to_have_count(len(ROWS))
-    with page.expect_response(lambda r: r.url.endswith(COMPARE)):
-        panel.get_by_role("button", name="Compare again").click()
-    expect(panel.locator(".kit-row[data-old]")).to_have_count(0)
-    expect(rows(panel)).to_have_count(len(ROWS))
-    expect(panel.locator(".kit-note")).to_be_hidden()
-    expect(panel.locator(".kit-list")).not_to_have_class(re.compile("kit-stale"))
-    expect(panel.get_by_role("button", name="Compare again")).to_be_hidden()
-
-
 def held_first(held: list):
     """A route handler that holds the first request in `held` and lets the others through."""
 
@@ -404,47 +161,6 @@ def held_first(held: list):
             held.append(route)
 
     return handle
-
-
-def test_a_rescan_while_comparing_leaves_no_old_rows(page, kit_file):
-    panel = open_add(page)
-    pick_file(page, panel, kit_file)
-    pick_project(panel, "atlas")
-    expect(rows(panel)).to_have_count(len(ROWS))
-    held: list = []
-    page.route(f"**{COMPARE}", held_first(held))
-    with page.expect_request(lambda r: r.url.endswith(COMPARE)):
-        panel.get_by_role("group", name="Client").get_by_role("button", name="Codex").click()
-    with page.expect_response(lambda r: "/api/overview" in r.url, timeout=15000):
-        page.locator("#rescan").click()
-    assert len(held) == 1
-    with page.expect_response(lambda r: r.url.endswith(COMPARE)):
-        held[0].continue_()
-    # Claude Code's rows are not Codex's: none stay; the answer is stale, so none come.
-    expect(panel.locator(".kit-note")).to_have_text("Your setup was read again.")
-    expect(rows(panel)).to_have_count(0)
-    with page.expect_response(lambda r: r.url.endswith(COMPARE)):
-        panel.get_by_role("button", name="Compare again").click()
-    expect(rows(panel)).to_have_count(len(ROWS))
-
-
-def test_a_narrow_window_compares_in_the_drawer(browser, demo, kit_file):
-    context = browser.new_context(viewport={"width": 390, "height": 844})
-    page, errors = new_tab(context, demo.url)
-    try:
-        panel = open_add(page)
-        pick_file(page, panel, kit_file)
-        expect(page.get_by_role("dialog", name="Compare a Kit")).to_be_visible()
-        # The project menu opens inside the drawer; the drawer stays open and keeps the Kit.
-        pick_project(panel, "atlas")
-        expect(rows(panel)).to_have_count(len(ROWS))
-        expect(page.get_by_role("dialog", name="Compare a Kit")).to_be_visible()
-        assert not page.evaluate("document.documentElement.scrollWidth > innerWidth")
-        page.keyboard.press("Escape")
-        expect(page.get_by_role("dialog")).to_have_count(0)
-    finally:
-        context.close()
-    assert errors == []
 
 
 # --- Two homes: one shares, one compares ----------------------------------------------------------
@@ -525,16 +241,6 @@ def files_of(home: Path) -> dict:
     }
 
 
-def unchanged(home: Path, before: dict) -> None:
-    """Every file the home had is there with the same bytes, and nothing else was written but the
-    catalog results that + Add's first search keeps (it opens on the catalogs; Open a Kit… is a
-    step inside it)."""
-    after = files_of(home)
-    results = (data_dir(home) / "discovery" / "results").relative_to(home).as_posix()
-    assert [k for k in set(after) - set(before) if not k.startswith(f"{results}/")] == []
-    assert {k: after.get(k) for k in before} == before
-
-
 def exports(page) -> list:
     """Every export request the page sends, as it goes."""
     requests: list = []
@@ -599,27 +305,21 @@ def in_view(seen: dict) -> bool:
 def test_a_kit_shared_in_one_home_is_all_here_in_another_and_both_stay_the_same(
     browser, sender, recipient, tmp_path
 ):
+    from tests.browser.test_kits_opened import item, open_for, rows
+
     a_before, b_before = files_of(sender.home), files_of(recipient.home)
     saved = tmp_path / "download" / "kitden-kit.json"
     saved.parent.mkdir()
     with open_tab(browser, sender.url) as page:
         save_kit(page, saved, "review", PRIVATE_SKILL)
     with open_tab(browser, recipient.url) as page:
-        page.get_by_role("link", name="Library", exact=True).click()
-        pick_page_project(page, recipient, "api")
-        panel = open_add(page)
-        pick_file(page, panel, saved)
-        panel.get_by_role("group", name="Client").get_by_role("button", name="Codex").click()
-        expect(rows(panel)).to_have_count(1)
-        expect(rows(panel).first).to_contain_text("review")
-        expect(rows(panel).first).to_contain_text("Already here")
-        expect(panel.locator(".kit-list")).to_have_attribute("data-look", "all")
-        expect(rows(panel).first).to_have_class(re.compile(r"\bdone\b"))
-        panel.get_by_role("button", name="Close").click()
+        open_for(page, saved, "api")
+        expect(rows(page)).to_have_count(1)
+        expect(item(page, "review").get_by_role("img", name="Already here")).to_be_visible()
     # Sharing and comparing read only: both homes are as they were, byte for byte.
     assert files_of(sender.home) == a_before
+    assert files_of(recipient.home) == b_before
     assert not any(PRIVATE_SKILL in url for url in sender.urls + recipient.urls)
-    unchanged(recipient.home, b_before)
 
 
 # --- A Kit with files -----------------------------------------------------------------------------
@@ -691,6 +391,8 @@ def clipboard_tab(browser, url: str):
 
 
 def test_a_kit_with_files_adds_a_skill_and_undo_takes_it_away(browser, mixed, recipient, tmp_path):
+    from tests.browser.test_kits_opened import item, key, open_for, preview, state_of, title, want
+
     saved = tmp_path / "download" / "kitden-kit-website.json"
     saved.parent.mkdir()
     with open_tab(browser, mixed.url) as page:
@@ -700,45 +402,34 @@ def test_a_kit_with_files_adds_a_skill_and_undo_takes_it_away(browser, mixed, re
     text = (mixed.home / ".claude/skills" / PRIVATE_SKILL / "SKILL.md").read_text()
     with open_tab(browser, recipient.url) as page:
         checks = resolves(page)
-        page.get_by_role("link", name="Library", exact=True).click()
-        pick_page_project(page, recipient, "api")
-        panel = open_add(page)
-        pick_file(page, panel, saved)
-        with page.expect_response(lambda r: r.url.endswith(COMPARE)):
-            panel.get_by_role("group", name="Client").get_by_role("button", name="Codex").click()
-        expect(panel.locator(".kit-list.kit-wait")).to_have_count(0)
-        expect(panel.locator("header p.muted")).to_have_text("website")
-        mine = kit_row(panel, PRIVATE_SKILL)
-        expect(mine.locator(".st")).to_have_text("Missing")
-        expect(kit_tick(panel, PRIVATE_SKILL)).to_be_visible()
-        expect(kit_row(panel, "lint").locator(".st")).to_have_text("Yours differs")
-        expect(kit_tick(panel, "lint")).to_have_count(0)
+        open_for(page, saved, "api")
+        expect(title(page)).to_have_text("website")
+        expect(want(page, PRIVATE_SKILL)).to_be_visible()
+        expect(item(page, "lint")).to_contain_text("Yours differs")
+        expect(want(page, "lint")).to_have_count(0)
         # A skill the file carries is checked at once, offline: no notice, no GitHub words.
-        kit_tick(panel, PRIVATE_SKILL).click()
+        want(page, PRIVATE_SKILL).click()
         with page.expect_response(lambda r: r.url.endswith(RESOLVE)):
-            panel.get_by_role("button", name="Check selected sources").click()
-        expect(mine.locator(".st")).to_have_text("Checked")
-        expect(panel.get_by_text("Kitden will contact GitHub", exact=False)).to_have_count(0)
-        expect(panel.locator(".kit-check details.tech")).to_have_count(0)
-        expect(panel.get_by_role("button", name="Check", exact=True)).to_be_hidden()
+            key(page, "kits:check").click()
+        expect(state_of(page, PRIVATE_SKILL)).to_have_text("Checked")
+        expect(page.get_by_text("Kitden will contact GitHub")).to_have_count(0)
+        expect(page.locator("#main .kit-build-foot details.tech")).to_have_count(0)
+        expect(key(page, "kits:confirm")).to_be_hidden()
         assert len(checks) == 1 and checks[0].post_data_json["rows"] == [3]
+        mine = item(page, PRIVATE_SKILL)
         mine.get_by_text("Details", exact=True).click()
         expect(mine).to_contain_text("Kit file")
         expect(mine.locator("pre")).to_have_text(text)
         expect(mine.get_by_role("link", name="Open on GitHub")).to_have_count(0)
-        # Preview, Apply: the skill is added; compared again, its files are here.
-        with page.expect_response(lambda r: r.url.endswith("/api/batch/preview")):
-            panel.get_by_role("button", name="Preview selected").click()
+        # Preview, Apply: the skill is added; compared again by itself, its files are here.
+        preview(page, 1)
         dock = page.locator("#dock")
         expect(dock).to_contain_text(f"Add {PRIVATE_SKILL} to Codex in api")
         with page.expect_response(lambda r: r.url.endswith("/apply")):
             dock.get_by_role("button", name="Apply", exact=True).click()
         expect(dock.get_by_role("button", name="Undo", exact=True)).to_be_visible()
         assert (skills / PRIVATE_SKILL / "SKILL.md").read_text() == text
-        with page.expect_response(lambda r: r.url.endswith(COMPARE)):
-            panel.get_by_role("button", name="Compare again").click()
-        expect(kit_row(panel, PRIVATE_SKILL).locator(".st")).to_have_text("Same files")
-        panel.get_by_role("button", name="Close").click()
+        expect(mine.get_by_role("img", name="Same files")).to_be_visible()
         # Undo from Changes: the client folder is as it was, byte for byte.
         page.get_by_role("link", name="Changes", exact=True).click()
         undo = page.get_by_role("listitem").filter(has_text=PRIVATE_SKILL)
@@ -771,99 +462,6 @@ def link_recipient(tmp_path, monkeypatch):
         yield served
 
 
-def test_a_gist_link_from_the_start_address_waits_for_open(
-    browser, mixed, link_recipient, tmp_path
-):
-    # L109's file, as the sender downloads it, is the gist's file at its revision.
-    saved = tmp_path / "download" / "kitden-kit-website.json"
-    saved.parent.mkdir()
-    with open_tab(browser, mixed.url) as page:
-        save_kit(page, saved, "review", "lint", PRIVATE_SKILL, "tok", files=True)
-    link_recipient.gists[GIST_RAW] = saved.read_bytes()
-    link = f"https://gist.github.com/someone/{GIST_ID}/{REVISION}"
-    # As `kitden open <link>` opens it: the start link, through its redirect, with the fragment.
-    context = browser.new_context(viewport={"width": 1280, "height": 800})
-    fetches: list = []
-    context.on("request", lambda r: r.url.endswith(FETCH) and fetches.append(r))
-    page, errors = new_tab(context, f"{link_recipient.url}#kit=someone/{GIST_ID}/{REVISION}")
-    try:
-        panel = page.locator("#drawer")
-        expect(panel.get_by_role("heading", name="Compare a Kit")).to_be_visible()
-        field = panel.get_by_role("textbox", name="Kit link")
-        expect(field).to_have_value(link)
-        expect(page.get_by_role("link", name="Library", exact=True)).to_have_attribute(
-            "aria-current", "page"
-        )
-        assert GIST_ID not in page.url
-        # Nothing is read before Open, also once the project and the client are picked.
-        pick_project(panel, "api")
-        panel.get_by_role("group", name="Client").get_by_role("button", name="Codex").click()
-        assert fetches == [] and link_recipient.asked == []
-        with (
-            page.expect_response(lambda r: r.url.endswith(COMPARE)),
-            page.expect_response(lambda r: r.url.endswith(FETCH)) as fetched,
-        ):
-            panel.get_by_role("button", name="Open", exact=True).click()
-        assert fetched.value.request.post_data_json == {"link": link}
-        assert link_recipient.asked == [GIST_RAW]
-        # The same rows as L109.
-        expect(panel.locator(".kit-list.kit-wait")).to_have_count(0)
-        expect(panel.locator("header p.muted")).to_have_text("website")
-        expect(kit_row(panel, PRIVATE_SKILL).locator(".st")).to_have_text("Missing")
-        expect(kit_tick(panel, PRIVATE_SKILL)).to_be_visible()
-        expect(kit_row(panel, "lint").locator(".st")).to_have_text("Yours differs")
-        expect(kit_tick(panel, "lint")).to_have_count(0)
-        # Open is off only while its read runs.
-        expect(panel.get_by_role("button", name="Open", exact=True)).to_be_enabled()
-        assert len(fetches) == 1
-        assert GIST_ID not in page.url
-        # An edit of the link drops the rows and the name at once; nothing is read before Open.
-        field.fill(f"https://gist.github.com/someone/{GIST_ID}")
-        expect(kit_row(panel, PRIVATE_SKILL)).to_have_count(0)
-        expect(panel.locator("header p.muted")).to_be_hidden()
-        assert len(fetches) == 1
-        # A Kit link put in the address later leaves it at once and waits in the field too.
-        page.evaluate(f"location.hash = '#kit=someone/{GIST_ID}'")
-        expect(page).to_have_url(re.compile(r"#library$"))
-        expect(panel.get_by_role("textbox", name="Kit link")).to_have_value(
-            f"https://gist.github.com/someone/{GIST_ID}"
-        )
-        assert len(fetches) == 1 and link_recipient.asked == [GIST_RAW]
-    finally:
-        context.close()
-    if errors:
-        pytest.fail("The page had errors:\n" + "\n".join(errors))
-
-
-def test_a_link_put_in_the_address_while_the_page_starts_wins(browser, link_recipient):
-    # The start read of /api/about is held, so the page is still starting when B is put in.
-    context = browser.new_context(viewport={"width": 1280, "height": 800})
-    held: list = []
-    context.route("**/api/about", lambda route: held.append(route))
-    fetches: list = []
-    context.on("request", lambda r: r.url.endswith(FETCH) and fetches.append(r))
-    other = "f" * 32
-    page, errors = new_tab(context, f"{link_recipient.url}#kit=someone/{GIST_ID}")
-    try:
-        deadline = time.monotonic() + 15
-        while not held:  # Playwright hands over the held request while it waits
-            assert time.monotonic() < deadline, "the page did not ask /api/about"
-            page.wait_for_timeout(50)
-        # One change of the address: the browser sends popstate and hashchange.
-        page.evaluate(f"location.hash = '#kit=other/{other}'")
-        expect(page).to_have_url(re.compile(r"#library$"))
-        held[0].continue_()
-        panel = page.locator("#drawer")
-        field = panel.get_by_role("textbox", name="Kit link")
-        expect(field).to_have_value(f"https://gist.github.com/other/{other}")
-        expect(page).to_have_url(re.compile(r"#library$"))
-        assert fetches == [] and link_recipient.asked == []
-    finally:
-        context.close()
-    if errors:
-        pytest.fail("The page had errors:\n" + "\n".join(errors))
-
-
 # --- Pick missing skills, check their sources, add them through the tray --------------------------
 # The sample served as `kitden open` serves a home (the `sample` fixture: offline stand-ins and the
 # network guard), with GitHub answering from a table at fixed commits. The Kit is compared with
@@ -874,7 +472,7 @@ KIT_REPO = "acme/kit-skills"
 KIT_SHA = "a" * 40
 GONE_SHA = "c" * 40
 TIDY_TEXT = "---\nname: tidy\ndescription: Tidy files.\n---\nRead before editing.\n"
-# Longer than the 20000 characters the page is given: the panel says it shows only the start.
+# Longer than the 20000 characters the page is given: the row says it shows only the start.
 FMT_TEXT = "---\nname: fmt\ndescription: Format files.\n---\n" + "Format each file.\n" * 1300
 GITHUB_FILES = {
     "skills/tidy/SKILL.md": TIDY_TEXT,
@@ -924,9 +522,8 @@ def github_table() -> dict:
     return table
 
 
-@pytest.fixture
-def kit_site(sample, monkeypatch, tmp_path):
-    """The sample with GitHub's table: every address the server asks for goes in `seen`."""
+def recorded_github(monkeypatch) -> list[str]:
+    """GitHub answers from the table: every address the server asks it for goes in the list."""
     table = github_table()
     seen: list[str] = []
 
@@ -940,11 +537,31 @@ def kit_site(sample, monkeypatch, tmp_path):
             raise not_found(url)
         return canned_download(url)
 
+    # A sandbox reads JSON from a table of its own: this repository's comes from here there too.
+    read = discovery.read_json
+
+    def read_json(url):
+        return json.loads(fetch(url)) if KIT_REPO in url else read(url)
+
     monkeypatch.setattr(discovery, "download", fetch)
-    # The sample's broken Cursor file is in another project (website): it does not stop an add.
+    monkeypatch.setattr(discovery, "read_json", read_json)
+    return seen
+
+
+def add_kit(tmp_path: Path) -> Path:
+    """ADD_KIT as a sender's download."""
     path = tmp_path / "download" / "kitden-kit.json"
     path.parent.mkdir()
     path.write_text(json.dumps(ADD_KIT, indent=2))
+    return path
+
+
+@pytest.fixture
+def kit_site(sample, monkeypatch, tmp_path):
+    """The sample with GitHub's table: every address the server asks for goes in `seen`."""
+    seen = recorded_github(monkeypatch)
+    # The sample's broken Cursor file is in another project (website): it does not stop an add.
+    path = add_kit(tmp_path)
     return SimpleNamespace(home=sample.home, url=sample.url, seen=seen, kit=path, tmp=tmp_path)
 
 
@@ -975,11 +592,6 @@ def github_asks(*names: str) -> set[str]:
         if any(path.startswith(f"skills/{name}/") for name in names):
             asks.add(discovery.raw_url(KIT_REPO, KIT_SHA, path))
     return asks
-
-
-def project_id(page, site, name: str) -> str:
-    projects = page.request.get(f"{origin(site)}/api/projects").json()
-    return next(p["id"] for p in projects if p["path"].endswith(f"/{name}"))
 
 
 def watch_dock(page) -> None:
@@ -1023,176 +635,15 @@ def resolves(page) -> list:
     return requests
 
 
-def open_kit(page, path: Path, project: str = "atlas", client: str = "Codex"):
-    """The Kit compared with `client` in `project`, its rows in."""
-    panel = open_add(page)
-    pick_file(page, panel, path)
-    pick_project(panel, project)
-    with page.expect_response(lambda r: r.url.endswith(COMPARE)):
-        panel.get_by_role("group", name="Client").get_by_role("button", name=client).click()
-    expect(panel.locator(".kit-list.kit-wait")).to_have_count(0)
-    return panel
-
-
-def kit_tick(panel, name: str):
-    return panel.get_by_role("checkbox", name=name, exact=True)
-
-
-def check_sources(page, panel):
-    """Check selected sources, then the yes after the notice: the resolve answer."""
-    panel.get_by_role("button", name="Check selected sources").click()
-    expect(
-        panel.get_by_text("Kitden will contact GitHub to check the selected public revisions.")
-    ).to_be_visible()
-    with page.expect_response(lambda r: r.url.endswith(RESOLVE)) as answer:
-        panel.get_by_role("button", name="Check", exact=True).click()
-    expect(panel.get_by_role("button", name="Check", exact=True)).to_be_hidden()
-    return answer.value
-
-
-def kit_row(panel, name: str):
-    return rows(panel).filter(
-        has=panel.page.locator("b", has_text=re.compile(rf"^{re.escape(name)}$"))
-    )
-
-
 def checked_and_previewed(page, site):
-    """Compare, tick tidy and fmt, check, preview: the panel and the dock."""
-    panel = open_kit(page, site.kit)
-    kit_tick(panel, "tidy").click()
-    kit_tick(panel, "fmt").click()
-    check_sources(page, panel)
-    with page.expect_response(lambda r: r.url.endswith("/api/batch/preview")):
-        panel.get_by_role("button", name="Preview selected").click()
+    """The Kit opened, tidy and fmt picked, checked and in the tray: the dock."""
+    from tests.browser.test_kits_opened import open_checked, preview
+
+    open_checked(page, site.kit, "tidy", "fmt")
+    preview(page, 2)
     dock = page.locator("#dock")
     expect(dock).to_contain_text("2 changes in preview")
-    return panel, dock
-
-
-def test_a_checked_kit_previews_in_the_tray_and_cancel_writes_nothing(browser, kit_site):
-    before = tree(kit_site.home)
-    with kit_tab(browser, kit_site) as page:
-        sent = resolves(page)
-        panel = open_kit(page, kit_site.kit)
-        # Only the two missing skills can be ticked; none is at first; a tick asks nothing.
-        expect(panel.get_by_role("checkbox")).to_have_count(2)
-        expect(panel.get_by_role("checkbox", checked=True)).to_have_count(0)
-        expect(panel.get_by_role("button", name="Check selected sources")).to_be_hidden()
-        kit_tick(panel, "tidy").click()
-        kit_tick(panel, "fmt").focus()
-        kit_tick(panel, "fmt").click()
-        expect(kit_tick(panel, "fmt")).to_be_checked()
-        # The notice before any request: how many, GitHub, the exact references behind Details.
-        panel.get_by_role("button", name="Check selected sources").click()
-        expect(panel.get_by_text("2 sources to check.", exact=False)).to_be_visible()
-        refs = panel.locator(".kit-check details.tech")
-        expect(refs).to_contain_text(KIT_REPO)
-        expect(refs).to_contain_text(KIT_SHA)
-        expect(refs).to_contain_text("skills/fmt")
-        panel.get_by_role("button", name="Cancel", exact=True).click()
-        assert sent == [] and kit_site.seen == []
-        answer = check_sources(page, panel)
-        atlas = project_id(page, kit_site, "atlas")
-        assert sent[0].post_data_json == {
-            "project": atlas,
-            "client": "codex",
-            "text": kit_site.kit.read_text(),
-            "rows": [1, 2],
-        }
-        assert [row.get("id", "")[:4] for row in answer.json()["rows"]] == ["kit-", "kit-"], (
-            answer.json()
-        )
-        # Only the two references, at their commit: the file list and their own files.
-        assert set(kit_site.seen) == github_asks("tidy", "fmt")
-        expect(
-            panel.get_by_text(
-                "A check shows which files would be added, not whether they are safe."
-            )
-        ).to_be_visible()
-        fmt = kit_row(panel, "fmt")
-        expect(fmt.locator(".st")).to_have_text("Checked")
-        fmt.get_by_text("Details", exact=True).click()
-        expect(fmt).to_contain_text("run.sh · Script")
-        expect(fmt).to_contain_text("Only the start of SKILL.md is shown.")
-        expect(fmt).to_contain_text("Codex")
-        expect(fmt).to_contain_text(f"work/atlas/{SKILLS}/fmt")
-        link = fmt.get_by_role("link", name="Open on GitHub")
-        expect(link).to_have_attribute(
-            "href", f"https://github.com/{KIT_REPO}/tree/{KIT_SHA}/skills/fmt"
-        )
-        expect(kit_row(panel, "tidy")).not_to_contain_text("Only the start of SKILL.md is shown.")
-        # Preview selected: the ordinary tray, with the ids and the project.
-        with page.expect_request(lambda r: r.url.endswith("/api/batch/preview")) as asked_tray:
-            panel.get_by_role("button", name="Preview selected").click()
-        bodies = asked_tray.value.post_data_json["requests"]
-        ids = [row["id"] for row in answer.json()["rows"]]
-        assert [(b["kind"], b["targets"], b["params"]) for b in bodies] == [
-            ("skill.install", [{"client": "codex"}], {"discovery": i, "project": atlas})
-            for i in ids
-        ]
-        dock = page.locator("#dock")
-        expect(dock).to_contain_text("2 changes in preview")
-        expect(kit_row(panel, "tidy").locator(".st")).to_have_text("In preview")
-        dock.get_by_role("button", name="Cancel all").click()
-        expect(dock).not_to_contain_text("in preview")
-        expect(kit_row(panel, "tidy").locator(".st")).to_have_text("Checked")
-        assert len(sent) == 1
-    assert tree(kit_site.home) == before
-
-
-def test_a_kit_add_applies_reads_again_and_undo_restores_the_home(browser, kit_site):
-    before = tree(kit_site.home)
-    with kit_tab(browser, kit_site) as page:
-        panel, dock = checked_and_previewed(page, kit_site)
-        # The server reads the setup again before this Apply, while the page waits for it: the
-        # bar never says the preview went stale or was lost, and focus stays on the page.
-        watch_dock(page)
-        # By keys, so focus starts on Apply in every engine (WebKit does not focus a clicked
-        # button, as Safari).
-        dock.get_by_role("button", name="Apply all").focus()
-        with page.expect_response(lambda r: r.url.endswith("/apply")):
-            page.keyboard.press("Enter")
-        expect(page.get_by_role("button", name="Undo all")).to_be_visible()
-        seen = page.evaluate("window.dockWords")
-        for words in (
-            "Settings changed since this preview",
-            "Preview again",
-            "Nothing was changed",
-            "Could not confirm",
-            "Check Changes",
-            "Could not prepare",
-        ):
-            assert not any(words in text for text in seen), (words, seen)
-        assert any("Applied" in text for text in seen), seen
-        assert page.evaluate("document.activeElement && document.activeElement !== document.body")
-        # The page read the setup again: the results went, the rows are older than the setup.
-        expect(panel.locator(".kit-note")).to_have_text("Your setup was read again.")
-        expect(kit_tick(panel, "tidy")).to_be_disabled()
-        expect(panel.get_by_role("button", name="Preview selected")).to_be_hidden()
-        after = tree(kit_site.home)
-        added = {k for k in after if k not in before or after[k] != before[k]}
-        assert added == {
-            f"work/atlas/{SKILLS}/tidy",
-            f"work/atlas/{SKILLS}/tidy/SKILL.md",
-            f"work/atlas/{SKILLS}/fmt",
-            f"work/atlas/{SKILLS}/fmt/SKILL.md",
-            f"work/atlas/{SKILLS}/fmt/run.sh",
-        }
-        assert set(before) <= set(after)
-        with page.expect_response(lambda r: r.url.endswith(COMPARE)):
-            panel.get_by_role("button", name="Compare again").click()
-        for name in ("tidy", "fmt"):
-            expect(kit_row(panel, name).locator(".st")).to_have_text("Already here")
-        expect(panel.get_by_role("checkbox")).to_have_count(0)
-        panel.get_by_role("button", name="Close").click()
-        # Undo from Changes: the home is as it was, folders included.
-        page.get_by_role("link", name="Changes", exact=True).click()
-        row = page.get_by_role("listitem").filter(has_text="Added tidy")
-        with page.expect_response(lambda r: r.url.endswith("/undo")):
-            row.get_by_role("button", name="Undo").click()
-        expect(page.locator("#dock .toast")).to_contain_text("The previous settings are back.")
-        wait_until(lambda: tree(kit_site.home) == before, 15)
-    assert tree(kit_site.home) == before
+    return dock
 
 
 def test_a_failed_second_step_is_put_back_and_said_as_the_engine_says(
@@ -1210,7 +661,7 @@ def test_a_failed_second_step_is_put_back_and_said_as_the_engine_says(
     monkeypatch.setattr(engine, "copy_folder", second_fails)
     before = tree(kit_site.home)
     with kit_tab(browser, kit_site, (500,)) as page:
-        _, dock = checked_and_previewed(page, kit_site)
+        dock = checked_and_previewed(page, kit_site)
         with page.expect_response(lambda r: r.url.endswith("/apply")) as applied:
             dock.get_by_role("button", name="Apply all").click()
         result = applied.value.json()
@@ -1225,7 +676,7 @@ def test_a_failed_second_step_is_put_back_and_said_as_the_engine_says(
 
 def test_undo_keeps_a_newer_edit_of_the_added_skill(browser, kit_site):
     with kit_tab(browser, kit_site, (409,)) as page:
-        _, dock = checked_and_previewed(page, kit_site)
+        dock = checked_and_previewed(page, kit_site)
         with page.expect_response(lambda r: r.url.endswith("/apply")):
             dock.get_by_role("button", name="Apply all").click()
         expect(page.get_by_role("button", name="Undo all")).to_be_visible()
@@ -1238,130 +689,15 @@ def test_undo_keeps_a_newer_edit_of_the_added_skill(browser, kit_site):
     assert edited.read_text() == TIDY_TEXT + "My own line.\n"
 
 
-def test_the_demo_never_checks_a_source(page, kit_file):
-    sent = resolves(page)
-    panel = open_add(page)
-    pick_file(page, panel, kit_file)
-    pick_project(panel, "atlas")
-    expect(rows(panel)).to_have_count(len(ROWS))
-    rows(panel).first.focus()
-    expect(panel.get_by_role("checkbox")).to_have_count(0)
-    expect(panel.get_by_role("button", name="Check selected sources")).to_have_count(0)
-    expect(panel).not_to_contain_text("GitHub")
-    assert sent == []
-
-
-def test_an_occupied_tray_is_kept_and_the_kit_waits_for_it(browser, kit_site):
-    with kit_tab(browser, kit_site) as page:
-        sent = resolves(page)
-        panel = open_add(page)
-        # An unrelated change in the tray first: an add from this computer's list.
-        panel.locator(".add-list .res").first.click()
-        dock = page.locator("#dock")
-        expect(dock.get_by_role("button", name="Apply")).to_be_visible()
-        title = dock.locator("b").first.inner_text()
-        pick_file(page, panel, kit_site.kit)
-        pick_project(panel, "atlas")
-        with page.expect_response(lambda r: r.url.endswith(COMPARE)):
-            panel.get_by_role("group", name="Client").get_by_role("button", name="Codex").click()
-        kit_tick(panel, "tidy").click()
-        expect(panel.get_by_text("Apply or cancel the changes in preview first.")).to_be_visible()
-        expect(panel.get_by_role("button", name="Check selected sources")).to_be_hidden()
-        assert sent == []
-        expect(dock.locator("b").first).to_have_text(title)
-        # Cleared: the check can go.
-        dock.get_by_role("button", name="Cancel").click()
-        expect(panel.get_by_role("button", name="Check selected sources")).to_be_visible()
-        expect(panel.get_by_text("Apply or cancel the changes in preview first.")).to_have_count(0)
-        check_sources(page, panel)
-        expect(kit_row(panel, "tidy").locator(".st")).to_have_text("Checked")
-        expect(panel.get_by_role("button", name="Preview selected")).to_be_enabled()
-
-
-def test_a_failed_row_beside_a_passed_one_waits_to_be_unticked(browser, kit_site):
-    doc = json.loads(kit_site.kit.read_text())
-    doc["items"][1] = kit_skill("fmt", GONE_SHA)
-    kit_site.kit.write_text(json.dumps(doc))
-    with kit_tab(browser, kit_site) as page:
-        sent = resolves(page)
-        panel = open_kit(page, kit_site.kit)
-        kit_tick(panel, "tidy").click()
-        kit_tick(panel, "fmt").click()
-        answer = check_sources(page, panel)
-        reason = answer.json()["rows"][1]["reason"]
-        assert reason == "GitHub has no public copy of this skill at this commit."
-        expect(kit_row(panel, "fmt")).to_contain_text(reason)
-        expect(kit_row(panel, "tidy").locator(".st")).to_have_text("Checked")
-        expect(panel.get_by_role("button", name="Preview selected")).to_be_disabled()
-        # Unticked, the rest is checked again (from Kitden's copy) and can be previewed.
-        kit_tick(panel, "fmt").click()
-        expect(kit_row(panel, "fmt")).not_to_contain_text(reason)
-        check_sources(page, panel)
-        assert sent[-1].post_data_json["rows"] == [1]
-        with page.expect_request(lambda r: r.url.endswith("/api/batch/preview")) as asked_tray:
-            panel.get_by_role("button", name="Preview selected").click()
-        assert len(asked_tray.value.post_data_json["requests"]) == 1
-        expect(page.locator("#dock")).to_contain_text("Add tidy to Codex")
-
-
-def test_a_rescan_after_the_check_drops_the_results(browser, kit_site):
-    with kit_tab(browser, kit_site) as page:
-        panel = open_kit(page, kit_site.kit)
-        kit_tick(panel, "tidy").click()
-        check_sources(page, panel)
-        expect(kit_row(panel, "tidy").locator(".st")).to_have_text("Checked")
-        with page.expect_response(lambda r: "/api/overview" in r.url, timeout=15000):
-            page.locator("#rescan").click()
-        expect(panel.locator(".kit-note")).to_have_text("Your setup was read again.")
-        expect(kit_row(panel, "tidy").locator(".st")).to_have_text("Missing")
-        expect(panel.get_by_role("button", name="Preview selected")).to_be_hidden()
-        expect(kit_tick(panel, "tidy")).to_be_disabled()
-        expect(kit_tick(panel, "tidy")).to_be_checked()
-        with page.expect_response(lambda r: r.url.endswith(COMPARE)):
-            panel.get_by_role("button", name="Compare again").click()
-        expect(kit_tick(panel, "tidy")).to_be_checked()
-        expect(panel.get_by_role("button", name="Check selected sources")).to_be_visible()
-
-
-def test_keys_only_tick_check_preview_and_cancel(browser, kit_site):
-    with kit_tab(browser, kit_site) as page:
-        panel = open_kit(page, kit_site.kit)
-        kit_tick(panel, "tidy").focus()
-        page.keyboard.press("Space")
-        expect(kit_tick(panel, "tidy")).to_be_checked()
-        tab_to(page, "a.textContent === 'Check selected sources'")
-        page.keyboard.press("Enter")
-        expect(page.locator(":focus")).to_have_text("Check")
-        page.keyboard.press(tab_key(page))
-        expect(page.locator(":focus")).to_have_text("Cancel")
-        page.keyboard.press("Enter")
-        expect(page.locator(":focus")).to_have_text("Check selected sources")
-        page.keyboard.press("Enter")
-        with page.expect_response(lambda r: r.url.endswith(RESOLVE)):
-            page.keyboard.press("Enter")
-        expect(page.locator(":focus")).to_have_text("Preview selected")
-        with page.expect_response(lambda r: r.url.endswith("/api/batch/preview")):
-            page.keyboard.press("Enter")
-        expect(page.locator(":focus")).to_have_text("Apply")
-        page.keyboard.press(f"Shift+{tab_key(page)}")
-        expect(page.locator(":focus")).to_have_text("Cancel")
-        page.keyboard.press("Enter")
-        expect(page.locator("#dock")).not_to_contain_text("Add tidy")
-        expect(kit_row(panel, "tidy").locator(".st")).to_have_text("Checked")
-        # Escape closes the panel, as everywhere in it.
-        page.keyboard.press("Escape")
-        expect(page.get_by_role("heading", name="Compare a Kit")).to_have_count(0)
-
-
-def test_a_mixed_kit_lets_only_its_missing_skills_be_ticked(browser, kit_site):
+def mixed_kit(kit_site) -> None:
+    """The site's Kit with two more skills: one that is here with the same files, and one with
+    two copies here."""
     home = kit_site.home
     # A matching skill: the local api-style is the same as its public copy Kitden holds.
     local = home / "work/atlas" / SKILLS / "api-style"
     cache = discovery.Discovery(home)._cache_folder(KIT_REPO, KIT_SHA, "skills/api-style")
     held = cache / "skills/api-style"
     held.parent.mkdir(parents=True)
-    import shutil
-
     shutil.copytree(local, held)
     # A same-name conflict: a second code-review in atlas, beside the one for all projects.
     (home / "work/atlas" / SKILLS / "code-review").mkdir()
@@ -1377,151 +713,6 @@ def test_a_mixed_kit_lets_only_its_missing_skills_be_ticked(browser, kit_site):
         *doc["items"][2:],
     ]
     kit_site.kit.write_text(json.dumps(doc))
-    with kit_tab(browser, kit_site) as page:
-        sent = resolves(page)
-        panel = open_kit(page, kit_site.kit)
-        expect(rows(panel)).to_have_count(6)
-        expect(kit_row(panel, "api-style").locator(".st")).to_have_text("Same files")
-        expect(kit_row(panel, "code-review").locator(".st")).to_have_text("Multiple copies")
-        expect(panel.get_by_role("checkbox")).to_have_count(2)
-        for name in ("api-style", "code-review", "team-tools", "org.example/reviews"):
-            expect(kit_row(panel, name).get_by_role("checkbox")).to_have_count(0)
-        assert sent == []
-
-
-def test_a_refused_apply_keeps_the_draft_and_says_why(browser, kit_site):
-    before = tree(kit_site.home)
-    with kit_tab(browser, kit_site, (409,)) as page:
-        panel, dock = checked_and_previewed(page, kit_site)
-        # Between preview and Apply, Cursor (which reads that folder too) gets a tidy of its own.
-        other = kit_site.home / "work/atlas/.cursor/skills/tidy"
-        other.mkdir(parents=True)
-        (other / "SKILL.md").write_text(OTHER_TIDY)
-        made = tree(kit_site.home)
-        with page.expect_response(lambda r: r.url.endswith("/apply")) as applied:
-            dock.get_by_role("button", name="Apply all").click()
-        assert applied.value.status == 409
-        said = applied.value.json()["detail"]
-        expect(dock).to_contain_text("Nothing was changed")
-        expect(dock).to_contain_text(said)
-        expect(dock.get_by_role("button", name="Preview again")).to_be_visible()
-        expect(dock.get_by_role("listitem")).to_have_count(2)
-        # The panel: the results went with the read, the ticks stay, nothing to preview from it.
-        expect(panel.locator(".kit-note")).to_have_text("Your setup was read again.")
-        expect(kit_tick(panel, "tidy")).to_be_checked()
-        expect(panel.get_by_role("button", name="Preview selected")).to_be_hidden()
-        assert tree(kit_site.home) == made
-    assert {k: v for k, v in made.items() if k not in before} == {
-        "work/atlas/.cursor": ("dir",),
-        "work/atlas/.cursor/skills": ("dir",),
-        "work/atlas/.cursor/skills/tidy": ("dir",),
-        "work/atlas/.cursor/skills/tidy/SKILL.md": ("file", OTHER_TIDY.encode()),
-    }
-    assert {k: v for k, v in made.items() if k in before} == before
-
-
-def test_only_the_ticked_reference_is_asked_from_github(browser, kit_site):
-    with kit_tab(browser, kit_site) as page:
-        panel = open_kit(page, kit_site.kit)
-        # fmt is missing too, and stays unticked: nothing of it is asked for.
-        expect(kit_tick(panel, "fmt")).not_to_be_checked()
-        kit_tick(panel, "tidy").click()
-        answer = check_sources(page, panel)
-        assert [row["ordinal"] for row in answer.json()["rows"]] == [1]
-        assert set(kit_site.seen) == github_asks("tidy")
-        assert not any("skills/fmt" in url for url in kit_site.seen)
-        expect(kit_row(panel, "fmt").locator(".st")).to_have_text("Missing")
-
-
-def test_a_tray_filled_while_the_check_is_out_keeps_the_kit_out(browser, kit_site):
-    with kit_tab(browser, kit_site) as page:
-        panel = open_kit(page, kit_site.kit)
-        kit_tick(panel, "tidy").click()
-        held = []
-        page.route(f"**{RESOLVE}", lambda route: held.append(route))
-        panel.get_by_role("button", name="Check selected sources").click()
-        panel.get_by_role("button", name="Check", exact=True).click()
-        wait_until(lambda: held, 10)
-        # While it is out, a link's Delete on the Library map adds an unrelated change.
-        dock = page.locator("#dock")
-        hits = page.locator("#main .map-hit .hit")
-        for index in range(hits.count()):
-            hits.nth(index).focus()
-            page.keyboard.press("Delete")
-            if dock.get_by_role("button", name="Apply").count():
-                break
-        expect(dock.get_by_role("button", name="Apply")).to_be_visible()
-        title = dock.locator("b").first.inner_text()
-        expect(panel.get_by_role("heading", name="Compare a Kit")).to_be_visible()
-        with page.expect_response(lambda r: r.url.endswith(RESOLVE)):
-            held[0].continue_()
-        expect(kit_row(panel, "tidy").locator(".st")).to_have_text("Checked")
-        # The sentence stands in place of the buttons: no Preview selected, not even disabled.
-        expect(panel.get_by_text("Apply or cancel the changes in preview first.")).to_be_visible()
-        expect(panel.get_by_role("button", name="Preview selected")).to_be_hidden()
-        expect(panel.get_by_role("button", name="Check selected sources")).to_be_hidden()
-        expect(dock.locator("b").first).to_have_text(title)
-        page.unroute(f"**{RESOLVE}")
-
-
-def test_a_preview_refused_for_one_row_says_so_on_that_row(browser, kit_site):
-    import shutil
-
-    with kit_tab(browser, kit_site, (422,)) as page:
-        panel = open_kit(page, kit_site.kit)
-        kit_tick(panel, "tidy").click()
-        kit_tick(panel, "fmt").click()
-        answer = check_sources(page, panel)
-        # After the check, tidy's checked copy goes (as after a cache clean-up): the server
-        # refuses that row of the preview and names it.
-        place = discovery.Discovery(kit_site.home)
-        shutil.rmtree(place._cache_folder(KIT_REPO, KIT_SHA, "skills/tidy"))
-        shutil.rmtree(place.root / "skills" / answer.json()["rows"][0]["id"], ignore_errors=True)
-        with page.expect_response(lambda r: r.url.endswith("/api/batch/preview")) as asked:
-            panel.get_by_role("button", name="Preview selected").click()
-        assert asked.value.status == 422
-        said = asked.value.json()["detail"]
-        assert said == "Check this skill's source again."
-        assert asked.value.json()["row"] == asked.value.request.post_data_json["requests"][0]["id"]
-        expect(kit_row(panel, "tidy")).to_contain_text(said)
-        expect(kit_row(panel, "tidy").locator(".st")).to_have_text("Missing")
-        expect(kit_row(panel, "fmt").locator(".st")).to_have_text("Checked")
-        # No silent partial batch: nothing joined, and nothing goes until tidy is dealt with.
-        dock = page.locator("#dock")
-        expect(dock).not_to_contain_text("in preview")
-        expect(panel.get_by_role("button", name="Preview selected")).to_be_disabled()
-        # Unticked: fmt alone is checked again and previewed.
-        kit_tick(panel, "tidy").click()
-        check_sources(page, panel)
-        with page.expect_response(lambda r: r.url.endswith("/api/batch/preview")):
-            panel.get_by_role("button", name="Preview selected").click()
-        expect(dock).to_contain_text("Add fmt to Codex")
-        dock.get_by_role("button", name="Cancel").click()
-
-
-def test_a_row_refused_at_preview_can_be_checked_again_at_once(browser, kit_site):
-    import shutil
-
-    with kit_tab(browser, kit_site, (422,)) as page:
-        panel = open_kit(page, kit_site.kit)
-        kit_tick(panel, "tidy").click()
-        kit_tick(panel, "fmt").click()
-        answer = check_sources(page, panel)
-        place = discovery.Discovery(kit_site.home)
-        shutil.rmtree(place._cache_folder(KIT_REPO, KIT_SHA, "skills/tidy"))
-        shutil.rmtree(place.root / "skills" / answer.json()["rows"][0]["id"], ignore_errors=True)
-        with page.expect_response(lambda r: r.url.endswith("/api/batch/preview")):
-            panel.get_by_role("button", name="Preview selected").click()
-        expect(kit_row(panel, "tidy")).to_contain_text("Check this skill's source again.")
-        # The row says to check again, and the button for it is there: both rows stay ticked.
-        check_sources(page, panel)
-        expect(kit_row(panel, "tidy").locator(".st")).to_have_text("Checked")
-        expect(kit_row(panel, "fmt").locator(".st")).to_have_text("Checked")
-        with page.expect_response(lambda r: r.url.endswith("/api/batch/preview")):
-            panel.get_by_role("button", name="Preview selected").click()
-        dock = page.locator("#dock")
-        expect(dock).to_contain_text("2 changes in preview")
-        dock.get_by_role("button", name="Cancel").click()
 
 
 # --- Review Kit: the plan's ten-skill run ------------------------------------------------------
@@ -1693,6 +884,28 @@ def test_all_skills_adds_nine_and_their_review_has_eight_ready(browser, atlas):
         expect(left.first).to_contain_text("Skill · Changed since it was added")
         expect(listed(panel, "In file")).to_have_count(8)
         assert answer.status == 200 and len(sent) == 1
+
+
+@pytest.mark.parametrize("end", ["read", "fail"])
+def test_the_reviews_share_link_comes_with_a_late_start(browser, atlas, end):
+    from tests.browser.test_kits_page import LINK_FACT, end_start, slow_start
+
+    with refusing_tab(browser, atlas) as (page, _):
+        held = slow_start(page)
+        atlas_list(page, atlas)
+        press_task(page, "All skills")
+        page.locator('#main [data-focus="kit:add"]').click()
+        panel, _ = review_kit(page)
+        download = panel.get_by_role("button", name="Download", exact=True)
+        expect(download).to_be_enabled()
+        share = panel.get_by_role("button", name="Share link")
+        expect(share).to_have_count(0)
+        expect(panel.get_by_text(LINK_FACT)).to_be_hidden()
+        download.focus()
+        end_start(page, held, end)
+        expect(share).to_be_enabled()
+        expect(panel.get_by_text(LINK_FACT)).to_be_visible()
+        expect(download).to_be_focused()
 
 
 def test_the_ten_skill_run_reviews_and_downloads_five_references(browser, atlas, tmp_path):

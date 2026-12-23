@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 
-// kits.js: the Kit panel's logic, without a page. The file is read and decoded strictly; each
-// change of file, project or client asks the compare route again and an older answer is dropped;
-// the route's answers map to the panel's states; a row is drawn from text nodes only; and nothing
-// is held once the panel closes.
+// kits.js: the logic of a Kit that is opened, without a page. The file is read and decoded
+// strictly; each change of file, project or client asks the compare route again and an older answer
+// is dropped; the route's answers map to the page's states; a result is drawn from text nodes only;
+// and nothing is held once the Kit is left.
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 delete globalThis.navigator;
 
@@ -23,7 +23,7 @@ function node(tag) {
 }
 globalThis.document = { createElement: node, createElementNS: (_, tag) => node(tag) };
 
-const { canTick, CHOOSE_PROJECT, CONFLICT, FAILED, PACKAGE_MAX, kitRow, kitSession, kitState, NOT_UTF8, PRESENT, readKitFile, rowsLook, TOO_LARGE_FILE: TOO_LARGE, WARN } = await import('../../src/kitden/web/static/js/kits.js');
+const { canTick, CHOOSE_PROJECT, FAILED, PACKAGE_MAX, kitSession, kitState, NOT_UTF8, readKitFile, TOO_LARGE_FILE: TOO_LARGE } = await import('../../src/kitden/web/static/js/kits.js');
 
 const SOURCE = readFileSync(new URL('../../src/kitden/web/static/js/kits.js', import.meta.url), 'utf8');
 const row = (key, name = key) => ({ ordinal: 1, name, kind: 'skill', key, status: `S-${key}`, reason: `R-${key}.` });
@@ -57,27 +57,15 @@ test('the file is read as bytes and decoded strictly, its text untouched', async
   assert.deepEqual(await readKitFile(new Blob([marked])), { text: '\uFEFF{}' });
 });
 
-test('the limit, the words and the status keys are the server ones', () => {
+test('the limit and the words are the server ones', () => {
   const kits = readFileSync(new URL('../../src/kitden/kit_files.py', import.meta.url), 'utf8');
-  const words = readFileSync(new URL('../../src/kitden/views/words.py', import.meta.url), 'utf8');
   assert.match(kits, new RegExp(`^MAX_BYTES = ${PACKAGE_MAX / 1024 / 1024} \\* 1024 \\* 1024$`, 'm'));
   for (const said of [TOO_LARGE, NOT_UTF8]) assert.ok(kits.includes(`KitError("${said}")`), said);
-  const keys = words.slice(words.indexOf('KIT_STATUS'), words.indexOf('KIT_REASON'));
-  for (const key of new Set([...PRESENT, ...CONFLICT, ...WARN])) assert.ok(keys.includes(`"${key}": `), key);
-});
-
-test('the rows say all here, partial or conflict by their keys', () => {
-  assert.equal(rowsLook([row('here'), row('same')]), 'all');
-  assert.equal(rowsLook([row('here'), row('missing'), row('review'), row('off'), row('unsure')]), 'partial');
-  for (const key of ['source', 'edits', 'copies']) assert.equal(rowsLook([row('here'), row(key)]), 'conflict');
-  // Yours differs: the person's own copy stays, and it reads as a conflict.
-  assert.equal(rowsLook([{ key: 'yours' }]), 'conflict');
-  assert.ok(WARN.includes('yours'));
 });
 
 test('each answer of the route is one state, in the server words', () => {
   const rows = [row('here'), row('missing')];
-  assert.deepEqual(kitState(answer(rows)), { state: 'rows', rows, look: 'partial' });
+  assert.deepEqual(kitState(answer(rows)), { state: 'rows', rows });
   // One user error, one message: the page, a 413 and a 422 say the same of a large file.
   assert.deepEqual(kitState({ ok: false, status: 413, data: { detail: 'The request is too large.' } }), { state: 'invalid', message: TOO_LARGE });
   assert.deepEqual(kitState({ ok: false, status: 422, data: { detail: TOO_LARGE } }), { state: 'invalid', message: TOO_LARGE });
@@ -102,7 +90,7 @@ test('no request goes before a project is picked, and the body is the text as re
   assert.deepEqual(views.at(-1), { state: 'loading' });
   asks[0].resolve(answer([row('here')]));
   await settle();
-  assert.deepEqual(views.at(-1), { state: 'rows', rows: [row('here')], look: 'all' });
+  assert.deepEqual(views.at(-1), { state: 'rows', rows: [row('here')] });
 });
 
 test('an answer for a file, project or client that was replaced is dropped', async () => {
@@ -146,18 +134,14 @@ test('an invalid file replaces the rows and asks nothing until another file come
 test('a read of the setup after the rows were asked marks them stale; Compare again asks', async () => {
   const views = [];
   const { asks, post } = route();
-  let clock = 10;
-  const session = kitSession({ show: (view) => views.push(view), post, now: () => clock });
+  const session = kitSession({ show: (view) => views.push(view), post });
   session.target({ project: 'p1', client: 'codex' });
   session.file({ text: 'one' });
   asks[0].resolve(answer([row('here')]));
   await settle();
-  // A read that began before the ask changes nothing.
-  session.read(5);
   assert.equal(views.at(-1).stale, undefined);
-  session.read(20);
-  assert.deepEqual(views.at(-1), { state: 'rows', rows: [row('here')], look: 'all', stale: true });
-  clock = 30;
+  session.read();
+  assert.deepEqual(views.at(-1), { state: 'rows', rows: [row('here')], stale: true });
   session.ask();
   assert.equal(asks.length, 2);
   assert.deepEqual(asks[1].body, asks[0].body);
@@ -166,28 +150,48 @@ test('a read of the setup after the rows were asked marks them stale; Compare ag
 test('a read of the setup that began while the rows were asked marks them stale when they come', async () => {
   const views = [];
   const { asks, post } = route();
-  let clock = 10;
-  const session = kitSession({ show: (view) => views.push(view), post, now: () => clock });
+  const session = kitSession({ show: (view) => views.push(view), post });
   session.target({ project: 'p1', client: 'codex' });
+  // One before the ask changes nothing; one after it does.
+  session.read();
   session.file({ text: 'one' });
   assert.deepEqual(views.at(-1), { state: 'loading' });
-  // One that began before the ask changes nothing; one that began after it does.
-  session.read(5);
   asks[0].resolve(answer([row('here')]));
   await settle();
   assert.equal(views.at(-1).stale, undefined);
-  clock = 30;
   session.ask();
-  session.read(40);
+  session.read();
   asks[1].resolve(answer([row('here')]));
   await settle();
-  assert.deepEqual(views.at(-1), { state: 'rows', rows: [row('here')], look: 'all', stale: true });
+  assert.deepEqual(views.at(-1), { state: 'rows', rows: [row('here')], stale: true });
   // Compare again: a fresh answer, not stale.
-  clock = 50;
   session.ask();
   asks[2].resolve(answer([row('here')]));
   await settle();
   assert.equal(views.at(-1).stale, undefined);
+});
+
+// The browser's clock may give the ask and the read the same time: their order counts.
+test('a read of the setup heard right after the ask marks the rows stale: no check goes out', async () => {
+  const p = await picking();
+  p.session.ask();
+  p.session.read();
+  p.asks.at(-1).resolve(answer(MIXED));
+  await settle();
+  assert.deepEqual([p.views.at(-1).stale, p.last().open], [true, false]);
+  p.session.toggle(1);
+  p.session.confirm();
+  await p.session.check();
+  assert.equal(resolves(p.asks).length, 0);
+  // The same for a check on its way.
+  const q = await picking();
+  q.session.toggle(1);
+  q.session.confirm();
+  q.session.check();
+  q.session.read();
+  resolves(q.asks).at(-1).resolve(answer([passed(1, 'tidy')]));
+  await settle();
+  assert.deepEqual([q.last().step, q.last().results, q.last().open], ['idle', null, false]);
 });
 
 test('closing drops the text: nothing answers after it', async () => {
@@ -202,23 +206,10 @@ test('closing drops the text: nothing answers after it', async () => {
   const before = views.length;
   asks[0].resolve(answer([row('here')]));
   await settle();
-  session.read(1e9);
+  session.read();
   await session.ask();
   assert.equal(views.length, before);
   assert.equal(asks.length, 1);
-});
-
-test('a row is drawn from text nodes only, in the server words', () => {
-  const name = '<img src=x onerror=alert(1)>';
-  const node = kitRow({ ordinal: 1, name, kind: 'plugin', key: 'copies', status: 'Multiple copies', reason: 'More than one skill here has this name.' });
-  assert.equal(node.attributes.role, 'listitem');
-  const [tile, words, status] = node.children;
-  assert.equal(tile.children[0].dataset.icon, 'puzzle');
-  assert.deepEqual(words.children.map((n) => n.textContent), [name, 'Plugin · More than one skill here has this name.']);
-  assert.deepEqual([status.textContent, status.className], ['Multiple copies', 'st warn']);
-  assert.ok(kitRow(row('here')).className.includes('done'));
-  assert.equal(kitRow(row('missing')).children[2].className, 'st');
-  assert.equal(kitRow({ ...row('access'), kind: 'mcp' }).children[1].children[1].textContent, 'MCP server · R-access.');
 });
 
 test('nothing about the Kit is kept: no storage, address or history, no markup, no file name', () => {
@@ -255,9 +246,8 @@ const made = (data, status = 200) => ({ ok: status === 200, status, data });
 function sharing() {
   const views = [];
   const { asks, post } = route();
-  let clock = 10;
-  const session = shareSession({ show: (view) => views.push(view), post, now: () => clock });
-  return { views, asks, session, at: (time) => { clock = time; } };
+  const session = shareSession({ show: (view) => views.push(view), post });
+  return { views, asks, session };
 }
 
 test('the items to share are what the client loads here, once each, plugins and skills only', () => {
@@ -317,7 +307,7 @@ test('an answer made in a scan or after a failed one gives no document', async (
   const none = { detail: 'None of these items can be shared.', excluded: [] };
   for (const [fact, view] of [['rescanning', { stale: true }], ['scan_failed', { stale: true, scanFailed: true }]]) {
     for (const [data, status] of [[doc, 200], [none, 422]]) {
-      const { views, asks, session, at } = sharing();
+      const { views, asks, session } = sharing();
       session.hold({ project: 'p1', client: 'claude_code' });
       session.addMany([item.review]);
       session.ask();
@@ -325,10 +315,9 @@ test('an answer made in a scan or after a failed one gives no document', async (
       await settle();
       assert.equal(session.kit, null);
       assert.deepEqual(views.at(-1), { ...shareState(made(data, status)), ...view });
-      // A read that began after the ask will ask again by itself.
+      // A read that began before the ask changes nothing.
+      session.read();
       session.ask();
-      at(20);
-      session.read(15);
       asks[1].resolve(made({ ...data, [fact]: true }, status));
       await settle();
       assert.equal(session.kit, null);
@@ -379,27 +368,26 @@ test('a pick, a removal, another project or client, or a newer ask drops the doc
 });
 
 test('a read of the setup after the ask makes the document stale: it is not downloaded', async () => {
-  const { views, asks, session, at } = sharing();
+  const { views, asks, session } = sharing();
   session.hold({ project: 'p1', client: 'claude_code' });
   session.addMany([item.review]);
+  // One before the ask changes nothing; one after it does.
+  session.read();
   session.ask();
   asks[0].resolve(made({ kit: KIT, shared: [{ item: ids.review, label: null }], excluded: [] }));
   await settle();
-  session.read(5);
   assert.equal(session.kit, KIT);
-  session.read(20);
+  session.read();
   assert.equal(views.at(-1).stale, true);
   assert.equal(session.kit, null);
   // One that began while it was asked: stale when it comes.
-  at(30);
   session.ask();
-  session.read(40);
+  session.read();
   asks[1].resolve(made({ kit: KIT, shared: [], excluded: [] }));
   await settle();
   assert.equal(views.at(-1).stale, true);
   assert.equal(session.kit, null);
   // Asked again after it: fresh.
-  at(50);
   session.ask();
   asks[2].resolve(made({ kit: KIT, shared: [], excluded: [] }));
   await settle();
@@ -412,6 +400,26 @@ test('a read of the setup after the ask makes the document stale: it is not down
   await settle();
   assert.equal(views.length, before);
   assert.equal(session.kit, null);
+});
+
+// The browser's clock may give the ask and the read the same time: their order counts.
+test('a read of the setup heard right after the ask makes the document stale', async (t) => {
+  t.mock.method(performance, 'now', () => 10);
+  const { views, asks, session } = sharing();
+  session.hold({ project: 'p1', client: 'claude_code' });
+  session.addMany([item.review]);
+  session.ask();
+  session.read();
+  asks[0].resolve(made({ kit: KIT, shared: [], excluded: [] }));
+  await settle();
+  assert.deepEqual([views.at(-1).stale, session.kit], [true, null]);
+  // The same for a document already shown.
+  session.ask();
+  asks[1].resolve(made({ kit: KIT, shared: [], excluded: [] }));
+  await settle();
+  assert.equal(session.kit, KIT);
+  session.read();
+  assert.deepEqual([views.at(-1).stale, session.kit], [true, null]);
 });
 
 test('what is shared and left out is drawn from text nodes, in the server words', () => {
@@ -560,10 +568,10 @@ test('the Kit limit is the server one', () => {
 
 // Pick a Kit's missing skills, check their sources, preview them in the tray (kits.js). Only a
 // missing skill row is ticked, none at first; the GitHub notice and the count come before the one
-// resolve request; each result shows as the server gives it; Preview selected adds the server's ids
+// resolve request; each result shows as the server gives it; a preview adds the server's ids
 // to the tray only when every ticked row passed and the tray holds nothing else; any change of the
 // document, ticks, place or setup drops the results.
-const { CHECK, CHECK_FAILED, checkCount, CHECKED, CUT, GITHUB_CHECK, kitBody, NOT_SAFETY, OCCUPIED, PREVIEW, resultBlock, sourceUrl } = await import('../../src/kitden/web/static/js/kits.js');
+const { CHECK, CHECK_FAILED, checkCount, CHECKED, CUT, GITHUB_CHECK, kitBody, NOT_SAFETY, OCCUPIED, resultBlock, sourceUrl } = await import('../../src/kitden/web/static/js/kits.js');
 
 const SHA = 'a'.repeat(40);
 const skill = (ordinal, name, key = 'missing') => ({ ordinal, name, kind: 'skill', key, status: `S-${key}`, reason: `R-${key}.`, repo: 'acme/kit-skills', commit: SHA, path: `skills/${name}` });
@@ -580,20 +588,19 @@ const passed = (ordinal, name, more = {}) => ({
 });
 const failedRow = (ordinal, name, reason) => ({ ordinal, name, reason });
 
-// A panel's session on stand-ins: the compare and resolve routes, the tray and the demo flag.
+// A session on stand-ins: the compare and resolve routes, the tray and the demo flag.
 async function picking({ rows = MIXED, demo = false } = {}) {
   const views = [];
   const checks = [];
   const { asks, post } = route();
   const added = [];
   const trayKeys = { list: [] };
-  let clock = 10;
   let refused = null;
   let adds = true;
   let hold = null;
   let next = null;
   const session = kitSession({
-    show: (view) => views.push(view), check: (view) => checks.push(view), post, now: () => clock,
+    show: (view) => views.push(view), check: (view) => checks.push(view), post,
     occupied: (mine) => trayKeys.list.some((key) => !mine.has(key)),
     add: async (bodies, opts) => {
       added.push({ bodies, opts });
@@ -609,7 +616,6 @@ async function picking({ rows = MIXED, demo = false } = {}) {
   await settle();
   return {
     views, checks, asks, added, trayKeys, session, last: () => checks.at(-1),
-    at: (time) => { clock = time; },
     // The tray refuses the next ask (a new notice, naming a row's key or none).
     refuse: (reason, key) => { next = key ? { reason, key } : { reason }; adds = false; },
     // A notice left from an earlier refusal.
@@ -676,7 +682,7 @@ async function checked(p, ordinals, answerRows, status = 200) {
   await settle();
 }
 
-test('each result is shown as the server gives it; Preview selected waits for every tick to pass', async () => {
+test('each result is shown as the server gives it; a preview waits for every tick to pass', async () => {
   const p = await picking();
   const why = 'GitHub has no public copy of this skill at this commit.';
   await checked(p, [1, 2], [passed(1, 'tidy'), failedRow(2, 'fmt', why)]);
@@ -695,7 +701,7 @@ test('each result is shown as the server gives it; Preview selected waits for ev
   assert.deepEqual(resolves(p.asks).at(-1).body.rows, [1]);
 });
 
-test('Preview selected adds one ordinary skill add per row, with the id and the project', async () => {
+test('a preview adds one ordinary skill add per row, with the id and the project', async () => {
   const p = await picking();
   await checked(p, [1, 2], [passed(1, 'tidy'), passed(2, 'fmt')]);
   assert.equal(await p.session.preview(), true);
@@ -773,7 +779,7 @@ test('rows the tray did not take for another cause keep their results, with no w
   }
 });
 
-test('a second press of Preview selected while the first is out asks nothing', async () => {
+test('a second preview while the first is out asks nothing', async () => {
   const p = await picking();
   await checked(p, [1], [passed(1, 'tidy')]);
   const letGo = p.holdAdds();
@@ -804,33 +810,162 @@ test('a new file, place, tick, compare, read of the setup or check drops the res
     client: (p) => p.session.target({ client: 'cursor' }),
     tick: (p) => p.session.toggle(2),
     compare: (p) => p.session.ask(),
-    read: (p) => { p.at(50); p.session.read(40); },
+    read: (p) => p.session.read(),
   };
   for (const [what, drop] of Object.entries(drops)) {
     const p = await picking();
-    p.at(30);
     await checked(p, [1], [passed(1, 'tidy')]);
     assert.equal(p.last().ready, true, what);
     drop(p);
     assert.deepEqual([p.last().step, p.last().results, p.last().ready], ['idle', null, false], what);
     assert.equal(await p.session.preview(), false, what);
   }
-  // Ticks stay, except with a new file; while the rows wait or are stale nothing can be ticked.
+  // Ticks stay, except with a new file; a stale row can be ticked, and nothing is checked.
   const p = await picking();
   p.session.toggle(1);
-  p.at(50);
-  p.session.read(40);
+  p.session.read();
   assert.deepEqual([p.last().open, p.last().picked], [false, [1]]);
   p.session.toggle(2);
   p.session.confirm();
-  assert.deepEqual([p.last().picked, p.last().step], [[1], 'idle']);
+  assert.deepEqual([p.last().picked, p.last().step], [[1, 2], 'idle']);
   p.session.file({ text: 'OTHER' });
   assert.deepEqual(p.last().picked, []);
 });
 
+const facts = (rows, more) => ({ ok: true, status: 200, data: { rows, ...more } });
+const compareAsks = (asks) => asks.filter((a) => a.url === '/api/kits/compare');
+
+test('an answer made in a scan or after a failed one is stale', async () => {
+  for (const [said, scanFailed] of [[{ rescanning: true }, undefined], [{ scan_failed: true }, true], [{ rescanning: true, scan_failed: true }, true]]) {
+    const p = await picking();
+    p.session.toggle(1);
+    p.session.ask();
+    compareAsks(p.asks).at(-1).resolve(facts(MIXED, said));
+    await settle();
+    const view = p.views.at(-1);
+    assert.deepEqual([view.state, view.stale, view.scanFailed, view.rows], ['rows', true, scanFailed, MIXED]);
+    assert.deepEqual([p.last().open, p.last().can, p.last().picked], [false, true, [1]]);
+    await p.session.confirm();
+    await p.session.check();
+    assert.equal(p.last().step, 'idle');
+    assert.equal(resolves(p.asks).length, 0);
+  }
+});
+
+test('asking again keeps the rows on screen and the picks', async () => {
+  const p = await picking();
+  p.session.toggle(1);
+  p.session.ask();
+  assert.deepEqual(p.views.at(-1), { state: 'loading', rows: MIXED });
+  assert.deepEqual([p.last().open, p.last().can], [false, true]);
+  p.session.toggle(2);
+  // A second ask before the first answer still has them, and so has a pick of the same place.
+  p.session.target({ project: 'p1', client: 'codex' });
+  assert.deepEqual(p.views.at(-1), { state: 'loading', rows: MIXED });
+  const now = [skill(1, 'tidy', 'here'), ...MIXED.slice(1)];
+  compareAsks(p.asks).at(-1).resolve(facts(now, { name: 'website' }));
+  await settle();
+  assert.deepEqual(p.last().picked, [2]);
+  p.session.ask();
+  assert.deepEqual(p.views.at(-1), { state: 'loading', rows: now, name: 'website' });
+  // A stale answer drops the picks that are not Missing any more too.
+  compareAsks(p.asks).at(-1).resolve(facts([now[0], skill(2, 'fmt', 'here')], { rescanning: true }));
+  await settle();
+  assert.deepEqual(p.last().picked, []);
+});
+
+test('another file, project or client carries no rows over', async () => {
+  const changes = {
+    file: (p) => p.session.file({ text: 'OTHER' }),
+    'the same file again': (p) => p.session.file({ text: 'KIT TEXT' }),
+    link: (p) => p.session.link('https://gist.github.com/someone/0123456789abcdef0123'),
+    project: (p) => p.session.target({ project: 'p2' }),
+    client: (p) => p.session.target({ client: 'cursor' }),
+  };
+  for (const [what, change] of Object.entries(changes)) {
+    const p = await picking();
+    change(p);
+    assert.deepEqual(p.views.at(-1), { state: 'loading' }, what);
+    assert.equal(p.last().can, false, what);
+    p.session.toggle(1);
+    assert.deepEqual(p.last().picked, [], what);
+    p.asks.at(-1).resolve({ ok: false, status: 500, data: null });
+    await settle();
+  }
+  const p = await picking();
+  p.session.edit();
+  assert.deepEqual([p.views.at(-1), p.last().can], [{ state: 'idle' }, false]);
+});
+
+test('toggleAll picks every missing skill once, then clears', async () => {
+  const p = await picking();
+  p.session.toggle(2);
+  const before = p.checks.length;
+  p.session.toggleAll();
+  assert.deepEqual([p.last().picked, p.checks.length], [[1, 2], before + 1]);
+  p.session.toggleAll();
+  assert.deepEqual([p.last().picked, p.checks.length], [[], before + 2]);
+  assert.notEqual(p.checks.at(-1), p.checks.at(-2));
+  // While the rows are asked again too; never in the demo.
+  p.session.ask();
+  p.session.toggleAll();
+  assert.deepEqual(p.last().picked, [1, 2]);
+  const demo = await picking({ demo: true });
+  demo.session.toggleAll();
+  assert.deepEqual([demo.last().picked, demo.last().can], [[], false]);
+});
+
+test('a check answered with a scan fact gives no results', async () => {
+  for (const [rows, said, scanFailed] of [
+    [[], { rescanning: true }, undefined], [[passed(1, 'tidy')], { rescanning: true }, undefined],
+    [[], { scan_failed: true }, true], [[passed(1, 'tidy')], { scan_failed: true }, true],
+  ]) {
+    const p = await picking();
+    p.session.toggle(1);
+    p.session.confirm();
+    p.session.check();
+    resolves(p.asks).at(-1).resolve(facts(rows, said));
+    await settle();
+    assert.deepEqual([p.last().step, p.last().results, p.last().open, p.last().picked], ['idle', null, false, [1]]);
+    const view = p.views.at(-1);
+    assert.deepEqual([view.state, view.stale, view.scanFailed, view.rows], ['rows', true, scanFailed, MIXED]);
+    assert.equal(await p.session.preview(), false);
+  }
+});
+
+test('a tray filled while the notice shows stops the check', async () => {
+  const p = await picking();
+  p.session.toggle(1);
+  p.session.confirm();
+  assert.equal(p.last().step, 'confirm');
+  p.trayKeys.list = ['other'];
+  p.session.check();
+  await settle();
+  assert.equal(resolves(p.asks).length, 0);
+  assert.deepEqual([p.last().step, p.last().blocked, p.last().picked], ['idle', true, [1]]);
+});
+
+test('a preview whose check is gone answers false', async () => {
+  const gone = {
+    tick: (p) => p.session.toggle(2),
+    read: (p) => p.session.read(),
+    close: (p) => p.session.drop(),
+  };
+  for (const [what, go] of Object.entries(gone)) {
+    const p = await picking();
+    await checked(p, [1], [passed(1, 'tidy')]);
+    const letGo = p.holdAdds();
+    const out = p.session.preview();
+    go(p);
+    letGo();
+    assert.equal(await out, false, what);
+    // The tray keeps the rows.
+    assert.deepEqual(p.added.map((a) => a.bodies.length), [1], what);
+  }
+});
+
 test('an older check answer, or one a read began under, is dropped', async () => {
   const p = await picking();
-  p.at(30);
   p.session.toggle(1);
   p.session.confirm();
   p.session.check();
@@ -846,12 +981,10 @@ test('an older check answer, or one a read began under, is dropped', async () =>
   await settle();
   assert.deepEqual(p.last().results.map((r) => r.ordinal), [1, 2]);
   // A read that began while it was out: not shown as current.
-  p.at(60);
   p.session.toggle(2);
   p.session.confirm();
   p.session.check();
-  p.at(70);
-  p.session.read(65);
+  p.session.read();
   resolves(p.asks).at(-1).resolve(answer([passed(1, 'tidy')]));
   await settle();
   assert.deepEqual([p.last().step, p.last().results], ['idle', null]);
@@ -875,6 +1008,10 @@ test('a result is drawn from text nodes, in the server words', () => {
   const good = resultBlock(passed(1, 'tidy', { content: name, content_cut: false }), 'codex');
   const all = texts(good);
   assert.equal(CHECKED, 'Checked');
+  // Under Details the whole name comes first.
+  const details = good.children[0];
+  assert.deepEqual([details.children[0].textContent, details.children[1].textContent], ['Details', 'tidy']);
+  assert.equal(resultBlock(passed(1, name), 'codex').children[0].children[1].textContent, name);
   for (const word of ['acme/kit-skills', SHA, 'skills/tidy', 'SKILL.md', 'run.sh', name, '/p1/.agents/skills/tidy', 'Cursor']) {
     assert.ok(all.some((text) => text.includes(word)), word);
   }
@@ -891,14 +1028,14 @@ test('a result is drawn from text nodes, in the server words', () => {
   assert.equal(short.title, '/Users/me/work/p1/.agents/skills/tidy');
   assert.equal(link.rel, 'noopener noreferrer');
   assert.equal(typeof NOT_SAFETY, 'string');
-  assert.deepEqual([CHECK, PREVIEW], ['Check selected sources', 'Preview selected']);
+  assert.equal(CHECK, 'Check selected sources');
 });
 
 test('Check selected sources is offered before a check and again after a refused one', async () => {
   const { offersCheck } = await import('../../src/kitden/web/static/js/kits.js');
   assert.equal(offersCheck({ step: 'idle', ready: false, previewing: false }), true);
   for (const step of ['confirm', 'busy']) assert.equal(offersCheck({ step, ready: false, previewing: false }), false, step);
-  // Every ticked row passed: Preview selected is the step, not another check.
+  // Every ticked row passed: a preview is the step, not another check.
   assert.equal(offersCheck({ step: 'done', ready: true, previewing: false }), false);
   // A row the check or the tray refused ("Check this skill's source again."): no dead end.
   assert.equal(offersCheck({ step: 'done', ready: false, previewing: false }), true);
@@ -1247,8 +1384,6 @@ test('the comparison shows a package\'s name and clears it', async () => {
   asks[1].resolve(answer([row('here')]));
   await settle();
   assert.equal(views.at(-1).name, undefined);
-  // The panel's subtitle is text, set from the view only.
-  assert.match(SOURCE, /subtitle\.textContent = /);
 });
 
 // --- Share link: the person's own gh makes a secret gist; the page copies its address ----------
@@ -1497,17 +1632,13 @@ test('takeKitLink takes only a gist link\'s parts from the address', () => {
   }
 });
 
-test('the link field is filled and nothing is fetched before Open', async () => {
+test('nothing is fetched before Open, and then the link once', async () => {
   const views = [];
   const { asks, post } = route();
   const session = kitSession({ show: (view) => views.push(view), post });
   await session.target({ project: 'p1', client: 'codex' });
   assert.equal(asks.length, 0);
   assert.equal(session.held, false);
-  // The panel puts the link in its field and asks only on Open (its form's submit).
-  assert.match(SOURCE, /input\.value = link;/);
-  assert.match(SOURCE, /addEventListener\("submit", \(event\) => \{\n\s+event\.preventDefault\(\);[^}]*session\.link\(input\.value\)/);
-  assert.equal((SOURCE.match(/session\.link\(/g) || []).length, 1);
   // Open: one fetch with the link alone, then the compare with the fetched text, as a file's.
   session.link(`  ${KIT_GIST} `);
   assert.deepEqual(asks.map((a) => [a.url, a.body]), [['/api/kits/fetch', { link: KIT_GIST }]]);
@@ -1563,7 +1694,7 @@ test('a late fetch after close is dropped', async () => {
   }
 });
 
-test('a second Open while a link is read sends nothing; Open is off until the read ends', async () => {
+test('a second Open while a link is read sends nothing until the read ends', async () => {
   const views = [];
   const { asks, post } = route();
   const session = kitSession({ show: (view) => views.push(view), post });
@@ -1580,9 +1711,6 @@ test('a second Open while a link is read sends nothing; Open is off until the re
   assert.equal(asks.filter((a) => a.url === '/api/kits/fetch').length, 2);
   asks.at(-1).resolve({ ok: false, status: 422, data: { detail: 'No Kit at this link.' } });
   await again;
-  // The panel: Open is off while its read runs, and a submit then does nothing.
-  assert.match(SOURCE, /if \(go\.disabled\) return;/);
-  assert.match(SOURCE, /go\.disabled = true;\n\s+session\.link\(input\.value\)\.catch\(reportError\)\.finally\(\(\) => \{\n\s+go\.disabled = false;/);
 });
 
 test('a close and reopen during a read sends nothing until its answer comes', async () => {
@@ -1592,7 +1720,7 @@ test('a close and reopen during a read sends nothing until its answer comes', as
   await closed.target({ project: 'p1', client: 'codex' });
   const first = closed.link(KIT_GIST);
   closed.drop();
-  // The reopened panel: its Open is off while the first read is out, and a press sends nothing.
+  // A Kit opened anew: while the first read is out, its Open sends nothing.
   const views = [];
   const reopened = kitSession({ show: (view) => views.push(view), post });
   await reopened.target({ project: 'p1', client: 'codex' });
@@ -1600,8 +1728,7 @@ test('a close and reopen during a read sends nothing until its answer comes', as
   await reopened.link(KIT_GIST);
   assert.equal(asks.length, 1);
   assert.deepEqual(views, []);
-  assert.match(SOURCE, /const out = linkReading\(\);\n\s+if \(out\) \{\n\s+go\.disabled = true;\n\s+out\.then\(\(\) => \{\n\s+go\.disabled = false;/);
-  // The first answer comes and is dropped (the panel closed); then Open reads again.
+  // The first answer comes and is dropped (its Kit was left); then Open reads again.
   asks[0].resolve({ ok: true, status: 200, data: { text: 'late-text' } });
   await first;
   assert.equal(linkReading(), null);
@@ -1640,7 +1767,7 @@ test('Replace file…: the rows go at once, and only the newest read is compared
     assert.deepEqual(compares(p.asks), ['KIT TEXT', 'B'], late);
     assert.ok(!p.views.some((view) => view.message === NOT_READ), late);
   }
-  // A read that ends after the panel closed asks and shows nothing.
+  // A read that ends after the Kit was left asks and shows nothing.
   const p = await picking();
   const a = slowFile();
   p.session.pick(readKitFile(a.file));
@@ -1651,9 +1778,20 @@ test('Replace file…: the rows go at once, and only the newest read is compared
   assert.deepEqual([compares(p.asks), p.views.length], [['KIT TEXT'], shown]);
 });
 
+test('pick says a file was taken only when its text was read', async () => {
+  const p = await picking();
+  const taken = [];
+  for (const [name, end] of [['bad', 'fail'], ['good', 'give']]) {
+    const slow = slowFile();
+    p.session.pick(readKitFile(slow.file), () => taken.push(name));
+    slow[end]('{}');
+    await settle();
+  }
+  assert.deepEqual(taken, ['good']);
+});
+
 test('while a replacement is read, the old rows cannot be ticked, checked or previewed', async () => {
   const p = await picking();
-  p.at(30);
   await checked(p, [1], [passed(1, 'tidy')]);
   assert.equal(p.last().ready, true);
   const a = slowFile();
@@ -1707,7 +1845,6 @@ test('a file read that comes after a link was opened and read is dropped', async
 
 test('when a link is opened, the old rows go at once and cannot be ticked, checked or previewed', async () => {
   const p = await picking();
-  p.at(30);
   await checked(p, [1], [passed(1, 'tidy')]);
   assert.equal(p.last().ready, true);
   p.session.link(KIT_GIST);
@@ -1745,7 +1882,6 @@ test('an edit while a link is read drops its answer and waits for Open', async (
 
 test('an edit after Check: no old row can be ticked, checked or previewed, and Check sends nothing', async () => {
   const p = await picking();
-  p.at(30);
   await checked(p, [1], [passed(1, 'tidy')]);
   assert.equal(p.last().ready, true);
   p.session.edit();
@@ -1757,7 +1893,6 @@ test('an edit after Check: no old row can be ticked, checked or previewed, and C
   assert.deepEqual([resolves(p.asks).length, p.added.length], [1, 0]);
   // A check still out when the field changed is dropped too.
   const q = await picking();
-  q.at(30);
   q.session.toggle(1);
   await q.session.confirm();
   q.session.check();
@@ -1776,6 +1911,108 @@ test('an edit before Replace file…: the new file is compared, the old text nev
   c.give('C');
   await settle();
   assert.deepEqual(compares(p.asks), ['KIT TEXT', 'C']);
+});
+
+// --- Another project or client while a file or a link is still read: the Kit held before comes back
+
+test('a new place drops a file or link that is still read', async () => {
+  const asked = (p) => compareAsks(p.asks).map((a) => [a.body.project, a.body.client, a.body.text]);
+  for (const way of ['file', 'link']) {
+    for (const good of [true, false]) {
+      for (const held of [true, false]) {
+        const what = `${way}, ${good ? 'read' : 'failed'}, ${held ? 'a Kit held' : 'none held'}`;
+        const p = await picking();
+        if (!held) p.session.edit();
+        else p.session.toggle(1);
+        const slow = slowFile();
+        if (way === 'file') p.session.pick(readKitFile(slow.file));
+        else p.session.link(KIT_GIST);
+        assert.deepEqual(p.views.at(-1), { state: 'loading' }, what);
+        p.session.target({ project: 'p2' });
+        assert.deepEqual([p.views.at(-1), p.session.held], [{ state: held ? 'loading' : 'idle' }, held], what);
+        p.session.target({ project: 'p1' });
+        const late = good ? { ok: true, status: 200, data: { text: 'LATE' } } : { ok: false, status: 500, data: null };
+        if (way === 'link') fetches(p.asks)[0].resolve(late);
+        else if (good) slow.give('LATE');
+        else slow.fail();
+        await settle();
+        const kept = [['p1', 'codex', 'KIT TEXT'], ['p2', 'codex', 'KIT TEXT'], ['p1', 'codex', 'KIT TEXT']];
+        assert.deepEqual(asked(p), held ? kept : kept.slice(0, 1), what);
+        if (held) {
+          compareAsks(p.asks).at(-1).resolve(answer(MIXED));
+          await settle();
+        }
+        assert.equal(p.views.at(-1).state, held ? 'rows' : 'idle', what);
+        assert.deepEqual([p.last().picked, p.last().step], [[], 'idle'], what);
+      }
+    }
+  }
+});
+
+test('the same place again leaves a read alone, and a read that ended forgets the Kit before it', async () => {
+  const p = await picking();
+  const first = slowFile();
+  const second = slowFile();
+  p.session.pick(readKitFile(first.file));
+  p.session.target({ project: 'p1', client: 'codex' });
+  assert.deepEqual([p.views.at(-1), p.session.held], [{ state: 'loading' }, false]);
+  // Two reads with no end between them: the last held Kit is still the one that comes back.
+  p.session.pick(readKitFile(second.file));
+  p.session.target({ client: 'cursor' });
+  assert.deepEqual(compares(p.asks), ['KIT TEXT', 'KIT TEXT']);
+  const good = slowFile();
+  p.session.pick(readKitFile(good.file));
+  p.session.target({ client: 'cursor' });
+  good.give('NEW');
+  await settle();
+  p.session.target({ client: 'codex' });
+  assert.deepEqual(compares(p.asks).slice(2), ['NEW', 'NEW']);
+  // After a bad file nothing comes back.
+  const bad = slowFile();
+  p.session.pick(readKitFile(bad.file));
+  bad.fail();
+  await settle();
+  p.session.target({ client: 'cursor' });
+  assert.deepEqual([p.views.at(-1).message, p.session.held, compares(p.asks).length], [NOT_READ, false, 4]);
+  const after = slowFile();
+  p.session.pick(readKitFile(after.file));
+  p.session.target({ client: 'codex' });
+  assert.deepEqual([p.views.at(-1), compares(p.asks).length], [{ state: 'idle' }, 4]);
+  // An edited link and a close forget it too.
+  for (const end of ['edit', 'drop']) {
+    const q = await picking();
+    q.session.pick(readKitFile(slowFile().file));
+    q.session[end]();
+    q.session.target({ project: 'p2' });
+    assert.deepEqual([q.session.held, compares(q.asks)], [false, ['KIT TEXT']], end);
+  }
+});
+
+test('the Kit\'s name is kept with its text and comes back with it', async () => {
+  const named = (name) => ({ ok: true, status: 200, data: { rows: MIXED, ...(name ? { name } : {}) } });
+  const p = await picking();
+  assert.equal(p.session.name, '');
+  p.session.file({ text: 'OURS' });
+  compareAsks(p.asks).at(-1).resolve(named('Ours'));
+  await settle();
+  assert.equal(p.session.name, 'Ours');
+  // Compared again: still this Kit. Another is read: no name. The place changes: the held one is back.
+  p.session.ask();
+  assert.equal(p.session.name, 'Ours');
+  p.session.pick(readKitFile(slowFile().file));
+  assert.equal(p.session.name, '');
+  p.session.target({ project: '' });
+  assert.deepEqual([p.session.name, p.views.at(-1).state], ['Ours', 'choose']);
+  // Another file, a bad one, an edited link and a close each end it.
+  const ends = [(q) => q.file({ text: 'NEXT' }), (q) => q.file({ error: NOT_READ }), (q) => q.edit(), (q) => q.drop()];
+  for (const end of ends) {
+    const q = await picking();
+    q.session.file({ text: 'OURS' });
+    compareAsks(q.asks).at(-1).resolve(named('Ours'));
+    await settle();
+    end(q.session);
+    assert.equal(q.session.name, '', String(end));
+  }
 });
 
 // --- A Kit link in the address, at the start and later: the newest address wins -------------
@@ -1805,8 +2042,16 @@ test('only the newest address opens its Kit link, once the start reads are done'
   two.done();
   await settle();
   assert.deepEqual(two.opened, []);
-  // Once ready, a later link opens at once, and an older one never opens after it (so a closed
-  // panel stays closed).
+  // An open that waits can ask whether its link is still the newest.
+  const asks = [];
+  const three = addressLinks((link, newest) => asks.push(newest), () => Promise.resolve());
+  three(KIT_GIST);
+  await settle();
+  assert.equal(asks[0](), true);
+  three(null);
+  assert.equal(asks[0](), false);
+  // Once ready, a later link opens at once, and an older one never opens after it (so a Kit
+  // that was left stays closed).
   one.want(KIT_GIST);
   await settle();
   assert.deepEqual(one.opened, [B, KIT_GIST]);
@@ -1816,10 +2061,11 @@ test('only the newest address opens its Kit link, once the start reads are done'
 // whose newURL is the address before Kitden took the link out of it.
 test('a Kit link put in the address while the start reads run opens once they end', async () => {
   const { addressHandler, addressLinks } = await import('../../src/kitden/web/static/js/kits.js');
+  const { hashFor, state } = await import('../../src/kitden/web/static/js/store.js');
   // app.js's takeLinkFromAddress, pinned to the page's below.
   const takeLinkFromAddress = () => {
     const given = takeKitLink(location.hash);
-    if (location.hash.startsWith('#kit=')) history.replaceState(null, '', `${location.pathname}${location.search}#library`);
+    if (location.hash.startsWith('#kit=')) history.replaceState(null, '', `${location.pathname}${location.search}${hashFor({ ...state, view: 'kits', q: '', selected: null })}`);
     return given;
   };
   const B = `https://gist.github.com/other/${'f'.repeat(32)}`;
@@ -1849,9 +2095,9 @@ test('a Kit link put in the address while the start reads run opens once they en
     go('#kit=someone/0123456789abcdef0123');
     const one = page();
     one.want(takeLinkFromAddress());
-    assert.equal(location.hash, '#library');
+    assert.equal(location.hash, '#kits');
     one.change(`#kit=other/${'f'.repeat(32)}`);
-    assert.equal(location.hash, '#library');
+    assert.equal(location.hash, '#kits');
     one.done();
     await settle();
     assert.deepEqual(one.opened, [B]);
@@ -1878,11 +2124,11 @@ test('a Kit link put in the address while the start reads run opens once they en
   assert.match(app, /const addressChanged = addressHandler\(\{ take: takeLinkFromAddress, follow: fromAddress, want: wantKitLink, here: \(\) => location\.href \}\);/);
   assert.ok(app.includes(`function takeLinkFromAddress() {
   const given = takeKitLink(location.hash);
-  if (location.hash.startsWith("#kit=")) history.replaceState(null, "", \`\${location.pathname}\${location.search}#library\`);
+  if (location.hash.startsWith("#kit=")) history.replaceState(null, "", \`\${location.pathname}\${location.search}\${hashFor({ ...state, view: "kits", q: "", selected: null })}\`);
   return given;
 }`));
   assert.match(app, /window\.addEventListener\("hashchange", addressChanged\);\n\s+window\.addEventListener\("popstate", addressChanged\);/);
   assert.match(app, /const kitLinkGiven = takeLinkFromAddress\(\);/);
   assert.match(app, /wantKitLink\(kitLinkGiven\);/);
-  assert.ok(!/openKitLink\(kitLinkGiven\)/.test(app));
+  assert.ok(!/openLink\(kitLinkGiven\)/.test(app));
 });

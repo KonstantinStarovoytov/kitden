@@ -27,6 +27,7 @@ from tests.browser.test_kits import (
     held_first,
     linker,
     mixed,
+    refusing_tab,
     sandbox_page,
     tab_key,
     tab_to,
@@ -268,7 +269,7 @@ def test_a_client_whose_skills_need_their_own_press_still_offers_new_kit(page, d
         page.route(url, only)
     main = page.locator("#main")
     page.evaluate(f"location.hash = '#kits?project={project_id(page, 'atlas')}'")
-    expect(main.locator(".kit-card")).to_have_text(["New Kit"])
+    expect(main.locator(".kit-card")).to_have_text(["New Kit", "Open a Kit…"])
     expect(main).not_to_contain_text("No plugins or skills here.")
     expect(page.locator("#scanned")).not_to_contain_text("…")
     key(page, "kits:new").click()
@@ -281,7 +282,7 @@ def test_a_client_whose_skills_need_their_own_press_still_offers_new_kit(page, d
     left.clear()
     page.locator("#rescan").click()
     expect(main).to_contain_text("No plugins or skills here.")
-    expect(main.locator(".kit-card")).to_have_count(0)
+    expect(main.locator(".kit-card")).to_have_text(["Open a Kit…"])
 
 
 def test_the_shelf_posts_nothing(page, demo):
@@ -2324,6 +2325,57 @@ def test_the_demo_builds_a_kit_and_offers_no_github_button(page, demo, tmp_path)
     assert parse_kit(text).items == (KitSkill(*PUBLIC_SKILL),)
 
 
+LINK_FACT = "Saves to your GitHub account. Anyone with the link can read it."
+
+
+def slow_start(page) -> list:
+    """The tab starts again; its read of whether this is the demo is held."""
+    held = hold(page, "**/api/about")
+    page.reload()
+    wait_held(page, held)
+    return held
+
+
+def end_start(page, held: list, end: str) -> None:
+    """That read answers, or fails, which is taken as no demo."""
+    if end == "read":
+        let_go(page, "**/api/about", held)
+    else:
+        held[0].fulfill(status=500, json={})
+
+
+def test_a_demo_that_answers_late_shows_no_share_link(page, demo):
+    held = slow_start(page)
+    open_kits(page)
+    page.locator("#main").get_by_role("group", name="Client").get_by_role(
+        "button", name="Cursor"
+    ).click()
+    key(page, "kits:new").click()
+    add(page, "code-review").click()
+    for answered in (False, True):
+        if answered:
+            end_start(page, held, "read")
+            expect(page.locator(".brand")).to_contain_text("Demo")
+            page.wait_for_timeout(300)
+        expect(download(page)).to_be_enabled()
+        expect(share(page)).to_be_hidden()
+        expect(page.get_by_text(LINK_FACT)).to_be_hidden()
+
+
+@pytest.mark.parametrize("end", ["read", "fail"])
+def test_share_link_comes_with_a_late_start(browser, sender, end):
+    with refusing_tab(browser, sender) as (page, _):
+        held = slow_start(page)
+        build(page, "review")
+        expect(download(page)).to_be_enabled()
+        expect(share(page)).to_be_hidden()
+        download(page).focus()
+        end_start(page, held, end)
+        expect(share(page)).to_be_enabled()
+        expect(page.get_by_text(LINK_FACT)).to_be_visible()
+        expect(download(page)).to_be_focused()
+
+
 class TestPastFifty:
     """51 skills of one kind: more than a Kit holds."""
 
@@ -2412,6 +2464,32 @@ CLEAR = """() => {
 }"""
 
 
+def scroll_stays_over_a_scan(page) -> None:
+    """The keys are on a row and the page is scrolled away from it; a scan's end draws the page
+    again and gives the row its focus back, and the scroll stays."""
+    page.keyboard.press(tab_key(page))
+    page.keyboard.press(tab_key(page))
+    assert page.evaluate("document.activeElement.matches('#main .mirror :focus-visible')")
+    content = page.locator("#content")
+    far = content.evaluate("n => { n.scrollTop = n.scrollHeight / 2; return n.scrollTop; }")
+    assert not page.evaluate(CLEAR)
+    page.evaluate(
+        """() => {
+          window.had = document.activeElement.dataset.focus;
+          window.back = 0;
+          document.addEventListener("focusin", (event) => {
+            if (event.target.dataset.focus === window.had) window.back++;
+          });
+          document.querySelector("#rescan").click();
+        }"""
+    )
+    page.wait_for_function("() => window.back > 0", timeout=15_000)
+    expect(page.locator("#topbar")).not_to_have_class(re.compile(r"\bscanning\b"))
+    page.wait_for_timeout(800)
+    assert page.evaluate("document.activeElement.dataset.focus === window.had")
+    assert content.evaluate("n => n.scrollTop") == far
+
+
 def skills_before_start(names):
     def add_skills(home) -> None:
         for name in names:
@@ -2477,6 +2555,40 @@ class TestLongList:
             for _ in range(30):
                 page.keyboard.press(back + tab_key(page))
                 assert page.evaluate(CLEAR), page.evaluate("document.activeElement.outerHTML")
+
+    def test_a_scan_keeps_the_scroll_away_from_the_row_in_focus(self, page, demo):
+        page.evaluate(f"location.hash = '#kits?project={project_id(page, 'atlas')}'")
+        card = key(page, "kits:card:testing")
+        expect(card).to_be_enabled()
+        card.click()
+        expect(room(page)).to_have_text("40 left out")
+        cells(page).first.focus()
+        scroll_stays_over_a_scan(page)
+
+
+class TestPageEnd:
+    @pytest.fixture
+    def before_start(self):
+        return skills_before_start([f"unit-testing-{number:02}" for number in range(40)])
+
+    def test_a_press_at_the_pages_end_counts_as_a_toast_goes(self, page, demo):
+        """The page's end keeps room for the toast; that room goes with it."""
+        page.evaluate(f"location.hash = '#kits?project={project_id(page, 'atlas')}'")
+        key(page, "kits:new").click()
+        expect(in_kit(page)).to_have_text("0")
+        page.evaluate("async () => (await import('/static/js/toast.js')).toast('Applied a change')")
+        toast = page.locator("#dock .toast")
+        expect(toast).to_be_visible()
+        page.locator("#content").evaluate("n => { n.scrollTop = n.scrollHeight; }")
+        plus = cells(page).last
+        box = plus.bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 4)
+        page.mouse.down()
+        expect(toast).to_be_visible()
+        expect(toast).to_have_count(0)
+        page.wait_for_timeout(400)
+        page.mouse.up()
+        expect(plus).to_have_attribute("aria-pressed", "true")
 
 
 def test_keys_only_build_and_download(tab, tmp_path):

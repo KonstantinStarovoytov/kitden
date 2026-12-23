@@ -540,13 +540,15 @@ export function initPanel() {
 }
 
 // ⌘ or Ctrl Enter in Details or in the dock presses the tray's Apply, once its preview is ready:
-// the same as a press on the button (Preview again, when the files changed since).
+// the same as a press on the button (Preview again, when the files changed since). A held key's
+// repeats do nothing, also not on the control that has the focus.
 function pressApply(event) {
   const active = document.activeElement;
   const dock = $("#dock");
   const inside = (isPanelOpen() && $("#drawer").contains(active)) || Boolean(dock && dock.contains(active));
   const apply = $("#dock .apply");
-  if (tray.phase !== "ready" || !inside || !apply) return;
+  if (inside && event.repeat) event.preventDefault();
+  if (event.repeat || tray.phase !== "ready" || !inside || !apply) return;
   event.preventDefault();
   apply.click();
 }

@@ -1,10 +1,11 @@
 // The toast: a short note in the dock after a change, with Undo when it can be undone. It stands
 // where the tray's bar stands (dock.js) and the two take turns: a toast takes the dock's place at
 // once, and so does a bar that is drawn while a toast shows. This module imports only dom.js,
-// motion.js and store.js, so panel.js can hand it on to every page without an import cycle through
-// review.js.
+// motion.js, press.js and store.js, so panel.js can hand it on to every page without an import cycle
+// through review.js.
 import { $, button, el, icon, reportError, showWaits } from "./dom.js";
 import { animateTo, D } from "./motion.js";
+import { afterPress } from "./press.js";
 import { busy, onBusy } from "./store.js";
 
 // How long a toast lives. Reduced motion does not shorten it: it is time to read, not motion.
@@ -31,11 +32,19 @@ const later = (fn, ms) => (ms > 0 ? setTimeout(fn, ms) : fn());
 // Keeps room for whatever the dock shows, a bar (dock.js) or a toast: as high as it is plus the dock's
 // 46 px offset. The room is `--dock-room` on the page root, so the page's bottom padding and the
 // modal Details drawer's bottom both read it (style.css): nothing under the dock is hidden by it.
-// An empty dock gives the room back.
+// An empty dock gives the room back. It is measured now (dock.js calls between two size animations)
+// but changes only once a press under way is over, to the latest measure: the page and an opened
+// Kit's foot move with it, and a button that moved from under the pointer would get no click.
+let room = null;
 export function makeRoom() {
-  const root = document.documentElement;
   const node = $("#dock").lastElementChild;
-  if (node) root.style.setProperty("--dock-room", `${node.offsetHeight + 46}px`);
+  room = node ? `${node.offsetHeight + 46}px` : null;
+  afterPress(giveRoom);
+}
+
+function giveRoom() {
+  const root = document.documentElement;
+  if (room) root.style.setProperty("--dock-room", room);
   else root.style.removeProperty("--dock-room");
 }
 

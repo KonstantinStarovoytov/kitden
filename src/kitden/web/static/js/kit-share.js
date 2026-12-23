@@ -153,18 +153,18 @@ export function shareState(answer) {
 // chosen for some of them. `show(view)` hears each state; `post` is postJson. `hold` sets the place,
 // and `addMany`, `remove` and `clear` change the picks: each is one update, never a request. A
 // change of the picks or a newer ask drops the document, and an answer to an older ask is dropped.
-// `read(began)`: a read of the setup that began after the ask marks the document stale; it cannot
-// be downloaded then. So does the server, when it made the answer while a scan ran or after one that
-// failed (`scanFailed`). `files` (Include files, off on each new review) and `name` go in the request
-// only while the switch is on; a switch drops the document, and so does a rename of a Kit with files.
-export function shareSession({ show, post = postJson, now = () => performance.now() }) {
+// `read()`: a read of the setup begins now. The document is stale, and so is one still being asked
+// when it comes: it cannot be downloaded then. It goes by the order of the calls, as in kits.js. The
+// server makes one stale too, when it made the answer while a scan ran or after one that failed
+// (`scanFailed`). `files` (Include files, off on each new review) and `name` go in the request only
+// while the switch is on; a switch drops the document, and so does a rename of a Kit with files.
+export function shareSession({ show, post = postJson }) {
   let project = "";
   let client = "";
   let items = null;
   const picked = new Set();
   const chosen = new Map();
   let turn = 0;
-  let askedAt = 0;
   let late = false;
   let last = null;
   let files = false;
@@ -178,7 +178,6 @@ export function shareSession({ show, post = postJson, now = () => performance.no
   async function ask(download) {
     const mine = ++turn;
     if (!project || !picked.size) return;
-    askedAt = now();
     late = false;
     say({ state: "loading" });
     const body = { project, client, items: [...picked] };
@@ -256,8 +255,8 @@ export function shareSession({ show, post = postJson, now = () => performance.no
       turn += 1;
       last = null;
     },
-    read(began) {
-      if (!last || began <= askedAt) return;
+    read() {
+      if (!last) return;
       if (last.state === "loading") late = true;
       else if (["doc", "none"].includes(last.state) && !last.stale) say({ ...last, stale: true });
     },
@@ -462,16 +461,27 @@ export function shareRow(item, words, extra = null) {
   return node;
 }
 
-// A part reached by keys comes out from under the foot (style.css .share-foot). Firefox scrolls
-// a focused part only once it leaves the scroller, not when the foot covers it. WebKit's
+// Whether Tab is down now: the focus that moves is moved by the person, not by the page.
+let tabDown = false;
+const seeTab = (event) => { tabDown = event.type === "keydown" && event.key === "Tab"; };
+
+// A part of `body` reached by keys comes out from under the top bar and the foot: this review's
+// (style.css .share-foot), or the Kits page's, which its rows' scroll margin keeps clear. Firefox
+// scrolls a focused part only once it leaves the scroller, not when a bar covers it. WebKit's
 // scrollIntoView leaves out the scroller's scroll-padding (checked 2026-12-21, WebKit 27.2), so
-// what the foot still covers, and the gap above it (--foot-pad), is scrolled by hand.
-function clearFoot(body) {
+// what this review's foot still covers, and the gap above it (--foot-pad), is scrolled by hand.
+// The Kits page is drawn again after each read and gives the focus back: there only Tab scrolls.
+export function clearFoot(body) {
+  // The same listener again is not added twice.
+  globalThis.window?.addEventListener?.("keydown", seeTab, true);
+  globalThis.window?.addEventListener?.("keyup", seeTab, true);
+  globalThis.window?.addEventListener?.("blur", seeTab);
   body.addEventListener("focusin", (event) => {
     const part = event.target;
     if (!part.matches(":focus-visible") || part.closest(".share-foot")) return;
-    part.scrollIntoView({ block: "nearest" });
     const foot = body.querySelector(".share-foot");
+    if (!foot && !tabDown) return;
+    part.scrollIntoView({ block: "nearest" });
     if (!foot || !foot.offsetHeight) return;
     const gap = parseFloat(getComputedStyle(foot).getPropertyValue("--foot-pad")) || 0;
     const under = part.getBoundingClientRect().bottom - (foot.getBoundingClientRect().top - gap);
@@ -629,6 +639,8 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
     return Boolean(out);
   };
   showLink({ state: "idle" });
+  // Share link stands beside Download, once the page knows that this is not the demo.
+  const offerLink = () => { shareLink.hidden = linkFact.hidden = download.hidden || data.demo !== false; };
 
   // What the server said of each item, by id: the items are the page's own Library rows. A row
   // the server marks `pick` can take a catalog result, again after a wrong one.
@@ -658,7 +670,8 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
   // yes to download); otherwise only the file's name changes.
   nameInput.addEventListener("change", () => {
     if (session.setName(nameInput.value)) {
-      download.hidden = shareLink.hidden = linkFact.hidden = true;
+      download.hidden = true;
+      offerLink();
       ask();
     } else nameFile();
   });
@@ -717,8 +730,7 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
     action.hidden = !(view.stale || (view.state === "failed" && view.again !== false && !gonePlace));
     if (!held) download.hidden = !(view.state === "doc" && !view.stale);
     download.disabled = loading;
-    shareLink.hidden = download.hidden || Boolean(data.demo);
-    linkFact.hidden = shareLink.hidden;
+    offerLink();
     // A new view: what Share link said was for the one before.
     linker.reset();
     shareLink.disabled = loading || linker.asking || sharingOut();
@@ -737,8 +749,8 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
   };
   const listen = () => {
     panelState.current = { type: "share" };
-    const starts = onReadStart((at) => {
-      session.read(at);
+    const starts = onReadStart(() => {
+      session.read();
       hold();
     });
     const ends = onRead(hold);
@@ -764,5 +776,5 @@ export function kitReview({ session, head, back, gone, ask = () => session.ask()
   clearFoot(body);
   // Each review starts with the switch off.
   session.resetFiles();
-  return { body, show, listen };
+  return { body, show, listen, offerLink };
 }

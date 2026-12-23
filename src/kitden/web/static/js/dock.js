@@ -6,6 +6,7 @@ import { $, button, el, icon, joinWords, reportError, showWaits, withFocusKey } 
 import { animateTo, D, DRAW, rollTo, shake } from "./motion.js";
 import { closePanel, isPanelOpen, panelState } from "./panel.js";
 import { baseNames, stepParts, stepText } from "./parts.js";
+import { atPressStart, pressesOnce } from "./press.js";
 import { afterParts, changeWords, detailsAgain, nothingChanged, reloadAll, showEffect, showRowReview, undoChange } from "./review.js";
 import { busy, go, onBusy, state } from "./store.js";
 import { hideToast, makeRoom, onToastGone, say, toast } from "./toast.js";
@@ -178,12 +179,12 @@ const later = (fn, ms) => (ms > 0 ? setTimeout(fn, ms) : fn());
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const set = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
-// A button that runs `run` and reports an error. `key` is its data-focus, so a redraw can give it
-// focus back.
+// A button that runs `run(event)` and reports an error. `key` is its data-focus, so a redraw can
+// give it focus back.
 function wire(node, key, run) {
   node.type = "button";
   node.dataset.focus = key;
-  node.addEventListener("click", () => Promise.resolve(run(node)).catch(reportError));
+  node.addEventListener("click", (event) => Promise.resolve(run(event)).catch(reportError));
   return node;
 }
 
@@ -208,8 +209,20 @@ const sigOf = (view) => [view.kind, counting(view), view.words.apply !== null, v
 // The arrow, the spinner or the check: the icon in Apply's place.
 const APPLY_ICONS = { "arrow-right": ["arrow-right", "ic"], again: ["rotate-cw", "ic"], spin: ["rotate-cw", "ic spin"], check: ["check", "ic"] };
 
+// The bar can come while the press that asked for the preview goes on: the focus comes here with the
+// key still down, or the button comes under the pointer between the two clicks of a double click.
+// Apply needs a press of its own. A screen reader's click has a `detail` of 0. A press that began
+// while Apply was off, on another preview or on another step (Apply, Preview again) does nothing: what
+// it would do now was not seen. The same while rows slide out: the bar still shows the preview before.
 function applyButton() {
-  const node = textButton("", "btn primary apply", "tray:apply", onApply);
+  const node = textButton("", "btn primary apply", "tray:apply", (event) => {
+    const began = startedOn();
+    const now = standsFor();
+    return event.detail > 1 || now === null || (began !== undefined && began !== now) ? undefined : onApply();
+  });
+  const standsFor = () => (node.getAttribute("aria-disabled") === "true" || shown?.change !== tray.change?.id ? null : `${tray.change?.id}|${shown?.words.retry}`);
+  const startedOn = atPressStart(node, standsFor);
+  pressesOnce(node);
   const label = el("span", "lbl");
   const meter = el("i", "meter");
   meter.setAttribute("aria-hidden", "true");
@@ -421,6 +434,7 @@ function patchApply(view) {
 function patch(view, { known = new Set(), animate = true } = {}) {
   const { t, kind, words } = view;
   shown.words = words;
+  shown.change = t.change?.id;
   bar.classList.toggle("many", kind === "many");
   bar.classList.toggle("err", t.phase === "failed" || kind === "refusal");
   bar.setAttribute("aria-label", words.head);

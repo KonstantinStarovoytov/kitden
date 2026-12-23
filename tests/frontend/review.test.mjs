@@ -499,9 +499,9 @@ test("an Add missing row's review shows its ticks, and a changed tick adds the r
 });
 
 // Final wave: one motion per change. After Apply or Undo the Library morphs its cells, the
-// Gateway map lands its rows and Changes draws the Undo on its row, so none cross-fades the page;
-// the Gateway List and other places do.
-test('the effect of a change draws the Gateway map, the Library and Changes with no cross-fade', async () => {
+// Gateway map lands its rows, Changes draws the Undo on its row and an opened Kit's rows change in
+// place, so none cross-fades the page; the Gateway List and other places do.
+test('the effect of a change draws the Gateway map, the Library, Changes and Kits with no cross-fade', async () => {
   const { showEffect } = await import('../../src/kitden/web/static/js/review.js');
   const { reducedMotion } = await import('../../src/kitden/web/static/js/motion.js');
   const { gatewayShows, setRenderer } = await import('../../src/kitden/web/static/js/store.js');
@@ -516,7 +516,7 @@ test('the effect of a change draws the Gateway map, the Library and Changes with
   reducedMotion.matches = false;
   const was = state.view;
   try {
-    for (const [view, mode, fade] of [['gateway', 'map', false], ['gateway', 'list', true], ['library', '', false], ['changes', '', false], ['agents', '', true]]) {
+    for (const [view, mode, fade] of [['gateway', 'map', false], ['gateway', 'list', true], ['library', '', false], ['changes', '', false], ['kits', '', false], ['agents', '', true]]) {
       fades.length = 0;
       renders = 0;
       state.view = view;

@@ -1064,6 +1064,32 @@ class TestUseAnotherClient:
         assert parse_kit(saved.read_bytes()).items == (KitSkill(*PUBLIC_SKILL),)
         assert page.evaluate(changes) == []
 
+    def test_a_review_in_a_demo_that_answers_late_shows_no_share_link(self, page, demo):
+        from tests.browser.test_kits_page import LINK_FACT, end_start, slow_start
+
+        held = slow_start(page)
+        main = kit_on_claude_code(page, 1280, "UI & design")
+        press(page, main.locator(".kit-line").get_by_role("button", name="Use Cursor"))
+        add = main.locator('[data-focus="kit:add"]')
+        expect(add).to_have_text("Add 1 to Kit")
+        press(page, add)
+        choose(page, main.locator('[data-focus="filter:task"]'), "Code review")
+        expect(add).to_have_text("Add 1 to Kit")
+        press(page, add)
+        press(page, main.locator('[data-focus="kit:review"]'))
+        panel = page.locator("#drawer")
+        for answered in (False, True):
+            if answered:
+                end_start(page, held, "read")
+                expect(page.locator(".brand")).to_contain_text("Demo")
+                page.wait_for_timeout(300)
+            expect(panel.get_by_role("button", name="Download", exact=True)).to_be_enabled()
+            expect(panel.get_by_role("list", name="Left out")).to_contain_text("ui-polish")
+            # The server offers no public copy in a demo, whatever the page knows.
+            expect(panel.get_by_role("button", name="Choose a public copy…")).to_have_count(0)
+            expect(panel.get_by_role("button", name="Share link")).to_have_count(0)
+            expect(panel.get_by_text(LINK_FACT)).to_be_hidden()
+
     def test_two_clients_are_offered_at_390_px(self, page, demo):
         main = kit_on_claude_code(page, 390, "Code review")
         uses = main.locator('.kit-line [data-focus^="kit:use:"]')

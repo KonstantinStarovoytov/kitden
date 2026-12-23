@@ -13,7 +13,7 @@ import shutil
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -1177,6 +1177,165 @@ def test_an_export_after_a_failed_scan_says_so_until_one_ends_well(tmp_path, mon
         page.scan[0] = page.good
         assert page.post("/api/rescan", headers=POST).status_code == 200
         assert set(export(page, items).json()) == {"kit", "shared", "excluded"}
+
+
+# --- A comparison, a check and the scans --------------------------------------------------------
+
+
+@contextmanager
+def held_scan(page):
+    """A good rescan that runs until the block ends."""
+    began, go = threading.Event(), threading.Event()
+
+    def slow():
+        began.set()
+        go.wait(20)
+        return page.good()
+
+    page.scan[0] = slow
+    with ThreadPoolExecutor(1) as pool:
+        rescan = pool.submit(page.post, "/api/rescan", headers=POST)
+        try:
+            assert began.wait(10)
+            yield
+        finally:
+            go.set()
+            page.scan[0] = page.good
+        assert rescan.result(20).status_code == 200
+
+
+@contextmanager
+def checked_page(tmp_path, monkeypatch):
+    """scanned_page with the Kit's repository on GitHub: `page.seen` is every address asked."""
+    with scanned_page(tmp_path, monkeypatch) as page:
+        monkeypatch.setattr(discovery, "read_json", REAL_READ_JSON)
+        page.seen = kit_github(monkeypatch, KIT_FILES)
+        yield page
+
+
+def check(page, text, rows, project=None):
+    return resolve(page, text, rows, client="claude_code", project=project)
+
+
+def test_a_comparison_made_while_a_rescan_runs_says_so(tmp_path, monkeypatch):
+    text = kit_text(skill_row("tidy"))
+    with scanned_page(tmp_path, monkeypatch) as page:
+        with held_scan(page):
+            during = compare(page, text, "claude_code").json()
+        after = compare(page, text, "claude_code").json()
+        assert set(during) == {"rows", "rescanning"}
+        assert during["rescanning"] is True
+        assert set(after) == {"rows"}
+        assert during["rows"] == after["rows"] and after["rows"]
+
+
+def test_a_comparison_says_a_scan_that_ended_while_it_was_made(tmp_path, monkeypatch):
+    text = kit_text(skill_row("tidy"))
+    with scanned_page(tmp_path, monkeypatch) as page:
+        real, given = app_module.local_scope, []
+
+        def scanned(inventory, *args):
+            given.append(inventory)
+            if len(given) == 1:
+                page.portal.call(page.app_.state.inventory.rescan)
+            return real(inventory, *args)
+
+        monkeypatch.setattr(app_module, "local_scope", scanned)
+        made = compare(page, text, "claude_code").json()
+        assert set(made) == {"rows", "rescanning"}
+        assert made["rescanning"] is True and made["rows"]
+        assert set(compare(page, text, "claude_code").json()) == {"rows"}
+
+
+def test_a_check_while_a_rescan_runs_looks_nothing_up(tmp_path, monkeypatch):
+    text = kit_text(skill_row("tidy"))
+    with checked_page(tmp_path, monkeypatch) as page:
+        with held_scan(page):
+            made = check(page, text, [1])
+        assert (made.status_code, made.json()) == (200, {"rows": [], "rescanning": True})
+        real = app_module.read_kit_document
+
+        # The rescan starts while the file is parsed, and still runs at the answer.
+        with ExitStack() as scans:
+
+            def crossed(given):
+                scans.enter_context(held_scan(page))
+                return real(given)
+
+            monkeypatch.setattr(app_module, "read_kit_document", crossed)
+            made = check(page, text, [1])
+        assert (made.status_code, made.json()) == (200, {"rows": [], "rescanning": True})
+
+        # It starts and ends while the file is parsed.
+        def passed(given):
+            page.portal.call(page.app_.state.inventory.rescan)
+            return real(given)
+
+        monkeypatch.setattr(app_module, "read_kit_document", passed)
+        made = check(page, text, [1])
+        assert (made.status_code, made.json()) == (200, {"rows": [], "rescanning": True})
+        assert page.seen == []
+
+
+def test_a_check_of_an_unknown_place_during_a_scan_is_still_404(tmp_path, monkeypatch):
+    with checked_page(tmp_path, monkeypatch) as page, held_scan(page):
+        made = check(page, kit_text(skill_row("tidy")), [1], project="0" * 16)
+        assert (made.status_code, made.json()) == (404, {"detail": "Unknown project."})
+
+
+def test_a_check_of_an_invalid_kit_during_a_scan_is_still_422(tmp_path, monkeypatch):
+    text = kit_text(skill_row("tidy"))
+    with checked_page(tmp_path, monkeypatch) as page:
+        today = check(page, "{}", [1])
+        with held_scan(page):
+            made = check(page, "{}", [1])
+            past = check(page, text, [2])
+        assert (made.status_code, set(made.json())) == (422, {"detail"})
+        assert made.json() == today.json()
+        assert (past.status_code, past.json()) == (400, {"detail": ROWS_WORDS})
+
+
+def test_a_check_after_a_failed_scan_looks_nothing_up_until_one_ends_well(tmp_path, monkeypatch):
+    text = kit_text(skill_row("tidy"))
+    with checked_page(tmp_path, monkeypatch) as page:
+
+        def broken():
+            raise KeyError("skills")
+
+        page.scan[0] = broken
+        assert page.post("/api/rescan", headers=POST).status_code == 500
+        assert check(page, text, [1]).json() == {"rows": [], "scan_failed": True}
+        assert set(compare(page, text, "claude_code").json()) == {"rows", "scan_failed"}
+        with held_scan(page):
+            retry = check(page, text, [1]).json()
+        assert retry == {"rows": [], "rescanning": True, "scan_failed": True}
+        assert page.seen == []
+        made = check(page, text, [1]).json()
+        assert set(made) == {"rows"}
+        assert KIT_ID.fullmatch(made["rows"][0]["id"])
+
+
+@pytest.mark.parametrize("ended", [True, False])
+def test_a_check_says_a_scan_that_crossed_it(tmp_path, monkeypatch, ended):
+    text = kit_text(skill_row("tidy"), skill_row("fmt"))
+    with checked_page(tmp_path, monkeypatch) as page:
+        real, asked = discovery.download, []
+        with ExitStack() as scans:
+
+            def crossed(url):
+                asked.append(url)
+                if len(asked) == 1 and ended:
+                    page.portal.call(page.app_.state.inventory.rescan)
+                elif len(asked) == 1:
+                    scans.enter_context(held_scan(page))
+                return real(url)
+
+            monkeypatch.setattr(discovery, "download", crossed)
+            made = check(page, text, [1, 2]).json()
+        assert set(made) == {"rows", "rescanning"}
+        assert made["rescanning"] is True
+        assert [row["ordinal"] for row in made["rows"]] == [1, 2]
+        assert all(KIT_ID.fullmatch(row["id"]) for row in made["rows"])
 
 
 # --- A Kit with files ---------------------------------------------------------------------------

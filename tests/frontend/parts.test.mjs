@@ -664,7 +664,7 @@ test('the project menu is a button with the picked name, closed until it is pres
 });
 
 test('a second project menu has its own ids and can leave out All projects', () => {
-  // A panel's own picker (the Kit panel): one real project, never All projects.
+  // A panel's own picker (the List's Kit chooser): one real project, never All projects.
   assert.deepEqual(menuItems(PROJECTS, '', '', { all: false }).map((i) => i.name), ['mcp-gateway', 'website', 'api']);
   assert.deepEqual(menuItems(PROJECTS, 'w', 'web', { all: false }).map((i) => [i.name, i.picked]), [['website', true]]);
   const { trigger, menu, picks, open } = menuOn('', { own: { prefix: 'kit-where', all: false } });
