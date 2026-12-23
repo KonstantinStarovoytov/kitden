@@ -2655,3 +2655,22 @@ test('a drawer that closes lets go of its own item only', async () => {
     }
   });
 });
+
+test("a row's review that closes over a selected client leaves the client its name", async () => {
+  const drawer = pages['#drawer'];
+  await following(async ({ box, press, entries }) => {
+    // A narrow window: a client opens no drawer. A tray row's review opens it, and its Close clears
+    // the selection in the address (panel.js closePanel).
+    await press('client:codex');
+    drawer.classList.add('open');
+    changed(drawer);
+    drawer.classList.remove('open');
+    setState({ selected: null });
+    assert.equal(selIn(entries.at(-1)[1]), null);
+    changed(drawer);
+    await flush();
+    assert.ok(looks(box, 'client:codex').includes('selected'));
+    assert.equal(entries.at(-1)[0], 'replace');
+    assert.equal(selIn(entries.at(-1)[1]), 'client:codex');
+  });
+});

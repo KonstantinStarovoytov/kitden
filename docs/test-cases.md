@@ -1898,7 +1898,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 <summary>L130. A followed address stays as it is</summary>
 
 **Why:** Back would write the old item, pair or project into another entry, or leave its Details open<br>
-**Test:** `test_library_address.py::test_a_followed_address_stays_as_it_is`<br>
+**Test:** `test_library_address.py::test_a_followed_address_stays_as_it_is`, `test_library_address.py::test_a_review_closed_in_a_narrow_window_leaves_the_client_its_name`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
@@ -1908,6 +1908,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 3 | Press **Codex**; edit the address to the List with superpowers picked, its reads held, then let go | The same; then superpowers' Details open |
 | 4 | Go Back twice, then Forward, each with Details open and the reads held | The same for each entry |
 | 5 | Edit the address to `#library`, then `#library?task=code-review`; open a card; go Back, then Forward | Each address is as it was; no card is open |
+| 6 | On a new page put a change in the tray; make the window 900 px wide; press **Codex**, **Show changes**, then **Close** | **Codex** stays selected; the address names it |
 
 </details>
 <details>

@@ -870,15 +870,17 @@ function pressLink(link) {
   tell(key);
 }
 
-// Details closing (Escape, Close, another place) lets go of the item they were drawn for, not of one
-// selected since.
+// Details closing (Escape, Close, another place) lets go of the item they were drawn for. Any other
+// one stays, and is named again: a panel that closes takes the name out (panel.js closePanel).
 let watching = false;
 function watchDrawer() {
   const drawer = $("#drawer");
   if (watching || !drawer) return;
   watching = true;
   new MutationObserver(() => {
-    if (!drawer.classList.contains("open") && onMap.selected && onMap.selected === onMap.detailed) letGo();
+    if (drawer.classList.contains("open") || !onMap.selected) return;
+    if (onMap.selected === onMap.detailed) letGo();
+    else writeName();
   }).observe(drawer, { attributes: true, attributeFilter: ["class"] });
 }
 

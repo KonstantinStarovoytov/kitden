@@ -7,7 +7,7 @@ from contextlib import contextmanager
 import pytest
 from playwright.sync_api import expect
 
-from tests.browser.conftest import new_tab, wait_until
+from tests.browser.conftest import new_tab, turn_off, wait_until
 from tests.browser.test_library_compare import (
     ACTIVE,
     OPEN,
@@ -245,3 +245,23 @@ def test_a_redraw_of_the_map_keeps_the_focus(page, demo):
     page.wait_for_function("() => window.draws > 0")
     expect(rescan).not_to_have_attribute("aria-busy", "true")
     assert page.evaluate(ACTIVE) == "block:client:codex"
+
+
+def test_a_review_closed_in_a_narrow_window_leaves_the_client_its_name(page, demo):
+    open_map(page)
+    turn_off(page, f"{PLUGIN}@demo-market")
+    page.keyboard.press("Escape")
+    drawer = page.locator("#drawer")
+    expect(drawer).not_to_have_class(OPEN)
+    # Under 1024 px a client opens no Details; the review of a tray row is the drawer.
+    page.set_viewport_size({"width": 900, "height": 800})
+    settled(page)
+    client(page, "codex").click()
+    wait_until(lambda: CODEX in address(page))
+    expect(drawer).not_to_have_class(OPEN)
+    page.locator("#dock").get_by_role("button", name="Show changes").click()
+    expect(drawer).to_have_class(OPEN)
+    drawer.get_by_role("button", name="Close").click()
+    expect(drawer).not_to_have_class(OPEN)
+    expect(client(page, "codex")).to_have_class(SELECTED)
+    wait_until(lambda: CODEX in address(page))
