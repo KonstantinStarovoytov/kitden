@@ -9,7 +9,7 @@
 // on Open, and its text is then held as a chosen file's.
 import { kindPill } from "./add-panel.js";
 import { notPrepared, postJson } from "./api.js";
-import { button, el, icon, joinWords, pageWaits, reportError, shortPath } from "./dom.js";
+import { el, joinWords, pageWaits, reportError, shortPath } from "./dom.js";
 import { technical } from "./panel.js";
 import { CLIENT_NAMES, shownClients } from "./parts.js";
 import { data, state } from "./store.js";
@@ -347,13 +347,14 @@ export function kitSession({
     ask,
     file,
     // Replace file…: `reading` is readKitFile's promise for the new file. What was shown goes at
-    // once; the read counts only while no newer source or close came. `taken()` hears that it did.
+    // once; the read counts only while no newer source or close came. `taken()` hears that its text is
+    // the source now, not that it could not be read.
     async pick(reading, taken = () => {}) {
       const mine = startRead();
       say({ state: "loading" });
       const result = await reading;
       if (mine !== reads) return;
-      taken();
+      if (!result.error) taken();
       await file(result);
     },
     async link(value) {

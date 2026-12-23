@@ -56,9 +56,12 @@ from tests.browser.test_kits import (
 from tests.browser.test_kits_page import (
     CLEAR,
     FAILED_SCAN,
+    LONG,
     WIDTHS,
     broken_scans,
+    build,
     cells,
+    details,
     fits,
     hide_past_the_minute,
     hold,
@@ -66,6 +69,7 @@ from tests.browser.test_kits_page import (
     let_go,
     mouse_over,
     page,
+    panel,
     pick_project,
     project_id,
     scan_elsewhere,
@@ -142,8 +146,15 @@ def test_an_opened_kit_keeps_every_row_in_file_order(page, kit_file):
     expect(plugin.locator(CELL)).to_have_count(1)
     server = rows(page).nth(5)
     expect(server).to_contain_text("Check access · Servers are not checked here.")
-    for row, icon in ((brandkit, "sparkles"), (plugin, "puzzle"), (server, "server")):
-        expect(row.locator("svg").first).to_have_attribute("data-icon", icon)
+    # The kind is a picture with a name.
+    for row, icon, kind in (
+        (brandkit, "sparkles", "Skill"),
+        (plugin, "puzzle", "Plugin"),
+        (server, "server", "MCP server"),
+    ):
+        shown = row.locator(CELL).first.get_by_role("img", name=kind, exact=True)
+        expect(shown).to_have_attribute("title", kind)
+        expect(shown.locator("svg")).to_have_attribute("data-icon", icon)
     # The words can be selected and copied.
     picked = "n => getComputedStyle(n).userSelect || getComputedStyle(n).webkitUserSelect"
     for words in (brandkit.locator(".mirror-note"), server.locator(".kit-flat")):
@@ -213,7 +224,9 @@ def test_each_status_has_its_look(page, kit_file):
         expect(shown.locator(CELL)).to_have_count(cells)
         words = words.format(**row)
         if cells == 1:
-            expect(shown.get_by_role("img")).to_have_count(0)
+            # No sign and no mark: only the kind.
+            expect(shown.get_by_role("img")).to_have_count(1)
+            expect(shown.get_by_role("img", name="Skill", exact=True)).to_be_visible()
             expect(shown.locator(".kit-flat")).to_have_text(words)
             expect(shown.locator(".mirror-note")).to_have_count(0)
             continue
@@ -249,7 +262,7 @@ def test_an_unavailable_place_says_so_on_every_row(page, kit_file):
     expect(rows(page)).to_have_count(len(ROWS))
     expect(rows(page).locator(".cut")).to_have_text(ROWS)
     expect(rows(page).locator(".kit-flat")).to_have_text([f"{status} · {reason}"] * len(ROWS))
-    expect(rows(page).get_by_role("img")).to_have_count(0)
+    expect(rows(page).locator(".kit-sign")).to_have_count(0)
 
 
 def test_another_client_compares_again_and_leaves_the_shelfs_client(page, kit_file):
@@ -1080,7 +1093,8 @@ def test_only_missing_skills_have_a_plus_and_a_pick_asks_nothing(browser, kit_si
         expect(presses).to_have_count(2)
         for name in ("tidy", "fmt"):
             expect(want(page, name)).to_have_attribute("aria-pressed", "false")
-        expect(item(page, "api-style").get_by_role("img")).to_have_attribute("title", "Same files")
+        sign = item(page, "api-style").get_by_role("img", name="Same files")
+        expect(sign).to_have_attribute("title", "Same files")
         expect(item(page, "code-review")).to_contain_text("Multiple copies")
         off(page, "kits:check")
         want(page, "tidy").click()
@@ -1679,6 +1693,35 @@ def test_two_long_names_can_be_told_apart_at_390(browser, twin_files, kit_site):
     assert errors == []
 
 
+def test_only_an_opened_kit_wraps_a_long_name(browser, kit_site):
+    skill_file = {"SKILL.md": f"---\nname: {LONG}\ndescription: Unit testing.\n---\n"}
+    write_skill(kit_site.home / ".claude/skills" / LONG, skill_file)
+    kit_site.kit.write_text(json.dumps({"version": 1, "items": [kit_skill(LONG)]}))
+
+    def lines(cut) -> tuple[float, bool]:
+        """How many lines the name takes, and whether it is cut."""
+        expect(cut).to_be_visible()
+        return cut.evaluate(
+            """n => { const range = document.createRange(); range.selectNodeContents(n);
+              const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+              return [tops.size, n.scrollWidth > n.clientWidth]; }"""
+        )
+
+    with kit_tab(browser, kit_site) as page:
+        open_for(page, kit_site.kit)
+        assert lines(item(page, LONG).locator(".cut").first) == [2, False]
+        key(page, "kits:back").click()
+        client(page, "Claude Code").click()
+        key(page, "kits:new").click()
+        built = page.locator("#main .kit-mirror .mirror-cell .cut", has_text=LONG).first
+        assert lines(built) == [1, True]
+        page.get_by_role("link", name="Library", exact=True).click()
+        for name in ("claude_code", "codex"):
+            page.locator(f'[data-focus="block:client:{name}"]').click()
+        compared = page.locator("#drawer .mirror-cell .cut", has_text=LONG).first
+        assert lines(compared) == [1, True]
+
+
 def test_an_opened_kit_fits_every_width(browser, twin_files, kit_site):
     items = [*map(kit_skill, TWINS), {"kind": "mcp", "registry": LONG_SERVER}]
     kit_site.kit.write_text(json.dumps({"version": 1, "items": items}))
@@ -2212,6 +2255,47 @@ def test_a_preview_goes_only_for_the_comparison_on_screen(browser, kit_site, cha
         assert sent == []
 
 
+@pytest.mark.parametrize(("width", "height"), [(390, 844), (1280, 800)])
+@pytest.mark.parametrize("count", [2, 30], ids=["short", "long"])
+def test_the_open_tray_leaves_the_foot_free(browser, kit_site, count, width, height):
+    names = ["tidy", "fmt", *(f"long-{number:02}" for number in range(count - 2))]
+    kit_site.kit.write_text(json.dumps({"version": 1, "items": [*map(kit_skill, names)]}))
+    with kit_tab(browser, kit_site) as page:
+        page.set_viewport_size({"width": width, "height": height})
+        open_checked(page, kit_site.kit, "tidy", "fmt")
+        preview(page, 2)
+        expect(words(page)).not_to_have_text("")
+        page.wait_for_timeout(400)
+        content = page.locator("#content")
+        for end in (0, 1):
+            content.evaluate("(n, end) => { n.scrollTop = end * n.scrollHeight; }", end)
+            foot = page.locator("#main .kit-build-foot").bounding_box()
+            bar = dock(page).locator(".bar").bounding_box()
+            assert foot["y"] + foot["height"] <= bar["y"], (end, foot, bar)
+            expect(words(page)).to_be_in_viewport(ratio=1)
+            expect(key(page, "kits:want-all")).to_be_in_viewport(ratio=1)
+            # No piece of a row shows under the foot, beside the bar.
+            under = page.evaluate(
+                """([x, top]) => { const seen = [];
+                  for (let y = top; y < innerHeight; y += 8) {
+                    seen.push(Boolean(document.elementFromPoint(x, y)?.closest('.kit-items')));
+                  }
+                  return seen; }""",
+                [foot["x"] + foot["width"] - 2, foot["y"] + foot["height"] + 2],
+            )
+            assert under and not any(under), end
+        # A row reached by Tab is not under the foot or the tray.
+        content.evaluate("n => { n.scrollTop = 0; }")
+        want(page, "tidy").focus()
+        while page.evaluate("Boolean(document.activeElement.closest('.kit-items'))"):
+            assert page.evaluate(CLEAR), page.evaluate("document.activeElement.outerHTML")
+            page.keyboard.press(tab_key(page))
+        expect(key(page, "kits:want-all")).to_be_focused()
+        # A click there is its own: with other picks the tray keeps the Kit out.
+        key(page, "kits:want-all").click()
+        picked(page, *([] if count == 2 else names))
+
+
 def test_the_tray_keeps_the_first_kits_adds_when_another_file_comes(browser, kit_site):
     before = tree(kit_site.home)
     other = kit_site.tmp / "other.json"
@@ -2694,6 +2778,17 @@ def test_a_link_in_the_address_keeps_the_project_and_the_built_kit(browser, kit_
         assert all(url.endswith(EXPORT) for url in refused), refused
 
 
+def test_a_link_in_the_address_closes_the_built_kits_details(tab):
+    build(tab, PRIVATE_SKILL)
+    details(tab, PRIVATE_SKILL)
+    tab.evaluate(f"location.hash = '#kit=someone/{GIST_ID}'")
+    expect(field(tab)).to_be_focused()
+    expect(panel(tab)).to_have_count(0)
+    # The built Kit waits on the shelf.
+    key(tab, "kits:back").click()
+    expect(key(tab, "kits:resume")).to_contain_text("1 item")
+
+
 def test_the_link_card_says_github_before_open(browser, link_recipient):
     link_recipient.gists[GIST_RAW] = json.dumps(KIT).encode()
     with link_tab(browser, link_recipient) as (page, fetches):
@@ -2747,6 +2842,28 @@ def test_a_held_enter_reads_a_link_once(browser, link_recipient):
             assert len(fetches) == count
 
 
+def test_a_double_click_on_open_reads_a_link_once(browser, link_recipient):
+    """The first click's answer comes before the second click."""
+    link_recipient.gists[GIST_RAW] = json.dumps(KIT).encode()
+    with link_tab(browser, link_recipient) as (page, fetches):
+        by_card(page)
+        field(page).fill(GIST)
+        box = key(page, "kits:link-open").bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.mouse.down()
+        page.mouse.up()
+        current(page)
+        on(page, "kits:link-open")
+        page.mouse.down(click_count=2)
+        page.mouse.up(click_count=2)
+        page.wait_for_timeout(300)
+        assert len(fetches) == 1
+        # A click of its own reads it again.
+        with page.expect_response(lambda r: r.url.endswith(FETCH)):
+            page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        assert len(fetches) == 2
+
+
 def test_replace_file_takes_the_link_field_away(browser, link_recipient, tmp_path):
     link_recipient.gists[GIST_RAW] = json.dumps(KIT).encode()
     newer = tmp_path / "newer.json"
@@ -2766,6 +2883,26 @@ def test_replace_file_takes_the_link_field_away(browser, link_recipient, tmp_pat
         expect(page.get_by_text(GITHUB_READ)).to_be_hidden()
         expect(key(page, "kits:replace")).to_be_focused()
         assert len(fetches) == 1
+
+
+def test_a_file_that_cannot_be_read_leaves_the_link_field(browser, link_recipient, tmp_path):
+    link_recipient.gists[GIST_RAW] = json.dumps(KIT).encode()
+    newer = tmp_path / "newer.json"
+    newer.write_text("{}")
+    with link_tab(browser, link_recipient) as (page, fetches):
+        by_card(page)
+        read_link(page)
+        page.evaluate(HOLD_READS)
+        pick(page, newer, "kits:replace")
+        page.wait_for_function("held.length === 1")
+        page.evaluate("held[0].fail()")
+        expect(line(page)).to_have_text("Could not read this file.")
+        expect(field(page)).to_have_value(GIST)
+        # It opens again from there.
+        with page.expect_response(lambda r: r.url.endswith(FETCH)):
+            key(page, "kits:link-open").click()
+        current(page)
+        assert len(fetches) == 2
 
 
 @pytest.mark.parametrize("end", ["read", "fail"])

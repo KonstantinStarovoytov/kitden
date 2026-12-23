@@ -343,11 +343,12 @@ function chooseFile() {
   input.click();
 }
 
-// A new opened Kit in place of an earlier one; the Kit being built stays as it is. `card`: the focus
-// key of the shelf's card that opens it. `link`: what its link field holds, or null for none. Its
-// client is the shelf's, or the first when no shelf was drawn yet.
+// A new opened Kit in place of an earlier one; the Kit being built stays, but its open Details close.
+// `card`: the focus key of the shelf's card that opens it. `link`: what its link field holds, or null
+// for none. Its client is the shelf's, or the first when no shelf was drawn yet.
 function openNew(card, link = null) {
   dropOpen();
+  if (draft) closeRow(draft);
   const here = clientsHere();
   opened = openedKit({ client: here.includes(client) ? client : here[0] || "", link, leave: () => leaveOpened(card) });
   showScreen("open");

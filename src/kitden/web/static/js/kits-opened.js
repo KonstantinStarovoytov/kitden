@@ -17,7 +17,7 @@
 import { IN_PREVIEW } from "./details.js";
 import { $, button, el, icon, pageWaits, reportError } from "./dom.js";
 import {
-  CANCEL, canTick, CHECK, CHECKED, checkWords, clientPill, COMPARE_AGAIN, CONFIRM, fileInput, GITHUB_READ, kitBody, KIND_ICONS, KIT_TITLE,
+  CANCEL, canTick, CHECK, CHECKED, checkWords, clientPill, COMPARE_AGAIN, CONFIRM, fileInput, GITHUB_READ, kitBody, KIND_ICONS, KIND_WORDS, KIT_TITLE,
   kitSession, LINK_LABEL, linkReading, offersCheck, OPEN, readKitFile, refCount, refsBlock, REPLACE, resultBlock, rowLook, SCAN_FAILED, startProject,
 } from "./kits.js";
 import { arrow, cell } from "./library-mirror.js";
@@ -113,6 +113,8 @@ function linkNodes({ session }, link) {
   open.setAttribute("aria-describedby", notice.id);
   const node = el("form", "form kits-link");
   node.append(label, open, notice);
+  // A double click reads a link once, also when the first answer came between the clicks.
+  open.addEventListener("click", (event) => { if (event.detail > 1) event.preventDefault(); });
   const showReading = () => {
     const out = linkReading();
     turnOff(open, Boolean(out));
@@ -170,13 +172,23 @@ function makeNodes(opened, leave, link) {
   return { back, head, title, compare, replace, pill, byLink, say, heads, theirs, list, grid, foot, client: null, parts: [], body: null };
 }
 
-// The sign between two cells, or the warning mark in one: the server's status is its name.
-function signNode(glyph, status, warn) {
-  const node = el("span", warn ? "kit-sign warn" : "kit-sign");
+// An icon that says something: `name` is its words for a screen reader and on hover.
+function namedIcon(glyph, name, className, size) {
+  const node = el("span", className);
   node.setAttribute("role", "img");
-  node.setAttribute("aria-label", status);
-  node.title = status;
-  node.append(icon(glyph));
+  node.setAttribute("aria-label", name);
+  node.title = name;
+  node.append(icon(glyph, size));
+  return node;
+}
+
+// The sign between two cells, or the warning mark in one: the server's status is its name.
+const signNode = (glyph, status, warn) => namedIcon(glyph, status, warn ? "kit-sign warn" : "kit-sign");
+
+// The Kit's own cell: its icon names the item's kind.
+function kitCell(row, glyph) {
+  const node = cell(row, glyph);
+  node.firstChild.replaceWith(namedIcon(glyph, KIND_WORDS[row.kind] || row.kind, "kit-kind", 14));
   return node;
 }
 
@@ -216,14 +228,14 @@ function rowPart({ session }, row, key) {
       if (held) press();
       held = false;
     });
-    node.append(cell(row, glyph), link.node, plus);
+    node.append(kitCell(row, glyph), link.node, plus);
     const set = (on) => {
       plus.setAttribute("aria-pressed", String(on));
       link.set(on, true);
     };
     return Object.assign(part, { plus, set });
   }
-  node.append(cell(row, glyph), look.sign ? signNode(look.sign, row.status, warn) : el("span"));
+  node.append(kitCell(row, glyph), look.sign ? signNode(look.sign, row.status, warn) : el("span"));
   if (look.client === "flat") {
     node.append(el("span", "kit-flat", look.words));
     return part;
@@ -319,7 +331,7 @@ function footNodes(opened) {
   const refs = el("div", "kit-check kit-refs");
   const row = el("div", "kit-foot-row");
   row.append(all, words, steps);
-  const node = el("div", "kit-build-foot");
+  const node = el("div", "kit-build-foot kits-opened-foot");
   node.append(refs, row);
 
   // The focus went on from `had`, which went, to `next`.

@@ -1275,7 +1275,7 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 /* A Kit row only reads, so its words can be selected (a row that adds cannot be). */
 .kit-list .res:not(.off) { user-select: text; -webkit-user-select: text; }
 /* What a check said of an opened Kit's row (kits.js resultBlock). */
-.kit-result { display: grid; gap: 4px; flex: 1 0 100%; min-width: 0; padding-left: 38px; }
+.kit-result { display: grid; gap: 4px; min-width: 0; }
 .kit-result .kit-why { color: var(--lamp-warn); }
 .kit-more > summary { cursor: pointer; font-size: 11px; color: var(--ink-2); }
 .kit-more { display: grid; gap: 4px; min-width: 0; }
@@ -2045,6 +2045,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-old .kit-item > * { opacity: .55; }
 .kit-items .mirror-cell { align-self: stretch; text-align: left; }
 .kit-items .mirror-cell > .ic { flex: none; }
+.kit-kind { flex: none; display: grid; color: var(--ink-3); }
 .kit-sign { display: grid; place-items: center; color: var(--ink-3); }
 .kit-sign.warn, .kit-items .mirror-note.warn { color: var(--lamp-warn); }
 .mirror-cell > .kit-sign { flex: none; margin-left: auto; }
@@ -2052,8 +2053,16 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 /* A checked row's word stands under the client's cell; its Details, or why it did not pass, take the
    whole width. */
 .kit-item-state { grid-column: 3; margin: 0; font-size: 12px; color: var(--route); }
-.kit-items .kit-result { grid-column: 1 / -1; padding: 0 0 8px; font-size: 12px; }
+.kit-items .kit-result { grid-column: 1 / -1; padding-bottom: 8px; font-size: 12px; }
 .kit-whole { font-size: 12px; overflow-wrap: anywhere; }
+/* The foot stands above the tray's bar or a toast (--dock-room), and a row reached by Tab above both.
+   In a short window it stays at the end: over the bar it would leave no room for the rows. */
+.kit-items :is(button, summary, a) { scroll-margin-bottom: calc(var(--kit-foot, 60px) + var(--dock-room, 0px) + 28px); }
+@media (min-height: 640px) {
+  .kits-opened-foot { bottom: var(--dock-room, 0px); }
+  /* No pieces of rows show under the foot, around the bar. */
+  .kits-opened-foot::after { content: ""; position: absolute; inset: 100% 0 auto; height: var(--dock-room, 0px); background: var(--canvas); }
+}
 /* Many references scroll in the foot: the rows stay in sight over it. */
 .kit-refs { max-height: 40vh; overflow: auto; }
 .kit-steps { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }

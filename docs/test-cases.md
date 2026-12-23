@@ -1864,7 +1864,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-173 cases with a test · 0 with no test yet.
+178 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -3028,7 +3028,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>An opened Kit</b> · 88</summary>
+<summary><b>An opened Kit</b> · 93</summary>
 
 <details>
 <summary>K86. An opened Kit keeps every row in file order</summary>
@@ -3039,7 +3039,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup: the medium sample with a second brandkit in atlas, and a Kit file of four skills, a plugin and a server. Open Kits in atlas, click **Open a Kit…** and pick the file | "Compare a Kit" with six rows in file order; brandkit says "Multiple copies" and why, the plugin "Review separately", the server "Check access"; each has the icon of its kind; focus on **Kits** over the title |
+| 1 | Setup: the medium sample with a second brandkit in atlas, and a Kit file of four skills, a plugin and a server. Open Kits in atlas, click **Open a Kit…** and pick the file | "Compare a Kit" with six rows in file order; brandkit says "Multiple copies" and why, the plugin "Review separately", the server "Check access"; each has the icon of its kind, which says the kind aloud; focus on **Kits** over the title |
 | 2 | Look at the requests and the rows | One comparison was sent, as JSON, with the file's text as written; nothing in the rows can be pressed, no Add, Preview or Install button, nothing in preview; their words can be selected |
 
 </details>
@@ -4192,6 +4192,73 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K114, on Codex, with reduced motion on. Press a skill's plus | The arrow is a check at once; nothing animates |
+
+</details>
+<details>
+<summary>K174. Only an opened Kit wraps a long name</summary>
+
+**Why:** two names that differ at the end would look the same, or the short lists would grow<br>
+**Test:** `test_kits_opened.py::test_only_an_opened_kit_wraps_a_long_name`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114 with one skill whose name has 60 letters, also in Claude Code. Open the Kit on Codex | The name is whole, on two lines |
+| 2 | Back; Claude Code; **New Kit** | The name is on one line and ends in "…" |
+| 3 | Library: press Claude Code, then Codex | The same in the comparison |
+
+</details>
+<details>
+<summary>K175. The open tray leaves the foot free</summary>
+
+**Why:** the tray would hide the foot's words and **Select all**<br>
+**Test:** `test_kits_opened.py::test_the_open_tray_leaves_the_foot_free`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114 with 2 and with 30 skills, at 390 × 844 and 1280 × 800. Check tidy and fmt; **Preview (2)**. Scroll to the top, then to the end | The foot stands whole above the tray at both; no piece of a row shows under it |
+| 2 | Tab through the rows, then to **Select all** | The row with the focus is never under the foot or the tray |
+| 3 | Click **Select all** (**Clear selection** with 2 skills) | It works |
+
+</details>
+<details>
+<summary>K176. A link in the address closes the built Kit's Details</summary>
+
+**Why:** Details of another Kit would stand beside the link<br>
+**Test:** `test_kits_opened.py::test_a_link_in_the_address_closes_the_built_kits_details`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with a private skill in the Kit and its Details open. Put `#kit=someone/<id>` in the address | **Kit link** has the focus; the Details are closed |
+| 2 | **Kits** | The built Kit waits on the shelf with its item |
+
+</details>
+<details>
+<summary>K177. A double click on Open reads a link once</summary>
+
+**Why:** one double click would contact GitHub twice<br>
+**Test:** `test_kits_opened.py::test_a_double_click_on_open_reads_a_link_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158, a link in the field. Double-click **Open**; the answer comes between the clicks | One request to read the link |
+| 2 | Click **Open** again | It is read again |
+
+</details>
+<details>
+<summary>K178. A file that cannot be read leaves the link field</summary>
+
+**Why:** a person would lose the link though no file took its place<br>
+**Test:** `test_kits_opened.py::test_a_file_that_cannot_be_read_leaves_the_link_field`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158, a link's rows in. **Replace file…** with a file that cannot be read | "Could not read this file."; **Kit link** still holds the link |
+| 2 | **Open** | The link is read again |
 
 </details>
 

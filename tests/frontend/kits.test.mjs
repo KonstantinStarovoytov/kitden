@@ -1752,6 +1752,18 @@ test('Replace file…: the rows go at once, and only the newest read is compared
   assert.deepEqual([compares(p.asks), p.views.length], [['KIT TEXT'], shown]);
 });
 
+test('pick says a file was taken only when its text was read', async () => {
+  const p = await picking();
+  const taken = [];
+  for (const [name, end] of [['bad', 'fail'], ['good', 'give']]) {
+    const slow = slowFile();
+    p.session.pick(readKitFile(slow.file), () => taken.push(name));
+    slow[end]('{}');
+    await settle();
+  }
+  assert.deepEqual(taken, ['good']);
+});
+
 test('while a replacement is read, the old rows cannot be ticked, checked or previewed', async () => {
   const p = await picking();
   p.at(30);
