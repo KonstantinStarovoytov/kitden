@@ -1,8 +1,9 @@
 // Lucide icons from lucide-static 0.469.0 (ISC, see icons.LICENSE): the shapes of each 24x24 SVG
 // as [tag, attributes] pairs. icon() in dom.js builds them with DOM calls. funnel and share are
-// from a later Lucide (same license). One is Kitden's own: stack-add, for adding to a Kit (a plus
-// over the two lower paths of layers, moved up). The Kits shelf marks its kinds of work with palette,
-// git-pull-request, clipboard-check, book-open and cog.
+// from a later Lucide (same license); equal and equal-not from Iconify's copy, whose lines are joined
+// in one path. One is Kitden's own: stack-add, for adding to a Kit (a plus over the two lower paths
+// of layers, moved up). The Kits shelf marks its kinds of work with palette, git-pull-request,
+// clipboard-check, book-open and cog.
 export const ICONS = {
   "arrow-left": [["path", { d: "m12 19-7-7 7-7" }], ["path", { d: "M19 12H5" }]],
   "arrow-right": [["path", { d: "M5 12h14" }], ["path", { d: "m12 5 7 7-7 7" }]],
@@ -20,6 +21,8 @@ export const ICONS = {
   "cog": [["path", { d: "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z" }], ["path", { d: "M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" }], ["path", { d: "M12 2v2" }], ["path", { d: "M12 22v-2" }], ["path", { d: "m17 20.66-1-1.73" }], ["path", { d: "M11 10.27 7 3.34" }], ["path", { d: "m20.66 17-1.73-1" }], ["path", { d: "m3.34 7 1.73 1" }], ["path", { d: "M14 12h8" }], ["path", { d: "M2 12h2" }], ["path", { d: "m20.66 7-1.73 1" }], ["path", { d: "m3.34 17 1.73-1" }], ["path", { d: "m17 3.34-1 1.73" }], ["path", { d: "m11 13.73-4 6.93" }]],
   "database": [["ellipse", { cx: "12", cy: "5", rx: "9", ry: "3" }], ["path", { d: "M3 5V19A9 3 0 0 0 21 19V5" }], ["path", { d: "M3 12A9 3 0 0 0 21 12" }]],
   "download": [["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" }], ["polyline", { points: "7 10 12 15 17 10" }], ["line", { x1: "12", x2: "12", y1: "15", y2: "3" }]],
+  "equal": [["path", { d: "M5 9h14M5 15h14" }]],
+  "equal-not": [["path", { d: "M5 9h14M5 15h14m0-10L5 19" }]],
   "file-text": [["path", { d: "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" }], ["path", { d: "M14 2v4a2 2 0 0 0 2 2h4" }], ["path", { d: "M10 9H8" }], ["path", { d: "M16 13H8" }], ["path", { d: "M16 17H8" }]],
   "folder": [["path", { d: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" }]],
   "funnel": [["path", { d: "M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z" }]],

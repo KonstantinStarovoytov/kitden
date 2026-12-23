@@ -1974,6 +1974,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-shelf + h2 { margin-top: 22px; }
 .kit-shelf > .sk { height: 68px; border-radius: 10px; }
 .kit-shelf-box > p { margin: 0 0 10px; }
+.kit-shelf-box + .kit-shelf { margin-top: 12px; }
 .kit-card { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 68px; padding: 0 14px; border: 1px solid var(--wire); border-radius: 10px; background: var(--panel); color: var(--ink); text-align: left; cursor: pointer; transition: border-color var(--t-fast) ease, transform 160ms var(--ease-out); }
 .kit-card:hover { border-color: color-mix(in srgb, var(--route) 40%, var(--wire)); }
 .kit-card:active { transform: scale(0.985); }
@@ -1993,7 +1994,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-mirror { max-width: 720px; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr); }
 .kit-mirror > .mirror-client { gap: 8px; font-size: 14px; font-weight: 600; }
 .kit-mirror > .mirror-client::after { content: none; }
-.kit-mirror > .mirror-cell { min-height: 38px; gap: 9px; padding: 5px 11px; font-size: 13px; }
+.kit-mirror .mirror-cell { min-height: 38px; gap: 9px; padding: 5px 11px; font-size: 13px; }
 /* A row reached by Tab stops clear of the top bar and of the foot (--kit-foot: kits-builder.js). */
 .kit-mirror button { scroll-margin-block: 76px calc(var(--kit-foot, 60px) + 28px); }
 /* The Kit's name is the title, edited in place; the line under it is always there. */
@@ -2032,6 +2033,19 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-build-foot .btn[aria-disabled="true"] { cursor: default; opacity: .5; }
 .kit-build-foot > .kit-check { padding-top: 10px; font-size: 12px; }
 .kit-link-fact { flex-basis: 100%; margin: -4px 0 4px; text-align: right; }
+/* An opened Kit (kits-opened.js): the Kit on the left, the client on the right. The list and its rows
+   are boxes for a screen reader only. A name that does not fit wraps: it may differ at its end. */
+.kits-opened-head { margin-bottom: 0; }
+.kits-opened-head > h1 { min-width: 0; overflow-wrap: anywhere; }
+.kits-opened-say { min-height: 18px; margin: 4px 0 8px; font-size: 12px; line-height: 18px; }
+.kit-items, .kit-item { display: contents; }
+.kit-items .mirror-cell > .cut { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.kit-items .mirror-cell { align-self: stretch; }
+.kit-items .mirror-cell > .ic { flex: none; }
+.kit-sign { display: grid; place-items: center; color: var(--ink-3); }
+.kit-sign.warn, .kit-items .mirror-note.warn { color: var(--lamp-warn); }
+.mirror-cell > .kit-sign { flex: none; margin-left: auto; }
+.kit-items .mirror-note, .kit-flat { min-width: 0; font-size: 12px; color: var(--ink-3); overflow-wrap: anywhere; }
 /* A picked row's Details (kits-details.js): each file's name over its text. */
 .kit-row-part { display: grid; justify-items: start; gap: 16px; min-width: 0; }
 .kit-row-part > .fold, .kit-row-part > .tech, .kit-row-part > .kit-texts { justify-self: stretch; min-width: 0; }

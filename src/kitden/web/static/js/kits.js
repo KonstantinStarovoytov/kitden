@@ -11,7 +11,7 @@
 import { kindPill } from "./add-panel.js";
 import { IN_PREVIEW } from "./details.js";
 import { notPrepared, postJson } from "./api.js";
-import { button, el, icon, joinWords, reportError, shortPath } from "./dom.js";
+import { button, el, icon, joinWords, pageWaits, reportError, shortPath } from "./dom.js";
 import { header, isPanelOpen, openPanel, panelState, technical, whenGone } from "./panel.js";
 import { CLIENT_NAMES, projectMenu, shownClients } from "./parts.js";
 import { data, onRead, state } from "./store.js";
@@ -149,6 +149,20 @@ export function rowsLook(rows) {
   return keys.length && keys.every((key) => PRESENT.includes(key)) ? "all" : "partial";
 }
 
+// How an opened Kit draws a row (kits-opened.js), by the server's key: `client`, what stands in the
+// client's place ("item"; "warn", the item with a warning mark; "plus", a skill that can be added;
+// "flat", the words alone), the `sign` between the two, and the `words`. `picks`: skills can be
+// picked now. A key the page does not know is flat.
+export function rowLook({ key, kind, status, reason }, picks = true) {
+  const words = `${status} · ${reason}`;
+  if (key === "here") return { client: "item", sign: "equal", words: "" };
+  if (key === "same") return { client: "item", sign: "equal", words: reason };
+  if (["source", "edits", "yours"].includes(key)) return { client: "item", sign: "equal-not", words };
+  if (["copies", "off", "unsure"].includes(key)) return { client: "warn", sign: null, words };
+  if (picks && canTick({ key, kind })) return { client: "plus", sign: null, words: "" };
+  return { client: "flat", sign: null, words };
+}
+
 // The server's facts on an answer (web/app.py _scan_facts), as a rows view says them.
 const scanFacts = (said) => ({
   ...(said.rescanning || said.scan_failed ? { stale: true } : {}),
@@ -187,10 +201,10 @@ export function kitState(answer) {
 // view carries them, and they can be ticked meanwhile, as stale ones can.
 // The source check of the ticked rows: `check(view)` hears its state, { open (a check or a preview
 // may go), can (rows can be ticked), tickable, picked (ordinals), count, step ("idle", "confirm",
-// "busy" or "done"), results (the resolve rows), message, blocked (the tray holds other rows), ready (every tick passed),
-// previewing (Preview selected is out) }. `occupied(keys)` says the tray holds a row whose key is
-// not one of `keys`; `add(bodies, opts)` is addRowsToTray and `refusal()` the tray's notice
-// ({reason, key?}: a new one each time it refuses); `demo()` is true in
+// "busy" or "done"), results (the resolve rows), message, blocked (the tray holds other rows),
+// ready (every tick passed), previewing (Preview selected is out) }. `occupied(keys)` says the tray
+// holds a row whose key is not one of `keys`; `add(bodies, opts)` is addRowsToTray and `refusal()`
+// the tray's notice ({reason, key?}: a new one each time it refuses); `demo()` is true in
 // `kitden demo`. Results belong to one text, tick set, project, client and read of the setup:
 // any change of these drops them, and an answer to an older check is dropped. An answer the
 // server made in a scan, or after a failed one, gives no results and makes the rows stale.
@@ -567,7 +581,7 @@ function rowKeys(list) {
 }
 
 // A hidden file input; `onFile(file)` hears a pick. A cancel picks nothing.
-function fileInput(onFile) {
+export function fileInput(onFile) {
   const input = el("input");
   input.type = "file";
   input.accept = ".json,application/json";
@@ -585,6 +599,25 @@ function fileInput(onFile) {
 export function clientsHere() {
   const list = data.clients || [];
   return shownClients(list).filter((id) => !list.some((c) => c.id === id && c.status === "not_found"));
+}
+
+// The Kits page's client pill, on `client`: `pick(id)` hears a press on another client, and
+// `take(id)` says it is in force now. The choice in force has the focus key `focus`; each other one
+// has its own. While another project is read a press does nothing, so the mark stays too.
+export function clientPill({ client, key, focus, pick }) {
+  const here = clientsHere();
+  const pill = kindPill(here.map((id) => [id, CLIENT_NAMES[id] || id]), (id) => { if (id !== client) pick(id); }, { start: client, key });
+  const take = (id) => {
+    client = id;
+    pill.node.querySelectorAll("button").forEach((choice, at) => {
+      choice.dataset.focus = here[at] === client ? focus : `${focus}:${here[at]}`;
+    });
+  };
+  take(client);
+  pill.node.addEventListener("click", (event) => { if (pageWaits()) event.stopPropagation(); }, true);
+  pill.node.setAttribute("role", "group");
+  pill.node.setAttribute("aria-label", "Client");
+  return { node: pill.node, place: pill.place, take };
 }
 
 // The entry in the add panel: a quiet "Open a Kit…" that opens the file picker. A picked file opens

@@ -268,7 +268,7 @@ def test_a_client_whose_skills_need_their_own_press_still_offers_new_kit(page, d
         page.route(url, only)
     main = page.locator("#main")
     page.evaluate(f"location.hash = '#kits?project={project_id(page, 'atlas')}'")
-    expect(main.locator(".kit-card")).to_have_text(["New Kit"])
+    expect(main.locator(".kit-card")).to_have_text(["New Kit", "Open a Kit…"])
     expect(main).not_to_contain_text("No plugins or skills here.")
     expect(page.locator("#scanned")).not_to_contain_text("…")
     key(page, "kits:new").click()
@@ -281,7 +281,7 @@ def test_a_client_whose_skills_need_their_own_press_still_offers_new_kit(page, d
     left.clear()
     page.locator("#rescan").click()
     expect(main).to_contain_text("No plugins or skills here.")
-    expect(main.locator(".kit-card")).to_have_count(0)
+    expect(main.locator(".kit-card")).to_have_text(["Open a Kit…"])
 
 
 def test_the_shelf_posts_nothing(page, demo):

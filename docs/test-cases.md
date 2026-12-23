@@ -2200,7 +2200,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-85 cases with a test · 0 with no test yet.
+95 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2277,9 +2277,9 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K1, with no plugin and one skill whose name another source has too | Only **New Kit**; no "No plugins or skills here." |
+| 1 | Setup as K1, with no plugin and one skill whose name another source has too | Only **New Kit** and **Open a Kit…**; no "No plugins or skills here." |
 | 2 | Click **New Kit** and the skill's plus | The row says why no group press takes it; the Kit counts 1 |
-| 3 | Take it out, click **Kits** over the title, take the skill away and click **Rescan** | "No plugins or skills here." and no card |
+| 3 | Take it out, click **Kits** over the title, take the skill away and click **Rescan** | "No plugins or skills here." and only **Open a Kit…** |
 
 </details>
 
@@ -3358,6 +3358,140 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as K22 with review and lint in. Hold the mouse down on lint's words while a slow scan starts, then let go | lint's Details open and wait; they do not say the old words |
 | 2 | Close them and press where the words were | Nothing opens |
 | 3 | The scan ends; click lint's words | Its Details say the words |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>An opened Kit</b> · 10</summary>
+
+<details>
+<summary>K86. An opened Kit keeps every row in file order</summary>
+
+**Why:** a person would read a shorter or reordered list than the file holds<br>
+**Test:** `test_kits_opened.py::test_an_opened_kit_keeps_every_row_in_file_order`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the medium sample with a second brandkit in atlas, and a Kit file of four skills, a plugin and a server. Open Kits in atlas, click **Open a Kit…** and pick the file | "Compare a Kit" with six rows in file order; brandkit says "Multiple copies" and why, the plugin "Review separately"; focus on **Kits** over the title |
+| 2 | Look at the requests and the rows | One comparison was sent, with the file's text as written; nothing in the rows can be pressed; their words can be selected |
+
+</details>
+<details>
+<summary>K87. Each status has its look</summary>
+
+**Why:** a different skill would look the same as yours, or a doubt like a fact<br>
+**Test:** `test_kits_opened.py::test_each_status_has_its_look`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86; the answer holds a row of each status and one the page does not know | Already here and Same files have an equal sign; Different source, Local edits and Yours differs a not-equal sign with amber words; Multiple copies, Off and Cannot verify a warning mark with amber words; each other one, the unknown too, only words. Each sign and mark says its status aloud |
+
+</details>
+<details>
+<summary>K88. A place that cannot be read says so on every row</summary>
+
+**Why:** rows would look missing where nothing was compared<br>
+**Test:** `test_kits_opened.py::test_an_unavailable_place_says_so_on_every_row`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86; the answer says that Codex's files could not be read | Each of the six rows says "Unavailable" and why; no sign |
+
+</details>
+<details>
+<summary>K89. Another client compares again and leaves the shelf's client</summary>
+
+**Why:** a look at another client would change what the shelf shows<br>
+**Test:** `test_kits_opened.py::test_another_client_compares_again_and_leaves_the_shelfs_client`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open. Click **Codex** while the answer is held back | Three empty rows; Codex is pressed and keeps the focus |
+| 2 | The answer comes | Six rows for Codex; the column says Codex |
+| 3 | Click **Kits** over the title | The shelf is on Claude Code; focus on **Open a Kit…** |
+
+</details>
+<details>
+<summary>K90. An opened Kit does not clear the one being built</summary>
+
+**Why:** a person would lose their picks by reading a file<br>
+**Test:** `test_kits_opened.py::test_an_opened_kit_does_not_clear_the_one_being_built`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86. Click **New Kit**, put two items in, click **Kits** over the title | The Kit's card says 2 items |
+| 2 | Open the file, click **Codex**, go back | The card still says 2 items; no question; the shelf is on Claude Code |
+
+</details>
+<details>
+<summary>K91. A cancelled pick leaves the shelf</summary>
+
+**Why:** closing the file picker would open an empty page<br>
+**Test:** `test_kits_opened.py::test_a_cancelled_pick_leaves_the_shelf`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86. Click **Open a Kit…** and pick no file | The shelf stays; nothing is sent |
+
+</details>
+<details>
+<summary>K92. A file over 2 MiB is refused before it is sent</summary>
+
+**Why:** a wrong file would be read whole and sent<br>
+**Test:** `test_kits_opened.py::test_a_file_over_2_mib_is_refused_before_it_is_sent`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86. Open a file of more than 2 MiB | "The file is larger than 2 MiB." in amber, no rows; nothing is sent |
+
+</details>
+<details>
+<summary>K93. A slow file opens only where it was picked</summary>
+
+**Why:** a file would open over other work, or for another project<br>
+**Test:** `test_kits_opened.py::test_a_slow_file_opens_only_where_it_was_picked`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86. Pick the file; its read waits. Then one of: pick another file; go to the Library and back; **New Kit** and back; another project and back; another client and back | The shelf shows |
+| 2 | The first file's read ends, once well and once badly | The shelf stays, the focus does not move, nothing is sent |
+| 3 | After another pick: that file's read ends | That file opens |
+
+</details>
+<details>
+<summary>K94. Leaving an opened Kit keeps nothing</summary>
+
+**Why:** what someone sent would stay in the browser<br>
+**Test:** `test_kits_opened.py::test_leaving_an_opened_kit_keeps_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, the file open. Click **Kits** over the title | The shelf; no word of the Kit in the address, the history or the browser's storage |
+| 2 | Open the file again, go to the Library and back to Kits | The same |
+
+</details>
+<details>
+<summary>K95. A client with nothing can still open a Kit</summary>
+
+**Why:** the person who needs a Kit most could not open one<br>
+**Test:** `test_kits_opened.py::test_a_client_with_nothing_can_still_open_a_kit`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86, with no plugin or skill in the client | "No plugins or skills here." and only **Open a Kit…** |
+| 2 | Open the file | Six rows |
 
 </details>
 

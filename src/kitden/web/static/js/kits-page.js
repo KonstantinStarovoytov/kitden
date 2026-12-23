@@ -3,12 +3,12 @@
 //
 // The Kit lives in this module's memory only: not in the address, in storage or in a log; a reload
 // ends it. It belongs to one project and one client, so a change of either asks before it goes. Its
-// build screen is kits-builder.js.
+// build screen is kits-builder.js. Open a Kit… shows a Kit file that someone sent beside it
+// (kits-opened.js): one at a time, dropped when the page is left.
 //
 // While the setup is scanned or read again the Kit's file is not asked for (quietAsk hold), and no
 // Kit starts from the rows of before: both wait until the page's own rows are read after it. An answer
 // made in a scan or after a failed one lets no file go; the next read of the setup asks again.
-import { kindPill } from "./add-panel.js";
 import { getJson, query } from "./api.js";
 import { $, $$, button, el, icon, pageWaits, plural, reportError, withFocusKey } from "./dom.js";
 import { linkPart, linkSession, NO_ITEMS, NOT_LISTED, nameSeed, shareSession } from "./kit-share.js";
@@ -16,10 +16,11 @@ import { KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
 import { buildGroups, quietAsk, shelfCards } from "./kit-build.js";
 import { drawBuilder, NEW_KIT, showLink, showView, updateBuilder } from "./kits-builder.js";
 import { closeRow } from "./kits-details.js";
-import { CHOOSE_PROJECT, clientsHere, startProject, TRY_AGAIN } from "./kits.js";
+import { drawOpened, dropOpened, openedKit } from "./kits-opened.js";
+import { CHOOSE_PROJECT, clientPill, clientsHere, fileInput, OPEN_KIT, readKitFile, startProject, TRY_AGAIN } from "./kits.js";
 import { fixedTasks } from "./library-tasks.js";
 import { afterDrawn } from "./motion.js";
-import { banner, CLIENT_NAMES } from "./parts.js";
+import { banner } from "./parts.js";
 import { afterPress } from "./press.js";
 import { data, freshness, onRead, onReadStart, render, retry, scan, state, switchProject } from "./store.js";
 import { say } from "./toast.js";
@@ -43,6 +44,7 @@ const fresh = (project) => !scan.asked && !scan.running && place.project === pro
 
 onReadStart((at) => {
   startedAt = at;
+  notePlace();
   if (draft) {
     draft.quiet.hold();
     draft.session.read(at);
@@ -92,10 +94,24 @@ function wantPlace(project) {
 }
 
 // The one Kit: { project, client } with what kits-builder.js names, or null; and the
-// screen shown, "shelf" or "build".
+// screen shown, "shelf", "build" or "open".
 let draft = null;
 let screen = "shelf";
 let client = "";
+// The Kit someone sent, on screen (kits-opened.js), or null.
+let opened = null;
+// Counts each time the shelf is left: for another screen, Kitden page, project or client.
+let shelfTurn = 0;
+let shelfPlace = null;
+function notePlace() {
+  const now = JSON.stringify([state.project, client]);
+  if (now !== shelfPlace) shelfTurn += 1;
+  shelfPlace = now;
+}
+function showScreen(next) {
+  screen = next;
+  shelfTurn += 1;
+}
 // What a press waits to do while Clear this Kit and switch? shows, or null.
 let waiting = null;
 // The page asked by itself (another project was picked), and said so once.
@@ -143,7 +159,7 @@ function startKit(id) {
   const said = card && !card.items.length ? roomWords(0) : "";
   draft = Object.assign(kit, { session, quiet, said });
   if (session.picked.length) quiet.touch();
-  screen = "build";
+  showScreen("build");
   render();
   focusOn("kits:back");
 }
@@ -157,8 +173,11 @@ function leaveToShelf() {
   focusOn("kits:resume", "kits:new");
 }
 
-// Another place opens (app.js): a link still on its way is then not copied, and nothing is said.
+// Another place opens (app.js): a link still on its way is then not copied, and nothing is said. An
+// opened Kit goes, and so does a file still read.
 export function leaveKits() {
+  shelfTurn += 1;
+  dropOpen();
   if (draft) draft.linker.drop();
 }
 
@@ -282,32 +301,63 @@ function shelfNodes(project) {
   )];
 }
 
-// The client pill. Another client changes the cards under it in place, so its mark can glide.
-function clientPill(box, project) {
-  const pill = kindPill(clientsHere().map((id) => [id, CLIENT_NAMES[id] || id]), (id) => {
-    if (id === client) return;
+// The shelf's client pill. Another client changes the cards under it in place, so its mark can glide.
+function shelfPill(box, project) {
+  const pill = clientPill({ client, key: "kits-client", focus: "kits:client", pick: (id) => {
     const asks = hasPicks();
     clearFirst(() => {
       client = id;
+      notePlace();
       if (asks) {
         render();
         afterClear();
       } else {
-        nameKeys();
+        pill.take(id);
         box.replaceChildren(...shelfNodes(project));
       }
     });
-  }, { start: client, key: "kits-client" });
-  // The pressed choice has the pill's focus key; each other one has its own.
-  const nameKeys = () => clientsHere().forEach((id, at) => {
-    pill.node.querySelectorAll("button")[at].dataset.focus = id === client ? "kits:client" : `kits:client:${id}`;
-  });
-  nameKeys();
-  // While another project is read a press does nothing (clearFirst), so the mark stays too.
-  pill.node.addEventListener("click", (event) => { if (pageWaits()) event.stopPropagation(); }, true);
-  pill.node.setAttribute("role", "group");
-  pill.node.setAttribute("aria-label", "Client");
+  } });
   return pill;
+}
+
+// Open a Kit…: the file input, made once and put back at each draw. A pick remembers the shelf its
+// press was made on (`shelfTurn`), and opens only while that is still so and no newer one came.
+let picks = 0;
+let pressedAt = -1;
+const input = fileInput(async (file) => {
+  const mine = ++picks;
+  const from = pressedAt;
+  const result = await readKitFile(file);
+  // Asked again once a press under way is over: it may start a Kit.
+  const wanted = () => mine === picks && from === shelfTurn;
+  if (wanted()) await afterPress(() => { if (wanted()) openFile(result); });
+});
+function chooseFile() {
+  if (pageWaits()) return;
+  pressedAt = shelfTurn;
+  input.click();
+}
+
+// Show the Kit of a read file (readKitFile). The one being built stays as it is.
+function openFile(result) {
+  opened = openedKit({ client, leave: leaveOpened });
+  showScreen("open");
+  opened.session.file(result).catch(reportError);
+  render();
+  focusOn("kits:back");
+}
+
+function leaveOpened() {
+  dropOpen();
+  render();
+  focusOn("kits:open");
+}
+
+function dropOpen() {
+  if (!opened) return;
+  dropOpened(opened);
+  opened = null;
+  showScreen("shelf");
 }
 
 function drawShelf(main, head) {
@@ -324,17 +374,20 @@ function drawShelf(main, head) {
   const { project } = state;
   wantPlace(project);
   const box = el("div", "kit-shelf-box");
-  const pill = clientPill(box, project);
-  if (clientsHere().length) head.append(pill.node);
+  const pill = shelfPill(box, project);
+  const some = clientsHere().length > 0;
+  if (some) head.append(pill.node);
   if (hasPicks()) {
     const { session } = draft;
     main.append(shelfGrid(shelfCard({
       key: "kits:resume", mark: "layers", label: session.name || NEW_KIT, note: plural(session.picked.length, "item", "items"),
-      press: () => { screen = "build"; render(); focusOn("kits:back"); },
+      press: () => { showScreen("build"); render(); focusOn("kits:back"); },
     })));
   }
   box.append(...shelfNodes(project));
   main.append(el("h2", null, FROM_SKILLS), box);
+  // It starts nothing from the rows, so it waits for no read.
+  if (some) main.append(shelfGrid(shelfCard({ key: "kits:open", mark: "package-open", label: OPEN_KIT, dash: true, press: chooseFile })), input);
   pill.place();
 }
 
@@ -346,6 +399,12 @@ function drawBuild(main) {
 }
 
 export function renderKits(main, { again = false } = {}) {
+  // What follows is about the Kit being built: it waits for the shelf.
+  if (opened) {
+    waiting = null;
+    drawOpened(main, opened);
+    return null;
+  }
   let trouble = kitTrouble();
   if (trouble && !hasPicks()) {
     dropKit();
@@ -356,6 +415,7 @@ export function renderKits(main, { again = false } = {}) {
   const here = clientsHere();
   if (draft) client = draft.client;
   else if (!here.includes(client)) client = here[0] || "";
+  notePlace();
 
   if (trouble === "project" && !asked) say(KIT_WORDS.switch);
   asked = trouble === "project";
