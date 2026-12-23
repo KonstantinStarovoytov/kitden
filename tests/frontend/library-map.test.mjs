@@ -1588,8 +1588,8 @@ test('a client pressed while a card is open in a pair', async () => {
       await press(pressed);
       assert.equal(heard.at(-1), hears, pressed);
       assert.equal(state.compare, pair, pressed);
-      // The map never puts its selection or "pair" in the address's selection.
-      assert.equal(state.selected, null, pressed);
+      // The client left alone is named in the address; a pair has no name there.
+      assert.equal(selFor(state.selected), alone || '', pressed);
       assert.ok(!looks(box, 'item:s1').includes('selected'), pressed);
       const selected = ['claude_code', 'codex', 'cursor'].map((id) => `client:${id}`).filter((id) => looks(box, id).includes('selected'));
       assert.deepEqual(selected, alone ? [alone] : ['client:codex', 'client:cursor'], pressed);
@@ -1759,6 +1759,9 @@ async function readRows(rows = ROWS, choice = {}) {
     globalThis.fetch = was;
   }
 }
+
+// The rows as the List itself can draw them: each has its cell.
+const listRows = () => ({ ...ROWS, groups: ROWS.groups.map((group) => ({ ...group, items: group.items.map((entry) => ({ ...entry, cells: { claude_code: cell('on') } })) })) });
 
 // The map drawn as comparing draws it, with the List's rows read first. A redraw of the page
 // (store.js render) draws the Library again in place.
@@ -1953,8 +1956,7 @@ test('Other keeps the skills with no kind', async () => {
 });
 
 test('the funnel and the chip leave with the map: the List and other pages have none', async () => {
-  // The List draws these rows, so each has its cell.
-  const rows = { ...ROWS, groups: ROWS.groups.map((group) => ({ ...group, items: group.items.map((entry) => ({ ...entry, cells: { claude_code: cell('on') } })) })) };
+  const rows = listRows();
   await filtering(async ({ pressKind }) => {
     await pressKind('docs');
     // The List.
@@ -2305,6 +2307,212 @@ test("another project's rows neither clear a task nor filter this project's map"
     } finally {
       Object.assign(state, { project: '', task: '' });
       data.projects = [];
+    }
+  }
+});
+
+// The open item in the address: `sel=<kind>:<name>`, one name for each card.
+const { itemAt, letGoLibraryMap, nameOf } = await import('../../src/kitden/web/static/js/library-map.js');
+const { arrival, followHash, loadLibraryMap, parseSel, render, selFor, setState } = await import('../../src/kitden/web/static/js/store.js');
+const selIn = (address) => new URLSearchParams(address.split('?')[1] || '').get('sel');
+
+// `fn(entries)` with an address bar that keeps what the page pushes and replaces.
+async function withAddress(fn) {
+  const entries = [];
+  globalThis.history = { pushState: (_, __, hash) => entries.push(['push', hash]), replaceState: (_, __, hash) => entries.push(['replace', hash]) };
+  try {
+    await fn(entries);
+  } finally {
+    delete globalThis.history;
+  }
+}
+
+test('each card has one name in the address, and the name finds it', () => {
+  const model = libraryTree(MEDIUM);
+  for (const [id, sel] of [['client:codex', 'client:codex'], ['item:p2', 'plugin:superpowers@demo-market'],
+    ['item:s1', 'skill:release-notes'], ['item:h1', 'hook:PreToolUse: Bash'], ['group:marketplace:demo-market', 'marketplace:demo-market'],
+    ['part:p2:commands:ship', 'part:superpowers@demo-market/commands/ship']]) {
+    assert.equal(selFor(nameOf(model, id)), sel);
+    assert.equal(itemAt(model, parseSel(sel)), id);
+  }
+  // A line, the pair, nothing and a caption with no Details have no name.
+  for (const id of ['client:claude_code>item:p2', 'pair', null, 'group:skills']) assert.equal(nameOf(model, id), null, id);
+  assert.equal(itemAt(model, null), null);
+});
+
+test('a skill built into Codex keeps its name when your own skill of that name comes', () => {
+  const builtIn = { key: 'built_in_codex', name: 'Built into Codex', icon: 'package-open', kind: 'built_in', items: [own('s9', 'release-notes', 'skill', { by: { codex: 'on' } })] };
+  const mine = { ...MEDIUM.groups[2], items: [MEDIUM.groups[2].items[0]] };
+  const before = libraryTree({ clients: MEDIUM.clients, groups: [builtIn] });
+  // The order of the groups says nothing.
+  const after = [[builtIn, mine], [mine, builtIn]].map((groups) => libraryTree({ clients: MEDIUM.clients, groups }));
+  for (const model of [before, ...after]) {
+    assert.equal(selFor(nameOf(model, 'item:s9')), 'built_in:release-notes');
+    assert.equal(itemAt(model, parseSel('built_in:release-notes')), 'item:s9');
+  }
+  assert.equal(itemAt(before, parseSel('skill:release-notes')), 'item:s9');
+  for (const model of after) assert.equal(itemAt(model, parseSel('skill:release-notes')), 'item:s1');
+});
+
+test("a plugin's skill is found by its part's name only", () => {
+  const model = libraryTree(MEDIUM);
+  assert.equal(itemAt(model, parseSel('skill:plan')), null);
+  assert.equal(itemAt(model, parseSel('skill:gone')), null);
+  assert.equal(itemAt(model, parseSel('part:superpowers@demo-market/skills/plan')), 'part:p2:skills:plan');
+});
+
+test("a press writes the card's name in place of the entry", async () => {
+  await withAddress(async (entries) => {
+    await comparing(async ({ box, press, escape }) => {
+      const written = () => { assert.equal(entries.at(-1)[0], 'replace'); return selIn(entries.at(-1)[1]); };
+      await press('item:s1');
+      assert.equal(written(), 'skill:release-notes');
+      await press('item:p2');
+      assert.equal(written(), 'plugin:superpowers@demo-market');
+      await escape();
+      assert.equal(written(), null);
+      // A line has no name: the card's goes.
+      await press('item:s1');
+      assert.equal(written(), 'skill:release-notes');
+      node(box, 'link:client:claude_code>item:p2').listeners.click[0]();
+      await flush();
+      assert.equal(written(), null);
+      assert.deepEqual(entries.filter(([how]) => how === 'push'), []);
+    });
+  });
+});
+
+test('Details that close as a card is pressed do not take its name', async () => {
+  await withAddress(async (entries) => {
+    await comparing(async ({ press }) => {
+      // In a narrow window a client closes the Details open, and that clears the selection
+      // (panel.js closePanel).
+      onLibrarySelect(() => setState({ selected: null }));
+      await press('client:codex');
+      assert.equal(selIn(entries.at(-1)[1]), 'client:codex');
+    });
+  });
+});
+
+test('another project drawn in place names the item it carried along', async () => {
+  await withAddress(async (entries) => {
+    try {
+      await comparing(async ({ press }) => {
+        await press('item:s1');
+        data.projects = [{ id: 'a', path: '/home/work/atlas' }];
+        data.scope.libraryMap = 'a';
+        // The project picker (store.js switchProject).
+        setState({ project: 'a', selected: null });
+        assert.equal(selIn(entries.at(-1)[1]), null);
+        main.replaceChildren();
+        renderLibrary(main, { again: true });
+        await flush();
+        assert.equal(entries.at(-1)[0], 'replace');
+        assert.equal(selIn(entries.at(-1)[1]), 'skill:release-notes');
+      });
+    } finally {
+      data.projects = [];
+      data.scope.libraryMap = '';
+      state.project = '';
+    }
+  });
+});
+
+test('a pair or a task takes the name out', async () => {
+  await withAddress(async (entries) => {
+    const last = () => entries.at(-1)[1];
+    await filtering(async ({ heard, press, pressKind }) => {
+      await press('item:s1');
+      assert.equal(selIn(last()), 'skill:release-notes');
+      await pressKind('docs');
+      assert.ok(last().includes('task=docs'));
+      assert.equal(selIn(last()), null);
+      // Details stay: nothing told them to go.
+      assert.equal(heard.at(-1), 'item:s1');
+      await removeFilter();
+      assert.ok(!last().includes('task='));
+      assert.equal(selIn(last()), 'skill:release-notes');
+      assert.equal(heard.at(-1), 'item:s1');
+    });
+    await comparing(async ({ press, answer }) => {
+      await press('client:claude_code');
+      assert.equal(selIn(last()), 'client:claude_code');
+      await press('client:codex');
+      assert.ok(last().includes('compare=claude_code,codex'));
+      assert.equal(selIn(last()), null);
+      await answer(PAIR_LIST);
+      await press('item:s1');
+      assert.ok(last().includes('compare=claude_code,codex'));
+      assert.equal(selIn(last()), null);
+    });
+    assert.deepEqual(entries.filter(([how]) => how === 'push'), []);
+  });
+});
+
+test('Map | List drops a name that waits', async () => {
+  const query = main.querySelector;
+  const { errors, errorScope } = data;
+  await readRows(listRows());
+  // What shows while the map is read: the old map, the skeleton, or the banner of a failed read.
+  for (const shows of ['map', 'skeleton', 'banner']) {
+    await withAddress(async (entries) => {
+      setRenderer(() => { main.replaceChildren(); renderLibrary(main, { again: true }); });
+      try {
+        await comparing(async ({ heard, reply }) => {
+          if (shows !== 'map') {
+            data.libraryMap = null;
+            if (shows === 'banner') Object.assign(data, { errors: { libraryMap: new Error('offline') }, errorScope: { libraryMap: '' } });
+            main.replaceChildren();
+            renderLibrary(main);
+            assert.equal(map(), null);
+          }
+          // The map that shows goes out with a motion, which ends when the test says.
+          let land = () => {};
+          main.querySelector = (selector) => (selector === ':scope > div.map' ? map() : null);
+          if (map()) map().animate = () => ({ finished: new Promise((done) => { land = done; }), cancel() {} });
+          followHash('#library?view=map&sel=skill:release-notes');
+          const read = loadLibraryMap().then(render);
+          assert.equal(arrival.pending, true, shows);
+          assert.equal(selFor(state.selected), 'skill:release-notes', shows);
+          entries.length = 0;
+          node(main, 'view:list').listeners.click[0]();
+          await flush();
+          assert.equal(entries[0][0], 'replace', shows);
+          assert.equal(selIn(entries[0][1]), null, shows);
+          assert.deepEqual([state.selected, arrival.pending], [null, false], shows);
+          // With a map on screen the read ends while the pill still moves.
+          if (shows === 'map') assert.equal(state.mode, 'map');
+          await reply('/api/library-map', MEDIUM);
+          await read;
+          if (shows === 'map') assert.equal(state.mode, 'map');
+          land();
+          await flush();
+          assert.equal(state.mode, 'list', shows);
+          assert.deepEqual(heard.filter(Boolean), [], shows);
+          const pushed = entries.filter(([how]) => how === 'push');
+          assert.equal(pushed.length, 1, shows);
+          assert.ok(pushed[0][1].includes('view=list'), shows);
+          assert.ok(entries.every(([, address]) => selIn(address) === null), shows);
+        });
+      } finally {
+        main.querySelector = query;
+        setRenderer(() => {});
+        Object.assign(data, { errors, errorScope });
+        Object.assign(state, { mode: 'map', selected: null });
+        arrival.pending = false;
+      }
+    });
+  }
+  // A name that waits on the List, or on the Gateway, is not the map's to drop.
+  for (const place of [{ view: 'library', mode: 'list' }, { view: 'gateway', mode: '' }]) {
+    try {
+      Object.assign(state, place, { selected: { kind: 'skill', name: 'release-notes' } });
+      arrival.pending = true;
+      letGoLibraryMap({ pair: true });
+      assert.deepEqual([selFor(state.selected), arrival.pending], ['skill:release-notes', true], place.view);
+    } finally {
+      Object.assign(state, { view: 'library', mode: 'map', selected: null });
+      arrival.pending = false;
     }
   }
 });

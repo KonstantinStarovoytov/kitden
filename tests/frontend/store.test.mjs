@@ -18,7 +18,7 @@ function fetchAnswers(map) { answers = map; failing = null; }
 function fetchFails(url) { failing = url; }
 const ALL_OK = {};
 
-const { compareNow, comparePair, current, currentError, data, dropChat, foldedInto, followHash, freshness, go, goTo, hashFor, isOldAddress, loadChats, loadCompare, loadContext, loadLibraryMap, loadMap, parseHash, parseSel, projectGone, readForSearch, readLibraryMap, reload, retry, searchPlace, selFor, setCompare, setRenderer, setState, setSwitcher, setTask, state, switchProject, takeArrival, toolSel, viewMode } = await import('../../src/kitden/web/static/js/store.js');
+const { arrival, compareNow, comparePair, current, currentError, data, dropChat, foldedInto, followHash, freshness, go, goTo, hashFor, isOldAddress, loadChats, loadCompare, loadContext, loadLibraryMap, loadMap, parseHash, parseSel, projectGone, readForSearch, readLibraryMap, reload, retry, searchPlace, selFor, setCompare, setRenderer, setState, setSwitcher, setTask, state, switchProject, takeArrival, toolSel, viewMode } = await import('../../src/kitden/web/static/js/store.js');
 
 beforeEach(() => { state.project = ''; });
 
@@ -131,6 +131,8 @@ test('parseSel takes only kind:name', () => {
   // A server's entry outside the gateway, when the gateway holds one of the same name too.
   assert.deepEqual(parseSel('direct:pencil'), { kind: 'direct', name: 'pencil' });
   for (const bad of [null, '', 'nope', 'mcp_server:', 'wizard:x', ':github']) assert.equal(parseSel(bad), null);
+  // The Library map's own names: a part of a plugin, and a skill built into Codex.
+  for (const x of [{ kind: 'part', name: 'superpowers@demo-market/commands/ship' }, { kind: 'built_in', name: 'tidy' }]) assert.deepEqual(parseSel(selFor(x)), x);
   assert.equal(selFor(null), '');
   assert.equal(selFor({ kind: 'skill', name: 'tidy' }), 'skill:tidy');
 });
@@ -745,5 +747,57 @@ test('the List keeps no task: it is not written, and a switch to the List clears
   } finally {
     delete globalThis.history;
     go('overview', { project: '', selected: null });
+  }
+});
+
+// An item has a name in the address only while no pair and no task is on.
+test('an item is not named beside a pair or a task', () => {
+  const tidy = { kind: 'skill', name: 'tidy' };
+  for (const [more, compare, task] of [['compare=claude_code,codex', 'claude_code,codex', ''], ['task=docs', '', 'docs']]) {
+    for (const place of ['#library?', '#library?view=map&']) {
+      const address = `${place}sel=skill:tidy&${more}`;
+      const s = parseHash(address);
+      assert.deepEqual([s.selected, s.compare, s.task], [null, compare, task], address);
+      assert.equal(isOldAddress(address), true, address);
+      // The short form the page writes is not old.
+      assert.equal(isOldAddress(hashFor(s)), false, address);
+    }
+    const onList = `#library?view=list&sel=skill:tidy&${more}`;
+    assert.deepEqual(parseHash(onList).selected, tidy, onList);
+    assert.equal(isOldAddress(onList), false, onList);
+  }
+  for (const wrong of ['compare=claude_code', 'compare=codex,codex', 'compare=codex,nobody', 'task=nothing']) {
+    const address = `#library?sel=skill:tidy&${wrong}`;
+    assert.deepEqual(parseHash(address).selected, tidy, address);
+    assert.equal(isOldAddress(address), false, address);
+  }
+});
+
+test('a pair or a task that comes takes the item out of the address, also one that waits', () => {
+  const entries = [];
+  globalThis.history = { pushState: (_, __, hash) => entries.push(['push', hash]), replaceState: (_, __, hash) => entries.push(['replace', hash]) };
+  const tidy = { kind: 'skill', name: 'tidy' };
+  const wait = () => {
+    Object.assign(state, { selected: tidy, compare: '', task: '' });
+    arrival.pending = true;
+    entries.length = 0;
+  };
+  try {
+    go('library');
+    for (const [set, address] of [[() => setCompare(['client:claude_code', 'client:codex']), '#library?compare=claude_code,codex'], [() => setTask('docs'), '#library?task=docs']]) {
+      wait();
+      set();
+      assert.deepEqual([state.selected, arrival.pending], [null, false], address);
+      assert.deepEqual(entries, [['replace', address]]);
+    }
+    for (const set of [() => setCompare(null), () => setCompare(['client:codex', 'client:codex']), () => setTask(''), () => setTask('nothing')]) {
+      wait();
+      set();
+      assert.deepEqual([state.selected, arrival.pending], [tidy, true], String(set));
+      assert.deepEqual(entries, [['replace', '#library?sel=skill%3Atidy']], String(set));
+    }
+  } finally {
+    delete globalThis.history;
+    go('overview', { project: '', selected: null, compare: '', task: '' });
   }
 });

@@ -23,13 +23,16 @@ const OLD_KINDS = { mcp_server: { view: "gateway", mode: "list" }, hook: { mode:
 // The kinds of item the address can select: `sel=mcp_server:github`, `sel=tool:github/push_files`,
 // `sel=client:codex`, `sel=group:outside` (a map's group block, its id without `group:`), and
 // `sel=direct:pencil`: a server's entries outside the gateway, also when the gateway holds a
-// server of the same name (an Overview card about entries an app wrote back).
-const SEL_KINDS = ["mcp_server", "direct", "plugin", "skill", "hook", "marketplace", "tool", "client", "group"];
+// server of the same name (an Overview card about entries an app wrote back). On the Library's map
+// also `sel=part:superpowers@demo-market/commands/ship`, what a plugin holds, and
+// `sel=built_in:<name>`, a skill built into Codex.
+const SEL_KINDS = ["mcp_server", "direct", "plugin", "skill", "hook", "marketplace", "tool", "client", "group", "part", "built_in"];
 // `selected` is the item picked on any page, { kind, name }, or null. `mode`: "map", "list" or
 // "" (no choice). `chat`: on Context, the id of a chat picked from the chat menu ("" for the
 // default chat); a look, kept only in the address. `compare`: on the Library, the two clients
 // compared on its map, "<id>,<id>" in the order picked, or "". It is never a selection. `task`: on the
 // Library's map, the kind of work its skills are kept to (an id from TASKS, or "other"), or "".
+// While a pair or a task is on, the map's open item is not in `selected` or the address.
 export const state = {
   view: "overview", kind: "plugin", show: "mine", category: "", attention: false, mode: "", project: "", q: "", selected: null, chat: "", compare: "", task: "",
 };
@@ -168,6 +171,8 @@ export function parseHash(hash) {
   const mode = moved ? moved.mode : params.get("view");
   // Two clients are compared, and a task kept, on the map only, never on the List.
   const comparing = view === "library" && mode !== "list";
+  const compare = comparing ? pairText(String(params.get("compare") || "").split(",")) : "";
+  const task = comparing ? taskText(params.get("task")) : "";
   return {
     view,
     kind: "plugin",
@@ -177,10 +182,11 @@ export function parseHash(hash) {
     mode: MODE_PLACES.includes(view) && MODES.includes(mode) ? mode : "",
     project: params.get("project") || "",
     q: params.get("q") || "",
-    selected: parseSel(params.get("sel")),
+    // An item is not named beside a pair or a task.
+    selected: compare || task ? null : parseSel(params.get("sel")),
     chat: view === "context" ? params.get("chat") || "" : "",
-    compare: comparing ? pairText(String(params.get("compare") || "").split(",")) : "",
-    task: comparing ? taskText(params.get("task")) : "",
+    compare,
+    task,
   };
 }
 
@@ -190,10 +196,13 @@ function oldLibraryLink(place, params) {
   return OLD_KINDS[params.get("kind")] || { mode: "list" };
 }
 
-// An address that is an old one: the page writes its new form in its place.
+// An address that is an old one, or names an item beside a pair or a task (parseHash drops it): the
+// page writes its new form in its place.
 export function isOldAddress(hash) {
   const [place, rest] = String(hash || "").replace(/^#/, "").split("?");
-  return Boolean(OLD_VIEWS.includes(place) || oldLibraryLink(place, new URLSearchParams(rest || "")));
+  const params = new URLSearchParams(rest || "");
+  const { compare, task } = parseHash(hash);
+  return Boolean(OLD_VIEWS.includes(place) || oldLibraryLink(place, params) || ((compare || task) && parseSel(params.get("sel"))));
 }
 
 // The Library's address reads back as it is: a kind with no view is an old address, so the kind
@@ -522,7 +531,14 @@ export function readLibraryMap() {
 // selection, it replaces the address entry.
 export function setTask(id) {
   state.task = taskText(id);
+  if (state.task) dropSelected();
   writeHash(false);
+}
+
+// A pair or a task that comes takes the item out of the address, also one that waits to open.
+function dropSelected() {
+  state.selected = null;
+  arrival.pending = false;
 }
 
 // The two clients compared on the Library's map, as their map block ids, or null.
@@ -534,6 +550,7 @@ export function comparePair() {
 // entry, as a selection does.
 export function setCompare(pair) {
   state.compare = pair ? pairText(pair.map((id) => String(id).replace(/^client:/, ""))) : "";
+  if (state.compare) dropSelected();
   writeHash(false);
 }
 

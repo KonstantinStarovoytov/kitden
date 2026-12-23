@@ -15,7 +15,7 @@ import { mapView } from "./map-view.js";
 import { afterOldPage, rise, riseHead } from "./motion.js";
 import { afterPress } from "./press.js";
 import { banner, chatMenu, CLIENT_NAMES, folderName, mark, ORIGIN_WORDS, scopeBar, setHint, skeleton, STATE_WORDS } from "./parts.js";
-import { busy, comparePair, compareNow, current, currentError, data, loadCompare, projectPath, retry, setCompare, setTask, state, viewMode } from "./store.js";
+import { arrival, busy, comparePair, compareNow, current, currentError, data, loadCompare, projectPath, retry, sameSel, setCompare, setState, setTask, state, viewMode } from "./store.js";
 import { say } from "./toast.js";
 import { addToTray, IN_PREVIEW_MARK, inTray, keyFor, LEAVES, linksWait, onTray, rowsAbout, TAKE_OUT, takeOut, toggleInTray, tray } from "./tray.js";
 
@@ -43,6 +43,8 @@ const INSIDE_KINDS = [
   ["skills", "Skill", "sparkles"], ["commands", "Command", "square-terminal"], ["agents", "Agent", "bot"],
   ["hooks", "Hook", "webhook"], ["mcp_servers", "MCP server", "server"],
 ];
+// The group of the skills built into Codex (views/library_map.py BUILT_IN_CODEX).
+const BUILT_IN_GROUP = "group:built_in_codex";
 const ROW_LABELS = { skill: { icon: "sparkles", words: "Skill" }, hook: { icon: "webhook", words: "Hook" } };
 // The clients' lamps: green while it loads something ("5 plugins · 62 skills", or "Via Claude
 // Code"), none where Kitden could not read it, grey otherwise.
@@ -83,9 +85,11 @@ export function lampOf(item) {
   return states.includes("unknown") ? "unk" : "off";
 }
 
+// Each card has one name in the address, `sel: { kind, name }`, from its own data only: a neighbour
+// or a new order never changes it. A preview card has none.
 function clientBlock(client) {
   const lamp = client.state in CLIENT_LAMPS ? CLIENT_LAMPS[client.state] : "off";
-  return { id: `client:${client.id}`, column: "clients", kind: "client", name: client.name, meta: client.words, lamp, state: lamp ? (lamp === "on" ? "on" : "off") : "unk", stateInMeta: true, client: client.id, ports: { right: true } };
+  return { id: `client:${client.id}`, column: "clients", kind: "client", name: client.name, meta: client.words, lamp, state: lamp ? (lamp === "on" ? "on" : "off") : "unk", stateInMeta: true, client: client.id, sel: { kind: "client", name: client.id }, ports: { right: true } };
 }
 
 // A plugin card says how many things Kitden read inside it, and has their count in its badge; with
@@ -93,7 +97,7 @@ function clientBlock(client) {
 // "This project" marks an item whose state there comes from the project's own settings.
 function itemBlock(item, group) {
   const lamp = lampOf(item);
-  const block = { id: `item:${item.id}`, column: "plugins", parent: group, kind: item.kind, name: item.name, lamp, state: lamp, item, ports: { left: true }, drags: item.kind in INSTALLS };
+  const block = { id: `item:${item.id}`, column: "plugins", parent: group, kind: item.kind, name: item.name, lamp, state: lamp, item, sel: itemSel(item, group), ports: { left: true }, drags: item.kind in INSTALLS };
   if (decidedHere(item)) block.tag = ORIGIN_WORDS.override;
   if (item.kind !== "plugin") return { ...block, h: ROW_H, label: ROW_LABELS[item.kind] };
   // A plugin that shows its own name is still found by its id, without its marketplace.
@@ -102,6 +106,13 @@ function itemBlock(item, group) {
   Object.assign(block, { meta: counted ? plural(item.count, "item", "items") : STATE_WORDS[lamp], stateInMeta: !counted });
   if (counted && item.count > 0) Object.assign(block, { count: item.count, unit: "item", ports: { left: true, right: true } });
   return block;
+}
+
+// An item's name in the address: a plugin's full id, else its own name. A skill built into Codex has
+// a kind of its own, since it can stand beside your skill of the same name.
+function itemSel(item, group) {
+  if (item.kind === "plugin") return { kind: "plugin", name: item.plugin };
+  return { kind: group === BUILT_IN_GROUP ? "built_in" : item.kind, name: item.name };
 }
 
 // A solid link from each client that loads the item, a faint one where it loads it through
@@ -127,7 +138,7 @@ function insideParts(item, plugin) {
     parent = `inside:${plugin.id}`;
     blocks.push({ id: parent, column: "inside", parent: plugin.id, kind: "group", name: item.name, pageName: cutName(item.name, INSIDE_NAME), icon: "puzzle", pageSize: INSIDE_PAGE, rowGap: LIBRARY_COLUMNS[2].rowGap, grows: true });
   }
-  for (const part of parts) blocks.push({ id: `part:${item.id}:${part.key}:${part.name}`, column: "inside", parent, kind: "part", name: part.name, label: part.label, ports: { left: true }, plugin: item, grows: true });
+  for (const part of parts) blocks.push({ id: `part:${item.id}:${part.key}:${part.name}`, column: "inside", parent, kind: "part", name: part.name, label: part.label, ports: { left: true }, plugin: item, sel: { kind: "part", name: `${item.plugin}/${part.key}/${part.name}` }, grows: true });
   const links = parts.map((part) => ({ from: plugin.id, to: `part:${item.id}:${part.key}:${part.name}`, kind: "on" }));
   return { blocks, links };
 }
@@ -143,7 +154,8 @@ export function libraryTree(answer) {
     const id = `group:${group.key}`;
     // A marketplace's caption opens its Details.
     const details = group.kind === "marketplace";
-    blocks.push({ id, column: "plugins", kind: "group", name: group.name, icon: group.icon, before: GROUP_BEFORE, rowGap: LIBRARY_COLUMNS[1].rowGap, details, group, folds: true });
+    const sel = details ? { sel: { kind: "marketplace", name: group.name } } : {};
+    blocks.push({ id, column: "plugins", kind: "group", name: group.name, icon: group.icon, before: GROUP_BEFORE, rowGap: LIBRARY_COLUMNS[1].rowGap, details, group, folds: true, ...sel });
     for (const item of group.items) {
       const block = itemBlock(item, id);
       blocks.push(block);
@@ -154,6 +166,21 @@ export function libraryTree(answer) {
     }
   }
   return { columns: LIBRARY_COLUMNS, blocks, links };
+}
+
+// The name of a block in the address, { kind, name }; null for a line, "pair" and null.
+export function nameOf(model, id) {
+  const block = model.blocks.find((b) => b.id === id);
+  return (block && block.sel) || null;
+}
+
+// The id of the card a name in the address means, or null when the map has none. `skill:<name>` is
+// the skill of that name, else the one built into Codex; never a skill inside a plugin.
+export function itemAt(model, selected) {
+  if (!selected) return null;
+  const named = (sel) => model.blocks.find((b) => b.sel && sameSel(b.sel, sel));
+  const block = named(selected) || (selected.kind === "skill" && named({ kind: "built_in", name: selected.name }));
+  return block ? block.id : null;
 }
 
 // Add `item` to one client, for all projects: the same body as a cell's add (library.js
@@ -346,6 +373,21 @@ export function onLibrarySelect(fn) {
   selectHook = fn;
 }
 
+// Details hear what the map selected (`id` and `how`, as above), then the address takes its name:
+// Details that close clear the selection, so a name written before would be lost.
+function tell(id, how) {
+  if (selectHook) selectHook(id, how);
+  writeName();
+}
+
+// The open card's name goes into the address, in place of its entry; none while a pair or a task is
+// on. A name that waits to open stays, and nothing is written once the map does not show.
+function writeName() {
+  if (!mapShows() || arrival.pending) return;
+  const selected = state.compare || state.task ? null : nameOf(onMap.model, onMap.selected);
+  if (!sameSel(selected, state.selected)) setState({ selected });
+}
+
 // The two clients compared on the map, for Details: `{ pair, diff, model }` (diff null while the
 // answer is read; model the tree drawn), or null.
 export function libraryPair() {
@@ -399,13 +441,18 @@ export function leaveLibraryMap() {
 }
 
 // Map | List lets go of what the map has selected, and of the pair whole (`pair`): Details close
-// and the address drops it. "+ Add" keeps the pair.
+// and the address drops it. "+ Add" keeps the pair. An item of the address that still waits to open
+// on the map goes too, also before there is a map; one that waits on the List is not the map's.
 export function letGoLibraryMap({ pair = false } = {}) {
+  if (arrival.pending && state.view === "library" && viewMode(state) === "map") {
+    arrival.pending = false;
+    setState({ selected: null });
+  }
   if (pair && onMap.pair) {
     onMap.selected = null;
     setCompare(null);
     drawPair();
-    if (selectHook) selectHook(null);
+    tell(null);
   } else if (onMap.selected) letGo();
 }
 
@@ -451,15 +498,17 @@ export function renderLibraryMap(main, { head, again = false, switched = false, 
   drawMap({ motion });
   if (switched) rise([onMap.view.box], { delay: afterOldPage() });
   // Details follow the project drawn in place: the same selection, or none.
-  if (projectChanged && (had || onMap.pair) && selectHook) selectHook(onMap.selected || (onMap.pair ? "pair" : null), { follow: true });
+  if (projectChanged && (had || onMap.pair)) tell(onMap.selected || (onMap.pair ? "pair" : null), { follow: true });
   // The address let the pair go (Back, an edited address): its Details close.
-  else if (paired && !onMap.pair && !onMap.selected && selectHook) selectHook(null);
+  else if (paired && !onMap.pair && !onMap.selected) tell(null);
   // A card or a link the filter hides now (a correction in its Details) is let go: Details hear it,
   // and focus goes to the funnel, not to the page.
-  else if (had && !onMap.selected && onMap.task && shownIn(onMap.full, had) && selectHook) {
-    selectHook(onMap.pair ? "pair" : null);
+  else if (had && !onMap.selected && onMap.task && shownIn(onMap.full, had)) {
+    tell(onMap.pair ? "pair" : null);
     focusFunnel();
   }
+  // The project picker clears the name and the map keeps the item: it is named again.
+  writeName();
   return chipFound(onMap.found);
 }
 
@@ -667,7 +716,7 @@ function askPair() {
     const card = onMap.selected;
     setCompare(null);
     drawPair();
-    if (!card && selectHook) selectHook(null);
+    if (!card) tell(null);
     reportError(error);
   });
 }
@@ -676,7 +725,7 @@ function askPair() {
 function refreshPair() {
   const card = onMap.selected;
   drawPair();
-  if (!card && onMap.pair && selectHook) selectHook("pair", { follow: true });
+  if (!card && onMap.pair) tell("pair", { follow: true });
 }
 
 // Draw again for a pair that came, went or got its answer, or a filter that came, changed or went:
@@ -692,7 +741,9 @@ function drawPair() {
   // Restoring folded groups or a different page can also hide the selection.
   if (onMap.selected && !shownIn(layoutNow(), onMap.selected)) onMap.selected = null;
   const drawn = drawMap();
-  if (card && !onMap.selected && selectHook) selectHook(onMap.pair ? "pair" : null);
+  if (card && !onMap.selected) tell(onMap.pair ? "pair" : null);
+  // A pair or a filter that comes or goes by a press takes the open card's name out, or back in.
+  writeName();
   return drawn;
 }
 
@@ -803,7 +854,7 @@ function pressLink(link) {
   }
   onMap.selected = key;
   drawMap();
-  if (selectHook) selectHook(key);
+  tell(key);
 }
 
 // Details closing (Escape, Close, another place) lets go of what the map selected.
@@ -897,7 +948,7 @@ function pressBlock(id) {
   if (!block) return;
   onMap.selected = id;
   drawMap({ lightLater: unfolds });
-  if (selectHook) selectHook(id);
+  tell(id);
 }
 
 // A press on a client (library-compare.js nextPair): a second client makes a pair with the one
@@ -912,7 +963,7 @@ function pressClient(id) {
     setCompare(next.pair);
     drawPair();
   } else drawMap();
-  if (selectHook) selectHook(next.selected || (next.pair ? "pair" : null));
+  tell(next.selected || (next.pair ? "pair" : null));
 }
 
 // A press on a stack opens its group or turns its page, and Collapse folds the group (map.js
@@ -932,7 +983,7 @@ function foldOnMap(id) {
 function letGo() {
   onMap.selected = null;
   drawMap();
-  if (selectHook) selectHook(onMap.pair && mapShows() ? "pair" : null);
+  tell(onMap.pair && mapShows() ? "pair" : null);
 }
 
 // The map is on the page now.
@@ -952,7 +1003,7 @@ function stepBack() {
   else if (onMap.pair) {
     setCompare(null);
     drawPair();
-    if (selectHook) selectHook(null);
+    tell(null);
   }
 }
 
