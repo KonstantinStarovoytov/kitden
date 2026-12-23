@@ -462,17 +462,27 @@ export function shareRow(item, words, extra = null) {
   return node;
 }
 
+// Whether Tab is down now: the focus that moves is moved by the person, not by the page.
+let tabDown = false;
+const seeTab = (event) => { tabDown = event.type === "keydown" && event.key === "Tab"; };
+
 // A part of `body` reached by keys comes out from under the top bar and the foot: this review's
 // (style.css .share-foot), or the Kits page's, which its rows' scroll margin keeps clear. Firefox
 // scrolls a focused part only once it leaves the scroller, not when a bar covers it. WebKit's
 // scrollIntoView leaves out the scroller's scroll-padding (checked 2026-12-21, WebKit 27.2), so
 // what this review's foot still covers, and the gap above it (--foot-pad), is scrolled by hand.
+// The Kits page is drawn again after each read and gives the focus back: there only Tab scrolls.
 export function clearFoot(body) {
+  // The same listener again is not added twice.
+  globalThis.window?.addEventListener?.("keydown", seeTab, true);
+  globalThis.window?.addEventListener?.("keyup", seeTab, true);
+  globalThis.window?.addEventListener?.("blur", seeTab);
   body.addEventListener("focusin", (event) => {
     const part = event.target;
     if (!part.matches(":focus-visible") || part.closest(".share-foot")) return;
-    part.scrollIntoView({ block: "nearest" });
     const foot = body.querySelector(".share-foot");
+    if (!foot && !tabDown) return;
+    part.scrollIntoView({ block: "nearest" });
     if (!foot || !foot.offsetHeight) return;
     const gap = parseFloat(getComputedStyle(foot).getPropertyValue("--foot-pad")) || 0;
     const under = part.getBoundingClientRect().bottom - (foot.getBoundingClientRect().top - gap);

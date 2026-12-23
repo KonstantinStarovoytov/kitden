@@ -1864,7 +1864,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-190 cases with a test · 0 with no test yet.
+192 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2206,7 +2206,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 62</summary>
+<summary><b>The Kit's file</b> · 63</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2809,6 +2809,19 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
+<summary>K190. A scan keeps the scroll away from the row in focus</summary>
+
+**Why:** the page would jump back while a person reads another part of the list<br>
+**Test:** `test_kits_page.py::TestLongList::test_a_scan_keeps_the_scroll_away_from_the_row_in_focus`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K63. Tab to a row, then scroll to the middle | The row is out of view |
+| 2 | Let a scan end | The page is drawn again; the row still has the focus and the page does not scroll |
+
+</details>
+<details>
 <summary>K181. A press at the page's end counts as a toast goes</summary>
 
 **Why:** the page would move under the pointer and the press would be lost<br>
@@ -3040,7 +3053,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>An opened Kit</b> · 104</summary>
+<summary><b>An opened Kit</b> · 105</summary>
 
 <details>
 <summary>K86. An opened Kit keeps every row in file order</summary>
@@ -4192,6 +4205,19 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K114 with 50 skills, on Codex, at 390 and at 1280 px. Scroll to the top, then to the end | **Check selected sources** is whole in the window at both |
 | 2 | From the first row, Tab 30 times, then Shift+Tab 30 times | The row with the focus is never under the foot or the top bar |
+
+</details>
+<details>
+<summary>K191. A scan keeps the scroll of an opened Kit</summary>
+
+**Why:** the page would jump back while a person reads another part of the Kit<br>
+**Test:** `test_kits_opened.py::test_a_scan_keeps_the_scroll_away_from_the_opened_kits_row_in_focus`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K172, at 1280 px. Tab to a row, then scroll to the middle | The row is out of view |
+| 2 | Let a scan end | The page is drawn again; the row still has the focus and the page does not scroll |
 
 </details>
 <details>

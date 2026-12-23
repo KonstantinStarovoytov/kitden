@@ -73,6 +73,7 @@ from tests.browser.test_kits_page import (
     pick_project,
     project_id,
     scan_elsewhere,
+    scroll_stays_over_a_scan,
     sender,
     show_tab,
     slow_scans,
@@ -1830,6 +1831,17 @@ def test_the_opened_kits_foot_stays_in_view(browser, kit_site, width):
             for _ in range(30):
                 page.keyboard.press(back + tab_key(page))
                 assert page.evaluate(CLEAR), page.evaluate("document.activeElement.outerHTML")
+
+
+def test_a_scan_keeps_the_scroll_away_from_the_opened_kits_row_in_focus(browser, kit_site):
+    items = [kit_skill(f"long-{number:02}") for number in range(50)]
+    kit_site.kit.write_text(json.dumps({"version": 1, "items": items}))
+    with kit_tab(browser, kit_site) as page:
+        page.set_viewport_size({"width": 1280, "height": 800})
+        open_for(page, kit_site.kit)
+        expect(rows(page)).to_have_count(50)
+        want(page, "long-00").focus()
+        scroll_stays_over_a_scan(page)
 
 
 def test_reduced_motion_changes_an_opened_kit_at_once(browser, kit_site):

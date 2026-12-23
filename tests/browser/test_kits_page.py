@@ -2412,6 +2412,32 @@ CLEAR = """() => {
 }"""
 
 
+def scroll_stays_over_a_scan(page) -> None:
+    """The keys are on a row and the page is scrolled away from it; a scan's end draws the page
+    again and gives the row its focus back, and the scroll stays."""
+    page.keyboard.press(tab_key(page))
+    page.keyboard.press(tab_key(page))
+    assert page.evaluate("document.activeElement.matches('#main .mirror :focus-visible')")
+    content = page.locator("#content")
+    far = content.evaluate("n => { n.scrollTop = n.scrollHeight / 2; return n.scrollTop; }")
+    assert not page.evaluate(CLEAR)
+    page.evaluate(
+        """() => {
+          window.had = document.activeElement.dataset.focus;
+          window.back = 0;
+          document.addEventListener("focusin", (event) => {
+            if (event.target.dataset.focus === window.had) window.back++;
+          });
+          document.querySelector("#rescan").click();
+        }"""
+    )
+    page.wait_for_function("() => window.back > 0", timeout=15_000)
+    expect(page.locator("#topbar")).not_to_have_class(re.compile(r"\bscanning\b"))
+    page.wait_for_timeout(800)
+    assert page.evaluate("document.activeElement.dataset.focus === window.had")
+    assert content.evaluate("n => n.scrollTop") == far
+
+
 def skills_before_start(names):
     def add_skills(home) -> None:
         for name in names:
@@ -2477,6 +2503,15 @@ class TestLongList:
             for _ in range(30):
                 page.keyboard.press(back + tab_key(page))
                 assert page.evaluate(CLEAR), page.evaluate("document.activeElement.outerHTML")
+
+    def test_a_scan_keeps_the_scroll_away_from_the_row_in_focus(self, page, demo):
+        page.evaluate(f"location.hash = '#kits?project={project_id(page, 'atlas')}'")
+        card = key(page, "kits:card:testing")
+        expect(card).to_be_enabled()
+        card.click()
+        expect(room(page)).to_have_text("40 left out")
+        cells(page).first.focus()
+        scroll_stays_over_a_scan(page)
 
 
 class TestPageEnd:
