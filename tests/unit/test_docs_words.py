@@ -108,28 +108,51 @@ def test_the_readme_names_no_old_review():
     assert "review.jpg" not in readme
 
 
-def test_the_readme_has_five_parts_and_three_pictures_in_both_themes():
+def test_the_readme_has_five_parts_and_four_pictures_in_both_themes():
     readme = (ROOT / "README.md").read_text()
-    # Whether skills fit, see it all, add what is missing, the gateway, and why it is safe, in
-    # this order: what Kitden shows comes before what it changes (2026-11-14).
+    # What the chat got, two clients side by side, a Kit for a teammate, the gateway's tools,
+    # and what Kitden changes, in this order: what Kitden shows comes before what it changes
+    # (2026-11-14). Each heading says the task in the words people search with (2026-12-24).
     parts = (
-        "See which skills got cut",
-        "Every MCP server, plugin and skill your agents load, on one map",
-        "Add what is missing",
-        "One gateway for your MCP servers",
-        "Every change can be undone",
+        "See which skills reached the chat",
+        "See what Claude Code has and Codex lacks",
+        "Send your skills to a teammate",
+        "Turn off the MCP tools you do not want called",
+        "What Kitden changes",
     )
     places = [readme.index(f"### {part}") for part in parts]
     assert places == sorted(places)
-    # Two stills, then one animation: the scenes differ in look as in subject.
-    for scene, kind in (("library", "png"), ("find", "png"), ("tools", "webp")):
+    for scene, kind in (("context", "png"), ("compare", "webp"), ("kit", "png"), ("tools", "webp")):
         for theme in ("light", "dark"):
             image = ROOT / f"docs/images/readme/{scene}-{theme}.{kind}"
             assert f"docs/images/readme/{scene}-{theme}.{kind}" in readme, image.name
             # Small enough for a phone on a slow line.
             assert image.stat().st_size <= 1_600_000, image.name
-    # The sharing animation is kept for posts, not shown here.
-    assert "pick-" not in readme
+    # These are kept for posts, not shown here.
+    for scene in ("pick-", "library-", "find-"):
+        assert scene not in readme, scene
+
+
+def test_the_readme_promises_no_more_than_the_code():
+    readme = " ".join((ROOT / "README.md").read_text().split())
+    # Servers are on the Gateway map, Kitden writes its own cache and goes online for catalogs,
+    # backups stay 30 days, and Undo of a removed plugin does not bring its saved options back.
+    for wide in (
+        "Every change can be undone",
+        "Everything stays on your computer",
+        "on one map",
+        "Nothing is written",
+    ):
+        assert wide not in readme, wide
+    # A gateway rule covers calls through Kitden only.
+    assert "for calls that go through Kitden" in readme
+    assert "Backups stay 30 days" in readme
+    # Codex can list names only by its own setting (ROADMAP): the page names no cause for it.
+    assert "cut by the limit" not in readme
+    # `kitden demo` hides the controls that add a Kit's skills: the Kit part sends nobody there.
+    kit = readme[readme.index("### Send your skills to a teammate") :]
+    kit = kit[: kit.index("### Turn off")]
+    assert "demo" not in kit and "sample" not in kit
 
 
 def test_the_security_page_says_how_to_report_in_private():

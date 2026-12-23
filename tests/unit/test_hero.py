@@ -8,7 +8,6 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from kitden.views import words
 from tests.unit.test_contrast import contrast
 
 ROOT = Path(__file__).parents[2]
@@ -177,36 +176,28 @@ def test_the_hero_colours_follow_the_theme():
 
 def test_the_readme_shows_the_hero_and_says_what_kitden_shows():
     readme = (ROOT / "README.md").read_text()
-    top = readme[: readme.index("One local page for")]
-    size = 'width="640" alt="Kitden">'
+    top = readme[: readme.index("###")]
+    # The page's only heading of the first level is this picture, so its words are in the alt.
+    size = 'width="640" alt="Kitden: see which skills reached your Claude Code or Codex chat">'
     light = f'<img src="docs/images/hero.svg#gh-light-mode-only" {size}'
     dark = f'<img src="docs/images/hero-dark.svg#gh-dark-mode-only" {size}'
     assert top.index("<h1") < top.index(light) < top.index(dark) < top.index("</h1>"), "hero first"
-    # The first screen (2026-12-13): one question, one real result, two ways to try it. The
-    # chat check covers Claude Code and Codex only; Cursor gets no verdict.
-    asks = "Did your skill description reach the chat?"
-    says = "Check which descriptions appeared in a Claude Code or Codex chat."
+    # The first screen (2026-12-24): a pain in people's own words, the three things Kitden does,
+    # the sample first and then the reader's own setup. The printout of `scan` is gone: the
+    # Context picture below shows the same.
+    asks = "Skills not triggering?"
+    says = (
+        "See which skills reached your Claude Code or Codex chat, copy the ones another agent "
+        "has, and send your set to a teammate."
+    )
     assert f'<p align="center"><strong>{asks}</strong><br>{says}</p>' in top
-    scan = "```bash\nuvx --python 3.13 kitden scan\n```"
-    needs = "Reads local settings and chat data. Leaves agent settings unchanged."
-    sample = "Prefer sample data? Run `uvx --python 3.13 kitden demo` and open Context."
-    # The example is marked as an excerpt, and it is the sample's: the same four skills the
-    # demo's Context shows, so a reader can find them there.
-    example = "brandkit, release-notes, shared-style, superpowers:planning"
-    order = [top.index(part) for part in (asks, scan, needs, sample, "excerpt", example)]
+    demo = "```bash\nuvx --python 3.13 kitden demo\n```"
+    safe = "Opens a local page on sample data. Your own settings are not read."
+    scan = "On your own setup, read-only: `uvx --python 3.13 kitden scan`"
+    order = [top.index(part) for part in (asks, demo, safe, scan)]
     assert order == sorted(order), order
-    # The sample's client version is not on a reader's computer: the excerpt leaves it out. Its
-    # fix line names Context first, as `scan` does (views/words.py SCAN_FIX_LIMIT).
-    assert "on the sample home" in top
-    assert not re.search(r"Claude Code \d", top)
-    fix = "To make the skills fit, open Context and press Set to 1.1% for Claude Code:"
-    assert top.index(example) < top.index(fix)
-    assert words.SCAN_FIX_LIMIT.startswith("To make the skills fit, open Context and press ")
+    assert "```text" not in readme
     assert "<details" not in top, "the sample is not folded away"
-    # Managing all three clients comes after the example.
-    rest = readme[top.index(example) :]
-    assert rest.index("Claude Code, Codex and Cursor") < rest.index("One local page for")
-    assert "Cursor" not in top[: top.index(example)]
     assert top.count("<h1") == 1 and "logo.svg" not in top
     assert (ROOT / "docs/images/logo.svg").exists()
 
