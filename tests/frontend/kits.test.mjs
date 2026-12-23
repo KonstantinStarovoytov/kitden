@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 
-// kits.js: the Kit panel's logic, without a page. The file is read and decoded strictly; each
-// change of file, project or client asks the compare route again and an older answer is dropped;
-// the route's answers map to the panel's states; a row is drawn from text nodes only; and nothing
-// is held once the panel closes.
+// kits.js: the logic of a Kit that is opened, without a page. The file is read and decoded
+// strictly; each change of file, project or client asks the compare route again and an older answer
+// is dropped; the route's answers map to the page's states; a result is drawn from text nodes only;
+// and nothing is held once the Kit is left.
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 delete globalThis.navigator;
 
@@ -23,7 +23,7 @@ function node(tag) {
 }
 globalThis.document = { createElement: node, createElementNS: (_, tag) => node(tag) };
 
-const { canTick, CHOOSE_PROJECT, CONFLICT, FAILED, PACKAGE_MAX, kitRow, kitSession, kitState, NOT_UTF8, PRESENT, readKitFile, rowsLook, TOO_LARGE_FILE: TOO_LARGE, WARN } = await import('../../src/kitden/web/static/js/kits.js');
+const { canTick, CHOOSE_PROJECT, FAILED, PACKAGE_MAX, kitSession, kitState, NOT_UTF8, readKitFile, TOO_LARGE_FILE: TOO_LARGE } = await import('../../src/kitden/web/static/js/kits.js');
 
 const SOURCE = readFileSync(new URL('../../src/kitden/web/static/js/kits.js', import.meta.url), 'utf8');
 const row = (key, name = key) => ({ ordinal: 1, name, kind: 'skill', key, status: `S-${key}`, reason: `R-${key}.` });
@@ -57,27 +57,15 @@ test('the file is read as bytes and decoded strictly, its text untouched', async
   assert.deepEqual(await readKitFile(new Blob([marked])), { text: '\uFEFF{}' });
 });
 
-test('the limit, the words and the status keys are the server ones', () => {
+test('the limit and the words are the server ones', () => {
   const kits = readFileSync(new URL('../../src/kitden/kit_files.py', import.meta.url), 'utf8');
-  const words = readFileSync(new URL('../../src/kitden/views/words.py', import.meta.url), 'utf8');
   assert.match(kits, new RegExp(`^MAX_BYTES = ${PACKAGE_MAX / 1024 / 1024} \\* 1024 \\* 1024$`, 'm'));
   for (const said of [TOO_LARGE, NOT_UTF8]) assert.ok(kits.includes(`KitError("${said}")`), said);
-  const keys = words.slice(words.indexOf('KIT_STATUS'), words.indexOf('KIT_REASON'));
-  for (const key of new Set([...PRESENT, ...CONFLICT, ...WARN])) assert.ok(keys.includes(`"${key}": `), key);
-});
-
-test('the rows say all here, partial or conflict by their keys', () => {
-  assert.equal(rowsLook([row('here'), row('same')]), 'all');
-  assert.equal(rowsLook([row('here'), row('missing'), row('review'), row('off'), row('unsure')]), 'partial');
-  for (const key of ['source', 'edits', 'copies']) assert.equal(rowsLook([row('here'), row(key)]), 'conflict');
-  // Yours differs: the person's own copy stays, and it reads as a conflict.
-  assert.equal(rowsLook([{ key: 'yours' }]), 'conflict');
-  assert.ok(WARN.includes('yours'));
 });
 
 test('each answer of the route is one state, in the server words', () => {
   const rows = [row('here'), row('missing')];
-  assert.deepEqual(kitState(answer(rows)), { state: 'rows', rows, look: 'partial' });
+  assert.deepEqual(kitState(answer(rows)), { state: 'rows', rows });
   // One user error, one message: the page, a 413 and a 422 say the same of a large file.
   assert.deepEqual(kitState({ ok: false, status: 413, data: { detail: 'The request is too large.' } }), { state: 'invalid', message: TOO_LARGE });
   assert.deepEqual(kitState({ ok: false, status: 422, data: { detail: TOO_LARGE } }), { state: 'invalid', message: TOO_LARGE });
@@ -102,7 +90,7 @@ test('no request goes before a project is picked, and the body is the text as re
   assert.deepEqual(views.at(-1), { state: 'loading' });
   asks[0].resolve(answer([row('here')]));
   await settle();
-  assert.deepEqual(views.at(-1), { state: 'rows', rows: [row('here')], look: 'all' });
+  assert.deepEqual(views.at(-1), { state: 'rows', rows: [row('here')] });
 });
 
 test('an answer for a file, project or client that was replaced is dropped', async () => {
@@ -156,7 +144,7 @@ test('a read of the setup after the rows were asked marks them stale; Compare ag
   session.read(5);
   assert.equal(views.at(-1).stale, undefined);
   session.read(20);
-  assert.deepEqual(views.at(-1), { state: 'rows', rows: [row('here')], look: 'all', stale: true });
+  assert.deepEqual(views.at(-1), { state: 'rows', rows: [row('here')], stale: true });
   clock = 30;
   session.ask();
   assert.equal(asks.length, 2);
@@ -181,7 +169,7 @@ test('a read of the setup that began while the rows were asked marks them stale 
   session.read(40);
   asks[1].resolve(answer([row('here')]));
   await settle();
-  assert.deepEqual(views.at(-1), { state: 'rows', rows: [row('here')], look: 'all', stale: true });
+  assert.deepEqual(views.at(-1), { state: 'rows', rows: [row('here')], stale: true });
   // Compare again: a fresh answer, not stale.
   clock = 50;
   session.ask();
@@ -206,19 +194,6 @@ test('closing drops the text: nothing answers after it', async () => {
   await session.ask();
   assert.equal(views.length, before);
   assert.equal(asks.length, 1);
-});
-
-test('a row is drawn from text nodes only, in the server words', () => {
-  const name = '<img src=x onerror=alert(1)>';
-  const node = kitRow({ ordinal: 1, name, kind: 'plugin', key: 'copies', status: 'Multiple copies', reason: 'More than one skill here has this name.' });
-  assert.equal(node.attributes.role, 'listitem');
-  const [tile, words, status] = node.children;
-  assert.equal(tile.children[0].dataset.icon, 'puzzle');
-  assert.deepEqual(words.children.map((n) => n.textContent), [name, 'Plugin · More than one skill here has this name.']);
-  assert.deepEqual([status.textContent, status.className], ['Multiple copies', 'st warn']);
-  assert.ok(kitRow(row('here')).className.includes('done'));
-  assert.equal(kitRow(row('missing')).children[2].className, 'st');
-  assert.equal(kitRow({ ...row('access'), kind: 'mcp' }).children[1].children[1].textContent, 'MCP server · R-access.');
 });
 
 test('nothing about the Kit is kept: no storage, address or history, no markup, no file name', () => {
@@ -560,10 +535,10 @@ test('the Kit limit is the server one', () => {
 
 // Pick a Kit's missing skills, check their sources, preview them in the tray (kits.js). Only a
 // missing skill row is ticked, none at first; the GitHub notice and the count come before the one
-// resolve request; each result shows as the server gives it; Preview selected adds the server's ids
+// resolve request; each result shows as the server gives it; a preview adds the server's ids
 // to the tray only when every ticked row passed and the tray holds nothing else; any change of the
 // document, ticks, place or setup drops the results.
-const { CHECK, CHECK_FAILED, checkCount, CHECKED, CUT, GITHUB_CHECK, kitBody, NOT_SAFETY, OCCUPIED, PREVIEW, resultBlock, sourceUrl } = await import('../../src/kitden/web/static/js/kits.js');
+const { CHECK, CHECK_FAILED, checkCount, CHECKED, CUT, GITHUB_CHECK, kitBody, NOT_SAFETY, OCCUPIED, resultBlock, sourceUrl } = await import('../../src/kitden/web/static/js/kits.js');
 
 const SHA = 'a'.repeat(40);
 const skill = (ordinal, name, key = 'missing') => ({ ordinal, name, kind: 'skill', key, status: `S-${key}`, reason: `R-${key}.`, repo: 'acme/kit-skills', commit: SHA, path: `skills/${name}` });
@@ -580,7 +555,7 @@ const passed = (ordinal, name, more = {}) => ({
 });
 const failedRow = (ordinal, name, reason) => ({ ordinal, name, reason });
 
-// A panel's session on stand-ins: the compare and resolve routes, the tray and the demo flag.
+// A session on stand-ins: the compare and resolve routes, the tray and the demo flag.
 async function picking({ rows = MIXED, demo = false } = {}) {
   const views = [];
   const checks = [];
@@ -676,7 +651,7 @@ async function checked(p, ordinals, answerRows, status = 200) {
   await settle();
 }
 
-test('each result is shown as the server gives it; Preview selected waits for every tick to pass', async () => {
+test('each result is shown as the server gives it; a preview waits for every tick to pass', async () => {
   const p = await picking();
   const why = 'GitHub has no public copy of this skill at this commit.';
   await checked(p, [1, 2], [passed(1, 'tidy'), failedRow(2, 'fmt', why)]);
@@ -695,7 +670,7 @@ test('each result is shown as the server gives it; Preview selected waits for ev
   assert.deepEqual(resolves(p.asks).at(-1).body.rows, [1]);
 });
 
-test('Preview selected adds one ordinary skill add per row, with the id and the project', async () => {
+test('a preview adds one ordinary skill add per row, with the id and the project', async () => {
   const p = await picking();
   await checked(p, [1, 2], [passed(1, 'tidy'), passed(2, 'fmt')]);
   assert.equal(await p.session.preview(), true);
@@ -773,7 +748,7 @@ test('rows the tray did not take for another cause keep their results, with no w
   }
 });
 
-test('a second press of Preview selected while the first is out asks nothing', async () => {
+test('a second preview while the first is out asks nothing', async () => {
   const p = await picking();
   await checked(p, [1], [passed(1, 'tidy')]);
   const letGo = p.holdAdds();
@@ -1010,6 +985,7 @@ test('a result is drawn from text nodes, in the server words', () => {
   // Under Details the whole name comes first.
   const details = good.children[0];
   assert.deepEqual([details.children[0].textContent, details.children[1].textContent], ['Details', 'tidy']);
+  assert.equal(resultBlock(passed(1, name), 'codex').children[0].children[1].textContent, name);
   for (const word of ['acme/kit-skills', SHA, 'skills/tidy', 'SKILL.md', 'run.sh', name, '/p1/.agents/skills/tidy', 'Cursor']) {
     assert.ok(all.some((text) => text.includes(word)), word);
   }
@@ -1026,14 +1002,14 @@ test('a result is drawn from text nodes, in the server words', () => {
   assert.equal(short.title, '/Users/me/work/p1/.agents/skills/tidy');
   assert.equal(link.rel, 'noopener noreferrer');
   assert.equal(typeof NOT_SAFETY, 'string');
-  assert.deepEqual([CHECK, PREVIEW], ['Check selected sources', 'Preview selected']);
+  assert.equal(CHECK, 'Check selected sources');
 });
 
 test('Check selected sources is offered before a check and again after a refused one', async () => {
   const { offersCheck } = await import('../../src/kitden/web/static/js/kits.js');
   assert.equal(offersCheck({ step: 'idle', ready: false, previewing: false }), true);
   for (const step of ['confirm', 'busy']) assert.equal(offersCheck({ step, ready: false, previewing: false }), false, step);
-  // Every ticked row passed: Preview selected is the step, not another check.
+  // Every ticked row passed: a preview is the step, not another check.
   assert.equal(offersCheck({ step: 'done', ready: true, previewing: false }), false);
   // A row the check or the tray refused ("Check this skill's source again."): no dead end.
   assert.equal(offersCheck({ step: 'done', ready: false, previewing: false }), true);
@@ -1382,8 +1358,6 @@ test('the comparison shows a package\'s name and clears it', async () => {
   asks[1].resolve(answer([row('here')]));
   await settle();
   assert.equal(views.at(-1).name, undefined);
-  // The panel's subtitle is text, set from the view only.
-  assert.match(SOURCE, /subtitle\.textContent = /);
 });
 
 // --- Share link: the person's own gh makes a secret gist; the page copies its address ----------
@@ -1632,17 +1606,13 @@ test('takeKitLink takes only a gist link\'s parts from the address', () => {
   }
 });
 
-test('the link field is filled and nothing is fetched before Open', async () => {
+test('nothing is fetched before Open, and then the link once', async () => {
   const views = [];
   const { asks, post } = route();
   const session = kitSession({ show: (view) => views.push(view), post });
   await session.target({ project: 'p1', client: 'codex' });
   assert.equal(asks.length, 0);
   assert.equal(session.held, false);
-  // The panel puts the link in its field and asks only on Open (its form's submit).
-  assert.match(SOURCE, /input\.value = link;/);
-  assert.match(SOURCE, /addEventListener\("submit", \(event\) => \{\n\s+event\.preventDefault\(\);[^}]*session\.link\(input\.value\)/);
-  assert.equal((SOURCE.match(/session\.link\(/g) || []).length, 1);
   // Open: one fetch with the link alone, then the compare with the fetched text, as a file's.
   session.link(`  ${KIT_GIST} `);
   assert.deepEqual(asks.map((a) => [a.url, a.body]), [['/api/kits/fetch', { link: KIT_GIST }]]);
@@ -1698,7 +1668,7 @@ test('a late fetch after close is dropped', async () => {
   }
 });
 
-test('a second Open while a link is read sends nothing; Open is off until the read ends', async () => {
+test('a second Open while a link is read sends nothing until the read ends', async () => {
   const views = [];
   const { asks, post } = route();
   const session = kitSession({ show: (view) => views.push(view), post });
@@ -1715,9 +1685,6 @@ test('a second Open while a link is read sends nothing; Open is off until the re
   assert.equal(asks.filter((a) => a.url === '/api/kits/fetch').length, 2);
   asks.at(-1).resolve({ ok: false, status: 422, data: { detail: 'No Kit at this link.' } });
   await again;
-  // The panel: Open is off while its read runs, and a submit then does nothing.
-  assert.match(SOURCE, /if \(go\.disabled\) return;/);
-  assert.match(SOURCE, /go\.disabled = true;\n\s+session\.link\(input\.value\)\.catch\(reportError\)\.finally\(\(\) => \{\n\s+go\.disabled = false;/);
 });
 
 test('a close and reopen during a read sends nothing until its answer comes', async () => {
@@ -1727,7 +1694,7 @@ test('a close and reopen during a read sends nothing until its answer comes', as
   await closed.target({ project: 'p1', client: 'codex' });
   const first = closed.link(KIT_GIST);
   closed.drop();
-  // The reopened panel: its Open is off while the first read is out, and a press sends nothing.
+  // A Kit opened anew: while the first read is out, its Open sends nothing.
   const views = [];
   const reopened = kitSession({ show: (view) => views.push(view), post });
   await reopened.target({ project: 'p1', client: 'codex' });
@@ -1735,8 +1702,7 @@ test('a close and reopen during a read sends nothing until its answer comes', as
   await reopened.link(KIT_GIST);
   assert.equal(asks.length, 1);
   assert.deepEqual(views, []);
-  assert.match(SOURCE, /const out = linkReading\(\);\n\s+if \(out\) \{\n\s+go\.disabled = true;\n\s+out\.then\(\(\) => \{\n\s+go\.disabled = false;/);
-  // The first answer comes and is dropped (the panel closed); then Open reads again.
+  // The first answer comes and is dropped (its Kit was left); then Open reads again.
   asks[0].resolve({ ok: true, status: 200, data: { text: 'late-text' } });
   await first;
   assert.equal(linkReading(), null);
@@ -1775,7 +1741,7 @@ test('Replace file…: the rows go at once, and only the newest read is compared
     assert.deepEqual(compares(p.asks), ['KIT TEXT', 'B'], late);
     assert.ok(!p.views.some((view) => view.message === NOT_READ), late);
   }
-  // A read that ends after the panel closed asks and shows nothing.
+  // A read that ends after the Kit was left asks and shows nothing.
   const p = await picking();
   const a = slowFile();
   p.session.pick(readKitFile(a.file));
@@ -2050,8 +2016,8 @@ test('only the newest address opens its Kit link, once the start reads are done'
   assert.equal(asks[0](), true);
   three(null);
   assert.equal(asks[0](), false);
-  // Once ready, a later link opens at once, and an older one never opens after it (so a closed
-  // panel stays closed).
+  // Once ready, a later link opens at once, and an older one never opens after it (so a Kit
+  // that was left stays closed).
   one.want(KIT_GIST);
   await settle();
   assert.deepEqual(one.opened, [B, KIT_GIST]);

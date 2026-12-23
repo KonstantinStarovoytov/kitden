@@ -3,11 +3,10 @@
 // (/api/library-offers) and an All · Plugins · Skills pill. A click adds a row for all projects to
 // every client that can take it and lacks it; a second click takes it out. A drag onto a client
 // adds it there only (library-map.js). Nothing is written before the tray's Apply. Under the list,
-// "Open a Kit…" (kits.js) compares a Kit file with a project, read-only, and "Add a marketplace…".
+// "Add a marketplace…".
 import { addModes, openDiscovery } from "./discovery.js";
 import { openAddPanel, readAgain } from "./add-panel.js";
 import { getJson } from "./api.js";
-import { kitEntry } from "./kits.js";
 import { button, plural, reportError } from "./dom.js";
 import { addsOf, learnOffers, letGoLibraryMap, onLibraryAdd, pressRow } from "./library-map.js";
 import { marketplaceForm } from "./offer.js";
@@ -115,7 +114,7 @@ const LIBRARY = {
   },
   drag: (event, row, node) => pressRow(event, { item: itemOf(row), node }),
   before: () => [addModes("local", () => openLibraryAdd(), () => openLocalLibraryAdd())],
-  after: () => [...kitEntry(), button(ADD_MARKETPLACE, () => marketplaceForm({ back: ({ queued }) => queued && openLibraryAdd() }), "btn ghost small add-more")],
+  after: () => [button(ADD_MARKETPLACE, () => marketplaceForm({ back: ({ queued }) => queued && openLibraryAdd() }), "btn ghost small add-more")],
 };
 
 // Open the panel beside the map. `from` is the button that gets focus back when it closes,

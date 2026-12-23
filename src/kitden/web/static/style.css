@@ -1238,10 +1238,10 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 .seg.sm { justify-self: start; }
 .seg.sm button { padding: 3px 8px; font-size: 11px; }
 .add-list { display: flex; flex-direction: column; gap: 8px; }
-/* The Kit panel (kits.js): its project menu (parts.js projectMenu, framed as a control here, its
-   menu as wide as the panel) and client pill over the rows. A row only reads: no hover, no grab, and
-   its name wraps. While a comparison runs, or after the setup was read again, the rows fade. */
-.kit-target { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* A Kit's review (kit-share.js) and the chooser before it (library.js), whose project menu (parts.js
+   projectMenu) is framed as a control here, as wide as the panel. A row only reads: no hover, no
+   grab, and its name wraps. While the review is asked, or after the setup was read again, the rows
+   fade. */
 .kit-where { flex: 1 1 160px; margin-left: 0; max-width: 100%; }
 .kit-where .where-pick { flex: 1; }
 .kit-where .where { flex: 1; max-width: 100%; border: 1px solid var(--wire); background: var(--panel-raised); }
@@ -1274,13 +1274,7 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 .kit-list .res .tx > .kit-more { margin-top: 4px; }
 /* A Kit row only reads, so its words can be selected (a row that adds cannot be). */
 .kit-list .res:not(.off) { user-select: text; -webkit-user-select: text; }
-/* A missing skill's tick sits after its status; a checked row's result under its words. */
-.kit-tick { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: -4px -4px -4px 0; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; }
-.kit-tick:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
-.kit-tick:disabled { cursor: default; opacity: .5; }
-.kit-tick.on .chk { background: var(--route); border-color: var(--route); }
-.kit-tick.on .chk .ic { opacity: 1; transform: none; }
-.kit-row:has(.kit-result) { flex-wrap: wrap; }
+/* What a check said of an opened Kit's row (kits.js resultBlock). */
 .kit-result { display: grid; gap: 4px; flex: 1 0 100%; min-width: 0; padding-left: 38px; }
 .kit-result .kit-why { color: var(--lamp-warn); }
 .kit-more > summary { cursor: pointer; font-size: 11px; color: var(--ink-2); }

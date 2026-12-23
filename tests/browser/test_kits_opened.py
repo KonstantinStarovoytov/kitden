@@ -138,16 +138,25 @@ def test_an_opened_kit_keeps_every_row_in_file_order(page, kit_file):
     plugin = rows(page).nth(4)
     expect(plugin).to_contain_text("Review separately · Plugins are not checked here.")
     expect(plugin.locator(CELL)).to_have_count(1)
+    server = rows(page).nth(5)
+    expect(server).to_contain_text("Check access · Servers are not checked here.")
+    for row, icon in ((brandkit, "sparkles"), (plugin, "puzzle"), (server, "server")):
+        expect(row.locator("svg").first).to_have_attribute("data-icon", icon)
     # The words can be selected and copied.
     picked = "n => getComputedStyle(n).userSelect || getComputedStyle(n).webkitUserSelect"
-    for words in (brandkit.locator(".mirror-note"), plugin.locator(".kit-flat")):
+    for words in (brandkit.locator(".mirror-note"), server.locator(".kit-flat")):
         assert words.evaluate(picked) in ("text", "auto")
-    # Nothing can be pressed in the rows, and only the comparison was asked for.
+    # Nothing can be pressed in the rows, nothing is offered or put in the tray, and only the
+    # comparison was asked for.
     expect(rows(page).get_by_role("button")).to_have_count(0)
+    offers = page.locator("#main").get_by_role("button", name=re.compile("Add|Preview|Install"))
+    expect(offers).to_have_count(0)
     page.wait_for_timeout(300)
+    expect(page.locator("#dock .tray")).to_have_count(0)
     # (The client's mark is a picture of the page's own.)
     sent = [r for r in sent if "/static/" not in r.url]
     assert [r.url.endswith(COMPARE) for r in sent] == [True]
+    assert sent[0].headers["content-type"] == "application/json"
     body = sent[0].post_data_json
     assert body == {
         "project": project_id(page, "atlas"),
@@ -172,10 +181,12 @@ FLAT = (1, None, "{status} · {reason}")
 
 def test_each_status_has_its_look(page, kit_file):
     statuses = {**KIT_STATUS, "later": "Something new"}
+    # Names that would be markup if the page read them as HTML.
+    hostile, kit_name = "<img src=x onerror=alert(1)>", "<b>Ours</b>"
     given = [
         {
             "ordinal": n,
-            "name": f"item-{k}",
+            "name": hostile if k in ("copies", "missing") else f"item-{k}",
             "kind": "skill",
             "key": k,
             "status": s,
@@ -183,11 +194,13 @@ def test_each_status_has_its_look(page, kit_file):
         }
         for n, (k, s) in enumerate(statuses.items(), 1)
     ]
-    page.route(f"**{COMPARE}", lambda route: route.fulfill(json={"rows": given, "name": "Ours"}))
+    page.route(f"**{COMPARE}", lambda route: route.fulfill(json={"rows": given, "name": kit_name}))
     shelf(page)
     pick(page, kit_file)
     expect(rows(page)).to_have_count(len(given))
-    expect(title(page)).to_have_text("Ours")
+    expect(title(page)).to_have_text(kit_name)
+    expect(page.locator("#main .kit-items .cut", has_text=hostile)).to_have_count(3)
+    expect(page.locator("#main .kit-items img")).to_have_count(0)
     warn = page.evaluate(
         """() => { const n = document.createElement('i'); n.style.color = 'var(--lamp-warn)';
           document.body.append(n); const c = getComputedStyle(n).color; n.remove(); return c; }"""
@@ -361,6 +374,25 @@ def test_a_slow_file_opens_only_where_it_was_picked(page, kit_file, tmp_path, wa
     if way == "newer pick":
         page.evaluate("held[1].read()")
         expect(rows(page).locator(".cut")).to_have_text(["newer"])
+
+
+@pytest.mark.parametrize("end", ["read", "fail"])
+def test_an_older_file_that_ends_last_does_not_replace_the_newer_one(page, kit_file, tmp_path, end):
+    newer = tmp_path / "newer.json"
+    newer.write_text(json.dumps({"version": 1, "items": [skill("newer")]}))
+    shelf(page)
+    sent = asked(page)
+    page.evaluate(HOLD_READS)
+    for count, path in enumerate((kit_file, newer), 1):
+        pick(page, path)
+        page.wait_for_function(f"held.length === {count}")
+    page.evaluate("held[1].read()")
+    expect(rows(page).locator(".cut")).to_have_text(["newer"])
+    page.evaluate(f"held[0].{end}()")
+    page.wait_for_timeout(300)
+    expect(rows(page).locator(".cut")).to_have_text(["newer"])
+    expect(line(page)).to_have_text("")
+    assert [r.post_data_json["text"] for r in sent] == [newer.read_text()]
 
 
 def test_leaving_an_opened_kit_keeps_nothing(page, kit_file):
@@ -1226,6 +1258,11 @@ def test_a_failed_check_beside_a_passed_one_says_why(browser, kit_site):
         check(page)
         expect(state_of(page, "tidy")).to_have_text("Checked")
         assert [r.post_data_json["rows"] for r in sent] == [[1, 2], [1]]
+        # Only the one that passed goes to the tray.
+        batches = asks_to(page, BATCH)
+        preview(page, 1)
+        assert [len(r.post_data_json["requests"]) for r in batches] == [1]
+        expect(dock(page)).to_contain_text("Add tidy to Codex")
 
 
 def test_a_read_that_a_newer_one_overtook_is_ignored(browser, kit_site):
@@ -1533,6 +1570,7 @@ def test_a_filled_tray_keeps_the_kit_out(browser, kit_site, when):
         if when == "check out":
             expect(words(page)).to_have_text(NOT_SAFE)
             expect(state_of(page, "tidy")).to_have_text("Checked")
+            preview_button(page, 1)
             return
         assert kit_site.seen == []
         if when == "before":
@@ -1540,6 +1578,7 @@ def test_a_filled_tray_keeps_the_kit_out(browser, kit_site, when):
         expect(words(page)).to_contain_text(NOTICE)
         check(page)
         expect(state_of(page, "tidy")).to_have_text("Checked")
+        preview_button(page, 1)
 
 
 def test_a_slow_check_hands_the_focus_to_the_preview(browser, kit_site):
@@ -1649,6 +1688,7 @@ def test_the_project_changes_at_390_while_a_kit_is_open(page, kit_file):
     expect(title(page)).to_have_text("Compare a Kit")
     expect(key(page, "kits:back")).to_be_visible()
     fits(page)
+    assert not page.evaluate("document.documentElement.scrollWidth > innerWidth")
 
 
 def test_a_pick_keeps_focus_and_the_other_rows_nodes(browser, kit_site):
@@ -1898,6 +1938,7 @@ def test_check_preview_apply_and_undo(browser, kit_site):
             expect(item(page, name).get_by_role("img", name="Already here")).to_be_visible()
             expect(want(page, name)).to_have_count(0)
         settled(page)
+        expect(key(page, "kits:preview")).to_be_hidden()
         said = page.evaluate("window.dockWords")
         for trouble in DOCK_TROUBLE:
             assert not any(trouble in text for text in said), (trouble, said)
@@ -2078,6 +2119,7 @@ def test_a_preview_goes_only_for_the_comparison_on_screen(browser, kit_site, cha
         to = "Codex"
         if change == "rescan":
             rescan(page)
+            picked(page, "tidy")
         elif change == "client":
             to = "Claude Code"
             client(page, to).click()
@@ -2134,6 +2176,7 @@ def test_an_apply_after_the_place_changed_writes_nothing(browser, kit_site):
         expect(tray_apply(page)).to_have_text("Preview again")
         settled(page)
         picked(page, "tidy", "fmt")
+        expect(key(page, "kits:preview")).to_be_hidden()
         assert tree(kit_site.home) == made
 
 
@@ -2148,11 +2191,15 @@ def test_a_row_refused_at_preview_says_so_on_that_row(browser, kit_site, then):
         with answer_to(page, BATCH) as asked_tray:
             preview_button(page, 2).click()
         assert asked_tray.value.status == 422
+        # The server names the refused row by its request.
+        requests = asked_tray.value.request.post_data_json["requests"]
+        assert asked_tray.value.json()["row"] == requests[0]["id"]
         expect(item(page, "tidy")).to_contain_text("Check this skill's source again.")
         expect(state_of(page, "tidy")).to_be_hidden()
         expect(state_of(page, "fmt")).to_have_text("Checked")
         expect(tray_apply(page)).to_have_count(0)
         expect(key(page, "kits:preview")).to_be_hidden()
+        picked(page, "tidy", "fmt")
         if then == "both again":
             pick_and_check(page, "tidy", "fmt")
             preview(page, 2)

@@ -480,7 +480,7 @@ How to read it:
 
 ## Library
 
-110 cases with a test · 8 with no test yet.
+88 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -990,142 +990,18 @@ How to read it:
 </details>
 
 <details>
-<summary><b>Open a Kit</b> · 10</summary>
+<summary><b>The add panel</b> · 1</summary>
 
 <details>
-<summary>L33. A Kit compares with a project and keeps every row</summary>
+<summary>L126. The add panel has no Kit entry</summary>
 
-**Why:** a person would read a shorter or reordered list than the file holds, or the page would compare all projects<br>
-**Test:** `test_kits.py::test_a_kit_compares_with_a_project_and_keeps_every_row`<br>
+**Why:** a Kit would open in two places<br>
+**Test:** `test_kits.py::test_the_add_panel_has_no_kit_entry`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Library → **+ Add** → **On this computer** → **Open a Kit…**; pick a Kit file of four skills, a plugin and a server | "Compare a Kit" shows "Choose a project."; the project reads "—"; nothing is sent |
-| 2 | Pick atlas in the panel's project menu | Six rows in file order; brandkit says "Multiple copies" and why; the plugin says "Review separately", the server "Check access"; the request is JSON with the file's text as written; no Add, Preview or Install button |
-| 3 | Pick web in the panel's project menu | The rows are compared again; the page's own project is still All projects |
-| 4 | Press **Codex** | The rows are compared for Codex; the tray stays empty |
-
-</details>
-<details>
-<summary>L34. A cancelled pick leaves the add panel as it was</summary>
-
-**Why:** a person who closes the file picker would lose the add panel<br>
-**Test:** `test_kits.py::test_a_cancelled_pick_leaves_the_add_panel_as_it_was`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Press **Open a Kit…** and pick no file | "Add a plugin or skill" and **Open a Kit…** still show; nothing is sent |
-
-</details>
-<details>
-<summary>L35. Keys only: open, pick, read the rows, Esc back</summary>
-
-**Why:** a keyboard user could not compare a Kit or would lose their place<br>
-**Test:** `test_kits.py::test_keys_only_open_pick_read_the_rows_and_escape_back`<br>
-**Browsers:** all three, every night (WebKit moves with Option+Tab, as Safari)
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Tab to **+ Add**, Enter; Tab to **On this computer**, Enter; Tab to **Open a Kit…**, Enter; pick the file | "Compare a Kit" shows |
-| 2 | Tab to the project button, Enter, type "atlas", Enter | Six rows; focus is back on the project button |
-| 3 | Tab into the list; Down, End, Home | Focus moves to release-notes, brandkit, org.example/reviews, release-notes |
-| 4 | Press Esc | The panel closes; focus is on **+ Add** |
-
-</details>
-<details>
-<summary>L36. An older answer never replaces the newer rows</summary>
-
-**Why:** a slow answer for the last client would show rows for a client no longer picked<br>
-**Test:** `test_kits.py::test_an_older_answer_never_replaces_the_newer_rows`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Open the Library on atlas by the address; open a Kit and wait for its request (its answer is held) | The panel starts on atlas and shows its progress bar |
-| 2 | Press **Codex** | Codex's rows show |
-| 3 | Check the first answer is still held; let it arrive, then press **Cursor** | Cursor's rows show; the held answer's row was never drawn |
-
-</details>
-<details>
-<summary>L37. Closing drops the Kit, and a new open starts fresh</summary>
-
-**Why:** a stranger's file would stay in the page, the address or the browser's storage<br>
-**Test:** `test_kits.py::test_closing_drops_the_kit_and_a_new_open_starts_fresh`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Open a Kit, pick atlas, press **Close** | The panel closes; the address is as before; no name from the Kit is in the address, history or storage |
-| 2 | Open a Kit again | "Choose a project." and no rows |
-
-</details>
-<details>
-<summary>L38. An invalid file says why, and another file replaces it</summary>
-
-**Why:** a person would not know why a file shows nothing, or could not try another<br>
-**Test:** `test_kits.py::test_an_invalid_file_says_why_and_another_file_replaces_it`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | With atlas picked, open a file that repeats "version" | "The top level repeats a field."; no rows; the route refused it once (422) |
-| 2 | **Replace file…** with bad UTF-8 bytes | "The file is not valid UTF-8."; nothing is sent |
-| 3 | **Replace file…** with the Kit | Six rows; no message |
-
-</details>
-<details>
-<summary>L39. A file over 2 MiB is refused before it is sent</summary>
-
-**Why:** the page would send a file the server must refuse, or say it in other words<br>
-**Test:** `test_kits.py::test_a_file_over_2_mib_is_refused_before_it_is_sent`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | With atlas picked, open a file just over 2 MiB | "The file is larger than 2 MiB."; no rows; nothing is sent |
-
-</details>
-<details>
-<summary>L40. A rescan marks the rows, and Compare again reads them</summary>
-
-**Why:** rows from before a scan would look current<br>
-**Test:** `test_kits.py::test_a_rescan_marks_the_rows_and_compare_again_reads_them`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Open a Kit on atlas; press **Rescan** | "Your setup was read again." and **Compare again**; the rows fade and stay |
-| 2 | Press **Compare again** | The rows are read again; the message and the button go |
-
-</details>
-<details>
-<summary>L41. In a narrow window the Kit compares in the drawer</summary>
-
-**Why:** under 1024 px the drawer covers the top bar, so a person could not pick a project<br>
-**Test:** `test_kits.py::test_a_narrow_window_compares_in_the_drawer`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | At 390 px wide, open a Kit | The drawer "Compare a Kit" shows |
-| 2 | Pick atlas in the panel's project menu | Six rows; the drawer stays open; nothing is wider than the window |
-| 3 | Press Esc | The drawer closes |
-
-</details>
-<details>
-<summary>L51. A rescan while comparing leaves no old rows</summary>
-
-**Why:** rows of another client or file would stay on screen after a late answer<br>
-**Test:** `test_kits.py::test_a_rescan_while_comparing_leaves_no_old_rows`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Open a Kit on atlas; hold the next answer; Codex | The Claude Code rows fade while it loads |
-| 2 | **Rescan**, then let the answer through | "Your setup was read again."; no rows |
-| 3 | **Compare again** | Codex's rows |
+| 1 | On a home with GitHub (not the demo), Library → **+ Add** → **On this computer** | **Add a marketplace…** shows; no **Open a Kit…**, no **Open a Kit link…** and no file field |
 
 </details>
 
@@ -1147,51 +1023,18 @@ compares.
 | # | Step | Expect |
 |---|---|---|
 | 1 | In A, on the Kits page, a **New Kit** of review and the private skill; **Download** | "1 ready · 1 left out"; the file is saved |
-| 2 | In B, Library on api → **+ Add** → **On this computer** → **Open a Kit…**; pick the file; Codex | One row, review, "Already here", in the all-here look |
-| 3 | Compare both homes with before | A is the same byte for byte; B too, but for the catalog results + Add's first search keeps; no address asked holds the private skill's name |
+| 2 | In B, Kits on api → **Open a Kit…**; pick the file; Codex | One row, review, "Already here" |
+| 3 | Compare both homes with before | Both are the same byte for byte; no address asked holds the private skill's name |
 
 </details>
 
 </details>
 
 <details>
-<summary><b>Add a Kit's skills</b> · 16</summary>
+<summary><b>Add a Kit's skills</b> · 3</summary>
 
 On the sample served as `kitden open` serves a home, with GitHub answering from a table at one commit (tidy, and fmt with a script and a SKILL.md longer than the page is given). The sample's broken Cursor file is in another project and does not stop an add. The Kit is compared with Codex in atlas, whose `.agents/skills` folder is there already.
 
-<details>
-<summary>L51. A checked Kit previews in the tray, and Cancel writes nothing</summary>
-
-**Why:** a tick could go online, a check could fetch more than was picked, or a preview could write<br>
-**Test:** `test_kits.py::test_a_checked_kit_previews_in_the_tray_and_cancel_writes_nothing`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Open the Kit (tidy, fmt, a plugin, a server); atlas; Codex | Two check boxes, none ticked; no **Check selected sources** |
-| 2 | Tick tidy and fmt; **Check selected sources** | "2 sources to check." and "Kitden will contact GitHub to check the selected public revisions."; **Technical details** name the repository, commit and folders |
-| 3 | **Cancel** | No source check asked; nothing fetched |
-| 4 | **Check selected sources**, **Check** | One request: the file's text, rows 1 and 2, atlas's id and Codex; GitHub is asked for exactly the file list at that commit and the two skills' files; both rows say "Checked" |
-| 5 | Open fmt's **Details** | "run.sh · Script", "Only the start of SKILL.md is shown.", Codex, the folder in atlas, **Open on GitHub** to the folder at that commit |
-| 6 | **Preview selected** | One batch preview of two `skill.install` rows with the checked ids and atlas's id; "2 changes in preview"; the rows say "In preview" |
-| 7 | **Cancel all** | The rows say "Checked" again; the home is the same, folders and links included |
-
-</details>
-<details>
-<summary>L52. A Kit add applies, the page reads again, and Undo restores the home</summary>
-
-**Why:** an add could reach another project, offer a second install, or leave something behind after Undo<br>
-**Test:** `test_kits.py::test_a_kit_add_applies_reads_again_and_undo_restores_the_home`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Check and preview tidy and fmt; **Apply all** | While the server reads the setup again, the bar never says stale, lost or "Preview again", and says "Applied"; focus stays on the page; **Undo all** shows; the panel says "Your setup was read again."; the ticks are off; no **Preview selected** |
-| 2 | Compare the home with before | Only tidy and fmt in atlas's `.agents/skills` are new |
-| 3 | **Compare again** | Both rows say "Already here" and cannot be ticked |
-| 4 | Changes → Undo on "Added tidy…" | The toast says "The previous settings are back."; the home is as before, folders included |
-
-</details>
 <details>
 <summary>L53. A failed second step is put back and said as the engine says</summary>
 
@@ -1201,7 +1044,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Check and preview tidy and fmt; writing fmt fails; **Apply all** | The change is "restored" and its error ends with "The original settings were restored."; the bar says "Nothing was changed", "… did not go through." and "Kitden put the files back."; **Try again**; the home is as before |
+| 1 | Pick, check and preview tidy and fmt; writing fmt fails; **Apply all** | The change is "restored" and its error ends with "The original settings were restored."; the bar says "Nothing was changed", "… did not go through." and "Kitden put the files back."; **Try again**; the home is as before |
 
 </details>
 <details>
@@ -1217,125 +1060,6 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>L55. The demo never checks a source</summary>
-
-**Why:** the demo would promise an online check it cannot make<br>
-**Test:** `test_kits.py::test_the_demo_never_checks_a_source`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | In the demo, open a Kit; atlas; focus a row | No check box, no **Check selected sources**, no word of GitHub; no source check asked |
-
-</details>
-<details>
-<summary>L56. An occupied tray is kept, and the Kit waits for it</summary>
-
-**Why:** an unrelated change could be applied together with the Kit's adds<br>
-**Test:** `test_kits.py::test_an_occupied_tray_is_kept_and_the_kit_waits_for_it`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Add a row from **On this computer**; open the Kit; atlas; Codex; tick tidy | "Apply or cancel the changes in preview first."; no **Check selected sources**; nothing asked; the tray is as it was |
-| 2 | **Cancel** in the tray; check tidy | "Checked"; **Preview selected** can be pressed |
-
-</details>
-<details>
-<summary>L57. A failed row beside a passed one waits to be unticked</summary>
-
-**Why:** one bad source could block the others, or go to the tray<br>
-**Test:** `test_kits.py::test_a_failed_row_beside_a_passed_one_waits_to_be_unticked`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | fmt at a commit GitHub does not have; tick and check tidy and fmt | fmt says "GitHub has no public copy of this skill at this commit."; tidy "Checked"; **Preview selected** is off |
-| 2 | Untick fmt; check again | The reason goes; row 1 only is asked; **Preview selected** adds only tidy |
-
-</details>
-<details>
-<summary>L58. A rescan after the check drops the results</summary>
-
-**Why:** a preview could be made from a check older than the setup<br>
-**Test:** `test_kits.py::test_a_rescan_after_the_check_drops_the_results`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Check tidy; **Rescan** | "Your setup was read again."; tidy says "Missing"; no **Preview selected**; its tick is kept but off |
-| 2 | **Compare again** | tidy is still ticked; **Check selected sources** shows |
-
-</details>
-<details>
-<summary>L59. Keys only: tick, check, preview and cancel</summary>
-
-**Why:** a keyboard user could not add a Kit's skill, or would lose their place<br>
-**Test:** `test_kits.py::test_keys_only_tick_check_preview_and_cancel`<br>
-**Browsers:** all three, every night (WebKit moves with Option+Tab, as Safari)
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Space on tidy's check box; Tab to **Check selected sources**, Enter | Focus on **Check**; Tab: **Cancel**; Enter: back on **Check selected sources** |
-| 2 | Enter, Enter | The check runs; focus on **Preview selected** |
-| 3 | Enter | The tray holds tidy; focus on its **Apply** |
-| 4 | Shift+Tab, Enter | **Cancel**: the tray is empty; tidy says "Checked" |
-| 5 | Escape | The panel closes |
-
-</details>
-<details>
-<summary>L60. A mixed Kit lets only its missing skills be ticked</summary>
-
-**Why:** a plugin, a server, a skill already here or a same-name conflict could be added<br>
-**Test:** `test_kits.py::test_a_mixed_kit_lets_only_its_missing_skills_be_ticked`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | A Kit of tidy, fmt, api-style (the same files as its public copy Kitden holds), code-review (two copies here), a plugin and a server | api-style says "Same files", code-review "Multiple copies"; only tidy and fmt have a check box; nothing is asked |
-
-</details>
-<details>
-<summary>L61. A refused Apply keeps the draft and says why</summary>
-
-**Why:** an add could go to a place that changed after its preview, or the bar could say to check Changes when nothing was written<br>
-**Test:** `test_kits.py::test_a_refused_apply_keeps_the_draft_and_says_why`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Check and preview tidy and fmt; give Cursor a tidy in atlas; **Apply all** | 409 with the server's reason; the bar says "Nothing was changed" and that reason; **Preview again**; both rows still in the tray; only Cursor's tidy is new in the home |
-| 2 | Look at the panel | "Your setup was read again."; the ticks are kept; no **Preview selected** |
-
-</details>
-
-<details>
-<summary>L62. Only the ticked reference is asked from GitHub</summary>
-
-**Why:** a check could fetch a skill the person did not pick<br>
-**Test:** `test_kits.py::test_only_the_ticked_reference_is_asked_from_github`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Open the Kit; atlas; Codex; tick tidy only (fmt is missing too); check | Row 1 only is asked; GitHub is asked for the file list at that commit and tidy's file, nothing with `skills/fmt`; fmt still says "Missing" |
-
-</details>
-<details>
-<summary>L63. A tray filled while the check is out keeps the Kit out</summary>
-
-**Why:** the Kit's adds could join an unrelated change, or a disabled button could promise a preview<br>
-**Test:** `test_kits.py::test_a_tray_filled_while_the_check_is_out_keeps_the_kit_out`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Tick tidy; check, and hold the answer | — |
-| 2 | Delete on a link of the Library map | An unrelated change waits in the tray; the panel stays open |
-| 3 | Let the answer through | tidy says "Checked"; "Apply or cancel the changes in preview first." in place of the buttons: no **Preview selected**, no **Check selected sources**; the tray is as it was |
-
-</details>
-<details>
 <summary>L109. A Kit with files adds a skill, and Undo takes it away</summary>
 
 **Why:** a skill from a Kit file could overwrite a person's own copy, go online, or stay after Undo<br>
@@ -1345,38 +1069,10 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K71; download the Kit with files | — |
-| 2 | In B, Library on api → **Open a Kit…**; pick the file; Codex | "website" under the title; the private skill is "Missing" with a tick; lint is "Yours differs" with none |
-| 3 | Tick the private skill; **Check selected sources** | One check, no GitHub notice or **Check**; the row says "Checked"; its **Details** say "Kit file" and show the text; no **Open on GitHub** |
-| 4 | **Preview selected**; **Apply** | The skill's files are in api's `.agents/skills` |
-| 5 | **Compare again** | The private skill says "Same files" |
-| 6 | In Changes, **Undo** | `.agents/skills` is as before, byte for byte |
-
-</details>
-<details>
-<summary>L64. A preview refused for one row says so on that row</summary>
-
-**Why:** a refused row could not be told from the others, or the rest could join without it<br>
-**Test:** `test_kits.py::test_a_preview_refused_for_one_row_says_so_on_that_row`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Check tidy and fmt; tidy's checked copy goes; **Preview selected** | 422 naming tidy's request: "Check this skill's source again." on tidy, which says "Missing"; fmt still "Checked"; nothing joins the tray; **Preview selected** is off |
-| 2 | Untick tidy; check; **Preview selected** | "Add fmt to Codex…" in the tray |
-
-</details>
-<details>
-<summary>L65. A row refused at preview can be checked again at once</summary>
-
-**Why:** the row asked to check its source again with no button to do it<br>
-**Test:** `test_kits.py::test_a_row_refused_at_preview_can_be_checked_again_at_once`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Check tidy and fmt; tidy's checked copy goes; **Preview selected** | "Check this skill's source again." on tidy |
-| 2 | **Check selected sources** with both still ticked; **Check** | tidy and fmt say "Checked" |
-| 3 | **Preview selected** | "2 changes in preview" in the tray |
+| 2 | In B, Kits on api → **Open a Kit…**; pick the file; Codex | The title is "website"; the private skill has a plus; lint is "Yours differs" with none |
+| 3 | Pick the private skill; **Check selected sources** | One check, no GitHub notice or **Check**; the row says "Checked"; its **Details** say "Kit file" and show the text; no **Open on GitHub** |
+| 4 | **Preview (1)**; **Apply** | The skill's files are in api's `.agents/skills`; compared again by itself, the private skill says "Same files" |
+| 5 | In Changes, **Undo** | `.agents/skills` is as before, byte for byte |
 
 </details>
 
@@ -2168,7 +1864,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-169 cases with a test · 0 with no test yet.
+170 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -3332,7 +3028,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>An opened Kit</b> · 84</summary>
+<summary><b>An opened Kit</b> · 85</summary>
 
 <details>
 <summary>K86. An opened Kit keeps every row in file order</summary>
@@ -3343,8 +3039,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup: the medium sample with a second brandkit in atlas, and a Kit file of four skills, a plugin and a server. Open Kits in atlas, click **Open a Kit…** and pick the file | "Compare a Kit" with six rows in file order; brandkit says "Multiple copies" and why, the plugin "Review separately"; focus on **Kits** over the title |
-| 2 | Look at the requests and the rows | One comparison was sent, with the file's text as written; nothing in the rows can be pressed; their words can be selected |
+| 1 | Setup: the medium sample with a second brandkit in atlas, and a Kit file of four skills, a plugin and a server. Open Kits in atlas, click **Open a Kit…** and pick the file | "Compare a Kit" with six rows in file order; brandkit says "Multiple copies" and why, the plugin "Review separately", the server "Check access"; each has the icon of its kind; focus on **Kits** over the title |
+| 2 | Look at the requests and the rows | One comparison was sent, as JSON, with the file's text as written; nothing in the rows can be pressed, no Add, Preview or Install button, nothing in preview; their words can be selected |
 
 </details>
 <details>
@@ -3356,7 +3052,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K86; the answer holds a row of each status and one the page does not know | Already here and Same files have an equal sign; Different source, Local edits and Yours differs a not-equal sign with amber words; Multiple copies, Off and Cannot verify a warning mark with amber words; each other one, the unknown too, only words. Each sign and mark says its status aloud |
+| 1 | Setup as K86; the answer holds a row of each status and one the page does not know | Already here and Same files have an equal sign; Different source, Local edits and Yours differs a not-equal sign with amber words; Multiple copies, Off and Cannot verify a warning mark with amber words; each other one, the unknown too, only words. Each sign and mark says its status aloud. A name with HTML in it, the Kit's or a row's, shows as text |
 
 </details>
 <details>
@@ -3782,6 +3478,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K114, but fmt's commit is not on GitHub. Check both | tidy says Checked; fmt says "GitHub has no public copy of this skill at this commit."; no **Preview** |
 | 2 | Click fmt's plus and check again | Only tidy is asked for, and says Checked |
+| 3 | **Preview (1)** | Only tidy is in preview |
 
 </details>
 <details>
@@ -3887,7 +3584,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K114, tidy picked. Another change joins the preview: before the file is opened, under the notice, under a held press on **Check**, or while the check is out | "Apply or cancel the changes in preview first." and no step button; no new request; the other change stays as it was |
-| 2 | Click **Cancel** in the preview | The step, or what the check said, is back |
+| 2 | Click **Cancel** in the preview | The step, or what the check said, is back; once tidy is checked, **Preview (1)** can be pressed |
 
 </details>
 <details>
@@ -4089,7 +3786,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K114, tidy picked and checked. Click **Rescan**, or choose another client, or another file | **Preview (1)** is gone |
+| 1 | Setup as K114, tidy picked and checked. Click **Rescan**, or choose another client, or another file | **Preview (1)** is gone; after **Rescan** tidy stays picked |
 | 2 | Pick tidy if it is not picked, and check it | **Preview (1)** is back |
 
 </details>
@@ -4115,7 +3812,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K114, both skills picked, checked and in preview. Another tidy is put in the project by hand. Click **Apply all** | "Nothing was changed" and why; both changes stay, with **Preview again**; both skills stay picked; no file is written |
+| 1 | Setup as K114, both skills picked, checked and in preview. Another tidy is put in the project by hand. Click **Apply all** | "Nothing was changed" and why; both changes stay, with **Preview again**; both skills stay picked, with no **Preview**; no file is written |
 
 </details>
 <details>
@@ -4443,6 +4140,19 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 2 | The same, with a search that opens the Library | The same |
 | 3 | The same, there and back to Kits first | The shelf, and no link screen |
 | 4 | The same, with the answer during the press on **Library** | The Library opens; no link screen shows, not even for a moment |
+
+</details>
+<details>
+<summary>K170. An older file that ends last does not replace the newer one</summary>
+
+**Why:** a person would read, and add from, a file they no longer want<br>
+**Test:** `test_kits_opened.py::test_an_older_file_that_ends_last_does_not_replace_the_newer_one`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86. Pick the file, then another; both reads wait. The newer one's read ends | The newer file opens |
+| 2 | The older one's read ends, once well and once badly | The newer file stays; only it was compared; no message |
 
 </details>
 

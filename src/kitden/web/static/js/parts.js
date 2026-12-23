@@ -100,7 +100,7 @@ export function projectButton(label, prefix = "where") {
 // The project picker: its button and a menu under it with a find box and the options. Focus stays
 // in the find box; the arrows move the active option, which `aria-activedescendant` names.
 // `onPick(id)` hears the choice ("" is All projects). `from`: the name the button showed before a
-// pick, so the new name rolls in from it. A second menu on the page (the Kit panel's) gives its own
+// pick, so the new name rolls in from it. A second menu on the page (the List's Kit chooser) gives its own
 // id `prefix`, and `all: false` to offer real projects only; with none picked its name is "—".
 export function projectMenu(projects, picked, onPick, from = null, { prefix = "where", all = true } = {}) {
   const root = el("div", "where-pick");

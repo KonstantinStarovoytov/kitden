@@ -611,7 +611,7 @@ function drawWhenRead() {
 }
 
 // `fn(began)` after each read of everything (reload), with when it began (performance.now()): the
-// Kit panel (kits.js) then says its comparison is older than the setup it shows.
+// Kits page and a Kit review (kit-share.js) then know that their answers are older than the setup.
 const readListeners = new Set();
 export function onRead(fn) {
   readListeners.add(fn);
