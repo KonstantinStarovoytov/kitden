@@ -1864,7 +1864,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-187 cases with a test · 0 with no test yet.
+189 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -3040,7 +3040,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>An opened Kit</b> · 101</summary>
+<summary><b>An opened Kit</b> · 103</summary>
 
 <details>
 <summary>K86. An opened Kit keeps every row in file order</summary>
@@ -4375,6 +4375,34 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as K158. Open a link, with its read held. Hold the mouse, or Space, down on **Open** while it is off; let the read end; let go | One request to read the link; **Open** is on |
 | 2 | Enter in the field, with its read held. Hold the mouse down on **Open** and let go beside it; let the read end; Enter in the field | That Enter reads the link |
 | 3 | Press **Open** again | It reads the link |
+
+</details>
+<details>
+<summary>K187. A demo that answers late offers nothing online</summary>
+
+**Why:** the demo would offer to read a link from GitHub and to add skills<br>
+**Test:** `test_kits_opened.py::test_a_demo_that_answers_late_offers_nothing_online`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K86; the page's start read of `/api/about` is held. The shelf; **Open a Kit…**, the file | No **Open a Kit link…**; the Missing skill has no plus, and there is no foot |
+| 2 | Let the read answer | The same |
+| 3 | **Kits** | The shelf, with no **Open a Kit link…** |
+
+</details>
+<details>
+<summary>K188. The link card and the pluses come with a late start</summary>
+
+**Why:** outside the demo they would stay away after a slow start<br>
+**Test:** `test_kits_opened.py::test_the_link_card_and_the_pluses_come_with_a_late_start`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K158; the page's start read of `/api/about` is held. The shelf, the focus on **Open a Kit…** | No **Open a Kit link…** |
+| 2 | Let the read answer, or fail | **Open a Kit link…** comes; the focus stays |
+| 3 | The same with the Kit file open | The Missing skill's plus comes in place, and a press picks it |
 
 </details>
 

@@ -384,7 +384,7 @@ function fileCard() {
 }
 
 function linkCard() {
-  const card = shelfCard({ key: "kits:open-link", mark: "globe", label: OPEN_LINK, dash: true, press: () => { if (!pageWaits() && !data.demo) openLink(""); } });
+  const card = shelfCard({ key: "kits:open-link", mark: "globe", label: OPEN_LINK, dash: true, press: () => { if (!pageWaits() && data.demo === false) openLink(""); } });
   pressesOnce(card);
   return card;
 }
@@ -403,6 +403,13 @@ function dropOpen() {
   dropOpened(opened);
   opened = null;
   showScreen("shelf");
+}
+
+// Whether this is the demo is known now (app.js): the pluses of an opened Kit, or the shelf's Open a
+// Kit link…, come when it is not.
+export function demoKnown() {
+  if (opened) opened.session.refresh();
+  else afterPress(() => { if (state.view === "kits" && !opened) render(); });
 }
 
 function drawShelf(main, head) {
@@ -432,7 +439,7 @@ function drawShelf(main, head) {
   box.append(...shelfNodes(project));
   main.append(el("h2", null, FROM_SKILLS), box);
   // They start nothing from the rows, so they wait for no read.
-  if (some) main.append(shelfGrid(fileCard(), ...(data.demo ? [] : [linkCard()])), input);
+  if (some) main.append(shelfGrid(fileCard(), ...(data.demo === false ? [linkCard()] : [])), input);
   pill.place();
 }
 

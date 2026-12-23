@@ -10,7 +10,7 @@ import { drawTray, initDock } from "./dock.js";
 import { renderGateway } from "./gateway.js";
 import { startGlow } from "./glow.js";
 import { addressHandler, addressLinks, SCAN_FAILED, takeKitLink } from "./kits.js";
-import { leaveKits, openLink, renderKits } from "./kits-page.js";
+import { demoKnown, leaveKits, openLink, renderKits } from "./kits-page.js";
 import { initLibraryDetails } from "./library-details.js";
 import { loadLibrary, loadLibraryFor, morphOnNextRender, raceSlow, renderLibrary, settleRows, showSources, snapshotRows } from "./library.js";
 import { startLogo } from "./logo.js";
@@ -540,7 +540,9 @@ function start() {
       const tag = demoTag(about);
       if (tag) $(".brand").append(tag);
     })
-    .catch(() => {});
+    .catch(() => { data.demo ??= false; }) // not read: taken as no demo
+    .then(demoKnown)
+    .catch(reportError);
   const shared = loadShared();
   shared.then(refresh).catch(reportError);
   // Once the clients and projects are read; never in the demo.

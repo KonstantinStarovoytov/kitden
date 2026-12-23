@@ -183,7 +183,7 @@ function kitCell(row, glyph) {
 // One row: { key (what it was made from), row, node, plus, set }. `plus`: the button in the client's
 // place, for a Missing skill; `set(on)` shows whether it is picked. Else both are null.
 function rowPart({ session }, row, key) {
-  const look = rowLook(row, !data.demo);
+  const look = rowLook(row, data.demo === false);
   const warn = look.client === "warn" || look.sign === "equal-not";
   const glyph = KIND_ICONS[row.kind] || "file-text";
   const node = el("div", "kit-item");
@@ -240,7 +240,7 @@ function rowPart({ session }, row, key) {
 function drawRows(opened, rows) {
   const { list, parts } = opened.nodes;
   opened.nodes.parts = rows.map((row, at) => {
-    const key = JSON.stringify([opened.session.client, Boolean(data.demo), row]);
+    const key = JSON.stringify([opened.session.client, data.demo, row]);
     const old = parts[at];
     if (old && old.key === key) return old;
     const part = rowPart(opened, row, key);

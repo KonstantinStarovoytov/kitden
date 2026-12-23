@@ -3334,3 +3334,64 @@ def test_the_demo_has_no_link_card(page):
     page.wait_for_timeout(300)
     expect(field(page)).to_have_count(0)
     expect(key(page, "kits:open")).to_be_visible()
+
+
+def slow_start(page) -> list:
+    """The tab starts again; its read of whether this is the demo is held."""
+    held = hold(page, "**/api/about")
+    page.reload()
+    wait_held(page, held)
+    return held
+
+
+def test_a_demo_that_answers_late_offers_nothing_online(page, kit_file):
+    held = slow_start(page)
+    shelf(page)
+    expect(key(page, "kits:open-link")).to_have_count(0)
+    pick(page, kit_file)
+    current(page)
+    for answered in (False, True):
+        if answered:
+            with answer_to(page, "/api/about"):
+                let_go(page, "**/api/about", held)
+            expect(page.locator(".brand")).to_contain_text("Demo")
+            page.wait_for_timeout(300)
+        expect(rows(page).nth(3)).to_contain_text("Missing")
+        expect(rows(page).get_by_role("button")).to_have_count(0)
+        expect(page.locator("#main .kit-build-foot")).to_be_hidden()
+    key(page, "kits:back").click()
+    expect(key(page, "kits:open")).to_be_visible()
+    expect(key(page, "kits:open-link")).to_have_count(0)
+
+
+@pytest.mark.parametrize("end", ["read", "fail"])
+def test_the_link_card_and_the_pluses_come_with_a_late_start(
+    browser, link_recipient, kit_file, end
+):
+    """A start read that fails is taken as no demo, as on the rest of the page."""
+    with link_tab(browser, link_recipient, refuses=end == "fail") as (page, _):
+
+        def ends(held: list) -> None:
+            if end == "read":
+                let_go(page, "**/api/about", held)
+            else:
+                held[0].fulfill(status=500, json={})
+
+        # On the shelf the card comes, and the focus stays where it was.
+        held = slow_start(page)
+        shelf(page, "api").focus()
+        expect(key(page, "kits:open-link")).to_have_count(0)
+        ends(held)
+        expect(key(page, "kits:open-link")).to_be_visible()
+        expect(key(page, "kits:open")).to_be_focused()
+        page.unroute("**/api/about")
+        # In an opened Kit the pluses come in place.
+        held = slow_start(page)
+        open_kit(page, kit_file, "api")
+        expect(rows(page).first).to_have_attribute("data-kit", "missing")
+        expect(rows(page).get_by_role("button")).to_have_count(0)
+        ends(held)
+        plus = want(page, ROWS[0], "Claude Code")
+        plus.click()
+        picked(page, ROWS[0])
+        on(page, "kits:check")

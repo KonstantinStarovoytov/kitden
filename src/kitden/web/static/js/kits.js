@@ -197,12 +197,12 @@ export function kitState(answer) {
 // ready (every tick passed), previewing (a preview is out) }. `occupied(keys)` says the tray
 // holds a row whose key is not one of `keys`; `add(bodies, opts)` is addRowsToTray and `refusal()`
 // the tray's notice ({reason, key?}: a new one each time it refuses); `demo()` is true in
-// `kitden demo`. Results belong to one text, tick set, project, client and read of the setup:
+// `kitden demo`, and until the page knows that it is not. Results belong to one text, tick set, project, client and read of the setup:
 // any change of these drops them, and an answer to an older check is dropped. An answer the
 // server made in a scan, or after a failed one, gives no results and makes the rows stale.
 export function kitSession({
   show, post = postJson, check = () => {},
-  occupied = trayHoldsOthers, add = addRowsToTray, refusal = trayRefusal, demo = () => Boolean(data.demo),
+  occupied = trayHoldsOthers, add = addRowsToTray, refusal = trayRefusal, demo = () => data.demo !== false,
 }) {
   let text = null;
   let name = "";
