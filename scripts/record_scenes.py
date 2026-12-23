@@ -346,6 +346,54 @@ def scene_compare(page: Page, film: Film, pointer: Pointer) -> None:
     film.loop()
 
 
+def atlas(page: Page) -> dict:
+    """The sample's project, as the page lists it."""
+    projects = page.evaluate("fetch('/api/projects').then(r => r.json())")
+    return next(p for p in projects if p["path"].endswith("/work/atlas"))
+
+
+def open_kits(page: Page, link: str) -> None:
+    page.goto(link)
+    page.goto(link.split("/?")[0] + f"/#kits?project={atlas(page)['id']}")
+    page.locator('#main [data-focus="kits:open"]').wait_for()
+    time.sleep(1.2)  # the shelf has landed
+
+
+def scene_kit(page: Page, film: Film, pointer: Pointer) -> None:
+    """One still picture: a Kit made from Codex's skills, opened beside Claude Code. The page
+    makes the file first, as a sender would. Then Claude Code gets one of those skills as it
+    is and one of its own making, as on another person's computer."""
+    main = page.locator("#main")
+    clients = main.get_by_role("group", name="Client")
+    clients.get_by_role("button", name="Codex").click()
+    main.locator('[data-focus="kits:new"]').click()
+    main.get_by_role("button", name="Select all").click()
+    main.get_by_role("switch", name="Include files").click()
+    with page.expect_download() as saving:
+        main.get_by_role("button", name="Download").click()
+    kit = film.folder / "kitden-kit.json"
+    saving.value.save_as(kit)
+    home = Path(atlas(page)["path"]).parents[1]
+    same = home / ".claude/skills/pdf/SKILL.md"
+    same.parent.mkdir(parents=True)
+    shutil.copy(home / ".agents/skills/pdf/SKILL.md", same)
+    own = home / ".claude/skills/frontend-design/SKILL.md"
+    own.parent.mkdir(parents=True)
+    own.write_text("---\nname: frontend-design\ndescription: My own notes.\n---\n")
+    main.locator('[data-focus="kits:back"]').click()
+    clients.get_by_role("button", name="Claude Code").click()
+    main.get_by_role("button", name="Clear and switch").click()  # the file is saved
+    with page.expect_file_chooser() as chooser:
+        main.locator('[data-focus="kits:open"]').click()
+    chooser.value.set_files(str(kit))
+    main.get_by_role("list", name="Kit items").wait_for()
+    page.get_by_role("button", name="Rescan").click()
+    time.sleep(2.5)  # the scan is over and the Kit is compared again
+    pointer.jump(1200, 760)
+    time.sleep(0.4)
+    film.still()
+
+
 def open_find(page: Page, link: str) -> None:
     open_library(page, link)
     page.locator('.head-actions [data-focus="add:plugins"]').first.click()
@@ -412,6 +460,7 @@ VIEWS = {
 OPEN = {
     "library": open_library,
     "compare": open_library,
+    "kit": open_kits,
     "find": open_find,
     "context": open_context,
 }
@@ -420,6 +469,7 @@ OPEN = {
 SCENES = (
     ("library", scene_library, (180, 173, 520, 370)),  # the clients and their plugins, a still
     ("compare", scene_compare, (175, 158, 1076, 488)),  # two clients and what each lacks
+    ("kit", scene_kit, (175, 100, 1076, 440)),  # an opened Kit beside a client, a still
     ("find", scene_find, (661, 110, 580, 850)),  # two add panels after a search, a still
     ("context", scene_context, (175, 190, 960, 886)),  # the skill list and its groups, a still
     ("pick", scene_pick, (355, 298, 450, 368)),  # the gateway and the servers outside it

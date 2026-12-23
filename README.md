@@ -55,8 +55,8 @@ by row: what they have, what differs, what is missing. A missing skill is checke
 through the preview. Plugins and servers are named for a look of your own. No account and no
 Kitden server. [How](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#share-a-kit)
 
-<img src="docs/images/readme/kit-light.png#gh-light-mode-only" width="860" alt="KIT_ALT">
-<img src="docs/images/readme/kit-dark.png#gh-dark-mode-only" width="860" alt="KIT_ALT">
+<img src="docs/images/readme/kit-light.png#gh-light-mode-only" width="860" alt="A Kit opened on the Kits page beside Claude Code, row by row. frontend-design: Yours differs, your copy has other files and stays as it is. pdf: the same files are here. skill-creator and webapp-testing are missing, each with a plus to pick it.">
+<img src="docs/images/readme/kit-dark.png#gh-dark-mode-only" width="860" alt="A Kit opened on the Kits page beside Claude Code, row by row. frontend-design: Yours differs, your copy has other files and stays as it is. pdf: the same files are here. skill-creator and webapp-testing are missing, each with a plus to pick it.">
 
 ### Turn off the MCP tools you do not want called
 
