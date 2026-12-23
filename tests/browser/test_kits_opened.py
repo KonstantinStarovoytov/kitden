@@ -2296,6 +2296,68 @@ def test_the_open_tray_leaves_the_foot_free(browser, kit_site, count, width, hei
         picked(page, *([] if count == 2 else names))
 
 
+def middle(node) -> tuple[float, float]:
+    box = node.bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def thirty(site) -> list[str]:
+    """The Kit file holds 30 Missing skills: their names."""
+    names = ["tidy", "fmt", *(f"long-{number:02}" for number in range(28))]
+    site.kit.write_text(json.dumps({"version": 1, "items": [*map(kit_skill, names)]}))
+    return names
+
+
+def test_a_plus_pressed_as_the_tray_comes_is_picked(browser, kit_site):
+    thirty(kit_site)
+    with kit_tab(browser, kit_site) as page:
+        page.set_viewport_size({"width": 1280, "height": 844})
+        open_checked(page, kit_site.kit, "tidy", "fmt")
+        held = hold(page, f"**{BATCH}")
+        preview_button(page, 2).click()
+        wait_held(page, held)
+        # A plus right over the foot, pressed beside the place where the tray comes.
+        plus, foot = want(page, "long-05"), page.locator("#main .kit-build-foot")
+        down = plus.bounding_box()["y"] - foot.bounding_box()["y"] + 60
+        page.locator("#content").evaluate("(n, down) => { n.scrollTop += down; }", down)
+        x, y = middle(plus)
+        page.mouse.move(x + 40, y)
+        page.mouse.down()
+        before = foot.bounding_box()
+        let_go(page, f"**{BATCH}", held)
+        expect(dock(page).locator(".bar")).to_be_visible()
+        page.wait_for_timeout(400)
+        assert foot.bounding_box() == before
+        page.mouse.up()
+        expect(plus).to_have_attribute("aria-pressed", "true")
+        # Then the foot stands above the tray.
+        page.wait_for_function(
+            """() => { const box = (at) => document.querySelector(at).getBoundingClientRect();
+              return box('.kits-opened-foot').bottom <= box('#dock .bar').top; }"""
+        )
+
+
+def test_select_all_pressed_as_the_toast_goes_selects(browser, kit_site):
+    names = thirty(kit_site)
+    with kit_tab(browser, kit_site) as page:
+        page.set_viewport_size({"width": 1280, "height": 844})
+        open_checked(page, kit_site.kit, "tidy")
+        preview(page, 1)
+        with answer_to(page, "/apply"):
+            tray_apply(page).click()
+        toast = dock(page).locator(".toast")
+        expect(toast).to_be_visible()
+        expect(item(page, "tidy").get_by_role("img", name="Already here")).to_be_visible()
+        settled(page)
+        page.mouse.move(*middle(key(page, "kits:want-all")))
+        page.mouse.down()
+        expect(toast).to_be_visible()
+        expect(toast).to_have_count(0)  # its 9 s end
+        page.wait_for_timeout(400)
+        page.mouse.up()
+        picked(page, *names[1:])
+
+
 def test_the_tray_keeps_the_first_kits_adds_when_another_file_comes(browser, kit_site):
     before = tree(kit_site.home)
     other = kit_site.tmp / "other.json"

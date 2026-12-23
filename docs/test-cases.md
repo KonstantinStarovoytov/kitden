@@ -1864,7 +1864,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-178 cases with a test · 0 with no test yet.
+181 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2206,7 +2206,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 61</summary>
+<summary><b>The Kit's file</b> · 62</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2809,6 +2809,18 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
+<summary>K181. A press at the page's end counts as a toast goes</summary>
+
+**Why:** the page would move under the pointer and the press would be lost<br>
+**Test:** `test_kits_page.py::TestPageEnd::test_a_press_at_the_pages_end_counts_as_a_toast_goes`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K63. **New Kit**; a toast shows; scroll to the end. Hold the mouse down near the top of the last plus until the toast has gone; let go | The item is in the Kit |
+
+</details>
+<details>
 <summary>K64. A Kit is built and saved by keys only</summary>
 
 **Why:** a person without a pointer could not make one<br>
@@ -3028,7 +3040,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>An opened Kit</b> · 93</summary>
+<summary><b>An opened Kit</b> · 95</summary>
 
 <details>
 <summary>K86. An opened Kit keeps every row in file order</summary>
@@ -4259,6 +4271,31 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K158, a link's rows in. **Replace file…** with a file that cannot be read | "Could not read this file."; **Kit link** still holds the link |
 | 2 | **Open** | The link is read again |
+
+</details>
+<details>
+<summary>K179. A plus pressed as the tray comes is picked</summary>
+
+**Why:** the foot would move under the pointer and the press would be lost<br>
+**Test:** `test_kits_opened.py::test_a_plus_pressed_as_the_tray_comes_is_picked`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K114 with 30 skills, at 1280 × 844. Check two; **Preview (2)**, with its answer held. Hold the mouse down on a plus right over the foot; let the answer in | The tray comes; the foot does not move |
+| 2 | Let the mouse go | The skill is picked; then the foot stands above the tray |
+
+</details>
+<details>
+<summary>K180. Select all pressed as the toast goes selects</summary>
+
+**Why:** the foot would move under the pointer and nothing would be picked<br>
+**Test:** `test_kits_opened.py::test_select_all_pressed_as_the_toast_goes_selects`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K179. Add one skill with **Apply**. Hold the mouse down on **Select all** until the toast has gone; let go | The 29 Missing skills are picked |
 
 </details>
 

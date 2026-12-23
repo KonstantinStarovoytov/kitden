@@ -2522,12 +2522,12 @@ def test_the_toast_lives_in_the_dock_and_is_its_own_module():
     assert "LIFE_MS = 9000" in toast and 'easing: "linear"' in toast
     assert "D(LIFE_MS) || LIFE_MS" in toast
 
-    # It imports only dom.js, motion.js and store.js (which imports none of the panel's modules),
-    # so panel.js can hand it on without an import cycle.
+    # It imports only dom.js, motion.js, press.js and store.js (which import none of the panel's
+    # modules), so panel.js can hand it on without an import cycle.
     def imports(text: str) -> list[str]:
         return sorted(re.findall(r'from "(\./[^"]+)"', text))
 
-    assert imports(toast) == ["./dom.js", "./motion.js", "./store.js"]
+    assert imports(toast) == ["./dom.js", "./motion.js", "./press.js", "./store.js"]
     assert imports(script("store.js")) == ["./api.js", "./motion.js", "./press.js", "./words.js"]
     assert imports(script("press.js")) == []
     assert imports(script("words.js")) == []

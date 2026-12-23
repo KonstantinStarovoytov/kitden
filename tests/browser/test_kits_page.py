@@ -2479,6 +2479,31 @@ class TestLongList:
                 assert page.evaluate(CLEAR), page.evaluate("document.activeElement.outerHTML")
 
 
+class TestPageEnd:
+    @pytest.fixture
+    def before_start(self):
+        return skills_before_start([f"unit-testing-{number:02}" for number in range(40)])
+
+    def test_a_press_at_the_pages_end_counts_as_a_toast_goes(self, page, demo):
+        """The page's end keeps room for the toast; that room goes with it."""
+        page.evaluate(f"location.hash = '#kits?project={project_id(page, 'atlas')}'")
+        key(page, "kits:new").click()
+        expect(in_kit(page)).to_have_text("0")
+        page.evaluate("async () => (await import('/static/js/toast.js')).toast('Applied a change')")
+        toast = page.locator("#dock .toast")
+        expect(toast).to_be_visible()
+        page.locator("#content").evaluate("n => { n.scrollTop = n.scrollHeight; }")
+        plus = cells(page).last
+        box = plus.bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 4)
+        page.mouse.down()
+        expect(toast).to_be_visible()
+        expect(toast).to_have_count(0)
+        page.wait_for_timeout(400)
+        page.mouse.up()
+        expect(plus).to_have_attribute("aria-pressed", "true")
+
+
 def test_keys_only_build_and_download(tab, tmp_path):
     open_site(tab)
     tab.locator('.nav [data-view="overview"]').click()
