@@ -1927,14 +1927,14 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 <details>
 <summary>L129. Leaving the map leaves Context its client</summary>
 
-**Why:** a client pressed on the map would change the client Context shows<br>
+**Why:** a visit to the map, or a client pressed there, would change the client Context shows<br>
 **Test:** `test_library_address.py::test_leaving_the_map_leaves_context_its_client`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Open Context and note its first client; press **Cursor**; open **Library** in the rail; press **Codex** | The address names Codex |
-| 2 | Open **Context** in the rail | Its first client is pressed, not Codex; the address is `#context` |
+| 1 | Open Context; press **Cursor**; open **Library** in the rail; press **Codex** | The address names Codex |
+| 2 | Open **Context** in the rail | **Cursor** is pressed; the address names Cursor, not Codex |
 | 3 | Go Back | The Library's address names Codex |
 | 4 | Go Back again | Context's address names Cursor; **Cursor** is pressed |
 | 5 | In a new browser, `/api/library-map` fails from the start. Open Context on Codex, then **Library** in the rail | **Retry** shows; the address names no item |

@@ -119,6 +119,7 @@ export function setSwitcher(fn) { readProject = fn; }
 // Back returns, and the page reads the new project. It is done when that read is.
 export async function switchProject(id) {
   if (id === state.project) return;
+  overMap = null;
   setState({ project: id, selected: null, chat: "" });
   await readProject();
 }
@@ -260,7 +261,7 @@ export function takeArrival() {
   return selected;
 }
 
-// Change place or filters. The selection stays for the next page (not from or to the Library's map,
+// Change place or filters. The selection stays for the next page (over the Library's map too, see
 // place() below), but nothing opens.
 export function go(view, params = {}) {
   arrival.pending = false;
@@ -281,18 +282,29 @@ export async function goTo(view, selected, { project, mode } = {}) {
   place(view, { selected, ...(view === "library" && selected ? libraryChoice(selected) : {}), ...(mode ? { mode } : {}) });
 }
 
+// The item of the page the person came to the Library's map from, or null. Another address or
+// project drops it.
+let overMap = null;
+
 // Place changes cross-fade; filter changes are instant. The Map or List choice belongs to its
 // place: another place starts without one, unless `params` brings one. A switch between Map and
 // List gets its own history entry, so Back switches back. Leaving the Library clears the
-// pair it compares. The item open on the Library's map is that map's own: a move from it to another
-// page, or to it from one, brings only the item its link names.
+// pair it compares. The item open on the Library's map is that map's own: it goes to no other page,
+// and the map takes only the item its link names. The item of the page before the map steps over
+// it: the next page has it again, unless its link names one.
 function place(view, params) {
   ({ view, params } = newPlace(view, params));
   const moving = view !== state.view;
   const newProject = params.project !== undefined && params.project !== state.project;
   const newMode = params.mode !== undefined && params.mode !== state.mode;
-  const letsGo = moving && (onLibraryMap(state) || onLibraryMap({ view, mode: params.mode }));
-  Object.assign(state, { view }, moving ? { mode: "", chat: "", compare: "", task: "" } : {}, letsGo ? { selected: null } : {}, params);
+  if (moving) {
+    const toMap = onLibraryMap({ view, mode: params.mode });
+    const before = state.selected;
+    if (onLibraryMap(state)) state.selected = overMap;
+    else if (toMap) state.selected = null;
+    overMap = toMap ? before : null;
+  }
+  Object.assign(state, { view }, moving ? { mode: "", chat: "", compare: "", task: "" } : {}, params);
   if (state.mode === "list") state.task = "";
   writeHash(moving || newProject || newMode);
   show(moving);
@@ -325,6 +337,7 @@ export function dropChat() {
 // selection opens as an arrival does.
 function followAddress(next, { draw = true } = {}) {
   const moving = next.view !== state.view;
+  overMap = null;
   Object.assign(state, next);
   arrival.pending = Boolean(next.selected);
   if (draw) show(moving);

@@ -867,6 +867,55 @@ test("leaving the Library's map drops its item from the new entry only", () => {
   });
 });
 
+test("another page's item steps over the map", () => {
+  const cursor = '#context?sel=client:cursor';
+  onAddress(cursor, (entries) => {
+    go('library');
+    // A card pressed on the map writes its name; it stays the map's own.
+    setState({ selected: { kind: 'client', name: 'codex' } });
+    go('context');
+    assert.deepEqual(entries, [['push', '#library'], ['replace', '#library?sel=client%3Acodex'], ['push', '#context?sel=client%3Acursor']]);
+    assert.equal(arrival.pending, false); // it opens nothing
+    // It is used up, and a visit from a page with no item keeps none.
+    setState({ selected: null });
+    go('library');
+    go('context');
+    assert.deepEqual(entries.slice(-2), [['push', '#library'], ['push', '#context']]);
+  });
+  // Back, then Forward to the map: a plain visit.
+  onAddress(cursor, (entries) => {
+    go('library');
+    followHash(cursor);
+    followHash('#library');
+    go('context');
+    assert.deepEqual(entries, [['push', '#library'], ['push', '#context']]);
+  });
+  // The link's own item wins.
+  onAddress(cursor, (entries) => {
+    go('library');
+    goTo('context', { kind: 'client', name: 'codex' });
+    assert.deepEqual(entries.at(-1), ['push', '#context?sel=client%3Acodex']);
+  });
+  // Another project picked on the map lets it go, as it does everywhere.
+  onAddress(cursor, (entries) => {
+    go('library');
+    switchProject('a');
+    go('context');
+    assert.deepEqual(entries.at(-1), ['push', '#context?project=a']);
+    state.project = '';
+  });
+  // Left by the List, the kept item is not there for a later visit.
+  onAddress(cursor, (entries) => {
+    go('library');
+    go('library', { mode: 'list' });
+    go('overview');
+    go('library', { mode: 'list' });
+    go('library', { mode: 'map' });
+    go('context');
+    assert.deepEqual(entries.at(-1), ['push', '#context']);
+  });
+});
+
 test('a plain visit to the map brings no item', () => {
   onAddress('#context?sel=client:codex', (entries) => {
     go('library');

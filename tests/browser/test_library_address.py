@@ -175,20 +175,16 @@ def wait_held(page, waiting: list) -> None:
 
 def test_leaving_the_map_leaves_context_its_client(page, demo, browser):
     page.evaluate("location.hash = '#context'")
-    chips = page.get_by_role("main").get_by_role("group", name="Client")
-    pressed = chips.locator('[aria-pressed="true"]')
-    expect(pressed).to_have_count(1)
-    first = pressed.get_attribute("aria-label")
-    assert first not in (None, "Codex", "Cursor")
     context_client(page, "Cursor").click()
     expect(context_client(page, "Cursor")).to_have_attribute("aria-pressed", "true")
     rail(page, "Library")
     client(page, "codex").click()
     wait_until(lambda: CODEX in address(page))
-    # A plain visit: Context opens as `#context` does.
+    # Context has its own client again, not the map's.
     rail(page, "Context")
-    expect(context_client(page, first)).to_have_attribute("aria-pressed", "true")
-    assert address(page) == "#context"
+    expect(context_client(page, "Cursor")).to_have_attribute("aria-pressed", "true")
+    assert "sel=client%3Acursor" in address(page)
+    assert CODEX not in address(page)
     # Each entry left keeps its own item.
     page.go_back()
     wait_until(lambda: address(page).startswith("#library"))
