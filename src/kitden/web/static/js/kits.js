@@ -179,8 +179,8 @@ export function kitState(answer) {
 
 // One comparison at a time: the file's text, the project and the client. Each change asks again,
 // and an answer to an older ask is dropped. `show(view)` hears each state; `post` is postJson.
-// `read(began)`: a read of the setup that began after the shown rows were asked marks them stale,
-// also when it began while they were still being asked: they are stale when they come.
+// `read()`: a read of the setup begins now. The shown rows are stale, and so are rows still being
+// asked when they come. It goes by the order of the calls, not by a clock that may tie.
 // `drop()` forgets the text; nothing answers after it. `link(value)` reads a Kit link's file
 // and holds its text as `file` would. A file, a pick, a link and `drop()` each start a new source:
 // a file read or link answer still out after one is dropped. So is a pick or a link still read when
@@ -201,7 +201,7 @@ export function kitState(answer) {
 // any change of these drops them, and an answer to an older check is dropped. An answer the
 // server made in a scan, or after a failed one, gives no results and makes the rows stale.
 export function kitSession({
-  show, post = postJson, now = () => performance.now(), check = () => {},
+  show, post = postJson, check = () => {},
   occupied = trayHoldsOthers, add = addRowsToTray, refusal = trayRefusal, demo = () => Boolean(data.demo),
 }) {
   let text = null;
@@ -216,7 +216,6 @@ export function kitSession({
   // name.
   let unread = false;
   let kept = null;
-  let askedAt = 0;
   let late = false;
   let last = null;
   // The source check: the ticked rows (by ordinal), its step, the results and a message.
@@ -225,7 +224,6 @@ export function kitSession({
   let results = null;
   let message = "";
   let checkTurn = 0;
-  let checkedAt = 0;
   let previewing = false;
   const fresh = () => Boolean(last && last.state === "rows" && !last.stale);
   // The rows on screen: also stale ones, and the ones kept while they are asked again.
@@ -280,7 +278,6 @@ export function kitSession({
       say({ state: "choose", message: CHOOSE_PROJECT });
       return;
     }
-    askedAt = now();
     late = false;
     const before = last && last.rows ? { rows: last.rows, ...(last.name ? { name: last.name } : {}) } : {};
     say({ state: "loading", ...before });
@@ -303,7 +300,6 @@ export function kitSession({
       return;
     }
     const mine = ++checkTurn;
-    checkedAt = now();
     step = "busy";
     message = "";
     tell();
@@ -406,14 +402,13 @@ export function kitSession({
       if (text !== null) last = null; // no rows are kept
       return ask();
     },
-    read(began) {
+    read() {
       if (!last) return;
-      // A check asked before this read began is not current any more, also one still out.
-      if (began > checkedAt && step !== "idle" && step !== "confirm") {
+      // A check asked before it is not current any more, also one still out.
+      if (step !== "idle" && step !== "confirm") {
         forget();
         tell();
       }
-      if (began <= askedAt) return;
       if (last.state === "loading") late = true;
       else if (last.state === "rows" && !last.stale) say({ ...last, stale: true });
     },

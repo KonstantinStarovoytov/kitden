@@ -396,11 +396,11 @@ function update(opened) {
   }
 }
 
-// A read of the setup began at `at`. Another project is known before any late answer.
-export function readOpened(opened, at) {
+// A read of the setup begins now: what was asked is of before it, then another project is asked for.
+export function readOpened(opened) {
   opened.awaits = true;
+  opened.session.read();
   syncOpened(opened);
-  opened.session.read(at);
   draw(opened);
 }
 

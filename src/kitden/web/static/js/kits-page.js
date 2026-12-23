@@ -46,7 +46,7 @@ const fresh = (project) => !scan.asked && !scan.running && place.project === pro
 onReadStart((at) => {
   startedAt = at;
   notePlace();
-  if (opened) readOpened(opened, at);
+  if (opened) readOpened(opened);
   if (draft) {
     draft.quiet.hold();
     draft.session.read(at);

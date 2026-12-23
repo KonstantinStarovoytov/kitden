@@ -134,18 +134,14 @@ test('an invalid file replaces the rows and asks nothing until another file come
 test('a read of the setup after the rows were asked marks them stale; Compare again asks', async () => {
   const views = [];
   const { asks, post } = route();
-  let clock = 10;
-  const session = kitSession({ show: (view) => views.push(view), post, now: () => clock });
+  const session = kitSession({ show: (view) => views.push(view), post });
   session.target({ project: 'p1', client: 'codex' });
   session.file({ text: 'one' });
   asks[0].resolve(answer([row('here')]));
   await settle();
-  // A read that began before the ask changes nothing.
-  session.read(5);
   assert.equal(views.at(-1).stale, undefined);
-  session.read(20);
+  session.read();
   assert.deepEqual(views.at(-1), { state: 'rows', rows: [row('here')], stale: true });
-  clock = 30;
   session.ask();
   assert.equal(asks.length, 2);
   assert.deepEqual(asks[1].body, asks[0].body);
@@ -154,28 +150,48 @@ test('a read of the setup after the rows were asked marks them stale; Compare ag
 test('a read of the setup that began while the rows were asked marks them stale when they come', async () => {
   const views = [];
   const { asks, post } = route();
-  let clock = 10;
-  const session = kitSession({ show: (view) => views.push(view), post, now: () => clock });
+  const session = kitSession({ show: (view) => views.push(view), post });
   session.target({ project: 'p1', client: 'codex' });
+  // One before the ask changes nothing; one after it does.
+  session.read();
   session.file({ text: 'one' });
   assert.deepEqual(views.at(-1), { state: 'loading' });
-  // One that began before the ask changes nothing; one that began after it does.
-  session.read(5);
   asks[0].resolve(answer([row('here')]));
   await settle();
   assert.equal(views.at(-1).stale, undefined);
-  clock = 30;
   session.ask();
-  session.read(40);
+  session.read();
   asks[1].resolve(answer([row('here')]));
   await settle();
   assert.deepEqual(views.at(-1), { state: 'rows', rows: [row('here')], stale: true });
   // Compare again: a fresh answer, not stale.
-  clock = 50;
   session.ask();
   asks[2].resolve(answer([row('here')]));
   await settle();
   assert.equal(views.at(-1).stale, undefined);
+});
+
+// The browser's clock may give the ask and the read the same time: their order counts.
+test('a read of the setup heard right after the ask marks the rows stale: no check goes out', async () => {
+  const p = await picking();
+  p.session.ask();
+  p.session.read();
+  p.asks.at(-1).resolve(answer(MIXED));
+  await settle();
+  assert.deepEqual([p.views.at(-1).stale, p.last().open], [true, false]);
+  p.session.toggle(1);
+  p.session.confirm();
+  await p.session.check();
+  assert.equal(resolves(p.asks).length, 0);
+  // The same for a check on its way.
+  const q = await picking();
+  q.session.toggle(1);
+  q.session.confirm();
+  q.session.check();
+  q.session.read();
+  resolves(q.asks).at(-1).resolve(answer([passed(1, 'tidy')]));
+  await settle();
+  assert.deepEqual([q.last().step, q.last().results, q.last().open], ['idle', null, false]);
 });
 
 test('closing drops the text: nothing answers after it', async () => {
@@ -190,7 +206,7 @@ test('closing drops the text: nothing answers after it', async () => {
   const before = views.length;
   asks[0].resolve(answer([row('here')]));
   await settle();
-  session.read(1e9);
+  session.read();
   await session.ask();
   assert.equal(views.length, before);
   assert.equal(asks.length, 1);
@@ -562,13 +578,12 @@ async function picking({ rows = MIXED, demo = false } = {}) {
   const { asks, post } = route();
   const added = [];
   const trayKeys = { list: [] };
-  let clock = 10;
   let refused = null;
   let adds = true;
   let hold = null;
   let next = null;
   const session = kitSession({
-    show: (view) => views.push(view), check: (view) => checks.push(view), post, now: () => clock,
+    show: (view) => views.push(view), check: (view) => checks.push(view), post,
     occupied: (mine) => trayKeys.list.some((key) => !mine.has(key)),
     add: async (bodies, opts) => {
       added.push({ bodies, opts });
@@ -584,7 +599,6 @@ async function picking({ rows = MIXED, demo = false } = {}) {
   await settle();
   return {
     views, checks, asks, added, trayKeys, session, last: () => checks.at(-1),
-    at: (time) => { clock = time; },
     // The tray refuses the next ask (a new notice, naming a row's key or none).
     refuse: (reason, key) => { next = key ? { reason, key } : { reason }; adds = false; },
     // A notice left from an earlier refusal.
@@ -779,11 +793,10 @@ test('a new file, place, tick, compare, read of the setup or check drops the res
     client: (p) => p.session.target({ client: 'cursor' }),
     tick: (p) => p.session.toggle(2),
     compare: (p) => p.session.ask(),
-    read: (p) => { p.at(50); p.session.read(40); },
+    read: (p) => p.session.read(),
   };
   for (const [what, drop] of Object.entries(drops)) {
     const p = await picking();
-    p.at(30);
     await checked(p, [1], [passed(1, 'tidy')]);
     assert.equal(p.last().ready, true, what);
     drop(p);
@@ -793,8 +806,7 @@ test('a new file, place, tick, compare, read of the setup or check drops the res
   // Ticks stay, except with a new file; a stale row can be ticked, and nothing is checked.
   const p = await picking();
   p.session.toggle(1);
-  p.at(50);
-  p.session.read(40);
+  p.session.read();
   assert.deepEqual([p.last().open, p.last().picked], [false, [1]]);
   p.session.toggle(2);
   p.session.confirm();
@@ -919,7 +931,7 @@ test('a tray filled while the notice shows stops the check', async () => {
 test('a preview whose check is gone answers false', async () => {
   const gone = {
     tick: (p) => p.session.toggle(2),
-    read: (p) => { p.at(50); p.session.read(40); },
+    read: (p) => p.session.read(),
     close: (p) => p.session.drop(),
   };
   for (const [what, go] of Object.entries(gone)) {
@@ -937,7 +949,6 @@ test('a preview whose check is gone answers false', async () => {
 
 test('an older check answer, or one a read began under, is dropped', async () => {
   const p = await picking();
-  p.at(30);
   p.session.toggle(1);
   p.session.confirm();
   p.session.check();
@@ -953,12 +964,10 @@ test('an older check answer, or one a read began under, is dropped', async () =>
   await settle();
   assert.deepEqual(p.last().results.map((r) => r.ordinal), [1, 2]);
   // A read that began while it was out: not shown as current.
-  p.at(60);
   p.session.toggle(2);
   p.session.confirm();
   p.session.check();
-  p.at(70);
-  p.session.read(65);
+  p.session.read();
   resolves(p.asks).at(-1).resolve(answer([passed(1, 'tidy')]));
   await settle();
   assert.deepEqual([p.last().step, p.last().results], ['idle', null]);
@@ -1766,7 +1775,6 @@ test('pick says a file was taken only when its text was read', async () => {
 
 test('while a replacement is read, the old rows cannot be ticked, checked or previewed', async () => {
   const p = await picking();
-  p.at(30);
   await checked(p, [1], [passed(1, 'tidy')]);
   assert.equal(p.last().ready, true);
   const a = slowFile();
@@ -1820,7 +1828,6 @@ test('a file read that comes after a link was opened and read is dropped', async
 
 test('when a link is opened, the old rows go at once and cannot be ticked, checked or previewed', async () => {
   const p = await picking();
-  p.at(30);
   await checked(p, [1], [passed(1, 'tidy')]);
   assert.equal(p.last().ready, true);
   p.session.link(KIT_GIST);
@@ -1858,7 +1865,6 @@ test('an edit while a link is read drops its answer and waits for Open', async (
 
 test('an edit after Check: no old row can be ticked, checked or previewed, and Check sends nothing', async () => {
   const p = await picking();
-  p.at(30);
   await checked(p, [1], [passed(1, 'tidy')]);
   assert.equal(p.last().ready, true);
   p.session.edit();
@@ -1870,7 +1876,6 @@ test('an edit after Check: no old row can be ticked, checked or previewed, and C
   assert.deepEqual([resolves(p.asks).length, p.added.length], [1, 0]);
   // A check still out when the field changed is dropped too.
   const q = await picking();
-  q.at(30);
   q.session.toggle(1);
   await q.session.confirm();
   q.session.check();
