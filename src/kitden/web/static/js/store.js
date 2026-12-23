@@ -268,9 +268,9 @@ export function go(view, params = {}) {
 }
 
 // The Library choice that shows a selected item: its kind (place() turns it into the Library's,
-// or the Gateway for an MCP server), under Installed, no search, on the List.
+// or the Gateway for an MCP server), under Installed, no search, on the map.
 export function libraryChoice(selected) {
-  return { kind: selected.kind, show: "mine", category: "", attention: false, q: "", mode: "list" };
+  return { kind: selected.kind, show: "mine", category: "", attention: false, q: "", mode: "" };
 }
 
 // Open a place with an item selected; the place opens its Details. The project stays, unless

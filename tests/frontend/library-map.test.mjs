@@ -2801,7 +2801,7 @@ test('an ordinary redraw keeps the open card', async () => {
     kept('a rescan');
     render();
     await flush();
-    kept("the List's rows");
+    kept('a bare draw');
     go('library', { q: 'plan' });
     await flush();
     kept('search words');

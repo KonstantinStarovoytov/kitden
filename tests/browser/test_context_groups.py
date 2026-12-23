@@ -10,6 +10,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.browser.conftest import wait_until
+from tests.browser.test_library_compare import SELECTED
 from tests.browser.test_limit_line import open_context
 
 pytestmark = pytest.mark.browser
@@ -89,6 +90,7 @@ def test_the_library_says_what_a_plugin_takes_and_opens_its_group(page, demo):
     group.get_by_role("button", name="superpowers: Details in the Library").click()
     wait_until(lambda: page.evaluate("location.hash").startswith("#library"))
     expect(page.get_by_role("complementary", name="Details")).to_contain_text("superpowers")
+    expect(page.get_by_role("button", name=re.compile(r"^superpowers, "))).to_have_class(SELECTED)
 
 
 def test_a_plugins_skill_in_the_library_says_what_it_takes_and_opens_its_group(page, demo):

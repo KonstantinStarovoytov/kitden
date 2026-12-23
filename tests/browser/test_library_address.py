@@ -37,12 +37,14 @@ GROUP = '.ctx-group[data-group="plugin:superpowers@demo-market"]'
 
 @pytest.fixture
 def before_start():
-    """Skills of your own, so "Your skills" has pages and zz-last is on the last one."""
+    """Skills of your own, so "Your skills" has pages and zz-last is on the last one. Cursor has
+    a copy of zz-last too, so the Overview has a card about it."""
     from tests.unit.test_context_view import skill
 
     def write(home):
         for name in [*(f"zy-{n}" for n in range(8)), "zz-last"]:
             skill(home / ".claude/skills", name, "Use it in a test.")
+        skill(home / ".cursor/skills", "zz-last", "Use it in a test.")
 
     return write
 
@@ -577,3 +579,59 @@ def test_details_do_not_cover_the_item_an_address_opens(page, demo):
     close(page)
     wait_until(lambda: area.evaluate("(map) => map.scrollLeft") == 0)
     expect(area).not_to_have_class(re.compile(r"\bbeside\b"))
+
+
+# Links from the other pages ---------------------------------------------------------------------
+
+
+def test_see_it_on_the_map_from_changes(page, demo):
+    turn_off(page, f"{PLUGIN}@demo-market")
+    page.locator("#dock").get_by_role("button", name="Apply").click()
+    expect(page.get_by_role("button", name="Undo")).to_be_visible()
+    rail(page, "Changes")
+    page.locator("[data-change]").first.click()
+    details(page).get_by_role("button", name="See it on the map").click()
+    wait_until(lambda: named(page) == SUPERPOWERS)
+    opened(page, PLUGIN)
+    expect(card(page)).to_have_class(SELECTED)
+    assert address(page).startswith("#library?sel=")
+    page.go_back()
+    wait_until(lambda: address(page).startswith("#changes"))
+    expect(page.locator("[data-change]").first).to_be_visible()
+
+
+def test_a_client_on_the_gateway_opens_on_the_library_map(page, demo):
+    rail(page, "Gateway")
+    wait_until(lambda: address(page).startswith("#gateway"))
+    client(page, "codex").click()
+    details(page).get_by_role("button", name="See what it loads in Library").click()
+    wait_until(lambda: address(page) == f"#library?{CODEX}")
+    opened(page, "Codex")
+    expect(client(page, "codex")).to_have_class(SELECTED)
+    # The Library's Details, not the Gateway's.
+    expect(details(page).get_by_role("button", name="See what it loads in Library")).to_have_count(
+        0
+    )
+
+
+def test_a_link_from_a_cold_context_has_the_filter(page, demo, browser):
+    with own_tab(browser, demo, "#context") as tab:
+        group = tab.locator(GROUP)
+        group.get_by_role("button", name="superpowers: Details in the Library").click()
+        opened(tab, PLUGIN)
+        expect(card(tab)).to_have_class(SELECTED)
+        assert named(tab) == SUPERPOWERS
+        filters = tab.locator("label.search").get_by_role("button", name="Filter", exact=True)
+        expect(filters).to_be_visible()
+
+
+def test_a_slow_link_does_not_pull_the_person_back(page, demo):
+    overview_card = page.locator("[data-card]").filter(has_text="zz-last")
+    with held(page, LIST) as waiting:
+        overview_card.get_by_role("button", name="Keep one…").click()
+        rail(page, "Changes")
+        wait_until(lambda: address(page).startswith("#changes"))
+        wait_held(page, waiting)
+    page.wait_for_timeout(600)
+    assert address(page) == "#changes"
+    expect(page.get_by_role("heading", level=1, name="Changes")).to_be_visible()

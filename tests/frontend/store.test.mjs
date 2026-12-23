@@ -154,7 +154,8 @@ test('an arrival opens once', () => {
 });
 
 test('a plain place change opens no selection', () => {
-  goTo('library', { kind: 'skill', name: 'tidy' });
+  // From the List: only the map lets its item go.
+  goTo('library', { kind: 'skill', name: 'tidy' }, { mode: 'list' });
   go('overview');
   go('library', { kind: 'mcp_server' });
   assert.equal(takeArrival(), null);
@@ -247,8 +248,10 @@ test('Back switches Map and List, and a mode passed to go wins over the clear', 
   assert.equal(state.mode, '');
   go('gateway', { mode: 'list' });
   assert.equal(state.mode, 'list');
-  // A selection opens on the Library's List, where its Details are.
+  // A selection opens on the Library's map, or on its List when the link says so.
   goTo('library', { kind: 'skill', name: 'tidy' });
+  assert.equal(state.mode, '');
+  goTo('library', { kind: 'skill', name: 'tidy' }, { mode: 'list' });
   assert.equal(state.mode, 'list');
   goTo('gateway', { kind: 'tool', name: 'files/read_file' }, { mode: 'map' });
   assert.equal(state.mode, 'map');

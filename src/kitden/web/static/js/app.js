@@ -13,7 +13,7 @@ import { addressHandler, addressLinks, SCAN_FAILED, takeKitLink } from "./kits.j
 import { demoKnown, leaveKits, openLink, renderKits } from "./kits-page.js";
 import { initLibraryDetails } from "./library-details.js";
 import { letGoForAddress } from "./library-map.js";
-import { loadLibrary, loadLibraryFor, morphOnNextRender, raceSlow, renderLibrary, settleRows, showSources, snapshotRows } from "./library.js";
+import { loadLibrary, morphOnNextRender, readyLibrary, renderLibrary, settleRows, showSources, snapshotRows } from "./library.js";
 import { startLogo } from "./logo.js";
 import { afterPress, startPresses } from "./press.js";
 import { startTips } from "./tips.js";
@@ -22,7 +22,7 @@ import { renderOverview } from "./overview.js";
 import { closeForProject, closePanel, holding, holdPanel, initPanel, isPanelOpen } from "./panel.js";
 import { callout, demoTag, foldShownHints, GONE_PROJECT, projectButton, projectMenu, scanLine, setHint, versionsOpened } from "./parts.js";
 import {
-  arrival, busy, current, data, followHash, freshness, go, hashFor, isOldAddress, loadContext, loadShared, onIdle, parseHash, projectGone, readForSearch, readLibraryMap, readStarts, reload, scan, searchPlace, setRenderer, setState,
+  arrival, busy, current, data, followHash, freshness, go, hashFor, isOldAddress, loadContext, loadShared, onIdle, parseHash, projectGone, readForSearch, readStarts, reload, scan, searchPlace, setRenderer, setState,
   setSwitcher, state, switchProject, visits,
 } from "./store.js";
 import { refreshRestarts, startRestarts } from "./restarts.js";
@@ -319,7 +319,7 @@ function readScan() {
 async function openPlace(view) {
   // The page may open a moment later: a Kit link that waits goes at the press.
   if (view !== "kits") wantKitLink(null);
-  if (view === "library" && state.view !== "library") await raceSlow(Promise.all([loadLibraryFor({}), readLibraryMap()]), 300);
+  if (view === "library" && state.view !== "library" && !(await readyLibrary())) return;
   go(view);
 }
 

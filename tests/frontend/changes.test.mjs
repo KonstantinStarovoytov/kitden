@@ -407,6 +407,15 @@ test('See it on the map opens the item; a removed item says This item is no long
   assert.deepEqual(state.selected, { kind: 'tool', name: 'github/push_files' });
   assert.equal(arrival.pending, true);
   arrival.pending = false;
+  // An item of the Library: its map, with the card selected.
+  await fresh();
+  show([change('b1', TODAY, { map: { view: 'library', sel: 'built_in:skill-creator', gone: false } })]);
+  await quietly(() => fire(buttonIn(drawer, 'See it on the map'), 'click'));
+  await flush();
+  assert.deepEqual([state.view, state.mode], ['library', '']);
+  assert.deepEqual(state.selected, { kind: 'built_in', name: 'skill-creator' });
+  assert.equal(arrival.pending, true);
+  arrival.pending = false;
   // An item that is gone: the page stays and says so.
   await fresh();
   state.selected = null;

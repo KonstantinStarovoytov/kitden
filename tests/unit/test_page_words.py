@@ -954,7 +954,7 @@ def test_an_overview_item_opens_after_its_library_list_is_read():
     # The list is read before the place changes, so the Library draws its rows inside the change.
     overview = script("overview.js")
     card = overview.split("async function follow")[1].split("\n}\n")[0]
-    assert card.index("await loadLibraryFor(libraryChoice(sel));") < card.index('goTo("library"')
+    assert card.index("await readyLibrary(libraryChoice(sel)") < card.index('goTo("library"')
 
 
 def test_review_counts_the_diff_and_folds_the_file_change():
@@ -1366,9 +1366,7 @@ def test_library_replaces_load_map_and_discover():
         'params.kind === "mcp_server") return { view: "gateway", params: { ...params, kind:'
         in store
     )
-    assert 'goTo("library", sel)' in overview
-    # A note's Details opens the item the note row names.
-    assert 'follow({ view: "map", kind: row.kind, name: row.lookup })' in overview
+    assert 'goTo("library", sel, ' in overview
 
 
 def test_library_says_why_when_there_is_nothing_to_do():
@@ -1484,7 +1482,7 @@ def test_choices_and_filters_read_first_then_the_list_settles():
         " inline-size: auto; block-size: auto; }"
     ) in css
     assert "::view-transition-new(page) { animation: 260ms var(--ease-out) both page-in; }" in css
-    assert 'if (view === "library" && state.view !== "library") await raceSlow(' in app
+    assert 'state.view !== "library" && !(await readyLibrary())) return;' in app
 
 
 def test_the_search_box_has_ten_pixels_of_room_inside():

@@ -15,7 +15,7 @@ How to read it:
 
 ## Overview
 
-13 cases with a test · 4 with no test yet.
+16 cases with a test · 3 with no test yet.
 
 <details>
 <summary><b>Cards, worst first</b> · 8</summary>
@@ -160,7 +160,7 @@ How to read it:
 |---|---|---|
 | 1 | Setup: the medium sample with dup-skill in ~/.claude/skills and ~/.cursor/skills | — |
 | 2 | Open the Overview | The dup-skill card says "Two copies" |
-| 3 | Press **Keep one…** on that card | Details mention dup-skill; the dup-skill row is on screen; **Copies in Cursor** has 2 items, naming ~/.claude/skills and ~/.cursor/skills |
+| 3 | Press **Keep one…** on that card | Details mention dup-skill; the dup-skill card is on screen; **Copies in Cursor** has 2 items, naming ~/.claude/skills and ~/.cursor/skills |
 
 </details>
 <details>
@@ -189,7 +189,8 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with dup-skill in ~/.claude/skills and ~/.cursor/skills | — |
-| 2 | Open the Overview; press **Keep one…** on the dup-skill card | The card says "Two copies"; the dup-skill row in the Library says "Cursor loads it twice" |
+| 2 | Open the Overview; press **Keep one…** on the dup-skill card | The card says "Two copies" |
+| 3 | Open the Library's List | The dup-skill row says "Cursor loads it twice" |
 
 </details>
 
@@ -214,11 +215,57 @@ How to read it:
 </details>
 
 <details>
-<summary><b>No test yet</b> · 4</summary>
+<summary><b>Notes</b> · 3</summary>
+
+<details>
+<summary>O14. A note opens the card it is about</summary>
+
+**Why:** the note would open another skill of the same name<br>
+**Test:** `test_library_links.py::test_a_note_opens_the_card_it_is_about`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: brainstorming in superpowers and in pr-review; superpowers' planning in a folder alias-folder; pr-review's folder planning holds different-skill; an older superpowers with old-skill; Claude Code's settings cannot be read | — |
+| 2 | Press **Show N notes**, open the folded rows, press the note on brainstorming | The Library's map; superpowers' brainstorming is selected; its Details open first; the address names it |
+| 3 | Reload | The same |
+| 4 | Do the same with the notes on planning and different-skill | superpowers' alias-folder; pr-review's planning |
+
+</details>
+<details>
+<summary>O15. A note whose item has no card on the map opens the List</summary>
+
+**Why:** the note would open another item, or nothing<br>
+**Test:** `test_library_links.py::test_a_note_kitden_cannot_place_opens_the_list`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: as O14 | — |
+| 2 | Press the note on old-skill | The Library's List; the address names old-skill; no other item's Details show |
+
+</details>
+<details>
+<summary>O16. The note on the Claude account opens the List</summary>
+
+**Why:** the person would not learn where the account's plugins are kept<br>
+**Test:** `test_library_links.py::test_the_account_note_opens_the_list`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Overview; press **Show N notes**, then the note on Claude account plugins and connectors | The Library's List; Details say "Stored in your Claude account." |
+| 2 | Reload | The same |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>No test yet</b> · 3</summary>
 
 - **Can improve**: the "servers can move" card and **Open in Gateway**
 - **Connect** on a card for a client the gateway does not reach
-- **Show N notes (nothing to fix)**
 - **Your setup** map: pointing at a card shows it there
 
 </details>
@@ -480,7 +527,7 @@ How to read it:
 
 ## Library
 
-102 cases with a test · 8 with no test yet.
+107 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -496,7 +543,7 @@ How to read it:
 |---|---|---|
 | 1 | Open Context; then the Library's plugin list with superpowers picked | Details show "superpowers" and "In Claude Code's skill list: 2 skills · " |
 | 2 | Press **Show in Context** | Context opens; the superpowers group is open and its toggle has focus |
-| 3 | Press the group's name (**superpowers: Details in the Library**) | The Library opens; Details show "superpowers" |
+| 3 | Press the group's name (**superpowers: Details in the Library**) | The Library's map opens; the superpowers card is selected; Details show "superpowers" |
 
 </details>
 <details>
@@ -2051,6 +2098,70 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | In a 1024×800 window follow the address of superpowers' skill brainstorming | Its Details open; the map scrolls until they do not cover the card |
 | 2 | Press **Close** | The map is back at its left edge |
+
+</details>
+<details>
+<summary>L141. See it on the map in Changes opens the Library's map</summary>
+
+**Why:** the person would land on a list, not on the card<br>
+**Test:** `test_library_address.py::test_see_it_on_the_map_from_changes`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Turn superpowers off for all projects; **Apply**; open **Changes**; click the row; **See it on the map** | The map; superpowers is selected; its Details open |
+| 2 | Go **Back** | Changes shows |
+
+</details>
+<details>
+<summary>L142. A client on the Gateway opens on the Library's map</summary>
+
+**Why:** the person would have to find the client again<br>
+**Test:** `test_library_address.py::test_a_client_on_the_gateway_opens_on_the_library_map`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | On the Gateway's map press **Codex**, then **See what it loads in Library** | The Library's map; Codex is selected; its Library Details open |
+
+</details>
+<details>
+<summary>L143. A link from a page opened first has the filter</summary>
+
+**Why:** the filter would be missing until the next visit<br>
+**Test:** `test_library_address.py::test_a_link_from_a_cold_context_has_the_filter`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Load the page on Context; press superpowers' name | The Library's map; superpowers is selected; its Details open; **Filter** shows |
+
+</details>
+<details>
+<summary>L144. A slow link does not pull the person back</summary>
+
+**Why:** a late answer would take the person off the page they went to<br>
+**Test:** `test_library_address.py::test_a_slow_link_does_not_pull_the_person_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | The Library's rows are held back; press **Keep one…** on the zz-last card; go to Changes at once | Changes shows |
+| 2 | Let the rows come | Still Changes |
+
+</details>
+<details>
+<summary>L145. A change to Codex's own skill opens the built-in card</summary>
+
+**Why:** the project's own skill of the same name would open instead<br>
+**Test:** `test_library_links.py::test_a_change_to_a_built_in_skill_opens_the_built_in_card`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the project atlas has its own skill-installer; Codex has one built in | — |
+| 2 | Turn the built-in one **Off** for all projects; **Apply**; pick atlas; open **Changes**; click the row; **See it on the map** | The built-in card is selected; its Details open; the address says `sel=built_in:skill-installer` |
+| 3 | Press the project's card; reload | The project's card is selected, with its own Details; the address says `sel=skill:skill-installer` |
 
 </details>
 
@@ -6512,7 +6623,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Apply and Undo
 
-13 cases with a test · 5 with no test yet.
+13 cases with a test · 4 with no test yet.
 
 <details>
 <summary><b>Apply after a restart</b> · 2</summary>
@@ -6742,11 +6853,10 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>No test yet</b> · 5</summary>
+<summary><b>No test yet</b> · 4</summary>
 
 - **Apply all** fails: the tray names the change and every file is put back
 - Undo stops when it would overwrite newer edits
-- **See it on the map** from Changes
 - An app writes a removed server back: the review warns
 - Reload or close with a waiting preview: the browser asks first
 

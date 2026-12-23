@@ -51,3 +51,26 @@ def test_project_responses_never_contain_secrets(client):
     pid = _project_id(client, "work/website")
     for url in (f"/api/projects/{pid}/effective", "/api/findings"):
         assert "SENTINEL_SECRET" not in client.get(url).text
+
+
+def test_each_finding_names_the_card_of_each_of_its_items(tmp_path):
+    home = make_home(tmp_path, "claude_code/2.1.283", "codex/0.159.2", "cursor/3.21.16")
+    # Kitden cannot read On or Off, so a note names every item of Claude Code.
+    (home / ".claude/settings.json").write_text("{")
+    skills = next(home.glob(".claude/plugins/cache/*/superpowers/*/skills"))
+    plugin = f"superpowers@{skills.parents[2].name}"
+    # Two links to one folder are two items with one id.
+    for name in ("one", "two"):
+        (skills / name).symlink_to(skills / "brainstorming")
+    app = create_app(lambda: build_inventory(home), token="tok", port=47800, home=home)
+    with TestClient(app, base_url=ORIGIN, follow_redirects=False) as page:
+        page.get("/?token=tok")
+        found = page.get("/api/findings").json()
+    assert found and all(len(f["cards"]) == len(f["items"]) for f in found)
+    (note,) = [f for f in found if f["type"] == "unknown_state" and f["clients"] == ["claude_code"]]
+    at = [i for i, name in enumerate(note["names"]) if name == "brainstorming"]
+    assert len({note["items"][i] for i in at}) == 1
+    assert [note["cards"][i] for i in at] == [
+        f"part:{plugin}/skills/{name}" for name in ("brainstorming", "one", "two")
+    ]
+    assert f"plugin:{plugin}" in note["cards"]

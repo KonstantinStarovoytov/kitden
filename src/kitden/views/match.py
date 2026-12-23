@@ -39,6 +39,28 @@ def plugin_at(path: str) -> str | None:
     return None
 
 
+def library_card(item: Item, folders: dict[str, Path], held: dict[str, dict]) -> str | None:
+    """The item's card on the Library's map, as the page's address names it: "skill:tidy", or
+    "part:superpowers@demo-market/skills/planning" for a plugin's skill, by its folder's name.
+    `folders` is catalog.plugin_folders and `held` catalog.installed_inside. None when the map has
+    no card for it: a plugin the Claude account holds, or a skill its plugin's folder there lacks
+    (another installed version has it)."""
+    if item.kind is ItemKind.PLUGIN and item.scope is Scope.ACCOUNT:
+        return None
+    if is_built_in(item):
+        return f"built_in:{item.name}"
+    if item.kind is not ItemKind.SKILL or item.scope is not Scope.PLUGIN:
+        return f"{item.kind}:{item.name}"
+    # A linked skill is where its link is, not in the plugin the link may point into.
+    folder = Path(item.source.link_path or os.path.dirname(item.source.path or ""))
+    place = os.path.realpath(folder.parent)
+    holders = (p for p, root in folders.items() if os.path.realpath(root / "skills") == place)
+    plugin = next(holders, None) or plugin_of(item)
+    if plugin is None or folder.name not in held.get(plugin, {}).get("skills", ()):
+        return None
+    return f"part:{plugin}/skills/{folder.name}"
+
+
 def is_compared(item: Item) -> bool:
     """An entry of the client's own: a server the gateway holds, Kitden's own entry, an account
     item, the Desktop app's and one of Codex's own skills are not compared."""

@@ -118,8 +118,8 @@ const flush = async () => { for (let i = 0; i < 6; i += 1) await new Promise((do
 
 const { countUp } = await import('../../src/kitden/web/static/js/motion.js');
 const overviewJs = await import('../../src/kitden/web/static/js/overview.js');
-const { FOLD_FROM, footWords, ledeText, noteGroups, noteItemRow, noteRows, noteSentence, renderOverview, rowSentence, setupPath, setupTree, targetSel } = overviewJs;
-const { data, loadOverview, setRenderer, state } = await import('../../src/kitden/web/static/js/store.js');
+const { FOLD_FROM, footWords, ledeText, noteCard, noteGroups, noteItemRow, noteRows, noteSentence, renderOverview, rowSentence, setupPath, setupTree, targetSel } = overviewJs;
+const { data, go, loadOverview, setRenderer, state } = await import('../../src/kitden/web/static/js/store.js');
 const { applyTray, cancelTray, endApplied, keyFor, tray } = await import('../../src/kitden/web/static/js/tray.js');
 
 // The Overview's answer (views/overview.py), cut short.
@@ -566,6 +566,77 @@ test('a note opens its item, as before', () => {
   const [skillNote, serverNote] = noteGroups([both]);
   assert.equal(noteItemRow(skillNote, twins).key, 'skill');
   assert.equal(noteItemRow(serverNote, twins).key, 'server');
+});
+
+test('a note names the card of its item, or the row on the List when the map has none', () => {
+  const finding = (over) => ({ type: 'unknown_state', names: ['planning', 'other', 'planning'], kinds: ['skill', 'skill', 'skill'], items: ['a', 'o', 'b'], clients: ['claude_code'], severity: 'info', ...over });
+  const rows = [{ key: 'r', kind: 'skill', name: 'planning', lookup: 'planning', cells: { claude_code: { items: ['b', 'a'] } } }];
+  const of = (over) => noteCard(noteGroups([finding(over)])[0], rows);
+  const A = 'part:superpowers@demo-market/skills/alias-folder';
+  const B = 'part:pr-review@demo-market/skills/planning';
+  // Two plugins' skills in one row: the note's first item, not the row's.
+  assert.deepEqual(of({ cards: [A, 'skill:other', B] }), { sel: { kind: 'part', name: 'superpowers@demo-market/skills/alias-folder' }, list: false });
+  // Two items with one id (two links to one folder): each place has its own card, the first opens.
+  assert.equal(of({ items: ['a', 'o', 'a'], cards: [A, 'skill:other', B] }).sel.name, 'superpowers@demo-market/skills/alias-folder');
+  // The first that is in the row.
+  assert.equal(of({ items: ['gone', 'o', 'b'], cards: [A, 'skill:other', B] }).sel.name, 'pr-review@demo-market/skills/planning');
+  // No card on the map, or an answer that names none: the row, on the List.
+  const list = { sel: { kind: 'skill', name: 'planning' }, list: true };
+  assert.deepEqual(of({ cards: [null, 'skill:other', B] }), list);
+  assert.deepEqual(of({}), list);
+  assert.equal(of({ items: ['x', 'o', 'y'], cards: [A, 'skill:other', B] }), null);
+});
+
+test('a note drawn again from a new answer opens its new card', async () => {
+  const answer = (card) => ({ status: 200, json: [{ type: 'cross_loaded', severity: 'info', names: ['planning'], kinds: ['skill'], items: ['i1'], cards: [card], clients: ['cursor'] }] });
+  const model = { ...MODEL, notes: 1 };
+  const kept = { map: data.map, scope: data.scope.map };
+  Object.assign(data, { map: { rows: [{ key: 'r', kind: 'skill', name: 'planning', lookup: 'planning', cells: { cursor: { items: ['i1'] } } }] } });
+  data.scope.map = state.project;
+  queue('/api/findings', answer('part:superpowers@demo-market/skills/old'), answer('part:superpowers@demo-market/skills/new'));
+  show(model, { again: true });
+  fire(byClass(main, 'ov-fold')[0], 'click');
+  await flush();
+  // The page is drawn again: the notes read last show, then the new answer, with the same words.
+  show(model, { again: true });
+  await flush();
+  const went = [];
+  const push = globalThis.history.pushState;
+  globalThis.history.pushState = (_, __, hash) => went.push(hash);
+  try {
+    fire(byClass(main, 'ov-note')[0], 'click');
+    await new Promise((done) => setTimeout(done, 350));
+    assert.deepEqual(went, ['#library?sel=part%3Asuperpowers%40demo-market%2Fskills%2Fnew']);
+  } finally {
+    globalThis.history.pushState = push;
+    data.map = kept.map;
+    data.scope.map = kept.scope;
+    Object.assign(state, { view: 'overview', selected: null });
+    show(model, { again: true });
+    fire(byClass(main, 'ov-fold')[0], 'click');
+    await flush();
+  }
+});
+
+test('a note that waits for the map does not pull the person back', async () => {
+  const model = { ...MODEL, notes: 1 };
+  queue('/api/findings', { status: 200, json: [{ type: 'cross_loaded', severity: 'info', names: ['tidy'], kinds: ['skill'], items: ['i1'], cards: ['skill:tidy'], clients: ['cursor'] }] });
+  show(model, { again: true });
+  fire(byClass(main, 'ov-fold')[0], 'click');
+  await flush();
+  data.map = null;
+  let answerMap;
+  queue('/api/map', () => new Promise((done) => { answerMap = () => done({ status: 200, json: { rows: [{ key: 'r', kind: 'skill', name: 'tidy', lookup: 'tidy', cells: { cursor: { items: ['i1'] } } }] } }); }));
+  fire(byClass(main, 'ov-note')[0], 'click');
+  await flush();
+  go('changes');
+  answerMap();
+  await new Promise((done) => setTimeout(done, 350));
+  assert.deepEqual([state.view, state.selected], ['changes', null]);
+  data.map = null;
+  show(model, { again: true });
+  fire(byClass(main, 'ov-fold')[0], 'click');
+  await flush();
 });
 
 test('notes are grouped by item, each with its clients', () => {
