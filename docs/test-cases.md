@@ -4325,7 +4325,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>K181. A plus held while a change lands is picked</summary>
+<summary>K192. A plus held while a change lands is picked</summary>
 
 **Why:** a skill picked right after **Apply** or **Undo** would be lost<br>
 **Test:** `test_kits_opened.py::test_a_plus_held_while_a_change_lands_is_picked`<br>
