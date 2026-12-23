@@ -11,7 +11,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 - **A link to one Library item:** the Library map keeps the open item in the address, so a reload, Back
   and a copied link open it again while no comparison and no filter is on, and links from the other pages
-  open it on the map (#N).
+  open it on the map (#405).
 
 ### 2.1.0
 
