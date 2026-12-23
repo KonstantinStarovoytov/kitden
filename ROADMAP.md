@@ -7,7 +7,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ## Done
 
-### Not yet released
+### 2.1.0
 
 - **Kits has its own page:** build a Kit from a project's skills and plugins, starting from a kind
   of work, and see what goes in the file as you pick. It replaces **Share setup…** in the Library
