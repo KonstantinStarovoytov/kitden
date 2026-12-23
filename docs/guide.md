@@ -82,6 +82,9 @@ many are that client's ("3 of 55"). The Gateway's groups work the same way.
 Press one client and then another to keep only what those two do not have the same; a line shows
 which of them has each item. Press one of the two again, or press Escape, to go back.
 
+The page's address keeps the item you opened, so a reload, Back or a copied link opens it again.
+While you compare two clients or use the filter, it keeps those instead.
+
 **Add missing plugins and skills to a pair.** In a wide window, clear the kind filter and
 compare two clients. **Details** shows **Comparing plugins and skills…** while it checks
 the pair. Press **+** in the empty cell to choose a copy for that

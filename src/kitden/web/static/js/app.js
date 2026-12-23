@@ -53,30 +53,30 @@ const MAP_PAGES = ["gateway", "library"];
 
 function renderPlace() {
   if (shownView !== state.view && isPanelOpen()) closePanel({ instant: true, keepSelection: true, focus: false });
-  const samePlace = shownView === state.view;
-  if (!samePlace && PLACES[shownView]?.leave) PLACES[shownView].leave();
+  const samePage = shownView === state.view;
+  if (!samePage && PLACES[shownView]?.leave) PLACES[shownView].leave();
   shownView = state.view;
   const main = $("#main");
   // The page says which place it shows, for the few rules that differ by place.
   main.dataset.place = state.view;
   // A redraw of the same place keeps keyboard focus on the same row, tab, filter or menu.
-  const focused = samePlace && main.contains(document.activeElement) ? document.activeElement.closest(FOCUSABLE) : null;
+  const focused = samePage && main.contains(document.activeElement) ? document.activeElement.closest(FOCUSABLE) : null;
   const key = focused ? focusKey(focused) : null;
   const place = PLACES[state.view] || PLACES.overview;
   // A redraw of the same place notes where its rows were, so they can move from there.
-  const before = samePlace && place.snapshot ? place.snapshot() : null;
+  const before = samePage && place.snapshot ? place.snapshot() : null;
   // A redraw of the same place keeps its scroll: an empty page in between would set it to the top.
   const content = document.getElementById("content");
-  const scrolled = samePlace && content ? content.scrollTop : 0;
+  const scrolled = samePage && content ? content.scrollTop : 0;
   main.replaceChildren();
   // A page sets its own hint line while it draws; none inherits the last page's. A hint shown on
   // the place left folds behind its "i" from now on.
-  if (!samePlace) foldShownHints();
+  if (!samePage) foldShownHints();
   setHint("");
   let found = null;
   // `again`: the same place draws again, so a page may keep what it drew (the Gateway's map).
   if (PROJECT_PLACES.includes(state.view) && projectGone()) main.append(el("h1", null, place.title), callout(GONE_PROJECT));
-  else found = place.render(main, { again: samePlace });
+  else found = place.render(main, { again: samePage });
   if (scrolled && content.scrollTop !== scrolled) content.scrollTop = scrolled;
   if (place.settle) place.settle(before);
   // A page that placed the focus itself keeps it.

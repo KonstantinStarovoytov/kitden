@@ -1473,7 +1473,7 @@ def test_choices_and_filters_read_first_then_the_list_settles():
     assert ".table-scroll.waiting { opacity: 0.5; pointer-events: none; }" in css
     # A redraw of the same place notes where its rows were; the Library moves them from there.
     assert "snapshot: snapshotRows, settle: settleRows" in app
-    assert "const before = samePlace && place.snapshot ? place.snapshot() : null;" in app
+    assert "const before = samePage && place.snapshot ? place.snapshot() : null;" in app
     # A place change: only the page moves, and the Library's rows are read first.
     # The Gateway and the Library's map rise on their own; the List moves as one page.
     assert 'RISES_ON_ITS_OWN(state) ? "map-entrance" : "place-change");' in store

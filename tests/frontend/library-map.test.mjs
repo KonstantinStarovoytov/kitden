@@ -63,6 +63,7 @@ function element(tagName) {
     focus() { globalThis.document.activeElement = node; },
     matches: () => false,
     scrollIntoView() {},
+    getBoundingClientRect: () => ({ left: 0, right: 100, top: 0, bottom: 20, width: 100, height: 20 }),
     closest: () => null,
     querySelector: (selector) => (selector === ':scope > .ink' ? node.children.find((n) => n.classList.contains('ink')) || null : null),
     querySelectorAll: () => [],
@@ -89,10 +90,11 @@ pages['#q'] = element('INPUT');
 searchBox.append(pages['#q']);
 const hintLine = element('P');
 hintLine.hidden = true;
+const content = element('DIV');
 globalThis.document = {
   hidden: false, activeElement: null, body: element('BODY'),
   createElement: (tag) => element(tag.toUpperCase()), createElementNS: (namespace, tag) => element(tag),
-  querySelector: (selector) => pages[selector] ?? null, querySelectorAll: () => [], getElementById: (id) => (id === 'hint' ? hintLine : null),
+  querySelector: (selector) => pages[selector] ?? null, querySelectorAll: () => [], getElementById: (id) => ({ hint: hintLine, content })[id] || null,
   addEventListener() {}, removeEventListener() {},
   documentElement: { classList: { add() {}, remove() {} }, style: { setProperty() {}, removeProperty() {} } },
 };
@@ -2672,5 +2674,238 @@ test("a row's review that closes over a selected client leaves the client its na
     assert.ok(looks(box, 'client:codex').includes('selected'));
     assert.equal(entries.at(-1)[0], 'replace');
     assert.equal(selIn(entries.at(-1)[1]), 'client:codex');
+  });
+});
+
+// The map opens the item its address names, once its read is in.
+const { go } = await import('../../src/kitden/web/static/js/store.js');
+const pushes = (entries) => entries.filter(([how]) => how === 'push');
+const isSelected = (id) => looks(map(), id).includes('selected');
+
+// `fn({ told, entries, answer })` with `address` followed from the Overview, every group folded and
+// the map's read held: `answer(sample, ok)` ends the read that waits. The page draws as app.js does.
+async function arriving(address, fn, { sample = MEDIUM } = {}) {
+  const was = { ...data, errors: { ...data.errors }, errorScope: { ...data.errorScope } };
+  const reads = { '/api/clients': sample.clients, '/api/projects': [], '/api/changes': [] };
+  const waiting = [];
+  const told = [];
+  let shown = 'overview';
+  await withAddress(async (entries) => {
+    showMap(sample, { open: false });
+    settle();
+    main.replaceChildren();
+    data.libraryMap = null;
+    Object.assign(state, { view: 'overview', mode: '', selected: null });
+    now += 1;
+    freshness.reloadStartedAt = now;
+    globalThis.fetch = (url) => {
+      if (url.startsWith('/api/library-map')) return new Promise((done) => waiting.push(done));
+      if (url.startsWith('/api/library-list')) return new Promise(() => {});
+      return Promise.resolve({ ok: true, status: 200, json: async () => reads[url] ?? {} });
+    };
+    onLibrarySelect((id, how) => told.push([id, how]));
+    setRenderer(() => {
+      main.replaceChildren();
+      if (state.view === 'library') renderLibrary(main, { again: shown === state.view });
+      shown = state.view;
+    });
+    const answer = async (body = sample, ok = true) => { waiting.shift()({ ok, status: ok ? 200 : 500, json: async () => body }); await flush(); };
+    try {
+      follow(address);
+      await flush();
+      await fn({ told, entries, answer, waiting });
+    } finally {
+      setRenderer(() => {});
+      onLibrarySelect(null);
+      globalThis.fetch = () => new Promise(() => {});
+      Object.assign(data, was);
+      Object.assign(state, { view: 'library', mode: 'map', selected: null, q: '', project: '' });
+      arrival.pending = false;
+    }
+  });
+}
+
+test('an address opens its item once', async () => {
+  await arriving('#library?view=map&sel=skill:release-notes', async ({ told, entries, answer }) => {
+    assert.equal(map(), null);
+    assert.deepEqual([told, arrival.pending], [[], true]);
+    await answer();
+    assert.deepEqual(told, [['item:s1', undefined]]);
+    assert.ok(isSelected('item:s1'));
+    // Its card had the focus as Details heard of it; another group stays a stack.
+    assert.equal(document.activeElement.dataset.focus, 'block:item:s1');
+    assert.ok(node(map(), 'block:stack:group:marketplace:demo-market:all'));
+    render();
+    await flush();
+    assert.equal(told.length, 1);
+    assert.equal(selFor(state.selected), 'skill:release-notes');
+    assert.deepEqual(pushes(entries), []);
+  });
+});
+
+test('an item past the first five turns its page', async () => {
+  await arriving('#library?view=map&sel=skill:bench-skill-050', async ({ told, answer }) => {
+    await answer();
+    assert.deepEqual(told, [['item:k50', undefined]]);
+    assert.ok(isSelected('item:k50'));
+  }, { sample: LARGE });
+  // Its page wins over the page of a match.
+  await arriving('#library?view=map&q=bench-skill-00&sel=skill:bench-skill-050', async ({ told, answer }) => {
+    await answer();
+    assert.deepEqual(told, [['item:k50', undefined]]);
+    assert.ok(isSelected('item:k50'));
+  }, { sample: LARGE });
+});
+
+test('a part unfolds its plugin', async () => {
+  await arriving('#library?view=map&sel=part:superpowers@demo-market/commands/ship', async ({ told, answer }) => {
+    await answer();
+    assert.deepEqual(told, [['part:p2:commands:ship', undefined]]);
+    assert.ok(isSelected('part:p2:commands:ship'));
+    assert.ok(node(map(), 'block:part:p2:skills:plan'));
+  });
+});
+
+test('a name the map does not have leaves the address', async () => {
+  // `plan` is a skill inside a plugin: the name is not turned into the part's.
+  for (const name of ['skill:gone', 'skill:plan']) {
+    await arriving(`#library?view=map&sel=${name}`, async ({ told, entries, answer }) => {
+      await answer();
+      assert.deepEqual(told, [], name);
+      assert.deepEqual([state.selected, arrival.pending], [null, false], name);
+      assert.equal(entries.at(-1)[0], 'replace', name);
+      assert.ok(entries.every(([how, hash]) => how === 'replace' && [name, null].includes(selIn(hash))), name);
+      assert.equal(selIn(entries.at(-1)[1]), null, name);
+    });
+  }
+});
+
+// A read of everything began, and the map is read again; it is drawn when the read ends.
+function readAgain() {
+  now += 1;
+  freshness.reloadStartedAt = now;
+  return loadLibraryMap().then(render);
+}
+
+test('an ordinary redraw keeps the open card', async () => {
+  await following(async ({ press, told, entries, reply }) => {
+    await press('item:s1');
+    assert.equal(told.length, 1);
+    const kept = (why) => {
+      assert.ok(isSelected('item:s1'), why);
+      assert.equal(told.length, 1, why);
+      assert.equal(selIn(entries.at(-1)[1]), 'skill:release-notes', why);
+    };
+    readAgain();
+    await reply('/api/library-map', { ...MEDIUM, clients: [...MEDIUM.clients] });
+    kept('a rescan');
+    render();
+    await flush();
+    kept("the List's rows");
+    go('library', { q: 'plan' });
+    await flush();
+    kept('search words');
+    go('library', { q: '' });
+    // The project picker (store.js switchProject).
+    data.projects = [{ id: 'a', path: '/home/work/atlas' }];
+    setState({ project: 'a', selected: null });
+    readAgain();
+    await reply('/api/library-map', MEDIUM);
+    assert.deepEqual(told.slice(1), [['item:s1', { follow: true }]]);
+    assert.equal(selIn(entries.at(-1)[1]), 'skill:release-notes');
+  });
+});
+
+test('the item open already, with other search words, is not opened again', async () => {
+  await following(async ({ press, told, reply }) => {
+    await press('item:s1');
+    told.length = 0;
+    readAgain();
+    follow('#library?view=map&q=plan&sel=skill:release-notes');
+    await flush();
+    assert.ok(isSelected('item:s1'));
+    await reply('/api/library-map', MEDIUM);
+    assert.deepEqual(told, []);
+    assert.ok(isSelected('item:s1'));
+    assert.equal(selFor(state.selected), 'skill:release-notes');
+    // Another project is picked while the same address waits: Details follow it.
+    readAgain();
+    follow('#library?view=map&sel=skill:release-notes');
+    assert.equal(arrival.pending, true);
+    data.projects = [{ id: 'a', path: '/home/work/atlas' }];
+    setState({ project: 'a', selected: null });
+    readAgain();
+    await reply('/api/library-map?project=a', MEDIUM);
+    assert.deepEqual(told, [['item:s1', { follow: true }]]);
+  });
+});
+
+test('what the person does while an item waits stays', async () => {
+  const link = 'client:claude_code>item:p2';
+  const acts = [
+    ['a card', ({ press }) => press('item:p2'), 'item:p2', 'plugin:superpowers@demo-market'],
+    ['a client', ({ press }) => press('client:codex'), 'client:codex', 'client:codex'],
+    ['a line', async ({ box }) => { node(box, `link:${link}`).listeners.click[0](); await flush(); }, link, null],
+    ['a kind', ({ pressKind }) => pressKind('docs'), null, null],
+    ['Escape', ({ escape }) => escape(), null, null],
+  ];
+  for (const [why, act, opened, name] of acts) {
+    await following(async (tools) => {
+      const { told, entries, reply } = tools;
+      readAgain();
+      follow('#library?view=map&sel=skill:release-notes');
+      await flush();
+      // It waits: nothing is selected for it, and its name stays.
+      assert.ok(!isSelected('item:s1'), why);
+      assert.deepEqual([told.filter(([id]) => id), selFor(state.selected), arrival.pending], [[], 'skill:release-notes', true], why);
+      told.length = 0;
+      await act(tools);
+      assert.equal(selIn(entries.at(-1)[1]), name, why);
+      await reply('/api/library-map', MEDIUM);
+      assert.deepEqual(told.filter(([id]) => id).map(([id]) => id), opened ? [opened] : [], why);
+      assert.equal(selIn(entries.at(-1)[1]), name, why);
+      assert.deepEqual(pushes(entries), [], why);
+    });
+  }
+  // A fold is not a choice of an item: the address's one still opens.
+  await following(async ({ press, told, reply }) => {
+    readAgain();
+    follow('#library?view=map&sel=skill:release-notes');
+    await press('collapse:group:skills');
+    told.length = 0;
+    await reply('/api/library-map', MEDIUM);
+    assert.deepEqual(told, [['item:s1', undefined]]);
+  });
+});
+
+test('a failed first read keeps the name', async () => {
+  await arriving('#library?view=map&sel=skill:release-notes', async ({ told, entries, answer }) => {
+    await answer({ error: 'offline' }, false);
+    assert.deepEqual([told, selFor(state.selected), arrival.pending], [[], 'skill:release-notes', true]);
+    walk(main).find((n) => n.tagName === 'BUTTON' && texts(n).concat(n.textContent).includes('Retry')).listeners.click[0]({});
+    await flush();
+    await answer();
+    await flush();
+    assert.deepEqual(told, [['item:s1', undefined]]);
+    assert.ok(isSelected('item:s1'));
+    assert.deepEqual(pushes(entries), []);
+  });
+});
+
+test('when Details close the map scrolls home and gives up the room beside them', async () => {
+  const drawer = pages['#drawer'];
+  await following(async ({ box }) => {
+    const homes = [];
+    box.scrollTo = (options) => homes.push(options.left);
+    // A small window scrolls the map by itself: that place stays.
+    box.scrollLeft = 200;
+    changed(drawer);
+    assert.deepEqual(homes, []);
+    box.classList.add('beside');
+    changed(drawer);
+    assert.deepEqual(homes, [0]);
+    box.scrollLeft = 0;
+    for (const fn of box.listeners.scroll) fn({});
+    assert.ok(!box.classList.contains('beside'));
   });
 });
