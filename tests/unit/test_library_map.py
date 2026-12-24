@@ -1,9 +1,12 @@
 """The Library map's data: clients, then plugins and skills by source, then what a plugin holds."""
 
 import json
+import os
+import shutil
 from dataclasses import replace
 from pathlib import Path
 
+import pytest
 from starlette.testclient import TestClient
 
 from kitden.changes.engine import writable, writable_roots
@@ -13,7 +16,7 @@ from kitden.demo import build_demo_home, demo_adapters, demo_build
 from kitden.model import Enabled, Project, Scope
 from kitden.views.context_view import context_view
 from kitden.views.explain import brief
-from kitden.views.inventory import build_inventory, default_adapters
+from kitden.views.inventory import LastGood, build_inventory, default_adapters, keep_last_good
 from kitden.views.library import library_list
 from kitden.views.library_map import library_map, map_clients, plugin_skill_words
 from kitden.views.load_map import load_map, map_dict
@@ -1042,3 +1045,280 @@ def test_an_off_unknown_or_other_skill_is_no_kit_copy(tmp_path):
         if why == {"why": "Another skill with this name loads here"}
     ]
     assert odd == ["codex"], notes["kit"]
+
+
+# What the List says and the map must say too: a review, an unread file ------------------------
+
+OWN = "Something else entirely."
+NOT_THE_SAME = "Same name, another source."
+SUPERPOWERS = ".claude/plugins/cache/demo-market/superpowers/7.0.0/skills/brainstorming"
+MARKETPLACE = ".claude/plugins/marketplaces/demo-market"
+
+
+def _two_house_styles(home: Path) -> None:
+    _skill(home, ".claude/skills", "house-style")
+    _skill(home, ".codex/skills", "house-style", OWN)
+
+
+def _own_brainstorming(home: Path) -> None:
+    _skill(home, ".agents/skills", "brainstorming", OWN)
+
+
+def _plugins_brainstorming(home: Path) -> None:
+    shutil.copytree(home / SUPERPOWERS, home / ".agents/skills/brainstorming")
+
+
+def _offer(home: Path, name: str) -> Path:
+    """The marketplace also offers `name`: superpowers' folder with another brainstorming."""
+    market = home / MARKETPLACE
+    folder = market / "plugins" / name
+    shutil.copytree(market / "plugins/superpowers", folder)
+    _skill(folder, "skills", "brainstorming", f"The one of {name}.")
+    listing = market / ".claude-plugin/marketplace.json"
+    data = json.loads(listing.read_text())
+    data["plugins"].append({"name": name, "description": "Another.", "source": f"./plugins/{name}"})
+    listing.write_text(json.dumps(data))
+    return folder / "skills/brainstorming"
+
+
+def _aaa_and_own(home: Path) -> None:
+    _offer(home, "aaa")
+    _own_brainstorming(home)
+
+
+def _zzz_and_own(home: Path) -> None:
+    _offer(home, "zzz")
+    _own_brainstorming(home)
+
+
+def _aaa_and_its_copy(home: Path) -> None:
+    shutil.copytree(_offer(home, "aaa"), home / ".agents/skills/brainstorming")
+
+
+def _brainstorming_in_atlas(home: Path) -> None:
+    _skill(home / "work/atlas", ".claude/skills", "brainstorming", OWN)
+
+
+def test_a_skill_that_needs_a_review_names_the_client_and_the_reason(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    _two_house_styles(home)
+    adapters = {a.id: a for a in demo_adapters(home) if a.id != "cursor"}
+    inventory = build_inventory(home, list(adapters.values()), [])
+    items = _items(library_map(inventory, adapters, None))
+    style = items["house-style"]
+    assert style["review"] == {"codex": NOT_THE_SAME}
+    assert style["by"]["codex"] == "on"
+    assert "copies" not in style
+    assert "review" not in items["brandkit"]
+
+    # Cursor reads both folders: the card has a warning and a review.
+    style = _items(_map(home))["house-style"]
+    assert style["review"] == {"codex": NOT_THE_SAME}
+    assert style["copies"]["cursor"]["say"] == "Cursor loads it twice:"
+
+
+def test_a_skill_of_your_own_that_is_not_the_plugins_needs_a_review(tmp_path, monkeypatch):
+    home = build_demo_home(tmp_path / "own", "medium")
+    _own_brainstorming(home)
+    card = _items(_map(home))["brainstorming"]
+    assert card["review"] == {"codex": NOT_THE_SAME, "cursor": NOT_THE_SAME}
+    assert card["by"] == {"codex": "on", "cursor": "on"}
+    # The review changes no line and no switch.
+    with monkeypatch.context() as patch:
+        patch.setattr("kitden.views.library_map.other_skill", lambda *_: [])
+        plain = _items(_map(home))["brainstorming"]
+    assert "review" not in plain
+    for key in ("by", "items", "through", "can"):
+        assert card[key] == plain[key]
+
+    # The plugin's own files are the plugin's skill.
+    home = build_demo_home(tmp_path / "same", "medium")
+    _plugins_brainstorming(home)
+    assert "review" not in _items(_map(home))["brainstorming"]
+
+
+def test_with_two_offers_of_one_name_the_first_in_the_catalog_counts(tmp_path):
+    def card(change) -> dict:
+        home = build_demo_home(tmp_path / change.__name__, "medium")
+        change(home)
+        return _items(_map(home))["brainstorming"]
+
+    first = card(_aaa_and_own)
+    assert list(first["review"]) == ["claude_code", "codex", "cursor"]
+    assert "claude_code" not in first["by"]
+    assert list(card(_zzz_and_own)["review"]) == ["codex", "cursor"]
+
+    # Claude Code loads superpowers' skill, not the first offer: a review with no line, no switch.
+    copy = card(_aaa_and_its_copy)
+    assert copy["review"] == {"claude_code": NOT_THE_SAME}
+    assert set(copy["by"]) == set(copy["items"]) == {"codex", "cursor"}
+    assert "claude_code" not in json.dumps(copy["can"])
+
+
+@pytest.mark.parametrize(
+    ("change", "project"),
+    [
+        (_two_house_styles, None),
+        (_own_brainstorming, None),
+        (_plugins_brainstorming, None),
+        (_aaa_and_own, None),
+        (_zzz_and_own, None),
+        (_aaa_and_its_copy, None),
+        (_brainstorming_in_atlas, "work/atlas"),
+    ],
+)
+def test_the_map_and_the_list_mark_the_same_reviews(tmp_path, change, project):
+    home = build_demo_home(tmp_path, "medium")
+    change(home)
+    where = str(home / project) if project else None
+
+    def compare(inventory, adapters) -> dict[str, list[str]]:
+        groups = library_map(inventory, adapters, where)["groups"]
+        mapped = {
+            i["id"]: list(i.get("review", {}))
+            for g in groups
+            for i in g["items"]
+            if i["kind"] == "skill"
+        }
+        listed = {
+            i["id"]: [c for c, cell in i["cells"].items() if cell["state"] == "review"]
+            for g in library_list(inventory, adapters, where)["groups"]
+            for i in g["items"]
+            if i["kind"] == "skill"
+        }
+        assert mapped == listed
+        return mapped
+
+    marked = compare(*_read(home))
+    assert any(marked.values()) == (change is not _plugins_brainstorming)
+    if change is _two_house_styles:  # and as its own test reads it, without Cursor
+        adapters = {a.id: a for a in demo_adapters(home) if a.id != "cursor"}
+        compare(build_inventory(home, list(adapters.values()), []), adapters)
+
+
+def test_a_skill_is_not_blamed_for_two_plugins_copies(tmp_path):
+    def read(name: str, change=None) -> tuple[dict, list[str]]:
+        home = build_demo_home(tmp_path / name, "medium")
+        settings = home / ".claude/settings.json"
+        data = json.loads(settings.read_text())
+        data["enabledPlugins"][f"pr-review@{MARKET}"] = True
+        settings.write_text(json.dumps(data))
+        review = home / ".claude/plugins/cache/demo-market/pr-review/1.0.0/skills/brainstorming"
+        shutil.copytree(home / SUPERPOWERS, review)
+        if change:
+            change(home)
+        inventory, adapters = _read(home)
+        (row,) = [r for r in load_map(inventory, None) if r.name == "brainstorming"]
+        return _items(library_map(inventory, adapters, None)), [f["text"] for f in row.flags]
+
+    items, _ = read("plugins")
+    assert "brainstorming" not in items
+    assert "copies" not in items["superpowers"] and "copies" not in items["pr-review"]
+
+    items, flags = read("same", _plugins_brainstorming)
+    assert "Claude Code loads it twice" in flags
+    assert "copies" not in items["brainstorming"] and "review" not in items["brainstorming"]
+
+    items, _ = read("other", _own_brainstorming)
+    assert list(items["brainstorming"]["review"]) == ["codex", "cursor"]
+    assert "copies" not in items["brainstorming"]
+
+
+def _unread(answer: dict) -> dict[str, dict]:
+    """What each client of the map says it could not read."""
+    return {c["id"]: c["unread"] for c in answer["clients"] if "unread" in c}
+
+
+def test_a_client_says_which_file_kitden_could_not_read(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    (home / ".codex/config.toml").write_text("= broken")
+    clients = {c["id"]: c for c in _map(home)["clients"]}
+    assert clients["codex"]["unread"] == {
+        "words": "Could not read config.toml",
+        "why": "Could not read config.toml.",
+    }
+    assert "unread" not in clients["claude_code"] and "unread" not in clients["cursor"]
+
+
+def test_a_file_two_clients_read_is_said_by_both_and_two_are_counted(tmp_path):
+    home = build_demo_home(tmp_path / "files", "medium")
+    (home / ".claude/settings.json").write_text("{")
+    (home / ".claude.json").write_text("{")
+    assert _unread(_map(home)) == {
+        "claude_code": {
+            "words": "Could not read .claude.json and 1 more",
+            "why": "Could not read .claude.json. Could not read settings.json.",
+        },
+        "cursor": {
+            "words": "Could not read settings.json",
+            "why": "Could not read settings.json.",
+        },
+    }
+
+
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root reads any folder")
+def test_a_closed_folder_is_counted_with_the_files(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    (home / ".claude/settings.json").write_text("{")
+    shut = home / ".claude/skills/shut"
+    shut.mkdir()
+    shut.chmod(0)
+    try:
+        said = _unread(_map(home))
+    finally:
+        shut.chmod(0o755)
+    assert said["claude_code"]["words"] == "Could not read settings.json and 1 more"
+
+
+def test_two_files_of_one_name_are_said_with_their_place(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    atlas = home / "work/atlas"
+    (atlas / ".claude").mkdir(exist_ok=True)
+    for folder in (home, atlas):
+        (folder / ".claude/settings.json").write_text("{")
+    assert _unread(_map(home, str(atlas)))["claude_code"] == {
+        "words": "Could not read settings.json and 1 more",
+        "why": "Could not read ~/.claude/settings.json. "
+        "Could not read ~/work/atlas/.claude/settings.json.",
+    }
+    for project in (str(atlas / "web"), None):
+        assert _unread(_map(home, project))["claude_code"] == {
+            "words": "Could not read settings.json",
+            "why": "Could not read settings.json.",
+        }
+
+
+def test_a_projects_unread_file_shows_only_there(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    assert _unread(_map(home)) == {}
+    assert _unread(_map(home, str(home / "work/atlas"))) == {}
+    assert _unread(_map(home, str(home / "work/website"))) == {
+        "cursor": {"words": "Could not read mcp.json", "why": "Could not read mcp.json."}
+    }
+
+
+@pytest.mark.parametrize(
+    ("file", "text", "clients"),
+    [
+        (".claude/settings.json", "{", ["claude_code", "cursor"]),
+        (".codex/config.toml", "= broken", ["codex"]),
+    ],
+)
+def test_a_file_that_breaks_after_a_good_read_is_said_the_same_way(tmp_path, file, text, clients):
+    home = build_demo_home(tmp_path, "medium")
+    last = LastGood()
+    keep_last_good(_read(home)[0], last, "2026-10-22T14:02:00+00:00")
+    (home / file).write_text(text)
+    first = _unread(_map(home))
+    inventory, adapters = _read(home)
+    kept = keep_last_good(inventory, last, "2026-10-22T14:05:00+00:00")
+    assert any(i.stale_at for i in kept.items)
+    assert _unread(library_map(kept, adapters, None)) == first
+    assert list(first) == clients
+
+
+def test_a_client_not_read_at_all_has_no_file_to_name(tmp_path):
+    answer = _map(build_demo_home(tmp_path, "medium"), broken="cursor")
+    cursor = next(c for c in answer["clients"] if c["id"] == "cursor")
+    assert (cursor["state"], cursor["words"]) == ("unreadable", "Could not read")
+    assert "unread" not in cursor

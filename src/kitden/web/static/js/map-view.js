@@ -172,7 +172,7 @@ function blockParts(block, { tile }) {
 // the last whole (its own parts, with no count), a thin edge under a stack of one card, the left port
 // of its first card, and a pill "+N" for the cards under them. On a lit stack a card off the path is
 // `unlit`, the port is the first lit card's, and the pill counts the lit cards ("3 of 55"; a stack of
-// one needs none).
+// one needs none) or what a search found ("115 matches").
 function stackParts(place, front, byId, { tile }) {
   const cards = front.cards.map((id) => byId.get(id)).filter(Boolean);
   const look = (base, card) => (front.count && !front.lit.has(card.id) ? `${base} unlit` : base);
@@ -198,7 +198,7 @@ function stackParts(place, front, byId, { tile }) {
   const first = cards.find((card) => front.lit.has(card.id)) || cards[0];
   const left = first.ports && first.ports.left;
   if (left) parts.push(quiet(el("span", ["port l", left !== true && left].filter(Boolean).join(" "))));
-  const pill = front.count && place.holds.length > 1 ? front.words : place.more && `+${place.more}`;
+  const pill = front.count && (front.hits || place.holds.length > 1) ? front.words : place.more && `+${place.more}`;
   if (pill) parts.push(quiet(el("span", "stack-pill", pill)));
   return parts;
 }
@@ -242,7 +242,7 @@ function collapseParts(place) {
 // What a stack's parts depend on: its pill, its size, and the words of the cards it draws and whether
 // each is lit.
 function stackKey(place, front, byId) {
-  return JSON.stringify([place.kind, place.more, place.h, place.cardH, front.count, front.cards.map((id) => [wordsKey(byId.get(id) || {}), front.lit.has(id)])]);
+  return JSON.stringify([place.kind, place.more, place.h, place.cardH, front.words, front.cards.map((id) => [wordsKey(byId.get(id) || {}), front.lit.has(id)])]);
 }
 
 // Everything a block's parts depend on (its tile too), as one key: they are drawn again only when
@@ -411,6 +411,8 @@ export function drawSoon(run, { frame = requestAnimationFrame, wait = 120 } = {}
 // reading order, and one ×. aimAgain() has the × say again what it does, as the hooks say now.
 // A non-empty `lit` (the blocks and "from>to" links on the path of the selection) dims all else; a
 // stack on the path brings its lit cards to its front and counts them (map.js stackFront).
+// A stack whose own id is in `found` brings its matches to the front and its pill counts them; a
+// caller that passes no stack id, as the Gateway, keeps its stacks as they were.
 // When `selected` is a block, each lit link that is not a bypass line gets an accent line, in 180 ms;
 // letting go takes it away in 160 ms. When `selected` is a link's key, that link is picked: it keeps
 // its × and gets no accent line. glance(lit | null) lights a path the same way with no accent line,
@@ -455,6 +457,7 @@ export function mapView({ tile, onOpen, onSelect, onFold, onEmpty, onHover, link
   let wait = 0; // the timer that ends it
   let selecting = false; // the last draw selected something
   let drawnLit = new Set(); // what the last draw lit
+  let drawnFound = null; // the ids its search found, or null
   let glanced = null; // what a glance lights (while nothing is selected)
   let hovered = null; // the block under the pointer, as the page was told
   const moving = new Set(); // the blocks with a move
@@ -646,10 +649,12 @@ export function mapView({ tile, onOpen, onSelect, onFold, onEmpty, onHover, link
     syncCount(item, counting ? block : null, open.has(place.id));
   }
 
-  // A stack's cards, and what it says, as `lit` (all that lights) leaves them.
+  // A stack's cards, and what it says, as `lit` (all that lights), their warnings and the last draw's
+  // search leave them. The search counts on a stack only when it names the stack too.
   function fillStack(item, place, lit, byId) {
-    const front = stackFront(place, lit);
-    const said = stackSaid(place, front, (id) => byId.get(id)?.name || "");
+    const warnsOf = (id) => byId.get(id)?.warns || [];
+    const front = stackFront(place, lit, new Set(place.holds.filter((id) => warnsOf(id).length)), drawnFound && drawnFound.has(place.id) ? drawnFound : null);
+    const said = stackSaid(place, front, (id) => byId.get(id)?.name || "", warnsOf);
     item.node.title = said;
     item.node.setAttribute("aria-label", said);
     const words = stackKey(place, front, byId);
@@ -1177,6 +1182,7 @@ export function mapView({ tile, onOpen, onSelect, onFold, onEmpty, onHover, link
     selecting = selected !== null;
     if (selecting || lit.size) glanced = null;
     drawnLit = lit;
+    drawnFound = found && found.matches;
     const shown = withStacks(glanced || lit, layout);
     box.classList.toggle("focus", shown.size > 0);
     folds = foldable(model);

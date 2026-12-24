@@ -95,10 +95,10 @@ function leaveThen(node, land) {
   animateTo(node, keyframes, { dur: 120, ease: "ease-in", fill: "forwards" }).then(done);
 }
 
-// The chip in the search box says how many blocks the search lights on the page shown (`found`, from
-// map.js shownFound; null for no search). It is a live region: its words are set only when they
-// change, so a redraw is quiet. The page draws it with each draw of the place, and the map when it
-// draws again in place, or turns a page.
+// The chip in the search box says how many blocks the search found (`found`; null for no search): on
+// the Gateway those on the page shown (map.js shownFound), in the Library those on any page. It is a
+// live region: its words are set only when they change, so a redraw is quiet. The page draws it with
+// each draw of the place, and the map when it draws again in place, or turns a page.
 export function drawChip(found) {
   const chip = $("#find-chip");
   const words = findChip(found) || "";
@@ -134,6 +134,7 @@ export function cut(a, b) {
 }
 
 // `scroll` is false for a draw that opens an item: the item comes into view, not a match.
+// Lit cards decide; matched stacks only when no card is lit.
 export function revealMatch(place, box, text, { scroll = true } = {}) {
   if (!text) {
     revealed.key = "";
@@ -141,7 +142,9 @@ export function revealMatch(place, box, text, { scroll = true } = {}) {
   }
   const key = `${place}\n${text}`;
   if (revealed.key === key || !box || !box.isConnected) return;
-  const lit = [...box.querySelectorAll(".block.found")];
+  const found = [...box.querySelectorAll(".block.found")];
+  const cards = found.filter((node) => !node.classList.contains("stack"));
+  const lit = cards.length ? cards : found;
   if (!lit.length) return;
   revealed.key = key;
   if (!scroll || lit.some((node) => seenPart(node))) return;

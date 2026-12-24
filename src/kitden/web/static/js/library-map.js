@@ -5,7 +5,7 @@
 // plugin or a skill drags onto a client (map-drag.js), which only adds a row to the tray.
 import { offLine } from "./clients-choice.js";
 import { $, button, cutName, el, icon, joinWords, pageWaits, plural, reportError } from "./dom.js";
-import { findIn, focusAfter, foldable, foldStep, groupsWith, layoutTree, linkKey, litFor, litFrom, newCards, pagesNow, pagesWith, shownFound } from "./map.js";
+import { findIn, focusAfter, foldable, foldStep, groupsWith, layoutTree, linkKey, litFor, litFrom, newCards, pagesNow, pagesWith } from "./map.js";
 import { aimClient, aimWords, covered, dropOnClient, flyGhost, follow, liftGhost, mapArea, moveGhost, pointOf, startDrag } from "./map-drag.js";
 import { bringInSight, drawChip, floatingNow, revealMatch, scrolls } from "./map-page.js";
 import { compareTree, differing, keepTree, nextPair } from "./library-compare.js";
@@ -47,7 +47,8 @@ const INSIDE_KINDS = [
 const BUILT_IN_GROUP = "group:built_in_codex";
 const ROW_LABELS = { skill: { icon: "sparkles", words: "Skill" }, hook: { icon: "webhook", words: "Hook" } };
 // The clients' lamps: green while it loads something ("5 plugins · 62 skills", or "Via Claude
-// Code"), none where Kitden could not read it, grey otherwise.
+// Code"), none where Kitden could not read it, grey otherwise. A file Kitden could not read
+// makes it amber (clientBlock).
 const CLIENT_LAMPS = { on: "on", via: "on", unreadable: null };
 // What drags onto a client, and what a drop adds there for all projects.
 const INSTALLS = { plugin: "plugin.install", skill: "skill.install" };
@@ -85,29 +86,45 @@ export function lampOf(item) {
   return states.includes("unknown") ? "unk" : "off";
 }
 
-// Each card has one name in the address, `sel: { kind, name }`, from its own data only: a neighbour
-// or a new order never changes it. A preview card has none.
+// The server's line about copies, without the colon that leads to their list.
+export const copySay = (one) => one.say.replace(/:$/, "");
+
+// What an item's card warns about: what a client loads more than once, in the server's words, then
+// each client whose copy needs a review. [] with neither.
+export const warnsOf = (item) => [
+  ...Object.values(item.copies || {}).map(copySay),
+  ...Object.keys(item.review || {}).map((client) => `${STATE_WORDS.review} in ${CLIENT_NAMES[client]}`),
+];
+
+// A client with a file that could not be read says which in place of its counts, and has the amber
+// lamp; its `state` stays On, Off or Unknown.
 function clientBlock(client) {
+  const { unread } = client;
   const lamp = client.state in CLIENT_LAMPS ? CLIENT_LAMPS[client.state] : "off";
-  return { id: `client:${client.id}`, column: "clients", kind: "client", name: client.name, meta: client.words, lamp, state: lamp ? (lamp === "on" ? "on" : "off") : "unk", stateInMeta: true, client: client.id, sel: { kind: "client", name: client.id }, ports: { right: true } };
+  return { id: `client:${client.id}`, column: "clients", kind: "client", name: client.name, meta: unread ? unread.words : client.words, lamp: unread ? "warn" : lamp, state: lamp ? (lamp === "on" ? "on" : "off") : "unk", stateInMeta: true, client: client.id, sel: { kind: "client", name: client.id }, ports: { right: true } };
 }
 
 // A plugin card says how many things Kitden read inside it, and has their count in its badge; with
 // nothing read it says its state. A skill or a hook is a slim row with its kind word. In a project,
-// "This project" marks an item whose state there comes from the project's own settings.
+// "This project" marks an item whose state there comes from the project's own settings. One that
+// warns has the amber lamp, and its words in `warns`; its `state` stays On, Off or Unknown.
 function itemBlock(item, group) {
-  const lamp = lampOf(item);
-  const block = { id: `item:${item.id}`, column: "plugins", parent: group, kind: item.kind, name: item.name, lamp, state: lamp, item, sel: itemSel(item, group), ports: { left: true }, drags: item.kind in INSTALLS };
+  const state = lampOf(item);
+  const warns = warnsOf(item);
+  const block = { id: `item:${item.id}`, column: "plugins", parent: group, kind: item.kind, name: item.name, lamp: warns.length ? "warn" : state, state, item, sel: itemSel(item, group), ports: { left: true }, drags: item.kind in INSTALLS };
+  if (warns.length) block.warns = warns;
   if (decidedHere(item)) block.tag = ORIGIN_WORDS.override;
   if (item.kind !== "plugin") return { ...block, h: ROW_H, label: ROW_LABELS[item.kind] };
   // A plugin that shows its own name is still found by its id, without its marketplace.
   block.lookup = String(item.plugin || "").split("@")[0];
   const counted = typeof item.count === "number";
-  Object.assign(block, { meta: counted ? plural(item.count, "item", "items") : STATE_WORDS[lamp], stateInMeta: !counted });
+  Object.assign(block, { meta: counted ? plural(item.count, "item", "items") : STATE_WORDS[state], stateInMeta: !counted });
   if (counted && item.count > 0) Object.assign(block, { count: item.count, unit: "item", ports: { left: true, right: true } });
   return block;
 }
 
+// Each card has one name in the address, `sel: { kind, name }`, from its own data only: a neighbour
+// or a new order never changes it. A preview card has none.
 // An item's name in the address: a plugin's full id, else its own name. A skill built into Codex has
 // a kind of its own, since it can stand beside your skill of the same name.
 function itemSel(item, group) {
@@ -470,7 +487,7 @@ export function letGoForAddress(next) {
 }
 
 // Draws the Map under the page head (`head`, library.js): the scope bar, the map and the hint line,
-// and the filter in the top search box. It returns what the top search lights, for the chip
+// and the filter in the top search box. It returns every match on any page, for the chip
 // (chipFound), or null.
 // `switched`: Map | List brought it, so it comes in as one piece instead of its entrance. `rows`:
 // the List's plain rows of the project shown, which the filter reads (null while they are read).
@@ -814,24 +831,27 @@ function pairLit(model, pair) {
   return lit;
 }
 
-// What the map lights for a search: its matches, and a folded plugin that holds one (it stays
-// folded: one plugin opens at a time, by a press).
-function foundOnMap(found) {
-  if (!found) return null;
-  const matches = new Set(found.matches);
+// The cards a search counts: each block that matches, and a plugin for its parts, once.
+function matchedCards(found) {
+  const ids = new Set();
   for (const block of onMap.model.blocks) {
-    if (block.kind === "part" && found.matches.has(block.id)) matches.add(`item:${block.plugin.id}`);
+    if (found.matches.has(block.id)) ids.add(block.kind === "part" ? `item:${block.plugin.id}` : block.id);
   }
-  return { ...found, matches };
+  return ids;
 }
 
-// What the chip counts (app.js): what lights on the page shown, with a plugin card once however many
-// of its parts match, open or folded. A match on another page is not counted.
-function chipFound(found) {
+// What the map lights for a search: its matches, a folded plugin that holds one (it stays folded:
+// one plugin opens at a time, by a press), and each stack that holds a card that counts.
+function foundOnMap(found) {
   if (!found) return null;
-  const parts = new Set(onMap.model.blocks.filter((block) => block.kind === "part").map((block) => block.id));
-  const lit = { ...found, matches: new Set([...foundOnMap(found).matches].filter((id) => !parts.has(id))) };
-  return shownFound(lit, onMap.layout);
+  const cards = matchedCards(found);
+  const stacks = onMap.layout.blocks.filter((at) => at.kind === "stack" && at.holds.some((id) => cards.has(id)));
+  return { ...found, matches: new Set([...found.matches, ...cards, ...stacks.map((at) => at.id)]) };
+}
+
+// What the chip counts (app.js): every card that matches, on any page.
+function chipFound(found) {
+  return found && { ...found, matches: matchedCards(found) };
 }
 
 function newMap() {

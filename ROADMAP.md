@@ -1,6 +1,6 @@
 # Kitden roadmap
 
-Last updated: 2026-12-23
+Last updated: 2026-12-24
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
@@ -12,6 +12,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 - **A link to one Library item:** the Library map keeps the open item in the address, so a reload, Back
   and a copied link open it again while no comparison and no filter is on, and links from the other pages
   open it on the map (#405).
+- **The Library map says what needs a look:** an amber dot marks a skill that loads twice or needs a
+  review and a client whose file could not be read, and a search counts every match (#406).
 
 ### 2.1.0
 

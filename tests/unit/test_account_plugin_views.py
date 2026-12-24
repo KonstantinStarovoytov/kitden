@@ -7,7 +7,12 @@ from pathlib import Path
 import pytest
 
 from kitden.changes.actions import plugin_steps, skill_rule_steps
-from kitden.clients.claude_code import ACCOUNT_PLUGIN_HINT, ACCOUNT_REQUIRED_HINT
+from kitden.clients.claude_code import (
+    ACCOUNT_HINT,
+    ACCOUNT_PLUGIN_HINT,
+    ACCOUNT_REQUIRED_HINT,
+    NO_SYNC_OFF,
+)
 from kitden.model import Enabled, ItemKind, Scope
 from kitden.system import claude_desktop_dir
 from kitden.views import words
@@ -118,6 +123,27 @@ def test_the_list_puts_the_accounts_rows_in_that_group(home):
     assert garden["cells"]["codex"]["reason"] == words.ACCOUNT_ONLY_CLAUDE
     assert garden["cells"]["cursor"]["reason"] == words.ACCOUNT_ONLY_CLAUDE
     assert {p["name"] for p in garden["parts"]} == {"planting", "rivals", "scout", "seed-catalog"}
+
+
+def test_the_map_lists_what_the_account_keeps_under_claude_code(home):
+    settings: dict = {"enabledPlugins": {"old@synced": True, "gone@synced": False}}
+    path = home / ".claude/settings.json"
+    path.write_text(json.dumps(settings))
+    clients = {c["id"]: c for c in library_map(*read(home), None)["clients"]}
+    # garden has a card of its own, so it is not here.
+    assert clients["claude_code"]["account"] == [
+        {"name": "Claude account plugins and connectors", "line": f"Unknown · {ACCOUNT_HINT}"},
+        {"name": "gone", "line": f"Off · {ACCOUNT_HINT}"},
+        {"name": "old", "line": f"On · {ACCOUNT_HINT}"},
+    ]
+    assert "account" not in clients["codex"] and "account" not in clients["cursor"]
+
+    # A hint that says the state already is the whole line.
+    path.write_text(json.dumps({**settings, "syncClaudeAiPlugins": False}))
+    claude = next(c for c in library_map(*read(home), None)["clients"] if c["id"] == "claude_code")
+    lines = {row["name"]: row["line"] for row in claude["account"]}
+    assert lines["old"] == NO_SYNC_OFF
+    assert NO_SYNC_OFF.startswith("Off: syncClaudeAiPlugins is false, ")
 
 
 def test_turning_it_off_for_all_projects_writes_its_key_in_the_users_settings(home):

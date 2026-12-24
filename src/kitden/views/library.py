@@ -18,15 +18,15 @@ from kitden.changes.actions import (
     SKILL_INSTALL,
     add_refusals,
 )
-from kitden.clients.base import REMOVE_DIRECT, SETUP_NAME, found_columns, is_direct_entry, is_home
+from kitden.clients.base import REMOVE_DIRECT, SETUP_NAME, found_columns, is_direct_entry
 from kitden.clients.claude_account import FROM_APP
 from kitden.model import CLIENT_WORDS, CLIENTS, ClientStatus, Item, ItemKind, Scope, _hash
 from kitden.views.catalog import catalog, search
 from kitden.views.effective import effective_view
 from kitden.views.findings import group_of
-from kitden.views.library_map import ACCOUNT, cursor_imports, library_map
+from kitden.views.library_map import ACCOUNT, cursor_imports, library_map, unread_places
 from kitden.views.load_map import MARKS, Row, load_map
-from kitden.views.match import Copies, catalog_keys, plugin_copies, plugin_keys, source_keys
+from kitden.views.match import Copies, other_skill, plugin_copies
 from kitden.views.skills import project_skills, skill_catalog
 from kitden.views.tasks import skill_tasks
 from kitden.views.words import (
@@ -534,17 +534,13 @@ def _not_this_skill(
     """A plugin's skill against the client's own of that name: when they share no files and no
     plugin, the client has another skill, so its cell needs review. A part of this plugin is
     this skill without reading its files."""
-    on = [c for c, cell in cells.items() if cell["state"] == "on" and cell["items"]]
-    if not on or skill["plugin"] is None:
-        return
-    keys = None
-    for client in on:
-        theirs = [items[i] for i in cells[client]["items"] if i in items]
-        if f"plugin:{skill['plugin']}" in frozenset().union(*map(plugin_keys, theirs)):
-            continue
-        keys = keys or catalog_keys(skill)
-        if keys.isdisjoint(frozenset().union(*(source_keys(i, copies) for i in theirs))):
-            cells[client].update(state="review", reason=NOT_SAME)
+    held = {
+        c: [items[i] for i in cell["items"] if i in items]
+        for c, cell in cells.items()
+        if cell["state"] == "on" and cell["items"]
+    }
+    for client in other_skill(skill, held, copies):
+        cells[client].update(state="review", reason=NOT_SAME)
 
 
 def _no_skill_place(adapters, project: str | None) -> dict[str, str]:
@@ -646,32 +642,12 @@ def _unread_cells(rows: list[dict], by_key: dict[str, Row], columns: list[str], 
 
 
 def _read_notes(inventory, project: str | None, homes: list[Path]) -> list[str]:
-    """One line per file Kitden could not read in this view. A file inside known projects
-    belongs to the deepest one and shows only when it is picked; the home folder is not a
-    project here, as its own files are the user's. A client not read at all has no line (its
-    column says it), nor a file whose items are kept from the last good read (its cells say it).
-    """
+    """One line per file Kitden could not read in this view (`unread_places`). A client not read
+    at all has no line (its column says it), nor a file whose items are kept from the last good
+    read (its cells say it)."""
     kept = {i.source.path for i in inventory.items if i.stale_at}
-    lines: list[str] = []
-    for problem in inventory.problems:
-        if not problem.path or problem.path in kept:
-            continue
-        line = NOT_SHOWN.format(Path(problem.path).name)
-        if problem_project(inventory, problem.path, homes) in (None, project) and line not in lines:
-            lines.append(line)
-    return lines
-
-
-def problem_project(inventory, path: str, homes: list[Path]) -> str | None:
-    """The known project a file Kitden could not read belongs to: the deepest one it is
-    inside, or None when it is inside none. The home folder is not a project here, as its own
-    files are the user's."""
-    inside = [
-        p.path
-        for p in inventory.projects
-        if Path(path).is_relative_to(p.path) and not any(is_home(Path(p.path), h) for h in homes)
-    ]
-    return max(inside, key=lambda f: len(Path(f).parts)) if inside else None
+    places = [p.path for p in unread_places(inventory, project, homes) if p.path not in kept]
+    return list(dict.fromkeys(NOT_SHOWN.format(Path(path).name) for path in places))
 
 
 def _add_file(adapters, client: str, add: dict, project: str | None) -> str | None:

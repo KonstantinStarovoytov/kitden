@@ -4,7 +4,7 @@ import { test } from 'node:test';
 // gateway.js (for its columns) needs only this from a browser to load.
 globalThis.matchMedia = () => ({ matches: false });
 delete globalThis.navigator;
-const { CAPTION_H, GAP, NARROW_GAP, blockOrder, collapseGroup, drawPlan, focusAfter, foldStep, enterDelays, findChip, findIn, foldable, groupOfStack, groupsWith, isNarrow, newCards, keepFolded, layoutTree, linkClass, linkDashed, linkKey, linkPath, litFrom, litPath, midPoint, pagesNow, pressCount, pressStack, shownFound, stackFront, stackOf, stackSaid, toggleOpen, turnWords, unfoldDelays, wideWidth, withStacks } = await import('../../src/kitden/web/static/js/map.js');
+const { CAPTION_H, GAP, NARROW_GAP, blockLabel, blockOrder, collapseGroup, drawPlan, focusAfter, foldStep, enterDelays, findChip, findIn, foldable, groupOfStack, groupsWith, isNarrow, newCards, keepFolded, layoutTree, linkClass, linkDashed, linkKey, linkPath, litFrom, litPath, midPoint, pagesNow, pressCount, pressStack, shownFound, stackFront, stackOf, stackSaid, toggleOpen, turnWords, unfoldDelays, wideWidth, withStacks } = await import('../../src/kitden/web/static/js/map.js');
 const { cutName } = await import('../../src/kitden/web/static/js/dom.js');
 const { GATEWAY_COLUMNS } = await import('../../src/kitden/web/static/js/gateway.js');
 
@@ -792,6 +792,42 @@ test('a lit stack says how many of its cards are on the path, and which ones it 
   assert.equal(said(['b', 'c', 'd', 'e']), 'Open Things. 4 of 5 linked: B, C, D and 1 more');
 });
 
+test('a card with a warning comes to the front of its stack, last of the cards that light or of all', () => {
+  const front = (lit, warns) => { const f = stackFront(pile('a', 'b', 'c', 'd', 'e'), new Set(lit), new Set(warns)); return [f.cards, f.words]; };
+  assert.deepEqual(front([], ['e']), [['a', 'b', 'e'], '']);
+  assert.deepEqual(front([], ['a']), [['b', 'c', 'a'], '']);
+  assert.deepEqual(front([], ['b', 'c', 'd', 'e']), [['b', 'c', 'd'], '']);
+  assert.deepEqual(front(['a', 'b'], ['e']), [['c', 'a', 'b'], '2 of 5']);
+  assert.deepEqual(front(['a', 'b', 'c', 'd'], ['d']), [['a', 'b', 'd'], '4 of 5']);
+});
+
+test('a stack says the warnings of the cards it shows, and how many more it holds', () => {
+  const said = (lit, warns) => {
+    const s = pile('a', 'b', 'c', 'd', 'e');
+    return stackSaid(s, stackFront(s, new Set(lit), new Set(Object.keys(warns))), (id) => id.toUpperCase(), (id) => warns[id] || []);
+  };
+  const twice = ['Cursor loads it twice'];
+  assert.equal(said([], { e: twice }), 'Open Things. E: Cursor loads it twice');
+  assert.equal(said([], { e: [...twice, 'Needs review in Codex'] }), 'Open Things. E: Cursor loads it twice, Needs review in Codex');
+  // E is not among the cards shown.
+  assert.equal(said(['a', 'b'], { e: twice }), 'Open Things. 2 of 5 linked: A, B');
+  assert.equal(said(['e'], { e: twice }), 'Open Things. 1 of 5 linked: E. E: Cursor loads it twice');
+  const review = ['Needs review in Codex'];
+  assert.equal(said([], { b: twice, c: review, d: twice, e: review }), 'Open Things. B: Cursor loads it twice. C: Needs review in Codex. D: Cursor loads it twice and 1 more');
+});
+
+test("a search's matches come to a stack's front in place of the lit cards, and are counted as matches", () => {
+  const s = pile('a', 'b', 'c', 'd', 'e');
+  const front = stackFront(s, new Set(['a']), new Set(), new Set(['d', 'e']));
+  assert.deepEqual([front.cards, [...front.lit], front.count, front.words, front.hits], [['a', 'd', 'e'], ['d', 'e'], 2, '2 matches', true]);
+  assert.equal(stackSaid(s, front, (id) => id.toUpperCase()), 'Open Things. 2 matches: D, E');
+  assert.equal(stackFront(s, new Set(), new Set(), new Set(['b'])).words, '1 match');
+  // A match with a warning stands last among the matches.
+  assert.deepEqual(stackFront(s, new Set(), new Set(['b', 'c']), new Set(['b', 'd', 'e'])).cards, ['d', 'e', 'b']);
+  // A search that finds none of its cards leaves it as it is without one.
+  assert.deepEqual(stackFront(s, new Set(['a']), new Set(), new Set(['z'])), stackFront(s, new Set(['a'])));
+});
+
 test('a path moves no block and turns no page: the stacks of a page keep their place, cards and name', () => {
   const m = model(0, 12, FOLDS);
   const l = layoutTree(m, { spread: spreadOut(), pages: new Map([['group:outside', 1]]), ...WIDE });
@@ -872,4 +908,11 @@ test('focus after a press: the stack while it shows, else the first block shown,
   assert.equal(focusAfter(layoutTree(m, WIDE), 'collapse:group:outside'), 'stack:group:outside:all');
   // A group that does not fold goes back to its first card.
   assert.equal(focusAfter(onPage(model(0, 12), 0), 'collapse:group:outside'), 'outside:move:docs');
+});
+
+test('a card says its warnings before its state, and each once', () => {
+  assert.equal(blockLabel({ name: 'release-notes', label: { words: 'Skill' }, warns: ['Cursor loads it 3 times'], state: 'on' }), 'release-notes, Skill, Cursor loads it 3 times, On');
+  // In a comparison the second line can say one of them already.
+  const both = { name: 'release-notes', meta: 'Needs review in Codex', warns: ['Cursor loads it 3 times', 'Needs review in Codex'], state: 'on' };
+  assert.equal(blockLabel(both), 'release-notes, Needs review in Codex, Cursor loads it 3 times, On');
 });

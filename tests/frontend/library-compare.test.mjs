@@ -34,11 +34,20 @@ test('a client that cannot be compared is selected alone and never joins a pair'
 
 test('words only where a line cannot say it', () => {
   const pair = [CC, CX];
-  const say = (cells, inside = false) => pairWords({ cells, inside }, pair, NAMES);
+  const say = (cells, inside = false, review = {}) => pairWords({ cells, inside }, pair, NAMES, review);
+  const other = 'Same name, another source.';
   assert.equal(say({ claude_code: cell('on'), codex: cell('none') }), null);
   assert.equal(say({ claude_code: cell('on'), codex: cell('off') }), 'Off in Codex');
   assert.equal(say({ claude_code: cell('unk'), codex: cell('on') }), 'Not known in Claude Code');
-  assert.equal(say({ claude_code: cell('review'), codex: cell('on') }), 'Needs review in Claude Code');
+  // A review is the card's own word: the reply's cell alone says nothing.
+  assert.equal(say({ claude_code: cell('review'), codex: cell('on') }, false, { claude_code: other }), 'Needs review in Claude Code');
+  assert.equal(say({ claude_code: cell('review'), codex: cell('on') }), null);
+  assert.equal(say({ claude_code: cell('on'), codex: cell('on') }, false, { codex: other, claude_code: other }), 'Needs review in Claude Code');
+  // One client off and the other in review: the first of the pair is said.
+  assert.equal(say({ claude_code: cell('off'), codex: cell('on') }, false, { codex: other }), 'Off in Claude Code');
+  // The same client: the card's review wins over the cell of a reply that is older.
+  assert.equal(say({ claude_code: cell('on'), codex: cell('off') }, false, { codex: other }), 'Needs review in Codex');
+  assert.equal(say({ claude_code: cell('unk'), codex: cell('on') }, false, { claude_code: other }), 'Needs review in Claude Code');
   assert.equal(say({ claude_code: cell('off'), codex: cell('unk') }), 'Off in Claude Code');
   assert.equal(say({ claude_code: cell('on'), codex: cell('on') }, true), 'Differs inside');
 });

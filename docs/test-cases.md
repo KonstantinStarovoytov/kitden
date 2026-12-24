@@ -527,7 +527,7 @@ How to read it:
 
 ## Library
 
-107 cases with a test · 8 with no test yet.
+112 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -2162,6 +2162,96 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup: the project atlas has its own skill-installer; Codex has one built in | — |
 | 2 | Turn the built-in one **Off** for all projects; **Apply**; pick atlas; open **Changes**; click the row; **See it on the map** | The built-in card is selected; its Details open; the address says `sel=built_in:skill-installer` |
 | 3 | Press the project's card; reload | The project's card is selected, with its own Details; the address says `sel=skill:skill-installer` |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>The map says what is so</b> · 5</summary>
+
+<details>
+<summary>L146. A card with a warning has an amber lamp</summary>
+
+**Why:** the map would show a skill as fine while the List warns about it<br>
+**Test:** `test_library_says.py::test_a_card_with_a_warning_has_an_amber_lamp`, `test_library_says.py::test_a_review_the_list_shows_is_amber_on_the_map`, `test_library_says.py::test_a_warning_is_said_once_wherever_details_open`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: release-notes in `~/.claude/skills`, `~/.cursor/skills` and `~/.agents/skills`, each with other text | — |
+| 2 | Open the Library map; open **Your skills** | The lamp of release-notes is amber; a screen reader hears "Cursor loads it 3 times, Needs review in Codex"; brandkit's lamp is not amber |
+| 3 | Press release-notes | Details start with "Cursor loads it 3 times. Same name, another source.", then Cursor's three copies; State says "On in Claude Code, Cursor · Needs review in Codex" |
+| 4 | Put another brainstorming in `~/.agents/skills`; **Rescan**; press its card | Its lamp is amber; Details start with "Same name, another source."; State says "Needs review in Codex, Cursor" |
+| 5 | Close Details; press **Claude Code**, then **Codex** | brainstorming stays, amber, and says "Needs review in Codex" |
+| 6 | Open release-notes from the List, then from Context | Both times its Details say the warning once, above Cursor's copies |
+
+</details>
+
+<details>
+<summary>L147. A folded stack shows its warned card</summary>
+
+**Why:** a warning inside a folded stack would stay unseen until the stack is opened<br>
+**Test:** `test_library_says.py::test_a_folded_stack_shows_its_warned_card`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: release-notes in `~/.claude/skills`, `~/.cursor/skills` and `~/.agents/skills`, each with other text | — |
+| 2 | Open the Library map | The stack **Your skills** shows brandkit, code-review and, whole, release-notes with an amber lamp; a screen reader hears "release-notes: Cursor loads it 3 times, Needs review in Codex" |
+| 3 | Press **Claude Code** | Its own cards are in front, release-notes last; the stack's pill counts all of them |
+| 4 | Press Escape | The stack is as before, release-notes whole |
+
+</details>
+
+<details>
+<summary>L148. A client says which file could not be read</summary>
+
+**Why:** with a broken settings file the map would say a client loads nothing, or count what it does not load<br>
+**Test:** `test_library_says.py::test_a_client_says_which_file_could_not_be_read`, `test_library_unread.py::test_a_file_broken_from_the_start_claims_nothing`, `test_library_unread.py::test_two_long_places_fit_in_details`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library map; write `= broken` in `~/.codex/config.toml`; **Rescan** | Codex's card says "Could not read config.toml" with an amber lamp; no other client's lamp is amber |
+| 2 | Press **Codex** | Details start with "Could not read config.toml."; there is no count under the name |
+| 3 | Put the file back; **Rescan** | The counts and the green lamp are back |
+| 4 | Write `{` in `~/.claude/settings.json`; **Rescan**; open Claude Code's Details, then Cursor's | Both cards are amber; no Details say "On:", "Nothing loaded", "Nothing yet" or "Loads in"; Cursor's rows are there, pr-review among them |
+| 5 | The same with atlas picked | The same |
+| 6 | All projects, in a window 390 px wide; press **Cursor** | The card says "Could not read settings.json"; no Details open |
+| 7 | Wide again; put the file back; **Rescan**; press **Cursor** | "Loads in every project" with two plugins, superpowers and ui-kit |
+| 8 | Break `~/.claude/settings.json` before Kitden starts; open both Details | As in step 4 |
+| 9 | Break the settings of a project whose folder has a long name too; pick it at 1024 px; press **Claude Code** | The card says "Could not read settings.json and 1 more"; Details name both places, and nothing runs out of them |
+
+</details>
+
+<details>
+<summary>L149. Claude Code lists the account's plugins</summary>
+
+**Why:** what the Claude account adds has no card, so the map would not say that it exists<br>
+**Test:** `test_library_says.py::test_claude_code_lists_the_accounts_plugins`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library map; press **Claude Code** | Under "From your Claude account": "Claude account plugins and connectors", "Unknown · Stored in your Claude account." |
+| 2 | Look at the map | No card has that name |
+
+</details>
+
+<details>
+<summary>L150. A search counts every match</summary>
+
+**Why:** the count would leave out the matches on other pages, and a stack would not say that it holds some<br>
+**Test:** `test_library_search.py::test_a_search_counts_every_match`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library map on the large sample; type bench-skill in the search box | The chip says "120 matches"; five cards are lit; the stack below says "115 matches", and the name on its first strip ends before that |
+| 2 | Point at **Claude Code**, then away | The stack says the same, also to a screen reader |
+| 3 | Press the stack | The chip still says "120 matches"; the lit cards and the stacks' counts make 120 |
+| 4 | Clear the search box | No chip; the stacks say "+N" again |
 
 </details>
 
