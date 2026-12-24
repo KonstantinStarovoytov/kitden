@@ -1,8 +1,17 @@
+import json
 import os
 from pathlib import Path
 
+import pytest
+
 from kitden.clients.claude_code import ClaudeCodeAdapter
-from kitden.clients.cursor import INSTALLED_PREFIX, MAX_SKILL_DEPTH, REACTIVE_KEY, CursorAdapter
+from kitden.clients.cursor import (
+    IMPORT_HINT,
+    INSTALLED_PREFIX,
+    MAX_SKILL_DEPTH,
+    REACTIVE_KEY,
+    CursorAdapter,
+)
 from kitden.model import ItemKind, Scope, SourceKind, UnknownReason
 from tests.conftest import (
     all_text,
@@ -435,3 +444,160 @@ def test_local_plugins_are_listed_by_their_manifest_name(tmp_path, no_version):
         ("agent-kit", str(local / "inside"), "on"),
         ("folder-name", str(local / "folder-name"), "on"),
     }
+
+
+# Claude Code's plugins that Cursor loads, from its install records and `enabledPlugins`.
+
+PLUGIN = "linter@market"
+ON, OFF, NO_ENTRY = {PLUGIN: True}, {PLUGIN: False}, {}
+
+
+def _record(home, scope, folder=None, **fields):
+    where = {"projectPath": f"{home}/{folder}"} if folder else {}
+    return {"scope": scope, "installPath": str(home / "x"), **where, **fields}
+
+
+def _imported(tmp_path, no_version, records, user=NO_ENTRY, shared=None, local=None, flags=None):
+    """(scope, state, project) of each item Cursor has of PLUGIN. Cursor knows one folder,
+    work/site; `shared` and `local` are the `enabledPlugins` of its two settings files."""
+    home = make_home(tmp_path, FIXTURE)
+    write_cursor_fixture_state(home, {REACTIVE_KEY: flags or {}})
+    files = {
+        ".claude/plugins/installed_plugins.json": {"plugins": {PLUGIN: records(home)}},
+        ".claude/settings.json": {"enabledPlugins": user},
+        "work/site/.claude/settings.json": shared and {"enabledPlugins": shared},
+        "work/site/.claude/settings.local.json": local and {"enabledPlugins": local},
+    }
+    for name, data in files.items():
+        if data is not None:
+            (home / name).parent.mkdir(parents=True, exist_ok=True)
+            (home / name).write_text(json.dumps(data))
+    items = [
+        i for i in CursorAdapter(home, read_version=no_version).scan().items if i.name == PLUGIN
+    ]
+    assert len({i.id for i in items}) == len(items)
+    for item in items:
+        assert item.source.path == str(home / ".claude/plugins/installed_plugins.json")
+        assert (item.source.owner_client, item.change_hint) == ("claude_code", IMPORT_HINT)
+    return sorted(r[3:] for r in rows(items, home))
+
+
+USER_ON, USER_OFF = ("user", "on", None), ("user", "off", None)
+SITE_ON, SITE_OFF = ("project", "on", "work/site"), ("project", "off", "work/site")
+
+
+@pytest.mark.parametrize(
+    ("user", "expected"), [(ON, USER_ON), (OFF, USER_OFF), (NO_ENTRY, USER_OFF)]
+)
+def test_a_user_install_is_on_only_when_the_user_settings_say_true(
+    tmp_path, no_version, user, expected
+):
+    found = _imported(tmp_path, no_version, lambda h: [_record(h, "user")], user)
+    assert found == [expected]
+
+
+@pytest.mark.parametrize("scope", ["project", "local"])
+@pytest.mark.parametrize(
+    ("shared", "local", "expected"),
+    [
+        (ON, None, SITE_ON),
+        (None, ON, SITE_ON),
+        (None, None, SITE_OFF),
+        (OFF, None, SITE_OFF),
+        (ON, OFF, SITE_OFF),  # the local file wins
+    ],
+)
+def test_a_project_install_is_on_only_when_that_project_says_true(
+    tmp_path, no_version, scope, shared, local, expected
+):
+
+    def records(h):
+        return [_record(h, scope, "work/site")]
+
+    # The user's own `true` does not count: no user install.
+    found = _imported(tmp_path, no_version, records, ON, shared, local)
+    assert found == [expected]
+
+
+@pytest.mark.parametrize(
+    "records",
+    [
+        lambda h: [_record(h, "project", "work/gone")],  # a folder that is not on disk
+        lambda h: [_record(h, "project", "work/site", installPath=None)],
+        lambda h: [_record(h, "user", installPath=None)],
+        lambda h: [_record(h, "managed")],
+        lambda h: "broken",
+    ],
+)
+def test_an_install_cursor_does_not_load_gives_no_item(tmp_path, no_version, records):
+    assert _imported(tmp_path, no_version, records, ON, ON) == []
+
+
+@pytest.mark.parametrize("scope", ["project", "local"])
+def test_a_project_install_counts_in_a_folder_cursor_has_not_opened(tmp_path, no_version, scope):
+    settings = tmp_path / "home/work/other/.claude/settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text(json.dumps({"enabledPlugins": ON}))
+    found = _imported(tmp_path, no_version, lambda h: [_record(h, scope, "work/other/")])
+    assert found == [("project", "on", "work/other")]
+
+
+def test_a_project_path_may_end_with_a_slash(tmp_path, no_version):
+
+    def records(h):
+        return [_record(h, "project", "work/site/")]
+
+    assert _imported(tmp_path, no_version, records, shared=ON) == [SITE_ON]
+
+
+@pytest.mark.parametrize(
+    ("user", "shared", "expected"),
+    [
+        (ON, ON, [SITE_ON, USER_ON]),
+        (OFF, ON, [SITE_ON, USER_OFF]),
+        (ON, OFF, [SITE_OFF, USER_ON]),
+        (ON, None, [USER_ON]),  # the user install loads in the project too
+        (OFF, None, [SITE_OFF, USER_OFF]),
+    ],
+)
+def test_a_user_and_a_project_install_of_one_plugin(tmp_path, no_version, user, shared, expected):
+    def both(home):
+        return [_record(home, "user"), _record(home, "project", "work/site")]
+
+    assert _imported(tmp_path, no_version, both, user, shared) == expected
+
+
+def test_a_project_that_turns_a_user_plugin_off_has_it_off(tmp_path, no_version):
+    found = _imported(tmp_path, no_version, lambda h: [_record(h, "user")], ON, local=OFF)
+    assert found == [SITE_OFF, USER_ON]
+
+
+@pytest.mark.parametrize(
+    ("scope", "folder", "broken", "expected"),
+    [
+        ("user", None, ".claude/settings.json", ("user", "unknown", None)),
+        (
+            "project",
+            "work/site",
+            "work/site/.claude/settings.local.json",
+            ("project", "unknown", "work/site"),
+        ),
+    ],
+)
+def test_a_settings_file_kitden_cannot_read_leaves_the_state_unknown(
+    tmp_path, no_version, scope, folder, broken, expected
+):
+    _imported(tmp_path, no_version, lambda h: [_record(h, scope, folder)], ON, ON, ON)
+    home = tmp_path / "home"
+    (home / broken).write_text("{")
+    items = CursorAdapter(home, read_version=no_version).scan().items
+    assert [r[3:] for r in rows(items, home) if r[2] == PLUGIN] == [expected]
+
+
+def test_with_the_import_off_cursor_has_none_of_them(tmp_path, no_version):
+
+    def records(h):
+        return [_record(h, "user"), _record(h, "project", "work/site")]
+
+    off = {"importPluginsFromClaudeOnBoot": False}
+    assert _imported(tmp_path, no_version, records, ON, ON, flags=off) == []

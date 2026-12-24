@@ -394,7 +394,7 @@ export function afterParts(entries, action) {
 // An entry with a note (a client that would load a skill twice) gets its one line below.
 function afterLine(entries, action) {
   const { chips, notes } = afterParts(entries, action);
-  const box = el("div");
+  const box = el("div", "after-box");
   if (chips.length) {
     const line = el("div", "after");
     line.append(el("span", "note", "After:"));

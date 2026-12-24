@@ -234,7 +234,7 @@ def test_plugins_go_where_each_client_can_take_them(home):
         assert keys["plugin:linter@claude-plugins-official:codex"]["place"] == "all"
         assert {
             "name": "linter@claude-plugins-official",
-            "why": "Cursor loads Claude Code's plugins only when they are for all projects",
+            "why": "Cursor loads Claude Code's plugins",
         } in change["align"]["left_out"]
 
 

@@ -967,6 +967,8 @@ def _bulk(home: Path) -> None:
 
     installed_file = home / ".claude/plugins/installed_plugins.json"
     installed = json.loads(installed_file.read_text())
+    user_file = home / ".claude/settings.json"
+    user = json.loads(user_file.read_text())
     for n in range(30):
         name = f"plugin-{n:02d}"
         folder = home / ".claude/plugins/cache/bench-market" / name / "1.0.0"
@@ -975,7 +977,9 @@ def _bulk(home: Path) -> None:
         for skill in skills:
             _skill(folder / "skills", skill)
         installed["plugins"][f"{name}@bench-market"] = _record(folder, "1.0.0")
+        user["enabledPlugins"][f"{name}@bench-market"] = True  # as an install writes it
     _json(installed_file, installed)
+    _json(user_file, user)
 
     folders = (".claude/skills", ".agents/skills", ".cursor/skills")
     for n in range(120):

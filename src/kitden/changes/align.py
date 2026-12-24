@@ -26,15 +26,12 @@ from kitden.views.skills import (
     skill_loads,
     skills_by_path,
 )
-from kitden.views.words import SOURCE_BUILT_IN_CODEX, join_words, times
+from kitden.views.words import LOADS_PLUGINS, SOURCE_BUILT_IN_CODEX, join_words, times
 
 KINDS = (ItemKind.MCP_SERVER, ItemKind.PLUGIN, ItemKind.SKILL)
 # Under All projects MCP servers are left to the Gateway.
 ALL_KINDS = (ItemKind.PLUGIN, ItemKind.SKILL)
 NO_OFFER = "not in a marketplace on this computer"
-# Cursor loads Claude Code's user plugins (Include Third-Party Plugins and the import on), so it
-# has no plugin of its own to get; Add missing puts a Claude Code plugin into the project.
-CURSOR_VIA = "Cursor loads Claude Code's plugins only when they are for all projects"
 
 
 def _is_source(item: Item, client: str) -> bool:
@@ -92,7 +89,7 @@ def _build(
         if offer is None:
             raise ValueError(NO_OFFER)
         if client == "cursor" and imports:
-            raise ValueError(CURSOR_VIA)
+            raise ValueError(LOADS_PLUGINS)  # it has no plugin of its own to get
         if client not in offer["routes"]:
             raise ValueError(f"{CLIENT_WORDS[client]} cannot get it")
         return install_steps(adapters, offer, [client], into)

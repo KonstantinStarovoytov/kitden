@@ -17,10 +17,9 @@ import { addToTray, keyFor, onTray, takeOut, tray } from "./tray.js";
 
 export const LIBRARY_ADD_TITLE = "Add a plugin or skill";
 const FOOT = "Click to preview · drag onto a client";
-// Cursor takes no plugin from here (library-map.js): the foot says so while Cursor is found. A plugin
-// for one project does not reach Cursor, so it is said for all projects only.
+// Cursor takes no plugin from here (library-map.js): the foot says so while Cursor is found.
 const CURSOR_FOOT = "Cursor gets plugins through Claude Code";
-const footWords = () => (!state.project && (data.clients || []).some((c) => c.id === "cursor" && c.status === "found") ? `${FOOT} · ${CURSOR_FOOT}` : FOOT);
+const footWords = () => ((data.clients || []).some((c) => c.id === "cursor" && c.status === "found") ? `${FOOT} · ${CURSOR_FOOT}` : FOOT);
 const NO_MATCH = "No plugins or skills match.";
 const NONE = "No marketplace on this computer offers a plugin or skill.";
 const ADD_MARKETPLACE = "Add a marketplace…";

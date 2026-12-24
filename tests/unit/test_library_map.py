@@ -240,8 +240,9 @@ def test_a_project_rule_marks_here(tmp_path):
 
     here = _items(_map(home, str(atlas)))
     assert here["superpowers"]["by"]["claude_code"] == "off"
-    # Per client: Cursor gets superpowers through Claude Code; only Claude Code is decided here.
-    assert here["superpowers"]["here"] == {"claude_code": True, "cursor": False}
+    # Cursor follows the project's `enabledPlugins` too, but no skill rule: per client.
+    assert here["superpowers"]["by"]["cursor"] == "off"
+    assert here["superpowers"]["here"] == {"claude_code": True, "cursor": True}
     assert here["brandkit"]["by"]["claude_code"] == "off"
     assert here["brandkit"]["here"] == {"claude_code": True, "cursor": False}
     # What follows the shared setup carries no tag.
@@ -671,7 +672,7 @@ def test_turn_on_and_remove_never_act_on_a_projects_own_entry(tmp_path):
     off = _items(_map(home, website))["superpowers"]
     assert off["by"]["claude_code"] == "off"
     assert (off["can"]["on"], off["can"]["remove"], off["can"]["off"]) == ([], [], [])
-    assert off["can"]["project"] == ["claude_code"]
+    assert off["can"]["project"] == ["claude_code", "cursor"]
     # A project that turns on a plugin that is off for all projects: no Turn off, no Remove, no
     # x for that client either (they would act on the project's entry).
     atlas = home / "work/atlas"
@@ -1387,6 +1388,71 @@ def test_a_plugin_cursor_lacks_says_where_cursor_adds_it(tmp_path):
     can = items["test-helper"]["can"]
     assert (can["add"], can["not_here"]) == (["claude_code"], {"cursor": CURSOR_PROJECT})
     assert items["browser"]["can"]["not_here"] == {}
+
+
+def test_a_plugin_claude_code_has_in_one_project_is_cursors_there_only(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    atlas, name = home / "work/atlas", f"test-helper@{MARKET}"
+    _write(atlas / ".claude/settings.json", {"enabledPlugins": {name: True}})
+    installed = home / ".claude/plugins/installed_plugins.json"
+    record = json.loads(installed.read_text())
+    record["plugins"][name] = [
+        {"scope": "project", "projectPath": str(atlas), "installPath": str(home / "x")}
+    ]
+    _write(installed, record)
+
+    here = _items(_map(home, str(atlas)))["test-helper"]
+    assert here["by"] == {"claude_code": "on", "cursor": "on"}
+    assert here["through"] == {"cursor": "claude_code"}
+    assert "copies" not in here  # one copy, not two
+    assert here["can"]["project"] == ["claude_code", "cursor"]
+    for project in (None, str(home / "work/website")):
+        assert "cursor" not in _items(_map(home, project))["test-helper"]["by"]
+
+
+def _only_claude_code_knows(home: Path, install: dict) -> str:
+    """work/newone, a project only Claude Code knows, turns test-helper on; `install` is added to
+    its install record."""
+    new, name = home / "work/newone", f"test-helper@{MARKET}"
+    _write(new / ".claude/settings.json", {"enabledPlugins": {name: True}})
+    state = json.loads((home / ".claude.json").read_text())
+    state["projects"][str(new)] = {}
+    _write(home / ".claude.json", state)
+    installed = home / ".claude/plugins/installed_plugins.json"
+    record = json.loads(installed.read_text())
+    record["plugins"][name] = [{"scope": "project", "projectPath": str(new), **install}]
+    _write(installed, record)
+    return str(new)
+
+
+def _cells(home: Path, project: str | None) -> dict[str, dict]:
+    inventory, adapters = _read(home)
+    groups = library_list(inventory, adapters, project)["groups"]
+    return {i["name"]: i["cells"] for g in groups for i in g["items"] if i["kind"] == "plugin"}
+
+
+def test_a_plugin_in_a_project_only_claude_code_knows_is_cursors_there_too(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    new = _only_claude_code_knows(home, {"installPath": str(home / "x")})
+    here = _items(_map(home, new))["test-helper"]
+    assert here["by"] == {"claude_code": "on", "cursor": "on"}
+    assert here["through"] == {"cursor": "claude_code"}
+    assert _cells(home, new)["test-helper"]["cursor"]["state"] == "on"
+    everywhere = _items(_map(home))["test-helper"]
+    assert "cursor" not in everywhere["by"]
+    assert _cells(home, None)["test-helper"]["cursor"]["state"] != "via"
+
+
+def test_cursor_is_not_told_to_wait_for_a_plugin_claude_code_has(tmp_path):
+    # An install with no `installPath` never loads in Cursor.
+    home = build_demo_home(tmp_path, "medium")
+    new = _only_claude_code_knows(home, {})
+    for project in (new, None):
+        item = _items(_map(home, project))["test-helper"]
+        assert item["by"] == {"claude_code": "on"}
+        cell = _cells(home, project)["test-helper"]["cursor"]
+        assert cell["state"] != "via"
+        assert "Claude Code" not in (cell["reason"] or "")
 
 
 def test_a_projects_own_skill_can_be_added_there(tmp_path):

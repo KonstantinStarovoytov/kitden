@@ -105,8 +105,7 @@ function loadsSay(item, { folder = "", noun = "it" } = {}) {
   if (off.length) lines.push(`It is off in ${joinWords(names(off))}.`);
   const unknown = clientsBy(item, "unknown");
   if (unknown.length) lines.push(`Kitden can't tell whether ${joinWords(names(unknown))} ${verb(unknown, "loads", "load")} it.`);
-  // A plugin added for one project does not reach Cursor.
-  if (clientsBy(item, "via").length && !(folder && item.kind === "plugin")) lines.push("Cursor gets it once Claude Code adds it.");
+  if (clientsBy(item, "via").length) lines.push("Cursor gets it once Claude Code adds it.");
   return lines.join(" ") || "No client loads it.";
 }
 
@@ -310,7 +309,8 @@ const fromShared = (client, folder) => `${CLIENT_NAMES[client]}'s setting for th
 function projectLine(item, c) {
   const can = item.can || {};
   // In a project whose rule file Kitden does not write, the outside line says it for Claude Code.
-  const clients = (can.project || []).filter((client) => client !== "claude_code" || !outsideFolder(item, c));
+  // A plugin that is off there, or may be, is not said to load.
+  const clients = (can.project || []).filter((client) => (client === "cursor" ? item.by.cursor === "on" : client !== "claude_code" || !outsideFolder(item, c)));
   if (!clients.length || !c.folder) return null;
   // A rule in the repository root's local file names the root's folder (`can.local_in`).
   // Cursor has no setting for one skill or plugin (docs/clients.md): it loads what the project has.

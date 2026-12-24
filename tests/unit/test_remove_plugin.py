@@ -1,15 +1,18 @@
 """Removing a plugin from the Library: the client's own command, verify, Undo (spec 3.1)."""
 
 import json
+import sqlite3
 import tomllib
+from contextlib import closing
 
 import pytest
 from starlette.testclient import TestClient
 
-from kitden.clients.cursor import CURSOR_HINT
+from kitden.clients.cursor import CURSOR_HINT, INSTALLED_PREFIX
 from kitden.views.inventory import build_inventory
 from kitden.views.words import REMOVE_NOTE
 from kitden.web.app import create_app
+from tests.conftest import cursor_db
 from tests.unit.test_api_plugin_install import LINTER, ORIGIN, POST, _client, _preview
 
 SUPERPOWERS = "superpowers@claude-plugins-official"
@@ -221,11 +224,65 @@ def test_a_project_plugin_is_removed_from_its_project(client):
     change = _remove(client, item["id"]).json()
     step = change["steps"][0]
     assert step["command"] == f"claude plugin uninstall {SUPERPOWERS} -s project --keep-data --json"
-    # A project's file is shared, and Cursor imports only user plugins.
+    # A project's file is shared. Its plugin has no install for this project, so Cursor does not
+    # load it from here.
     assert change["shared_file_warning"] is True
     assert [e["client"] for e in change["after"]] == ["claude_code"]
     assert step["reaches"] == ["claude_code"]
     assert change["target"]["project"] == item["project"]
+
+
+def test_removing_a_project_plugin_names_cursor_in_a_project_it_knows(client):
+    website = client.home / "work/website"
+    with closing(sqlite3.connect(cursor_db(client.home))) as db, db:
+        key = f"{INSTALLED_PREFIX}123|{website.as_uri()}"
+        db.execute("INSERT INTO ItemTable VALUES (?, ?)", (key, "[]"))
+    settings = website / ".claude/settings.json"
+    settings.write_text(json.dumps({"enabledPlugins": {LINTER: True}}))
+    record = client.home / ".claude/plugins/installed_plugins.json"
+    data = json.loads(record.read_text())
+    install = {"scope": "project", "projectPath": str(website), "installPath": "/x"}
+    data["plugins"][LINTER] = [install]
+    record.write_text(json.dumps(data))
+    client.post("/api/rescan", headers=POST)
+
+    change = _remove(client, _item(client, LINTER, scope="project")["id"]).json()
+    assert change["steps"][0]["reaches"] == ["claude_code", "cursor"]
+    assert change["after"][1:] == [
+        {
+            "client": "cursor",
+            "state": "off",
+            "word": "Removed",
+            "note": "Cursor loads Claude Code's plugins, so it loses this one too.",
+        }
+    ]
+
+
+def test_removing_a_project_plugin_does_not_guess_for_cursor_where_the_folder_says_false(client):
+    """A user install is on and the project turns the plugin off: whether that `false` goes with
+    the project's install is not known, so the review does not name Cursor."""
+    website = client.home / "work/website"
+    (website / ".claude/settings.json").write_text(json.dumps({"enabledPlugins": {LINTER: True}}))
+    local = website / ".claude/settings.local.json"
+    local.write_text(json.dumps({"enabledPlugins": {LINTER: False}}))
+    user = client.home / ".claude/settings.json"
+    settings = json.loads(user.read_text())
+    settings.setdefault("enabledPlugins", {})[LINTER] = True
+    user.write_text(json.dumps(settings))
+    record = client.home / ".claude/plugins/installed_plugins.json"
+    data = json.loads(record.read_text())
+    data["plugins"][LINTER] = [
+        {"scope": "user", "installPath": "/x"},
+        {"scope": "project", "projectPath": str(website), "installPath": "/x"},
+    ]
+    record.write_text(json.dumps(data))
+    client.post("/api/rescan", headers=POST)
+    cursor = [i for i in build_inventory(client.home).items if i.client == "cursor"]
+    states = {i.project: i.enabled.value for i in cursor if i.name == LINTER}
+    assert states == {None: "on", str(website): "off"}
+
+    change = _remove(client, _item(client, LINTER, scope="project")["id"]).json()
+    assert [e["client"] for e in change["after"]] == ["claude_code"]
 
 
 def test_plugins_without_a_file_entry_cannot_be_removed(client):

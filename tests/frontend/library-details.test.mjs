@@ -598,13 +598,20 @@ test('where the project cannot take it the fact stands in place of the add', () 
   }
 });
 
-test("a plugin's card in a project does not promise it to Cursor", () => {
+test("a plugin's card promises it to Cursor, in a project too", () => {
   const atlas = details.context(MEDIUM, 'atlas', 'atlas');
   const promised = { ...SUPERPOWERS, by: { codex: 'on', cursor: 'via' }, through: {} };
   const promise = 'Cursor gets it once Claude Code adds it.';
-  assert.ok(!details.pluginCard(promised, atlas).why.includes(promise));
+  assert.ok(details.pluginCard(promised, atlas).why.includes(promise));
   assert.ok(details.pluginCard(promised, c()).why.includes(promise));
   assert.ok(details.pluginCard(SUPERPOWERS, atlas).why.includes('Cursor gets it through Claude Code.'));
+});
+
+test('Cursor is said to load a plugin from the project only while it is on there', () => {
+  const atlas = details.context(MEDIUM, 'atlas', 'atlas');
+  const line = (cursor) => details.pluginCard({ ...SUPERPOWERS, by: { claude_code: cursor, cursor }, through: {}, can: { ...SUPERPOWERS.can, project: ['cursor'] } }, atlas).after?.textContent || '';
+  assert.ok(line('on').includes('Cursor loads this from atlas.'));
+  for (const other of ['off', 'unknown']) assert.ok(!line(other).includes('Cursor loads this'), other);
 });
 
 // The map with Details of `id` open; a plugin opens before a thing inside it.

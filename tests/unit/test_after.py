@@ -1,6 +1,9 @@
 """The review's first line: what each client shows after the change (feature 004)."""
 
 import os
+from dataclasses import replace
+
+import pytest
 
 from kitden.changes.json_splice import ABSENT
 from kitden.model import (
@@ -345,8 +348,10 @@ def test_removing_one_of_two_claude_code_copies_says_cursor_keeps_the_other():
     assert words[1]["note"].endswith("keeps its own.")
 
 
-def test_add_missing_names_cursor_for_a_claude_code_user_plugin():
-    change = Change(action="project.align", steps=[step("claude_code", "notes@official")])
+@pytest.mark.parametrize("scope", [Scope.USER, Scope.PROJECT])
+def test_add_missing_names_cursor_for_a_claude_code_plugin(scope):
+    added = replace(step("claude_code", "notes@official"), scope=scope)
+    change = Change(action="project.align", steps=[added])
     assert after_words(change, inventory(), cursor_imports=True) == [
         {"client": "claude_code", "state": "on", "word": "On"},
         {
@@ -359,6 +364,30 @@ def test_add_missing_names_cursor_for_a_claude_code_user_plugin():
     assert after_words(change, inventory()) == [
         {"client": "claude_code", "state": "on", "word": "On"}
     ]
+
+
+def test_removing_a_project_plugin_names_cursor_when_it_has_it_there():
+    web = "/h/work/web"
+    here = replace(imported("x@a"), scope=Scope.PROJECT, project=web)
+    gone = replace(step("claude_code", "x@a"), scope=Scope.PROJECT, cwd=web)
+    change = Change(action="plugin.remove", steps=[gone])
+
+    def cursor_says(*items, **kwargs):
+        words = after_words(change, inventory(*items), **{"cursor_imports": True, **kwargs})
+        return [(e["word"], e["note"]) for e in words if e["client"] == "cursor"]
+
+    loses = "Cursor loads Claude Code's plugins, so it loses "
+    assert cursor_says(here) == [("Removed", loses + "this one too.")]
+    # The user install of the same plugin loads there again.
+    other = loses + "this copy and keeps the other Claude Code copy."
+    assert cursor_says(here, imported("x@a")) == [("Loads once", other)]
+    # A copy of its own in that project only.
+    own = replace(plugin("cursor", "x@cursor", "/h/c"), scope=Scope.PROJECT, project=web)
+    assert cursor_says(here, own) == [("Loads once", loses + "this copy and keeps its own.")]
+    # Cursor does not have it there, or does not import.
+    assert cursor_says(imported("x@a")) == []
+    assert cursor_says(replace(here, project="/h/work/other")) == []
+    assert cursor_says(here, cursor_imports=False) == []
 
 
 def test_a_project_copy_meets_the_copies_of_its_own_project(tmp_path):

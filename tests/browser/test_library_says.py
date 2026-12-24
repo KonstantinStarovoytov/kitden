@@ -178,7 +178,7 @@ def rows_of(section):
 
 def claims_nothing(page, why: str) -> None:
     """Claude Code's and Cursor's Details say `why` and claim nothing of what they load. Cursor's
-    rows are there, pr-review among them, which is off."""
+    rows are there: its own ui-kit, but not pr-review of Claude Code, whose state is unknown."""
     amber_clients(page, "claude_code", "cursor")
     for name in ("claude_code", "cursor"):
         drawer = press_client(page, name)
@@ -186,7 +186,8 @@ def claims_nothing(page, why: str) -> None:
         expect(drawer.locator(".callout")).to_contain_text(why)
         expect(drawer).not_to_contain_text(CLAIMS)
         if name == "cursor":
-            expect(rows_of(drawer).filter(has_text="pr-review")).to_have_count(1)
+            expect(rows_of(drawer).filter(has_text="ui-kit")).to_have_count(1)
+            expect(rows_of(drawer).filter(has_text="pr-review")).to_have_count(0)
         let_client_go(page, name)
 
 

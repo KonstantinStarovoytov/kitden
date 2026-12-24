@@ -80,6 +80,8 @@ REACTIVE_KEY = (
 LOCAL_HINT = "Cursor loads it from its local plugins folder."
 INSTALLED_PREFIX = "cursor.plugins.installedIds."
 SWITCHES = ("thirdPartyExtensibilityEnabled", "importPluginsFromClaudeOnBoot")
+# The scopes of a Claude Code install for one project, in installed_plugins.json.
+OWN_INSTALLS = ("project", "local")
 MAX_SKILL_DEPTH = 4
 # Entries a look below a folder past MAX_SKILL_DEPTH visits for a SKILL.md before it stops.
 MAX_LOOK = 200
@@ -240,7 +242,7 @@ class CursorAdapter(ClientAdapter):
         scan.items += self._plugins(installed)
         scan.items += self._local_plugins(read)
         if import_claude_plugins:
-            scan.items += self._claude_plugins(read)
+            scan.items += self._claude_plugins(read, workspaces)
 
         marketplaces = self.home / ".cursor/plugins/marketplaces"
         for folder in sorted(marketplaces.iterdir()) if is_dir(marketplaces) else []:
@@ -529,30 +531,83 @@ class CursorAdapter(ClientAdapter):
             items += instruction_items(CLIENT, files, Scope.PROJECT, CLIENT, project=path)
         return items
 
-    def _claude_plugins(self, read: Reader) -> list[Item]:
-        """Claude Code plugins that Cursor imports (on by default)."""
+    # read 2026-12-24 from Cursor 3.32.10's own code (not run): a plugin loads in an open folder
+    # from a project or local install whose `projectPath` is that folder (compared as text), when
+    # the folder's `enabledPlugins` says exactly true; else from a user install, when the user
+    # settings say exactly true and the folder does not say false. `.claude/settings.local.json`
+    # wins over `.claude/settings.json`. An install with no `installPath` never loads.
+    def _claude_plugins(self, read: Reader, workspaces: list[str]) -> list[Item]:
+        """Claude Code plugins that Cursor imports (on by default): one item for a user install,
+        one for each folder on disk with an install of its own, whether Cursor opened it or not,
+        and one for each folder Cursor knows whose settings turn a user install off. A folder
+        where the user install loads has no item of its own. Unknown: a user install when the
+        user settings were not read, a folder's own install when either of its files was not.
+        For a user install, a folder's unread file changes nothing: only a `false` that was read
+        turns it off there."""
+
+        def enabled(*files: Path) -> tuple[dict, bool]:
+            merged: dict = {}
+            for path in files:
+                merged |= as_dict(as_dict(read.json(path)).get("enabledPlugins"))
+            return merged, any(map(read.failed, files))
+
+        def state(value: Any, failed: bool) -> Enabled:
+            if failed:
+                return Enabled.UNKNOWN
+            return Enabled.ON if value is True else Enabled.OFF
+
+        def plain(path: Any) -> str:
+            return str(path).replace("\\", "/").rstrip("/")
+
         installed_path = self.home / ".claude/plugins/installed_plugins.json"
         installed = as_dict(as_dict(read.json(installed_path)).get("plugins"))
-        enabled = as_dict(
-            as_dict(read.json(self.home / ".claude/settings.json")).get("enabledPlugins")
-        )
+        user, user_failed = enabled(self.home / ".claude/settings.json")
+        folders: dict[str, tuple[dict, bool]] = {}
         items = []
-        for plugin_id in installed:
-            on = enabled.get(plugin_id, True) is not False
-            source = file_source(
-                installed_path, "claude_code", plugin_id, kind=SourceKind.OTHER_CLIENT_FOLDER
-            )
-            items.append(
+        for plugin_id, records in installed.items():
+            records = [as_dict(r) for r in (records if isinstance(records, list) else [])]
+            records = [r for r in records if r.get("installPath")]
+            found: list[tuple[str | None, Enabled]] = []
+            user_state = Enabled.OFF
+            if any(r.get("scope") == "user" for r in records):
+                user_state = state(user.get(plugin_id), user_failed)
+                found.append((None, user_state))
+            own = {
+                plain(r["projectPath"])
+                for r in records
+                if r.get("scope") in OWN_INSTALLS
+                and isinstance(r.get("projectPath"), str)
+                and is_dir(Path(r["projectPath"]))
+            }
+            for path in [*workspaces, *sorted(own - {plain(w) for w in workspaces})]:
+                if path not in folders:
+                    place = Path(path) / ".claude"
+                    folders[path] = enabled(place / "settings.json", place / "settings.local.json")
+                values, failed = folders[path]
+                value, here = values.get(plugin_id), plain(path) in own
+                if here and (value is True or failed):
+                    found.append((path, state(value, failed)))
+                elif here if user_state is Enabled.OFF else value is False:
+                    found.append((path, Enabled.OFF))
+            items += [
                 Item(
                     client=CLIENT,
                     kind=ItemKind.PLUGIN,
                     name=plugin_id,
-                    source=source,
-                    scope=Scope.USER,
-                    enabled=Enabled.ON if on else Enabled.OFF,
+                    source=file_source(
+                        installed_path,
+                        "claude_code",
+                        # The folder tells apart the items of one id.
+                        f"{plugin_id}.{path}" if path else plugin_id,
+                        kind=SourceKind.OTHER_CLIENT_FOLDER,
+                    ),
+                    scope=Scope.PROJECT if path else Scope.USER,
+                    project=path,
+                    enabled=enabled_there,
                     change_hint=IMPORT_HINT,
                 )
-            )
+                for path, enabled_there in found
+            ]
         return items
 
     def _hooks(self, read: Reader, third_party: bool) -> list[Item]:

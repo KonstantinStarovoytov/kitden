@@ -138,13 +138,18 @@ def _files(home):
     return {n: (home / n).read_bytes() for n in names}
 
 
-def _preview(client, plugin, clients):
+def _preview(client, plugin, clients, **params):
     body = {
         "action": "plugin.install",
         "targets": [{"client": c} for c in clients],
-        "params": {"plugin": plugin},
+        "params": {"plugin": plugin, **params},
     }
     return client.post("/api/changes/preview", json=body, headers=POST)
+
+
+def _website(client):
+    path = str(client.home / "work/website")
+    return next(p["id"] for p in client.get("/api/projects").json() if p["path"] == path)
 
 
 def _offer(client, plugin=LINTER):
@@ -224,6 +229,27 @@ def test_with_cursor_import_off_the_review_does_not_name_cursor(strict_cursor_cl
     assert [e["client"] for e in change.json()["after"]] == ["claude_code"]
     assert [s["reaches"] for s in change.json()["steps"]] == [None]
     assert _inherits(strict_cursor_client) == {"plugin": False, "skill": True}
+
+
+def test_adding_to_one_project_says_cursor_loads_it_too(cursor_client):
+    project = _website(cursor_client)
+    change = _preview(cursor_client, LINTER, ["claude_code"], project=project).json()
+    assert change["after"][-1] == {
+        "client": "cursor",
+        "state": "on",
+        "word": "On",
+        "note": "Cursor loads Claude Code's plugins, so it gets this one too.",
+    }
+    assert [(s["scope"], s["reaches"]) for s in change["steps"]] == [
+        ("project", ["claude_code", "cursor"])
+    ]
+
+
+def test_with_cursor_import_off_a_project_add_does_not_name_cursor(strict_cursor_client):
+    project = _website(strict_cursor_client)
+    change = _preview(strict_cursor_client, LINTER, ["claude_code"], project=project).json()
+    assert [e["client"] for e in change["after"]] == ["claude_code"]
+    assert [s["reaches"] for s in change["steps"]] == [None]
 
 
 def test_without_cursor_neither_kind_is_inherited(client):

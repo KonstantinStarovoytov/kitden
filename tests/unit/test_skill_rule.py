@@ -9,8 +9,11 @@ import os
 import tomllib
 from contextlib import contextmanager
 
+import pytest
 from starlette.testclient import TestClient
 
+from kitden.clients.cursor import INSTALLED_PREFIX
+from kitden.views.effective import effective_view
 from kitden.views.inventory import build_inventory
 from kitden.views.words import (
     CHANGE_UNREAD,
@@ -26,6 +29,7 @@ from kitden.views.words import (
     REPO_RULE_OUT,
 )
 from kitden.web.app import create_app
+from tests.conftest import write_cursor_state
 
 ORIGIN = "http://127.0.0.1:47800"
 POST = {"Origin": ORIGIN, "X-Tool-Request": "1"}
@@ -239,6 +243,118 @@ def test_turn_off_a_plugin_in_one_project(tmp_path):
         assert (home / ".claude/settings.json").read_text() == USER
         assert undo()["state"] == "undone"
     assert not path.exists()
+
+
+def test_a_plugin_rule_in_one_project_names_cursor_that_has_it_there(tmp_path):
+    home, app, _ = _home(tmp_path)
+    install = {"scope": "user", "installPath": str(home / "nowhere")}
+    _write(home / ".claude/plugins/installed_plugins.json", {"plugins": {PLUGIN: [install]}})
+    write_cursor_state(home, {f"{INSTALLED_PREFIX}1|{app.as_uri()}": []})
+    with _page(home) as page:
+        plugin = _item(page, "claude_code", PLUGIN, kind="plugin")
+        rule = _rule("claude_code", plugin, "project", _project(page, app))
+        (row,) = _preview(page, rule).json()["rows"]
+        assert row["after"][1:] == [
+            {
+                "client": "cursor",
+                "state": "off",
+                "word": "Off",
+                "note": "Cursor loads Claude Code's plugins, so it loses this one too.",
+            }
+        ]
+        # The key taken out: it follows the shared settings in both.
+        _write(app / ".claude/settings.local.json", {"enabledPlugins": {PLUGIN: False}})
+        page.post("/api/rescan", headers=POST)
+        rule = _rule("claude_code", plugin, "project", _project(page, app), off=False)
+        (row,) = _preview(page, rule).json()["rows"]
+        assert row["after"] == [
+            {"client": client, "state": "on", "word": "Follows all projects"}
+            for client in ("claude_code", "cursor")
+        ]
+
+
+def _installed(home, *records, others=()):
+    """The plugin's install records; `others`: plugins of other ids, installed for the user."""
+    path = {"installPath": str(home / "nowhere")}
+    plugins = {PLUGIN: [path | r for r in records]}
+    plugins |= {name: [path | {"scope": "user"}] for name in others}
+    _write(home / ".claude/plugins/installed_plugins.json", {"plugins": plugins})
+
+
+def _cursor_line(home, folder, off=True):
+    """What the preview of a plugin's rule in `folder` says for Cursor (None: no line). After
+    Apply, a new scan has Cursor in the state the line names."""
+    with _page(home) as page:
+        plugin = _item(page, "claude_code", PLUGIN, kind="plugin")
+        rule = _rule("claude_code", plugin, "project", _project(page, folder), off=off)
+        change, _, _ = _round_trip(page, rule)
+    lines = [a for a in change["rows"][0]["after"] if a["client"] == "cursor"]
+    if not lines:
+        return None
+    view = effective_view(build_inventory(home), "cursor", str(folder))
+    short = PLUGIN.split("@")[0]
+    on = any(i.kind == "plugin" and i.name.split("@")[0] == short for i in view.items)
+    assert lines[0]["state"] == ("on" if on else "off")
+    return lines[0]["word"]
+
+
+@pytest.mark.parametrize(("knows", "word"), [(False, None), (True, "Off")])
+def test_a_user_plugin_turned_off_names_cursor_only_in_a_folder_cursor_lists(tmp_path, knows, word):
+    home, app, _ = _home(tmp_path)
+    _installed(home, {"scope": "user"})
+    if knows:
+        write_cursor_state(home, {f"{INSTALLED_PREFIX}1|{app.as_uri()}": []})
+    assert _cursor_line(home, app) == word
+
+
+@pytest.mark.parametrize("scope", ["project", "local"])
+def test_a_folders_own_plugin_turned_off_names_cursor_that_never_opened_it(tmp_path, scope):
+    local = {"enabledPlugins": {PLUGIN: True}}
+    home, app, _ = _home(tmp_path, user="{}", local=local)
+    _installed(home, {"scope": scope, "projectPath": str(tmp_path / "home/work/app")})
+    assert _cursor_line(home, app) == "Off"
+
+
+@pytest.mark.parametrize(
+    ("user", "shared", "word"),
+    [
+        ({}, {}, None),  # Claude Code takes a missing entry as on, Cursor does not
+        ({}, {PLUGIN: True}, "Follows all projects"),
+        ({PLUGIN: True}, {}, None),  # on for the user, but with no install for the user
+        ({}, {PLUGIN: False}, "Follows all projects"),
+    ],
+)
+def test_the_rule_taken_out_names_cursor_on_only_when_it_loads(tmp_path, user, shared, word):
+    local = {"enabledPlugins": {PLUGIN: False}}
+    home, app, _ = _home(tmp_path, user={"enabledPlugins": user}, local=local)
+    _write(app / ".claude/settings.json", {"enabledPlugins": shared})
+    _installed(home, {"scope": "local", "projectPath": str(app)})
+    assert _cursor_line(home, app, off=False) == word
+
+
+def test_the_rule_taken_out_leaves_a_users_plugin_on_in_cursor(tmp_path):
+    home, app, _ = _home(tmp_path, local={"enabledPlugins": {PLUGIN: False}})
+    _installed(home, {"scope": "user"})
+    write_cursor_state(home, {f"{INSTALLED_PREFIX}1|{app.as_uri()}": []})
+    assert _cursor_line(home, app, off=False) == "Follows all projects"
+
+
+def test_a_plugin_turned_off_names_the_copy_cursor_keeps(tmp_path):
+    user = {"enabledPlugins": {PLUGIN: True, "lint@other": True}}
+    home, app, _ = _home(tmp_path, user=user)
+    _installed(home, {"scope": "user"}, others=["lint@other"])
+    write_cursor_state(home, {f"{INSTALLED_PREFIX}1|{app.as_uri()}": []})
+    assert _cursor_line(home, app) == "Loads once"
+
+
+def test_a_plugin_rule_in_the_repository_roots_file_does_not_name_cursor(tmp_path):
+    # Cursor reads the open folder's own files, not its repository root's.
+    home, _, _ = _home(tmp_path)
+    repo, web = _in_repository(home)
+    _installed(home, {"scope": "user"})
+    write_cursor_state(home, {f"{INSTALLED_PREFIX}1|{web.as_uri()}": []})
+    assert _cursor_line(home, web) is None
+    assert (repo / ".claude/settings.local.json").exists()
 
 
 def test_turn_off_a_codex_skill_adds_skills_config_and_undo(tmp_path):

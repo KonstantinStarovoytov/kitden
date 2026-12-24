@@ -1325,6 +1325,8 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 .res.ghost.over { border-color: var(--route); background: var(--route-soft); }
 .drawer .who h2 { margin: 0; }
 .drawer .skeleton.card { height: 120px; }
+/* The After line and the notes under it: a note does not touch a client's mark. */
+.after-box { display: grid; gap: 8px; }
 .after { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
 .after .note { color: var(--ink-3); font-size: 12px; }
 .after .who { gap: 8px; }

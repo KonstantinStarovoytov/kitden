@@ -952,7 +952,7 @@ test('a drop the project cannot take says why', async () => {
     map.up(0, 0);
     pickOnMap('atlas', sample);
     await flush();
-    for (const [client, says] of [['codex', codex], ['cursor', 'Cursor cannot get superpowers']]) {
+    for (const [client, says] of [['codex', codex], ['cursor', 'Cursor gets plugins through Claude Code']]) {
       map.press('item:p2');
       map.move(...map.onto(`client:${client}`));
       assert.equal(map.tip().textContent, says);

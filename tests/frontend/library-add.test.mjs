@@ -1070,14 +1070,14 @@ test('with a project picked the panel waits for its map', () => wide(async () =>
   }
 }));
 
-test('the foot says how Cursor gets plugins only for all projects', async () => {
+test('the foot says how Cursor gets plugins, in a project too', async () => {
   const foot = () => text(drawer.children[2]);
   data.clients = [{ id: 'cursor', status: 'found' }];
   try {
     await openLocal('', MAP);
     assert.equal(foot(), 'Click to preview · drag onto a client · Cursor gets plugins through Claude Code');
     await openLocal('atlas');
-    assert.equal(foot(), 'Click to preview · drag onto a client');
+    assert.equal(foot(), 'Click to preview · drag onto a client · Cursor gets plugins through Claude Code');
   } finally {
     data.clients = null;
     await leaveProject();
