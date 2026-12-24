@@ -180,3 +180,19 @@ def odd_sources(items: dict[str, list[Item]], copies: Copies | None = None) -> s
         for client, group in items.items()
     }
     return odd_ones({client: k for client, k in keys.items() if k})
+
+
+def other_skill(skill: dict, held: dict[str, list[Item]], copies: Copies) -> list[str]:
+    """The clients whose own skill of this name is not this plugin's skill (`skill`, a skill catalog
+    row): they share no files and no plugin. `held`: each client's items of that name. A part of
+    this plugin is this skill without reading its files."""
+    if skill["plugin"] is None:
+        return []
+    keys, out = None, []
+    for client, items in held.items():
+        if f"plugin:{skill['plugin']}" in frozenset().union(*map(plugin_keys, items)):
+            continue
+        keys = keys or catalog_keys(skill)
+        if keys.isdisjoint(frozenset().union(*(source_keys(i, copies) for i in items))):
+            out.append(client)
+    return out

@@ -74,7 +74,7 @@ from kitden.model import (
 from kitden.redact import likely_secret
 from kitden.system import cursor_state_dir
 from kitden.views.effective import column_of, effective_view
-from kitden.views.library import problem_project
+from kitden.views.library_map import problem_project
 
 # Why a selected item is left out. Short, and never a name, path or address.
 NO_REFERENCE = "No public reference"
@@ -823,7 +823,7 @@ def _complete(inventory, client: str, items: list[Item], project: str, homes: li
     """Whether every file this client reads here was read: no unread file of the client or of
     a client whose folders it reads, and nothing kept from an earlier read. An unread file
     counts when it is inside no known project (the user's own), or inside `project` or a
-    project folder above it, as the Library scopes them (library.problem_project)."""
+    project folder above it, as the Library scopes them (library_map.problem_project)."""
     owners = {client} | {i.source.owner_client for i in items}
     if inventory.partial or any(i.stale_at for i in items):
         return False

@@ -2,8 +2,10 @@
 holds (spec Part 5.3).
 
 Only what is on this computer and present in some client shows: a marketplace plugin no client
-has is left out, and so are account plugins. A plugin's parts are read from its installed folder
-and follow the plugin, so the map never says "N of M on". Paths are only under `technical`.
+has is left out. A plugin Claude Code keeps in the account has no card: it is a line of Claude
+Code's entry (`account`). A plugin's parts are read from its installed folder and follow the
+plugin, so the map never says "N of M on". Paths are only under `technical`, and in a client's
+`unread` when two files of one name could not be read.
 """
 
 import os
@@ -20,6 +22,7 @@ from kitden.clients.base import (
     found_columns,
     from_plugin,
     is_built_in,
+    is_home,
     listed_columns,
 )
 from kitden.clients.claude_account import is_account_plugin
@@ -30,11 +33,14 @@ from kitden.views.catalog import catalog, installed_inside, plugin_folders
 from kitden.views.effective import effective_view, in_project
 from kitden.views.findings import duplicate_copies
 from kitden.views.load_map import Row, load_map, off_reason, row_key
+from kitden.views.match import Copies, other_skill, plugin_copies
 from kitden.views.skills import inside_skills, skill_catalog, skill_left_without
 from kitden.views.words import (
+    CLIENT_UNREAD,
     CURSOR_READS_OTHERS,
     GROUP_WORDS,
     KEEP_COSTS,
+    NOT_SAME,
     ORIGIN_WORDS,
     SOURCE_BUILT_IN_CODEX,
     STATE_WORDS,
@@ -533,16 +539,80 @@ def _no_switch(row: Row, can: dict, deciding: dict[str, list[Item]], project: st
     return why_project(project)
 
 
-def _skill_offers(inventory, adapters) -> dict[str, dict]:
+def _skill_offers(rows: list[dict]) -> dict[str, dict]:
     """The skill catalog's row for each skill name, a client's own skill first: what a skill of
-    "Your skills" is copied from (its id) and the clients that can take a copy (its routes)."""
+    "Your skills" is copied from (its id) and the clients that can take a copy (its routes).
+    `rows`: the catalog's, less Codex's own skills."""
     out: dict[str, dict] = {}
-    for offer in skill_catalog(inventory, adapters):
-        if offer["from"] == SOURCE_BUILT_IN_CODEX:
-            continue
+    for offer in rows:
         if offer["name"] not in out or offer["id"].endswith("@skills"):
             out[offer["name"]] = offer
     return out
+
+
+def _reviews(row: Row, offer: dict | None, found, by_id: dict[str, Item], copies: Copies) -> dict:
+    """The clients whose copy needs a review, and why, as the List's cells say it: the load map's
+    own, and a skill that is not the one the catalog offers under its name (`offer`, its first)."""
+    out = {c: row.cells[c].reason for c in CLIENTS if row.cells[c].state == "review"}
+    if offer:
+        cells = {
+            c: row.cells[c] for c in found if row.cells[c].state == "on" and row.cells[c].items
+        }
+        held = {c: [by_id[i] for i in cell.items if i in by_id] for c, cell in cells.items()}
+        out |= dict.fromkeys(other_skill(offer, held, copies), NOT_SAME)
+    return {c: out[c] for c in CLIENTS if c in out}
+
+
+def problem_project(inventory, path: str, homes: list[Path]) -> str | None:
+    """The known project a file Kitden could not read belongs to: the deepest one it is
+    inside, or None when it is inside none. The home folder is not a project here, as its own
+    files are the user's."""
+    inside = [
+        p.path
+        for p in inventory.projects
+        if Path(path).is_relative_to(p.path) and not any(is_home(Path(p.path), h) for h in homes)
+    ]
+    return max(inside, key=lambda f: len(Path(f).parts)) if inside else None
+
+
+def unread_places(inventory, project: str | None, homes: list[Path]) -> list:
+    """Each place Kitden could not read in this view. A file inside known projects belongs to the
+    deepest one and shows only when it is picked. A client not read at all has no place here."""
+    return [
+        p
+        for p in inventory.problems
+        if p.path and problem_project(inventory, p.path, homes) in (None, project)
+    ]
+
+
+def _unread(places: list, client: str, home: Path | None) -> dict | None:
+    """What a client's card (`words`) and its Details (`why`) say of the places it could not be
+    read from. Two of one name are said with their place."""
+    paths = list(dict.fromkeys(p.path for p in places if p.owner_client == client))
+    if not paths:
+        return None
+    names = [Path(path).name for path in paths]
+    more = f" and {len(paths) - 1} more" if len(paths) > 1 else ""
+    said = [
+        home_path(path, home) if home and names.count(name) > 1 else name
+        for path, name in zip(paths, names, strict=True)
+    ]
+    return {
+        "words": CLIENT_UNREAD.format(names[0] + more)[:-1],
+        "why": " ".join(CLIENT_UNREAD.format(name) for name in said),
+    }
+
+
+def _account_line(row: Row, by_id: dict[str, Item]) -> dict | None:
+    """A plugin Claude Code keeps in the account: its name, state and why. It has no card."""
+    cell = row.cells["claude_code"]
+    held = [by_id[i] for i in cell.items]
+    if row.kind is not ItemKind.PLUGIN or not held:
+        return None
+    if any(i.scope is not Scope.ACCOUNT for i in held):
+        return None
+    word, hint = STATE_WORDS[cell.state], held[0].change_hint or ""
+    return {"name": row.name, "line": hint if hint.startswith(f"{word}:") else f"{word} · {hint}"}
 
 
 def _skill_rules(inventory, adapters, found) -> dict:
@@ -645,13 +715,22 @@ def library_map(inventory, adapters, project: str | None) -> dict:
     for Claude Code when it is the project's repository root, not the project itself. A
     marketplace group's `entries` are each client's marketplace item id, which `/api/commands`
     takes. A plugin's `name` is the name its client gives it, when one is known (`_show_names`);
-    `plugin` is always its id."""
+    `plugin` is always its id. An item's `review` is why a client's copy needs one, per client
+    (`_reviews`; the client can be missing from `by`). A client's `unread` says the files Kitden
+    could not read for it, and Claude Code's `account` the plugins kept in the account."""
     found = found_columns(inventory)
     imports = cursor_imports(adapters, found)
     by_id = {i.id: i for i in inventory.items}
     present = _present(inventory, project)
     offers = {o["id"]: o for o in catalog(inventory, adapters)}
-    skill_offers = _skill_offers(inventory, adapters)
+    skill_rows = [
+        s for s in skill_catalog(inventory, adapters) if s["from"] != SOURCE_BUILT_IN_CODEX
+    ]
+    skill_offers = _skill_offers(skill_rows)
+    first: dict[str, dict] = {}  # each name's first offer: the one the List compares with
+    for offered in skill_rows:
+        first.setdefault(offered["name"], offered)
+    skill_copies = plugin_copies(inventory)
     held = installed_inside(adapters)
     folders = plugin_folders(adapters)
     sources = _marketplace_sources(inventory)
@@ -675,12 +754,15 @@ def library_map(inventory, adapters, project: str | None) -> dict:
         for client, view in views.items()
     }
     groups: dict[str, dict] = {}
+    account: list[dict] = []
     named: dict[str, str] = {}  # a plugin entry's id -> the name its client gives it
     for row in load_map(inventory, project):
         items = present.get(row.key, [])
         # A plugin's own skills and hooks are in its Inside column.
         own = [i for i in items if row.kind is ItemKind.PLUGIN or i.scope is not Scope.PLUGIN]
         if not own:
+            if line := _account_line(row, by_id):
+                account.append(line)
             continue
         via = _via_claude_code(row, offers, imports, found)
         by, through, ids, deciding = _links(row, {i.id for i in own}, by_id, via)
@@ -708,6 +790,10 @@ def library_map(inventory, adapters, project: str | None) -> dict:
             "source": group["name"],
             "can": _can(row, by, through, ids, by_id, offer, found, project, outside),
         }
+        yours = row.kind is ItemKind.SKILL and row.source != SOURCE_BUILT_IN_CODEX
+        compared = first.get(row.name) if yours else None
+        if review := _reviews(row, compared, found, by_id, skill_copies):
+            entry["review"] = review
         if project and "claude_code" in entry["can"].get("local", []) and "claude_code" in adapters:
             folder = _local_in(row, project, adapters["claude_code"].home)
             if folder:
@@ -782,8 +868,15 @@ def library_map(inventory, adapters, project: str | None) -> dict:
     for group in [*markets, *rest]:
         group["items"].sort(key=lambda i: i["name"].lower())
     shown = [*markets, *rest]
+    clients = map_clients(inventory, imports, plugin_skill_words(shown))
+    places = unread_places(inventory, project, list({a.home for a in adapters.values()}))
+    for client in clients:
+        if unread := _unread(places, client["id"], home):
+            client["unread"] = unread
+        if account and client["id"] == "claude_code":
+            client["account"] = account
     return {
-        "clients": map_clients(inventory, imports, plugin_skill_words(shown)),
+        "clients": clients,
         "groups": shown,
         "skill_rules": _skill_rules(inventory, adapters, found),
     }
