@@ -13,7 +13,8 @@ uvx --python 3.13 kitden demo
 Opens a local page on sample data. Your own settings are not read. Requires
 [uv](https://docs.astral.sh/uv/getting-started/installation/), on macOS or Linux.
 
-On your own setup, read-only: `uvx --python 3.13 kitden scan` prints what each agent loads.
+On your own setup: `uvx --python 3.13 kitden scan` prints what each agent loads and changes
+none of their settings.
 
 <p align="center">
   <a href="https://github.com/KonstantinStarovoytov/kitden/actions/workflows/release.yml"><img src="https://github.com/KonstantinStarovoytov/kitden/actions/workflows/release.yml/badge.svg?branch=main" alt="Checks on main"></a>
@@ -40,8 +41,8 @@ sent. Cursor gets no verdict: Kitden cannot see what it sends.
 Claude Code, Codex and Cursor each keep their own settings. The Library map shows which agent
 loads which plugin and skill. Press two agents, and only what they do not share stays. A plus
 in an empty cell copies a missing plugin or skill to the other agent, through a preview. Filter
-the map by kind of work. Search skills.sh, the Claude plugins marketplace and public GitHub
-repositories from the same page. Hooks are shown, not changed.
+the map by kind of work. Search skills.sh, the Claude plugins marketplace and any public GitHub
+repository you add, from the same page. Hooks are shown, not changed.
 
 <img src="docs/images/readme/compare-light.webp#gh-light-mode-only" width="860" alt="The Library map with Claude Code and Codex pressed. It keeps only what the two do not share: the superpowers plugin, which only Claude Code has, and four skills, which only Codex has. In the Comparison panel a plus in Codex's empty cell has picked superpowers, and the button reads Preview (1).">
 <img src="docs/images/readme/compare-dark.webp#gh-dark-mode-only" width="860" alt="The Library map with Claude Code and Codex pressed. It keeps only what the two do not share: the superpowers plugin, which only Claude Code has, and four skills, which only Codex has. In the Comparison panel a plus in Codex's empty cell has picked superpowers, and the button reads Preview (1).">
@@ -50,21 +51,23 @@ repositories from the same page. Hooks are shown, not changed.
 
 On the Kits page, pick a project's skills and plugins, starting from a kind of work, and save
 them as a Kit. It is a small file, or a link: your own `gh` saves it to your GitHub account,
-and anyone with the link can read it. Whoever opens a Kit sees it beside their own agent, row
-by row: what they have, what differs, what is missing. A missing skill is checked and added
-through the preview. Plugins and servers are named for a look of your own. No account and no
-Kitden server. [How](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#share-a-kit)
+and anyone with the link can read it. A Kit names public skills and plugins by their
+repository; an item with no public source is left out, with the reason. **Include files** also
+puts skills you wrote in the file as text, unless one has a script or may hold a secret.
+Whoever opens a Kit sees it beside their own agent, row by row: what they have, what differs,
+what is missing. A missing skill is checked first, then added like any other change. A plugin
+is only named: review it yourself. [How](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#share-a-kit)
 
 <img src="docs/images/readme/kit-light.png#gh-light-mode-only" width="860" alt="A Kit opened on the Kits page beside Claude Code, row by row. frontend-design: Yours differs, your copy has other files and stays as it is. pdf: the same files are here. skill-creator and webapp-testing are missing, each with a plus to pick it.">
 <img src="docs/images/readme/kit-dark.png#gh-dark-mode-only" width="860" alt="A Kit opened on the Kits page beside Claude Code, row by row. frontend-design: Yours differs, your copy has other files and stays as it is. pdf: the same files are here. skill-creator and webapp-testing are missing, each with a plus to pick it.">
 
 ### Turn off the MCP tools you do not want called
 
-Move a server into the Kitden gateway and every agent you use gets it: set it up once, not
+Move a server into the Kitden gateway and every connected agent gets it: set it up once, not
 once per agent. Every tool has a switch, for all projects or one. A tool that is off is
 refused, not just hidden, for calls that go through Kitden. The page shows how often each tool
-is called, and which nobody calls. Search the official MCP Registry from the page; a server
-says first whether it needs a sign-in or a token.
+is called through the gateway, and marks one with no call in 14 days. Search the official MCP
+Registry from the page; a server says first whether it needs a sign-in or a token.
 
 <img src="docs/images/readme/tools-light.webp#gh-light-mode-only" width="860" alt="memory in the Kitden gateway shows its nine tools; its three delete tools are turned off on the map and applied for every agent.">
 <img src="docs/images/readme/tools-dark.webp#gh-dark-mode-only" width="860" alt="memory in the Kitden gateway shows its nine tools; its three delete tools are turned off on the map and applied for every agent.">
@@ -75,9 +78,9 @@ says first whether it needs a sign-in or a token.
   first, with the exact edit under Show changes.
 - **Apply keeps a backup, and Undo puts it back.** Backups stay 30 days. If a file changed
   since, Kitden stops instead of overwriting it.
-- **No account, no telemetry.** Kitden goes online for the catalogs and servers you open, the
-  MCP Registry on Rescan, a Kit you share, open or check, and a check for a newer Kitden, at
-  most once a day. [Privacy](https://github.com/KonstantinStarovoytov/kitden/blob/main/PRIVACY.md)
+- **No account, no telemetry.** Kitden goes online for the catalogs you open, the remote servers
+  you add, the MCP Registry on Rescan, a Kit you share, open or check, and a check for a newer
+  Kitden, at most once a day. [Privacy](https://github.com/KonstantinStarovoytov/kitden/blob/main/PRIVACY.md)
   has the full list.
 - **Secrets Kitden keeps go to the macOS Keychain or your Linux keyring:** tokens you type,
   sign-ins, and the secrets of a server you move into the gateway. Moving a server back out
@@ -90,12 +93,14 @@ Add only servers and plugins you trust: they run with your permissions. Kitden i
 ## For agents
 
 Your agent can ask Kitden what each client loads, its CLAUDE.md, AGENTS.md and rules too, and
-which skills your last chat showed by name only. Both ways only read; use one per client.
+how your last chat listed your skills. Kitden's own answers only read. Use one way per client.
 
-- **The plugin**, for Claude Code and Codex: `/plugin install kitden --marketplace KonstantinStarovoytov/kitden`
-  adds six skills and no server, such as `/kitden:audit` and `/kitden:context`. <!-- Checked 2026-11-05: https://code.claude.com/docs/en/discover-plugins -->
+- **The plugin**, for Claude Code and Codex: six skills and no server, such as `/kitden:audit`
+  and `/kitden:context`. In Claude Code: `/plugin install kitden --marketplace KonstantinStarovoytov/kitden`. <!-- Checked 2026-11-05: https://code.claude.com/docs/en/discover-plugins -->
+  The link below has the commands for Codex.
 - **The MCP server** `kitden mcp`, for Claude Code, Codex and Cursor: add it on the page,
-  **Let agents read this setup**.
+  **Let agents read this setup**. It is the gateway's entry too, so a server in the gateway
+  brings its tools with it.
 
 [Which to use, and how to remove each](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#for-agents-the-plugin-or-the-mcp-server).
 

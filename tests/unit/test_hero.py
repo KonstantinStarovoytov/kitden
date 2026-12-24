@@ -193,7 +193,7 @@ def test_the_readme_shows_the_hero_and_says_what_kitden_shows():
     assert f'<p align="center"><strong>{asks}</strong><br>{says}</p>' in top
     demo = "```bash\nuvx --python 3.13 kitden demo\n```"
     safe = "Opens a local page on sample data. Your own settings are not read."
-    scan = "On your own setup, read-only: `uvx --python 3.13 kitden scan`"
+    scan = "On your own setup: `uvx --python 3.13 kitden scan`"
     order = [top.index(part) for part in (asks, demo, safe, scan)]
     assert order == sorted(order), order
     assert "```text" not in readme

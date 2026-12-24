@@ -388,7 +388,8 @@ def scene_kit(page: Page, film: Film, pointer: Pointer) -> None:
     chooser.value.set_files(str(kit))
     main.get_by_role("list", name="Kit items").wait_for()
     page.get_by_role("button", name="Rescan").click()
-    time.sleep(2.5)  # the scan is over and the Kit is compared again
+    main.get_by_text("Yours differs").wait_for()  # the scan is over, the Kit compared again
+    time.sleep(0.6)
     pointer.jump(1200, 760)
     time.sleep(0.4)
     film.still()
