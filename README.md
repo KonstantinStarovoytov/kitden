@@ -1,34 +1,20 @@
 <h1 align="center">
-  <img src="docs/images/hero.svg#gh-light-mode-only" width="640" alt="Kitden">
-  <img src="docs/images/hero-dark.svg#gh-dark-mode-only" width="640" alt="Kitden">
+  <img src="docs/images/hero.svg#gh-light-mode-only" width="640" alt="Kitden: see which skills reached your Claude Code or Codex chat">
+  <img src="docs/images/hero-dark.svg#gh-dark-mode-only" width="640" alt="Kitden: see which skills reached your Claude Code or Codex chat">
 </h1>
 
-<p align="center"><strong>Did your skill description reach the chat?</strong><br>Check which descriptions appeared in a Claude Code or Codex chat.</p>
+<p align="center"><strong>Skills not triggering?</strong><br>See which skills reached your Claude Code or Codex chat, copy the ones another agent has, and send your set to a teammate.</p>
 
+<!-- Release checklist: docs/readme-media.md -->
 ```bash
-uvx --python 3.13 kitden scan
+uvx --python 3.13 kitden demo
 ```
 
-Requires [uv](https://docs.astral.sh/uv/getting-started/installation/). Reads local settings and chat data. Leaves agent settings unchanged.
+Opens a local page on sample data. Your own settings are not read. Requires
+[uv](https://docs.astral.sh/uv/getting-started/installation/), on macOS or Linux.
 
-Prefer sample data? Run `uvx --python 3.13 kitden demo` and open Context.
-
-Part of what `scan` prints for Claude Code on the sample home (an excerpt):
-
-```text
-  In your last chat on Oct 1, 4 of 20 skills showed only a name. The agent may
-  not have used them.
-    brandkit, release-notes, shared-style, superpowers:planning
-…
-To make the skills fit, open Context and press Set to 1.1% for Claude Code:
-uvx --python 3.13 kitden open
-…
-Your agents' settings were not changed: scan only reads them.
-```
-
-<p align="center">See what Claude Code, Codex and Cursor really load, and fix it in one place. Use more than one? Make them match.<br>
-One local page for their MCP servers, plugins, skills and hooks.<br>
-It changes nothing until you press Apply, and every change can be undone.</p>
+On your own setup: `uvx --python 3.13 kitden scan` prints what each agent loads and changes
+none of their settings.
 
 <p align="center">
   <a href="https://github.com/KonstantinStarovoytov/kitden/actions/workflows/release.yml"><img src="https://github.com/KonstantinStarovoytov/kitden/actions/workflows/release.yml/badge.svg?branch=main" alt="Checks on main"></a>
@@ -36,90 +22,93 @@ It changes nothing until you press Apply, and every change can be undone.</p>
   <a href="https://github.com/KonstantinStarovoytov/kitden/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
 </p>
 
-### See which skills got cut
+### See which skills reached the chat
 
-Every chat starts with the list of your skills, and that list has a small budget: 1% of the
-context window in Claude Code (or the share you set), 2% in Codex. Past it, some skills go by
-name only or are left out, and the agent rarely reaches for them: [in one test](https://greyngs.github.io/skill-dose-bench/posts/skill-listing-truncation/)
-of 306 runs, a skill with its description cut got used in 19% of runs, not 100%. Kitden reads
-your last chat's log, or another you pick, and shows which skills went in whole. Turn off skills
-you do not use, several at once; a skill's Details say how often you used it (Claude Code). Or
-take a larger limit: the page shows what it costs. For Claude Code it also shows the MCP tools that chat sent, and says when tool search was off. Cursor gets no verdict: Kitden cannot see what it sends.
+Every chat starts with a list of your skills, and the list has a limit: 1% of the context
+window in Claude Code (or the share you set), 2% in Codex. Past it, some skills go by name only
+or are left out, and the agent rarely picks them: [in one test](https://greyngs.github.io/skill-dose-bench/posts/skill-listing-truncation/)
+of 306 runs, a skill with its description cut was used in 19% of runs, not 100%. Kitden reads
+the log of your last chat, or another you pick, and shows how each skill went in. Compare two
+chats to see what changed. Turn off skills you do not use, several at once, or take a larger
+limit: the page shows what it costs. For Claude Code it also shows the MCP tools that chat
+sent. Cursor gets no verdict: Kitden cannot see what it sends.
 
-<img src="docs/images/readme/context-light.png#gh-light-mode-only" width="860" alt="Context for Claude Code on the sample. In the last chat, in a 200K window, 4 of 20 skills showed only a name; in a 1M window all 20 would fit. A bar shows the skill list against its limit of 8,000 characters, 1% of the window. Under it the skills stand in groups by source: Built into Claude Code, 15 skills, 7,604 characters; the plugin superpowers, 2 skills, 1 showed only a name, with its Turn off switch; Your skills, 3 skills, all 3 showed only a name.">
-<img src="docs/images/readme/context-dark.png#gh-dark-mode-only" width="860" alt="Context for Claude Code on the sample. In the last chat, in a 200K window, 4 of 20 skills showed only a name; in a 1M window all 20 would fit. A bar shows the skill list against its limit of 8,000 characters, 1% of the window. Under it the skills stand in groups by source: Built into Claude Code, 15 skills, 7,604 characters; the plugin superpowers, 2 skills, 1 showed only a name, with its Turn off switch; Your skills, 3 skills, all 3 showed only a name.">
+<img src="docs/images/readme/context-light.png#gh-light-mode-only" width="860" alt="Context for Claude Code on the sample. In the last chat, in a 200K window, 4 of 20 skills showed only a name; in a 1M window all 20 would fit. A bar shows the skill list against its limit of 8,000 characters, 1% of the window, and the part over the limit that was not sent. Under it the skills stand in groups by source: the plugin superpowers, 2 skills, 1 showed only a name, with its Turn off switch; Your skills, 3 skills, all 3 showed only a name.">
+<img src="docs/images/readme/context-dark.png#gh-dark-mode-only" width="860" alt="Context for Claude Code on the sample. In the last chat, in a 200K window, 4 of 20 skills showed only a name; in a 1M window all 20 would fit. A bar shows the skill list against its limit of 8,000 characters, 1% of the window, and the part over the limit that was not sent. Under it the skills stand in groups by source: the plugin superpowers, 2 skills, 1 showed only a name, with its Turn off switch; Your skills, 3 skills, all 3 showed only a name.">
 
-### Every MCP server, plugin and skill your agents load, on one map
+### See what Claude Code has and Codex lacks
 
-Claude Code, Codex and Cursor each keep their own settings. Kitden puts their plugins, skills,
-MCP servers and hooks on one map, so what one agent has and another lacks shows
-at a glance. Press two clients to keep only what they do not have the same, then copy what one
-lacks from the other. Add a plugin, skill or server an agent is missing, turn one off or remove
-it, on the same page. Hooks are shown, not changed.
+Claude Code, Codex and Cursor each keep their own settings. The Library map shows which agent
+loads which plugin and skill. Press two agents, and only what they do not share stays. A plus
+in an empty cell copies a missing plugin or skill to the other agent, through a preview. Filter
+the map by kind of work. Search skills.sh, the Claude plugins marketplace and any public GitHub
+repository you add, from the same page. Hooks are shown, not changed.
 
-<img src="docs/images/readme/library-light.png#gh-light-mode-only" width="470" alt="The Library map: Claude Code and Cursor load the superpowers plugin. Codex and Cursor load four skills, folded as a stack: frontend-design, pdf, skill-creator and one more.">
-<img src="docs/images/readme/library-dark.png#gh-dark-mode-only" width="470" alt="The Library map: Claude Code and Cursor load the superpowers plugin. Codex and Cursor load four skills, folded as a stack: frontend-design, pdf, skill-creator and one more.">
+<img src="docs/images/readme/compare-light.webp#gh-light-mode-only" width="860" alt="The Library map with Claude Code and Codex pressed. It keeps only what the two do not share: the superpowers plugin, which only Claude Code has, and four skills, which only Codex has. In the Comparison panel a plus in Codex's empty cell has picked superpowers, and the button reads Preview (1).">
+<img src="docs/images/readme/compare-dark.webp#gh-dark-mode-only" width="860" alt="The Library map with Claude Code and Codex pressed. It keeps only what the two do not share: the superpowers plugin, which only Claude Code has, and four skills, which only Codex has. In the Comparison panel a plus in Codex's empty cell has picked superpowers, and the button reads Preview (1).">
 
-### Add what is missing
+### Send your skills to a teammate
 
-Search the official MCP Registry, skills.sh, the Claude plugins marketplace and any public
-GitHub repository without leaving the page. Tick the agents a plugin or skill goes to. An MCP
-server goes to the gateway, and says first whether it needs a sign-in or a token.
+On the Kits page, pick a project's skills and plugins, starting from a kind of work, and save
+them as a Kit. It is a small file, or a link: your own `gh` saves it to your GitHub account,
+and anyone with the link can read it. A Kit names public skills and plugins by their
+repository; an item with no public source is left out, with the reason. **Include files** also
+puts skills you wrote in the file as text, unless one has a script or may hold a secret.
+Whoever opens a Kit sees it beside their own agent, row by row: what they have, what differs,
+what is missing. A missing skill is checked first, then added like any other change. A plugin
+is only named: review it yourself. [How](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#share-a-kit)
 
-<img src="docs/images/readme/find-light.png#gh-light-mode-only" width="860" alt="Two add panels side by side. A search for mcp in skills.sh lists six skills with their installs; mcp-builder is open, with Claude Code and Codex ticked under Add to. A search for linear in the MCP Registry lists six servers; Linear's own is open with a Sign in button, and others say Needs token or Unavailable.">
-<img src="docs/images/readme/find-dark.png#gh-dark-mode-only" width="860" alt="Two add panels side by side. A search for mcp in skills.sh lists six skills with their installs; mcp-builder is open, with Claude Code and Codex ticked under Add to. A search for linear in the MCP Registry lists six servers; Linear's own is open with a Sign in button, and others say Needs token or Unavailable.">
+<img src="docs/images/readme/kit-light.png#gh-light-mode-only" width="860" alt="A Kit named Atlas starter kit on the Kits page, ready to send. Codex's four skills stand by kind of work and all are picked: frontend-design, webapp-testing, pdf and skill-creator, each with Files included, 1 file. Include files is on. Under the Share link and Download buttons: Saves to your GitHub account. Anyone with the link can read it.">
+<img src="docs/images/readme/kit-dark.png#gh-dark-mode-only" width="860" alt="A Kit named Atlas starter kit on the Kits page, ready to send. Codex's four skills stand by kind of work and all are picked: frontend-design, webapp-testing, pdf and skill-creator, each with Files included, 1 file. Include files is on. Under the Share link and Download buttons: Saves to your GitHub account. Anyone with the link can read it.">
 
-### One gateway for your MCP servers
+### Turn off the MCP tools you do not want called
 
-Move a server into the Kitden gateway and every agent you use gets it: set it up once, not
-once per agent. Every tool has a switch, for all projects or one, and a tool that is off is
-refused, not just hidden. A token or sign-in is given once and checked before Apply; a server such as Slack's can sign in with your own OAuth app.
+Move a server into the Kitden gateway and every connected agent gets it: set it up once, not
+once per agent. Every tool has a switch, for all projects or one. A tool that is off is
+refused, not just hidden, for calls that go through Kitden. The page shows how often each tool
+is called through the gateway, and marks one with no call in 14 days. Search the official MCP
+Registry from the page; a server says first whether it needs a sign-in or a token.
 
 <img src="docs/images/readme/tools-light.webp#gh-light-mode-only" width="860" alt="memory in the Kitden gateway shows its nine tools; its three delete tools are turned off on the map and applied for every agent.">
 <img src="docs/images/readme/tools-dark.webp#gh-dark-mode-only" width="860" alt="memory in the Kitden gateway shows its nine tools; its three delete tools are turned off on the map and applied for every agent.">
 
-### Every change can be undone
+### What Kitden changes
 
-- **Nothing is written until you press Apply.** Every change shows a preview first, with
-  the exact edit under Show changes.
-- **Apply keeps a backup, and Undo puts it back.** Changes keeps the history of what you
-  did. If a file changed since, Kitden stops instead of overwriting it.
-- **Everything stays on your computer.** No account, no telemetry. Kitden goes online only for
-  the catalogs you open, the remote servers you add and the sign-in service each names, the
-  MCP Registry on Rescan, a Kit's missing skills you ask it to check on GitHub, **Share link**
-  (your `gh` sends the Kit to GitHub), a Kit link you open (one file from
-  `gist.githubusercontent.com`), an update you accept, and a check for a newer Kitden, at most
-  once a day. [Privacy](https://github.com/KonstantinStarovoytov/kitden/blob/main/PRIVACY.md).
+- **Your agents' settings change only when you press Apply.** Every change shows a preview
+  first, with the exact edit under Show changes.
+- **Apply keeps a backup, and Undo puts the file back.** Backups stay 30 days, and the newest
+  100 changes always keep theirs. If a file changed since, Kitden stops instead of overwriting
+  it. Undo of a removed plugin installs it again without its saved options.
+- **No account, no telemetry.** Kitden goes online for the catalogs you open, the remote servers
+  you add, the MCP Registry on Rescan, a Kit you share, open or check, and a check for a newer
+  Kitden, at most once a day. [Privacy](https://github.com/KonstantinStarovoytov/kitden/blob/main/PRIVACY.md)
+  has the full list.
 - **Secrets Kitden keeps go to the macOS Keychain or your Linux keyring:** tokens you type,
-  sign-ins, and the secrets of a server you move into the gateway. Kitden does not look for
-  tokens already in plain text in a client's own settings, and moving a server out of the
-  gateway writes its secrets into that client's file (the review says so).
+  sign-ins, and the secrets of a server you move into the gateway. Moving a server back out
+  writes its secrets into that client's file; the review says so first.
 - **Leaving is easy.** Plugins and skills you add live in each agent's own settings, and a server
   in the gateway moves back out. [How to stop using Kitden](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#stop-using-kitden).
 
-Add only servers and plugins you trust: they run with your permissions.
+Add only servers and plugins you trust: they run with your permissions. Kitden is still alpha.
 
-## And more
+## For agents
 
-| Feature | What it does |
-| --- | --- |
-| **Per project** | Turn a gateway server or tool, or a Claude Code skill or plugin, on or off for one project only. |
-| **See what runs** | For tools in the gateway: how often each is called, which only read, and which nobody calls, to turn off together. |
-| **Share a Kit** | On the **Kits** page, make a small `kitden-kit.json` from your skills and plugins, picking skills by task if you like, and share it as a file or a link. Open someone else's Kit there to see what you lack and add it, with a preview and Undo. [How](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#share-a-kit) |
-| **For agents** | Your agent can ask Kitden what each client loads, its CLAUDE.md, AGENTS.md and rules too, and which skills your last chat cut. Both ways only read; use one per client. The **plugin**, for Claude Code and Codex: `/plugin install kitden --marketplace KonstantinStarovoytov/kitden` adds six skills and no server, such as `/kitden:audit` and `/kitden:context`. The **MCP server** `kitden mcp`, for Claude Code, Codex and Cursor: add it on the page, **Let agents read this setup**. [Which to use, and how to remove each](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#for-agents-the-plugin-or-the-mcp-server). <!-- Checked 2026-11-05: https://code.claude.com/docs/en/discover-plugins --> |
+Your agent can ask Kitden what each client loads, its CLAUDE.md, AGENTS.md and rules too, and
+how your last chat listed your skills. Kitden's own answers only read. Use one way per client.
+
+- **The plugin**, for Claude Code and Codex: six skills and no server, such as `/kitden:audit`
+  and `/kitden:context`. In Claude Code: `/plugin install kitden --marketplace KonstantinStarovoytov/kitden`. <!-- Checked 2026-11-05: https://code.claude.com/docs/en/discover-plugins -->
+  The link below has the commands for Codex.
+- **The MCP server** `kitden mcp`, for Claude Code, Codex and Cursor: add it on the page,
+  **Let agents read this setup**. It is the gateway's entry too, so a server in the gateway
+  brings its tools with it.
+
+[Which to use, and how to remove each](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#for-agents-the-plugin-or-the-mcp-server).
 
 ## Get started
 
-Needs **macOS or Linux**, [uv](https://docs.astral.sh/uv/getting-started/installation/) and at
-least one of **Claude Code, Codex or Cursor**. To try the page on a sample, with your own
-settings not read or changed:
-
-<!-- Release checklist: docs/readme-media.md -->
-```bash
-uvx --python 3.13 kitden demo
-```
-
-Install it and open it for your own setup (on Linux, first see the keyring line in
+Needs at least one of **Claude Code, Codex or Cursor**. Install Kitden and open it for your
+own setup (on Linux, first see the keyring line in
 [Install](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#install)):
 
 ```bash

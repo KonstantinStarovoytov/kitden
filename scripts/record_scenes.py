@@ -1,5 +1,5 @@
-"""The README's pictures, played on the real page with Playwright: three stills and two short
-animations (one of them, `pick`, is for posts).
+"""The README's pictures and three kept for posts, played on the real page with Playwright:
+stills and short animations. docs/readme-media.md says which is which.
 
 Used by scripts/record_readme.py, which starts a fresh page for each one. An animated scene is
 set up first, then filmed: the page runs on a paused clock that moves one frame at a time, and
@@ -327,6 +327,55 @@ def scene_library(page: Page, film: Film, pointer: Pointer) -> None:
     film.still()
 
 
+def scene_compare(page: Page, film: Film, pointer: Pointer) -> None:
+    """Two clients are pressed, and the map keeps only what they do not share. A plus in an
+    empty cell picks the plugin Codex lacks, and Preview lights with the count."""
+    pointer.jump(300, 560)
+    film.start()
+    film.hold(0.6)
+    pointer.click('[data-focus="block:client:claude_code"]', 0.7)
+    film.hold(0.5)
+    pointer.click('[data-focus="block:client:codex"]', 0.5)
+    film.until("#drawer .mirror-client")
+    film.hold(1.3)  # the panel has come and the map has settled
+    pointer.click("#drawer button[aria-label='Add superpowers to Codex']", 0.8)
+    film.hold(0.7)
+    # Lit, and not pressed: the tray would cover the map.
+    pointer.to("#drawer button:has-text('Preview')", 0.8)
+    film.hold(2.2)
+    film.loop()
+
+
+def atlas(page: Page) -> dict:
+    """The sample's project, as the page lists it."""
+    projects = page.evaluate("fetch('/api/projects').then(r => r.json())")
+    return next(p for p in projects if p["path"].endswith("/work/atlas"))
+
+
+def open_kits(page: Page, link: str) -> None:
+    page.goto(link)
+    page.goto(link.split("/?")[0] + f"/#kits?project={atlas(page)['id']}")
+    page.locator('#main [data-focus="kits:open"]').wait_for()
+    time.sleep(1.2)  # the shelf has landed
+
+
+def scene_kit(page: Page, film: Film, pointer: Pointer) -> None:
+    """One still picture: a Kit ready to send. Codex's four skills are picked, with their
+    files, and the Kit has a name. Nothing is saved or shared."""
+    main = page.locator("#main")
+    main.get_by_role("group", name="Client").get_by_role("button", name="Codex").click()
+    main.locator('[data-focus="kits:new"]').click()
+    main.get_by_role("button", name="Select all").click()
+    main.get_by_role("switch", name="Include files").click()
+    main.get_by_text("4 as files").wait_for()
+    name = main.locator('[data-focus="kits:name"]')
+    name.fill("Atlas starter kit")
+    name.blur()
+    pointer.jump(1200, 760)
+    time.sleep(0.6)
+    film.still()
+
+
 def open_find(page: Page, link: str) -> None:
     open_library(page, link)
     page.locator('.head-actions [data-focus="add:plugins"]').first.click()
@@ -388,14 +437,23 @@ VIEWS = {
     "find": {"width": 1280, "height": 1000},
     "context": {"width": 1280, "height": 1250},
     "tools": {"width": 1280, "height": 780},
+    "compare": {"width": 1280, "height": 700},
 }
-OPEN = {"library": open_library, "find": open_find, "context": open_context}
+OPEN = {
+    "library": open_library,
+    "compare": open_library,
+    "kit": open_kits,
+    "find": open_find,
+    "context": open_context,
+}
 
 # The part of the page each animation shows, in CSS pixels: x, y, width, height.
 SCENES = (
     ("library", scene_library, (180, 173, 520, 370)),  # the clients and their plugins, a still
+    ("compare", scene_compare, (175, 158, 1076, 488)),  # two clients and what each lacks
+    ("kit", scene_kit, (175, 104, 744, 590)),  # a Kit ready to send, a still
     ("find", scene_find, (661, 110, 580, 850)),  # two add panels after a search, a still
-    ("context", scene_context, (175, 190, 960, 886)),  # the skill list and its groups, a still
+    ("context", scene_context, (175, 176, 960, 668)),  # the verdict and the groups it names
     ("pick", scene_pick, (355, 298, 450, 368)),  # the gateway and the servers outside it
     ("tools", scene_tools, (180, 205, 860, 550)),  # memory, its tools and the changes waiting
 )

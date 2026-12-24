@@ -14,6 +14,10 @@ What Kitden does today and what comes next. Ideas and bugs:
   open it on the map (#405).
 - **The Library map says what needs a look:** an amber dot marks a skill that loads twice or needs a
   review and a client whose file could not be read, and a search counts every match (#406).
+- **The README starts with "Skills not triggering?":** it says in one sentence what Kitden
+  does, shows `kitden demo` first, and gives the comparison of two clients and Kits a part and
+  a picture each. It no longer says that every change can be undone or that everything stays
+  on your computer: backups stay 30 days, and Kitden goes online for what you open (#408).
 
 ### 2.1.0
 

@@ -30,10 +30,9 @@ def test_docs_promise_no_undo_they_cannot_keep():
 
 def test_readme_is_short_and_the_guide_names_the_page_words():
     text = (ROOT / "README.md").read_text()
-    # The README has five parts, the other features and three commands; the details live in the
-    # guide (2026-11-14: `kitden scan` came first, so the limit went from 125 to 135;
-    # 2026-11-23: the example output of `kitden scan` and a badge, 135 to 156;
-    # 2026-12-10: every way to install, folded under "Other ways to install", 156 to 170).
+    # The README has five parts, the part for agents and three commands; the details live in
+    # the guide. The limit grew with the page up to 170 lines on 2026-12-10 (every way to
+    # install, folded under "Other ways to install"); the page of 2026-12-24 is shorter.
     assert len(text.splitlines()) <= 170
     assert "docs/images/readme/context-light.png" in text
     assert "docs/guide.md" in text
@@ -108,28 +107,71 @@ def test_the_readme_names_no_old_review():
     assert "review.jpg" not in readme
 
 
-def test_the_readme_has_five_parts_and_three_pictures_in_both_themes():
+def test_the_readme_has_five_parts_and_four_pictures_in_both_themes():
     readme = (ROOT / "README.md").read_text()
-    # Whether skills fit, see it all, add what is missing, the gateway, and why it is safe, in
-    # this order: what Kitden shows comes before what it changes (2026-11-14).
+    # What the chat got, two clients side by side, a Kit for a teammate, the gateway's tools,
+    # and what Kitden changes, in this order: what Kitden shows comes before what it changes
+    # (2026-11-14). Each heading says the task in the words people search with (2026-12-24).
     parts = (
-        "See which skills got cut",
-        "Every MCP server, plugin and skill your agents load, on one map",
-        "Add what is missing",
-        "One gateway for your MCP servers",
-        "Every change can be undone",
+        "See which skills reached the chat",
+        "See what Claude Code has and Codex lacks",
+        "Send your skills to a teammate",
+        "Turn off the MCP tools you do not want called",
+        "What Kitden changes",
     )
     places = [readme.index(f"### {part}") for part in parts]
     assert places == sorted(places)
-    # Two stills, then one animation: the scenes differ in look as in subject.
-    for scene, kind in (("library", "png"), ("find", "png"), ("tools", "webp")):
+    for scene, kind in (("context", "png"), ("compare", "webp"), ("kit", "png"), ("tools", "webp")):
         for theme in ("light", "dark"):
             image = ROOT / f"docs/images/readme/{scene}-{theme}.{kind}"
             assert f"docs/images/readme/{scene}-{theme}.{kind}" in readme, image.name
             # Small enough for a phone on a slow line.
             assert image.stat().st_size <= 1_600_000, image.name
-    # The sharing animation is kept for posts, not shown here.
-    assert "pick-" not in readme
+    # These are kept for posts, not shown here.
+    for scene in ("pick-", "library-", "find-"):
+        assert scene not in readme, scene
+
+
+def test_the_readme_promises_no_more_than_the_code():
+    readme = " ".join((ROOT / "README.md").read_text().split())
+    # Servers are on the Gateway map, Kitden writes its own cache and goes online for catalogs,
+    # backups stay 30 days, and Undo of a removed plugin does not bring its saved options back.
+    for wide in (
+        "Every change can be undone",
+        "Everything stays on your computer",
+        "on one map",
+        "Nothing is written",
+    ):
+        assert wide not in readme, wide
+    # A gateway rule covers calls through Kitden only, and so does the count of calls. A server
+    # moved in reaches the clients connected to the gateway, not every client there is.
+    assert "for calls that go through Kitden" in readme
+    assert "every connected agent gets it" in readme
+    assert "every agent you use gets it" not in readme
+    assert "called through the gateway" in readme
+    assert "Backups stay 30 days" in readme
+    # The newest 100 changes keep their backups past 30 days (PRIVACY.md), and Undo of a removed
+    # plugin installs it again without its saved options (docs/guide.md).
+    assert "the newest 100 changes always keep theirs" in readme
+    assert "without its saved options" in readme
+    # `kitden scan` writes Kitden's own versions.json (PRIVACY.md): it changes no client's
+    # settings, which is less than "read-only".
+    assert "read-only" not in readme
+    assert "changes none of their settings" in readme
+    # Only a repository the reader adds is searched, and a remote server is reached on every
+    # call once it is added.
+    assert "any public GitHub repository you add" in readme
+    assert "the remote servers you add" in readme
+    # The MCP entry is the gateway's too, so it can bring tools that write.
+    assert "Both ways only read" not in readme
+    # `kitden demo` hides the controls that add a Kit's skills: the Kit part sends nobody there.
+    kit = readme[readme.index("### Send your skills to a teammate") :]
+    kit = kit[: kit.index("### Turn off")]
+    assert "demo" not in kit and "sample" not in kit
+    # A Kit does not carry everything picked: an item with no public reference is left out
+    # unless Include files takes it as text, and a skill with a script never travels.
+    assert "**Include files**" in kit and "left out" in kit
+    assert "No account and no Kitden server" not in readme
 
 
 def test_the_security_page_says_how_to_report_in_private():

@@ -178,7 +178,7 @@ def test_the_readmes_say_what_the_plugin_gives():
     for name in SKILLS:
         assert f"`{name}`" in plugin, name
     readme = (ROOT / "README.md").read_text()
-    assert "| **For agents** |" in readme and "kitden mcp" in readme
+    assert "## For agents" in readme and "kitden mcp" in readme
     assert "/kitden:audit" in readme and "/kitden:context" in readme
 
 
