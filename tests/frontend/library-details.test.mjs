@@ -549,6 +549,142 @@ test('a project switch keeps an open plugin and its Details, or lets go when it 
   state.project = '';
 });
 
+// The answer with some items changed (`changes`, by id) and more skills under Your skills.
+const answerWith = (changes, ...more) => ({ ...MEDIUM, groups: MEDIUM.groups.map((g) => ({ ...g, items: [...g.items.map((i) => ({ ...i, ...changes[i.id] })), ...(g.key === 'skills' ? more : [])] })) });
+const brandkit = (can) => own('s5', 'brandkit', 'skill', { skill: 'brandkit@skills', by: { claude_code: 'on' }, items: { claude_code: ['cc-bk'] }, can: { add: [], not_here: {}, off: [], ...can } });
+const CODEX_PLUGINS = 'Codex plugins are for all projects.';
+const CODEX_TRUST = 'To add it to web, trust web in Codex first.';
+const NO_CODEX = { p2: { can: { add: [], not_here: { codex: CODEX_PLUGINS }, off: ['claude_code'] } } };
+
+test('with a project picked a tick adds into that project', async () => {
+  const sample = answerWith({}, brandkit({ add: ['codex'] }));
+  for (const [project, params, note] of [['atlas', { skill: 'brandkit@skills', project: 'atlas' }, 'Adds to atlas only.'], ['', { skill: 'brandkit@skills' }, null]]) {
+    await reset();
+    const box = await showMap(sample, { project });
+    press(node(box, 'block:item:s5'));
+    await flush();
+    press(node(drawer, 'action:Add to Codex…'));
+    await flush();
+    press(node(drawer, 'tick:codex'));
+    await flush();
+    assert.deepEqual(tray.rows.map((r) => [r.body, r.note]), [[{ action: 'skill.install', targets: [{ client: 'codex' }], params }, note]]);
+  }
+  state.project = '';
+  await reset();
+});
+
+test("a project's own skill adds into its project", async () => {
+  await reset();
+  const style = own('s6', 'api-style', 'skill', { skill: 'project/api-style', source: 'This project', by: { codex: 'on' }, items: { codex: ['cx-as'] }, can: { add: ['claude_code'], not_here: {}, off: [] } });
+  const box = await showMap(answerWith({}, style), { project: 'atlas' });
+  press(node(box, 'block:item:s6'));
+  await flush();
+  press(node(drawer, 'action:Add to Claude Code…'));
+  await flush();
+  press(node(drawer, 'tick:claude_code'));
+  await flush();
+  assert.deepEqual(tray.rows.map((r) => r.body), [{ action: 'skill.install', targets: [{ client: 'claude_code' }], params: { skill: 'project/api-style', project: 'atlas' } }]);
+  state.project = '';
+  await reset();
+});
+
+test('where the project cannot take it the fact stands in place of the add', () => {
+  const plug = details.pluginCard({ ...SUPERPOWERS, ...NO_CODEX.p2 }, details.context(MEDIUM, 'atlas', 'atlas'));
+  const skill = details.skillCard(brandkit({ not_here: { codex: CODEX_TRUST } }), details.context(MEDIUM, 'web', 'web'));
+  for (const [card, says] of [[plug, CODEX_PLUGINS], [skill, CODEX_TRUST]]) {
+    assert.ok(!labels(card).some(([label]) => label.startsWith('Add to')));
+    assert.ok(card.why.endsWith(` ${says}`), card.why);
+  }
+});
+
+test("a plugin's card in a project does not promise it to Cursor", () => {
+  const atlas = details.context(MEDIUM, 'atlas', 'atlas');
+  const promised = { ...SUPERPOWERS, by: { codex: 'on', cursor: 'via' }, through: {} };
+  const promise = 'Cursor gets it once Claude Code adds it.';
+  assert.ok(!details.pluginCard(promised, atlas).why.includes(promise));
+  assert.ok(details.pluginCard(promised, c()).why.includes(promise));
+  assert.ok(details.pluginCard(SUPERPOWERS, atlas).why.includes('Cursor gets it through Claude Code.'));
+});
+
+// Details of `id` with the add step open and Codex ticked, then `project` picked, its map not read
+// yet: the step is gone, its card is back, and its add opens nothing.
+async function stepThenProject(sample, from, project, id) {
+  await reset();
+  const box = await showMap(sample, { project: from });
+  press(node(box, `block:${id}`));
+  await flush();
+  press(node(drawer, 'action:Add to Codex…'));
+  await flush();
+  press(node(drawer, 'tick:codex'));
+  await flush();
+  const before = tray.rows.map((r) => r.body);
+  assert.equal(before.length, 1);
+  const picker = element('BUTTON');
+  picker.focus();
+  state.project = project;
+  closeForProject();
+  assert.equal(isPanelOpen(), true);
+  assert.ok(!node(drawer, 'tick:codex'), 'the ticks are gone at once');
+  assert.equal(document.activeElement === picker, true, 'focus stays on the project picker');
+  assert.deepEqual(panelState.current, { type: 'library', id });
+  press(node(drawer, 'action:Add to Codex…'));
+  await flush();
+  assert.ok(!node(drawer, 'tick:codex'), 'no add before the new map is read');
+  assert.equal(isPanelOpen(), true);
+  assert.deepEqual(tray.rows.map((r) => r.body), before);
+}
+async function mapComes(answer) {
+  data.libraryMap = answer;
+  data.scope.libraryMap = state.project;
+  main.replaceChildren();
+  renderLibrary(main, { again: true });
+  await flush();
+}
+
+test('an open add step closes at once when the project changes', async () => {
+  const adds = answerWith({}, brandkit({ add: ['codex'] }));
+  const refused = answerWith(NO_CODEX, brandkit({ not_here: { codex: CODEX_TRUST } }));
+  // All projects, then atlas: Codex cannot take superpowers there.
+  await stepThenProject(adds, '', 'atlas', 'item:p2');
+  await mapComes(refused);
+  assert.ok(!node(drawer, 'action:Add to Codex…'));
+  assert.ok(texts(drawer).some((t) => t.endsWith(CODEX_PLUGINS)));
+  // atlas, then website: Codex does not trust it.
+  await stepThenProject(adds, 'atlas', 'web', 'item:s5');
+  await mapComes(refused);
+  assert.ok(!node(drawer, 'action:Add to Codex…'));
+  assert.ok(texts(drawer).some((t) => t.endsWith(CODEX_TRUST)));
+  // atlas, then All projects: the add is for all projects.
+  await stepThenProject(adds, 'atlas', '', 'item:s5');
+  await mapComes(adds);
+  press(node(drawer, 'action:Add to Codex…'));
+  await flush();
+  assert.equal(node(drawer, 'tick:codex').getAttribute('aria-checked'), 'false');
+  // A project without it: Details close.
+  await stepThenProject(adds, 'atlas', 'web', 'item:s5');
+  await mapComes(MEDIUM);
+  assert.equal(isPanelOpen(), false);
+  state.project = '';
+  await reset();
+});
+
+test('a switch step stays when the project changes', async () => {
+  await reset();
+  const box = await showMap();
+  press(node(box, 'block:item:s1'));
+  await flush();
+  press(node(drawer, 'action:Turn off in some projects…'));
+  await flush();
+  const rows = node(drawer, 'tick:web');
+  state.project = 'atlas';
+  closeForProject();
+  await mapComes(MEDIUM);
+  assert.deepEqual(panelState.current, { type: 'library', id: 'item:s1', step: 'some' });
+  assert.equal(node(drawer, 'tick:web'), rows);
+  state.project = '';
+  await reset();
+});
+
 test('Enter opens, Escape closes and focus returns', async () => {
   await reset();
   const box = await showMap();

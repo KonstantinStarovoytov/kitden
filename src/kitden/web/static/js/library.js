@@ -13,7 +13,7 @@ import { button, el, focusTreeRow, gridCell, gridKeys, icon, joinWords, plural, 
 import { LEDE, leaveLibraryMap, letGoLibraryMap, libraryDetails, libraryMode, libraryThing, pressLibraryAdd, renderLibraryMap, setListOnly } from "./library-map.js";
 import { addHeadButton, headActions, glidePill, modeSwitch, switchedNow } from "./map-page.js";
 import { CALM, afterDrawn, afterOldPage, animate, entrance, glide, reducedMotion, rise } from "./motion.js";
-import { projectNote } from "./offer.js";
+import { onlyNote, projectNote } from "./offer.js";
 import { afterPress } from "./press.js";
 import { closePanel, isPanelOpen, openInfo, panelState, previewButton, projectLabel, review } from "./panel.js";
 import { filterByTask, fixedTasks, taskLabel, taskMenuRows, TASK_WORDS } from "./library-tasks.js";
@@ -67,7 +67,7 @@ export function previewFor(add, client, scope = "all") {
 // The review's note: a twin it would load as well, and in a project where the add goes: that
 // project only, every project, or where the client keeps it instead (`project_hint`).
 export function noteFor(add, project, scope = "all") {
-  const where = scope === "project" ? `Adds to ${projectLabel(project)} only.`
+  const where = scope === "project" ? onlyNote(project)
     : project ? add.project_hint || projectNote(project) : null;
   return [add.warn, where].filter(Boolean).join(" ") || null;
 }

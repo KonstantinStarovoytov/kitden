@@ -17,7 +17,9 @@ export { hideToast, toast } from "./toast.js";
 // What is open now (`current`): Details ("item", or a Gateway card), a row's review ("row-review"),
 // Add missing's list ("align"), and so on. `from` is the Details drawn last (details.js keepFrom):
 // Add missing's Cancel goes back there, and Apply all draws it again. A closed panel forgets it.
-export const panelState = { current: null, from: null };
+// `retire`: `{ of, run }`, what goes at once when another project is picked and the Library's Details
+// stay (closeForProject). It counts only while `of` is still `current`.
+export const panelState = { current: null, from: null, retire: null };
 // Details drawn again by the page itself, not by a press (after Apply all, an Undo or a project
 // switch): `quiet` is what they show (whatShows), or null. While the panel shows that, focus and the
 // way back stay where the person has them, unless focus was in Details. Other Details the person
@@ -406,10 +408,14 @@ export function closePanel({ instant = false, keepSelection = false, focus = tru
 // Library's map does the same with its own Details (library-details.js). The tray keeps its rows:
 // each keeps the project it was asked in. The selection is the caller's: the picker clears it, an
 // address brings its own. A project that is gone closes it there too: the page then only says so.
+// Library Details that stay let go at once of what was only for the old project (`retire`).
 export function closeForProject() {
   const map = state.view === "gateway" || (state.view === "library" && panelState.current?.type === "library");
   const inPlace = map && !projectGone();
-  if (isPanelOpen() && openedIn !== state.project && !inPlace) closePanel({ focus: false, keepSelection: true });
+  if (!isPanelOpen() || openedIn === state.project) return;
+  const { current, retire } = panelState;
+  if (!inPlace) closePanel({ focus: false, keepSelection: true });
+  else if (retire && retire.of === current) retire.run();
 }
 
 // While the page reads another project and Details follow it (`work`, a promise), the panel takes

@@ -527,7 +527,7 @@ How to read it:
 
 ## Library
 
-112 cases with a test · 8 with no test yet.
+113 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -2252,6 +2252,27 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 2 | Point at **Claude Code**, then away | The stack says the same, also to a screen reader |
 | 3 | Press the stack | The chip still says "120 matches"; the lit cards and the stacks' counts make 120 |
 | 4 | Clear the search box | No chip; the stacks say "+N" again |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Add into a project</b> · 1</summary>
+
+<details>
+<summary>L151. An add in a project goes into it</summary>
+
+**Why:** a skill asked for one project would go into every project<br>
+**Test:** `test_library_project_adds.py::test_an_add_in_a_project_goes_into_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library map on atlas with brandkit; press **Add to Codex…**, tick **Codex**, then **Show changes** | The review says "Adds to atlas only."; nothing is written |
+| 2 | Press **Apply** | brandkit is in atlas's `.agents/skills`, not in `~/.agents/skills` |
+| 3 | Press **Undo** | It is in neither |
+| 4 | Open superpowers on atlas | Details say "Codex plugins are for all projects."; no **Add to** button |
 
 </details>
 
