@@ -107,6 +107,8 @@ OFF_STAYS = "{0} is off. Turn it on first to move it into the gateway."
 # A server in an untrusted project's `.codex/config.toml`: Codex does not read that file.
 UNTRUSTED = "Codex skips {0}'s own settings until you trust {0} in Codex."
 PROJECT_TRUST = "To add it to {name}, trust {name} in Codex first."
+# A project add whose place is not the project's alone: a link out of it, or a user's folder.
+SHARED_PLACE = "Kitden cannot add this just to {name} for {client}."
 
 # Socket state and word per action, as the Library shows them after the change. "Removed",
 # "Added" and "Updated" say what the change did, not a state.

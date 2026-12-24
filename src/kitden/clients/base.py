@@ -443,6 +443,31 @@ def visible_folders(parent: Path) -> list[Path]:
     return sorted(p for p in found if is_dir(p) and not p.name.startswith("."))
 
 
+def _stat(path: Path) -> os.stat_result | None:
+    """None for a path that is not there; any other trouble is raised."""
+    try:
+        return path.stat()
+    except FileNotFoundError:
+        return None
+
+
+def same_place(one: str | Path, other: str | Path) -> bool:
+    """Both lead to one folder or file, also when spelled in another case. For two that are not
+    there yet, their parents are compared. A place Kitden cannot look at counts as the same."""
+    a, b = Path(os.path.realpath(one)), Path(os.path.realpath(other))
+    try:
+        while a != b:
+            here, there = _stat(a), _stat(b)
+            if here and there:
+                return os.path.samestat(here, there)
+            if here or there or a.name != b.name:
+                return False
+            a, b = a.parent, b.parent
+    except OSError:
+        pass
+    return True
+
+
 def need_folder(project: str | None) -> None:
     """Refuse a change in a project whose folder is missing."""
     if not Path(str(project)).is_dir():
@@ -671,6 +696,14 @@ class ClientAdapter(ABC):
         """The folder an added skill goes to: the user's own skills folder, or the same folder
         inside `project`."""
         return self.user_skills() if project is None else Path(project) / self.skills_folder
+
+    def add_place(self, kind: ItemKind, project: str) -> Path:
+        """The folder an added skill, or the file an added plugin, goes to in `project`."""
+        return self.skills_place(project)
+
+    def user_places(self, kind: ItemKind) -> list[Path]:
+        """Every place where this client reads skills, or plugins, for the user."""
+        return [self.user_skills()] if kind is ItemKind.SKILL else []
 
     def skill_copy_step(self, folder: Path, readers: list[str], project: str | None = None) -> Step:
         """Copy a skill folder into this client's skills folder, or into the same folder

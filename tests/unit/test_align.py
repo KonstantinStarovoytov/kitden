@@ -12,6 +12,7 @@ from kitden.changes.align import align_steps
 from kitden.clients.cursor import REACTIVE_KEY
 from kitden.clients.entries import OWN_SIGN_IN
 from kitden.views.inventory import build_inventory, default_adapters
+from kitden.views.words import SHARED_PLACE
 from tests.conftest import cursor_db, make_home, write_cursor_fixture_state
 from tests.unit.test_api_changes import FakeClaude
 from tests.unit.test_api_plugin_install import FakeCli
@@ -234,6 +235,23 @@ def test_plugins_go_where_each_client_can_take_them(home):
             "name": "linter@claude-plugins-official",
             "why": "Cursor loads Claude Code's plugins only when they are for all projects",
         } in change["align"]["left_out"]
+
+
+def test_add_missing_leaves_out_what_would_leave_the_project(home):
+    website = home / "work/website"
+    (home / "work/shared").mkdir()
+    shutil.rmtree(website / ".claude/skills")
+    (website / ".claude/skills").symlink_to(home / "work/shared")
+    linter = "linter@claude-plugins-official"
+    config = home / ".codex/config.toml"
+    config.write_text(config.read_text() + f'\n[plugins."{linter}"]\nenabled = true\n')
+    with page_for(home, run=runner(home)) as page:
+        listing = _align(page, project_id(page, str(website))).json()["align"]
+    keys = {c["key"]: c for c in listing["candidates"]}
+    assert keys[f"plugin:{linter}:claude_code"]["place"] == "project"
+    assert "skill:docker-expert:claude_code" not in keys
+    why = SHARED_PLACE.format(name="website", client="Claude Code")
+    assert {"name": "docker-expert", "why": why} in listing["left_out"]
 
 
 def test_a_skill_copy_does_not_hide_a_server_of_the_same_name(home):

@@ -785,6 +785,14 @@ class ClaudeCodeAdapter(ClientAdapter):
             undo_command=["claude", "plugin", "marketplace", "remove", name],
         )
 
+    def add_place(self, kind: ItemKind, project: str) -> Path:
+        if kind is ItemKind.PLUGIN:
+            return Path(project) / ".claude/settings.json"
+        return super().add_place(kind, project)
+
+    def user_places(self, kind: ItemKind) -> list[Path]:
+        return [self.folder.settings] if kind is ItemKind.PLUGIN else super().user_places(kind)
+
     def plugin_install_step(self, plugin_id: str, project: str | None = None) -> Step:
         # No -y: a plugin that installs by running a command stops here and says so.
         path, scope = self.folder.settings, Scope.USER
@@ -794,7 +802,7 @@ class ClaudeCodeAdapter(ClientAdapter):
             # the plugin in `enabledPlugins` of <project>/.claude/settings.json, the file the
             # project shares; `uninstall -s project` takes it out there.
             need_folder(project)
-            path, scope = Path(project) / ".claude/settings.json", Scope.PROJECT
+            path, scope = self.add_place(ItemKind.PLUGIN, project), Scope.PROJECT
         edit = FileEdit(
             path=str(path),
             fmt="json",
@@ -813,6 +821,7 @@ class ClaudeCodeAdapter(ClientAdapter):
             cwd=project,
             restart_note=RELOAD,
             shared_file=project is not None,
+            project=project,
         )
 
     # checked 2026-10-22 (`claude plugin uninstall --help`, 2.1.283, and

@@ -190,6 +190,12 @@ class CursorAdapter(ClientAdapter):
         _, flags = self._state(Reader(CLIENT))
         return _switches(flags)[0]
 
+    def user_places(self, kind: ItemKind) -> list[Path]:
+        if kind is not ItemKind.SKILL:
+            return []
+        others = (".claude/skills", ".codex/skills") if self.reads_other_clients() else ()
+        return [self.home / p for p in (".cursor/skills", ".agents/skills", *others)]
+
     def imports_claude_plugins(self) -> bool:
         """Include Third-Party Plugins and the import of Claude Code plugins are both on (the
         defaults): Cursor loads the plugins Claude Code has, as the scan reads them."""

@@ -754,6 +754,10 @@ class CodexAdapter(ClientAdapter):
         scan.problems = read.problems
         return scan
 
+    def user_places(self, kind: ItemKind) -> list[Path]:
+        own = [self.codex_home / "skills"] if kind is ItemKind.SKILL else []
+        return super().user_places(kind) + own
+
     def _user_skills(self, read: Reader) -> list[Item]:
         """The skills of both user folders and Codex's own `skills/.system`. Codex loads a
         SKILL.md once, however many links lead to it (checked 2026-11-25,

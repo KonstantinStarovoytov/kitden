@@ -6,7 +6,12 @@ Each add is built by the same step builders as a single add from the Library.
 
 from pathlib import Path
 
-from kitden.changes.actions import add_server_steps, folder_readers, install_steps
+from kitden.changes.actions import (
+    add_server_steps,
+    folder_readers,
+    install_steps,
+    places_problem,
+)
 from kitden.clients.base import SETUP_NAME, ClientAdapter, is_built_in, is_direct_entry
 from kitden.model import CLIENT_WORDS, CLIENTS, Item, ItemKind, Scope, Step
 from kitden.views.catalog import catalog
@@ -195,6 +200,8 @@ def align_steps(
                         steps = _build(
                             item, client, place, adapters, offers, found, project, imports
                         )
+                        if problem := places_problem(adapters, found, steps):
+                            raise ValueError(problem)
                     except ValueError as error:
                         why = {"name": item.name, "why": str(error)}
                         if why not in left_out:

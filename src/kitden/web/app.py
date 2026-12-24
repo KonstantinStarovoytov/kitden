@@ -62,6 +62,7 @@ from kitden.changes.actions import (
     keychain_steps,
     local_move_steps,
     marketplace_steps,
+    places_problem,
     plugin_skill_steps,
     plugin_skills_left_out,
     plugin_steps,
@@ -1964,6 +1965,8 @@ def create_app(
         stuck = next((s.edit.path for s in steps if s.edit and s.edit.path in broken), None)
         if stuck:
             raise ValueError(unread_refusal(str(action), stuck))
+        if problem := places_problem(adapters, _found_clients(), steps):
+            raise ValueError(problem)
         return Built(steps, items, left_out, copied, align)
 
     def _kit_place_now(targets: list, params: dict):
@@ -2326,6 +2329,13 @@ def create_app(
             if adds and change.state is ChangeState.PREVIEWED:
                 await state.rescan()
                 problem = await asyncio.to_thread(_kit_apply_problem, change, adds)
+                if problem is not None:
+                    return _error(problem, 409)
+            if verb == "apply" and change.state is ChangeState.PREVIEWED:
+                # So is the place of every other add into a project.
+                problem = await asyncio.to_thread(
+                    places_problem, adapters, _found_clients(), change.steps, saved=True
+                )
                 if problem is not None:
                     return _error(problem, 409)
             if verb == "apply":
