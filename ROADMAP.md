@@ -18,7 +18,7 @@ What Kitden does today and what comes next. Ideas and bugs:
   a comparison of two clients add into that project, and say why when it cannot take an item.
   Kitden refuses an add that would not stay in that project. A plugin's **Details** can add its
   skills to a client that cannot install it, and a narrow window can add what a comparison finds
-  missing.
+  missing (#410).
 
 ### 2.1.0
 
