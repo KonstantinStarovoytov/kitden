@@ -11,7 +11,9 @@ import pytest
 from kitden.changes.align import align_steps
 from kitden.clients.cursor import REACTIVE_KEY
 from kitden.clients.entries import OWN_SIGN_IN
+from kitden.demo import build_demo_home, demo_adapters, demo_build
 from kitden.views.inventory import build_inventory, default_adapters
+from kitden.views.words import CODEX_PROJECT, PROJECT_TRUST, SHARED_PLACE
 from tests.conftest import cursor_db, make_home, write_cursor_fixture_state
 from tests.unit.test_api_changes import FakeClaude
 from tests.unit.test_api_plugin_install import FakeCli
@@ -234,6 +236,23 @@ def test_plugins_go_where_each_client_can_take_them(home):
             "name": "linter@claude-plugins-official",
             "why": "Cursor loads Claude Code's plugins only when they are for all projects",
         } in change["align"]["left_out"]
+
+
+def test_add_missing_leaves_out_what_would_leave_the_project(home):
+    website = home / "work/website"
+    (home / "work/shared").mkdir()
+    shutil.rmtree(website / ".claude/skills")
+    (website / ".claude/skills").symlink_to(home / "work/shared")
+    linter = "linter@claude-plugins-official"
+    config = home / ".codex/config.toml"
+    config.write_text(config.read_text() + f'\n[plugins."{linter}"]\nenabled = true\n')
+    with page_for(home, run=runner(home)) as page:
+        listing = _align(page, project_id(page, str(website))).json()["align"]
+    keys = {c["key"]: c for c in listing["candidates"]}
+    assert keys[f"plugin:{linter}:claude_code"]["place"] == "project"
+    assert "skill:docker-expert:claude_code" not in keys
+    why = SHARED_PLACE.format(name="website", client="Claude Code")
+    assert {"name": "docker-expert", "why": why} in listing["left_out"]
 
 
 def test_a_skill_copy_does_not_hide_a_server_of_the_same_name(home):
@@ -517,3 +536,91 @@ def test_pair_offers_only_its_own_library_adds_and_keeps_shared_readers(home, pr
         body["params"]["chosen"] = [key]
         body["targets"] = [{"client": "codex"}]
         assert page.post("/api/changes/preview", json=body, headers=POST).status_code == 422
+
+
+BOTH = {"claude_code", "codex"}
+CHANGED = "The comparison changed. Compare the clients again."
+
+
+def _sample(tmp_path):
+    """The medium sample: Codex trusts atlas and not website."""
+    home = build_demo_home(tmp_path / "demo", "medium")
+    return home, {a.id: a for a in demo_adapters(home)}, demo_build(home)()
+
+
+def _listing(sample, project, chosen=None, pair=BOTH):
+    home, adapters, inventory = sample
+    folder = None if project is None else str(home / project)
+    return align_steps(inventory, adapters, folder, set(adapters), chosen, pair)
+
+
+def _names(entries, client):
+    return {e["name"] for e in entries if e["to"] == client}
+
+
+def test_a_pair_in_a_project_offers_only_what_goes_into_it(tmp_path):
+    sample = _sample(tmp_path)
+    _, listing = _listing(sample, None)
+    assert listing["held"] == []
+    everywhere = {(c["name"], c["to"]): c for c in listing["candidates"]}
+    plugin = everywhere["superpowers@demo-market", "codex"]
+    assert plugin["place"] == "all"
+    skills = _names(listing["candidates"], "claude_code")
+    assert skills
+    rows = {c["row"]: c["name"] for c in listing["candidates"]}
+
+    # atlas: a skill goes to either client, the plugin to none.
+    _, listing = _listing(sample, "work/atlas")
+    assert {"brandkit", "release-notes"} <= _names(listing["candidates"], "codex")
+    assert all(c["row"] != plugin["row"] for c in listing["candidates"])
+    assert {c["place"] for c in listing["candidates"]} == {"project"}
+    assert listing["held"] == [
+        {"row": plugin["row"], "from": "claude_code", "to": "codex", "why": CODEX_PROJECT}
+    ]
+    # A pick made under All projects is refused, never added for all projects.
+    with pytest.raises(ValueError, match=CHANGED):
+        _listing(sample, "work/atlas", [plugin["key"]])
+
+    # website: Codex does not trust it. Skills to Claude Code stay.
+    _, listing = _listing(sample, "work/website")
+    assert _names(listing["candidates"], "codex") == set()
+    assert skills <= _names(listing["candidates"], "claude_code")
+    assert {c["place"] for c in listing["candidates"]} == {"project"}
+    trust = PROJECT_TRUST.format(name="website")
+    said = {rows[h["row"]]: h["why"] for h in listing["held"]}
+    assert said == {"brandkit": trust, "release-notes": trust}
+
+    # The home folder as the project: nothing would be for it alone.
+    _, listing = _listing(sample, "")
+    assert _names(listing["candidates"], "claude_code") == set()
+    shared = SHARED_PLACE.format(name=sample[0].name, client="Claude Code")
+    held = {rows[h["row"]]: h["why"] for h in listing["held"] if h["to"] == "claude_code"}
+    assert held == dict.fromkeys(skills, shared)
+
+
+def test_a_pair_never_falls_back_to_all_projects(tmp_path, monkeypatch):
+    sample = _sample(tmp_path)
+    _, listing = _listing(sample, "work/atlas")
+    key = next(c["key"] for c in listing["candidates"] if c["name"] == "brandkit")
+    asked = []
+
+    def trusts(project):
+        asked.append(project)
+        return len(asked) == 1
+
+    monkeypatch.setattr(sample[1]["codex"], "trusts", trusts)
+    steps, listing = _listing(sample, "work/atlas")
+    assert len(asked) > 1
+    assert _names(listing["candidates"], "codex") == set()
+    assert all(step.client != "codex" for step in steps)
+    assert {c["place"] for c in listing["candidates"]} == {"project"}
+    asked.clear()
+    with pytest.raises(ValueError, match=CHANGED):
+        _listing(sample, "work/atlas", [key])
+
+
+def test_the_lists_add_missing_in_a_project_is_unchanged(tmp_path):
+    _, listing = _listing(_sample(tmp_path), "work/atlas", pair=None)
+    keys = {c["key"]: c for c in listing["candidates"]}
+    assert keys["plugin:superpowers@demo-market:codex"]["place"] == "all"
+    assert "held" not in listing

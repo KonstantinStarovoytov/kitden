@@ -5,6 +5,7 @@ import { followTray } from "./details.js";
 import { D } from "./motion.js";
 import { CLIENT_NAMES, mark } from "./parts.js";
 import { review, showRowReview } from "./review.js";
+import { state } from "./store.js";
 import { keyFor, trayRow } from "./tray.js";
 
 // Shorten the shaft and bend the arrowhead into the same check in either direction.
@@ -124,6 +125,8 @@ export function mirrorCard(clients, title, blocks, diff, project, icons, back) {
     update();
   }, "btn ghost small");
   const preview = button("Preview", async () => {
+    // The gaps are only for the project they were read for, while this card shows.
+    if (!preview.isConnected || project !== (state.project || null)) return;
     const row = trayRow(key);
     if (row?.part) return showRowReview(row, back);
     if (!chosen.size) return;

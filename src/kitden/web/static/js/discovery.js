@@ -3,7 +3,7 @@ import { getJson, postJson } from "./api.js";
 import { button, el, icon } from "./dom.js";
 import { header, openPanel, panelState, review } from "./panel.js";
 import { accessForm, openAccess } from "./access-form.js";
-import { addFormBody, clientChecks } from "./offer.js";
+import { addFormBody, clientChecks, onlyNote } from "./offer.js";
 import { INSTALLERS } from "./parts.js";
 import { state } from "./store.js";
 import { cancelTray, inTray, keyFor, tray, trayRow } from "./tray.js";
@@ -52,6 +52,17 @@ function progress(label) {
   return node;
 }
 
+// The clients that have a result's item: as the page says (`options.holds`), else as the search did.
+const holdersOf = (row, options) => (options.holds ? options.holds(row) : row.installed);
+
+// The clients a plugin or a skill can be added to: they take its kind, lack it, and the project
+// picked does not refuse it for them (`options.refused`).
+function openTo(row, clients, options) {
+  const has = holdersOf(row, options);
+  const refused = options.refused?.(row.kind) || {};
+  return clients.filter((c) => (row.kind !== "plugin" || INSTALLERS.includes(c)) && !has.includes(c) && !refused[c]);
+}
+
 // Visible mode buttons are shared by the online and local Add panels.
 export function addModes(active, online, local) {
   const group = el("div", "discovery-modes");
@@ -69,6 +80,8 @@ export function addModes(active, online, local) {
 // dragged or remembered then, and sources are not managed. `options.query` only fills the box:
 // no catalog is asked until Search, so a local name is never sent by itself. `options.title`
 // gives the panel's title.
+// The Library also gives `ready()` (waited for before any result; words when it failed), `holds(row)`
+// (the clients that have the item) and `refused(kind)` ({ client: why } in the project picked).
 export async function openDiscovery(kind = "all", options = {}) {
   const title = options.title || (kind === "mcp" ? "Add an MCP server" : "Add a plugin or skill");
   const head = header(kind === "mcp" ? "Gateway" : "Library", title, null);
@@ -78,10 +91,17 @@ export async function openDiscovery(kind = "all", options = {}) {
   const loading = progress("Loading catalogs"); body.append(loading);
   panelState.current = { type: "discovery" };
   openPanel([head, body]);
-  let data;
-  try { data = await getJson("/api/discovery/sources"); }
+  let data, unread;
+  try { [data, unread] = await Promise.all([getJson("/api/discovery/sources"), options.ready?.()]); }
   catch { fail(loading, "Could not read catalogs. Close and try again."); return; }
   if (!body.isConnected) return;
+  if (unread) {
+    fail(loading, unread);
+    const again = button("Try again", () => openDiscovery(kind, options), "btn ghost small");
+    body.append(again);
+    again.focus();
+    return;
+  }
   loading.remove();
   if (data.offline) {
     body.append(el("p", "muted", "This sample stays offline. Choose On this computer to browse its items."));
@@ -135,16 +155,24 @@ export async function openDiscovery(kind = "all", options = {}) {
       const displayName = row.kind === "mcp" ? row.short || row.name.split("/").pop() : row.name;
       const publisher = row.kind === "mcp" ? row.name.split("/").slice(0, -1).join("/").replace(/^io\.github\./, "") : row.repo || row.source;
       text.append(el("b", null, displayName), el("small", null, publisher || row.source));
-      const st = el("span", "st", row.held ? "In gateway" : row.refusal ? "Unavailable" : row.installed.length ? "Installed" : "");
+      const st = el("span", "st");
       line.append(tile, text, st);
       if (Number.isFinite(row.installs)) text.append(el("small", "catalog-popularity", `${new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(row.installs)} installs`));
       // A free row drags. One that needs access says "Needs token" (or "Needs sign-in") in amber
       // until its details hold values that work (`row.access`); dropped without them, it waits in
-      // preview for its token.
-      const free = !row.held && !row.refusal && !row.installed.length && Boolean(options.drag);
+      // preview for its token. Who has it is asked at each paint: its details may give another name.
+      const closed = row.held ? "In gateway" : row.refusal ? "Unavailable" : "";
       let grip = null;
       const paint = () => {
-        if (!free) return;
+        const has = holdersOf(row, options).length > 0;
+        const free = !closed && !has && Boolean(options.drag) && (!options.holds || openTo(row, answer.clients, options).length > 0);
+        if (!free) {
+          st.textContent = closed || (has ? "Installed" : "");
+          st.classList.remove("warn");
+          line.classList.remove("drags");
+          if (grip) { grip.remove(); grip = null; line.title = ""; }
+          return;
+        }
         const waits = Boolean((row.access_required || row.setup?.length) && (!row.access || row.refused));
         line.classList.add("drags");
         if (!grip) { grip = icon("grip-vertical", 12, "ic grip"); line.prepend(grip); }
@@ -153,7 +181,7 @@ export async function openDiscovery(kind = "all", options = {}) {
         line.title = waits ? "Needs a token. Click to add it, or drag it to wait in preview."
           : row.kind === "mcp" ? "Drag to the gateway to preview" : "Drag onto a client to preview";
       };
-      if (free) line.addEventListener("pointerdown", (event) => { if (line.classList.contains("drags")) options.drag(event, row, answer.clients, line); });
+      line.addEventListener("pointerdown", (event) => { if (line.classList.contains("drags")) options.drag(event, row, answer.clients, line); });
       paint();
       results.append(line);
     }
@@ -404,23 +432,20 @@ async function itemDetails(row, clients, kind, options, inspector = null, onReso
       body.append(form.node);
     }
   } else {
-    const available = clients.filter((c) => (row.kind !== "plugin" || INSTALLERS.includes(c)) && !row.installed.includes(c));
+    const available = openTo(row, clients, options);
+    const has = holdersOf(row, options);
+    const refused = options.refused?.(row.kind) || {};
+    const why = clients.filter((c) => refused[c] && !has.includes(c)).map((c) => refused[c]);
     const chosen = new Set();
-    let project = null;
-    if (state.project && row.kind === "skill") {
-      const scope = el("label", "field");
-      const check = el("input"); check.type = "checkbox";
-      check.addEventListener("change", () => { project = check.checked ? state.project : null; });
-      scope.append(check, el("span", null, "Only this project")); body.append(scope);
-    }
+    body.append(...why.map((words) => el("p", "muted", words)));
     if (available.length) {
       let submit;
       const checks = clientChecks(available, chosen, null, () => { if (submit) submit.disabled = !chosen.size; });
-      const form = addFormBody(checks, chosen, () => installBody(row, chosen, project), (request) => review(request));
+      const form = addFormBody(checks, chosen, () => installBody(row, chosen, state.project || null), (request) => review(request, { note: onlyNote(state.project) }));
       submit = form.querySelector('button[type="submit"]'); submit.disabled = true;
       body.append(form);
     }
-    else body.append(el("p", "muted", "Already installed, or no supported client is available."));
+    else if (!why.length) body.append(el("p", "muted", "Already installed, or no supported client is available."));
   }
   if (inspector) inspector.replaceChildren(body);
   else openPanel([head, body]);

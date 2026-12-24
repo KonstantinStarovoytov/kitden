@@ -9,7 +9,7 @@ the name but another source says "Needs review" there and offers no add.
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import NamedTuple, TypeGuard
+from typing import NamedTuple
 
 from kitden.changes.actions import (
     MCP_ADD,
@@ -24,7 +24,7 @@ from kitden.model import CLIENT_WORDS, CLIENTS, ClientStatus, Item, ItemKind, Sc
 from kitden.views.catalog import catalog, search
 from kitden.views.effective import effective_view
 from kitden.views.findings import group_of
-from kitden.views.library_map import ACCOUNT, cursor_imports, library_map, unread_places
+from kitden.views.library_map import ACCOUNT, cursor_imports, has, library_map, unread_places
 from kitden.views.load_map import MARKS, Row, load_map
 from kitden.views.match import Copies, other_skill, plugin_copies
 from kitden.views.skills import project_skills, skill_catalog
@@ -32,6 +32,8 @@ from kitden.views.tasks import skill_tasks
 from kitden.views.words import (
     ACCOUNT_ONLY_CLAUDE,
     CLIENT_UNREAD,
+    CODEX_PROJECT,
+    CURSOR_PROJECT,
     HOOKS_NOT_READ,
     HOOKS_ONLY_SHOWN,
     NO_ADD_REVIEW,
@@ -56,16 +58,6 @@ VIA_CLAUDE_CODE = "Cursor loads Claude Code's plugins. Add it to Claude Code."
 SKILL_VIA_CLAUDE_CODE = "Cursor loads Claude Code's plugins. Add the plugin to Claude Code."
 OUTSIDE_FOLDER = "This skill uses files outside its folder, so it can't be copied."
 SHARE_IN_GATEWAY = "Move it into the gateway to share it."
-# Where a plugin goes into one project when Kitden cannot put it there.
-# checked 2026-10-22 (learn.chatgpt.com/docs/plugins): Codex installs a plugin for its whole
-# environment; the docs show no per-project install.
-CODEX_PROJECT = "Codex plugins are for all projects."
-# checked 2026-10-22 (cursor.com/docs/plugins): in Customize you select Install and choose a
-# project or user scope. Cursor keeps it in its own database, so Kitden writes nothing.
-CURSOR_PROJECT = (
-    "To add a plugin to one project in Cursor: Customize → Plugins, Install, "
-    "then choose the project scope."
-)
 
 
 def _cell(
@@ -166,11 +158,6 @@ def _row(
     }
 
 
-def _has(row: Row | None, client: str) -> TypeGuard[Row]:
-    """The load map says the client has the item (loads it, has it off, or may load it)."""
-    return row is not None and row.cells[client].state not in ("none", "missing")
-
-
 def _map_cell(row: Row, client: str) -> dict:
     cell = row.cells[client]
     return _cell(
@@ -205,7 +192,7 @@ def _map_rows(
     for r in map_rows:
         if str(r.kind) != kind:
             continue
-        holders = {c for c in found if _has(r, c)}
+        holders = {c for c in found if has(r, c)}
         cells = {c: _map_cell(r, c) for c in found}
         for client, cell in cells.items():
             if cell["state"] != "none":
@@ -422,7 +409,7 @@ def _plugin_rows(
     has_name: dict[tuple[str, str], list[str]] = {}
     for row in rows.values():
         for client in found:
-            if row.source and _has(row, client):
+            if row.source and has(row, client):
                 has_name.setdefault((row.name, client), []).append(row.source)
 
     out = []
@@ -438,7 +425,7 @@ def _plugin_rows(
         plugin_skills = by_plugin.get(plugin_id, [])
         cells = {}
         for client in found:
-            if _has(row, client):
+            if has(row, client):
                 cells[client] = _map_cell(row, client)
                 continue
             others = [m for m in has_name.get((name, client), []) if m != source]
@@ -455,7 +442,7 @@ def _plugin_rows(
             if client == "cursor" and in_project:
                 _cursor_in_project(cells[client])
         installed = offer["installed"] if offer else []
-        holders = {c for c in found if _has(row, c) or c in installed}
+        holders = {c for c in found if has(row, c) or c in installed}
         built = _row(
             key,
             "plugin",
@@ -500,7 +487,7 @@ def _skill_cell(
     with what to say instead. `where`: the tag of an installed one: "Only this project" for a
     project's own skill, else None. A skill only the picked project has adds into that project,
     or says why not."""
-    if _has(row, client):
+    if has(row, client):
         return _map_cell(row, client)
     word = skill["installed"].get(client)
     if word:
@@ -593,7 +580,7 @@ def _skill_rows(
         key = row.key if row and row.key not in used else _hash(ItemKind.SKILL, skill["id"])
         used.add(key)
         plugin_routes = {c: r for c, r in routes.get(skill["plugin"], {}).items() if c in found}
-        holders = {c for c in found if _has(row, c) or c in skill["installed"]}
+        holders = {c for c in found if has(row, c) or c in skill["installed"]}
         cells = {
             c: _skill_cell(c, skill, row, plugin_routes, cursor_imports, no_place, where)
             for c in found

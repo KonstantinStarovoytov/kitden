@@ -107,6 +107,18 @@ OFF_STAYS = "{0} is off. Turn it on first to move it into the gateway."
 # A server in an untrusted project's `.codex/config.toml`: Codex does not read that file.
 UNTRUSTED = "Codex skips {0}'s own settings until you trust {0} in Codex."
 PROJECT_TRUST = "To add it to {name}, trust {name} in Codex first."
+# Where a plugin goes into one project when Kitden cannot put it there.
+# checked 2026-10-22 (learn.chatgpt.com/docs/plugins): Codex installs a plugin for its whole
+# environment; the docs show no per-project install.
+CODEX_PROJECT = "Codex plugins are for all projects."
+# checked 2026-10-22 (cursor.com/docs/plugins): in Customize you select Install and choose a
+# project or user scope. Cursor keeps it in its own database, so Kitden writes nothing.
+CURSOR_PROJECT = (
+    "To add a plugin to one project in Cursor: Customize → Plugins, Install, "
+    "then choose the project scope."
+)
+# A project add whose place is not the project's alone: a link out of it, or a user's folder.
+SHARED_PLACE = "Kitden cannot add this just to {name} for {client}."
 
 # Socket state and word per action, as the Library shows them after the change. "Removed",
 # "Added" and "Updated" say what the change did, not a state.

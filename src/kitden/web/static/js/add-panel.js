@@ -8,7 +8,8 @@
 // - `type`: what panelState says while it shows; `kicker`, `title`, `foot`, `noMatch`, `none`: its
 //   words; `pill`: [[kind, words]], "all" first; `addKey`: the data-focus key of the page's add button.
 // - `read()`: the rows ({ id, kind, name, marketplace, … } by marketplace), or null when they cannot
-//   be read; `learn(rows)` hears each read (null too).
+//   be read; `unread()`: the words shown then, if the page has its own (or null); `learn(rows)` hears
+//   each read (null too).
 // - `words(row, waiting)`: { status, off, line }; `status`: { added, preview }, the words that look
 //   done and in preview. `icon(row)`: its tile's icon. `key(row)`: its tray row's key. `waits(row)`:
 //   its change waits in the tray. `press(row)`: add its change, or take it out. `drag(event, row,
@@ -103,7 +104,7 @@ function addParts(config, rows, retry) {
   foot.append(icon("info", 13), el("span", null, typeof config.foot === "function" ? config.foot() : config.foot));
   if (!rows) {
     const again = button("Try again", retry, "btn ghost small");
-    body.append(...(config.before ? config.before() : []), el("p", "muted", FAILED), again);
+    body.append(...(config.before ? config.before() : []), el("p", "muted", config.unread?.() || FAILED), again);
     return { nodes: [head, body, foot], focus: again, landed: () => again.focus(), list: null };
   }
   const list = rowList(rows, config);

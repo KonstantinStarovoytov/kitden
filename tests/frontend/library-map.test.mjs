@@ -193,7 +193,7 @@ test('the head has an icon to add and Map | List; the map has no lede', () => {
   assert.equal(main.children.some((n) => n.classList.contains('scope-bar')), false);
   assert.ok(map());
   assert.equal(hintLine.hidden, false);
-  assert.equal(hintLine.children.at(-1).textContent, 'Point at a link: its × removes a plugin from that client, or turns a skill off there · drag a plugin onto a client to add it there · + adds it for all projects · click anything for its Details');
+  assert.equal(hintLine.children.at(-1).textContent, 'Point at a link: its × removes a plugin from that client, or turns a skill off there · drag a plugin onto a client to add it there · click anything for its Details');
 });
 
 test('in a project the scope bar names it with a folder', () => {
@@ -852,6 +852,119 @@ test('a waiting add for two clients, or for one project, says Already in preview
   const two = withWaiting(libraryTree(DRAG_SAMPLE), [{ key: 'k2', body: both }], '');
   assert.equal(card(two).meta, 'Preview · all projects');
   assert.deepEqual(two.links.filter((l) => l.kind === 'preview').map((l) => l.from), ['client:codex', 'client:claude_code']);
+});
+
+// The same item waits for all projects and for one: each view draws its own add only.
+const BRANDKIT_ADD = { action: 'skill.install', targets: [{ client: 'codex' }], params: { skill: 'brandkit@skills' } };
+const inProject = (project) => ({ ...BRANDKIT_ADD, params: { ...BRANDKIT_ADD.params, project } });
+
+// The map drawn again with `project` picked, before a drag; `backToAll` puts All projects back.
+function pickOnMap(id, sample = DRAG_SAMPLE) {
+  Object.assign(data, { libraryMap: sample, projects: [{ id, path: `/work/${id}` }] });
+  data.scope.libraryMap = id;
+  state.project = id;
+  main.replaceChildren();
+  renderLibrary(main, { again: true });
+  settle();
+}
+function backToAll() {
+  state.project = '';
+  data.scope.libraryMap = '';
+  data.projects = [];
+}
+
+test('a waiting add draws only in the view it was asked in', async () => {
+  const rows = [{ key: 'all', body: BRANDKIT_ADD }, { key: 'atlas', body: inProject('atlas') }];
+  const drawn = (project) => {
+    const model = withWaiting(libraryTree(DRAG_SAMPLE), rows, project);
+    const links = model.links.filter((l) => l.kind === 'preview').map((l) => l.row);
+    assert.deepEqual(model.blocks.find((b) => b.id === 'item:s3').rows || [], links);
+    return links;
+  };
+  assert.deepEqual([drawn(''), drawn('atlas'), drawn('website')], [['all'], ['atlas'], []]);
+  // A skill the map does not hold: its preview card follows the same rule.
+  const without = { ...DRAG_SAMPLE, groups: DRAG_SAMPLE.groups.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'p2') })) };
+  const plugin = { action: 'plugin.install', targets: [{ client: 'codex' }], params: { plugin: 'superpowers@demo-market' } };
+  const cards = (project) => withWaiting(libraryTree(without), [{ key: 'k', body: plugin }], project).blocks.filter((b) => b.id.startsWith('item:new:')).length;
+  assert.deepEqual([cards(''), cards('atlas')], [1, 0]);
+  // A press on the card in atlas takes out atlas's add only.
+  const map = libraryDrag();
+  try {
+    addToTray(BRANDKIT_ADD);
+    addToTray(inProject('atlas'));
+    pickOnMap('atlas');
+    await flush();
+    node(map.box, 'block:item:s3').listeners.click[0]();
+    await flush();
+    assert.deepEqual(tray.rows.map((r) => r.body), [BRANDKIT_ADD]);
+  } finally {
+    map.restore();
+    backToAll();
+    await cancelTray();
+  }
+});
+
+test("a drop in a project ignores another view's add", async () => {
+  const map = libraryDrag();
+  try {
+    addToTray(BRANDKIT_ADD);
+    addToTray(inProject('atlas'));
+    pickOnMap('api');
+    await flush();
+    map.press('item:s3');
+    map.move(...map.onto('client:codex'));
+    assert.equal(map.tip().textContent, 'Add to Codex');
+    map.up(...map.onto('client:codex'));
+    assert.deepEqual(tray.rows.map((r) => r.body), [BRANDKIT_ADD, inProject('atlas'), inProject('api')]);
+  } finally {
+    map.restore();
+    backToAll();
+    await cancelTray();
+  }
+});
+
+test('a drop with a project picked adds into it', async () => {
+  const map = libraryDrag();
+  try {
+    pickOnMap('atlas');
+    await flush();
+    map.press('item:s3');
+    map.move(...map.onto('client:codex'));
+    map.up(...map.onto('client:codex'));
+    assert.deepEqual(tray.rows.map((r) => [r.body, r.note]), [[inProject('atlas'), 'Adds to atlas only.']]);
+  } finally {
+    map.restore();
+    backToAll();
+    await cancelTray();
+  }
+});
+
+test('a drop the project cannot take says why', async () => {
+  const codex = 'Codex plugins are for all projects.';
+  const cursor = 'To add a plugin to one project in Cursor: Customize → Plugins, Install, then choose the project scope.';
+  // Cursor lacks superpowers in this project.
+  const sample = { ...DRAG_SAMPLE, groups: DRAG_SAMPLE.groups.map((g) => ({ ...g, items: g.items.map((i) => (i.id === 'p2' ? { ...i, by: { claude_code: 'on' }, through: {}, can: { add: [], off: [], not_here: { codex, cursor } } } : i)) })) };
+  const map = libraryDrag(sample);
+  try {
+    map.press('item:p2');
+    map.move(...map.onto('client:cursor'));
+    assert.equal(map.tip().textContent, 'Cursor gets plugins through Claude Code');
+    map.up(0, 0);
+    pickOnMap('atlas', sample);
+    await flush();
+    for (const [client, says] of [['codex', codex], ['cursor', 'Cursor cannot get superpowers']]) {
+      map.press('item:p2');
+      map.move(...map.onto(`client:${client}`));
+      assert.equal(map.tip().textContent, says);
+      map.up(...map.onto(`client:${client}`));
+      await flush();
+    }
+    assert.equal(tray.rows.length, 0);
+  } finally {
+    map.restore();
+    backToAll();
+    await cancelTray();
+  }
 });
 
 test('a drop on a client that already has it shakes the client and leaves the tray as it was', async () => {

@@ -36,7 +36,8 @@ const classOf = (state) => (state === undefined ? "lacks" : CLASSES[state] || nu
 // The items of a `/api/library-list?show=diff` answer for the pair, by item id: their cells, and
 // `inside` for a plugin with parts whose own cells are the same for the two (so it is there for
 // a part). A plugin one of whose two cells is kept from the last good read is not marked: the
-// server keeps an item for that alone. A cell of a client outside the pair says nothing.
+// server keeps an item for that alone. A cell of a client outside the pair says nothing. `mirror`:
+// the add that fills the gap; `held`: why the project picked cannot take it.
 export function differing(answer, pair) {
   const [first, second] = pair.map(clientOf);
   const diff = new Map();
@@ -46,7 +47,7 @@ export function differing(answer, pair) {
       const stale = [first, second].some((client) => (entry.cells[client] || {}).stale_at);
       const same = classOf(state(first)) !== null && classOf(state(first)) === classOf(state(second));
       const inside = (entry.parts || []).length > 0 && !stale && same;
-      diff.set(entry.id, { cells: entry.cells, inside, mirror: entry.mirror });
+      diff.set(entry.id, { cells: entry.cells, inside, mirror: entry.mirror, held: entry.mirror_held });
     }
   }
   return diff;

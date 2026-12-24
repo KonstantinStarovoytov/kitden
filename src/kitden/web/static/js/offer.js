@@ -1,7 +1,7 @@
-// The Library's "Add a marketplace…" form (from its add panel), and the note an add for all
-// projects carries in a project.
+// The Library's "Add a marketplace…" form (from its add panel), and the notes that say where an add
+// goes while a project is picked.
 import { busyWhile, el, reportError } from "./dom.js";
-import { header, openPanel, review, showInPreview } from "./panel.js";
+import { header, openPanel, projectLabel, review, showInPreview } from "./panel.js";
 import { clientCheck, INSTALLERS } from "./parts.js";
 import { state } from "./store.js";
 import { inTray, keyFor } from "./tray.js";
@@ -12,6 +12,11 @@ const PREVIEW = "Preview";
 // In a project view an add still goes to the user's settings; the review says so.
 export function projectNote(project) {
   return project ? PROJECT_NOTE : null;
+}
+
+// An add into the project picked says so in its review; null for All projects.
+export function onlyNote(project) {
+  return project ? `Adds to ${projectLabel(project)} only.` : null;
 }
 
 // Checkboxes for the clients that can take it, checked as `chosen` says; `onChange` hears each.

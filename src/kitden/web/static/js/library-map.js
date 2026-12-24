@@ -14,6 +14,7 @@ import { fixedTasks, kindLabel, kindRows, taskItems } from "./library-tasks.js";
 import { mapView } from "./map-view.js";
 import { afterOldPage, rise, riseHead } from "./motion.js";
 import { afterPress } from "./press.js";
+import { onlyNote } from "./offer.js";
 import { banner, chatMenu, CLIENT_NAMES, folderName, mark, ORIGIN_WORDS, scopeBar, setHint, skeleton, STATE_WORDS } from "./parts.js";
 import { arrival, busy, comparePair, compareNow, current, currentError, data, libraryMapNow, loadCompare, projectPath, retry, samePlace, sameSel, setCompare, setState, setTask, state, takeArrival, viewMode } from "./store.js";
 import { say } from "./toast.js";
@@ -21,7 +22,7 @@ import { addToTray, IN_PREVIEW_MARK, inTray, keyFor, LEAVES, linksWait, onTray, 
 
 // The sentence under the List's title (library.js); the Map has none.
 export const LEDE = "The plugins and skills your agents load, and where each comes from.";
-const MAP_HINT = "Point at a link: its × removes a plugin from that client, or turns a skill off there · drag a plugin onto a client to add it there · + adds it for all projects · click anything for its Details";
+const MAP_HINT = "Point at a link: its × removes a plugin from that client, or turns a skill off there · drag a plugin onto a client to add it there · click anything for its Details";
 // The map's columns at x 0, 300 and 550 (the mockup's 0, 250 and 500, with the client column 50
 // wider so "32 plugins · 127 skills" fits) and sizes (library-notes §2.1): a client 200×54, a
 // plugin card 180×60 (a skill or hook row 34 high), an inside item 200×34. What a plugin
@@ -50,7 +51,7 @@ const ROW_LABELS = { skill: { icon: "sparkles", words: "Skill" }, hook: { icon: 
 // Code"), none where Kitden could not read it, grey otherwise. A file Kitden could not read
 // makes it amber (clientBlock).
 const CLIENT_LAMPS = { on: "on", via: "on", unreadable: null };
-// What drags onto a client, and what a drop adds there for all projects.
+// What drags onto a client, and what a drop adds there.
 const INSTALLS = { plugin: "plugin.install", skill: "skill.install" };
 // Why a client cannot take a dragged item, before the drop (decisions, in this order).
 const CURSOR_GETS = "Cursor gets plugins through Claude Code";
@@ -146,7 +147,8 @@ function clientLinks(item, to, clients) {
 
 // What a plugin holds, in the Inside column, each joined to it; the layout shows them while the
 // plugin is open. Past one more than a page they sit in a group named for the plugin, which pages
-// eight at a time. They have no state of their own: they follow their plugin.
+// eight at a time. They have no state of their own: they follow their plugin. `key` tells a skill
+// from a command of the same name.
 function insideParts(item, plugin) {
   const parts = INSIDE_KINDS.flatMap(([key, words, mark]) => ((item.inside || {})[key] || []).map((name) => ({ key, name, label: { icon: mark, words } })));
   const blocks = [];
@@ -155,7 +157,7 @@ function insideParts(item, plugin) {
     parent = `inside:${plugin.id}`;
     blocks.push({ id: parent, column: "inside", parent: plugin.id, kind: "group", name: item.name, pageName: cutName(item.name, INSIDE_NAME), icon: "puzzle", pageSize: INSIDE_PAGE, rowGap: LIBRARY_COLUMNS[2].rowGap, grows: true });
   }
-  for (const part of parts) blocks.push({ id: `part:${item.id}:${part.key}:${part.name}`, column: "inside", parent, kind: "part", name: part.name, label: part.label, ports: { left: true }, plugin: item, sel: { kind: "part", name: `${item.plugin}/${part.key}/${part.name}` }, grows: true });
+  for (const part of parts) blocks.push({ id: `part:${item.id}:${part.key}:${part.name}`, column: "inside", parent, kind: "part", key: part.key, name: part.name, label: part.label, ports: { left: true }, plugin: item, sel: { kind: "part", name: `${item.plugin}/${part.key}/${part.name}` }, grows: true });
   const links = parts.map((part) => ({ from: plugin.id, to: `part:${item.id}:${part.key}:${part.name}`, kind: "on" }));
   return { blocks, links };
 }
@@ -200,12 +202,13 @@ export function itemAt(model, selected) {
   return block ? block.id : null;
 }
 
-// Add `item` to one client, for all projects: the same body as a cell's add (library.js
-// previewFor).
-export function addBody(item, client) {
+// Add `item` to one client, into `project` ("" for all projects): the same body as a cell's add
+// (library.js previewFor). A plugin that `takes` "skills" gives the client its skills, not itself.
+export function addBody(item, client, project = state.project) {
   const params = item.kind === "skill" ? { skill: item.skill } : { plugin: item.plugin };
   if (item.discovery) params.discovery = item.discovery;
-  return { action: INSTALLS[item.kind], targets: [{ client }], params };
+  if (project) params.project = project;
+  return { action: item.takes === "skills" ? "plugin.skills" : INSTALLS[item.kind], targets: [{ client }], params };
 }
 
 // The tray rows the map draws: none once their change is applied (the page then reads the result),
@@ -216,24 +219,25 @@ function rowsShown(t) {
 }
 
 // The adds of `item` in `rows`, each with the clients it adds to: any row of its install action
-// for its plugin or skill, for one client or several, for all projects or for one. The map's
-// waiting look and "Already in preview" both read it, so they always agree.
-export function addsOf(item, rows) {
+// for its plugin or skill, for one client or several, asked in `project` ("" for all projects;
+// null for any). The map's waiting look and "Already in preview" both read it.
+export function addsOf(item, rows, project = null) {
   const id = item.kind === "skill" ? item.skill : item.plugin;
   if (!INSTALLS[item.kind] || !id) return [];
   const named = (params = {}) => (item.kind === "skill" ? params.skill : params.plugin) === id;
   return rows
     .filter((row) => row.body.action === INSTALLS[item.kind] && named(row.body.params))
-    .map((row) => ({ key: row.key, clients: (row.body.targets || []).map((t) => t.client), project: (row.body.params || {}).project || "" }));
+    .map((row) => ({ key: row.key, clients: (row.body.targets || []).map((t) => t.client), project: (row.body.params || {}).project || "" }))
+    .filter((add) => project === null || add.project === project);
 }
 
 // Each add in the tray for an item on the map: a dashed link from each client it adds to, and the
-// item says so ("Preview · Codex"); a press on either takes the row out. An add for one project
-// shows only while that project is picked (`project`, "" for all projects).
+// item says so ("Preview · Codex"); a press on either takes the row out. An add shows only in the
+// view it was asked in (`project`, "" for all projects).
 export function withWaiting(model, rows, project) {
   const clients = new Set(model.blocks.filter((b) => b.kind === "client").map((b) => b.id));
   for (const block of model.blocks.filter((b) => b.drags)) {
-    const wait = waitOn(block, addsOf(block.item, rows), project, clients, model);
+    const wait = waitOn(block, addsOf(block.item, rows, project), clients, model);
     if (wait.rows.length) Object.assign(block, waitLook(wait));
   }
   // Any other change to it that waits (a switch, a rule): marked in preview. A removal says
@@ -245,13 +249,11 @@ export function withWaiting(model, rows, project) {
   return withNewCards(model, rows, project, clients);
 }
 
-// The adds of one block that show for `project`: a dashed link from each client they add to (in
-// `model`), and the clients' names and the rows. `all`: each adds for all projects to several
-// clients at once.
-function waitOn(block, adds, project, clients, model) {
+// The adds of one block: a dashed link from each client they add to (in `model`), and the
+// clients' names and the rows. `all`: each adds for all projects to several clients at once.
+function waitOn(block, adds, clients, model) {
   const wait = { names: [], rows: [], all: true };
   for (const add of adds) {
-    if (add.project && add.project !== project) continue;
     for (const client of add.clients) {
       if (!clients.has(`client:${client}`)) continue;
       model.links.push({ from: `client:${client}`, to: block.id, kind: "preview", row: add.key });
@@ -302,7 +304,7 @@ function withNewCards(model, rows, project, clients) {
     const item = { kind, name: offer.name, [kind]: id };
     const block = { id: `item:new:${kind}:${id}`, column: "plugins", kind, name: offer.name, item, ports: { left: true } };
     if (kind === "skill") Object.assign(block, { h: ROW_H, label: ROW_LABELS.skill });
-    const wait = waitOn(block, addsOf(item, rows), project, clients, model);
+    const wait = waitOn(block, addsOf(item, rows, project), clients, model);
     if (!wait.rows.length) continue;
     model.blocks.push(Object.assign(block, waitLook(wait), { pinned: true, parent: marketGroup(model, offer.marketplace) }));
   }
@@ -385,8 +387,8 @@ export function pressLibraryAdd(node) {
 // `fn("pair")` while two clients are compared and no card is open, `fn(null)` once nothing at all
 // is selected, and `fn(id or null, { follow: true })` once another project is drawn in place: the
 // same selection, or null when that project does not have it. With a pair on and no card open, the
-// pair's answer or another project sends `fn("pair", { follow: true })`: the pair's open Details
-// draw again. `fn(null, { keep: true })` when another address is followed (letGoForAddress).
+// pair's answer, another project or its failed read sends `fn("pair", { follow: true })`: the pair's
+// open Details draw again. `fn(null, { keep: true })` when another address is followed (letGoForAddress).
 let selectHook = null;
 export function onLibrarySelect(fn) {
   selectHook = fn;
@@ -408,10 +410,14 @@ function writeName() {
   if (!sameSel(selected, state.selected)) setState({ selected });
 }
 
-// The two clients compared on the map, for Details: `{ pair, diff, model }` (diff null while the
-// answer is read; model the tree drawn), or null.
+// The two clients compared on the map, for Details: `{ pair, diff, model, failed }`, or null. `diff`
+// is null while the answer for the project picked is read: the one drawn can be another project's.
+// `failed`: that project's map could not be read and there is none. `model`: the tree drawn.
 export function libraryPair() {
-  return onMap.view && onMap.pair ? { pair: onMap.pair, diff: onMap.diff, model: onMap.model } : null;
+  if (!onMap.view || !onMap.pair) return null;
+  const diff = onMap.compared === compareNow() ? onMap.diff : null;
+  const failed = !current("libraryMap") && Boolean(currentError("libraryMap"));
+  return { pair: onMap.pair, diff, model: onMap.model, failed };
 }
 
 // The List opens the same Details as the map: `id` is a block id of the map's tree (a row's), or
@@ -501,7 +507,10 @@ export function renderLibraryMap(main, { head, again = false, switched = false, 
   if (scope) main.append(scope);
   riseHead(head, null, scope, { again });
   if (!answer) {
-    main.append(currentError("libraryMap") ? banner("the library map", retry) : skeleton("card", 2));
+    const failed = currentError("libraryMap");
+    main.append(failed ? banner("the library map", retry) : skeleton("card", 2));
+    // The pair's open Details say it too.
+    if (failed && onMap.pair && !onMap.selected) tell("pair", { follow: true });
     return null;
   }
   setHint(MAP_HINT);
@@ -779,7 +788,8 @@ function withNothing(tree) {
 }
 
 // Ask for the pair's answer once the clients are read (store.js loadCompare), and draw again when
-// one comes that is not drawn yet, while the same pair shows. A failure lets the pair go.
+// one comes that is not drawn yet, while the same pair shows. A failure keeps the comparison
+// drawn already; with none, the pair goes.
 function askPair() {
   if (!data.clients) return;
   const { view } = onMap;
@@ -790,10 +800,12 @@ function askPair() {
     refreshPair();
   }), (error) => {
     if (!same()) return;
-    const card = onMap.selected;
-    setCompare(null);
-    drawPair();
-    if (!card) tell(null);
+    if (!onMap.diff) {
+      const card = onMap.selected;
+      setCompare(null);
+      drawPair();
+      if (!card) tell(null);
+    }
     reportError(error);
   });
 }
@@ -1167,24 +1179,24 @@ function tipItem(drag) {
 }
 
 // Why `client` cannot take the item, first match wins; null when it can (the server may still
-// refuse, and the bar says why). Any add of it for that client in the tray, for any project,
-// says "Already in preview".
+// refuse, and the bar says why). An add of it for that client in the tray says "Already in
+// preview": with a project picked, one asked in that project; under All projects, any.
 function whyNot(item, client) {
   const who = CLIENT_NAMES[client];
-  if (item.kind === "plugin" && client === "cursor") return CURSOR_GETS;
+  if (item.kind === "plugin" && client === "cursor" && !state.project) return CURSOR_GETS;
   const has = (item.by || {})[client];
   if (has && has !== "via") return `Already in ${who}`;
-  if (addsOf(item, tray.rows).some((add) => add.clients.includes(client))) return WAITS_ALREADY;
-  if (!((item.can && item.can.add) || []).includes(client)) return `${who} cannot get ${item.name}`;
+  if (addsOf(item, tray.rows, state.project || null).some((add) => add.clients.includes(client))) return WAITS_ALREADY;
+  if (!((item.can && item.can.add) || []).includes(client)) return (client !== "cursor" && item.can?.not_here?.[client]) || `${who} cannot get ${item.name}`;
   return null;
 }
 
-// A drop on a client that can take the item adds it there for all projects (one row, that client
-// only); a drop on one that cannot shakes it. The block always comes home, so the drop is never
-// taken.
+// A drop on a client that can take the item adds it there, into the project picked (one row, that
+// client only); a drop on one that cannot shakes it. The block always comes home, so the drop
+// is never taken.
 function dropItem(drag, at) {
   const client = dropOnClient(onMap.view, drag, at);
-  if (client) addToTray(addBody(drag.block.item, client.client)).catch(reportError);
+  if (client) addToTray(addBody(drag.block.item, client.client), { note: onlyNote(state.project) }).catch(reportError);
   return false;
 }
 
@@ -1221,8 +1233,8 @@ function overRow(drag) {
   view.tip(aimWords(drag, addTo), { on, at: point });
 }
 
-// A drop on a client that can take the item adds it there for all projects (one row, that client
-// only); one on a client that cannot shakes it. The ghost always flies back onto its row.
+// A drop on a client that can take the item adds it there, into the project picked (one row, that
+// client only); one on a client that cannot shakes it. The ghost always flies back onto its row.
 function dropRow(drag, at) {
   dropItem(drag, at);
   flyGhost(drag, null);

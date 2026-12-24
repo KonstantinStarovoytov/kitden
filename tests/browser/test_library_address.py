@@ -550,9 +550,19 @@ def test_an_item_in_a_narrow_window(page, demo):
         expect(client(page, name)).to_be_focused()
         expect(drawer).not_to_have_class(OPEN)
         assert named(page) == f"client:{name}"
-    # So does one that is pressed, and the address names it.
+    # A second client pressed opens the pair's Details over the map; Close lets the pair go.
     client(page, "codex").click()
     wait_until(lambda: "compare=" in address(page))
+    expect(drawer).to_have_class(OPEN)
+    settled(page)
+    close(page)
+    wait_until(lambda: "compare=" not in address(page))
+    # A pair of the address opens none: one of the two pressed leaves the other, and the address
+    # names it.
+    follow(page, on_map(compare="codex,cursor"))
+    for name in ("codex", "cursor"):
+        expect(client(page, name)).to_have_class(SELECTED)
+    expect(drawer).not_to_have_class(OPEN)
     client(page, "cursor").click()
     wait_until(lambda: named(page) == "client:codex")
     root = "document.documentElement"

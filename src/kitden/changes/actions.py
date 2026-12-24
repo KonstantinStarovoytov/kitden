@@ -26,6 +26,7 @@ from kitden.clients.base import (
     SKILL_REMOVE,
     ClientAdapter,
     bundled_off_item,
+    same_place,
 )
 from kitden.clients.claude_account import is_account_plugin
 from kitden.clients.claude_code import holds, user_folder
@@ -88,6 +89,7 @@ from kitden.views.words import (
     PLUGIN_SKILL,
     PROJECT_BUILT_IN,
     PROJECT_SKILL_ALL,
+    SHARED_PLACE,
 )
 
 if TYPE_CHECKING:
@@ -161,6 +163,44 @@ OWN_HEADERS = {
 def _check_entry_name(name: str) -> None:
     if not ENTRY_NAME.fullmatch(name):
         raise ValueError("The entry name may use letters, digits, '-' and '_' only")
+
+
+def place_refusal(
+    adapters: dict[str, ClientAdapter], found: set[str], client: str, kind: ItemKind, project: str
+) -> str | None:
+    """Why an add for `client` would not be for `project` alone, else None: the project is the
+    home folder, the place leads out of the project, or a found client reads it for the user."""
+    adapter = adapters[client]
+    place = Path(os.path.realpath(adapter.add_place(kind, project)))
+    users = [p for c in {client, *found} if c in adapters for p in adapters[c].user_places(kind)]
+    # Also a user's folder above the place: Codex and Cursor read skills in sub-folders.
+    shared = any(same_place(at, user) for at in (place, *place.parents) for user in users)
+    inside = place.is_relative_to(os.path.realpath(project))
+    if inside and not shared and not same_place(project, adapter.home):
+        return None
+    return SHARED_PLACE.format(name=Path(project).name, client=CLIENT_WORDS[client])
+
+
+def places_problem(
+    adapters: dict[str, ClientAdapter], found: set[str], steps: list[Step], saved: bool = False
+) -> str | None:
+    """Why a project add among these steps would not be for its project alone, else None. With
+    `saved` (Apply): also when a place is no longer the one the preview saved as a real path."""
+    for step in steps:
+        project = step.copy.project if step.copy is not None else step.project
+        if project is None:
+            continue
+        kind = ItemKind.PLUGIN if step.copy is None else ItemKind.SKILL
+        if refusal := place_refusal(adapters, found, step.client, kind, project):
+            return refusal
+        if not saved:
+            continue
+        # What the preview saved is not resolved again: both sides would then always agree.
+        was = step.file_edit.path if step.copy is None else str(Path(step.copy.target).parent)
+        now = os.path.realpath(adapters[step.client].add_place(kind, project))
+        if now != was or (step.cwd is not None and step.cwd != os.path.realpath(project)):
+            return f"{was} changed since preview; review the change again"
+    return None
 
 
 def install_steps(
@@ -272,10 +312,11 @@ def plugin_skill_steps(
     skills: list[dict],
     client: str,
     found: set[str],
+    project: str | None = None,
 ) -> list[Step]:
     """Copy the skills of one plugin that work alone into one client that cannot install the
-    plugin. A skill the client already has is skipped. Each copy is the one skill_steps makes
-    for a single skill, so the folder choice is the same."""
+    plugin, for the user or into `project`. A skill the client already has is skipped. Each copy
+    is the one skill_steps makes for a single skill, so the folder choice is the same."""
     steps = []
     for skill in skills:
         copied = (
@@ -284,7 +325,7 @@ def plugin_skill_steps(
             and _left_out_why(skill, client) is None
         )
         if copied:
-            steps += skill_steps(adapters, skill, [client], found)
+            steps += skill_steps(adapters, skill, [client], found, project)
     if not steps:
         words = CLIENT_WORDS.get(client, client)
         raise ValueError(f"{words} has every skill in {plugin_id.split('@')[0]} it can use")

@@ -20,12 +20,17 @@ import os
 import re
 from pathlib import Path
 
-from kitden.changes.actions import folder_readers
+from kitden.changes.actions import folder_readers, place_refusal
 from kitden.changes.copy_folder import CopyRefusedError, digest, list_files
 from kitden.clients.base import ClientAdapter, found_columns, is_built_in
 from kitden.model import CLIENT_WORDS, CLIENTS, Enabled, ItemKind, Scope
 from kitden.views.catalog import catalog, category_name, held_count, listed_plugins, plugin_dir
-from kitden.views.words import SOURCE_BUILT_IN_CODEX
+from kitden.views.words import (
+    CODEX_PROJECT,
+    CURSOR_PROJECT,
+    PROJECT_TRUST,
+    SOURCE_BUILT_IN_CODEX,
+)
 
 NEEDS_PLUGIN = "This skill needs the rest of its plugin. Add the plugin instead."
 # Why the Library's add panel cannot offer a plugin: no client found here can take it.
@@ -498,6 +503,42 @@ def _on_disk(adapters, found: set[str], project: str, folder_name: str) -> dict[
             own = reader == owner or owner == "codex"
             words.setdefault(reader, "Installed" if own else f"Via {CLIENT_WORDS[owner]}")
     return words
+
+
+def with_project_copies(
+    skills: list[dict], adapters: dict[str, ClientAdapter], found: set[str], project: str
+) -> list[dict]:
+    """The catalog rows, where `installed` also names the clients that already read a folder of
+    the skill's name in `project`, whether the scan lists it or not."""
+    out = []
+    for skill in skills:
+        here = _on_disk(adapters, found, project, Path(skill["path"]).name)
+        out.append({**skill, "installed": {**here, **skill["installed"]}})
+    return out
+
+
+def project_refusals(
+    adapters: dict[str, ClientAdapter], project: str | None, found: list[str]
+) -> dict[str, dict[str, str]]:
+    """Per kind, the found clients that can take no plugin, or no skill, into `project` alone,
+    and why. It never depends on the item. Both are empty for all projects."""
+    out: dict[str, dict[str, str]] = {"plugin": {}, "skill": {}}
+    if project is None:
+        return out
+    for client in found:
+        if client not in adapters:
+            continue
+        plugin = {"codex": CODEX_PROJECT, "cursor": CURSOR_PROJECT}.get(client)
+        if client == "claude_code":
+            plugin = place_refusal(adapters, set(found), client, ItemKind.PLUGIN, project)
+        skill = place_refusal(adapters, set(found), client, ItemKind.SKILL, project)
+        if skill is None and client == "codex" and not adapters[client].trusts(project):
+            skill = PROJECT_TRUST.format(name=Path(project).name)
+        if plugin:
+            out["plugin"][client] = plugin
+        if skill:
+            out["skill"][client] = skill
+    return out
 
 
 def project_skills(inventory, adapters: dict[str, ClientAdapter], project: str) -> list[dict]:

@@ -6,7 +6,12 @@ Each add is built by the same step builders as a single add from the Library.
 
 from pathlib import Path
 
-from kitden.changes.actions import add_server_steps, folder_readers, install_steps
+from kitden.changes.actions import (
+    add_server_steps,
+    folder_readers,
+    install_steps,
+    places_problem,
+)
 from kitden.clients.base import SETUP_NAME, ClientAdapter, is_built_in, is_direct_entry
 from kitden.model import CLIENT_WORDS, CLIENTS, Item, ItemKind, Scope, Step
 from kitden.views.catalog import catalog
@@ -14,7 +19,13 @@ from kitden.views.effective import effective_view
 from kitden.views.findings import base_name
 from kitden.views.load_map import row_key
 from kitden.views.match import Copies, is_compared, odd_sources, plugin_copies
-from kitden.views.skills import read_skill, skill_catalog, skill_loads, skills_by_path
+from kitden.views.skills import (
+    project_refusals,
+    read_skill,
+    skill_catalog,
+    skill_loads,
+    skills_by_path,
+)
 from kitden.views.words import SOURCE_BUILT_IN_CODEX, join_words, times
 
 KINDS = (ItemKind.MCP_SERVER, ItemKind.PLUGIN, ItemKind.SKILL)
@@ -124,7 +135,11 @@ def align_steps(
     all projects. Names match exactly. A client that has an item turned off keeps it off: it is
     not offered. With `chosen` None, an add that makes a duplicate (a name in another case,
     here or earlier in the list, a skill a reader already has, or under All projects one the
-    client has in some project) is unchecked."""
+    client has in some project) is unchecked.
+
+    `pair` (the map): only the plugins and skills of these two clients. With a project every
+    add goes into it, never to all projects; one the client could take, but not in this project,
+    is no candidate and stands in `held` with the reason."""
     # The map compares plugins and skills in one pair. Keep every reader of a shared
     # folder in the duplicate checks and in the preview, even outside that pair.
     readers_found = [c for c in CLIENTS if c in found and c in adapters]
@@ -169,10 +184,14 @@ def align_steps(
         "cursor" in clients and cursor is not None and near and cursor.imports_claude_plugins()
     )
 
+    refused = project_refusals(adapters, project, readers_found) if pair is not None else {}
     candidates: list[dict] = []
+    held: list[dict] = []
     built: list[list[Step]] = []
     left_out: list[dict] = []
     seen: set[tuple] = set()
+    # Whether an add would leave the project never depends on the item: asked once for each.
+    problems: dict[tuple, str | None] = {}  # (client, kind) -> why it cannot go there, or None
     firsts: dict[tuple, str] = {}  # (kind, client, name in lower case) -> the first name added
     for source in clients:
         for kind in kinds:
@@ -190,15 +209,30 @@ def align_steps(
                     if _skipped(kind, client, project):  # Cursor gets no plugin here
                         continue
                     seen.add(key)
-                    place = _place(item, client, adapters, project)
+                    why_not = refused.get(kind.value, {}).get(client)
+                    if pair is None or project is None:
+                        place = _place(item, client, adapters, project)
+                    else:
+                        # A refused add is built for all projects only to learn whether the
+                        # client could take it at all; its steps are thrown away.
+                        place = "all" if why_not else "project"
                     try:
                         steps = _build(
                             item, client, place, adapters, offers, found, project, imports
                         )
+                        if (client, kind) not in problems:
+                            problems[client, kind] = places_problem(adapters, found, steps)
+                        if problem := problems[client, kind]:
+                            raise ValueError(problem)
                     except ValueError as error:
                         why = {"name": item.name, "why": str(error)}
                         if why not in left_out:
                             left_out.append(why)
+                        continue
+                    if why_not:
+                        held.append(
+                            {"row": row_key(item), "from": source, "to": client, "why": why_not}
+                        )
                         continue
                     # The map groups copies by row. A pick must still refer to the same
                     # source folder when the user opens the preview.
@@ -284,7 +318,9 @@ def align_steps(
             steps.append(step)
     not_same = _not_same(views, plugin_copies(inventory))
     listing = {"candidates": candidates, "not_same": not_same, "left_out": left_out}
-    if not candidates:
+    if pair is not None:
+        listing["held"] = held
+    if not candidates and not held:
         where = f" in {Path(project).name}" if project else ""
         raise ValueError(f"Nothing is missing{where}.")
     # The first review may check nothing (every add makes a duplicate); it still lists them.

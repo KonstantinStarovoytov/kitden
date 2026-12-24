@@ -2745,7 +2745,7 @@ def test_the_library_map_words_and_looks():
     for words in (
         '"The plugins and skills your agents load, and where each comes from."',
         '"Point at a link: its × removes a plugin from that client, or turns a skill off there · '
-        "drag a plugin onto a client to add it there · + adds it for all projects · "
+        "drag a plugin onto a client to add it there · "
         'click anything for its Details"',
         'caption: "Clients"',
         'caption: "Plugins and skills"',
@@ -2854,7 +2854,8 @@ def test_a_plugin_or_skill_drags_onto_a_client():
         "details: true, group, folds: true };",
         'const INSTALLS = { plugin: "plugin.install", skill: "skill.install" };',
         'kind: "preview", row: add.key',
-        "addsOf(item, tray.rows).some((add) => add.clients.includes(client))",
+        "addsOf(item, tray.rows, state.project || null)"
+        ".some((add) => add.clients.includes(client))",
     ):
         assert words in text, words
     order = [
