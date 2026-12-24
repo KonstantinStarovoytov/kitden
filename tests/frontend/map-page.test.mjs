@@ -16,9 +16,11 @@ const { bringInSight, cut, revealMatch } = await import('../../src/kitden/web/st
 // A found block at `top`, inside a scrolling column from y 0 to 600.
 const column = { scrolls: true, parentElement: null, getBoundingClientRect: () => ({ left: 0, right: 1000, top: 0, bottom: 600 }) };
 function block(top) {
-  const node = { parentElement: column, scrolled: [], getBoundingClientRect: () => ({ left: 10, right: 200, top, bottom: top + 50 }), scrollIntoView(options) { node.scrolled.push(options); } };
+  const node = { classList: { contains: () => false }, parentElement: column, scrolled: [], getBoundingClientRect: () => ({ left: 10, right: 200, top, bottom: top + 50 }), scrollIntoView(options) { node.scrolled.push(options); } };
   return node;
 }
+// A folded stack that holds matches is lit too.
+const stack = (top) => ({ ...block(top), classList: { contains: (name) => name === 'stack' } });
 const boxOf = (...blocks) => ({ isConnected: true, querySelectorAll: (selector) => (selector === '.block.found' ? blocks : []) });
 
 test('cut keeps the part of a box inside another', () => {
@@ -54,6 +56,22 @@ test('a match in view, or under the top bar only, is handled as seen or not', ()
   const hidden = block(-10);
   revealMatch('library', boxOf(hidden), 'two');
   assert.equal(hidden.scrolled.length, 1);
+});
+
+test('lit cards decide the scroll, and matched stacks only when no card is lit', () => {
+  reduced = false;
+  const scrolls = (place, ...blocks) => {
+    const calls = [];
+    for (const node of blocks) node.scrollIntoView = () => calls.push(node);
+    revealMatch(place, boxOf(...blocks), 'stacked');
+    return calls;
+  };
+  const card = block(900);
+  assert.deepEqual(scrolls('a', stack(200), card), [card]);
+  assert.deepEqual(scrolls('b', stack(900), block(200)), []);
+  const far = stack(900);
+  assert.deepEqual(scrolls('c', far), [far]);
+  assert.deepEqual(scrolls('d', stack(200)), []);
 });
 
 test('reduced motion scrolls at once, and no search or no match scrolls nothing', () => {

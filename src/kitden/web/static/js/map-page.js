@@ -134,6 +134,7 @@ export function cut(a, b) {
 }
 
 // `scroll` is false for a draw that opens an item: the item comes into view, not a match.
+// Lit cards decide; matched stacks only when no card is lit.
 export function revealMatch(place, box, text, { scroll = true } = {}) {
   if (!text) {
     revealed.key = "";
@@ -141,7 +142,9 @@ export function revealMatch(place, box, text, { scroll = true } = {}) {
   }
   const key = `${place}\n${text}`;
   if (revealed.key === key || !box || !box.isConnected) return;
-  const lit = [...box.querySelectorAll(".block.found")];
+  const found = [...box.querySelectorAll(".block.found")];
+  const cards = found.filter((node) => !node.classList.contains("stack"));
+  const lit = cards.length ? cards : found;
   if (!lit.length) return;
   revealed.key = key;
   if (!scroll || lit.some((node) => seenPart(node))) return;
