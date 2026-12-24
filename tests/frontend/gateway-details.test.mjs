@@ -1190,6 +1190,14 @@ test('a quick second press on a client sends one preview; a refused pick keeps t
   }, { refuse: 'cursor' });
 });
 
+test('a card opened with a warning has one callout, first in its body', async () => {
+  await onFilesPanel(async (drawer) => {
+    const body = drawer.children[1];
+    assert.equal(body.children.filter((node) => node.className === 'callout').length, 1);
+    assert.equal(body.children[0].className, 'callout');
+  }, { rules: null });
+});
+
 test('back from Move out keeps the warning the panel had', async () => {
   await onFilesPanel(async (drawer) => {
     const says = () => textOf(drawer.children[1]).includes('Could not load the details.');

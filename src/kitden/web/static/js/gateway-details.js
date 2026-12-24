@@ -10,7 +10,7 @@ import { readyLibrary } from "./library.js";
 import { animateTo } from "./motion.js";
 import { projectNote } from "./offer.js";
 import { calledTools, callsFact, callsText, closePanel, detailsCard, drawQuietly, followTray, heldActions, holdPanel, isPanelOpen, keepFrom, loadPanel, moveBody, moveTargets, NO_TOOLS, notUsed, offerLabel, offNote, openPanel, panelState, pickedBody, previewButton, refreshTools, review, stepTo, swapContent, switchList, techRows, technical, toolRows, toolsHead, writingToolsOn } from "./panel.js";
-import { ALL_PROJECTS, callout, CLIENT_NAMES, FIND_PROJECT, folderName, GATEWAY_NOTE, gatewayWords, WAITING, kitdenClients, kitdenHouse, mark, menuItems, originText, shownClients, STATE_WORDS, versionsOpen, WRITABLE } from "./parts.js";
+import { ALL_PROJECTS, CLIENT_NAMES, FIND_PROJECT, folderName, GATEWAY_NOTE, gatewayWords, WAITING, kitdenClients, kitdenHouse, mark, menuItems, originText, shownClients, STATE_WORDS, versionsOpen, WRITABLE } from "./parts.js";
 import { current, data, gatewayShows, goTo, libraryChoice, projectPath, reload, render, setState, state, switchProject } from "./store.js";
 import { addToTray, iconFor, inTray, keyFor, TAKE_OUT, takeOut, tray, trayRow } from "./tray.js";
 
@@ -1303,7 +1303,7 @@ function showing(shown) {
   return Boolean(now) && Object.keys(now).length === keys.length && keys.every((key) => now[key] === shown[key]);
 }
 
-// Open a card beside the page, its warning first. A press in it comes back to it: `draw` draws it
+// Open a card beside the page. A press in it comes back to it: `draw` draws it
 // again from what it read, `read` reads first (after Apply all). Another card than the one shown
 // comes through its skeleton (loadPanel); one drawn again, or one whose skeleton shows while its
 // read ends, does not. A `step` ("back") slides it in as the next step in the panel (stepTo).
@@ -1312,7 +1312,6 @@ export function openCard(card, shown, draw, read = draw, step = null) {
   if (!step && !showing(shown) && !loads) loadPanel(card.kind);
   panelState.current = shown;
   const nodes = detailsCard(card);
-  if (card.warning) nodes[1].prepend(callout(card.warning));
   keepFrom(draw, nodes, read);
   return step ? stepTo(nodes, step) : openPanel(nodes);
 }

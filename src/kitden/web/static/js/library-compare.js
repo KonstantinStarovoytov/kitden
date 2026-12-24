@@ -51,14 +51,16 @@ export function differing(answer, pair) {
   return diff;
 }
 
-const WORDS = { off: "Off in", unk: "Not known in", review: "Needs review in" };
+const WORDS = { off: "Off in", unk: "Not known in" };
 
 // The words an item needs beside its lines, or null when a line says it all: the first client of
-// the pair that is off, not known or needs review, else "Differs inside" for a part.
-export function pairWords(entry, pair, names) {
+// the pair that is off, not known or needs review, else "Differs inside" for a part. The card's own
+// `review` ({ client: reason }) says who needs one, before the client's cell: the pair's reply can be
+// older than the map.
+export function pairWords(entry, pair, names, review = {}) {
   for (const blockId of pair) {
     const client = clientOf(blockId);
-    const words = WORDS[(entry.cells[client] || {}).state];
+    const words = client in review ? "Needs review in" : WORDS[(entry.cells[client] || {}).state];
     if (words) return `${words} ${names[client]}`;
   }
   return entry.inside ? "Differs inside" : null;
@@ -107,7 +109,7 @@ export function compareTree(model, pair, diff) {
   const { blocks: shown, links, kept } = keptTree(model, diff, pairLink);
   const blocks = shown.map((b) => {
     const entry = kept.has(b.id) && b.item && diff.get(b.item.id);
-    const words = entry && pairWords(entry, pair, names);
+    const words = entry && pairWords(entry, pair, names, b.item.review);
     if (!words || b.rows || b.wait) return b;
     const card = { ...b, meta: words };
     if ("label" in card) {

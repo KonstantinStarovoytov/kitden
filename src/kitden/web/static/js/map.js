@@ -990,12 +990,14 @@ export function shownFound(found, layout) {
 }
 
 // What a screen reader hears for a block: its whole name, its kind word ("Skill"), meta, what
-// waits for it ("in preview", its `wait` words without the dot), counts, tag, projects, the state word that matches
+// waits for it ("in preview", its `wait` words without the dot), counts, tag, projects, what it
+// warns about (`warns`, less what the meta says already), the state word that matches
 // its link (none where the meta says it), "Leaving" while a change in the tray takes it out, and
 // its action.
 export function blockLabel(block) {
   const state = block.stateInMeta ? null : STATE_SAID[block.state];
   const wait = block.wait ? block.wait.replace(/^[\s·]+/, "") : null;
   const stats = block.stats ? block.stats.map((stat) => stat.words).join(" · ") : null;
-  return [block.name, block.label && block.label.words, block.meta, wait, stats, block.tag, block.projects && block.projects.said, state, block.leaving && "Leaving", block.action].filter(Boolean).join(", ");
+  const warns = (block.warns || []).filter((words) => words !== block.meta);
+  return [block.name, block.label && block.label.words, block.meta, wait, stats, block.tag, block.projects && block.projects.said, ...warns, state, block.leaving && "Leaving", block.action].filter(Boolean).join(", ");
 }

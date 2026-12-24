@@ -527,7 +527,7 @@ How to read it:
 
 ## Library
 
-107 cases with a test · 8 with no test yet.
+108 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -2162,6 +2162,29 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup: the project atlas has its own skill-installer; Codex has one built in | — |
 | 2 | Turn the built-in one **Off** for all projects; **Apply**; pick atlas; open **Changes**; click the row; **See it on the map** | The built-in card is selected; its Details open; the address says `sel=built_in:skill-installer` |
 | 3 | Press the project's card; reload | The project's card is selected, with its own Details; the address says `sel=skill:skill-installer` |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>The map says what is so</b> · 1</summary>
+
+<details>
+<summary>L146. A card with a warning has an amber lamp</summary>
+
+**Why:** the map would show a skill as fine while the List warns about it<br>
+**Test:** `test_library_says.py::test_a_card_with_a_warning_has_an_amber_lamp`, `test_library_says.py::test_a_review_the_list_shows_is_amber_on_the_map`, `test_library_says.py::test_a_warning_is_said_once_wherever_details_open`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: release-notes in `~/.claude/skills`, `~/.cursor/skills` and `~/.agents/skills`, each with other text | — |
+| 2 | Open the Library map; open **Your skills** | The lamp of release-notes is amber; a screen reader hears "Cursor loads it 3 times, Needs review in Codex"; brandkit's lamp is not amber |
+| 3 | Press release-notes | Details start with "Cursor loads it 3 times. Same name, another source.", then Cursor's three copies; State says "On in Claude Code, Cursor · Needs review in Codex" |
+| 4 | Put another brainstorming in `~/.agents/skills`; **Rescan**; press its card | Its lamp is amber; Details start with "Same name, another source."; State says "Needs review in Codex, Cursor" |
+| 5 | Close Details; press **Claude Code**, then **Codex** | brainstorming stays, amber, and says "Needs review in Codex" |
+| 6 | Open release-notes from the List, then from Context | Both times its Details say the warning once, above Cursor's copies |
 
 </details>
 

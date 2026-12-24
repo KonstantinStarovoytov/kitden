@@ -85,6 +85,13 @@ export function lampOf(item) {
   return states.includes("unknown") ? "unk" : "off";
 }
 
+// What an item's card warns about: what a client loads more than once, in the server's words, then
+// each client whose copy needs a review. [] with neither.
+export const warnsOf = (item) => [
+  ...Object.values(item.copies || {}).map((one) => one.say.replace(/:$/, "")),
+  ...Object.keys(item.review || {}).map((client) => `${STATE_WORDS.review} in ${CLIENT_NAMES[client]}`),
+];
+
 // Each card has one name in the address, `sel: { kind, name }`, from its own data only: a neighbour
 // or a new order never changes it. A preview card has none.
 function clientBlock(client) {
@@ -94,16 +101,19 @@ function clientBlock(client) {
 
 // A plugin card says how many things Kitden read inside it, and has their count in its badge; with
 // nothing read it says its state. A skill or a hook is a slim row with its kind word. In a project,
-// "This project" marks an item whose state there comes from the project's own settings.
+// "This project" marks an item whose state there comes from the project's own settings. One that
+// warns has the amber lamp, and its words in `warns`; its `state` stays On, Off or Unknown.
 function itemBlock(item, group) {
-  const lamp = lampOf(item);
-  const block = { id: `item:${item.id}`, column: "plugins", parent: group, kind: item.kind, name: item.name, lamp, state: lamp, item, sel: itemSel(item, group), ports: { left: true }, drags: item.kind in INSTALLS };
+  const state = lampOf(item);
+  const warns = warnsOf(item);
+  const block = { id: `item:${item.id}`, column: "plugins", parent: group, kind: item.kind, name: item.name, lamp: warns.length ? "warn" : state, state, item, sel: itemSel(item, group), ports: { left: true }, drags: item.kind in INSTALLS };
+  if (warns.length) block.warns = warns;
   if (decidedHere(item)) block.tag = ORIGIN_WORDS.override;
   if (item.kind !== "plugin") return { ...block, h: ROW_H, label: ROW_LABELS[item.kind] };
   // A plugin that shows its own name is still found by its id, without its marketplace.
   block.lookup = String(item.plugin || "").split("@")[0];
   const counted = typeof item.count === "number";
-  Object.assign(block, { meta: counted ? plural(item.count, "item", "items") : STATE_WORDS[lamp], stateInMeta: !counted });
+  Object.assign(block, { meta: counted ? plural(item.count, "item", "items") : STATE_WORDS[state], stateInMeta: !counted });
   if (counted && item.count > 0) Object.assign(block, { count: item.count, unit: "item", ports: { left: true, right: true } });
   return block;
 }

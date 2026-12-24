@@ -131,6 +131,7 @@ const { loadLibrary, renderLibrary } = await import('../../src/kitden/web/static
 const details = await import('../../src/kitden/web/static/js/library-details.js');
 const { offBodies } = await import('../../src/kitden/web/static/js/library-rules.js');
 const { libraryDetails, libraryTree } = await import('../../src/kitden/web/static/js/library-map.js');
+const { detailsCard } = await import('../../src/kitden/web/static/js/details.js');
 const { closePanel, closeForProject, initPanel, isPanelOpen, panelState } = await import('../../src/kitden/web/static/js/panel.js');
 const { data, freshness, hashFor, state } = await import('../../src/kitden/web/static/js/store.js');
 const { setHint } = await import('../../src/kitden/web/static/js/parts.js');
@@ -929,10 +930,10 @@ test('Keep this one… shows only where the server offers it, and a copy with no
     { where: '~/.claude/skills', owner: 'claude_code', remove: 'cc-duo', also: ['claude_code'], keep: ['cu-duo'] },
   ] } };
   const duo = own('s6', 'duo', 'skill', { by: { claude_code: 'on', cursor: 'on' }, items: { claude_code: ['cc-duo'], cursor: ['cu-duo'] }, copies });
-  const list = details.skillCard(duo, c()).list;
+  const list = details.skillCard(duo, c()).copies;
   assert.deepEqual(walk(list).filter((n) => /^keep:/.test(n.dataset.focus || '')).map((n) => n.dataset.focus), ['keep:cursor:1']);
   const trio = own('s7', 'trio', 'skill', { by: { cursor: 'on' }, items: { cursor: ['cu-trio'] }, copies: { cursor: { ...copies.cursor, list: copies.cursor.list.map((one) => ({ ...one, keep: null })), why: 'Cursor also reads them.' } } });
-  const box = details.skillCard(trio, c()).list;
+  const box = details.skillCard(trio, c()).copies;
   assert.equal(walk(box).filter((n) => /^keep:/.test(n.dataset.focus || '')).length, 0);
   assert.ok(texts(box).includes('Cursor also reads them.'));
   // A plugin's copy says so; with no keep, no button and no reason line.
@@ -940,7 +941,7 @@ test('Keep this one… shows only where the server offers it, and a copy with no
     { where: '~/.claude/plugins/cache/m/superpowers/7.0.0/skills', owner: 'plugin', remove: null, also: [], keep: null },
     { where: '~/.claude/skills', owner: 'claude_code', remove: 'cc-bs', also: ['cursor'], keep: null },
   ] } } });
-  const plain = details.skillCard(bs, c()).list;
+  const plain = details.skillCard(bs, c()).copies;
   assert.equal(walk(plain).filter((n) => /^keep:/.test(n.dataset.focus || '')).length, 0);
   assert.ok(texts(plain).includes("~/.claude/plugins/cache/m/superpowers/7.0.0/skills · a plugin's"));
   assert.ok(texts(plain).includes("~/.claude/skills · Claude Code's own"));
@@ -953,13 +954,61 @@ test("with a project picked, a project's copy is named as that project's, and on
     { where: '~/work/atlas/.agents/skills', owner: 'codex', project: 'atlas', remove: 'cx-atlas', also: ['cursor'], keep: null },
   ];
   const px = own('s10', 'px', 'skill', { by: { codex: 'on' }, items: { codex: ['cx-user', 'cx-atlas'] }, can: { off: [], remove: [], project: ['codex'] }, copies: { codex: { say: 'Codex loads it twice:', list } } });
-  const box = details.skillCard(px, details.context(MEDIUM, 'a', 'atlas')).list;
+  const box = details.skillCard(px, details.context(MEDIUM, 'a', 'atlas')).copies;
   assert.ok(texts(box).includes("~/work/atlas/.agents/skills · atlas's own"));
   assert.ok(texts(box).includes(details.PICK_ALL_TO_REMOVE));
   // With All projects, or where Details offer a Remove, the line is not said.
-  assert.ok(!texts(details.skillCard(px, c()).list).includes(details.PICK_ALL_TO_REMOVE));
+  assert.ok(!texts(details.skillCard(px, c()).copies).includes(details.PICK_ALL_TO_REMOVE));
   const removable = { ...px, can: { ...px.can, remove: ['codex'] } };
-  assert.ok(!texts(details.skillCard(removable, details.context(MEDIUM, 'a', 'atlas')).list).includes(details.PICK_ALL_TO_REMOVE));
+  assert.ok(!texts(details.skillCard(removable, details.context(MEDIUM, 'a', 'atlas')).copies).includes(details.PICK_ALL_TO_REMOVE));
+});
+
+// What a card warns about: s1 loads three times in Cursor, s2 needs a review in Codex.
+const THREE = { say: 'Cursor loads it 3 times:', list: [{ where: '~/.cursor/skills', owner: 'cursor' }, { where: '~/.claude/skills', owner: 'claude_code' }, { where: '~/.agents/skills', owner: 'codex' }] };
+const NOT_SAME = 'Same name, another source.';
+const COPIED_SKILL = own('s1', 'release-notes', 'skill', { by: { cursor: 'on' }, items: { cursor: ['cu-rn'] }, copies: { cursor: THREE } });
+const REVIEWED = own('s2', 'ui-polish', 'skill', { by: { cursor: 'on', codex: 'on' }, items: { cursor: ['cu-ui'], codex: ['cx-ui'] }, review: { codex: NOT_SAME } });
+
+test('a card says what it warns about in one callout, with its copies right under it', () => {
+  const warning = (fields) => details.skillCard({ ...COPIED_SKILL, copies: undefined, ...fields }, c()).warning;
+  assert.equal(details.skillCard(COPIED_SKILL, c()).warning, 'Cursor loads it 3 times');
+  assert.equal(details.skillCard(REVIEWED, c()).warning, NOT_SAME);
+  assert.equal(warning({ copies: { cursor: THREE }, review: { codex: NOT_SAME } }), `Cursor loads it 3 times. ${NOT_SAME}`);
+  // One reason in two clients is said once.
+  assert.equal(warning({ review: { codex: NOT_SAME, cursor: NOT_SAME } }), NOT_SAME);
+  assert.equal(warning({}), null);
+  assert.equal(details.pluginCard(SUPERPOWERS, c()).warning, null);
+  assert.equal(details.pluginCard({ ...SUPERPOWERS, copies: { cursor: THREE } }, c()).warning, 'Cursor loads it 3 times');
+
+  const body = detailsCard(details.skillCard(COPIED_SKILL, c()))[1];
+  assert.deepEqual(body.children.slice(0, 3).map((n) => n.className), ['callout', 'copies', 'facts']);
+  // One client's copies need no head: the callout says it. Two clients' lists each have theirs.
+  assert.ok(!texts(body).includes('Cursor loads it 3 times:'));
+  const two = texts(details.skillCard({ ...COPIED_SKILL, copies: { cursor: THREE, claude_code: { say: 'Claude Code loads it twice:', list: THREE.list.slice(0, 2) } } }, c()).copies);
+  assert.ok(two.includes('Cursor loads it 3 times:') && two.includes('Claude Code loads it twice:'));
+});
+
+test('State names the client that needs a review, with the amber lamp', () => {
+  const stateOf = (item) => { const row = details.skillCard(item, c()).facts.find((f) => f.label === 'State'); return [row.text, row.value.children[0].className]; };
+  assert.deepEqual(stateOf(REVIEWED), ['On in Cursor · Needs review in Codex', 'lamp warn']);
+  assert.deepEqual(stateOf({ ...REVIEWED, review: { codex: NOT_SAME, cursor: NOT_SAME } }), ['Needs review in Codex, Cursor', 'lamp warn']);
+  // Copies alone leave State as it is.
+  assert.deepEqual(stateOf(COPIED_SKILL), ['On', 'lamp on']);
+});
+
+test('a client that only needs a review is in the review words and nowhere else', () => {
+  const aaa = { ...REVIEWED, name: 'aaa', review: { claude_code: NOT_SAME }, can: { off: ['codex'], rule: { codex: ['on', 'off'] }, now: { codex: 'on' } } };
+  const card = details.skillCard(aaa, c());
+  assert.equal(card.facts.find((f) => f.label === 'State').text, 'On in Codex, Cursor · Needs review in Claude Code');
+  const clients = card.facts.find((f) => f.label === 'Clients');
+  assert.equal(clients.text, '2 clients');
+  assert.deepEqual(walk(clients.value).map((n) => n.title).filter(Boolean), ['Codex', 'Cursor']);
+  // One switch, Codex's.
+  assert.deepEqual([card.list.className, card.list.children.length], ['skill-switches', 1]);
+  assert.match(texts(card.list).join(' '), /Codex · all projects/);
+  // On the map: a line from Codex and one from Cursor.
+  const model = libraryTree({ ...MEDIUM, groups: [{ ...MEDIUM.groups[1], items: [aaa] }] });
+  assert.deepEqual(model.links.map((l) => l.from).sort(), ['client:codex', 'client:cursor']);
 });
 
 // Tasks in a skill's Details ---------------------------------------------------------------------

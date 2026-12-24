@@ -4,7 +4,7 @@ import { test } from 'node:test';
 // gateway.js (for its columns) needs only this from a browser to load.
 globalThis.matchMedia = () => ({ matches: false });
 delete globalThis.navigator;
-const { CAPTION_H, GAP, NARROW_GAP, blockOrder, collapseGroup, drawPlan, focusAfter, foldStep, enterDelays, findChip, findIn, foldable, groupOfStack, groupsWith, isNarrow, newCards, keepFolded, layoutTree, linkClass, linkDashed, linkKey, linkPath, litFrom, litPath, midPoint, pagesNow, pressCount, pressStack, shownFound, stackFront, stackOf, stackSaid, toggleOpen, turnWords, unfoldDelays, wideWidth, withStacks } = await import('../../src/kitden/web/static/js/map.js');
+const { CAPTION_H, GAP, NARROW_GAP, blockLabel, blockOrder, collapseGroup, drawPlan, focusAfter, foldStep, enterDelays, findChip, findIn, foldable, groupOfStack, groupsWith, isNarrow, newCards, keepFolded, layoutTree, linkClass, linkDashed, linkKey, linkPath, litFrom, litPath, midPoint, pagesNow, pressCount, pressStack, shownFound, stackFront, stackOf, stackSaid, toggleOpen, turnWords, unfoldDelays, wideWidth, withStacks } = await import('../../src/kitden/web/static/js/map.js');
 const { cutName } = await import('../../src/kitden/web/static/js/dom.js');
 const { GATEWAY_COLUMNS } = await import('../../src/kitden/web/static/js/gateway.js');
 
@@ -872,4 +872,11 @@ test('focus after a press: the stack while it shows, else the first block shown,
   assert.equal(focusAfter(layoutTree(m, WIDE), 'collapse:group:outside'), 'stack:group:outside:all');
   // A group that does not fold goes back to its first card.
   assert.equal(focusAfter(onPage(model(0, 12), 0), 'collapse:group:outside'), 'outside:move:docs');
+});
+
+test('a card says its warnings before its state, and each once', () => {
+  assert.equal(blockLabel({ name: 'release-notes', label: { words: 'Skill' }, warns: ['Cursor loads it 3 times'], state: 'on' }), 'release-notes, Skill, Cursor loads it 3 times, On');
+  // In a comparison the second line can say one of them already.
+  const both = { name: 'release-notes', meta: 'Needs review in Codex', warns: ['Cursor loads it 3 times', 'Needs review in Codex'], state: 'on' };
+  assert.equal(blockLabel(both), 'release-notes, Needs review in Codex, Cursor loads it 3 times, On');
 });

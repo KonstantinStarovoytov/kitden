@@ -1698,6 +1698,7 @@ test('with no Details opened a client keeps focus and the pair stays until Escap
 // List's plain rows say which skills each kind keeps.
 const { loadLibrary, loadLibraryFor } = await import('../../src/kitden/web/static/js/library.js');
 const { keepTree } = await import('../../src/kitden/web/static/js/library-compare.js');
+const { skillCard } = await import('../../src/kitden/web/static/js/library-details.js');
 const { fixedTasks, kindLabel, taskItems } = await import('../../src/kitden/web/static/js/library-tasks.js');
 const { setRenderer } = await import('../../src/kitden/web/static/js/store.js');
 const PLAIN_URL = '/api/library-list?kind=plugin&show=mine';
@@ -2908,4 +2909,127 @@ test('when Details close the map scrolls home and gives up the room beside them'
     for (const fn of box.listeners.scroll) fn({});
     assert.ok(!box.classList.contains('beside'));
   });
+});
+
+// What a card warns about ------------------------------------------------------------------------
+
+const { compareTree } = await import('../../src/kitden/web/static/js/library-compare.js');
+const { blockLabel } = await import('../../src/kitden/web/static/js/map.js');
+const OTHER = 'Same name, another source.';
+const THREE_TIMES = { cursor: { say: 'Cursor loads it 3 times:', list: [] } };
+// The medium sample with other fields on some of its items, by id.
+const changedItems = (fields, sample = MEDIUM) => ({ ...sample, groups: sample.groups.map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, ...fields[i.id] })) })) });
+const WARNED = changedItems({ s1: { copies: THREE_TIMES }, s2: { by: { cursor: 'on', codex: 'on' }, review: { codex: OTHER } } });
+
+test('a card a client loads twice, or that needs a review, has the amber lamp', () => {
+  const model = libraryTree(WARNED);
+  const [s1, s2, h1] = ['s1', 's2', 'h1'].map((id) => byId(model).get(`item:${id}`));
+  assert.deepEqual([s1.lamp, s1.state, s1.warns], ['warn', 'on', ['Cursor loads it 3 times']]);
+  assert.deepEqual([s2.lamp, s2.state, s2.warns], ['warn', 'on', ['Needs review in Codex']]);
+  assert.deepEqual([h1.lamp, 'warns' in h1], ['on', false]);
+  // Both on one card: the copies first.
+  const both = byId(libraryTree(changedItems({ s1: { copies: THREE_TIMES, review: { codex: OTHER } } }))).get('item:s1');
+  assert.deepEqual(both.warns, ['Cursor loads it 3 times', 'Needs review in Codex']);
+  // A plugin with nothing read inside still says its state.
+  const plain = byId(libraryTree(changedItems({ p4: { by: { cursor: 'on' }, copies: THREE_TIMES } }))).get('item:p4');
+  assert.deepEqual([plain.lamp, plain.meta], ['warn', 'On']);
+  // A change that waits draws its own lamp; the card keeps its words.
+  const waits = changedItems({ s1: { items: { claude_code: ['cc-rn'] } } }, WARNED);
+  const rule = { key: 'r', body: { action: 'skill.rule', targets: [{ client: 'claude_code', item: 'cc-rn' }], params: { scope: 'user', state: 'off' } } };
+  const waiting = byId(withWaiting(libraryTree(waits), [rule], '')).get('item:s1');
+  assert.deepEqual([waiting.lamp, waiting.warns], ['preview', ['Cursor loads it 3 times']]);
+});
+
+test('a card that needs a review says so alone, under a task and in a pair', () => {
+  const model = libraryTree(WARNED);
+  const look = (tree) => { const { lamp, warns } = byId(tree).get('item:s2'); return [lamp, warns]; };
+  const said = ['warn', ['Needs review in Codex']];
+  assert.deepEqual(look(model), said);
+  assert.deepEqual(look(keepTree(model, new Set(['s2']))), said);
+  const diff = new Map([['s2', { cells: { claude_code: cell('none'), codex: cell('review') }, inside: false }]]);
+  const pair = compareTree(model, ['client:claude_code', 'client:codex'], diff);
+  assert.deepEqual(look(pair), said);
+  assert.equal(byId(pair).get('item:s2').meta, 'Needs review in Codex');
+  assert.equal(blockLabel(byId(pair).get('item:s2')), 'ui-polish, Needs review in Codex, On');
+  // Its lines are those of a card with no review.
+  const links = (tree) => tree.links.filter((l) => l.to === 'item:s2');
+  assert.deepEqual(links(model), links(libraryTree(changedItems({ s2: { review: undefined } }, WARNED))));
+});
+
+const EVERYWHERE = { claude_code: 'on', codex: 'on', cursor: 'on' };
+const s1With = (fields) => changedItems({ s1: { by: EVERYWHERE, here: { claude_code: true }, ...fields } });
+const REVIEW_CODEX = s1With({ review: { codex: OTHER } });
+const s1Cells = (claude, codex) => ({ groups: [{ items: [...PAIR_LIST.groups[0].items.slice(0, 3), { id: 's1', cells: { claude_code: cell(claude), codex: cell(codex) } }] }] });
+const NO_S1 = { groups: [{ items: PAIR_LIST.groups[0].items.slice(0, 3) }] };
+
+// The pair drawn from its first reply, then a new map answer (`next`) while the second is held.
+async function heldPair(first, next, fn, { sample = REVIEW_CODEX, project = '' } = {}) {
+  const projects = data.projects;
+  try {
+    await comparing(async ({ box, press, answer }) => {
+      await press('client:claude_code');
+      await press('client:codex');
+      await answer(first);
+      const shows = () => {
+        const block = node(box, 'block:item:s1');
+        const meta = walk(block).find((n) => n.classList.contains('block-meta'));
+        const lamp = walk(block).find((n) => n.classList.contains('lamp') || n.classList.contains('mark'));
+        const item = data.libraryMap.groups.flatMap((g) => g.items).find((i) => i.id === 's1');
+        const card = skillCard({ can: {}, ...item }, { project, folder: 'atlas', rules: { projects: {}, outside: {} } });
+        return {
+          line: meta ? texts(meta).join('') : null,
+          lamp: lamp.className.split(' ')[1],
+          said: block.getAttribute('aria-label'),
+          state: card.facts.find((f) => f.label === 'State').text,
+          lines: linkKeys(box).filter((key) => key.endsWith('>item:s1')),
+        };
+      };
+      const start = shows();
+      now += 1;
+      freshness.reloadStartedAt = now;
+      data.libraryMap = next;
+      if (project) {
+        Object.assign(data, { projects: [{ id: project, path: '/home/work/atlas' }] });
+        data.scope.libraryMap = project;
+        state.project = project;
+      }
+      main.replaceChildren();
+      renderLibrary(main, { again: true });
+      await flush();
+      await fn({ box, start, shows, answer });
+    }, { sample });
+  } finally {
+    data.projects = projects;
+    data.scope.libraryMap = '';
+    state.project = '';
+  }
+}
+
+test('a held comparison says only what the card says now', async () => {
+  const IN_REVIEW = { line: 'Needs review in Codex', lamp: 'warn', said: 'release-notes, Needs review in Codex, This project, On', state: 'On in Claude Code, Cursor · Needs review in Codex' };
+  const both = ['link:client:claude_code>item:s1', 'link:client:codex>item:s1'];
+  // The review is gone, after a rescan and in another project.
+  for (const project of ['', 'a']) {
+    await heldPair(s1Cells('on', 'review'), s1With({}), async ({ box, start, shows, answer }) => {
+      assert.deepEqual(start, { ...IN_REVIEW, lines: both });
+      assert.deepEqual(shows(), { line: null, lamp: 'on', said: 'release-notes, Skill, This project, On', state: 'On', lines: both });
+      await answer(NO_S1);
+      assert.equal(node(box, 'block:item:s1'), null);
+    }, { project });
+  }
+  // The review moves to Claude Code: nothing says Codex any more, before the reply or after.
+  await heldPair(s1Cells('on', 'review'), s1With({ review: { claude_code: OTHER } }), async ({ shows, answer }) => {
+    const moved = { line: 'Needs review in Claude Code', lamp: 'warn', said: 'release-notes, Needs review in Claude Code, This project, On', state: 'On in Codex, Cursor · Needs review in Claude Code', lines: both };
+    assert.deepEqual(shows(), moved);
+    await answer(s1Cells('review', 'on'));
+    assert.deepEqual(shows(), moved);
+  });
+  // The Codex copy was off and is on now, with other text: the old reply's Off is not said.
+  const off = s1With({ by: { ...EVERYWHERE, codex: 'off' } });
+  await heldPair(s1Cells('on', 'off'), REVIEW_CODEX, async ({ start, shows, answer }) => {
+    assert.equal(start.line, 'Off in Codex');
+    assert.deepEqual(shows(), { ...IN_REVIEW, lines: both });
+    await answer(s1Cells('on', 'review'));
+    assert.deepEqual(shows(), { ...IN_REVIEW, lines: both });
+  }, { sample: off });
 });
