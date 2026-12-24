@@ -576,10 +576,11 @@ export function hookCard(item, c) {
   return { kind: KIND_WORDS.hook, title: item.name, id: item.source, tile: kindTile("hook"), facts, why: `${HOOKS_ONLY_SHOWN} ${EDIT_HOOK}`, technical: techOf([{ title: "Settings file", path: (item.technical || {}).path }]) };
 }
 
-// One framed list of items (tools.js's look): a tile, the name over a quiet line.
+// One framed list of items (tools.js's look): a tile, the name over a quiet line. `head` null: no
+// head over it.
 function itemList(head, rows) {
   const section = el("section", "tool-list");
-  section.append(el("h2", "sw-head", head));
+  if (head) section.append(el("h2", "sw-head", head));
   if (!rows.length) {
     section.append(el("p", "muted", "Nothing yet"));
     return section;
@@ -604,12 +605,24 @@ function itemLine(item) {
   return typeof item.count === "number" ? `Plugin · ${plural(item.count, "item", "items")}` : KIND_WORDS.plugin;
 }
 
+// The twin of views/words.py ACCOUNT_GROUP.
+const FROM_ACCOUNT = "From your Claude account";
+
 // A client: Kitden's words for it under its name, and what it loads: "Loads in every project" (or
-// "Loads in <folder>"), its plugins, skills and hooks.
+// "Loads in <folder>"), its plugins, skills and hooks; for Claude Code, then what the account keeps.
+// With a file that could not be read the callout says which, and the counts, the head and "Nothing
+// yet" are left out: they could be wrong.
 export function clientCard(id, c) {
   const client = c.answer.clients.find((one) => one.id === id) || { id, name: CLIENT_NAMES[id], words: "" };
+  const { unread, account } = client;
   const head = c.project ? `Loads in ${c.folder}` : "Loads in every project";
-  return { kind: "Client", title: client.name, id: client.words, tile: headTile(mark(id)), list: itemList(head, clientRows(id, c.answer)) };
+  const rows = clientRows(id, c.answer);
+  const sections = [];
+  if (rows.length || !unread) sections.push(itemList(unread ? null : head, rows));
+  if (account) sections.push(itemList(FROM_ACCOUNT, account.map(({ name, line }) => ({ kind: "plugin", name, line }))));
+  const list = sections.length ? el("div", "lists") : null;
+  if (list) list.append(...sections);
+  return { kind: "Client", title: client.name, id: unread ? null : client.words, tile: headTile(mark(id)), warning: unread ? unread.why : null, list };
 }
 
 function clientRows(id, answer) {

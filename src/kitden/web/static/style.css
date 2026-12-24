@@ -906,6 +906,10 @@ div.map .block-wait { color: var(--route); }
 div.map .block-words:has(> .block-wait), div.map .block.preview .block-words { white-space: normal; text-wrap: balance; }
 div.map .block-meta:has(.block-wait), div.map .block.preview .block-meta { align-items: flex-start; }
 div.map .block-meta:has(.block-wait) > .lamp, div.map .block.preview .block-meta > .lamp { margin-top: 4.5px; }
+/* A client whose file could not be read says so on up to two lines, its lamp beside the first. */
+div.map .block.client .block-meta:has(> .lamp.warn) { align-items: flex-start; line-height: 14px; }
+div.map .block.client .block-meta > .lamp.warn { margin-top: 4px; }
+div.map .block.client .lamp.warn + .block-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
 div.map.narrow .block.gateway, div.map.narrow .block.slot:not([data-state="preview"]) { padding: 0; }
 div.map.narrow .block.gateway .block-text, div.map.narrow .block.gateway .block-stats, div.map.narrow .block.slot:not([data-state="preview"]) .block-text, div.map.narrow .block-action { display: none; }
 div.map.narrow .block[aria-expanded] > .port.r { display: none; }
@@ -1173,6 +1177,7 @@ div.stack { display: grid; border: 1px solid var(--wire); border-radius: 8px; ov
    the dim fill. A row is the name (a tool's in mono) over its quiet line, and its switch; under a
    project with its own rule an accent line ends in the link "Use all projects". */
 .tool-list { display: grid; gap: 8px; }
+.lists { display: grid; gap: 16px; }
 h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); }
 .sw-list { display: flex; flex-direction: column; border: 1px solid var(--wire); border-radius: 8px; overflow: hidden; }
 .sw-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-top: 1px solid var(--wire); }
@@ -1346,6 +1351,8 @@ pre.diff .del { color: var(--diff-del); background: color-mix(in srgb, var(--dan
 .callout { display: flex; gap: 8px; padding: 10px 12px; border-radius: 8px; background: var(--lamp-warn-soft); color: var(--ink-2); }
 .callout.error { background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .callout.stale { margin-bottom: 12px; }
+/* A place in a callout can be one long name. */
+.drawer .callout > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 /* Under the top bar on every page: a client that must restart to see an Apply. Amber needs you. */
 .restarts { position: relative; z-index: 1; flex: none; display: grid; gap: 8px; padding: 14px 22px 0; }
 .restarts:empty { display: none; }

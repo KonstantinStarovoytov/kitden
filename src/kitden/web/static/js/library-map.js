@@ -47,7 +47,8 @@ const INSIDE_KINDS = [
 const BUILT_IN_GROUP = "group:built_in_codex";
 const ROW_LABELS = { skill: { icon: "sparkles", words: "Skill" }, hook: { icon: "webhook", words: "Hook" } };
 // The clients' lamps: green while it loads something ("5 plugins · 62 skills", or "Via Claude
-// Code"), none where Kitden could not read it, grey otherwise.
+// Code"), none where Kitden could not read it, grey otherwise. A file Kitden could not read
+// makes it amber (clientBlock).
 const CLIENT_LAMPS = { on: "on", via: "on", unreadable: null };
 // What drags onto a client, and what a drop adds there for all projects.
 const INSTALLS = { plugin: "plugin.install", skill: "skill.install" };
@@ -94,9 +95,13 @@ export const warnsOf = (item) => [
 
 // Each card has one name in the address, `sel: { kind, name }`, from its own data only: a neighbour
 // or a new order never changes it. A preview card has none.
+
+// A client with a file that could not be read says which in place of its counts, and has the amber
+// lamp; its `state` stays On, Off or Unknown.
 function clientBlock(client) {
+  const { unread } = client;
   const lamp = client.state in CLIENT_LAMPS ? CLIENT_LAMPS[client.state] : "off";
-  return { id: `client:${client.id}`, column: "clients", kind: "client", name: client.name, meta: client.words, lamp, state: lamp ? (lamp === "on" ? "on" : "off") : "unk", stateInMeta: true, client: client.id, sel: { kind: "client", name: client.id }, ports: { right: true } };
+  return { id: `client:${client.id}`, column: "clients", kind: "client", name: client.name, meta: unread ? unread.words : client.words, lamp: unread ? "warn" : lamp, state: lamp ? (lamp === "on" ? "on" : "off") : "unk", stateInMeta: true, client: client.id, sel: { kind: "client", name: client.id }, ports: { right: true } };
 }
 
 // A plugin card says how many things Kitden read inside it, and has their count in its badge; with

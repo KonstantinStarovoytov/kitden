@@ -466,6 +466,44 @@ test('a hook, a client, a link and a marketplace have their own Details', async 
   assert.ok(texts(drawer).includes('Claude Code loads superpowers in every project.'));
 });
 
+// A client's Details with these fields of the client in the answer, and the sections of its list:
+// each one's head (null with none) and its other words.
+const clientWith = (id, fields, { groups = MEDIUM.groups, project = '', folder = '' } = {}) => details.clientCard(id, details.context({ ...MEDIUM, clients: MEDIUM.clients.map((one) => (one.id === id ? { ...one, ...fields } : one)), groups }, project, folder));
+const sections = (card) => (card.list ? card.list.children : []).map((section) => {
+  assert.equal(section.className, 'tool-list');
+  const head = section.children.find((n) => n.tagName === 'H2');
+  return [head ? head.textContent : null, texts(section).filter((words) => !words.includes('<') && !(head && words === head.textContent))];
+});
+const UNREAD = { words: 'Could not read settings.json', why: 'Could not read settings.json.' };
+const ACCOUNT = [{ name: 'Mail', line: 'Unknown · Stored in your Claude account.' }, { name: 'Drive', line: 'Unknown · Stored in your Claude account.' }];
+
+test('a client with a file that could not be read says so, and claims nothing of what it loads', () => {
+  // Nothing on: no list, no "Nothing yet".
+  const empty = clientWith('claude_code', { words: 'Nothing loaded', unread: UNREAD }, { groups: [] });
+  assert.deepEqual([empty.warning, empty.id, empty.list], [UNREAD.why, null, null]);
+  // Cursor's rows stay, since the map draws them, with no head; the same in a project.
+  for (const where of [{}, { project: 'atlas', folder: 'atlas' }]) {
+    const cursor = clientWith('cursor', { words: 'On: 3 plugins · 7 skills', unread: UNREAD }, where);
+    assert.deepEqual([cursor.warning, cursor.id], [UNREAD.why, null]);
+    assert.deepEqual(sections(cursor), [[null, ['superpowers', 'Plugin · 4 items', 'release-notes', 'Skill']]]);
+  }
+  // Every file read: the counts and the list as before.
+  const read = clientWith('cursor', {});
+  assert.deepEqual([read.warning, read.id, sections(read)[0][0]], [null, 'Via Claude Code', 'Loads in every project']);
+  assert.deepEqual(sections(clientWith('cursor', {}, { groups: [] })), [['Loads in every project', ['Nothing yet']]]);
+});
+
+test("Claude Code's Details list what the Claude account keeps", () => {
+  const rows = ACCOUNT.flatMap(({ name, line }) => [name, line]);
+  const both = sections(clientWith('claude_code', { account: ACCOUNT }));
+  assert.deepEqual(both.map(([head]) => head), ['Loads in every project', 'From your Claude account']);
+  assert.deepEqual(both[1][1], rows);
+  assert.equal(sections(clientWith('claude_code', {})).length, 1);
+  // A file could not be read and nothing is on: the account's rows alone.
+  const alone = clientWith('claude_code', { words: 'Nothing loaded', unread: UNREAD, account: ACCOUNT.slice(0, 1) }, { groups: [] });
+  assert.deepEqual(sections(alone), [['From your Claude account', rows.slice(0, 2)]]);
+});
+
 test("a Cursor plugin's link has no ×, and its Details say where to remove it", () => {
   const ui = plugin('p9', 'ui-kit', { by: { cursor: 'on' }, items: { cursor: ['cu-ui'] }, can: { add: [], off: [], remove: [] } });
   const cursor = { id: 'client:cursor', kind: 'client', client: 'cursor', name: 'Cursor' };

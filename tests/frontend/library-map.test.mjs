@@ -102,7 +102,7 @@ globalThis.fetch = () => new Promise(() => {});
 
 const { libraryMode, libraryTree, LIBRARY_COLUMNS } = await import('../../src/kitden/web/static/js/library-map.js');
 const { renderLibrary } = await import('../../src/kitden/web/static/js/library.js');
-const { findChip, layoutTree: layoutAsIs } = await import('../../src/kitden/web/static/js/map.js');
+const { blockLabel, findChip, layoutTree: layoutAsIs } = await import('../../src/kitden/web/static/js/map.js');
 // The tests here look at the cards, so every group is open out of its stack unless a test says
 // otherwise with its own `spread`.
 const openAll = (tree) => new Set(tree.blocks.filter((b) => b.folds).map((b) => b.id));
@@ -504,6 +504,20 @@ test('a map with no clients, or one Kitden could not read, draws no links from i
   const { box } = showMap({ ...MEDIUM, clients: [] });
   settle();
   assert.ok(node(box, 'block:item:p2'));
+});
+
+// Codex, whose config.toml could not be read (views/library_map.py `unread`).
+const UNREAD = { ...MEDIUM, clients: MEDIUM.clients.map((c) => (c.id === 'codex' ? { ...c, unread: { words: 'Could not read config.toml', why: 'Could not read config.toml.' } } : c)) };
+
+test('a client with a file that could not be read says so, with the amber lamp', () => {
+  const model = libraryTree(UNREAD);
+  const codex = model.blocks.find((b) => b.id === 'client:codex');
+  assert.deepEqual([codex.meta, codex.lamp, codex.state], ['Could not read config.toml', 'warn', 'on']);
+  assert.equal(blockLabel(codex), 'Codex, Could not read config.toml');
+  // The others are as they were, and so are its links.
+  const plain = libraryTree(MEDIUM);
+  assert.deepEqual(model.blocks.filter((b) => b !== codex), plain.blocks.filter((b) => b.id !== 'client:codex'));
+  assert.deepEqual(model.links, plain.links);
 });
 
 test('long names end in "…" inside the map', () => {
@@ -1223,6 +1237,14 @@ test('a press on Claude Code, then Codex, compares the two and asks for them onc
     assert.equal(state.compare, 'claude_code,codex');
     assert.deepEqual(lists(asked), [PAIR_URL]);
   });
+});
+
+test('a client with a file that could not be read still joins a comparison', async () => {
+  await comparing(async ({ press }) => {
+    await press('client:claude_code');
+    await press('client:codex');
+    assert.equal(state.compare, 'claude_code,codex');
+  }, { sample: UNREAD });
 });
 
 test('once the answer comes the map keeps what differs, opens its groups and dims the other client', async () => {
@@ -2914,7 +2936,6 @@ test('when Details close the map scrolls home and gives up the room beside them'
 // What a card warns about ------------------------------------------------------------------------
 
 const { compareTree } = await import('../../src/kitden/web/static/js/library-compare.js');
-const { blockLabel } = await import('../../src/kitden/web/static/js/map.js');
 const OTHER = 'Same name, another source.';
 const THREE_TIMES = { cursor: { say: 'Cursor loads it 3 times:', list: [] } };
 // The medium sample with other fields on some of its items, by id.
