@@ -312,10 +312,11 @@ def plugin_skill_steps(
     skills: list[dict],
     client: str,
     found: set[str],
+    project: str | None = None,
 ) -> list[Step]:
     """Copy the skills of one plugin that work alone into one client that cannot install the
-    plugin. A skill the client already has is skipped. Each copy is the one skill_steps makes
-    for a single skill, so the folder choice is the same."""
+    plugin, for the user or into `project`. A skill the client already has is skipped. Each copy
+    is the one skill_steps makes for a single skill, so the folder choice is the same."""
     steps = []
     for skill in skills:
         copied = (
@@ -324,7 +325,7 @@ def plugin_skill_steps(
             and _left_out_why(skill, client) is None
         )
         if copied:
-            steps += skill_steps(adapters, skill, [client], found)
+            steps += skill_steps(adapters, skill, [client], found, project)
     if not steps:
         words = CLIENT_WORDS.get(client, client)
         raise ValueError(f"{words} has every skill in {plugin_id.split('@')[0]} it can use")

@@ -612,3 +612,65 @@ def test_a_first_add_makes_the_folder(client):
             assert not (work / folder / place).exists()
         else:
             assert LINTER not in (work / folder / place).read_text()
+
+
+def _add_skills(client, actor, folder):
+    """The preview of adding toolbox's skills for one client into the project at `folder`."""
+    params = {"plugin": PLUGIN, "project": pid(client, str(client.home / folder))}
+    return _preview(client, "plugin.skills", [actor], params)
+
+
+@pytest.mark.parametrize(
+    ("actor", "folder", "names"),
+    [
+        # Claude Code has brainstorming from superpowers.
+        ("claude_code", ".claude/skills", ["tidy"]),
+        ("codex", ".agents/skills", ["brainstorming", "tidy"]),
+    ],
+)
+def test_a_plugins_skills_go_into_the_project(client, actor, folder, names):
+    place, before = client.home / "work/api" / folder, outside_kitden(client.home / folder)
+    preview = _add_skills(client, actor, "work/api")
+    steps = preview.json()["steps"]
+    assert [(s["name"], s["scope"]) for s in steps] == [(name, "project") for name in names]
+    with _round_trip(client, preview):
+        for name in names:
+            assert (place / name / "SKILL.md").is_file()
+        assert outside_kitden(client.home / folder) == before
+        who = "Claude Code" if actor == "claude_code" else "Codex"
+        assert _said(_add_skills(client, actor, "work/api")) == (
+            422,
+            {"detail": f"{who} has every skill in toolbox it can use"},
+        )
+    assert not any((place / name).exists() for name in names)
+
+
+def test_a_plugins_skills_need_codexs_trust(client):
+    assert _said(_add_skills(client, "codex", "work/website")) == (
+        422,
+        {"detail": "Codex does not trust website yet, so it would not load the skill there."},
+    )
+
+
+def test_a_plugins_skills_do_not_go_into_the_home_folder(client):
+    home = client.home
+    config = home / ".codex/config.toml"
+    config.write_text(config.read_text() + f'\n[projects."{home}"]\ntrust_level = "trusted"\n')
+    _know(client, home)
+    for actor in ("claude_code", "codex"):
+        assert _said(_add_skills(client, actor, "")) == _shared(home.name, actor)
+
+
+def test_a_plugins_skills_skip_what_the_project_has(client):
+    tidy = client.home / "work/api/.agents/skills/tidy"
+    tidy.mkdir(parents=True)
+    (tidy / "SKILL.md").write_text(HOUSE)
+    _rescan(client)
+    preview = _add_skills(client, "codex", "work/api")
+    change = preview.json()
+    assert [s["name"] for s in change["steps"]] == ["brainstorming"]
+    assert {"name": "tidy", "why": "Codex already has it"} in change["left_out"]
+    with _round_trip(client, preview):
+        assert (tidy.parent / "brainstorming").is_dir()
+    assert not (tidy.parent / "brainstorming").exists()
+    assert (tidy / "SKILL.md").read_text() == HOUSE

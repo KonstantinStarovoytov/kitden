@@ -10,6 +10,7 @@ plugin, so the map never says "N of M on". Paths are only under `technical`, and
 
 import os
 from pathlib import Path
+from typing import TypeGuard
 
 from kitden.changes.actions import SKILL_SWITCHES
 from kitden.changes.engine import writable, writable_roots
@@ -34,7 +35,14 @@ from kitden.views.effective import effective_view, in_project
 from kitden.views.findings import duplicate_copies
 from kitden.views.load_map import Row, load_map, off_reason, row_key
 from kitden.views.match import Copies, other_skill, plugin_copies
-from kitden.views.skills import inside_skills, skill_catalog, skill_left_without
+from kitden.views.skills import (
+    inside_skills,
+    project_refusals,
+    project_skills,
+    skill_catalog,
+    skill_left_without,
+    with_project_copies,
+)
 from kitden.views.words import (
     CLIENT_UNREAD,
     CURSOR_READS_OTHERS,
@@ -255,12 +263,54 @@ ADDS = ("claude_code", "codex")
 RULES = ("claude_code", "codex")
 
 
+def has(row: Row | None, client: str) -> TypeGuard[Row]:
+    """The load map says the client has the item (loads it, has it off, or may load it)."""
+    return row is not None and row.cells[client].state not in ("none", "missing")
+
+
+def _split(clients: list[str], refused: dict[str, str]) -> dict:
+    """The clients that can add it here (`add`), and why the others cannot (`not_here`)."""
+    return {
+        "add": [c for c in clients if c not in refused],
+        "not_here": {c: refused[c] for c in clients if c in refused},
+    }
+
+
+def _plugin_skills(
+    row: Row, skills: list[dict], rows: dict[str, Row], offer, found, imports, refused, project
+) -> dict:
+    """A plugin's skills as adds of their own. `parts`, by skill name: its catalog id, `add` and
+    `not_here`, and `has`, the clients that have that skill from any place. `add` and `not_here`
+    of the whole: the clients that cannot get the plugin and can take its skills that work alone
+    (in a project, while one is still missing there). `skills`: the plugin's catalog rows;
+    `rows`: the load map's skill rows by name."""
+    parts, lacking = {}, set()
+    for skill in skills:
+        name = skill["name"]
+        held = [c for c in found if c in skill["installed"] or has(rows.get(name), c)]
+        free = [c for c in found if c in skill["routes"] and c not in held]
+        parts[name] = {"skill": skill["id"], **_split(free, refused), "has": held}
+        lacking.update(free)
+    routes, installed = (offer["routes"], offer["installed"]) if offer else ({}, ())
+    via = imports and "claude_code" in routes  # Cursor gets the plugin through Claude Code
+    takes = [
+        c
+        for c in found
+        if not (has(row, c) or c in installed or c in routes or (c == "cursor" and via))
+        and any(c in skill["routes"] for skill in skills)
+        and (project is None or c in lacking)
+    ]
+    return {**_split(takes, refused), "parts": parts}
+
+
 def _can(
-    row: Row, by: dict, through: dict, ids: dict, by_id, offer, found, project, outside=False
+    row: Row, by: dict, through: dict, ids: dict, by_id, offer, found, project, refused, outside
 ) -> dict:
     """What Details and a drag may offer for an item, by client: `add`, the clients that can add
     the plugin and lack it (never Cursor: it gets plugins through Claude Code), or that can take a
-    copy of the skill (Cursor too, when the skill catalog gives it a route), and `off`, the
+    copy of the skill (Cursor too, when the skill catalog gives it a route). With a project
+    picked, `add` is for that project: it leaves out a client that has the item there, and one
+    that cannot take it there (`refused`), which `not_here` names with the reason. `off`, the
     clients that load their own copy and can turn it off for all projects (a plugin's switch, or a
     skill rule), `on`, the clients that have the plugin off and can turn it on, `remove`, the
     clients whose own entry (on or off) Kitden can remove: a plugin's file entry, or a skill's own
@@ -301,8 +351,12 @@ def _can(
     if row.kind is ItemKind.PLUGIN:
         routes, installed = (offer["routes"], offer["installed"]) if offer else ({}, ())
         add = [c for c in ADDS if c in found and c in routes and c not in installed]
+        if project:
+            add = [c for c in add if not has(row, c)]
+            if offer and "cursor" in refused["plugin"] and by.get("cursor", "via") == "via":
+                add.append("cursor")  # refused, so it goes to not_here
         return {
-            "add": add,
+            **_split(add, refused["plugin"]),
             "off": [c for c in own if PLUGIN_DISABLE in by_id[ids[c][0]].actions],
             "on": [c for c in off if PLUGIN_ENABLE in by_id[ids[c][0]].actions],
             "remove": removable(PLUGIN_REMOVE),
@@ -320,7 +374,7 @@ def _can(
         }
     if row.kind is ItemKind.SKILL:
         routes = offer["routes"] if offer else {}
-        add = [c for c in CLIENTS if c in found and c in routes]
+        add = [c for c in CLIENTS if c in found and c in routes and not (project and has(row, c))]
         copy = [
             c
             for c in ("codex",)
@@ -336,7 +390,7 @@ def _can(
             and SKILL_REMOVE in by_id[ids[c][0]].actions
         ]
         return {
-            "add": add,
+            **_split(add, refused["skill"]),
             "off": [c for c in RULES if c in own],
             "on": [c for c in rule if by[c] == "off"],
             # The skill's own switch for all projects, per client: the states it takes (the same
@@ -709,9 +763,13 @@ def library_map(inventory, adapters, project: str | None) -> dict:
     into Codex", "Your settings" and, with a project picked, "Only this project". A plugin of the
     Claude account has `note`: where it comes from and where its switch is. `here` says, per
     client, the picked project's own settings decide the item there; a skill's `off_in` the
-    projects that turn it off already; `can` what Details and a drag may offer for it; `skill`
-    the skill catalog's id a skill of "Your skills" is copied from; and `skill_rules` where a
-    one-project skill rule can go. `can.local_in` names the folder whose local settings decide
+    projects that turn it off already; `can` what Details and a drag may offer for it: `can.add`
+    the clients that can add it in this view, `can.not_here` why the others cannot in the picked
+    project; `skill` the id an add of the skill takes: the skill catalog's for one of "Your
+    skills", "project/<name>" for the project's own; a plugin's `skills` what its skills can do
+    on their own (`_plugin_skills`); and `skill_rules` where a one-project skill rule can go.
+    The answer's own `not_here` says, per kind, which clients take none into the project and why
+    (`project_refusals`). `can.local_in` names the folder whose local settings decide
     for Claude Code when it is the project's repository root, not the project itself. A
     marketplace group's `entries` are each client's marketplace item id, which `/api/commands`
     takes. A plugin's `name` is the name its client gives it, when one is known (`_show_names`);
@@ -728,8 +786,18 @@ def library_map(inventory, adapters, project: str | None) -> dict:
     ]
     skill_offers = _skill_offers(skill_rows)
     first: dict[str, dict] = {}  # each name's first offer: the one the List compares with
+    by_plugin: dict[str, list[dict]] = {}
     for offered in skill_rows:
         first.setdefault(offered["name"], offered)
+        if offered["plugin"]:
+            by_plugin.setdefault(offered["plugin"], []).append(offered)
+    project_rows = project_skills(inventory, adapters, project) if project else []
+    own_offers = {s["id"]: s for s in project_rows}
+    refused = project_refusals(adapters, project, found)
+    rows = load_map(inventory, project)
+    mapped = {
+        r.name: r for r in rows if r.kind is ItemKind.SKILL and r.source != SOURCE_BUILT_IN_CODEX
+    }
     skill_copies = plugin_copies(inventory)
     held = installed_inside(adapters)
     folders = plugin_folders(adapters)
@@ -756,7 +824,7 @@ def library_map(inventory, adapters, project: str | None) -> dict:
     groups: dict[str, dict] = {}
     account: list[dict] = []
     named: dict[str, str] = {}  # a plugin entry's id -> the name its client gives it
-    for row in load_map(inventory, project):
+    for row in rows:
         items = present.get(row.key, [])
         # A plugin's own skills and hooks are in its Inside column.
         own = [i for i in items if row.kind is ItemKind.PLUGIN or i.scope is not Scope.PLUGIN]
@@ -776,8 +844,12 @@ def library_map(inventory, adapters, project: str | None) -> dict:
             and any(_decides_here(i, project) for i in deciding.get(c, []))
             for c in by
         }
-        # Only a skill of "Your skills" adds from the skill catalog; a project's own one does not.
-        skill = skill_offers.get(row.name) if group["key"] == SKILLS["key"] else None
+        # A skill of "Your skills" adds from the skill catalog, a project's own one from its folder.
+        skill = None
+        if group["key"] == SKILLS["key"]:
+            skill = skill_offers.get(row.name)
+        elif row.kind is ItemKind.SKILL and group["key"] == PROJECT["key"]:
+            skill = own_offers.get(f"project/{row.name}")
         offer = skill if row.kind is ItemKind.SKILL else offers.get(row.lookup)
         entry = {
             "id": row.key,
@@ -788,7 +860,7 @@ def library_map(inventory, adapters, project: str | None) -> dict:
             "items": ids,
             "here": here,
             "source": group["name"],
-            "can": _can(row, by, through, ids, by_id, offer, found, project, outside),
+            "can": _can(row, by, through, ids, by_id, offer, found, project, refused, outside),
         }
         yours = row.kind is ItemKind.SKILL and row.source != SOURCE_BUILT_IN_CODEX
         compared = first.get(row.name) if yours else None
@@ -835,6 +907,12 @@ def library_map(inventory, adapters, project: str | None) -> dict:
         technical: dict[str, str] = {}
         if row.kind is ItemKind.PLUGIN:
             entry["plugin"] = row.lookup
+            if inner := by_plugin.get(row.lookup):
+                if project:
+                    inner = with_project_copies(inner, adapters, set(found), project)
+                entry["skills"] = _plugin_skills(
+                    row, inner, mapped, offer, found, imports, refused["skill"], project
+                )
             given = (dict(i.summary).get("display_name") for i in own)
             if name := next((n for n in given if n), None):
                 named[row.key] = name
@@ -878,5 +956,6 @@ def library_map(inventory, adapters, project: str | None) -> dict:
     return {
         "clients": clients,
         "groups": shown,
+        "not_here": refused,
         "skill_rules": _skill_rules(inventory, adapters, found),
     }

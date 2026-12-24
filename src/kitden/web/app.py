@@ -250,6 +250,7 @@ from kitden.views.skills import (
     skill_catalog,
     skill_keepers,
     skill_readers,
+    with_project_copies,
 )
 from kitden.views.words import (
     CHANGE_UNREAD,
@@ -1772,13 +1773,17 @@ def create_app(
                 raise ValueError("Choose one client.")
             client = str(targets[0].get("client"))
             plugin_id = str(params.get("plugin"))
-            skills = skill_catalog(state.inventory, adapters)
-            if not any(s["plugin"] == plugin_id for s in skills):
+            project = _project_param(params)
+            listed = skill_catalog(state.inventory, adapters)
+            skills = [s for s in listed if s["plugin"] == plugin_id]
+            if not skills:
                 raise ValueError("This plugin has no skills on this computer.")
             found = _found_clients()
-            steps = plugin_skill_steps(adapters, plugin_id, skills, client, found)
+            if project is not None:
+                skills = with_project_copies(skills, adapters, found, project)
+            steps = plugin_skill_steps(adapters, plugin_id, skills, client, found, project)
             left_out = plugin_skills_left_out(plugin_id, skills, client)
-            copied = [s for s in skills if s["plugin"] == plugin_id]
+            copied = skills
         elif action == MARKETPLACE_ADD:
             if stand_ins:
                 raise ValueError(stand_ins.NOT_IN_DEMO)
