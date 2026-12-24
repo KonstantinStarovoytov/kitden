@@ -18,6 +18,11 @@ What Kitden does today and what comes next. Ideas and bugs:
   does, shows `kitden demo` first, and gives the comparison of two clients and Kits a part and
   a picture each. It no longer says that every change can be undone or that everything stays
   on your computer: backups stay 30 days, and Kitden goes online for what you open (#408).
+- **Adds go into the project you picked:** on the Library map, **+ Add**, **Details**, a drop and
+  a comparison of two clients add into that project, and say why when it cannot take an item.
+  Kitden refuses an add that would not stay in that project. A plugin's **Details** can add its
+  skills to a client that cannot install it, and a narrow window can add what a comparison finds
+  missing (#410).
 
 ### 2.1.0
 
@@ -1151,7 +1156,6 @@ Left for later in the alignment plan's phase notes:
 - Library: a "has it in <folder>" note in Add missing can be wrong for a plugin a project only
   turns off; in a project, Add missing still lists MCP servers (an "Add missing servers…" on the
   Gateway instead).
-- Library: "See it on the map" opens a Library item in the List, since the map has no arrival yet.
 - Library, smaller: a refusal can go stale during a drag, a fold outlives a retyped search in the
   List, and the find chip can flash while rows land.
 - Overview: one Update… for every old entry, so its card says In preview for an Agents-page row

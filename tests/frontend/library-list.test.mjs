@@ -526,6 +526,66 @@ test('Details a row opened follow another project, and close when it is gone the
   panelState.current = null;
 });
 
+// Details opened from a List row: the List has no map answer while another project is read, so the
+// add step goes back to the card it was opened from, and a failed read closes Details.
+test('an open add step closes at once when the project changes, from a List row too', async () => {
+  const { initLibraryDetails } = await import('../../src/kitden/web/static/js/library-details.js');
+  const { closeForProject, isPanelOpen, panelState } = await import('../../src/kitden/web/static/js/panel.js');
+  const { cancelTray, tray } = await import('../../src/kitden/web/static/js/tray.js');
+  const drawer = pages['#drawer'];
+  const press = (key) => node(drawer, key).listeners.click.forEach((fn) => fn({ preventDefault() {} }));
+  const projects = [{ id: 'a', path: '/home/work/atlas' }];
+  const drawAgain = async () => {
+    await loadLibrary();
+    main.replaceChildren();
+    renderLibrary(main);
+    await flush();
+  };
+  initLibraryDetails();
+  try {
+    for (const fails of [false, true]) {
+      await showList({ projects });
+      rowOf('item:p2').listeners.click[0]({ target: rowOf('item:p2') });
+      await flush();
+      press('action:Add to Codex…');
+      await flush();
+      press('tick:codex');
+      const before = tray.rows.map((r) => r.body);
+      assert.deepEqual(before, [{ action: 'plugin.install', targets: [{ client: 'codex' }], params: { plugin: 'superpowers@demo-market' } }]);
+      state.project = 'a';
+      closeForProject();
+      assert.equal(isPanelOpen(), true);
+      assert.ok(!node(drawer, 'tick:codex'));
+      assert.deepEqual(panelState.current, { type: 'library', id: 'item:p2' });
+      press('action:Add to Codex…');
+      await flush();
+      assert.ok(!node(drawer, 'tick:codex'));
+      assert.equal(isPanelOpen(), true);
+      assert.deepEqual(tray.rows.map((r) => r.body), before);
+      if (fails) {
+        data.errors.libraryMap = 'It broke.';
+        data.errorScope.libraryMap = 'a';
+      } else {
+        const says = 'Codex plugins are for all projects.';
+        data.libraryMap = { ...MAP, groups: MAP.groups.map((g) => ({ ...g, items: g.items.map((i) => (i.id === 'p2' ? { ...i, can: { add: [], off: [], remove: [], not_here: { codex: says } } } : i)) })) };
+        data.scope.libraryMap = 'a';
+      }
+      await drawAgain();
+      assert.equal(isPanelOpen(), !fails);
+      if (!fails) {
+        assert.ok(!node(drawer, 'action:Add to Codex…'));
+        assert.ok(texts(drawer).some((t) => t.endsWith('Codex plugins are for all projects.')));
+      }
+      await cancelTray();
+    }
+  } finally {
+    delete data.errors.libraryMap;
+    delete data.errorScope.libraryMap;
+    onLibrarySelect((id, how) => { selected.push(id); hows.push(how); });
+    await showList();
+  }
+});
+
 test('an arrival for a skill inside a plugin opens the plugin at its row, which shows its flag', async () => {
   const { arrival } = await import('../../src/kitden/web/static/js/store.js');
   selected.length = 0;

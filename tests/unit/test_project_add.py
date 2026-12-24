@@ -1,15 +1,22 @@
 """Adding a skill or a plugin into one project: the project place, verify, Undo."""
 
 import json
+import shutil
+from contextlib import contextmanager
 
 import pytest
 from starlette.testclient import TestClient
 
+from kitden.clients.base import same_place
+from kitden.discovery import Discovery, row_key
 from kitden.views.inventory import build_inventory
+from kitden.views.words import CODEX_PROJECT, PROJECT_TRUST, SHARED_PLACE
 from kitden.web.app import create_app
 from tests.conftest import make_home, write_cursor_fixture_state
+from tests.unit.test_api_kits import outside_kitden
 from tests.unit.test_api_plugin_install import LINTER, FakeCli
 from tests.unit.test_catalog import add_marketplaces
+from tests.unit.test_claude_config_dir import _move
 from tests.unit.test_demo_mode import demo_page, scan_done, until
 from tests.unit.test_skills_catalog import PLUGIN, add_skills_marketplace
 
@@ -20,8 +27,7 @@ MARKETPLACE = ".claude/plugins/marketplaces/claude-plugins-official/.claude-plug
 HOUSE = "---\nname: house-style\ndescription: Our style.\n---\nKeep it plain.\n"
 
 
-@pytest.fixture
-def client(tmp_path, monkeypatch):
+def _home(tmp_path):
     home = make_home(tmp_path, "claude_code/2.1.283", "codex/0.159.2", "cursor/3.21.16")
     write_cursor_fixture_state(home, {})
     add_marketplaces(home)
@@ -31,11 +37,22 @@ def client(tmp_path, monkeypatch):
     listed = json.loads((home / MARKETPLACE).read_text())
     listed["plugins"] += linter
     (home / MARKETPLACE).write_text(json.dumps(listed))
+    return home
+
+
+@contextmanager
+def _page(home):
     run = FakeCli(home)
     app = create_app(lambda: build_inventory(home), token="tok", port=47800, home=home, run=run)
     with TestClient(app, base_url=ORIGIN, follow_redirects=False) as c:
         c.get("/?token=tok")
         c.home, c.run = home, run
+        yield c
+
+
+@pytest.fixture
+def client(tmp_path):
+    with _page(_home(tmp_path)) as c:
         yield c
 
 
@@ -322,3 +339,418 @@ def test_cursor_gets_no_copy_of_a_skill_it_reads_from_claude_codes_project_folde
         "on",
         "through Claude Code's folder",
     )
+
+
+CHANGED = "{} changed since preview; review the change again"
+
+
+def _shared(name, actor):
+    """The answer to an add that would not be for the project `name` alone."""
+    who = {"claude_code": "Claude Code", "codex": "Codex", "cursor": "Cursor"}[actor]
+    return (422, {"detail": SHARED_PLACE.format(name=name, client=who)})
+
+
+def _rescan(client):
+    client.post("/api/rescan", headers=POST)  # a fixture home: no held servers to ask
+
+
+def _know(client, folder):
+    """Claude Code knows this folder as a project."""
+    path = client.home / ".claude.json"
+    settings = json.loads(path.read_text())
+    settings["projects"][str(folder)] = {"hasTrustDialogAccepted": True}
+    path.write_text(json.dumps(settings))
+    _rescan(client)
+
+
+def _add(client, kind, actor, folder):
+    """The preview of adding tidy or linter for one client into the project at `folder`."""
+    item = TIDY if kind == "skill" else LINTER
+    params = {kind: item, "project": pid(client, str(client.home / folder))}
+    return _preview(client, f"{kind}.install", [actor], params)
+
+
+def _said(answer):
+    return (answer.status_code, answer.json())
+
+
+def _link(path, to):
+    """`path` becomes a link to `to`; what was at `path` goes."""
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.exists():
+        shutil.rmtree(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.symlink_to(to)
+
+
+def _stops(client, change, detail):
+    """Apply refuses the change: it stays previewed, no file changes and no command runs."""
+    before, calls = outside_kitden(client.home), list(client.run.calls)
+    made = client.post(f"/api/changes/{change['id']}/apply", headers=POST)
+    assert _said(made) == (409, {"detail": detail})
+    assert client.get(f"/api/changes/{change['id']}").json()["state"] == "previewed"
+    assert outside_kitden(client.home) == before
+    assert client.run.calls == calls
+
+
+@contextmanager
+def _round_trip(client, preview):
+    """Apply the previewed change, give its first step, then undo it."""
+    assert preview.status_code == 200, preview.text
+    change = preview.json()
+    applied = client.post(f"/api/changes/{change['id']}/apply", headers=POST).json()
+    assert applied["state"] == "verified", applied.get("error")
+    yield change["steps"][0]
+    undone = client.post(f"/api/changes/{change['id']}/undo", headers=POST).json()
+    assert undone["state"] == "undone", undone.get("error")
+
+
+def test_the_home_folder_as_a_project_takes_no_add(client, tmp_path, monkeypatch):
+    home = client.home
+    config = home / ".codex/config.toml"
+    config.write_text(config.read_text() + f'\n[projects."{home}"]\ntrust_level = "trusted"\n')
+    _know(client, home)
+    before = outside_kitden(home)
+    for actor in ("claude_code", "codex", "cursor"):
+        assert _said(_add(client, "skill", actor, "")) == _shared(home.name, actor)
+    refused = _shared(home.name, "claude_code")
+    assert _said(_add(client, "plugin", "claude_code", "")) == refused
+
+    # The same from an online catalog.
+    folder = tmp_path / "online/fresh"
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_text(HOUSE)
+    skill = {"name": "fresh", "kind": "skill", "repo": "acme/skills"}
+    plugin = {"name": "fresh-plugin", "kind": "plugin", "repo": "acme/plugins"}
+    online = {row_key(row): row for row in (skill, plugin)}
+    ready = {
+        "name": "fresh",
+        "path": str(folder),
+        "self_contained": True,
+        "routes": {"claude_code": "ready"},
+        "id": row_key(skill),
+        "commit": "a" * 40,
+    }
+    market = {
+        "name": "fresh-market",
+        "source": str(tmp_path / "market"),
+        "formats": ["claude"],
+        "plugin": "fresh-plugin@fresh-market",
+    }
+    monkeypatch.setattr(Discovery, "get", lambda _, key: {**online[key], "id": key})
+    monkeypatch.setattr(Discovery, "skill", lambda _, row, found: dict(ready))
+    monkeypatch.setattr(Discovery, "plugin", lambda _, row: dict(market))
+    for row in (skill, plugin):
+        params = {
+            row["kind"]: row["name"],
+            "discovery": row_key(row),
+            "project": pid(client, str(home)),
+        }
+        answer = _preview(client, f"{row['kind']}.install", ["claude_code"], params)
+        assert _said(answer) == refused, row["kind"]
+    assert outside_kitden(home) == before
+
+
+@pytest.mark.parametrize(
+    ("actor", "kind", "link", "target"),
+    [
+        # The user's own folder that Codex reads beside ~/.agents/skills.
+        ("codex", "skill", "work/api/.agents/skills", ".codex/skills"),
+        ("claude_code", "skill", "work/website/.claude/skills", ".agents/skills"),
+        ("claude_code", "skill", "work/website/.claude/skills", "work/api/.agents/skills"),
+        ("claude_code", "skill", "work/website/.claude/skills", ".claude/skills"),
+        ("claude_code", "skill", "work/website/.claude/skills", "work/shared"),
+        (
+            "claude_code",
+            "plugin",
+            "work/website/.claude/settings.json",
+            "work/other/settings.json",
+        ),
+    ],
+)
+def test_an_add_that_would_leave_the_project_is_refused(client, actor, kind, link, target):
+    to = client.home / target
+    if kind == "plugin":
+        to.parent.mkdir(parents=True)
+        to.write_text("{}\n")
+    else:
+        to.mkdir(parents=True, exist_ok=True)
+    _link(client.home / link, to)
+    _rescan(client)
+    before = outside_kitden(client.home)
+    project = "/".join(link.split("/")[:2])
+    answer = _add(client, kind, actor, project)
+    assert _said(answer) == _shared(project.split("/")[1], actor)
+    assert outside_kitden(client.home) == before
+    if link == "work/website/.claude/skills":  # only that add is refused
+        plugin = _add(client, "plugin", "claude_code", project)
+        assert plugin.status_code == 200, plugin.text
+        settings = f"{client.home}/work/website/.claude/settings.json"
+        assert plugin.json()["steps"][0]["path"] == settings
+
+
+@pytest.mark.parametrize(
+    ("user", "target", "made"),
+    [
+        (".codex/skills", "work/api/.agents/skills", True),
+        (".agents/skills", "work/API/.agents/skills", True),
+        (".agents/skills", "work/API/.agents/skills", False),  # no skills folder yet
+        (".agents", "work/API/.agents", False),
+        (".codex/skills", "work/api/.agents", True),  # the folder above
+    ],
+)
+def test_a_users_folder_inside_the_project_takes_no_project_add(client, user, target, made):
+    home = client.home
+    if "API" in target and not (home / "work/API").exists():
+        pytest.skip("this disk tells work/API from work/api")
+    shutil.rmtree(home / "work/api/.agents")
+    (home / "work/api/.agents").mkdir()
+    if made:
+        (home / "work/api/.agents/skills").mkdir()
+    _link(home / user, home / target)
+    _rescan(client)
+    before = outside_kitden(home)
+    assert _said(_add(client, "skill", "codex", "work/api")) == _shared("api", "codex")
+    assert outside_kitden(home) == before
+
+
+def test_a_moved_claude_folder_inside_a_project_takes_no_project_add(tmp_path, monkeypatch):
+    home = _home(tmp_path)
+    shutil.rmtree(home / "work/website/.claude")
+    _move(home, home / "work/website/.claude", monkeypatch)
+    with _page(home) as page:  # made last: the app keeps the folders it starts with
+        for kind in ("skill", "plugin"):
+            answer = _add(page, kind, "claude_code", "work/website")
+            assert _said(answer) == _shared("website", "claude_code"), kind
+        cursor = _add(page, "skill", "cursor", "work/website")
+        assert cursor.status_code == 200, cursor.text
+
+
+@pytest.mark.parametrize("kind", ["skill", "plugin", "batch"])
+def test_a_place_that_changed_stops_apply(client, kind):
+    home, website = client.home, client.home / "work/website"
+    if kind == "batch":
+        # The first row is good; it is not written either.
+        rows = [("codex", "work/api"), ("claude_code", "work/website")]
+        requests = [
+            {
+                "id": actor,
+                "kind": "skill.install",
+                "title": "Add tidy",
+                "targets": [{"client": actor}],
+                "params": {"skill": TIDY, "project": pid(client, str(home / folder))},
+            }
+            for actor, folder in rows
+        ]
+        made = client.post("/api/batch/preview", json={"requests": requests}, headers=POST)
+    else:
+        made = _add(client, kind, "claude_code", "work/website")
+    assert made.status_code == 200, made.text
+    if kind == "plugin":  # the same settings, so only the place is another one
+        shutil.copytree(website / ".claude", home / "work/other")
+        _link(website / ".claude", home / "work/other")
+    else:
+        (home / "work/shared").mkdir()
+        _link(website / ".claude/skills", home / "work/shared")
+    _stops(client, made.json(), _shared("website", "claude_code")[1]["detail"])
+
+
+@pytest.mark.parametrize("kind", ["skill", "plugin"])
+@pytest.mark.parametrize("moved", ["work/website", "work"])
+def test_a_folder_moved_behind_a_link_stops_apply(client, kind, moved):
+    # The old path and the new folder agree with each other now, not with the previewed place.
+    made = _add(client, kind, "claude_code", "work/website")
+    assert made.status_code == 200, made.text
+    old = client.home / moved
+    new = client.home / "elsewhere" / old.name
+    new.parent.mkdir()
+    old.rename(new)
+    old.symlink_to(new, target_is_directory=True)
+    place = "skills" if kind == "skill" else "settings.json"
+    was = client.home / "work/website/.claude" / place
+    _stops(client, made.json(), CHANGED.format(was))
+
+
+def test_a_project_path_that_leads_elsewhere_stops_apply(client):
+    work = client.home / "work"
+    (work / "fresh").mkdir()
+    _link(work / "link", work / "fresh")
+    _know(client, work / "link")
+    made = _add(client, "plugin", "claude_code", "work/link")
+    assert made.status_code == 200, made.text
+    _link(work / "link", work / "api")
+    _stops(client, made.json(), CHANGED.format(work / "fresh/.claude/settings.json"))
+
+
+def test_a_link_inside_the_project_is_the_projects_own(client):
+    website = client.home / "work/website"
+    (website / ".agents/skills").mkdir(parents=True)
+    _link(website / ".claude/skills", "../.agents/skills")
+    _rescan(client)
+    with _round_trip(client, _add(client, "skill", "claude_code", "work/website")) as step:
+        assert (step["scope"], step["path"]) == ("project", f"{website}/.agents/skills/tidy")
+        assert (website / ".agents/skills/tidy/SKILL.md").is_file()
+    assert not (website / ".agents/skills/tidy").exists()
+
+
+def test_a_first_add_makes_the_folder(client):
+    work = client.home / "work"
+    shutil.rmtree(work / "website/.claude")
+    shutil.rmtree(work / "api/.agents")
+    assert not (work / "api/.cursor").exists()
+    _rescan(client)
+    for kind, actor, folder, place in [
+        ("skill", "claude_code", "website", ".claude/skills/tidy"),
+        ("skill", "codex", "api", ".agents/skills/tidy"),
+        ("skill", "cursor", "api", ".cursor/skills/tidy"),
+        ("plugin", "claude_code", "website", ".claude/settings.json"),
+    ]:
+        with _round_trip(client, _add(client, kind, actor, f"work/{folder}")) as step:
+            assert step["path"] == str(work / folder / place)
+            assert (work / folder / place).exists()
+        if kind == "skill":
+            assert not (work / folder / place).exists()
+        else:
+            assert LINTER not in (work / folder / place).read_text()
+
+
+def _add_skills(client, actor, folder):
+    """The preview of adding toolbox's skills for one client into the project at `folder`."""
+    params = {"plugin": PLUGIN, "project": pid(client, str(client.home / folder))}
+    return _preview(client, "plugin.skills", [actor], params)
+
+
+@pytest.mark.parametrize(
+    ("actor", "folder", "names"),
+    [
+        # Claude Code has brainstorming from superpowers.
+        ("claude_code", ".claude/skills", ["tidy"]),
+        ("codex", ".agents/skills", ["brainstorming", "tidy"]),
+    ],
+)
+def test_a_plugins_skills_go_into_the_project(client, actor, folder, names):
+    place, before = client.home / "work/api" / folder, outside_kitden(client.home / folder)
+    preview = _add_skills(client, actor, "work/api")
+    steps = preview.json()["steps"]
+    assert [(s["name"], s["scope"]) for s in steps] == [(name, "project") for name in names]
+    with _round_trip(client, preview):
+        for name in names:
+            assert (place / name / "SKILL.md").is_file()
+        assert outside_kitden(client.home / folder) == before
+        who = "Claude Code" if actor == "claude_code" else "Codex"
+        assert _said(_add_skills(client, actor, "work/api")) == (
+            422,
+            {"detail": f"{who} has every skill in toolbox it can use"},
+        )
+    assert not any((place / name).exists() for name in names)
+
+
+def test_a_plugins_skills_need_codexs_trust(client):
+    assert _said(_add_skills(client, "codex", "work/website")) == (
+        422,
+        {"detail": "Codex does not trust website yet, so it would not load the skill there."},
+    )
+
+
+def test_a_plugins_skills_do_not_go_into_the_home_folder(client):
+    home = client.home
+    config = home / ".codex/config.toml"
+    config.write_text(config.read_text() + f'\n[projects."{home}"]\ntrust_level = "trusted"\n')
+    _know(client, home)
+    for actor in ("claude_code", "codex"):
+        assert _said(_add_skills(client, actor, "")) == _shared(home.name, actor)
+
+
+def test_a_plugins_skills_do_not_leave_the_project(client):
+    to = client.home / "work/shared"
+    to.mkdir()
+    _link(client.home / "work/website/.claude/skills", to)
+    _rescan(client)
+    before = outside_kitden(client.home)
+    refused = _shared("website", "claude_code")
+    assert _said(_add_skills(client, "claude_code", "work/website")) == refused
+    assert outside_kitden(client.home) == before
+
+
+def test_a_file_in_the_way_is_another_place_and_a_link_loop_counts_as_the_same(tmp_path):
+    (tmp_path / "user").write_text("")
+    (tmp_path / "project").mkdir()
+    assert not same_place(tmp_path / "user/skills", tmp_path / "project/skills")
+    (tmp_path / "loop").symlink_to(tmp_path / "loop")
+    assert same_place(tmp_path / "loop", tmp_path / "project")
+
+
+def test_a_plugins_skills_skip_what_the_project_has(client):
+    tidy = client.home / "work/api/.agents/skills/tidy"
+    tidy.mkdir(parents=True)
+    (tidy / "SKILL.md").write_text(HOUSE)
+    _rescan(client)
+    preview = _add_skills(client, "codex", "work/api")
+    change = preview.json()
+    assert [s["name"] for s in change["steps"]] == ["brainstorming"]
+    assert {"name": "tidy", "why": "Codex already has it"} in change["left_out"]
+    with _round_trip(client, preview):
+        assert (tidy.parent / "brainstorming").is_dir()
+    assert not (tidy.parent / "brainstorming").exists()
+    assert (tidy / "SKILL.md").read_text() == HOUSE
+
+
+def test_the_pair_answer_says_what_the_project_cannot_take(tmp_path):
+    pair = [{"client": "claude_code"}, {"client": "codex"}]
+    changed = (422, {"detail": "The comparison changed. Compare the clients again."})
+
+    def compared(page, project=None):
+        """The rows the pair can fill, and those it cannot, by name."""
+        params = {"show": "diff", "pair": "1", "hidden": "cursor"}
+        if project:
+            params["project"] = project
+        answer = page.get("/api/library-list", params=params)
+        assert answer.status_code == 200
+        rows = [item for group in answer.json()["groups"] for item in group["items"]]
+        assert not any("mirror" in row and "mirror_held" in row for row in rows)
+        goes = {row["name"]: row["mirror"] for row in rows if "mirror" in row}
+        held = {row["name"]: row["mirror_held"] for row in rows if "mirror_held" in row}
+        return answer.json()["missing"], goes, held
+
+    def preview(page, project, keys):
+        body = {
+            "action": "project.align",
+            "targets": pair,
+            "params": {"project": project, "chosen": keys},
+        }
+        return page.post("/api/changes/preview", json=body, headers=POST)
+
+    with demo_page(tmp_path / "demo") as page:
+        until(lambda: scan_done(page))
+        atlas = pid(page, str(page.home / "work/atlas"))
+        website = pid(page, str(page.home / "work/website"))
+        _, goes, held = compared(page)
+        assert held == {}
+        old = goes["superpowers"]["key"]
+
+        missing, goes, held = compared(page, website)
+        trust = PROJECT_TRUST.format(name="website")
+        assert missing is True
+        assert held == {"brandkit": trust, "release-notes": trust}
+        assert goes
+        assert {offer["to"] for offer in goes.values()} == {"claude_code"}
+
+        missing, goes, held = compared(page, atlas)
+        assert missing is True
+        assert held == {"superpowers": CODEX_PROJECT}
+        good = [offer["key"] for offer in goes.values()]
+        assert {offer["to"] for offer in goes.values()} == {"claude_code", "codex"}
+        assert _said(preview(page, atlas, [old])) == changed
+        assert _said(preview(page, atlas, [*good, old])) == changed
+
+        made = preview(page, atlas, good)
+        assert made.status_code == 200, made.text
+        steps = made.json()["steps"]
+        assert {step["scope"] for step in steps} == {"project"}
+
+        # The copies that could go are there: only what atlas cannot take is left.
+        applied = page.post(f"/api/changes/{made.json()['id']}/apply", headers=POST).json()
+        assert applied["state"] == "verified", applied.get("error")
+        assert compared(page, atlas) == (True, {}, {"superpowers": CODEX_PROJECT})
+        assert _said(preview(page, atlas, [old])) == changed

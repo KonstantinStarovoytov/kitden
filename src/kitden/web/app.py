@@ -62,6 +62,7 @@ from kitden.changes.actions import (
     keychain_steps,
     local_move_steps,
     marketplace_steps,
+    places_problem,
     plugin_skill_steps,
     plugin_skills_left_out,
     plugin_steps,
@@ -249,6 +250,7 @@ from kitden.views.skills import (
     skill_catalog,
     skill_keepers,
     skill_readers,
+    with_project_copies,
 )
 from kitden.views.words import (
     CHANGE_UNREAD,
@@ -1355,7 +1357,8 @@ def create_app(
         except ValueError:  # No available pair or nothing missing.
             return JSONResponse({"project": project, **answer, "missing": False})
         if pair is not None:
-            options = {c["row"]: c for c in listing["candidates"]}
+            # What the pair can add, and what the project cannot take (`why` says it).
+            options = {c["row"]: c for c in [*listing["held"], *listing["candidates"]]}
             for group in answer["groups"]:
                 for item in group["items"]:
                     option = options.get(item["id"])
@@ -1368,7 +1371,10 @@ def create_app(
                             and not source.get("stale_at")
                             and not target.get("stale_at")
                         ):
-                            item["mirror"] = option
+                            if "why" in option:
+                                item["mirror_held"] = option["why"]
+                            else:
+                                item["mirror"] = option
         return JSONResponse({"project": project, **answer, "missing": True})
 
     def _library_map(request, project, path):
@@ -1771,13 +1777,17 @@ def create_app(
                 raise ValueError("Choose one client.")
             client = str(targets[0].get("client"))
             plugin_id = str(params.get("plugin"))
-            skills = skill_catalog(state.inventory, adapters)
-            if not any(s["plugin"] == plugin_id for s in skills):
+            project = _project_param(params)
+            listed = skill_catalog(state.inventory, adapters)
+            skills = [s for s in listed if s["plugin"] == plugin_id]
+            if not skills:
                 raise ValueError("This plugin has no skills on this computer.")
             found = _found_clients()
-            steps = plugin_skill_steps(adapters, plugin_id, skills, client, found)
+            if project is not None:
+                skills = with_project_copies(skills, adapters, found, project)
+            steps = plugin_skill_steps(adapters, plugin_id, skills, client, found, project)
             left_out = plugin_skills_left_out(plugin_id, skills, client)
-            copied = [s for s in skills if s["plugin"] == plugin_id]
+            copied = skills
         elif action == MARKETPLACE_ADD:
             if stand_ins:
                 raise ValueError(stand_ins.NOT_IN_DEMO)
@@ -1964,6 +1974,8 @@ def create_app(
         stuck = next((s.edit.path for s in steps if s.edit and s.edit.path in broken), None)
         if stuck:
             raise ValueError(unread_refusal(str(action), stuck))
+        if problem := places_problem(adapters, _found_clients(), steps):
+            raise ValueError(problem)
         return Built(steps, items, left_out, copied, align)
 
     def _kit_place_now(targets: list, params: dict):
@@ -2326,6 +2338,13 @@ def create_app(
             if adds and change.state is ChangeState.PREVIEWED:
                 await state.rescan()
                 problem = await asyncio.to_thread(_kit_apply_problem, change, adds)
+                if problem is not None:
+                    return _error(problem, 409)
+            if verb == "apply" and change.state is ChangeState.PREVIEWED:
+                # So is the place of every other add into a project.
+                problem = await asyncio.to_thread(
+                    places_problem, adapters, _found_clients(), change.steps, saved=True
+                )
                 if problem is not None:
                     return _error(problem, 409)
             if verb == "apply":

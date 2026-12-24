@@ -14,6 +14,15 @@ that pair at preview time. It refuses the whole selection if a chosen item is no
 available. A shared folder can affect another client. The preview includes its readers.
 Apply uses the same backup, verification and Undo as other Library changes.
 
+## Adds into one project
+
+A skill or plugin added into one project must go to a place inside that project, with links
+followed. A client Kitden reads must not also read that place for the user (such a
+folder can lie inside a project), and the project must not be the home folder. Otherwise Kitden
+refuses that add. Apply checks the place again: if it changed since the preview, nothing in the
+preview is written. A marketplace the plugin needs is still added for the user. Kitden does not
+look for links from other projects into this one.
+
 ## Library filters
 
 The map accepts only known task ids from the page address. Filtering skills and correcting

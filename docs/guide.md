@@ -86,8 +86,9 @@ An amber dot on a card means that a client loads that item more than once, or th
 review: a client has another skill with the same name. On a client, it means that Kitden could
 not read a file or a skills folder, and the card names it. **Details** say more. A card with an
 amber dot comes to the front of its stack. A skill that two plugins hold has no mark on the map;
-the **Overview** says it. In a window under 1024 px a client opens no **Details**, but its card
-still says what could not be read.
+the **Overview** says it. In a window under 1024 px one client opens no **Details**, but its card
+still says what could not be read; two clients do, over the map, and **Close**
+there ends the comparison.
 
 A search on the Library map counts every match, and a stack of plugins or skills says how many it
 holds ("115 matches"). The stacks inside an open plugin do not.
@@ -95,23 +96,39 @@ holds ("115 matches"). The stacks inside an open plugin do not.
 The page's address keeps the item you opened, so a reload, Back or a copied link opens it again.
 While you compare two clients or use the filter, it keeps those instead.
 
-**Add missing plugins and skills to a pair.** In a wide window, clear the kind filter and
-compare two clients. **Details** shows **Comparing plugins and skills…** while it checks
-the pair. Press **+** in the empty cell to choose a copy for that
-client. The copy has an orange border and the arrow turns into a check. Press the copy to
-clear it, or use **Select all** to choose every available copy. An item marked **Off** stays off.
-If a skill has the same name as a built-in skill, only your copy can show **+**.
+**Add missing plugins and skills to a pair.** Clear the kind filter and compare two clients.
+**Details** shows **Comparing plugins and skills…** while it checks the pair. Press **+** in the
+empty cell to choose a copy for that client. The copy has an orange border and the arrow turns into
+a check. Press the copy to clear it, or use **Select all** to choose every available copy. An item
+marked **Off** stays off. If a skill has the same name as a built-in skill, only your copy can show
+**+**. With a project picked, the copies go into that project. An item it cannot take has no **+**,
+and **Details** say why.
 
-**Preview** adds your choices to the tray. Check where each copy goes and which clients
-will see it. You can change the checks in the review. **Back** keeps the preview.
-**Apply** saves a backup, makes the changes and checks them. **Undo** restores the previous
-settings. In a narrow window, use **List** for **Add missing plugins and skills…** across all clients.
+**Preview** adds your choices to the tray. Check where each copy goes and which clients will see
+it. You can change the checks in the review. **Back** keeps the preview. **Apply** saves a backup,
+makes the changes and checks them. **Undo** restores the previous settings.
 
 | What | How to manage it |
 | --- | --- |
-| **Plugins and skills** | Use **+ Add**, or drag an item onto another client. Turn it on or off, choose its scope, or remove a copy in **Details**, where the client supports it. A Claude Code skill can also be off in one project only. A plugin that a project turns on, but that is not installed on this computer, shows as unknown. **Add missing plugins and skills…** fills gaps across clients. |
+| **Plugins and skills** | Use **+ Add**, or drag an item onto another client. It goes into the project picked at the top, or to all projects with **All projects**. Turn it on or off, choose its scope, or remove a copy in **Details**, where the client supports it. A Claude Code skill can also be off in one project only. A plugin that a project turns on, but that is not installed on this computer, shows as unknown. **Add missing plugins and skills…** fills gaps across clients. |
 | **Marketplaces** | Browse their plugins and skills. **+ Add → On this computer → Add a marketplace…** adds one from a GitHub repository or a folder. **Details → More → Commands…** has update and remove commands to copy. |
 | **Hooks** | See which client loads them and where they come from, in the Library. Kitden only reads hooks; edit them in your editor. Instruction files (CLAUDE.md, AGENTS.md, rules) are not on the page: `kitden scan` counts them, and your agent can ask Kitden about one through `kitden mcp`. An AGENTS.md counts for Claude Code only when Claude Code reads it. |
+
+**Add into one project.** In the List, **+** asks where the item goes. A Codex plugin is for all
+projects only, and Codex takes a skill into a project only when it trusts that project. To give
+Codex one skill of such a plugin, open the plugin on the map, press the skill and use **Add to
+Codex…**, if it has that button. A plugin added to Claude Code for one project does not reach
+Cursor: pick **All projects**, or add it in Cursor. A client that can never install a plugin can
+still get the plugin's skills that work alone: **Add skills to …** in the plugin's **Details**.
+
+Kitden refuses an add that would not be for that project alone:
+
+- the project is your home folder;
+- the skills folder or settings file it goes to is a link to outside the project;
+- a client also reads that place for all projects.
+
+Only that add is refused: pick **All projects** instead, or copy the skill by hand. For example,
+when the skills folder is such a link, a plugin can still go into the project.
 
 A thing has the same switch wherever it shows, with a line that says where it holds ("Claude
 Code · all projects"). A skill has **On**, **Name only** (Claude Code) and **Off**. A plugin has
@@ -158,12 +175,14 @@ project's hooks show as unknown until you trust its folder in Claude Code.
 A Codex server with `enabled = false` shows on the **Gateway** as **Off in Codex**, with **Turn on
 in Codex for all projects…** in its **Details**.
 
-The preview names the clients and projects affected. While a change waits in the preview, every
-row and card that shows the thing says **in preview** with a dashed ring: a switch, a removal, an
-add or a move into the gateway, in each client's cell the change reaches (Cursor's too, when it
-gets a plugin through Claude Code). On **Context**, what the preview adds to a client waits under
-**Added · in preview**. Start a new client
-session to load a change.
+The preview names the clients and projects affected. While a change waits in the preview, every row
+and card that shows the thing says **in preview** with a dashed ring: a switch, a removal, an add
+or a move into the gateway, in each client's cell the change reaches (Cursor's too, when it gets a
+plugin through Claude Code). On the map and in **+ Add**, an add shows this only in the project it
+is for, or with **All projects** when it is for all of them. If one item waits for a project
+and for **All projects**, Apply adds both copies. On **Context**, what the preview adds to a client
+waits under **Added · in preview**.
+Start a new client session to load a change.
 
 ## Choose your clients
 

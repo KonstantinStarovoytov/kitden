@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 from dataclasses import replace
 from pathlib import Path
@@ -20,7 +21,14 @@ from kitden.views.inventory import LastGood, build_inventory, default_adapters, 
 from kitden.views.library import library_list
 from kitden.views.library_map import library_map, map_clients, plugin_skill_words
 from kitden.views.load_map import load_map, map_dict
-from kitden.views.words import CODEX_BUNDLED_OFF, SOURCE_BUILT_IN_CODEX
+from kitden.views.words import (
+    CODEX_BUNDLED_OFF,
+    CODEX_PROJECT,
+    CURSOR_PROJECT,
+    PROJECT_TRUST,
+    SHARED_PLACE,
+    SOURCE_BUILT_IN_CODEX,
+)
 from kitden.web.app import create_app
 from tests.conftest import make_home
 from tests.unit.test_read_codex import app_plugin, own_skills_home
@@ -343,6 +351,8 @@ def test_library_map_answer_has_no_paths_outside_technical(tmp_path):
         elif isinstance(value, list):
             for v in value:
                 walk(v)
+        elif key == "skill" and re.fullmatch("project/[^/]+", str(value)):
+            return  # a project's own skill: an id with one folder name, not a path
         elif isinstance(value, str):
             outside.append(value)
 
@@ -439,6 +449,7 @@ def test_each_item_says_what_details_can_offer(tmp_path):
     # it gets plugins through Claude Code, and has no switch of its own.
     assert items["superpowers"]["can"] == {
         "add": ["codex"],
+        "not_here": {},
         "off": ["claude_code"],
         "on": [],
         "remove": ["claude_code"],
@@ -451,6 +462,7 @@ def test_each_item_says_what_details_can_offer(tmp_path):
     # offers: nothing to add, only Codex's switch.
     assert items["pr-review"]["can"] == {
         "add": ["codex"],
+        "not_here": {},
         "off": [],
         "on": ["claude_code"],
         "remove": ["claude_code"],
@@ -461,6 +473,7 @@ def test_each_item_says_what_details_can_offer(tmp_path):
     }
     assert items["browser"]["can"] == {
         "add": [],
+        "not_here": {},
         "off": ["codex"],
         "on": [],
         "remove": ["codex"],
@@ -471,6 +484,7 @@ def test_each_item_says_what_details_can_offer(tmp_path):
     }
     assert items["ui-kit"]["can"] == {
         "add": [],
+        "not_here": {},
         "off": [],
         "on": [],
         "remove": [],
@@ -482,6 +496,7 @@ def test_each_item_says_what_details_can_offer(tmp_path):
     # A skill: each client that loads its own copy has a rule; Cursor has none.
     assert items["brandkit"]["can"] == {
         "add": ["codex"],
+        "not_here": {},
         "off": ["claude_code"],
         "on": [],
         "rule": {"claude_code": ["on", "name-only", "off"]},
@@ -494,6 +509,7 @@ def test_each_item_says_what_details_can_offer(tmp_path):
     }
     assert items["code-review"]["can"] == {
         "add": ["claude_code"],
+        "not_here": {},
         "off": ["codex"],
         "on": [],
         "rule": {"codex": ["on", "off"]},
@@ -506,6 +522,7 @@ def test_each_item_says_what_details_can_offer(tmp_path):
     }
     assert items["ui-polish"]["can"] == {
         "add": ["claude_code", "codex"],
+        "not_here": {},
         "off": [],
         "on": [],
         "rule": {},
@@ -543,6 +560,7 @@ def test_a_skill_says_which_clients_can_take_a_copy_cursor_too(tmp_path):
     assert items["brandkit"]["skill"] == "brandkit@skills"
     assert items["brandkit"]["can"] == {
         "add": ["codex"],
+        "not_here": {},
         "off": ["claude_code"],
         "on": [],
         "rule": {"claude_code": ["on", "name-only", "off"]},
@@ -555,6 +573,7 @@ def test_a_skill_says_which_clients_can_take_a_copy_cursor_too(tmp_path):
     }
     assert items["ui-polish"]["can"] == {
         "add": ["claude_code", "codex"],
+        "not_here": {},
         "off": [],
         "on": [],
         "rule": {},
@@ -1322,3 +1341,155 @@ def test_a_client_not_read_at_all_has_no_file_to_name(tmp_path):
     cursor = next(c for c in answer["clients"] if c["id"] == "cursor")
     assert (cursor["state"], cursor["words"]) == ("unreadable", "Could not read")
     assert "unread" not in cursor
+
+
+TRUST = PROJECT_TRUST.format(name="website")
+UI_KIT = "ui-kit@cursor-public"
+
+
+def test_with_a_project_an_item_says_where_it_cannot_go(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    atlas = _map(home, str(home / "work/atlas"))  # Codex trusts it
+    plugins = {"codex": CODEX_PROJECT, "cursor": CURSOR_PROJECT}
+    assert atlas["not_here"] == {"plugin": plugins, "skill": {}}
+    can = _items(atlas)["superpowers"]["can"]
+    assert (can["add"], can["not_here"]) == ([], {"codex": CODEX_PROJECT})
+    can = _items(atlas)["brandkit"]["can"]
+    assert "codex" in can["add"]
+    assert can["not_here"] == {}
+
+    website = _map(home, str(home / "work/website"))  # Codex does not
+    assert website["not_here"] == {"plugin": plugins, "skill": {"codex": TRUST}}
+    can = _items(website)["brandkit"]["can"]
+    assert "codex" not in can["add"]
+    assert can["not_here"] == {"codex": "To add it to website, trust website in Codex first."}
+
+    everywhere = _map(home)
+    assert everywhere["not_here"] == {"plugin": {}, "skill": {}}
+    assert _items(everywhere)["superpowers"]["can"]["add"] == ["codex"]
+
+    shared = _map(home, str(home))
+    said = SHARED_PLACE.format(name=home.name, client="Claude Code")
+    assert [shared["not_here"][kind]["claude_code"] for kind in ("plugin", "skill")] == [said] * 2
+    adds = [i["can"].get("add", []) for i in _items(shared).values()]
+    assert not any("claude_code" in add for add in adds)
+
+
+def test_a_plugin_cursor_lacks_says_where_cursor_adds_it(tmp_path):
+    # browser is Codex's, and no marketplace offers it: nothing to say. test-helper is offered,
+    # and only Codex has it.
+    home = build_demo_home(tmp_path, "medium")
+    config = home / ".codex/config.toml"
+    text = config.read_text() + f'\n[plugins."test-helper@{MARKET}"]\nenabled = true\n'
+    config.write_text(text)
+    items = _items(_map(home, str(home / "work/atlas")))
+    assert items["test-helper"]["by"]["cursor"] == "via"
+    can = items["test-helper"]["can"]
+    assert (can["add"], can["not_here"]) == (["claude_code"], {"cursor": CURSOR_PROJECT})
+    assert items["browser"]["can"]["not_here"] == {}
+
+
+def test_a_projects_own_skill_can_be_added_there(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    style = _items(_map(home, str(home / "work/atlas")))["api-style"]
+    assert style["skill"] == "project/api-style"
+    # Codex and Cursor already read its folder.
+    assert style["can"]["add"] == ["claude_code"]
+
+
+def test_a_plugin_says_which_clients_can_take_its_skills(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    atlas, website = str(home / "work/atlas"), str(home / "work/website")
+    components = {
+        "skill": f"ui-components@{UI_KIT}",
+        "add": ["claude_code", "codex"],
+        "not_here": {},
+        "has": ["cursor"],
+    }
+
+    def skills(name: str, project: str | None = None) -> dict:
+        return _items(_map(home, project))[name]["skills"]
+
+    def brainstorming() -> tuple[list[str], list[str]]:
+        part = skills("superpowers")["parts"]["brainstorming"]
+        return part["add"], part["has"]
+
+    for project in (None, atlas):
+        kit = skills("ui-kit", project)
+        assert (kit["add"], kit["not_here"]) == (["claude_code", "codex"], {})
+        assert kit["parts"]["ui-components"] == components
+    kit = skills("ui-kit", website)
+    assert (kit["add"], kit["not_here"]) == (["claude_code"], {"codex": TRUST})
+    part = {**components, "add": ["claude_code"], "not_here": {"codex": TRUST}}
+    assert kit["parts"]["ui-components"] == part
+
+    # Codex can take the whole plugin, so only its parts are offered.
+    assert skills("superpowers")["add"] == []
+    assert brainstorming() == (["codex"], ["claude_code", "cursor"])
+    settings = home / ".claude/settings.json"
+    kept = settings.read_text()
+    data = json.loads(kept)
+    data["enabledPlugins"][f"superpowers@{MARKET}"] = False
+    _write(settings, data)
+    assert brainstorming() == (["codex", "cursor"], ["claude_code"])
+    settings.write_text(kept)
+
+    # A copy of its own counts, for the user or in the project.
+    for folder, name in ((home, "brainstorming"), (Path(atlas), "ui-components")):
+        copy = folder / f".agents/skills/{name}/SKILL.md"
+        copy.parent.mkdir(parents=True)
+        copy.write_text(f"---\nname: {name}\ndescription: A copy.\n---\n")
+    add, has = brainstorming()
+    assert "codex" in has
+    assert "codex" not in add
+    assert "codex" not in skills("ui-kit", atlas)["add"]
+    assert "codex" in skills("ui-kit", atlas)["parts"]["ui-components"]["has"]
+
+
+@pytest.mark.parametrize("size", ["small", "medium"])
+def test_the_map_and_the_list_offer_the_same_adds(tmp_path, size):
+    home = build_demo_home(tmp_path, size)
+    inventory, adapters = _read(home)
+    seen = set()
+
+    def listed(row: dict, action: str, project: str | None) -> set[str]:
+        """The List's clients with this add, and those that only lack Codex's trust."""
+        trust = PROJECT_TRUST.format(name=Path(project).name) if project else None
+        return {
+            c
+            for c, cell in row["cells"].items()
+            if (cell["add"] or {}).get("action") == action or (trust and cell["reason"] == trust)
+        }
+
+    for project in (None, *(p.path for p in inventory.projects)):
+        mapped = library_map(inventory, adapters, project)
+        items = {i["id"]: i for g in mapped["groups"] for i in g["items"]}
+        groups = library_list(inventory, adapters, project)["groups"]
+        rows = [i for g in groups for i in g["items"] if i["kind"] in ("plugin", "skill")]
+        for row in rows:
+            item = items.get(row["id"])
+            if item is None:  # a plugin of the Claude account has no card
+                assert row["account"]
+                continue
+            kind, can = item["kind"], item["can"]
+            where = (project, item["name"])
+            offered = set(can["add"]) | set(can["not_here"])
+            if kind == "plugin":
+                offered -= {"cursor"}
+            assert offered == listed(row, f"{kind}.install", project), where
+            assert not set(can["add"]) & set(can["not_here"]), where
+            seen.add(kind)
+            if kind == "skill":
+                continue
+            skills = item.get("skills", {"add": [], "not_here": {}, "parts": {}})
+            offered = set(skills["add"]) | set(skills["not_here"])
+            assert offered == listed(row, "plugin.skills", project), where
+            parts = {p["name"]: p for p in row["parts"] if p["kind"] == "skill"}
+            assert set(skills["parts"]) <= set(parts), where
+            for name, part in parts.items():
+                own = skills["parts"].get(name, {"add": [], "not_here": {}, "has": []})
+                offered = set(own["add"]) | set(own["not_here"])
+                assert offered == listed(part, "skill.install", project), (*where, name)
+                assert not set(own["add"]) & set(own["has"]), (*where, name)
+                seen.add("part")
+    assert seen >= {"plugin", "skill", "part"}

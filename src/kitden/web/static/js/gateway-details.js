@@ -1237,7 +1237,8 @@ function ticked(body) {
 // it is (`ticked()`). A ticked row's line says "<line> · in preview", or `onLine` when given. A
 // press adds the change, or takes it out again; a row that is `off` takes no press. `line` and
 // `off` may be functions, read again after every change of the tray, which `changed()` hears too.
-export function tickRow({ id, name, line, onLine = null, look, off = false, body, ticked: isTicked }, changed = () => {}) {
+// `note` goes with the change, shown above its review.
+export function tickRow({ id, name, line, onLine = null, look, off = false, body, note = null, ticked: isTicked }, changed = () => {}) {
   const now = (value) => (typeof value === "function" ? value() : value);
   const node = el("button", "pick multi");
   node.type = "button";
@@ -1251,7 +1252,7 @@ export function tickRow({ id, name, line, onLine = null, look, off = false, body
   const box = el("span", "chk");
   box.append(icon("check", 12));
   node.append(look, words, box);
-  pressOnce(node, () => (isTicked() ? takeOut(keyFor(body)) : review(body)));
+  pressOnce(node, () => (isTicked() ? takeOut(keyFor(body)) : review(body, { note })));
   let was = null;
   followTray(node, keyFor(body), () => {
     const on = isTicked();

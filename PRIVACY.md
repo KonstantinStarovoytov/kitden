@@ -163,7 +163,8 @@ nothing from it.
 
 - Comparing two clients uses the local inventory. Preview sends the chosen item keys,
   client ids and project choice to Kitden on this computer. The page keeps no saved
-  selection. Applied changes use the usual history and backups.
+  selection. Applied changes use the usual history and backups. Adding a plugin's skills
+  sends the plugin's id, the client id and the project choice the same way.
 
 ## When Kitden goes online
 

@@ -342,6 +342,9 @@ class Step:
     # A new access value Kitden could not check before Apply, and why. Only the form's words
     # use it.
     check_note: str | None = None
+    # The project a plugin goes into, as the scan spells it (the engine makes `cwd` a real path).
+    # Only a preview needs it, so the record leaves it out.
+    project: str | None = None
 
     @property
     def file_edit(self) -> FileEdit:

@@ -527,7 +527,7 @@ How to read it:
 
 ## Library
 
-112 cases with a test · 8 with no test yet.
+117 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1729,7 +1729,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Compare two clients</b> · 5</summary>
+<summary><b>Compare two clients</b> · 8</summary>
 
 <details>
 <summary>L113. Two clients pressed keep only what they do not have the same</summary>
@@ -1796,19 +1796,62 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>L116. A narrow window compares with Details closed</summary>
+<summary>L116. A narrow window fills a gap from the pair</summary>
 
-**Why:** under 1024 px Details cover the map, so a second client could not be pressed<br>
-**Test:** `test_library_compare.py::test_a_narrow_window_compares_with_details_closed`<br>
+**Why:** under 1024 px a person could not reach the pair's gaps and add what is missing<br>
+**Test:** `test_library_compare.py::test_a_narrow_window_fills_a_gap_from_the_pair`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Make the window 1000 px wide; open **Library** on the map; press **Claude Code** | It is selected; Details stay closed; focus stays on it |
-| 2 | Tab to **Codex**; Enter | Both selected; the address has `compare=claude_code,codex`; Details stay closed; focus stays on Codex |
-| 3 | Open every stack and page of the map | Fewer cards than the whole map |
-| 4 | Press the superpowers card; press **Close** | Its Details open, then close; both clients stay selected; `compare=` stays |
-| 5 | Press Escape | No client selected; no `compare=`; Details stay closed |
+| 1 | Make the window 390 px wide (then 1023 px); open **Library** on the map; press **Claude Code** | It is selected; Details stay closed; focus stays on it |
+| 2 | Press **Codex** | The pair's Details open as a drawer inside the window; the page does not scroll sideways; the address has `compare=claude_code,codex` |
+| 3 | Press **Add brandkit to Codex**, then **Preview (1)** | The review shows; nothing is written |
+| 4 | Press **Apply** | brandkit is in `~/.agents/skills`; the pair's Details are back; "Only in Claude Code" is one less |
+| 5 | Press **Undo** | The skill is gone; the count is as before |
+| 6 | Press **Close** | Details close; no client selected; no `compare=`; focus is on Codex |
+| 7 | Open the address with `compare=claude_code,codex` and reload | Both selected; fewer cards than the whole map; Details stay closed |
+
+</details>
+<details>
+<summary>L153. From 1024 px the pair floats beside the map</summary>
+
+**Why:** Details could cover the map where there is room for both<br>
+**Test:** `test_library_compare.py::test_from_1024_px_the_pair_floats_beside_the_map`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Make the window 1024 px wide; open **Library** on the map; press **Claude Code**, then **Codex** | The pair's Details float beside the map and are not a dialog |
+
+</details>
+<details>
+<summary>L154. A pair in a project says what does not go into it</summary>
+
+**Why:** a gap filled in a project would go into every project, or would have no plus and no reason<br>
+**Test:** `test_library_compare.py::test_a_pair_in_a_project_says_what_does_not_go`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library map on atlas; press **Claude Code**, then **Codex** | Details say "Codex plugins are for all projects."; superpowers is counted and has no plus |
+| 2 | Press **Add brandkit to Codex**, **Preview (1)**, then **Apply** | brandkit is in atlas's `.agents/skills`, not in `~/.agents/skills`; "Only in Claude Code" is one less |
+| 3 | Press **Undo** | It is in neither; the count is as before |
+
+</details>
+<details>
+<summary>L155. A narrow window keeps the keyboard on the pair</summary>
+
+**Why:** a person on the keyboard could not open, leave or let go of a pair in a narrow window<br>
+**Test:** `test_library_compare.py::test_a_narrow_window_keeps_the_keyboard_on_the_pair`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Make the window 1000 px wide; open **Library** on the map; press **Claude Code**; Tab to **Codex**; Enter | Both selected; the pair's Details open and have focus |
+| 2 | In a new tab open the address with `compare=claude_code,codex`; Tab to a card; Enter | Its Details open |
+| 3 | Press **Close** | The pair's Details show; both clients stay selected; `compare=` stays |
+| 4 | In another new tab open the same address; Tab to a client; Escape | No client selected; no `compare=`; Details stay closed |
 
 </details>
 
@@ -2083,8 +2126,9 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | In a 390×800 window follow `sel=skill:zz-last`, then `sel=skill:zy-0`; press **Close** | Each opens in the drawer; then zy-0's card has the focus |
 | 2 | Follow `sel=skill:zz-last`, `sel=client:codex`, then `sel=client:cursor` | The drawer closes; each client is selected and has the focus |
-| 3 | Press **Codex**, then **Cursor** | A pair, then **Codex** alone; the address names Codex |
-| 4 | Look at the page's width | It does not scroll sideways |
+| 3 | Press **Codex**; press **Close** | The pair's Details open in the drawer and the address has `compare=`; then Details close and `compare=` goes |
+| 4 | Follow `compare=codex,cursor`; press **Cursor** | Both selected, no Details; then **Codex** alone; the address names Codex |
+| 5 | Look at the page's width | It does not scroll sideways |
 
 </details>
 <details>
@@ -2252,6 +2296,44 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 2 | Point at **Claude Code**, then away | The stack says the same, also to a screen reader |
 | 3 | Press the stack | The chip still says "120 matches"; the lit cards and the stacks' counts make 120 |
 | 4 | Clear the search box | No chip; the stacks say "+N" again |
+
+</details>
+
+</details>
+
+<details>
+<summary><b>Add into a project</b> · 2</summary>
+
+<details>
+<summary>L151. An add in a project goes into it</summary>
+
+**Why:** a skill asked for one project would go into every project<br>
+**Test:** `test_library_project_adds.py::test_an_add_in_a_project_goes_into_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library map on atlas with brandkit; press **Add to Codex…**, tick **Codex**, then **Show changes** | The review says "Adds to atlas only."; nothing is written |
+| 2 | Press **Apply** | brandkit is in atlas's `.agents/skills`, not in `~/.agents/skills` |
+| 3 | Press **Undo** | It is in neither |
+| 4 | Open superpowers on atlas | Details say "Codex plugins are for all projects."; no **Add to** button |
+
+</details>
+<details>
+<summary>L152. A plugin's skills go to a client that cannot install it</summary>
+
+**Why:** a person could not give Claude Code or Codex the skills of a plugin only Cursor can install, or they would land in the wrong place<br>
+**Test:** `test_library_project_adds.py::test_a_plugins_skills_go_to_a_client_that_cannot_install_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library map on ui-kit; press **Add skills to Claude Code or Codex…**, tick **Claude Code**, then **Apply** | ui-components is in `~/.claude/skills`, not in `~/.agents/skills` |
+| 2 | Press **Undo** | It is gone |
+| 3 | Open ui-kit on atlas; press the same button, tick both, then **Show changes** | The review says "Adds to atlas only."; nothing is written |
+| 4 | Press **Apply all** | ui-components is in atlas's `.claude/skills` and `.agents/skills`, in no user folder |
+| 5 | Undo both | It is in neither |
+| 6 | Press ui-components on the map; press **Add to Claude Code or Codex…**, tick **Codex**, then **Apply** | It is in atlas's `.agents/skills` only |
 
 </details>
 

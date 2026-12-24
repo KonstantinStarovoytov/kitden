@@ -8,7 +8,8 @@ send and answer questions about it yourself.
 ## Library comparisons
 
 Kitden uses the local inventory to find plugins and skills missing from one of two
-clients. You choose the copies. No model sees the comparison or chooses what to add.
+clients. You choose the copies. You also choose when a plugin's skills are copied into a
+project. No model sees the comparison or chooses what to add.
 
 ## Library filters
 
