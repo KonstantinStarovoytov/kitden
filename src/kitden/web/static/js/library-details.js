@@ -309,8 +309,8 @@ const fromShared = (client, folder) => `${CLIENT_NAMES[client]}'s setting for th
 function projectLine(item, c) {
   const can = item.can || {};
   // In a project whose rule file Kitden does not write, the outside line says it for Claude Code.
-  // A plugin Cursor has off there, as Claude Code does, is not loaded from it.
-  const clients = (can.project || []).filter((client) => (client === "cursor" ? item.by.cursor !== "off" : client !== "claude_code" || !outsideFolder(item, c)));
+  // A plugin that is off there, or may be, is not said to load.
+  const clients = (can.project || []).filter((client) => (client === "cursor" ? item.by.cursor === "on" : client !== "claude_code" || !outsideFolder(item, c)));
   if (!clients.length || !c.folder) return null;
   // A rule in the repository root's local file names the root's folder (`can.local_in`).
   // Cursor has no setting for one skill or plugin (docs/clients.md): it loads what the project has.

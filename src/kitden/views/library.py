@@ -357,8 +357,8 @@ def _plugin_cell(
         marketplace = offer["marketplace"] if route == "add_marketplace" else None
         warn = f"{who} already has {name} from {twin}. It will load both." if twin else None
         return _cell(add=_plugin_add(client, "+ Add", plugin_id, marketplace, warn))
-    # When Claude Code has the plugin, the load map already shows Cursor's copy; when it shows
-    # none (an account plugin), Cursor does not import it.
+    # `cursor_imports` is False here when Claude Code has the plugin: then the load map shows
+    # Cursor's copy, or Cursor does not import it (an account plugin, an install with no folder).
     if client == "cursor" and cursor_imports and "claude_code" in routes:
         return _cell("via", word=STATE_WORDS["via"], reason=VIA_CLAUDE_CODE)
     alone = [s for s in skills if s["self_contained"]]
@@ -436,7 +436,7 @@ def _plugin_rows(
                 offer,
                 routes,
                 plugin_skills,
-                cursor_imports,
+                cursor_imports and not has(row, "claude_code"),
                 others[0] if others else None,
             )
             if client == "cursor" and in_project:
@@ -565,6 +565,7 @@ def _skill_rows(
     # By name and source: one of Codex's own skills has a load map row of its own.
     mapped = {(r.name, r.source): r for r in map_rows if r.kind is ItemKind.SKILL}
     routes = {o["id"]: o["routes"] for o in offers}
+    in_claude = {r.lookup for r in map_rows if r.kind is ItemKind.PLUGIN and has(r, "claude_code")}
     # One of Codex's own skills does not hide a project's own skill of its name.
     catalog_names = {s["name"] for s in skills if s["from"] != SOURCE_BUILT_IN_CODEX}
     skills = skills + [s for s in project_rows if s["name"] not in catalog_names]
@@ -581,9 +582,9 @@ def _skill_rows(
         used.add(key)
         plugin_routes = {c: r for c, r in routes.get(skill["plugin"], {}).items() if c in found}
         holders = {c for c in found if has(row, c) or c in skill["installed"]}
+        imports = cursor_imports and skill["plugin"] not in in_claude
         cells = {
-            c: _skill_cell(c, skill, row, plugin_routes, cursor_imports, no_place, where)
-            for c in found
+            c: _skill_cell(c, skill, row, plugin_routes, imports, no_place, where) for c in found
         }
         _not_this_skill(cells, skill, items, copies)
         # A skill set to Name only says so, as its Details do (`name_only`: those items).

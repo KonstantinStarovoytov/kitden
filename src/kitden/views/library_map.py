@@ -246,11 +246,13 @@ def _kit(row: Row, ids: dict[str, list[str]], by_id: dict[str, Item], views: dic
 
 
 def _via_claude_code(row: Row, offers: dict[str, dict], cursor_imports: bool, found) -> bool:
-    """Cursor does not have this plugin yet and gets it once Claude Code adds it."""
+    """Neither Cursor nor Claude Code has this plugin here, and Cursor gets it once Claude Code
+    adds it."""
     offer = offers.get(row.lookup)
     return bool(
         cursor_imports
         and row.kind is ItemKind.PLUGIN
+        and not has(row, "claude_code")
         and offer
         and "claude_code" in found
         and "claude_code" in offer["routes"]

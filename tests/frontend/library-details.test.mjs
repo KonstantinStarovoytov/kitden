@@ -611,7 +611,7 @@ test('Cursor is said to load a plugin from the project only while it is on there
   const atlas = details.context(MEDIUM, 'atlas', 'atlas');
   const line = (cursor) => details.pluginCard({ ...SUPERPOWERS, by: { claude_code: cursor, cursor }, through: {}, can: { ...SUPERPOWERS.can, project: ['cursor'] } }, atlas).after?.textContent || '';
   assert.ok(line('on').includes('Cursor loads this from atlas.'));
-  assert.ok(!line('off').includes('Cursor loads this'));
+  for (const other of ['off', 'unknown']) assert.ok(!line(other).includes('Cursor loads this'), other);
 });
 
 // The map with Details of `id` open; a plugin opens before a thing inside it.

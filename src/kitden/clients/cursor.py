@@ -538,8 +538,12 @@ class CursorAdapter(ClientAdapter):
     # wins over `.claude/settings.json`. An install with no `installPath` never loads.
     def _claude_plugins(self, read: Reader, workspaces: list[str]) -> list[Item]:
         """Claude Code plugins that Cursor imports (on by default): one item for a user install,
-        and one for each known folder with an install or a `false` of its own. A folder where the
-        user install loads has no item of its own. Unknown where a settings file was not read."""
+        one for each folder on disk with an install of its own, whether Cursor opened it or not,
+        and one for each folder Cursor knows whose settings turn a user install off. A folder
+        where the user install loads has no item of its own. Unknown: a user install when the
+        user settings were not read, a folder's own install when either of its files was not.
+        For a user install, a folder's unread file changes nothing: only a `false` that was read
+        turns it off there."""
 
         def enabled(*files: Path) -> tuple[dict, bool]:
             merged: dict = {}
@@ -558,12 +562,7 @@ class CursorAdapter(ClientAdapter):
         installed_path = self.home / ".claude/plugins/installed_plugins.json"
         installed = as_dict(as_dict(read.json(installed_path)).get("plugins"))
         user, user_failed = enabled(self.home / ".claude/settings.json")
-        folders = {
-            path: enabled(
-                Path(path) / ".claude/settings.json", Path(path) / ".claude/settings.local.json"
-            )
-            for path in (workspaces if installed else [])
-        }
+        folders: dict[str, tuple[dict, bool]] = {}
         items = []
         for plugin_id, records in installed.items():
             records = [as_dict(r) for r in (records if isinstance(records, list) else [])]
@@ -573,8 +572,18 @@ class CursorAdapter(ClientAdapter):
             if any(r.get("scope") == "user" for r in records):
                 user_state = state(user.get(plugin_id), user_failed)
                 found.append((None, user_state))
-            own = {plain(r.get("projectPath")) for r in records if r.get("scope") in OWN_INSTALLS}
-            for path, (values, failed) in folders.items():
+            own = {
+                plain(r["projectPath"])
+                for r in records
+                if r.get("scope") in OWN_INSTALLS
+                and isinstance(r.get("projectPath"), str)
+                and is_dir(Path(r["projectPath"]))
+            }
+            for path in [*workspaces, *sorted(own - {plain(w) for w in workspaces})]:
+                if path not in folders:
+                    place = Path(path) / ".claude"
+                    folders[path] = enabled(place / "settings.json", place / "settings.local.json")
+                values, failed = folders[path]
                 value, here = values.get(plugin_id), plain(path) in own
                 if here and (value is True or failed):
                     found.append((path, state(value, failed)))

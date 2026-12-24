@@ -6,17 +6,18 @@ plugins (the After chips' Cursor line). A reader that keeps another copy of its 
 as the review leaves it out (`skill_keepers`, `cursor_keeps`).
 """
 
-from kitden.model import CLIENT_WORDS, Item, ItemKind, Scope
+from kitden.model import CLIENT_WORDS, Enabled, Item, ItemKind, Scope
 from kitden.views.after import cursor_keeps
 from kitden.views.effective import client_order
 from kitden.views.skills import skill_keepers, skill_readers
 from kitden.views.words import LOADS_PLUGINS, READS_FOLDER
 
 
-def affects(inventory, item: Item) -> dict:
+def affects(inventory, item: Item, removed: bool = False) -> dict:
     """`clients`: the clients the change reaches, in CLIENTS order. `scope`: "project" when it
     changes one project's files (the page says "In this project."; whether other projects stay
-    as they are is the review's to say), else "all". `note`: why other clients are reached."""
+    as they are is the review's to say), else "all". `note`: why other clients are reached.
+    `removed`: the change takes the plugin's entry out, so a user install of it stays."""
     reached = {item.client}
     notes: list[str] = []
     if item.kind is ItemKind.SKILL and item.source.path:
@@ -39,10 +40,14 @@ def affects(inventory, item: Item) -> dict:
             if i.client != item.client
             and i.kind is ItemKind.PLUGIN
             and i.name == item.name
-            and i.project == item.project
+            and (
+                i.project == item.project
+                # The user install loads in the project, until the project says `false`.
+                or (not removed and i.project is None and i.enabled is Enabled.ON)
+            )
             and i.source.owner_client == item.client
         }
-        if importers and not cursor_keeps(inventory, item.name, item.project):
+        if importers and not cursor_keeps(inventory, item.name, item.project, removed):
             reached |= importers
             notes.append(LOADS_PLUGINS)
     in_project = item.project and item.scope in (Scope.PROJECT, Scope.LOCAL)

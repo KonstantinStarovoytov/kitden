@@ -224,7 +224,8 @@ def test_a_project_plugin_is_removed_from_its_project(client):
     change = _remove(client, item["id"]).json()
     step = change["steps"][0]
     assert step["command"] == f"claude plugin uninstall {SUPERPOWERS} -s project --keep-data --json"
-    # A project's file is shared, and Cursor imports only user plugins.
+    # A project's file is shared. Its plugin has no install for this project, so Cursor does not
+    # load it from here.
     assert change["shared_file_warning"] is True
     assert [e["client"] for e in change["after"]] == ["claude_code"]
     assert step["reaches"] == ["claude_code"]

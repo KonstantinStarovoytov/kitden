@@ -11,6 +11,7 @@ from contextlib import contextmanager
 
 from starlette.testclient import TestClient
 
+from kitden.clients.cursor import INSTALLED_PREFIX
 from kitden.views.inventory import build_inventory
 from kitden.views.words import (
     CHANGE_UNREAD,
@@ -26,6 +27,7 @@ from kitden.views.words import (
     REPO_RULE_OUT,
 )
 from kitden.web.app import create_app
+from tests.conftest import write_cursor_state
 
 ORIGIN = "http://127.0.0.1:47800"
 POST = {"Origin": ORIGIN, "X-Tool-Request": "1"}
@@ -239,6 +241,34 @@ def test_turn_off_a_plugin_in_one_project(tmp_path):
         assert (home / ".claude/settings.json").read_text() == USER
         assert undo()["state"] == "undone"
     assert not path.exists()
+
+
+def test_a_plugin_rule_in_one_project_names_cursor_that_has_it_there(tmp_path):
+    home, app, _ = _home(tmp_path)
+    install = {"scope": "user", "installPath": str(home / "nowhere")}
+    _write(home / ".claude/plugins/installed_plugins.json", {"plugins": {PLUGIN: [install]}})
+    write_cursor_state(home, {f"{INSTALLED_PREFIX}1|{app.as_uri()}": []})
+    with _page(home) as page:
+        plugin = _item(page, "claude_code", PLUGIN, kind="plugin")
+        rule = _rule("claude_code", plugin, "project", _project(page, app))
+        (row,) = _preview(page, rule).json()["rows"]
+        assert row["after"][1:] == [
+            {
+                "client": "cursor",
+                "state": "off",
+                "word": "Off",
+                "note": "Cursor loads Claude Code's plugins, so it loses this one too.",
+            }
+        ]
+        # The key taken out: it follows the shared settings in both.
+        _write(app / ".claude/settings.local.json", {"enabledPlugins": {PLUGIN: False}})
+        page.post("/api/rescan", headers=POST)
+        rule = _rule("claude_code", plugin, "project", _project(page, app), off=False)
+        (row,) = _preview(page, rule).json()["rows"]
+        assert row["after"] == [
+            {"client": client, "state": "on", "word": "Follows all projects"}
+            for client in ("claude_code", "cursor")
+        ]
 
 
 def test_turn_off_a_codex_skill_adds_skills_config_and_undo(tmp_path):

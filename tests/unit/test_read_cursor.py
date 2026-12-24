@@ -522,7 +522,7 @@ def test_a_project_install_is_on_only_when_that_project_says_true(
 @pytest.mark.parametrize(
     "records",
     [
-        lambda h: [_record(h, "project", "work/other")],  # a folder Cursor does not know
+        lambda h: [_record(h, "project", "work/gone")],  # a folder that is not on disk
         lambda h: [_record(h, "project", "work/site", installPath=None)],
         lambda h: [_record(h, "user", installPath=None)],
         lambda h: [_record(h, "managed")],
@@ -531,6 +531,15 @@ def test_a_project_install_is_on_only_when_that_project_says_true(
 )
 def test_an_install_cursor_does_not_load_gives_no_item(tmp_path, no_version, records):
     assert _imported(tmp_path, no_version, records, ON, ON) == []
+
+
+@pytest.mark.parametrize("scope", ["project", "local"])
+def test_a_project_install_counts_in_a_folder_cursor_has_not_opened(tmp_path, no_version, scope):
+    settings = tmp_path / "home/work/other/.claude/settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text(json.dumps({"enabledPlugins": ON}))
+    found = _imported(tmp_path, no_version, lambda h: [_record(h, scope, "work/other/")])
+    assert found == [("project", "on", "work/other")]
 
 
 def test_a_project_path_may_end_with_a_slash(tmp_path, no_version):

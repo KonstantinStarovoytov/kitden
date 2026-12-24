@@ -334,6 +334,22 @@ def test_skill_that_needs_its_plugin_offers_add_the_plugin(home):
     )
 
 
+def test_a_plugins_skill_is_not_via_claude_code_that_has_the_plugin(home):
+    # An install with no `installPath`: Claude Code has it, Cursor never loads it.
+    installed = home / ".claude/plugins/installed_plugins.json"
+    data = json.loads(installed.read_text())
+    data["plugins"][PLUGIN] = [{"scope": "user"}]
+    installed.write_text(json.dumps(data))
+    settings = home / ".claude/settings.json"
+    data = json.loads(settings.read_text())
+    data.setdefault("enabledPlugins", {})[PLUGIN] = True
+    settings.write_text(json.dumps(data))
+    rooted = _row(_library(home, "skill", show="all"), "rooted")
+    assert rooted["cells"]["cursor"] == _cell(
+        reason="Cursor can't install the plugin this skill needs."
+    )
+
+
 def test_own_skill_that_reaches_outside_its_folder_says_why(home):
     _skill(home / ".claude/skills", "notes", "Read ../shared/notes.md\n")
     notes = _row(_library(home, "skill"), "notes")

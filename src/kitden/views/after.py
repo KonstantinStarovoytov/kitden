@@ -102,9 +102,12 @@ MOVE_SECRETS = "The secrets of {server} go to your {store}; the settings file ke
 GUARANTEE = "For a real guarantee, give {server} a token that can only read."
 
 
-def cursor_keeps(inventory, name: str, project: str | None = None) -> str | None:
+def cursor_keeps(
+    inventory, name: str, project: str | None = None, removed: bool = True
+) -> str | None:
     """Which copy Cursor still loads after a Claude Code plugin is removed, in words: for all
-    projects, or from `project`, where the user install of the same plugin then loads again.
+    projects, or from `project`, where the user install of the same plugin then loads again. Not
+    `removed`: turned on or off there, which holds for the user install too.
 
     Cursor's own copy, or another Claude Code copy it imports; None when it loads no other.
     """
@@ -118,7 +121,7 @@ def cursor_keeps(inventory, name: str, project: str | None = None) -> str | None
     others += [
         i
         for _, i, _ in view.shadowed
-        if i.kind is ItemKind.PLUGIN and i.name == name and i.enabled is Enabled.ON
+        if removed and i.kind is ItemKind.PLUGIN and i.name == name and i.enabled is Enabled.ON
     ]
     if any(i.source.kind is not SourceKind.OTHER_CLIENT_FOLDER for i in others):
         return "its own"
@@ -910,6 +913,22 @@ def _skill_rule_words(change: Change, inventory, home: Path, claude: ClaudeFolde
         if notes:
             entry["note"] = " ".join(notes)
         out.append(entry)
+        if edit.key[0] != "enabledPlugins" or all(_repo_folder(s) for s in group):
+            continue
+        # Cursor reads the project's own file too, not its repository root's.
+        here = os.path.realpath(step.cwd or "")
+        path = next((p.path for p in inventory.projects if os.path.realpath(p.path) == here), None)
+        view = effective_view(inventory, "cursor", path)
+        has = [i for i in view.off if i.project] if edit.after is ABSENT else view.items
+        if path is None or not any(i.kind is ItemKind.PLUGIN and i.name == name for i in has):
+            continue
+        cursor = {"client": "cursor", "state": entry["state"], "word": entry["word"]}
+        if edit.after is not ABSENT:
+            keeps = cursor_keeps(inventory, name, path, removed=False)
+            cursor["note"] = CURSOR_KEEPS.format(keeps) if keeps else CURSOR_REMOVE["note"]
+            if keeps:
+                cursor |= {"state": "on", "word": "Loads once"}
+        out.append(cursor)
     return out
 
 

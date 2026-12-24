@@ -175,7 +175,7 @@ def mark_reach(change: Change, inventory, item: Item | None, cursor_imports: boo
     while Cursor loads Claude Code's plugins. `item` is the plugin a switch or a removal
     changes; an install into Claude Code reaches Cursor when it imports."""
     if change.action in (PLUGIN_REMOVE, PLUGIN_ENABLE, PLUGIN_DISABLE) and item is not None:
-        clients = affects(inventory, item)["clients"]
+        clients = affects(inventory, item, change.action == PLUGIN_REMOVE)["clients"]
         for step in change.steps:
             step.reaches = clients
     elif change.action == PLUGIN_INSTALL and cursor_imports:

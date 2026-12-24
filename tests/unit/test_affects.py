@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from kitden.clients.cursor import REACTIVE_KEY
-from kitden.model import Client, ClientStatus, Item, ItemKind, Scope, Source, SourceKind
+from kitden.model import Client, ClientStatus, Enabled, Item, ItemKind, Scope, Source, SourceKind
 from kitden.views.affects import affects
 from kitden.views.inventory import Inventory, build_inventory
 from tests.conftest import make_home, write_cursor_fixture_state
@@ -73,6 +73,21 @@ def test_a_project_plugin_reaches_cursor_in_a_project_cursor_knows():
     assert affects(both, everywhere)["clients"] == ["claude_code"]
     other = Inventory(clients=clients, items=[claude, there(imported, "/h/other")])
     assert affects(other, claude)["clients"] == ["claude_code"]
+
+
+def test_a_project_switch_reaches_cursor_even_with_the_user_install_on():
+    clients = [Client(id="claude_code", display_name="Claude Code", status=ClientStatus.FOUND)]
+    user = _plugin("cursor", "x@a", "claude_code", SourceKind.OTHER_CLIENT_FOLDER)
+    there = {"scope": Scope.PROJECT, "project": "/h/web"}
+    claude = replace(_plugin("claude_code", "x@a", "claude_code"), **there)
+    # Cursor has it off there by the project's `false`, or loads the user install there.
+    for items in ([claude, user, replace(user, enabled=Enabled.OFF, **there)], [claude, user]):
+        inventory = Inventory(clients=clients, items=items)
+        assert affects(inventory, claude)["clients"] == ["claude_code", "cursor"]
+        # A removal leaves Cursor the user install.
+        assert affects(inventory, claude, removed=True)["clients"] == ["claude_code"]
+    off = Inventory(clients=clients, items=[claude, replace(user, enabled=Enabled.OFF)])
+    assert affects(off, claude)["clients"] == ["claude_code"]
 
 
 def test_a_project_plugin_does_not_reach_a_project_cursor_does_not_know(inventory):
