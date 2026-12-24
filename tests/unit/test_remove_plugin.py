@@ -258,6 +258,33 @@ def test_removing_a_project_plugin_names_cursor_in_a_project_it_knows(client):
     ]
 
 
+def test_removing_a_project_plugin_does_not_guess_for_cursor_where_the_folder_says_false(client):
+    """A user install is on and the project turns the plugin off: whether that `false` goes with
+    the project's install is not known, so the review does not name Cursor."""
+    website = client.home / "work/website"
+    (website / ".claude/settings.json").write_text(json.dumps({"enabledPlugins": {LINTER: True}}))
+    local = website / ".claude/settings.local.json"
+    local.write_text(json.dumps({"enabledPlugins": {LINTER: False}}))
+    user = client.home / ".claude/settings.json"
+    settings = json.loads(user.read_text())
+    settings.setdefault("enabledPlugins", {})[LINTER] = True
+    user.write_text(json.dumps(settings))
+    record = client.home / ".claude/plugins/installed_plugins.json"
+    data = json.loads(record.read_text())
+    data["plugins"][LINTER] = [
+        {"scope": "user", "installPath": "/x"},
+        {"scope": "project", "projectPath": str(website), "installPath": "/x"},
+    ]
+    record.write_text(json.dumps(data))
+    client.post("/api/rescan", headers=POST)
+    cursor = [i for i in build_inventory(client.home).items if i.client == "cursor"]
+    states = {i.project: i.enabled.value for i in cursor if i.name == LINTER}
+    assert states == {None: "on", str(website): "off"}
+
+    change = _remove(client, _item(client, LINTER, scope="project")["id"]).json()
+    assert [e["client"] for e in change["after"]] == ["claude_code"]
+
+
 def test_plugins_without_a_file_entry_cannot_be_removed(client):
     gmail = _item(client, "gmail@openai-curated-remote", "codex")  # state in the account
     assert _remove(client, gmail["id"]).status_code == 422

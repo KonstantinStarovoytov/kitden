@@ -1052,19 +1052,25 @@ def after_words(
     if removal and to_claude and cursor_imports:
         project = None
         if removal.scope is not Scope.USER:
-            # The project as the scan spells it; None when Cursor does not have the plugin there.
-            project = next(
-                (
-                    i.project
-                    for i in inventory.items
-                    if (i.client, i.kind, i.name) == ("cursor", ItemKind.PLUGIN, removal.name)
-                    and i.project
-                    and os.path.realpath(i.project) == os.path.realpath(removal.cwd or "")
-                ),
-                None,
+            # Cursor's item for the project, as the scan spells it; none when Cursor does not
+            # have the plugin there.
+            copies = [
+                i
+                for i in inventory.items
+                if (i.client, i.kind, i.name) == ("cursor", ItemKind.PLUGIN, removal.name)
+            ]
+            here = os.path.realpath(removal.cwd or "")
+            theirs = next(
+                (i for i in copies if i.project and os.path.realpath(i.project) == here), None
             )
-            if project is None:
+            if theirs is None:
                 return out
+            # Off there beside a user install that is on: the folder says `false`. Whether that
+            # goes with the install is not known, so Cursor is not named.
+            user_on = any(i.project is None and i.enabled is Enabled.ON for i in copies)
+            if theirs.enabled is Enabled.OFF and user_on:
+                return out
+            project = theirs.project
         # With a copy of its own it still loads one.
         keeps = cursor_keeps(inventory, removal.name, project)
         if keeps:
