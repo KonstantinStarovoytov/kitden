@@ -2260,7 +2260,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Open the Library map; write `= broken` in `~/.codex/config.toml`; **Rescan** | Codex's card says "Could not read config.toml" with an amber lamp; no other client's lamp is amber |
 | 2 | Press **Codex** | Details start with "Could not read config.toml."; there is no count under the name |
 | 3 | Put the file back; **Rescan** | The counts and the green lamp are back |
-| 4 | Write `{` in `~/.claude/settings.json`; **Rescan**; open Claude Code's Details, then Cursor's | Both cards are amber; no Details say "On:", "Nothing loaded", "Nothing yet" or "Loads in"; Cursor's rows are there, pr-review among them |
+| 4 | Write `{` in `~/.claude/settings.json`; **Rescan**; open Claude Code's Details, then Cursor's | Both cards are amber; no Details say "On:", "Nothing loaded", "Nothing yet" or "Loads in"; Cursor's rows are there: ui-kit is, pr-review is not |
 | 5 | The same with atlas picked | The same |
 | 6 | All projects, in a window 390 px wide; press **Cursor** | The card says "Could not read settings.json"; no Details open |
 | 7 | Wide again; put the file back; **Rescan**; press **Cursor** | "Loads in every project" with two plugins, superpowers and ui-kit |

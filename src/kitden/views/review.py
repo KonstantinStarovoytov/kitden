@@ -171,9 +171,9 @@ def app_notes(action: str, items: list[Item]) -> list[dict]:
 
 def mark_reach(change: Change, inventory, item: Item | None, cursor_imports: bool) -> None:
     """Mark each plugin step with every client it changes, so the review's title names the
-    clients Details' Affects names (views/affects.py): a Claude Code user plugin reaches Cursor
-    too while Cursor loads Claude Code's plugins. `item` is the plugin a switch or a removal
-    changes; an install into Claude Code for all projects reaches Cursor when it imports."""
+    clients Details' Affects names (views/affects.py): a Claude Code plugin reaches Cursor too
+    while Cursor loads Claude Code's plugins. `item` is the plugin a switch or a removal
+    changes; an install into Claude Code reaches Cursor when it imports."""
     if change.action in (PLUGIN_REMOVE, PLUGIN_ENABLE, PLUGIN_DISABLE) and item is not None:
         clients = affects(inventory, item)["clients"]
         for step in change.steps:
@@ -181,5 +181,5 @@ def mark_reach(change: Change, inventory, item: Item | None, cursor_imports: boo
     elif change.action == PLUGIN_INSTALL and cursor_imports:
         for step in change.steps:
             plugin = step.edit is not None and step.edit.key[:1] == ("enabledPlugins",)
-            if plugin and step.client == "claude_code" and step.scope is Scope.USER:
+            if plugin and step.client == "claude_code":
                 step.reaches = ["claude_code", "cursor"]

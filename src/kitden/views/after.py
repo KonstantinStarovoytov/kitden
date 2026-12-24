@@ -40,7 +40,7 @@ from kitden.local_gateway.settings import (
     rule_parts,
     state_in,
 )
-from kitden.model import CLIENT_WORDS, CLIENTS, Change, ItemKind, Scope, SourceKind
+from kitden.model import CLIENT_WORDS, CLIENTS, Change, Enabled, ItemKind, Scope, SourceKind
 from kitden.redact import redact
 from kitden.system import secret_store_name
 from kitden.views.effective import effective_view, left_without
@@ -102,16 +102,23 @@ MOVE_SECRETS = "The secrets of {server} go to your {store}; the settings file ke
 GUARANTEE = "For a real guarantee, give {server} a token that can only read."
 
 
-def cursor_keeps(inventory, name: str) -> str | None:
-    """Which copy Cursor still loads after a Claude Code plugin is removed, in words.
+def cursor_keeps(inventory, name: str, project: str | None = None) -> str | None:
+    """Which copy Cursor still loads after a Claude Code plugin is removed, in words: for all
+    projects, or from `project`, where the user install of the same plugin then loads again.
 
     Cursor's own copy, or another Claude Code copy it imports; None when it loads no other.
     """
     short = name.split("@", 1)[0]
+    view = effective_view(inventory, "cursor", project)
     others = [
         i
-        for i in effective_view(inventory, "cursor", None).items
+        for i in view.items
         if i.kind is ItemKind.PLUGIN and i.name.split("@", 1)[0] == short and i.name != name
+    ]
+    others += [
+        i
+        for _, i, _ in view.shadowed
+        if i.kind is ItemKind.PLUGIN and i.name == name and i.enabled is Enabled.ON
     ]
     if any(i.source.kind is not SourceKind.OTHER_CLIENT_FOLDER for i in others):
         return "its own"
@@ -749,7 +756,7 @@ def _align_words(
 ) -> list[dict]:
     """Add missing: each client a step writes to, or a copied skill folder reaches, loads what
     it gets. As for the single adds: a client that then reads a skill in two folders says so, a
-    copied MCP entry with a secret says so, and Cursor gets a Claude Code user plugin too."""
+    copied MCP entry with a secret says so, and Cursor gets a Claude Code plugin too."""
     reached = {s.client for s in change.steps}
     reached |= {c for s in change.steps if s.copy for c in s.copy.readers}
     copies = replace(change, steps=[s for s in change.steps if s.copy])
@@ -761,8 +768,7 @@ def _align_words(
             if note:
                 notes.setdefault(step.client, []).append(note)
     plugin = any(
-        s.client == "claude_code" and "@" in s.name and s.scope is Scope.USER and s.copy is None
-        for s in change.steps
+        s.client == "claude_code" and "@" in s.name and s.copy is None for s in change.steps
     )
     if plugin and cursor_imports:
         reached.add("cursor")
@@ -998,17 +1004,32 @@ def after_words(
             twice = _two_of_a_name(inventory, entry["client"], held, set())
             entry["note"] = f"{gets} {twice}" if twice else gets
     to_claude = any(s.client == "claude_code" for s in change.steps)
-    # Cursor imports only Claude Code's user plugins; with a copy of its own it still loads one.
-    user_install = any(s.client == "claude_code" and s.scope is Scope.USER for s in change.steps)
-    if change.action == "plugin.install" and user_install and cursor_imports:
+    # Cursor imports Claude Code's plugins, a project's in that project (docs/clients.md).
+    if change.action == "plugin.install" and to_claude and cursor_imports:
         out.append(dict(CURSOR_IMPORT))
     removal = change.steps[0] if change.action == "plugin.remove" and change.steps else None
-    if removal and to_claude and cursor_imports and removal.scope is Scope.USER:
-        keeps = cursor_keeps(inventory, removal.name)
+    if removal and to_claude and cursor_imports:
+        project = None
+        if removal.scope is not Scope.USER:
+            # The project as the scan spells it; None when Cursor does not have the plugin there.
+            project = next(
+                (
+                    i.project
+                    for i in inventory.items
+                    if (i.client, i.kind, i.name) == ("cursor", ItemKind.PLUGIN, removal.name)
+                    and i.project
+                    and os.path.realpath(i.project) == os.path.realpath(removal.cwd or "")
+                ),
+                None,
+            )
+            if project is None:
+                return out
+        # With a copy of its own it still loads one.
+        keeps = cursor_keeps(inventory, removal.name, project)
         if keeps:
             note = CURSOR_KEEPS.format(keeps)
             entry = {"client": "cursor", "state": "on", "word": "Loads once", "note": note}
-            out.append(_plugin_none_in(inventory, entry, removal.name))
+            out.append(entry if project else _plugin_none_in(inventory, entry, removal.name))
         else:
             out.append(dict(CURSOR_REMOVE))
     return out

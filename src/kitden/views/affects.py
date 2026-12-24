@@ -1,7 +1,7 @@
 """Which clients a change to one definition reaches, and where, for Details before any action.
 
 The same readers the review's steps name: the clients that read a skill's folder
-(`skill_readers`, sent as a removal step's `reaches`), and Cursor's import of Claude Code's user
+(`skill_readers`, sent as a removal step's `reaches`), and Cursor's import of Claude Code's
 plugins (the After chips' Cursor line). A reader that keeps another copy of its own is left out,
 as the review leaves it out (`skill_keepers`, `cursor_keeps`).
 """
@@ -29,18 +29,20 @@ def affects(inventory, item: Item) -> dict:
                 reached.add(reader)
                 if owner:
                     notes.append(READS_FOLDER.format(reader=CLIENT_WORDS[reader], owner=owner))
-    elif item.kind is ItemKind.PLUGIN and item.scope is Scope.USER:
+    elif item.kind is ItemKind.PLUGIN and item.scope in (Scope.USER, Scope.PROJECT, Scope.LOCAL):
         # Only Cursor lists another client's plugin as its own item: its import of Claude Code's
-        # user plugins. (It reads Claude Code's hooks too, but Kitden changes no hook.)
+        # plugins, a project's in that project. (It reads Claude Code's hooks too, but Kitden
+        # changes no hook.)
         importers = {
             i.client
             for i in inventory.items
             if i.client != item.client
             and i.kind is ItemKind.PLUGIN
             and i.name == item.name
+            and i.project == item.project
             and i.source.owner_client == item.client
         }
-        if importers and not cursor_keeps(inventory, item.name):
+        if importers and not cursor_keeps(inventory, item.name, item.project):
             reached |= importers
             notes.append(LOADS_PLUGINS)
     in_project = item.project and item.scope in (Scope.PROJECT, Scope.LOCAL)

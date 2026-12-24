@@ -147,8 +147,8 @@ def test_a_claude_code_plugin_goes_into_the_project(client):
     assert step["command"] == f"claude plugin install {LINTER} -s project --json"
     assert (step["scope"], step["path"]) == ("project", f"{website}/.claude/settings.json")
     assert change["shared_file_warning"] is True
-    # Cursor imports only Claude Code's user plugins, so the review does not promise it.
-    assert [a["client"] for a in change["after"]] == ["claude_code"]
+    # Cursor imports a project's Claude Code plugins too, in that project.
+    assert [a["client"] for a in change["after"]] == ["claude_code", "cursor"]
     apply = client.post(f"/api/changes/{change['id']}/apply", headers=POST).json()
     assert apply["state"] == "verified"
     assert json.loads(settings.read_text())["enabledPlugins"][LINTER] is True

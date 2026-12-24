@@ -23,6 +23,9 @@ What Kitden does today and what comes next. Ideas and bugs:
   Kitden refuses an add that would not stay in that project. A plugin's **Details** can add its
   skills to a client that cannot install it, and a narrow window can add what a comparison finds
   missing (#410).
+- **A project's Claude Code plugins show as Cursor's in that project:** Cursor loads them there too,
+  so the map, Details and the preview say so. A plugin that no settings file turns on is off in
+  Cursor, and so is one that the project turns off.
 
 ### 2.1.0
 

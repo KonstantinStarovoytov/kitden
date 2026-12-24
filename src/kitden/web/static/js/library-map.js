@@ -1183,7 +1183,7 @@ function tipItem(drag) {
 // preview": with a project picked, one asked in that project; under All projects, any.
 function whyNot(item, client) {
   const who = CLIENT_NAMES[client];
-  if (item.kind === "plugin" && client === "cursor" && !state.project) return CURSOR_GETS;
+  if (item.kind === "plugin" && client === "cursor") return CURSOR_GETS;
   const has = (item.by || {})[client];
   if (has && has !== "via") return `Already in ${who}`;
   if (addsOf(item, tray.rows, state.project || null).some((add) => add.clients.includes(client))) return WAITS_ALREADY;

@@ -1,5 +1,6 @@
 """Which clients a change to one definition reaches, and where (Details, before any action)."""
 
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -53,7 +54,28 @@ def test_a_claude_code_user_plugin_reaches_cursor_which_loads_its_plugins(invent
     assert affects(inventory, item) == {"clients": ["claude_code"], "scope": "all", "note": None}
 
 
-def test_a_project_plugin_does_not_reach_cursor(inventory):
+def test_a_project_plugin_reaches_cursor_in_a_project_cursor_knows():
+    clients = [Client(id="claude_code", display_name="Claude Code", status=ClientStatus.FOUND)]
+
+    def there(item, project):
+        return replace(item, scope=Scope.PROJECT, project=project)
+
+    claude = there(_plugin("claude_code", "x@a", "claude_code"), "/h/web")
+    everywhere = _plugin("claude_code", "x@a", "claude_code")
+    imported = _plugin("cursor", "x@a", "claude_code", SourceKind.OTHER_CLIENT_FOLDER)
+    both = Inventory(clients=clients, items=[claude, everywhere, there(imported, "/h/web")])
+    assert affects(both, claude) == {
+        "clients": ["claude_code", "cursor"],
+        "scope": "project",
+        "note": "Cursor loads Claude Code's plugins",
+    }
+    # Cursor has it in that project only.
+    assert affects(both, everywhere)["clients"] == ["claude_code"]
+    other = Inventory(clients=clients, items=[claude, there(imported, "/h/other")])
+    assert affects(other, claude)["clients"] == ["claude_code"]
+
+
+def test_a_project_plugin_does_not_reach_a_project_cursor_does_not_know(inventory):
     item = _item(inventory, "claude_code", "superpowers@claude-plugins-official", Scope.PROJECT)
     one = {"clients": ["claude_code"], "scope": "project", "note": None}
     assert affects(inventory, item) == one

@@ -106,7 +106,10 @@ def test_the_medium_sample_contract(tmp_path):
     ]
     website = str(home / "work/website")
     plugin = [i for i in items if i.name == "superpowers@demo-market" and i.project == website]
-    assert [(i.scope, i.enabled) for i in plugin] == [(Scope.PROJECT, Enabled.OFF)]
+    assert [(i.client, i.scope, i.enabled) for i in plugin] == [
+        ("claude_code", Scope.PROJECT, Enabled.OFF),
+        ("cursor", Scope.PROJECT, Enabled.OFF),  # it follows the project's settings too
+    ]
     settings, tools = load_settings(home), load_tools(home)
     search = next(
         t for t in tools_view(settings, tools, "files", [])["tools"] if t["name"] == "search_files"

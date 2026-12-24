@@ -117,9 +117,9 @@ makes the changes and checks them. **Undo** restores the previous settings.
 **Add into one project.** In the List, **+** asks where the item goes. A Codex plugin is for all
 projects only, and Codex takes a skill into a project only when it trusts that project. To give
 Codex one skill of such a plugin, open the plugin on the map, press the skill and use **Add to
-Codex…**, if it has that button. A plugin added to Claude Code for one project does not reach
-Cursor: pick **All projects**, or add it in Cursor. A client that can never install a plugin can
-still get the plugin's skills that work alone: **Add skills to …** in the plugin's **Details**.
+Codex…**, if it has that button. A plugin added to Claude Code for one project reaches Cursor in
+that project. A client that can never install a plugin can still get the plugin's skills that work
+alone: **Add skills to …** in the plugin's **Details**.
 
 Kitden refuses an add that would not be for that project alone:
 
