@@ -915,13 +915,35 @@ def _skill_rule_words(change: Change, inventory, home: Path, claude: ClaudeFolde
         out.append(entry)
         if edit.key[0] != "enabledPlugins" or all(_repo_folder(s) for s in group):
             continue
-        # Cursor reads the project's own file too, not its repository root's.
+        # Cursor reads the project's own file too, not its repository root's. It is named only
+        # when a scan after the edit gives it this state (clients/cursor.py `_claude_plugins`).
         here = os.path.realpath(step.cwd or "")
-        path = next((p.path for p in inventory.projects if os.path.realpath(p.path) == here), None)
+        known = next((p for p in inventory.projects if os.path.realpath(p.path) == here), None)
+        if known is None:
+            continue
+        path = known.path
         view = effective_view(inventory, "cursor", path)
         has = [i for i in view.off if i.project] if edit.after is ABSENT else view.items
-        if path is None or not any(i.kind is ItemKind.PLUGIN and i.name == name for i in has):
+        if not any(i.kind is ItemKind.PLUGIN and i.name == name for i in has):
             continue
+        copies = {
+            i.project: i.enabled
+            for i in inventory.items
+            if i.client == "cursor" and i.kind is ItemKind.PLUGIN and i.name == name
+        }
+        user = copies.get(None, Enabled.OFF)
+        if edit.after is not ABSENT:
+            # A `false` shows for an install of the folder's own, or in a folder Cursor lists.
+            if copies.get(path, Enabled.OFF) is not Enabled.ON and (
+                path in copies or "cursor" not in known.known_by
+            ):
+                continue
+        elif entry["state"] == "on" and user is not Enabled.ON:
+            # Off there with no user install that is on: an install of the folder's own, which
+            # Cursor loads only on a `true`. With an unread user file that is not known.
+            shared = _rules(Path(path) / ".claude/settings.json", "enabledPlugins")
+            if user is Enabled.UNKNOWN or shared.get(name) is not True:
+                continue
         cursor = {"client": "cursor", "state": entry["state"], "word": entry["word"]}
         if edit.after is not ABSENT:
             keeps = cursor_keeps(inventory, name, path, removed=False)
