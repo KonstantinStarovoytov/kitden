@@ -64,7 +64,10 @@ function element(tagName) {
     focus() { globalThis.document.activeElement = node; },
     matches: () => false,
     closest: () => null,
-    querySelector: (selector) => (selector === ':scope > .ink' ? node.children.find((n) => n.classList.contains('ink')) || null : null),
+    querySelector(selector) {
+      if (selector === ':scope > .ink') return node.children.find((n) => n.classList.contains('ink')) || null;
+      return selector === 'button[type="submit"]' ? walk(node).find((n) => n.tagName === 'BUTTON' && n.type === 'submit') || null : null;
+    },
     querySelectorAll(selector) {
       const key = selector.match(/^\[data-(\w+)\]$/);
       return key ? walk(node).filter((n) => n.dataset[key[1]] !== undefined) : [];
@@ -279,7 +282,7 @@ test('a row says Added, In every client, its refusal or In preview', () => {
   assert.deepEqual(libraryRowWords(superpowers, { inTray: true }), { status: 'In preview', off: false, line: 'Plugin · 2 skills' });
   assert.deepEqual(libraryRowWords(pr), { status: 'In every client', off: true, line: 'Plugin · 1 item' });
   assert.deepEqual(libraryRowWords(rooted), { status: '', off: true, line: NEEDS });
-  assert.deepEqual(libraryRowWords(planning, { added: new Map([[planning.id, ['codex']]]) }), { status: 'Added', off: true, line: 'Skill' });
+  assert.deepEqual(libraryRowWords(planning, { added: new Map([[`|${planning.id}`, ['codex']]]) }), { status: 'Added', off: true, line: 'Skill' });
 });
 
 test('a click adds for all projects to every client with a route that lacks it, and a second click takes it out', async () => {
@@ -782,3 +785,472 @@ test('Library discovery keeps its plugin and skill filters', async () => {
     await done();
   }
 });
+// With a project picked. What atlas, website and All projects answer for the map, by project; a
+// project with no answer here fails its read. `held`: each map read waits for it.
+const { loadLibraryMap, setBusy, setRenderer } = await import('../../src/kitden/web/static/js/store.js');
+const { openLibraryAdd: openCatalogs } = await import('../../src/kitden/web/static/js/library-add.js');
+const PROJECTS = [{ id: 'atlas', path: '/home/u/work/atlas', exists: true }, { id: 'website', path: '/home/u/work/website', exists: true }];
+const CODEX_PLUGIN = 'Codex plugins are for all projects.';
+const CURSOR_PLUGIN = 'To add a plugin to one project in Cursor: Customize → Plugins, Install, then choose the project scope.';
+const TRUST = 'To add it to website, trust website in Codex first.';
+const PLUGINS_HERE = { codex: CODEX_PLUGIN, cursor: CURSOR_PLUGIN };
+const TRUSTED = { ...MAP, not_here: { plugin: PLUGINS_HERE, skill: {} } };
+const UNTRUSTED = { ...MAP, not_here: { plugin: PLUGINS_HERE, skill: { codex: TRUST } } };
+const UNREAD = 'Could not load the library map.';
+const NOTE = 'Adds to atlas only.';
+const own = (name, by, fields = {}) => ({ id: `own-${name}`, name, kind: 'skill', by, through: {}, items: {}, here: {}, source: '', technical: {}, skill: `project/${name}`, can: { add: [], off: [], not_here: {} }, ...fields });
+const withOwn = (sample, ...items) => ({ ...sample, groups: [...sample.groups, { key: 'project', name: 'Only this project', icon: 'folder', kind: 'project', items }] });
+const EVERYWHERE = { claude_code: 'ready', codex: 'ready', cursor: 'ready' };
+const FREE = { ...OFFERS[1], routes: EVERYWHERE, installed: [] };
+const changed = (id, fields) => OFFERS.map((o) => (o.id === id ? { ...o, ...fields } : o));
+
+const maps = {};
+let held = null;
+const plainFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => {
+  if (!url.startsWith('/api/library-map')) return plainFetch(url, init);
+  sent.push({ url, body: null });
+  if (held) await held;
+  const answer = maps[new URL(url, 'http://localhost').searchParams.get('project') || ''];
+  return answer ? { ok: true, status: 200, json: async () => answer } : { ok: false, status: 500, json: async () => ({}) };
+};
+const mapReads = () => sent.filter((s) => s.url.startsWith('/api/library-map')).length;
+const offerReads = () => sent.filter((s) => s.url === '/api/library-offers').length;
+
+// Pick a project ("" for all) and read its map; the page draws it when it was read.
+async function pick(project, sample = TRUSTED) {
+  closePanel({ instant: true, focus: false });
+  showMap(MAP);
+  data.projects = PROJECTS;
+  state.project = project;
+  maps[project] = sample;
+  await loadLibraryMap();
+  if (!sample) return null;
+  main.replaceChildren();
+  renderLibrary(main);
+  spreadAll(map());
+  settle();
+  return map();
+}
+async function openLocal(project, sample = TRUSTED, rows = OFFERS) {
+  offers = rows;
+  const box = await pick(project, sample);
+  await openLibraryAdd();
+  await wait(10);
+  return box;
+}
+async function leaveProject() {
+  held = null;
+  await done();
+  for (const key of Object.keys(maps)) delete maps[key];
+  state.project = '';
+  data.projects = [];
+  offers = OFFERS;
+}
+const lastRow = () => tray.rows.at(-1);
+const targetsOf = (body) => body.targets.map((t) => t.client);
+
+test('in a project a click adds only where the project can take it', async () => {
+  try {
+    await openLocal('atlas');
+    await press(row('db-tools'));
+    await flush();
+    assert.deepEqual(bodies(), [{ action: 'plugin.install', targets: [{ client: 'claude_code' }], params: { plugin: 'db-tools@demo-market', project: 'atlas' } }]);
+    assert.equal(lastRow().note, NOTE);
+    assert.equal(rowWords(row('db-tools'))[2], 'In preview');
+    await cancelTray();
+    // A drag says the same: Codex cannot take a plugin here, and Claude Code can.
+    const box = map();
+    fire(row('db-tools'), 'pointerdown', { button: 0, pointerId: 1, clientX: 900, clientY: 300 });
+    pointer('pointermove', 890, 300);
+    pointer('pointermove', ...onto('client:codex'));
+    assert.equal(tip(box).textContent, CODEX_PLUGIN);
+    pointer('pointermove', ...onto('client:claude_code'));
+    assert.equal(tip(box).textContent, 'Add to Claude Code');
+    pointer('pointerup', 880, 300);
+    await flush();
+    assert.deepEqual(bodies(), []);
+    // A project Codex does not trust: the skill goes to the other two.
+    await openLocal('website', UNTRUSTED, [FREE]);
+    await press(row('planning'));
+    await flush();
+    assert.deepEqual(bodies(), [{ action: 'skill.install', targets: [{ client: 'claude_code' }, { client: 'cursor' }], params: { skill: FREE.id, project: 'website' } }]);
+  } finally {
+    await leaveProject();
+  }
+});
+
+test('a row the project cannot take is greyed and says why', async () => {
+  try {
+    await openLocal('atlas');
+    const superpowers = row('superpowers');
+    assert.deepEqual(rowWords(superpowers), ['superpowers', CODEX_PLUGIN, '']);
+    assert.ok(superpowers.classList.contains('off'));
+    await press(superpowers);
+    await flush();
+    assert.deepEqual(tray.rows, []);
+    // The server's own refusal of a row comes first.
+    assert.equal(rowWords(row('rooted'))[1], NEEDS);
+  } finally {
+    await leaveProject();
+  }
+});
+
+test('the reason is of a client that was taken out', async () => {
+  try {
+    const every = { ...FREE, installed: ['claude_code', 'codex', 'cursor'] };
+    const noRoute = { ...FREE, id: 'tidy@x', name: 'tidy', routes: { claude_code: 'ready' }, installed: ['claude_code'] };
+    await openLocal('website', UNTRUSTED, [every, noRoute]);
+    assert.deepEqual(rowWords(row('planning')), ['planning', 'Skill', 'In every client']);
+    assert.deepEqual(rowWords(row('tidy')), ['tidy', 'Skill', 'In every client']);
+  } finally {
+    await leaveProject();
+  }
+});
+
+test('a skill this project already has is not offered to the client that has it', async () => {
+  const clicked = async (sample) => {
+    await openLocal('atlas', sample, [FREE]);
+    await press(row('planning'));
+    await flush();
+    const targets = targetsOf(bodies()[0]);
+    await cancelTray();
+    return targets;
+  };
+  try {
+    assert.deepEqual(await clicked(withOwn(TRUSTED, own('planning', { claude_code: 'on' }))), ['codex', 'cursor']);
+    // One that comes only through another client is not there itself.
+    assert.deepEqual(await clicked(withOwn(TRUSTED, own('planning', { claude_code: 'on', cursor: 'via' }))), ['codex', 'cursor']);
+    const [market, skills] = TRUSTED.groups;
+    const parts = { planning: { skill: FREE.id, add: [], not_here: {}, has: ['claude_code'] } };
+    const inPlugin = { ...TRUSTED, groups: [{ ...market, items: market.items.map((i) => (i.name === 'superpowers' ? { ...i, skills: { add: [], not_here: {}, parts } } : i)) }, skills] };
+    assert.deepEqual(await clicked(inPlugin), ['codex', 'cursor']);
+    // Codex's own skill of that name is another skill.
+    const builtIn = { ...TRUSTED, groups: [...TRUSTED.groups, { key: 'built_in_codex', name: 'Built into Codex', icon: 'box', kind: 'built_in', items: [own('planning', { codex: 'on' })] }] };
+    assert.deepEqual(await clicked(builtIn), ['claude_code', 'codex', 'cursor']);
+  } finally {
+    await leaveProject();
+  }
+});
+
+test('Added belongs to the project it was added in', async () => {
+  const has = withOwn(TRUSTED, own('planning', { claude_code: 'on', codex: 'on', cursor: 'on' }));
+  try {
+    await openLocal('atlas', TRUSTED, [FREE]);
+    await press(row('planning'));
+    await flush();
+    await applyTray();
+    maps.atlas = has;
+    await loadLibraryMap();
+    endApplied();
+    await wait(10);
+    assert.equal(rowWords(row('planning'))[2], 'Added');
+    // All projects: it is free there.
+    await openLocal('', MAP, [FREE]);
+    assert.equal(rowWords(row('planning'))[2], '');
+    assert.equal(row('planning').classList.contains('off'), false);
+    await openLocal('atlas', has, [FREE]);
+    assert.equal(rowWords(row('planning'))[2], 'Added');
+    // After an Undo and a read it is free again in atlas.
+    maps.atlas = TRUSTED;
+    await loadLibraryMap();
+    setBusy(false);
+    await wait(10);
+    assert.equal(rowWords(row('planning'))[2], '');
+  } finally {
+    await leaveProject();
+  }
+});
+
+test("a press in one project leaves another project's add", async () => {
+  const TIDY = { ...FREE, id: 'tidy@superpowers@demo-market', name: 'tidy' };
+  const projects = () => bodies().map((b) => b.params.project || '');
+  try {
+    for (const first of ['atlas', '']) {
+      await openLocal(first, first ? TRUSTED : MAP, [TIDY]);
+      await press(row('tidy'));
+      await flush();
+      await openLocal('website', TRUSTED, [TIDY]);
+      assert.equal(rowWords(row('tidy'))[2], '');
+      await press(row('tidy'));
+      await flush();
+      assert.deepEqual(projects(), [first, 'website']);
+      assert.ok(bodies().every((b) => b.params.skill === TIDY.id && b.targets.length === 3));
+      await press(row('tidy'));
+      await flush();
+      assert.deepEqual(projects(), [first]);
+      await cancelTray();
+    }
+  } finally {
+    await leaveProject();
+  }
+});
+
+test('a waiting add for one client is in preview in its own view', async () => {
+  try {
+    await openLocal('atlas', TRUSTED, [FREE]);
+    await addToTray({ action: 'skill.install', targets: [{ client: 'claude_code' }], params: { skill: FREE.id, project: 'atlas' } });
+    await flush();
+    assert.equal(rowWords(row('planning'))[2], 'In preview');
+    await press(row('planning'));
+    await flush();
+    assert.deepEqual(tray.rows, []);
+  } finally {
+    await leaveProject();
+  }
+});
+
+// A wide window: Details float, and a panel that loads shows its skeleton.
+async function wide(run) {
+  const was = globalThis.matchMedia;
+  globalThis.matchMedia = (query) => ({ matches: query.includes('min-width'), addEventListener() {} });
+  try {
+    await run();
+  } finally {
+    globalThis.matchMedia = was;
+  }
+}
+const said = (words) => find((n) => n.tagName === 'P' && n.textContent === words).length;
+const buttonOf = (label) => find((n) => n.tagName === 'BUTTON' && text(n) === label)[0];
+
+test('with a project picked the panel waits for its map', () => wide(async () => {
+  const drawn = [];
+  setRenderer(() => drawn.push(state.project));
+  try {
+    for (const mode of ['map', 'list']) {
+      offers = OFFERS;
+      await pick('atlas', null);
+      state.mode = mode;
+      drawn.length = 0;
+      let letGo;
+      held = new Promise((resolve) => { letGo = resolve; });
+      const opened = openLibraryAdd();
+      await wait(200);
+      assert.equal(panelState.current.type, 'loading');
+      assert.equal(find((n) => n.className === 'sk').length > 0, true, 'the skeleton');
+      assert.equal(rows().length, 0);
+      letGo();
+      held = null;
+      await opened;
+      await wait(200);
+      assert.equal(said(UNREAD), 1);
+      assert.equal(rows().length, 0);
+      const before = [mapReads(), offerReads()];
+      maps.atlas = TRUSTED;
+      await press(buttonOf('Try again'));
+      await wait(200);
+      assert.deepEqual([mapReads(), offerReads()], before.map((n) => n + 1), 'both are read again');
+      assert.equal(said(UNREAD), 0);
+      assert.equal(rows().length, OFFERS.length);
+      // The page had no map either: it draws the one that came.
+      assert.deepEqual(drawn, ['atlas']);
+      // A later read that fails leaves the rows, by the last good answer.
+      maps.atlas = null;
+      await loadLibraryMap();
+      setBusy(false);
+      await wait(10);
+      assert.equal(rows().length, OFFERS.length);
+      assert.equal(rowWords(row('superpowers'))[1], CODEX_PLUGIN);
+    }
+    // All projects needs no map, as before.
+    await pick('website', TRUSTED);
+    await pick('', null);
+    await openLibraryAdd();
+    await wait(200);
+    assert.equal(rows().length, OFFERS.length);
+    // Offers that cannot be read keep their own words.
+    await pick('atlas', TRUSTED);
+    offers = null;
+    await openLibraryAdd();
+    await wait(200);
+    assert.equal(said('Could not read the marketplaces.'), 1);
+  } finally {
+    setRenderer(() => {});
+    await leaveProject();
+  }
+}));
+
+test('the foot says how Cursor gets plugins only for all projects', async () => {
+  const foot = () => text(drawer.children[2]);
+  data.clients = [{ id: 'cursor', status: 'found' }];
+  try {
+    await openLocal('', MAP);
+    assert.equal(foot(), 'Click to preview · drag onto a client · Cursor gets plugins through Claude Code');
+    await openLocal('atlas');
+    assert.equal(foot(), 'Click to preview · drag onto a client');
+  } finally {
+    data.clients = null;
+    await leaveProject();
+  }
+});
+
+// The catalogs with these results; `details[id]` is what a result's details answer (its own fields
+// unless said).
+const RESULT = { id: 'o1', name: 'canvas', kind: 'skill', repo: 'acme/skills', installed: [] };
+async function catalogs(results, run, { details = {}, clients = ['claude_code', 'codex', 'cursor'] } = {}) {
+  const before = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const request = init.body ? JSON.parse(init.body) : {};
+    if (url === '/api/discovery/search') return { ok: true, json: async () => ({ clients, results: results.map((r) => ({ ...r })) }) };
+    if (url === '/api/discovery/details') {
+      const found = results.find((r) => r.id === request.id);
+      return { ok: true, json: async () => ({ id: found.id, name: found.name, kind: found.kind, description: 'Draws.', ...details[found.id] }) };
+    }
+    return before(url, init);
+  };
+  try {
+    await run();
+  } finally {
+    globalThis.fetch = before;
+    await leaveProject();
+  }
+}
+// Open the catalogs and search again: an earlier search is kept for the window.
+async function openAndSearch() {
+  await openCatalogs();
+  await flush();
+  for (const listener of find((n) => n.tagName === 'FORM')[0].listeners.submit) listener({ preventDefault() {} });
+  await flush();
+}
+const result = (name) => find((n) => n.classList.contains('res') && text(n).includes(name))[0];
+const statusOf = (name) => walk(result(name)).find((n) => n.classList.contains('st')).textContent;
+const drags = (name) => [result(name).classList.contains('drags'), walk(result(name)).some((n) => n.classList.contains('grip'))];
+const boxes = () => find((n) => n.tagName === 'INPUT' && n.type === 'checkbox').map((n) => n.value);
+const look = async (name) => { await press(result(name)); await flush(); };
+function dragOnto(name, client) {
+  fire(result(name), 'pointerdown', { button: 0, pointerId: 1, clientX: 900, clientY: 300 });
+  pointer('pointermove', 890, 300);
+  const lifted = Boolean(ghost());
+  pointer('pointermove', ...onto(`client:${client}`));
+  const says = lifted ? tip(map()).textContent : null;
+  pointer('pointerup', 880, 300);
+  return says;
+}
+
+test('the catalogs wait for the map of the project picked', () => catalogs([RESULT], async () => {
+  await pick('atlas', null);
+  let letGo;
+  held = new Promise((resolve) => { letGo = resolve; });
+  const opened = openCatalogs();
+  await flush();
+  assert.equal(find((n) => n.getAttribute('aria-label') === 'Loading catalogs').length, 1);
+  assert.equal(result('canvas'), undefined);
+  letGo();
+  held = null;
+  await opened;
+  await flush();
+  assert.equal(said(UNREAD), 1);
+  assert.equal(result('canvas'), undefined);
+  const sources = () => sent.filter((s) => s.url === '/api/discovery/sources').length;
+  const before = [mapReads(), sources()];
+  maps.atlas = TRUSTED;
+  await press(buttonOf('Try again'));
+  await flush();
+  assert.deepEqual([mapReads(), sources()], before.map((n) => n + 1), 'both are read again');
+  assert.equal(said(UNREAD), 0);
+  assert.equal(search().getAttribute('aria-label'), 'Search catalogs');
+  // All projects needs no map.
+  await pick('website', TRUSTED);
+  await pick('', null);
+  await openAndSearch();
+  assert.ok(result('canvas'));
+}));
+
+test('the catalog has no box for the project', () => {
+  const PLUGIN = { id: 'o2', name: 'linter', kind: 'plugin', repo: 'acme/plugins', installed: [] };
+  return catalogs([RESULT, PLUGIN], async () => {
+    await pick('atlas');
+    await openAndSearch();
+    await look('canvas');
+    assert.ok(!text(drawer).includes('Only this project'));
+    assert.deepEqual(boxes(), ['claude_code', 'codex', 'cursor']);
+    const box = find((n) => n.tagName === 'INPUT' && n.value === 'codex')[0];
+    box.checked = true;
+    fire(box, 'change');
+    for (const listener of find((n) => n.tagName === 'FORM' && n.className === 'form').at(-1).listeners.submit) listener({ preventDefault() {} });
+    await flush();
+    assert.deepEqual(bodies(), [{ action: 'skill.install', targets: [{ client: 'codex' }], params: { discovery: 'o1', skill: 'canvas', project: 'atlas' } }]);
+    assert.equal(lastRow().note, NOTE);
+    await cancelTray();
+    await look('linter');
+    assert.deepEqual(boxes(), ['claude_code']);
+    assert.equal(said(CODEX_PLUGIN), 1);
+    assert.equal(said(CURSOR_PLUGIN), 1);
+    assert.equal(dragOnto('linter', 'codex'), CODEX_PLUGIN);
+    assert.equal(dragOnto('linter', 'claude_code'), 'Add to Claude Code');
+    // All projects: both clients that take a plugin, no line, and a body with no project.
+    await pick('');
+    await openAndSearch();
+    await look('linter');
+    assert.deepEqual(boxes(), ['claude_code', 'codex']);
+    assert.equal(said(CODEX_PLUGIN) + said(CURSOR_PLUGIN), 0);
+    assert.equal(dragOnto('linter', 'codex'), 'Add to Codex');
+  });
+});
+
+test('a catalog plugin that no client can take here says why and does not drag', () => {
+  const PLUGIN = { id: 'o2', name: 'linter', kind: 'plugin', repo: 'acme/plugins', installed: [] };
+  return catalogs([PLUGIN], async () => {
+    await pick('atlas');
+    await openAndSearch();
+    assert.deepEqual(drags('linter'), [false, false]);
+    await look('linter');
+    assert.deepEqual(boxes(), []);
+    assert.equal(said(CODEX_PLUGIN), 1);
+    // Cursor is not found: nothing is said of it.
+    assert.equal(said(CURSOR_PLUGIN), 0);
+    assert.equal(said('Already installed, or no supported client is available.'), 0);
+  }, { clients: ['codex'] });
+});
+
+const HAS = withOwn(TRUSTED, own('canvas', { codex: 'on', cursor: 'on' }));
+
+test('an online skill of another project is free here', () => catalogs([{ ...RESULT, installed: ['codex', 'cursor'] }], async () => {
+  await pick('website');
+  await openAndSearch();
+  const freeHere = () => {
+    assert.equal(statusOf('canvas'), '');
+    assert.deepEqual(drags('canvas'), [true, true]);
+    assert.equal(dragOnto('canvas', 'codex'), 'Add to Codex');
+  };
+  freeHere();
+  await look('canvas');
+  assert.deepEqual(boxes(), ['claude_code', 'codex', 'cursor']);
+  freeHere();
+  await pick('atlas', HAS);
+  await openAndSearch();
+  const heldHere = () => {
+    assert.equal(statusOf('canvas'), 'Installed');
+    assert.deepEqual(drags('canvas'), [false, false]);
+    assert.equal(dragOnto('canvas', 'claude_code'), null);
+  };
+  heldHere();
+  await look('canvas');
+  assert.deepEqual(boxes(), ['claude_code']);
+  heldHere();
+}));
+
+test('a result resolved to another name is asked again', () => catalogs([{ ...RESULT, id: 'o1', name: 'drawing' }, { ...RESULT, id: 'o2', name: 'canvas', installed: ['codex'] }], async () => {
+  await pick('atlas', HAS);
+  await openAndSearch();
+  // The rows keep the words they were drawn with.
+  assert.deepEqual([statusOf('drawing'), statusOf('canvas')], ['', 'Installed']);
+  assert.deepEqual(drags('drawing'), [true, true]);
+  await look('drawing');
+  assert.equal(statusOf('drawing'), 'Installed');
+  assert.deepEqual(drags('drawing'), [false, false]);
+  assert.equal(dragOnto('drawing', 'claude_code'), null);
+  assert.deepEqual(boxes(), ['claude_code']);
+  // The other way: a held one is another skill, and is free.
+  await look('canvas');
+  assert.equal(statusOf('canvas'), '');
+  assert.deepEqual(drags('canvas'), [true, true]);
+  assert.equal(dragOnto('canvas', 'codex'), 'Add to Codex');
+  assert.deepEqual(boxes(), ['claude_code', 'codex', 'cursor']);
+  // All projects, from the same search: what the search gave.
+  await pick('', MAP);
+  await openCatalogs();
+  await flush();
+  const states = find((n) => n.classList.contains('res')).map((n) => walk(n).find((one) => one.classList.contains('st')).textContent);
+  assert.deepEqual(states, ['', 'Installed']);
+}, { details: { o1: { name: 'canvas' }, o2: { name: 'sketch' } } }));
