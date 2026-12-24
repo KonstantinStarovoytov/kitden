@@ -328,11 +328,19 @@ def projects_answer(inventory: Inventory, ruled: Collection[str] = ()) -> dict[s
 
 
 def context_answer(
-    inventory: Inventory, home: Path, folder: str, anywhere: bool = False
+    inventory: Inventory,
+    home: Path,
+    folder: str,
+    anywhere: bool = False,
+    client: str | None = None,
 ) -> dict[str, Any]:
     """The Context page's cards: whether each client's skill list fit, in written sentences.
-    With `anywhere`, a client with no chat in this project shows its last chat elsewhere."""
+    With `anywhere`, a client with no chat in this project shows its last chat elsewhere.
+    With `client`, only that client's card."""
+    _check(inventory, client, None)
     project, path = _where(inventory, folder)
     codex_home = Path(os.environ.get("CODEX_HOME") or home / ".codex")
     clients = context_view(inventory, home, codex_home, path, {}, anywhere)["clients"]
+    if client is not None:
+        clients = [card for card in clients if card["client"] == client]
     return {"project": _project_dict(project), "clients": clients}

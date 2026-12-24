@@ -609,7 +609,9 @@ def _show_answer(args: argparse.Namespace) -> int:
         else:
             # No --project: as the scan does, a client's last chat in another folder, named in
             # the card's fact. With --project the answer stays with that folder.
-            answer = answers.context_answer(inventory, home, folder, anywhere=not args.project)
+            answer = answers.context_answer(
+                inventory, home, folder, anywhere=not args.project, client=args.client
+            )
     except ValueError as error:
         print(error, file=sys.stderr)
         return EXIT_USAGE
@@ -659,7 +661,7 @@ def main(argv: list[str] | None = None) -> int:
             "(for context: with no chat there, the last chat in any folder)"
         ),
     )
-    show.add_argument("--client", help="for setup and findings: only this client")
+    show.add_argument("--client", help="for setup, findings and context: only this client")
     show.add_argument("--kind", help="for setup, findings and item: mcp_server, skill, plugin, ...")
     mcp = commands.add_parser("mcp", help="run the Kitden MCP server and gateway over stdio")
     mcp.add_argument(

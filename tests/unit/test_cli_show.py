@@ -91,6 +91,16 @@ def test_show_context_prints_a_card_per_client(home, capsys):
         assert card["lede"] and isinstance(card["skills"], list)
 
 
+def test_show_context_for_one_client_prints_only_its_card(home, capsys):
+    _, out = show(capsys, home, "context")
+    everyone = json.loads(out.out)
+    code, out = show(capsys, home, "context", "--client", "codex")
+    assert code == 0
+    cards = [c for c in everyone["clients"] if c["client"] == "codex"]
+    assert len(cards) == 1
+    assert json.loads(out.out) == everyone | {"clients": cards}
+
+
 def test_show_item_needs_a_name(home, capsys):
     code, out = show(capsys, home, "item")
     assert code == 2
@@ -98,8 +108,9 @@ def test_show_item_needs_a_name(home, capsys):
     assert "kitden show item NAME" in out.err
 
 
-def test_show_says_when_the_client_is_unknown(home, capsys):
-    code, out = show(capsys, home, "setup", "--client", "nope")
+@pytest.mark.parametrize("what", ["setup", "context"])
+def test_show_says_when_the_client_is_unknown(home, capsys, what):
+    code, out = show(capsys, home, what, "--client", "nope")
     assert code == 2
     assert out.out == ""
     assert "Unknown client: nope. Use one of: claude_code" in out.err
