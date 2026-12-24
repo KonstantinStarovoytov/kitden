@@ -1735,6 +1735,7 @@ async function comparingMap(fn, { sample = MEDIUM, project = '', compare = '' } 
     const box = await showMap(sample, { project });
     const pressOn = async (id) => { press(node(box, `block:${id}`)); await flush(); };
     const answer = async (rows) => { waiting.shift()({ ok: true, status: 200, json: async () => pairAnswer(rows) }); await flush(); };
+    const fail = async () => { waiting.shift()({ ok: false, status: 500, json: async () => ({}) }); await flush(); };
     // A key on the map goes on to the page, as the browser sends it, unless the map stops it.
     const escapeOnMap = async () => {
       let stopped = false;
@@ -1745,7 +1746,7 @@ async function comparingMap(fn, { sample = MEDIUM, project = '', compare = '' } 
     };
     const closed = async () => { for (const { node: watched, fn } of watchers) if (watched === drawer) fn(); await flush(); };
     const close = async () => { press(walk(drawer).find((n) => n.tagName === 'BUTTON' && n.textContent === 'Close')); await flush(); await closed(); };
-    await fn({ box, pressOn, answer, escapeOnMap, close });
+    await fn({ box, pressOn, answer, fail, escapeOnMap, close });
   } finally {
     globalThis.fetch = plain;
     data.clients = was;
@@ -1976,26 +1977,47 @@ test('an old Preview stays dead when its project comes back', async () => {
 });
 
 test('a failed second read keeps the comparison', async () => {
-  await comparingMap(async ({ pressOn, answer }) => {
-    await pressOn('client:claude_code');
-    await pressOn('client:codex');
-    await answer(GAPS.atlas);
-    press(node(drawer, 'mirror:s5'));
-    await drawAgain({ failed: true });
-    assert.deepEqual(gapKeys(), ['s5']);
-    assert.equal(node(drawer, 'mirror:s5').getAttribute('aria-pressed'), 'true');
-    assert.ok(!texts(drawer).includes(MAP_UNREAD));
-    // Drawn again, the Details still have the gaps.
-    libraryDetails('pair', { follow: true });
-    await flush();
-    assert.deepEqual(gapKeys(), ['s5']);
-    assert.ok(!texts(drawer).includes(MAP_UNREAD));
-    press(node(drawer, 'mirror:s5'));
-    press(previewIn(drawer));
-    await flush();
-    assert.deepEqual(alignsSent(), [{ targets: BOTH, params: { project: 'atlas', chosen: ['bk:codex'] } }]);
-  }, { sample: GAP_MAP, project: 'atlas' });
-  await reset();
+  const said = [];
+  const plain = console.error;
+  console.error = (error) => said.push(error.message);
+  try {
+    // The pick is previewed as it stands, or made again in Details drawn again.
+    for (const again of [false, true]) {
+      await comparingMap(async ({ box, pressOn, answer, fail }) => {
+        await pressOn('client:claude_code');
+        await pressOn('client:codex');
+        await answer(GAPS.atlas);
+        press(node(drawer, 'mirror:s5'));
+        // A reload whose reads both fail: the map's, then the pair's.
+        now += 5;
+        freshness.reloadStartedAt = performance.now();
+        await drawAgain({ failed: true });
+        said.length = 0;
+        await fail();
+        assert.equal(said.length, 1);
+        assert.match(said[0], /library-list/);
+        assert.deepEqual([isPanelOpen(), state.compare], [true, 'claude_code,codex']);
+        assert.deepEqual(selectedOn(box), ['block:client:claude_code', 'block:client:codex']);
+        assert.deepEqual(gapKeys(), ['s5']);
+        assert.equal(node(drawer, 'mirror:s5').getAttribute('aria-pressed'), 'true');
+        assert.equal(previewIn(drawer).textContent, 'Preview (1)');
+        assert.ok(!texts(drawer).includes(MAP_UNREAD));
+        if (again) {
+          libraryDetails('pair', { follow: true });
+          await flush();
+          assert.deepEqual(gapKeys(), ['s5']);
+          assert.ok(!texts(drawer).includes(MAP_UNREAD));
+          press(node(drawer, 'mirror:s5'));
+        }
+        press(previewIn(drawer));
+        await flush();
+        assert.deepEqual(alignsSent(), [{ targets: BOTH, params: { project: 'atlas', chosen: ['bk:codex'] } }]);
+      }, { sample: GAP_MAP, project: 'atlas' });
+      await reset();
+    }
+  } finally {
+    console.error = plain;
+  }
 });
 
 test('a failed read does not open a closed drawer', async () => {

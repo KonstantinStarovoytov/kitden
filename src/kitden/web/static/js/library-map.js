@@ -788,7 +788,8 @@ function withNothing(tree) {
 }
 
 // Ask for the pair's answer once the clients are read (store.js loadCompare), and draw again when
-// one comes that is not drawn yet, while the same pair shows. A failure lets the pair go.
+// one comes that is not drawn yet, while the same pair shows. A failure keeps the comparison
+// drawn already; with none, the pair goes.
 function askPair() {
   if (!data.clients) return;
   const { view } = onMap;
@@ -799,10 +800,12 @@ function askPair() {
     refreshPair();
   }), (error) => {
     if (!same()) return;
-    const card = onMap.selected;
-    setCompare(null);
-    drawPair();
-    if (!card) tell(null);
+    if (!onMap.diff) {
+      const card = onMap.selected;
+      setCompare(null);
+      drawPair();
+      if (!card) tell(null);
+    }
     reportError(error);
   });
 }
