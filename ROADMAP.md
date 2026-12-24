@@ -25,7 +25,7 @@ What Kitden does today and what comes next. Ideas and bugs:
   missing (#410).
 - **A project's Claude Code plugins show as Cursor's in that project:** Cursor loads them there too,
   so the map, Details and the preview say so. A plugin that no settings file turns on is off in
-  Cursor, and so is one that the project turns off.
+  Cursor, and so is one that the project turns off (#411).
 
 ### 2.1.0
 
