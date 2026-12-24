@@ -3472,7 +3472,8 @@ def _codex(
         words.HOW_CODEX_BARE_RULE if bare else words.HOW_CODEX_RULE,
         f"{words.HOW_CODEX_BARE_CHECK if bare else words.HOW_CODEX_CHECK} {check}",
         *([words.HOW_CODEX_SETTING] if limit is not None else []),
-        words.HOW_CODEX_BARE_SIZES if bare else words.HOW_CODEX_SIZES.format(when=when),
+        # A list of names only counts no description, so it says nothing of their sizes.
+        *([] if bare else [words.HOW_CODEX_SIZES.format(when=when)]),
         words.HOW_CODEX_TOKENS,
         *uncounted,
         *limit_card.get("counted", []),

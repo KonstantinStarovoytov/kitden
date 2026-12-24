@@ -825,7 +825,6 @@ HOW_CODEX_SETTING = "The limit is skills.max_context_tokens in Codex's config.to
 HOW_CODEX_SIZES = (
     "Full sizes come from your skill files today. They may have changed since the chat{when}."
 )
-HOW_CODEX_BARE_SIZES = "Description sizes come from your skill files today."
 HOW_CODEX_TOKENS = "Tokens here are Codex's own count, not exact model tokens."
 HOW_CURSOR = (
     "Cursor does not publish a limit for this list, and Kitden found no log that shows what it "
