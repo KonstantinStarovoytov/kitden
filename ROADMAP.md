@@ -18,6 +18,8 @@ What Kitden does today and what comes next. Ideas and bugs:
   does, shows `kitden demo` first, and gives the comparison of two clients and Kits a part and
   a picture each. It no longer says that every change can be undone or that everything stays
   on your computer: backups stay 30 days, and Kitden goes online for what you open (#408).
+- **One client's context card:** `kitden show context --client codex` prints only that client's card
+  (#409).
 - **Adds go into the project you picked:** on the Library map, **+ Add**, **Details**, a drop and
   a comparison of two clients add into that project, and say why when it cannot take an item.
   Kitden refuses an add that would not stay in that project. A plugin's **Details** can add its

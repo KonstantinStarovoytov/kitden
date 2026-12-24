@@ -354,7 +354,7 @@ and none once `config.toml` sets a limit: one estimate, on the last chat's windo
 counted** has the details.
 
 `kitden show context`, which the plugin's `context` skill runs, prints the same verdict and each
-skill's description, so your agent sees it too.
+skill's description, so your agent sees it too. Add `--client codex` to print one client's card.
 
 ## Add from the catalogs
 
