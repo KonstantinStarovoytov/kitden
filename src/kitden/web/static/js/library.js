@@ -19,7 +19,7 @@ import { closePanel, isPanelOpen, openInfo, panelState, previewButton, projectLa
 import { filterByTask, fixedTasks, taskLabel, taskMenuRows, TASK_WORDS } from "./library-tasks.js";
 import { kindPill } from "./add-panel.js";
 import { banner, chatMenu, CLIENT_NAMES, flag, folderName, lookFor, mark, morphSocket, projectMenu, scopeBar, setHint, shownClients, skeleton, socket, sourceLines, staleNote } from "./parts.js";
-import { afterShared, arrival, current, currentError, data, freshness, go, libraryMapNow, libraryShows, loadShared, projectPath, render, retry, sameSel, setState, state, switchProject, takeArrival } from "./store.js";
+import { afterShared, arrival, current, currentError, data, freshness, go, libraryMapNow, libraryShows, loadShared, projectPath, readLibraryMap, render, retry, sameSel, setState, state, switchProject, takeArrival, visits } from "./store.js";
 import { say } from "./toast.js";
 import { cellWaits, markedRows, onTray } from "./tray.js";
 
@@ -419,6 +419,24 @@ export function loadLibrary() {
 // Overview card or note).
 export function loadLibraryFor(choice) {
   return afterShared(() => read(choice));
+}
+
+// A press on a link to the Library. The function it gives says whether the link still counts: the
+// person did not go to another page or project, or press a newer one.
+let links = 0;
+export function linkPress() {
+  const mine = ++links;
+  const visit = visits.n;
+  const { project } = state;
+  return () => mine === links && visit === visits.n && project === state.project;
+}
+
+// Wait up to a moment for what the Library draws first, its rows and its map. False: the link no
+// longer counts, so the caller opens nothing. `still`: linkPress() of a press that waited before.
+const READY_WAIT_MS = 300;
+export async function readyLibrary(choice = {}, still = linkPress()) {
+  await raceSlow(Promise.all([loadLibraryFor(choice), readLibraryMap()]), READY_WAIT_MS);
+  return still();
 }
 
 // The page: its head (the title, and Map | List at its right), then the Map or the List. The Map

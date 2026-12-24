@@ -82,6 +82,19 @@ many are that client's ("3 of 55"). The Gateway's groups work the same way.
 Press one client and then another to keep only what those two do not have the same; a line shows
 which of them has each item. Press one of the two again, or press Escape, to go back.
 
+An amber dot on a card means that a client loads that item more than once, or that it needs a
+review: a client has another skill with the same name. On a client, it means that Kitden could
+not read a file or a skills folder, and the card names it. **Details** say more. A card with an
+amber dot comes to the front of its stack. A skill that two plugins hold has no mark on the map;
+the **Overview** says it. In a window under 1024 px a client opens no **Details**, but its card
+still says what could not be read.
+
+A search on the Library map counts every match, and a stack of plugins or skills says how many it
+holds ("115 matches"). The stacks inside an open plugin do not.
+
+The page's address keeps the item you opened, so a reload, Back or a copied link opens it again.
+While you compare two clients or use the filter, it keeps those instead.
+
 **Add missing plugins and skills to a pair.** In a wide window, clear the kind filter and
 compare two clients. **Details** shows **Comparing plugins and skills…** while it checks
 the pair. Press **+** in the empty cell to choose a copy for that
@@ -130,7 +143,8 @@ Loads twice"), and **+** and **Add missing plugins and skills…** say how many 
 account, which the Claude app gives to Claude Code. **Turn off** changes Claude Code's own
 setting, so the plugin stays in your account; to remove it from your account, use the Claude app
 or claude.ai. A plugin your organization requires is on and has no switch. Plugins the terminal
-gets from your account show **Off** when `syncClaudeAiPlugins` is `false`.
+gets from your account show **Off** when `syncClaudeAiPlugins` is `false`. On the map, Claude
+Code's **Details** list the account's plugins that have no card.
 
 Your organization can set Claude Code for you, in files on this computer. What it turns off shows
 **Off** with the reason "Off: your organization's settings." and has no switch. A plugin it turns

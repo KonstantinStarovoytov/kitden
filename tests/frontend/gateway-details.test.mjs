@@ -40,7 +40,7 @@ globalThis.fetch = async (url) => { asked.push(url); return { ok: true, status: 
 const { SETUP_NOTE, clientCard, gatewayCard, heldCard, linkCard, outsideCard, reported, toolCard, toolState } = await import('../../src/kitden/web/static/js/gateway-details.js');
 const { detailsCard, moveBody, syncTray } = await import('../../src/kitden/web/static/js/details.js');
 const { review } = await import('../../src/kitden/web/static/js/review.js');
-const { data, state } = await import('../../src/kitden/web/static/js/store.js');
+const { arrival, data, setRenderer, state } = await import('../../src/kitden/web/static/js/store.js');
 const { cancelTray, onTray, tray } = await import('../../src/kitden/web/static/js/tray.js');
 const { GATEWAY_NOTE } = await import('../../src/kitden/web/static/js/parts.js');
 const { switchList, toolRows } = await import('../../src/kitden/web/static/js/tools.js');
@@ -212,6 +212,25 @@ test('a connected client offers Disconnect, a free one Connect', () => {
   assert.deepEqual(facts(unread).slice(0, 2), [['Gateway', 'Not known'], ['Through Kitden', 'Not known']]);
   assert.equal(unread.why, 'Kitden could not read which clients use it.');
   assert.deepEqual(labels(unread), ['See what it loads in Library']);
+});
+
+test('See what it loads in Library opens the map with that client selected', async () => {
+  const codex = clientCard('codex', { setup: SETUP, clients: CLIENTS, view: VIEW });
+  const drawing = globalThis.document;
+  const shell = fakeNode('div');
+  globalThis.document = { ...drawing, activeElement: null, querySelector: () => shell, getElementById: () => shell };
+  setRenderer(() => {});
+  Object.assign(state, { view: 'gateway', mode: 'map', selected: null });
+  try {
+    await codex.actions.find((a) => a.label === 'See what it loads in Library').run();
+    assert.deepEqual([state.view, state.mode], ['library', '']);
+    assert.deepEqual(state.selected, { kind: 'client', name: 'codex' });
+    assert.equal(arrival.pending, true);
+  } finally {
+    arrival.pending = false;
+    Object.assign(state, { view: 'overview', mode: '', selected: null });
+    globalThis.document = drawing;
+  }
 });
 
 test('the client panel says what goes through Kitden and what runs on its own', () => {
@@ -1169,6 +1188,14 @@ test('a quick second press on a client sends one preview; a refused pick keeps t
     assert.equal(tray.refused.reason, 'Cursor already has files.');
     assert.deepEqual(['pick:codex', 'pick:cursor'].map((key) => control(drawer, key).className), ['pick on', 'pick']);
   }, { refuse: 'cursor' });
+});
+
+test('a card opened with a warning has one callout, first in its body', async () => {
+  await onFilesPanel(async (drawer) => {
+    const body = drawer.children[1];
+    assert.equal(body.children.filter((node) => node.className === 'callout').length, 1);
+    assert.equal(body.children[0].className, 'callout');
+  }, { rules: null });
 });
 
 test('back from Move out keeps the warning the panel had', async () => {

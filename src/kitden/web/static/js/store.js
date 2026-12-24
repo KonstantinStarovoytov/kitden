@@ -23,13 +23,16 @@ const OLD_KINDS = { mcp_server: { view: "gateway", mode: "list" }, hook: { mode:
 // The kinds of item the address can select: `sel=mcp_server:github`, `sel=tool:github/push_files`,
 // `sel=client:codex`, `sel=group:outside` (a map's group block, its id without `group:`), and
 // `sel=direct:pencil`: a server's entries outside the gateway, also when the gateway holds a
-// server of the same name (an Overview card about entries an app wrote back).
-const SEL_KINDS = ["mcp_server", "direct", "plugin", "skill", "hook", "marketplace", "tool", "client", "group"];
+// server of the same name (an Overview card about entries an app wrote back). On the Library's map
+// also `sel=part:superpowers@demo-market/commands/ship`, what a plugin holds, and
+// `sel=built_in:<name>`, a skill built into Codex.
+const SEL_KINDS = ["mcp_server", "direct", "plugin", "skill", "hook", "marketplace", "tool", "client", "group", "part", "built_in"];
 // `selected` is the item picked on any page, { kind, name }, or null. `mode`: "map", "list" or
 // "" (no choice). `chat`: on Context, the id of a chat picked from the chat menu ("" for the
 // default chat); a look, kept only in the address. `compare`: on the Library, the two clients
 // compared on its map, "<id>,<id>" in the order picked, or "". It is never a selection. `task`: on the
 // Library's map, the kind of work its skills are kept to (an id from TASKS, or "other"), or "".
+// While a pair or a task is on, the map's open item is not in `selected` or the address.
 export const state = {
   view: "overview", kind: "plugin", show: "mine", category: "", attention: false, mode: "", project: "", q: "", selected: null, chat: "", compare: "", task: "",
 };
@@ -116,6 +119,7 @@ export function setSwitcher(fn) { readProject = fn; }
 // Back returns, and the page reads the new project. It is done when that read is.
 export async function switchProject(id) {
   if (id === state.project) return;
+  overMap = null;
   setState({ project: id, selected: null, chat: "" });
   await readProject();
 }
@@ -168,6 +172,8 @@ export function parseHash(hash) {
   const mode = moved ? moved.mode : params.get("view");
   // Two clients are compared, and a task kept, on the map only, never on the List.
   const comparing = view === "library" && mode !== "list";
+  const compare = comparing ? pairText(String(params.get("compare") || "").split(",")) : "";
+  const task = comparing ? taskText(params.get("task")) : "";
   return {
     view,
     kind: "plugin",
@@ -177,10 +183,11 @@ export function parseHash(hash) {
     mode: MODE_PLACES.includes(view) && MODES.includes(mode) ? mode : "",
     project: params.get("project") || "",
     q: params.get("q") || "",
-    selected: parseSel(params.get("sel")),
+    // An item is not named beside a pair or a task.
+    selected: compare || task ? null : parseSel(params.get("sel")),
     chat: view === "context" ? params.get("chat") || "" : "",
-    compare: comparing ? pairText(String(params.get("compare") || "").split(",")) : "",
-    task: comparing ? taskText(params.get("task")) : "",
+    compare,
+    task,
   };
 }
 
@@ -190,10 +197,13 @@ function oldLibraryLink(place, params) {
   return OLD_KINDS[params.get("kind")] || { mode: "list" };
 }
 
-// An address that is an old one: the page writes its new form in its place.
+// An address that is an old one, or names an item beside a pair or a task (parseHash drops it): the
+// page writes its new form in its place.
 export function isOldAddress(hash) {
   const [place, rest] = String(hash || "").replace(/^#/, "").split("?");
-  return Boolean(OLD_VIEWS.includes(place) || oldLibraryLink(place, new URLSearchParams(rest || "")));
+  const params = new URLSearchParams(rest || "");
+  const { compare, task } = parseHash(hash);
+  return Boolean(OLD_VIEWS.includes(place) || oldLibraryLink(place, params) || ((compare || task) && parseSel(params.get("sel"))));
 }
 
 // The Library's address reads back as it is: a kind with no view is an old address, so the kind
@@ -224,7 +234,8 @@ function writeHash(addEntry = false) {
 // A place change keeps the rail and the top bar still. The Gateway rises on its own (head, then its
 // map or List), so its change only fades the old page out (style.css).
 // The Library's map rises the same way; its List does not.
-const RISES_ON_ITS_OWN = (s) => s.view === "gateway" || (s.view === "library" && s.mode !== "list");
+const onLibraryMap = (s) => (s.view === "library" && s.mode !== "list");
+const RISES_ON_ITS_OWN = (s) => s.view === "gateway" || onLibraryMap(s);
 // Each change of place counts here, so work a page began can tell the person left it, also when
 // they came back before it ended (context.js: a comparison on its way).
 export const visits = { n: 0 };
@@ -250,16 +261,17 @@ export function takeArrival() {
   return selected;
 }
 
-// Change place or filters. The selection stays for the next page, but nothing opens.
+// Change place or filters. The selection stays for the next page (over the Library's map too, see
+// place() below), but nothing opens.
 export function go(view, params = {}) {
   arrival.pending = false;
   place(view, params);
 }
 
 // The Library choice that shows a selected item: its kind (place() turns it into the Library's,
-// or the Gateway for an MCP server), under Installed, no search, on the List.
+// or the Gateway for an MCP server), under Installed, no search, on the map.
 export function libraryChoice(selected) {
-  return { kind: selected.kind, show: "mine", category: "", attention: false, q: "", mode: "list" };
+  return { kind: selected.kind, show: "mine", category: "", attention: false, q: "", mode: "" };
 }
 
 // Open a place with an item selected; the place opens its Details. The project stays, unless
@@ -270,15 +282,28 @@ export async function goTo(view, selected, { project, mode } = {}) {
   place(view, { selected, ...(view === "library" && selected ? libraryChoice(selected) : {}), ...(mode ? { mode } : {}) });
 }
 
+// The item of the page the person came to the Library's map from, or null. Another address or
+// project drops it.
+let overMap = null;
+
 // Place changes cross-fade; filter changes are instant. The Map or List choice belongs to its
 // place: another place starts without one, unless `params` brings one. A switch between Map and
 // List gets its own history entry, so Back switches back. Leaving the Library clears the
-// pair it compares.
+// pair it compares. The item open on the Library's map is that map's own: it goes to no other page,
+// and the map takes only the item its link names. The item of the page before the map steps over
+// it: the next page has it again, unless its link names one.
 function place(view, params) {
   ({ view, params } = newPlace(view, params));
   const moving = view !== state.view;
   const newProject = params.project !== undefined && params.project !== state.project;
   const newMode = params.mode !== undefined && params.mode !== state.mode;
+  if (moving) {
+    const toMap = onLibraryMap({ view, mode: params.mode });
+    const before = state.selected;
+    if (onLibraryMap(state)) state.selected = overMap;
+    else if (toMap) state.selected = null;
+    overMap = toMap ? before : null;
+  }
   Object.assign(state, { view }, moving ? { mode: "", chat: "", compare: "", task: "" } : {}, params);
   if (state.mode === "list") state.task = "";
   writeHash(moving || newProject || newMode);
@@ -312,9 +337,18 @@ export function dropChat() {
 // selection opens as an arrival does.
 function followAddress(next, { draw = true } = {}) {
   const moving = next.view !== state.view;
+  overMap = null;
   Object.assign(state, next);
   arrival.pending = Boolean(next.selected);
   if (draw) show(moving);
+}
+
+// What an address says besides its search words, Map or List and its selection.
+const ADDRESS_FIELDS = ["view", "project", "kind", "show", "category", "attention", "chat", "compare", "task"];
+
+// Whether `next` (parseHash) is what is shown now, whatever the search words. No view is the Map.
+export function samePlace(next) {
+  return ADDRESS_FIELDS.every((key) => next[key] === state[key]) && viewMode(next) === viewMode(state) && sameSel(next.selected, state.selected);
 }
 
 // The same from the address itself. Null for one that is not a page (like the skip link's
@@ -322,14 +356,15 @@ function followAddress(next, { draw = true } = {}) {
 // that is a project switch in place: on the Gateway, staying there, the page is drawn once the
 // project is read (app.js refreshForProject), not before. An old #map or #discover address opens
 // the Library and the address says so.
-export function followHash(hash) {
+// `before(next)` runs first, with the old state still there, when the address is another one.
+export function followHash(hash, { before } = {}) {
   const view = String(hash || "").replace(/^#/, "").split("?")[0];
   const old = isOldAddress(hash);
   // The first page's address has no place: it is the Overview (parseHash).
   if (view && !VIEWS.includes(view) && !OLD_VIEWS.includes(view)) return null;
   const next = parseHash(hash);
-  const same = ["view", "project", "kind", "show", "category", "attention", "mode", "q", "chat", "compare", "task"].every((key) => next[key] === state[key])
-    && sameSel(next.selected, state.selected);
+  const same = samePlace(next) && next.q === state.q && next.mode === state.mode;
+  if (!same && before) before(next);
   const newProject = next.project !== state.project;
   // Another chat on Context: the page reads it again (app.js).
   const newChat = next.chat !== state.chat;
@@ -522,7 +557,14 @@ export function readLibraryMap() {
 // selection, it replaces the address entry.
 export function setTask(id) {
   state.task = taskText(id);
+  if (state.task) dropSelected();
   writeHash(false);
+}
+
+// A pair or a task that comes takes the item out of the address, also one that waits to open.
+function dropSelected() {
+  state.selected = null;
+  arrival.pending = false;
 }
 
 // The two clients compared on the Library's map, as their map block ids, or null.
@@ -534,6 +576,7 @@ export function comparePair() {
 // entry, as a selection does.
 export function setCompare(pair) {
   state.compare = pair ? pairText(pair.map((id) => String(id).replace(/^client:/, ""))) : "";
+  if (state.compare) dropSelected();
   writeHash(false);
 }
 

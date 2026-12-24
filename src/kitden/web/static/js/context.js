@@ -13,6 +13,7 @@ import { detailsCard, followTray, keepFrom } from "./details.js";
 import { chooseButton, offLine } from "./clients-choice.js";
 import { FOLD_ABOVE, groupLine, groupsOf, sideOf, turnedOn, verdictParts } from "./context-groups.js";
 import { button, el, icon, reportError, withFocusKey } from "./dom.js";
+import { readyLibrary } from "./library.js";
 import { headActions } from "./map-page.js";
 import { animateTo, fold, riseHead } from "./motion.js";
 import { closePanel, drawQuietly, isPanelOpen, openPanel, panelState, stepTo, whenGone } from "./panel.js";
@@ -21,7 +22,7 @@ import { dragPick, pickKeys } from "./pick.js";
 import { afterPress } from "./press.js";
 import { ALL_PROJECTS_SCOPE, skillRuleBody, skillSwitch } from "./skill-switch.js";
 import { context as libraryContext, OFF_ALL, ON_ALL, pluginSwitches, skillDetails } from "./library-details.js";
-import { current, currentError, data, dropChat, freshness, go, goTo, loadChats, loadContext, projectPath, readLibraryMap, render, retry, setContextDraft, setState, state, takeArrival, visits } from "./store.js";
+import { current, currentError, data, dropChat, freshness, go, goTo, libraryChoice, loadChats, loadContext, projectPath, readLibraryMap, render, retry, setContextDraft, setState, state, takeArrival, visits } from "./store.js";
 import { addRowsToTray, addToTray, CONTEXT_NOTE, inTray, keyFor, onTray, ruleState, takeOut, tray, trayRow } from "./tray.js";
 import { CONTEXT_PICK_TIP, leftOut, PICK_BAR } from "./words.js";
 
@@ -1019,10 +1020,12 @@ function switchButton({ label, bodies, goes }) {
   return node;
 }
 
-// The Library with the group's plugin selected: it opens the same Details as there. Back returns.
-function openInLibrary(group) {
+// The Library's map with the group's plugin selected: it opens the same Details as there. Back
+// returns.
+async function openInLibrary(group) {
+  const selected = { kind: "plugin", name: group.lookup };
   closePanel({ keepSelection: true, focus: false });
-  goTo("library", { kind: "plugin", name: group.lookup });
+  if (await readyLibrary(libraryChoice(selected))) await goTo("library", selected);
 }
 
 // The first skill a count names gets focus once, its group scrolled into view.

@@ -151,14 +151,17 @@ function cardButton({ label, run, body, note = null, goes = null, primary = fals
 }
 
 // A card as the nodes openPanel shows, in the order of every Details card: the kind and Close, the
-// title with the id quiet under it (and `tile`, a node, beside both), the facts, a list (`list`, a
+// title with the id quiet under it (and `tile`, a node, beside both), what it warns about
+// (`warning`, words) and the copies a client loads (`copies`, a node), the facts, a list (`list`, a
 // node: a server's switches, a tool's projects with rules of their own, a gateway's clients), one
 // sentence (words, or a node that changes), the actions stacked in the footer in order (`more`
 // waits behind one More button, `after` is a quiet node under them), and the evidence folded last
 // (`technical`, a node from technical(rows)). At most one action is `primary`. Card builders return
 // this plain object, so a test reads its fields without a page.
-export function detailsCard({ kind, title, say = null, id = null, tile = null, facts = [], why = null, list = null, text = null, actions = [], more = [], after = null, technical: evidence = null }) {
+export function detailsCard({ kind, title, say = null, id = null, tile = null, warning = null, copies = null, facts = [], why = null, list = null, text = null, actions = [], more = [], after = null, technical: evidence = null }) {
   const body = el("div", "body");
+  if (warning) body.append(callout(warning));
+  if (copies) body.append(copies);
   if (facts.length) body.append(factsBlock(facts));
   if (list) body.append(list);
   if (why) body.append(typeof why === "string" ? el("p", "why", why) : why);

@@ -12,7 +12,8 @@ import { startGlow } from "./glow.js";
 import { addressHandler, addressLinks, SCAN_FAILED, takeKitLink } from "./kits.js";
 import { demoKnown, leaveKits, openLink, renderKits } from "./kits-page.js";
 import { initLibraryDetails } from "./library-details.js";
-import { loadLibrary, loadLibraryFor, morphOnNextRender, raceSlow, renderLibrary, settleRows, showSources, snapshotRows } from "./library.js";
+import { letGoForAddress } from "./library-map.js";
+import { loadLibrary, morphOnNextRender, readyLibrary, renderLibrary, settleRows, showSources, snapshotRows } from "./library.js";
 import { startLogo } from "./logo.js";
 import { afterPress, startPresses } from "./press.js";
 import { startTips } from "./tips.js";
@@ -21,7 +22,7 @@ import { renderOverview } from "./overview.js";
 import { closeForProject, closePanel, holding, holdPanel, initPanel, isPanelOpen } from "./panel.js";
 import { callout, demoTag, foldShownHints, GONE_PROJECT, projectButton, projectMenu, scanLine, setHint, versionsOpened } from "./parts.js";
 import {
-  arrival, busy, current, data, followHash, freshness, go, hashFor, isOldAddress, loadContext, loadShared, onIdle, parseHash, projectGone, readForSearch, readLibraryMap, readStarts, reload, scan, searchPlace, setRenderer, setState,
+  arrival, busy, current, data, followHash, freshness, go, hashFor, isOldAddress, loadContext, loadShared, onIdle, parseHash, projectGone, readForSearch, readStarts, reload, scan, searchPlace, setRenderer, setState,
   setSwitcher, state, switchProject, visits,
 } from "./store.js";
 import { refreshRestarts, startRestarts } from "./restarts.js";
@@ -52,33 +53,34 @@ const MAP_PAGES = ["gateway", "library"];
 
 function renderPlace() {
   if (shownView !== state.view && isPanelOpen()) closePanel({ instant: true, keepSelection: true, focus: false });
-  const samePlace = shownView === state.view;
-  if (!samePlace && PLACES[shownView]?.leave) PLACES[shownView].leave();
+  const samePage = shownView === state.view;
+  if (!samePage && PLACES[shownView]?.leave) PLACES[shownView].leave();
   shownView = state.view;
   const main = $("#main");
   // The page says which place it shows, for the few rules that differ by place.
   main.dataset.place = state.view;
   // A redraw of the same place keeps keyboard focus on the same row, tab, filter or menu.
-  const focused = samePlace && main.contains(document.activeElement) ? document.activeElement.closest(FOCUSABLE) : null;
+  const focused = samePage && main.contains(document.activeElement) ? document.activeElement.closest(FOCUSABLE) : null;
   const key = focused ? focusKey(focused) : null;
   const place = PLACES[state.view] || PLACES.overview;
   // A redraw of the same place notes where its rows were, so they can move from there.
-  const before = samePlace && place.snapshot ? place.snapshot() : null;
+  const before = samePage && place.snapshot ? place.snapshot() : null;
   // A redraw of the same place keeps its scroll: an empty page in between would set it to the top.
   const content = document.getElementById("content");
-  const scrolled = samePlace && content ? content.scrollTop : 0;
+  const scrolled = samePage && content ? content.scrollTop : 0;
   main.replaceChildren();
   // A page sets its own hint line while it draws; none inherits the last page's. A hint shown on
   // the place left folds behind its "i" from now on.
-  if (!samePlace) foldShownHints();
+  if (!samePage) foldShownHints();
   setHint("");
   let found = null;
   // `again`: the same place draws again, so a page may keep what it drew (the Gateway's map).
   if (PROJECT_PLACES.includes(state.view) && projectGone()) main.append(el("h1", null, place.title), callout(GONE_PROJECT));
-  else found = place.render(main, { again: samePlace });
+  else found = place.render(main, { again: samePage });
   if (scrolled && content.scrollTop !== scrolled) content.scrollTop = scrolled;
   if (place.settle) place.settle(before);
-  if (key) {
+  // A page that placed the focus itself keeps it.
+  if (key && document.activeElement === document.body) {
     const same = $$(FOCUSABLE, main).find((node) => focusKey(node) === key);
     if (same) same.focus({ preventScroll: true });
   }
@@ -317,7 +319,7 @@ function readScan() {
 async function openPlace(view) {
   // The page may open a moment later: a Kit link that waits goes at the press.
   if (view !== "kits") wantKitLink(null);
-  if (view === "library" && state.view !== "library") await raceSlow(Promise.all([loadLibraryFor({}), readLibraryMap()]), 300);
+  if (view === "library" && state.view !== "library" && !(await readyLibrary())) return;
   go(view);
 }
 
@@ -442,9 +444,9 @@ const addressChanged = addressHandler({ take: takeLinkFromAddress, follow: fromA
 
 // The address followed (store.js followHash). Unknown places (like the skip link's #main) are
 // ignored; another project closes the panel and is read. On the Gateway another project changes
-// the page in place, as the picker does.
+// the page in place, as the picker does. The Library's map lets its open item go first.
 function fromAddress() {
-  const change = followHash(location.hash);
+  const change = followHash(location.hash, { before: letGoForAddress });
   if (!change) return;
   if (change.inPlace) {
     refreshForProject();

@@ -10,7 +10,7 @@ import { clearPick, keepPickable, pick, PICK_HINT, pressBand, togglePick } from 
 import { pickKeys } from "./pick.js";
 import { flipToolPick, onToolPick, setToolPick, toolPick } from "./tools.js";
 import { findIn, focusAfter, foldable, foldStep, groupsWith, isNarrow, keepFolded, keepOpen, landOwners, landStage, layoutTree, linkKey, litFor, litFrom, litPath, newCards, pagesNow, pagesWith, pressCount, pressOpen, shownFound, toggleOpen, wideWidth } from "./map.js";
-import { addHeadButton, headActions, drawChip, glidePill, modeSwitch, revealMatch, switchedNow } from "./map-page.js";
+import { addHeadButton, besideBy, bringBeside, headActions, drawChip, floatingNow, glidePill, modeSwitch, revealMatch, scrolls, switchedNow } from "./map-page.js";
 import { mapView } from "./map-view.js";
 import { afterOldPage, D, rise, riseHead } from "./motion.js";
 import { closePanel, isPanelOpen, moveInto, panelState, projectLabel, review } from "./panel.js";
@@ -730,27 +730,6 @@ export function findRows(model, found, open, folded) {
 // the narrow one fits. Details float over it, so they never make it narrow.
 export function narrowFor(model, { window: width, box = null }) {
   return isNarrow(width) || (box !== null && box < wideWidth(model));
-}
-
-// Details float over the right of the map (panel.js). How far the map scrolls so a block whose
-// right edge is at `right` ends 16 px before their left edge at `left` (both in the window); 0
-// when it is clear of them.
-export function besideBy(right, left) {
-  return Math.max(0, Math.round(right + 16 - left));
-}
-
-const floatingNow = () => isPanelOpen() && $("#drawer").classList.contains("floating");
-const scrolls = () => (D(1) ? "smooth" : "instant");
-
-// A block or link of the map (`node`) that floating Details cover scrolls left into view beside
-// them; the map takes room at its right for that (`.beside`, style.css). For the selected one, and
-// for one that takes keyboard focus (focusBeside).
-export function bringBeside(box, node) {
-  if (!node || !floatingNow()) return;
-  const by = besideBy(node.getBoundingClientRect().right, $("#drawer").offsetLeft);
-  if (!by) return;
-  box.classList.add("beside");
-  box.scrollBy({ left: by, behavior: scrolls() });
 }
 
 // Keyboard focus never sits under floating Details (WCAG 2.4.11): focus that comes in (`target`)

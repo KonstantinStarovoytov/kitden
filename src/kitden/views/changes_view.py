@@ -20,7 +20,7 @@ from kitden.changes.actions import (
 from kitden.changes.batch import kitden_server
 from kitden.changes.engine import PUT_BACK, step_readers
 from kitden.changes.json_splice import ABSENT
-from kitden.clients.base import REMOVE_DIRECT, SKILL_REMOVE
+from kitden.clients.base import REMOVE_DIRECT, SKILL_REMOVE, is_built_in
 from kitden.local_gateway.settings import CLIENT as KITDEN
 from kitden.local_gateway.views import rule_of
 from kitden.model import CLIENTS, Change, ChangeState, Item, ItemKind, Scope, Step
@@ -150,7 +150,12 @@ def _map(change: Change | None, request: list[dict] | None, rows: int, inventory
     if not ids or (len(request) > 1 and not all(named)):
         return None
     by_id = {i.id: i for i in inventory.items}
-    found = {(str(by_id[i].kind), by_id[i].name) for i in ids if i in by_id}
+    # One of Codex's own skills has a card of its own on the Library's map.
+    found = {
+        ("built_in" if is_built_in(by_id[i]) else str(by_id[i].kind), by_id[i].name)
+        for i in ids
+        if i in by_id
+    }
     # Several rows name one item only when every id is still there and is that item.
     if len(found) > 1 or (len(request) > 1 and (ids - by_id.keys() or not found)):
         return None

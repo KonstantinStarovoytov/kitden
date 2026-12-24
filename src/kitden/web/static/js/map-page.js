@@ -3,6 +3,7 @@
 import { $, button, el } from "./dom.js";
 import { findChip } from "./map.js";
 import { animateTo, D, glide } from "./motion.js";
+import { isPanelOpen } from "./panel.js";
 import { go, state } from "./store.js";
 
 // The view switch (gateway-notes 7.1). `leaving`: the view that shows is on its way out. `drawing`:
@@ -94,10 +95,10 @@ function leaveThen(node, land) {
   animateTo(node, keyframes, { dur: 120, ease: "ease-in", fill: "forwards" }).then(done);
 }
 
-// The chip in the search box says how many blocks the search lights on the page shown (`found`, from
-// map.js shownFound; null for no search). It is a live region: its words are set only when they
-// change, so a redraw is quiet. The page draws it with each draw of the place, and the map when it
-// draws again in place, or turns a page.
+// The chip in the search box says how many blocks the search found (`found`; null for no search): on
+// the Gateway those on the page shown (map.js shownFound), in the Library those on any page. It is a
+// live region: its words are set only when they change, so a redraw is quiet. The page draws it with
+// each draw of the place, and the map when it draws again in place, or turns a page.
 export function drawChip(found) {
   const chip = $("#find-chip");
   const words = findChip(found) || "";
@@ -132,16 +133,52 @@ export function cut(a, b) {
   return part.right > part.left && part.bottom > part.top ? part : null;
 }
 
-export function revealMatch(place, box, text) {
+// `scroll` is false for a draw that opens an item: the item comes into view, not a match.
+// Lit cards decide; matched stacks only when no card is lit.
+export function revealMatch(place, box, text, { scroll = true } = {}) {
   if (!text) {
     revealed.key = "";
     return;
   }
   const key = `${place}\n${text}`;
   if (revealed.key === key || !box || !box.isConnected) return;
-  const lit = [...box.querySelectorAll(".block.found")];
+  const found = [...box.querySelectorAll(".block.found")];
+  const cards = found.filter((node) => !node.classList.contains("stack"));
+  const lit = cards.length ? cards : found;
   if (!lit.length) return;
   revealed.key = key;
-  if (lit.some((node) => seenPart(node))) return;
-  lit[0].scrollIntoView({ behavior: D(1) ? "smooth" : "auto", block: "center", inline: "nearest" });
+  if (!scroll || lit.some((node) => seenPart(node))) return;
+  toMiddle(lit[0]);
+}
+
+const toMiddle = (node) => node.scrollIntoView({ behavior: D(1) ? "smooth" : "auto", block: "center", inline: "nearest" });
+
+// The card an address opens (`node`) comes into view as a match does, unless the whole of it is
+// seen, and then beside floating Details.
+export function bringInSight(node) {
+  const box = node.getBoundingClientRect();
+  const seen = seenPart(node);
+  if (!seen || ["left", "right", "top", "bottom"].some((side) => seen[side] !== box[side])) toMiddle(node);
+  bringBeside(node.closest(".map"), node);
+}
+
+// Details float over the right of the map (panel.js). How far the map scrolls so a block whose
+// right edge is at `right` ends 16 px before their left edge at `left` (both in the window); 0
+// when it is clear of them.
+export function besideBy(right, left) {
+  return Math.max(0, Math.round(right + 16 - left));
+}
+
+export const floatingNow = () => isPanelOpen() && $("#drawer").classList.contains("floating");
+export const scrolls = () => (D(1) ? "smooth" : "instant");
+
+// A block or link of the map (`node`) that floating Details cover scrolls left into view beside
+// them; the map takes room at its right for that (`.beside`, style.css). For the selected one, and
+// for one that takes keyboard focus on the Gateway (focusBeside).
+export function bringBeside(box, node) {
+  if (!node || !floatingNow()) return;
+  const by = besideBy(node.getBoundingClientRect().right, $("#drawer").offsetLeft);
+  if (!by) return;
+  box.classList.add("beside");
+  box.scrollBy({ left: by, behavior: scrolls() });
 }

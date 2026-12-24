@@ -7,7 +7,7 @@
 import { checkControl } from "./chat-check.js";
 import { detailsCard, keepFrom, showInPreview, technical } from "./details.js";
 import { button, el, icon, joinWords, plural } from "./dom.js";
-import { loadLibraryFor } from "./library.js";
+import { readyLibrary } from "./library.js";
 import { SHOW_IN_CONTEXT } from "./library-details.js";
 import { animateTo, D, rise, riseHead, rollTo, STRIKE } from "./motion.js";
 import { closePanel, floatsAt, loadPanel, openPanel, panelState, redoChange, redoStands, undoChange } from "./panel.js";
@@ -469,7 +469,7 @@ async function checkAgain(id, detail = null) {
   if (detail || !same) drawChange(id, detail);
 }
 
-// The Gateway's map or the Library with the item the change touched selected; it opens its
+// The Gateway's map or the Library's with the item the change touched selected; it opens its
 // Details there. An item that is no longer there is said in Details.
 async function seeOnMap({ view, sel, gone }, status) {
   const selected = parseSel(sel);
@@ -478,8 +478,7 @@ async function seeOnMap({ view, sel, gone }, status) {
     return;
   }
   if (view === "library") {
-    await loadLibraryFor(libraryChoice(selected));
-    await goTo("library", selected);
+    if (await readyLibrary(libraryChoice(selected))) await goTo("library", selected);
   } else {
     await goTo("gateway", selected, { mode: "map" });
   }

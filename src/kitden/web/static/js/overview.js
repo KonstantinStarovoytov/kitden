@@ -9,7 +9,7 @@ import { revealSkills } from "./context.js";
 import { previewButton, syncTrayIn } from "./details.js";
 import { $, button, el, icon, joinWords, plural, reportError } from "./dom.js";
 import { SETUP_NOTE } from "./gateway-details.js";
-import { loadLibraryFor, noClients } from "./library.js";
+import { linkPress, noClients, readyLibrary } from "./library.js";
 import { copyText } from "./library-details.js";
 import { layoutTree, litFrom } from "./map.js";
 import { mapView } from "./map-view.js";
@@ -295,13 +295,13 @@ export function targetSel(target) {
   return target.view === "map" ? { kind: target.kind, name: target.name } : null;
 }
 
-// An item opens selected in the Library, which opens its Details. The tab is read first, so the
-// Library draws its rows inside the place change.
-async function follow(target) {
+// An item opens selected on the Library's map, or on its List (`list`), which opens its Details.
+// The Library is read first, so it draws inside the place change. `still`: the press, when it
+// waited for something else before.
+async function follow(target, { list = false, still } = {}) {
   const sel = targetSel(target);
   if (sel) {
-    await loadLibraryFor(libraryChoice(sel));
-    goTo("library", sel);
+    if (await readyLibrary(libraryChoice(sel), still)) await goTo("library", sel, list ? { mode: "list" } : {});
   } else {
     go(target.view);
   }
@@ -461,7 +461,9 @@ function fillNotes(list, lift) {
   getJson(`/api/findings${query({ project })}`).then((findings) => {
     const groups = noteGroups(findings.filter((x) => x.severity === "info"));
     page.notes = { project, groups };
-    if (had && JSON.stringify(had.map(noteSentence)) === JSON.stringify(groups.map(noteSentence))) return;
+    // A button opens the item of the group it was drawn from: other items or cards draw it again.
+    const drawn = (all) => JSON.stringify(all.map((g) => [noteSentence(g), g.first.items, g.first.cards]));
+    if (had && drawn(had) === drawn(groups)) return;
     list.replaceChildren(...noteRows(groups).map(rowNode));
     if (lift && !had) rise([...list.children], { step: 40 });
   }).catch(() => {
@@ -566,21 +568,39 @@ function noteNode(group) {
   return node;
 }
 
+// Where the group's items stand in its note: those of its name and kind.
+function placesOf({ first, name, kind }) {
+  const kinds = first.kinds || [];
+  return first.items.map((_, i) => i).filter((i) => first.names[i] === name && (kinds[i] || "") === (kind || ""));
+}
+
+const holds = (row, id) => Object.values(row.cells).some((cell) => (cell.items || []).includes(id));
+
 // The Library row a note names: the row that holds one of its note's items of that name and kind.
 // A note about several names (unknown on/off state) opens each name's own row.
 export function noteItemRow(group, rows) {
-  const { items, names } = group.first;
-  const kinds = group.first.kinds || [];
-  const mine = items.filter((_, i) => names[i] === group.name && (kinds[i] || "") === (group.kind || ""));
-  return rows.find((r) => Object.values(r.cells).some((cell) => (cell.items || []).some((id) => mine.includes(id)))) || null;
+  const mine = placesOf(group).map((i) => group.first.items[i]);
+  return rows.find((r) => mine.some((id) => holds(r, id))) || null;
+}
+
+// What a note opens: the card on the Library's map of its first item in that row, as the server
+// names it (by place: two items can have one id). With no card there, the row on the List (`list`).
+export function noteCard(group, rows) {
+  const row = noteItemRow(group, rows);
+  if (!row) return null;
+  const at = placesOf(group).find((i) => holds(row, group.first.items[i]));
+  const sel = parseSel((group.first.cards || [])[at]);
+  return sel ? { sel, list: false } : { sel: { kind: row.kind, name: row.lookup }, list: true };
 }
 
 // The note is about an item on this computer: select it and open it in the Library.
 async function showNote(group) {
+  const still = linkPress();
   if (!current("map")) await loadMap();
+  if (!still()) return;
   const map = current("map");
-  const row = noteItemRow(group, (map && map.rows) || []);
-  if (row) await follow({ view: "map", kind: row.kind, name: row.lookup });
+  const found = noteCard(group, (map && map.rows) || []);
+  if (found) await follow({ view: "map", ...found.sel }, { list: found.list, still });
   else toast("Could not find this item in the Library.");
 }
 

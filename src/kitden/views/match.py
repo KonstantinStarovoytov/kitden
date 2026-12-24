@@ -39,6 +39,35 @@ def plugin_at(path: str) -> str | None:
     return None
 
 
+def skill_places(folders: dict[str, Path]) -> dict[str, str]:
+    """The real path of each plugin's skills folder -> the plugin (the first that has it), from
+    catalog.plugin_folders."""
+    places: dict[str, str] = {}
+    for plugin, root in folders.items():
+        places.setdefault(os.path.realpath(root / "skills"), plugin)
+    return places
+
+
+def library_card(item: Item, places: dict[str, str], held: dict[str, dict]) -> str | None:
+    """The item's card on the Library's map, as the page's address names it: "skill:tidy", or
+    "part:superpowers@demo-market/skills/planning" for a plugin's skill, by its folder's name.
+    `places` is skill_places and `held` catalog.installed_inside. None when the map has
+    no card for it: a plugin the Claude account holds, or a skill its plugin's folder there lacks
+    (another installed version has it)."""
+    if item.kind is ItemKind.PLUGIN and item.scope is Scope.ACCOUNT:
+        return None
+    if is_built_in(item):
+        return f"built_in:{item.name}"
+    if item.kind is not ItemKind.SKILL or item.scope is not Scope.PLUGIN:
+        return f"{item.kind}:{item.name}"
+    # A linked skill is where its link is, not in the plugin the link may point into.
+    folder = Path(item.source.link_path or os.path.dirname(item.source.path or ""))
+    plugin = places.get(os.path.realpath(folder.parent)) or item.plugin or plugin_at(str(folder))
+    if plugin is None or folder.name not in held.get(plugin, {}).get("skills", ()):
+        return None
+    return f"part:{plugin}/skills/{folder.name}"
+
+
 def is_compared(item: Item) -> bool:
     """An entry of the client's own: a server the gateway holds, Kitden's own entry, an account
     item, the Desktop app's and one of Codex's own skills are not compared."""
@@ -151,3 +180,19 @@ def odd_sources(items: dict[str, list[Item]], copies: Copies | None = None) -> s
         for client, group in items.items()
     }
     return odd_ones({client: k for client, k in keys.items() if k})
+
+
+def other_skill(skill: dict, held: dict[str, list[Item]], copies: Copies) -> list[str]:
+    """The clients whose own skill of this name is not this plugin's skill (`skill`, a skill catalog
+    row): they share no files and no plugin. `held`: each client's items of that name. A part of
+    this plugin is this skill without reading its files."""
+    if skill["plugin"] is None:
+        return []
+    keys, out = None, []
+    for client, items in held.items():
+        if f"plugin:{skill['plugin']}" in frozenset().union(*map(plugin_keys, items)):
+            continue
+        keys = keys or catalog_keys(skill)
+        if keys.isdisjoint(frozenset().union(*(source_keys(i, copies) for i in items))):
+            out.append(client)
+    return out

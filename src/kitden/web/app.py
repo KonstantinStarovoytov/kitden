@@ -199,7 +199,7 @@ from kitden.update.install import MANUAL_COMMAND, Found, Install
 from kitden.update.run import Outcome, write_marker
 from kitden.update.run import upgrade as run_upgrade
 from kitden.views.after import after_words
-from kitden.views.catalog import catalog, market_servers
+from kitden.views.catalog import catalog, installed_inside, market_servers, plugin_folders
 from kitden.views.changes_view import came_back, change_entries, chat_check_of, chat_reach
 from kitden.views.chat_check import check_chat
 from kitden.views.chat_compare import Unavailable, compare_chats, reads_chats
@@ -229,6 +229,7 @@ from kitden.views.kit_sources import (
 from kitden.views.library import KINDS, LIST_SHOWS, SHOWS, library, library_list
 from kitden.views.library_map import cursor_imports, library_map
 from kitden.views.load_map import load_map, map_dict
+from kitden.views.match import library_card, skill_places
 from kitden.views.overview import overview
 from kitden.views.project_rows import ProjectRow, own_rule_paths, project_rows, row_dict
 from kitden.views.restarts_view import pending_restarts
@@ -1251,7 +1252,18 @@ def create_app(
         # The Overview's notes. A server outside the gateway is not a note: the Overview's card
         # counts the servers that can move in, and the Gateway shows every one outside.
         found = find_findings(state.inventory, project)
-        return JSONResponse([finding_dict(f) for f in found])
+
+        def named() -> list[dict]:
+            """Each finding with the Library card of each of its items (null: it has none)."""
+            places = skill_places(plugin_folders(adapters))
+            held = installed_inside(adapters)
+            return [
+                {**finding_dict(f), "cards": [library_card(i, places, held) for i in f.about]}
+                for f in found
+            ]
+
+        # In a thread: it reads the plugins' folders.
+        return JSONResponse(await asyncio.to_thread(named))
 
     # Read models for the redesigned page ------------------------------------------------
 

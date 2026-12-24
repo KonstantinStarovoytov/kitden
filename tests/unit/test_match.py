@@ -6,13 +6,13 @@ from dataclasses import replace
 from pathlib import Path
 
 from kitden.changes.server_entry import translate_entry
-from kitden.clients.base import file_source, marketplace_source, mcp_item
+from kitden.clients.base import file_source, marketplace_source, mcp_item, skill_items
 from kitden.model import Client, ClientStatus, Item, ItemKind, Scope, Source, SourceKind
 from kitden.views import match
 from kitden.views.findings import find_findings
 from kitden.views.inventory import Inventory
 from kitden.views.load_map import load_map
-from kitden.views.match import odd_ones, plugin_of, source_keys
+from kitden.views.match import library_card, odd_ones, plugin_of, skill_places, source_keys
 
 CLIENTS = ("claude_code", "codex", "cursor")
 
@@ -140,3 +140,118 @@ def test_a_plugins_skill_and_a_plain_folder_never_make_each_other_odd():
     # Two plugins, or two plain folders, still differ.
     assert odd_ones({"claude_code": plugin, "codex": frozenset({"d2", "plugin:q@m"})}) == {"codex"}
     assert odd_ones({"claude_code": frozenset({"d1"}), "codex": old}) == {"codex"}
+
+
+# The card of the Library's map an item is on, as the address names it ---------------------------
+
+SUPERPOWERS = "superpowers@demo-market"
+
+
+def _skill_file(folder, name):
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_text(f"---\nname: {name}\ndescription: Use it.\n---\n")
+    return folder
+
+
+def _plugin_root(home, plugin, version="7.0.0"):
+    name, _, market = plugin.partition("@")
+    return home / ".claude/plugins/cache" / market / name / version
+
+
+def _plugin_skills(root):
+    return skill_items(
+        "claude_code", root / "skills", Scope.PLUGIN, "claude_code", kind=SourceKind.PLUGIN
+    )
+
+
+def _held(folders):
+    """What `installed_inside` says of the skills: the names of their folders."""
+    return {
+        plugin: {"skills": sorted(p.parent.name for p in root.glob("skills/*/SKILL.md"))}
+        for plugin, root in folders.items()
+    }
+
+
+def test_a_card_of_its_own_is_named_by_its_kind_and_name(tmp_path):
+    _skill_file(tmp_path / ".claude/skills/tidy", "tidy")
+    (tidy,) = skill_items("claude_code", tmp_path / ".claude/skills", Scope.USER, "claude_code")
+    assert library_card(tidy, {}, {}) == "skill:tidy"
+    built_in = replace(tidy, client="codex", source=replace(tidy.source, kind=SourceKind.BUILT_IN))
+    assert library_card(built_in, {}, {}) == "built_in:tidy"
+    plugin = _item(ItemKind.PLUGIN, SUPERPOWERS, "/h/settings.json")
+    assert library_card(plugin, {}, {}) == f"plugin:{SUPERPOWERS}"
+    server = _item(ItemKind.MCP_SERVER, "docs", "/h/.mcp.json", scope=Scope.PLUGIN)
+    assert library_card(server, {}, {}) == "mcp_server:docs"
+
+
+def test_a_plugin_the_account_holds_has_no_card():
+    held = _item(ItemKind.PLUGIN, "Claude account", "/h/a", scope=Scope.ACCOUNT)
+    assert library_card(held, {}, {}) is None
+    # Kept on this computer too, with user scope: the map has it.
+    kept = _item(ItemKind.PLUGIN, "notes@synced", "/h/a", scope=Scope.USER)
+    assert library_card(kept, {}, {}) == "plugin:notes@synced"
+
+
+def test_a_plugins_skill_is_named_by_its_folder(tmp_path):
+    root = _plugin_root(tmp_path, SUPERPOWERS)
+    _skill_file(root / "skills/alias-folder", "planning")
+    folders = {SUPERPOWERS: root}
+    (skill,) = _plugin_skills(root)
+    assert skill.name == "planning"
+    card = f"part:{SUPERPOWERS}/skills/alias-folder"
+    assert library_card(skill, skill_places(folders), _held(folders)) == card
+
+
+def test_a_linked_skill_folder_keeps_the_links_name_and_its_own_plugin(tmp_path):
+    # The link in superpowers points into pr-review: the card is superpowers' part.
+    other = "pr-review@demo-market"
+    root, target = _plugin_root(tmp_path, SUPERPOWERS), _plugin_root(tmp_path, other)
+    real = _skill_file(target / "skills/real-name", "planning")
+    (root / "skills").mkdir(parents=True)
+    (root / "skills/linked").symlink_to(real)
+    (root / "skills/another").symlink_to(real)
+    folders = {other: target, SUPERPOWERS: root}
+    held = _held(folders)
+    assert held[SUPERPOWERS]["skills"] == ["another", "linked"]
+    both = _plugin_skills(root)
+    # One id for both links, a card for each.
+    assert both[0].id == both[1].id
+    assert {library_card(i, skill_places(folders), held) for i in both} == {
+        f"part:{SUPERPOWERS}/skills/another",
+        f"part:{SUPERPOWERS}/skills/linked",
+    }
+
+
+def test_a_plugin_outside_the_cache_is_known_by_its_folder(tmp_path):
+    root = tmp_path / "work/my-plugin"
+    _skill_file(root / "skills/outside-skill", "outside-skill")
+    (skill,) = _plugin_skills(root)
+    assert plugin_of(skill) is None
+    folders = {"my-plugin@demo-market": root}
+    card = "part:my-plugin@demo-market/skills/outside-skill"
+    assert library_card(skill, skill_places(folders), _held(folders)) == card
+    # The folder can be reached through a link.
+    (tmp_path / "link").symlink_to(root)
+    linked = {"my-plugin@demo-market": tmp_path / "link"}
+    assert library_card(skill, skill_places(linked), _held(linked)) == card
+
+
+def test_a_skill_only_the_second_installed_version_has_has_no_card(tmp_path):
+    first = _plugin_root(tmp_path, SUPERPOWERS)
+    second = _plugin_root(tmp_path, SUPERPOWERS, "6.0.0")
+    _skill_file(first / "skills/planning", "planning")
+    _skill_file(second / "skills/planning", "planning")
+    _skill_file(second / "skills/old-skill", "old-skill")
+    # A link of its own into another plugin is not that plugin's card.
+    other = _plugin_root(tmp_path, "pr-review@demo-market")
+    (second / "skills/shared").symlink_to(_skill_file(other / "skills/shared", "shared"))
+    folders = {SUPERPOWERS: first, "pr-review@demo-market": other}
+    cards = {
+        i.name: library_card(i, skill_places(folders), _held(folders))
+        for i in _plugin_skills(second)
+    }
+    assert cards == {
+        "old-skill": None,
+        "planning": f"part:{SUPERPOWERS}/skills/planning",
+        "shared": None,
+    }

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 globalThis.matchMedia = () => ({ matches: false });
 // Node before 21 has no navigator; details.js must load there too.
 delete globalThis.navigator;
-const { backToDetails, fileScopeWords, focusAfterBack, keepFrom, offerLabel, previewButton, scopeWords, switchNode, syncTray, techRows } = await import('../../src/kitden/web/static/js/details.js');
+const { backToDetails, detailsCard, fileScopeWords, focusAfterBack, keepFrom, offerLabel, previewButton, scopeWords, switchNode, syncTray, techRows } = await import('../../src/kitden/web/static/js/details.js');
 const { review } = await import('../../src/kitden/web/static/js/review.js');
 const { cancelTray, keyFor, onTray, takeOut, tray } = await import('../../src/kitden/web/static/js/tray.js');
 const { panelState } = await import('../../src/kitden/web/static/js/panel.js');
@@ -183,6 +183,7 @@ function trayPage() {
       get className() { return [...classes].join(' '); },
       set className(value) { classes.clear(); String(value).split(/\s+/).filter(Boolean).forEach((name) => classes.add(name)); },
       classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name), toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)), contains: (name) => classes.has(name) },
+      get children() { return made.childNodes.filter((child) => typeof child === 'object'); },
       get firstElementChild() { return made.childNodes[0] || null; },
       append(...nodes) { made.childNodes.push(...nodes); },
       setAttribute(name, value) { made.attributes[name] = String(value); },
@@ -285,6 +286,18 @@ test('a button in the tray says In preview', async () => {
     // Out of the tray, the button is back.
     await takeOut(keyFor(body));
     assert.deepEqual([words(remove), remove.attributes['aria-disabled']], ['Remove from Codex…', undefined]);
+  } finally {
+    await leaveTrayPage(page);
+  }
+});
+
+test("a card's warning is one callout, first in its body", async () => {
+  const page = trayPage();
+  try {
+    const facts = [{ label: 'State', value: 'On' }];
+    const classes = (card) => detailsCard({ kind: 'Skill', title: 'a', ...card })[1].children.map((node) => node.className);
+    assert.deepEqual(classes({ warning: 'Cursor loads it twice', facts }), ['callout', 'facts']);
+    assert.deepEqual(classes({ facts }), ['facts']);
   } finally {
     await leaveTrayPage(page);
   }

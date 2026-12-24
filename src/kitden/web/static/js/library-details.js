@@ -11,7 +11,7 @@ import { focusAfterStep, headTile, iconTile, lamp, openCard, pressOnce, projectC
 import { kitDetails, listSkill } from "./library.js";
 import { initLibraryAdd } from "./library-add.js";
 import { isClient, pairCounts } from "./library-compare.js";
-import { addBody, decidedHere, lampOf, letGoPair, libraryPair, libraryThing, onLibrarySelect } from "./library-map.js";
+import { addBody, copySay, decidedHere, lampOf, letGoPair, libraryPair, libraryThing, onLibrarySelect } from "./library-map.js";
 import { comparing, mirrorCard, mirrorTitle } from "./library-mirror.js";
 import { setTaskFix, taskFixes, taskKeys, unsureSkills } from "./library-tasks.js";
 import { copyBodies, offBodies, onBodies, removeBodies } from "./library-rules.js";
@@ -112,15 +112,18 @@ function loadsSay(item, { folder = "", noun = "it" } = {}) {
 // On in one client and off in another, it names both ("On in Cursor · Off in Claude Code"), so the
 // header never says On for a skill a client has off.
 // A skill set to Name only says Name only (`can.now`), not On. With All projects, a project whose own
-// settings turn it off is named: "On · Off in atlas" (`off_folders`).
+// settings turn it off is named: "On · Off in atlas" (`off_folders`). A client whose copy needs a
+// review (`item.review`) is always named, on or off, or with no line to the card, and the lamp is amber.
 function stateFact(item, c = {}) {
-  const look = lampOf(item);
+  const review = item.review || {};
+  const look = Object.keys(review).length ? "warn" : lampOf(item);
   const now = (item.can && item.can.now) || {};
-  const wordOf = (client) => (item.by[client] === "off" ? STATE_WORDS.off : SKILL_STATE_WORDS[now[client]] || STATE_WORDS.on);
-  const held = inOrder(Object.keys(item.by || {}).filter((client) => ["on", "off"].includes(item.by[client])));
-  const order = [STATE_WORDS.on, ...Object.values(SKILL_STATE_WORDS), STATE_WORDS.off];
+  const wordOf = (client) => (client in review ? STATE_WORDS.review : item.by[client] === "off" ? STATE_WORDS.off : SKILL_STATE_WORDS[now[client]] || STATE_WORDS.on);
+  const loads = Object.keys(item.by || {}).filter((client) => ["on", "off"].includes(item.by[client]));
+  const held = inOrder(new Set([...loads, ...Object.keys(review)]));
+  const order = [STATE_WORDS.on, ...Object.values(SKILL_STATE_WORDS), STATE_WORDS.review, STATE_WORDS.off];
   const kinds = [...new Set(held.map(wordOf))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
-  let words = kinds.length > 1 ? kinds.map((word) => `${word} in ${names(held.filter((client) => wordOf(client) === word)).join(", ")}`).join(" · ") : kinds[0] || LAMP_WORDS[look];
+  let words = kinds.length > 1 || kinds[0] === STATE_WORDS.review ? kinds.map((word) => `${word} in ${names(held.filter((client) => wordOf(client) === word)).join(", ")}`).join(" · ") : kinds[0] || LAMP_WORDS[look];
   const offIn = c.project ? {} : item.off_folders || {};
   const who = Object.keys(offIn).filter((client) => offIn[client].length);
   for (const client of inOrder(who)) words += ` · Off in ${joinWords(offIn[client])}${held.length > 1 ? ` for ${CLIENT_NAMES[client]}` : ""}`;
@@ -216,10 +219,18 @@ function rowsButton(label, bodies, look = "btn", goes = null) {
   return node;
 }
 
+// What a card warns about, as one sentence or two ("Cursor loads it 3 times. Same name, another
+// source."): its copies, then each reason for a review once. Null with neither.
+function warningOf(item) {
+  const says = Object.values(item.copies || {}).map(copySay);
+  return [...says, ...new Set(Object.values(item.review || {}))].join(". ") || null;
+}
+
 // The copies a client loads of one thing (`item.copies`, library_map.py `copy_choices`): each
 // copy's folder (a plugin's marketplace) and whose it is, and "Keep this one…" where the server
 // offers it (`keep`: the removals after which every client still has it), which adds those to the
-// tray. With none to keep, one line says why (`why`). Null with no copies.
+// tray. With none to keep, one line says why (`why`). With two clients each list has its line as its
+// head; one client's line is the card's warning. Null with no copies.
 const KEEP_ONE = "Keep this one…";
 // With a project picked, the copy all projects load is removed only from All projects: one line
 // says so where Details offer nothing to press.
@@ -244,7 +255,8 @@ function copiesNode(item, c = {}) {
       }
       rows.append(row);
     });
-    box.append(el("p", "muted", say), rows);
+    if (clients.length > 1) box.append(el("p", "muted", say));
+    box.append(rows);
     if (why) box.append(el("p", "muted", why));
   }
   const all = Object.values(copies).flatMap((one) => one.list);
@@ -435,7 +447,7 @@ export function pluginCard(item, c, { addStep = () => {}, commandsStep = () => {
   const more = [...removeActions(item), ...commandsAction(pluginEntries(item), commandsStep)];
   // Cursor's own plugin has no switch or Remove here: its Details say where it is changed.
   const cursorOnly = (item.by || {}).cursor && !(item.through || {}).cursor && !Object.keys(item.by).some((client) => client !== "cursor");
-  return { kind: KIND_WORDS.plugin, title: item.name, id: item.source, tile: kindTile("plugin"), facts, list: copiesNode(item, c), why: [loadsSay(item, c), item.note, item.no_switch, cursorOnly ? CURSOR_REMOVES : null].filter(Boolean).join(" "), actions, more, after: afterOf(projectLine(item, c), outsideLine(item, c)), technical: techOf([{ title: "Plugin id", summary: tech.id }, { title: "Plugin folder", path: tech.path }, { title: "Marketplace", summary: tech.marketplace }]) };
+  return { kind: KIND_WORDS.plugin, title: item.name, id: item.source, tile: kindTile("plugin"), warning: warningOf(item), copies: copiesNode(item, c), facts, why: [loadsSay(item, c), item.note, item.no_switch, cursorOnly ? CURSOR_REMOVES : null].filter(Boolean).join(" "), actions, more, after: afterOf(projectLine(item, c), outsideLine(item, c)), technical: techOf([{ title: "Plugin id", summary: tech.id }, { title: "Plugin folder", path: tech.path }, { title: "Marketplace", summary: tech.marketplace }]) };
 }
 
 // A plugin's switches, the one answer Library Details and Context's group header read (`only`: one
@@ -519,7 +531,7 @@ export function skillCard(item, c, { someStep = () => {}, addStep = () => {} } =
   if ((item.by || {}).cursor === "on") notes.push(NO_CURSOR_SWITCH);
   const why = [loadsSay(item, { folder: c.project ? c.folder : "", noun: "this skill" }), item.note, ...notes].filter(Boolean).join(" ");
   const after = afterOf(projectLine(item, c), outsideLine(item, c));
-  return { kind: KIND_WORDS.skill, title: item.name, id: item.source, tile: kindTile("skill"), facts, why, list: afterOf(copiesNode(item, c), switches), actions, more: removeActions(item), after, technical: techOf([{ title: "Skill file", path: (item.technical || {}).path }]) };
+  return { kind: KIND_WORDS.skill, title: item.name, id: item.source, tile: kindTile("skill"), warning: warningOf(item), copies: copiesNode(item, c), facts, why, list: switches, actions, more: removeActions(item), after, technical: techOf([{ title: "Skill file", path: (item.technical || {}).path }]) };
 }
 
 // A skill's switches for one project: "Turn off in this project…" and "Follow all projects…"
@@ -564,10 +576,11 @@ export function hookCard(item, c) {
   return { kind: KIND_WORDS.hook, title: item.name, id: item.source, tile: kindTile("hook"), facts, why: `${HOOKS_ONLY_SHOWN} ${EDIT_HOOK}`, technical: techOf([{ title: "Settings file", path: (item.technical || {}).path }]) };
 }
 
-// One framed list of items (tools.js's look): a tile, the name over a quiet line.
+// One framed list of items (tools.js's look): a tile, the name over a quiet line. `head` null: no
+// head over it.
 function itemList(head, rows) {
   const section = el("section", "tool-list");
-  section.append(el("h2", "sw-head", head));
+  if (head) section.append(el("h2", "sw-head", head));
   if (!rows.length) {
     section.append(el("p", "muted", "Nothing yet"));
     return section;
@@ -592,12 +605,24 @@ function itemLine(item) {
   return typeof item.count === "number" ? `Plugin · ${plural(item.count, "item", "items")}` : KIND_WORDS.plugin;
 }
 
+// The twin of views/words.py ACCOUNT_GROUP.
+const FROM_ACCOUNT = "From your Claude account";
+
 // A client: Kitden's words for it under its name, and what it loads: "Loads in every project" (or
-// "Loads in <folder>"), its plugins, skills and hooks.
+// "Loads in <folder>"), its plugins, skills and hooks; for Claude Code, then what the account keeps.
+// With a file that could not be read the callout says which, and the counts, the head and "Nothing
+// yet" are left out: they could be wrong.
 export function clientCard(id, c) {
   const client = c.answer.clients.find((one) => one.id === id) || { id, name: CLIENT_NAMES[id], words: "" };
+  const { unread, account } = client;
   const head = c.project ? `Loads in ${c.folder}` : "Loads in every project";
-  return { kind: "Client", title: client.name, id: client.words, tile: headTile(mark(id)), list: itemList(head, clientRows(id, c.answer)) };
+  const rows = clientRows(id, c.answer);
+  const sections = [];
+  if (rows.length || !unread) sections.push(itemList(unread ? null : head, rows));
+  if (account) sections.push(itemList(FROM_ACCOUNT, account.map(({ name, line }) => ({ kind: "plugin", name, line }))));
+  const list = sections.length ? el("div", "lists") : null;
+  if (list) list.append(...sections);
+  return { kind: "Client", title: client.name, id: unread ? null : client.words, tile: headTile(mark(id)), warning: unread ? unread.why : null, list };
 }
 
 function clientRows(id, answer) {
@@ -891,8 +916,13 @@ const STEPS = { add: addStep, some: someStep, commands: commandsStep };
 // The map selected something (`id`), let go (null), or drew another project in place (`follow`).
 // Letting go closes these Details (not a row's review: that belongs to the tray). In a narrow
 // window Details are the drawer over the map: a client and the pair open none, so a second client
-// can still be pressed; they close what is open, as letting go does.
-function heard(id, { follow = false } = {}) {
+// can still be pressed; they close what is open, as letting go does. Another address (`keep`)
+// closes the panel whatever it shows, and the selection stays: it is the new address's.
+function heard(id, { follow = false, keep = false } = {}) {
+  if (keep) {
+    closePanel({ focus: false, keepSelection: true });
+    return Promise.resolve();
+  }
   if (follow) return followProject(id);
   if (id && !(coversMap() && (id === "pair" || isClient(id)))) return showLibrary(id);
   const now = panelState.current;
