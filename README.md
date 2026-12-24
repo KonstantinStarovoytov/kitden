@@ -81,7 +81,7 @@ says first whether it needs a sign-in or a token.
   has the full list.
 - **Secrets Kitden keeps go to the macOS Keychain or your Linux keyring:** tokens you type,
   sign-ins, and the secrets of a server you move into the gateway. Moving a server back out
-  writes its secrets into that client's file; the preview says so.
+  writes its secrets into that client's file; the review says so first.
 - **Leaving is easy.** Plugins and skills you add live in each agent's own settings, and a server
   in the gateway moves back out. [How to stop using Kitden](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#stop-using-kitden).
 
