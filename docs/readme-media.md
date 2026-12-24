@@ -1,36 +1,49 @@
 # README media
 
-The README shows the logo, one bold question, the `kitden scan` command, the sample as a second
-way to try, part of what `scan` prints on that sample, and five parts: whether skills fit, the
-map, find and add, the gateway, and why it is safe. Then come the other features and how to
-start. Steps, privacy and limits live in the [guide](guide.md). Each part has a heading and a
-few plain sentences; the first four have a picture of the real page, with no caption.
+The README shows the logo, one bold question with a sentence under it, the `kitden demo`
+command, the `kitden scan` command for the reader's own setup, and five parts: which skills
+reached the chat, two clients side by side, a Kit for a teammate, the gateway's tools, and what
+Kitden changes. Then come the part for agents and how to start. Steps, privacy and limits live
+in the [guide](guide.md). Each part has a heading and a few plain sentences; the first four
+have a picture of the real page, with no caption.
 
 ## Scenes
 
 Each scene is in `docs/images/readme/`, in light and dark, cropped to the part of the page it
-is about, taken at 1.5 pixels per CSS pixel and shown at its CSS size or smaller (470 to
-860 px wide). They differ in look as in subject: three stills, then one animation.
+is about, taken at 1.5 pixels per CSS pixel and shown at 860 px wide. Two are stills and two
+are animations.
 
-- `library` (a PNG): the Library map, which agent loads which plugin and skill. The four
-  skills under "Your skills" start folded as a stack, as on the page. No pointer.
-- `context` (a PNG): Context for Claude Code, from the client tabs down to the groups of skills. The
-  last chat's skill list is over its limit, so four skills show only a name; the 1M window is
-  an estimate. Taken on the sample `kitden demo` opens (its medium size), so a reader who
-  runs the demo sees the same. No pointer.
-- `find` (a PNG): two add panels side by side, each cut to its own size with clear space
-  between. Left, a search for "mcp" in skills.sh: one skill is open with its description, and
-  two agents are ticked under Add to. Right, a search for "linear" in the MCP Registry:
-  Linear's own server is open with Sign in. Taken in a taller window (1280 by 1000), so the
-  panels show whole.
+- `context` (a PNG): Context for Claude Code, from the client tabs down to the two groups the
+  verdict names. The last chat's skill list is over its limit, so four skills show only a name;
+  the 1M window is an estimate. Taken on the sample `kitden demo` opens (its medium size), so a
+  reader who runs the demo sees the same. The built-in skills are below the picture. No pointer.
+- `compare` (a looping WebP): the Library map. Claude Code is pressed, then Codex; the map keeps
+  only what the two do not share and the Comparison panel opens. A plus in Codex's empty cell
+  picks superpowers, and the pointer rests on **Preview (1)**. It is not pressed: the tray and
+  the review would cover the map. Taken in a shorter window (1280 by 700), so the panel ends
+  inside the picture.
+- `kit` (a PNG): a Kit ready to send, on the Kits page. Codex's four skills stand by kind of
+  work and all are picked, with their files (**Include files** is on), and the Kit has a name,
+  "Atlas starter kit". **Share link** and **Download** are in the picture and are not pressed:
+  nothing is saved or shared. No pointer.
 - `tools` (a looping WebP): memory is in the gateway with its nine tools, and the two servers
   left outside are folded back into their stack. The three tools that delete are turned off on
   the map (each link's ×) and applied for every agent. Taken in a shorter window (1280 by
   780): the page can scroll from the start, so the map does not move a pixel when the tray
   opens.
-- `pick` (a looping WebP), for posts, not in the README: the servers outside the gateway start
-  as a stack. A press opens it, and Context7 (Cursor), memory (Claude Code) and playwright
-  (Codex) are picked with a band and dragged onto the lit gateway together.
+
+For posts, not in the README:
+
+- `library` (a PNG): the Library map, which agent loads which plugin and skill. The four
+  skills under "Your skills" start folded as a stack, as on the page. No pointer.
+- `find` (a PNG): two add panels side by side, each cut to its own size with clear space
+  between. Left, a search for "mcp" in skills.sh: one skill is open with its description, and
+  two agents are ticked under Add to. Right, a search for "linear" in the MCP Registry:
+  Linear's own server is open with Sign in. Taken in a taller window (1280 by 1000), so the
+  panels show whole.
+- `pick` (a looping WebP): the servers outside the gateway start as a stack. A press opens it,
+  and Context7 (Cursor), memory (Claude Code) and playwright (Codex) are picked with a band and
+  dragged onto the lit gateway together.
 
 Each animation ends on its key moment, holds it, and fades back to its start.
 
