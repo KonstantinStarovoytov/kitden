@@ -527,7 +527,7 @@ How to read it:
 
 ## Library
 
-113 cases with a test · 8 with no test yet.
+114 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -2258,7 +2258,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Add into a project</b> · 1</summary>
+<summary><b>Add into a project</b> · 2</summary>
 
 <details>
 <summary>L151. An add in a project goes into it</summary>
@@ -2273,6 +2273,23 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 2 | Press **Apply** | brandkit is in atlas's `.agents/skills`, not in `~/.agents/skills` |
 | 3 | Press **Undo** | It is in neither |
 | 4 | Open superpowers on atlas | Details say "Codex plugins are for all projects."; no **Add to** button |
+
+</details>
+<details>
+<summary>L152. A plugin's skills go to a client that cannot install it</summary>
+
+**Why:** a person could not give Claude Code or Codex the skills of a plugin only Cursor can install, or they would land in the wrong place<br>
+**Test:** `test_library_project_adds.py::test_a_plugins_skills_go_to_a_client_that_cannot_install_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library map on ui-kit; press **Add skills to Claude Code or Codex…**, tick **Claude Code**, then **Apply** | ui-components is in `~/.claude/skills`, not in `~/.agents/skills` |
+| 2 | Press **Undo** | It is gone |
+| 3 | Open ui-kit on atlas; press the same button, tick both, then **Show changes** | The review says "Adds to atlas only."; nothing is written |
+| 4 | Press **Apply all** | ui-components is in atlas's `.claude/skills` and `.agents/skills`, in no user folder |
+| 5 | Undo both | It is in neither |
+| 6 | Press ui-components on the map; press **Add to Claude Code or Codex…**, tick **Codex**, then **Apply** | It is in atlas's `.agents/skills` only |
 
 </details>
 

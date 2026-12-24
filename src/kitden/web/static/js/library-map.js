@@ -147,7 +147,8 @@ function clientLinks(item, to, clients) {
 
 // What a plugin holds, in the Inside column, each joined to it; the layout shows them while the
 // plugin is open. Past one more than a page they sit in a group named for the plugin, which pages
-// eight at a time. They have no state of their own: they follow their plugin.
+// eight at a time. They have no state of their own: they follow their plugin. `key` tells a skill
+// from a command of the same name.
 function insideParts(item, plugin) {
   const parts = INSIDE_KINDS.flatMap(([key, words, mark]) => ((item.inside || {})[key] || []).map((name) => ({ key, name, label: { icon: mark, words } })));
   const blocks = [];
@@ -156,7 +157,7 @@ function insideParts(item, plugin) {
     parent = `inside:${plugin.id}`;
     blocks.push({ id: parent, column: "inside", parent: plugin.id, kind: "group", name: item.name, pageName: cutName(item.name, INSIDE_NAME), icon: "puzzle", pageSize: INSIDE_PAGE, rowGap: LIBRARY_COLUMNS[2].rowGap, grows: true });
   }
-  for (const part of parts) blocks.push({ id: `part:${item.id}:${part.key}:${part.name}`, column: "inside", parent, kind: "part", name: part.name, label: part.label, ports: { left: true }, plugin: item, sel: { kind: "part", name: `${item.plugin}/${part.key}/${part.name}` }, grows: true });
+  for (const part of parts) blocks.push({ id: `part:${item.id}:${part.key}:${part.name}`, column: "inside", parent, kind: "part", key: part.key, name: part.name, label: part.label, ports: { left: true }, plugin: item, sel: { kind: "part", name: `${item.plugin}/${part.key}/${part.name}` }, grows: true });
   const links = parts.map((part) => ({ from: plugin.id, to: `part:${item.id}:${part.key}:${part.name}`, kind: "on" }));
   return { blocks, links };
 }
@@ -202,12 +203,12 @@ export function itemAt(model, selected) {
 }
 
 // Add `item` to one client, into `project` ("" for all projects): the same body as a cell's add
-// (library.js previewFor).
+// (library.js previewFor). A plugin that `takes` "skills" gives the client its skills, not itself.
 export function addBody(item, client, project = state.project) {
   const params = item.kind === "skill" ? { skill: item.skill } : { plugin: item.plugin };
   if (item.discovery) params.discovery = item.discovery;
   if (project) params.project = project;
-  return { action: INSTALLS[item.kind], targets: [{ client }], params };
+  return { action: item.takes === "skills" ? "plugin.skills" : INSTALLS[item.kind], targets: [{ client }], params };
 }
 
 // The tray rows the map draws: none once their change is applied (the page then reads the result),

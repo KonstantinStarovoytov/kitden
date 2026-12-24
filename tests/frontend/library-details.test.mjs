@@ -606,14 +606,21 @@ test("a plugin's card in a project does not promise it to Cursor", () => {
   assert.ok(details.pluginCard(SUPERPOWERS, atlas).why.includes('Cursor gets it through Claude Code.'));
 });
 
+// The map with Details of `id` open; a plugin opens before a thing inside it.
+async function openOn(sample, id, project = '') {
+  await reset();
+  const box = await showMap(sample, { project });
+  const inside = id.match(/^part:([^:]+):/);
+  for (const one of inside ? [`item:${inside[1]}`, id] : [id]) {
+    press(node(box, `block:${one}`));
+    await flush();
+  }
+}
 // Details of `id` with the add step open and Codex ticked, then `project` picked, its map not read
 // yet: the step is gone, its card is back, and its add opens nothing.
-async function stepThenProject(sample, from, project, id) {
-  await reset();
-  const box = await showMap(sample, { project: from });
-  press(node(box, `block:${id}`));
-  await flush();
-  press(node(drawer, 'action:Add to Codex…'));
+async function stepThenProject(sample, from, project, id, label = 'Add to Codex…') {
+  await openOn(sample, id, from);
+  press(node(drawer, `action:${label}`));
   await flush();
   press(node(drawer, 'tick:codex'));
   await flush();
@@ -627,7 +634,7 @@ async function stepThenProject(sample, from, project, id) {
   assert.ok(!node(drawer, 'tick:codex'), 'the ticks are gone at once');
   assert.equal(document.activeElement === picker, true, 'focus stays on the project picker');
   assert.deepEqual(panelState.current, { type: 'library', id });
-  press(node(drawer, 'action:Add to Codex…'));
+  press(node(drawer, `action:${label}`));
   await flush();
   assert.ok(!node(drawer, 'tick:codex'), 'no add before the new map is read');
   assert.equal(isPanelOpen(), true);
@@ -664,6 +671,137 @@ test('an open add step closes at once when the project changes', async () => {
   await stepThenProject(adds, 'atlas', 'web', 'item:s5');
   await mapComes(MEDIUM);
   assert.equal(isPanelOpen(), false);
+  state.project = '';
+  await reset();
+});
+
+// A plugin only Cursor can install, with one skill that works alone (library_map.py `_plugin_skills`).
+const UI_PART = { skill: 'ui-components@ui-kit@cursor-public', add: ['claude_code', 'codex'], not_here: {}, has: ['cursor'] };
+const uiKit = ({ part = {}, ...skills } = {}) => plugin('p9', 'ui-kit', {
+  plugin: 'ui-kit@cursor-public', source: 'cursor-public', by: { cursor: 'on' }, items: { cursor: ['cu-uk'] },
+  inside: { ...none, skills: ['ui-components'], commands: ['ui-components'], hooks: ['Stop'] }, count: 3, can: { add: [], not_here: {}, off: [] },
+  skills: { add: ['claude_code', 'codex'], not_here: {}, parts: { 'ui-components': { ...UI_PART, ...part } }, ...skills },
+});
+const withPlugin = (item) => ({ ...MEDIUM, groups: [{ ...MEDIUM.groups[0], items: [...MEDIUM.groups[0].items, item] }, ...MEDIUM.groups.slice(1)] });
+const ticks = (box) => walk(box).filter((n) => (n.dataset.focus || '').startsWith('tick:')).map((n) => [n.dataset.focus.slice(5), n.disabled, n.getAttribute('aria-label').split(', ')[1]]);
+const partOf = (item, key, name) => libraryTree(withPlugin(item)).blocks.find((b) => b.id === `part:${item.id}:${key}:${name}`);
+const ADD_SKILLS = 'Add skills to Claude Code or Codex…';
+const UI_ID = 'part:p9:skills:ui-components';
+
+test("a plugin's Details add its skills where the plugin cannot go", async () => {
+  await openOn(withPlugin(uiKit()), 'item:p9');
+  assert.deepEqual(labels(details.pluginCard(uiKit(), c())), [[ADD_SKILLS, true]]);
+  press(node(drawer, `action:${ADD_SKILLS}`));
+  await flush();
+  assert.deepEqual(panelState.current, { type: 'library', id: 'item:p9', step: 'skills' });
+  assert.ok(texts(drawer).includes('Plugin · ui-kit'));
+  assert.ok(texts(drawer).includes('Add skills from ui-kit to the clients you pick'));
+  assert.deepEqual(ticks(drawer), [['claude_code', false, 'Not added'], ['codex', false, 'Not added']]);
+  assert.equal(document.activeElement, node(drawer, 'tick:claude_code'));
+  for (const client of ['claude_code', 'codex']) {
+    press(node(drawer, `tick:${client}`));
+    await flush();
+  }
+  assert.deepEqual(tray.rows.map((r) => [r.body, r.note]), ['claude_code', 'codex'].map((client) => [{ action: 'plugin.skills', targets: [{ client }], params: { plugin: 'ui-kit@cursor-public' } }, null]));
+  assert.deepEqual(ticks(drawer).map((row) => row[2]), ['In preview', 'In preview']);
+  // The clients will not have the plugin: its card says nothing of the add.
+  assert.ok(!texts(node(map(), 'block:item:p9')).some((t) => t.includes('Preview')));
+  press(walk(drawer).find((n) => n.textContent === 'Done'));
+  await flush();
+  assert.equal(panelState.current.step, undefined);
+  assert.equal(document.activeElement, node(drawer, `action:${ADD_SKILLS}`));
+  await reset();
+  const nodes = details.addNodes(details.skillsOf(uiKit({ add: ['codex', 'cursor'] })), () => {});
+  assert.deepEqual(ticks(nodes[1]), [['codex', false, 'Not added'], ['cursor', false, 'Not added']]);
+});
+
+test('a plugin that one client can take whole and another only by its skills has both buttons', () => {
+  const card = details.pluginCard({ ...uiKit({ add: ['codex'] }), can: { add: ['claude_code'], not_here: {}, off: [] } }, c());
+  assert.deepEqual(labels(card), [['Add to Claude Code…', true], ['Add skills to Codex…', false]]);
+});
+
+test('a skill inside a plugin adds on its own', async () => {
+  for (const [project, extra, note] of [['', {}, null], ['atlas', { project: 'atlas' }, 'Adds to atlas only.']]) {
+    await openOn(withPlugin(uiKit()), UI_ID, project);
+    press(node(drawer, 'action:Add to Claude Code or Codex…'));
+    await flush();
+    assert.deepEqual(panelState.current, { type: 'library', id: UI_ID, step: 'add' });
+    assert.ok(texts(drawer).includes('Skill · ui-components'));
+    assert.ok(texts(drawer).includes('Add ui-components to the clients you pick'));
+    press(node(drawer, 'tick:codex'));
+    await flush();
+    assert.deepEqual(tray.rows.map((r) => [r.body, r.note]), [[{ action: 'skill.install', targets: [{ client: 'codex' }], params: { skill: UI_PART.skill, ...extra } }, note]]);
+    // The add has its preview card on the map, in the plugin's marketplace.
+    assert.ok(node(map(), `block:item:new:skill:${UI_PART.skill}`));
+  }
+  const card = details.partCard(partOf(uiKit(), 'skills', 'ui-components'), c());
+  assert.deepEqual(labels(card), [['Add to Claude Code or Codex…', true]]);
+  assert.equal(card.why, 'Follows its plugin.');
+  const refused = details.partCard(partOf(uiKit({ part: { add: ['claude_code'], not_here: { codex: CODEX_TRUST } } }), 'skills', 'ui-components'), c());
+  assert.equal(refused.why, `Follows its plugin. ${CODEX_TRUST}`);
+  // With a switch of its plugin: the add is first, and the switch words stay.
+  const on = { ...uiKit(), by: { claude_code: 'on' }, items: { claude_code: ['cc-uk'] }, can: { add: [], off: ['claude_code'] } };
+  const both = details.partCard(partOf(on, 'skills', 'ui-components'), c());
+  assert.deepEqual(labels(both), [['Add to Claude Code or Codex…', true], ['Turn off for all projects…', false]]);
+  assert.equal(both.why, "Follows its plugin. Its switch is ui-kit's, for the whole plugin.");
+  state.project = '';
+  await reset();
+});
+
+test('a command or a hook inside a plugin has no add', () => {
+  for (const [key, name] of [['commands', 'ui-components'], ['hooks', 'Stop']]) {
+    const part = partOf(uiKit(), key, name);
+    assert.equal(details.partItem(part), null);
+    assert.deepEqual(labels(details.partCard(part, c())), []);
+  }
+});
+
+test('a client that can take a part has a usable tick', async () => {
+  const off = { ...SUPERPOWERS, id: 'p9', by: { claude_code: 'off', cursor: 'off' }, inside: { ...none, skills: ['brainstorming'] }, can: { add: [], off: [], on: ['claude_code'] },
+    skills: { add: [], not_here: {}, parts: { brainstorming: { skill: 'brainstorming@superpowers@demo-market', add: ['codex', 'cursor'], not_here: {}, has: ['claude_code'] } } } };
+  await openOn(withPlugin(off), 'part:p9:skills:brainstorming');
+  press(node(drawer, 'action:Add to Codex or Cursor…'));
+  await flush();
+  assert.deepEqual(ticks(drawer), [['claude_code', true, 'Has it already'], ['codex', false, 'Not added'], ['cursor', false, 'Not added']]);
+  for (const client of ['codex', 'cursor']) {
+    press(node(drawer, `tick:${client}`));
+    await flush();
+  }
+  assert.deepEqual(tray.rows.map((r) => [r.body.action, r.body.targets[0].client]), [['skill.install', 'codex'], ['skill.install', 'cursor']]);
+  const rows = (item) => ticks(details.addNodes(details.partItem(partOf(item, 'skills', 'ui-components')), () => {})[1]);
+  await reset();
+  assert.deepEqual(rows(uiKit()), [['claude_code', false, 'Not added'], ['codex', false, 'Not added'], ['cursor', true, 'Has it already']]);
+  assert.deepEqual(rows(uiKit({ part: { add: ['claude_code'], has: ['codex', 'cursor'] } })), [['claude_code', false, 'Not added'], ['codex', true, 'Has it already'], ['cursor', true, 'Has it already']]);
+});
+
+test("a part's add step closes when the project changes", async () => {
+  for (const [id, label] of [[UI_ID, 'Add to Claude Code or Codex…'], ['item:p9', ADD_SKILLS]]) {
+    await stepThenProject(withPlugin(uiKit()), '', 'web', id, label);
+    // The new project's answer draws the card for that project; the row in the tray stays.
+    await mapComes(withPlugin(uiKit({ add: ['claude_code'], not_here: { codex: CODEX_TRUST }, part: { add: ['claude_code'], not_here: { codex: CODEX_TRUST } } })));
+    assert.deepEqual(panelState.current, { type: 'library', id });
+    assert.ok(!node(drawer, `action:${label}`));
+    assert.ok(node(drawer, `action:${label.replace(' or Codex', '')}`));
+    assert.ok(texts(drawer).some((t) => t.endsWith(CODEX_TRUST)));
+    assert.equal(tray.rows.length, 1);
+  }
+  state.project = '';
+  await reset();
+});
+
+test("with a project picked a plugin's skills go into it", async () => {
+  await openOn(withPlugin(uiKit()), 'item:p9', 'atlas');
+  press(node(drawer, `action:${ADD_SKILLS}`));
+  await flush();
+  press(node(drawer, 'tick:codex'));
+  await flush();
+  assert.deepEqual(tray.rows.map((r) => [r.body, r.note]), [[{ action: 'plugin.skills', targets: [{ client: 'codex' }], params: { plugin: 'ui-kit@cursor-public', project: 'atlas' } }, 'Adds to atlas only.']]);
+  const web = details.context(MEDIUM, 'web', 'web');
+  const refused = { ...uiKit({ add: ['claude_code'], not_here: { codex: CODEX_TRUST } }), can: { add: [], not_here: { codex: CODEX_TRUST }, off: [] } };
+  const card = details.pluginCard(refused, web);
+  assert.deepEqual(labels(card), [['Add skills to Claude Code…', true]]);
+  assert.equal(card.why.split(CODEX_TRUST).length, 2, card.why);
+  assert.deepEqual(labels(details.pluginCard(uiKit({ add: [] }), web)), []);
   state.project = '';
   await reset();
 });

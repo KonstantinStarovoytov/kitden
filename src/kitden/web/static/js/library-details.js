@@ -11,7 +11,7 @@ import { focusAfterStep, headTile, iconTile, lamp, openCard, pressOnce, projectC
 import { kitDetails, listSkill } from "./library.js";
 import { initLibraryAdd } from "./library-add.js";
 import { isClient, pairCounts } from "./library-compare.js";
-import { addBody, copySay, decidedHere, lampOf, letGoPair, libraryPair, libraryThing, onLibrarySelect } from "./library-map.js";
+import { addBody, copySay, decidedHere, lampOf, learnOffers, letGoPair, libraryPair, libraryThing, onLibrarySelect } from "./library-map.js";
 import { comparing, mirrorCard, mirrorTitle } from "./library-mirror.js";
 import { setTaskFix, taskFixes, taskKeys, unsureSkills } from "./library-tasks.js";
 import { copyBodies, offBodies, onBodies, removeBodies } from "./library-rules.js";
@@ -436,23 +436,39 @@ function takesNode(item, id) {
 
 // "Add to Codex…", or "Add to Claude Code or Codex…" when both can take it.
 export const addLabel = (clients) => `Add to ${names(clients).join(" or ")}…`;
+// "Add skills to <client>…": a plugin's skills, for the clients that cannot get the plugin itself.
+export const skillsLabel = (clients) => `Add skills to ${names(clients).join(" or ")}…`;
 
-// A plugin: State, Inside, Clients and Comes from; where it loads; "Add to <client>…" (a step to a
-// checklist, `addStep`), "Turn off for all projects…" and, in a project, "Turn off in this
-// project…"; its folder and its marketplace's source under Technical details. A plugin of the
-// Claude account adds its `note`: the app adds it, and where its switch is.
-export function pluginCard(item, c, { addStep = () => {}, commandsStep = () => {} } = {}) {
+// A plugin as a thing whose add is its skills (`item.skills`, library_map.py `_plugin_skills`).
+export const skillsOf = (item) => ({ ...item, takes: "skills", has: [], can: { add: item.skills.add } });
+
+// A skill inside a plugin as a thing with an add of its own, for the clients that lack that skill;
+// null for any other part, and for a skill that cannot work alone.
+export function partItem(block) {
+  const part = block.key === "skills" && block.plugin.skills?.parts[block.name];
+  return part ? { kind: "skill", name: block.name, skill: part.skill, has: part.has, can: { add: part.add, not_here: part.not_here } } : null;
+}
+
+// A plugin: State, Inside, Clients and Comes from; where it loads; "Add to <client>…" and "Add
+// skills to <client>…" (each a step to a checklist, `addStep` and `skillsStep`), "Turn off for all
+// projects…" and, in a project, "Turn off in this project…"; its folder and its marketplace's
+// source under Technical details. A plugin of the Claude account adds its `note`: the app adds it,
+// and where its switch is.
+export function pluginCard(item, c, { addStep = () => {}, skillsStep = () => {}, commandsStep = () => {} } = {}) {
   const inside = insideWords(item.inside);
   const facts = [stateFact(item, c), { label: "Inside", value: inside || "Not known", quiet: !inside }, clientsFact(item), comesFrom(item, c)];
   const actions = [];
   const adds = (item.can && item.can.add) || [];
   if (adds.length) actions.push({ label: addLabel(adds), run: addStep, primary: true });
+  const skills = item.skills || { add: [], not_here: {} };
+  if (skills.add.length) actions.push({ label: skillsLabel(skills.add), run: skillsStep, primary: !adds.length });
+  const refusals = new Set([...notHere(item), ...Object.values(skills.not_here)]);
   for (const one of pluginSwitches(item, c)) actions.push({ label: one.label, node: rowsButton(one.label, one.bodies, "btn", one.goes) });
   const tech = item.technical || {};
   const more = [...removeActions(item), ...commandsAction(pluginEntries(item), commandsStep)];
   // Cursor's own plugin has no switch or Remove here: its Details say where it is changed.
   const cursorOnly = (item.by || {}).cursor && !(item.through || {}).cursor && !Object.keys(item.by).some((client) => client !== "cursor");
-  return { kind: KIND_WORDS.plugin, title: item.name, id: item.source, tile: kindTile("plugin"), warning: warningOf(item), copies: copiesNode(item, c), facts, why: [loadsSay(item, c), item.note, item.no_switch, cursorOnly ? CURSOR_REMOVES : null, ...notHere(item)].filter(Boolean).join(" "), actions, more, after: afterOf(projectLine(item, c), outsideLine(item, c)), technical: techOf([{ title: "Plugin id", summary: tech.id }, { title: "Plugin folder", path: tech.path }, { title: "Marketplace", summary: tech.marketplace }]) };
+  return { kind: KIND_WORDS.plugin, title: item.name, id: item.source, tile: kindTile("plugin"), warning: warningOf(item), copies: copiesNode(item, c), facts, why: [loadsSay(item, c), item.note, item.no_switch, cursorOnly ? CURSOR_REMOVES : null, ...refusals].filter(Boolean).join(" "), actions, more, after: afterOf(projectLine(item, c), outsideLine(item, c)), technical: techOf([{ title: "Plugin id", summary: tech.id }, { title: "Plugin folder", path: tech.path }, { title: "Marketplace", summary: tech.marketplace }]) };
 }
 
 // A plugin's switches, the one answer Library Details and Context's group header read (`only`: one
@@ -492,15 +508,20 @@ function projectSwitchBodies(item, c) {
 }
 
 // A thing a plugin holds: Plugin, Kind, Source and Clients, and "Follows its plugin." It has no
-// switch (D25); in a project a skill has one quiet line that turns its plugin off there.
-export function partCard(block, c) {
+// switch (D25); in a project a skill has one quiet line that turns its plugin off there. A skill
+// that works alone has an add of its own (`addStep`).
+export function partCard(block, c, { addStep = () => {} } = {}) {
   const plugin = block.plugin;
   const tile = el("span", "fact-mark");
   tile.append(icon("puzzle", 13), el("span", null, plugin.name));
   const facts = [{ label: "Plugin", value: tile, text: plugin.name }, { label: "Kind", value: block.label.words }, { label: "Source", value: plugin.source }, clientsFact(plugin, { count: true })];
   // Its plugin's own switches, as on the plugin's Details and on Context (the switch is the plugin's).
-  const actions = pluginSwitches(plugin, c).map((one) => ({ label: one.label, node: rowsButton(one.label, one.bodies, "btn", one.goes) }));
-  return { kind: block.label.words, title: block.name, id: plugin.name, tile: iconTile(block.label.icon), facts, why: actions.length ? `${FOLLOWS} Its switch is ${plugin.name}'s, for the whole plugin.` : FOLLOWS, actions };
+  const switches = pluginSwitches(plugin, c).map((one) => ({ label: one.label, node: rowsButton(one.label, one.bodies, "btn", one.goes) }));
+  const item = partItem(block);
+  const adds = item ? item.can.add : [];
+  const actions = [...(adds.length ? [{ label: addLabel(adds), run: addStep, primary: true }] : []), ...switches];
+  const why = [FOLLOWS, switches.length ? `Its switch is ${plugin.name}'s, for the whole plugin.` : null, ...(item ? notHere(item) : [])].filter(Boolean).join(" ");
+  return { kind: block.label.words, title: block.name, id: plugin.name, tile: iconTile(block.label.icon), facts, why, actions };
 }
 
 // A skill's or a hook's one Source row: where it comes from ("Your skills"), and, where the picked
@@ -767,9 +788,9 @@ function cardOf(thing, c, id) {
   if (block.kind === "client") return clientCard(block.client, c);
   if (block.kind === "account") return accountCard(block);
   if (block.kind === "group") return marketplaceCard(block.group, { commandsStep: () => commandsStep(libraryWhere(id)) });
-  if (block.kind === "part") return partCard(block, c);
   const where = libraryWhere(id);
-  if (block.kind === "plugin") return pluginCard(block.item, c, { addStep: () => addStep(where), commandsStep: () => commandsStep(where) });
+  if (block.kind === "part") return partCard(block, c, { addStep: () => addStep(where) });
+  if (block.kind === "plugin") return pluginCard(block.item, c, { addStep: () => addStep(where), skillsStep: () => skillsStep(where), commandsStep: () => commandsStep(where) });
   if (block.kind === "skill") return skillSteps(block.item, c, where);
   return hookCard(block.item, c);
 }
@@ -836,14 +857,19 @@ function backFrom(where, label) {
   return () => Promise.resolve(where.show({ step: "back" })).then(() => focusAfterStep(`action:${label}`, "more"));
 }
 
-// "Add <name> to the clients you pick": one row per client that can take it or has it already
-// ("Has it already", off); Cursor is never a choice (D26: it gets plugins through Claude Code). Each
-// tick is one plugin.install row; a ticked row says "In preview".
+// "Add <name> to the clients you pick", or "Add skills from <name> …" (skillsOf): one row per client
+// that can take it, or has it already ("Has it already", off). Each tick is one row of the tray; a
+// ticked row says "In preview".
 export function addNodes(item, back) {
-  const has = (client) => Boolean((item.items || {})[client]);
-  // A skill can go to Cursor too (its own skills folder); a plugin cannot.
+  const adds = item.can.add;
+  const held = item.has || Object.keys(item.items || {});
+  // A client that can take it has a tick that works, whatever else it holds.
+  const has = (client) => held.includes(client) && !adds.includes(client);
+  // A skill can go to Cursor too (its own skills folder); a plugin cannot (D26: Cursor gets plugins
+  // through Claude Code), but its skills can, when `adds` says so.
   const choices = item.kind === "skill" ? ["claude_code", "codex", "cursor"] : ["claude_code", "codex"];
-  const clients = choices.filter((client) => item.can.add.includes(client) || has(client));
+  const clients = inOrder(new Set([...adds, ...choices.filter(has)]));
+  const title = item.takes === "skills" ? `Add skills from ${item.name} to the clients you pick` : `Add ${item.name} to the clients you pick`;
   const picks = el("div", "picks");
   picks.setAttribute("role", "group");
   picks.setAttribute("aria-label", "Clients");
@@ -855,7 +881,7 @@ export function addNodes(item, back) {
   body.append(el("p", "why", "Each client you tick waits in preview until Apply."), picks);
   const done = el("footer", "stack");
   done.append(button("Done", back, "btn"));
-  return [stepHead(`${KIND_WORDS[item.kind] || "Plugin"} · ${item.name}`, `Add ${item.name} to the clients you pick`, back), body, done];
+  return [stepHead(`${KIND_WORDS[item.kind] || "Plugin"} · ${item.name}`, title, back), body, done];
 }
 
 // A step in the panel: its nodes come in as the next step (`dir`), or drawn again in place (null);
@@ -875,20 +901,38 @@ function openStep(where, name, nodes, dir, focus, retire = null) {
 
 // An add is only for the project it was asked in: another project picked brings the card back at
 // once, from what it already holds (the List has no map answer then). Until the map of the new
-// project is read, the Library's add button opens nothing.
-function addStep(where, dir = "fwd") {
+// project is read, the Library's add button opens nothing. `itemOf(block)`: the thing to add, or
+// null when it is gone; `label`: the button that opened the step.
+function openAdds(where, name, itemOf, label, dir) {
   if (where.shown.type === "library" && !current("libraryMap")) return;
   const thing = where.find();
-  if (!thing) return closePanel({ focus: false });
-  const { item } = thing.block;
-  const nodes = addNodes(item, backFrom(where, addLabel(item.can.add)));
+  const item = thing && itemOf(thing.block);
+  if (!item) return closePanel({ focus: false });
+  const nodes = addNodes(item, backFrom(where, label(item.can.add)));
   const c = context(thing.answer);
   const { id } = where.shown;
   const retire = () => {
     panelState.current = where.shown;
     drawQuietly(() => openCard(cardOf(thing, c, id), where.shown, () => showLibrary(id)));
   };
-  return openStep(where, "add", nodes, dir, `tick:${item.can.add[0]}`, retire);
+  return openStep(where, name, nodes, dir, `tick:${item.can.add[0]}`, retire);
+}
+
+// "Add to <client>…" of a plugin, a skill or a skill inside a plugin. The map does not show the
+// last one as a card of its own, so it learns its name for the add's preview card.
+function addStep(where, dir = "fwd") {
+  const itemOf = (block) => {
+    if (block.item) return block.item;
+    const item = partItem(block);
+    if (item) learnOffers([{ id: item.skill, kind: "skill", name: item.name, marketplace: block.plugin.source }]);
+    return item;
+  };
+  return openAdds(where, "add", itemOf, addLabel, dir);
+}
+
+// "Add skills to <client>…" of a plugin.
+function skillsStep(where, dir = "fwd") {
+  return openAdds(where, "skills", ({ item }) => (item.skills ? skillsOf(item) : null), skillsLabel, dir);
 }
 
 // "Turn off <name> in the projects you pick": the Gateway's project checklist (D13), one row per
@@ -928,7 +972,7 @@ function commandsStep(where, dir = "fwd") {
 }
 
 // The steps a Details card goes to, by name, to draw one again in place.
-const STEPS = { add: addStep, some: someStep, commands: commandsStep };
+const STEPS = { add: addStep, skills: skillsStep, some: someStep, commands: commandsStep };
 
 // The map selected something (`id`), let go (null), or drew another project in place (`follow`).
 // Letting go closes these Details (not a row's review: that belongs to the tray). In a narrow
