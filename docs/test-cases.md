@@ -527,7 +527,7 @@ How to read it:
 
 ## Library
 
-108 cases with a test · 8 with no test yet.
+109 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -2168,7 +2168,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The map says what is so</b> · 1</summary>
+<summary><b>The map says what is so</b> · 2</summary>
 
 <details>
 <summary>L146. A card with a warning has an amber lamp</summary>
@@ -2185,6 +2185,22 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 4 | Put another brainstorming in `~/.agents/skills`; **Rescan**; press its card | Its lamp is amber; Details start with "Same name, another source."; State says "Needs review in Codex, Cursor" |
 | 5 | Close Details; press **Claude Code**, then **Codex** | brainstorming stays, amber, and says "Needs review in Codex" |
 | 6 | Open release-notes from the List, then from Context | Both times its Details say the warning once, above Cursor's copies |
+
+</details>
+
+<details>
+<summary>L147. A folded stack shows its warned card</summary>
+
+**Why:** a warning inside a folded stack would stay unseen until the stack is opened<br>
+**Test:** `test_library_says.py::test_a_folded_stack_shows_its_warned_card`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: release-notes in `~/.claude/skills`, `~/.cursor/skills` and `~/.agents/skills`, each with other text | — |
+| 2 | Open the Library map | The stack **Your skills** shows brandkit, code-review and, whole, release-notes with an amber lamp; a screen reader hears "release-notes: Cursor loads it 3 times, Needs review in Codex" |
+| 3 | Press **Claude Code** | Its own cards are in front, release-notes last; the stack's pill counts all of them |
+| 4 | Press Escape | The stack is as before, release-notes whole |
 
 </details>
 

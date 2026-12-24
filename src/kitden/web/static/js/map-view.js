@@ -646,10 +646,11 @@ export function mapView({ tile, onOpen, onSelect, onFold, onEmpty, onHover, link
     syncCount(item, counting ? block : null, open.has(place.id));
   }
 
-  // A stack's cards, and what it says, as `lit` (all that lights) leaves them.
+  // A stack's cards, and what it says, as `lit` (all that lights) and their warnings leave them.
   function fillStack(item, place, lit, byId) {
-    const front = stackFront(place, lit);
-    const said = stackSaid(place, front, (id) => byId.get(id)?.name || "");
+    const warnsOf = (id) => byId.get(id)?.warns || [];
+    const front = stackFront(place, lit, new Set(place.holds.filter((id) => warnsOf(id).length)));
+    const said = stackSaid(place, front, (id) => byId.get(id)?.name || "", warnsOf);
     item.node.title = said;
     item.node.setAttribute("aria-label", said);
     const words = stackKey(place, front, byId);

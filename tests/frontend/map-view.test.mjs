@@ -2202,6 +2202,27 @@ test('pointing at a client does the same, and another client changes the cards a
   assert.equal(n.getAttribute('aria-label'), 'Open Remote, 12: s0, s1, s2');
 });
 
+test('a stack shows its card with a warning whole, lamp and words, until the warning is gone', async () => {
+  const v = view();
+  const warned = { ...STACKED, blocks: STACKED.blocks.map((b) => (b.id === 's7' ? { ...b, lamp: 'warn', warns: ['Cursor loads it twice'] } : b)) };
+  const l = layoutTree(warned, { narrow: false });
+  await v.draw(warned, l, { motion: 'none' });
+  const n = v.node('stack:g:all');
+  const face = () => inside(n, '.stack-face')[0];
+  assert.deepEqual([shownNames(n), unlit(n), pill(n)], [['s0', 's1', 's7'], [false, false, false], ['+9']]);
+  assert.equal(inside(face(), '.lamp.warn').length, 1);
+  assert.equal(n.getAttribute('aria-label'), 'Open Remote, 12: s0, s1, s2. s7: Cursor loads it twice');
+  // Lit cards win while the pointer is on a client; then the warned card is back.
+  v.glance(PATH);
+  assert.deepEqual([shownNames(n), pill(n)], [['s0', 's5', 's6'], ['2 of 12']]);
+  v.glance(null);
+  assert.deepEqual([shownNames(n), pill(n)], [['s0', 's1', 's7'], ['+9']]);
+  await v.draw(STACKED, shelfAt([]), { motion: 'none' });
+  assert.deepEqual(shownNames(n), ['s0', 's1', 's2']);
+  assert.equal(inside(face(), '.lamp.warn').length, 0);
+  assert.equal(n.getAttribute('aria-label'), 'Open Remote, 12: s0, s1, s2');
+});
+
 test('a stack with none of the lit cards keeps its front and has no card marked', async () => {
   const v = view();
   await v.draw(STACKED, shelfAt(['g']), { motion: 'none', selected: 'c1', lit: new Set(['c1', 's0', 'c1>s0']) });

@@ -792,6 +792,30 @@ test('a lit stack says how many of its cards are on the path, and which ones it 
   assert.equal(said(['b', 'c', 'd', 'e']), 'Open Things. 4 of 5 linked: B, C, D and 1 more');
 });
 
+test('a card with a warning comes to the front of its stack, last of the cards that light or of all', () => {
+  const front = (lit, warns) => { const f = stackFront(pile('a', 'b', 'c', 'd', 'e'), new Set(lit), new Set(warns)); return [f.cards, f.words]; };
+  assert.deepEqual(front([], ['e']), [['a', 'b', 'e'], '']);
+  assert.deepEqual(front([], ['a']), [['b', 'c', 'a'], '']);
+  assert.deepEqual(front([], ['b', 'c', 'd', 'e']), [['b', 'c', 'd'], '']);
+  assert.deepEqual(front(['a', 'b'], ['e']), [['c', 'a', 'b'], '2 of 5']);
+  assert.deepEqual(front(['a', 'b', 'c', 'd'], ['d']), [['a', 'b', 'd'], '4 of 5']);
+});
+
+test('a stack says the warnings of the cards it shows, and how many more it holds', () => {
+  const said = (lit, warns) => {
+    const s = pile('a', 'b', 'c', 'd', 'e');
+    return stackSaid(s, stackFront(s, new Set(lit), new Set(Object.keys(warns))), (id) => id.toUpperCase(), (id) => warns[id] || []);
+  };
+  const twice = ['Cursor loads it twice'];
+  assert.equal(said([], { e: twice }), 'Open Things. E: Cursor loads it twice');
+  assert.equal(said([], { e: [...twice, 'Needs review in Codex'] }), 'Open Things. E: Cursor loads it twice, Needs review in Codex');
+  // E is not among the cards shown.
+  assert.equal(said(['a', 'b'], { e: twice }), 'Open Things. 2 of 5 linked: A, B');
+  assert.equal(said(['e'], { e: twice }), 'Open Things. 1 of 5 linked: E. E: Cursor loads it twice');
+  const review = ['Needs review in Codex'];
+  assert.equal(said([], { b: twice, c: review, d: twice, e: review }), 'Open Things. B: Cursor loads it twice. C: Needs review in Codex. D: Cursor loads it twice and 1 more');
+});
+
 test('a path moves no block and turns no page: the stacks of a page keep their place, cards and name', () => {
   const m = model(0, 12, FOLDS);
   const l = layoutTree(m, { spread: spreadOut(), pages: new Map([['group:outside', 1]]), ...WIDE });

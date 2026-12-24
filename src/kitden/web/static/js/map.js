@@ -146,26 +146,38 @@ function stackOfCards(group, role, cards, size) {
   return { id: `stack:${group.id}:${role}`, column: group.column, parent: group.id, kind: "stack", role, group: group.id, holds: cards.map((card) => card.id), more: Math.max(0, cards.length - STACK_SHOWS), firstH: cards[0].h, name };
 }
 
+// `n` of `ids`, in their order: those in `warns` are taken first and stand last, since the last card of
+// a stack is the whole one and shows its lamp.
+function warnedLast(ids, warns, n) {
+  const mine = ids.filter((id) => warns.has(id)).slice(0, n);
+  return [...ids.filter((id) => !warns.has(id)).slice(0, n - mine.length), ...mine];
+}
+
 // What a stack shows with `lit` lit: its first three cards; or, when it holds lit cards, those come to
 // the front in its order (the last of `cards` is the whole one, the strips are behind it), and cards
 // off the path fill what they leave, behind them. `lit`: the lit cards among `cards`; `count`: how many
 // of all its cards are lit; `words`: that count in words ("3 of 55"), "" when none is. The stack keeps
-// its size and its page.
-export function stackFront({ holds }, lit) {
+// its size and its page. The cards in `warns` (ids of cards with a warning) come first among the lit
+// ones, or among all with nothing lit (warnedLast).
+export function stackFront({ holds }, lit, warns = new Set()) {
   const mine = holds.filter((id) => lit.has(id));
-  if (!mine.length) return { cards: holds.slice(0, STACK_SHOWS), lit: new Set(), count: 0, words: "" };
+  if (!mine.length) return { cards: warnedLast(holds, warns, STACK_SHOWS), lit: new Set(), count: 0, words: "" };
   const shows = Math.min(STACK_SHOWS, holds.length);
-  const front = mine.slice(0, shows);
+  const front = warnedLast(mine, warns, shows);
   const behind = holds.filter((id) => !lit.has(id)).slice(0, shows - front.length);
   return { cards: [...behind, ...front], lit: new Set(front), count: mine.length, words: `${mine.length} of ${holds.length}` };
 }
 
 // What a stack says with that front (`nameOf(id)` names a card): its own words, and how many of its
-// cards are lit and which ("Open Your skills, 55: a, b, c. 2 of 55 linked: x, y").
-export function stackSaid(stack, front, nameOf) {
-  if (!front.count) return stack.name;
-  const more = front.count - front.lit.size;
-  return `${stack.name}. ${front.words} linked: ${[...front.lit].map(nameOf).join(", ")}${more ? ` and ${more} more` : ""}`;
+// cards are lit and which ("Open Your skills, 55: a, b, c. 2 of 55 linked: x, y"); then what each card
+// it shows warns about (`warnsOf(id)`: its phrases), and how many more it holds with a warning.
+export function stackSaid(stack, front, nameOf, warnsOf = () => []) {
+  const andMore = (n) => (n ? ` and ${n} more` : "");
+  const linked = front.count ? `. ${front.words} linked: ${[...front.lit].map(nameOf).join(", ")}${andMore(front.count - front.lit.size)}` : "";
+  const warned = (ids) => ids.filter((id) => warnsOf(id).length);
+  const shown = warned(front.cards);
+  const warns = shown.length ? `. ${shown.map((id) => `${nameOf(id)}: ${warnsOf(id).join(", ")}`).join(". ")}${andMore(warned(stack.holds).length - shown.length)}` : "";
+  return `${stack.name}${linked}${warns}`;
 }
 
 // The children a block shows: a group's always, any other block's only while it is open. A group

@@ -12,6 +12,7 @@ from tests.browser.conftest import wait_until
 from tests.browser.test_library_address import card, close, open_map, opened, rescan
 from tests.browser.test_library_compare import client, details, pair_card, settled
 from tests.browser.test_limit_line import open_context
+from tests.browser.test_map_stacks import cards, let_go
 from tests.unit.test_context_view import skill
 
 pytestmark = pytest.mark.browser
@@ -66,6 +67,34 @@ def test_a_card_with_a_warning_has_an_amber_lamp(page, demo):
     expect(details(page).get_by_role("note").first).to_contain_text(SAYS)
     one_warning(page)
     expect(state(page)).to_have_text("On in Claude Code, Cursor · Needs review in Codex")
+
+
+def test_a_folded_stack_shows_its_warned_card(page, demo):
+    open_map(page)
+    node = page.locator(YOURS)
+    mark = node.locator(".stack-face .mark")
+
+    def warned_in_front() -> None:
+        wait_until(
+            lambda: [c["name"] for c in cards(node)] == ["brandkit", "code-review", NAME],
+        )
+        expect(mark).to_have_class(AMBER)
+        expect(node).to_have_accessible_name(
+            re.compile(f"{NAME}: Cursor loads it 3 times, Needs review in Codex$")
+        )
+
+    warned_in_front()
+    answer = page.evaluate("fetch('/api/library-map').then((answer) => answer.json())")
+    items = next(g for g in answer["groups"] if g["key"] == "skills")["items"]
+    mine = [item["name"] for item in items if item["by"].get("claude_code") == "on"]
+    client(page, "claude_code").click()
+    expect(node.locator(".stack-pill")).to_have_text(f"{len(mine)} of {len(items)}")
+    lit = [c["name"] for c in cards(node) if not c["dim"]]
+    # Its own cards, the warned one last among them.
+    assert lit == [*[name for name in mine if name != NAME][:2], NAME]
+    let_go(page, "claude_code")
+    expect(node.locator(".stack-pill")).to_have_text(f"+{len(items) - 3}")
+    warned_in_front()
 
 
 def test_a_review_the_list_shows_is_amber_on_the_map(page, demo):
