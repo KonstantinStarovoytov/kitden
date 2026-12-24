@@ -598,7 +598,7 @@ def _unread(places: list, client: str, home: Path | None) -> dict | None:
         for path, name in zip(paths, names, strict=True)
     ]
     return {
-        "words": CLIENT_UNREAD.format(names[0] + more)[:-1],
+        "words": CLIENT_UNREAD.format(names[0] + more).removesuffix("."),
         "why": " ".join(CLIENT_UNREAD.format(name) for name in said),
     }
 

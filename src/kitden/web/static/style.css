@@ -1737,7 +1737,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-switch { justify-self: start; }
 .skill-switches { display: grid; gap: 10px; }
 /* The copies one client loads (library-details.js copiesNode): a folder each, "Keep this one…" beside. */
-.copies { display: grid; gap: 6px; margin-bottom: 12px; }
+.copies { display: grid; gap: 6px; }
 .copies p { margin: 0; }
 .copy-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .copy-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

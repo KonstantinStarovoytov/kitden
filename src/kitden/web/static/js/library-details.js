@@ -11,7 +11,7 @@ import { focusAfterStep, headTile, iconTile, lamp, openCard, pressOnce, projectC
 import { kitDetails, listSkill } from "./library.js";
 import { initLibraryAdd } from "./library-add.js";
 import { isClient, pairCounts } from "./library-compare.js";
-import { addBody, decidedHere, lampOf, letGoPair, libraryPair, libraryThing, onLibrarySelect } from "./library-map.js";
+import { addBody, copySay, decidedHere, lampOf, letGoPair, libraryPair, libraryThing, onLibrarySelect } from "./library-map.js";
 import { comparing, mirrorCard, mirrorTitle } from "./library-mirror.js";
 import { setTaskFix, taskFixes, taskKeys, unsureSkills } from "./library-tasks.js";
 import { copyBodies, offBodies, onBodies, removeBodies } from "./library-rules.js";
@@ -222,7 +222,7 @@ function rowsButton(label, bodies, look = "btn", goes = null) {
 // What a card warns about, as one sentence or two ("Cursor loads it 3 times. Same name, another
 // source."): its copies, then each reason for a review once. Null with neither.
 function warningOf(item) {
-  const says = Object.values(item.copies || {}).map((one) => one.say.replace(/:$/, ""));
+  const says = Object.values(item.copies || {}).map(copySay);
   return [...says, ...new Set(Object.values(item.review || {}))].join(". ") || null;
 }
 

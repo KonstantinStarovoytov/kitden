@@ -411,6 +411,8 @@ export function drawSoon(run, { frame = requestAnimationFrame, wait = 120 } = {}
 // reading order, and one ×. aimAgain() has the × say again what it does, as the hooks say now.
 // A non-empty `lit` (the blocks and "from>to" links on the path of the selection) dims all else; a
 // stack on the path brings its lit cards to its front and counts them (map.js stackFront).
+// A stack whose own id is in `found` brings its matches to the front and its pill counts them; a
+// caller that passes no stack id, as the Gateway, keeps its stacks as they were.
 // When `selected` is a block, each lit link that is not a bypass line gets an accent line, in 180 ms;
 // letting go takes it away in 160 ms. When `selected` is a link's key, that link is picked: it keeps
 // its × and gets no accent line. glance(lit | null) lights a path the same way with no accent line,

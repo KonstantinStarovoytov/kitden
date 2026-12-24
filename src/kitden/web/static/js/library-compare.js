@@ -3,6 +3,7 @@
 // library-map.js asks the server and draws. What differs is the server's rule alone
 // (views/library.py `differs`): the page never decides that two cells differ. keepTree keeps the
 // map's tree for one task the same way.
+import { STATE_WORDS } from "./words.js";
 
 const CLIENT = "client:";
 const ITEM = "item:";
@@ -60,7 +61,7 @@ const WORDS = { off: "Off in", unk: "Not known in" };
 export function pairWords(entry, pair, names, review = {}) {
   for (const blockId of pair) {
     const client = clientOf(blockId);
-    const words = client in review ? "Needs review in" : WORDS[(entry.cells[client] || {}).state];
+    const words = client in review ? `${STATE_WORDS.review} in` : WORDS[(entry.cells[client] || {}).state];
     if (words) return `${words} ${names[client]}`;
   }
   return entry.inside ? "Differs inside" : null;

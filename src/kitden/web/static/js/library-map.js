@@ -86,15 +86,15 @@ export function lampOf(item) {
   return states.includes("unknown") ? "unk" : "off";
 }
 
+// The server's line about copies, without the colon that leads to their list.
+export const copySay = (one) => one.say.replace(/:$/, "");
+
 // What an item's card warns about: what a client loads more than once, in the server's words, then
 // each client whose copy needs a review. [] with neither.
 export const warnsOf = (item) => [
-  ...Object.values(item.copies || {}).map((one) => one.say.replace(/:$/, "")),
+  ...Object.values(item.copies || {}).map(copySay),
   ...Object.keys(item.review || {}).map((client) => `${STATE_WORDS.review} in ${CLIENT_NAMES[client]}`),
 ];
-
-// Each card has one name in the address, `sel: { kind, name }`, from its own data only: a neighbour
-// or a new order never changes it. A preview card has none.
 
 // A client with a file that could not be read says which in place of its counts, and has the amber
 // lamp; its `state` stays On, Off or Unknown.
@@ -123,6 +123,8 @@ function itemBlock(item, group) {
   return block;
 }
 
+// Each card has one name in the address, `sel: { kind, name }`, from its own data only: a neighbour
+// or a new order never changes it. A preview card has none.
 // An item's name in the address: a plugin's full id, else its own name. A skill built into Codex has
 // a kind of its own, since it can stand beside your skill of the same name.
 function itemSel(item, group) {
@@ -485,7 +487,7 @@ export function letGoForAddress(next) {
 }
 
 // Draws the Map under the page head (`head`, library.js): the scope bar, the map and the hint line,
-// and the filter in the top search box. It returns what the top search lights, for the chip
+// and the filter in the top search box. It returns every match on any page, for the chip
 // (chipFound), or null.
 // `switched`: Map | List brought it, so it comes in as one piece instead of its entrance. `rows`:
 // the List's plain rows of the project shown, which the filter reads (null while they are read).
