@@ -14,6 +14,9 @@ What Kitden does today and what comes next. Ideas and bugs:
   open it on the map (#405).
 - **The Library map says what needs a look:** an amber dot marks a skill that loads twice or needs a
   review and a client whose file could not be read, and a search counts every match (#406).
+- **Codex lists of names only read right:** Codex 0.176.0 and later sends no skill descriptions by
+  default. Context, the Overview and `kitden scan` say so, and warn only when a skill was left out
+  (#N).
 
 ### 2.1.0
 
@@ -1167,8 +1170,6 @@ Left for later in the alignment plan's phase notes:
 - A living map with connected comparison and access views, as designed in `design/kitden.pen`;
   prototype and test it before implementation.
 - A shared setup for a small team.
-- Codex's `omit_skill_descriptions` setting: a list of names only by choice should not read as
-  descriptions removed by the limit. Needs its own words on the page.
 - Codex's `skill_catalog_deltas` setting: the list comes in parts over the chat (new and changed
   skills only) with one limit for the whole chat, so Kitden would join the parts and count
   again. Once a real log shows it.

@@ -182,8 +182,11 @@ in this browser.
 
 Every chat starts with the list of your skills, and that list has a small limit: 1% of the
 context window in Claude Code (or the share your settings set), 2% in Codex. Past it, Claude Code
-sends some skills by name only, and Codex shortens descriptions and then leaves skills out. The
-agent may never reach for those skills.
+sends some skills by name only, and Codex leaves skills out. The agent may never reach for those
+skills.
+
+Codex 0.176.0 and later lists skills by name only by default. Kitden says so and checks that no
+skill is left out. With descriptions turned back on, Codex shortens them first.
 
 Open **Context**. For Claude Code and Codex it reads the log of a chat and says how many skills
 went in whole: your last chat in the picked project, else the latest chat there that an agent, a
