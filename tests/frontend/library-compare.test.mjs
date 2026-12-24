@@ -92,6 +92,16 @@ test('differing keeps each item of every group and marks one that differs only i
   assert.deepEqual(diff.get('2').cells, { claude_code: cell('on'), codex: cell('none') });
 });
 
+test('differing keeps what the pair can add, and why a project cannot take the rest', () => {
+  const offer = { key: '2:codex', to: 'codex' };
+  const cells = { claude_code: cell('on'), codex: cell('none') };
+  const diff = differing(answerOf([
+    { id: '1', kind: 'plugin', cells, mirror_held: 'Codex plugins are for all projects.' },
+    { id: '2', kind: 'skill', cells, mirror: offer },
+  ]), [CC, CX]);
+  assert.deepEqual([...diff.values()].map((entry) => [entry.mirror, entry.held]), [[undefined, 'Codex plugins are for all projects.'], [offer, undefined]]);
+});
+
 test('an item kept for a cell from the last good read does not say it differs inside', () => {
   const stale = { state: 'on', stale_at: '2026-12-18T10:00:00' };
   const diff = differing(answerOf([

@@ -387,8 +387,8 @@ export function pressLibraryAdd(node) {
 // `fn("pair")` while two clients are compared and no card is open, `fn(null)` once nothing at all
 // is selected, and `fn(id or null, { follow: true })` once another project is drawn in place: the
 // same selection, or null when that project does not have it. With a pair on and no card open, the
-// pair's answer or another project sends `fn("pair", { follow: true })`: the pair's open Details
-// draw again. `fn(null, { keep: true })` when another address is followed (letGoForAddress).
+// pair's answer, another project or its failed read sends `fn("pair", { follow: true })`: the pair's
+// open Details draw again. `fn(null, { keep: true })` when another address is followed (letGoForAddress).
 let selectHook = null;
 export function onLibrarySelect(fn) {
   selectHook = fn;
@@ -410,10 +410,14 @@ function writeName() {
   if (!sameSel(selected, state.selected)) setState({ selected });
 }
 
-// The two clients compared on the map, for Details: `{ pair, diff, model }` (diff null while the
-// answer is read; model the tree drawn), or null.
+// The two clients compared on the map, for Details: `{ pair, diff, model, failed }`, or null. `diff`
+// is null while the answer for the project picked is read: the one drawn can be another project's.
+// `failed`: that project's map could not be read and there is none. `model`: the tree drawn.
 export function libraryPair() {
-  return onMap.view && onMap.pair ? { pair: onMap.pair, diff: onMap.diff, model: onMap.model } : null;
+  if (!onMap.view || !onMap.pair) return null;
+  const diff = onMap.compared === compareNow() ? onMap.diff : null;
+  const failed = !current("libraryMap") && Boolean(currentError("libraryMap"));
+  return { pair: onMap.pair, diff, model: onMap.model, failed };
 }
 
 // The List opens the same Details as the map: `id` is a block id of the map's tree (a row's), or
@@ -503,7 +507,10 @@ export function renderLibraryMap(main, { head, again = false, switched = false, 
   if (scope) main.append(scope);
   riseHead(head, null, scope, { again });
   if (!answer) {
-    main.append(currentError("libraryMap") ? banner("the library map", retry) : skeleton("card", 2));
+    const failed = currentError("libraryMap");
+    main.append(failed ? banner("the library map", retry) : skeleton("card", 2));
+    // The pair's open Details say it too.
+    if (failed && onMap.pair && !onMap.selected) tell("pair", { follow: true });
     return null;
   }
   setHint(MAP_HINT);

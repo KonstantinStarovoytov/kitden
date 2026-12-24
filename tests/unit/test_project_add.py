@@ -9,7 +9,7 @@ from starlette.testclient import TestClient
 
 from kitden.discovery import Discovery, row_key
 from kitden.views.inventory import build_inventory
-from kitden.views.words import SHARED_PLACE
+from kitden.views.words import CODEX_PROJECT, PROJECT_TRUST, SHARED_PLACE
 from kitden.web.app import create_app
 from tests.conftest import make_home, write_cursor_fixture_state
 from tests.unit.test_api_kits import outside_kitden
@@ -674,3 +674,63 @@ def test_a_plugins_skills_skip_what_the_project_has(client):
         assert (tidy.parent / "brainstorming").is_dir()
     assert not (tidy.parent / "brainstorming").exists()
     assert (tidy / "SKILL.md").read_text() == HOUSE
+
+
+def test_the_pair_answer_says_what_the_project_cannot_take(tmp_path):
+    pair = [{"client": "claude_code"}, {"client": "codex"}]
+    changed = (422, {"detail": "The comparison changed. Compare the clients again."})
+
+    def compared(page, project=None):
+        """The rows the pair can fill, and those it cannot, by name."""
+        params = {"show": "diff", "pair": "1", "hidden": "cursor"}
+        if project:
+            params["project"] = project
+        answer = page.get("/api/library-list", params=params)
+        assert answer.status_code == 200
+        rows = [item for group in answer.json()["groups"] for item in group["items"]]
+        assert not any("mirror" in row and "mirror_held" in row for row in rows)
+        goes = {row["name"]: row["mirror"] for row in rows if "mirror" in row}
+        held = {row["name"]: row["mirror_held"] for row in rows if "mirror_held" in row}
+        return answer.json()["missing"], goes, held
+
+    def preview(page, project, keys):
+        body = {
+            "action": "project.align",
+            "targets": pair,
+            "params": {"project": project, "chosen": keys},
+        }
+        return page.post("/api/changes/preview", json=body, headers=POST)
+
+    with demo_page(tmp_path / "demo") as page:
+        until(lambda: scan_done(page))
+        atlas = pid(page, str(page.home / "work/atlas"))
+        website = pid(page, str(page.home / "work/website"))
+        _, goes, held = compared(page)
+        assert held == {}
+        old = goes["superpowers"]["key"]
+
+        missing, goes, held = compared(page, website)
+        trust = PROJECT_TRUST.format(name="website")
+        assert missing is True
+        assert held == {"brandkit": trust, "release-notes": trust}
+        assert goes
+        assert {offer["to"] for offer in goes.values()} == {"claude_code"}
+
+        missing, goes, held = compared(page, atlas)
+        assert missing is True
+        assert held == {"superpowers": CODEX_PROJECT}
+        good = [offer["key"] for offer in goes.values()]
+        assert {offer["to"] for offer in goes.values()} == {"claude_code", "codex"}
+        assert _said(preview(page, atlas, [old])) == changed
+        assert _said(preview(page, atlas, [*good, old])) == changed
+
+        made = preview(page, atlas, good)
+        assert made.status_code == 200, made.text
+        steps = made.json()["steps"]
+        assert {step["scope"] for step in steps} == {"project"}
+
+        # The copies that could go are there: only what atlas cannot take is left.
+        applied = page.post(f"/api/changes/{made.json()['id']}/apply", headers=POST).json()
+        assert applied["state"] == "verified", applied.get("error")
+        assert compared(page, atlas) == (True, {}, {"superpowers": CODEX_PROJECT})
+        assert _said(preview(page, atlas, [old])) == changed

@@ -9,7 +9,7 @@ import { $, button, el, icon, joinWords, plural } from "./dom.js";
 import { detailsCard, IN_PREVIEW, previewLook } from "./details.js";
 import { focusAfterStep, headTile, iconTile, lamp, openCard, pressOnce, projectChecklist, stepHead, tickRow, tiles } from "./gateway-details.js";
 import { kitDetails, listSkill } from "./library.js";
-import { initLibraryAdd } from "./library-add.js";
+import { initLibraryAdd, MAP_UNREAD } from "./library-add.js";
 import { isClient, pairCounts } from "./library-compare.js";
 import { addBody, copySay, decidedHere, lampOf, learnOffers, letGoPair, libraryPair, libraryThing, onLibrarySelect } from "./library-map.js";
 import { comparing, mirrorCard, mirrorTitle } from "./library-mirror.js";
@@ -685,15 +685,16 @@ export function connectionCard({ from, to }, c) {
 
 // Two clients compared on the map: their names around a quiet arrow (a screen reader hears
 // "Claude Code and Codex"), their tiles, and how many of the items the map keeps are only in each
-// and off or not known in one (pairCounts). Only the server can offer an add.
+// and off or not known in one (pairCounts). Only the server can offer an add, and says why the
+// project picked cannot take one (`held`).
 const NOTHING_DIFFERS = "Nothing differs.";
-export function pairCard({ pair, diff, model }) {
+export function pairCard({ pair, diff, model, failed = false }) {
   const [first, second] = pair.map((id) => id.replace(/^client:/, ""));
   const name = (client) => CLIENT_NAMES[client] || client;
   const clients = [first, second];
   const title = mirrorTitle(clients);
   const card = { kind: "Comparison", title, say: `${name(first)} and ${name(second)}`, facts: [], why: null, actions: [] };
-  if (!diff) return { ...card, list: comparing() };
+  if (!diff) return { ...card, ...(failed ? { why: MAP_UNREAD } : { list: comparing() }) };
   const counts = pairCounts(model, pair, diff);
   const rows = [[`Only in ${name(first)}`, counts.first], [`Only in ${name(second)}`, counts.second], ["Other differences", counts.other]];
   card.facts = rows.filter(([, count]) => count > 0).map(([label, count]) => ({ label, value: String(count) }));
@@ -702,12 +703,15 @@ export function pairCard({ pair, diff, model }) {
     const items = model.blocks.filter((b) => b.id.startsWith("item:") && b.item && !b.rows && !b.wait);
     const mirror = mirrorCard(clients, title, items, diff, state.project || null, KIND_ICONS, showPair);
     if (mirror) Object.assign(card, mirror);
+    card.why = [...new Set(items.map(({ item }) => diff.get(item.id)?.held).filter(Boolean))].join(" ") || null;
   }
   return card;
 }
 
 // The pair's Details, drawn from the map as it is now; with no pair they close. Their Close (or
-// Escape in them) lets the pair go; other Details drawn in their place do not.
+// Escape in them) lets the pair go; other Details drawn in their place do not. They act only for the
+// project they were read for: another project picked draws them again at once (panel.js
+// closeForProject), so the picks and Preview go before that project is read.
 function showPair() {
   const shown = libraryPair();
   if (!shown) {
@@ -716,6 +720,7 @@ function showPair() {
   }
   const card = pairCard(shown);
   const opened = openCard(card, { type: "library", id: "pair" }, () => showPair());
+  panelState.retire = { of: panelState.current, run: () => drawQuietly(showPair) };
   whenGone(card.title[0], () => { if (!panelState.current) letGoPair(); });
   return Promise.resolve(opened);
 }
@@ -976,16 +981,17 @@ const STEPS = { add: addStep, skills: skillsStep, some: someStep, commands: comm
 
 // The map selected something (`id`), let go (null), or drew another project in place (`follow`).
 // Letting go closes these Details (not a row's review: that belongs to the tray). In a narrow
-// window Details are the drawer over the map: a client and the pair open none, so a second client
-// can still be pressed; they close what is open, as letting go does. Another address (`keep`)
-// closes the panel whatever it shows, and the selection stays: it is the new address's.
+// window Details are the drawer over the map: a client alone opens none, so a second client can
+// still be pressed; it closes what is open, as letting go does. The pair opens its Details, where
+// its gaps are filled. Another address (`keep`) closes the panel whatever it shows, and the
+// selection stays: it is the new address's.
 function heard(id, { follow = false, keep = false } = {}) {
   if (keep) {
     closePanel({ focus: false, keepSelection: true });
     return Promise.resolve();
   }
   if (follow) return followProject(id);
-  if (id && !(coversMap() && (id === "pair" || isClient(id)))) return showLibrary(id);
+  if (id && !(coversMap() && isClient(id))) return showLibrary(id);
   const now = panelState.current;
   if (isPanelOpen() && !(now && now.type === "row-review")) closePanel({ focus: false });
   return Promise.resolve();

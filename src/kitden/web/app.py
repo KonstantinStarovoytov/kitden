@@ -1357,7 +1357,8 @@ def create_app(
         except ValueError:  # No available pair or nothing missing.
             return JSONResponse({"project": project, **answer, "missing": False})
         if pair is not None:
-            options = {c["row"]: c for c in listing["candidates"]}
+            # What the pair can add, and what the project cannot take (`why` says it).
+            options = {c["row"]: c for c in [*listing["held"], *listing["candidates"]]}
             for group in answer["groups"]:
                 for item in group["items"]:
                     option = options.get(item["id"])
@@ -1370,7 +1371,10 @@ def create_app(
                             and not source.get("stale_at")
                             and not target.get("stale_at")
                         ):
-                            item["mirror"] = option
+                            if "why" in option:
+                                item["mirror_held"] = option["why"]
+                            else:
+                                item["mirror"] = option
         return JSONResponse({"project": project, **answer, "missing": True})
 
     def _library_map(request, project, path):

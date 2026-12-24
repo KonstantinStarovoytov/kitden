@@ -8,6 +8,7 @@ from playwright.sync_api import expect
 
 from tests.browser.conftest import origin, wait_until
 from tests.browser.test_map_drag import still_box
+from tests.browser.test_one_state import project_id
 
 pytestmark = pytest.mark.browser
 
@@ -15,6 +16,7 @@ CLIENTS = {"claude_code": "Claude Code", "codex": "Codex", "cursor": "Cursor"}
 PAIRS = [("claude_code", "codex"), ("claude_code", "cursor"), ("codex", "cursor")]
 SELECTED = re.compile(r"\bselected\b")
 OPEN = re.compile(r"\bopen\b")
+FLOATING = re.compile(r"\bfloating\b")
 # The sample's plugin that Claude Code has and Codex has not, and Codex can take.
 PLUGIN = "superpowers"
 
@@ -227,11 +229,33 @@ def test_a_card_leaves_once_the_two_clients_have_it(page, demo):
     wait_until(lambda: fact(details(page), "Only in Claude Code") == before, seconds=15)
 
 
-def test_a_narrow_window_compares_with_details_closed(page, demo):
-    # Under 1024 px Details are the drawer over the map: a client and the pair open none.
-    # There the drawer is a dialog, not the "Details" region.
+def drawer_pair(page):
+    """The pair's Details as the drawer, once the answer is in: Claude Code and Codex."""
     drawer = page.locator("#drawer")
-    page.set_viewport_size({"width": 1000, "height": 800})
+    expect(drawer).to_have_class(OPEN)
+    expect(drawer).to_have_attribute("role", "dialog")
+    expect(drawer).not_to_have_class(FLOATING)
+    expect(drawer.get_by_role("heading", level=1)).to_have_text("Claude Code ↔ Codex")
+    expect(drawer.locator("dl.facts dt").first).to_be_visible()
+    return drawer
+
+
+def both_selected(page) -> None:
+    for name in ("claude_code", "codex"):
+        expect(client(page, name)).to_have_class(SELECTED)
+
+
+def none_selected(page) -> None:
+    for name in ("claude_code", "codex"):
+        expect(client(page, name)).not_to_have_class(SELECTED)
+
+
+@pytest.mark.parametrize("width", [390, 1023])
+def test_a_narrow_window_fills_a_gap_from_the_pair(page, demo, width):
+    # Under 1024 px Details are the drawer over the map: a client alone opens none, the pair does.
+    drawer = page.locator("#drawer")
+    made = demo.home / ".agents/skills/brandkit/SKILL.md"
+    page.set_viewport_size({"width": width, "height": 800})
     page.get_by_role("link", name="Library", exact=True).click()
     expect(client(page, "codex")).to_be_visible()
     settled(page)
@@ -239,31 +263,147 @@ def test_a_narrow_window_compares_with_details_closed(page, demo):
     expect(client(page, "claude_code")).to_have_class(SELECTED)
     expect(drawer).not_to_have_class(OPEN)
     assert page.evaluate(ACTIVE) == "block:client:claude_code"
-    tab_to(page, "block:client:codex")
-    page.keyboard.press("Enter")
-    for name in ("claude_code", "codex"):
-        expect(client(page, name)).to_have_class(SELECTED)
+    client(page, "codex").click()
+    drawer_pair(page)
     assert "compare=claude_code,codex" in page.url
-    expect(drawer).not_to_have_class(OPEN)
-    assert page.evaluate(ACTIVE) == "block:client:codex"
-    assert map_items(page) < every_item(page, demo)
+    before = fact(drawer, "Only in Claude Code")
+    settled(page)
+    box = drawer.bounding_box()
+    assert box["x"] >= 0 and box["x"] + box["width"] <= width
+    assert box["y"] >= 0 and box["y"] + box["height"] <= 800
+    assert page.evaluate(
+        "() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"
+    )
 
-    # A card opens its Details; closing them keeps the pair and opens nothing in their place.
-    card = page.get_by_role("button", name=re.compile(rf"^{PLUGIN}, "))
-    card.click()
-    expect(drawer).to_have_class(OPEN)
-    expect(drawer.get_by_role("heading", level=1)).to_have_text(PLUGIN)
+    gap = drawer.get_by_role("button", name="Add brandkit to Codex")
+    gap.click()
+    drawer.get_by_role("button", name="Preview (1)").click()
+    expect(drawer.get_by_text("Review change", exact=True)).to_be_visible()
+    assert not made.exists()
+    page.locator("#dock").get_by_role("button", name="Apply").click()
+    undo = page.get_by_role("button", name="Undo")
+    expect(undo).to_be_visible()
+    assert made.is_file()
+    drawer_pair(page)
+    wait_until(lambda: fact(drawer, "Only in Claude Code") == before - 1, 15)
+    expect(gap).to_have_count(0)
+    undo.click()
+    wait_until(lambda: not made.exists(), 15)
+    wait_until(lambda: fact(drawer, "Only in Claude Code") == before, 15)
+
     drawer.get_by_role("button", name="Close").click()
     expect(drawer).not_to_have_class(OPEN)
+    none_selected(page)
+    assert "compare=" not in page.url
+    assert page.evaluate(ACTIVE) == "block:client:codex"
+
+    # The address with the pair: the filtered map, and nothing over it.
+    page.goto(f"{origin(demo)}/#library?view=map&compare=claude_code,codex")
+    page.reload()
+    both_selected(page)
+    settled(page)
+    expect(drawer).not_to_have_class(OPEN)
+    assert map_items(page) < every_item(page, demo)
+
+
+def test_from_1024_px_the_pair_floats_beside_the_map(page, demo):
+    page.set_viewport_size({"width": 1024, "height": 800})
+    page.get_by_role("link", name="Library", exact=True).click()
+    expect(client(page, "codex")).to_be_visible()
+    settled(page)
+    client(page, "claude_code").click()
+    client(page, "codex").click()
+    pair_card(page, ("claude_code", "codex"))
+    expect(page.locator("#drawer")).to_have_class(FLOATING)
+    expect(page.locator("#drawer")).to_have_attribute("role", "complementary")
+
+
+def test_a_pair_in_a_project_says_what_does_not_go(page, demo):
+    there = demo.home / "work/atlas/.agents/skills/brandkit"
+    everywhere = demo.home / ".agents/skills/brandkit"
+    atlas = project_id(page, demo, "atlas")
+    page.goto(f"{origin(demo)}/#library?view=map&project={atlas}")
+    expect(client(page, "codex")).to_be_visible()
+    settled(page)
+    client(page, "claude_code").click()
+    client(page, "codex").click()
+    panel = pair_card(page, ("claude_code", "codex"))
+    expect(panel).to_contain_text("Codex plugins are for all projects.")
+    gap = panel.get_by_role("button", name="Add brandkit to Codex")
+    expect(gap).to_be_visible()
+    expect(panel.get_by_role("button", name=re.compile(PLUGIN, re.I))).to_have_count(0)
+    before = fact(panel, "Only in Claude Code")
+    # superpowers has no plus, and the map and the count keep it.
+    url = f"{origin(demo)}/api/library-list?show=diff&hidden=cursor&project={atlas}"
+    rows = [e for g in page.request.get(url).json()["groups"] for e in g["items"]]
+    states = [
+        (e["name"], *(e["cells"][c]["state"] for c in ("claude_code", "codex"))) for e in rows
+    ]
+    only = [name for name, first, second in states if (first, second) == ("on", "none")]
+    assert PLUGIN in only
+    assert before == len(only)
+
+    gap.click()
+    panel.get_by_role("button", name="Preview (1)").click()
+    expect(panel.get_by_text("Review change", exact=True)).to_be_visible()
+    page.locator("#dock").get_by_role("button", name="Apply").click()
+    undo = page.get_by_role("button", name="Undo")
+    expect(undo).to_be_visible()
+    assert (there / "SKILL.md").is_file()
+    assert not everywhere.exists()
+    panel = pair_card(page, ("claude_code", "codex"))
+    wait_until(lambda: fact(panel, "Only in Claude Code") == before - 1, 15)
+    undo.click()
+    wait_until(lambda: not there.exists(), 15)
+    wait_until(lambda: fact(panel, "Only in Claude Code") == before, 15)
+    assert not everywhere.exists()
+
+
+def test_a_narrow_window_keeps_the_keyboard_on_the_pair(page, demo):
+    size = {"width": 1000, "height": 800}
+    page.set_viewport_size(size)
+    page.get_by_role("link", name="Library", exact=True).click()
+    expect(client(page, "codex")).to_be_visible()
+    settled(page)
+    client(page, "claude_code").click()
+    tab_to(page, "block:client:codex")
+    page.keyboard.press("Enter")
+    expect(drawer_pair(page)).to_be_focused()
+    both_selected(page)
     assert "compare=claude_code,codex" in page.url
-    for name in ("claude_code", "codex"):
-        expect(client(page, name)).to_have_class(SELECTED)
+
+    def from_link():
+        """A page of its own on the address of the pair, with no Details open."""
+        tab = page.context.new_page()
+        tab.set_viewport_size(size)
+        tab.goto(f"{origin(demo)}/#library?view=map&compare=claude_code,codex")
+        both_selected(tab)
+        settled(tab)
+        expect(tab.locator("#drawer")).not_to_have_class(OPEN)
+        return tab
+
+    # A card opens its Details; closing them shows the pair's.
+    tab = from_link()
+    tab_to(tab, "block:item:")
+    name = tab.locator(f'[data-focus="{tab.evaluate(ACTIVE)}"] .block-name').inner_text()
+    tab.keyboard.press("Enter")
+    drawer = tab.locator("#drawer")
+    expect(drawer).to_have_class(OPEN)
+    expect(drawer.get_by_role("heading", level=1)).to_have_text(name)
+    drawer.get_by_role("button", name="Close").click()
+    drawer_pair(tab)
+    both_selected(tab)
+    assert "compare=claude_code,codex" in tab.url
+    tab.close()
 
     # Escape on the map lets the pair go.
-    page.keyboard.press("Escape")
-    expect(client(page, "codex")).not_to_have_class(SELECTED)
-    assert "compare=" not in page.url
-    expect(drawer).not_to_have_class(OPEN)
+    tab = from_link()
+    tab_to(tab, "block:client:")
+    tab.keyboard.press("Escape")
+    none_selected(tab)
+    expect(tab.locator("#drawer")).not_to_have_class(OPEN)
+    assert "compare=" not in tab.url
+    tab.close()
 
 
 def test_mirror_previews_one_plugin_and_undo_restores_the_gap(page, demo):

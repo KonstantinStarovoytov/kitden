@@ -1128,8 +1128,8 @@ div.map .block-count.leaving:focus-visible { filter: none; }
 .mirror > .sk { height: 36px; border-radius: 8px; }
 .mirror-status { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 0; color: var(--ink-3); font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .mirror-status .spinner { display: none; } }
-#drawer.floating .body:has(.mirror) > .facts { grid-template-columns: minmax(0, 1fr) auto; border-bottom: 0; gap: 7px; padding-bottom: 0; }
-#drawer.floating .body:has(.mirror) > .facts dd { text-align: right; font-variant-numeric: tabular-nums; }
+#drawer .body:has(.mirror) > .facts { grid-template-columns: minmax(0, 1fr) auto; border-bottom: 0; gap: 7px; padding-bottom: 0; }
+#drawer .body:has(.mirror) > .facts dd { text-align: right; font-variant-numeric: tabular-nums; }
 .mirror-arrow { transition: color 220ms; }
 .mirror-arrow.checked { color: var(--route); }
 .mirror-cell, .mirror-off { display: flex; align-items: center; gap: 5px; min-width: 0; min-height: 36px; border: 1px solid var(--wire); border-radius: 8px; padding: 5px 7px; color: var(--ink); background: var(--panel-raised); font-size: 12px; }

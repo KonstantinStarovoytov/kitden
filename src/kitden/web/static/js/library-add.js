@@ -32,7 +32,7 @@ const INSTALLS = { plugin: "plugin.install", skill: "skill.install" };
 const ADD_KEY = "add:plugins";
 
 // What the map says when it cannot be read (library-map.js), here with the panel's Try again.
-const MAP_UNREAD = "Could not load the library map.";
+export const MAP_UNREAD = "Could not load the library map.";
 
 // The Library's map of the project picked, which says what that project has and can take. Null for
 // All projects, and while there is no answer for this project.
