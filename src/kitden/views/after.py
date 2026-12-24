@@ -941,8 +941,8 @@ def _skill_rule_words(change: Change, inventory, home: Path, claude: ClaudeFolde
         elif entry["state"] == "on" and user is not Enabled.ON:
             # Off there with no user install that is on: an install of the folder's own, which
             # Cursor loads only on a `true`. With an unread user file that is not known.
-            shared = _rules(Path(path) / ".claude/settings.json", "enabledPlugins")
-            if user is Enabled.UNKNOWN or shared.get(name) is not True:
+            project_rules = _rules(Path(path) / ".claude/settings.json", "enabledPlugins")
+            if user is Enabled.UNKNOWN or project_rules.get(name) is not True:
                 continue
         cursor = {"client": "cursor", "state": entry["state"], "word": entry["word"]}
         if edit.after is not ABSENT:
