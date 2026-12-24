@@ -360,38 +360,19 @@ def open_kits(page: Page, link: str) -> None:
 
 
 def scene_kit(page: Page, film: Film, pointer: Pointer) -> None:
-    """One still picture: a Kit made from Codex's skills, opened beside Claude Code. The page
-    makes the file first, as a sender would. Then Claude Code gets one of those skills as it
-    is and one of its own making, as on another person's computer."""
+    """One still picture: a Kit ready to send. Codex's four skills are picked, with their
+    files, and the Kit has a name. Nothing is saved or shared."""
     main = page.locator("#main")
-    clients = main.get_by_role("group", name="Client")
-    clients.get_by_role("button", name="Codex").click()
+    main.get_by_role("group", name="Client").get_by_role("button", name="Codex").click()
     main.locator('[data-focus="kits:new"]').click()
     main.get_by_role("button", name="Select all").click()
     main.get_by_role("switch", name="Include files").click()
-    with page.expect_download() as saving:
-        main.get_by_role("button", name="Download").click()
-    kit = film.folder / "kitden-kit.json"
-    saving.value.save_as(kit)
-    home = Path(atlas(page)["path"]).parents[1]
-    same = home / ".claude/skills/pdf/SKILL.md"
-    same.parent.mkdir(parents=True)
-    shutil.copy(home / ".agents/skills/pdf/SKILL.md", same)
-    own = home / ".claude/skills/frontend-design/SKILL.md"
-    own.parent.mkdir(parents=True)
-    own.write_text("---\nname: frontend-design\ndescription: My own notes.\n---\n")
-    main.locator('[data-focus="kits:back"]').click()
-    clients.get_by_role("button", name="Claude Code").click()
-    main.get_by_role("button", name="Clear and switch").click()  # the file is saved
-    with page.expect_file_chooser() as chooser:
-        main.locator('[data-focus="kits:open"]').click()
-    chooser.value.set_files(str(kit))
-    main.get_by_role("list", name="Kit items").wait_for()
-    page.get_by_role("button", name="Rescan").click()
-    main.get_by_text("Yours differs").wait_for()  # the scan is over, the Kit compared again
-    time.sleep(0.6)
+    main.get_by_text("4 as files").wait_for()
+    name = main.locator('[data-focus="kits:name"]')
+    name.fill("Atlas starter kit")
+    name.blur()
     pointer.jump(1200, 760)
-    time.sleep(0.4)
+    time.sleep(0.6)
     film.still()
 
 
@@ -470,7 +451,7 @@ OPEN = {
 SCENES = (
     ("library", scene_library, (180, 173, 520, 370)),  # the clients and their plugins, a still
     ("compare", scene_compare, (175, 158, 1076, 488)),  # two clients and what each lacks
-    ("kit", scene_kit, (175, 100, 1076, 440)),  # an opened Kit beside a client, a still
+    ("kit", scene_kit, (175, 104, 744, 590)),  # a Kit ready to send, a still
     ("find", scene_find, (661, 110, 580, 850)),  # two add panels after a search, a still
     ("context", scene_context, (175, 176, 960, 668)),  # the verdict and the groups it names
     ("pick", scene_pick, (355, 298, 450, 368)),  # the gateway and the servers outside it

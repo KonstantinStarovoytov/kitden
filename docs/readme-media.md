@@ -22,11 +22,10 @@ are animations.
   picks superpowers, and the pointer rests on **Preview (1)**. It is not pressed: the tray and
   the review would cover the map. Taken in a shorter window (1280 by 700), so the panel ends
   inside the picture.
-- `kit` (a PNG): an opened Kit beside Claude Code, row by row: one skill that differs, one that
-  is the same, two to add. The page makes the Kit first, from Codex's four skills with their
-  files, and saves it. Then the recorder gives Claude Code two skills of those names (`pdf` as
-  it is, `frontend-design` with other words), as on another person's computer, and the page
-  scans again. One home stands for two computers. No pointer.
+- `kit` (a PNG): a Kit ready to send, on the Kits page. Codex's four skills stand by kind of
+  work and all are picked, with their files (**Include files** is on), and the Kit has a name,
+  "Atlas starter kit". **Share link** and **Download** are in the picture and are not pressed:
+  nothing is saved or shared. No pointer.
 - `tools` (a looping WebP): memory is in the gateway with its nine tools, and the two servers
   left outside are folded back into their stack. The three tools that delete are turned off on
   the map (each link's ×) and applied for every agent. Taken in a shorter window (1280 by

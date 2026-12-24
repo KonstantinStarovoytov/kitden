@@ -58,8 +58,8 @@ Whoever opens a Kit sees it beside their own agent, row by row: what they have, 
 what is missing. A missing skill is checked first, then added like any other change. A plugin
 is only named: review it yourself. [How](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#share-a-kit)
 
-<img src="docs/images/readme/kit-light.png#gh-light-mode-only" width="860" alt="A Kit opened on the Kits page beside Claude Code, row by row. frontend-design: Yours differs, your copy has other files and stays as it is. pdf: the same files are here. skill-creator and webapp-testing are missing, each with a plus to pick it.">
-<img src="docs/images/readme/kit-dark.png#gh-dark-mode-only" width="860" alt="A Kit opened on the Kits page beside Claude Code, row by row. frontend-design: Yours differs, your copy has other files and stays as it is. pdf: the same files are here. skill-creator and webapp-testing are missing, each with a plus to pick it.">
+<img src="docs/images/readme/kit-light.png#gh-light-mode-only" width="860" alt="A Kit named Atlas starter kit on the Kits page, ready to send. Codex's four skills stand by kind of work and all are picked: frontend-design, webapp-testing, pdf and skill-creator, each with Files included, 1 file. Include files is on. Under the Share link and Download buttons: Saves to your GitHub account. Anyone with the link can read it.">
+<img src="docs/images/readme/kit-dark.png#gh-dark-mode-only" width="860" alt="A Kit named Atlas starter kit on the Kits page, ready to send. Codex's four skills stand by kind of work and all are picked: frontend-design, webapp-testing, pdf and skill-creator, each with Files included, 1 file. Include files is on. Under the Share link and Download buttons: Saves to your GitHub account. Anyone with the link can read it.">
 
 ### Turn off the MCP tools you do not want called
 
