@@ -7,6 +7,7 @@ from contextlib import contextmanager
 import pytest
 from starlette.testclient import TestClient
 
+from kitden.clients.base import same_place
 from kitden.discovery import Discovery, row_key
 from kitden.views.inventory import build_inventory
 from kitden.views.words import CODEX_PROJECT, PROJECT_TRUST, SHARED_PLACE
@@ -659,6 +660,25 @@ def test_a_plugins_skills_do_not_go_into_the_home_folder(client):
     _know(client, home)
     for actor in ("claude_code", "codex"):
         assert _said(_add_skills(client, actor, "")) == _shared(home.name, actor)
+
+
+def test_a_plugins_skills_do_not_leave_the_project(client):
+    to = client.home / "work/shared"
+    to.mkdir()
+    _link(client.home / "work/website/.claude/skills", to)
+    _rescan(client)
+    before = outside_kitden(client.home)
+    refused = _shared("website", "claude_code")
+    assert _said(_add_skills(client, "claude_code", "work/website")) == refused
+    assert outside_kitden(client.home) == before
+
+
+def test_a_file_in_the_way_is_another_place_and_a_link_loop_counts_as_the_same(tmp_path):
+    (tmp_path / "user").write_text("")
+    (tmp_path / "project").mkdir()
+    assert not same_place(tmp_path / "user/skills", tmp_path / "project/skills")
+    (tmp_path / "loop").symlink_to(tmp_path / "loop")
+    assert same_place(tmp_path / "loop", tmp_path / "project")
 
 
 def test_a_plugins_skills_skip_what_the_project_has(client):

@@ -707,6 +707,7 @@ test("a plugin's Details add its skills where the plugin cannot go", async () =>
   assert.deepEqual(ticks(drawer).map((row) => row[2]), ['In preview', 'In preview']);
   // The clients will not have the plugin: its card says nothing of the add.
   assert.ok(!texts(node(map(), 'block:item:p9')).some((t) => t.includes('Preview')));
+  assert.ok(!walk(map()).some((n) => n.classList.contains('link') && n.classList.contains('preview')), 'no waiting link');
   press(walk(drawer).find((n) => n.textContent === 'Done'));
   await flush();
   assert.equal(panelState.current.step, undefined);
@@ -755,6 +756,15 @@ test('a command or a hook inside a plugin has no add', () => {
     assert.equal(details.partItem(part), null);
     assert.deepEqual(labels(details.partCard(part, c())), []);
   }
+});
+
+test('a skill named as a built-in of JavaScript, with no entry of its own, has no add', async () => {
+  const kit = { ...uiKit(), inside: { ...none, skills: ['ui-components', 'constructor'] } };
+  await openOn(withPlugin(kit), 'part:p9:skills:constructor');
+  assert.deepEqual(panelState.current, { type: 'library', id: 'part:p9:skills:constructor' });
+  assert.ok(texts(drawer).includes('constructor'));
+  assert.ok(!walk(drawer).some((n) => (n.dataset.focus || '').startsWith('action:Add')));
+  await reset();
 });
 
 test('a client that can take a part has a usable tick', async () => {

@@ -367,7 +367,8 @@ and Undo brings back the gaps.
 
 With a project picked, the copies go into that project. A gap it cannot take is counted and
 has no plus, and one line says why ("Codex plugins are for all projects."). When the project
-changes, the picks and Preview go at once, until the new project's answer is in. When a
+changes, the picks and Preview go at once, until the new project's answer is in. When that
+read fails, the pair's Details say "Could not load the library map." and offer nothing. When a
 second read of the same project fails, the comparison stays and works.
 
 ## Motion

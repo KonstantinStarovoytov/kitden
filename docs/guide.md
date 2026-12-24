@@ -179,8 +179,9 @@ The preview names the clients and projects affected. While a change waits in the
 and card that shows the thing says **in preview** with a dashed ring: a switch, a removal, an add
 or a move into the gateway, in each client's cell the change reaches (Cursor's too, when it gets a
 plugin through Claude Code). On the map and in **+ Add**, an add shows this only in the project it
-is for, or with **All projects** when it is for all of them. If one item waits for both, Apply adds
-both copies. On **Context**, what the preview adds to a client waits under **Added · in preview**.
+is for, or with **All projects** when it is for all of them. If one item waits for a project
+and for **All projects**, Apply adds both copies. On **Context**, what the preview adds to a client
+waits under **Added · in preview**.
 Start a new client session to load a change.
 
 ## Choose your clients

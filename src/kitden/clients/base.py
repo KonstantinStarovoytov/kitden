@@ -447,7 +447,7 @@ def _stat(path: Path) -> os.stat_result | None:
     """None for a path that is not there; any other trouble is raised."""
     try:
         return path.stat()
-    except FileNotFoundError:
+    except (FileNotFoundError, NotADirectoryError):
         return None
 
 

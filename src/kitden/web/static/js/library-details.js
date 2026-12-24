@@ -445,7 +445,8 @@ export const skillsOf = (item) => ({ ...item, takes: "skills", has: [], can: { a
 // A skill inside a plugin as a thing with an add of its own, for the clients that lack that skill;
 // null for any other part, and for a skill that cannot work alone.
 export function partItem(block) {
-  const part = block.key === "skills" && block.plugin.skills?.parts[block.name];
+  const parts = (block.key === "skills" && block.plugin.skills?.parts) || {};
+  const part = Object.hasOwn(parts, block.name) && parts[block.name];
   return part ? { kind: "skill", name: block.name, skill: part.skill, has: part.has, can: { add: part.add, not_here: part.not_here } } : null;
 }
 

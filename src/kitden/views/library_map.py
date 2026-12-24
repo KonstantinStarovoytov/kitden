@@ -280,7 +280,8 @@ def _plugin_skills(
     row: Row, skills: list[dict], rows: dict[str, Row], offer, found, imports, refused, project
 ) -> dict:
     """A plugin's skills as adds of their own. `parts`, by skill name: its catalog id, `add` and
-    `not_here`, and `has`, the clients that have that skill from any place. `add` and `not_here`
+    `not_here`, and `has`, the clients that have that skill from any place. Two skill folders of
+    one plugin with the same `name:` give one entry, the later one. `add` and `not_here`
     of the whole: the clients that cannot get the plugin and can take its skills that work alone
     (in a project, while one is still missing there). `skills`: the plugin's catalog rows;
     `rows`: the load map's skill rows by name."""

@@ -17,7 +17,7 @@ Apply uses the same backup, verification and Undo as other Library changes.
 ## Adds into one project
 
 A skill or plugin added into one project must go to a place inside that project, with links
-followed. A client found on this computer must not also read that place for the user (such a
+followed. A client Kitden reads must not also read that place for the user (such a
 folder can lie inside a project), and the project must not be the home folder. Otherwise Kitden
 refuses that add. Apply checks the place again: if it changed since the preview, nothing in the
 preview is written. A marketplace the plugin needs is still added for the user. Kitden does not
