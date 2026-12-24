@@ -527,7 +527,7 @@ How to read it:
 
 ## Library
 
-111 cases with a test · 8 with no test yet.
+112 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -2168,7 +2168,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The map says what is so</b> · 4</summary>
+<summary><b>The map says what is so</b> · 5</summary>
 
 <details>
 <summary>L146. A card with a warning has an amber lamp</summary>
@@ -2236,6 +2236,22 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Open the Library map; press **Claude Code** | Under "From your Claude account": "Claude account plugins and connectors", "Unknown · Stored in your Claude account." |
 | 2 | Look at the map | No card has that name |
+
+</details>
+
+<details>
+<summary>L150. A search counts every match</summary>
+
+**Why:** the count would leave out the matches on other pages, and a stack would not say that it holds some<br>
+**Test:** `test_library_search.py::test_a_search_counts_every_match`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Open the Library map on the large sample; type bench-skill in the search box | The chip says "120 matches"; five cards are lit; the stack below says "115 matches", and the name on its first strip ends before that |
+| 2 | Point at **Claude Code**, then away | The stack says the same, also to a screen reader |
+| 3 | Press the stack | The chip still says "120 matches"; the lit cards and the stacks' counts make 120 |
+| 4 | Clear the search box | No chip; the stacks say "+N" again |
 
 </details>
 

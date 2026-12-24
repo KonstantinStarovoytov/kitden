@@ -158,22 +158,27 @@ function warnedLast(ids, warns, n) {
 // off the path fill what they leave, behind them. `lit`: the lit cards among `cards`; `count`: how many
 // of all its cards are lit; `words`: that count in words ("3 of 55"), "" when none is. The stack keeps
 // its size and its page. The cards in `warns` (ids of cards with a warning) come first among the lit
-// ones, or among all with nothing lit (warnedLast).
-export function stackFront({ holds }, lit, warns = new Set()) {
-  const mine = holds.filter((id) => lit.has(id));
+// ones, or among all with nothing lit (warnedLast). When it holds a card a search found (`found`, ids),
+// the found cards stand in for the lit ones (`hits`), and `words` counts them ("115 matches").
+export function stackFront({ holds }, lit, warns = new Set(), found = null) {
+  const hits = Boolean(found) && holds.some((id) => found.has(id));
+  const on = hits ? found : lit;
+  const mine = holds.filter((id) => on.has(id));
   if (!mine.length) return { cards: warnedLast(holds, warns, STACK_SHOWS), lit: new Set(), count: 0, words: "" };
   const shows = Math.min(STACK_SHOWS, holds.length);
   const front = warnedLast(mine, warns, shows);
-  const behind = holds.filter((id) => !lit.has(id)).slice(0, shows - front.length);
-  return { cards: [...behind, ...front], lit: new Set(front), count: mine.length, words: `${mine.length} of ${holds.length}` };
+  const behind = holds.filter((id) => !on.has(id)).slice(0, shows - front.length);
+  const shown = { cards: [...behind, ...front], lit: new Set(front), count: mine.length };
+  return hits ? { ...shown, words: plural(mine.length, "match", "matches"), hits } : { ...shown, words: `${mine.length} of ${holds.length}` };
 }
 
 // What a stack says with that front (`nameOf(id)` names a card): its own words, and how many of its
-// cards are lit and which ("Open Your skills, 55: a, b, c. 2 of 55 linked: x, y"); then what each card
-// it shows warns about (`warnsOf(id)`: its phrases), and how many more it holds with a warning.
+// cards are lit and which ("Open Your skills, 55: a, b, c. 2 of 55 linked: x, y"), or how many a
+// search found ("2 matches: x, y"); then what each card it shows warns about (`warnsOf(id)`: its
+// phrases), and how many more it holds with a warning.
 export function stackSaid(stack, front, nameOf, warnsOf = () => []) {
   const andMore = (n) => (n ? ` and ${n} more` : "");
-  const linked = front.count ? `. ${front.words} linked: ${[...front.lit].map(nameOf).join(", ")}${andMore(front.count - front.lit.size)}` : "";
+  const linked = front.count ? `. ${front.words}${front.hits ? "" : " linked"}: ${[...front.lit].map(nameOf).join(", ")}${andMore(front.count - front.lit.size)}` : "";
   const warned = (ids) => ids.filter((id) => warnsOf(id).length);
   const shown = warned(front.cards);
   const warns = shown.length ? `. ${shown.map((id) => `${nameOf(id)}: ${warnsOf(id).join(", ")}`).join(". ")}${andMore(warned(stack.holds).length - shown.length)}` : "";

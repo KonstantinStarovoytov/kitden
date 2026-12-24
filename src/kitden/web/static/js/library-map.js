@@ -5,7 +5,7 @@
 // plugin or a skill drags onto a client (map-drag.js), which only adds a row to the tray.
 import { offLine } from "./clients-choice.js";
 import { $, button, cutName, el, icon, joinWords, pageWaits, plural, reportError } from "./dom.js";
-import { findIn, focusAfter, foldable, foldStep, groupsWith, layoutTree, linkKey, litFor, litFrom, newCards, pagesNow, pagesWith, shownFound } from "./map.js";
+import { findIn, focusAfter, foldable, foldStep, groupsWith, layoutTree, linkKey, litFor, litFrom, newCards, pagesNow, pagesWith } from "./map.js";
 import { aimClient, aimWords, covered, dropOnClient, flyGhost, follow, liftGhost, mapArea, moveGhost, pointOf, startDrag } from "./map-drag.js";
 import { bringInSight, drawChip, floatingNow, revealMatch, scrolls } from "./map-page.js";
 import { compareTree, differing, keepTree, nextPair } from "./library-compare.js";
@@ -829,24 +829,27 @@ function pairLit(model, pair) {
   return lit;
 }
 
-// What the map lights for a search: its matches, and a folded plugin that holds one (it stays
-// folded: one plugin opens at a time, by a press).
-function foundOnMap(found) {
-  if (!found) return null;
-  const matches = new Set(found.matches);
+// The cards a search counts: each block that matches, and a plugin for its parts, once.
+function matchedCards(found) {
+  const ids = new Set();
   for (const block of onMap.model.blocks) {
-    if (block.kind === "part" && found.matches.has(block.id)) matches.add(`item:${block.plugin.id}`);
+    if (found.matches.has(block.id)) ids.add(block.kind === "part" ? `item:${block.plugin.id}` : block.id);
   }
-  return { ...found, matches };
+  return ids;
 }
 
-// What the chip counts (app.js): what lights on the page shown, with a plugin card once however many
-// of its parts match, open or folded. A match on another page is not counted.
-function chipFound(found) {
+// What the map lights for a search: its matches, a folded plugin that holds one (it stays folded:
+// one plugin opens at a time, by a press), and each stack that holds a card that counts.
+function foundOnMap(found) {
   if (!found) return null;
-  const parts = new Set(onMap.model.blocks.filter((block) => block.kind === "part").map((block) => block.id));
-  const lit = { ...found, matches: new Set([...foundOnMap(found).matches].filter((id) => !parts.has(id))) };
-  return shownFound(lit, onMap.layout);
+  const cards = matchedCards(found);
+  const stacks = onMap.layout.blocks.filter((at) => at.kind === "stack" && at.holds.some((id) => cards.has(id)));
+  return { ...found, matches: new Set([...found.matches, ...cards, ...stacks.map((at) => at.id)]) };
+}
+
+// What the chip counts (app.js): every card that matches, on any page.
+function chipFound(found) {
+  return found && { ...found, matches: matchedCards(found) };
 }
 
 function newMap() {

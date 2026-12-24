@@ -454,32 +454,56 @@ test('the find chip counts what lights: a plugin card once, however many of its 
   state.q = '';
 });
 
-test('the chip counts what lights on the shown page, and says it again when a page turns', () => {
-  // Thirty plugins match "plugin-"; the page shows five of them.
+test('the chip counts every match, on any page, and the stacks say theirs', () => {
+  const chip = () => pages['#find-chip'].textContent;
+  const stackAt = (box, group, role) => node(box, `block:stack:group:${group}:${role}`);
+  const pillOf = (n) => walk(n).filter((one) => one.classList.contains('stack-pill')).map((one) => one.textContent).join('');
+  const isFound = (n) => n.classList.contains('found');
+  const litCards = (box) => walk(box).filter((n) => /^block:item:/.test(n.dataset.focus || '') && isFound(n)).map((n) => n.dataset.focus.slice('block:item:'.length)).sort();
+  const market = 'marketplace:bench-market';
+  // Thirty plugins match "plugin-": five on the page, the rest in the stack below.
   const { found, box } = showMap(LARGE, { q: 'plugin-' });
   settle();
-  const lit = walk(box).filter((n) => n.dataset.focus && /\bfound\b/.test(n.className) && n.dataset.focus.startsWith('block:item:'));
-  assert.equal(lit.length, 5);
-  assert.equal(findChip(found), '5 matches');
-  assert.equal(pages['#find-chip'].textContent, '5 matches');
-  // One plugin matches: its page comes, and it counts once.
+  assert.equal(findChip(found), '30 matches');
+  assert.equal(chip(), '30 matches');
+  assert.equal(litCards(box).length, 5);
+  assert.ok(isFound(stackAt(box, market, 'after')));
+  assert.equal(pillOf(stackAt(box, market, 'after')), '25 matches');
+  // "plugin-0": ten match. A page that turns changes the stacks and the cards, not the chip.
+  const ten = showMap(LARGE, { q: 'plugin-0' }).box;
+  const turn = () => { const n = stackAt(ten, market, 'after'); n.listeners.click[0]({ target: n }); settle(); };
+  settle();
+  assert.equal(chip(), '10 matches');
+  turn();
+  assert.equal(chip(), '10 matches');
+  assert.deepEqual(litCards(ten), ['b5', 'b6', 'b7', 'b8', 'b9']);
+  assert.equal(pillOf(stackAt(ten, market, 'before')), '5 matches');
+  for (let i = 0; i < 4; i++) turn();
+  assert.equal(stackAt(ten, market, 'after'), null);
+  assert.equal(chip(), '10 matches');
+  assert.deepEqual(litCards(ten), []);
+  assert.equal(pillOf(stackAt(ten, market, 'before')), '10 matches');
+  // One match: its page comes, and no stack holds one.
   const one = showMap(LARGE, { q: 'plugin-29' });
   settle();
   assert.equal(findChip(one.found), '1 match');
-  // "plugin-0" lights plugin-00 to plugin-04 on the first page; the stack below turns to plugin-05 to
-  // plugin-09, and the chip says it again for that page.
-  const first = showMap(LARGE, { q: 'plugin-0' });
+  assert.deepEqual(litCards(one.box), ['b29']);
+  assert.ok(!walk(one.box).some((n) => n.classList.contains('stack') && isFound(n)));
+  // The skills count the same way.
+  const skills = showMap(LARGE, { q: 'bench-skill' });
   settle();
-  assert.equal(pages['#find-chip'].textContent, '5 matches');
-  node(first.box, 'block:stack:group:marketplace:bench-market:after').listeners.click[0]({ target: node(first.box, 'block:stack:group:marketplace:bench-market:after') });
+  assert.equal(findChip(skills.found), '127 matches');
+  assert.equal(litCards(skills.box).length, 5);
+  assert.equal(pillOf(stackAt(skills.box, 'skills', 'after')), '122 matches');
+  // A plugin that is open counts once, and the stack of its parts does not say it holds matches.
+  const open = showMap(LARGE, { q: 'plugin-00' }).box;
+  const card = node(open, 'block:item:b0');
+  card.listeners.click[0]({ target: card });
   settle();
-  const shown = walk(first.box).filter((n) => n.dataset.focus && /\bfound\b/.test(n.className) && n.dataset.focus.startsWith('block:item:'));
-  assert.deepEqual(shown.map((n) => n.dataset.focus).sort(), ['b5', 'b6', 'b7', 'b8', 'b9'].map((id) => `block:item:${id}`));
-  assert.equal(pages['#find-chip'].textContent, '5 matches');
-  // The last page holds no match: the chip says so.
-  for (let turn = 0; turn < 4; turn++) node(first.box, 'block:stack:group:marketplace:bench-market:after').listeners.click[0]({ target: node(first.box, 'block:stack:group:marketplace:bench-market:after') });
-  settle();
-  assert.equal(pages['#find-chip'].textContent, 'No matches');
+  const parts = walk(open).filter((n) => n.classList.contains('stack') && /^block:stack:(?!group:(marketplace|skills))/.test(n.dataset.focus || ''));
+  assert.ok(parts.length > 0);
+  assert.ok(!parts.some(isFound));
+  assert.equal(chip(), '1 match');
   state.q = '';
 });
 

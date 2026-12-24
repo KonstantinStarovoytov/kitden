@@ -113,7 +113,7 @@ beforeEach(() => {
   globalThis.document.activeElement = null;
 });
 
-const { blockOrder, layoutTree, linkKey, linkPath, midPoint } = await import('../../src/kitden/web/static/js/map.js');
+const { blockOrder, layoutTree, linkKey, linkPath, litFrom, midPoint } = await import('../../src/kitden/web/static/js/map.js');
 const { CALM, RETRACT, finishTransition, transition } = await import('../../src/kitden/web/static/js/motion.js');
 const { drawSoon, mapView } = await import('../../src/kitden/web/static/js/map-view.js');
 
@@ -2221,6 +2221,58 @@ test('a stack shows its card with a warning whole, lamp and words, until the war
   assert.deepEqual(shownNames(n), ['s0', 's1', 's2']);
   assert.equal(inside(face(), '.lamp.warn').length, 0);
   assert.equal(n.getAttribute('aria-label'), 'Open Remote, 12: s0, s1, s2');
+});
+
+// What a search finds (`found`): the matches and, when the page names them, the stacks that hold one.
+const hits = (...ids) => ({ matches: new Set(ids), open: new Set() });
+
+test("a stack's pill goes from the lit cards to the matches, also when its cards stay the same", async () => {
+  const v = view();
+  await v.draw(STACKED, shelfAt([]), { motion: 'none', selected: 'c1', lit: litFrom(STACKED, 'c1') });
+  const n = v.node('stack:g:all');
+  assert.deepEqual([shownNames(n), pill(n)], [['s0', 's5', 's6'], ['3 of 12']]);
+  await v.draw(STACKED, shelfAt([]), { motion: 'none', selected: 'c1', lit: litFrom(STACKED, 'c1'), found: hits('s0', 's5', 's6', 'stack:g:all') });
+  assert.deepEqual([shownNames(n), pill(n)], [['s0', 's5', 's6'], ['3 matches']]);
+});
+
+test('a pointer move keeps the search on a stack', async () => {
+  const v = view();
+  await v.draw(STACKED, shelfAt([]), { motion: 'none', found: hits('s1', 's5', 's7', 'stack:g:all') });
+  const n = v.node('stack:g:all');
+  const path = litFrom(STACKED, 'c1');
+  const name = 'Open Remote, 12: s0, s1, s2. 3 matches: s1, s5, s7';
+  const looks = () => [shownNames(n), unlit(n), pill(n), n.title, n.getAttribute('aria-label'), n.classList.contains('found')];
+  const searched = [['s1', 's5', 's7'], [false, false, false], ['3 matches'], name, name, true];
+  assert.deepEqual(looks(), searched);
+  v.glance(path);
+  assert.deepEqual(looks(), searched);
+  v.glance(null);
+  assert.deepEqual(looks(), searched);
+  // The search ends: the stack is as before it, and a glance counts the client's cards again.
+  await v.draw(STACKED, shelfAt([]), { motion: 'none' });
+  const plain = 'Open Remote, 12: s0, s1, s2';
+  assert.deepEqual(looks(), [['s0', 's1', 's2'], [false, false, false], ['+9'], plain, plain, false]);
+  v.glance(path);
+  assert.deepEqual(pill(n), ['3 of 12']);
+});
+
+test("a search that does not name the stack leaves it as it is, as on the Gateway", async () => {
+  const v = view();
+  await v.draw(STACKED, shelfAt([]), { motion: 'none', found: hits('s1', 's5', 's7') });
+  const n = v.node('stack:g:all');
+  assert.deepEqual([shownNames(n), pill(n), n.classList.contains('found')], [['s0', 's1', 's2'], ['+9'], false]);
+});
+
+test('a stack of one card says 1 match', async () => {
+  const v = view();
+  const eleven = { ...STACKED, blocks: STACKED.blocks.filter((b) => b.id !== 's11') };
+  const l = layoutTree(eleven, { spread: new Set(['g']), pages: new Map([['g', 1]]), narrow: false });
+  await v.draw(eleven, l, { motion: 'none', found: hits('s9', 's10', 'stack:g:after') });
+  const n = v.node('stack:g:after');
+  assert.deepEqual([shownNames(n), pill(n)], [['s10'], ['1 match']]);
+  assert.match(n.getAttribute('aria-label'), /1 match: s10$/);
+  await v.draw(eleven, l, { motion: 'none' });
+  assert.deepEqual(pill(n), []);
 });
 
 test('a stack with none of the lit cards keeps its front and has no card marked', async () => {

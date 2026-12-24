@@ -816,6 +816,18 @@ test('a stack says the warnings of the cards it shows, and how many more it hold
   assert.equal(said([], { b: twice, c: review, d: twice, e: review }), 'Open Things. B: Cursor loads it twice. C: Needs review in Codex. D: Cursor loads it twice and 1 more');
 });
 
+test("a search's matches come to a stack's front in place of the lit cards, and are counted as matches", () => {
+  const s = pile('a', 'b', 'c', 'd', 'e');
+  const front = stackFront(s, new Set(['a']), new Set(), new Set(['d', 'e']));
+  assert.deepEqual([front.cards, [...front.lit], front.count, front.words, front.hits], [['a', 'd', 'e'], ['d', 'e'], 2, '2 matches', true]);
+  assert.equal(stackSaid(s, front, (id) => id.toUpperCase()), 'Open Things. 2 matches: D, E');
+  assert.equal(stackFront(s, new Set(), new Set(), new Set(['b'])).words, '1 match');
+  // A match with a warning stands last among the matches.
+  assert.deepEqual(stackFront(s, new Set(), new Set(['b', 'c']), new Set(['b', 'd', 'e'])).cards, ['d', 'e', 'b']);
+  // A search that finds none of its cards leaves it as it is without one.
+  assert.deepEqual(stackFront(s, new Set(['a']), new Set(), new Set(['z'])), stackFront(s, new Set(['a'])));
+});
+
 test('a path moves no block and turns no page: the stacks of a page keep their place, cards and name', () => {
   const m = model(0, 12, FOLDS);
   const l = layoutTree(m, { spread: spreadOut(), pages: new Map([['group:outside', 1]]), ...WIDE });
