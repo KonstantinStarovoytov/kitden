@@ -190,6 +190,8 @@ def align_steps(
     built: list[list[Step]] = []
     left_out: list[dict] = []
     seen: set[tuple] = set()
+    # Whether an add would leave the project never depends on the item: asked once for each.
+    problems: dict[tuple, str | None] = {}  # (client, kind) -> why it cannot go there, or None
     firsts: dict[tuple, str] = {}  # (kind, client, name in lower case) -> the first name added
     for source in clients:
         for kind in kinds:
@@ -218,7 +220,9 @@ def align_steps(
                         steps = _build(
                             item, client, place, adapters, offers, found, project, imports
                         )
-                        if problem := places_problem(adapters, found, steps):
+                        if (client, kind) not in problems:
+                            problems[client, kind] = places_problem(adapters, found, steps)
+                        if problem := problems[client, kind]:
                             raise ValueError(problem)
                     except ValueError as error:
                         why = {"name": item.name, "why": str(error)}
