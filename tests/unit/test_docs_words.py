@@ -150,6 +150,10 @@ def test_the_readme_promises_no_more_than_the_code():
     assert "every agent you use gets it" not in readme
     assert "called through the gateway" in readme
     assert "Backups stay 30 days" in readme
+    # The newest 100 changes keep their backups past 30 days (PRIVACY.md), and Undo of a removed
+    # plugin installs it again without its saved options (docs/guide.md).
+    assert "the newest 100 changes always keep theirs" in readme
+    assert "without its saved options" in readme
     # `kitden scan` writes Kitden's own versions.json (PRIVACY.md): it changes no client's
     # settings, which is less than "read-only".
     assert "read-only" not in readme

@@ -76,8 +76,9 @@ Registry from the page; a server says first whether it needs a sign-in or a toke
 
 - **Your agents' settings change only when you press Apply.** Every change shows a preview
   first, with the exact edit under Show changes.
-- **Apply keeps a backup, and Undo puts it back.** Backups stay 30 days. If a file changed
-  since, Kitden stops instead of overwriting it.
+- **Apply keeps a backup, and Undo puts the file back.** Backups stay 30 days, and the newest
+  100 changes always keep theirs. If a file changed since, Kitden stops instead of overwriting
+  it. Undo of a removed plugin installs it again without its saved options.
 - **No account, no telemetry.** Kitden goes online for the catalogs you open, the remote servers
   you add, the MCP Registry on Rescan, a Kit you share, open or check, and a check for a newer
   Kitden, at most once a day. [Privacy](https://github.com/KonstantinStarovoytov/kitden/blob/main/PRIVACY.md)
