@@ -2,6 +2,7 @@
 only what those two do not have the same, as the server's Differences say it."""
 
 import re
+import time
 
 import pytest
 from playwright.sync_api import expect
@@ -32,6 +33,26 @@ def details(page):
 def settled(page) -> None:
     """Every motion of the page has ended: cards that leave are gone, the others stand still."""
     page.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running')")
+
+
+def done_reading(page) -> None:
+    """The page has asked its server for nothing for 700 ms, so a reload cuts no read off: the page
+    rightly logs a read that fails. It reads for a pair in the address, and it reads everything
+    again when the scan that follows a change ends."""
+    last = time.monotonic()
+
+    def note(_request) -> None:
+        nonlocal last
+        last = time.monotonic()
+
+    deadline = last + 15
+    page.on("request", note)
+    try:
+        while time.monotonic() - last < 0.7:
+            assert time.monotonic() < deadline, "the page kept reading"
+            page.wait_for_timeout(100)
+    finally:
+        page.remove_listener("request", note)
 
 
 def stacks(page, *ends: str):
@@ -299,6 +320,7 @@ def test_a_narrow_window_fills_a_gap_from_the_pair(page, demo, width):
 
     # The address with the pair: the filtered map, and nothing over it.
     page.goto(f"{origin(demo)}/#library?view=map&compare=claude_code,codex")
+    done_reading(page)
     page.reload()
     both_selected(page)
     settled(page)
