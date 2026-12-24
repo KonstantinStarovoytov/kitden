@@ -11,13 +11,16 @@ export const fmt = (n) => n.toLocaleString("en-US");
 const CLIENT_WORDS = { claude_code: "Claude Code", codex: "Codex", cursor: "Cursor" };
 // What a skill on the second side did, or would do: [in the last chat, in an estimate].
 const SHORT = { claude_code: ["showed only a name", "would show only a name"], codex: ["cut short", "would be cut short"] };
+// The same for a Codex list of names only (`card.names_only`), which leaves a skill out whole.
+const LEFT_OUT = ["left out", "would be left out"];
 // More than this many groups start closed.
 export const FOLD_ABOVE = 3;
 
 // A skill's side: on the last chat's window, the server's; on an estimate (another window, the setup
 // now, or after Apply), from that estimate, also when the last list did not hold it. Claude Code: a
 // skill whose description is sent, or one that shows only a name (no room for it, or set to Name
-// only). Codex: one with nothing cut off, or one that is cut or left out. A skill on no side (in no
+// only). Codex: one with nothing cut off, or one that is cut or left out (on a list of names only:
+// one that is listed, or left out). A skill on no side (in no
 // list, or Kitden cannot tell) stays apart; one the tray turns on (`back`) has a side in the estimate
 // after Apply, and none in the others, which know nothing of the tray. `state`: the tray's state for it.
 export function sideOf(card, skill, result, estimate, back = false, planned = false, state = undefined) {
@@ -118,7 +121,7 @@ export function groupLine(card, facts, estimate) {
   const parts = facts.state === "back" ? [waitsAs("on")] : [];
   parts.push(many(facts.n, "skill", "skills"));
   if (facts.size) parts.push(`${fmt(facts.size)} ${unit}`);
-  if (facts.short) parts.push(`${facts.short} ${SHORT[card.client][estimate ? 1 : 0]}`);
+  if (facts.short) parts.push(`${facts.short} ${(card.names_only ? LEFT_OUT : SHORT[card.client])[estimate ? 1 : 0]}`);
   if (facts.off) parts.push(`${facts.off} off`);
   return parts;
 }
@@ -157,10 +160,11 @@ export function takesLine(card, match) {
 }
 
 // One skill's look on Context, in words: its description sent (the size its pill and Details give),
-// only its name or cut short, or off. A skill in no list says nothing.
+// only its name, cut short or left out, or off. A skill in no list says nothing.
+const nameOnly = (client) => `Shows only its name in ${client}'s skill list.`;
 const LOOK_WORDS = {
-  sent: (client, card, skill) => (skill.size ? `Sends its description (${fmt(skill.size)} characters) in ${client}'s skill list.` : `Sends its description in ${client}'s skill list.`),
-  lo: (client, card) => (card.client === "codex" ? `Cut short in ${client}'s skill list.` : `Shows only its name in ${client}'s skill list.`),
+  sent: (client, card, skill) => (card.names_only ? nameOnly(client) : skill.size ? `Sends its description (${fmt(skill.size)} characters) in ${client}'s skill list.` : `Sends its description in ${client}'s skill list.`),
+  lo: (client, card) => (card.names_only ? `Left out of ${client}'s skill list.` : card.client === "codex" ? `Cut short in ${client}'s skill list.` : nameOnly(client)),
   off: (client) => `Off now: not in ${client}'s next skill list.`,
 };
 

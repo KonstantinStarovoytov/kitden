@@ -55,6 +55,14 @@ SKILL_MARK = re.compile(
 # the name ends at the first ": " (a plugin's `plugin:skill` keeps its colon, a name may hold
 # spaces), or before a root in brackets or a path in parentheses.
 LOST_NAME = re.compile(r"^- (?P<name>[^`\s].*?)(?:: | \[| ?\()")
+# The list's opening sentence says if it has descriptions: "Each entry includes a name,
+# description, and a short path…" ("a name and description." with no path), or, from Codex 0.176.0
+# with `omit_skill_descriptions` on, its default, "Each entry includes a name and a short path…"
+# ("a name."). A line with no description looks the same in both. A list of short lines and a
+# `## Host skills update` block have no such sentence.
+# checked 2026-12-24 (codex-rs/ext/skills/src/catalog_prompt.rs SkillPrompt::intro, at openai/codex
+# main c38deaa and tag rust-v0.176.0; real chats of Codex 0.179.0)
+INCLUDES = re.compile(r"Each entry includes [^.]*\.")
 OPEN, CLOSE = "<skills_instructions>", "</skills_instructions>"
 # A person's chat: `user`, or `chatgpt_handoff` for a chat handed over from ChatGPT.
 # `codex exec` runs are marked `user` too, but their `source` is `exec`: scripts, read as not
@@ -91,6 +99,9 @@ class CodexSent:
     unclean: bool = field(default=False, compare=False)
     # The names a lost line starts with, where they read: such a name is on two lines.
     lost_names: tuple[str, ...] = field(default=(), compare=False)
+    # Whether Codex put descriptions in the list, by its opening sentence (`INCLUDES`): True,
+    # False (names only, by its setting), or None when the list does not say.
+    described: bool | None = field(default=None, compare=False)
 
     @property
     def at(self) -> str:
@@ -140,6 +151,7 @@ class _Listed:
     lost: bool = False  # it has `- ` lines Kitden does not know
     blank: bool = False  # a skill line has a colon with no text (`_blank`)
     lost_names: tuple[str, ...] = ()  # the names those lines start with
+    described: bool | None = None  # `CodexSent.described`
 
 
 def _folder(name: str) -> str:
@@ -167,6 +179,14 @@ def _blank(text: str) -> bool:
         return m["desc"] != "" and not m["desc"].strip()
     m = SHORT.match(text)
     return m is not None and m["desc"] is not None and not m["desc"].strip()
+
+
+def _described(lines: list[str]) -> bool | None:
+    """Whether the list's opening sentence names descriptions; None when it has no such sentence,
+    or two blocks disagree. A skill's own line may hold the same words, so it does not count."""
+    text = "\n".join(ln for ln in lines if not ln.startswith("- "))
+    said = {"description" in sentence for sentence in INCLUDES.findall(text)}
+    return said.pop() if len(said) == 1 else None
 
 
 def _blocks(content: object) -> list[str] | None:
@@ -218,7 +238,8 @@ def _entries(entry: dict) -> _Listed | None:
     ]
     names = tuple(m["name"] for m in map(LOST_NAME.match, lost) if m)
     blank = any(_blank(ln) for ln in lines)
-    return _Listed(found, rows, counts[-1] if counts else 0, True, bool(lost), blank, names)
+    omitted = counts[-1] if counts else 0
+    return _Listed(found, rows, omitted, True, bool(lost), blank, names, _described(lines))
 
 
 def _resolve(path: str, roots: dict[str, str]) -> str:
@@ -340,6 +361,7 @@ def _read_log(path: Path, folder: str | None, mine: bool = False) -> CodexSent |
         moved,
         unclean,
         listed.lost_names,
+        listed.described,
     )
 
 

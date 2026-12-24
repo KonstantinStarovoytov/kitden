@@ -6,6 +6,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import pytest
+
 from kitden.context.claude_log import SentList, Unreadable
 from kitden.context.codex_log import (
     CodexSent,
@@ -573,3 +575,60 @@ def test_a_package_line_is_read_with_no_file(tmp_path):
         "(executor package: p0/run)",
         "(custom resource: wiki://a)",
     )
+
+
+def _described(home, *rows):
+    text = "\n".join(["<skills_instructions>", *rows, "</skills_instructions>"])
+    write_log(home, "a", [meta(), turn(), skills(text)], 100)
+    return last_codex_list(home, None).described
+
+
+BARE = "- a: (file: /s/a/SKILL.md)"
+
+
+@pytest.mark.parametrize(
+    ("sentence", "described"),
+    [
+        ("Each entry includes a name, description, and source locator.", True),
+        ("Each entry includes a name, description, and a short path that can be expanded.", True),
+        # "a name and" starts this one too: the word "description" tells.
+        ("Each entry includes a name and description.", True),
+        ("Each entry includes a name and a short path that can be expanded.", False),
+        (
+            "Each entry includes a name and source locator. `file` locators have a description.",
+            False,
+        ),
+        ("Each entry includes a name.", False),
+        ("For `name [r0]` or `plugin:name [r0]`, read `r0/name/SKILL.md`.", None),
+    ],
+)
+def test_the_opening_sentence_says_if_descriptions_are_on(tmp_path, sentence, described):
+    opening = f"Stored in a `SKILL.md` file. Below is the list. {sentence} More words."
+    assert _described(tmp_path, "## Skills", opening, BARE) is described
+
+
+def test_a_list_with_no_opening_words_does_not_say_if_descriptions_are_on(tmp_path):
+    assert _described(tmp_path, "## Host skills update", BARE) is None
+
+
+def test_a_skills_own_description_is_not_the_opening_sentence(tmp_path):
+    line = "- a: Each entry includes a name and a date. (file: /s/a/SKILL.md)"
+    assert _described(tmp_path, line) is None
+    assert _described(tmp_path, "Each entry includes a name, description, and path.", line) is True
+
+
+def test_two_blocks_that_disagree_do_not_say_if_descriptions_are_on(tmp_path):
+    split = ("</skills_instructions>", "<skills_instructions>")
+    on = "Each entry includes a name, description, and path."
+    off = "Each entry includes a name and path."
+    assert _described(tmp_path, on, BARE, *split, off, BARE) is None
+    assert _described(tmp_path, off, BARE, *split, "## Host skills update", BARE) is False
+
+
+def test_the_words_of_the_list_shown_count_not_an_earlier_one(tmp_path):
+    texts = [
+        "\n".join(["<skills_instructions>", words, BARE, "</skills_instructions>"])
+        for words in ("Each entry includes a name, description, and path.", "## Host skills update")
+    ]
+    write_log(tmp_path, "a", [meta(), turn(), *(skills(t) for t in texts)], 100)
+    assert last_codex_list(tmp_path, None).described is None

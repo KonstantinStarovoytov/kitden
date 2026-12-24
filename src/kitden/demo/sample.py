@@ -34,7 +34,7 @@ from kitden.context.rules import (
     codex_line,
     codex_rule,
 )
-from kitden.context.tables import CLAUDE_WINDOWS
+from kitden.context.tables import CLAUDE_WINDOWS, CODEX_INTRO
 from kitden.discovery import Discovery
 from kitden.gateways import data_dir
 from kitden.local_gateway.settings import (
@@ -447,7 +447,9 @@ def _codex_lines(home: Path, at: str, slug: str, window: int, run: str | None = 
         for s in skills
         if (kept := sent[s.name]) is not None
     ]
-    text = "<skills_instructions>\n" + "\n".join(listed) + "\n</skills_instructions>"
+    # The opening words say that descriptions are on: a line without one was emptied by the limit.
+    rows = [CODEX_INTRO, *listed]
+    text = "<skills_instructions>\n" + "\n".join(rows) + "\n</skills_instructions>"
     meta = {
         "timestamp": at,
         "cwd": str(atlas),

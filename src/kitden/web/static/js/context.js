@@ -33,7 +33,7 @@ const ESTIMATE = /^(After Apply, estimate:|Estimate:)/;
 
 // The picture's own words; the rest is the server's.
 const PICTURE = { window: "Context window", rest: "Rest of the window: not measured (system prompt, MCP tools, instruction files, hooks, the chat)", restTools: "Rest of the window: not measured (system prompt, instruction files, hooks, the chat)", list: "Skill list", now: "Skill list now, estimate", other: "Skill list, estimate", after: "Skill list after Apply, estimate", sent: "Sent", free: "Free" };
-const OVER = { claude_code: "Over the limit: not sent", codex: "Over the limit: cut off" };
+const OVER = { claude_code: "Over the limit: not sent", codex: "Over the limit: cut off", names: "Over the limit: left out" };
 const HOW = "How this is counted";
 // Said under the verdict when an Overview card asked to show a chat's skills and a newer chat
 // came in since: the page shows the newer one and lights nothing.
@@ -613,7 +613,7 @@ function zoom(card, w, r, at, heat, control = null, { name = PICTURE.list, room 
     if (total(over)) {
       // Past the limit line, clear of the handle: with the control, right after the hatched part
       // (the bar has room there); else in the middle of what is past the line.
-      const node = chip(OVER[card.client] || OVER.claude_code, (pct(top) + 100) / 2);
+      const node = chip(OVER[card.names_only ? "names" : card.client] || OVER.claude_code, (pct(top) + 100) / 2);
       if (control && pct(top + total(over)) < 70) {
         node.style.left = `calc(${pct(top + total(over))}% + 8px)`;
         node.classList.add("after");
@@ -897,7 +897,7 @@ function groupNode(card, facts, view, after, heat, opened, id, arrived, focus) {
   const meta = el("span", "ctx-gmeta");
   line.forEach((part, i) => {
     const tag = i === 0 && (facts.state === "off" || facts.state === "going" || facts.state === "back");
-    const short = Boolean(facts.short) && /only a name|cut short/.test(part);
+    const short = Boolean(facts.short) && /only a name|cut short|left out/.test(part);
     meta.append(el("span", tag ? "ctx-gstate" : short ? "ctx-gshort" : null, part));
   });
   head.append(toggle, name);

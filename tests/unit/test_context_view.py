@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from kitden.context.rules import CodexSkill, codex_rule
-from kitden.context.tables import CLAUDE_ALWAYS_FULL
+from kitden.context.tables import CLAUDE_ALWAYS_FULL, CODEX_INTRO
 from kitden.system import claude_desktop_dir
 from kitden.views import words
 from kitden.views.context_view import _codex_cap, _codex_estimate, _seen, context_view
@@ -1034,9 +1034,11 @@ def codex_home(home, *, window=None, limit=None):
     return paths
 
 
-def codex_chat(home, lines, at="2026-10-30T12:00:00Z", windows=()):
-    """`windows`: the model's window each turn's start in the log records."""
-    text = "<skills_instructions>\n" + "\n".join(lines) + "\n</skills_instructions>"
+def codex_chat(home, lines, at="2026-10-30T12:00:00Z", windows=(), intro=CODEX_INTRO):
+    """`windows`: the model's window each turn's start in the log records. `intro`: the list's
+    opening words, which say if descriptions are on; "" for a list with none."""
+    rows = [intro, *lines] if intro else lines
+    text = "<skills_instructions>\n" + "\n".join(rows) + "\n</skills_instructions>"
     started = [turn_started(w) for w in windows]
     write_log(home / ".codex", "a", [meta(), *started, turn(), codex_list_entry(text, at=at)], 100)
 

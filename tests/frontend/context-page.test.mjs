@@ -609,6 +609,16 @@ test('the zoom bar has a piece per skill as wide as what was sent, the limit and
   assert.equal(pieces('over').length, 0);
 });
 
+test('a Codex list of names only says left out past the limit, on the bar and in the group', async () => {
+  await fresh();
+  state.selected = { kind: 'client', name: 'codex' };
+  const result = { ...CODEX.windows[0].result, sent: { a: 100 }, over: { b: 40 }, used: 300 };
+  const skills = [skill('a', 300, 0, { group: 'own' }), skill('b', 200, 1, { group: 'own' })];
+  show(answer(CLAUDE, { ...CODEX, names_only: true, skills, groups: [ownGroup(['a', 'b'])], windows: [{ ...CODEX.windows[0], result }] }, CURSOR));
+  assert.deepEqual(byClass(main, 'ctx-chip').map(text), ['Sent', 'Over the limit: left out']);
+  assert.deepEqual(byClass(main, 'ctx-gshort').map(text), ['1 left out']);
+});
+
 test('a client with no window shows no picture, only its two sides', async () => {
   await fresh();
   state.selected = { kind: 'client', name: 'cursor' };

@@ -352,6 +352,13 @@ CODEX_LEFT_OUT = (
 )
 CODEX_LEFT_OUT_COUNT = "left {out} of {n} {skills} out of the list"
 CODEX_NAMES = "{lead}{when}, Codex removed every description. The agent saw only the names."
+# A Codex list of names only that the limit did not empty (Codex 0.176.0 and later send no
+# descriptions by default), here and in the other CODEX_LISTED and CODEX_BARE words: nothing was
+# cut, and a skill can only be left out. "{why}" is CODEX_LISTED_WHY where the list tells it.
+CODEX_LISTED_ALL = "{lead}{when}, Codex listed all {n} skills by name only{why}."
+CODEX_LISTED_ONE = "{lead}{when}, Codex listed your one skill by name only{why}."
+CODEX_LISTED_WHY = ", its default now"
+CODEX_BARE_LEFT_OUT = "{lead}{when}, Codex {count}. The agent did not see {them} at all."
 # A Codex list where Kitden cannot tell for any skill if it was cut: their files are gone or
 # changed, and Codex's rule does not show it. "{count}" is "2 skills".
 CODEX_SENT_UNKNOWN = (
@@ -372,9 +379,13 @@ CODEX_SHORT_ALL = "All {n} sent in full"
 CODEX_SHORT_CUT = "{bad} of {n} cut short"
 CODEX_SHORT_OUT = "{out} left out, the rest name only"
 CODEX_SHORT_SENT = "{n} sent"
+CODEX_BARE_SHORT_ALL = "All {n} listed by name"
+CODEX_BARE_SHORT_ONE = "1 listed by name"
+CODEX_BARE_SHORT_OUT = "{out} left out"
 WOULD_FIT = "All {n} would fit"
 CLAUDE_WOULD_SHORT = "{bad} of {n} would show only a name"
 CODEX_WOULD_SHORT = "{bad} of {n} would be cut short"
+CODEX_BARE_WOULD_SHORT = "{bad} of {n} would be left out"
 # An estimate's sentence. "{on}" is ON_WINDOW, or WITH_LIMIT when the window is not known.
 ESTIMATE = "Estimate: {}"
 # A Claude Code skill's use, from Claude Code's own count, in its Details on Context.
@@ -405,14 +416,18 @@ CODEX_WOULD_NAMES = (
     "{on}, Codex would remove every description. The agent would see only the names."
 )
 CODEX_WOULD_KEEP = "{on}, every skill would keep its full description."
-# Both sides of a swap after Apply: (one, many).
+CODEX_BARE_WOULD_LEAVE_OUT = "{on}, {count}."
+CODEX_BARE_WOULD_KEEP = "{on}, every skill would be listed."
+# Both sides of a swap after Apply: (one, many). "codex_bare": a Codex list of names only.
 GAINS = {
     "claude_code": ("{} gets a description.", "{} get descriptions."),
     "codex": ("{} gets its full description.", "{} get their full descriptions."),
+    "codex_bare": ("{} is listed.", "{} are listed."),
 }
 LOSES = {
     "claude_code": ("{} loses its description.", "{} lose their descriptions."),
     "codex": ("{} is cut short.", "{} are cut short."),
+    "codex_bare": ("{} is left out.", "{} are left out."),
 }
 # Window cards.
 LAST_CHAT_TAG = "Last chat · {date}"
@@ -461,6 +476,7 @@ CONTEXT_SIDES = {
     "codex": ("Full description", "Cut short"),
     "cursor": ("The agent can pick it", "Only when you ask"),
 }
+CODEX_BARE_SIDES = ("Name only", "Left out")
 SKILLS_FOUND = "Skills found"
 # Where a skill comes from, in its Details.
 SOURCE_BUILT_IN = "Built into Claude Code"
@@ -738,6 +754,8 @@ CODEX_LIMIT_FITS = "{limit}: no description is cut and no skill is left out"
 # The most Codex allows, when no limit fits every description but it leaves fewer skills out.
 CODEX_LIMIT_SOME = "{limit}: {out} of {n} skills left out and {cut} cut short"
 CODEX_LIMIT_NONE_OUT = "{limit}: no skill is left out, {cut} of {n} cut short"
+CODEX_BARE_LIMIT_FITS = "{limit}: no skill is left out"
+CODEX_BARE_LIMIT_SOME = "{limit}: {out} of {n} skills left out"
 CODEX_LIMIT_COST = "About {tokens} more tokens in every chat"
 CODEX_LIMIT_NOTE = (
     "Kitden writes it in your Codex settings, for all projects. Start a new chat to see the new "
@@ -748,7 +766,12 @@ CODEX_LIMIT_NOT_ENOUGH = (
     "Kitden does not offer a new skill list limit: even {n} tokens, the most Codex allows, would "
     "not fit every description. Turn some skills off."
 )
+CODEX_BARE_LIMIT_NOT_ENOUGH = (
+    "Kitden does not offer a new skill list limit: even {n} tokens, the most Codex allows, would "
+    "not fit every name. Turn some skills off."
+)
 CODEX_LIMIT_STEP_SHORT = "{short} of {n} cut short or left out"
+CODEX_BARE_LIMIT_STEP_SHORT = "{short} of {n} left out"
 TOKENS = "{n} tokens"
 # A `skill.limit` row the server refuses.
 LIMIT_CLAUDE_ONLY = "Kitden changes the skill list limit for Claude Code and Codex only."
@@ -764,8 +787,16 @@ HOW_CODEX_RULE = (
     "description, about 4 bytes per token. Each entry also pays for its name and file path. When "
     "the list does not fit, Codex shares the room one character at a time across the skills."
 )
+HOW_CODEX_BARE_RULE = (
+    "Estimates follow Codex's source code: 2% of the window, about 4 bytes per token. Each entry "
+    "pays for its name and file path. When the list does not fit, Codex leaves skills out."
+)
 HOW_CODEX_CHECK = (
     "Before it shows an estimate, Kitden checks that the rule cuts the same skills as your last "
+    "chat."
+)
+HOW_CODEX_BARE_CHECK = (
+    "Before it shows an estimate, Kitden checks that the rule lists the same skills as your last "
     "chat."
 )
 HOW_CODEX_SAME = "It does: the same {n}."
@@ -782,6 +813,9 @@ CODEX_LIMIT_COUNTED = (
     "Kitden could not rebuild this chat's list, so it counts with your skills as they are now, "
     "each description as its file has it. A skill whose file is gone counts as the chat sent it."
 )
+CODEX_BARE_LIMIT_COUNTED = (
+    "Kitden could not rebuild this chat's list, so it counts with your skills as they are now."
+)
 # Codex with no window known and no limit set: no estimate and no limit line, said beside the bar.
 CODEX_NO_WINDOW = (
     "Kitden cannot draw the limit line: it does not know the window of this chat's model. Start "
@@ -791,6 +825,7 @@ HOW_CODEX_SETTING = "The limit is skills.max_context_tokens in Codex's config.to
 HOW_CODEX_SIZES = (
     "Full sizes come from your skill files today. They may have changed since the chat{when}."
 )
+HOW_CODEX_BARE_SIZES = "Description sizes come from your skill files today."
 HOW_CODEX_TOKENS = "Tokens here are Codex's own count, not exact model tokens."
 HOW_CURSOR = (
     "Cursor does not publish a limit for this list, and Kitden found no log that shows what it "

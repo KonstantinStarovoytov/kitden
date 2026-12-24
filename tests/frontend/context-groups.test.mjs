@@ -72,6 +72,15 @@ test('Codex says cut short, in tokens', () => {
   assert.deepEqual(groupLine(card, p, false), ['2 skills', '600 tokens', '1 cut short']);
 });
 
+test('a Codex list of names only says left out and by name, never cut or a description sent', () => {
+  const card = { ...CARD, client: 'codex', unit: 'tokens', names_only: true };
+  const p = factsOf(card, card.groups[1], factView());
+  assert.deepEqual(groupLine(card, p, false), ['2 skills', '600 tokens', '1 left out']);
+  assert.deepEqual(groupLine(card, p, true), ['2 skills', '600 tokens', '1 would be left out']);
+  assert.equal(takesLine(card, { items: ['i-a'] }).say, "Shows only its name in Codex's skill list.");
+  assert.equal(takesLine(card, { items: ['i-c'] }).say, "Left out of Codex's skill list.");
+});
+
 test('more than a few groups start closed', () => {
   assert.equal(FOLD_ABOVE, 3);
 });

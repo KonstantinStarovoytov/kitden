@@ -251,6 +251,8 @@ def _card(client: str, **parts) -> dict:
         "checked": False,
         "windows": [],
         "sides": list(words.CONTEXT_SIDES[client]),
+        # Codex: a list of names only that the limit did not empty (`_codex_bare`).
+        "names_only": False,
         "skills": [],
         "after": None,
         # The estimate for the setup as it is now, when the last chat was sent under another one.
@@ -665,20 +667,21 @@ def _names(names: list[str]) -> str:
 
 # A verdict that ends so already says every skill gains: no list of who gains follows it.
 _ALL_KEEP = tuple(
-    keep.split("{on}")[1] for keep in (words.CLAUDE_WOULD_KEEP, words.CODEX_WOULD_KEEP)
+    keep.split("{on}")[1]
+    for keep in (words.CLAUDE_WOULD_KEEP, words.CODEX_WOULD_KEEP, words.CODEX_BARE_WOULD_KEEP)
 )
 
 
 def _swap(
-    client: str, names: dict[str, str], gets: list[str], loses: list[str], verdict: str = ""
+    kind: str, names: dict[str, str], gets: list[str], loses: list[str], verdict: str = ""
 ) -> str:
     """ "xlsx gets a description. skill-creator loses its description." Nothing on who gains
     after a `verdict` that every skill keeps its description. `gets` and `loses` hold keys;
-    `names` gives each key's name."""
+    `names` gives each key's name; `kind`, whose words (`words.GAINS`)."""
     if not loses and verdict.endswith(_ALL_KEEP):
         gets = []
     said = []
-    for keys, (one, many) in ((gets, words.GAINS[client]), (loses, words.LOSES[client])):
+    for keys, (one, many) in ((gets, words.GAINS[kind]), (loses, words.LOSES[kind])):
         if keys:
             said.append((one if len(keys) == 1 else many).format(_names([names[k] for k in keys])))
     return " ".join(said)
@@ -2734,6 +2737,72 @@ def _codex_fact(
     }
 
 
+def _codex_bare(rows: list[_Row], found: CodexSent) -> bool:
+    """The list has names only, and not because the limit removed every description: its opening
+    sentence says that Codex sends none (its default from 0.176.0), or does not say."""
+    return bool(rows) and found.described is not True and all(r.sent == "" for r in rows)
+
+
+def _codex_bare_out(extras: list[Item], found: CodexSent, at_ms: int) -> list[_Row]:
+    """The skills a list of names only left out: it says how many (`omitted`), and they are the
+    user's skills there that it does not hold. None when Kitden finds more than that: it cannot
+    tell which of them they were."""
+    rows = []
+    for item in extras if found.omitted else []:
+        path = item.source.path or ""
+        text = _codex_description(path)
+        if item.scope is not Scope.USER or not text or _codex_hidden(path):
+            continue
+        if _codex_as_then(path, at_ms):
+            line = None if item.source.link_path else found.path_of(path, item.name)
+            rows.append(_Row(item.name, None, item, text, path, line or ""))
+    return rows if len(rows) <= found.omitted else []
+
+
+def _codex_bare_fact(rows: list[_Row], found: CodexSent, when: str, table: int, lead: str) -> dict:
+    """What a last chat with names only sent, as `_codex_fact` gives it. Nothing in it was cut;
+    how many skills were left out is the list's own number, and `rows` may hold fewer of them."""
+    sent: dict[str, int] = {}
+    over: dict[str, int] = {}
+    for r in rows:
+        line = codex_line(CodexSkill(r.name, "", r.line or r.path), "")
+        (over if r.sent is None else sent)[r.key] = codex_tokens(line)
+    out = found.omitted
+    n = len(sent) + out
+    links = []
+    misfit = None
+    if out:
+        missing = [r for r in rows if r.sent is None]
+        short = words.CODEX_BARE_SHORT_OUT.format(out=out)
+        count = words.CODEX_LEFT_OUT_COUNT.format(out=out, n=n, skills=_many(n, "skill", "skills"))
+        them = _many(out, "it", "them")
+        say = words.CODEX_BARE_LEFT_OUT.format(lead=lead, when=when, count=count, them=them)
+        links.append(_link(count, [r.key for r in missing]))
+        misfit = {"kind": "out", "n": out, "names": [r.name for r in missing]}
+    else:
+        short = _many(n, words.CODEX_BARE_SHORT_ONE, words.CODEX_BARE_SHORT_ALL).format(n=n)
+        why = words.CODEX_LISTED_WHY if found.described is False else ""
+        say = _many(n, words.CODEX_LISTED_ONE, words.CODEX_LISTED_ALL)
+        say = say.format(lead=lead, when=when, n=n, why=why)
+    used = table + sum(sent.values())
+    return {
+        "short": short,
+        "say": say,
+        "sent": sent,
+        "over": over,
+        "used": used,
+        "kept": {},
+        "links": links,
+        "size": used + sum(over.values()),
+        "room": None,
+        "misfit": misfit,
+        "bad": out,
+        # Why there are no descriptions is not known.
+        "unknown": found.described is None,
+        "proved": set(),
+    }
+
+
 def _codex_least(codex_home: Path, found: CodexSent, at_ms: int) -> int | None:
     """The least the chat's limit can have been: the limit in config.toml, else 2% of the window
     the chat's log records. That window is less Codex's headroom, and the limit is 2% of the
@@ -2758,7 +2827,10 @@ def _codex_unknown(count: str, n: int) -> str:
     )
 
 
-def _codex_estimate(skills: list[CodexSkill], fit: CodexFit, on: str, frame: str) -> dict:
+def _codex_estimate(
+    skills: list[CodexSkill], fit: CodexFit, on: str, frame: str, bare: bool = False
+) -> dict:
+    """`bare`: a list of names only (`_codex_bare`), its skills with no descriptions."""
     sent = {}
     over = {}
     for s in skills:
@@ -2779,7 +2851,8 @@ def _codex_estimate(skills: list[CodexSkill], fit: CodexFit, on: str, frame: str
         count = words.CODEX_WOULD_LEAVE_OUT_COUNT.format(
             out=out, n=n, skills=_many(n, "skill", "skills")
         )
-        body = words.CODEX_WOULD_LEAVE_OUT.format(on=on, count=count)
+        said = words.CODEX_BARE_WOULD_LEAVE_OUT if bare else words.CODEX_WOULD_LEAVE_OUT
+        body = said.format(on=on, count=count)
         links.append(_link(count, [s.id for s in skills if fit.sent.get(s.id) is None]))
     elif bad and cap == 0:
         body = words.CODEX_WOULD_NAMES.format(on=on)
@@ -2797,8 +2870,9 @@ def _codex_estimate(skills: list[CodexSkill], fit: CodexFit, on: str, frame: str
         cut = [s for s in skills if _codex_kind(fit.sent.get(s.id), len(s.description)) != "full"]
         links.append(_link(count, [s.id for s in cut]))
     else:
-        body = words.CODEX_WOULD_KEEP.format(on=on)
-    short = words.CODEX_WOULD_SHORT.format(bad=bad, n=n) if bad else words.WOULD_FIT.format(n=n)
+        body = (words.CODEX_BARE_WOULD_KEEP if bare else words.CODEX_WOULD_KEEP).format(on=on)
+    would = words.CODEX_BARE_WOULD_SHORT if bare else words.CODEX_WOULD_SHORT
+    short = would.format(bad=bad, n=n) if bad else words.WOULD_FIT.format(n=n)
     kept = {
         s.id: n
         for s in skills
@@ -2824,13 +2898,14 @@ def _codex_limit_card(
     lengths: dict[str, int],
     rerun,
     keep: bool = False,
+    bare: bool = False,
 ) -> dict:
     """Details' "Skill list limit" for Codex (spec limit-line-control, stage 2): the limit now in
     tokens, the smallest limit in steps of 500 above it up to 10,000 at which no description is
     cut and no skill is left out, by the rule that gives the verdict, its cost, and Back to the
     default when config.toml sets the key. `base` and `rerun(budget)` run the rule on today's
     skills, with the preview's changes. The places the limit line can be dragged to are in `steps`,
-    as for Claude Code, and so is `keep`."""
+    as for Claude Code, and so is `keep`. `bare`: a list of names only, as in `_codex_estimate`."""
     back = {"tokens": "default", "label": words.CODEX_LIMIT_BACK} if limit is not None else None
     card = {"now": None, "offer": None, "back": back, "note": None, "why": None}
     card |= {"param": "tokens", "steps": []}
@@ -2862,7 +2937,8 @@ def _codex_limit_card(
         # Left to right, smallest first: config.toml may set less than the default.
         points.sort(key=lambda p: p[1])
         used = now.used if now is not None else None
-        return _limit_steps(points, used, len(names), "tokens", words.CODEX_LIMIT_STEP_SHORT)
+        short = words.CODEX_BARE_LIMIT_STEP_SHORT if bare else words.CODEX_LIMIT_STEP_SHORT
+        return _limit_steps(points, used, len(names), "tokens", short)
 
     if base is None or not checked or budget is None:
         return card | {"why": words.LIMIT_NOT_ESTIMATED, "steps": steps([]) if back else []}
@@ -2893,7 +2969,8 @@ def _codex_limit_card(
         # out than today's, with what it still leaves (as Claude Code's largest share, round 5).
         top = ups[-1] if ups else None
         if top is None or left_out(top[1]) >= left_out(now):
-            why = words.CODEX_LIMIT_NOT_ENOUGH.format(n=f"{CODEX_MAX_LIMIT:,}")
+            why = words.CODEX_BARE_LIMIT_NOT_ENOUGH if bare else words.CODEX_LIMIT_NOT_ENOUGH
+            why = why.format(n=f"{CODEX_MAX_LIMIT:,}")
             return card | {"why": why, "steps": steps(ups if keep else []) if shows else []}
         found = top
         out = left_out(top[1])
@@ -2901,10 +2978,12 @@ def _codex_limit_card(
     offered, fit = found
     shown = words.TOKENS.format(n=f"{offered:,}")
     offer = {"tokens": offered, "label": words.LIMIT_SET.format(share=shown)}
-    offer["say"] = words.CODEX_LIMIT_FITS.format(limit=shown)
+    fits = words.CODEX_BARE_LIMIT_FITS if bare else words.CODEX_LIMIT_FITS
+    offer["say"] = fits.format(limit=shown)
     if leaves is not None:
         out, cut = leaves
         some = words.CODEX_LIMIT_SOME if out else words.CODEX_LIMIT_NONE_OUT
+        some = words.CODEX_BARE_LIMIT_SOME if bare else some
         offer["say"] = some.format(limit=shown, out=out, cut=cut, n=len(names))
         # Not every description fits: the Overview's card says this same sentence (round 5, N2).
         offer["top"] = True
@@ -3008,7 +3087,15 @@ def _codex(
     rows, items, by_name, names_only = _codex_rows(inventory, found)
     matched = {r.item.id for r in rows if r.item}
     extras = [i for i in items if i.id not in matched]
-    if names_only:
+    bare = _codex_bare(rows, found)
+    if bare:
+        left = _codex_bare_out(extras, found, at_ms)
+        gone = {r.item.id for r in left if r.item}
+        rows += left
+        extras = [i for i in extras if i.id not in gone]
+        # Nothing was left out: what the list does not hold was not there, as with descriptions.
+        names_only = found.omitted > 0
+    elif names_only:
         for item in [i for i in extras if i.scope is Scope.USER]:
             path = item.source.path or ""
             if not _codex_as_then(path, at_ms) or _codex_hidden(path):
@@ -3063,20 +3150,23 @@ def _codex(
     limit = _codex_limit(codex_home)
     window = codex_window(codex_home, sent_list.model)
     budget = codex_budget(window or 0, limit) if window or limit else None
-    known = all(r.full is not None for r in rows)
+    # A list of names only needs no description. Where it left out skills Kitden cannot name, a
+    # rule run on the others tells nothing of the next list: no estimate, and no new limit.
+    known = bare or all(r.full is not None for r in rows)
+    unnamed = bare and sum(r.sent is None for r in rows) != found.omitted
 
     def run(
         states: dict[str, str], budget: int, listed: list[_Row] = rows_now
     ) -> tuple[list[CodexSkill], CodexFit]:
         skills = [
-            CodexSkill(r.name, r.full or "", r.line or r.path, r.key)
+            CodexSkill(r.name, "" if bare else r.full or "", r.line or r.path, r.key)
             for r in listed
             if states[r.key] != "off"
         ]
         return skills, codex_rule(skills, budget, roots)
 
     def rebuilds(budget: int) -> bool:
-        return _codex_same(rows, run(then, budget, rows)[1], names_only)
+        return not unnamed and _codex_same(rows, run(then, budget, rows)[1], names_only or bare)
 
     base = run(states_now, budget) if budget and known else None
     checked = base is not None and budget is not None and rebuilds(budget)
@@ -3098,7 +3188,7 @@ def _codex(
     # Not rebuilt: Kitden counts the next chats with the rule on today's skills, each description
     # as its file has it now (also one a plugin update changed: the next chat sends the new text),
     # else, when its file is gone, as the chat sent it. It says it is a count.
-    counted = not checked and budget is not None
+    counted = not checked and budget is not None and not unnamed
     rows_est = rows_now
     if counted:
         rows_est = [r if r.full is not None else replace(r, full=r.sent or "") for r in rows_now]
@@ -3108,14 +3198,12 @@ def _codex(
 
     est = base if checked else run_est(states_now, budget) if counted and budget else None
 
-    fact = _codex_fact(
-        rows,
-        names_only,
-        when,
-        codex_table(roots, any(line.startswith("[") for line in found.shown)),
-        lead,
-        _codex_least(codex_home, found, at_ms),
-    )
+    table = codex_table(roots, any(line.startswith("[") for line in found.shown))
+    if bare:
+        fact = _codex_bare_fact(rows, found, when, table, lead)
+    else:
+        least = _codex_least(codex_home, found, at_ms)
+        fact = _codex_fact(rows, names_only, when, table, lead, least)
     bad = fact.pop("bad")
     unknown = fact.pop("unknown")
     proved = fact.pop("proved")
@@ -3145,7 +3233,7 @@ def _codex(
     if limit is not None and not then_found:
         then_shown = None
     windows = [_window_card(title, models, tag, then_budget, fact, then_shown)]
-    lengths = {r.key: len(r.full or "") for r in rows_est}
+    lengths = {r.key: 0 if bare else len(r.full or "") for r in rows_est}
     # The limit line counts what the preview's changes leave (as for Claude Code).
     changes = _changes(draft, states, SWITCHES[client])
     # Codex does not list a skill kept for when it is asked for, even one a rule turns on.
@@ -3162,13 +3250,17 @@ def _codex(
             lengths,
             lambda b: run_est(states, b)[1],
             keep,
+            bare,
         )
-        return card | {"counted": [words.CODEX_LIMIT_COUNTED]} if counted else card
+        said = words.CODEX_BARE_LIMIT_COUNTED if bare else words.CODEX_LIMIT_COUNTED
+        return card | {"counted": [said]} if counted else card
 
     keep = (_asked_tokens(asked, window) or 0) > (budget or 0)
     if changes and not keep:
         keep = limit_with(states_now, False)["offer"] is not None
     limit_card = limit_with(states_now | changes, keep)
+    if bare and bad and limit_card["offer"] is None:
+        limit_card["names_fill"] = True  # only fewer skills make room (`kitden scan` says so)
     # What Kitden expects from the setup as it is now, as for Claude Code.
     changed, expect = [], None
     # A skill that is off now and was not on the list changes nothing.
@@ -3177,13 +3269,13 @@ def _codex(
     )
     if checked and base is not None and budget and (then_found or other_skills):
         on = words.WITH_LIMIT if limit is not None and not then_found else _on(window)
-        expect = _codex_estimate(base[0], base[1], on, words.ESTIMATE)
+        expect = _codex_estimate(base[0], base[1], on, words.ESTIMATE, bare)
         if expect["misfit"] is None:
             left = f"{budget - base[1].used:,}"
             expect["room"] = words.ROOM_LEFT.format(left=left, unit="tokens")
     if counted and est is not None and budget:
         on = words.WITH_LIMIT if limit is not None else _on(window)
-        expect = _codex_estimate(est[0], est[1], on, words.ESTIMATE)
+        expect = _codex_estimate(est[0], est[1], on, words.ESTIMATE, bare)
         if expect["misfit"] is None:
             left = f"{budget - est[1].used:,}"
             expect["room"] = words.ROOM_LEFT.format(left=left, unit="tokens")
@@ -3218,7 +3310,7 @@ def _codex(
             limit_there = codex_budget(size, None)
             skills = base[0]
             fit = codex_rule(skills, limit_there, roots)
-            result = _codex_estimate(skills, fit, _on(size), words.ESTIMATE)
+            result = _codex_estimate(skills, fit, _on(size), words.ESTIMATE, bare)
             title = words.WINDOW_TITLE.format(size=_size(size))
             two = words.percent(CODEX_SHARE)
             windows.append(_window_card(title, shown, words.ESTIMATE_TAG, limit_there, result, two))
@@ -3235,11 +3327,13 @@ def _codex(
         gets = [r.key for r in rows_now if r.key not in changes and r.key in now - was]
         loses = [r.key for r in rows_now if r.key not in changes and r.key in was - now]
         on = words.WITH_LIMIT if limit is not None or new_budget is not None else _on(window)
-        result = _codex_estimate(skills, fit, on, words.AFTER_APPLY)
-        say = f"{result['say']} {_swap(client, names, gets, loses, result['say'])}".strip()
+        result = _codex_estimate(skills, fit, on, words.AFTER_APPLY, bare)
+        kind = "codex_bare" if bare else client
+        say = f"{result['say']} {_swap(kind, names, gets, loses, result['say'])}".strip()
         after = {"say": say, "gets": gets, "loses": loses, "result": result}
         after["budget"] = budget_after
-        after["before"] = _before(_codex_estimate(est[0], est[1], on, words.BEFORE_APPLY), windows)
+        before = _codex_estimate(est[0], est[1], on, words.BEFORE_APPLY, bare)
+        after["before"] = _before(before, windows)
 
     plugins = _plugin_items(inventory, client, sent_list.folder)
     adapter = CodexAdapter(codex_home.parent, codex_home=codex_home, list_plugins=dict)
@@ -3262,8 +3356,10 @@ def _codex(
         logged = None if r.sent is None else len(r.sent)
         side = None if r.then is None else int(_codex_kind(logged, len(r.then)) != "full")
         side = 0 if r.key in proved else side
-        note = words.NOTE_NO_FILE if r.full is None else None
-        if r.item is not None and r.full is not None:
+        if bare:
+            side = int(r.sent is None)
+        note = words.NOTE_NO_FILE if r.full is None and not bare else None
+        if r.item is not None and r.full is not None and not bare:
             note = words.NOTE_CODEX_OFF
             if len(r.full) > CODEX_DESCRIPTION_CAP:
                 note = f"{words.NOTE_CODEX_LONG} {note}"
@@ -3285,7 +3381,8 @@ def _codex(
         size = len(r.full) if r.full is not None else len(r.sent or "")
         text, seen = (
             r.full if r.full is not None else r.sent,
-            _seen(r.full, r.sent, side, _codex_cap(r.full)),
+            # Of a list of names only, the agent got no part of a description.
+            _seen(r.full, r.sent, 1 if bare else side, _codex_cap(r.full)),
         )
         skills.append(
             _skill(
@@ -3364,17 +3461,18 @@ def _codex(
 
     version = f" {sent_list.version}" if sent_list.version else ""
     if checked:
-        check = words.HOW_CODEX_SAME.format(n=bad) if bad else words.HOW_CODEX_DOES
+        same = bad and not bare
+        check = words.HOW_CODEX_SAME.format(n=bad) if same else words.HOW_CODEX_DOES
     elif counted:
         check = words.HOW_CODEX_COUNTED
     else:
         check = words.HOW_NOT_MATCHED if base is not None else words.HOW_NOT_RUN
     how = [
         words.HOW_CODEX_LIST.format(version=version, when=when),
-        words.HOW_CODEX_RULE,
-        f"{words.HOW_CODEX_CHECK} {check}",
+        words.HOW_CODEX_BARE_RULE if bare else words.HOW_CODEX_RULE,
+        f"{words.HOW_CODEX_BARE_CHECK if bare else words.HOW_CODEX_CHECK} {check}",
         *([words.HOW_CODEX_SETTING] if limit is not None else []),
-        words.HOW_CODEX_SIZES.format(when=when),
+        words.HOW_CODEX_BARE_SIZES if bare else words.HOW_CODEX_SIZES.format(when=when),
         words.HOW_CODEX_TOKENS,
         *uncounted,
         *limit_card.get("counted", []),
@@ -3389,6 +3487,7 @@ def _codex(
         lamp="warn" if bad else "none" if unknown else "ok",
         # No window and no limit: the page says why there is no limit line, and what brings it.
         message=words.CODEX_NO_WINDOW if budget is None else None,
+        **({"sides": list(words.CODEX_BARE_SIDES), "names_only": True} if bare else {}),
         fact={
             "date": date,
             "surface": None,
