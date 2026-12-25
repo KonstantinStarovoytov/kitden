@@ -145,7 +145,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: brandkit turned off in the user's Claude Code settings; brainstorming and dup-a to dup-d copied into Claude Code's and Cursor's skill folders; open the Overview | — |
-| 2 | Press **Show** on the "load more than once" card | The brainstorming card says "Two copies load in Claude Code and Cursor."; it does not say "keep one"; it has no **Keep one…** button |
+| 2 | Press **Show** on the "4 skills load more than once" card | That card says "Keep one copy of each."; the brainstorming card stands under **Can improve** and says "Two copies load in Claude Code and Cursor."; it does not say "keep one"; it has no **Keep one…** button |
 | 3 | Press **Keep one…** on the dup-a card | Details show the list **Copies in Cursor** with 2 copies |
 
 </details>

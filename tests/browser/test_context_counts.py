@@ -57,10 +57,13 @@ def test_the_copies_card_of_a_skill_a_plugin_also_has_says_keep_one_only_where_i
     # Round 5, P4: brainstorming loads twice in Claude Code (a plugin's copy and the user's) and in
     # Cursor. Only Cursor has a copy to keep, so the card neither says "keep one" nor has a
     # button; dup-a, a plain pair, keeps its Keep one… and opens the skill's own Details.
-    page.locator(".ov-card").filter(has_text="load more than once").get_by_role(
-        "button", name="Show"
-    ).click()
-    card = page.locator("[data-card]").filter(has_text=re.compile(r"^\s*brainstorming"))
+    # The four plain pairs fold; brainstorming asks for nothing, so it stands under Can improve.
+    row = page.locator(".ov-card").filter(has_text="4 skills load more than once")
+    expect(row).to_contain_text("Keep one copy of each.")
+    row.get_by_role("button", name="Show").click()
+    card = page.locator('.ov-group[data-group="improve"] [data-card]').filter(
+        has_text=re.compile(r"^\s*brainstorming")
+    )
     expect(card).to_contain_text("Two copies load in Claude Code and Cursor.")
     expect(card).not_to_contain_text("keep one")
     expect(card.get_by_role("button", name="Keep one…")).to_have_count(0)

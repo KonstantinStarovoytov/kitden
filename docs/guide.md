@@ -44,7 +44,8 @@ to pick **All projects** to remove the copy all projects load. A card leaves onc
 The skill list card moves to **Can improve** instead: it says the limit is set and that a new chat
 shows the new list. With no limit to suggest, its line gives the reason Context gives.
 Four or more cards of one kind fold into one row ("35 skills load more than once"); **Show**
-opens them.
+opens them. Copies with **Keep one…** fold under **Needs attention**; copies with no button fold
+on their own under **Can improve**.
 
 **Show 5 notes (nothing to fix)** under the cards opens the notes: facts worth knowing that need
 no change. **Your setup**, beside the cards, is a small map of your clients and the Kitden
