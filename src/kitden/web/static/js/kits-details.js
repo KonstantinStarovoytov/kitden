@@ -13,6 +13,7 @@
 import { CHOOSE_COPY, fieldRow, FILE_NAME, FILES_CAN, filesBlock, kitFields, kitFileName, NOT_MATCHED, pickCopy, progress, usableName } from "./kit-share.js";
 import { $, button, el } from "./dom.js";
 import { technical } from "./details.js";
+import { current, noFile } from "./kit-build.js";
 import { SCAN_FAILED } from "./kits.js";
 import { closePanel, header, isPanelOpen, openPanel, panelState, whenGone } from "./panel.js";
 
@@ -66,12 +67,13 @@ export function openRow(kit, item, { choose, look }) {
     const kept = session.kept.get(item.id);
     const failed = view && view.state === "failed" ? view.message : "";
     const scanFailed = kit.view?.scanFailed ? SCAN_FAILED : "";
-    const inFile = ["ready", "files", "kept"].includes(now.state);
+    // A pick's words come from the file; a kept item has its own with no file too.
+    const inFile = ["ready", "files"].includes(now.state) || (now.state === "kept" && current(view) && !noFile(view));
     let fields = now.state === "ready" ? itemFields(session.kit, item) : [];
     if (kept?.fields) fields = [fieldRow(kept.fields)];
     const facts = now.unknown ? [NOT_MATCHED, ...(item.kind === "skill" && !session.files ? [FILES_CAN] : [])] : [];
     const file = kitFileName(usableName(session.name));
-    const next = JSON.stringify([now, failed, scanFailed, fields, facts]);
+    const next = JSON.stringify([now, failed, scanFailed, fields, facts, inFile]);
     if (next === drawn) {
       // A new name changes the file's name only: Technical details stay as open as they are.
       if (inFile) [...part.querySelectorAll(".tech-row .mono")].at(-1).textContent = file;

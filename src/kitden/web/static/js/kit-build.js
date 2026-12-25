@@ -71,9 +71,9 @@ export const rowPicks = ({ id, copies = [] }, items) => items.filter((one) => on
 const identity = ({ kind, name, fields }) => (kind === "plugin" ? `${fields.repo}/${name}` : name).toLowerCase();
 
 // Whether `row` is for the kept item `one`. A plugin's marketplace must be the repository, as in
-// itemFields (kits-details.js). A server has no row.
+// itemFields (kits-details.js). A server has no row: no row is of its kind.
 function sameItem(row, one) {
-  if (row.kind !== one.kind || row.kind === "mcp") return false;
+  if (row.kind !== one.kind) return false;
   if (row.kind === "skill") return row.name.toLowerCase() === identity(one);
   return Boolean(row.plugin) && row.plugin.toLowerCase().startsWith(`${one.name.toLowerCase()}@`) && row.market?.toLowerCase() === `github.com/${one.fields.repo}`.toLowerCase();
 }

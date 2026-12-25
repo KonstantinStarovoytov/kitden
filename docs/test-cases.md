@@ -1801,7 +1801,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-214 cases with a test · 0 with no test yet.
+216 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2158,7 +2158,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 84</summary>
+<summary><b>The Kit's file</b> · 86</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2835,6 +2835,31 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K22 with review in and the focus on its cell. Add a skill to the home folder and rescan from another tab | The new row shows; the focus is still on review's cell |
+
+</details>
+<details>
+<summary>K215. A kept item that moves in a read keeps the focus</summary>
+
+**Why:** a keyboard user would start again from the top<br>
+**Test:** `test_kits_page.py::test_a_kept_item_that_moves_in_a_read_keeps_the_focus`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22, lint kept from a shared Kit on its row, the focus on its cell or on its words. Delete lint's folder, or add a second lint, and rescan from another tab | lint stands under "Kept from this Kit"; the focus is on the same control there |
+| 2 | The same with a kept skill that is not here, the focus on it under the heading; install it and rescan | It stands on its row; the focus is on the same control there |
+
+</details>
+<details>
+<summary>K216. A group's button with nothing left gives the focus to the way back</summary>
+
+**Why:** the focus would go with the button<br>
+**Test:** `test_kits_page.py::test_a_groups_button_with_nothing_left_gives_the_focus_to_the_way_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22, every skill of **Other** kept from a shared Kit, and this computer's lint in beside the kept one. Press the button of **Other** by keys | This computer's lint is out; the button is gone; the focus is on **Kits** over the title |
 
 </details>
 <details>

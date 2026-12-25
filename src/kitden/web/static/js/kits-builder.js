@@ -159,6 +159,21 @@ function heldId(row, items) {
   return picks.length && !picks.includes(row.id) ? picks[0] : row.id;
 }
 
+// The kept item that the control with the focus key `key` is for: { item, part, row }, `part` "row" or
+// "more"; null when it is for none. And the focus key of that control where the item stands now: on
+// the same row, when it is still there.
+export function keptAt(kit, key) {
+  const [, part, row] = /^kits:(row|more):(.+)$/.exec(key || "") || [];
+  const held = (kit.drawn || []).flatMap((group) => group.rows).find((one) => one.key === row);
+  const item = held && [held.id, ...held.copies].find(isKept);
+  return item ? { item, part, row } : null;
+}
+export function keptKey(kit, { item, part, row }) {
+  const rows = kit.drawn.flatMap((group) => group.rows).filter((one) => one.id === item || one.copies.includes(item));
+  const to = rows.find((one) => one.key === row) || rows[0];
+  return to ? `kits:${part}:${to.key}` : null;
+}
+
 // One row of the grid: { nodes, set, sign, say }. `set(on)` shows whether its item is in the Kit;
 // null for a row that cannot go in. `sign(rowMark)` draws the mark between the cells; a row with no
 // left cell has the warning only. `say(rowView)` writes what the answer says of it, in a line
@@ -381,9 +396,7 @@ function bodyNodes(kit) {
   const one = (row) => {
     const { id, kind, name } = row;
     const picks = rowPicks(row, session.items);
-    const kept = picks.find(isKept);
-    if (kept) session.remove(kept);
-    else if (picks.length) for (const pick of picks) session.remove(pick);
+    if (picks.length) for (const pick of picks) session.remove(pick);
     else if (!session.addMany([{ id, kind, name }])) return refuse(fullWords(session.items) || "");
     return askAgain(kit);
   };

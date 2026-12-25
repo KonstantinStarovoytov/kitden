@@ -29,6 +29,7 @@ function node(tag) {
     contains: () => false,
     focus() {},
     matches: () => true,
+    replaceWith() {},
     getBoundingClientRect: () => ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }),
     querySelector: (selector) => (selector === ':scope > summary' ? made.children.find((child) => child.tag === 'summary') : null),
     querySelectorAll: (selector) => {
@@ -49,6 +50,7 @@ globalThis.document = {
 const { data, hashFor, parseHash, readStarts, reload, setRenderer, state } = await import('../../src/kitden/web/static/js/store.js');
 const { stackCue, stackMark } = await import('../../src/kitden/web/static/js/kit-stack.js');
 const { renderKits } = await import('../../src/kitden/web/static/js/kits-page.js');
+const { showView, updateBuilder } = await import('../../src/kitden/web/static/js/kits-builder.js');
 
 test('the address names the Kits page', () => {
   assert.equal(parseHash('#kits').view, 'kits');
@@ -242,6 +244,7 @@ async function keptKit(t, rows, names = ['lint', 'tidy']) {
     const key = part.dataset.focus.slice('kits:row:'.length);
     return [key, part.attributes['aria-pressed'] === 'true', it.find(`kits:more:${key}`).children[0].textContent];
   });
+  it.part = (test) => all(it.main).find(test);
   it.text = () => all(it.main).map((part) => part.textContent).filter(Boolean);
   // The skills on this computer, read again.
   it.read = async (names) => {
@@ -390,9 +393,42 @@ test("a kept item's Details show its own files or fields, also with no answer, a
   // Another item out: they stay.
   await it.press('kits:row:other:lint');
   assert.equal(it.kit.shown?.id, tidy);
-  for (const words of ['o/skills', 'c1', 'skills/tidy', 'kitden-kit-team-kit.json']) assert.ok(text().includes(words), words);
+  for (const words of ['o/skills', 'c1', 'skills/tidy']) assert.ok(text().includes(words), words);
+  // The file's name only while there is a file.
+  const file = 'kitden-kit-team-kit.json';
+  assert.ok(!text().includes(file));
+  it.kit.quiet.cancel();
+  const doc = { state: 'doc', kit: 'FILE', shared: [], packed: [], excluded: [], kept: [] };
+  const none = { state: 'none', message: 'Too large for one Kit', excluded: [], kept: [] };
+  for (const [view, there] of [[doc, true], [{ ...doc, stale: true }, false], [doc, true], [none, false], [{ state: 'loading' }, false], [doc, true], [{ state: 'failed', message: 'x' }, false]]) {
+    showView(it.kit, view);
+    assert.equal(text().includes(file), there, view.state);
+    assert.ok(text().includes('o/skills'));
+  }
   assert.ok(!text().includes('Choose a public copy…'));
   // Out of the Kit: they close.
   await it.press('kits:row:other:tidy');
   assert.equal(it.kit.shown, null);
+});
+
+test("a kept item's row says how this computer's copy differs, and why it may not be sent", async (t) => {
+  const it = await keptKit(t, [packed(1, 'lint'), { ...packed(2, 'tidy'), blocked: 'May hold a secret' }, packed(3, 'elsewhere')]);
+  const { kit } = it;
+  const [lint, , elsewhere] = kit.session.items;
+  const words = () => it.rows().map(([, , said]) => said);
+  assert.deepEqual(words(), [KEPT, 'May hold a secret', KEPT]);
+  kit.differs.set(lint, 'Local copy differs');
+  // What a write refused.
+  kit.session.block(elsewhere, 'Uses files outside its folder');
+  updateBuilder(kit);
+  assert.deepEqual(words(), [`${KEPT} · Local copy differs`, 'May hold a secret', 'Uses files outside its folder']);
+});
+
+test('the heading is read with a kept row, and with no other', async (t) => {
+  const it = await keptKit(t, [packed(1, 'elsewhere')]);
+  const heading = it.part((part) => part.tag === 'h2' && part.textContent === 'Kept from this Kit');
+  const read = (row) => it.find(`kits:row:${row}`).attributes['aria-describedby'].split(' ');
+  assert.ok(heading.id);
+  assert.equal(read('kept:skill:elsewhere')[0], heading.id);
+  assert.equal(read('other:lint').length, 1);
 });

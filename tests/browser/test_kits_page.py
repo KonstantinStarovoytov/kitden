@@ -2761,6 +2761,91 @@ def test_new_rows_after_a_read_keep_the_focus(tab, sender):
     expect(plus).to_be_focused()
 
 
+def kept_kit(page, *names: str) -> None:
+    """A New Kit on website whose base holds the skills `names`, each kept as files. Nothing on the
+    page sets a base yet: the page's own Kit is caught as it is made, and its session is used."""
+    page.add_init_script(
+        """const assign = Object.assign;
+        Object.assign = (to, ...from) => {
+          const made = assign(to, ...from);
+          if (made?.session?.adopt) window.madeKit = made;
+          return made;
+        };"""
+    )
+    page.reload()
+    open_site(page)
+    key(page, "kits:new").click()
+    file = {"path": "SKILL.md", "size": 5, "text": "kept\n"}
+    rows = [
+        {"row": n, "kind": "skill", "name": name, "files": [file]}
+        for n, name in enumerate(names, 1)
+    ]
+    page.evaluate("rows => madeKit.session.adopt({ text: 'BASE', rows, name: 'Kept' })", rows)
+    expect(in_kit(page)).to_have_text(str(len(names)))
+
+
+@pytest.mark.parametrize("part", ["row", "more"])
+@pytest.mark.parametrize("move", ["gone", "second copy", "installed"])
+def test_a_kept_item_that_moves_in_a_read_keeps_the_focus(tab, sender, move, part):
+    name = "fresh-one" if move == "installed" else "lint"
+    kept_kit(tab, name)
+    cell = tab.locator('#main [data-focus^="kits:row:"][aria-pressed="true"]')
+    apart = f"kits:{part}:kept:skill:{name}"
+    here = tab.locator(f'#main [data-focus^="kits:{part}:other:"]', has_text="Kept as shared")
+    if part == "row":
+        here = tab.locator('#main [data-focus^="kits:row:other:"][aria-pressed="true"]')
+    before, after = (key(tab, apart), here) if move == "installed" else (here, key(tab, apart))
+    expect(before).to_have_count(1)
+    before.focus()
+    if move == "gone":
+        shutil.rmtree(sender.home / ".claude/skills/lint")
+    elif move == "installed":
+        write_skill(
+            sender.home / ".claude/skills/fresh-one",
+            {"SKILL.md": "---\nname: fresh-one\ndescription: New.\n---\n"},
+        )
+    else:
+
+        def twice(route):
+            """lint once more, as another skill of this computer that can be picked."""
+            found = route.fetch().json()
+            for group in found["groups"]:
+                for item in [i for i in group["items"] if i["name"] == "lint"]:
+                    other = json.loads(json.dumps(item)) | {"id": "another-lint"}
+                    if "kit" in other:
+                        other["kit"]["claude_code"] = {"id": "0" * 16}
+                        other["items"]["claude_code"] = ["0" * 16]
+                    group["items"].append(other)
+            route.fulfill(json=found)
+
+        for url in (LIST, MAP):
+            tab.route(url, twice)
+    rescan_in_place(tab)
+    expect(after).to_have_count(1)
+    expect(before).to_have_count(0)
+    expect(cell).to_have_count(1)
+    expect(after).to_be_focused()
+
+
+def test_a_groups_button_with_nothing_left_gives_the_focus_to_the_way_back(tab):
+    """Every skill of the group is kept, and this computer's lint is picked beside its own."""
+    open_site(tab)
+    key(tab, "kits:new").click()
+    skills = tab.locator('#main [data-focus^="kits:row:other:"] > .cut').all_text_contents()
+    kept_kit(tab, *skills)
+    # The kept item out, this computer's copy in, and the kept item in again.
+    press(tab, add(tab, "lint"))
+    press(tab, add(tab, "lint"))
+    kept = key(tab, "kits:row:kept:skill:lint")
+    press(tab, kept)
+    expect(kept).to_have_attribute("aria-pressed", "true")
+    group = key(tab, "kits:group:other")
+    press(tab, group)
+    expect(kept).to_have_count(0)
+    expect(group).to_be_hidden()
+    expect(key(tab, "kits:back")).to_be_focused()
+
+
 def test_a_held_row_taken_out_keeps_the_focus_after_a_read(tab, sender):
     second_copy(tab, sender)
     twocopy = add(tab, "twocopy")

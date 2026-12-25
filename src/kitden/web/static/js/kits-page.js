@@ -15,7 +15,7 @@ import { $, $$, button, el, icon, pageWaits, plural, reportError, withFocusKey }
 import { linkPart, linkSession, NO_ITEMS, NOT_LISTED, nameSeed, NO_NAME, shareSession } from "./kit-share.js";
 import { KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
 import { buildGroups, quietAsk, shelfCards } from "./kit-build.js";
-import { drawBuilder, NEW_KIT, showLink, showView, updateBuilder } from "./kits-builder.js";
+import { drawBuilder, keptAt, keptKey, NEW_KIT, showLink, showView, updateBuilder } from "./kits-builder.js";
 import { closeRow } from "./kits-details.js";
 import { comparedAgain, drawOpened, dropOpened, openedKit, readOpened, syncOpened } from "./kits-opened.js";
 import { CHOOSE_PROJECT, clientPill, clientsHere, fileInput, OPEN_KIT, OPEN_LINK, readKitFile, startProject, TRY_AGAIN } from "./kits.js";
@@ -93,7 +93,7 @@ function readPlace(project) {
 function wantPlace(project) {
   if (place.project === project && !place.stale) return;
   readPlace(project).then(() => afterPress(() => {
-    if (state.view === "kits" && state.project === project) render();
+    if (state.view === "kits" && state.project === project) drawAgain();
   })).catch(reportError);
 }
 
@@ -139,14 +139,25 @@ function dropKit() {
   screen = "shelf";
 }
 
-// Items of `kit` may have another place: draw the page again. A control that went with its row, or a
+// Draw the page again when kept items may have another place. The focus on a kept item that is in goes
+// with it, also when its old row still stands for this computer's copy. A control that went, such as a
 // group's button with nothing left for it, gives its focus to the way back.
+function drawAgain() {
+  const kit = draft;
+  const active = document.activeElement;
+  if (!kit?.session.kept.size || opened || screen !== "build" || !$("#main").contains(active)) return render();
+  const at = keptAt(kit, active.dataset.focus);
+  const follows = at && kit.session.items.includes(at.item);
+  render();
+  const lost = document.activeElement === document.body;
+  if (at && (lost || follows)) focusOn(keptKey(kit, at));
+  if (document.activeElement === document.body) focusOn("kits:back");
+}
+
+// Items of `kit` may have another place.
 function drawMoved(kit) {
   afterPress(() => {
-    if (draft !== kit || state.view !== "kits") return;
-    const had = $("#main").contains(document.activeElement);
-    render();
-    if (had && document.activeElement === document.body) focusOn("kits:back");
+    if (draft === kit && state.view === "kits") drawAgain();
   });
 }
 
