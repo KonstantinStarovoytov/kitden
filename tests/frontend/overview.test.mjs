@@ -246,7 +246,7 @@ test('a card shows its icon, name, line, client tiles and one button', () => {
 
 test('the copies fold opens to plain buttons; only its own Show is primary', () => {
   const inner = (id) => ({ id, group: 'attention', icon: 'sparkles', name: id, line: '2 copies of one skill load; keep one.', clients: ['cursor'], action: { label: 'Keep one…', go: { view: 'library', sel: `skill:${id}` } }, focus: { clients: ['cursor'], block: 'library' } });
-  const fold = { id: 'fold', group: 'attention', icon: 'sparkles', name: '2 skills load more than once', line: 'Keep one copy of each.', clients: ['cursor'], action: { label: 'Show', fold: true }, focus: { clients: ['cursor'], block: 'library' }, cards: [inner('a'), inner('b')] };
+  const fold = { id: 'fold', group: 'attention', icon: 'sparkles', name: '2 skills load more than once', line: 'Each has a copy you can keep.', clients: ['cursor'], action: { label: 'Show', fold: true }, focus: { clients: ['cursor'], block: 'library' }, cards: [inner('a'), inner('b')] };
   show({ ...MODEL, cards: [fold] }, { again: true });
   const toggle = cardButton('fold');
   assert.deepEqual([words(toggle), toggle.className], ['Show', 'btn primary']);

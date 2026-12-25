@@ -448,8 +448,11 @@ def _whose(line: str, kind: str | None) -> str:
 # The name and line of a folded row, by kind. Copies with one to keep and copies with none are two
 # kinds: the first need a choice, the others ask for nothing.
 FOLDS = {
-    "duplicate": ("{n} {things} load more than once", "Keep one copy of each."),
-    "duplicate-stays": ("{n} {things} load more than once", "Kitden can't safely remove a copy."),
+    "duplicate": ("{n} {things} load more than once", "Each has a copy you can keep."),
+    "duplicate-stays": (
+        "{n} {things} load more than once",
+        "Kitden has no safe removal for these.",
+    ),
     "unreadable": ("Could not read {n} files", "Items from them may be missing or wrong."),
 }
 

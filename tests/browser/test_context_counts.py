@@ -59,7 +59,7 @@ def test_the_copies_card_of_a_skill_a_plugin_also_has_says_keep_one_only_where_i
     # button; dup-a, a plain pair, keeps its Keep one… and opens the skill's own Details.
     # The four plain pairs fold; brainstorming asks for nothing, so it stands under Can improve.
     row = page.locator(".ov-card").filter(has_text="4 skills load more than once")
-    expect(row).to_contain_text("Keep one copy of each.")
+    expect(row).to_contain_text("Each has a copy you can keep.")
     row.get_by_role("button", name="Show").click()
     card = page.locator('.ov-group[data-group="improve"] [data-card]').filter(
         has_text=re.compile(r"^\s*brainstorming")

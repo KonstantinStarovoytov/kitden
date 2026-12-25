@@ -1004,7 +1004,7 @@ def test_copies_with_no_button_fold_into_a_quiet_row(tmp_path):
     data = _copied(tmp_path, stuck=11)
     [row] = data["cards"]
     assert row["name"] == "11 skills load more than once"
-    assert row["line"] == "Kitden can't safely remove a copy."
+    assert row["line"] == "Kitden has no safe removal for these."
     assert row["action"] == {"label": "Show", "fold": True}
     assert row["group"] == "improve"
     assert {(c["group"], c["action"]) for c in row["cards"]} == {("improve", None)}
@@ -1019,7 +1019,7 @@ def test_copies_with_a_button_fold_into_one_attention_row(tmp_path):
     data = _copied(tmp_path, keep=4)
     [row] = data["cards"]
     assert row["name"] == "4 skills load more than once"
-    assert row["line"] == "Keep one copy of each."
+    assert row["line"] == "Each has a copy you can keep."
     assert row["action"] == {"label": "Show", "fold": True}
     assert row["group"] == "attention"
     assert [c["name"] for c in row["cards"]] == [f"keep-{n}" for n in range(4)]
@@ -1030,8 +1030,8 @@ def test_copies_with_a_button_fold_into_one_attention_row(tmp_path):
 def test_copies_with_and_without_a_button_fold_apart(tmp_path):
     data = _copied(tmp_path, keep=4, stuck=4)
     keep, stuck = data["cards"]
-    assert (keep["group"], keep["line"]) == ("attention", "Keep one copy of each.")
-    assert (stuck["group"], stuck["line"]) == ("improve", "Kitden can't safely remove a copy.")
+    assert (keep["group"], keep["line"]) == ("attention", "Each has a copy you can keep.")
+    assert (stuck["group"], stuck["line"]) == ("improve", "Kitden has no safe removal for these.")
     assert [c["name"] for c in keep["cards"]] == [f"keep-{n}" for n in range(4)]
     assert [c["name"] for c in stuck["cards"]] == [f"stuck-{n}" for n in range(4)]
     # The page keeps a row open by its id: one row's state is not the other's.
