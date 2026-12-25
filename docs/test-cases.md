@@ -1045,7 +1045,7 @@ compares.
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | In A, on the Kits page, a **New Kit** of review and the private skill; **Download** | "1 ready · 1 left out"; the file is saved |
+| 1 | In A, on the Kits page, a **New Kit** of review and the private skill; **Download** | "1 of 2 included"; the file is saved |
 | 2 | In B, Kits on api → **Open a Kit…**; pick the file; Codex | One row, review, "Already here" |
 | 3 | Compare both homes with before | Both are the same byte for byte; no address asked holds the private skill's name |
 
@@ -1801,7 +1801,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-194 cases with a test · 0 with no test yet.
+201 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2106,7 +2106,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K1. Click **New Kit**, the plus beside design-tokens, and **Library** at once | The Library shows |
-| 2 | Click **Kits** | The skill is in, with a whole check; the Kit counts 1 |
+| 2 | Click **Kits**, the answer held | The skill is in, with a whole check; the Kit counts 1 |
+| 3 | Let the answer in | The amber mark: this skill is left out |
 
 </details>
 <details>
@@ -2143,7 +2144,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 65</summary>
+<summary><b>The Kit's file</b> · 72</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2168,7 +2169,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K22. In a **New Kit** add review and the private skill | The private skill says "Left out · No public reference"; the foot says "1 ready · 1 left out"; no row moved |
+| 1 | Setup as K22. In a **New Kit** add review and the private skill | The private skill says "Left out · Source unknown"; the foot says "1 of 2 included"; no row moved |
 | 2 | Click **Download** | The file holds review only |
 | 3 | Take review out | "None of these items can be shared."; **Download** is off |
 
@@ -2183,7 +2184,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K22. Add review and the private skill, turn **Include files** on and hold the answer | **Download** is off |
-| 2 | Let the answer in | The row says "Files included · 1 file", the foot "1 ready · 1 as files"; **Download** is on |
+| 2 | Let the answer in | The row says "Files included · 1 file", the foot "2 of 2 included · 1 as files"; **Download** is on |
 | 3 | Start another **New Kit** | The switch is off |
 
 </details>
@@ -2223,8 +2224,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K22. In a **New Kit** add review, team-tools and the private skill | "1 ready · 2 left out"; the request holds only the project, the client and the item ids |
-| 2 | In team-tools' Details choose its public copy | The request adds the choice, with no yes to download; "2 ready · 1 left out" |
+| 1 | Setup as K22. In a **New Kit** add review, team-tools and the private skill | "1 of 3 included"; the request holds only the project, the client and the item ids |
+| 2 | In team-tools' Details choose its public copy | The request adds the choice, with no yes to download; "2 of 3 included" |
 | 3 | Click **Download** | kitden-kit-website.json holds the server's text, byte for byte: review and team-tools, nothing of the private skill |
 | 4 | The client shows the plugin as Team Studio. Click **Rescan** and open its **Technical details** | Its repository and the Kit file's name |
 
@@ -2238,7 +2239,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K22, with lint changed by hand and a skill tok whose notes hold a token. Add review, lint, the private skill and tok; turn **Include files** on | The request adds the switch and the name "website"; "1 ready · 2 as files · 1 left out"; tok says "Left out · May hold a secret" |
+| 1 | Setup as K22, with lint changed by hand and a skill tok whose notes hold a token. Add review, lint, the private skill and tok; turn **Include files** on | The request adds the switch and the name "website"; "3 of 4 included · 2 as files"; tok says "Left out · May hold a secret" |
 | 2 | Click **Download** | kitden-kit-website.json holds the server's text, byte for byte, named "website", without the token |
 
 </details>
@@ -2419,7 +2420,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K22. The request fails | The server's words and **Try again**; **Download** is off |
-| 2 | Press **Try again** | "1 ready"; **Download** has the focus |
+| 2 | Press **Try again** | "1 of 1 included"; **Download** has the focus |
 | 3 | The next request says the place is gone | The server's words and only **Clear Kit** |
 | 4 | Click it | The shelf |
 
@@ -2446,8 +2447,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K1. Pick **Cursor**, click **New Kit**, add code-review and ui-polish | "1 ready · 1 left out"; no **Download from GitHub** |
-| 2 | Open ui-polish's Details | "Left out · No public reference"; no **Choose a public copy…** |
+| 1 | Setup as K1. Pick **Cursor**, click **New Kit**, add code-review and ui-polish | "1 of 2 included"; no **Download from GitHub** |
+| 2 | Open ui-polish's Details | "Left out · Source unknown" and "Kitden hasn't matched this item to a public source."; no **Choose a public copy…** there or on the row, which has the amber mark |
 | 3 | Click **Download** | The file names code-review |
 
 </details>
@@ -2525,7 +2526,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K22 with review and lint in. Turn lint off for Claude Code and click **Rescan** | lint has one row, still in the Kit, with "Turned off here" and "Left out · No public reference" |
+| 1 | Setup as K22 with review and lint in. Turn lint off for Claude Code and click **Rescan** | lint has one row, still in the Kit, with "Turned off here" and "Left out · Source unknown" |
 | 2 | Press Enter on it | The Kit counts 1; the row keeps its words and has no button; the focus is on the next one |
 
 </details>
@@ -2581,7 +2582,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K48, the private skill's Details open. Turn **Include files** off and hold the answer | The text is gone and a wait shows; **Download** is off |
-| 2 | Let the answer in | "Left out · No public reference" |
+| 2 | Let the answer in | "Left out · Source unknown", with "Kitden hasn't matched this item to a public source." and "Include files can add eligible skills as text." |
 | 3 | Turn the switch on, then click **Rescan** and hold it | The wait again, and the text only after the scan |
 | 4 | Take the skill out of the Kit by keys | Its Details close; the focus stays on its plus |
 
@@ -2595,10 +2596,12 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K23. In the private skill's Details click **Choose a public copy…**, then a source and a filter | The name is in the search box; no **Sources**; no search went |
-| 2 | Click **Search** | One search, with that name |
-| 3 | Click **Back** | The Details again, the focus on their button; the Kit was not asked for again |
-| 4 | Open the catalog again and take the skill out of the Kit | The panel closes; the Kit is asked for again with review alone and no chosen copy |
+| 1 | Setup as K23. On the private skill's row click **Choose a public copy…**, then **Back**; again, then **Close** | The catalog with the name in the box; then the row, the focus on its button; no search went |
+| 2 | Open it from the row again and take the skill out of the Kit | The panel closes |
+| 3 | Put the skill in. In its Details click **Choose a public copy…**, then a source and a filter | The name is in the search box; no **Sources**; no search went |
+| 4 | Click **Search** | One search, with that name |
+| 5 | Click **Back** | The Details again, the focus on their button; the Kit was not asked for again |
+| 6 | Open the catalog again and take the skill out of the Kit | The panel closes; the Kit is asked for again with review alone and no chosen copy |
 
 </details>
 <details>
@@ -2704,7 +2707,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K23. Turn the private skill off for Claude Code and click **Rescan** | "Turned off here" and, beside it, "Left out · No public reference"; no row moved |
+| 1 | Setup as K23. Turn the private skill off for Claude Code and click **Rescan** | "Turned off here" and, beside it, "Left out · Source unknown"; no row moved |
 | 2 | Click the second | Its Details offer **Choose a public copy…** |
 | 3 | Click **Close**, then open them again | The focus was back on the words; they open |
 
@@ -2743,7 +2746,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K20 with one skill in. Click the button beside Testing | "1 selected. Choose up to 49 more." |
-| 2 | Turn **Include files** on | "1 as files" |
+| 2 | Turn **Include files** on | "1 of 1 included · 1 as files" |
 
 </details>
 <details>
@@ -2836,15 +2839,108 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>K67. The words under a row are easy to press</summary>
+<summary>K67. What stands under a row is easy to press</summary>
 
 **Why:** a line of 16 px is easy to miss<br>
-**Test:** `test_kits_page.py::test_the_words_under_a_row_take_a_press_of_24_px`<br>
+**Test:** `test_kits_page.py::test_what_stands_under_a_row_takes_a_press_of_24_px`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K23. Press just over or under the words of the private skill | They take the press over 24 px; rows still stand 62 px apart |
+| 1 | Setup as K23, at 1280 and at 390 px. Press just over or under the words of the private skill, and its **Choose a public copy…** | Each takes the press over 24 px, and they do not overlap; rows still stand 62 px apart |
+
+</details>
+<details>
+<summary>K195. A copy chosen from the row leaves the focus on it</summary>
+
+**Why:** the focus would go with the button<br>
+**Test:** `test_kits_page.py::test_a_copy_chosen_from_the_row_leaves_the_focus_on_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with lint in. On its row click **Choose a public copy…**, search and use the public lint | The panel closes; the request holds the choice; the row says "Left out · This public copy is not on this computer yet" |
+| 2 | Look at the row | The button is gone, the focus is on lint's cell, still in the Kit, and the amber mark stands |
+
+</details>
+<details>
+<summary>K196. A copy chosen after a rescan gave the row another one is not taken</summary>
+
+**Why:** the choice would be for a copy the row no longer shows<br>
+**Test:** `test_kits_page.py::test_a_copy_chosen_after_a_rescan_gave_the_row_another_one_is_not_taken`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with the project's own lint in. Find a public copy from its row; add a lint to the home folder and rescan | "Left out · Another copy with this name loads instead" |
+| 2 | Click **Use for lint** | The panel closes; the choice is not sent; the row says the same |
+
+</details>
+<details>
+<summary>K197. A rescan moves the focus from the row's button to its cell</summary>
+
+**Why:** the focus would be lost<br>
+**Test:** `test_kits_page.py::test_a_rescan_moves_the_focus_from_the_rows_button_to_its_cell`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K23, the focus on the row's **Choose a public copy…**. Rescan and hold it | The button goes; the focus is on the row's cell; no row moved |
+| 2 | Let the scan end | The button is back; the focus stays; no row moved |
+
+</details>
+<details>
+<summary>K198. Back during a rescan gives the focus to the row's cell</summary>
+
+**Why:** the button that opened the catalog is not there then<br>
+**Test:** `test_kits_page.py::test_back_during_a_rescan_gives_the_focus_to_the_rows_cell`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K23. Open the catalog from the row, rescan and hold it, press **Back** | The panel closes; the focus is on the row's cell |
+
+</details>
+<details>
+<summary>K199. The mark between the cells follows the answer</summary>
+
+**Why:** a check would say that a left-out skill goes<br>
+**Test:** `test_kits_page.py::test_the_mark_between_the_cells_follows_the_answer`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22, the answer held. Add review and the private skill | A check on each |
+| 2 | Let the answer in | The amber warning on the private skill, a check on review |
+| 3 | Turn **Include files** on and hold the answer | The plain arrow on the private skill; no count |
+| 4 | Let the answer in | A check |
+| 5 | Turn it off, hold the answer, then let it in | The check, then the warning; both are still in the Kit |
+
+</details>
+<details>
+<summary>K200. A failed answer marks nothing as in the file</summary>
+
+**Why:** a check would say more than Kitden knows<br>
+**Test:** `test_kits_page.py::test_a_failed_answer_marks_nothing_as_in_the_file`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K23. Make the next answer fail and turn **Include files** on | The server's words; the plain arrow on both rows; no count and no **Choose a public copy…** |
+
+</details>
+<details>
+<summary>K201. A held row keeps a line for its button in a narrow window</summary>
+
+**Why:** the rows under it would jump, or two presses overlap<br>
+**Test:** `test_kits_page.py::test_a_held_row_keeps_a_line_for_its_button_in_a_narrow_window`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K23 at 390 px. Turn the private skill off for Claude Code, hold the export and click **Rescan** | "Turned off here"; no button; the plain arrow |
+| 2 | Let the answer in | The button stands under both reasons; no row moved; it and the server's words each take a press over 24 px and overlap nothing |
+| 3 | Turn **Include files** on | "Files included · 1 file"; no row moved |
 
 </details>
 <details>
@@ -2870,7 +2966,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K22 with review and team-tools in. Turn the plugin off for Claude Code, hold the export and click **Rescan** | team-tools keeps its place in the Kit's column, with no words |
-| 2 | Let the export go and click the row's words | The row never says "Not installed"; its Details say the same words |
+| 2 | Let the export go and click the row's words | The row never says "Not installed"; its Details say the same words and "Kitden hasn't matched this item to a public source.", with nothing about **Include files** |
 
 </details>
 <details>
@@ -2896,7 +2992,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K22 with review in. Click **Rescan** and answer it with an error; no scan failed on the server | "The scan failed. Showing the setup from before."; **Download** comes back on |
-| 2 | Add lint | "1 ready · 1 left out" |
+| 2 | Add lint | "1 of 2 included" |
 | 3 | Click **Rescan** again; the scan works | No such words |
 
 </details>

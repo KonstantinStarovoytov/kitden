@@ -219,6 +219,7 @@ from kitden.views.inventory import (
     keep_last_good,
 )
 from kitden.views.kit_sources import (
+    NO_REFERENCE,
     NOT_DOWNLOADED,
     PICKABLE,
     UNKNOWN_PLACE,
@@ -2692,12 +2693,14 @@ def create_app(
             return _error(str(error), 409)
         # A download is offered once: after a yes, a copy still not found is not offered again.
         # `pick`: a catalog result the sender picks can answer the reason. Neither in the demo.
+        # `unknown`: Kitden has no source for the item (the page adds words of its own to this one).
         excluded = [
             {
                 "item": e.item,
                 "reason": e.reason,
                 "download": e.reason == NOT_DOWNLOADED and not stand_ins and fetch is None,
                 "pick": e.reason in PICKABLE and not stand_ins,
+                "unknown": e.reason == NO_REFERENCE,
             }
             for e in found.excluded
         ]

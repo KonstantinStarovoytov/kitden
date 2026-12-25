@@ -258,11 +258,11 @@ def save_kit(page, path: Path, *names: str, files: bool = False) -> None:
     from tests.browser.test_kits_page import build, room, saved
 
     build(page, *names)
-    left = "1 left out"
+    count = f"{len(names) - 1} of {len(names)} included"
     if files:
         page.get_by_role("switch", name="Include files").click()
-        left = "2 as files · 1 left out"
-    expect(room(page)).to_have_text(f"1 ready · {left}")
+        count += " · 2 as files"
+    expect(room(page)).to_have_text(count)
     saved(page, path)
 
 

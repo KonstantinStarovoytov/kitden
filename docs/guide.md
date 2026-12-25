@@ -383,19 +383,24 @@ see what they already have. It can also carry your own skills as text files. The
 makes one from the skills and plugins of one project and one client; servers cannot be shared
 from the page yet. Open **Kits**, then choose a project and a client.
 
-- **From your skills** has a card for each kind of work, with how many skills can go in a Kit. A
-  card starts a Kit with those skills in it. **New Kit** starts an empty one, and so does a card
-  with more than 50 skills, the most items a Kit holds.
+- **From your skills** has a card for each kind of work. Its number is the skills eligible for
+  group selection. A card starts a Kit with those skills in it. **New Kit** starts an empty one,
+  and so does a card with more than 50 skills, the most items a Kit holds.
 - On the left are the client's plugins and skills, on the right the Kit. A row's plus puts the
   item in; a second press takes it out. The button beside a group's name does the same for the
   group, and **Select all** for every group. A row that cannot go in says why.
-- After each change the picked rows say what the file holds. **Left out** gives the reason. Press
-  those words for the item's **Details**. For an item in the file, **Technical details** there show
+- Choosing an item does not yet put it in the file. After each change the picked rows say what the
+  file holds: **Public source**, **Files included**, or **Left out** with the reason and an amber
+  mark between the cells. The line at the bottom counts it: "5 of 6 included · 2 as files". Press
+  a row's words for the item's **Details**. For an item in the file, **Technical details** there show
   the file's name, and for a public skill its repository, commit and folder; for a plugin, its
   repository. A skill in a hidden folder such as `.claude/skills` can be shared; a path through
   `.git` cannot.
-- **Choose a public copy…** in a left-out item's Details puts its name in a catalog search;
-  nothing is sent until you press **Search**. Pick the public item it is a copy of, and Kitden
+- **Source unknown** means that Kitden hasn't matched the item to a public source. It says nothing
+  about whether the item is public, and a name alone proves no source.
+- **Choose a public copy…**, on such a row and in its Details, puts the item's name in a catalog
+  search; nothing is sent until you press **Search**. Some other left-out items have it in their
+  Details only. Pick the public item it is a copy of, and Kitden
   checks that the files match. When that public copy is not on this computer yet, **Download from
   GitHub** gets it; nothing is downloaded before that press.
 - The title is the Kit's name. It starts as the kind of work or the project's folder name, and

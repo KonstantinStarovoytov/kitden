@@ -502,6 +502,8 @@ def test_a_pick_keeps_the_other_rows_nodes(page, demo):
     page.locator("#main").evaluate("main => { main.querySelector('h1').dataset.flag = '1'; }")
     other = add(page, "frontend-design")
     other.evaluate("node => { node.dataset.flag = '1'; }")
+    # The answer would put the warning in the check's place.
+    hold(page, f"**{EXPORT}")
     plus = add(page, "design-tokens")
     press(page, plus)
     expect(plus).to_have_attribute("aria-pressed", "true")
@@ -567,6 +569,7 @@ def test_a_row_pressed_while_a_read_ends_goes_in(page, demo):
 
 def test_the_kit_stays_after_a_visit_to_the_library(page, demo):
     new_kit(page)
+    answer = hold(page, f"**{EXPORT}")
     # The page is left while the arrow is still on its way: it comes back as a whole check.
     page.evaluate(
         """() => {
@@ -581,6 +584,10 @@ def test_the_kit_stays_after_a_visit_to_the_library(page, demo):
     expect(in_kit(page)).to_have_text("1")
     shaft = plus.locator("xpath=preceding-sibling::*[1]").locator("path").first
     expect(shaft).to_have_css("opacity", "0")
+    # The answer leaves this skill out.
+    wait_held(page, answer)
+    let_go(page, f"**{EXPORT}", answer)
+    expect_mark(page, "design-tokens", "warning")
 
 
 def test_leaving_kits_and_a_reload_keep_nothing(page, demo):
@@ -670,8 +677,26 @@ def download(page):
 def words(page, name: str):
     """What stands under the Kit's cell of the item called `name`."""
     return page.locator("#main .kit-mirror > button", has_text=name).locator(
-        "xpath=following-sibling::*[1]/*[contains(@class, 'kit-row-words')]"
+        "xpath=following-sibling::*[1]//*[contains(@class, 'kit-row-words')]"
     )
+
+
+def copy_button(page, name: str):
+    """Choose a public copy… on the row of the item called `name`."""
+    return page.locator("#main").get_by_role(
+        "button", name=f"Choose a public copy… for {name}", exact=True
+    )
+
+
+def expect_mark(page, name: str, state: str) -> None:
+    """What stands between the row's cells: a "check", a "warning", or the plain "arrow"."""
+    node = add(page, name).locator("xpath=preceding-sibling::*[1]")
+    looks = {
+        "check": r"mirror-arrow checked",
+        "warning": r"kit-sign warn",
+        "arrow": r"mirror-arrow",
+    }
+    expect(node).to_have_class(re.compile(rf"^{looks[state]}$"))
 
 
 def open_site(page) -> None:
@@ -800,8 +825,8 @@ def test_a_private_skill_is_left_out_with_its_reason(tab, tmp_path):
     top = below.evaluate("n => n.offsetTop")
     for name in ("review", PRIVATE_SKILL):
         add(tab, name).click()
-    expect(words(tab, PRIVATE_SKILL)).to_have_text("Left out · No public reference")
-    expect(room(tab)).to_have_text("1 ready · 1 left out")
+    expect(words(tab, PRIVATE_SKILL)).to_have_text("Left out · Source unknown")
+    expect(room(tab)).to_have_text("1 of 2 included")
     # The words have a place of their own: no row moved.
     assert below.evaluate("n => n.offsetTop") == top
     _, text = saved(tab, tmp_path / "kit.json")
@@ -813,7 +838,7 @@ def test_a_private_skill_is_left_out_with_its_reason(tab, tmp_path):
     expect(tab.locator("#main .kit-foot-asks")).to_contain_text(
         "None of these items can be shared."
     )
-    expect(words(tab, PRIVATE_SKILL)).to_have_text("Left out · No public reference")
+    expect(words(tab, PRIVATE_SKILL)).to_have_text("Left out · Source unknown")
     expect(download(tab)).to_be_disabled()
 
 
@@ -834,7 +859,7 @@ def test_include_files_marks_what_goes_as_files_before_download(tab, tmp_path):
     expect(words(tab, PRIVATE_SKILL)).to_have_accessible_name(
         f"{PRIVATE_SKILL}: Files included · 1 file"
     )
-    expect(room(tab)).to_have_text("1 ready · 1 as files")
+    expect(room(tab)).to_have_text("2 of 2 included · 1 as files")
     expect(download(tab)).to_be_enabled()
     _, text = saved(tab, tmp_path / "kit.json")
     assert [s["name"] for s in json.loads(text)["skills"]] == [PRIVATE_SKILL]
@@ -848,7 +873,7 @@ def test_include_files_marks_what_goes_as_files_before_download(tab, tmp_path):
 def test_share_a_public_skill_and_plugin_and_leave_a_private_skill_out(tab, tmp_path):
     sent = exports(tab)
     build(tab, "review", "team-tools", PRIVATE_SKILL)
-    expect(room(tab)).to_have_text("1 ready · 2 left out")
+    expect(room(tab)).to_have_text("1 of 3 included")
     # The request holds the place and the items' ids; nothing else.
     body = sent[-1].post_data_json
     assert set(body) == {"project", "client", "items"}
@@ -861,8 +886,8 @@ def test_share_a_public_skill_and_plugin_and_leave_a_private_skill_out(tab, tmp_
         shown.get_by_role("button", name="Use for team-tools").click()
     body = sent[-1].post_data_json
     assert set(body) == {"project", "client", "items", "chosen"}
-    expect(room(tab)).to_have_text("2 ready · 1 left out")
-    expect(words(tab, PRIVATE_SKILL)).to_have_text("Left out · No public reference")
+    expect(room(tab)).to_have_text("2 of 3 included")
+    expect(words(tab, PRIVATE_SKILL)).to_have_text("Left out · Source unknown")
     # Saved by the browser: the route's text, byte for byte, named from the project.
     name, text = saved(tab, tmp_path / "kit.json")
     assert name == "kitden-kit-website.json"
@@ -899,7 +924,7 @@ def test_include_files_packs_an_own_skill_and_leaves_a_secret_out(browser, mixed
         assert set(body) == {"project", "client", "items", "with_files", "name"}
         assert body["with_files"] is True and body["name"] == "website"
         assert all(re.fullmatch("[0-9a-f]{16}", i) for i in body["items"])
-        expect(room(page)).to_have_text("1 ready · 2 as files · 1 left out")
+        expect(room(page)).to_have_text("3 of 4 included · 2 as files")
         for name in ("lint", PRIVATE_SKILL):
             expect(words(page, name)).to_have_text("Files included · 1 file")
         expect(words(page, "tok")).to_have_text("Left out · May hold a secret")
@@ -934,14 +959,14 @@ def test_no_request_leaves_this_computer_before_the_github_button(tab, sender):
         tab.get_by_text("Kitden will contact GitHub to download the public copy.")
     ).to_be_visible()
     add(tab, "review").click()
-    expect(room(tab)).to_have_text("1 ready · 1 left out")
+    expect(room(tab)).to_have_text("1 of 2 included")
     expect(get).to_be_enabled()
     # The sandbox's guard fails a real connection; its catalog lists each address it answers.
     assert len(sender.urls) == asked
     assert not any("download" in r.post_data_json for r in sent)
     get.focus()
     tab.keyboard.press("Enter")
-    expect(room(tab)).to_have_text("2 ready")
+    expect(room(tab)).to_have_text("2 of 2 included")
     expect(words(tab, "lint")).to_have_text("Matches this public copy")
     assert [r.post_data_json.get("download") for r in sent][-1] is True
     expect(get).to_be_hidden()
@@ -1048,11 +1073,11 @@ def test_details_name_the_file_before_download(tab, tmp_path):
     title.fill("Second")
     title.press("Tab")
     tab.get_by_role("switch", name="Include files").click()
-    expect(room(tab)).to_have_text("1 ready · 1 as files")
+    expect(room(tab)).to_have_text("2 of 2 included · 1 as files")
     assert named(PRIVATE_SKILL) == named("review") == "kitden-kit-second.json"
     # A Kit of files only.
     add(tab, "review").click()
-    expect(room(tab)).to_have_text("1 as files")
+    expect(room(tab)).to_have_text("1 of 1 included · 1 as files")
     title.fill("Third")
     title.press("Tab")
     expect(download(tab)).to_be_disabled()
@@ -1081,7 +1106,9 @@ def test_open_details_follow_the_new_answer(tab):
     expect(download(tab)).to_be_enabled()
     expect(wait).to_be_hidden()
     expect(text).to_have_count(0)
-    expect(shown).to_contain_text("Left out · No public reference")
+    expect(shown).to_contain_text("Left out · Source unknown")
+    expect(shown).to_contain_text("Kitden hasn't matched this item to a public source.")
+    expect(shown).to_contain_text("Include files can add eligible skills as text.")
     # A read of the setup: a wait until the answer after it.
     switch.click()
     expect(text).to_have_count(1)
@@ -1106,6 +1133,26 @@ def test_choosing_a_public_copy_sends_the_name_only_on_search(tab, sender):
     tab.on("request", lambda r: "/api/discovery/search" in r.url and searches.append(r))
     build(tab, "review", PRIVATE_SKILL)
     sent = exports(tab)
+    # From the row at once: the catalog with the name in, and Back to the row's button.
+    direct = copy_button(tab, PRIVATE_SKILL)
+    for close in ("Back", "Close"):
+        direct.click()
+        shown = panel(tab)
+        expect(shown.get_by_role("heading", name="Choose a public copy")).to_be_visible()
+        expect(shown.get_by_role("searchbox", name="Search catalogs")).to_have_value(PRIVATE_SKILL)
+        tab.wait_for_timeout(300)
+        shown.get_by_role("button", name=close, exact=True).click()
+        expect(shown).to_have_count(0)
+        expect(direct).to_be_focused()
+    assert searches == [] and sent == []
+    # It closes when its item leaves the Kit.
+    direct.click()
+    expect(shown.get_by_role("heading", name="Choose a public copy")).to_be_visible()
+    for _ in range(2):
+        with tab.expect_response(lambda r: r.url.endswith(EXPORT)):
+            add(tab, PRIVATE_SKILL).click()
+        expect(shown).to_have_count(0)
+    sent.clear()
     shown = details(tab, PRIVATE_SKILL)
     choice = shown.get_by_role("button", name="Choose a public copy…")
     choice.click()
@@ -1137,7 +1184,137 @@ def test_choosing_a_public_copy_sends_the_name_only_on_search(tab, sender):
     body = asked.value.post_data_json
     assert body["items"] == [copy_id(tab, "review")]
     assert "chosen" not in body
-    expect(room(tab)).to_have_text("1 ready")
+    expect(room(tab)).to_have_text("1 of 1 included")
+
+
+def find_from_row(page, name: str):
+    """Choose a public copy… on the row, and the result called `name` picked: its Use button."""
+    copy_button(page, name).click()
+    shown = panel(page)
+    shown.get_by_role("button", name=PUBLIC, exact=True).click()
+    shown.get_by_role("button", name="Search", exact=True).click()
+    shown.locator(".discovery-results .res", has_text=name).first.click()
+    return shown.get_by_role("button", name=f"Use for {name}")
+
+
+def test_a_copy_chosen_from_the_row_leaves_the_focus_on_it(tab):
+    build(tab, "lint")
+    use = find_from_row(tab, "lint")
+    with tab.expect_request(lambda r: r.url.endswith(EXPORT)) as asked:
+        use.click()
+    body = asked.value.post_data_json
+    assert list(body["chosen"]) == body["items"]
+    expect(tab.locator("#drawer.open")).to_have_count(0)
+    # Another reason now: the button went, and its way out is in Details.
+    expect(words(tab, "lint")).to_have_text(
+        "Left out · This public copy is not on this computer yet"
+    )
+    expect(copy_button(tab, "lint")).to_have_count(0)
+    expect(add(tab, "lint")).to_be_focused()
+    expect(add(tab, "lint")).to_have_attribute("aria-pressed", "true")
+    expect_mark(tab, "lint", "warning")
+
+
+def test_a_copy_chosen_after_a_rescan_gave_the_row_another_one_is_not_taken(tab, sender):
+    files = {"SKILL.md": "---\nname: lint\ndescription: Two copies.\n---\n"}
+    write_skill(sender.home / "work/website/.claude/skills/lint", files)
+    home_copy = sender.home / ".claude/skills/lint"
+    kept = sender.home / "kept"
+    home_copy.rename(kept)
+    open_site(tab)
+    tab.locator("#rescan").click()
+    build(tab, "lint")
+    use = find_from_row(tab, "lint")
+    kept.rename(home_copy)
+    with tab.expect_response(lambda r: r.url.endswith(EXPORT)):
+        rescan_in_place(tab)
+    hidden = "Left out · Another copy with this name loads instead"
+    expect(words(tab, "lint")).to_have_text(hidden)
+    sent = exports(tab)
+    use.click()
+    expect(tab.locator("#drawer.open")).to_have_count(0)
+    expect(add(tab, "lint")).to_be_focused()
+    tab.wait_for_timeout(600)
+    assert not any("chosen" in r.post_data_json for r in sent)
+    expect(words(tab, "lint")).to_have_text(hidden)
+
+
+def test_a_rescan_moves_the_focus_from_the_rows_button_to_its_cell(tab):
+    build(tab, "review", PRIVATE_SKILL)
+    direct = copy_button(tab, PRIVATE_SKILL)
+    direct.focus()
+    below = add(tab, "site-style")
+    top = below.evaluate("n => n.offsetTop")
+    scan = hold(tab, "**/api/rescan")
+    rescan_in_place(tab)
+    wait_held(tab, scan)
+    expect(direct).to_have_count(0)
+    expect(add(tab, PRIVATE_SKILL)).to_be_focused()
+    assert below.evaluate("n => n.offsetTop") == top
+    let_go(tab, "**/api/rescan", scan)
+    expect(direct).to_be_visible()
+    expect(add(tab, PRIVATE_SKILL)).to_be_focused()
+    assert below.evaluate("n => n.offsetTop") == top
+
+
+def test_back_during_a_rescan_gives_the_focus_to_the_rows_cell(tab):
+    build(tab, PRIVATE_SKILL)
+    copy_button(tab, PRIVATE_SKILL).click()
+    back = panel(tab).get_by_role("button", name="Back", exact=True)
+    expect(back).to_be_visible()
+    scan = hold(tab, "**/api/rescan")
+    rescan_in_place(tab)
+    wait_held(tab, scan)
+    expect(copy_button(tab, PRIVATE_SKILL)).to_have_count(0)
+    press(tab, back)
+    expect(tab.locator("#drawer.open")).to_have_count(0)
+    expect(add(tab, PRIVATE_SKILL)).to_be_focused()
+    let_go(tab, "**/api/rescan", scan)
+
+
+def test_the_mark_between_the_cells_follows_the_answer(tab):
+    """The pick stays; only what the answer says of it changes."""
+    open_site(tab)
+    key(tab, "kits:new").click()
+    held = hold(tab, f"**{EXPORT}")
+    expect_mark(tab, PRIVATE_SKILL, "arrow")
+    for name in ("review", PRIVATE_SKILL):
+        add(tab, name).click()
+        # A fresh pick has its check at once.
+        expect_mark(tab, name, "check")
+    wait_held(tab, held)
+    let_go(tab, f"**{EXPORT}", held)
+    expect_mark(tab, PRIVATE_SKILL, "warning")
+    expect_mark(tab, "review", "check")
+    switch = tab.get_by_role("switch", name="Include files")
+    for after, says in (
+        ("check", "Files included · 1 file"),
+        ("warning", "Left out · Source unknown"),
+    ):
+        held = hold(tab, f"**{EXPORT}")
+        switch.click()
+        # One that was left out is no check while it is asked again; one in the file still is.
+        expect_mark(tab, PRIVATE_SKILL, "arrow" if after == "check" else "check")
+        wait_held(tab, held)
+        expect(room(tab)).to_have_text("")
+        let_go(tab, f"**{EXPORT}", held)
+        expect(words(tab, PRIVATE_SKILL)).to_have_text(says)
+        expect_mark(tab, PRIVATE_SKILL, after)
+    expect(add(tab, PRIVATE_SKILL)).to_have_attribute("aria-pressed", "true")
+    expect(in_kit(tab)).to_have_text("2")
+
+
+def test_a_failed_answer_marks_nothing_as_in_the_file(browser, sender):
+    with kits_tab(browser, sender, refusals=(500,)) as page:
+        build(page, "review", PRIVATE_SKILL)
+        expect_mark(page, "review", "check")
+        page.route(f"**{EXPORT}", lambda route: route.fulfill(status=500, json={"detail": "No."}))
+        page.get_by_role("switch", name="Include files").click()
+        expect(page.locator("#main .kit-foot-asks")).to_contain_text("No.")
+        for name in ("review", PRIVATE_SKILL):
+            expect_mark(page, name, "arrow")
+        expect(room(page)).to_have_text("")
+        expect(copy_button(page, PRIVATE_SKILL)).to_have_count(0)
 
 
 def test_a_chosen_copy_reads_as_the_server_says(tab):
@@ -1195,7 +1372,7 @@ def test_a_chosen_public_copy_stays_after_a_later_pick(tab, sender):
     sent = exports(tab)
     with tab.expect_response(lambda r: r.url.endswith(EXPORT)) as answer:
         add(tab, "review").click()
-    expect(room(tab)).to_have_text("2 ready")
+    expect(room(tab)).to_have_text("2 of 2 included")
     expect(words(tab, "lint")).to_have_text("Matches this public copy")
     assert reference(answer.value.json()["kit"], "lint") == before
     # The sandbox's guard fails a real connection; its catalog lists each address it answers.
@@ -1241,12 +1418,15 @@ def test_a_picked_plugin_turned_off_since_says_what_the_server_does(tab, sender)
     assert main.locator("button.mirror-cell").all_inner_texts() == names
     expect(words(tab, "team-tools")).to_have_text("")
     let_go(tab, f"**{EXPORT}", held)
-    left = "Left out · No public reference"
+    left = "Left out · Source unknown"
     expect(words(tab, "team-tools")).to_have_text(left)
     expect(main).not_to_contain_text("Not installed")
     expect(add(tab, "team-tools")).to_have_attribute("aria-pressed", "true")
     shown = details(tab, "team-tools")
     expect(shown.locator(".kit-say")).to_have_text(left)
+    # A plugin has no files to include.
+    expect(shown).to_contain_text("Kitden hasn't matched this item to a public source.")
+    expect(shown).not_to_contain_text("Include files")
 
 
 def test_the_files_of_a_pick_turned_off_since_can_be_read_too(tab, sender):
@@ -1257,7 +1437,7 @@ def test_the_files_of_a_pick_turned_off_since_can_be_read_too(tab, sender):
     edit_json(settings, lambda d: d.update({"skillOverrides": {"lint": "off"}}))
     tab.locator("#rescan").click()
     expect(tab.locator("#main .mirror-note", has_text="Turned off here")).to_be_visible()
-    expect(room(tab)).to_have_text("1 ready · 1 as files")
+    expect(room(tab)).to_have_text("2 of 2 included · 1 as files")
     expect(words(tab, "lint")).to_have_text("Files included · 1 file")
     text = (sender.home / ".claude/skills/lint/SKILL.md").read_text()
     expect(details(tab, "lint").locator("pre").first).to_have_text(text)
@@ -1274,13 +1454,13 @@ def test_a_left_out_pick_turned_off_since_still_opens_its_details(tab, sender):
     why = tab.locator("#main .mirror-note", has_text="Turned off here")
     expect(why).to_be_visible()
     row = words(tab, PRIVATE_SKILL)
-    expect(row).to_have_text("Left out · No public reference")
+    expect(row).to_have_text("Left out · Source unknown")
     assert below.evaluate("n => n.offsetTop") == top
     note, said_here = why.bounding_box(), row.bounding_box()
     assert note["y"] == said_here["y"] and note["height"] == said_here["height"]
     assert note["x"] + note["width"] <= said_here["x"]
     shown = details(tab, PRIVATE_SKILL)
-    expect(shown).to_contain_text("Left out · No public reference")
+    expect(shown).to_contain_text("Left out · Source unknown")
     expect(shown.get_by_role("button", name="Choose a public copy…")).to_be_visible()
     shown.get_by_role("button", name="Close").click()
     expect(row).to_be_focused()
@@ -1389,7 +1569,7 @@ def test_a_link_for_an_earlier_kit_is_not_copied(browser, linker):
 
         press()
         add(page, "lint").click()
-        expect(room(page)).to_have_text("1 ready · 1 left out")
+        expect(room(page)).to_have_text("1 of 2 included")
         # The file is there again, and the press is still out.
         expect(download(page)).to_be_enabled()
         expect(share(page)).to_be_disabled()
@@ -1406,7 +1586,7 @@ def test_a_link_for_an_earlier_kit_is_not_copied(browser, linker):
         gh_answers(page, linker)
         expect(said(page)).to_have_text(stale)
         let_go(page, f"**{EXPORT}", held)
-        expect(room(page)).to_have_text("1 ready")
+        expect(room(page)).to_have_text("1 of 1 included")
         expect(download(page)).to_be_enabled()
         expect(said(page)).to_have_text(stale)
         assert page.copied() == GIST_LINK
@@ -1447,7 +1627,7 @@ def test_ten_quick_picks_send_one_export_request(page, demo):
           for (const cell of [...cells.values()].slice(0, 10)) cell.click();
         }"""
     )
-    expect(room(page)).to_contain_text("left out")
+    expect(room(page)).to_contain_text(" of 10 included")
     page.wait_for_timeout(600)
     assert len(sent) == 1
     assert len(sent[0].post_data_json["items"]) == 10
@@ -1465,7 +1645,7 @@ def test_a_rename_without_files_asks_nothing_and_with_files_asks_once(tab, tmp_p
     assert saved(tab, tmp_path / "a.json")[0] == "kitden-kit-team-kit.json"
 
     tab.get_by_role("switch", name="Include files").click()
-    expect(room(tab)).to_have_text("1 ready · 1 as files")
+    expect(room(tab)).to_have_text("2 of 2 included · 1 as files")
     assert [r.post_data_json["name"] for r in sent] == ["Team Kit"]
     title.fill("Second")
     title.press("Tab")
@@ -1581,7 +1761,7 @@ def test_a_read_from_before_a_scan_does_not_end_the_wait(tab):
     wait_held(tab, events)
     stream(events.pop(), "rescan_finished")
     expect(download(tab)).to_be_enabled()
-    expect(room(tab)).to_have_text("1 ready · 1 left out")
+    expect(room(tab)).to_have_text("1 of 2 included")
 
 
 def test_a_read_that_starts_in_a_scan_does_not_end_the_wait(tab):
@@ -1597,7 +1777,7 @@ def test_a_read_that_starts_in_a_scan_does_not_end_the_wait(tab):
     wait_held(tab, events)
     stream(events.pop(), "rescan_finished")
     expect(download(tab)).to_be_enabled()
-    expect(room(tab)).to_have_text("1 ready")
+    expect(room(tab)).to_have_text("1 of 1 included")
 
 
 def test_a_stream_that_breaks_in_a_scan_does_not_hold_the_kit(tab):
@@ -1608,7 +1788,7 @@ def test_a_stream_that_breaks_in_a_scan_does_not_hold_the_kit(tab):
     # Open again: the end of the scan was said while nobody listened.
     stream(events.pop())
     expect(download(tab)).to_be_enabled()
-    expect(room(tab)).to_have_text("1 ready")
+    expect(room(tab)).to_have_text("1 of 1 included")
 
 
 @pytest.mark.parametrize("broken", ["a break", "a hidden tab"])
@@ -1643,7 +1823,7 @@ def test_a_stream_opened_again_in_a_scan_keeps_the_kit_waiting(tab, sender, brok
         expect(room(tab)).to_have_text("")
     expect(download(tab)).to_be_enabled()
     expect(share(tab)).to_be_enabled()
-    expect(room(tab)).to_have_text("1 ready")
+    expect(room(tab)).to_have_text("1 of 1 included")
     assert len(sent) == 1
 
 
@@ -1658,9 +1838,9 @@ def test_a_failed_rescan_says_so(browser, sender, body):
         expect(page.locator("#dock .toast")).to_contain_text(failed)
         expect(page.locator("#said")).to_have_text(failed)
         expect(download(page)).to_be_enabled()
-        expect(room(page)).to_have_text("1 ready")
+        expect(room(page)).to_have_text("1 of 1 included")
         add(page, "lint").click()
-        expect(room(page)).to_have_text("1 ready · 1 left out")
+        expect(room(page)).to_have_text("1 of 2 included")
         # A scan that works says nothing.
         page.unroute(f"**{RESCAN}")
         page.locator("#dock .toast").evaluate("node => node.remove()")
@@ -1760,7 +1940,7 @@ def build_files(tab) -> None:
     """A Kit of review and lint, lint as files."""
     build(tab, "review", "lint")
     tab.get_by_role("switch", name="Include files").click()
-    expect(room(tab)).to_have_text("1 ready · 1 as files")
+    expect(room(tab)).to_have_text("2 of 2 included · 1 as files")
     expect(download(tab)).to_be_enabled()
 
 
@@ -1798,7 +1978,7 @@ def button_for(tab, way: str):
 
 def press_new(tab, way: str, out: dict) -> None:
     """A press now takes the file with lint's new text."""
-    expect(room(tab)).to_have_text("1 ready · 1 as files")
+    expect(room(tab)).to_have_text("2 of 2 included · 1 as files")
     expect(button_for(tab, way)).to_be_enabled()
     button_for(tab, way).click()
     wait_until(tab, lambda: out[way], "nothing was taken")
@@ -1823,7 +2003,7 @@ def test_the_first_press_after_a_return_never_takes_the_old_file(tab, sender, aw
         events = held_stream(tab)
         add(tab, "lint").click()
         tab.get_by_role("switch", name="Include files").click()
-        expect(room(tab)).to_have_text("1 ready · 1 as files")
+        expect(room(tab)).to_have_text("2 of 2 included · 1 as files")
         key(tab, "kits:name").focus()
         out = taken(tab)
         stream(events.pop(), retry=300)
@@ -2000,14 +2180,14 @@ def test_rescan_brings_the_file_back_when_the_stream_is_dead(browser, sender):
         tab.locator("#rescan").click()
         expect(download(tab)).to_be_enabled()
         expect(share(tab)).to_be_enabled()
-        expect(room(tab)).to_have_text("1 ready")
+        expect(room(tab)).to_have_text("1 of 1 included")
         expect(tab.locator("#topbar")).not_to_have_class(re.compile(r"\bscanning\b"))
         assert events == []
 
 
 def test_a_press_on_a_rows_words_opens_details_when_a_read_begins_under_it(tab, sender):
     build(tab, "review", "lint")
-    old = "Left out · No public reference"
+    old = "Left out · Source unknown"
     lint = words(tab, "lint")
     expect(lint).to_have_text(old)
     with slow_scans(sender) as (began, _):
@@ -2069,7 +2249,7 @@ def test_a_rescan_with_no_answer_does_not_hold_the_kit(browser, sender):
         # The line says the error until the page draws again with its new rows.
         page.wait_for_function("() => window.states.includes('error')", timeout=15_000)
         expect(download(page)).to_be_enabled()
-        expect(room(page)).to_have_text("1 ready")
+        expect(room(page)).to_have_text("1 of 1 included")
         key(page, "kits:back").click()
         expect(key(page, "kits:new")).to_be_enabled()
 
@@ -2086,7 +2266,7 @@ def test_a_failed_read_of_the_rows_keeps_the_kit_waiting_until_it_works(tab):
     tab.unroute(LIST)
     tab.locator("#main").get_by_role("button", name="Try again").click()
     expect(download(tab)).to_be_enabled()
-    expect(room(tab)).to_have_text("1 ready")
+    expect(room(tab)).to_have_text("1 of 1 included")
     assert len(sent) == 1
 
 
@@ -2099,7 +2279,7 @@ def test_a_scan_seen_from_another_page_lets_the_kit_go_on_its_return(tab):
     expect(tab.locator("#rescan")).not_to_have_attribute("data-working", "1")
     tab.get_by_role("link", name="Kits", exact=True).click()
     expect(download(tab)).to_be_enabled()
-    expect(room(tab)).to_have_text("1 ready")
+    expect(room(tab)).to_have_text("1 of 1 included")
 
 
 def test_no_kit_starts_from_the_cards_of_before_a_scan(page, demo):
@@ -2180,8 +2360,8 @@ def test_a_pick_that_can_no_longer_go_in_keeps_its_row_and_says_why(tab, sender)
     lint = add(tab, "lint")
     expect(lint).to_have_count(1)
     expect(lint).to_have_attribute("aria-pressed", "true")
-    expect(room(tab)).to_have_text("1 ready · 1 left out")
-    expect(words(tab, "lint")).to_have_text("Left out · No public reference")
+    expect(room(tab)).to_have_text("1 of 2 included")
+    expect(words(tab, "lint")).to_have_text("Left out · Source unknown")
     lint.focus()
     tab.keyboard.press("Enter")
     # An ordinary row again: nothing here can go in. The focus goes to the next one that can.
@@ -2297,7 +2477,7 @@ def test_an_answer_keeps_focus_and_a_name_being_typed(tab):
     title.evaluate("n => n.setSelectionRange(n.value.length, n.value.length)")
     tab.keyboard.type("abc")
     let_go(tab, f"**{EXPORT}", held)
-    expect(room(tab)).to_have_text("1 ready")
+    expect(room(tab)).to_have_text("1 of 1 included")
     expect(title).to_have_value("websiteabc")
     expect(title).to_be_focused()
 
@@ -2315,7 +2495,7 @@ def test_a_failed_export_offers_try_again_and_a_lost_place_only_clear(browser, s
         expect(download(page)).to_be_disabled()
         page.unroute(f"**{EXPORT}")
         press(page, key(page, "kits:again"))
-        expect(room(page)).to_have_text("1 ready")
+        expect(room(page)).to_have_text("1 of 1 included")
         expect(asks).to_be_hidden()
         expect(download(page)).to_be_focused()
 
@@ -2353,8 +2533,8 @@ def test_presses_while_an_answer_is_out_end_in_the_last_state(tab):
     expect(room(tab)).to_have_text("")
     expect(download(tab)).to_be_disabled()
     let_go(tab, f"**{EXPORT}", held)
-    expect(room(tab)).to_have_text("1 ready · 1 left out")
-    expect(words(tab, "lint")).to_have_text("Left out · No public reference")
+    expect(room(tab)).to_have_text("1 of 2 included")
+    expect(words(tab, "lint")).to_have_text("Left out · Source unknown")
     tab.wait_for_timeout(600)
     assert [len(r.post_data_json["items"]) for r in sent] == [1, 2]
     expect(in_kit(tab)).to_have_text("2")
@@ -2368,13 +2548,16 @@ def test_the_demo_builds_a_kit_and_offers_no_github_button(page, demo, tmp_path)
     key(page, "kits:new").click()
     for name in ("code-review", "ui-polish"):
         add(page, name).click()
-    expect(room(page)).to_have_text("1 ready · 1 left out")
-    expect(words(page, "ui-polish")).to_have_text("Left out · No public reference")
+    expect(room(page)).to_have_text("1 of 2 included")
+    expect(words(page, "ui-polish")).to_have_text("Left out · Source unknown")
     expect(key(page, "kits:github")).to_be_hidden()
     # Nor the catalog, which the demo cannot read.
     shown = details(page, "ui-polish")
-    expect(shown).to_contain_text("Left out · No public reference")
+    expect(shown).to_contain_text("Left out · Source unknown")
+    expect(shown).to_contain_text("Kitden hasn't matched this item to a public source.")
     expect(shown.get_by_role("button", name="Choose a public copy…")).to_have_count(0)
+    expect(copy_button(page, "ui-polish")).to_have_count(0)
+    expect_mark(page, "ui-polish", "warning")
     _, text = saved(page, tmp_path / "kit.json")
     assert parse_kit(text).items == (KitSkill(*PUBLIC_SKILL),)
 
@@ -2495,11 +2678,11 @@ class TestPastFifty:
         expect(page.locator("#scanned")).not_to_contain_text("…")
         key(page, "kits:new").click()
         add(page, "unit-testing-00").click()
-        expect(room(page)).to_have_text("1 left out")
+        expect(room(page)).to_have_text("0 of 1 included")
         key(page, "kits:group:testing").click()
         expect(room(page)).to_have_text("1 selected. Choose up to 49 more.")
         page.get_by_role("switch", name="Include files").click()
-        expect(room(page)).to_have_text("1 as files")
+        expect(room(page)).to_have_text("1 of 1 included · 1 as files")
 
 
 # A narrow window, keys and reduced motion ---------------------------------------------------------
@@ -2596,7 +2779,7 @@ class TestLongList:
         card = key(page, "kits:card:testing")
         expect(card).to_be_enabled()
         card.click()
-        expect(room(page)).to_have_text("40 left out")
+        expect(room(page)).to_have_text("0 of 40 included")
         content = page.locator("#content")
         assert content.evaluate("n => n.scrollHeight > 2 * n.clientHeight")
         for end in (0, 1):
@@ -2615,7 +2798,7 @@ class TestLongList:
         card = key(page, "kits:card:testing")
         expect(card).to_be_enabled()
         card.click()
-        expect(room(page)).to_have_text("40 left out")
+        expect(room(page)).to_have_text("0 of 40 included")
         cells(page).first.focus()
         scroll_stays_over_a_scan(page)
 
@@ -2664,7 +2847,7 @@ def test_keys_only_build_and_download(tab, tmp_path):
         tab.keyboard.press("Enter")
         expect(add(tab, name)).to_have_attribute("aria-pressed", "true")
         expect(add(tab, name)).to_be_focused()
-    expect(words(tab, PRIVATE_SKILL)).to_have_text("Left out · No public reference")
+    expect(words(tab, PRIVATE_SKILL)).to_have_text("Left out · Source unknown")
     expect(add(tab, PRIVATE_SKILL)).to_be_focused()
     # The next stop is the row's words: they open its Details, and Escape gives the focus back.
     tab.keyboard.press(tab_key(tab))
@@ -2677,7 +2860,7 @@ def test_keys_only_build_and_download(tab, tmp_path):
     expect(row).to_be_focused()
     go("kits:files")
     tab.keyboard.press("Enter")
-    expect(room(tab)).to_have_text("1 ready · 1 as files")
+    expect(room(tab)).to_have_text("2 of 2 included · 1 as files")
     go("kits:download")
     with tab.expect_download() as saving:
         tab.keyboard.press("Enter")
@@ -2692,6 +2875,7 @@ def test_reduced_motion_changes_at_once(page, demo):
     page.emulate_media(reduced_motion="reduce")
     new_kit(page)
     page.wait_for_function("() => document.getAnimations().length === 0", timeout=15_000)
+    hold(page, f"**{EXPORT}")
     plus = add(page, "design-tokens")
     plus.focus()
     running = plus.evaluate(
@@ -2739,14 +2923,9 @@ def test_the_foot_has_two_rows_in_a_narrow_window(tab):
     assert abs(save["x"] + save["width"] - grid["x"] - grid["width"]) <= 1
 
 
-def test_the_words_under_a_row_take_a_press_of_24_px(tab):
-    build(tab, "review", PRIVATE_SKILL)
-    row = words(tab, PRIVATE_SKILL)
-    expect(row).to_have_text("Left out · No public reference")
-    row.evaluate("node => node.scrollIntoView({ block: 'center' })")
-    first, second = (add(tab, name).bounding_box() for name in ("review", "shared-style"))
-    assert second["y"] - first["y"] == 62
-    hit = row.evaluate(
+def target_height(node) -> int:
+    """How many pixels, down the middle of `node`, take its press."""
+    return node.evaluate(
         """(node) => {
           const box = node.getBoundingClientRect();
           const x = box.left + box.width / 2;
@@ -2757,7 +2936,63 @@ def test_the_words_under_a_row_take_a_press_of_24_px(tab):
           return count;
         }"""
     )
-    assert hit >= 24
+
+
+def apart(one: dict, other: dict) -> bool:
+    """Whether two boxes share no point."""
+    return (
+        one["x"] + one["width"] <= other["x"]
+        or other["x"] + other["width"] <= one["x"]
+        or one["y"] + one["height"] <= other["y"]
+        or other["y"] + other["height"] <= one["y"]
+    )
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_what_stands_under_a_row_takes_a_press_of_24_px(tab, width):
+    tab.set_viewport_size({"width": width, "height": 844})
+    build(tab, "review", PRIVATE_SKILL)
+    row, direct = words(tab, PRIVATE_SKILL), copy_button(tab, PRIVATE_SKILL)
+    expect(row).to_have_text("Left out · Source unknown")
+    row.evaluate("node => node.scrollIntoView({ block: 'center' })")
+    first, second = (add(tab, name).bounding_box() for name in ("review", "shared-style"))
+    assert second["y"] - first["y"] == 62
+    assert target_height(row) >= 24 and target_height(direct) >= 24
+    assert apart(row.bounding_box(), direct.bounding_box())
+    # Its words are whole.
+    assert direct.evaluate("n => n.scrollWidth <= n.clientWidth")
+    assert direct.bounding_box()["x"] >= 0
+
+
+def test_a_held_row_keeps_a_line_for_its_button_in_a_narrow_window(tab, sender):
+    """Its own reason stands on the left and the server's on the right, so the button is under
+    them; its line is there before the answer and after the pick is another one."""
+    tab.set_viewport_size({"width": 390, "height": 844})
+    build(tab, "review", PRIVATE_SKILL)
+    settings = sender.home / ".claude/settings.json"
+    edit_json(settings, lambda d: d.update({"skillOverrides": {PRIVATE_SKILL: "off"}}))
+    held = hold(tab, f"**{EXPORT}")
+    tab.locator("#rescan").click()
+    wait_held(tab, held)
+    why = tab.locator("#main .mirror-note", has_text="Turned off here")
+    expect(why).to_be_visible()
+    row, direct = words(tab, PRIVATE_SKILL), copy_button(tab, PRIVATE_SKILL)
+    expect(direct).to_have_count(0)
+    # The rows were made again: what was left out before has no check meanwhile.
+    expect_mark(tab, PRIVATE_SKILL, "arrow")
+    below = add(tab, "site-style")
+    top = below.evaluate("n => n.offsetTop")
+    let_go(tab, f"**{EXPORT}", held)
+    expect(direct).to_be_visible()
+    expect(row).to_have_text("Left out · Source unknown")
+    assert below.evaluate("n => n.offsetTop") == top
+    row.evaluate("node => node.scrollIntoView({ block: 'center' })")
+    assert target_height(row) >= 24 and target_height(direct) >= 24
+    places = [node.bounding_box() for node in (why, row, direct)]
+    assert all(apart(a, b) for n, a in enumerate(places) for b in places[n + 1 :])
+    tab.get_by_role("switch", name="Include files").click()
+    expect(row).to_have_text("Files included · 1 file")
+    assert below.evaluate("n => n.offsetTop") == top
 
 
 def test_a_rows_own_reason_is_whole_in_a_narrow_window(tab, sender):

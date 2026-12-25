@@ -3,12 +3,14 @@
 // Technical details the fields the Kit's file holds for it and the file's name. They follow the
 // session: with no answer for the Kit as it is now a wait stands there, so a text on screen is
 // always the text of the file Download would save. After a failed scan none is on its way: they say
-// that it failed. Details of an item that left the Kit close.
+// that it failed. Details of an item that left the Kit close. The row's own Choose a public copy…
+// opens the catalog with no Details (chooseCopy).
 //
 // `kit.shown`: { id (the picked inventory id), kind, name, head, body, redraw(), away (the
-// catalog is in the panel's place), panel (that catalog's panelState.current) }, or null.
-import { CHOOSE_COPY, FILE_NAME, filesBlock, kitFields, kitFileName, pickCopy, progress, usableName } from "./kit-share.js";
-import { button, el } from "./dom.js";
+// catalog is in the panel's place), panel (that catalog's panelState.current) }, or null. A catalog
+// opened from the row has only `id`, `away` and `panel`.
+import { CHOOSE_COPY, FILE_NAME, FILES_CAN, filesBlock, kitFields, kitFileName, NOT_MATCHED, pickCopy, progress, usableName } from "./kit-share.js";
+import { $, button, el } from "./dom.js";
 import { technical } from "./details.js";
 import { rowView } from "./kit-build.js";
 import { SCAN_FAILED } from "./kits.js";
@@ -64,8 +66,9 @@ export function openRow(kit, item, choose) {
     const scanFailed = kit.view?.scanFailed ? SCAN_FAILED : "";
     const inFile = ["ready", "files"].includes(now.state);
     const fields = now.state === "ready" ? itemFields(session.kit, item) : [];
+    const facts = now.unknown ? [NOT_MATCHED, ...(item.kind === "skill" && !session.files ? [FILES_CAN] : [])] : [];
     const file = kitFileName(usableName(session.name));
-    const next = JSON.stringify([now, failed, scanFailed, fields]);
+    const next = JSON.stringify([now, failed, scanFailed, fields, facts]);
     if (next === drawn) {
       // A new name changes the file's name only: Technical details stay as open as they are.
       if (inFile) [...part.querySelectorAll(".tech-row .mono")].at(-1).textContent = file;
@@ -78,6 +81,7 @@ export function openRow(kit, item, choose) {
     said.classList.toggle("error", Boolean(failed));
     wait.hidden = now.state !== "in" || Boolean(failed || scanFailed);
     part.replaceChildren(
+      ...facts.map((fact) => el("p", "muted", fact)),
       ...(now.files.length ? [filesBlock(now.files)] : []),
       ...(now.pick ? [button(CHOOSE_COPY, pick, "btn small")] : []),
       ...(inFile ? [technical([...fields, { title: FILE_NAME, key: file }])] : []),
@@ -88,6 +92,21 @@ export function openRow(kit, item, choose) {
   const shown = { ...item, head: header("Kits", item.name, null), body, redraw, away: false, panel: null };
   kit.shown = shown;
   show(kit);
+}
+
+// Choose a public copy… from the row of the picked `item`: the catalog at once. Back and Close go to
+// what opened it. `stands()`: a row still stands for this copy; when none does, Use takes nothing.
+// `closed()` runs as the catalog goes, before the focus goes back.
+export function chooseCopy(kit, item, { choose, stands, closed }) {
+  const { session } = kit;
+  const shown = { id: item.id, away: true, panel: null };
+  kit.shown = shown;
+  pickCopy({ item, session: { get picked() { return stands() ? session.picked : []; }, choose }, back: () => closePanel() });
+  shown.panel = panelState.current;
+  whenGone($("#drawer").firstElementChild, () => {
+    if (kit.shown === shown) kit.shown = null;
+    closed();
+  });
 }
 
 // The picks or the answer changed.

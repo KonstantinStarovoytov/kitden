@@ -349,7 +349,7 @@ def test_a_plugins_skill_is_not_shared_on_its_own(sandbox_a):
     assert out.excluded == (Exclusion(part, PLUGIN_PART),)
 
 
-def test_without_a_pick_a_plugin_or_server_has_no_public_reference(sandbox_a):
+def test_without_a_pick_the_source_of_a_plugin_or_server_is_unknown(sandbox_a):
     home, project, _ = sandbox_a
     inventory = build_inventory(home)
     plugin = item_id(inventory, "claude_code", "team-tools@demo-market", ItemKind.PLUGIN)

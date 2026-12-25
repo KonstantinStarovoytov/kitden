@@ -90,7 +90,7 @@ export async function openDiscovery(kind = "all", options = {}) {
   if (modes) body.append(modes);
   const loading = progress("Loading catalogs"); body.append(loading);
   panelState.current = { type: "discovery" };
-  openPanel([head, body]);
+  openPanel([head, body], { float: options.float });
   let data, unread;
   try { [data, unread] = await Promise.all([getJson("/api/discovery/sources"), options.ready?.()]); }
   catch { fail(loading, "Could not read catalogs. Close and try again."); return; }
