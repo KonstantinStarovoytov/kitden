@@ -14,8 +14,9 @@ which clients. Under it stand cards in two groups:
 - **Needs attention:** something that costs you now. The most costly comes first: a skill list
   that did not fit in the last chat, then a change that came undone, then other problems such as
   a file or a skills folder Kitden could not read (its **Copy path** gives the path), and last
-  a plugin or skill a client loads more than once.
-- **Can improve:** something you may want. One card says how many servers can move into the
+  a plugin or skill a client loads more than once, when Kitden can keep one copy for you.
+- **Can improve:** something you may want. A plugin or skill that loads more than once and has no
+  **Keep one…** stands here, with no button. One card says how many servers can move into the
   gateway, as many as the **Move in…** buttons on the Gateway's List, and its **Open in Gateway**
   opens that List; a server outside the gateway is
   a normal setup, not a fault. A client the gateway does not reach yet has a card with
@@ -43,8 +44,8 @@ project's own copy is named as that project's, and where the Details have no but
 to pick **All projects** to remove the copy all projects load. A card leaves once its change is applied, and comes back if you undo it.
 The skill list card moves to **Can improve** instead: it says the limit is set and that a new chat
 shows the new list. With no limit to suggest, its line gives the reason Context gives.
-Four or more cards of one kind fold into one row ("35 skills load more than once"); **Show**
-opens them. Copies with **Keep one…** fold under **Needs attention**; copies with no button fold
+Four or more cards of one kind in one group fold into one row ("35 skills load more than once");
+**Show** opens them. Copies with **Keep one…** fold under **Needs attention**; copies with no button fold
 on their own under **Can improve**.
 
 **Show 5 notes (nothing to fix)** under the cards opens the notes: facts worth knowing that need
