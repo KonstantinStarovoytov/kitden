@@ -1034,7 +1034,7 @@ test('the project button reads the same wherever the page draws it', () => {
   assert.equal(button.id, 'where');
   assert.deepEqual(iconsOf(button), ['folder', 'chevron-down']);
   const classes = (node) => node.children.map((c) => c.className || c.attributes.class);
-  assert.deepEqual(classes(button), ['ic', 'where-word', 'where-name', 'ic where-caret']);
+  assert.deepEqual(classes(button), ['ic', 'where-word', 'where-name', 'ic']);
   assert.equal(button.querySelector('.where-name').textContent, '…');
   assert.equal(button.attributes['aria-describedby'], button.querySelector('.where-name').id);
   assert.equal(button.attributes['aria-label'], 'Project');

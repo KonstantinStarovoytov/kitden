@@ -2774,7 +2774,7 @@ def test_commands_in_library_details_say_the_page_never_runs_them():
 
 def test_library_details_words_and_the_servers():
     # The look the Gateway's List has: a name cell that cuts, and a tool's quiet name.
-    assert "font-weight: 400" in rule(".tg-row.tool .words.name, .tg-row.part .words.name")
+    assert "font-weight: 400" in rule(".tg-row.tool .words.name")
     assert ".words.mono" not in CSS
     assert ".tg-used, .treegrid > .tg-head > :nth-child(2)" in CSS
     assert "min-width: 0; overflow: hidden; padding-left: calc(8px" in rule(".tg-row > .tg-name")

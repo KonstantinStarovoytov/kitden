@@ -157,10 +157,12 @@ const taskText = (id) => (id === "other" || TASKS.some(([known]) => known === id
 export function parseHash(hash) {
   const [place, rest] = String(hash || "").replace(/^#/, "").split("?");
   const params = new URLSearchParams(rest || "");
-  const servers = place === "library" && params.get("kind") === "mcp_server" && !params.get("view");
+  // The kind of an old address with no view: each but hooks and marketplaces opened a List.
+  const kind = place === "library" && !params.get("view") ? params.get("kind") : "";
+  const servers = kind === "mcp_server";
   const view = servers ? "gateway" : OLD_VIEWS.includes(place) ? "library" : VIEWS.includes(place) ? place : "overview";
-  const mode = servers ? "list" : params.get("view");
-  // An old address with view=list never kept a pair or a task: its item stands.
+  const mode = kind && !["hook", "marketplace"].includes(kind) ? "list" : params.get("view");
+  // An old address of the List never kept a pair or a task: its item stands.
   const comparing = view === "library" && mode !== "list";
   const compare = comparing ? pairText(String(params.get("compare") || "").split(",")) : "";
   const task = comparing ? taskText(params.get("task")) : "";

@@ -47,8 +47,9 @@ const rowsNow = () => (kept && kept.project === state.project ? kept.answer : nu
 // The rows for a draw of the map, which asks for them when nothing else has. The page's first reload
 // reads them with everything else (app.js refresh). It asks once the draw is over: an address of
 // another project is drawn just before its reload starts (app.js addressChanged), and that asks too.
+// Nothing is asked once the person left the Library.
 function rowsForMap() {
-  if (freshness.reloadStartedAt) queueMicrotask(() => afterShared(() => readRows(true)));
+  if (freshness.reloadStartedAt) queueMicrotask(() => afterShared(() => (state.view === "library" ? readRows(true) : undefined)));
   return rowsNow();
 }
 

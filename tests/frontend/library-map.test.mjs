@@ -1847,7 +1847,7 @@ const { loadLibrary, readyLibrary } = await import('../../src/kitden/web/static/
 const { keepTree } = await import('../../src/kitden/web/static/js/library-compare.js');
 const { skillCard } = await import('../../src/kitden/web/static/js/library-details.js');
 const { fixedTasks, kindLabel, taskItems } = await import('../../src/kitden/web/static/js/library-tasks.js');
-const { setRenderer } = await import('../../src/kitden/web/static/js/store.js');
+const { loadShared, setRenderer } = await import('../../src/kitden/web/static/js/store.js');
 const PLAIN_URL = '/api/library-list?kind=plugin&show=mine';
 // A row of the answer (views/library.py library_list), with the task ids the server gives it.
 const listEntry = (id, kind, tasks) => ({ id, kind, name: id, source: '', same_name: false, lookup: id, flags: [], count: null, cells: {}, tasks });
@@ -2167,6 +2167,56 @@ test('a reload or Back to another project asks for the rows once, with a task or
     globalThis.fetch = () => new Promise(() => {});
     Object.assign(state, { project: '', task: '' });
     data.projects = [];
+  }
+});
+
+// The Library is drawn while a reload of the Overview waits for its answers, then the person goes to
+// the Overview of another project, whose reload starts too.
+test('a draw of the Library that waited asks nothing once the person left it', async () => {
+  const held = [];
+  globalThis.fetch = (url) => new Promise((resolve) => { held.push({ url, answer: (body) => resolve({ ok: true, status: 200, json: async () => body }) }); });
+  const asked = () => plains(held.map((request) => request.url));
+  const projects = ['left-a', 'left-b'].map((id) => ({ id, path: `/home/work/${id}` }));
+  const answer = (requests) => { for (const request of requests) request.answer(request.url === '/api/projects' ? projects : []); };
+  const was = { projects: data.projects, clients: data.clients, changes: data.changes };
+  setRenderer(() => {});
+  try {
+    data.projects = projects;
+    now += 1;
+    freshness.reloadStartedAt = now;
+    Object.assign(state, { view: 'overview', q: '', project: 'left-a', task: '' });
+    const first = loadShared();
+    state.view = 'library';
+    main.replaceChildren();
+    renderLibrary(main);
+    await flush();
+    assert.deepEqual(asked(), []);
+    now += 1;
+    freshness.reloadStartedAt = now;
+    Object.assign(state, { view: 'overview', project: 'left-b' });
+    const firstReads = held.splice(0);
+    const second = loadShared();
+    answer(firstReads);
+    await first;
+    await flush();
+    assert.deepEqual(asked(), []);
+    answer(held);
+    await second;
+    // Back on the Library, two draws ask once.
+    state.view = 'library';
+    for (const again of [false, true]) {
+      main.replaceChildren();
+      renderLibrary(main, { again });
+      await flush();
+    }
+    assert.deepEqual(asked(), ['/api/library-list?project=left-b&kind=plugin&show=mine']);
+  } finally {
+    // No read stays held for the next test, also when this one fails.
+    answer(held);
+    await flush();
+    globalThis.fetch = () => new Promise(() => {});
+    Object.assign(state, { project: '' });
+    Object.assign(data, was);
   }
 });
 

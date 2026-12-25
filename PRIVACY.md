@@ -159,7 +159,9 @@ nothing from it.
   two clients you compare in the part of the page address after `#`, as a task id such as
   `task=testing` (or `task=other`) and the clients' ids such as `compare=claude_code,codex`.
   Your browser's history may keep that address. Neither holds a path or a skill's name; with
-  neither on, the address can hold the name of the item you opened (`sel=`).
+  neither on, the address can hold the name of the item you opened (`sel=`). It can also hold your
+  search words (`q=`) and the picked project's id (`project=`), a code made from its path, not the
+  path itself.
 
 - Comparing two clients uses the local inventory. Preview sends the chosen item keys,
   client ids and project choice to Kitden on this computer. The page keeps no saved

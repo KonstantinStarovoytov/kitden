@@ -89,7 +89,7 @@ export function projectButton(label) {
   trigger.type = "button";
   const name = el("span", "where-name", label);
   name.id = "where-picked";
-  trigger.append(icon("folder", 14), el("span", "where-word", "Project"), name, icon("chevron-down", 13, "ic where-caret"));
+  trigger.append(icon("folder", 14), el("span", "where-word", "Project"), name, icon("chevron-down", 13));
   // The label stays "Project"; the picked name is its description, so a screen reader hears both.
   for (const [key, value] of Object.entries({ "aria-label": "Project", "aria-haspopup": "listbox", "aria-expanded": "false", "aria-describedby": name.id })) {
     trigger.setAttribute(key, value);

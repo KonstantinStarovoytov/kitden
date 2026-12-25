@@ -1,4 +1,4 @@
-"""The Library: one list per kind of what each client has and what it can add.
+"""The Library: one table per kind of what each client has and what it can add.
 
 Rows join the load map (what is on this computer) with the plugin and skill catalogs (what the
 marketplaces on this computer offer). Each cell already says the state, or the one action for
@@ -1198,7 +1198,7 @@ def library_list(
     hidden: frozenset[str] = frozenset(),
     attention: bool = False,
 ) -> dict:
-    """The List (spec 5.4): the Library map's groups (marketplaces, Other plugins, Your skills,
+    """The rows (spec 5.4): the Library map's groups (marketplaces, Other plugins, Your skills,
     Your settings, Only this project) with their plugins, skills and hooks, each with the cells
     of the plugin, skill and hook tables, and a plugin's parts. `show` "diff" keeps the items
     that differ (`differs`); `attention` keeps those with a warning, and `attention` in the

@@ -206,7 +206,7 @@ export function itemAt(model, selected) {
 
 // A plugin only the Claude account holds has no card: its name opens Claude Code's, which lists
 // it. Null for any other name.
-export function accountHolder(answer, selected) {
+function accountHolder(answer, selected) {
   if (!selected || selected.kind !== "plugin") return null;
   const listed = answer.clients.some((client) => (client.account || []).some((line) => line.lookup === selected.name));
   return listed ? "client:claude_code" : null;

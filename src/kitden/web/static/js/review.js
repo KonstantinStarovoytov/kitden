@@ -29,9 +29,9 @@ const DONE_WORDS = {
 const REMOVES = ["mcp.remove_direct", "plugin.remove", "skill.remove"];
 // Actions that add an item: the review names where it goes before the click. A marketplace, a
 // gateway's entry, a server put back and one added to the Kitden gateway always go to all
-// projects. app.py's ADD_ACTIONS has four more: Add missing names its project in its title
-// already, setup_server.update changes an entry where it is, setup_server.register says "to
-// Kitden" and gateway.move_out names the client it goes into.
+// projects. app.py's ADD_ACTIONS has four more: an add from a comparison names its
+// project in its title already, setup_server.update changes an entry where it is,
+// setup_server.register says "to Kitden" and gateway.move_out names the client it goes into.
 export const ADDS = ["mcp.add", "skill.install", "plugin.install", "plugin.skills", "marketplace.add", "gateway.put_back", "gateway.add"];
 // No promise of Undo for every change: the server names the known limit (`undo_note`).
 const LEDE = "Nothing is written until you press Apply. A backup is kept.";

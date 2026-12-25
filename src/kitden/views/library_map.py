@@ -639,7 +639,7 @@ def _skill_offers(rows: list[dict]) -> dict[str, dict]:
 
 
 def _reviews(row: Row, offer: dict | None, found, by_id: dict[str, Item], copies: Copies) -> dict:
-    """The clients whose copy needs a review, and why, as the List's cells say it: the load map's
+    """The clients whose copy needs a review, and why, as the table's cells say it: the load map's
     own, and a skill that is not the one the catalog offers under its name (`offer`, its first)."""
     out = {c: row.cells[c].reason for c in CLIENTS if row.cells[c].state == "review"}
     if offer:
@@ -824,7 +824,7 @@ def library_map(inventory, adapters, project: str | None) -> dict:
         s for s in skill_catalog(inventory, adapters) if s["from"] != SOURCE_BUILT_IN_CODEX
     ]
     skill_offers = _skill_offers(skill_rows)
-    first: dict[str, dict] = {}  # each name's first offer: the one the List compares with
+    first: dict[str, dict] = {}  # each name's first offer: the one the map compares with
     by_plugin: dict[str, list[dict]] = {}
     for offered in skill_rows:
         first.setdefault(offered["name"], offered)

@@ -230,6 +230,14 @@ oldAddresses('kind=plugin, skill, instructions or any other word, with no view',
   ...['plugin', 'skill', 'instructions', 'wizard'].map((kind) => [`#library?kind=${kind}`, {}, '#library']),
   ['#library?kind=skill&sel=skill:tidy', { selected: skill('tidy') }, '#library?sel=skill%3Atidy'],
 ]);
+oldAddresses('kind=plugin, skill, instructions or any other word, with no view: sel wins over task and compare', ['plugin', 'skill', 'instructions', 'wizard'].flatMap((kind) => [
+  [`#library?kind=${kind}&task=docs&sel=skill:tidy`, { selected: skill('tidy') }, '#library?sel=skill%3Atidy'],
+  [`#library?kind=${kind}&compare=claude_code,codex&sel=skill:tidy`, { selected: skill('tidy') }, '#library?sel=skill%3Atidy'],
+]));
+oldAddresses('kind=hook or marketplace, with no view: task and compare win over sel', ['hook', 'marketplace'].flatMap((kind) => [
+  [`#library?kind=${kind}&task=docs&sel=skill:tidy`, { task: 'docs' }, '#library?task=docs'],
+  [`#library?kind=${kind}&compare=claude_code,codex&sel=skill:tidy`, { compare: 'claude_code,codex' }, '#library?compare=claude_code,codex'],
+]));
 oldAddresses('kind=hook or marketplace, with no view', ['hook', 'marketplace'].map((kind) => [`#library?kind=${kind}`, {}, '#library']));
 oldAddresses('kind=mcp_server, with no view', [
   ['#library?kind=mcp_server', { view: 'gateway', mode: 'list' }, '#gateway?view=list'],
