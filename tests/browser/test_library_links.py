@@ -8,7 +8,16 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.browser.conftest import origin, wait_until
-from tests.browser.test_library_address import address, close, follow, named, opened, plain
+from tests.browser.test_library_address import (
+    NOTE_WRITES,
+    address,
+    close,
+    follow,
+    named,
+    opened,
+    plain,
+    written,
+)
 from tests.browser.test_library_compare import SELECTED, client, details, settled
 from tests.browser.test_map_drag import still_box
 from tests.browser.test_one_state import project_id
@@ -139,13 +148,22 @@ def test_the_account_note_opens_claude_codes_card(page, demo):
 @pytest.mark.parametrize("before_start", [one_name_twice], indirect=True)
 def test_a_skills_name_opens_the_right_plugin(page, demo):
     card = "part:superpowers@demo-market/skills/brainstorming"
-    follow(page, "#library?sel=skill:brainstorming")
-    for step in (lambda: None, page.reload, lambda: (notes(page), page.go_back())):
-        step()
+    page.evaluate(NOTE_WRITES)
+    for old in ("", "view=list&"):
+        page.evaluate("window.written = []")
+        follow(page, f"#library?{old}sel=skill:brainstorming")
         opened(page, "brainstorming")
-        assert named(page) == card
-        expect(selected(page)).to_have_count(1)
-        expect(details(page)).to_contain_text("superpowers")
+        wait_until(lambda: named(page) == card)
+        assert "pushState" not in [method for method, _ in written(page)]
+        for step in (lambda: None, page.reload, lambda: (notes(page), page.go_back())):
+            step()
+            opened(page, "brainstorming")
+            assert named(page) == card
+            expect(selected(page)).to_have_count(1)
+            expect(details(page)).to_contain_text("superpowers")
+        page.evaluate(NOTE_WRITES)
+        follow(page, "#library")
+        plain(page)
     # Its folder is named planning, and no client has a skill row of its own name.
     follow(page, "#library?sel=skill:different-skill")
     plain(page)
@@ -154,17 +172,24 @@ def test_a_skills_name_opens_the_right_plugin(page, demo):
 @pytest.mark.parametrize("before_start", [one_name_twice], indirect=True)
 def test_a_projects_own_skill_comes_before_codexs(page, demo):
     atlas = project_id(page, demo, "atlas")
-    follow(page, f"#library?project={atlas}&sel=skill:skill-installer")
-    for again in (False, True):
-        if again:
-            page.reload()
+    page.evaluate(NOTE_WRITES)
+    for old in ("", "view=list&"):
+        page.evaluate("window.written = []")
+        follow(page, f"#library?{old}project={atlas}&sel=skill:skill-installer")
         opened(page, "skill-installer")
-        assert named(page) == "skill:skill-installer"
-        expect(details(page)).not_to_contain_text("Built into Codex")
-    follow(page, f"#library?project={atlas}&sel=built_in:skill-installer")
-    expect(details(page)).to_contain_text("Built into Codex")
-    opened(page, "skill-installer")
-    assert named(page) == "built_in:skill-installer"
+        assert "pushState" not in [method for method, _ in written(page)]
+        for again in (False, True):
+            if again:
+                page.reload()
+            opened(page, "skill-installer")
+            assert named(page) == "skill:skill-installer"
+            expect(details(page)).not_to_contain_text("Built into Codex")
+        page.evaluate(NOTE_WRITES)
+        follow(page, f"#library?{old}project={atlas}&sel=built_in:skill-installer")
+        expect(details(page)).to_contain_text("Built into Codex")
+        opened(page, "skill-installer")
+        assert named(page) == "built_in:skill-installer"
+        assert "pushState" not in [method for method, _ in written(page)]
 
 
 @pytest.mark.parametrize("before_start", [superpowers_twice], indirect=True)
@@ -222,7 +247,7 @@ def test_a_change_to_a_built_in_skill_opens_the_built_in_card(page, demo):
     def block(key: str):
         return page.locator(f'[data-focus="block:item:{ids[key]}"]')
 
-    follow(page, "#library?view=map&sel=built_in:skill-installer")
+    follow(page, "#library?sel=built_in:skill-installer")
     opened(page, "skill-installer")
     details(page).get_by_role("button", name="Off", exact=True).click()
     page.locator("#dock").get_by_role("button", name="Apply").click()

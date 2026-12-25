@@ -8,7 +8,7 @@ import { getJson, query } from "./api.js";
 import { $, button, el, icon, joinWords, plural } from "./dom.js";
 import { detailsCard, IN_PREVIEW, previewLook } from "./details.js";
 import { focusAfterStep, headTile, iconTile, lamp, openCard, pressOnce, projectChecklist, stepHead, tickRow, tiles } from "./gateway-details.js";
-import { kitDetails, listSkill } from "./library.js";
+import { listSkill } from "./library.js";
 import { initLibraryAdd, MAP_UNREAD } from "./library-add.js";
 import { isClient, pairCounts } from "./library-compare.js";
 import { addBody, addNote, copySay, decidedHere, lampOf, learnOffers, letGoPair, libraryPair, libraryThing, onLibrarySelect } from "./library-map.js";
@@ -334,11 +334,11 @@ function afterOf(...nodes) {
   return box;
 }
 
-// Tasks: the Task menu's tasks a List skill is in (library-tasks.js), and Other for none of them.
-// A press replaces Kitden's own guess in this browser only; Use automatic goes back to it. The
-// List's counts and rows follow at once, with no request; no skill, client or Kit file changes.
+// Tasks: the kinds of work a skill is in (library-tasks.js), and Other for none of them. A press
+// replaces Kitden's own guess in this browser only; Use automatic goes back to it. The filter's
+// counts and the map's cards follow at once, with no request; no skill, client or Kit file changes.
 // A skill Kitden cannot tell from another of its name keeps the guess, and says why. Null for
-// what is not a skill of the List (`id`: the row's "item:<id>").
+// what is not a skill of the plain rows (`id`: the card's "item:<id>").
 const TASK_CHOICES = [...TASKS, ["other", "Other"]];
 const USE_AUTOMATIC = "Use automatic";
 const UNSURE_TASKS = "Automatic: another skill has this name.";
@@ -386,7 +386,7 @@ export function tasksNode(id) {
     for (const node of toggles) node.setAttribute("aria-pressed", String(node.dataset.task === "other" ? !now.length : now.includes(node.dataset.task)));
     automatic.hidden = !own();
   }
-  // The List draws again from the answer it has.
+  // The map draws again from the rows it has.
   function changed() {
     show();
     render();
@@ -544,8 +544,8 @@ export function skillCard(item, c, { someStep = () => {}, addStep = () => {} } =
   const mark = item.source === ORIGIN_WORDS.project ? "folder" : "user-round";
   const facts = [{ label: "Plugin", value: NO_PLUGIN, quiet: true }, stateFact(item, c), sourceFact(item, c, mark), clientsFact(item, { count: true })];
   const actions = [];
-  // Add to a client: the same step as a plugin's, for a skill the skill catalog can copy (the List's
-  // "+ Add" and a drag do the same).
+  // Add to a client: the same step as a plugin's, for a skill the skill catalog can copy (a drag
+  // does the same).
   const adds = item.skill ? (item.can && item.can.add) || [] : [];
   if (adds.length) actions.push({ label: addLabel(adds), run: addStep, primary: true });
   // Its own switch for all projects, per client: the same one Context's Details draw.
@@ -585,12 +585,6 @@ function skillSwitches(item) {
     box.append(skillSwitch({ client, target, states: can.rule[client], now: (can.now || {})[client] || "on" }));
   }
   return box;
-}
-
-// What Claude Code keeps in the account (the List's "Claude account plugins and connectors"): its
-// name, Unknown, and the reason Kitden gives for it. Kitden cannot change it.
-export function accountCard(block) {
-  return { kind: KIND_WORDS.plugin, title: block.name, tile: kindTile("plugin"), facts: [stateFact(block.item)], why: block.reason || null };
 }
 
 // A hook: its facts, why it has no action, and Technical details. Kitden has no switch for hooks.
@@ -791,7 +785,6 @@ function cardOf(thing, c, id) {
   if (thing.link) return connectionCard(thing, c);
   const { block } = thing;
   if (block.kind === "client") return clientCard(block.client, c);
-  if (block.kind === "account") return accountCard(block);
   if (block.kind === "group") return marketplaceCard(block.group, { commandsStep: () => commandsStep(libraryWhere(id)) });
   const where = libraryWhere(id);
   if (block.kind === "part") return partCard(block, c, { addStep: () => addStep(where) });
@@ -814,7 +807,7 @@ function showLibrary(id, { step = null, account = false } = {}) {
   }
   const card = cardOf(thing, context(thing.answer), id);
   const block = thing.block;
-  if (block && block.kind === "skill") card.text = afterOf(tasksNode(id), kitDetails(id));
+  if (block && block.kind === "skill") card.text = tasksNode(id);
   if (block && (block.kind === "plugin" || block.kind === "skill")) card.after = afterOf(card.after, takesNode(block.item, id));
   // A skill inside a plugin: what it takes, found by its plugin and its own name.
   if (block && block.kind === "part" && block.label.words === "Skill") {
@@ -910,7 +903,7 @@ function openStep(where, name, nodes, dir, focus, retire = null) {
 }
 
 // An add is only for the project it was asked in: another project picked brings the card back at
-// once, from what it already holds (the List has no map answer then). Until the map of the new
+// once, from what it already holds. Until the map of the new
 // project is read, the Library's add button opens nothing. `itemOf(block)`: the thing to add, or
 // null when it is gone; `label`: the button that opened the step.
 function openAdds(where, name, itemOf, label, dir) {

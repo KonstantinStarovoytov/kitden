@@ -385,11 +385,6 @@ def test_the_funnel_is_the_maps_and_add_is_an_icon(page, demo):
     page.keyboard.press("Escape")
     expect(drawer.get_by_role("button", name="On this computer")).to_have_count(0)
 
-    main.locator('[data-focus="view:list"]').click()
-    expect(main.locator('[data-focus="view:list"]')).to_have_attribute("aria-pressed", "true")
-    expect(main.locator(".lede")).to_have_count(1)
-    expect(funnel(page)).to_have_count(0)
-    main.locator('[data-focus="view:map"]').click()
     expect(funnel(page)).to_be_visible()
     for view, title in [
         ("gateway", "Gateway"),
@@ -402,30 +397,20 @@ def test_the_funnel_is_the_maps_and_add_is_an_icon(page, demo):
         expect(funnel(page)).to_have_count(0)
 
 
-def test_the_library_head_has_no_share_setup(page, demo):
-    """A Kit is built on the Kits page: the head of the Map and of the List has only Add and the
-    Map | List switch, also with a task on."""
+def test_the_library_head_has_only_add(page, demo):
+    """A Kit is built on the Kits page and the Library has one view: its head has only Add, also
+    with a kind on."""
     main = page.locator("#main")
-    head = main.locator(".head-actions")
+    buttons = main.locator(".head-actions button")
 
-    def only_add_and_the_switch() -> None:
-        expect(head.locator("button")).to_have_count(3)
-        assert [n.get_attribute("data-focus") for n in head.locator("button").all()] == [
-            "add:plugins",
-            "view:map",
-            "view:list",
-        ]
+    def only_add() -> None:
+        expect(buttons).to_have_count(1)
+        expect(buttons).to_have_attribute("data-focus", "add:plugins")
+        expect(page.locator('[data-focus="view:list"]')).to_have_count(0)
         expect(main.get_by_role("button", name=re.compile("^Share"))).to_have_count(0)
 
     open_map(page)
-    only_add_and_the_switch()
-    main.locator('[data-focus="view:list"]').click()
-    task = main.locator('[data-focus="filter:task"]')
-    expect(task).to_be_visible()
-    only_add_and_the_switch()
-    task.click()
-    page.get_by_role("listbox", name="Tasks").get_by_role(
-        "option", name=re.compile("^Docs")
-    ).click()
-    expect(main.locator(".kit-bulk")).to_have_count(1)
-    only_add_and_the_switch()
+    only_add()
+    choose(page, "docs")
+    expect_on(page, "docs")
+    only_add()

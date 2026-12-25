@@ -1,9 +1,8 @@
-// Change review: a change in Details as it was previewed (a row of the tray, or Add missing's
-// list before its row is added), what the page does after Apply all, and Undo.
-import { notPrepared, postJson } from "./api.js";
+// Change review: a change in Details as it was previewed (a row of the tray), what the page does
+// after Apply all, and Undo.
 import { backToDetails, clientName, KIND_WORDS } from "./details.js";
 import { $, $$, button, el, joinWords, plural, reportError, secretsWord, shortPath, shortPaths } from "./dom.js";
-import { loadLibrary, morphOnNextRender } from "./library.js";
+import { loadLibrary } from "./library.js";
 import { fold, transition } from "./motion.js";
 import { closePanel, drawQuietly, header, hideToast, isPanelOpen, openPanel, panelState, toast } from "./panel.js";
 import { allPutBack, baseNames, byClientOrder, callout, changeTitle, checkBox, CLIENT_ORDER, diffCounts, mark, movedNames, notesSection, PLACE_IN_TITLE, possessive, ruleText, rulesText, skillRemoval, socket, strictText, targetWords } from "./parts.js";
@@ -290,24 +289,11 @@ export function leftOutText(leftOut) {
   return `Left out: ${leftOut.map((s) => `${s.name} (${s.why})`).join(", ")}.`;
 }
 
-// A preview answer the review can show: a change, or an Add missing list with nothing chosen
-// (no change yet, so no id; "Add to preview" waits for a box).
-export function canShowReview(result) {
-  const data = result && result.ok ? result.data : null;
-  return Boolean(data && (data.id || (data.align && Array.isArray(data.steps))));
-}
-
 // Every change waits in the tray: a press adds its row there and opens nothing (the tray's bar says
-// why when the server refuses it). Add missing is the one change asked with nothing chosen yet, so
-// its list opens in Details first. `note` goes with the row, shown above its review. `back`, from a
+// why when the server refuses it). `note` goes with the row, shown above its review. `back`, from a
 // tool list, hears how the add went: `{ queued: true }`, or `{ error }` with the reason.
 // `goes`: what goes with the change, said on its row (a plugin's parts).
 export async function review(previewBody, { note = null, back = null, goes = null } = {}) {
-  const params = previewBody.params || {};
-  if (previewBody.action === "project.align" && !params.chosen) {
-    await chooseMissing(previewBody, note);
-    return;
-  }
   // A refusal of this add is a new `tray.refused`; an add that could not even be asked (a change
   // is being written) leaves the one before as it was, and says nothing of it.
   const before = tray.refused;
@@ -315,67 +301,6 @@ export async function review(previewBody, { note = null, back = null, goes = nul
   if (!back) return;
   if (joined) await back({ queued: true });
   else if (tray.refused && tray.refused !== before) await back({ error: baseNames(tray.refused.reason) });
-}
-
-// The server's words when no client lacks anything: "Nothing is missing." (All projects) or
-// "Nothing is missing in website." (changes/align.py).
-const NOTHING_MISSING = "Nothing is missing";
-
-// Add missing's list: the server says what each client lacks and ticks what would not make a
-// duplicate. The preview behind it is never applied (the tray is), so the server forgets it at once.
-// The list shows in Details; a refusal goes back to the Details it was asked from, if still there.
-async function chooseMissing(previewBody, note) {
-  const asked = state.project;
-  const from = panelState.from;
-  const result = await postJson("/api/changes/preview", { ...previewBody, picked: asked || null });
-  const id = result && result.data && result.data.id;
-  if (id) postJson(`/api/changes/${encodeURIComponent(id)}/cancel`).catch(() => {});
-  // Another project was picked while it was prepared: it opens nothing.
-  if (state.project !== asked) return;
-  if (!canShowReview(result)) {
-    const reason = baseNames((result.data && result.data.detail) || notPrepared(result.status));
-    // "Nothing is missing." is an answer, not a failure: it says so plainly, with only Close,
-    // also when it was asked from open Details.
-    const nothing = reason.startsWith(NOTHING_MISSING);
-    if (!nothing && from && panelState.from === from) {
-      backToDetails({ error: reason });
-      return;
-    }
-    panelState.current = { type: nothing ? "info" : "error" };
-    const footer = el("footer");
-    footer.append(button("Close", () => closePanel(), "btn"));
-    const body = el("div", "body");
-    if (!nothing) body.append(callout(reason, "error"));
-    openPanel([nothing ? header("Add missing", reason, null, null) : header("Review change", "Could not prepare this change", null, null), body, footer]);
-    return;
-  }
-  showChooser(result.data, previewBody, note, from);
-}
-
-// The list in Details: the review of what is ticked now, the ticks, Cancel and "Add to preview".
-// A changed tick asks for the list again with that choice. "Add to preview" adds the row with the
-// ticks; it and Cancel go back to the Details the list was opened from, else the panel closes.
-function showChooser(change, previewBody, note, from) {
-  const leave = () => (from && panelState.from === from ? backToDetails() : closePanel());
-  let chosen = change.align.candidates.filter((c) => c.chosen).map((c) => c.key);
-  const add = button("Add to preview", () => {
-    const body = { ...previewBody, params: { ...previewBody.params, chosen } };
-    leave();
-    return addToTray(body, { note });
-  }, "btn primary");
-  add.disabled = !chosen.length;
-  const onChoose = (keys) => {
-    chosen = keys;
-    add.disabled = true;
-    if (keys.length) return chooseMissing({ ...previewBody, params: { ...previewBody.params, chosen: keys } }, note);
-    return null;
-  };
-  showReview(change, previewBody, note, {
-    current: { type: "align", change, previewBody, note },
-    picked: state.project,
-    buttons: [button("Cancel", leave, "btn"), add],
-    onChoose,
-  });
 }
 
 // The after line's client chips, and its notes, each once. An entry may have only a note (a
@@ -547,17 +472,16 @@ export async function reloadAll() {
   await Promise.all([reload().catch(() => {}), loadLibrary()]);
 }
 
-// The page shows the effect where it happened: the Library morphs its cells, every other
-// place cross-fades to its new state. Kits draws once a press under way is over: a skill may be
+// The page shows the effect where it happened: the Library's map moves, every other place
+// cross-fades to its new state. Kits draws once a press under way is over: a skill may be
 // picked while a change is written, and a cross-fade or a draw then would lose that press.
 export function showEffect() {
-  if (state.view === "library") morphOnNextRender();
   if (state.view === "kits") afterPress(render);
   else if (drawsInPlace()) render();
   else transition(render);
 }
 
-// The Library morphs its cells, the Gateway map lands its rows (gateway.js landRows), the
+// The Library's map moves, the Gateway map lands its rows (gateway.js landRows), the
 // Overview's card leaves or comes back, a Changes row draws its Undo (changes.js) and Context
 // draws again in place: each is the one motion of the change, so none cross-fades the page too.
 // Kits draws in its own time (showEffect). Other places cross-fade.
@@ -569,8 +493,7 @@ function drawsInPlace(view = state.view, mode = gatewayShows.mode) {
 // open now are drawn again from what the files say, by reading again. Focus in the dock or on the
 // page stays there; focus in Details stays on its control, found again by its key (a control that
 // is gone gives way, as backToDetails says). More and the folds open stay open, by their words,
-// and the panel keeps its scroll place. Anything else in the panel (a row's review, Add missing's
-// list) is left alone: a row's review closes with its row.
+// and the panel keeps its scroll place. A row's review is left alone: it closes with its row.
 export async function detailsAgain() {
   // A review opened from a comparison returns to the updated pair after Apply.
   const current = panelState.current;

@@ -949,6 +949,8 @@ def library_map(inventory, adapters, project: str | None) -> dict:
             entry["plugin"] = row.lookup
             entry["can"] = _warned(entry["can"], LOADS_BOTH, row, twins)
             if inner := by_plugin.get(row.lookup):
+                # views/library.py (`_parts`, `_skill_rows`) has the same rule;
+                # test_the_map_and_the_list_name_the_same_parts holds the two together.
                 names = {s["name"]: mapped[s["name"]].lookup for s in inner if s["name"] in mapped}
                 if row.lookup in held:
                     parts = held[row.lookup]["skills"]

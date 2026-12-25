@@ -141,32 +141,30 @@ test('every place writes the selection and the project into the address', () => 
   const s = { ...parseHash('#gateway?project=a&sel=mcp_server%3Agithub') };
   assert.deepEqual(s.selected, { kind: 'mcp_server', name: 'github' });
   assert.equal(hashFor(s), '#gateway?project=a&sel=mcp_server%3Agithub');
-  assert.equal(hashFor({ ...s, view: 'library', kind: 'plugin', show: 'mine', mode: 'list' }), '#library?kind=plugin&view=list&project=a&sel=mcp_server%3Agithub');
-  // With no view the first tab is left out: a kind with no view is an old address.
-  assert.equal(hashFor({ ...s, view: 'library', kind: 'plugin', show: 'mine' }), '#library?project=a&sel=mcp_server%3Agithub');
+  assert.equal(hashFor({ ...s, view: 'library' }), '#library?project=a&sel=mcp_server%3Agithub');
 });
 
 test('an arrival opens once', () => {
   goTo('library', { kind: 'skill', name: 'tidy' });
-  assert.equal(state.kind, 'plugin'); // a skill is on Plugins and skills
+  assert.equal(state.view, 'library');
   assert.deepEqual(takeArrival(), { kind: 'skill', name: 'tidy' });
   assert.equal(takeArrival(), null);
 });
 
 test('a plain place change opens no selection', () => {
-  // From the List: only the map lets its item go.
-  goTo('library', { kind: 'skill', name: 'tidy' }, { mode: 'list' });
+  goTo('context', { kind: 'client', name: 'codex' });
   go('overview');
   go('library', { kind: 'mcp_server' });
+  assert.equal(state.view, 'gateway'); // MCP servers are there
   assert.equal(takeArrival(), null);
-  assert.deepEqual(state.selected, { kind: 'skill', name: 'tidy' }); // it stays for the next page
+  assert.deepEqual(state.selected, { kind: 'client', name: 'codex' }); // it stays for the next page
 });
 
 test('the view choice stays in the address, and the map opens first at any size', () => {
   assert.equal(parseHash('#gateway?view=list').mode, 'list');
   assert.equal(parseHash('#gateway?view=nope').mode, '');
-  // Only the Gateway and the Library have a Map and a List.
-  assert.equal(parseHash('#overview?view=map').mode, '');
+  // Only the Gateway has a Map and a List.
+  for (const other of ['#overview?view=map', '#library?view=map', '#library?view=list']) assert.equal(parseHash(other).mode, '', other);
   assert.equal(hashFor({ ...state, view: 'gateway', mode: 'map', project: '', q: '', selected: null }), '#gateway?view=map');
   assert.equal(hashFor({ ...state, view: 'overview', mode: 'map', project: '', q: '', selected: null }), '#overview');
   // With no choice in the address a page opens on its map, at any size.
@@ -199,33 +197,68 @@ test('Back to another project on the Gateway waits for the read: the page draws 
   }
 });
 
-test('old kind links land in their new place', () => {
-  // MCP servers moved to the Gateway's List; hooks and marketplaces are on the Library's map; the
-  // other kinds keep the List. Every kind lands on the Library's plugins and skills. An address
-  // with a view is not old.
-  assert.deepEqual([parseHash('#library?kind=mcp_server&sel=mcp_server%3Agithub')].map((s) => [s.view, s.mode, s.selected.name]), [['gateway', 'list', 'github']]);
-  assert.deepEqual(['hook', 'marketplace', 'plugin', 'skill', 'instructions'].map((kind) => parseHash(`#library?kind=${kind}`).mode), ['map', 'map', 'list', 'list', 'list']);
-  for (const kind of ['hook', 'marketplace', 'plugin', 'skill', 'instructions']) assert.equal(parseHash(`#library?kind=${kind}`).kind, 'plugin', kind);
-  assert.equal(parseHash('#library?kind=mcp_server&view=map').view, 'library');
-  assert.equal(parseHash('#library').mode, '');
-  assert.equal(isOldAddress('#library?kind=skill'), true);
-  assert.equal(isOldAddress('#library?kind=skill&view=list'), false);
-  assert.equal(isOldAddress('#library'), false);
-  assert.equal(isOldAddress('#map'), true);
-  // What the page writes back reads back the same.
-  for (const hash of ['#library', '#library?view=map', '#library?kind=plugin&view=list']) assert.equal(hashFor(parseHash(hash)), hash);
-});
-
-test('an old Instructions address opens the Library', () => {
-  const plain = parseHash('#library?kind=instructions');
-  assert.deepEqual([plain.view, plain.kind, plain.mode], ['library', 'plugin', 'list']);
-  const map = parseHash('#library?kind=instructions&view=map');
-  assert.deepEqual([map.view, map.kind, map.mode], ['library', 'plugin', 'map']);
-  assert.equal(hashFor(map), '#library?view=map');
-  const picked = parseHash('#library?sel=instructions:CLAUDE.md');
-  assert.equal(picked.view, 'library');
-  assert.equal(picked.selected, null);
-});
+// The old addresses of the Library, one test for each row: the place the page reads, the address it
+// writes, and that it writes it (isOldAddress). `rows`: [old address, what it says, new address].
+const skill = (name) => ({ kind: 'skill', name });
+function oldAddresses(name, rows) {
+  test(`an old address: ${name}`, () => {
+    for (const [old, says, written, isOld = true] of rows) {
+      const plain = { view: 'library', mode: '', project: '', q: '', selected: null, chat: '', compare: '', task: '' };
+      assert.deepEqual(parseHash(old), { ...plain, ...says }, old);
+      assert.equal(hashFor(parseHash(old)), written, old);
+      assert.equal(isOldAddress(old), isOld, old);
+      // The new form is not old, and it reads back as the same place.
+      assert.equal(isOldAddress(written), false, written);
+      assert.deepEqual(parseHash(written), parseHash(old), written);
+    }
+  });
+}
+oldAddresses('view=list, with q and project', [
+  ['#library?view=list', {}, '#library'],
+  ['#library?view=list&q=tidy&project=a', { q: 'tidy', project: 'a' }, '#library?project=a&q=tidy'],
+]);
+oldAddresses('view=list with sel', [
+  ['#library?view=list&sel=skill:tidy', { selected: skill('tidy') }, '#library?sel=skill%3Atidy'],
+  ['#library?kind=plugin&view=list&project=a&sel=plugin:superpowers@demo-market', { project: 'a', selected: { kind: 'plugin', name: 'superpowers@demo-market' } }, '#library?project=a&sel=plugin%3Asuperpowers%40demo-market'],
+]);
+oldAddresses('view=list with task, compare and sel', [
+  ['#library?view=list&task=docs&compare=claude_code,codex&sel=skill:tidy', { selected: skill('tidy') }, '#library?sel=skill%3Atidy'],
+  ['#library?view=list&task=docs', {}, '#library'],
+  ['#library?view=list&compare=claude_code,codex', {}, '#library'],
+]);
+oldAddresses('kind=plugin, skill, instructions or any other word, with no view', [
+  ...['plugin', 'skill', 'instructions', 'wizard'].map((kind) => [`#library?kind=${kind}`, {}, '#library']),
+  ['#library?kind=skill&sel=skill:tidy', { selected: skill('tidy') }, '#library?sel=skill%3Atidy'],
+]);
+oldAddresses('kind=hook or marketplace, with no view', ['hook', 'marketplace'].map((kind) => [`#library?kind=${kind}`, {}, '#library']));
+oldAddresses('kind=mcp_server, with no view', [
+  ['#library?kind=mcp_server', { view: 'gateway', mode: 'list' }, '#gateway?view=list'],
+  ['#library?kind=mcp_server&sel=mcp_server:github', { view: 'gateway', mode: 'list', selected: { kind: 'mcp_server', name: 'github' } }, '#gateway?view=list&sel=mcp_server%3Agithub'],
+]);
+oldAddresses('kind=mcp_server with view=map or list', ['map', 'list'].map((view) => [`#library?kind=mcp_server&view=${view}`, {}, '#library']));
+oldAddresses('show, any word', ['diff', 'mine', 'new', 'all', 'words'].map((show) => [`#library?show=${show}`, {}, '#library']));
+oldAddresses('attention and category', [
+  ['#library?attention=1', {}, '#library'],
+  ['#library?category=testing', {}, '#library'],
+  ['#library?show=diff&attention=1&project=a', { project: 'a' }, '#library?project=a'],
+]);
+oldAddresses('#map and #discover', [
+  ...['#map', '#map?only=problems', '#map?only=diff', '#discover', '#discover?kind=plugin'].map((old) => [old, {}, '#library']),
+  ['#map?project=a&q=tidy&sel=skill:tidy', { project: 'a', q: 'tidy', selected: skill('tidy') }, '#library?project=a&q=tidy&sel=skill%3Atidy'],
+]);
+oldAddresses('view=map', [
+  ['#library?view=map', {}, '#library'],
+  ['#library?view=map&project=a&q=tidy&task=docs&compare=claude_code,codex', { project: 'a', q: 'tidy', task: 'docs', compare: 'claude_code,codex' }, '#library?project=a&q=tidy&task=docs&compare=claude_code,codex'],
+]);
+oldAddresses('sel=instructions', [
+  ['#library?view=list&sel=instructions:CLAUDE.md', {}, '#library'],
+  // With no other old word the page writes nothing in its place.
+  ['#library?sel=instructions:CLAUDE.md', {}, '#library', false],
+]);
+oldAddresses('sel beside task or compare on a map address', [
+  ['#library?sel=skill:tidy&task=docs', { task: 'docs' }, '#library?task=docs'],
+  ['#library?view=map&sel=skill:tidy&compare=claude_code,codex', { compare: 'claude_code,codex' }, '#library?compare=claude_code,codex'],
+]);
 
 test('Back switches Map and List, and a mode passed to go wins over the clear', () => {
   followHash('#gateway?view=map');
@@ -248,11 +281,9 @@ test('Back switches Map and List, and a mode passed to go wins over the clear', 
   assert.equal(state.mode, '');
   go('gateway', { mode: 'list' });
   assert.equal(state.mode, 'list');
-  // A selection opens on the Library's map, or on its List when the link says so.
+  // The Library has no such choice.
   goTo('library', { kind: 'skill', name: 'tidy' });
   assert.equal(state.mode, '');
-  goTo('library', { kind: 'skill', name: 'tidy' }, { mode: 'list' });
-  assert.equal(state.mode, 'list');
   goTo('gateway', { kind: 'tool', name: 'files/read_file' }, { mode: 'map' });
   assert.equal(state.mode, 'map');
   assert.deepEqual(takeArrival(), { kind: 'tool', name: 'files/read_file' });
@@ -282,7 +313,7 @@ test('switching a project writes a new address entry and runs the switcher once'
     // A project asked for with goTo is switched to first; the selection and the place come after.
     const tool = { kind: 'tool', name: 'files/read_file' };
     order.length = 0;
-    await goTo('library', tool, { project: 'b', mode: 'list' });
+    await goTo('library', tool, { project: 'b' });
     assert.deepEqual(order, ['switch b', 'render']);
     assert.equal(state.project, 'b');
     assert.equal(state.view, 'library');
@@ -541,7 +572,7 @@ test('the pair is read from a Library address only, as two different clients', (
   assert.equal(s.compare, 'claude_code,codex');
   assert.equal(s.selected, null);
   assert.equal(hashFor(s), '#library?compare=claude_code,codex');
-  // The List compares nothing.
+  // An old List address compares nothing.
   for (const bad of ['#library?compare=codex', '#library?compare=codex,codex', '#library?compare=codex,nobody', '#gateway?compare=claude_code,codex', '#library?view=list&compare=claude_code,codex']) {
     assert.equal(parseHash(bad).compare, '', bad);
   }
@@ -735,24 +766,6 @@ test('a project switch keeps the task, leaving the Library clears it, Back bring
   }
 });
 
-test('the List keeps no task: it is not written, and a switch to the List clears it', () => {
-  const s = parseHash('#library?task=docs');
-  assert.equal(hashFor({ ...s, mode: 'list' }).includes('task='), false);
-  globalThis.history = { pushState: () => {}, replaceState: () => {} };
-  try {
-    go('library', { mode: 'map' });
-    setTask('docs');
-    go('library', { mode: 'list' });
-    assert.equal(state.task, '');
-    assert.equal(hashFor(state).includes('task='), false);
-    go('library', { mode: 'map' });
-    assert.equal(state.task, '');
-  } finally {
-    delete globalThis.history;
-    go('overview', { project: '', selected: null });
-  }
-});
-
 // An item has a name in the address only while no pair and no task is on.
 test('an item is not named beside a pair or a task', () => {
   const tidy = { kind: 'skill', name: 'tidy' };
@@ -767,7 +780,6 @@ test('an item is not named beside a pair or a task', () => {
     }
     const onList = `#library?view=list&sel=skill:tidy&${more}`;
     assert.deepEqual(parseHash(onList).selected, tidy, onList);
-    assert.equal(isOldAddress(onList), false, onList);
   }
   for (const wrong of ['compare=claude_code', 'compare=codex,codex', 'compare=codex,nobody', 'task=nothing']) {
     const address = `#library?sel=skill:tidy&${wrong}`;
@@ -809,7 +821,7 @@ test('`before` hears another address first, with the old state still there', () 
   const heard = [];
   const before = (next) => heard.push([selFor(state.selected), selFor(next.selected), next.project]);
   try {
-    go('library', { project: '', selected: { kind: 'skill', name: 'tidy' }, mode: '' });
+    go('library', { project: '', selected: { kind: 'skill', name: 'tidy' } });
     followHash('#library?project=a&sel=client:codex', { before });
     assert.deepEqual(heard, [['skill:tidy', 'client:codex', 'a']]);
     assert.deepEqual([selFor(state.selected), state.project], ['client:codex', 'a']);
@@ -825,12 +837,16 @@ test('`before` hears another address first, with the old state still there', () 
 test('the same place: every field but the search words, and no view is the Map', () => {
   try {
     followHash('#library?project=a&sel=skill:tidy');
-    for (const same of ['#library?project=a&sel=skill:tidy', '#library?view=map&project=a&sel=skill:tidy', '#library?project=a&q=words&sel=skill:tidy']) assert.equal(samePlace(parseHash(same)), true, same);
-    for (const other of ['#context?project=a&sel=skill:tidy', '#library?sel=skill:tidy', '#library?project=a', '#library?project=a&sel=skill:other', '#library?project=a&sel=skill:tidy&attention=1',
-      '#library?project=a&sel=skill:tidy&show=diff', '#library?view=list&project=a&sel=skill:tidy', '#library?project=a&compare=codex,cursor', '#library?project=a&task=docs']) assert.equal(samePlace(parseHash(other)), false, other);
-    // followHash still takes the search words and the view as they are written.
-    assert.equal(followHash('#library?view=map&project=a&sel=skill:tidy').same, false);
-    assert.equal(followHash('#library?view=map&project=a&q=words&sel=skill:tidy').same, false);
+    for (const same of ['#library?project=a&sel=skill:tidy', '#library?view=map&project=a&sel=skill:tidy', '#library?view=list&project=a&sel=skill:tidy', '#library?project=a&sel=skill:tidy&show=diff&attention=1', '#library?project=a&q=words&sel=skill:tidy']) assert.equal(samePlace(parseHash(same)), true, same);
+    for (const other of ['#context?project=a&sel=skill:tidy', '#library?sel=skill:tidy', '#library?project=a', '#library?project=a&sel=skill:other', '#library?project=a&compare=codex,cursor', '#library?project=a&task=docs']) assert.equal(samePlace(parseHash(other)), false, other);
+    // An old word changes nothing; other search words do.
+    assert.equal(followHash('#library?view=map&project=a&sel=skill:tidy').same, true);
+    assert.equal(followHash('#library?project=a&q=words&sel=skill:tidy').same, false);
+    // On the Gateway no view is the Map, and followHash still takes it as it is written.
+    followHash('#gateway?project=a');
+    assert.equal(samePlace(parseHash('#gateway?view=map&project=a')), true);
+    assert.equal(samePlace(parseHash('#gateway?view=list&project=a')), false);
+    assert.equal(followHash('#gateway?view=map&project=a').same, false);
   } finally {
     go('overview', { project: '', selected: null, q: '' });
   }
@@ -859,11 +875,6 @@ test("leaving the Library's map drops its item from the new entry only", () => {
   onAddress('#library?sel=client:codex', (entries) => {
     goTo('context', { kind: 'client', name: 'cursor' });
     assert.deepEqual(entries, [['push', '#context?sel=client%3Acursor']]);
-  });
-  // The List carries its item on, as before.
-  onAddress('#library?view=list&sel=skill:tidy', (entries) => {
-    go('context');
-    assert.deepEqual(entries, [['push', '#context?sel=skill%3Atidy']]);
   });
 });
 
@@ -904,16 +915,6 @@ test("another page's item steps over the map", () => {
     assert.deepEqual(entries.at(-1), ['push', '#context?project=a']);
     state.project = '';
   });
-  // Left by the List, the kept item is not there for a later visit.
-  onAddress(cursor, (entries) => {
-    go('library');
-    go('library', { mode: 'list' });
-    go('overview');
-    go('library', { mode: 'list' });
-    go('library', { mode: 'map' });
-    go('context');
-    assert.deepEqual(entries.at(-1), ['push', '#context']);
-  });
 });
 
 test('a plain visit to the map brings no item', () => {
@@ -923,7 +924,7 @@ test('a plain visit to the map brings no item', () => {
     assert.deepEqual(entries, [['push', '#library']]);
   });
   onAddress('#context?sel=client:codex', (entries) => {
-    goTo('library', { kind: 'skill', name: 'tidy' }, { mode: 'map' });
-    assert.deepEqual(entries, [['push', '#library?view=map&sel=skill%3Atidy']]);
+    goTo('library', { kind: 'skill', name: 'tidy' });
+    assert.deepEqual(entries, [['push', '#library?sel=skill%3Atidy']]);
   });
 });

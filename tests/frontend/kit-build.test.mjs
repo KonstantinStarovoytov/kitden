@@ -229,15 +229,11 @@ test('a row the map cannot name, or that is not On, gives why', () => {
   assert.deepEqual(kitCopy(unknown, kitMapped('r1', { codex: { id: 'a' } }), 'codex'), { why: 'Kitden cannot tell which copy loads here' });
 });
 
-test("a row's button is a plus over two layers, a tick once picked", () => {
-  const drawn = (picked) => {
-    const node = rowButton('lint', picked, false, () => {});
-    // Both glyphs are always there; the class `on` shows the tick in place of the plus.
-    assert.deepEqual(node.children.map((glyph) => [glyph.dataset.icon, glyph.attributes.class]), [['stack-add', 'ic kit-glyph-add'], ['check', 'ic kit-glyph-on']]);
-    return [node.className.split(' ').includes('on'), node.attributes['aria-label'], node.attributes['aria-pressed']];
-  };
-  assert.deepEqual(drawn(false), [false, 'Add lint to Kit', 'false']);
-  assert.deepEqual(drawn(true), [true, 'Remove lint from Kit', 'true']);
+test("a group's button is a plus over two layers, with the tick beside it", () => {
+  const node = rowButton('Your skills', () => {});
+  // Both glyphs are always there; the class `on` (kits-builder.js) shows the tick in place of the plus.
+  assert.deepEqual(node.children.map((glyph) => [glyph.dataset.icon, glyph.attributes.class]), [['stack-add', 'ic kit-glyph-add'], ['check', 'ic kit-glyph-on']]);
+  assert.deepEqual([node.className.split(' ').includes('on'), node.attributes['aria-label'], node.attributes['aria-pressed']], [false, 'Add Your skills to Kit', undefined]);
 });
 
 test('nothing of the draft is kept or logged: no storage, address, history or console', () => {

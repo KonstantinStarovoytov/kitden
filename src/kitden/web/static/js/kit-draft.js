@@ -170,15 +170,12 @@ export const roomWords = (count, limit = KIT_ITEMS) => (count < limit ? `${count
 // The words said once after a bulk add.
 export const addedWords = (count) => `${plural(count, "skill", "skills")} added to the Kit`;
 
-// A row's quiet plus over two layers, a tick once picked (both drawn, one shown, so an add can
-// turn one into the other); it adds or removes only its own id. `waits`: the List or the map is
-// not current, so an add does nothing (a removal still works).
-export function rowButton(name, picked, waits, press) {
-  const node = button("", press, picked ? "btn ghost small kit-pick on" : "btn ghost small kit-pick");
+// A quiet plus over two layers that adds `name`, and a tick under it: both are drawn, and the class
+// `on`, which the caller sets, shows the tick in place of the plus.
+export function rowButton(name, press) {
+  const node = button("", press, "btn ghost small kit-pick");
   node.append(icon("stack-add", 14, "ic kit-glyph-add"), icon("check", 14, "ic kit-glyph-on"));
-  node.setAttribute("aria-label", picked ? `Remove ${name} from Kit` : `Add ${name} to Kit`);
-  node.setAttribute("aria-pressed", String(picked));
-  if (waits && !picked) node.setAttribute("aria-disabled", "true");
+  node.setAttribute("aria-label", `Add ${name} to Kit`);
   return node;
 }
 

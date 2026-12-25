@@ -236,7 +236,7 @@ async function done() {
 
 test('the map hint says the decided words', () => {
   showMap();
-  assert.equal(hintLine.children.at(-1).textContent, 'Point at a link: its × removes a plugin from that client, or turns a skill off there · drag a plugin onto a client to add it there · click anything for its Details');
+  assert.equal(hintLine.children.at(-1).textContent, 'Point at a link: its × removes a plugin from that client, or turns a skill off there · drag a plugin onto a client to add it there');
 });
 
 test('+ Add opens Add a plugin or skill; the pill filters Plugins and Skills', async () => {
@@ -509,7 +509,7 @@ test('an add for the same clients in another order is the same tray row', async 
   assert.equal(keyFor({ ...body('cursor', 'codex'), action: 'skill.install' }), keyFor({ ...body('codex', 'cursor'), action: 'skill.install' }));
   // Other changes keep their order.
   assert.notEqual(keyFor({ ...body('codex', 'claude_code'), action: 'marketplace.add' }), keyFor({ ...body('claude_code', 'codex'), action: 'marketplace.add' }));
-  // The List's form picked Codex first: the panel's click finds the same row and takes it out.
+  // A form picked Codex first: the panel's click finds the same row and takes it out.
   await open();
   try {
     addToTray(body('codex', 'claude_code'));

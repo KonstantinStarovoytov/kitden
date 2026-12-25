@@ -12,7 +12,7 @@ import { SHOW_IN_CONTEXT } from "./library-details.js";
 import { animateTo, D, rise, riseHead, rollTo, STRIKE } from "./motion.js";
 import { closePanel, floatsAt, loadPanel, openPanel, panelState, redoChange, redoStands, undoChange } from "./panel.js";
 import { ALL_PROJECTS, backupNote, banner, changeTitle, CLIENT_NAMES, failedWord, kitdenHouse, mark, pastTitle, setHint, skeleton } from "./parts.js";
-import { data, go, goTo, libraryChoice, loadChanges, parseSel, render, retry, state } from "./store.js";
+import { data, go, goTo, loadChanges, parseSel, render, retry, state } from "./store.js";
 import { keyFor } from "./tray.js";
 
 const LEDE = "Every change made from this page. Each one has a backup; Undo puts the previous file back.";
@@ -478,7 +478,7 @@ async function seeOnMap({ view, sel, gone }, status) {
     return;
   }
   if (view === "library") {
-    if (await readyLibrary(libraryChoice(selected))) await goTo("library", selected);
+    if (await readyLibrary()) await goTo("library", selected);
   } else {
     await goTo("gateway", selected, { mode: "map" });
   }

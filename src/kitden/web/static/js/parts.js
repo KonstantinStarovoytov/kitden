@@ -563,20 +563,6 @@ export function scanLine(view) {
   return { text: `${view.ready ? "Still checking" : "Reading"} ${joinWords(words)}…`, share };
 }
 
-// The first scan's later steps that change what a Library tab shows, with the line that tab
-// shows above its table while the step runs. The top bar says "Still checking …"; this line
-// says what it means here, in other words. Only Codex's plugin list changes a tab (the
-// marketplaces step only reads ahead).
-const SOURCE_LINES = {
-  "Codex plugins": { kind: "plugin", text: "Codex plugins are still being read, so Codex's column may change." },
-};
-export function sourceLines(progress, kind) {
-  const steps = (progress && progress.steps) || [];
-  return steps
-    .filter((step) => step.later && !step.done && SOURCE_LINES[step.name] && SOURCE_LINES[step.name].kind === kind)
-    .map((step) => SOURCE_LINES[step.name].text);
-}
-
 // With no client found: each client Kitden looks for (not one that is off) and the folder it checks,
 // in client order.
 export function lookFor(clients) {
@@ -696,31 +682,6 @@ export function socket({ state, where, word, label, stale = false }) {
   node.append(dot, el("span", "word", word || STATE_WORDS[state] || state));
   if (where) node.append(el("span", "tag", where));
   return node;
-}
-
-// Morph a socket to a new state: the words fade out, the new socket fades in, one ping.
-// The socket is rebuilt, so "not set up" (no dot) and the other states swap cleanly.
-// `next` takes what socket() takes, so a word or a dash's reason stays. With reduced motion the
-// new words show at once.
-export function morphSocket(node, next) {
-  const still = reducedMotion.matches;
-  const swap = () => {
-    const fresh = socket(next);
-    node.className = still ? fresh.className : `${fresh.className} pulse`;
-    if (fresh.hasAttribute("aria-label")) node.setAttribute("aria-label", fresh.getAttribute("aria-label"));
-    else node.removeAttribute("aria-label");
-    // Keep the old dot when both have one, so its fill drains or fills instead of jumping.
-    const oldDot = node.querySelector(".dot");
-    const newDot = fresh.querySelector(".dot");
-    if (oldDot && newDot) newDot.replaceWith(oldDot);
-    const parts = [...fresh.childNodes];
-    if (!still) parts.filter((p) => p.matches(".word, .tag")).forEach((p) => p.classList.add("swap"));
-    node.replaceChildren(...parts);
-    if (!still) requestAnimationFrame(() => node.querySelectorAll(".swap").forEach((t) => t.classList.remove("swap")));
-  };
-  if (still) { swap(); return; }
-  node.querySelectorAll(".word, .tag").forEach((t) => t.classList.add("swap"));
-  setTimeout(swap, 160);
 }
 
 // The Kitden house, the Kitden gateway's own mark (it keeps its colours). `look` is its class.

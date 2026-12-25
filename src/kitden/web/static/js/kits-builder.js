@@ -352,9 +352,8 @@ function bodyNodes(kit) {
     const head = el("div", "mirror-group");
     head.append(el("h2", null, group.label));
     if (canBulk(group.rows)) {
-      const press = rowButton(group.label, false, false, () => many(group.rows));
+      const press = rowButton(group.label, () => many(group.rows));
       press.dataset.focus = `kits:group:${group.id}`;
-      press.removeAttribute("aria-pressed"); // its name says the state
       names.push(() => {
         const on = allIn(group.rows);
         press.classList.toggle("on", on);

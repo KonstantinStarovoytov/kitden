@@ -17,7 +17,7 @@ import { headActions } from "./map-page.js";
 import { animateTo, countUp, D, rise, riseHead, rollTo } from "./motion.js";
 import { toast } from "./panel.js";
 import { banner, folderName, mark, scopeBar, setHint, skeleton, STATE_WORDS, staleNote, versionWords } from "./parts.js";
-import { current, currentError, data, go, goTo, libraryChoice, loadMap, parseSel, projectPath, retry, state } from "./store.js";
+import { current, currentError, data, go, goTo, loadMap, parseSel, projectPath, retry, state } from "./store.js";
 import { keyFor, onTray } from "./tray.js";
 
 const TITLE = "Overview";
@@ -90,7 +90,7 @@ export function renderOverview(main, { again = false } = {}) {
   const left = el("div", "ov-main");
   const order = [];
   if (none) {
-    const box = noClients({ overview: false });
+    const box = noClients();
     left.append(box);
     order.push(box);
   }
@@ -290,7 +290,7 @@ async function openPlace({ view, sel, mode }) {
 }
 
 // The item a card or note is about, for the address: its kind and name. Null for a place.
-// The server still names the Load map ("map"); its rows are the Library's "Installed".
+// The server still names the Load map ("map").
 export function targetSel(target) {
   return target.view === "map" ? { kind: target.kind, name: target.name } : null;
 }
@@ -301,7 +301,7 @@ export function targetSel(target) {
 async function follow(target, { still } = {}) {
   const sel = targetSel(target);
   if (sel) {
-    if (await readyLibrary(libraryChoice(sel), still)) await goTo("library", sel);
+    if (await readyLibrary(still)) await goTo("library", sel);
   } else {
     go(target.view);
   }

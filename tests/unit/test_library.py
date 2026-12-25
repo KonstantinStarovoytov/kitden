@@ -1263,6 +1263,20 @@ def test_the_list_search_finds_a_name_or_a_part(tmp_path):
     assert set(_items(_list(home, q="brand"))) == {"brandkit"}
 
 
+def test_the_list_answers_a_search_with_needs_attention(home):
+    app = create_app(lambda: build_inventory(home), token="tok", port=47800, home=home)
+    with TestClient(app, base_url=ORIGIN, follow_redirects=False) as client:
+        client.get("/?token=tok")
+
+        def names(words: str) -> set[str]:
+            answer = client.get(f"/api/library-list?kind=plugin&show=mine{words}").json()
+            return {i["name"] for g in answer["groups"] for i in g["items"]}
+
+        flagged, found = names("&attention=1"), names("&q=doc")
+        assert names("&q=doc&attention=1") == flagged & found == {"docker-expert"}
+        assert flagged > {"docker-expert"} and found > {"docker-expert"}
+
+
 def test_api_library_list_ignores_an_old_kind_and_takes_show_diff(tmp_path):
     home = build_demo_home(tmp_path, "medium")
     app = create_app(lambda: build_inventory(home), token="tok", port=47800, home=home)

@@ -335,8 +335,6 @@ h2 { font-size: 13px; margin: 0 0 8px; font-weight: 600; }
 .btn.ghost:hover:not(:disabled) { background: var(--wire-soft); border-color: transparent; color: var(--ink); }
 /* A small button has less padding and 11 px text, but stays 24 px tall to press. */
 .btn.small { min-height: 24px; padding: 4px 9px; font-size: 11px; }
-/* A List cell's add is "+" alone: a mark the size of the words beside it. */
-.btn.small.plus { min-width: 28px; justify-content: center; padding: 2px 8px; font-size: 15px; line-height: 1; }
 /* Busy: a small spinner takes the words' place after a short wait; the words keep the size. */
 .btn.busy { color: transparent; }
 .btn.busy > * { visibility: hidden; }
@@ -469,21 +467,12 @@ h2 { font-size: 13px; margin: 0 0 8px; font-weight: 600; }
 .s-review { color: var(--lamp-warn); } .s-review .dot::after { transform: scale(0.5); border-radius: 50%; }
 /* Kept from the last good read: the state's own colour, with a dashed ring. */
 .socket.stale .dot { border-style: dashed; }
-/* A change to it waits in the tray: the preview's dashed ring, and "in preview" in the accent, the
-   same on the Library's and the Gateway's lists as on their maps. */
-.socket.pv .dot { border-style: dashed; border-color: var(--preview-line); }
-.socket.pv .dot::after { transform: scale(0); }
+/* A change to it waits in the tray: "in preview" in the accent (gateway.js markServer). */
 .row-wait { color: var(--route); font-size: 12px; white-space: nowrap; margin-left: 6px; }
 .s-none, .s-missing { color: var(--ink-4); }
-/* An empty cell with a reason: a faint dash; the reason is its hover text. */
-.s-none.has-why { cursor: help; }
-.s-none.has-why::after { content: "—"; color: var(--ink-4); font-size: 12px; }
-.socket .word { color: var(--ink-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity var(--t-fast) ease; }
+.socket .word { color: var(--ink-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The tag of a cell in a project view ("This project", "Only this project"): the accent family. */
-.socket .tag { color: var(--route); background: var(--route-soft); font-size: 11px; line-height: 18px; padding: 0 6px; border-radius: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity var(--t-fast) ease; }
-.socket .swap { opacity: 0; }
-.socket.pulse .dot { animation: ping 900ms var(--ease-out) 1; }
-@keyframes ping { 0% { box-shadow: 0 0 0 0 currentColor; } 100% { box-shadow: 0 0 0 7px transparent; } }
+.socket .tag { color: var(--route); background: var(--route-soft); font-size: 11px; line-height: 18px; padding: 0 6px; border-radius: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .flag { flex: none; font-size: 11px; padding: 0 6px; border-radius: 10px; line-height: 18px; background: var(--lamp-warn-soft); color: var(--lamp-warn); font-weight: 500; white-space: nowrap; }
 .flag.info { background: var(--wire-soft); color: var(--ink-3); font-weight: 400; }
 .flag.gone { animation: flag-out 360ms var(--ease-in-out) forwards; }
@@ -603,10 +592,9 @@ div.map .block.page .block-label { color: var(--ink-4); }
 .card p { margin: 4px 0; }
 
 /* Library */
-.toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .btn.add { color: var(--route); border-color: color-mix(in srgb, var(--route) 45%, var(--wire)); background: transparent; }
 .btn.add:hover:not(:disabled), .btn.add[aria-expanded="true"] { background: var(--route-soft); }
-/* The page's add button sits beside Map | List, 8 px from it, as tall as it; a narrow head wraps the actions, right-aligned. */
+/* The page's add button; on the Gateway it sits beside Map | List, 8 px from it, as tall as it; a narrow head wraps the actions, right-aligned. */
 .head-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-left: auto; }
 .head-actions > .btn.add { padding-block: 6px; }
 /* The Library's + Add: an icon alone, 30 × 28 with a 16 px icon. */
@@ -614,18 +602,10 @@ div.map .block.page .block-label { color: var(--ink-4); }
 .s-via { color: var(--lamp-off); }
 .s-done { color: var(--lamp-on); } .s-done .dot::after { transform: scale(1); }
 .btn.toggle[aria-pressed="true"], .btn.toggle.chosen { background: var(--route-soft); border-color: color-mix(in srgb, var(--route) 40%, var(--wire)); color: var(--route); font-weight: 600; }
-/* One quiet line each above the List: a marketplace an add brings in first, a source still read, hidden columns. */
-.page > .note, .page > .source-lines > .note, .page > .more { margin: 0 0 8px; color: var(--ink-3); font-size: 12px; }
-/* A source line that goes fades and keeps its place until the page draws again. */
-.source-lines { transition: opacity var(--t-fast) ease, visibility 0s linear var(--t-fast); }
-.source-lines.gone { opacity: 0; visibility: hidden; }
 .more { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
-.more .btn { color: var(--route); padding: 0 4px; }
-.toolbar .grow { flex: 1; }
 
 /* Gateway */
 .kicker { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); font-weight: 500; }
-.group-note { margin: 0 0 10px; color: var(--ink-3); }
 .conn { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .conn .cell { border: 1px solid var(--wire-soft); border-radius: 6px; padding: 10px 12px; background: var(--canvas); display: grid; gap: 6px; justify-items: start; }
 
@@ -678,36 +658,12 @@ div.map .block.page .block-label { color: var(--ink-4); }
 .tg-used { display: flex; align-items: center; gap: 3px; }
 .tg-tools { color: var(--ink-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tg-action { display: flex; justify-content: flex-end; }
-/* Library List (library.js, frame L3): the same tree grid, with the name and then one 150 px
-   column per client (set on the grid as --tg-cols). A group row per source, a 40 px row per plugin,
-   skill, hook or file, and a 34 px row per part of an open plugin. A cell holds a state or the one
-   button for what it can add, or nothing. */
-.table-scroll { min-width: 0; transition: opacity var(--t-fast) ease; }
-.library-list { min-width: 560px; }
-/* A column's "−": quiet until it is hovered or focused. */
-.btn.hide-col { flex: none; width: 24px; padding: 0; justify-content: center; font-size: 16px; line-height: 1; color: var(--ink-3); }
-.btn.hide-col:hover:not(:disabled), .btn.hide-col:focus-visible { color: var(--ink); }
-/* The header sticks right under the top bar. */
-.library-list > .tg-head { position: sticky; top: 66px; z-index: 1; background: var(--canvas); }
-.tg-head .col-head { display: flex; align-items: center; gap: 2px; }
-.tg-head .col-head .who { gap: 6px; }
-.tg-head .col-head .who > span:last-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tg-head .col-head > span:not(.who) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tg-head .client-mark, .tg-head .mono-mark { --tile: 18px; border-radius: 5px; }
-.tg-head .client-mark[data-icon="claude"] img { padding: 3px; }
-.tg-row.part { min-height: 34px; }
-.tg-cell { display: flex; align-items: center; }
-/* A quiet flag's soft fill lies on the accent tint of a selected row, so its words go one step
-   darker for 4.5:1. */
-.tg-row[aria-selected="true"] .flag.info { color: var(--ink-2); }
-.tg-row.arrive { animation: arrive 1200ms var(--ease-out) both; }
 @keyframes arrive { 0%, 30% { background: color-mix(in srgb, var(--brand) 22%, var(--route-soft)); } }
 .tg-row:hover .opens, .tg-row:focus-visible .opens { color: var(--route); }
-/* A narrow window keeps the Gateway List's name, tools and action; the tiles go. The Library
-   List keeps every client's column and scrolls sideways. */
+/* A narrow window keeps the List's name, tools and action; the tiles go. */
 @media (max-width: 640px) {
-  .treegrid:not(.library-list) { --tg-cols: minmax(0, 1fr) 0 84px 84px; }
-  .tg-used, .treegrid:not(.library-list) > .tg-head > :nth-child(2) { visibility: hidden; }
+  .treegrid { --tg-cols: minmax(0, 1fr) 0 84px 84px; }
+  .tg-used, .treegrid > .tg-head > :nth-child(2) { visibility: hidden; }
 }
 .fact-tiles { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .fact-tiles .client-mark, .fact-tiles .mono-mark { --tile: 18px; border-radius: 5px; }
@@ -1468,15 +1424,6 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .chat-tag.busy > .ic, .cmp-tag.busy > .ic { visibility: hidden; }
 .chat-tag.busy::after, .cmp-tag.busy::after { content: ""; position: absolute; right: 6px; top: 0; bottom: 0; margin: auto 0; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent; animation: spin 600ms linear infinite, fade-in 180ms var(--ease-out); }
 .ctx-tagbox > .where-menu { left: auto; right: -6px; transform-origin: top right; text-align: left; }
-/* Library's Task menu (the chat menu's look) in the List's toolbar: it opens to the right, over the sticky column heads. */
-.ctx-tagbox.task-pick { z-index: 3; font-size: inherit; color: inherit; text-align: left; }
-.task-pick > .where-menu { left: 0; right: auto; width: 240px; transform-origin: top left; }
-/* Narrow: the menu spans the toolbar, under the button, so it stays inside the window. */
-@media (max-width: 520px) {
-  .toolbar:has(> .task-pick) { position: relative; }
-  .ctx-tagbox.task-pick { position: static; }
-  .task-pick > .where-menu { top: auto; right: 0; width: auto; max-width: none; margin-top: 6px; }
-}
 /* The Library's Kit draft (kit-draft.js): a row's quiet plus over two layers at the end of its name
    cell (a tick, pressed, once picked: both glyphs sit in one spot, one shown); the Kit line over
    the rows, no wider than the List (.treegrid), the room left before its place, its open list
@@ -1523,15 +1470,6 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-skipped { margin: -6px 0 10px; font-size: 12px; color: var(--ink-3); }
 .kit-skipped summary { cursor: pointer; width: fit-content; }
 .kit-skipped ul { margin: 4px 0 0; padding-left: 18px; }
-/* A row shows its Kit button only where the name keeps its room: 96 px, beside the caret, "Skill"
-   and the button (a name cell's content under 177 px has none to spare, as with three clients
-   under 768 px), and never under 520 px, where the List scrolls sideways. Kit · N, the bulk
-   action and Details pick there. */
-.library-list .tg-row.item > .tg-name { container-type: inline-size; }
-@container (max-width: 176.98px) { .tg-name .kit-pick { display: none; } }
-/* A flag (up to about 190 px) takes the name's room: a flagged row shows the button only from 380 px. */
-@container (max-width: 379.98px) { .tg-name .flag ~ .kit-pick { display: none; } }
-@media (max-width: 519.98px) { .tg-name .kit-pick { display: none; } }
 /* The line on a chat picked from the menu, with the way back. */
 .ctx-other { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 900px; margin: -8px 0 18px; font-size: 13px; color: var(--ink-2); }
 .ctx-win small { grid-column: 2 / 4; font-size: 11px; color: var(--ink-3); }
@@ -1760,9 +1698,6 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-how li { margin-bottom: 3px; }
 @media (max-width: 700px) { .ctx-wins, .ctx-sides { grid-template-columns: 1fr; } .ctx-wins > .ctx-win.est { grid-row: auto; grid-column: auto; } .ctx-estslot { min-height: 2.9em; } .chat-tag > span, .cmp-tag > span { white-space: normal; } }
 
-/* A tab or filter whose rows are slow to come: the old list dims while it waits. */
-.table-scroll.waiting { opacity: 0.5; pointer-events: none; }
-
 @media (prefers-reduced-motion: reduce) {
   /* No sweep: a still line says a long scan runs. */
   .topbar.scanning:not(.progress)::after { transform: none; opacity: 0.6; }
@@ -1803,8 +1738,6 @@ html.map-entrance::view-transition-new(page) { animation: none; }
   .where { max-width: 100%; }
   .where-menu { right: 0; width: auto; }
   .page { padding: 16px 16px 40px; padding-bottom: max(40px, var(--dock-room, 0px)); }
-  .table-scroll { overflow-x: auto; }
-  .library-list > .tg-head { position: static; }
 }
 
 /* Online source forms reuse the Add panel's fields and result rows. */

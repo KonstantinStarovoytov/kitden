@@ -11,12 +11,12 @@ import { onTray, tray } from "./tray.js";
 
 export { detailsCard, followTray, heldActions, keepFrom, moveBody, moveInto, moveTargets, offerLabel, previewButton, showInPreview, techRows, technical } from "./details.js";
 export { calledTools, callsFact, callsText, NO_TOOLS, notUsed, offNote, pickedBody, projectLabel, refreshTools, switchList, toolRows, toolsHead, writingToolsOn } from "./tools.js";
-export { addScope, afterParts, alignGroups, canShowReview, changeWords, chosenKeys, leftOutText, redoChange, redoStands, review, reviewLede, undoChange } from "./review.js";
+export { addScope, afterParts, alignGroups, changeWords, chosenKeys, leftOutText, redoChange, redoStands, review, reviewLede, undoChange } from "./review.js";
 export { hideToast, toast } from "./toast.js";
 
 // What is open now (`current`): Details ("item", or a Gateway card), a row's review ("row-review"),
-// Add missing's list ("align"), and so on. `from` is the Details drawn last (details.js keepFrom):
-// Add missing's Cancel goes back there, and Apply all draws it again. A closed panel forgets it.
+// and so on. `from` is the Details drawn last (details.js keepFrom): Apply all draws it again. A closed
+// panel forgets it.
 // `retire`: `{ of, run }`, what goes at once when another project is picked and the Library's Details
 // stay (closeForProject). It counts only while `of` is still `current`.
 export const panelState = { current: null, from: null, retire: null };

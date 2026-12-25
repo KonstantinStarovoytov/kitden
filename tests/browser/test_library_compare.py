@@ -319,7 +319,7 @@ def test_a_narrow_window_fills_a_gap_from_the_pair(page, demo, width):
     assert page.evaluate(ACTIVE) == "block:client:codex"
 
     # The address with the pair: the filtered map, and nothing over it.
-    page.goto(f"{origin(demo)}/#library?view=map&compare=claude_code,codex")
+    page.goto(f"{origin(demo)}/#library?compare=claude_code,codex")
     done_reading(page)
     page.reload()
     both_selected(page)
@@ -344,7 +344,7 @@ def test_a_pair_in_a_project_says_what_does_not_go(page, demo):
     there = demo.home / "work/atlas/.agents/skills/brandkit"
     everywhere = demo.home / ".agents/skills/brandkit"
     atlas = project_id(page, demo, "atlas")
-    page.goto(f"{origin(demo)}/#library?view=map&project={atlas}")
+    page.goto(f"{origin(demo)}/#library?project={atlas}")
     expect(client(page, "codex")).to_be_visible()
     settled(page)
     client(page, "claude_code").click()
@@ -398,7 +398,7 @@ def test_a_narrow_window_keeps_the_keyboard_on_the_pair(page, demo):
         """A page of its own on the address of the pair, with no Details open."""
         tab = page.context.new_page()
         tab.set_viewport_size(size)
-        tab.goto(f"{origin(demo)}/#library?view=map&compare=claude_code,codex")
+        tab.goto(f"{origin(demo)}/#library?compare=claude_code,codex")
         both_selected(tab)
         settled(tab)
         expect(tab.locator("#drawer")).not_to_have_class(OPEN)

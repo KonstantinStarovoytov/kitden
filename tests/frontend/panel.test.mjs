@@ -8,7 +8,7 @@ delete globalThis.navigator;
 // What watches the page: each observer's callback and the node it observes.
 const observers = [];
 globalThis.MutationObserver = class { constructor(fn) { this.fn = fn; observers.push(this); } observe(node, options) { this.node = node; this.options = options; } };
-const { FLOAT_MIN, addScope, afterParts, alignGroups, canShowReview, closeForProject, closePanel, holdPanel, chosenKeys, callsText, changeWords, floatRoom, floatTop, floatsAt, heldActions, initPanel, isPanelOpen, loadPanel, offerLabel, leftOutText, moveTargets, openPanel, panelState, projectLabel, review, reviewLede, stepTo, swapContent, toolRows, writingToolsOn } = await import('../../src/kitden/web/static/js/panel.js');
+const { FLOAT_MIN, addScope, afterParts, alignGroups, closeForProject, closePanel, holdPanel, chosenKeys, callsText, changeWords, floatRoom, floatTop, floatsAt, heldActions, initPanel, isPanelOpen, loadPanel, offerLabel, leftOutText, moveTargets, openPanel, panelState, projectLabel, review, reviewLede, stepTo, swapContent, toolRows, writingToolsOn } = await import('../../src/kitden/web/static/js/panel.js');
 const { CALM, reducedMotion } = await import('../../src/kitden/web/static/js/motion.js');
 const { readFileSync } = await import('node:fs');
 const { detailsCard, factsBlock, keepFrom, scopeWords } = await import('../../src/kitden/web/static/js/details.js');
@@ -444,14 +444,6 @@ test('the align review groups what each client lacks and keeps the choice', () =
   data.projects = null;
 });
 
-test('an Add missing list with nothing chosen shows as a review, not an error', () => {
-  assert.equal(canShowReview({ ok: true, data: { id: 'c1', steps: [] } }), true);
-  assert.equal(canShowReview({ ok: true, data: { action: 'project.align', steps: [], after: [], align: { candidates: [] } } }), true);
-  assert.equal(canShowReview({ ok: true, data: { steps: [] } }), false);
-  assert.equal(canShowReview({ ok: false, data: { detail: 'Unknown project.' } }), false);
-  assert.equal(canShowReview(null), false);
-});
-
 // Just enough of a page for the panel to open and close: the drawer, its scrim and the shell, the
 // top bar (it ends at 83 px) and the page: its head, and its stage at `stage` px from the top of
 // the window. A node keeps its parts, classes, attributes, style and listeners; each motion started
@@ -683,41 +675,6 @@ test('a change names the project picked at the top, so the server can tell what 
   } finally {
     state.project = '';
     await cancelTray();
-    delete globalThis.fetch;
-  }
-});
-
-// A stand-in element: enough for a panel's header, body and footer.
-function element(tag) {
-  const node = {
-    tag, className: '', textContent: '', children: [], attributes: {}, dataset: {},
-    append(...nodes) { node.children.push(...nodes); },
-    prepend(...nodes) { node.children.unshift(...nodes); },
-    setAttribute(name, value) { node.attributes[name] = value; },
-    addEventListener() {},
-  };
-  return node;
-}
-
-test("a refusal of Add missing's list goes back only to the Details it was asked from", async () => {
-  fakePanelPage();
-  document.createElement = element;
-  let answer;
-  globalThis.fetch = () => new Promise((resolve) => { answer = resolve; });
-  const drawn = [];
-  try {
-    panelState.from = { draw: () => drawn.push('asked from'), focus: null };
-    const pending = review({ action: 'project.align', targets: [], params: { project: 'p1', chosen: null } });
-    // The person opened another item's Details while the preview was prepared.
-    panelState.from = { draw: () => drawn.push('another'), focus: null };
-    answer({ ok: false, status: 422, json: async () => ({ detail: 'No.' }) });
-    await pending;
-    assert.deepEqual(drawn, []);
-    assert.equal(panelState.current.type, 'error');
-  } finally {
-    panelState.current = null;
-    panelState.from = null;
-    delete globalThis.document;
     delete globalThis.fetch;
   }
 });

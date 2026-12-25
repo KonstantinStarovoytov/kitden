@@ -43,7 +43,7 @@ def test_readme_is_short_and_the_guide_names_the_page_words():
 
 def test_the_check_before_a_release_names_the_management_actions():
     check = (ROOT / "docs/test-cases.md").read_text()
-    for words in ("Remove", "Put back", "Add missing", "Add to this project"):
+    for words in ("Remove", "Put back", "a comparison's adds", "an add into a project"):
         assert words in check, words
 
 
