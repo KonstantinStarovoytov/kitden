@@ -37,7 +37,8 @@ def test_readme_is_short_and_the_guide_names_the_page_words():
     assert "docs/images/readme/context-light.png" in text
     assert "docs/guide.md" in text
     guide = " ".join((ROOT / "docs/guide.md").read_text().split())
-    for words in ("Comparing plugins and skills…", "Show changes", "Redo…", "See it on the map"):
+    assert guide.count("Compare two clients to fill the gaps between them.") == 1
+    for words in ("Show changes", "Redo…", "See it on the map"):
         assert words in guide, words
 
 
