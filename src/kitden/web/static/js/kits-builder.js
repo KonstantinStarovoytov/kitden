@@ -19,7 +19,7 @@
 import { $, button, el, icon, reportError, withFocusKey } from "./dom.js";
 import {
   CHOOSE_COPY, clearFoot, DOWNLOAD, FROM_GITHUB, githubNotice, INCLUDE_FILES, LINK_FACT, linkSharing, NAME_LABEL, nameWords, NO_ITEMS,
-  saveKit, SHARE_LINK, usableName,
+  NO_NAME, saveKit, SHARE_LINK, usableName,
 } from "./kit-share.js";
 import { KIT_WORDS, rowButton } from "./kit-draft.js";
 import { buildLine, bulkPress, fullWords, keepCopies, noFile, offersCopy, rowMark, rowPicks, rowView } from "./kit-build.js";
@@ -65,14 +65,16 @@ function headNodes(kit) {
   name.type = "text";
   name.autocomplete = "off";
   name.spellcheck = false;
-  name.placeholder = NEW_KIT;
+  name.placeholder = NO_NAME;
   name.setAttribute("aria-label", NAME_LABEL);
   name.dataset.focus = "kits:name";
   const fit = () => { name.size = Math.max(8, name.value.length + 1); };
-  name.addEventListener("input", fit);
-  name.addEventListener("change", () => {
-    if (session.setName(name.value)) askAgain(kit);
-    else updateBuilder(kit);
+  // At each letter, not on `change`: that comes after the press on another control went down.
+  name.addEventListener("input", () => {
+    if (session.setName(name.value)) return askAgain(kit);
+    // An ask that waits goes on waiting while the person types.
+    if (kit.quiet.waiting) kit.quiet.touch();
+    return updateBuilder(kit);
   });
   const title = el("h1");
   title.append(name);
@@ -265,14 +267,15 @@ function footNodes(kit, all) {
   const filesLabel = el("label", "kit-files-switch");
   filesLabel.append(files, INCLUDE_FILES);
   const ready = () => session.kit !== null && !quiet.waiting;
+  const canShare = () => ready() && session.nameOk;
   // A button that acts on the file. A mouse press takes only the file that was there when the button
   // went down: another one came under the press, unseen. A press by keys has no `detail`.
-  const fileButton = (label, act, className) => {
+  const fileButton = (label, act, className, can = ready) => {
     let down = null;
     const node = button(label, (event) => {
-      if (ready() && (!event.detail || session.kit === down)) act();
+      if (can() && (!event.detail || session.kit === down)) act();
     }, className);
-    node.addEventListener("pointerdown", () => { down = ready() ? session.kit : null; });
+    node.addEventListener("pointerdown", () => { down = can() ? session.kit : null; });
     return node;
   };
   // A name the rule refuses names no file.
@@ -282,7 +285,7 @@ function footNodes(kit, all) {
   // Not a promise: a button that waits is :disabled, and would lose the focus.
   const link = fileButton(SHARE_LINK, () => {
     if (!linkSharing()) kit.linker.press().catch(reportError);
-  }, "btn");
+  }, "btn", canShare);
   link.dataset.focus = "kits:link";
   const fact = el("p", "kit-label kit-link-fact", LINK_FACT);
   link.setAttribute("aria-describedby", named(fact));
@@ -291,15 +294,15 @@ function footNodes(kit, all) {
   const node = el("div", "kit-build-foot");
   node.append(asks, kit.outcome.node, row);
 
-  // Share link is on as Download is, and off while a press is out on the page (linkSharing), also
-  // one of a Kit that went; when that ends it comes back.
+  // Share link is on as Download is, but not with a refused name. It is off while a press is out on
+  // the page (linkSharing), also one of a Kit that went; when that ends it comes back.
   let out = null;
   const share = () => {
     const now = linkSharing();
     if (now && now !== out) now.then(share);
     out = now;
     link.hidden = fact.hidden = data.demo !== false;
-    turnOff(link, !ready() || Boolean(now));
+    turnOff(link, !canShare() || Boolean(now));
     const works = Boolean(now) && kit.linker.asking;
     link.classList.toggle("busy", works);
     link.setAttribute("aria-busy", String(works));

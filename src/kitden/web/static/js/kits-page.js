@@ -12,7 +12,7 @@
 // made in a scan or after a failed one lets no file go; the next read of the setup asks again.
 import { getJson, query } from "./api.js";
 import { $, $$, button, el, icon, pageWaits, plural, reportError, withFocusKey } from "./dom.js";
-import { linkPart, linkSession, NO_ITEMS, NOT_LISTED, nameSeed, shareSession } from "./kit-share.js";
+import { linkPart, linkSession, NO_ITEMS, NOT_LISTED, nameSeed, NO_NAME, shareSession } from "./kit-share.js";
 import { KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
 import { buildGroups, quietAsk, shelfCards } from "./kit-build.js";
 import { drawBuilder, NEW_KIT, showLink, showView, updateBuilder } from "./kits-builder.js";
@@ -157,7 +157,7 @@ function startKit(id) {
   const quiet = quietAsk({ ask: () => { if (session.picked.length) session.ask(); } });
   session.hold({ project, client });
   session.resetFiles();
-  session.seedName(nameSeed(card ? card.label : "", project));
+  session.seedName(nameSeed(card ? card.label : ""));
   if (card) session.addMany(card.items);
   // A card that holds more than a Kit does has no items: the foot says at once how many fit.
   const said = card && !card.items.length ? roomWords(0) : "";
@@ -437,7 +437,7 @@ function drawShelf(main, head) {
   if (hasPicks()) {
     const { session } = draft;
     main.append(shelfGrid(shelfCard({
-      key: "kits:resume", mark: "layers", label: session.name || NEW_KIT, note: plural(session.picked.length, "item", "items"),
+      key: "kits:resume", mark: "layers", label: session.name.trim() || NO_NAME, note: plural(session.picked.length, "item", "items"),
       press: () => { showScreen("build"); render(); focusOn("kits:back"); },
     })));
   }

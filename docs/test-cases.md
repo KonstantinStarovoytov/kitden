@@ -1091,8 +1091,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K71; download the Kit with files | — |
-| 2 | In B, Kits on api → **Open a Kit…**; pick the file; Codex | The title is "website"; the private skill has a plus; lint is "Yours differs" with none |
+| 1 | Setup as K71; name the Kit Team Kit and download it with files | — |
+| 2 | In B, Kits on api → **Open a Kit…**; pick the file; Codex | The title is "Team Kit"; the private skill has a plus; lint is "Yours differs" with none |
 | 3 | Pick the private skill; **Check selected sources** | One check, no GitHub notice or **Check**; the row says "Checked"; its **Details** say "Kit file" and show the text; no **Open on GitHub** |
 | 4 | **Preview (1)**; **Apply** | The skill's files are in api's `.agents/skills`; compared again by itself, the private skill says "Same files" |
 | 5 | In Changes, **Undo** | `.agents/skills` is as before, byte for byte |
@@ -1801,7 +1801,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-206 cases with a test · 0 with no test yet.
+207 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -1940,8 +1940,22 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K1. Click **New Kit** | The title is atlas |
+| 1 | Setup as K1. Click **New Kit** | The title is empty |
 | 2 | Click **Kits** over the title | The shelf shows, focus on **New Kit**, no Kit card |
+
+</details>
+<details>
+<summary>K208. A new Kit never takes the folder's name</summary>
+
+**Why:** a project's private name could go out with a Kit<br>
+**Test:** `test_kits_page.py::test_a_new_kit_never_takes_the_folders_name`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: sandbox A of K22 with one more project folder, acme-merger. Open Kits in it and click **New Kit** | The title is empty and shows "Kitden Kit" in grey |
+| 2 | Add review and the private skill; turn **Include files** on; click **Download** | No request and no file holds "acme-merger" or "Kitden Kit"; the file is kitden-kit.json |
+| 3 | Click **Kits** over the title | The Kit's card says Kitden Kit, 2 items |
 
 </details>
 <details>
@@ -2224,9 +2238,9 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K22. In a **New Kit** add review, team-tools and the private skill | "1 of 3 included"; the request holds only the project, the client and the item ids |
+| 1 | Setup as K22. In a **New Kit** add review, team-tools and the private skill | "1 of 3 included"; the request holds only the project, the client, the item ids and an empty name |
 | 2 | In team-tools' Details choose its public copy | The request adds the choice, with no yes to download; "2 of 3 included" |
-| 3 | Click **Download** | kitden-kit-website.json holds the server's text, byte for byte: review and team-tools, nothing of the private skill |
+| 3 | Click **Download** | kitden-kit.json holds the server's text, byte for byte: review and team-tools, nothing of the private skill |
 | 4 | The client shows the plugin as Team Studio. Click **Rescan** and open its **Technical details** | Its repository and the Kit file's name |
 
 </details>
@@ -2239,8 +2253,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K22, with lint changed by hand and a skill tok whose notes hold a token. Add review, lint, the private skill and tok; turn **Include files** on | The request adds the switch and the name "website"; "3 of 4 included · 2 as files"; tok says "Left out · May hold a secret" |
-| 2 | Click **Download** | kitden-kit-website.json holds the server's text, byte for byte, named "website", without the token |
+| 1 | Setup as K22, with lint changed by hand and a skill tok whose notes hold a token. Add review, lint, the private skill and tok; turn **Include files** on | The request adds the switch, and the name is empty; "3 of 4 included · 2 as files"; tok says "Left out · May hold a secret" |
+| 2 | Click **Download** | kitden-kit.json holds the server's text, byte for byte, with no name, without the token |
 
 </details>
 <details>
@@ -2291,8 +2305,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K22. Give a name of 61 letters, then one like a password | "This name cannot be used.", then "This name may hold a secret."; the file is kitden-kit.json |
-| 2 | Clear the name | No words; the file is kitden-kit.json |
+| 1 | Setup as K22. Give a name of 61 letters, then one like a password | "This name cannot be used.", then "This name may hold a secret."; the file is kitden-kit.json, and **Share link** is off |
+| 2 | Clear the name | No words; the file is kitden-kit.json; **Share link** is on |
 
 </details>
 <details>
@@ -2407,7 +2421,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K22. Add review, hold the answer, type three letters in the name, let the answer in | The letters and the focus are still there |
+| 1 | Setup as K22. Add review, hold the answer, type three letters in the name, let the answer in | One more request, with the three letters; the late answer shows nothing; the letters and the focus are still there |
+| 2 | Let the second answer in | "1 of 1 included"; the letters and the focus are still there |
 
 </details>
 <details>
@@ -3070,7 +3085,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K22 with review and the private skill in. Open the private skill's Details | Left out, with no **Technical details** |
-| 2 | Open review's **Technical details** | The file's name, kitden-kit-website.json |
+| 2 | Open review's **Technical details** | The file's name, kitden-kit.json |
 | 3 | Name the Kit Team Kit, then give a name of 61 letters | The fields stay open; kitden-kit-team-kit.json, then kitden-kit.json, as **Download** saves it |
 | 4 | Name it Second and turn **Include files** on | Both items' Details show kitden-kit-second.json |
 | 5 | Take review out and name the Kit Third | The private skill's Details show kitden-kit-third.json, as **Download** saves it |
@@ -4089,10 +4104,10 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Save a Kit of review, lint, a private skill and one with a secret in A, with **Include files**; that file is the gist's file at its revision, served from a table | — |
+| 1 | Save a Kit called Team Kit of review, lint, a private skill and one with a secret in A, with **Include files**; that file is the gist's file at its revision, served from a table | — |
 | 2 | Open B's start link with `#kit=someone/<id>/<revision>`, as `kitden open <link>` does | Kits; the address says `#kits`; **Kit link** holds the gist's address and has the focus; "Kitden will contact GitHub to read this Kit." by **Open** |
 | 3 | Codex; api in the top bar; edit the link and put it back | No request to read the link |
-| 4 | **Open** | One request with the link alone; one read, of the gist's `kitden-kit.json` at that revision; the title says website; the private skill has a plus, lint says "Yours differs" |
+| 4 | **Open** | One request with the link alone; one read, of the gist's `kitden-kit.json` at that revision; the title says Team Kit; the private skill has a plus, lint says "Yours differs" |
 | 5 | Edit the link | The rows, the name and **Compare again** go at once; no request |
 | 6 | Put `#kit=someone/<id>` in the page's address | The address says Kits on api; **Kit link** holds that gist's address; no request |
 

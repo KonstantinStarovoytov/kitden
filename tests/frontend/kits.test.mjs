@@ -273,16 +273,16 @@ test('the selection starts empty, and nothing is asked with no item or no projec
   assert.equal(asks.length, 0);
 });
 
-test('the request holds ids only: the items, the picked catalog results, and a yes to download', async () => {
+test('the request holds ids only, beside the name: the items, the picked catalog results, and a yes to download', async () => {
   const { asks, session } = sharing();
   session.hold({ project: 'p1', client: 'claude_code' });
   session.addMany([item.review]);
   session.addMany([item.plugin]);
   session.ask();
-  assert.deepEqual(asks.map((a) => [a.url, a.body]), [['/api/kits/export', { project: 'p1', client: 'claude_code', items: [ids.review, ids.plugin] }]]);
+  assert.deepEqual(asks.map((a) => [a.url, a.body]), [['/api/kits/export', { project: 'p1', client: 'claude_code', items: [ids.review, ids.plugin], name: '' }]]);
   session.take(ids.plugin, 'c'.repeat(24));
   session.ask();
-  assert.deepEqual(asks[1].body, { project: 'p1', client: 'claude_code', items: [ids.review, ids.plugin], chosen: { [ids.plugin]: 'c'.repeat(24) } });
+  assert.deepEqual(asks[1].body, { project: 'p1', client: 'claude_code', items: [ids.review, ids.plugin], name: '', chosen: { [ids.plugin]: 'c'.repeat(24) } });
   // The yes after the GitHub notice is its own ask; the next ask has no yes.
   session.fetch();
   assert.equal(asks[2].body.download, true);
@@ -291,7 +291,7 @@ test('the request holds ids only: the items, the picked catalog results, and a y
   // An item taken out takes its picked result with it.
   session.remove(ids.plugin);
   session.ask();
-  assert.deepEqual(asks[4].body, { project: 'p1', client: 'claude_code', items: [ids.review] });
+  assert.deepEqual(asks[4].body, { project: 'p1', client: 'claude_code', items: [ids.review], name: '' });
   for (const ask of asks) for (const value of Object.values(ask.body.chosen || {})) assert.match(value, /^[0-9a-f]{24}$/);
 });
 
@@ -508,7 +508,7 @@ test('the Kit holds its place with no read; add-many is one update and no reques
   assert.equal(asks.length, 0);
   // The ask carries the picks in order.
   session.ask();
-  assert.deepEqual(asks[0].body, { project: 'p1', client: 'codex', items: session.picked });
+  assert.deepEqual(asks[0].body, { project: 'p1', client: 'codex', items: session.picked, name: '' });
 });
 
 test('remove takes the pick and its public-copy choice; clear takes all; neither asks', async () => {
@@ -1047,7 +1047,7 @@ test('a missing skill a Kit file carries can be ticked; one that differs cannot'
 // file rows that can be ticked, checked at once with no GitHub words, and read before adding.
 const { checkWords, FROM_FILE, refCount, RUNS } = await import('../../src/kitden/web/static/js/kits.js');
 const { data } = await import('../../src/kitden/web/static/js/store.js');
-const { FILE_NAME, fileCount, FILES_IN, INCLUDE_FILES, kitFileName, NAME_LABEL, nameProblem, nameSeed, sizeWords } = await import('../../src/kitden/web/static/js/kit-share.js');
+const { FILE_NAME, fileCount, FILES_IN, INCLUDE_FILES, kitFileName, NAME_LABEL, nameProblem, nameSeed, NO_NAME, sizeWords, usableName } = await import('../../src/kitden/web/static/js/kit-share.js');
 
 test('the file name is the Kit name in lower case letters and digits', () => {
   assert.equal(kitFileName('Code review'), 'kitden-kit-code-review.json');
@@ -1093,51 +1093,146 @@ test('the name rule answers as the server for each name in the shared table', ()
   for (const [name, problem] of table) assert.equal(nameProblem(name), problem, JSON.stringify(name));
 });
 
-test('a name the rule refuses names no file and seeds no name', () => {
+test('the name starts as the kind of work, never as the project\'s folder', () => {
   const real = data.projects;
-  data.projects = [{ id: 'p1', path: '/home/me/work/mode=dev token=sample1234' }];
+  data.projects = [{ id: 'p1', path: '/home/me/work/acme-merger' }];
   try {
-    assert.equal(nameSeed('mode=dev token=sample1234', 'p1'), '');
+    assert.equal(nameSeed('UI & design'), 'UI & design');
+    // An empty Kit, also where a caller still names the project.
+    assert.equal(nameSeed(''), '');
     assert.equal(nameSeed('', 'p1'), '');
-    assert.equal(nameSeed('token: none, build=v2abc12345', 'p1'), 'token: none, build=v2abc12345');
+    assert.equal(nameSeed('ghp_' + 'c'.repeat(36)), '');
   } finally {
     data.projects = real;
   }
 });
 
-test('the name starts as the task, else a known project, never an id or a refused name', () => {
-  const real = data.projects;
-  data.projects = [{ id: 'p1', path: '/home/me/work/website' }];
-  try {
-    assert.equal(nameSeed('UI & design', 'p1'), 'UI & design');
-    assert.equal(nameSeed('', 'p1'), 'website');
-    assert.equal(nameSeed('', 'p0000000000000a9'), '');
-    assert.equal(nameSeed('ghp_' + 'c'.repeat(36), 'p1'), '');
-  } finally {
-    data.projects = real;
-  }
+test('the usable name is trimmed and composed, or empty', () => {
+  assert.equal(usableName('  Code review '), 'Code review');
+  assert.equal(usableName('Cafe\u0301'), 'Caf\u00e9');
+  for (const none of ['', '   ', '!!!', 'a'.repeat(61), 'mode=dev token=sample1234']) assert.equal(usableName(none), '', none);
 });
 
 const PACKAGE = '{\n  "format": "kitden-kit-with-files",\n  "version": 1,\n  "name": "website",\n  "kit": {"version": 1, "items": [{"kind": "skill", "name": "review", "repo": "demo-owner/review-skills", "commit": "c0ffee0000000000000000000000000000000000", "path": "skills/review"}]},\n  "skills": []\n}\n';
 const PACKED = [{ item: ids.private, files: [{ path: 'SKILL.md', size: 12, text: '<b>hi</b>\n' }] }];
 const packAnswer = (more = {}) => made({ kit: PACKAGE, shared: [{ item: ids.review, label: null }], excluded: [], packed: PACKED, package: true, ...more });
 
-test('shareSession sends with_files and name only when on', async () => {
-  const { asks, session } = sharing();
-  session.hold({ project: 'p1', client: 'claude_code' });
-  session.addMany([item.review]);
+// A session with a Kit of one skill, and `answered(answer)`: asked once more, with that answer in.
+function naming() {
+  const it = sharing();
+  it.session.hold({ project: 'p1', client: 'claude_code' });
+  it.session.addMany([item.review]);
+  it.answered = async (answer) => {
+    it.session.ask();
+    it.asks.at(-1).resolve(answer);
+    await settle();
+  };
+  return it;
+}
+const plainAnswer = () => made({ kit: KIT, shared: [{ item: ids.review, label: null }], excluded: [], packed: [], package: false });
+
+test('shareSession sends with_files only when on', async () => {
+  const { asks, session } = naming();
   assert.equal(session.files, false);
-  session.seedName('website');
+  session.seedName('Testing');
   session.ask();
-  assert.deepEqual(asks[0].body, { project: 'p1', client: 'claude_code', items: [ids.review] });
+  assert.deepEqual(asks[0].body, { project: 'p1', client: 'claude_code', items: [ids.review], name: 'Testing' });
   session.setFiles(true);
   session.ask();
-  assert.deepEqual(asks[1].body, { project: 'p1', client: 'claude_code', items: [ids.review], with_files: true, name: 'website' });
+  assert.deepEqual(asks[1].body, { project: 'p1', client: 'claude_code', items: [ids.review], with_files: true, name: 'Testing' });
   session.fetch();
   assert.deepEqual([asks[2].body.with_files, asks[2].body.download], [true, true]);
   session.setFiles(false);
   session.ask();
-  assert.deepEqual(Object.keys(asks[3].body), ['project', 'client', 'items']);
+  assert.deepEqual(Object.keys(asks[3].body).sort(), ['client', 'items', 'name', 'project']);
+});
+
+test('every request holds the name', () => {
+  const { asks, session } = naming();
+  session.ask();
+  session.setName('Docs');
+  session.ask();
+  session.fetch();
+  session.setFiles(true);
+  session.ask();
+  session.setFiles(false);
+  session.ask();
+  session.setName('');
+  session.ask();
+  assert.deepEqual(asks.map((ask) => ask.body.name), ['', 'Docs', 'Docs', 'Docs', 'Docs', '']);
+});
+
+test('a decomposed name and one with spaces are sent trimmed and composed', () => {
+  const { asks, session } = naming();
+  session.setName('  Cafe\u0301 kit ');
+  session.ask();
+  assert.equal(asks[0].body.name, 'Caf\u00e9 kit');
+  // What the person typed stays as typed.
+  assert.equal(session.name, '  Cafe\u0301 kit ');
+});
+
+test('the placeholder is never sent', () => {
+  assert.equal(NO_NAME, 'Kitden Kit');
+  assert.match(BUILDER_SOURCE, /name\.placeholder = NO_NAME;/);
+  const { asks, session } = naming();
+  session.seedName(nameSeed(''));
+  session.ask();
+  session.setFiles(true);
+  session.ask();
+  assert.equal(session.name, '');
+  assert.ok(!JSON.stringify(asks.map((ask) => ask.body)).includes(NO_NAME));
+});
+
+test('a rename of a Kit with files asks again with the switch off', async () => {
+  const { asks, session, answered } = naming();
+  await answered(packAnswer());
+  assert.equal(session.files, false);
+  assert.equal(session.setName('Docs'), true);
+  assert.equal(session.kit, null);
+  session.ask();
+  assert.equal(asks[1].body.name, 'Docs');
+  // One still being made, or one that failed, too.
+  assert.equal(session.setName('Docs 2'), true);
+  await answered(made({ detail: 'Kitden is busy.' }, 500));
+  assert.equal(session.setName('Docs 3'), true);
+});
+
+test('a rename of a Kit with references only asks nothing', async () => {
+  const { session, answered } = naming();
+  for (const files of [false, true]) {
+    session.setFiles(files);
+    await answered(plainAnswer());
+    assert.equal(session.setName(`Docs ${files}`), false);
+    assert.equal(session.kit, KIT);
+  }
+});
+
+test('a change that leaves the usable name as it was asks nothing', async () => {
+  const { session, answered } = naming();
+  session.setName('Docs');
+  await answered(packAnswer());
+  assert.equal(session.setName(' Docs '), false);
+  assert.equal(session.kit, PACKAGE);
+  assert.equal(session.name, ' Docs ');
+  // Refused and empty are the same to the file: no name.
+  session.setName('!!!');
+  await answered(packAnswer());
+  assert.equal(session.setName(''), false);
+});
+
+test('a shorter name asks again after the whole file was refused', async () => {
+  const { session, answered } = naming();
+  session.setName('A long name');
+  await answered(made({ detail: 'The Kit is too large.', excluded: [] }, 422));
+  assert.equal(session.setName('A'), true);
+});
+
+test('a refused name blocks Share link, an empty one does not', () => {
+  const { session } = naming();
+  for (const [name, ok] of [['', true], ['  ', true], ['Docs', true], ['a'.repeat(61), false], ['!!!', false], ['token: abc12345xyz', false]]) {
+    session.setName(name);
+    assert.equal(session.nameOk, ok, name);
+  }
 });
 
 test('toggling Include files drops the document until the new answer', async () => {
@@ -1190,7 +1285,7 @@ test('a rename of a package drops it and asks again; of a plain Kit it only name
   assert.equal(session.kit, KIT);
   assert.equal(session.name, 'Docs');
   // Once edited, a seed does not replace it.
-  session.seedName('website');
+  session.seedName('Testing');
   assert.equal(session.name, 'Docs');
   session.setFiles(true);
   session.ask();
@@ -1223,18 +1318,18 @@ test('after a refused name, a new name asks again', async () => {
   asks[0].resolve(made({ detail: 'The request is not valid.' }, 400));
   await settle();
   assert.equal(session.setName('Other name'), true);
-  // With the switch off, a failed answer is not about the name.
+  // With the switch off too: every request holds the name.
   session.setFiles(false);
   session.ask();
   asks[1].resolve(made({ detail: 'The request is not valid.' }, 400));
   await settle();
-  assert.equal(session.setName('Third'), false);
+  assert.equal(session.setName('Third'), true);
 });
 
 test('a retry keeps the name the person typed', async () => {
   const { asks, session } = sharing();
   session.hold({ project: 'p1', client: 'claude_code' });
-  session.seedName('website');
+  session.seedName('Testing');
   session.setName('Mine');
   session.addMany([item.review]);
   session.setFiles(true);
@@ -1243,7 +1338,7 @@ test('a retry keeps the name the person typed', async () => {
   await settle();
   session.ask();
   assert.equal(asks[1].body.name, 'Mine');
-  session.seedName('website');
+  session.seedName('Testing');
   assert.equal(session.name, 'Mine');
 });
 

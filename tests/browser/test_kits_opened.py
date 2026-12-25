@@ -2872,7 +2872,7 @@ def test_a_gist_link_from_the_start_address_waits_for_open(
     browser, mixed, link_recipient, tmp_path
 ):
     # The file as the sender downloads it is the gist's file at its revision.
-    saved = tmp_path / "download" / "kitden-kit-website.json"
+    saved = tmp_path / "download" / "kitden-kit-team-kit.json"
     saved.parent.mkdir()
     with open_tab(browser, mixed.url) as page:
         save_kit(page, saved, "review", "lint", PRIVATE_SKILL, "tok", files=True)
@@ -2903,7 +2903,7 @@ def test_a_gist_link_from_the_start_address_waits_for_open(
         assert [r.post_data_json for r in fetches] == [{"link": GIST}]
         assert link_recipient.asked == [GIST_RAW]
         settled(page)
-        expect(title(page)).to_have_text("website")
+        expect(title(page)).to_have_text("Team Kit")
         expect(want(page, PRIVATE_SKILL)).to_be_visible()
         expect(item(page, "lint")).to_contain_text("Yours differs")
         expect(want(page, "lint")).to_have_count(0)

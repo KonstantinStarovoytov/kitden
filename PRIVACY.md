@@ -88,20 +88,20 @@ nothing from it.
 - To make a Kit, the items you choose in one project and client, Kitden's change records and its
   catalog files. On the **Kits** page the picked items' ids go to Kitden on this computer after
   each change of the picks, of a public copy you chose or of **Include files**, and each time
-  Kitden reads the setup again (a rescan, a change you apply). With **Include files** on, a
-  rename can send them again. **Try again** sends them again, and **Download from GitHub** sends
-  them with your yes to contact GitHub. Made without files, the file lists only public
-  references: a skill's name, GitHub repository, commit and folder, a plugin's name and
-  repository, and an Official MCP Registry name. It holds no local path, address, command,
-  secret, setting or private name; an item without a public reference is left out, with the
-  reason. With **Include files** on, the request also holds that choice and the Kit's name; when
-  skills were packed, the file also holds the name and their text, and you can read that text on
-  the page before you save. Those texts can hold local paths and other private material: Kitden
-  leaves out a skill that looks like it holds a secret or names a path in a named home folder
-  (like `/Users/<name>/`), but the secret check is a guess, so read the files before you share.
-  The name, if any, is also in the saved file's name. A Kit you build on the **Kits** page
-  stays in that tab's memory only: it is not written or logged, and a reload ends it. The Kit file
-  is saved only when you press **Download**, and sent only when you press **Share link**.
+  Kitden reads the setup again (a rescan, a change you apply). A rename can send them again. **Try
+  again** sends them again, and **Download from GitHub** sends them with your yes to contact
+  GitHub. Made without files, the file lists only public references: a skill's name, GitHub
+  repository, commit and folder, a plugin's name and repository, and an Official MCP Registry
+  name. It holds no local path, address, command, secret, setting or private name; an item without
+  a public reference is left out, with the reason. The request also holds the Kit's name and
+  whether **Include files** is on; when skills were packed, the file also holds the name and their
+  text, and you can read that text on the page before you save. Those texts can hold local paths
+  and other private material: Kitden leaves out a skill that looks like it holds a secret or names
+  a path in a named home folder (like `/Users/<name>/`), but the secret check is a guess, so read
+  the files before you share. The name, if any, is also in the saved file's name. A Kit you build
+  on the **Kits** page stays in that tab's memory only: it is not written or logged, and a reload
+  ends it. The Kit file is saved only when you press **Download**, and sent only when you press
+  **Share link**.
 
 ## What stays on your computer
 

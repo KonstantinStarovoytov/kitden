@@ -254,12 +254,14 @@ def exports(page) -> list:
 
 
 def save_kit(page, path: Path, *names: str, files: bool = False) -> None:
-    """The sender's half: a New Kit of website's `names` on the Kits page, saved at `path`."""
-    from tests.browser.test_kits_page import build, room, saved
+    """The sender's half: a New Kit of website's `names` on the Kits page, saved at `path`. One
+    with files is called Team Kit."""
+    from tests.browser.test_kits_page import build, key, room, saved
 
     build(page, *names)
     count = f"{len(names) - 1} of {len(names)} included"
     if files:
+        key(page, "kits:name").fill("Team Kit")
         page.get_by_role("switch", name="Include files").click()
         count += " · 2 as files"
     expect(room(page)).to_have_text(count)
@@ -361,7 +363,7 @@ def clipboard_tab(browser, url: str):
 def test_a_kit_with_files_adds_a_skill_and_undo_takes_it_away(browser, mixed, recipient, tmp_path):
     from tests.browser.test_kits_opened import item, key, open_for, preview, state_of, title, want
 
-    saved = tmp_path / "download" / "kitden-kit-website.json"
+    saved = tmp_path / "download" / "kitden-kit-team-kit.json"
     saved.parent.mkdir()
     with open_tab(browser, mixed.url) as page:
         save_kit(page, saved, "review", "lint", PRIVATE_SKILL, "tok", files=True)
@@ -371,7 +373,7 @@ def test_a_kit_with_files_adds_a_skill_and_undo_takes_it_away(browser, mixed, re
     with open_tab(browser, recipient.url) as page:
         checks = resolves(page)
         open_for(page, saved, "api")
-        expect(title(page)).to_have_text("website")
+        expect(title(page)).to_have_text("Team Kit")
         expect(want(page, PRIVATE_SKILL)).to_be_visible()
         expect(item(page, "lint")).to_contain_text("Yours differs")
         expect(want(page, "lint")).to_have_count(0)

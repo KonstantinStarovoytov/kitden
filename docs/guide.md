@@ -405,8 +405,8 @@ from the page yet. Open **Kits**, then choose a project and a client.
   and Kitden checks that the files match. When that public copy is not on this computer yet,
   **Download from GitHub** gets it; nothing is downloaded before that press. Some other left-out
   items have **Choose a public copy…** in their Details only.
-- The title is the Kit's name. It starts as the kind of work or the project's folder name, and
-  names the file, for example `kitden-kit-website.json`. A Kit with files also holds it.
+- The title is the Kit's name. It starts as the kind of work, or empty. It names the file, for
+  example `kitden-kit-code-review.json`. A Kit with files also holds it.
 - **Include files** (off at first) puts your own skills in the file as text: ones you wrote or
   changed, from this client's own skills folder. They say **Files included**, and their Details
   show each file's name, size and exact text. Read what you send. A skill is left out whole, with

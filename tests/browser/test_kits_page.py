@@ -246,10 +246,51 @@ def test_another_client_or_card_asks_before_clearing_a_kit(page, demo):
 def test_an_empty_kit_goes_without_a_question(page, demo):
     open_kits(page)
     key(page, "kits:new").click()
-    expect(key(page, "kits:name")).to_have_value("atlas")
+    expect(key(page, "kits:name")).to_have_value("")
     key(page, "kits:back").click()
     expect(key(page, "kits:new")).to_be_focused()
     expect(key(page, "kits:resume")).to_have_count(0)
+
+
+def test_a_new_kit_never_takes_the_folders_name(browser, tmp_path, monkeypatch):
+    """The folder's name can be private, and the Kit's name goes where the Kit goes."""
+    folder = "acme-merger"
+
+    def private_project(root, patch):
+        made = make_sandbox_a(root, patch)
+        project = made[0] / "work" / folder
+        project.mkdir()
+        edit_json(
+            made[0] / ".claude.json",
+            lambda d: d.setdefault("projects", {}).update({str(project): {}}),
+        )
+        return made
+
+    with (
+        sandbox_page(private_project, tmp_path / "a", monkeypatch) as site,
+        kits_tab(browser, site) as page,
+    ):
+        open_site(page, folder)
+        expect(page.locator("#where-picked")).to_have_text(folder)
+        sent = exports(page)
+        key(page, "kits:new").click()
+        title = key(page, "kits:name")
+        expect(title).to_have_value("")
+        expect(title).to_have_attribute("placeholder", "Kitden Kit")
+        for name in ("review", PRIVATE_SKILL):
+            add(page, name).click()
+        expect(room(page)).to_have_text("1 of 2 included")
+        page.get_by_role("switch", name="Include files").click()
+        expect(room(page)).to_have_text("2 of 2 included · 1 as files")
+        file, text = saved(page, tmp_path / "kit.json")
+        assert file == "kitden-kit.json"
+        assert folder.encode() not in text and b"Kitden Kit" not in text
+        assert len(sent) >= 2
+        assert {r.post_data_json["name"] for r in sent} == {""}
+        assert not [r for r in sent if folder in r.post_data or "Kitden Kit" in r.post_data]
+        expect(title).to_have_value("")
+        key(page, "kits:back").click()
+        expect(key(page, "kits:resume")).to_have_text("Kitden Kit2 items")
 
 
 def test_a_kit_whose_client_is_gone_offers_only_clear(page, demo):
@@ -699,9 +740,9 @@ def expect_mark(page, name: str, state: str) -> None:
     expect(node).to_have_class(re.compile(rf"^{looks[state]}$"))
 
 
-def open_site(page) -> None:
-    """The Kits page on sandbox A's website, its rows of now in and the first read over."""
-    page.evaluate(f"location.hash = '#kits?project={project_id(page, 'website')}'")
+def open_site(page, project: str = "website") -> None:
+    """The Kits page on sandbox A's `project`, its rows of now in and the first read over."""
+    page.evaluate(f"location.hash = '#kits?project={project_id(page, project)}'")
     expect(page.locator("#scanned")).not_to_contain_text("…")
     expect(page.locator("#main .kit-card:not([aria-disabled])")).not_to_have_count(0)
 
@@ -874,9 +915,9 @@ def test_share_a_public_skill_and_plugin_and_leave_a_private_skill_out(tab, tmp_
     sent = exports(tab)
     build(tab, "review", "team-tools", PRIVATE_SKILL)
     expect(room(tab)).to_have_text("1 of 3 included")
-    # The request holds the place and the items' ids; nothing else.
+    # The request holds the place, the items' ids and the name, here none; nothing else.
     body = sent[-1].post_data_json
-    assert set(body) == {"project", "client", "items"}
+    assert set(body) == {"project", "client", "items", "name"} and body["name"] == ""
     assert len(body["items"]) == 3
     assert all(re.fullmatch("[0-9a-f]{16}", i) for i in body["items"])
     # The plugin's public copy, chosen from the catalog.
@@ -885,12 +926,12 @@ def test_share_a_public_skill_and_plugin_and_leave_a_private_skill_out(tab, tmp_
     with tab.expect_response(lambda r: r.url.endswith(EXPORT)) as made:
         shown.get_by_role("button", name="Use for team-tools").click()
     body = sent[-1].post_data_json
-    assert set(body) == {"project", "client", "items", "chosen"}
+    assert set(body) == {"project", "client", "items", "chosen", "name"}
     expect(room(tab)).to_have_text("2 of 3 included")
     expect(words(tab, PRIVATE_SKILL)).to_have_text("Left out · Source unknown")
-    # Saved by the browser: the route's text, byte for byte, named from the project.
+    # Saved by the browser: the route's text, byte for byte. A Kit with no name names no file.
     name, text = saved(tab, tmp_path / "kit.json")
-    assert name == "kitden-kit-website.json"
+    assert name == "kitden-kit.json"
     assert text == made.value.json()["kit"].encode()
     assert [i["name"] for i in json.loads(text)["items"]] == ["review", "team-tools"]
     assert PRIVATE_SKILL.encode() not in text and MARK.encode() not in text
@@ -922,17 +963,17 @@ def test_include_files_packs_an_own_skill_and_leaves_a_secret_out(browser, mixed
         # The request: the place, the ids, the switch and the name; nothing else.
         body = sent[-1].post_data_json
         assert set(body) == {"project", "client", "items", "with_files", "name"}
-        assert body["with_files"] is True and body["name"] == "website"
+        assert body["with_files"] is True and body["name"] == ""
         assert all(re.fullmatch("[0-9a-f]{16}", i) for i in body["items"])
         expect(room(page)).to_have_text("3 of 4 included · 2 as files")
         for name in ("lint", PRIVATE_SKILL):
             expect(words(page, name)).to_have_text("Files included · 1 file")
         expect(words(page, "tok")).to_have_text("Left out · May hold a secret")
         name, text = saved(page, tmp_path / "kit.json")
-        assert name == "kitden-kit-website.json"
+        assert name == "kitden-kit.json"
         assert text == made.value.json()["kit"].encode()
         assert TOKEN_NOTE.strip().encode() not in text
-        assert json.loads(text)["name"] == "website"
+        assert "name" not in json.loads(text)
 
 
 def test_a_copy_not_on_this_computer_goes_as_files_and_says_so(tab):
@@ -1058,7 +1099,7 @@ def test_details_name_the_file_before_download(tab, tmp_path):
         return shown.locator(".tech-row .mono").last.text_content()
 
     # Without files a new name asks nothing: the fields stay open and only the file's name changes.
-    assert named("review") == "kitden-kit-website.json"
+    assert named("review") == "kitden-kit.json"
     title = key(tab, "kits:name")
     title.fill("Team Kit")
     title.press("Tab")
@@ -1777,11 +1818,13 @@ def test_a_refused_name_says_so_and_names_no_file(tab, tmp_path):
         ("", ""),
     ):
         title.fill(name)
-        title.press("Tab")
+        # The focus is still in the title.
         expect(why).to_have_text(said)
+        # A refused name is not shared; no name is.
+        (expect(share(tab)).to_be_disabled if said else expect(share(tab)).to_be_enabled)()
         assert saved(tab, tmp_path / "kit.json")[0] == "kitden-kit.json"
     title.fill("Good")
-    title.press("Tab")
+    expect(share(tab)).to_be_enabled()
     assert saved(tab, tmp_path / "kit.json")[0] == "kitden-kit-good.json"
 
 
@@ -2586,9 +2629,17 @@ def test_an_answer_keeps_focus_and_a_name_being_typed(tab):
     title.focus()
     title.evaluate("n => n.setSelectionRange(n.value.length, n.value.length)")
     tab.keyboard.type("abc")
+    # Typing asks again: the late answer to the first request changes nothing.
+    with tab.expect_response(lambda r: r.url.endswith(EXPORT)):
+        held.pop(0).continue_()
+    wait_held(tab, held)
+    expect(room(tab)).to_have_text("")
+    expect(title).to_have_value("abc")
+    expect(title).to_be_focused()
+    assert held[-1].request.post_data_json["name"] == "abc"
     let_go(tab, f"**{EXPORT}", held)
     expect(room(tab)).to_have_text("1 of 1 included")
-    expect(title).to_have_value("websiteabc")
+    expect(title).to_have_value("abc")
     expect(title).to_be_focused()
 
 

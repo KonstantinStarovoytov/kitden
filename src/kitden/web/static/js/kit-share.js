@@ -10,8 +10,6 @@ import { notPrepared, postJson } from "./api.js";
 import { openDiscovery } from "./discovery.js";
 import { button, el } from "./dom.js";
 import { KIT_LINK } from "./kits.js";
-import { projectLabel } from "./panel.js";
-import { data } from "./store.js";
 
 export const DOWNLOAD = "Download";
 export const CHOOSE_COPY = "Choose a public copy…";
@@ -49,8 +47,11 @@ export function nameProblem(text) {
   if (length < 1 || length > 60 || !/[\p{L}\p{Nd}]/u.test(name)) return "length";
   return likelySecret(name) ? "secret" : null;
 }
-// The Kit's name as its file and the file's name take it: none when the rule refuses it.
-export const usableName = (name) => (nameProblem(name) ? "" : name);
+// The Kit's name as each request, its file and the file's name take it, the same as the server's
+// clean_name: trimmed and composed, or "" when it is empty or the rule refuses it.
+export const usableName = (name) => (nameProblem(name) ? "" : name.trim().normalize("NFC"));
+// What a Kit with no name is called on the page. Never its name, never sent.
+export const NO_NAME = "Kitden Kit";
 export const NAME_REFUSED = "This name cannot be used.";
 export const NAME_SECRET = "This name may hold a secret.";
 // Why `text` names no Kit, in words; "" when it can, or when it is empty (a Kit may have no name).
@@ -105,13 +106,9 @@ export function kitFileName(name) {
   return slug ? `kitden-kit-${slug}.json` : KIT_FILE;
 }
 
-// The name a Kit starts with: the task's label, else a known project's folder name, else none.
-// One the rule refuses starts empty.
-export function nameSeed(task, project) {
-  const known = (data.projects || []).some((p) => p.id === project);
-  const seed = task || (known ? projectLabel(project) : "");
-  return nameProblem(seed) ? "" : seed;
-}
+// The name a Kit starts with: the kind of work, or none. Never the project's folder: its name can
+// be private, and a Kit's name goes where the Kit goes.
+export const nameSeed = (task) => usableName(task);
 const EXPORT = "/api/kits/export";
 // The most items a Kit holds (kits.py MAX_ITEMS).
 export const KIT_ITEMS = 50;
@@ -156,8 +153,9 @@ export function shareState(answer) {
 // `read()`: a read of the setup begins now. The document is stale, and so is one still being asked
 // when it comes: it cannot be downloaded then. It goes by the order of the calls, as in kits.js. The
 // server makes one stale too, when it made the answer while a scan ran or after one that failed
-// (`scanFailed`). `files` (Include files, off on each new Kit) and `name` go in the request only
-// while the switch is on; a switch drops the document, and so does a rename of a Kit with files.
+// (`scanFailed`). `name` goes in every request, as usableName gives it; `files` (Include files, off
+// on each new Kit) only while it is on. A switch drops the document, and so does a rename when the
+// file can hold the name.
 export function shareSession({ show, post = postJson }) {
   let project = "";
   let client = "";
@@ -179,11 +177,10 @@ export function shareSession({ show, post = postJson }) {
     if (!project || !picked.size) return;
     late = false;
     say({ state: "loading" });
-    const body = { project, client, items: [...picked] };
+    const body = { project, client, items: [...picked], name: usableName(name) };
     if (chosen.size) body.chosen = Object.fromEntries(chosen);
     if (download) body.download = true;
-    // A name the page refuses is not sent: the Kit then has no name.
-    if (files) Object.assign(body, { with_files: true, name: usableName(name) });
+    if (files) body.with_files = true;
     let answer = null;
     try {
       answer = await post(EXPORT, body);
@@ -273,11 +270,18 @@ export function shareSession({ show, post = postJson }) {
     get name() {
       return name;
     },
-    // The person's name. True when a Kit with files was shown or refused: it goes, and the page asks again.
+    // False for a name the rule refuses: the Kit is not shared then. An empty one is fine.
+    get nameOk() {
+      return !nameWords(name);
+    },
+    // The person's name. True when the document goes and the page asks again: it holds files, so the
+    // name too, or it is being made, or there is none and the name may be why. One of references
+    // only stays, and so does any when the name to send is the same.
     setName(text) {
+      const same = usableName(text) === usableName(name);
       name = text;
       edited = true;
-      if (!files || !last || !((last.state === "doc" && last.package) || last.state === "loading" || last.state === "failed")) return false;
+      if (same || !last || !(last.package || ["loading", "failed", "none"].includes(last.state))) return false;
       turn += 1;
       last = null;
       return true;
