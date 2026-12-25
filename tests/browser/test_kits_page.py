@@ -2078,10 +2078,10 @@ def test_an_item_lost_in_a_rescan_stays_in_the_shared_kit(browser, linker):
         assert only_gist(github)["description"] == "Kitden Kit: Team Kit"
 
 
-def test_a_skill_that_came_back_does_not_say_that_it_is_away(browser, linker):
+def test_a_skill_that_came_back_does_not_say_that_it_is_away(browser, linker, monkeypatch):
     folder = linker.home / ".claude/skills/lint"
     with clipboard_tab(browser, linker.url) as page:
-        one_read_a_scan(page)
+        one_read_a_scan(page, monkeypatch)
         lint_shared(page)
         text = (folder / "SKILL.md").read_text()
         shutil.rmtree(folder)
@@ -2096,9 +2096,9 @@ def test_a_skill_that_came_back_does_not_say_that_it_is_away(browser, linker):
         assert len(page.refused) == 1 and page.refused[0][0].endswith(EXPORT), page.refused
 
 
-def test_another_local_copy_is_said_before_the_reason(browser, linker):
+def test_another_local_copy_is_said_before_the_reason(browser, linker, monkeypatch):
     with clipboard_tab(browser, linker.url) as page:
-        one_read_a_scan(page)
+        one_read_a_scan(page, monkeypatch)
         lint_shared(page)
         (linker.home / ".claude/skills/lint/notes.md").write_text(TOKEN_NOTE)
         rescan(page)
@@ -2334,8 +2334,10 @@ def question(page):
     return page.locator("#main .kit-ask")
 
 
-def one_read_a_scan(page) -> None:
-    """With no event stream each Rescan is one read: once the Kit's file is there, it stays."""
+def one_read_a_scan(page, monkeypatch) -> None:
+    """With no event stream each Rescan is one read: once the Kit's file is there, it stays. The
+    file watcher is off: a scan of its own would end unheard, and the file would stay old."""
+    monkeypatch.setattr("kitden.watch.is_relevant", lambda path: False)
     hold(page, "**/api/events")
     page.reload()
 
@@ -2352,10 +2354,10 @@ def lint_shared(page) -> None:
     expect(room(page)).to_have_text("1 of 1 included · 1 as files")
 
 
-def test_a_kit_of_kept_items_alone_works_whole(browser, linker, tmp_path):
+def test_a_kit_of_kept_items_alone_works_whole(browser, linker, tmp_path, monkeypatch):
     clean = "1 of 1 included · 1 as files"
     with clipboard_tab(browser, linker.url) as page:
-        one_read_a_scan(page)
+        one_read_a_scan(page, monkeypatch)
         lint_shared(page)
         for folder in (linker.home, linker.home / "work/website"):
             shutil.rmtree(folder / ".claude/skills", ignore_errors=True)

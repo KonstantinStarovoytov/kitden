@@ -567,7 +567,9 @@ def test_a_scan_the_stream_did_not_tell_of_keeps_the_rows_old(tab, sender, kit_f
 
 
 @pytest.mark.parametrize("back", ["in the scan", "after it"])
-def test_a_tab_that_comes_back_marks_the_rows_old_at_once(tab, sender, kit_file, back):
+def test_a_tab_that_comes_back_marks_the_rows_old_at_once(tab, sender, kit_file, back, monkeypatch):
+    # The scan below is the only one: another by the file watcher would end unheard.
+    monkeypatch.setattr("kitden.watch.is_relevant", lambda path: False)
     tab.clock.install()
     tab.reload()
     open_kit(tab, kit_file, "website")
@@ -578,6 +580,7 @@ def test_a_tab_that_comes_back_marks_the_rows_old_at_once(tab, sender, kit_file,
     events = hold(tab, "**/api/events")
     with slow_scans(sender) as (began, go):
         add_first(sender)
+        scan_elsewhere(sender)
         assert began.wait(15)
         if back == "after it":
             go.set()
