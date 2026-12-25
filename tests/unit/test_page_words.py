@@ -1366,7 +1366,7 @@ def test_library_replaces_load_map_and_discover():
         'params.kind === "mcp_server") return { view: "gateway", params: { ...params, kind:'
         in store
     )
-    assert 'goTo("library", sel, ' in overview
+    assert 'goTo("library", sel)' in overview
 
 
 def test_library_says_why_when_there_is_nothing_to_do():

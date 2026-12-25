@@ -51,11 +51,10 @@ def skill_places(folders: dict[str, Path]) -> dict[str, str]:
 def library_card(item: Item, places: dict[str, str], held: dict[str, dict]) -> str | None:
     """The item's card on the Library's map, as the page's address names it: "skill:tidy", or
     "part:superpowers@demo-market/skills/planning" for a plugin's skill, by its folder's name.
-    `places` is skill_places and `held` catalog.installed_inside. None when the map has
-    no card for it: a plugin the Claude account holds, or a skill its plugin's folder there lacks
-    (another installed version has it)."""
-    if item.kind is ItemKind.PLUGIN and item.scope is Scope.ACCOUNT:
-        return None
+    `places` is skill_places and `held` catalog.installed_inside. A skill its plugin's folder
+    there lacks (another installed version has it) is named by its plugin. A plugin the Claude
+    account holds has its full name: the page opens Claude Code's card for it. None when no
+    plugin is known."""
     if is_built_in(item):
         return f"built_in:{item.name}"
     if item.kind is not ItemKind.SKILL or item.scope is not Scope.PLUGIN:
@@ -63,8 +62,10 @@ def library_card(item: Item, places: dict[str, str], held: dict[str, dict]) -> s
     # A linked skill is where its link is, not in the plugin the link may point into.
     folder = Path(item.source.link_path or os.path.dirname(item.source.path or ""))
     plugin = places.get(os.path.realpath(folder.parent)) or item.plugin or plugin_at(str(folder))
-    if plugin is None or folder.name not in held.get(plugin, {}).get("skills", ()):
+    if plugin is None:
         return None
+    if folder.name not in held.get(plugin, {}).get("skills", ()):
+        return f"plugin:{plugin}"
     return f"part:{plugin}/skills/{folder.name}"
 
 

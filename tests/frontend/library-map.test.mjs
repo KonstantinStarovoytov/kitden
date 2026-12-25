@@ -939,6 +939,26 @@ test('a drop with a project picked adds into it', async () => {
   }
 });
 
+test('a drop says the second source before the project', async () => {
+  const warn = 'Codex already has superpowers from other-market. It will load both.';
+  const twice = { ...DRAG_SAMPLE, groups: DRAG_SAMPLE.groups.map((g) => ({ ...g, items: g.items.map((i) => (i.id === 'p2' ? withCan(i, { ...i.can, warn: { codex: warn } }) : i)) })) };
+  for (const [sample, project, note] of [[twice, 'atlas', `${warn} Adds to atlas only.`], [twice, '', warn], [DRAG_SAMPLE, 'atlas', 'Adds to atlas only.'], [DRAG_SAMPLE, '', null]]) {
+    const map = libraryDrag(sample);
+    try {
+      if (project) pickOnMap(project, sample);
+      await flush();
+      map.press('item:p2');
+      map.move(...map.onto('client:codex'));
+      map.up(...map.onto('client:codex'));
+      assert.deepEqual(tray.rows.map((r) => r.note), [note]);
+    } finally {
+      map.restore();
+      backToAll();
+      await cancelTray();
+    }
+  }
+});
+
 test('a drop the project cannot take says why', async () => {
   const codex = 'Codex plugins are for all projects.';
   const cursor = 'To add a plugin to one project in Cursor: Customize → Plugins, Install, then choose the project scope.';
@@ -2516,11 +2536,29 @@ test('a skill built into Codex keeps its name when your own skill of that name c
   for (const model of after) assert.equal(itemAt(model, parseSel('skill:release-notes')), 'item:s1');
 });
 
-test("a plugin's skill is found by its part's name only", () => {
+test("a plugin's skill with no lookup is found by its part's name only, never by its folder's", () => {
   const model = libraryTree(MEDIUM);
   assert.equal(itemAt(model, parseSel('skill:plan')), null);
   assert.equal(itemAt(model, parseSel('skill:gone')), null);
   assert.equal(itemAt(model, parseSel('part:superpowers@demo-market/skills/plan')), 'part:p2:skills:plan');
+});
+
+// MEDIUM with other fields on some items, by id.
+const withFields = (fields) => ({ ...MEDIUM, groups: MEDIUM.groups.map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, ...fields[i.id] })) })) });
+// Two plugins with a folder `plan`: only the second one's is the skill `plan`.
+const TWO_PLANS = withFields({ p1: { inside: { ...none, skills: ['plan'] }, count: 1 }, p2: { lookups: { plan: 'plan' } } });
+
+test("a part with no card opens its plugin", () => {
+  const documents = plugin('p9', 'documents', { by: { codex: 'on' }, lookups: { docx: 'docx' } });
+  const sample = { ...MEDIUM, groups: [{ ...MEDIUM.groups[0], items: [...MEDIUM.groups[0].items, documents] }] };
+  assert.equal(itemAt(libraryTree(sample), parseSel('skill:docx')), 'item:p9');
+});
+
+test("a skill of its own wins over a plugin's skill of the same name", () => {
+  const model = libraryTree(withFields({ p2: { lookups: { plan: 'release-notes' } } }));
+  assert.equal(itemAt(model, parseSel('skill:release-notes')), 'item:s1');
+  // Only a skill's name goes into plugins.
+  assert.equal(itemAt(libraryTree(TWO_PLANS), parseSel('hook:plan')), null);
 });
 
 test("a press writes the card's name in place of the entry", async () => {
@@ -2890,7 +2928,7 @@ test('an address opens its item once', async () => {
     assert.equal(map(), null);
     assert.deepEqual([told, arrival.pending], [[], true]);
     await answer();
-    assert.deepEqual(told, [['item:s1', undefined]]);
+    assert.deepEqual(told, [['item:s1', { arrived: true }]]);
     assert.ok(isSelected('item:s1'));
     // Its card had the focus as Details heard of it; another group stays a stack.
     assert.equal(document.activeElement.dataset.focus, 'block:item:s1');
@@ -2906,13 +2944,13 @@ test('an address opens its item once', async () => {
 test('an item past the first five turns its page', async () => {
   await arriving('#library?view=map&sel=skill:bench-skill-050', async ({ told, answer }) => {
     await answer();
-    assert.deepEqual(told, [['item:k50', undefined]]);
+    assert.deepEqual(told, [['item:k50', { arrived: true }]]);
     assert.ok(isSelected('item:k50'));
   }, { sample: LARGE });
   // Its page wins over the page of a match.
   await arriving('#library?view=map&q=bench-skill-00&sel=skill:bench-skill-050', async ({ told, answer }) => {
     await answer();
-    assert.deepEqual(told, [['item:k50', undefined]]);
+    assert.deepEqual(told, [['item:k50', { arrived: true }]]);
     assert.ok(isSelected('item:k50'));
   }, { sample: LARGE });
 });
@@ -2920,14 +2958,46 @@ test('an item past the first five turns its page', async () => {
 test('a part unfolds its plugin', async () => {
   await arriving('#library?view=map&sel=part:superpowers@demo-market/commands/ship', async ({ told, answer }) => {
     await answer();
-    assert.deepEqual(told, [['part:p2:commands:ship', undefined]]);
+    assert.deepEqual(told, [['part:p2:commands:ship', { arrived: true }]]);
     assert.ok(isSelected('part:p2:commands:ship'));
     assert.ok(node(map(), 'block:part:p2:skills:plan'));
   });
 });
 
+test("a skill's name opens the plugin's part", async () => {
+  await arriving('#library?view=map&sel=skill:plan', async ({ told, entries, answer }) => {
+    entries.length = 0;
+    await answer();
+    assert.deepEqual(told, [['part:p2:skills:plan', { arrived: true }]]);
+    assert.ok(isSelected('part:p2:skills:plan'));
+    // Its plugin is unfolded, and the part's own name takes the place of the skill's, once.
+    assert.ok(node(map(), 'block:part:p2:commands:ship'));
+    assert.deepEqual(entries.map(([how, hash]) => [how, selIn(hash)]), [['replace', 'part:superpowers@demo-market/skills/plan']]);
+  }, { sample: TWO_PLANS });
+});
+
+test("an account plugin's name opens Claude Code", async () => {
+  const account = [{ name: 'old', lookup: 'old@synced', line: 'On · Stored in your Claude account.' }];
+  const sample = { ...MEDIUM, clients: MEDIUM.clients.map((c) => (c.id === 'claude_code' ? { ...c, account } : c)) };
+  await arriving('#library?view=map&sel=plugin:old@synced', async ({ told, entries, answer }) => {
+    await answer();
+    assert.deepEqual(told, [['client:claude_code', { arrived: true, account: true }]]);
+    assert.ok(isSelected('client:claude_code'));
+    assert.equal(selIn(entries.at(-1)[1]), 'client:claude_code');
+    assert.deepEqual(pushes(entries), []);
+  }, { sample });
+  // A plugin nobody has, and the shown name with another lookup.
+  for (const name of ['plugin:gone@synced', 'plugin:old', 'skill:old@synced']) {
+    await arriving(`#library?view=map&sel=${name}`, async ({ told, entries, answer }) => {
+      await answer();
+      assert.deepEqual([told, state.selected], [[], null], name);
+      assert.equal(selIn(entries.at(-1)[1]), null, name);
+    }, { sample });
+  }
+});
+
 test('a name the map does not have leaves the address', async () => {
-  // `plan` is a skill inside a plugin: the name is not turned into the part's.
+  // `plan` is the folder of a part with no lookup: a folder's name is never used.
   for (const name of ['skill:gone', 'skill:plan']) {
     await arriving(`#library?view=map&sel=${name}`, async ({ told, entries, answer }) => {
       await answer();
@@ -3034,7 +3104,7 @@ test('what the person does while an item waits stays', async () => {
     await press('collapse:group:skills');
     told.length = 0;
     await reply('/api/library-map', MEDIUM);
-    assert.deepEqual(told, [['item:s1', undefined]]);
+    assert.deepEqual(told, [['item:s1', { arrived: true }]]);
   });
 });
 
@@ -3046,7 +3116,7 @@ test('a failed first read keeps the name', async () => {
     await flush();
     await answer();
     await flush();
-    assert.deepEqual(told, [['item:s1', undefined]]);
+    assert.deepEqual(told, [['item:s1', { arrived: true }]]);
     assert.ok(isSelected('item:s1'));
     assert.deepEqual(pushes(entries), []);
   });

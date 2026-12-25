@@ -12,6 +12,7 @@ from playwright.sync_api import expect
 from tests.browser.conftest import new_tab, turn_off, wait_until
 from tests.browser.test_library_compare import (
     ACTIVE,
+    FLOATING,
     OPEN,
     PLUGIN,
     SELECTED,
@@ -533,7 +534,6 @@ def test_an_address_goes_between_the_list_and_the_map(page, demo):
 
 def test_an_item_in_a_narrow_window(page, demo):
     page.set_viewport_size({"width": 390, "height": 800})
-    drawer = page.locator("#drawer")
     follow(page, on_map(LAST))
     opened(page, "zz-last")
     follow(page, on_map("skill:zy-0"))
@@ -543,30 +543,81 @@ def test_an_item_in_a_narrow_window(page, demo):
     expect(card(page, "zy-0")).to_be_focused()
     follow(page, on_map(LAST))
     opened(page, "zz-last")
-    # A client opens no Details here: its card keeps the focus.
-    for name in ("codex", "cursor"):
-        follow(page, on_map(f"client:{name}"))
+    root = "document.documentElement"
+    assert page.evaluate(f"{root}.scrollWidth <= {root}.clientWidth")
+
+
+@pytest.mark.parametrize("width", [390, 1023])
+def test_a_client_link_opens_details_in_a_narrow_window(page, demo, width):
+    page.set_viewport_size({"width": width, "height": 800})
+    drawer = page.locator("#drawer")
+
+    def pressed(name: str) -> None:
+        """The client is pressed and selected, and no Details open."""
+        client(page, name).click()
+        wait_until(lambda: named(page) == f"client:{name}")
+        settled(page)
         expect(client(page, name)).to_have_class(SELECTED)
-        expect(client(page, name)).to_be_focused()
         expect(drawer).not_to_have_class(OPEN)
-        assert named(page) == f"client:{name}"
-    # A second client pressed opens the pair's Details over the map; Close lets the pair go.
+
+    # A link opens them; Close lets the client go.
+    follow(page, on_map("client:codex"))
+    opened(page, "Codex")
+    settled(page)
+    close(page)
+    expect(client(page, "codex")).to_be_focused()
+    plain(page)
+    # A press opens none, and a second one makes the pair.
+    pressed("claude_code")
     client(page, "codex").click()
-    wait_until(lambda: "compare=" in address(page))
+    wait_until(lambda: "compare=claude_code,codex" in address(page))
     expect(drawer).to_have_class(OPEN)
     settled(page)
     close(page)
     wait_until(lambda: "compare=" not in address(page))
-    # A pair of the address opens none: one of the two pressed leaves the other, and the address
-    # names it.
+    # A reload opens the client pressed before it.
+    settled(page)
+    pressed("claude_code")
+    page.reload()
+    opened(page, "Claude Code")
+    settled(page)
+    page.keyboard.press("Escape")
+    expect(drawer).not_to_have_class(OPEN)
+    expect(client(page, "claude_code")).to_be_focused()
+    # A pair of the address opens none: one of the two pressed leaves the other.
     follow(page, on_map(compare="codex,cursor"))
     for name in ("codex", "cursor"):
         expect(client(page, name)).to_have_class(SELECTED)
+    settled(page)
     expect(drawer).not_to_have_class(OPEN)
     client(page, "cursor").click()
     wait_until(lambda: named(page) == "client:codex")
-    root = "document.documentElement"
-    assert page.evaluate(f"{root}.scrollWidth <= {root}.clientWidth")
+    settled(page)
+    expect(drawer).not_to_have_class(OPEN)
+    # Another link, Back and Forward each open their own client.
+    follow(page, on_map())
+    plain(page)
+    follow(page, on_map("client:codex"))
+    opened(page, "Codex")
+    follow(page, on_map("client:cursor"))
+    opened(page, "Cursor")
+    page.go_back()
+    opened(page, "Codex")
+    page.go_forward()
+    opened(page, "Cursor")
+    settled(page)
+    close(page)
+    # From 1024 px Details stand beside the map, for a link and for a press.
+    page.set_viewport_size({"width": 1024, "height": 800})
+    follow(page, on_map("client:codex"))
+    opened(page, "Codex")
+    expect(drawer).to_have_class(FLOATING)
+    settled(page)
+    client(page, "codex").click()
+    plain(page)
+    client(page, "codex").click()
+    opened(page, "Codex")
+    expect(drawer).to_have_class(FLOATING)
 
 
 def test_details_do_not_cover_the_item_an_address_opens(page, demo):

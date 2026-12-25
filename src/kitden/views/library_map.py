@@ -48,6 +48,8 @@ from kitden.views.words import (
     CURSOR_READS_OTHERS,
     GROUP_WORDS,
     KEEP_COSTS,
+    LOADS_BOTH,
+    LOADS_SKILLS_FROM_BOTH,
     NOT_SAME,
     ORIGIN_WORDS,
     SOURCE_BUILT_IN_CODEX,
@@ -268,6 +270,35 @@ RULES = ("claude_code", "codex")
 def has(row: Row | None, client: str) -> TypeGuard[Row]:
     """The load map says the client has the item (loads it, has it off, or may load it)."""
     return row is not None and row.cells[client].state not in ("none", "missing")
+
+
+def sources_held(rows: list[Row], found: list[str]) -> dict[tuple[str, str], list[str]]:
+    """The marketplaces each client has a plugin of a name from, by name and client."""
+    out: dict[tuple[str, str], list[str]] = {}
+    for row in rows:
+        for client in found:
+            if row.kind is ItemKind.PLUGIN and row.source and has(row, client):
+                out.setdefault((row.name, client), []).append(row.source)
+    return out
+
+
+def other_source(
+    held: dict[tuple[str, str], list[str]], name: str, source: str | None, client: str
+) -> str | None:
+    """The first marketplace but `source` the client has a plugin of this name from
+    (`sources_held`), or None."""
+    return next((m for m in held.get((name, client), []) if m != source), None)
+
+
+def _warned(can: dict, words: str, row: Row, held: dict[tuple[str, str], list[str]]) -> dict:
+    """`can` with `warn`: per client in its `add`, that it has the plugin from another
+    marketplace too (`words`). No key when none has."""
+    warn = {
+        c: words.format(who=CLIENT_WORDS[c], name=row.name, twin=twin)
+        for c in can["add"]
+        if (twin := other_source(held, row.name, row.source, c))
+    }
+    return {**can, "warn": warn} if warn else can
 
 
 def _split(clients: list[str], refused: dict[str, str]) -> dict:
@@ -661,7 +692,8 @@ def _unread(places: list, client: str, home: Path | None) -> dict | None:
 
 
 def _account_line(row: Row, by_id: dict[str, Item]) -> dict | None:
-    """A plugin Claude Code keeps in the account: its name, state and why. It has no card."""
+    """A plugin Claude Code keeps in the account: its name, its name in the address
+    (`lookup`), state and why. It has no card."""
     cell = row.cells["claude_code"]
     held = [by_id[i] for i in cell.items]
     if row.kind is not ItemKind.PLUGIN or not held:
@@ -669,7 +701,8 @@ def _account_line(row: Row, by_id: dict[str, Item]) -> dict | None:
     if any(i.scope is not Scope.ACCOUNT for i in held):
         return None
     word, hint = STATE_WORDS[cell.state], held[0].change_hint or ""
-    return {"name": row.name, "line": hint if hint.startswith(f"{word}:") else f"{word} · {hint}"}
+    line = hint if hint.startswith(f"{word}:") else f"{word} · {hint}"
+    return {"name": row.name, "lookup": row.lookup, "line": line}
 
 
 def _skill_rules(inventory, adapters, found) -> dict:
@@ -770,7 +803,10 @@ def library_map(inventory, adapters, project: str | None) -> dict:
     the clients that can add it in this view, `can.not_here` why the others cannot in the picked
     project; `skill` the id an add of the skill takes: the skill catalog's for one of "Your
     skills", "project/<name>" for the project's own; a plugin's `skills` what its skills can do
-    on their own (`_plugin_skills`); and `skill_rules` where a one-project skill rule can go.
+    on their own (`_plugin_skills`), and its `lookups` the name in the address that opens each of
+    its skills, by part name; and `skill_rules` where a one-project skill rule can go.
+    `can.warn` and `skills.warn` say, per client in the `add` beside them, that it has the plugin
+    from another marketplace too (`_warned`).
     The answer's own `not_here` says, per kind, which clients take none into the project and why
     (`project_refusals`). `can.local_in` names the folder whose local settings decide
     for Claude Code when it is the project's repository root, not the project itself. A
@@ -802,6 +838,7 @@ def library_map(inventory, adapters, project: str | None) -> dict:
         r.name: r for r in rows if r.kind is ItemKind.SKILL and r.source != SOURCE_BUILT_IN_CODEX
     }
     skill_copies = plugin_copies(inventory)
+    twins = sources_held(rows, found)
     held = installed_inside(adapters)
     folders = plugin_folders(adapters)
     sources = _marketplace_sources(inventory)
@@ -910,12 +947,20 @@ def library_map(inventory, adapters, project: str | None) -> dict:
         technical: dict[str, str] = {}
         if row.kind is ItemKind.PLUGIN:
             entry["plugin"] = row.lookup
+            entry["can"] = _warned(entry["can"], LOADS_BOTH, row, twins)
             if inner := by_plugin.get(row.lookup):
+                names = {s["name"]: mapped[s["name"]].lookup for s in inner if s["name"] in mapped}
+                if row.lookup in held:
+                    parts = held[row.lookup]["skills"]
+                    names = {name: lookup for name, lookup in names.items() if name in parts}
+                if names:
+                    entry["lookups"] = names
                 if project:
                     inner = with_project_copies(inner, adapters, set(found), project)
-                entry["skills"] = _plugin_skills(
+                skills = _plugin_skills(
                     row, inner, mapped, offer, found, imports, refused["skill"], project
                 )
+                entry["skills"] = _warned(skills, LOADS_SKILLS_FROM_BOTH, row, twins)
             given = (dict(i.summary).get("display_name") for i in own)
             if name := next((n for n in given if n), None):
                 named[row.key] = name

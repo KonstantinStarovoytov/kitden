@@ -65,6 +65,7 @@ function element(tagName) {
     focus() { globalThis.document.activeElement = node; },
     matches: () => false,
     scrollIntoView() {},
+    getBoundingClientRect: () => ({ left: 0, right: 100, top: 0, bottom: 20, width: 100, height: 20 }),
     closest: () => null,
     querySelector: (selector) => {
       if (selector === ':scope > .ink') return node.children.find((n) => n.classList.contains('ink')) || null;
@@ -134,7 +135,7 @@ const { offBodies } = await import('../../src/kitden/web/static/js/library-rules
 const { libraryDetails, libraryTree } = await import('../../src/kitden/web/static/js/library-map.js');
 const { detailsCard } = await import('../../src/kitden/web/static/js/details.js');
 const { closePanel, closeForProject, initPanel, isPanelOpen, panelState } = await import('../../src/kitden/web/static/js/panel.js');
-const { data, freshness, hashFor, state } = await import('../../src/kitden/web/static/js/store.js');
+const { arrival, data, freshness, hashFor, state } = await import('../../src/kitden/web/static/js/store.js');
 const { setHint } = await import('../../src/kitden/web/static/js/parts.js');
 const { reducedMotion } = await import('../../src/kitden/web/static/js/motion.js');
 const { addToTray, cancelTray, keyFor, ruleState, tray } = await import('../../src/kitden/web/static/js/tray.js');
@@ -571,6 +572,25 @@ test('with a project picked a tick adds into that project', async () => {
     assert.deepEqual(tray.rows.map((r) => [r.body, r.note]), [[{ action: 'skill.install', targets: [{ client: 'codex' }], params }, note]]);
   }
   state.project = '';
+  await reset();
+});
+
+test('a tick of an add carries the warning of its own client only', async () => {
+  const warn = { claude_code: 'Claude Code already has ui-kit from other-market. It will load skills from both.' };
+  const notes = async (item, label, clients) => {
+    await openOn(withPlugin(item), 'item:p9');
+    press(node(drawer, `action:${label}`));
+    await flush();
+    for (const client of clients) {
+      press(node(drawer, `tick:${client}`));
+      await flush();
+    }
+    return tray.rows.map((r) => [r.body.action, r.body.targets[0].client, r.note]);
+  };
+  const both = ['claude_code', 'codex'];
+  assert.deepEqual(await notes(uiKit({ warn }), ADD_SKILLS, both), [['plugin.skills', 'claude_code', warn.claude_code], ['plugin.skills', 'codex', null]]);
+  const whole = { ...uiKit(), skills: undefined, can: { add: both, not_here: {}, off: [], warn } };
+  assert.deepEqual(await notes(whole, 'Add to Claude Code or Codex…', both), [['plugin.install', 'claude_code', warn.claude_code], ['plugin.install', 'codex', null]]);
   await reset();
 });
 
@@ -2157,6 +2177,24 @@ const escapeInDetails = async () => { for (const fn of document.listeners.keydow
 const drawerClosed = async () => { for (const { node: watched, fn } of watchers) if (watched === drawer) fn(); await flush(); };
 const selectedOn = (box) => walk(box).filter((n) => (n.dataset.focus || '').startsWith('block:') && /\bselected\b/.test(n.className)).map((n) => n.dataset.focus).sort();
 const FROM_LINK = { compare: 'claude_code,codex' };
+
+test("in a narrow window an arrival opens a client's Details, a press does not", async () => {
+  await narrowMap(async ({ box, pressOn }) => {
+    await pressOn('client:codex');
+    assert.equal(isPanelOpen(), false);
+    assert.deepEqual(selectedOn(box), ['block:client:codex']);
+    await pressOn('client:codex');
+    // The address names Claude Code, and the map read counts as new: a new map draws it.
+    freshness.reloadStartedAt = -1;
+    state.selected = { kind: 'client', name: 'claude_code' };
+    arrival.pending = true;
+    main.replaceChildren();
+    renderLibrary(main);
+    await flush();
+    assert.equal(isPanelOpen(), true);
+    assert.deepEqual(panelState.current, { type: 'library', id: 'client:claude_code' });
+  });
+});
 
 test('in a narrow window a client opens no Details, and a second one opens the pair', async () => {
   await narrowMap(async ({ box, pressOn, answer }) => {

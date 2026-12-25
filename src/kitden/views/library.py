@@ -24,7 +24,15 @@ from kitden.model import CLIENT_WORDS, CLIENTS, ClientStatus, Item, ItemKind, Sc
 from kitden.views.catalog import catalog, search
 from kitden.views.effective import effective_view
 from kitden.views.findings import group_of
-from kitden.views.library_map import ACCOUNT, cursor_imports, has, library_map, unread_places
+from kitden.views.library_map import (
+    ACCOUNT,
+    cursor_imports,
+    has,
+    library_map,
+    other_source,
+    sources_held,
+    unread_places,
+)
 from kitden.views.load_map import MARKS, Row, load_map
 from kitden.views.match import Copies, other_skill, plugin_copies
 from kitden.views.skills import project_skills, skill_catalog
@@ -36,6 +44,8 @@ from kitden.views.words import (
     CURSOR_PROJECT,
     HOOKS_NOT_READ,
     HOOKS_ONLY_SHOWN,
+    LOADS_BOTH,
+    LOADS_SKILLS_FROM_BOTH,
     NO_ADD_REVIEW,
     NO_ADD_UNREAD,
     NO_PROJECT_SERVER,
@@ -355,7 +365,7 @@ def _plugin_cell(
     route = routes.get(client)
     if offer and route:
         marketplace = offer["marketplace"] if route == "add_marketplace" else None
-        warn = f"{who} already has {name} from {twin}. It will load both." if twin else None
+        warn = LOADS_BOTH.format(who=who, name=name, twin=twin) if twin else None
         return _cell(add=_plugin_add(client, "+ Add", plugin_id, marketplace, warn))
     # `cursor_imports` is False here when Claude Code has the plugin: then the load map shows
     # Cursor's copy, or Cursor does not import it (an account plugin, an install with no folder).
@@ -363,11 +373,7 @@ def _plugin_cell(
         return _cell("via", word=STATE_WORDS["via"], reason=VIA_CLAUDE_CODE)
     alone = [s for s in skills if s["self_contained"]]
     if any(client in s["routes"] for s in alone):
-        warn = (
-            f"{who} already has {name} from {twin}. It will load skills from both."
-            if twin
-            else None
-        )
+        warn = LOADS_SKILLS_FROM_BOTH.format(who=who, name=name, twin=twin) if twin else None
         return _cell(add=_add(PLUGIN_SKILLS, "+ Add skills", plugin_id, warn=warn))
     # Copied here, or brought by another plugin: either way the client has them.
     if alone and all(client in s["installed"] for s in alone):
@@ -405,12 +411,7 @@ def _plugin_rows(
     for skill in skills:
         if skill["plugin"]:
             by_plugin.setdefault(skill["plugin"], []).append(skill)
-    # Which marketplaces each client already has a plugin of this name from.
-    has_name: dict[tuple[str, str], list[str]] = {}
-    for row in rows.values():
-        for client in found:
-            if row.source and has(row, client):
-                has_name.setdefault((row.name, client), []).append(row.source)
+    held = sources_held(map_rows, found)
 
     out = []
     for key in [*rows, *(k for k in offered if k not in rows)]:
@@ -428,7 +429,6 @@ def _plugin_rows(
             if has(row, client):
                 cells[client] = _map_cell(row, client)
                 continue
-            others = [m for m in has_name.get((name, client), []) if m != source]
             cells[client] = _plugin_cell(
                 client,
                 plugin_id,
@@ -437,7 +437,7 @@ def _plugin_rows(
                 routes,
                 plugin_skills,
                 cursor_imports and not has(row, "claude_code"),
-                others[0] if others else None,
+                other_source(held, name, source, client),
             )
             if client == "cursor" and in_project:
                 _cursor_in_project(cells[client])

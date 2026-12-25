@@ -11,12 +11,11 @@ import { focusAfterStep, headTile, iconTile, lamp, openCard, pressOnce, projectC
 import { kitDetails, listSkill } from "./library.js";
 import { initLibraryAdd, MAP_UNREAD } from "./library-add.js";
 import { isClient, pairCounts } from "./library-compare.js";
-import { addBody, copySay, decidedHere, lampOf, learnOffers, letGoPair, libraryPair, libraryThing, onLibrarySelect } from "./library-map.js";
+import { addBody, addNote, copySay, decidedHere, lampOf, learnOffers, letGoPair, libraryPair, libraryThing, onLibrarySelect } from "./library-map.js";
 import { comparing, mirrorCard, mirrorTitle } from "./library-mirror.js";
 import { setTaskFix, taskFixes, taskKeys, unsureSkills } from "./library-tasks.js";
 import { copyBodies, offBodies, onBodies, removeBodies } from "./library-rules.js";
-import { onlyNote } from "./offer.js";
-import { closePanel, drawQuietly, floatsAt, followTray, isPanelOpen, keepFrom, panelState, review, stepTo, swapContent, technical, whenGone } from "./panel.js";
+import { closePanel, drawQuietly, floatsAt, followTray, isPanelOpen, keepFrom, panelState, review, stepTo, swapContent, technical, whenGone, whenIn } from "./panel.js";
 import { ALL_PROJECTS, byClientOrder, CLIENT_NAMES, folderName, mark, menuItems, ORIGIN_WORDS, SKILL_STATE_WORDS, STATE_WORDS } from "./parts.js";
 import { openContextGroup } from "./context.js";
 import { takesLine } from "./context-groups.js";
@@ -440,7 +439,7 @@ export const addLabel = (clients) => `Add to ${names(clients).join(" or ")}…`;
 export const skillsLabel = (clients) => `Add skills to ${names(clients).join(" or ")}…`;
 
 // A plugin as a thing whose add is its skills (`item.skills`, library_map.py `_plugin_skills`).
-export const skillsOf = (item) => ({ ...item, takes: "skills", has: [], can: { add: item.skills.add } });
+export const skillsOf = (item) => ({ ...item, takes: "skills", has: [], can: { add: item.skills.add, warn: item.skills.warn } });
 
 // A skill inside a plugin as a thing with an add of its own, for the clients that lack that skill;
 // null for any other part, and for a skill that cannot work alone.
@@ -805,7 +804,8 @@ function cardOf(thing, c, id) {
 
 // Open the Details of what the map selected, beside the page, drawn from the map as it is now (also
 // after Apply all). Gone from the map since: they close. `step` ("back") slides them in from a step.
-function showLibrary(id, { step = null } = {}) {
+// `account`: they open for a plugin the Claude account holds, so its list comes into sight.
+function showLibrary(id, { step = null, account = false } = {}) {
   if (id === "pair") return showPair();
   const thing = libraryThing(id);
   if (!thing) {
@@ -831,6 +831,10 @@ function showLibrary(id, { step = null } = {}) {
     });
   };
   const nodes = openCard(card, { type: "library", id }, () => showLibrary(id), read, step);
+  if (account) {
+    const kept = card.list.lastElementChild;
+    whenIn(kept, () => kept.scrollIntoView({ block: "start" }));
+  }
   return Promise.resolve(nodes);
 }
 
@@ -881,7 +885,7 @@ export function addNodes(item, back) {
   picks.setAttribute("aria-label", "Clients");
   for (const client of clients) {
     const body = addBody(item, client);
-    picks.append(tickRow({ id: client, name: CLIENT_NAMES[client], line: has(client) ? "Has it already" : "Not added", onLine: IN_PREVIEW, look: mark(client), off: has(client), body, note: onlyNote(state.project), ticked: () => inTray(keyFor(body)) }));
+    picks.append(tickRow({ id: client, name: CLIENT_NAMES[client], line: has(client) ? "Has it already" : "Not added", onLine: IN_PREVIEW, look: mark(client), off: has(client), body, note: addNote(item, client), ticked: () => inTray(keyFor(body)) }));
   }
   const body = el("div", "body");
   body.append(el("p", "why", "Each client you tick waits in preview until Apply."), picks);
@@ -982,17 +986,18 @@ const STEPS = { add: addStep, skills: skillsStep, some: someStep, commands: comm
 
 // The map selected something (`id`), let go (null), or drew another project in place (`follow`).
 // Letting go closes these Details (not a row's review: that belongs to the tray). In a narrow
-// window Details are the drawer over the map: a client alone opens none, so a second client can
-// still be pressed; it closes what is open, as letting go does. The pair opens its Details, where
-// its gaps are filled. Another address (`keep`) closes the panel whatever it shows, and the
-// selection stays: it is the new address's.
-function heard(id, { follow = false, keep = false } = {}) {
+// window Details are the drawer over the map: a press on a client alone opens none, so a second
+// client can still be pressed; it closes what is open, as letting go does. A client of the address
+// (`arrived`) opens them, and `account` brings what the Claude account keeps into sight. The pair
+// opens its Details, where its gaps are filled. Another address (`keep`) closes the panel whatever
+// it shows, and the selection stays: it is the new address's.
+function heard(id, { follow = false, keep = false, arrived = false, account = false } = {}) {
   if (keep) {
     closePanel({ focus: false, keepSelection: true });
     return Promise.resolve();
   }
   if (follow) return followProject(id);
-  if (id && !(coversMap() && isClient(id))) return showLibrary(id);
+  if (id && (arrived || !(coversMap() && isClient(id)))) return showLibrary(id, { account });
   const now = panelState.current;
   if (isPanelOpen() && !(now && now.type === "row-review")) closePanel({ focus: false });
   return Promise.resolve();

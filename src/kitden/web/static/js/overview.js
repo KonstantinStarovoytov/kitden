@@ -295,13 +295,13 @@ export function targetSel(target) {
   return target.view === "map" ? { kind: target.kind, name: target.name } : null;
 }
 
-// An item opens selected on the Library's map, or on its List (`list`), which opens its Details.
+// An item opens selected on the Library's map, with its Details.
 // The Library is read first, so it draws inside the place change. `still`: the press, when it
 // waited for something else before.
-async function follow(target, { list = false, still } = {}) {
+async function follow(target, { still } = {}) {
   const sel = targetSel(target);
   if (sel) {
-    if (await readyLibrary(libraryChoice(sel), still)) await goTo("library", sel, list ? { mode: "list" } : {});
+    if (await readyLibrary(libraryChoice(sel), still)) await goTo("library", sel);
   } else {
     go(target.view);
   }
@@ -584,13 +584,12 @@ export function noteItemRow(group, rows) {
 }
 
 // What a note opens: the card on the Library's map of its first item in that row, as the server
-// names it (by place: two items can have one id). With no card there, the row on the List (`list`).
+// names it (by place: two items can have one id). Null when the map has none.
 export function noteCard(group, rows) {
   const row = noteItemRow(group, rows);
   if (!row) return null;
   const at = placesOf(group).find((i) => holds(row, group.first.items[i]));
-  const sel = parseSel((group.first.cards || [])[at]);
-  return sel ? { sel, list: false } : { sel: { kind: row.kind, name: row.lookup }, list: true };
+  return parseSel((group.first.cards || [])[at]);
 }
 
 // The note is about an item on this computer: select it and open it in the Library.
@@ -600,7 +599,7 @@ async function showNote(group) {
   if (!still()) return;
   const map = current("map");
   const found = noteCard(group, (map && map.rows) || []);
-  if (found) await follow({ view: "map", ...found.sel }, { list: found.list, still });
+  if (found) await follow({ view: "map", ...found }, { still });
   else toast("Could not find this item in the Library.");
 }
 

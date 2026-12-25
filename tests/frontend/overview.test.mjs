@@ -568,22 +568,21 @@ test('a note opens its item, as before', () => {
   assert.equal(noteItemRow(serverNote, twins).key, 'server');
 });
 
-test('a note names the card of its item, or the row on the List when the map has none', () => {
+test('a note names the card of its item, or nothing when the map has none', () => {
   const finding = (over) => ({ type: 'unknown_state', names: ['planning', 'other', 'planning'], kinds: ['skill', 'skill', 'skill'], items: ['a', 'o', 'b'], clients: ['claude_code'], severity: 'info', ...over });
   const rows = [{ key: 'r', kind: 'skill', name: 'planning', lookup: 'planning', cells: { claude_code: { items: ['b', 'a'] } } }];
   const of = (over) => noteCard(noteGroups([finding(over)])[0], rows);
   const A = 'part:superpowers@demo-market/skills/alias-folder';
   const B = 'part:pr-review@demo-market/skills/planning';
   // Two plugins' skills in one row: the note's first item, not the row's.
-  assert.deepEqual(of({ cards: [A, 'skill:other', B] }), { sel: { kind: 'part', name: 'superpowers@demo-market/skills/alias-folder' }, list: false });
+  assert.deepEqual(of({ cards: [A, 'skill:other', B] }), { kind: 'part', name: 'superpowers@demo-market/skills/alias-folder' });
   // Two items with one id (two links to one folder): each place has its own card, the first opens.
-  assert.equal(of({ items: ['a', 'o', 'a'], cards: [A, 'skill:other', B] }).sel.name, 'superpowers@demo-market/skills/alias-folder');
+  assert.equal(of({ items: ['a', 'o', 'a'], cards: [A, 'skill:other', B] }).name, 'superpowers@demo-market/skills/alias-folder');
   // The first that is in the row.
-  assert.equal(of({ items: ['gone', 'o', 'b'], cards: [A, 'skill:other', B] }).sel.name, 'pr-review@demo-market/skills/planning');
-  // No card on the map, or an answer that names none: the row, on the List.
-  const list = { sel: { kind: 'skill', name: 'planning' }, list: true };
-  assert.deepEqual(of({ cards: [null, 'skill:other', B] }), list);
-  assert.deepEqual(of({}), list);
+  assert.equal(of({ items: ['gone', 'o', 'b'], cards: [A, 'skill:other', B] }).name, 'pr-review@demo-market/skills/planning');
+  // No card on the map, or an answer that names none.
+  assert.equal(of({ cards: [null, 'skill:other', B] }), null);
+  assert.equal(of({}), null);
   assert.equal(of({ items: ['x', 'o', 'y'], cards: [A, 'skill:other', B] }), null);
 });
 

@@ -31,6 +31,8 @@ from kitden.views.words import (
 )
 from kitden.web.app import create_app
 from tests.conftest import make_home
+from tests.unit.test_context_view import skill as write_skill
+from tests.unit.test_library import _home as fixture_home
 from tests.unit.test_read_codex import app_plugin, own_skills_home
 
 MARKET = "demo-market"
@@ -1559,3 +1561,211 @@ def test_the_map_and_the_list_offer_the_same_adds(tmp_path, size):
                 assert not set(own["add"]) & set(own["has"]), (*where, name)
                 seen.add("part")
     assert seen >= {"plugin", "skill", "part"}
+
+
+# What the List could do and the map now does ---------------------------------------------------
+
+CLAUDE_CACHE = ".claude/plugins/cache/demo-market"
+SECOND = "Codex already has superpowers from other-market. It will load both."
+
+
+def one_name_twice(home: Path) -> None:
+    """Skills of one name in two plugins, a folder that is not named as its skill, an older
+    install of superpowers with a skill of its own, and a copy of Codex's own skill in atlas."""
+    superpowers = home / CLAUDE_CACHE / "superpowers/7.0.0/skills"
+    pr_review = home / CLAUDE_CACHE / "pr-review/1.0.0/skills"
+    shutil.copytree(superpowers / "brainstorming", pr_review / "brainstorming")
+    (superpowers / "planning").rename(superpowers / "alias-folder")
+    write_skill(pr_review, "planning", "Use it in a test.")
+    declared = pr_review / "planning/SKILL.md"
+    declared.write_text(declared.read_text().replace("name: planning", "name: different-skill"))
+    older = home / CLAUDE_CACHE / "superpowers/6.0.0"
+    write_skill(older / "skills", "old-skill", "Use it in a test.")
+    installed = home / ".claude/plugins/installed_plugins.json"
+    record = json.loads(installed.read_text())
+    installs = record["plugins"]["superpowers@demo-market"]
+    installs.append({**installs[0], "installPath": str(older), "version": "6.0.0"})
+    installed.write_text(json.dumps(record))
+    write_skill(home / "work/atlas/.agents/skills", "skill-installer", "Use it in a test.")
+
+
+def superpowers_twice(home: Path) -> None:
+    """Codex has superpowers from another marketplace, installed and on."""
+    _codex_plugin(home, "superpowers", "other-market")
+
+
+def _codex_plugin(home: Path, name: str, market: str) -> None:
+    folder = home / ".codex/plugins/cache" / market / name / "1.0.0"
+    _write(folder / ".codex-plugin/plugin.json", {"name": name})
+    config = home / ".codex/config.toml"
+    config.write_text(config.read_text() + f'\n[plugins."{name}@{market}"]\nenabled = true\n')
+
+
+def _by_plugin(answer: dict) -> dict[str, dict]:
+    """The plugins on the map by id."""
+    return {i["plugin"]: i for g in answer["groups"] for i in g["items"] if i["kind"] == "plugin"}
+
+
+def _warnings(answer: dict) -> list[dict]:
+    """Every `warn` on the map."""
+    items = [i for g in answer["groups"] for i in g["items"]]
+    places = [p for i in items for p in (i["can"], i.get("skills", {}))]
+    return [p["warn"] for p in places if "warn" in p]
+
+
+def test_an_add_says_when_the_client_has_the_plugin_from_another_marketplace(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    superpowers_twice(home)
+    inventory, adapters = _read(home)
+    can = _by_plugin(library_map(inventory, adapters, None))[f"superpowers@{MARKET}"]["can"]
+    assert "codex" in can["add"]
+    assert can["warn"] == {"codex": SECOND}
+    listed = [i for g in library_list(inventory, adapters, None)["groups"] for i in g["items"]]
+    (row,) = [i for i in listed if i["lookup"] == f"superpowers@{MARKET}"]
+    assert row["cells"]["codex"]["add"]["warn"] == SECOND
+
+
+def _cursor_superpowers(tmp_path: Path, *skills: str) -> Path:
+    """The Library tests' home, with skills in Cursor's own superpowers."""
+    home = fixture_home(tmp_path)
+    for name in skills:
+        folder = home / ".cursor/plugins/cache/cursor-public/superpowers/1a2b3c4/skills"
+        write_skill(folder, name, f"The {name} skill.")
+    return home
+
+
+def test_a_plugins_skills_say_it_too(tmp_path):
+    home = _cursor_superpowers(tmp_path, "brainstorming", "planning")
+    skills = _by_plugin(_map(home))["superpowers@cursor-public"]["skills"]
+    assert skills["warn"] == {
+        "claude_code": "Claude Code already has superpowers from claude-plugins-official. "
+        "It will load skills from both."
+    }
+
+
+def test_no_warning_where_nothing_is_added(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    atlas = str(home / "work/atlas")
+    assert _warnings(_map(home)) == _warnings(_map(home, atlas)) == []
+    superpowers_twice(home)
+    answer = _map(home, atlas)
+    assert "codex" not in _by_plugin(answer)[f"superpowers@{MARKET}"]["can"]["add"]
+    assert _warnings(answer) == []
+
+
+def test_a_built_in_skill_is_no_second_source(tmp_path):
+    home = build_demo_home(tmp_path, "medium")
+    # A plugin of Claude Code's marketplace, on there, named as one of Codex's own skills.
+    cache = home / CLAUDE_CACHE
+    shutil.copytree(cache / "pr-review", cache / "skill-installer")
+    market = home / ".claude/plugins/marketplaces/demo-market"
+    shutil.copytree(market / "plugins/pr-review", market / "plugins/skill-installer")
+    listed = json.loads((market / ".claude-plugin/marketplace.json").read_text())
+    listed["plugins"].append({"name": "skill-installer", "source": "./plugins/skill-installer"})
+    _write(market / ".claude-plugin/marketplace.json", listed)
+    installed = json.loads((home / ".claude/plugins/installed_plugins.json").read_text())
+    record = installed["plugins"][f"pr-review@{MARKET}"][0]
+    path = str(cache / "skill-installer/1.0.0")
+    installed["plugins"][f"skill-installer@{MARKET}"] = [{**record, "installPath": path}]
+    _write(home / ".claude/plugins/installed_plugins.json", installed)
+    answer = _map(home)
+    assert "skill-installer" in {
+        i["name"] for g in answer["groups"] if g["key"] == "built_in_codex" for i in g["items"]
+    }
+    can = _by_plugin(answer)[f"skill-installer@{MARKET}"]["can"]
+    assert "codex" in can["add"]
+    assert "warn" not in can
+
+
+Triples = list[tuple[str, str, str]]
+
+
+def _named_parts(inventory, adapters, project: str | None) -> tuple[Triples, Triples]:
+    """Each plugin's skill part a skill's name opens, as (plugin, part, name): the map's, in the
+    order it draws them, and the List's."""
+    mapped = [
+        (plugin, part, item["lookups"][part])
+        for plugin, item in _by_plugin(library_map(inventory, adapters, project)).items()
+        for part in (item["inside"]["skills"] if "inside" in item else item.get("lookups", {}))
+        if part in item.get("lookups", {})
+    ]
+    listed = [
+        (item["lookup"], part["name"], part["lookup"])
+        for g in library_list(inventory, adapters, project)["groups"]
+        for item in g["items"]
+        for part in item.get("parts", [])
+        if part["kind"] == "skill" and part.get("lookup")
+    ]
+    return mapped, listed
+
+
+def _first(parts: Triples) -> dict[str, tuple[str, str]]:
+    """The part each name opens."""
+    out: dict[str, tuple[str, str]] = {}
+    for plugin, part, lookup in parts:
+        out.setdefault(lookup, (plugin, part))
+    return out
+
+
+def _sample(tmp_path: Path) -> Path:
+    return build_demo_home(tmp_path, "medium")
+
+
+def _one_name_twice(tmp_path: Path) -> Path:
+    home = _sample(tmp_path)
+    one_name_twice(home)
+    return home
+
+
+def _docx_everywhere(tmp_path: Path) -> Path:
+    """Cursor's superpowers holds brainstorming, planning and docx, and docx is your own too."""
+    home = _cursor_superpowers(tmp_path, "brainstorming", "planning", "docx")
+    write_skill(home / ".claude/skills", "docx", "Use it in a test.")
+    return home
+
+
+@pytest.mark.parametrize(
+    ("make", "project"),
+    [
+        (_sample, "work/atlas"),
+        (_one_name_twice, "work/atlas"),
+        (_docx_everywhere, "work/website"),
+    ],
+)
+def test_the_map_and_the_list_name_the_same_parts(tmp_path, make, project):
+    home = make(tmp_path)
+    inventory, adapters = _read(home)
+    for where in (None, str(home / project)):
+        mapped, listed = _named_parts(inventory, adapters, where)
+        assert mapped and mapped == listed, where
+        assert _first(mapped) == _first(listed), where
+    plugins = _by_plugin(library_map(inventory, adapters, None))
+    if make is _one_name_twice:
+        superpowers = plugins[f"superpowers@{MARKET}"]
+        assert superpowers["lookups"]["brainstorming"] == "brainstorming"
+        assert "alias-folder" in superpowers["inside"]["skills"]
+        assert "alias-folder" not in superpowers["lookups"]
+        review = plugins[f"pr-review@{MARKET}"]
+        assert "brainstorming" in review["inside"]["skills"]
+        assert "brainstorming" not in review.get("lookups", {})
+    if make is _docx_everywhere:
+        documents = plugins["documents@openai-curated"]
+        assert documents["lookups"]["docx"] == "docx"
+        assert "inside" not in documents
+
+
+def test_a_plugin_kept_from_the_last_good_read_keeps_its_names(tmp_path):
+    home = _docx_everywhere(tmp_path)
+    inventory, adapters = _read(home)
+    last = LastGood()
+    keep_last_good(inventory, last, "2026-10-22T14:02:00+00:00")
+    before, _ = _named_parts(inventory, adapters, None)
+    broken = keep_last_good(_read(home, "cursor")[0], last, "2026-10-22T14:05:00+00:00")
+    kept = "superpowers@cursor-public"
+    mapped, listed = _named_parts(broken, adapters, None)
+    rows = [i for g in library_list(broken, adapters, None)["groups"] for i in g["items"]]
+    assert kept not in {row["lookup"] for row in rows}
+    names = _by_plugin(library_map(broken, adapters, None))[kept]["lookups"]
+    assert (names["brainstorming"], names["docx"]) == ("brainstorming", "docx")
+    assert [p for p in mapped if p[0] != kept] == listed
+    assert [p for p in before if p[0] != kept] == listed

@@ -194,12 +194,29 @@ export function nameOf(model, id) {
 }
 
 // The id of the card a name in the address means, or null when the map has none. `skill:<name>` is
-// the skill of that name, else the one built into Codex; never a skill inside a plugin.
+// the skill of that name, else the one built into Codex, else the first plugin's skill the name
+// opens (its `lookups`, never a folder's name): its part, or the plugin when it has no part there.
 export function itemAt(model, selected) {
   if (!selected) return null;
   const named = (sel) => model.blocks.find((b) => b.sel && sameSel(b.sel, sel));
   const block = named(selected) || (selected.kind === "skill" && named({ kind: "built_in", name: selected.name }));
-  return block ? block.id : null;
+  if (block) return block.id;
+  if (selected.kind !== "skill") return null;
+  for (const { id, item } of model.blocks) {
+    const held = Object.entries((item && item.lookups) || {}).find(([, name]) => name === selected.name);
+    if (!held) continue;
+    const part = `part:${item.id}:skills:${held[0]}`;
+    return model.blocks.some((b) => b.id === part) ? part : id;
+  }
+  return null;
+}
+
+// A plugin only the Claude account holds has no card: its name opens Claude Code's, which lists
+// it. Null for any other name.
+export function accountHolder(answer, selected) {
+  if (!selected || selected.kind !== "plugin") return null;
+  const listed = answer.clients.some((client) => (client.account || []).some((line) => line.lookup === selected.name));
+  return listed ? "client:claude_code" : null;
 }
 
 // Add `item` to one client, into `project` ("" for all projects): the same body as a cell's add
@@ -209,6 +226,12 @@ export function addBody(item, client, project = state.project) {
   if (item.discovery) params.discovery = item.discovery;
   if (project) params.project = project;
   return { action: item.takes === "skills" ? "plugin.skills" : INSTALLS[item.kind], targets: [{ client }], params };
+}
+
+// What the preview of that add says first: the same plugin the client has from another marketplace,
+// then the project it goes into; null for neither.
+export function addNote(item, client) {
+  return [item.can?.warn?.[client], onlyNote(state.project)].filter(Boolean).join(" ") || null;
 }
 
 // The tray rows the map draws: none once their change is applied (the page then reads the result),
@@ -389,6 +412,8 @@ export function pressLibraryAdd(node) {
 // same selection, or null when that project does not have it. With a pair on and no card open, the
 // pair's answer, another project or its failed read sends `fn("pair", { follow: true })`: the pair's
 // open Details draw again. `fn(null, { keep: true })` when another address is followed (letGoForAddress).
+// `fn(id, { arrived: true })` for the item of an address, with `account: true` when it is a plugin
+// only the Claude account holds.
 let selectHook = null;
 export function onLibrarySelect(fn) {
   selectHook = fn;
@@ -528,7 +553,10 @@ export function renderLibraryMap(main, { head, again = false, switched = false, 
   const waits = arrival.pending;
   const isIn = waits && Boolean(libraryMapNow());
   keepWhatShows(answer, { opens: !fresh && !projectChanged });
-  const named = isIn ? itemAt(onMap.model, takeArrival()) : null;
+  const asked = isIn ? takeArrival() : null;
+  const item = itemAt(onMap.model, asked);
+  const holder = item ? null : accountHolder(answer, asked);
+  const named = item || holder;
   if (isIn) onMap.selected = named;
   // The same card open already (only the search words changed) is left alone.
   const arrived = named === had ? null : named;
@@ -553,7 +581,7 @@ export function renderLibraryMap(main, { head, again = false, switched = false, 
   if (switched) rise([onMap.view.box], { delay: afterOldPage() });
   // An item that waits, is open already or is not on the map tells Details nothing.
   if (waits) {
-    if (arrived) openArrived(arrived, drawn);
+    if (arrived) openArrived(arrived, drawn, holder ? { arrived: true, account: true } : { arrived: true });
   }
   // Details follow the project drawn in place: the same selection, or none.
   else if (projectChanged && (had || onMap.pair)) tell(onMap.selected || (onMap.pair ? "pair" : null), { follow: true });
@@ -579,11 +607,11 @@ function unfoldFor(id) {
 }
 
 // The item of the address opens: its card takes the focus, so Details that close return to it, and
-// once the map stands still (`drawn`) the card comes into view.
-function openArrived(id, drawn) {
+// once the map stands still (`drawn`) the card comes into view. `how`: what Details hear.
+function openArrived(id, drawn, how) {
   const { view } = onMap;
   view.node(id)?.focus({ preventScroll: true });
-  tell(id);
+  tell(id, how);
   drawn.then(() => {
     const node = onMap.view === view && onMap.selected === id && mapShows() && view.node(id);
     if (node) bringInSight(node);
@@ -1196,7 +1224,7 @@ function whyNot(item, client) {
 // is never taken.
 function dropItem(drag, at) {
   const client = dropOnClient(onMap.view, drag, at);
-  if (client) addToTray(addBody(drag.block.item, client.client), { note: onlyNote(state.project) }).catch(reportError);
+  if (client) addToTray(addBody(drag.block.item, client.client), { note: addNote(drag.block.item, client.client) }).catch(reportError);
   return false;
 }
 

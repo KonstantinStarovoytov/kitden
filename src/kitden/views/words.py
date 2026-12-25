@@ -90,6 +90,10 @@ KEPT_UNREAD = "Kitden can't change this until it reads {} again."
 # files. No add in such a row: it would copy one side without asking.
 NOT_SAME = "Same name, another source."
 NO_ADD_REVIEW = "Same name, another source: decide first."
+# An add of a plugin, or of its skills, when the client has a plugin of that name from another
+# marketplace.
+LOADS_BOTH = "{who} already has {name} from {twin}. It will load both."
+LOADS_SKILLS_FROM_BOTH = "{who} already has {name} from {twin}. It will load skills from both."
 
 # The Project menu's label over the folders with nothing of their own, and gone folders. The twin
 # of words.js OTHER_FOLDERS.

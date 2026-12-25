@@ -233,29 +233,31 @@ How to read it:
 
 </details>
 <details>
-<summary>O15. A note whose item has no card on the map opens the List</summary>
+<summary>O15. A note on an older version's skill opens its plugin</summary>
 
 **Why:** the note would open another item, or nothing<br>
-**Test:** `test_library_links.py::test_a_note_kitden_cannot_place_opens_the_list`<br>
+**Test:** `test_library_links.py::test_a_note_on_a_second_version_opens_its_plugin`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: as O14 | — |
-| 2 | Press the note on old-skill | The Library's List; the address names old-skill; no other item's Details show |
+| 2 | Press the note on old-skill | The Library's map; superpowers is selected; its Details open; the address names it |
+| 3 | Reload | The same |
 
 </details>
 <details>
-<summary>O16. The note on the Claude account opens the List</summary>
+<summary>O16. The note on the Claude account opens Claude Code</summary>
 
 **Why:** the person would not learn where the account's plugins are kept<br>
-**Test:** `test_library_links.py::test_the_account_note_opens_the_list`<br>
+**Test:** `test_library_links.py::test_the_account_note_opens_claude_codes_card`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Open the Overview; press **Show N notes**, then the note on Claude account plugins and connectors | The Library's List; Details say "Stored in your Claude account." |
-| 2 | Reload | The same |
+| 1 | Open the Overview; press **Show N notes**, then the note on Claude account plugins and connectors | The Library's map; Claude Code's Details open; "From your Claude account" is in sight, with that line under it |
+| 2 | Do the same in a window 500 px high | The same: the Details have scrolled to it |
+| 3 | Reload | Claude Code's Details open |
 
 </details>
 
@@ -527,7 +529,7 @@ How to read it:
 
 ## Library
 
-116 cases with a test · 8 with no test yet.
+120 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1952,7 +1954,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>An item in the address</b> · 12</summary>
+<summary><b>An item in the address</b> · 20</summary>
 
 <details>
 <summary>L129. Leaving the map leaves Context its client</summary>
@@ -2112,10 +2114,24 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | In a 390×800 window follow `sel=skill:zz-last`, then `sel=skill:zy-0`; press **Close** | Each opens in the drawer; then zy-0's card has the focus |
-| 2 | Follow `sel=skill:zz-last`, `sel=client:codex`, then `sel=client:cursor` | The drawer closes; each client is selected and has the focus |
-| 3 | Press **Codex**; press **Close** | The pair's Details open in the drawer and the address has `compare=`; then Details close and `compare=` goes |
-| 4 | Follow `compare=codex,cursor`; press **Cursor** | Both selected, no Details; then **Codex** alone; the address names Codex |
-| 5 | Look at the page's width | It does not scroll sideways |
+| 2 | Look at the page's width | It does not scroll sideways |
+
+</details>
+<details>
+<summary>L156. A client's link opens its Details in a narrow window</summary>
+
+**Why:** a link to a client would show no Details on a small screen, or a press would open them over the map and no second client could be pressed<br>
+**Test:** `test_library_address.py::test_a_client_link_opens_details_in_a_narrow_window`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In a window 390 px wide, then one of 1023, follow `sel=client:codex`; press **Close** | Codex's Details open in the drawer; then its card has the focus and the address names no item |
+| 2 | Press **Claude Code**; press **Codex**; press **Close** | No Details, the address names Claude Code; then the pair's Details; then `compare=` goes |
+| 3 | Press **Claude Code**; reload; press Escape | Its Details open after the reload; then its card has the focus |
+| 4 | Follow `compare=codex,cursor`; press **Cursor** | Both selected, no Details; then **Codex** alone, no Details |
+| 5 | Follow `sel=client:codex`, then `sel=client:cursor`; go **Back**, then **Forward** | Each opens its own client |
+| 6 | At 1024 px follow `sel=client:codex`; press **Codex** twice | Its Details stand beside the map; they close; they open there again |
 
 </details>
 <details>
@@ -2193,6 +2209,35 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup: the project atlas has its own skill-installer; Codex has one built in | — |
 | 2 | Turn the built-in one **Off** for all projects; **Apply**; pick atlas; open **Changes**; click the row; **See it on the map** | The built-in card is selected; its Details open; the address says `sel=built_in:skill-installer` |
 | 3 | Press the project's card; reload | The project's card is selected, with its own Details; the address says `sel=skill:skill-installer` |
+
+</details>
+<details>
+<summary>L157. A skill's name opens the right plugin</summary>
+
+**Why:** two plugins have a folder of that name, and the wrong one would open<br>
+**Test:** `test_library_links.py::test_a_skills_name_opens_the_right_plugin`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: as O14, and Claude Code's settings can be read | — |
+| 2 | Follow `sel=skill:brainstorming` | superpowers' brainstorming is selected; its Details open; the address names it |
+| 3 | Reload; open the Overview and go **Back** | The same each time |
+| 4 | Follow `sel=skill:different-skill`, which is in a folder with another name | No Details; the address names no item |
+
+</details>
+<details>
+<summary>L158. A project's own skill comes before Codex's own</summary>
+
+**Why:** a link to the project's skill would open the one built into Codex<br>
+**Test:** `test_library_links.py::test_a_projects_own_skill_comes_before_codexs`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the project atlas has its own skill-installer; Codex has one built in | — |
+| 2 | Follow `sel=skill:skill-installer` with atlas picked; reload | The project's card is open, both times |
+| 3 | Follow `sel=built_in:skill-installer` | The one built into Codex is open |
 
 </details>
 
@@ -2289,7 +2334,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Add into a project</b> · 2</summary>
+<summary><b>Add into a project</b> · 3</summary>
 
 <details>
 <summary>L151. An add in a project goes into it</summary>
@@ -2321,6 +2366,20 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 4 | Press **Apply all** | ui-components is in atlas's `.claude/skills` and `.agents/skills`, in no user folder |
 | 5 | Undo both | It is in neither |
 | 6 | Press ui-components on the map; press **Add to Claude Code or Codex…**, tick **Codex**, then **Apply** | It is in atlas's `.agents/skills` only |
+
+</details>
+<details>
+<summary>L159. An add says when the client has the plugin from another marketplace</summary>
+
+**Why:** the client would load two plugins of one name with no warning<br>
+**Test:** `test_library_links.py::test_an_add_says_the_second_source`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: Codex has superpowers from other-market | — |
+| 2 | Open superpowers from demo-market; press **Add to Codex…**, tick **Codex**, then **Show changes** | The review says "Codex already has superpowers from other-market. It will load both." |
+| 3 | Press **Cancel**; drag superpowers onto Codex; press **Show changes** | The same words |
 
 </details>
 
