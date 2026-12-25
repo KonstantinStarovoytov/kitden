@@ -58,8 +58,8 @@ Whoever opens a Kit sees it beside their own agent, row by row: what they have, 
 what is missing. A missing skill is checked first, then added like any other change. A plugin
 is only named: review it yourself. [How](https://github.com/KonstantinStarovoytov/kitden/blob/main/docs/guide.md#share-a-kit)
 
-<img src="docs/images/readme/kit-light.png#gh-light-mode-only" width="860" alt="A Kit named Atlas starter kit on the Kits page, ready to send. Codex's four skills stand by kind of work and all are picked: frontend-design, webapp-testing, pdf and skill-creator, each with Files included, 1 file. Include files is on. Under the Share link and Download buttons: Saves to your GitHub account. Anyone with the link can read it.">
-<img src="docs/images/readme/kit-dark.png#gh-dark-mode-only" width="860" alt="A Kit named Atlas starter kit on the Kits page, ready to send. Codex's four skills stand by kind of work and all are picked: frontend-design, webapp-testing, pdf and skill-creator, each with Files included, 1 file. Include files is on. Under the Share link and Download buttons: Saves to your GitHub account. Anyone with the link can read it.">
+<img src="docs/images/readme/kit-light.png#gh-light-mode-only" width="860" alt="A Kit named Atlas starter kit on the Kits page, ready to send. Codex's four skills stand by kind of work and all are picked: frontend-design, webapp-testing, pdf and skill-creator, each with Files included, 1 file. Include files is on. Under the Share link and Download buttons: Sends the Kit name and contents to GitHub. Anyone with the link can read them.">
+<img src="docs/images/readme/kit-dark.png#gh-dark-mode-only" width="860" alt="A Kit named Atlas starter kit on the Kits page, ready to send. Codex's four skills stand by kind of work and all are picked: frontend-design, webapp-testing, pdf and skill-creator, each with Files included, 1 file. Include files is on. Under the Share link and Download buttons: Sends the Kit name and contents to GitHub. Anyone with the link can read them.">
 
 ### Turn off the MCP tools you do not want called
 
@@ -80,8 +80,8 @@ Registry from the page; a server says first whether it needs a sign-in or a toke
   100 changes always keep theirs. If a file changed since, Kitden stops instead of overwriting
   it. Undo of a removed plugin installs it again without its saved options.
 - **No account, no telemetry.** Kitden goes online for the catalogs you open, the remote servers
-  you add, the MCP Registry on Rescan, a Kit you share, open or check, and a check for a newer
-  Kitden, at most once a day. [Privacy](https://github.com/KonstantinStarovoytov/kitden/blob/main/PRIVACY.md)
+  you add, the MCP Registry on Rescan, a Kit you share, update, delete, open or check, and a check
+  for a newer Kitden, at most once a day. [Privacy](https://github.com/KonstantinStarovoytov/kitden/blob/main/PRIVACY.md)
   has the full list.
 - **Secrets Kitden keeps go to the macOS Keychain or your Linux keyring:** tokens you type,
   sign-ins, and the secrets of a server you move into the gateway. Moving a server back out

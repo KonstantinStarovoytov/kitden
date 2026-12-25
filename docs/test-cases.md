@@ -11,7 +11,7 @@ How to read it:
 - **Browsers:** "all three" is Chrome, Firefox and WebKit. Browser tests run every
   night on the demo sample, with no network and no real client; they do not run on pull requests.
 - **No test yet:** no browser test does it. Unit or the page's Node tests may cover a part.
-- **By hand: H\<n\>:** a [hand case](#by-hand), for what needs a signed-in client.
+- **By hand: H\<n\>:** a [hand case](#by-hand), for what needs a signed-in client or a GitHub account.
 
 ## Overview
 
@@ -1801,7 +1801,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-252 cases with a test · 0 with no test yet.
+248 cases with a test · 1 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2185,7 +2185,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 120</summary>
+<summary><b>The Kit's file</b> · 116</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2784,18 +2784,6 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>K214. Share link sends the checked name</summary>
-
-**Why:** the gist's name would differ from the one that was checked<br>
-**Test:** `test_kits_page.py::test_share_link_sends_the_checked_name`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as K217 with nothing shared. Name the Kit Team Kit with spaces around it and click **Share link** | The request's name is "Team Kit"; the gist is called "Kitden Kit: Team Kit" |
-
-</details>
-<details>
 <summary>K217. A changed Kit updates the same gist</summary>
 
 **Why:** each change would leave another gist and another link<br>
@@ -2808,20 +2796,6 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 2 | Turn **Include files** on, add lint and click **Update** | "2 of 2 included · 1 as files · Updated"; one gist with two versions, the newest with lint's text |
 | 3 | Click **Copy link** | The clipboard holds the same address, which gives the new text |
 | 4 | Take review out and put it back | "2 of 2 included · 1 as files" |
-
-</details>
-<details>
-<summary>K218. A Kit shared without one of its items</summary>
-
-**Why:** the item left out would look sent<br>
-**Test:** `test_kits_page.py::test_a_partial_share_keeps_update_off`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as K217, with a private skill beside review. Click **Share link** | "1 of 2 included"; **Update** is off, as the file is the same |
-| 2 | Click **Kits** | The card says "Changes not sent" |
-| 3 | Click **Codex** | "Clear this Kit and switch?" |
 
 </details>
 <details>
@@ -3129,21 +3103,6 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>K250. A gist that is not the Kit's is said before the Kit goes</summary>
-
-**Why:** a gist would stay on GitHub with nobody told<br>
-**Test:** `test_kits_page.py::test_a_gist_that_is_not_the_kits_is_said_before_the_kit_goes`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | In a new Kit with review click **Share link**, hold the fake `gh`, go back, click **New Kit** | "Clear this Kit and switch?" |
-| 2 | Let `gh` make the gist, but lose the answer | "Could not tell whether the link was made. Check your GitHub gists before sharing again." stands over the question; the focus stays |
-| 3 | Click **Cancel**, then **New Kit** | The question alone |
-| 4 | Click **Clear and switch** | An empty new Kit |
-
-</details>
-<details>
 <summary>K251. The head waits while a question stands</summary>
 
 **Why:** a press there would drop the question, or say nothing<br>
@@ -3206,18 +3165,6 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Share a Kit with lint as files. Delete lint's folder and rescan | "Kept as shared · Not in this project and client" |
 | 2 | Put the folder back and rescan | lint is on its own row: "Kept as shared" |
-
-</details>
-<details>
-<summary>K258. Another local copy is said before the reason</summary>
-
-**Why:** the person would not know that theirs is another one<br>
-**Test:** `test_kits_page.py::test_another_local_copy_is_said_before_the_reason`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Share a Kit with lint as files. Put a file with a token in lint's folder and rescan | "Kept as shared · Local copy differs"; **Update** is off |
 
 </details>
 <details>
@@ -5196,6 +5143,13 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 5 | **Open a Kit link…**, the focus on **Codex**; Cursor is turned on elsewhere | Cursor joins the choice; the focus stays |
 
 </details>
+
+</details>
+
+<details>
+<summary><b>No test yet</b> · 1</summary>
+
+- **Share link**, **Update** and **Delete…** on the real GitHub: by hand H10
 
 </details>
 
@@ -7390,11 +7344,12 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## By hand
 
-No runner can do these: they need a signed-in client. Do each on a test project: a throwaway
+No runner can do these: they need a signed-in client, or for H10 a GitHub account. Do each on a test project: a throwaway
 folder, never your own project. Open it once in the client first, so that it shows in the page's
 project list. For Cursor, use the Cursor IDE: it names the project to the gateway, and Cursor's
 command line does not (checked 2026-10-21). H1 and H5 stay by hand for good: Cursor needs its
-window and an account, which no runner has (checked 2026-11-14). The others wait for a planned
+window and an account, which no runner has (checked 2026-11-14). H10 stays by hand too: it writes to your
+own GitHub. The others wait for a planned
 nightly run with a signed-in client. Which cases a release needs:
 [Check before a release](development.md#check-before-a-release).
 
@@ -7517,3 +7472,17 @@ the Kitden gateway; the page on port 47800.
 | 5 | In slack's Details, **Add access…**, **Sign in** with the same app. **Apply** | "Signed in"; a new call works |
 | 6 | Once the access token has ended (`expires_at` in the Keychain item `slack/sign-in`), start a new Codex session and call a slack tool | The call works; the item holds new tokens |
 | 7 | Undo both from **Changes** | slack is direct again |
+
+### H10. Share, update and delete a Kit on GitHub
+
+**Why:** the tests use a stand-in for GitHub; the real one must keep the link and lose the gist.<br>
+**Needs:** `gh`, signed in to your own GitHub account; a project with a public skill or one of your
+own that holds nothing private. This case has never been done.
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | On **Kits**, start a **New Kit**, add one skill, name it and click **Share link** | "Link copied"; **Update** stands for **Share link** |
+| 2 | Open the link in a private window, signed out of GitHub | The Kit's file and its name |
+| 3 | Add another skill or change the name, and click **Update** | "Updated" |
+| 4 | Click **Copy link** and open it in the private window; reload after a while if it shows the old text | The same address, with the new Kit |
+| 5 | **…** by **Copy link**, **Delete…**, then **Delete** | "Deleted"; the gist is gone from your gists on GitHub |

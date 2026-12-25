@@ -9,6 +9,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ### Not yet released
 
+- **Update or delete a Kit you shared:** **Update** changes the same gist, so its link stays.
+  **Delete…** removes the gist.
 - **The Library is one map:** the List is gone. Old links open the map, with the same item open.
   Compare two clients on the map, and build a Kit on the Kits page (#412).
 - **A link to one Library item:** the Library map keeps the open item in the address, so a reload, Back
@@ -1147,6 +1149,7 @@ ships yet.
 
 ## Next
 
+- A list of the Kits you shared, read from GitHub, to open one for editing on another day.
 - Find and fix the jump when a Gateway stack first opens ([#15](https://github.com/KonstantinStarovoytov/kitden/issues/15)).
 - Two different servers with the same name: a catalog server is refused when a client already
   has another server of that name; hold both under distinct names.

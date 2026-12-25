@@ -111,7 +111,8 @@ list of public skills, plugins and servers (the page makes one from skills and p
 cannot be shared from it yet). With **Include files** on, it also reads the text of your own
 skills you pick and puts it in the file; you can read it on the page before you save or share.
 **Share link** runs your own `gh` to put that file in a secret gist in your GitHub account;
-anyone with the link can read it, and Kitden never reads your GitHub token. Opening a Kit link
+**Update** changes the same gist and **Delete** removes it. Anyone with the link can read it, and
+Kitden never reads your GitHub token. Opening a Kit link
 reads that gist's one file from `gist.githubusercontent.com`, with no sign-in. `kitden show` and
 the MCP server do not read Kits. The page compares a Kit on this computer, with only the project and client you choose,
 and keeps nothing of it. It can add a Kit's missing skills to that project:

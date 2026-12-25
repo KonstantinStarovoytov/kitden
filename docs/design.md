@@ -279,7 +279,7 @@ one column. On the shelf the client pill stands at the right of the title.
 The builder is the Library comparison's mirror (below), at most 720 px wide: the client's items on
 the left under **Plugins**, each kind of work and **Other**, the Kit on the right with a stack that
 counts it. The title is the Kit's name, edited in place, with a small **Copy link** and a "…" menu
-(**Open on GitHub**, **Load from GitHub**) by it once the Kit is shared. Under 640 px they may stand
+(**Open on GitHub**, **Load from GitHub**, **Delete…**) by it once the Kit is shared. Under 640 px they may stand
 under the title, and the menu opens at the page's left edge. An item of a shared Kit that is kept as
 it was shared stands on its row, or under a last heading, **Kept from this Kit**, with no left cell;
 its words wrap where the rows are narrow. A line under each row that can go in is always there, so
@@ -321,10 +321,10 @@ is not sent; **Cancel** has the focus, and gives it back. **Delete…** in "…"
 way: "Delete “Team Kit” from GitHub? This cannot be undone.", and that sentence after it when
 something is not sent. The title is held and dim while either runs.
 While a question, or **Clear Kit** alone, stands in the place of the rows, **Copy link** and "…" are
-off. An open catalog closes when a press that reaches GitHub begins.
+off, and the title takes no letters under a question. An open catalog closes when a press that reaches GitHub begins.
 
 A change that would lose work asks "Clear this Kit and switch?" in the page's place. What **Share
-link** left to say and nobody saw stands over it, once. A Kit whose project or client is gone offers
+link** or a delete left to say and nobody saw stands over it, once. A Kit whose project or client is gone offers
 only **Clear Kit**.
 
 ### An opened Kit

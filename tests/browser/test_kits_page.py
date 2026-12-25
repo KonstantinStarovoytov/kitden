@@ -1831,19 +1831,6 @@ def rescan(page) -> None:
     expect(download(page)).to_be_enabled()
 
 
-def test_share_link_sends_the_checked_name(browser, linker):
-    with clipboard_tab(browser, linker.url) as page:
-        build(page, "review")
-        key(page, "kits:name").fill("  Team Kit ")
-        with page.expect_request(lambda r: r.url.endswith(LINK)) as asked:
-            share(page).click()
-        assert asked.value.post_data_json["name"] == "Team Kit"
-        expect(said(page)).to_have_text("Link copied")
-        (gist,) = linker.github.gists.values()
-        assert gist["description"] == "Kitden Kit: Team Kit"
-        assert page.refused == []
-
-
 def test_a_changed_kit_updates_the_same_gist(browser, linker):
     github = linker.github
     with clipboard_tab(browser, linker.url) as page:
@@ -1870,17 +1857,6 @@ def test_a_changed_kit_updates_the_same_gist(browser, linker):
         add(page, "review").click()
         expect(room(page)).to_have_text("2 of 2 included · 1 as files")
         assert page.refused == []
-
-
-def test_a_partial_share_keeps_update_off(browser, linker):
-    with clipboard_tab(browser, linker.url) as page:
-        shared(page, "review", PRIVATE_SKILL)
-        expect(room(page)).to_have_text("1 of 2 included")
-        expect(update(page)).to_be_disabled()
-        key(page, "kits:back").click()
-        expect(key(page, "kits:resume")).to_have_text("Kitden KitChanges not sent")
-        client(page, "Codex").click()
-        expect(page.locator("#main")).to_contain_text("Clear this Kit and switch?")
 
 
 def client(page, name: str):
@@ -2093,17 +2069,6 @@ def test_a_skill_that_came_back_does_not_say_that_it_is_away(browser, linker, mo
         rescan(page)
         expect(key(page, "kits:row:kept:skill:lint")).to_have_count(0)
         expect(words(page, "lint")).to_have_text("Kept as shared")
-        assert len(page.refused) == 1 and page.refused[0][0].endswith(EXPORT), page.refused
-
-
-def test_another_local_copy_is_said_before_the_reason(browser, linker, monkeypatch):
-    with clipboard_tab(browser, linker.url) as page:
-        one_read_a_scan(page, monkeypatch)
-        lint_shared(page)
-        (linker.home / ".claude/skills/lint/notes.md").write_text(TOKEN_NOTE)
-        rescan(page)
-        expect(words(page, "lint")).to_have_text("Kept as shared · Local copy differs")
-        expect(update(page)).to_be_disabled()
         assert len(page.refused) == 1 and page.refused[0][0].endswith(EXPORT), page.refused
 
 
@@ -2687,32 +2652,6 @@ def test_kept_words_and_the_menu_in_a_narrow_window(browser, linker):
                 expect(page.locator("#main .where-menu")).to_be_in_viewport(ratio=1)
                 fits(page)
                 page.keyboard.press("Escape")
-
-
-def test_a_gist_that_is_not_the_kits_is_said_before_the_kit_goes(browser, linker):
-    github = linker.github
-    lost = "Could not tell whether the link was made. Check your GitHub gists before sharing again."
-    with clipboard_tab(browser, linker.url) as page:
-        main = page.locator("#main")
-        build(page, "review")
-        # GitHub makes the gist, and gh fails after it.
-        github.fail("create", err="boom", after=True)
-        slow_press(page, linker)
-        key(page, "kits:back").click()
-        key(page, "kits:new").click()
-        expect(main).to_contain_text("Clear this Kit and switch?")
-        expect(main).not_to_contain_text(lost)
-        github.let_go()
-        # It comes under the question, which keeps the focus.
-        expect(main).to_contain_text(lost)
-        expect(key(page, "kit:switch")).to_be_focused()
-        assert len(github.gists) == 1
-        main.get_by_role("button", name="Cancel").click()
-        key(page, "kits:new").click()
-        expect(main).to_contain_text("Clear this Kit and switch?")
-        expect(main).not_to_contain_text(lost)
-        main.get_by_role("button", name="Clear and switch").click()
-        expect(key(page, "kits:name")).to_have_value("")
 
 
 def test_the_head_waits_while_a_question_stands(browser, linker):

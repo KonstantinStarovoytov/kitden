@@ -89,7 +89,7 @@ each file's text as plain text, never as markup. Kitden does not run the files w
 them. Claude Code may run a skill's `hooks` or `` !`command` `` lines once it loads the skill.
 Kitden guesses this from the text and the check says so: read the files before you add one.
 
-## Share link and Update
+## Share link, Update and Delete
 
 **Share link** and **Update** are the two steps where Kitden sends a person's text to another
 company. On a press of **Share link**, `POST /api/kits/link` takes the Kit file on the page and the
