@@ -107,7 +107,7 @@ def test_a_folded_stack_shows_its_warned_card(page, demo):
     warned_in_front()
 
 
-def test_a_review_the_list_shows_is_amber_on_the_map(page, demo):
+def test_a_skill_that_needs_a_review_is_amber_on_the_map(page, demo):
     name = "brainstorming"
     open_yours(page)
     skill(demo.home / ".agents/skills", name, "Another way to think.")

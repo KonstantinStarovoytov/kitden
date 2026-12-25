@@ -1271,7 +1271,6 @@ pre.diff .line { display: block; margin: 0 -12px; padding: 0 12px; }
 pre.diff .add { color: var(--diff-add); background: color-mix(in srgb, var(--lamp-on) 9%, transparent); box-shadow: inset 2px 0 var(--lamp-on); }
 pre.diff .del { color: var(--diff-del); background: color-mix(in srgb, var(--danger) 9%, transparent); box-shadow: inset 2px 0 var(--danger); }
 .callout { display: flex; gap: 8px; padding: 10px 12px; border-radius: 8px; background: var(--lamp-warn-soft); color: var(--ink-2); }
-.callout.error { background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .callout.stale { margin-bottom: 12px; }
 /* A place in a callout can be one long name. */
 .drawer .callout > span:last-child { min-width: 0; overflow-wrap: anywhere; }
@@ -1392,13 +1391,10 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-pick > .ic { grid-area: 1 / 1; }
 .kit-pick .kit-glyph-on, .kit-pick.on .kit-glyph-add { opacity: 0; }
 .kit-pick.on .kit-glyph-on { opacity: 1; }
-.btn[aria-disabled="true"].kit-pick { opacity: 0.5; cursor: default; }
 /* The Kits page's question before a Kit goes, and its line for a lost place. */
 .kit-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 26px; max-width: 912px; margin: -4px 0 12px; font-size: 12px; }
 /* A stack of three layers: each turns about its own middle as a sheet drops on. */
 .kit-stack path { transform-box: fill-box; transform-origin: center; }
-.kit-stack[data-n="1"] path:nth-child(n+2), .kit-stack[data-n="2"] path:nth-child(3) { opacity: .3; }
-.kit-room { margin-right: 10px; }
 /* The line on a chat picked from the menu, with the way back. */
 .ctx-other { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 900px; margin: -8px 0 18px; font-size: 13px; color: var(--ink-2); }
 .ctx-win small { grid-column: 2 / 4; font-size: 11px; color: var(--ink-3); }

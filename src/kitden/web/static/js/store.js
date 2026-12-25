@@ -625,7 +625,7 @@ function drawWhenRead() {
 }
 
 // `fn(start)` after each read of everything (reload), with which start (readStarts) it was: the
-// Kits page and a Kit review (kit-share.js) then know that their answers are older than the setup.
+// Kits page then knows that its answers are older than the setup.
 const readListeners = new Set();
 export function onRead(fn) {
   readListeners.add(fn);

@@ -784,10 +784,10 @@ export function banner(what, onRetry) {
   return node;
 }
 
-// A quiet note in the page, or an error that stays until the next action.
-export function callout(text, level = "warn") {
-  const box = el("div", level === "error" ? "callout error" : "callout");
-  box.setAttribute("role", level === "error" ? "alert" : "note");
+// A quiet note in the page.
+export function callout(text) {
+  const box = el("div", "callout");
+  box.setAttribute("role", "note");
   const icon = el("span", null, "⚠");
   icon.setAttribute("aria-hidden", "true");
   box.append(icon, el("span", null, text));

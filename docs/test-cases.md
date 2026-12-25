@@ -1652,7 +1652,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 <summary>L146. A card with a warning has an amber lamp</summary>
 
 **Why:** the map would show a skill as fine when it needs a review<br>
-**Test:** `test_library_says.py::test_a_card_with_a_warning_has_an_amber_lamp`, `test_library_says.py::test_a_review_the_list_shows_is_amber_on_the_map`, `test_library_says.py::test_a_warning_is_said_once_wherever_details_open`<br>
+**Test:** `test_library_says.py::test_a_card_with_a_warning_has_an_amber_lamp`, `test_library_says.py::test_a_skill_that_needs_a_review_is_amber_on_the_map`, `test_library_says.py::test_a_warning_is_said_once_wherever_details_open`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |

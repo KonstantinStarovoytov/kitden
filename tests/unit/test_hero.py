@@ -229,7 +229,8 @@ def test_the_guide_walks_the_sample_context_first():
     # Each string is found only in its own step.
     steps = ("1. Open **Context → Claude Code**", "four skills showed only a name")
     steps += ("2. Open **release-notes**", "Press **Set to 1.1%**", "4. Press **Cancel**")
-    steps += ("**Library → List**", "**Apply**", "**Changes → Undo**")
+    steps += ("1. In **Library**, press **Claude Code**", "**Preview (1)**")
+    steps += ("**Apply**", "**Changes → Undo**")
     assert all(part.count(step) == 1 for step in steps), steps
     order = [part.index(step) for step in steps]
     assert order == sorted(order), order

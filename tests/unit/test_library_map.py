@@ -953,7 +953,7 @@ def test_a_codex_own_skill_is_never_kept_or_removed_as_a_copy(tmp_path):
     assert all(c["keep"] is None for c in copies)
 
 
-# The Library's Kit draft takes one exact copy per client: the skill's `kit` names it, or says
+# A Kit takes one exact copy per client: the skill's `kit` names it, or says
 # why there is none. Only with a project picked, and only on skills.
 
 

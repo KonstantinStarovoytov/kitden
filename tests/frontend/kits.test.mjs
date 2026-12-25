@@ -1043,7 +1043,7 @@ test('a missing skill a Kit file carries can be ticked; one that differs cannot'
   assert.equal(canTick({ ...row('yours'), has_files: true, files: [] }), false);
 });
 
-// A Kit with files. The sender: a Name and an Include files switch in the review; the receiver:
+// A Kit with files. The sender: a Name and an Include files switch on the Kits page; the receiver:
 // file rows that can be ticked, checked at once with no GitHub words, and read before adding.
 const { checkWords, FROM_FILE, refCount, RUNS } = await import('../../src/kitden/web/static/js/kits.js');
 const { data } = await import('../../src/kitden/web/static/js/store.js');
@@ -1247,7 +1247,7 @@ test('a retry keeps the name the person typed', async () => {
   assert.equal(session.name, 'Mine');
 });
 
-test('resetFiles turns the switch off on a new review', async () => {
+test('resetFiles turns the switch off for a new Kit', async () => {
   const { asks, session } = sharing();
   session.hold({ project: 'p1', client: 'claude_code' });
   session.addMany([item.review]);
@@ -1400,13 +1400,13 @@ test('a link with no revision says it shows the latest version', async () => {
   assert.deepEqual(views.at(-1), { state: 'made', link: NEWEST_LINK, message: LINK_COPIED_LATEST });
 });
 
-test('a Share link answer after the review closed copies and shows nothing', async () => {
+test('a Share link answer after the Kit went copies and shows nothing', async () => {
   for (const answer of [made({ link: GIST_LINK }), made({ detail: 'Kitden is busy. Try again when it is done.' }, 409), null]) {
     const { views, asks, copies, session } = linking();
     session.press();
     session.drop();
     assert.deepEqual(views.at(-1), { state: 'idle' });
-    // The press is still out on the page: another review's press sends nothing meanwhile.
+    // The press is still out on the page: another Kit's press sends nothing meanwhile.
     assert.ok(linkSharing());
     const other = linking();
     await Promise.race([other.session.press(), settle()]);
@@ -1497,7 +1497,7 @@ test('a late answer for an earlier Kit copies nothing', async () => {
   await settle();
   assert.deepEqual(one.copies, []);
   assert.deepEqual(one.views.at(-1), { state: 'stale', message: LINK_STALE });
-  // The review drew another answer meanwhile, with the same text.
+  // The page drew another answer meanwhile, with the same text.
   const two = linking();
   two.session.press();
   two.session.reset();

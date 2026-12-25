@@ -99,11 +99,9 @@ nothing from it.
   the page before you save. Those texts can hold local paths and other private material: Kitden
   leaves out a skill that looks like it holds a secret or names a path in a named home folder
   (like `/Users/<name>/`), but the secret check is a guess, so read the files before you share.
-  The name, if any, is also in the saved file's name. A Kit you build on the **Kits** page, or
-  gather in the Library's List, stays in that tab's memory only: it is not written or logged, and
-  a reload ends it. For the List's, only the review that **Review Kit** opens sends the ids, to
-  Kitden on this computer. The Kit file is saved only when you press **Download**, and sent only
-  when you press **Share link**.
+  The name, if any, is also in the saved file's name. A Kit you build on the **Kits** page
+  stays in that tab's memory only: it is not written or logged, and a reload ends it. The Kit file
+  is saved only when you press **Download**, and sent only when you press **Share link**.
 
 ## What stays on your computer
 
@@ -152,8 +150,9 @@ nothing from it.
 - The `discovery` folder keeps the GitHub sources you added (`sources.json`), the search results
   you looked at, and the skill and plugin files Kitden downloaded to show or add them.
 - The page keeps a few small choices in your browser's own storage for `127.0.0.1`: the theme,
-  the columns you hid in the Library, which hints you have seen and which restart notes you
-  dismissed, and, while an update runs, the old version number. They never leave your browser.
+  which hints you have seen and which restart notes you dismissed, and, while an update runs, the
+  old version number. They never leave your browser. Library columns hidden in an older version
+  stay there too, but Kitden no longer reads them.
   Tasks you set for a skill in the Library are kept the same way: the task ids under a short code
   made from the skill's name and, for a project's own skill, from the project too. The name
   itself, a path or a description is not kept. The Library map keeps the active filter and the

@@ -266,11 +266,6 @@ def save_kit(page, path: Path, *names: str, files: bool = False) -> None:
     saved(page, path)
 
 
-def note(panel):
-    """The panel's message line (the GitHub notice is a line of its own)."""
-    return panel.locator(".kit-note[aria-live]")
-
-
 def listed(panel, name: str):
     return panel.get_by_role("list", name=name).get_by_role("listitem")
 

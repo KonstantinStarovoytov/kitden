@@ -82,8 +82,8 @@ PROJECT = {
     "kind": "project",
 }
 KINDS = {ItemKind.PLUGIN: "plugin", ItemKind.SKILL: "skill", ItemKind.HOOK: "hook"}
-# Why a skill's copy cannot go into the Library's Kit draft for a client (`kit_copy`). The
-# shadowed words are the Kit export's own (kit_sources.SHADOWED).
+# Why a skill's copy cannot go into a Kit for a client (`kit_copy`). The shadowed words
+# are the Kit export's own (kit_sources.SHADOWED).
 KIT_WHY = {
     "built_in": SOURCE_BUILT_IN_CODEX,
     "off": "Turned off here",
@@ -222,7 +222,7 @@ def _links(row: Row, own: set[str], by_id: dict[str, Item], via: bool):
 
 
 def kit_copy(state: str, held: list[str], loaded: set[str], shadowed: set[str]) -> dict:
-    """The one copy (`id`) a Kit draft takes of a skill for a client, or why none (`why`):
+    """The one copy (`id`) a Kit takes of a skill for a client, or why none (`why`):
     `state` is the client's cell, `held` its item ids in the row, and `loaded` and `shadowed` the
     ids the client loads in the project and those another copy of the name hides there."""
     if state in CELL_WHY:
@@ -856,7 +856,7 @@ def library_map(inventory, adapters, project: str | None) -> dict:
         if i.kind is ItemKind.SKILL
     }
     # With a project picked, what each client loads there and what loses to another copy: the
-    # copy a Kit draft takes (`kit`).
+    # copy a Kit takes (`kit`).
     kit_views = {
         client: ({i.id for i in view.items}, {loser.id for _, loser, _ in view.shadowed})
         for client, view in views.items()
