@@ -10,7 +10,7 @@
 //   marketplace comes from ("github.com/owner/repo"), each null when not known.
 // Group = { id: string, label: string, rows: Row[] }: `id` is "plugins", a task id or "other".
 // Item = { id: string, kind: "plugin"|"skill", name: string }
-import { FILES_IN, fileCount, IN_FILE, KIT_ITEMS, LEFT_OUT, shareItems } from "./kit-share.js";
+import { FILES_IN, fileCount, KIT_ITEMS, LEFT_OUT, PUBLIC_SOURCE, shareItems } from "./kit-share.js";
 import { KIT_WHY, kitRows, roomWords } from "./kit-draft.js";
 import { TASKS } from "./words.js";
 
@@ -90,25 +90,45 @@ const current = (view) => Boolean(view) && ["doc", "none"].includes(view.state) 
 
 // What `view` (kit-share.js shareState) says of the row with `id`, with `picked` (ids) in the Kit.
 export function rowView(id, picked, view) {
-  const as = (state, words = "", more = {}) => ({ state, words, pick: false, download: false, files: [], ...more });
+  const as = (state, words = "", more = {}) => ({ state, words, pick: false, download: false, unknown: false, files: [], ...more });
   if (!picked.includes(id)) return as("out");
   if (!current(view)) return as("in");
   const of = (list) => (list || []).find((entry) => entry.item === id);
   const shared = of(view.shared);
   // The server names no reason for a copy whose public source Kitden knows.
-  if (shared) return as("ready", shared.label || IN_FILE);
+  if (shared) return as("ready", shared.label || PUBLIC_SOURCE);
   const packed = of(view.packed);
   if (packed) return as("files", `${FILES_IN} · ${fileCount(packed.files.length)}`, { files: packed.files });
   const left = of(view.excluded);
-  if (left) return as("left", `${LEFT_OUT} · ${left.reason}`, { pick: Boolean(left.pick), download: Boolean(left.download) });
+  if (left) return as("left", `${LEFT_OUT} · ${left.reason}`, { pick: Boolean(left.pick), download: Boolean(left.download), unknown: Boolean(left.unknown) });
   return as("in");
 }
 
-// The foot's count line, from a current answer only.
-export function buildLine(view) {
-  if (!current(view)) return "";
-  const parts = [[view.shared, "ready"], [view.packed, "as files"], [view.excluded, "left out"]];
-  return parts.filter(([list]) => list && list.length).map(([list, words]) => `${list.length} ${words}`).join(" · ");
+// Whether a row (`now`: its rowView) has Choose a public copy… on it. Other reasons that a choice can
+// answer have it in Details only.
+export const offersCopy = (now) => now.state === "left" && now.unknown && now.pick;
+
+// Whether `view` says that there is no file: a failed read or scan, or an answer that refuses the Kit.
+export const noFile = (view) => Boolean(view && (["failed", "none"].includes(view.state) || view.scanFailed));
+
+// The mark between a row's cells: "out" (not picked), "in" (a check), "left" (a warning) or "wait"
+// (neither). `was`: the pick's mark before. A pick that was left out, or that is in no file
+// (`none`: noFile), has no check again before an answer says that it goes.
+export function rowMark(state, none, was) {
+  if (state === "out" || state === "left") return state;
+  if (state === "in" && (none || was === "left" || was === "wait")) return "wait";
+  return "in";
+}
+
+// The foot's count line: how many of `picked` (ids) the file holds. From a current answer only, and
+// only from one that speaks for every pick: one that refuses the whole Kit does not.
+export function buildLine(view, picked) {
+  if (!current(view) || !picked.length) return "";
+  const count = (list) => (list || []).filter((entry) => picked.includes(entry.item)).length;
+  const files = count(view.packed);
+  const included = count(view.shared) + files;
+  if (included + count(view.excluded) !== picked.length) return "";
+  return `${included} of ${picked.length} included${files ? ` · ${files} as files` : ""}`;
 }
 
 // One `ask()` after a burst of touches. While held (the setup is being read) none runs; release

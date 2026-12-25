@@ -16,9 +16,9 @@ function element() {
 }
 globalThis.document = { createElement: element, createElementNS: element };
 
-const { buildGroups, buildLine, bulkPress, fullWords, keepCopies, quietAsk, rowPicks, rowView, shelfCards } = await import('../../src/kitden/web/static/js/kit-build.js');
+const { buildGroups, buildLine, bulkPress, fullWords, keepCopies, noFile, offersCopy, quietAsk, rowMark, rowPicks, rowView, shelfCards } = await import('../../src/kitden/web/static/js/kit-build.js');
 const { KIT_WHY, kitCopy, kitRows, roomWords, rowButton } = await import('../../src/kitden/web/static/js/kit-draft.js');
-const { FILES_IN, fileCount, IN_FILE, LEFT_OUT } = await import('../../src/kitden/web/static/js/kit-share.js');
+const { FILES_IN, fileCount, LEFT_OUT } = await import('../../src/kitden/web/static/js/kit-share.js');
 const { itemFields } = await import('../../src/kitden/web/static/js/kits-details.js');
 
 const on = { state: 'on' };
@@ -248,11 +248,11 @@ const doc = {
   state: 'doc',
   shared: [{ item: 'a', label: 'Public copy' }],
   packed: [{ item: 'b', files: [file('SKILL.md'), file('run.sh')] }],
-  excluded: [{ item: 'c', reason: 'No public copy', download: false, pick: true }, { item: 'd', reason: 'Not on this computer', download: true, pick: false }],
+  excluded: [{ item: 'c', reason: 'Source unknown', download: false, pick: true, unknown: true }, { item: 'd', reason: 'Not on this computer', download: true, pick: false }],
 };
 const none = { state: 'none', message: 'Nothing to share', excluded: doc.excluded };
 const picks = ['a', 'b', 'c', 'd', 'e'];
-const onRow = (state, words = '', more = {}) => ({ state, words, pick: false, download: false, files: [], ...more });
+const onRow = (state, words = '', more = {}) => ({ state, words, pick: false, download: false, unknown: false, files: [], ...more });
 
 test('a row that is not picked is out, whatever the answer says', () => {
   assert.deepEqual(rowView('a', [], doc), onRow('out'));
@@ -262,13 +262,13 @@ test('a row that is not picked is out, whatever the answer says', () => {
 test('a picked row says what the current answer did with it', () => {
   assert.deepEqual(rowView('a', picks, doc), onRow('ready', 'Public copy'));
   assert.deepEqual(rowView('b', picks, doc), onRow('files', `${FILES_IN} · ${fileCount(2)}`, { files: doc.packed[0].files }));
-  assert.deepEqual(rowView('c', picks, doc), onRow('left', `${LEFT_OUT} · No public copy`, { pick: true }));
+  assert.deepEqual(rowView('c', picks, doc), onRow('left', 'Left out · Source unknown', { pick: true, unknown: true }));
   assert.deepEqual(rowView('d', picks, none), onRow('left', `${LEFT_OUT} · Not on this computer`, { download: true }));
   assert.deepEqual(rowView('e', picks, doc), onRow('in'));
 });
 
-test('a shared row the server gives no words for says it is in the file', () => {
-  assert.deepEqual(rowView('a', picks, { ...doc, shared: [{ item: 'a', label: null }] }), onRow('ready', IN_FILE));
+test('a shared row the server gives no words for names a public source', () => {
+  assert.deepEqual(rowView('a', picks, { ...doc, shared: [{ item: 'a', label: null }] }), onRow('ready', 'Public source'));
 });
 
 test('the fields in Details are the picked item\'s own', () => {
@@ -330,17 +330,69 @@ test('a picked row is only in while there is no current answer', () => {
   for (const view of waits) for (const id of ['a', 'b', 'c']) assert.deepEqual(rowView(id, picks, view), onRow('in'));
 });
 
-test('the count line leaves out a zero part', () => {
-  const line = (shared, packed, excluded) => buildLine({ state: 'doc', shared: ids(shared), packed: ids(packed), excluded: ids(excluded) });
-  assert.equal(line(4, 0, 0), '4 ready');
-  assert.equal(line(3, 2, 0), '3 ready · 2 as files');
-  assert.equal(line(3, 2, 1), '3 ready · 2 as files · 1 left out');
-  assert.equal(line(0, 0, 1), '1 left out');
-  assert.equal(buildLine({ state: 'none', excluded: [{}] }), '1 left out');
+test('the foot says how many of the picks the file holds', () => {
+  const line = (shared, packed, excluded, more = {}) => {
+    const all = ids(shared + packed + excluded);
+    const of = (from, to) => all.slice(from, to).map((item) => ({ item }));
+    return buildLine({ state: 'doc', shared: of(0, shared), packed: of(shared, shared + packed), excluded: of(shared + packed), ...more }, all);
+  };
+  assert.equal(line(3, 2, 1), '5 of 6 included · 2 as files');
+  assert.equal(line(2, 0, 0), '2 of 2 included');
+  assert.equal(line(1, 0, 17), '1 of 18 included');
+  assert.equal(line(0, 1, 0), '1 of 1 included · 1 as files');
+  assert.equal(line(0, 0, 2, { state: 'none', shared: undefined, packed: undefined }), '0 of 2 included');
+});
+
+test('there is no ratio when the answer does not speak for every pick', () => {
+  // "These items cannot be shared together.": the server lists only what it left out, or nothing.
+  const together = (excluded) => ({ state: 'none', message: 'These items cannot be shared together.', excluded });
+  assert.equal(buildLine(together([]), ['a', 'b']), '');
+  assert.equal(buildLine(together([{ item: 'a' }]), ['a', 'b']), '');
+  assert.equal(buildLine({ state: 'doc', shared: [], packed: [], excluded: [] }, []), '');
+});
+
+test('only a left-out pick with an unknown source and a choice has the button on its row', () => {
+  const left = (more) => rowView('x', ['x'], { state: 'none', excluded: [{ item: 'x', reason: 'Source unknown', download: false, pick: true, unknown: true, ...more }] });
+  assert.equal(offersCopy(left({})), true);
+  assert.equal(offersCopy(left({ pick: false })), false);
+  // Another reason a choice can answer keeps its button in Details, also with the same words.
+  assert.equal(offersCopy(left({ unknown: false })), false);
+  assert.equal(offersCopy(left({ reason: 'Other words' })), true);
+  for (const view of [null, { state: 'loading' }, { state: 'failed' }, { ...none, stale: true }]) assert.equal(offersCopy(rowView('c', picks, view)), false);
+  assert.equal(offersCopy(rowView('a', picks, doc)), false);
+  assert.equal(offersCopy(rowView('c', [], doc)), false);
+});
+
+test('the mark between the cells tells what is known of the pick', () => {
+  assert.equal(rowMark('out', false, 'left'), 'out');
+  // A fresh pick, and one that is in the file or was: a check.
+  for (const was of [undefined, 'out', 'in']) assert.equal(rowMark('in', false, was), 'in');
+  for (const state of ['ready', 'files']) for (const was of ['left', 'wait', 'in']) assert.equal(rowMark(state, false, was), 'in');
+  assert.equal(rowMark('left', false, 'in'), 'left');
+  // One that was left out is asked again: no check before the answer.
+  assert.equal(rowMark('in', false, 'left'), 'wait');
+  assert.equal(rowMark('in', false, 'wait'), 'wait');
+  // A failed read says nothing is in the file, nor does the wait after it.
+  for (const was of ['in', 'left', undefined]) assert.equal(rowMark('in', true, was), 'wait');
+});
+
+test('an answer with no file has no check on any row', () => {
+  const mark = (id, view, was) => rowMark(rowView(id, ['a', 'c'], view).state, noFile(view), was);
+  // "These items cannot be shared together.": it names no reason for the picks that clash.
+  const together = { state: 'none', message: 'These items cannot be shared together.', excluded: [] };
+  for (const was of [undefined, 'in', 'left', 'wait']) assert.equal(mark('a', together, was), 'wait');
+  // One it does leave out keeps its warning.
+  const some = { ...together, excluded: doc.excluded };
+  assert.deepEqual([mark('a', some, 'in'), mark('c', some, 'in')], ['wait', 'left']);
+  assert.equal(mark('a', { state: 'failed' }, 'in'), 'wait');
+  assert.equal(mark('a', { ...doc, stale: true, scanFailed: true }, 'in'), 'wait');
+  // The next file brings the check back; a wait for a first answer keeps it.
+  assert.equal(mark('a', doc, 'wait'), 'in');
+  for (const view of [null, { state: 'pick' }, { state: 'loading' }]) assert.equal(mark('a', view, 'in'), 'in');
 });
 
 test('there is no count line with no current answer', () => {
-  for (const view of [null, { state: 'loading' }, { state: 'failed' }, { ...doc, stale: true }]) assert.equal(buildLine(view), '');
+  for (const view of [null, { state: 'loading' }, { state: 'failed' }, { ...doc, stale: true }]) assert.equal(buildLine(view, ['a', 'b', 'c', 'd']), '');
 });
 
 // A timer moved by hand: `end()` runs the waits that are still set.

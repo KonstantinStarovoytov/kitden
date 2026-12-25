@@ -200,7 +200,13 @@ def test_export_gives_the_document_and_what_was_left_out(sender, no_network_or_i
         {"item": item["server"], "label": None},
     ]
     assert answer["excluded"] == [
-        {"item": item["private"], "reason": NO_REFERENCE, "download": False, "pick": True}
+        {
+            "item": item["private"],
+            "reason": NO_REFERENCE,
+            "download": False,
+            "pick": True,
+            "unknown": True,
+        }
     ]
     shown = made.text + caplog.text
     for marker in (MARK, PRIVATE_REPO, PRIVATE_SKILL, str(sender.home), *sender.rows.values()):
@@ -229,12 +235,24 @@ def test_an_older_install_is_downloaded_only_when_the_sender_agrees(sender, monk
     asked = export(sender, [item["lint"]], pick)
     assert asked.status_code == 422
     assert asked.json()["excluded"] == [
-        {"item": item["lint"], "reason": NOT_DOWNLOADED, "download": True, "pick": True}
+        {
+            "item": item["lint"],
+            "reason": NOT_DOWNLOADED,
+            "download": True,
+            "pick": True,
+            "unknown": False,
+        }
     ]
     assert calls == []
     # No catalog pick: nothing to download, even with a yes.
     assert export(sender, [item["lint"]], download=True).json()["excluded"] == [
-        {"item": item["lint"], "reason": NO_REFERENCE, "download": False, "pick": True}
+        {
+            "item": item["lint"],
+            "reason": NO_REFERENCE,
+            "download": False,
+            "pick": True,
+            "unknown": True,
+        }
     ]
     assert calls == []
     # With the yes: that one public copy, and the files match.
@@ -259,6 +277,7 @@ def test_a_download_that_fails_leaves_the_item_out(sender, monkeypatch):
             "reason": "Could not download this public copy",
             "download": False,
             "pick": False,
+            "unknown": False,
         }
     ]
 
@@ -281,6 +300,7 @@ def test_a_broken_answer_from_github_leaves_the_item_out(sender, monkeypatch, er
             "reason": "Could not download this public copy",
             "download": False,
             "pick": False,
+            "unknown": False,
         }
     ]
 
@@ -292,7 +312,13 @@ def test_a_download_given_once_is_not_offered_again(sender, monkeypatch):
     made = export(sender, [item["lint"]], {item["lint"]: sender.rows["lint"]}, download=True)
     assert made.status_code == 422
     assert made.json()["excluded"] == [
-        {"item": item["lint"], "reason": NOT_DOWNLOADED, "download": False, "pick": True}
+        {
+            "item": item["lint"],
+            "reason": NOT_DOWNLOADED,
+            "download": False,
+            "pick": True,
+            "unknown": False,
+        }
     ]
 
 
@@ -310,8 +336,27 @@ def test_a_wrong_pick_can_be_picked_again(sender, picked, reason):
     made = export(sender, [item["private"]], {item["private"]: key}, download=True)
     assert made.status_code == 422
     assert made.json()["excluded"] == [
-        {"item": item["private"], "reason": reason, "download": False, "pick": True}
+        {
+            "item": item["private"],
+            "reason": reason,
+            "download": False,
+            "pick": True,
+            "unknown": False,
+        }
     ]
+
+
+def test_a_source_kitden_does_not_know_has_its_words_and_a_field_of_its_own(sender):
+    """The page tells this reason by `unknown`: `pick` is true for others too."""
+    item = ids(sender.home)
+    left = export(sender, [item["private"], item["plugin"]]).json()["excluded"]
+    assert [(e["reason"], e["pick"], e["unknown"]) for e in left] == [
+        ("Source unknown", True, True),
+        ("Source unknown", True, True),
+    ]
+    wrong = {item["private"]: "b" * 24}
+    [other] = export(sender, [item["private"]], wrong).json()["excluded"]
+    assert (other["pick"], other["unknown"]) == (True, False)
 
 
 def test_nothing_to_share_is_refused_with_the_reasons(sender):
@@ -321,7 +366,13 @@ def test_nothing_to_share_is_refused_with_the_reasons(sender):
     assert made.json() == {
         "detail": "None of these items can be shared.",
         "excluded": [
-            {"item": item["private"], "reason": NO_REFERENCE, "download": False, "pick": True}
+            {
+                "item": item["private"],
+                "reason": NO_REFERENCE,
+                "download": False,
+                "pick": True,
+                "unknown": True,
+            }
         ],
     }
 
@@ -686,7 +737,13 @@ def test_the_demo_compares_the_sample_and_never_downloads(demo, monkeypatch):
     made = demo.post("/api/kits/export", json=asked, headers=POST)
     assert made.status_code == 422
     assert made.json()["excluded"] == [
-        {"item": skill.id, "reason": NOT_DOWNLOADED, "download": False, "pick": False}
+        {
+            "item": skill.id,
+            "reason": NOT_DOWNLOADED,
+            "download": False,
+            "pick": False,
+            "unknown": False,
+        }
     ]
 
 
@@ -1420,9 +1477,13 @@ def test_export_leaves_out_a_skill_with_a_secret_field(tmp_path, monkeypatch):
         made = export_files(page, [item["review"], item["private"], keys], with_files=True)
     assert made.status_code == 200, made.text
     body = made.json()
-    assert {"item": keys, "reason": kit_sources.FILES_SECRET, "download": False, "pick": False} in (
-        body["excluded"]
-    )
+    assert {
+        "item": keys,
+        "reason": kit_sources.FILES_SECRET,
+        "download": False,
+        "pick": False,
+        "unknown": False,
+    } in (body["excluded"])
     assert [p["item"] for p in body["packed"]] == [item["private"]]
     assert "sample1234" not in body["kit"] + json.dumps(body["packed"])
 
@@ -1448,9 +1509,13 @@ def test_a_mixed_export_leaves_a_padded_secret_out(tmp_path, monkeypatch, path, 
         made = export_files(page, [item["review"], item["private"], keys], with_files=True)
     assert made.status_code == 200, made.text
     body = made.json()
-    assert {"item": keys, "reason": kit_sources.FILES_SECRET, "download": False, "pick": False} in (
-        body["excluded"]
-    )
+    assert {
+        "item": keys,
+        "reason": kit_sources.FILES_SECRET,
+        "download": False,
+        "pick": False,
+        "unknown": False,
+    } in (body["excluded"])
     assert [p["item"] for p in body["packed"]] == [item["private"]]
     assert "sample1234" not in body["kit"] + json.dumps(body["packed"])
 
@@ -1474,7 +1539,13 @@ def test_export_never_returns_an_exception_text(tmp_path, monkeypatch, caplog):
         made = export_files(page, [item["review"], marked], with_files=True)
     assert made.status_code == 200, made.text
     assert made.json()["excluded"] == [
-        {"item": marked, "reason": kit_sources.FILES_LINK, "download": False, "pick": False}
+        {
+            "item": marked,
+            "reason": kit_sources.FILES_LINK,
+            "download": False,
+            "pick": False,
+            "unknown": False,
+        }
     ]
     assert made.json()["package"] is False
     assert MARK not in made.text + caplog.text

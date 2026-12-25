@@ -77,7 +77,7 @@ from kitden.views.effective import column_of, effective_view
 from kitden.views.library_map import problem_project
 
 # Why a selected item is left out. Short, and never a name, path or address.
-NO_REFERENCE = "No public reference"
+NO_REFERENCE = "Source unknown"
 CHANGED = "Changed since it was added"
 NOT_HERE = "Not in this project and client"
 NOT_SHARED = "Only skills, plugins and servers can be shared"
