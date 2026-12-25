@@ -296,7 +296,7 @@ test('the request holds ids only: the items, the picked catalog results, and a y
 });
 
 test('each answer of the export route is one state, in the server words', () => {
-  const excluded = [{ item: ids.private, reason: 'No public reference', download: false, pick: true }];
+  const excluded = [{ item: ids.private, reason: 'Source unknown', download: false, pick: true, unknown: true }];
   assert.deepEqual(shareState(made({ kit: KIT, shared: [{ item: ids.review, label: null }], excluded })), { state: 'doc', kit: KIT, shared: [{ item: ids.review, label: null }], excluded, packed: [], package: false });
   assert.deepEqual(shareState(made({ detail: 'None of these items can be shared.', excluded }, 422)), { state: 'none', message: 'None of these items can be shared.', excluded });
   assert.deepEqual(shareState(made({ detail: 'Codex is turned off in Kitden.' }, 409)), { state: 'failed', message: 'Codex is turned off in Kitden.', again: false });

@@ -80,7 +80,7 @@ export function addModes(active, online, local) {
 // one button, `label`, which hands the result to `use`; Back calls `back`. Nothing is added,
 // dragged or remembered then, and sources are not managed. `options.query` only fills the box:
 // no catalog is asked until Search, so a local name is never sent by itself. `options.title`
-// gives the panel's title.
+// gives the panel's title. `options.float`: a panel that opens now floats beside the page (openPanel).
 // The Library also gives `ready()` (waited for before any result; words when it failed), `holds(row)`
 // (the clients that have the item) and `refused(kind)` ({ client: why } in the project picked).
 export async function openDiscovery(kind = "all", options = {}) {
@@ -91,7 +91,7 @@ export async function openDiscovery(kind = "all", options = {}) {
   if (modes) body.append(modes);
   const loading = progress("Loading catalogs"); body.append(loading);
   panelState.current = { type: "discovery" };
-  openPanel([head, body]);
+  openPanel([head, body], { float: options.float });
   // Where the panel put the focus: the search box takes it only from there.
   const placed = document.activeElement;
   let data, unread;

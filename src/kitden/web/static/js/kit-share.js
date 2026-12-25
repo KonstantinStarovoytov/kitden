@@ -21,9 +21,12 @@ export const GITHUB_MANY = "Kitden will contact GitHub to download the public co
 // The notice for `count` copies to download: one yes covers them all.
 export const githubNotice = (count) => (count > 1 ? GITHUB_MANY : GITHUB);
 export const FROM_GITHUB = "Download from GitHub";
-// The ready group: what the file holds. It is local and not sent, so not "Shared".
-export const IN_FILE = "In file";
+// A reference in the file, when the server has no words of its own for it.
+export const PUBLIC_SOURCE = "Public source";
 export const LEFT_OUT = "Left out";
+// What Details add for an item whose source is unknown; the second for a skill, Include files off.
+export const NOT_MATCHED = "Kitden hasn't matched this item to a public source.";
+export const FILES_CAN = "Include files can add eligible skills as text.";
 export const NO_ITEMS = "No plugins or skills here.";
 export const NOT_LISTED = "Could not read the items.";
 export const NOT_MADE = "Could not make the Kit.";
@@ -495,7 +498,8 @@ export function linkPart(linker) {
   return { node, show };
 }
 
-// Choose a public copy…: the catalog search for `item` ({ id, kind, name }) in the panel's place.
+// Choose a public copy…: the catalog search for `item` ({ id, kind, name }) in the panel's place,
+// beside the page as Details are.
 // `back(took)` draws the caller's own panel again: with `took`, a result was chosen for an item
 // still picked, and `session.choose` follows.
 export function pickCopy({ item, session, back }) {
@@ -505,5 +509,5 @@ export function pickCopy({ item, session, back }) {
     return took ? session.choose(item.id, row.id) : shown;
   };
   const pick = { label: `Use for ${item.name}`, use, back: () => back(false) };
-  return openDiscovery(item.kind, { pick, title: PICK_TITLE, query: item.name });
+  return openDiscovery(item.kind, { pick, title: PICK_TITLE, query: item.name, float: true });
 }
