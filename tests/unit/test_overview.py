@@ -984,55 +984,81 @@ def test_a_context_read_that_fails_leaves_the_rest_of_the_overview(tmp_path, mon
     assert "counts" in answer.json()
 
 
-def test_four_cards_of_one_kind_fold_into_one_row(home, monkeypatch):
+def _copied(home, keep=0, stuck=0):
+    """Skills that Cursor loads twice: `keep` of them in Claude Code's and Cursor's folders (Claude
+    Code's copy can stay alone), `stuck` in Claude Code's and Codex's (each client needs its own,
+    so no copy can go)."""
+    (home / ".cursor").mkdir()
+    for name, count, folders in (
+        ("keep", keep, (".claude/skills", ".cursor/skills")),
+        ("stuck", stuck, (".claude/skills", ".codex/skills")),
+    ):
+        for n in range(count):
+            for place in folders:
+                skill(home / place, f"{name}-{n}", "Use when copied.")
+    return overview(build_inventory(home), None)
+
+
+def test_copies_with_no_button_fold_into_a_quiet_row(tmp_path):
+    # Eleven cards that ask for nothing were one row under Needs attention, and the lede counted it.
+    data = _copied(tmp_path, stuck=11)
+    [row] = data["cards"]
+    assert row["name"] == "11 skills load more than once"
+    assert row["line"] == "Kitden has no safe removal for these."
+    assert row["action"] == {"label": "Show", "fold": True}
+    assert row["group"] == "improve"
+    assert {(c["group"], c["action"]) for c in row["cards"]} == {("improve", None)}
+    assert len(row["cards"]) == 11
+    assert data["counts"]["attention"] == 0
+
+
+def test_copies_with_a_button_fold_into_one_attention_row(tmp_path):
     # 02-N06: 35 "Keep one…" cards came before the skill list cards. From four on, one row
     # with a count holds them. The lede counts the row once, as the page shows it (round 4, B3:
     # "21 things need your attention" stood above 3 cards).
-    from kitden.views import overview as view_module
-
-    def copies(inventory, findings):
-        return [
-            view_module._card(
-                f"d{i}", "attention", "sparkles", f"s{i}", "x", ["codex"], None, "library"
-            )
-            for i in range(5)
-        ]
-
-    monkeypatch.setattr(view_module, "_duplicates", copies)
-    data = overview(build_inventory(home), None)
-    [row] = [c for c in data["cards"] if c.get("cards")]
-    assert row["name"] == "5 skills load more than once"
-    # None of these cards has a copy to keep, so the row does not say "keep one" (round 5, P4).
-    assert row["line"] == "Open the list to see the copies."
+    data = _copied(tmp_path, keep=4)
+    [row] = data["cards"]
+    assert row["name"] == "4 skills load more than once"
+    assert row["line"] == "Each has a copy you can keep."
     assert row["action"] == {"label": "Show", "fold": True}
-    assert [c["name"] for c in row["cards"]] == [f"s{i}" for i in range(5)]
-    assert data["counts"]["attention"] == len(_cards(data, "attention"))
-    assert data["counts"]["attention"] < 5
+    assert row["group"] == "attention"
+    assert [c["name"] for c in row["cards"]] == [f"keep-{n}" for n in range(4)]
+    assert {c["action"]["label"] for c in row["cards"]} == {"Keep one…"}
+    assert data["counts"]["attention"] == 1
 
 
-def test_a_folded_row_says_keep_one_only_when_every_card_has_a_keep(home, monkeypatch):
-    from kitden.views import overview as view_module
-
-    keep = {"label": "Keep one…", "go": {"view": "library", "sel": "skill:s"}}
-
-    def copies(inventory, findings):
-        return [
-            view_module._card(
-                f"d{i}", "attention", "sparkles", f"s{i}", "x", ["codex"], keep, "library"
-            )
-            for i in range(5)
-        ]
-
-    monkeypatch.setattr(view_module, "_duplicates", copies)
-    [row] = [c for c in overview(build_inventory(home), None)["cards"] if c.get("cards")]
-    assert row["line"] == "Open the list to keep one copy of each."
+def test_copies_with_and_without_a_button_fold_apart(tmp_path):
+    data = _copied(tmp_path, keep=4, stuck=4)
+    keep, stuck = data["cards"]
+    assert (keep["group"], keep["line"]) == ("attention", "Each has a copy you can keep.")
+    assert (stuck["group"], stuck["line"]) == ("improve", "Kitden has no safe removal for these.")
+    assert [c["name"] for c in keep["cards"]] == [f"keep-{n}" for n in range(4)]
+    assert [c["name"] for c in stuck["cards"]] == [f"stuck-{n}" for n in range(4)]
+    # The page keeps a row open by its id: one row's state is not the other's.
+    assert keep["id"] != stuck["id"]
+    assert data["counts"]["attention"] == 1
 
 
-def test_three_cards_of_one_kind_stay_cards():
+def test_three_copies_of_one_group_stay_cards(tmp_path):
+    # Six copies, three in each group: neither group has enough to fold.
+    data = _copied(tmp_path, keep=3, stuck=3)
+    assert not [c for c in data["cards"] if c.get("cards")]
+    assert [c["name"] for c in data["cards"]] == [
+        *(f"keep-{n}" for n in range(3)),
+        *(f"stuck-{n}" for n in range(3)),
+    ]
+    assert data["counts"]["attention"] == 3
+
+
+def test_four_unreadable_files_fold_into_one_attention_row():
     from kitden.views.overview import _card, _fold
 
-    cards = [_card(str(i), "attention", "puzzle", "p", "x", [], None, "library") for i in range(3)]
-    assert _fold(cards, "duplicate") == cards
+    copy = {"label": "Copy path", "copy": "x"}
+    cards = [_card(str(i), "attention", "file-text", "f", "x", [], copy, None) for i in range(4)]
+    assert _fold(cards[:3], "unreadable") == cards[:3]
+    [row] = _fold(cards, "unreadable")
+    assert (row["group"], row["name"]) == ("attention", "Could not read 4 files")
+    assert row["line"] == "Items from them may be missing or wrong."
 
 
 def test_an_unreadable_file_in_a_project_names_the_project(tmp_path):

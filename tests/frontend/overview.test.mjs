@@ -246,13 +246,36 @@ test('a card shows its icon, name, line, client tiles and one button', () => {
 
 test('the copies fold opens to plain buttons; only its own Show is primary', () => {
   const inner = (id) => ({ id, group: 'attention', icon: 'sparkles', name: id, line: '2 copies of one skill load; keep one.', clients: ['cursor'], action: { label: 'Keep one…', go: { view: 'library', sel: `skill:${id}` } }, focus: { clients: ['cursor'], block: 'library' } });
-  const fold = { id: 'fold', group: 'attention', icon: 'sparkles', name: '2 skills load more than once', line: 'Open the list to keep one copy of each.', clients: ['cursor'], action: { label: 'Show', fold: true }, focus: { clients: ['cursor'], block: 'library' }, cards: [inner('a'), inner('b')] };
+  const fold = { id: 'fold', group: 'attention', icon: 'sparkles', name: '2 skills load more than once', line: 'Each has a copy you can keep.', clients: ['cursor'], action: { label: 'Show', fold: true }, focus: { clients: ['cursor'], block: 'library' }, cards: [inner('a'), inner('b')] };
   show({ ...MODEL, cards: [fold] }, { again: true });
   const toggle = cardButton('fold');
   assert.deepEqual([words(toggle), toggle.className], ['Show', 'btn primary']);
   fire(toggle, 'click');
   assert.equal(words(toggle), 'Hide');
   assert.deepEqual(['a', 'b'].map((id) => [words(cardButton(id)), cardButton(id).className]), [['Keep one…', 'btn'], ['Keep one…', 'btn']]);
+});
+
+test('copies with no button fold under Can improve, and open apart from the other fold', () => {
+  const focus = { clients: ['cursor'], block: 'library' };
+  const base = { icon: 'sparkles', clients: ['cursor'], focus };
+  const fold = (id, group, cards) => ({ ...base, id, group, name: `${id} row`, line: 'x', action: { label: 'Show', fold: true }, cards });
+  const stuck = { ...base, id: 'stuck', group: 'improve', name: 'stuck', line: 'Two copies load in Cursor.', action: null };
+  const keep = { ...base, id: 'keep', group: 'attention', name: 'keep', line: 'x', action: { label: 'Keep one…', go: { view: 'library', sel: 'skill:keep' } } };
+  const model = { ...MODEL, cards: [fold('loud', 'attention', [keep]), fold('quiet', 'improve', [stuck])] };
+  show(model, { again: true });
+  const [need, can] = byClass(main, 'ov-group');
+  const names = (section) => byClass(section, 'ov-card').map((n) => n.dataset.card);
+  assert.deepEqual([names(need), names(can)], [['loud', 'keep'], ['quiet', 'stuck']]);
+  assert.deepEqual([words(cardButton('quiet')), cardButton('quiet').className], ['Show', 'btn']);
+  const hidden = () => byClass(main, 'ov-fold-cards').map((list) => list.hidden);
+  fire(cardButton('quiet'), 'click');
+  assert.deepEqual([words(cardButton('loud')), words(cardButton('quiet'))], ['Show', 'Hide']);
+  assert.deepEqual(hidden(), [true, false]);
+  // A draw again keeps each as it was.
+  show(model, { again: true });
+  assert.deepEqual(hidden(), [true, false]);
+  fire(cardButton('quiet'), 'click');
+  assert.deepEqual(hidden(), [true, true]);
 });
 
 test('a group with no card hides its caption', async () => {
