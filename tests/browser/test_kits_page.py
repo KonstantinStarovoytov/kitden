@@ -1140,6 +1140,60 @@ def test_choosing_a_public_copy_sends_the_name_only_on_search(tab, sender):
     expect(room(tab)).to_have_text("1 ready")
 
 
+def test_a_late_catalog_leaves_the_focus_where_the_person_put_it(tab, sender):
+    searches: list = []
+    tab.on("request", lambda r: "/api/discovery/search" in r.url and searches.append(r))
+    build(tab, "review", PRIVATE_SKILL)
+    shown = details(tab, PRIVATE_SKILL)
+    box = shown.get_by_role("searchbox", name="Search catalogs")
+    sources = "**/api/discovery/sources"
+
+    def open_held() -> list:
+        held = hold(tab, sources)
+        shown.get_by_role("button", name="Choose a public copy…").click()
+        wait_held(tab, held)
+        return held
+
+    def enter_sends_nothing() -> None:
+        tab.keyboard.press("Enter")
+        tab.wait_for_timeout(500)
+        assert searches == []
+        assert not any(PRIVATE_SKILL in url for url in sender.urls)
+
+    # The person goes on to the page while the catalogs load: the focus stays there.
+    held = open_held()
+    title = key(tab, "kits:name")
+    title.focus()
+    let_go(tab, sources, held)
+    expect(box).to_have_value(PRIVATE_SKILL)
+    expect(title).to_be_focused()
+    enter_sends_nothing()
+    expect(box).to_be_visible()
+    # The same on a button of the panel itself: Enter presses that button, here Close.
+    shown.get_by_role("button", name="Back", exact=True).click()
+    held = open_held()
+    close = shown.get_by_role("button", name="Close")
+    close.focus()
+    let_go(tab, sources, held)
+    expect(box).to_have_value(PRIVATE_SKILL)
+    expect(close).to_be_focused()
+    enter_sends_nothing()
+    expect(tab.locator("#drawer.open")).to_have_count(0)
+    # The person did not move: the search box has the focus. The Enter still held from the press
+    # that opened the catalog is no search; an Enter typed in the box is.
+    shown = details(tab, PRIVATE_SKILL)
+    shown.get_by_role("button", name="Choose a public copy…").focus()
+    tab.keyboard.down("Enter")
+    expect(box).to_be_focused()
+    tab.keyboard.down("Enter")
+    tab.keyboard.up("Enter")
+    tab.wait_for_timeout(500)
+    assert searches == []
+    with tab.expect_response(lambda r: "/api/discovery/search" in r.url):
+        tab.keyboard.press("Enter")
+    assert [r.post_data_json["query"] for r in searches] == [PRIVATE_SKILL]
+
+
 def test_a_chosen_copy_reads_as_the_server_says(tab):
     build(tab, "lint")
     choose_copy(tab, "lint")

@@ -1801,7 +1801,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-194 cases with a test · 0 with no test yet.
+195 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2143,7 +2143,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 65</summary>
+<summary><b>The Kit's file</b> · 66</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2599,6 +2599,21 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 2 | Click **Search** | One search, with that name |
 | 3 | Click **Back** | The Details again, the focus on their button; the Kit was not asked for again |
 | 4 | Open the catalog again and take the skill out of the Kit | The panel closes; the Kit is asked for again with review alone and no chosen copy |
+
+</details>
+<details>
+<summary>K207. A late catalog leaves the focus where the person put it</summary>
+
+**Why:** the search box would take the focus, and the next Enter would send a private name<br>
+**Test:** `test_kits_page.py::test_a_late_catalog_leaves_the_focus_where_the_person_put_it`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K23. In the private skill's Details click **Choose a public copy…**, with the read of the catalogs held. Focus the Kit's name, let the read end, press Enter | The name is in the search box; the focus stays on the Kit's name; no search went |
+| 2 | **Back**; the same with the focus on the panel's **Close** | The focus stays on **Close**; Enter closes the panel; no search went |
+| 3 | Open the Details again; press **Choose a public copy…** with Enter and hold it | The search box has the focus; no search went |
+| 4 | Let go, press Enter | One search, with that name |
 
 </details>
 <details>

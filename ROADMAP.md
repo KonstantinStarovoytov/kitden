@@ -32,6 +32,10 @@ What Kitden does today and what comes next. Ideas and bugs:
   Cursor, and so is one that the project turns off (#411).
 - **Copies that ask for nothing leave Needs attention:** on the Overview, four or more copies with
   nothing to press fold into a row under **Can improve**, and the count leaves them out (#413).
+- **A public copy search waits for your press:** when the catalog opens late, its search box no
+  longer takes the focus from a control you moved to, and an Enter still held from the press that
+  opened it starts no search. A Kit item's name is not sent to a catalog by a key meant for
+  something else.
 
 ### 2.1.0
 
