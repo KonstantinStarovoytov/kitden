@@ -101,7 +101,7 @@ nothing from it.
   the files before you share. The name, if any, is also in the saved file's name. A Kit you build
   on the **Kits** page stays in that tab's memory only: it is not written or logged, and a reload
   ends it. The Kit file is saved only when you press **Download**, and sent only when you press
-  **Share link**.
+  **Share link** or **Update**.
 
 ## What stays on your computer
 
@@ -209,6 +209,11 @@ nothing from it.
   revision, and holds them in memory while it is open; nothing else `gh` prints is shown, and
   none of it is written to disk or logged. The link names no revision: it shows the gist's newest
   version. Your clipboard holds it after the copy. Never in the demo.
+- When you press **Update** on a Kit you shared, Kitden runs your `gh`, as you, to put the Kit file
+  and its name in the same gist. Before and after, it asks `gh` for the gist's facts and
+  `gist.githubusercontent.com` for its file, with no sign-in. **Check on GitHub** only reads the
+  same. GitHub keeps the earlier versions. Nothing of it is written to disk or logged. Never in the
+  demo.
 - When you open a Kit link, Kitden asks `gist.githubusercontent.com` for that gist's
   `kitden-kit.json`, with no sign-in. The request carries the gist's user name, id and revision
   only. If you open it with `kitden open <link>`, your shell history keeps that command, and

@@ -1859,10 +1859,15 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-mirror .kit-kept[aria-pressed=false] { padding-right: 34px; }
 .kit-mirror .kit-kept[aria-pressed=false] > :not(.mirror-plus) { opacity: 1; }
 .kit-kept > .mirror-plus { inset: 0 11px 0 auto; }
+/* A press that reaches GitHub is out: what changes the items takes no press. It dims only when the
+   wait is long enough to notice. */
+.kit-mirror :is(.mirror-cell, .kit-pick, .kit-row-choose)[aria-disabled="true"], .kit-build-foot :is(.switch, .ghost)[aria-disabled="true"] { cursor: default; opacity: .5; transition: opacity 200ms ease 300ms; }
 /* A row reached by Tab stops clear of the top bar and of the foot (--kit-foot: kits-builder.js). */
 .kit-mirror :is(button, summary, a) { scroll-margin-block: 76px calc(var(--kit-foot, 60px) + 28px); }
-/* The Kit's name is the title, edited in place; the line under it is always there. */
-.kits-name { margin-bottom: 0; }
+/* The Kit's name is the title, edited in place, with Copy link by it; the line under it is always there. */
+.kits-name { flex-wrap: nowrap; justify-content: flex-start; gap: 6px 12px; max-width: 720px; margin-bottom: 0; }
+.kits-name > .btn { flex: none; }
+@media (max-width: 640px) { .kits-name { flex-wrap: wrap; } }
 .kits-name > h1, .kits-name input { min-width: 0; max-width: 100%; }
 .kits-name input { margin: 0 0 0 -7px; padding: 0 6px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; transition: border-color var(--t-fast) ease, background-color var(--t-fast) ease; }
 .kits-name input:hover { border-color: var(--wire); }
@@ -1908,6 +1913,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-files-switch { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 12px; cursor: pointer; }
 .kit-build-foot .btn[aria-disabled="true"] { cursor: default; opacity: .5; }
 .kit-build-foot > .kit-check { padding-top: 10px; font-size: 12px; }
+.kit-build-foot > .kit-check .kit-more > * { max-width: 72ch; font-size: 11px; }
 .kit-link-fact { flex-basis: 100%; margin: -4px 0 4px; text-align: right; }
 /* An opened Kit (kits-opened.js): the Kit on the left, the client on the right. The list and its rows
    are boxes for a screen reader only. A name that does not fit wraps: it may differ at its end. */

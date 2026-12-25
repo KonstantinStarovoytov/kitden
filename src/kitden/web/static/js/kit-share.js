@@ -156,8 +156,8 @@ export function shareState(answer, base = 0) {
 // One Kit's items and its document. The items are the picks (inventory ids of the project and the
 // client), with the catalog results chosen for some of them, and the kept rows of its base: the text
 // last read from GitHub or put there. A kept row goes in every file as it was shared; a pick follows
-// the disk. `show(view)` hears each state, `rows()` that the places of the items may have changed;
-// `post` is postJson.
+// the disk. `show(view)` hears each state, `rows(moved)` that the places of the items may have changed,
+// with each item that is another one now (Map: before -> now); `post` is postJson.
 //
 // `hold` sets the place, and `addMany`, `remove` and `clear` change the items: each is one update,
 // never a request. A change of the items or a newer ask drops the document, and an answer to an older
@@ -233,12 +233,14 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
   };
   // The shared picks `back` ([id, why]) are kept items from now on.
   const goBack = (back) => {
+    const moved = new Map();
     for (const [id, why] of back) {
       const { row, data } = picked.get(id).stored;
       unpick(id);
+      moved.set(id, keptItem(base.n, row));
       kept.set(keptItem(base.n, row), { ...data, ...(why ? { why } : {}), in: true });
     }
-    if (back.length) rows();
+    if (back.length) rows(moved);
   };
   // The shared picks that a current answer leaves out, or has in the other form than they went in.
   const lost = (view) => {
@@ -389,17 +391,17 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     settle({ text, at }, found) {
       const byRow = new Map(found.map((row) => [row.row, row]));
       if ([...at.values()].some(({ row }) => !byRow.has(row))) return false;
-      const still = [];
+      const still = new Map();
       const stored = new Map();
       for (const [item, { row, serial }] of at) {
         const data = byRow.get(row);
-        if (serial === null) still.push(data);
+        if (serial === null) still.set(item, data);
         else if (picked.get(item)?.serial === serial) stored.set(item, { row, files: Boolean(data.files), data });
       }
       rebase(text, found.length);
-      kept = new Map(still.map((data) => [keptItem(base.n, data.row), { ...data, in: true }]));
+      kept = new Map([...still.values()].map((data) => [keptItem(base.n, data.row), { ...data, in: true }]));
       for (const [id, one] of picked) one.stored = stored.get(id) || null;
-      rows();
+      rows(new Map([...still].map(([item, { row }]) => [item, keptItem(base.n, row)])));
       return true;
     },
     ask: () => !frozen && ask(false),
@@ -486,126 +488,16 @@ export function saveKit(text, name = "") {
 }
 
 // Share link: the person's own gh puts the document shown into a secret gist named for the Kit
-// (kit_link.py), and the page copies its address, which shows the gist's newest version. The server
-// answers with the saved Kit and its rows, or with fixed words and help, never gh's.
+// (kit_link.py), and the page copies its address, which shows the gist's newest version. The press is
+// in kit-saved.js.
 export const SHARE_LINK = "Share link";
 export const LINK_FACT = "Sends the Kit name and contents to GitHub. Anyone with the link can read them.";
 export const LINK_COPIED = "Link copied";
 export const NOT_COPIED = "Could not copy";
 export const COPY_AGAIN = "Copy again";
 export const OPEN_GITHUB = "Open on GitHub";
-export const LINK_STALE = "A link was made for an earlier version of this Kit.";
-// The server's words for an outcome that does not prove nothing was saved (kit_link GH_UNSURE).
-const LINK_UNSURE = "Could not tell whether the link was made. Check your GitHub gists before sharing again.";
-const LINK = "/api/kits/link";
 // A gist's address, pinned to a revision or not (kits.js KIT_LINK). Anything else is not used.
 export const gistLink = (value) => (typeof value === "string" && KIT_LINK.test(value) ? value : null);
-
-// The state an answer of the link route gives: the link and the saved Kit, or the server's words with
-// its fixed help. A refusal with a link: a gist was made, but not as it should be; it is only to be
-// opened. An answer that is lost or says nothing may follow a gist that was made: LINK_UNSURE.
-export function linkState(answer) {
-  const got = (answer && answer.data) || {};
-  const link = gistLink(got.link);
-  if (link && answer.ok) return { state: "made", link, saved: got };
-  const message = answer && !answer.ok && typeof got.detail === "string" ? got.detail : LINK_UNSURE;
-  return { state: "failed", message, help: typeof got.help === "string" ? got.help : null, ...(link ? { link } : {}) };
-}
-
-// One Share link press at a time, for the document shown: `kit()` is it (null when none), `name()`
-// the Kit's name (shareSession `named`; null: no press), `post` is postJson, `copy(text)` writes the
-// clipboard. `show(view)` hears "asking", "made" (`saved`, with Link copied or Could not copy, once the copy has
-// ended), "failed", "stale" and "idle". `reset()` runs for each new view of the Kit and each other
-// name: an answer or a copy for an earlier one then copies and shows nothing but LINK_STALE, which
-// stays until the next press or `drop()`: that gist is in the person's account. For the same reason
-// a failure with a link, and LINK_UNSURE, stay until a new link is made or `drop()`; another failure
-// shows over them until the next reset. One with a link wins: its gist may be public.
-// `drop()` runs when the Kits page is left or the Kit goes: an answer or a copy still out then
-// copies and says nothing.
-// One press at a time on the page, across Kits: `linkSharing()` is the one still out (null when
-// none), and a press while it is out does nothing.
-let sharing = null;
-export const linkSharing = () => sharing;
-export function linkSession({ show, kit, name, post = postJson, copy = (text) => navigator.clipboard.writeText(text) }) {
-  let turn = 0;
-  let dropped = 0;
-  let asking = false;
-  let kept = null; // the view that a reset does not take away
-  let shown = null;
-  let link = null;
-  let saved = null;
-  const say = (view) => {
-    shown = view;
-    show(view);
-  };
-  const copied = async (mine) => {
-    let ok = false;
-    try {
-      await copy(link);
-      ok = true;
-    } catch {
-      ok = false;
-    }
-    if (mine === turn && mine > dropped) say({ state: "made", link, saved, message: ok ? LINK_COPIED : NOT_COPIED });
-  };
-  return {
-    async press() {
-      const text = kit();
-      const called = name();
-      if (sharing || text === null || called === null) return;
-      const mine = ++turn;
-      asking = true;
-      if (kept && kept.state === "stale") kept = null;
-      link = null;
-      const sent = (async () => {
-        try {
-          return await post(LINK, { text, name: called });
-        } catch {
-          return null;
-        }
-      })().finally(() => {
-        sharing = null;
-      });
-      sharing = sent;
-      say({ state: "asking" });
-      const answer = await sent;
-      asking = false;
-      if (mine <= dropped) return;
-      const view = linkState(answer);
-      if (view.state !== "made") {
-        // True of that press, whatever the Kit is now.
-        if (view.link || (view.message === LINK_UNSURE && !(kept && kept.link))) kept = view;
-        return say(view);
-      }
-      if (mine !== turn || kit() !== text || name() !== called) {
-        // The link is not for the document shown now.
-        kept = { state: "stale", message: LINK_STALE };
-        return say(kept);
-      }
-      kept = null;
-      ({ link, saved } = view);
-      return copied(mine);
-    },
-    again() {
-      return link && !asking ? copied(turn) : Promise.resolve();
-    },
-    reset() {
-      turn += 1;
-      link = null;
-      if (!asking && !(kept && shown === kept)) say(kept || { state: "idle" });
-    },
-    drop() {
-      turn += 1;
-      dropped = turn;
-      kept = null;
-      link = null;
-      say({ state: "idle" });
-    },
-    get asking() {
-      return asking;
-    },
-  };
-}
 
 // The fields the file holds for one item, under Technical details: repository, commit and folder,
 // or the registry name.
@@ -655,40 +547,6 @@ export function filesBlock(files) {
   const box = el("div", "kit-texts");
   for (const file of files) box.append(el("div", "kit-label mono", `${file.path} · ${sizeWords(file.size)}`), el("pre", "diff", file.text));
   return box;
-}
-
-// What Share link said (`show(view)`, a linkSession view): the line, Copy again and Open on GitHub,
-// and the address, or the command that helps, behind Details. A failure with a link has no Copy
-// again. The link is put in only once it has a gist address's shape.
-export function linkPart(linker) {
-  const note = el("p", "muted kit-say");
-  note.setAttribute("aria-live", "polite");
-  const copyAgain = button(COPY_AGAIN, () => linker.again(), "btn small");
-  const open = el("a", "btn small", OPEN_GITHUB);
-  open.target = "_blank";
-  open.rel = "noopener noreferrer";
-  const acts = el("div", "kit-acts");
-  acts.append(copyAgain, open);
-  const where = el("div", "mono");
-  const more = el("details", "kit-more");
-  more.append(el("summary", null, "Details"), where);
-  const node = el("div", "kit-check");
-  node.append(note, acts, more);
-  const show = (view) => {
-    const link = gistLink(view.link);
-    note.textContent = view.message || "";
-    note.classList.toggle("error", ["failed", "stale"].includes(view.state));
-    note.hidden = !note.textContent;
-    acts.hidden = !link;
-    copyAgain.hidden = view.state !== "made";
-    if (link) open.href = link;
-    else open.removeAttribute("href");
-    where.textContent = link || view.help || "";
-    more.hidden = !where.textContent;
-    more.open = false;
-    node.hidden = note.hidden && acts.hidden && more.hidden;
-  };
-  return { node, show };
 }
 
 // Choose a public copy…: the catalog search for `item` ({ id, kind, name }) in the panel's place,

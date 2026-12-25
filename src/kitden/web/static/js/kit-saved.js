@@ -19,6 +19,8 @@ export const rowCannotSend = (row) => `Item ${row} cannot be sent. Take it out.`
 export const ACCOUNT_NOW = "A new Kit will use the current GitHub account.";
 export const RUN_THIS = "Run this in your terminal, then try again.";
 export const SHARED_COPIED = "Link to shared version copied";
+export const UPDATE = "Update";
+export const COPY_LINK = "Copy link";
 export const CHECK = "Check on GitHub";
 export const COPY_COMMAND = "Copy sign-in command";
 export const KEEP_EDITING = "Keep editing";
@@ -31,12 +33,23 @@ export const NO_LOCAL = "No local changes";
 export const OTHER_FORM = "Same items, saved in another form";
 export const NEEDS_ITEM = "A Kit needs one item.";
 
+export const HISTORY = "GitHub keeps earlier versions: a file you take out can still be read there until you delete the Kit. Update replaces what is on GitHub, including a change made while it runs.";
+
 const LINK = "/api/kits/link";
-const UPDATE = "/api/kits/mine/update";
+const CHANGE = "/api/kits/mine/update";
 const OPEN = "/api/kits/mine/open";
 
 // The gist's description for a Kit's name, as the server writes it (kit_link.py description_of).
 const describe = (name) => (name ? `Kitden Kit: ${name}` : "Kitden Kit");
+
+// The day of a saved Kit's date (`updated`) in the browser's language: "Dec 22", with the year when it
+// is another one; "" when it is not known.
+export function kitDate(updated, now = new Date()) {
+  const date = new Date(updated ?? NaN);
+  if (Number.isNaN(date.getTime())) return "";
+  const year = date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" };
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric", ...year });
+}
 
 // The run that is out on this page, across Kits: a promise that ends with it, or null.
 let out = null;
@@ -236,7 +249,7 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
       if (!canUpdate(kit)) return;
       const attempt = attemptNow();
       const { account, id, revision, description } = saved;
-      await send("update", UPDATE, { account, id, revision, description, text: attempt.text, name: attempt.name }, ({ kit: got, refused }) => {
+      await send("update", CHANGE, { account, id, revision, description, text: attempt.text, name: attempt.name }, ({ kit: got, refused }) => {
         if (ofSaved(got) && whole(attempt, got.rows)) {
           keep(got, attempt.text);
           done = UPDATED;

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 
 // The Kits place: its address, and the stack that counts a Kit's items.
 const motion = { matches: false, addEventListener() {} };
@@ -49,7 +50,8 @@ globalThis.document = {
 
 const { data, hashFor, parseHash, readStarts, reload, setRenderer, state } = await import('../../src/kitden/web/static/js/store.js');
 const { stackCue, stackMark } = await import('../../src/kitden/web/static/js/kit-stack.js');
-const { renderKits } = await import('../../src/kitden/web/static/js/kits-page.js');
+const { cardNote, renderKits } = await import('../../src/kitden/web/static/js/kits-page.js');
+const { kitDate } = await import('../../src/kitden/web/static/js/kit-saved.js');
 const { showView, updateBuilder } = await import('../../src/kitden/web/static/js/kits-builder.js');
 
 test('the address names the Kits page', () => {
@@ -431,4 +433,46 @@ test('the heading is read with a kept row, and with no other', async (t) => {
   assert.ok(heading.id);
   assert.equal(read('kept:skill:elsewhere')[0], heading.id);
   assert.equal(read('other:lint').length, 1);
+});
+
+test('a date of this year and of another', () => {
+  const now = new Date(2026, 11, 25);
+  const words = (parts) => new Date(2026, 11, 22, 12).toLocaleDateString(undefined, parts);
+  assert.equal(kitDate('2026-12-22T12:00:00Z', now), words({ month: 'short', day: 'numeric' }));
+  const other = kitDate('2025-12-22T12:00:00Z', now);
+  assert.equal(other, new Date(2025, 11, 22, 12).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }));
+  assert.ok(other.includes('2025') && !kitDate('2026-12-22T12:00:00Z', now).includes('2026'));
+  assert.equal(kitDate(null, now), '');
+});
+
+test("the card's note: items, a date, changes not sent, nothing", () => {
+  const session = { items: ['a', 'b'], kit: 'FILE', named: '', attempt: () => ({ at: new Map([['a', {}], ['b', {}]]) }) };
+  const saver = (saved, more = {}) => ({ saved, pending: null, adrift: false, ...more });
+  const saved = { text: 'FILE', description: 'Kitden Kit', updated: '2020-12-22T12:00:00Z' };
+  assert.equal(cardNote({ session, saver: saver(null) }), '2 items');
+  assert.equal(cardNote({ session, saver: saver(saved) }), kitDate(saved.updated));
+  assert.equal(cardNote({ session, saver: saver({ ...saved, text: 'OLD' }) }), 'Changes not sent');
+  assert.equal(cardNote({ session: { ...session, items: [] }, saver: saver({ ...saved, text: 'OLD' }) }), 'Changes not sent');
+  assert.equal(cardNote({ session, saver: saver({ ...saved, updated: null }) }), '');
+});
+
+test('a pick that a write refused has the warning and the reason on its row', async (t) => {
+  const it = await keptKit(t, []);
+  await it.press('kits:row:other:lint');
+  showView(it.kit, { state: 'doc', kit: 'FILE', shared: [{ item: 's-lint', label: null, at: 1 }], packed: [], excluded: [], kept: [] });
+  assert.equal(it.rows()[0][2], 'Public source');
+  it.kit.session.block('s-lint', 'May hold a secret');
+  updateBuilder(it.kit);
+  assert.deepEqual([it.rows()[0], it.find('kits:more:other:lint').dataset.state, it.kit.marks.get('s-lint')], [['other:lint', true, 'May hold a secret'], 'left', 'left']);
+  assert.ok(it.text().some((words) => words.endsWith('lint cannot be sent. Take it out.')));
+  // Left out since: the answer's own reason.
+  showView(it.kit, { state: 'none', excluded: [{ item: 's-lint', reason: 'Source unknown' }], kept: [] });
+  assert.equal(it.rows()[0][2], 'Left out · Source unknown');
+});
+
+test('the page puts a gist in as text and an address only, and offers no link in the demo', () => {
+  const builder = readFileSync(new URL('../../src/kitden/web/static/js/kits-builder.js', import.meta.url), 'utf8');
+  assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(builder));
+  assert.match(builder, /link\.hidden = [^;]*data\.demo/);
+  assert.match(builder, /open\.href = gistLink\(/);
 });

@@ -9,13 +9,18 @@
 //
 // While the setup is scanned or read again the Kit's file is not asked for (quietAsk hold), and no
 // Kit starts from the rows of before: both wait until the page's own rows are read after it. An answer
-// made in a scan or after a failed one lets no file go; the next read of the setup asks again.
+// made in a scan or after a failed one lets no file go; the next read of the setup asks again. The same
+// while a press that reaches GitHub is out, or an update has no known end (kit-saved.js `paused`).
+//
+// A shared Kit stays, also with no items, until the person clears it. While it has nothing that GitHub
+// lacks, it goes with no question.
 import { getJson, query } from "./api.js";
 import { $, $$, button, el, icon, pageWaits, plural, reportError, withFocusKey } from "./dom.js";
-import { linkPart, linkSession, NO_ITEMS, NOT_LISTED, nameSeed, NO_NAME, shareSession } from "./kit-share.js";
+import { NO_ITEMS, NOT_LISTED, nameSeed, NO_NAME, shareSession } from "./kit-share.js";
 import { KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
-import { buildGroups, quietAsk, shelfCards } from "./kit-build.js";
-import { drawBuilder, keptAt, keptKey, NEW_KIT, showLink, showView, updateBuilder } from "./kits-builder.js";
+import { buildGroups, current, quietAsk, shelfCards } from "./kit-build.js";
+import { hasUnsent, kitDate, savedKit } from "./kit-saved.js";
+import { drawBuilder, keptAt, keptKey, NEW_KIT, showView, updateBuilder } from "./kits-builder.js";
 import { closeRow } from "./kits-details.js";
 import { comparedAgain, drawOpened, dropOpened, openedKit, readOpened, syncOpened } from "./kits-opened.js";
 import { CHOOSE_PROJECT, clientPill, clientsHere, fileInput, OPEN_KIT, OPEN_LINK, readKitFile, startProject, TRY_AGAIN } from "./kits.js";
@@ -28,6 +33,7 @@ import { say } from "./toast.js";
 
 const TITLE = "Kits";
 const FROM_SKILLS = "From your skills";
+const NOT_SENT = "Changes not sent";
 const KIND_MARKS = { "ui-design": "palette", "code-review": "git-pull-request", testing: "clipboard-check", docs: "book-open", automation: "cog", other: "sparkles" };
 
 // What the page is made from: the Library's rows and map of one project. `at`: the last start heard
@@ -62,9 +68,9 @@ onRead((start) => {
   if (state.view === "kits" && startProject() && !kitTrouble()) wantPlace(state.project);
 });
 
-// The rows are in: the Kit's file may be asked for again.
+// The rows are in, or a pause ended: the Kit's file may be asked for again.
 function letGo() {
-  if (!draft || !draft.quiet.waiting || !fresh(draft.project)) return;
+  if (!draft || draft.saver.paused || !draft.quiet.waiting || !fresh(draft.project)) return;
   draft.quiet.release();
   updateBuilder(draft);
 }
@@ -116,12 +122,17 @@ function showScreen(next) {
   screen = next;
   shelfTurn += 1;
 }
+// How many Kits were started on this page.
+let kits = 0;
 // What a press waits to do while Clear this Kit and switch? shows, or null.
 let waiting = null;
 // The page asked by itself (another project was picked), and said so once.
 let asked = false;
 
-const hasPicks = () => Boolean(draft) && draft.session.picked.length > 0;
+// Whether the Kit is more than an empty new one: only that goes silently, whatever was pressed.
+const alive = () => Boolean(draft) && (draft.session.items.length > 0 || Boolean(draft.saver.saved) || draft.saver.busy !== null);
+// Whether something would be lost with the Kit: it asks first. While a press is out its answer would.
+const asks = () => Boolean(draft) && (hasUnsent(draft) || draft.saver.busy !== null);
 
 function focusOn(...keys) {
   const node = keys.map((key) => withFocusKey($("#main"), key)).find(Boolean);
@@ -131,7 +142,7 @@ function focusOn(...keys) {
 function dropKit() {
   if (draft) {
     closeRow(draft);
-    draft.linker.drop();
+    draft.saver.drop();
     draft.quiet.cancel();
     draft.session.drop();
   }
@@ -154,10 +165,32 @@ function drawAgain() {
   if (document.activeElement === document.body) focusOn("kits:back");
 }
 
-// Items of `kit` may have another place.
-function drawMoved(kit) {
+// Items of `kit` may have another place, and those in `moved` are other ones now (kit-share.js `rows`).
+function drawMoved(kit, moved = []) {
+  for (const [before, now] of moved) kit.moved.set(before, now);
   afterPress(() => {
     if (draft === kit && state.view === "kits") drawAgain();
+  });
+}
+
+// What the saver of `kit` says may have changed. A pause begins with it: no file is asked for.
+function showSaved(kit) {
+  if (kit.saver.paused) kit.quiet.hold();
+  updateBuilder(kit);
+  showNote(kit);
+}
+
+// A press of `kit` is over, or its pause. The file goes with a new base: it is asked for once.
+function runEnded(kit) {
+  if (kit !== draft) return;
+  if (kit.session.kit === null && current(kit.view)) kit.view = null;
+  letGo();
+  updateBuilder(kit);
+  afterPress(() => {
+    if (kit !== draft || state.view !== "kits") return;
+    showNote(kit);
+    // The rows of a scan during the pause. A question on screen stays.
+    if (screen === "build" && !waiting && !kitTrouble()) drawAgain();
   });
 }
 
@@ -171,28 +204,31 @@ function startKit(id) {
     afterClear();
     return;
   }
-  const kit = { project, client, groups: null, leave: leaveToShelf, clear: clearKit, view: null, last: null, shown: null, differs: new Map(), drawn: null, built: null };
-  const session = shareSession({ show: (view) => showView(kit, view), rows: () => drawMoved(kit) });
-  const linker = linkSession({ show: (view) => showLink(kit, view), kit: () => session.kit, name: () => session.named });
-  Object.assign(kit, { linker, outcome: linkPart(linker) });
-  linker.reset();
-  const quiet = quietAsk({ ask: () => { if (session.items.length) session.ask(); } });
+  const kit = { number: ++kits, project, client, groups: null, leave: leaveToShelf, clear: clearKit, view: null, last: null, shown: null, differs: new Map(), moved: new Map(), drawn: null, built: null };
+  const show = (view) => {
+    showView(kit, view);
+    showNote(kit);
+  };
+  const session = shareSession({ show, rows: (moved) => drawMoved(kit, moved) });
+  const saver = savedKit({ session, show: () => showSaved(kit), ended: () => runEnded(kit) });
+  // A pause may end with the file still there: it is not made again.
+  const quiet = quietAsk({ ask: () => { if (session.items.length && session.kit === null) session.ask(); } });
   session.hold({ project, client });
   session.resetFiles();
   session.seedName(nameSeed(card ? card.label : ""));
   if (card) session.addMany(card.items);
   // A card that holds more than a Kit does has no items: the foot says at once how many fit.
   const said = card && !card.items.length ? roomWords(0) : "";
-  draft = Object.assign(kit, { session, quiet, said });
+  draft = Object.assign(kit, { session, saver, quiet, said });
   if (session.items.length) quiet.touch();
   showScreen("build");
   render();
   focusOn("kits:back");
 }
 
-// Back to the shelf. A Kit with nothing in it goes.
+// Back to the shelf. A new Kit with nothing in it goes.
 function leaveToShelf() {
-  if (!hasPicks()) dropKit();
+  if (!alive()) dropKit();
   else closeRow(draft);
   screen = "shelf";
   render();
@@ -204,13 +240,15 @@ function leaveToShelf() {
 export function leaveKits() {
   shelfTurn += 1;
   dropOpen();
-  if (draft) draft.linker.drop();
+  if (!draft) return;
+  draft.saver.leave();
+  updateBuilder(draft);
 }
 
-// Do `next`, which needs the Kit gone: at once when it holds nothing, else after the question.
+// Do `next`, which needs the Kit gone: at once when nothing would be lost, else after the question.
 function clearFirst(next) {
   if (pageWaits()) return;
-  if (!hasPicks()) {
+  if (!asks()) {
     dropKit();
     next();
     return;
@@ -293,6 +331,24 @@ const shelfGrid = (...cards) => {
   return grid;
 };
 
+// What the card of the Kit in work says under its name.
+export function cardNote(kit) {
+  const { session, saver: { saved } } = kit;
+  if (!saved) return plural(session.items.length, "item", "items");
+  return hasUnsent(kit) ? NOT_SENT : kitDate(saved.updated);
+}
+
+const resumeCard = (kit) => shelfCard({
+  key: "kits:resume", mark: "layers", label: kit.session.name.trim() || NO_NAME, note: cardNote(kit),
+  press: () => { showScreen("build"); render(); focusOn("kits:back"); },
+});
+
+// The same on the card that is there: its focus and a press on it stay.
+function showNote(kit) {
+  if (kit !== draft || screen !== "shelf" || state.view !== "kits") return;
+  withFocusKey($("#main"), "kits:resume")?.replaceChildren(...resumeCard(kit).children);
+}
+
 // The empty places of three cards, while the setup is read.
 function emptyShelf() {
   const grid = shelfGrid(...[0, 1, 2].map(() => el("span", "sk")));
@@ -330,11 +386,11 @@ function shelfNodes(project) {
 // The shelf's client pill. Another client changes the cards under it in place, so its mark can glide.
 function shelfPill(box, project) {
   const pill = clientPill({ client, key: "kits-client", focus: "kits:client", pick: (id) => {
-    const asks = hasPicks();
+    const had = alive();
     clearFirst(() => {
       client = id;
       notePlace();
-      if (asks) {
+      if (had) {
         render();
         afterClear();
       } else {
@@ -456,13 +512,7 @@ function drawShelf(main, head) {
   const pill = shelfPill(box, project);
   const some = clientsHere().length > 0;
   if (some) head.append(pill.node);
-  if (hasPicks()) {
-    const { session } = draft;
-    main.append(shelfGrid(shelfCard({
-      key: "kits:resume", mark: "layers", label: session.name.trim() || NO_NAME, note: plural(session.picked.length, "item", "items"),
-      press: () => { showScreen("build"); render(); focusOn("kits:back"); },
-    })));
-  }
+  if (alive()) main.append(shelfGrid(resumeCard(draft)));
   box.append(...shelfNodes(project));
   main.append(el("h2", null, FROM_SKILLS), box);
   // They start nothing from the rows, so they wait for no read.
@@ -473,8 +523,10 @@ function drawShelf(main, head) {
 // The one Kit's build screen, with the rows of the answer on screen.
 function drawBuild(main) {
   wantPlace(draft.project);
-  draft.groups = place.got ? groupsNow(draft.project) : null;
-  drawBuilder(main, draft, !place.got && place.failed ? failedNodes() : null);
+  // The rows of a scan wait while the Kit is paused.
+  if (!draft.saver.paused || !draft.groups) draft.groups = place.got ? groupsNow(draft.project) : null;
+  drawBuilder(main, draft, !draft.groups && place.failed ? failedNodes() : null);
+  draft.moved.clear();
 }
 
 export function renderKits(main, { again = false } = {}) {
@@ -486,7 +538,7 @@ export function renderKits(main, { again = false } = {}) {
     return null;
   }
   let trouble = kitTrouble();
-  if (trouble && !hasPicks()) {
+  if (trouble && !(trouble === "project" ? asks() : alive())) {
     dropKit();
     trouble = null;
   }
@@ -504,7 +556,7 @@ export function renderKits(main, { again = false } = {}) {
   if (trouble === "lost") instead = lostLine();
   else if (trouble || waiting) instead = question(trouble);
   if (screen === "build") {
-    if (instead) drawBuilder(main, draft, [instead]);
+    if (instead) drawBuilder(main, draft, [instead], true);
     else drawBuild(main);
     return null;
   }

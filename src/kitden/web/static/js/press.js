@@ -33,6 +33,25 @@ export function atPressStart(node, read) {
   };
 }
 
+// A press on `node` that acts once: `act()` runs only when `stands()` is not null at the click and is
+// what it was when the press began. `stands()` names what the press would do now; null: the button is
+// off. Not on the second click of a double click, and not on the release of a mouse press during
+// which a key pressed the node.
+export function actOnce(node, stands, act) {
+  const startedOn = atPressStart(node, stands);
+  let spent = false;
+  node.addEventListener("pointerdown", () => { spent = false; });
+  node.addEventListener("click", (event) => {
+    const began = startedOn();
+    const now = stands();
+    if (event.detail && spent) return;
+    if (!event.detail) spent = true;
+    if (event.detail > 1 || now === null || (began !== undefined && began !== now)) return;
+    act();
+  });
+  pressesOnce(node);
+}
+
 export function startPresses(root = window) {
   const over = () => {
     if (!pressed) return;

@@ -175,6 +175,10 @@ export function rowMark(state, none, was) {
   return "in";
 }
 
+// Whether the Kit's file is waited for (quietAsk). Not while a run or an uncertain update pauses the
+// Kit (kit-saved.js `paused`): the file on screen, if there is one, stays as it is.
+export const waits = ({ quiet, saver }) => quiet.waiting && !saver.paused;
+
 // The foot's count line: how many of `items` (ids) the file holds. From a current answer only, and
 // only from one that speaks for every item: one that refuses the whole Kit does not.
 export function buildLine(view, items) {

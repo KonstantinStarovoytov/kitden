@@ -13,7 +13,7 @@
 import { CHOOSE_COPY, fieldRow, FILE_NAME, FILES_CAN, filesBlock, kitFields, kitFileName, NOT_MATCHED, pickCopy, progress, usableName } from "./kit-share.js";
 import { $, button, el } from "./dom.js";
 import { technical } from "./details.js";
-import { current, noFile } from "./kit-build.js";
+import { current, noFile, waits } from "./kit-build.js";
 import { SCAN_FAILED } from "./kits.js";
 import { closePanel, header, isPanelOpen, openPanel, panelState, whenGone } from "./panel.js";
 
@@ -43,7 +43,7 @@ function show(kit) {
 // kit-build.js Row). `choose(id, result)` puts a public copy in the Kit for it; `look(view)` is what
 // `view` says of it (kits-builder.js viewOf).
 export function openRow(kit, item, { choose, look }) {
-  const { session, quiet } = kit;
+  const { session } = kit;
   const said = el("p", "muted kit-say");
   said.setAttribute("aria-live", "polite");
   const wait = progress("Making the Kit");
@@ -51,6 +51,7 @@ export function openRow(kit, item, { choose, look }) {
   const body = el("div", "body add-body kit-body");
   body.append(said, wait, part);
   const pick = () => {
+    if (kit.saver.paused) return undefined;
     shown.away = true;
     const back = (took) => {
       show(kit);
@@ -62,7 +63,8 @@ export function openRow(kit, item, { choose, look }) {
   };
   let drawn = null;
   const redraw = () => {
-    const view = quiet.waiting ? null : kit.view;
+    const view = waits(kit) ? null : kit.view;
+    const { paused } = kit.saver; // no file is being made
     const now = look(view);
     const kept = session.kept.get(item.id);
     const failed = view && view.state === "failed" ? view.message : "";
@@ -73,7 +75,7 @@ export function openRow(kit, item, { choose, look }) {
     if (kept?.fields) fields = [fieldRow(kept.fields)];
     const facts = now.unknown ? [NOT_MATCHED, ...(item.kind === "skill" && !session.files ? [FILES_CAN] : [])] : [];
     const file = kitFileName(usableName(session.name));
-    const next = JSON.stringify([now, failed, scanFailed, fields, facts, inFile]);
+    const next = JSON.stringify([now, failed, scanFailed, fields, facts, inFile, paused]);
     if (next === drawn) {
       // A new name changes the file's name only: Technical details stay as open as they are.
       if (inFile) [...part.querySelectorAll(".tech-row .mono")].at(-1).textContent = file;
@@ -84,13 +86,14 @@ export function openRow(kit, item, { choose, look }) {
     said.textContent = failed || scanFailed || now.words;
     said.hidden = !said.textContent;
     said.classList.toggle("error", Boolean(failed));
-    wait.hidden = now.state !== "in" || Boolean(failed || scanFailed);
+    wait.hidden = now.state !== "in" || Boolean(failed || scanFailed || paused);
     part.replaceChildren(
       ...facts.map((fact) => el("p", "muted", fact)),
       ...(now.files.length ? [filesBlock(now.files)] : []),
       ...(now.pick ? [button(CHOOSE_COPY, pick, "btn small")] : []),
       ...(inFile || fields.length ? [technical([...fields, ...(inFile ? [{ title: FILE_NAME, key: file }] : [])])] : []),
     );
+    if (now.pick && paused) part.querySelector(".btn").setAttribute("aria-disabled", "true");
     part.hidden = !part.children.length;
     if (had) body.parentElement?.focus({ preventScroll: true });
   };

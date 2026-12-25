@@ -1801,7 +1801,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-216 cases with a test · 0 with no test yet.
+233 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -1887,7 +1887,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>One Kit at a time</b> · 9</summary>
+<summary><b>One Kit at a time</b> · 11</summary>
 
 <details>
 <summary>K6. Another project asks before it clears a Kit</summary>
@@ -1942,6 +1942,33 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K1. Click **New Kit** | The title is empty |
 | 2 | Click **Kits** over the title | The shelf shows, focus on **New Kit**, no Kit card |
+
+</details>
+<details>
+<summary>K232. A shared Kit stays on the shelf</summary>
+
+**Why:** the way to update it would be lost<br>
+**Test:** `test_kits_page.py::test_a_shared_kit_stays_on_the_shelf`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217. Name it Team Kit, click **Update**, then **Kits** | Its card has the name and the date |
+| 2 | Open it, take the one item out | "A Kit needs one item."; **Update** is off |
+| 3 | Go back, open it, go back | Each time the card is there with "Changes not sent" and the focus |
+| 4 | Click **New Kit**, then **Cancel** | "Clear this Kit and switch?"; the focus is back on the card |
+
+</details>
+<details>
+<summary>K233. A shared Kit with no changes goes without a question</summary>
+
+**Why:** a question would come with nothing to lose<br>
+**Test:** `test_kits_page.py::test_a_clean_shared_kit_goes_without_a_question`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217. Click **Kits**, then **Codex** | Codex is chosen and the card is gone, with no question |
 
 </details>
 <details>
@@ -2158,7 +2185,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 86</summary>
+<summary><b>The Kit's file</b> · 101</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2735,24 +2762,9 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K208 with a fake GitHub whose `gh` cannot make gists. In acme-merger start a **New Kit** | **Share link** is off |
 | 2 | Add review and click **Share link** | The request holds the file and an empty name. "The GitHub CLI cannot make gists yet.", the command behind **Details**; **Download** is on |
-| 3 | Let the fake `gh` make gists and click **Share link** | "Link copied", **Copy again** and **Open on GitHub**; the clipboard holds the gist's address with no revision, which opens in a new tab; the gist is called "Kitden Kit", and nothing sent holds "acme-merger" |
-| 4 | Add lint | What the page said of the link is gone |
-
-</details>
-<details>
-<summary>K57. A link for an earlier Kit is not copied</summary>
-
-**Why:** a person would send a Kit they had changed since<br>
-**Test:** `test_kits_page.py::test_a_link_for_an_earlier_kit_is_not_copied`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as K56 on website with review in. Click **Share link** while GitHub does not say what the gist is | "Link copied" |
-| 2 | Click **Share link** again, hold the fake `gh`, add lint, let it answer | "A link was made for an earlier version of this Kit."; the clipboard is as before |
-| 3 | The same, but hold the export, take lint out, let `gh` answer, then let the export go | The same line, still there once **Download** is on again; the clipboard is as before |
-| 4 | The same as step 2, but go to the Library meanwhile | The clipboard is as before; nothing is said |
-| 5 | The same, but clear the Kit for another client meanwhile | The same |
+| 3 | Let the fake `gh` make gists and click **Share link** | "Link copied"; the clipboard holds the gist's address with no revision; the gist is called "Kitden Kit", and nothing sent holds "acme-merger". **Update** stands for **Share link**, off, with the focus; **Details** show the address |
+| 4 | Add lint | "Link copied" is gone |
+| 5 | Click **Copy link** | "Link to shared version copied"; the same address |
 
 </details>
 <details>
@@ -2764,11 +2776,11 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K57. Name the Kit Team Kit and click **Share link** | "Link copied"; the gist is called "Kitden Kit: Team Kit" |
-| 2 | Add a space to the name, then name it Other | The line stays, then goes with **Copy again** |
-| 3 | Click **Share link**, hold the fake `gh`, name it Third, let it answer | "A link was made for an earlier version of this Kit."; the clipboard is as before |
-| 4 | Hold the mouse down on **Share link**, change the name to Fourth, let the mouse go | Nothing is sent |
-| 5 | Click **Share link** | "Link copied"; the new gist is called "Kitden Kit: Fourth" |
+| 1 | Setup as K217 with nothing shared. Name the Kit Team Kit, click **Share link**, hold the fake `gh`, name it Other, let it answer | "Link to shared version copied"; the gist is called "Kitden Kit: Team Kit" |
+| 2 | Name it Team Kit again and click **Copy link** | "Link copied" |
+| 3 | Add a space to the name, then name it Third | The line stays, then goes |
+| 4 | Hold the mouse down on **Update**, change the name to Fourth, let the mouse go | Nothing is sent |
+| 5 | Click **Update**, then **Copy link** | The same gist is called "Kitden Kit: Fourth"; the clipboard holds the same address |
 
 </details>
 <details>
@@ -2780,7 +2792,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K57; GitHub says the new gist is public. Click **Share link** | "Another change was detected. Review on GitHub." and **Open on GitHub**; no **Copy again** |
+| 1 | Setup as K217 with nothing shared; GitHub says the new gist is public. Click **Share link** | "Another change was detected. Review on GitHub." and **Open on GitHub**; no **Copy again** |
 | 2 | Click **Rescan**, then name the Kit Other | Both stay |
 | 3 | Click **Share link** | "Link copied" |
 | 4 | Click **Rescan** | No line |
@@ -2795,8 +2807,9 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K57. Click **Share link**, then type "..." as the name | "This name cannot be used."; "Link copied" and **Copy again** go |
-| 2 | Clear the name, click **Share link**, hold the fake `gh`, type "...", let it answer | "A link was made for an earlier version of this Kit."; no **Copy again**; the clipboard is as before |
+| 1 | Setup as K217 with nothing shared. Click **Share link**, hold the fake `gh`, type "..." as the name, let it answer | "This name cannot be used."; "Link to shared version copied"; **Update** is off |
+| 2 | Clear the name and click **Copy link** | "Link copied" |
+| 3 | Type "..." again | "Link copied" goes |
 
 </details>
 <details>
@@ -2808,7 +2821,226 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K57. Name the Kit Team Kit with spaces around it and click **Share link** | The request's name is "Team Kit"; the gist is called "Kitden Kit: Team Kit" |
+| 1 | Setup as K217 with nothing shared. Name the Kit Team Kit with spaces around it and click **Share link** | The request's name is "Team Kit"; the gist is called "Kitden Kit: Team Kit" |
+
+</details>
+<details>
+<summary>K217. A changed Kit updates the same gist</summary>
+
+**Why:** each change would leave another gist and another link<br>
+**Test:** `test_kits_page.py::test_a_changed_kit_updates_the_same_gist`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with a fake GitHub. In a **New Kit** add review and click **Share link** | "1 of 1 included · Shared"; **Update** is off |
+| 2 | Turn **Include files** on, add lint and click **Update** | "2 of 2 included · 1 as files · Updated"; one gist with two versions, the newest with lint's text |
+| 3 | Click **Copy link** | The clipboard holds the same address, which gives the new text |
+| 4 | Take review out and put it back | "2 of 2 included · 1 as files · No local changes" |
+
+</details>
+<details>
+<summary>K218. An item left out keeps Update off</summary>
+
+**Why:** Update would seem to send an item that stays behind<br>
+**Test:** `test_kits_page.py::test_a_partial_share_keeps_update_off`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217, with a private skill beside review. Click **Share link** | "1 of 2 included · Shared"; **Update** is off |
+| 2 | Click **Kits** | The card says "Changes not sent" |
+| 3 | Click **Codex** | "Clear this Kit and switch?" |
+
+</details>
+<details>
+<summary>K219. A new name goes to the same gist</summary>
+
+**Why:** a rename would need another link, or read the files again<br>
+**Test:** `test_kits_page.py::test_a_rename_updates_the_gist_without_files`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217. Name the Kit Team Kit | **Update** is on; no file is asked for |
+| 2 | Click **Update** | "Updated"; the gist is called "Kitden Kit: Team Kit"; one file is asked for |
+
+</details>
+<details>
+<summary>K220. A title typed just before the press is sent</summary>
+
+**Why:** the gist would get the name before<br>
+**Test:** `test_kits_page.py::test_a_title_typed_just_before_the_press_is_sent`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In a new Kit with review type One as the name and click **Share link** at once | One gist, called "Kitden Kit: One" |
+| 2 | Type Two and click **Update** at once | One update; the gist is called "Kitden Kit: Two" |
+
+</details>
+<details>
+<summary>K221. Nothing moves while an update runs</summary>
+
+**Why:** the page would show a Kit that is not the one sent<br>
+**Test:** `test_kits_page.py::test_nothing_moves_while_an_update_runs`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217. Add lint as files, click **Update** and hold the fake `gh` | The rows, the group button, **Select all** and **Include files** are off; a press on them does nothing |
+| 2 | Add a skill on disk and rescan | Its row does not come; the focus stays on **Update** |
+| 3 | Let `gh` answer | "Updated"; the new row is there; the controls are on; the focus is still on **Update** |
+
+</details>
+<details>
+<summary>K222. The name can be typed while an update runs</summary>
+
+**Why:** typed letters or the caret would be lost<br>
+**Test:** `test_kits_page.py::test_the_name_can_be_typed_while_an_update_runs`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217. Rename it, click **Update**, hold the fake `gh`, and type in the title | The title takes the letters |
+| 2 | Let `gh` answer | The focus and the caret are where they were; the gist has the name from the press; **Update** is on |
+
+</details>
+<details>
+<summary>K223. Enter held down never writes after a check</summary>
+
+**Why:** a press that began as a check would change the gist<br>
+**Test:** `test_kits_page.py::test_a_held_enter_never_writes_after_a_check`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217. GitHub did not say what the new gist is. Add lint, then hold Enter on **Update** | Kitden only reads the gist |
+| 2 | Let Enter go and press it again | One update; "Updated" |
+| 3 | Hold the mouse down on **Update** while it is off, let a rename turn it on, let the mouse go | Nothing is sent |
+| 4 | The same with a second rename while the mouse is down | Nothing is sent |
+
+</details>
+<details>
+<summary>K224. Each press is sent once</summary>
+
+**Why:** a double click would make two gists<br>
+**Test:** `test_kits_page.py::test_each_press_is_sent_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In a new Kit with review double-click **Share link**, rename the Kit, double-click **Update** | One gist and one update |
+| 2 | The same with Enter held down | The same |
+| 3 | The same with Enter pressed while the mouse is down on the button | The same |
+
+</details>
+<details>
+<summary>K225. An item lost in a rescan stays in the shared Kit</summary>
+
+**Why:** a teammate would lose a skill that the person only moved<br>
+**Test:** `test_kits_page.py::test_an_item_lost_in_a_rescan_stays_in_the_shared_kit`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217 with review, and lint as files, shared. Delete lint's folder and rescan | lint stands under "Kept from this Kit": "Kept as shared · Not in this project and client", without the reason after one more read; the focus went with it |
+| 2 | Click its words | Its Details show its text |
+| 3 | Rename the Kit and click **Update** | The gist has the new name, and lint as it was |
+
+</details>
+<details>
+<summary>K226. A press on a row that went to its shared form takes it out</summary>
+
+**Why:** the press would put this computer's copy in<br>
+**Test:** `test_kits_page.py::test_a_press_on_a_row_that_went_to_its_shared_form_takes_it_out`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K225. Hold the mouse down on lint in the Kit while a file that may hold a secret comes into its folder | "Kept as shared" |
+| 2 | Let the mouse go | lint is out; the focus is on its cell |
+
+</details>
+<details>
+<summary>K227. A share that ends after the page was left is still this Kit</summary>
+
+**Why:** the person would share again and have two gists<br>
+**Test:** `test_kits_page.py::test_a_share_that_ends_after_the_page_was_left_is_still_this_kit`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In a new Kit with review click **Share link**, hold the fake `gh`, go to the Library, let it answer | — |
+| 2 | Go back to Kits | "1 of 1 included · Shared" and **Update**; the clipboard is as before; one gist |
+
+</details>
+<details>
+<summary>K228. A Kit cleared while it is shared says and copies nothing</summary>
+
+**Why:** a link for a Kit that is gone would come out of nowhere<br>
+**Test:** `test_kits_page.py::test_a_kit_cleared_while_it_is_shared_says_and_copies_nothing`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In a new Kit with review click **Share link**, hold the fake `gh`, go back, click **Codex** and **Clear and switch** | The card is gone |
+| 2 | Let `gh` answer | No card and no words; the clipboard is as before |
+
+</details>
+<details>
+<summary>K229. The sign-in command is copied from a button</summary>
+
+**Why:** the person would have to find and type it<br>
+**Test:** `test_kits_page.py::test_the_sign_in_command_is_copied_from_a_button`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In a new Kit with review click **Share link** while `gh` is not signed in | "The GitHub CLI is not signed in."; the command is only in **Details**, which are closed |
+| 2 | Click **Copy sign-in command** | The clipboard holds it; "Run this in your terminal, then try again." |
+| 3 | The same when the browser refuses the clipboard | "Could not copy"; **Details** open with the command |
+| 4 | Sign in and click **Share link** | **Update** shows; the button is gone |
+
+</details>
+<details>
+<summary>K230. A Kit changed on GitHub is not overwritten</summary>
+
+**Why:** someone else's change would be lost<br>
+**Test:** `test_kits_page.py::test_a_kit_changed_on_github_is_not_overwritten`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217. Change the gist on GitHub, add lint here and click **Update** | "Changed on GitHub since you opened it. No changes made."; the gist holds the other text; the Kit here is as it was |
+
+</details>
+<details>
+<summary>K231. An update that is not certain is checked first</summary>
+
+**Why:** a second press could write over what is there<br>
+**Test:** `test_kits_page.py::test_an_update_that_is_not_certain_is_checked_first`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217. Add lint and click **Update**; the fake `gh` writes and then fails | "Could not tell whether the update was saved."; the rows and **Update** are off |
+| 2 | Go to the Library and back | The same |
+| 3 | Click **Check on GitHub** while GitHub does not answer | "GitHub did not answer." comes after it; the rest is the same |
+| 4 | Click it again | "Updated"; one update in all; the focus is on **Update** |
+
+</details>
+<details>
+<summary>K234. A shared Kit in a narrow window</summary>
+
+**Why:** a button would be out of sight<br>
+**Test:** `test_kits_page.py::test_a_shared_kit_in_a_narrow_window`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217. Give it a long name. In a window 1280 px wide | **Copy link** ends where the Kit's column ends |
+| 2 | In a window 390 px wide | **Copy link**, the count, **Download** and **Update** are in the window; nothing scrolls sideways, also with **Details** open |
 
 </details>
 <details>

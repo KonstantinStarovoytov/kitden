@@ -65,6 +65,7 @@ EXAMPLE = (
 LIST = "**/api/library-list?*"
 MAP = "**/api/library-map?*"
 RESCAN = "/api/rescan"
+UPDATE = "/api/kits/mine/update"
 
 
 @contextlib.contextmanager
@@ -1688,15 +1689,15 @@ def test_share_link_copies_a_gist_address_or_says_why(browser, linker):
             share(page).click()
         assert asked.value.post_data_json == {"text": kit, "name": ""}
         expect(said(page)).to_have_text("The GitHub CLI cannot make gists yet.")
-        again = page.get_by_role("button", name="Copy again")
-        expect(again).to_be_hidden()
-        page.locator("#main .kit-check .kit-more > summary").click()
-        where = page.locator("#main .kit-check .kit-more .mono")
+        more = page.locator("#main .kit-check .kit-more")
+        where = more.locator(".mono:visible")
+        expect(where).to_have_count(0)
+        more.locator("summary").click()
         expect(where).to_have_text("gh auth refresh -h github.com -s gist")
         expect(download(page)).to_be_enabled()
         # Signed in with the scope: the link is made and copied, with no revision in it.
         with page.expect_response(lambda r: r.url.endswith(LINK)) as answer:
-            share(page).click()
+            press(page, share(page))
         ((gist, there),) = github.gists.items()
         link = f"https://gist.github.com/someone/{gist}"
         saved_kit = answer.value.json()
@@ -1707,19 +1708,61 @@ def test_share_link_copies_a_gist_address_or_says_why(browser, linker):
         assert PRIVATE_FOLDER not in str(github.runs)
         expect(said(page)).to_have_text("Link copied")
         assert page.copied() == link
-        expect(share(page)).to_be_enabled()
-        opens = page.get_by_role("link", name="Open on GitHub")
-        expect(opens).to_have_attribute("href", link)
-        expect(opens).to_have_attribute("target", "_blank")
-        page.locator("#main .kit-check .kit-more > summary").click()
+        # Update takes the place of Share link, its focus too; Download is the quiet one now.
+        expect(share(page)).to_be_hidden()
+        expect(page.get_by_text(LINK_FACT)).to_be_hidden()
+        expect(update(page)).to_be_focused()
+        expect(update(page)).to_be_disabled()
+        expect(update(page)).to_have_class(re.compile(r"\bprimary\b"))
+        expect(download(page)).not_to_have_class(re.compile(r"\bprimary\b"))
+        expect(room(page)).to_have_text("1 of 1 included · Shared")
+        # Details stay as they were left: the address now.
         expect(where).to_have_text(link)
-        again.click()
-        expect(said(page)).to_have_text("Link copied")
+        expect(more).to_contain_text("GitHub keeps earlier versions")
         assert [(url.endswith(LINK), status) for url, status in page.refused] == [(True, 409)]
-        # A change of the Kit: the link was for the file before.
+        # A change of the Kit: the link is for what was shared.
         add(page, "lint").click()
         expect(said(page)).to_be_hidden()
-        expect(again).to_be_hidden()
+        key(page, "kits:copy").click()
+        expect(said(page)).to_have_text("Link to shared version copied")
+        assert page.copied() == link
+
+
+def update(page):
+    return key(page, "kits:update")
+
+
+def shared(page, *names: str) -> None:
+    """A New Kit on website with these items, shared, and its new file there."""
+    build(page, *names)
+    share(page).click()
+    expect(said(page)).to_have_text("Link copied")
+    expect(room(page)).to_contain_text("included · Shared")
+
+
+def add_files(page) -> None:
+    """lint goes in too, as files."""
+    page.get_by_role("switch", name="Include files").click()
+    add(page, "lint").click()
+    expect(room(page)).to_have_text("2 of 2 included · 1 as files")
+    expect(update(page)).to_be_enabled()
+
+
+def held_update(page, github) -> None:
+    """A press of Update whose write waits for `let_go`."""
+    github.forget_runs()
+    github.hold("patch")
+    press(page, update(page))
+    wait_until(page, lambda: "patch" in github.names, "gh was not started")
+
+
+def only_gist(github) -> dict:
+    (gist,) = github.gists.values()
+    return gist
+
+
+def newest(gist: dict) -> str:
+    return gist["texts"][gist["versions"][0]]
 
 
 def slow_press(page, linker) -> None:
@@ -1730,7 +1773,6 @@ def slow_press(page, linker) -> None:
     share(page).click()
     wait_until(page, lambda: "create" in linker.github.names, "gh was not started")
     expect(share(page)).to_be_disabled()
-    # What the page said of the press before is gone.
     expect(said(page)).to_be_hidden()
 
 
@@ -1741,46 +1783,46 @@ def gh_answers(page, linker) -> None:
     page.wait_for_timeout(300)
 
 
-EARLIER = "A link was made for an earlier version of this Kit."
-
-
 def test_a_link_never_stands_for_an_earlier_name(browser, linker):
     """The name goes to GitHub beside the file, and a Kit of references keeps its file."""
     github = linker.github
-    names = lambda: [gist["description"] for gist in github.gists.values()]  # noqa: E731
     with clipboard_tab(browser, linker.url) as page:
         build(page, "review")
         title = key(page, "kits:name")
         title.fill("Team Kit")
-        share(page).click()
-        expect(said(page)).to_have_text("Link copied")
-        assert names() == ["Kitden Kit: Team Kit"]
+        # Renamed while gh works: the gist has the name before, and the words say so.
+        slow_press(page, linker)
+        title.fill("Other")
+        gh_answers(page, linker)
+        expect(said(page)).to_have_text("Link to shared version copied")
+        assert only_gist(github)["description"] == "Kitden Kit: Team Kit"
         link = page.copied()
-        # The same name to send: the link stands. Another one: it goes.
+        title.fill("Team Kit")
+        expect(said(page)).to_be_hidden()
+        copy = key(page, "kits:copy")
+        copy.click()
+        expect(said(page)).to_have_text("Link copied")
+        # The same name to send: the words stand. Another one: they go.
         title.fill("Team Kit ")
         page.wait_for_timeout(300)
         expect(said(page)).to_have_text("Link copied")
-        title.fill("Other")
-        expect(said(page)).to_be_hidden()
-        expect(page.get_by_role("button", name="Copy again")).to_be_hidden()
-        # Renamed while gh works: the gist has the name before.
-        slow_press(page, linker)
         title.fill("Third")
-        gh_answers(page, linker)
-        expect(said(page)).to_have_text(EARLIER)
-        assert page.copied() == link and names()[1:] == ["Kitden Kit: Other"]
+        expect(said(page)).to_be_hidden()
         # Renamed while the mouse is held down: nothing is sent.
-        expect(share(page)).to_be_enabled()
-        mouse_over(page, share(page))
+        expect(update(page)).to_be_enabled()
+        github.forget_runs()
+        mouse_over(page, update(page))
         page.mouse.down()
         title.evaluate("n => { n.value = 'Fourth'; n.dispatchEvent(new Event('input')); }")
         page.mouse.up()
         page.wait_for_timeout(500)
-        assert len(names()) == 2 and page.copied() == link
-        share(page).click()
+        assert github.names == []
+        update(page).click()
+        expect(room(page)).to_have_text("1 of 1 included · Updated")
+        assert only_gist(github)["description"] == "Kitden Kit: Fourth"
+        copy.click()
         expect(said(page)).to_have_text("Link copied")
-        assert names()[2:] == ["Kitden Kit: Fourth"] and page.copied() != link
-        assert page.refused == []
+        assert page.copied() == link and page.refused == []
 
 
 def rescan(page) -> None:
@@ -1812,12 +1854,12 @@ def test_a_gist_that_came_out_public_stays_named(browser, linker):
         key(page, "kits:name").fill("Other")
         page.wait_for_timeout(300)
         stays()
-        # A new link takes the line's place, and the line does not come back.
+        # A new gist: its link takes the line's place, and the line does not come back.
         share(page).click()
         expect(said(page)).to_have_text("Link copied")
         assert not page.copied().endswith(gist)
         rescan(page)
-        expect(said(page)).to_be_hidden()
+        expect(said(page)).to_have_text("Link copied")
         expect(opens).to_be_hidden()
         assert [status for _, status in page.refused] == [502]
 
@@ -1826,21 +1868,22 @@ def test_a_link_with_no_name_does_not_stand_under_a_refused_one(browser, linker)
     with clipboard_tab(browser, linker.url) as page:
         build(page, "review")
         title = key(page, "kits:name")
-        share(page).click()
-        expect(said(page)).to_have_text("Link copied")
-        first = page.copied()
-        title.fill("...")
-        expect(page.get_by_text("This name cannot be used.")).to_be_visible()
-        expect(said(page)).to_be_hidden()
-        expect(page.get_by_role("button", name="Copy again")).to_be_hidden()
         # Typed while gh works.
-        title.fill("")
         slow_press(page, linker)
         title.fill("...")
         gh_answers(page, linker)
-        expect(said(page)).to_have_text(EARLIER)
-        expect(page.get_by_role("button", name="Copy again")).to_be_hidden()
-        assert page.copied() == first and page.refused == []
+        expect(page.get_by_text("This name cannot be used.")).to_be_visible()
+        expect(said(page)).to_have_text("Link to shared version copied")
+        assert only_gist(linker.github)["description"] == "Kitden Kit"
+        expect(update(page)).to_be_disabled()
+        title.fill("")
+        expect(said(page)).to_be_hidden()
+        key(page, "kits:copy").click()
+        expect(said(page)).to_have_text("Link copied")
+        title.fill("...")
+        expect(said(page)).to_be_hidden()
+        expect(room(page)).to_have_text("1 of 1 included")
+        assert page.refused == []
 
 
 def test_share_link_sends_the_checked_name(browser, linker):
@@ -1856,62 +1899,459 @@ def test_share_link_sends_the_checked_name(browser, linker):
         assert page.refused == []
 
 
-def test_a_link_for_an_earlier_kit_is_not_copied(browser, linker):
+def test_a_changed_kit_updates_the_same_gist(browser, linker):
+    github = linker.github
     with clipboard_tab(browser, linker.url) as page:
-        # The clipboard holds something the test can tell: a first link, made and copied, also
-        # when GitHub does not say what the gist is.
-        linker.github.fail("facts")
-        build(page, "review")
-        share(page).click()
+        shared(page, "review")
+        expect(update(page)).to_be_disabled()
+        expect(room(page)).to_have_text("1 of 1 included · Shared")
+        link = page.copied()
+        add_files(page)
+        with page.expect_request(lambda r: r.url.endswith(UPDATE)) as sent:
+            update(page).click()
+        expect(room(page)).to_have_text("2 of 2 included · 1 as files · Updated")
+        expect(update(page)).to_be_disabled()
+        gist = only_gist(github)
+        assert len(gist["versions"]) == 2 and newest(gist) == sent.value.post_data_json["text"]
+        assert "Run lint." in newest(gist)
+        key(page, "kits:copy").click()
         expect(said(page)).to_have_text("Link copied")
-        (gist,) = linker.github.gists
-        first = page.copied()
-        assert first == f"https://gist.github.com/someone/{gist}"
+        assert page.copied() == link == f"https://gist.github.com/someone/{gist['id']}"
+        raw = f"https://gist.githubusercontent.com/someone/{gist['id']}/raw/kitden-kit.json"
+        assert github.get(raw).decode() == newest(gist)
+        # Taken out and put back: the same Kit, by other presses.
+        add(page, "review").click()
+        expect(room(page)).to_have_text("1 of 1 included · 1 as files")
+        add(page, "review").click()
+        expect(room(page)).to_have_text("2 of 2 included · 1 as files · No local changes")
+        assert page.refused == []
 
-        slow_press(page, linker)
-        add(page, "lint").click()
-        expect(room(page)).to_have_text("1 of 2 included")
-        # The file is there again, and the press is still out.
-        expect(download(page)).to_be_enabled()
-        expect(share(page)).to_be_disabled()
-        gh_answers(page, linker)
-        expect(said(page)).to_have_text(EARLIER)
-        assert page.copied() == first
 
-        # gh answers before the new file is there: the line stays when it comes.
-        slow_press(page, linker)
-        held = hold(page, f"**{EXPORT}")
-        add(page, "lint").click()
-        wait_held(page, held)
-        gh_answers(page, linker)
-        expect(said(page)).to_have_text(EARLIER)
-        let_go(page, f"**{EXPORT}", held)
-        expect(room(page)).to_have_text("1 of 1 included")
-        expect(download(page)).to_be_enabled()
-        expect(said(page)).to_have_text(EARLIER)
-        assert page.copied() == first
+def test_a_partial_share_keeps_update_off(browser, linker):
+    with clipboard_tab(browser, linker.url) as page:
+        shared(page, "review", PRIVATE_SKILL)
+        expect(room(page)).to_have_text("1 of 2 included · Shared")
+        expect(update(page)).to_be_disabled()
+        key(page, "kits:back").click()
+        expect(key(page, "kits:resume")).to_have_text("Kitden KitChanges not sent")
+        client(page, "Codex").click()
+        expect(page.locator("#main")).to_contain_text("Clear this Kit and switch?")
 
-        # The page left meanwhile, and the Kit gone meanwhile: nothing is copied or said.
+
+def client(page, name: str):
+    return (
+        page.locator("#main").get_by_role("group", name="Client").get_by_role("button", name=name)
+    )
+
+
+def test_a_rename_updates_the_gist_without_files(browser, linker):
+    with clipboard_tab(browser, linker.url) as page:
+        shared(page, "review")
+        sent = exports(page)
+        key(page, "kits:name").fill("Team Kit")
+        expect(update(page)).to_be_enabled()
+        page.wait_for_timeout(600)
+        assert sent == []
+        update(page).click()
+        expect(room(page)).to_have_text("1 of 1 included · Updated")
+        page.wait_for_timeout(600)
+        assert len(sent) == 1
+        gist = only_gist(linker.github)
+        assert gist["description"] == "Kitden Kit: Team Kit"
+        assert "Team Kit" not in newest(gist)
+
+
+def test_a_title_typed_just_before_the_press_is_sent(browser, linker):
+    github = linker.github
+    with clipboard_tab(browser, linker.url) as page:
+        build(page, "review")
+        title = key(page, "kits:name")
+        for name, button, command in (("One", share, "create"), ("Two", update, "patch")):
+            expect(download(page)).to_be_enabled()
+            box = button(page).bounding_box() or download(page).bounding_box()
+            title.fill("")
+            page.keyboard.type(name)
+            page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            wait_until(page, lambda c=command: c in github.names, "nothing was sent")
+            expect(room(page)).to_contain_text("Shared" if name == "One" else "Updated")
+            assert only_gist(github)["description"] == f"Kitden Kit: {name}"
+            assert github.names.count(command) == 1
+
+
+def test_nothing_moves_while_an_update_runs(browser, linker):
+    github = linker.github
+    with clipboard_tab(browser, linker.url) as page:
+        shared(page, "review")
+        add_files(page)
+        held_update(page, github)
+        sent = exports(page)
+        switch = page.get_by_role("switch", name="Include files")
+        controls = [add(page, "lint"), add(page, "review"), switch]
+        controls += [key(page, name) for name in ("kits:group:other", "kits:all")]
+        for control in controls:
+            expect(control).to_have_attribute("aria-disabled", "true")
+            control.evaluate("n => n.click()")
+        expect(in_kit(page)).to_have_text("2")
+        expect(switch).to_have_attribute("aria-checked", "true")
+        fresh = {"SKILL.md": "---\nname: fresh-one\ndescription: New.\n---\n"}
+        write_skill(linker.home / ".claude/skills/fresh-one", fresh)
+        with page.expect_response(MAP):
+            rescan_in_place(page)
+        page.wait_for_timeout(500)
+        expect(add(page, "fresh-one")).to_have_count(0)
+        assert sent == []
+        expect(update(page)).to_be_focused()
+        github.let_go()
+        expect(add(page, "fresh-one")).to_be_visible()
+        expect(room(page)).to_have_text("2 of 2 included · 1 as files · Updated")
+        expect(update(page)).to_be_focused()
+        for control in controls:
+            expect(control).not_to_have_attribute("aria-disabled", "true")
+        assert len(sent) == 1 and github.names.count("patch") == 1
+
+
+def test_the_name_can_be_typed_while_an_update_runs(browser, linker):
+    with clipboard_tab(browser, linker.url) as page:
+        shared(page, "review")
+        title = key(page, "kits:name")
+        title.fill("Team Kit")
+        held_update(page, linker.github)
+        title.focus()
+        page.keyboard.press("End")
+        page.keyboard.type("s here")
+        for _ in range(5):
+            page.keyboard.press("ArrowLeft")
+        expect(title).to_have_value("Team Kits here")
+        linker.github.let_go()
+        expect(update(page)).to_be_enabled()
+        expect(title).to_be_focused()
+        assert title.evaluate("n => [n.value, n.selectionStart]") == ["Team Kits here", 9]
+        assert only_gist(linker.github)["description"] == "Kitden Kit: Team Kit"
+        page.keyboard.type("!")
+        expect(title).to_have_value("Team Kits! here")
+
+
+def test_a_held_enter_never_writes_after_a_check(browser, linker):
+    github = linker.github
+    with clipboard_tab(browser, linker.url) as page:
+        # GitHub did not say what the new gist is: the first press of Update only reads it.
+        github.fail("facts")
+        shared(page, "review")
+        add_files(page)
+        github.forget_runs()
+        update(page).focus()
+        page.keyboard.down("Enter")
+        wait_until(page, lambda: "facts" in github.names, "the check was not started")
+        expect(update(page)).to_be_enabled()
+        for _ in range(5):
+            page.keyboard.down("Enter")  # the key repeats
+            page.wait_for_timeout(100)
+        assert "patch" not in github.names
+        page.keyboard.up("Enter")
+        page.keyboard.press("Enter")
+        expect(room(page)).to_contain_text("Updated")
+        assert github.names.count("patch") == 1
+
+        def holds(change) -> None:
+            """The mouse goes down on Update, `change` comes, and the mouse goes up."""
+            github.forget_runs()
+            mouse_over(page, update(page))
+            page.mouse.down()
+            change()
+            expect(update(page)).to_be_enabled()
+            page.mouse.up()
+            page.wait_for_timeout(400)
+            assert github.names == []
+
+        def rename(name: str) -> None:
+            code = "(n, name) => { n.value = name; n.dispatchEvent(new Event('input')); }"
+            with page.expect_response(lambda r: r.url.endswith(EXPORT)):
+                key(page, "kits:name").evaluate(code, name)
+
+        expect(update(page)).to_be_disabled()
+        holds(lambda: rename("On now"))
+        holds(lambda: rename("Another"))
+
+
+def test_each_press_is_sent_once(browser, linker):
+    """A double click, Enter held down, and a click with Enter under it."""
+    github = linker.github
+
+    def twice(page, node) -> None:
+        mouse_over(page, node)
+        page.mouse.dblclick(*centre(node))
+
+    def held(page, node) -> None:
+        node.focus()
+        for _ in range(4):
+            page.keyboard.down("Enter")
+        page.keyboard.up("Enter")
+
+    def both(page, node) -> None:
+        mouse_over(page, node)
+        page.mouse.down()
+        node.focus()
+        page.keyboard.press("Enter")
+        page.mouse.up()
+
+    with clipboard_tab(browser, linker.url) as page:
+        for way in (twice, held, both):
+            build(page, "review")
+            for button, command in ((share, "create"), (update, "patch")):
+                expect(button(page)).to_be_enabled()
+                github.forget_runs()
+                way(page, button(page))
+                expect(room(page)).to_contain_text("Shared" if button is share else "Updated")
+                page.wait_for_timeout(300)
+                assert github.names.count(command) == 1, (way.__name__, github.names)
+                key(page, "kits:name").fill("Team Kit")
+            key(page, "kits:back").click()
+            page.reload()
+        assert len(github.gists) == 3
+
+
+def centre(node) -> tuple[float, float]:
+    box = node.bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def test_an_item_lost_in_a_rescan_stays_in_the_shared_kit(browser, linker):
+    github = linker.github
+    with clipboard_tab(browser, linker.url) as page:
+        build(page, "review", "lint")
+        page.get_by_role("switch", name="Include files").click()
+        expect(room(page)).to_have_text("2 of 2 included · 1 as files")
+        share(page).click()
+        expect(room(page)).to_contain_text("Shared")
+        [before] = json.loads(newest(only_gist(github)))["skills"]
+        assert before["name"] == "lint"
+        add(page, "lint").focus()
+        shutil.rmtree(linker.home / ".claude/skills/lint")
+        rescan_in_place(page)
+        kept = key(page, "kits:row:kept:skill:lint")
+        expect(kept).to_have_attribute("aria-pressed", "true")
+        expect(page.get_by_role("heading", name="Kept from this Kit")).to_be_visible()
+        # The focus went with it.
+        expect(kept).to_be_focused()
+        more = key(page, "kits:more:kept:skill:lint")
+        # The reason goes at the next read of the setup, and one Rescan may be heard as two.
+        reason = r"^Kept as shared( · Not in this project and client)?$"
+        expect(more).to_have_text(re.compile(reason))
+        expect(room(page)).to_have_text("2 of 2 included · 1 as files · Shared")
+        more.click()
+        expect(panel(page).locator("pre")).to_contain_text("Run lint.")
+        panel(page).get_by_role("button", name="Close").click()
+        key(page, "kits:name").fill("Team Kit")
+        # The end of the scan may be heard only now, and its read waits while a field has the focus.
+        page.keyboard.press("Tab")
+        update(page).click()
+        expect(room(page)).to_contain_text("Updated")
+        [after] = json.loads(newest(only_gist(github)))["skills"]
+        assert after == before
+        assert only_gist(github)["description"] == "Kitden Kit: Team Kit"
+
+
+def test_a_press_on_a_row_that_went_to_its_shared_form_takes_it_out(browser, linker):
+    """lint can no longer go as it is here while the mouse is down on it: the press is for what the
+    row had, and adds no other copy."""
+    with clipboard_tab(browser, linker.url) as page:
+        build(page, "review", "lint")
+        page.get_by_role("switch", name="Include files").click()
+        expect(room(page)).to_have_text("2 of 2 included · 1 as files")
+        share(page).click()
+        expect(room(page)).to_contain_text("Shared")
+        row = add(page, "lint")
+        mouse_over(page, row)
+        page.mouse.down()
+        (linker.home / ".claude/skills/lint/notes.md").write_text(TOKEN_NOTE)
+        expect(words(page, "lint")).to_contain_text("Kept as shared")
+        expect(update(page)).to_be_disabled()
+        page.mouse.up()
+        expect(in_kit(page)).to_have_text("1")
+        expect(row).to_have_attribute("aria-pressed", "false")
+        expect(row).to_be_focused()
+
+
+def test_a_share_that_ends_after_the_page_was_left_is_still_this_kit(browser, linker):
+    with clipboard_tab(browser, linker.url) as page:
+        page.evaluate("navigator.clipboard.writeText('before')")
+        build(page, "review")
         slow_press(page, linker)
         page.get_by_role("link", name="Library", exact=True).click()
         expect(page.get_by_role("heading", name="Library", level=1)).to_be_visible()
         gh_answers(page, linker)
-        assert page.copied() == first
         page.get_by_role("link", name="Kits", exact=True).click()
-        expect(download(page)).to_be_visible()
+        expect(room(page)).to_have_text("1 of 1 included · Shared")
+        expect(update(page)).to_be_visible()
+        expect(share(page)).to_be_hidden()
         expect(said(page)).to_be_hidden()
+        assert page.copied() == "before"
+        assert len(linker.github.gists) == 1
 
+
+def test_a_kit_cleared_while_it_is_shared_says_and_copies_nothing(browser, linker):
+    with clipboard_tab(browser, linker.url) as page:
+        page.evaluate("navigator.clipboard.writeText('before')")
+        build(page, "review")
         slow_press(page, linker)
         key(page, "kits:back").click()
-        page.locator("#main").get_by_role("group", name="Client").get_by_role(
-            "button", name="Codex"
-        ).click()
+        client(page, "Codex").click()
         page.get_by_role("button", name="Clear and switch").click()
         expect(key(page, "kits:resume")).to_have_count(0)
         gh_answers(page, linker)
-        assert page.copied() == first
-        expect(page.locator("#main")).not_to_contain_text("A link was made")
+        expect(key(page, "kits:resume")).to_have_count(0)
+        assert page.copied() == "before"
+        expect(page.locator("#main")).not_to_contain_text("copied")
         assert page.refused == []
+
+
+def test_the_sign_in_command_is_copied_from_a_button(browser, linker):
+    with clipboard_tab(browser, linker.url) as page:
+        build(page, "review")
+        linker.github.fail("who", code=4, err="To get started with GitHub CLI, run: gh auth login")
+        share(page).click()
+        expect(said(page)).to_have_text("The GitHub CLI is not signed in.")
+        command = page.locator("#main .kit-check .kit-more .mono", has_text="gh auth login")
+        expect(command).to_be_hidden()
+        copy = page.get_by_role("button", name="Copy sign-in command")
+        copy.click()
+        expect(said(page)).to_have_text(
+            "The GitHub CLI is not signed in. Run this in your terminal, then try again."
+        )
+        assert page.copied() == "gh auth login"
+        expect(command).to_be_hidden()
+        # The browser refuses the clipboard: Details open, with the command to copy by hand.
+        page.evaluate("() => { navigator.clipboard.writeText = async () => { throw 0; }; }")
+        copy.click()
+        expect(said(page)).to_have_text("The GitHub CLI is not signed in. Could not copy")
+        expect(command).to_be_visible()
+        # Nothing goes on by itself; the next press shares.
+        assert linker.github.gists == {}
+        share(page).click()
+        expect(update(page)).to_be_visible()
+        expect(copy).to_be_hidden()
+
+
+def test_a_kit_changed_on_github_is_not_overwritten(browser, linker):
+    github = linker.github
+    with clipboard_tab(browser, linker.url) as page:
+        shared(page, "review")
+        gist = only_gist(github)
+        other = newest(gist).replace("skills/review", "skills/lint")
+        github.edit(gist["id"], text=other)
+        add_files(page)
+        sent = exports(page)
+        update(page).click()
+        expect(said(page)).to_have_text("Changed on GitHub since you opened it. No changes made.")
+        assert newest(only_gist(github)) == other and "patch" not in github.names
+        expect(room(page)).to_have_text("2 of 2 included · 1 as files")
+        expect(in_kit(page)).to_have_text("2")
+        page.wait_for_timeout(500)
+        assert sent == []
+        expect(add(page, "lint")).not_to_have_attribute("aria-disabled", "true")
+
+
+def test_an_update_that_is_not_certain_is_checked_first(browser, linker):
+    github = linker.github
+    with clipboard_tab(browser, linker.url) as page:
+        shared(page, "review")
+        add_files(page)
+        github.forget_runs()
+        github.fail("patch", err="boom", after=True)
+        update(page).click()
+        unsure = "Could not tell whether the update was saved."
+        expect(said(page)).to_have_text(unsure)
+
+        def paused() -> None:
+            expect(update(page)).to_be_disabled()
+            row = add(page, "lint")
+            expect(row).to_have_attribute("aria-disabled", "true")
+            row.evaluate("n => n.click()")
+            expect(in_kit(page)).to_have_text("2")
+
+        paused()
+        page.get_by_role("link", name="Library", exact=True).click()
+        expect(page.get_by_role("heading", name="Library", level=1)).to_be_visible()
+        page.get_by_role("link", name="Kits", exact=True).click()
+        expect(said(page)).to_have_text(unsure)
+        paused()
+        # A read that fails leaves all as it is; the next one says what happened.
+        check = page.get_by_role("button", name="Check on GitHub")
+        github.fail("facts", err="boom")
+        press(page, check)
+        expect(said(page)).to_have_text(f"{unsure} GitHub did not answer.")
+        expect(check).to_be_focused()
+        paused()
+        press(page, check)
+        expect(room(page)).to_have_text("2 of 2 included · 1 as files · Updated")
+        expect(check).to_be_hidden()
+        expect(update(page)).to_be_focused()
+        assert github.names.count("patch") == 1 and len(github.gists) == 1
+
+
+def test_a_shared_kit_stays_on_the_shelf(browser, linker):
+    with clipboard_tab(browser, linker.url) as page:
+        shared(page, "review")
+        key(page, "kits:name").fill("Team Kit")
+        update(page).click()
+        expect(room(page)).to_have_text("1 of 1 included · Updated")
+        resume = key(page, "kits:resume")
+        key(page, "kits:back").click()
+        date = page.evaluate(
+            "d => new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })",
+            only_gist(linker.github)["updated"],
+        )
+        expect(resume).to_have_text(f"Team Kit{date}")
+        resume.click()
+        add(page, "review").click()
+        expect(room(page)).to_have_text("A Kit needs one item.")
+        expect(update(page)).to_be_disabled()
+        for _ in range(2):
+            key(page, "kits:back").click()
+            expect(resume).to_have_text("Team KitChanges not sent")
+            expect(resume).to_be_focused()
+            resume.click()
+            expect(key(page, "kits:copy")).to_be_visible()
+        key(page, "kits:back").click()
+        key(page, "kits:new").click()
+        expect(page.locator("#main")).to_contain_text("Clear this Kit and switch?")
+        page.locator("#main").get_by_role("button", name="Cancel").click()
+        expect(resume).to_be_focused()
+
+
+def test_a_clean_shared_kit_goes_without_a_question(browser, linker):
+    with clipboard_tab(browser, linker.url) as page:
+        shared(page, "review")
+        key(page, "kits:back").click()
+        expect(key(page, "kits:resume")).to_be_visible()
+        client(page, "Codex").click()
+        expect(key(page, "kits:client")).to_have_text("Codex")
+        expect(key(page, "kits:resume")).to_have_count(0)
+        expect(page.locator("#main .kit-ask")).to_have_count(0)
+
+
+def test_a_shared_kit_in_a_narrow_window(browser, linker):
+    with clipboard_tab(browser, linker.url) as page:
+        page.set_viewport_size({"width": 390, "height": 844})
+        build(page, "review")
+        key(page, "kits:name").fill("Team Kit " + "for reviews " * 4)
+        share(page).click()
+        expect(room(page)).to_have_text("1 of 1 included · Shared")
+        # In a wide one Copy link stays over the Kit's column, also with a long name.
+        page.set_viewport_size({"width": 1280, "height": 844})
+        ends = [
+            node.bounding_box()["x"] + node.bounding_box()["width"]
+            for node in (key(page, "kits:copy"), page.locator("#main .kit-mirror"))
+        ]
+        assert ends[0] <= ends[1] + 1
+        page.set_viewport_size({"width": 390, "height": 844})
+        parts = [key(page, f"kits:{name}") for name in ("copy", "download", "update")]
+        for part in (*parts, room(page)):
+            expect(part).to_be_in_viewport(ratio=1)
+        fits(page)
+        page.locator("#main .kit-check .kit-more > summary").click()
+        fits(page)
+        expect(update(page)).to_be_in_viewport(ratio=1)
 
 
 def test_ten_quick_picks_send_one_export_request(page, demo):
@@ -2278,8 +2718,22 @@ def taken(tab) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {"download": [], "link": []}
 
     def sent(route) -> None:
-        out["link"].append(route.request.post_data_json["text"])
-        route.fulfill(json={"link": GIST_LINK})
+        sent = route.request.post_data_json
+        out["link"].append(sent["text"])
+        kit = {
+            "id": GIST_LINK.rpartition("/")[2],
+            "link": GIST_LINK,
+            "account": 1001,
+            "name": sent["name"],
+            "description": f"Kitden Kit: {sent['name']}" if sent["name"] else "Kitden Kit",
+            "updated": "2026-12-25T10:00:00Z",
+            "revision": "a" * 40,
+            "rows": [
+                {"row": n, "kind": "skill", "name": name, "files": []}
+                for n, name in enumerate(("review", "lint"), 1)
+            ],
+        }
+        route.fulfill(json=kit)
 
     tab.route(f"**{LINK}", sent)
     # The page saves a file by a click on a link of its own to the file's text.
