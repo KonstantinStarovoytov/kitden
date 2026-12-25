@@ -1702,6 +1702,13 @@ def test_linked_plugin_and_built_in_skills_do_not_travel(sandbox_a):
         half: kit_sources.FILES_LINKED,
         part: PLUGIN_PART,
     }
+    # A name that is taken is said first, also for a plugin's skill.
+    write_skill(skills / "brainstorming", {"SKILL.md": "---\nname: brainstorming\n---\nMine.\n"})
+    named = [i for i in build_inventory(home).items if i.name == "brainstorming"]
+    (mine,) = [i.id for i in named if i.client == "claude_code" and i.id != part]
+    out = pack(home, project, [mine, part])
+    assert [p.item for p in out.packed] == [mine]
+    assert reasons(out) == {part: "Another item here has this name"}
     built_in = item_id(inventory, "codex", "imagegen")
     out = pack(home, project, [built_in], client="codex")
     assert (out.packed, reasons(out)) == ((), {built_in: kit_sources.FILES_NOT_OWN})
@@ -1950,6 +1957,7 @@ def test_the_first_eligible_pick_of_a_skill_wins(sandbox_a):
         out = pack(home, project, order, files=False)
         assert out.text == export_kit([REVIEW])
         assert list(reasons(out)) == [copy]
+    assert reasons(out) == {copy: "Another item here has this name"}  # review came first
     # Nor can a copy with a secret: it keeps no place.
     token = "ghp_" + "b" * 36
     (home / ".claude/skills/review-copy/SKILL.md").write_text(md + token + "\n")

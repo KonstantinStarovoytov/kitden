@@ -20,20 +20,20 @@ from tests.browser.test_kits import (
     EXPORT,
     GIST_LINK,
     LINK,
-    REVISION,
+    PRIVATE_FOLDER,
     TOKEN_NOTE,
     client_files,
     clipboard_tab,
     exports,
     held_first,
     linker,
+    make_private_folder,
     mixed,
     refusing_tab,
     sandbox_page,
     tab_key,
     tab_to,
 )
-from tests.unit.test_kit_link import fake_gh
 from tests.unit.test_kit_sources import (
     COMMIT,
     MARK,
@@ -254,20 +254,9 @@ def test_an_empty_kit_goes_without_a_question(page, demo):
 
 def test_a_new_kit_never_takes_the_folders_name(browser, tmp_path, monkeypatch):
     """The folder's name can be private, and the Kit's name goes where the Kit goes."""
-    folder = "acme-merger"
-
-    def private_project(root, patch):
-        made = make_sandbox_a(root, patch)
-        project = made[0] / "work" / folder
-        project.mkdir()
-        edit_json(
-            made[0] / ".claude.json",
-            lambda d: d.setdefault("projects", {}).update({str(project): {}}),
-        )
-        return made
-
+    folder = PRIVATE_FOLDER
     with (
-        sandbox_page(private_project, tmp_path / "a", monkeypatch) as site,
+        sandbox_page(make_private_folder, tmp_path / "a", monkeypatch) as site,
         kits_tab(browser, site) as page,
     ):
         open_site(page, folder)
@@ -1628,8 +1617,9 @@ def said(page):
 
 
 def test_share_link_copies_a_gist_address_or_says_why(browser, linker):
+    github = linker.github
     with clipboard_tab(browser, linker.url) as page:
-        open_site(page)
+        open_site(page, PRIVATE_FOLDER)
         key(page, "kits:new").click()
         expect(share(page)).to_be_disabled()
         with page.expect_response(lambda r: r.url.endswith(EXPORT)) as made:
@@ -1637,13 +1627,12 @@ def test_share_link_copies_a_gist_address_or_says_why(browser, linker):
         kit = made.value.json()["kit"]
         expect(share(page)).to_be_enabled()
         expect(share(page)).to_have_text("Share link")
-        expect(
-            page.get_by_text("Saves to your GitHub account. Anyone with the link can read it.")
-        ).to_be_visible()
+        expect(page.get_by_text(LINK_FACT)).to_be_visible()
         # No gist scope: one fact line, the command behind Details; the file still downloads.
+        github.fail("create", err="This command requires the gist scope.")
         with page.expect_request(lambda r: r.url.endswith(LINK)) as asked:
             share(page).click()
-        assert asked.value.post_data_json == {"text": kit}
+        assert asked.value.post_data_json == {"text": kit, "name": ""}
         expect(said(page)).to_have_text("The GitHub CLI cannot make gists yet.")
         again = page.get_by_role("button", name="Copy again")
         expect(again).to_be_hidden()
@@ -1651,21 +1640,25 @@ def test_share_link_copies_a_gist_address_or_says_why(browser, linker):
         where = page.locator("#main .kit-check .kit-more .mono")
         expect(where).to_have_text("gh auth refresh -h github.com -s gist")
         expect(download(page)).to_be_enabled()
-        assert (linker.ran / "stdin").read_bytes() == kit.encode()
-        # Signed in with the scope: the link to the revision is made and copied.
-        fake_gh(linker.ran, f'echo "{GIST_LINK}"')
+        # Signed in with the scope: the link is made and copied, with no revision in it.
         with page.expect_response(lambda r: r.url.endswith(LINK)) as answer:
             share(page).click()
-        assert answer.value.json() == {"link": f"{GIST_LINK}/{REVISION}"}
+        ((gist, there),) = github.gists.items()
+        link = f"https://gist.github.com/someone/{gist}"
+        saved_kit = answer.value.json()
+        assert (saved_kit["link"], saved_kit["revision"]) == (link, there["versions"][0])
+        # The Kit has no name, and the folder's private one is nowhere.
+        assert there["description"] == "Kitden Kit"
+        assert list(there["texts"].values()) == [kit]
+        assert PRIVATE_FOLDER not in str(github.runs)
         expect(said(page)).to_have_text("Link copied")
-        assert page.copied() == f"{GIST_LINK}/{REVISION}"
+        assert page.copied() == link
         expect(share(page)).to_be_enabled()
         opens = page.get_by_role("link", name="Open on GitHub")
-        expect(opens).to_have_attribute("href", f"{GIST_LINK}/{REVISION}")
+        expect(opens).to_have_attribute("href", link)
         expect(opens).to_have_attribute("target", "_blank")
-        assert "gist create" in " ".join((linker.ran / "args").read_text().split("\0"))
         page.locator("#main .kit-check .kit-more > summary").click()
-        expect(where).to_have_text(f"{GIST_LINK}/{REVISION}")
+        expect(where).to_have_text(link)
         again.click()
         expect(said(page)).to_have_text("Link copied")
         assert [(url.endswith(LINK), status) for url, status in page.refused] == [(True, 409)]
@@ -1675,84 +1668,113 @@ def test_share_link_copies_a_gist_address_or_says_why(browser, linker):
         expect(again).to_be_hidden()
 
 
-def slow_gh(linker) -> None:
-    """The fake gh makes its gist once the file `go` is there (20 seconds at most)."""
-    wait = (
-        f'n=0; while [ ! -e "{linker.ran}/go" ] && [ $n -lt 200 ]; do sleep 0.1; n=$((n+1)); done'
-    )
-    fake_gh(linker.ran, f'{wait}; echo "{GIST_LINK}"')
-
-
-def gh_started(page, linker) -> None:
-    for _ in range(100):
-        if (linker.ran / "stdin").exists():
-            return
-        page.wait_for_timeout(100)
-    raise AssertionError("gh was not started")
+def slow_press(page, linker) -> None:
+    """A press of Share link whose gh waits for `gh_answers` before it makes the gist."""
+    linker.github.forget_runs()
+    linker.github.hold("create")
+    expect(share(page)).to_be_enabled()
+    share(page).click()
+    wait_until(page, lambda: "create" in linker.github.names, "gh was not started")
+    expect(share(page)).to_be_disabled()
+    # What the page said of the press before is gone.
+    expect(said(page)).to_be_hidden()
 
 
 def gh_answers(page, linker) -> None:
     with page.expect_response(lambda r: r.url.endswith(LINK)) as answer:
-        (linker.ran / "go").touch()
+        linker.github.let_go()
     assert answer.value.ok
     page.wait_for_timeout(300)
 
 
+EARLIER = "A link was made for an earlier version of this Kit."
+
+
+def test_a_link_never_stands_for_an_earlier_name(browser, linker):
+    """The name goes to GitHub beside the file, and a Kit of references keeps its file."""
+    github = linker.github
+    names = lambda: [gist["description"] for gist in github.gists.values()]  # noqa: E731
+    with clipboard_tab(browser, linker.url) as page:
+        build(page, "review")
+        title = key(page, "kits:name")
+        title.fill("Team Kit")
+        share(page).click()
+        expect(said(page)).to_have_text("Link copied")
+        assert names() == ["Kitden Kit: Team Kit"]
+        link = page.copied()
+        # The same name to send: the link stands. Another one: it goes.
+        title.fill("Team Kit ")
+        page.wait_for_timeout(300)
+        expect(said(page)).to_have_text("Link copied")
+        title.fill("Other")
+        expect(said(page)).to_be_hidden()
+        expect(page.get_by_role("button", name="Copy again")).to_be_hidden()
+        # Renamed while gh works: the gist has the name before.
+        slow_press(page, linker)
+        title.fill("Third")
+        gh_answers(page, linker)
+        expect(said(page)).to_have_text(EARLIER)
+        assert page.copied() == link and names()[1:] == ["Kitden Kit: Other"]
+        # Renamed while the mouse is held down: nothing is sent.
+        expect(share(page)).to_be_enabled()
+        mouse_over(page, share(page))
+        page.mouse.down()
+        title.evaluate("n => { n.value = 'Fourth'; n.dispatchEvent(new Event('input')); }")
+        page.mouse.up()
+        page.wait_for_timeout(500)
+        assert len(names()) == 2 and page.copied() == link
+        share(page).click()
+        expect(said(page)).to_have_text("Link copied")
+        assert names()[2:] == ["Kitden Kit: Fourth"] and page.copied() != link
+        assert page.refused == []
+
+
 def test_a_link_for_an_earlier_kit_is_not_copied(browser, linker):
     with clipboard_tab(browser, linker.url) as page:
-        # The clipboard holds something the test can tell: a first link, made and copied.
-        fake_gh(linker.ran, f'echo "{GIST_LINK}"', api="exit 1")
+        # The clipboard holds something the test can tell: a first link, made and copied, also
+        # when GitHub does not say what the gist is.
+        linker.github.fail("facts")
         build(page, "review")
         share(page).click()
-        expect(said(page)).to_have_text("Link copied · latest version")
-        assert page.copied() == GIST_LINK
+        expect(said(page)).to_have_text("Link copied")
+        (gist,) = linker.github.gists
+        first = page.copied()
+        assert first == f"https://gist.github.com/someone/{gist}"
 
-        def press() -> None:
-            (linker.ran / "go").unlink(missing_ok=True)
-            (linker.ran / "stdin").unlink()
-            slow_gh(linker)
-            expect(share(page)).to_be_enabled()
-            share(page).click()
-            gh_started(page, linker)
-            expect(share(page)).to_be_disabled()
-            # What the page said of the press before is gone.
-            expect(said(page)).to_be_hidden()
-
-        press()
+        slow_press(page, linker)
         add(page, "lint").click()
         expect(room(page)).to_have_text("1 of 2 included")
         # The file is there again, and the press is still out.
         expect(download(page)).to_be_enabled()
         expect(share(page)).to_be_disabled()
         gh_answers(page, linker)
-        stale = "A link was made for an earlier version of this Kit."
-        expect(said(page)).to_have_text(stale)
-        assert page.copied() == GIST_LINK
+        expect(said(page)).to_have_text(EARLIER)
+        assert page.copied() == first
 
         # gh answers before the new file is there: the line stays when it comes.
-        press()
+        slow_press(page, linker)
         held = hold(page, f"**{EXPORT}")
         add(page, "lint").click()
         wait_held(page, held)
         gh_answers(page, linker)
-        expect(said(page)).to_have_text(stale)
+        expect(said(page)).to_have_text(EARLIER)
         let_go(page, f"**{EXPORT}", held)
         expect(room(page)).to_have_text("1 of 1 included")
         expect(download(page)).to_be_enabled()
-        expect(said(page)).to_have_text(stale)
-        assert page.copied() == GIST_LINK
+        expect(said(page)).to_have_text(EARLIER)
+        assert page.copied() == first
 
         # The page left meanwhile, and the Kit gone meanwhile: nothing is copied or said.
-        press()
+        slow_press(page, linker)
         page.get_by_role("link", name="Library", exact=True).click()
         expect(page.get_by_role("heading", name="Library", level=1)).to_be_visible()
         gh_answers(page, linker)
-        assert page.copied() == GIST_LINK
+        assert page.copied() == first
         page.get_by_role("link", name="Kits", exact=True).click()
         expect(download(page)).to_be_visible()
         expect(said(page)).to_be_hidden()
 
-        press()
+        slow_press(page, linker)
         key(page, "kits:back").click()
         page.locator("#main").get_by_role("group", name="Client").get_by_role(
             "button", name="Codex"
@@ -1760,7 +1782,7 @@ def test_a_link_for_an_earlier_kit_is_not_copied(browser, linker):
         page.get_by_role("button", name="Clear and switch").click()
         expect(key(page, "kits:resume")).to_have_count(0)
         gh_answers(page, linker)
-        assert page.copied() == GIST_LINK
+        assert page.copied() == first
         expect(page.locator("#main")).not_to_contain_text("A link was made")
         assert page.refused == []
 
@@ -1845,13 +1867,13 @@ def test_a_refused_name_sends_nothing_to_github(browser, linker):
             press(page, share(page))
             page.wait_for_timeout(300)
             assert links == [], "Enter sent it"
-            assert not (linker.ran / "args").exists()
+            assert linker.github.runs == []
         # The same press sends once the name can be used.
         title.fill("Good")
         expect(share(page)).to_be_enabled()
         with page.expect_response(lambda r: r.url.endswith(LINK)):
             press(page, share(page))
-        assert len(links) == 1 and (linker.ran / "args").exists()
+        assert len(links) == 1 and linker.github.names.count("create") == 1
 
 
 def test_no_export_starts_during_a_rescan(tab):
@@ -2771,7 +2793,7 @@ def test_the_demo_builds_a_kit_and_offers_no_github_button(page, demo, tmp_path)
     assert parse_kit(text).items == (KitSkill(*PUBLIC_SKILL),)
 
 
-LINK_FACT = "Saves to your GitHub account. Anyone with the link can read it."
+LINK_FACT = "Sends the Kit name and contents to GitHub. Anyone with the link can read them."
 
 
 def slow_start(page) -> list:

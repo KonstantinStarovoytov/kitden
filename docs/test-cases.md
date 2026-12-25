@@ -1801,7 +1801,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-209 cases with a test · 0 with no test yet.
+210 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2158,7 +2158,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 79</summary>
+<summary><b>The Kit's file</b> · 80</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2718,9 +2718,9 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K22 with a fake `gh` that cannot make gists. Start a **New Kit** | **Share link** is off |
-| 2 | Add review and click **Share link** | "The GitHub CLI cannot make gists yet.", the command behind **Details**; **Download** is on |
-| 3 | Let the fake `gh` make gists and click **Share link** | "Link copied", **Copy again** and **Open on GitHub**; the clipboard holds the link to the revision, which opens in a new tab |
+| 1 | Setup as K208 with a fake GitHub whose `gh` cannot make gists. In acme-merger start a **New Kit** | **Share link** is off |
+| 2 | Add review and click **Share link** | The request holds the file and an empty name. "The GitHub CLI cannot make gists yet.", the command behind **Details**; **Download** is on |
+| 3 | Let the fake `gh` make gists and click **Share link** | "Link copied", **Copy again** and **Open on GitHub**; the clipboard holds the gist's address with no revision, which opens in a new tab; the gist is called "Kitden Kit", and nothing sent holds "acme-merger" |
 | 4 | Add lint | What the page said of the link is gone |
 
 </details>
@@ -2733,10 +2733,27 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K56, a link copied. Click **Share link**, hold the fake `gh`, add lint, let it answer | "A link was made for an earlier version of this Kit."; the clipboard is as before |
-| 2 | The same, but hold the export, take lint out, let `gh` answer, then let the export go | The same line, still there once **Download** is on again; the clipboard is as before |
-| 3 | The same as step 1, but go to the Library meanwhile | The clipboard is as before; nothing is said |
-| 4 | The same, but clear the Kit for another client meanwhile | The same |
+| 1 | Setup as K56 on website with review in. Click **Share link** while GitHub does not say what the gist is | "Link copied" |
+| 2 | Click **Share link** again, hold the fake `gh`, add lint, let it answer | "A link was made for an earlier version of this Kit."; the clipboard is as before |
+| 3 | The same, but hold the export, take lint out, let `gh` answer, then let the export go | The same line, still there once **Download** is on again; the clipboard is as before |
+| 4 | The same as step 2, but go to the Library meanwhile | The clipboard is as before; nothing is said |
+| 5 | The same, but clear the Kit for another client meanwhile | The same |
+
+</details>
+<details>
+<summary>K211. A link never stands for an earlier name</summary>
+
+**Why:** a person would send a Kit under a name they had changed<br>
+**Test:** `test_kits_page.py::test_a_link_never_stands_for_an_earlier_name`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K57. Name the Kit Team Kit and click **Share link** | "Link copied"; the gist is called "Kitden Kit: Team Kit" |
+| 2 | Add a space to the name, then name it Other | The line stays, then goes with **Copy again** |
+| 3 | Click **Share link**, hold the fake `gh`, name it Third, let it answer | "A link was made for an earlier version of this Kit."; the clipboard is as before |
+| 4 | Hold the mouse down on **Share link**, change the name to Fourth, let the mouse go | Nothing is sent |
+| 5 | Click **Share link** | "Link copied"; the new gist is called "Kitden Kit: Fourth" |
 
 </details>
 <details>

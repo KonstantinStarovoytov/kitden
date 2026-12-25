@@ -92,27 +92,40 @@ Kitden guesses this from the text and the check says so: read the files before y
 ## Share link and Update
 
 **Share link** and **Update** are the two steps where Kitden sends a person's text to another
-company. On a press of **Share link**, `POST /api/kits/link` takes the Kit file on the page and checks it again before
-anything runs: it must pass the same strict check as an opened Kit, and no name, path or text
-in it may look like a secret, by the same check that leaves a skill out of a Kit with files. A
-file made by hand is checked the same way. The check is a guess: it misses secrets it does not
-know the shape of, so read the files first. Only then does Kitden run the person's own
-`gh gist create` once, with the exact bytes on standard input, a secret gist, bound to
-github.com, without any GitHub token or debug switch from Kitden's environment, with `gh`'s usage
-reports off (`GH_TELEMETRY=false`), in a process group of its own that is stopped with its
-helpers after 60 seconds. Kitden never reads or keeps a token and never tries again by itself.
-Of what `gh` prints, it shows only the gist's address, once it has a gist address's shape;
-nothing else `gh` prints is shown, kept or logged. An outcome that does not prove nothing was
-sent (an unknown failure, an output cut at its limit, a file not taken whole, a lost answer)
-says to check your gists before trying again. One run at a time, and the page sends no other
+company. On a press of **Share link**, `POST /api/kits/link` takes the Kit file on the page and the
+Kit's name, and checks them again before anything runs. Every text that leaves passes the same four
+checks, also a file made by hand:
+
+1. It is a Kit, by the same strict check as an opened one.
+2. The name is one Kitden allows, does not look like a secret, and is the file's own when the file
+   has one.
+3. No name, path or text in it looks like a secret.
+4. No skill in it uses files outside its own folder.
+
+The secret check is a guess: it misses secrets it does not know the shape of, so read the files
+first. Only then does Kitden ask the person's own `gh` which account is signed in, and run
+`gh gist create` once: the exact bytes on standard input, a secret gist, the Kit's name in its
+description. After it, `gh` says what the gist is now, and Kitden reads its file back with no
+sign-in. When one of these reads fails, the page still gets the link, and nothing is made twice.
+When GitHub says that the gist is public or another account's, the page says so and does not copy
+the link.
+
+Each `gh` run is bound to github.com, without any GitHub token or debug switch from Kitden's
+environment, with `gh`'s usage reports off (`GH_TELEMETRY=false`), in a process group of its own
+that is stopped with its helpers after a time limit (60 seconds for a write). Kitden never reads or
+keeps a token and never tries a write again by itself. Of what `gh` prints it uses only values of a
+checked shape. **Share link**, **Update** and opening your own Kit again give the page the gist's
+address, which holds your login, and the account's number, the description, the date and the
+revision. Nothing else `gh` prints is shown, kept or logged. An outcome that does not prove nothing
+was sent (an unknown failure, an output cut at its limit, a file not taken whole, a lost answer)
+says to check your gists before sharing again. One run at a time, and the page sends no other
 press while one is out, also for another Kit; never in the demo.
 
 **Update** sends the new text and name into the gist you already shared (`POST
-/api/kits/mine/update`). Before it, `POST /api/kits/mine/open` reads the gist and its text and
-changes nothing. An update goes in this order, and stops at the first thing that is not right:
+/api/kits/mine/update`). `POST /api/kits/mine/open` is for a press of its own: it only reads the
+gist and its text. An update goes in this order, and stops at the first thing that is not right:
 
-1. The new text and name pass the same checks as above, and no skill in it may use files outside
-   its own folder. No `gh` has run yet.
+1. The new text and name pass the four checks above. No `gh` has run yet.
 2. `gh` says which account is signed in. It must be the one the Kit was shared from.
 3. Kitden reads the old text, at the version the page holds, with no sign-in. It must be a Kit.
 4. `gh` says what the gist is now. It must be yours, secret, with one Kit file and nothing else,

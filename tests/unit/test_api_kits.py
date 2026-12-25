@@ -45,7 +45,6 @@ from kitden.kit_link import (
     GH_MISSING,
     GH_SIGNED_OUT,
     GH_UNSURE,
-    LINK_SECRET,
 )
 from kitden.kits import KitPlugin, KitServer, KitSkill, compare_kit, export_kit, parse_kit
 from kitden.model import ItemKind, Scope
@@ -2153,6 +2152,10 @@ def test_bad_base_and_keep_are_refused(sender, picks, fields, status):
     made = export_files(sender, items, **fields)
     assert made.status_code == status, made.text
     assert MARK not in made.text
+    if status == 400:
+        counts = not fields or fields.get("base") == FIFTY
+        words = "Choose 1 to 50 items to share." if counts else "The request is not valid."
+        assert made.json() == {"detail": words}
     if status == 422:
         with pytest.raises(ValueError) as said:
             read_kit_document(fields["base"])
@@ -2199,8 +2202,8 @@ def found_gh(script: Path):
     return lambda name, home: str(script) if name == "gh" and script.exists() else None
 
 
-def link(page, text) -> object:
-    return page.post("/api/kits/link", json={"text": text}, headers=POST)
+def link(page, text, name="Code review", **more) -> object:
+    return page.post("/api/kits/link", json={"text": text, "name": name, **more}, headers=POST)
 
 
 @pytest.mark.parametrize(
@@ -2216,71 +2219,122 @@ def link(page, text) -> object:
 def test_link_refuses_a_document_with_a_secret(linker, name, files):
     fake_gh(linker.ran, 'echo "https://gist.github.com/someone/0123456789abcdef0123"')
     text = package_text(packed(name, files))
-    made = link(linker, text)
-    assert (made.status_code, made.json()) == (422, {"detail": LINK_SECRET})
-    assert not (linker.ran / "args").exists()  # gh never ran
+    made = link(linker, text, "")
+    called = "notes" if name == "notes" else "Item 1"  # a name that is the secret is not said
+    assert (made.status_code, made.json()) == (
+        422,
+        {
+            "detail": f"{called} cannot be sent. Take it out.",
+            "state": "blocked",
+            "row": 1,
+            "reason": "May hold a secret",
+        },
+    )
+    assert not any((linker.ran / f).exists() for f in ("who-args", "args"))  # gh never ran
 
 
-def test_link_route(linker, tmp_path, caplog):
-    # Not a string, or not a Kit: refused before gh.
-    for value in (None, 7, ["a"], {"version": 1}):
-        assert link(linker, value).status_code == 400
-    assert (
-        linker.post("/api/kits/link", json={"text": "{}", "x": 1}, headers=POST).status_code == 400
+def test_link_takes_only_create_fields(mine):
+    def ask(body: dict) -> tuple[int, dict]:
+        made = mine.post("/api/kits/link", json=body, headers=POST)
+        return made.status_code, made.json()
+
+    whole = {"text": MIXED, "name": "Code review"}
+    bad = (400, {"detail": "The request is not valid."})
+    # An update sent here fails: a share always makes a new gist.
+    for more in ({"revision": "a" * 40}, {"id": mine.held["id"]}, {"description": "Kitden Kit"},
+                 *({"account": value} for value in (None, True, 0, -1, 1.0, "1001", [1001])),
+                 *({"name": value} for value in (None, 7, True, ["A"])),
+                 *({"text": value} for value in (None, 7, ["a"], {"version": 1}))):  # fmt: skip
+        assert ask({**whole, **more}) == bad, more
+    for field in whole:
+        assert ask({key: value for key, value in whole.items() if key != field}) == bad, field
+    # A name that is text, but refused by the rule or not the file's.
+    for name in ("...", "a" * 61, "A\u202e", "sk-" + "a" * 20, "Other", ""):
+        assert ask({**whole, "name": name}) == (
+            422,
+            {"detail": "This name cannot be used.", "state": "blocked"},
+        ), name
+    assert mine.github.runs == [] and mine.github.raw_reads == []
+
+
+def test_link_route(mine, monkeypatch, caplog):
+    github = mine.github
+
+    def ask(**more) -> tuple[int, dict]:
+        made = link(mine, MIXED, **more)
+        return made.status_code, made.json()
+
+    # Not a Kit: the reader's words, before gh.
+    made = link(mine, '{"version": 2}')
+    assert made.status_code == 422 and set(made.json()) == {"detail", "state"}
+    assert github.runs == []
+    # Made: the exact text; the saved Kit and its rows.
+    before = set(github.gists)
+    status, saved = ask(account=1001)
+    (made_id,) = set(github.gists) - before
+    gist = github.gists[made_id]
+    assert (status, saved) == (200, {
+        "id": made_id,
+        "link": f"https://gist.github.com/someone/{made_id}",
+        "account": 1001,
+        "name": "Code review",
+        "description": "Kitden Kit: Code review",
+        "updated": gist["updated"],
+        "revision": gist["versions"][0],
+        "rows": rows_answer(read_kit_document(MIXED)),
+    })  # fmt: skip
+    assert list(gist["texts"].values()) == [MIXED]
+    # A read that fails after it: the gist is there all the same.
+    github.fail("facts", err="zq-gh-noise")
+    status, saved = ask()
+    assert (status, saved["revision"], saved["updated"]) == (200, None, None)
+    assert saved["id"] in github.gists
+    # Each refusal. gh's words never come back.
+    github.fail("create", code=4, err="zq-gh-noise")
+    assert ask() == (
+        409, {"detail": GH_SIGNED_OUT, "state": "sign_in", "help": "gh auth login"},
+    )  # fmt: skip
+    unsure = (
+        "Could not tell whether the link was made. Check your GitHub gists before sharing again."
     )
-    made = link(linker, '{"version": 2}')
-    assert made.status_code == 422 and set(made.json()) == {"detail"}
-    # No gh here.
-    made = link(linker, MIXED)
-    assert (made.status_code, made.json()) == (
-        409,
-        {"detail": GH_MISSING, "help": "https://cli.github.com"},
-    )
-    # Made: the exact text on gh's standard input; the link pinned to its revision.
-    fake_gh(linker.ran, f'echo "zq-gh-noise" >&2\necho "{GIST_LINK}"')
-    made = link(linker, MIXED)
-    assert (made.status_code, made.json()) == (200, {"link": f"{GIST_LINK}/{'a' * 40}"})
-    assert (linker.ran / "stdin").read_bytes() == MIXED.encode()
-    assert "Kitden Kit: Code review" in (linker.ran / "args").read_text()
-    # gh signed out; another failure; an odd answer. gh's words never come back.
-    fake_gh(linker.ran, 'echo "zq-gh-noise" >&2; exit 4')
-    made = link(linker, MIXED)
-    assert (made.status_code, made.json()) == (
-        409,
-        {"detail": GH_SIGNED_OUT, "help": "gh auth login"},
-    )
-    fake_gh(linker.ran, 'echo "zq-gh-noise" >&2; exit 1')
-    made = link(linker, MIXED)
-    assert (made.status_code, made.json()) == (502, {"detail": GH_UNSURE})
-    fake_gh(linker.ran, "echo https://example.com/x")
-    made = link(linker, MIXED)
-    assert (made.status_code, made.json()) == (502, {"detail": GH_UNSURE})
-    assert "zq-gh-noise" not in caplog.text
+    for ends in ({"err": "zq-gh-noise"}, {"code": 0, "out": "https://example.com/x"}):
+        github.fail("create", **ends)
+        assert ask() == (502, {"detail": unsure, "state": "unsure"})
+    assert unsure == GH_UNSURE
+    github.before("facts", public=True)
+    before = set(github.gists)
+    status, refused = ask()
+    (made_id,) = set(github.gists) - before
+    assert (status, refused) == (502, {
+        "detail": "Another change was detected. Review on GitHub.",
+        "state": "race",
+        "link": f"https://gist.github.com/someone/{made_id}",
+    })  # fmt: skip
+    assert ask(account=2002) == (
+        409, {"detail": "The GitHub account changed.", "state": "account", "now": 1001},
+    )  # fmt: skip
+    # An error nobody thought of: gh may have run, and no words of the error.
+    with monkeypatch.context() as patch:
+        patch.setattr(kit_link, "who", lambda *_: 1 / 0)
+        assert ask() == (502, {"detail": unsure, "state": "unsure"})
     # One run at a time: a second press while gh runs is refused, and gh runs once.
-    fake_gh(
-        linker.ran,
-        'echo started > "$d/started"\n'
-        'i=0; while [ ! -e "$d/go" ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done\n'
-        f'echo "{GIST_LINK}"',
-    )
-    (linker.ran / "started").unlink(missing_ok=True)
+    github.forget_runs()
+    github.hold("create")
     first: list = []
-    running = threading.Thread(target=lambda: first.append(link(linker, MIXED)))
+    running = threading.Thread(target=lambda: first.append(ask()))
     running.start()
     try:
         deadline = time.monotonic() + 10
-        while not (linker.ran / "started").exists():
+        while "create" not in github.names:
             assert time.monotonic() < deadline, "the fake gh did not start"
             time.sleep(0.05)
-        made = link(linker, MIXED)
-        assert (made.status_code, made.json()) == (
-            409,
-            {"detail": "Kitden is busy. Try again when it is done."},
-        )
+        busy = {"detail": "Kitden is busy. Try again when it is done.", "state": "busy"}
+        assert ask() == (409, busy)
     finally:
-        (linker.ran / "go").write_text("")
+        github.let_go()
         running.join(timeout=20)
-    assert first[0].status_code == 200
+    assert first[0][0] == 200 and github.names.count("create") == 1
+    assert "zq-gh-noise" not in caplog.text
 
 
 def test_the_demo_runs_no_gh(tmp_path):
@@ -2294,8 +2348,7 @@ def test_the_demo_runs_no_gh(tmp_path):
             page.post(UPDATE, json={**HELD, "text": MIXED, "name": "Code review"}, headers=POST),
         ):
             assert (made.status_code, made.json()) == (409, {"detail": KIT_OFFLINE})
-    assert not (script.parent / "args").exists()
-    assert not (script.parent / "api-args").exists()
+    assert not any((script.parent / f).exists() for f in ("who-args", "args", "api-args"))
 
 
 # --- Open again and Update: the gist of a Kit you shared ---------------------------------------
@@ -2452,13 +2505,16 @@ def test_update_and_open_answer_as_said(mine, tmp_path, monkeypatch, caplog):
     assert noise not in caplog.text
 
 
-def test_update_without_gh_says_so(tmp_path, monkeypatch):
+def test_without_gh_each_press_says_so(tmp_path, monkeypatch):
     home, _, _ = make_sandbox_a(tmp_path / "a", monkeypatch)
     with page_for(home, find=lambda *_: None) as page:
         opened = page.post(OPEN, json={"id": HELD["id"]}, headers=POST)
         updated = page.post(UPDATE, json=sending(HELD), headers=POST)
+        shared = link(page, MIXED)
+    assert GH_MISSING == "This needs the GitHub CLI (gh)."
     missing = {"detail": GH_MISSING, "state": "missing", "help": "https://cli.github.com"}
     assert (opened.status_code, opened.json()) == (409, missing)
+    assert (shared.status_code, shared.json()) == (409, missing)
     missing["detail"] += " No changes made."
     assert (updated.status_code, updated.json()) == (409, missing)
 
@@ -2498,8 +2554,9 @@ def test_one_run_at_a_time_also_when_the_request_is_dropped(mine):
                 busy = "Kitden is busy. Try again when it is done."
                 made = await opening()
                 assert (made.status_code, made.json()) == (409, {"detail": busy, "state": "busy"})
-                made = await client.post("/api/kits/link", json={"text": MIXED})
-                assert (made.status_code, made.json()) == (409, {"detail": busy})
+                sent = {"text": MIXED, "name": "Code review"}
+                made = await client.post("/api/kits/link", json=sent)
+                assert (made.status_code, made.json()) == (409, {"detail": busy, "state": "busy"})
             finally:
                 github.let_go()
             await until(open_again, "the lock was not let go")

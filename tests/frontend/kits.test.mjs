@@ -13,9 +13,11 @@ delete globalThis.navigator;
 function node(tag) {
   const made = {
     tag, children: [], dataset: {}, attributes: {}, textContent: '', className: '', tabIndex: 0,
-    classList: { add(name) { made.className = `${made.className} ${name}`.trim(); } },
+    classList: { add(name) { made.className = `${made.className} ${name}`.trim(); }, toggle() {} },
     append(...nodes) { made.children.push(...nodes); },
     setAttribute(name, value) { made.attributes[name] = String(value); },
+    removeAttribute(name) { delete made[name]; },
+    addEventListener() {},
   };
   // Markup would be read as HTML: the module never uses it.
   Object.defineProperty(made, 'innerHTML', { set() { throw new Error('innerHTML was set'); } });
@@ -1446,10 +1448,13 @@ test('the comparison shows a package\'s name and clears it', async () => {
 
 // --- Share link: the person's own gh makes a secret gist; the page copies its address ----------
 
-const { COPY_AGAIN, gistLink, LINK_COPIED, LINK_COPIED_LATEST, LINK_FACT, LINK_STALE, linkSharing, linkSession, linkState, NOT_COPIED, OPEN_GITHUB, SHARE_LINK } = await import('../../src/kitden/web/static/js/kit-share.js');
-const GIST_LINK = `https://gist.github.com/someone/0123456789abcdef0123/${'a'.repeat(40)}`;
-const NEWEST_LINK = 'https://gist.github.com/someone/0123456789abcdef0123';
-const UNSURE = 'Could not tell whether the link was made. Check your GitHub gists before trying again.';
+const { COPY_AGAIN, gistLink, LINK_COPIED, LINK_FACT, LINK_STALE, linkPart, linkSharing, linkSession, linkState, NOT_COPIED, OPEN_GITHUB, SHARE_LINK } = await import('../../src/kitden/web/static/js/kit-share.js');
+const GIST_LINK = 'https://gist.github.com/someone/0123456789abcdef0123';
+const UNSURE = 'Could not tell whether the link was made. Check your GitHub gists before sharing again.';
+// What the route answers: the saved Kit and its rows.
+const SAVED = { id: '0123456789abcdef0123', link: GIST_LINK, account: 1001, name: 'Team Kit', description: 'Kitden Kit: Team Kit', updated: '2026-12-25T10:00:00Z', revision: 'a'.repeat(40), rows: [] };
+const shared = (more = {}) => made({ ...SAVED, ...more });
+const copiedView = { state: 'made', link: GIST_LINK, saved: SAVED, message: 'Link copied' };
 
 // A Share link session on a stand-in route and clipboard: each ask and copy waits for the test.
 function linking() {
@@ -1458,20 +1463,21 @@ function linking() {
   const copies = [];
   const copy = (text) => new Promise((resolve, reject) => copies.push({ text, resolve, reject }));
   let kit = KIT;
-  const session = linkSession({ show: (view) => views.push(view), post, copy, kit: () => kit });
-  return { views, asks, copies, session, setKit: (text) => { kit = text; } };
+  let name = 'Team Kit';
+  const session = linkSession({ show: (view) => views.push(view), post, copy, kit: () => kit, name: () => name });
+  return { views, asks, copies, session, setKit: (text) => { kit = text; }, setName: (text) => { name = text; } };
 }
 
 test('the Share link words are the pinned ones', () => {
   assert.deepEqual(
-    [SHARE_LINK, LINK_FACT, LINK_COPIED, LINK_COPIED_LATEST, NOT_COPIED, COPY_AGAIN, OPEN_GITHUB, LINK_STALE],
-    ['Share link', 'Saves to your GitHub account. Anyone with the link can read it.', 'Link copied', 'Link copied · latest version', 'Could not copy', 'Copy again', 'Open on GitHub', 'A link was made for an earlier version of this Kit.'],
+    [SHARE_LINK, LINK_FACT, LINK_COPIED, NOT_COPIED, COPY_AGAIN, OPEN_GITHUB, LINK_STALE],
+    ['Share link', 'Sends the Kit name and contents to GitHub. Anyone with the link can read them.', 'Link copied', 'Could not copy', 'Copy again', 'Open on GitHub', 'A link was made for an earlier version of this Kit.'],
   );
 });
 
 test('only a gist address is taken as the link', () => {
-  assert.equal(gistLink('https://gist.github.com/someone/0123456789abcdef0123'), 'https://gist.github.com/someone/0123456789abcdef0123');
   assert.equal(gistLink(GIST_LINK), GIST_LINK);
+  assert.equal(gistLink(`${GIST_LINK}/${'a'.repeat(40)}`), `${GIST_LINK}/${'a'.repeat(40)}`);
   for (const bad of ['https://example.com/x', 'javascript:alert(1)', 'https://gist.github.com/someone/0123456789abcdef0123/x', ' https://gist.github.com/a/1', 'https://gist.github.com.evil/a/1', 7, null]) assert.equal(gistLink(bad), null, String(bad));
   assert.deepEqual(linkState(made({ detail: 'The GitHub CLI is not signed in.', help: 'gh auth login' }, 409)), { state: 'failed', message: 'The GitHub CLI is not signed in.', help: 'gh auth login' });
   assert.deepEqual(linkState(made({ detail: 'Could not make the link.' }, 502)), { state: 'failed', message: 'Could not make the link.', help: null });
@@ -1481,22 +1487,47 @@ test('only a gist address is taken as the link', () => {
   }
 });
 
-test('a link with no revision says it shows the latest version', async () => {
+test('Link copied, whatever is known of the revision', async () => {
   const { views, asks, copies, session } = linking();
   session.press();
-  asks[0].resolve(made({ link: NEWEST_LINK }));
+  const saved = { ...SAVED, updated: null, revision: null };
+  asks[0].resolve(made(saved));
   await settle();
   copies[0].resolve();
   await settle();
-  assert.deepEqual(views.at(-1), { state: 'made', link: NEWEST_LINK, message: LINK_COPIED_LATEST });
+  assert.deepEqual(views.at(-1), { ...copiedView, saved });
   session.again();
   copies[1].resolve();
   await settle();
-  assert.deepEqual(views.at(-1), { state: 'made', link: NEWEST_LINK, message: LINK_COPIED_LATEST });
+  assert.deepEqual(views.at(-1), { ...copiedView, saved });
+});
+
+test('a gist that came out public is shown with Open on GitHub, and its link is not copied', async () => {
+  const { views, asks, copies, session } = linking();
+  session.press();
+  const race = 'Another change was detected. Review on GitHub.';
+  asks[0].resolve(made({ detail: race, state: 'race', link: GIST_LINK }, 502));
+  await settle();
+  assert.deepEqual(views.at(-1), { state: 'failed', message: race, help: null, link: GIST_LINK });
+  session.again();
+  assert.deepEqual(copies, []);
+  const part = linkPart(session);
+  const [note, acts, more] = part.node.children;
+  const [copyAgain, open] = acts.children;
+  part.show(views.at(-1));
+  assert.deepEqual([note.textContent, acts.hidden, copyAgain.hidden, open.href], [race, false, true, GIST_LINK]);
+  assert.equal(more.children[1].textContent, GIST_LINK);
+  // Only a gist's address is opened.
+  assert.deepEqual(linkState(made({ detail: race, state: 'race', link: 'https://example.com/x' }, 502)), { state: 'failed', message: race, help: null });
+  // A link that was made has both, another failure none.
+  part.show(copiedView);
+  assert.deepEqual([acts.hidden, copyAgain.hidden, open.href], [false, false, GIST_LINK]);
+  part.show({ state: 'failed', message: UNSURE, help: null });
+  assert.equal(acts.hidden, true);
 });
 
 test('a Share link answer after the Kit went copies and shows nothing', async () => {
-  for (const answer of [made({ link: GIST_LINK }), made({ detail: 'Kitden is busy. Try again when it is done.' }, 409), null]) {
+  for (const answer of [shared(), made({ detail: 'Kitden is busy. Try again when it is done.' }, 409), null]) {
     const { views, asks, copies, session } = linking();
     session.press();
     session.drop();
@@ -1525,43 +1556,55 @@ test('the uncertain Share link words are the server ones', () => {
   const page = readFileSync(new URL('../../src/kitden/web/static/js/kit-share.js', import.meta.url), 'utf8');
   const said = /^const LINK_UNSURE = "([^"]+)";$/m.exec(page);
   assert.ok(said, 'LINK_UNSURE in kit-share.js');
-  assert.ok(server.includes(`\nGH_UNSURE = "${said[1]}"\n`), said[1]);
+  assert.ok(server.includes(`\nGH_UNSURE = (\n    "${said[1]}"\n)\n`), said[1]);
   assert.equal(said[1], UNSURE);
+});
+
+test('the request holds the text and the checked name', async () => {
+  const { asks, session, setName } = linking();
+  setName('');
+  session.press();
+  assert.deepEqual(asks.map((a) => [a.url, a.body]), [['/api/kits/link', { text: KIT, name: '' }]]);
+  asks[0].resolve(null);
+  await settle();
+  // The page gives the name as the server takes it, or none.
+  const page = readFileSync(new URL('../../src/kitden/web/static/js/kits-page.js', import.meta.url), 'utf8');
+  assert.match(page, /linkSession\(\{[^\n]*name: \(\) => usableName\(session\.name\)/);
 });
 
 test('Link copied only after the copy worked', async () => {
   const { views, asks, copies, session } = linking();
   session.press();
-  assert.deepEqual(asks.map((a) => [a.url, a.body]), [['/api/kits/link', { text: KIT }]]);
+  assert.deepEqual(asks.map((a) => [a.url, a.body]), [['/api/kits/link', { text: KIT, name: 'Team Kit' }]]);
   assert.equal(views.at(-1).state, 'asking');
-  asks[0].resolve(made({ link: GIST_LINK }));
+  asks[0].resolve(shared());
   await settle();
   assert.deepEqual(copies.map((c) => c.text), [GIST_LINK]);
   assert.ok(!views.some((v) => v.message === LINK_COPIED));
   copies[0].resolve();
   await settle();
-  assert.deepEqual(views.at(-1), { state: 'made', link: GIST_LINK, message: LINK_COPIED });
+  assert.deepEqual(views.at(-1), copiedView);
   // Copy again copies the same address, and says so only once it worked.
   session.again();
   assert.deepEqual(copies.map((c) => c.text), [GIST_LINK, GIST_LINK]);
   copies[1].resolve();
   await settle();
-  assert.deepEqual(views.at(-1), { state: 'made', link: GIST_LINK, message: LINK_COPIED });
+  assert.deepEqual(views.at(-1), copiedView);
 });
 
 test('clipboard failure says Could not copy', async () => {
   const { views, asks, copies, session } = linking();
   session.press();
-  asks[0].resolve(made({ link: GIST_LINK }));
+  asks[0].resolve(shared());
   await settle();
   copies[0].reject(new Error('denied'));
   await settle();
-  assert.deepEqual(views.at(-1), { state: 'made', link: GIST_LINK, message: NOT_COPIED });
+  assert.deepEqual(views.at(-1), { ...copiedView, message: NOT_COPIED });
   // A copy that throws at once says the same.
   const thrown = [];
-  const quick = linkSession({ show: (v) => thrown.push(v), post: async () => made({ link: GIST_LINK }), copy: () => { throw new Error('no clipboard'); }, kit: () => KIT });
+  const quick = linkSession({ show: (v) => thrown.push(v), post: async () => shared(), copy: () => { throw new Error('no clipboard'); }, kit: () => KIT, name: () => '' });
   await quick.press();
-  assert.deepEqual(thrown.at(-1), { state: 'made', link: GIST_LINK, message: NOT_COPIED });
+  assert.deepEqual(thrown.at(-1), { ...copiedView, message: NOT_COPIED });
 });
 
 test('a double press sends once', async () => {
@@ -1569,7 +1612,7 @@ test('a double press sends once', async () => {
   session.press();
   session.press();
   assert.equal(asks.length, 1);
-  asks[0].resolve(made({ link: GIST_LINK }));
+  asks[0].resolve(shared());
   await settle();
   copies[0].resolve();
   await settle();
@@ -1579,7 +1622,7 @@ test('a double press sends once', async () => {
   asks[1].resolve(null);
   await settle();
   // With no document shown, a press sends nothing.
-  const none = linkSession({ show: () => {}, post: () => assert.fail('sent'), copy: () => assert.fail('copied'), kit: () => null });
+  const none = linkSession({ show: () => {}, post: () => assert.fail('sent'), copy: () => assert.fail('copied'), kit: () => null, name: () => '' });
   await none.press();
 });
 
@@ -1588,22 +1631,30 @@ test('a late answer for an earlier Kit copies nothing', async () => {
   const one = linking();
   one.session.press();
   one.setKit(PACKAGE);
-  one.asks[0].resolve(made({ link: GIST_LINK }));
+  one.asks[0].resolve(shared());
   await settle();
   assert.deepEqual(one.copies, []);
   assert.deepEqual(one.views.at(-1), { state: 'stale', message: LINK_STALE });
+  // The Kit has another name now: the gist has the old one.
+  const renamed = linking();
+  renamed.session.press();
+  renamed.setName('Other');
+  renamed.asks[0].resolve(shared());
+  await settle();
+  assert.deepEqual(renamed.copies, []);
+  assert.deepEqual(renamed.views.at(-1), { state: 'stale', message: LINK_STALE });
   // The page drew another answer meanwhile, with the same text.
   const two = linking();
   two.session.press();
   two.session.reset();
-  two.asks[0].resolve(made({ link: GIST_LINK }));
+  two.asks[0].resolve(shared());
   await settle();
   assert.deepEqual(two.copies, []);
   assert.deepEqual(two.views.at(-1), { state: 'stale', message: LINK_STALE });
   // A new document drops what was shown, and Copy again copies nothing then.
   const three = linking();
   three.session.press();
-  three.asks[0].resolve(made({ link: GIST_LINK }));
+  three.asks[0].resolve(shared());
   await settle();
   three.copies[0].resolve();
   await settle();
@@ -1614,7 +1665,7 @@ test('a late answer for an earlier Kit copies nothing', async () => {
   // A copy that ends after the document changed says nothing.
   const four = linking();
   four.session.press();
-  four.asks[0].resolve(made({ link: GIST_LINK }));
+  four.asks[0].resolve(shared());
   await settle();
   four.session.reset();
   four.copies[0].resolve();
@@ -1627,7 +1678,7 @@ test('the word of a link for an earlier Kit stays until the next press or the en
   const stale = { state: 'stale', message: LINK_STALE };
   session.press();
   setKit(null);
-  asks[0].resolve(made({ link: GIST_LINK }));
+  asks[0].resolve(shared());
   await settle();
   assert.deepEqual(views.at(-1), stale);
   // The next views of the Kit: the gist is still in the person's account, so the line stays.
@@ -1645,7 +1696,7 @@ test('the word of a link for an earlier Kit stays until the next press or the en
   // The end of the Kit takes it away too.
   session.press();
   setKit(KIT);
-  asks[2].resolve(made({ link: GIST_LINK }));
+  asks[2].resolve(shared());
   await settle();
   assert.deepEqual(views.at(-1), stale);
   session.drop();

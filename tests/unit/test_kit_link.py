@@ -25,12 +25,9 @@ from kitden.kit_link import (
     GH_NO_GIST,
     GH_SIGNED_OUT,
     GH_UNSURE,
-    LINK_SECRET,
-    Shared,
     gh_command,
     gh_env,
-    gh_revision_command,
-    share_gist,
+    share_kit,
 )
 from kitden.kits import KitError, KitPlugin, KitServer, KitSkill, export_kit, parse_kit
 from tests.conftest import guarded_fake_github
@@ -38,6 +35,7 @@ from tests.fake_gist import FakeGitHub
 
 GIST = "https://gist.github.com/someone/0123456789abcdef0123"
 REVISION = "a" * 40
+ME = """echo '[1001,"someone"]'"""
 OUT_MARK = "zq-gh-said-this-7731"  # what gh prints never reaches an answer
 TIDY = "---\nname: tidy\ndescription: Tidy the code, é ü.\n---\nTidy the code.\n"
 
@@ -50,14 +48,21 @@ def named(body: str = TIDY, name: str = "Code review") -> str:
 PLAIN = (Path(__file__).parents[1] / "fixtures" / "kits" / "review-kit.json").read_text()
 
 
-def fake_gh(folder: Path, create: str, api: str = f"echo {REVISION}") -> Path:
+def fake_gh(folder: Path, create: str, api: str = "exit 1", who: str = ME) -> Path:
     """A `gh` that writes its arguments, environment and standard input into `folder`, then runs
-    `create` for `gist create` or `api` for `api`."""
+    `create` for `gist create`, `who` for `api user` (by default a good answer) or `api` for
+    `api gists/…`."""
     folder.mkdir(parents=True, exist_ok=True)
     script = folder / "gh"
     script.write_text(
         "#!/bin/sh\n"
         f'd="{folder}"\n'
+        'if [ "$1" = api ] && [ "$2" = user ]; then\n'
+        '  printf "%s\\0" "$@" > "$d/who-args"\n'
+        '  env > "$d/who-env"\n'
+        f"  {who}\n"
+        "  exit $?\n"
+        "fi\n"
         'if [ "$1" = api ]; then\n'
         '  printf "%s\\0" "$@" > "$d/api-args"\n'
         '  env > "$d/api-env"\n'
@@ -109,9 +114,6 @@ def test_the_commands_and_the_environment(tmp_path, monkeypatch):
     assert gh_command("") == [
         "gh", "gist", "create", "--desc", "Kitden Kit", "--filename", "kitden-kit.json", "-",
     ]  # fmt: skip
-    assert gh_revision_command("0123456789abcdef0123") == [
-        "gh", "api", "gists/0123456789abcdef0123", "--jq", ".history[0].version",
-    ]  # fmt: skip
     for key in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"):
         monkeypatch.setenv(key, "x")
     for key in ("GH_DEBUG", "DEBUG", "GH_PAGER"):
@@ -135,76 +137,152 @@ def env_of(path: Path) -> dict[str, str]:
     return dict(line.split("=", 1) for line in path.read_text().splitlines() if "=" in line)
 
 
-def test_share_gist_outcomes(tmp_path, home, monkeypatch, caplog):
+def share(github: FakeGitHub, home: Path, text: str, name: str, account: int | None = None):
+    return share_kit(text, name, account, home, github.find, github.get)
+
+
+def ends_so(run) -> tuple[str, str, str | None]:
+    got = refusal(run)
+    return got.state, got.words, got.help
+
+
+GH_UNSURE_NOW = ("unsure", GH_UNSURE, None)
+
+
+def test_share_kit_outcomes(github, home, tmp_path, caplog):
+    # Made: the exact bytes on standard input, the name in the description, and what GitHub then
+    # says of the gist. The link has no revision.
     text = named()
-    # Made: the exact bytes on standard input, the name in the description, no inherited token,
-    # and the link pinned to the newest revision.
-    where = tmp_path / "made"
-    script = fake_gh(where, f'echo "{OUT_MARK}" >&2\necho "{GIST}"')
-    got = share_gist(text, home, find=found(script))
-    assert got == Shared(f"{GIST}/{REVISION}")
-    assert args(where / "args") == [
-        "gist", "create", "--desc", "Kitden Kit: Code review",
-        "--filename", "kitden-kit.json", "-",
-    ]  # fmt: skip
-    assert (where / "stdin").read_bytes() == text.encode()
-    env = env_of(where / "env")
-    assert env["GH_HOST"] == "github.com" and env["HOME"] == str(home)
-    assert "GH_TOKEN" not in env and "GH_DEBUG" not in env
-    assert env["GH_CONFIG_DIR"] == str(tmp_path / "gh-config")
-    # No usage report from gh, for the gist and for its revision, whatever the parent set.
-    assert env["GH_TELEMETRY"] == env_of(where / "api-env")["GH_TELEMETRY"] == "false"
-    assert args(where / "api-args") == [
-        "api",
-        "gists/0123456789abcdef0123",
-        "--jq",
-        ".history[0].version",
-    ]
-    # A Kit with no name: the plain description.
-    where = tmp_path / "plain"
-    script = fake_gh(where, f'echo "{GIST}"')
-    assert share_gist(PLAIN, home, find=found(script)) == Shared(f"{GIST}/{REVISION}")
-    assert args(where / "args") == [
-        "gist", "create", "--desc", "Kitden Kit", "--filename", "kitden-kit.json", "-",
-    ]  # fmt: skip
-    # The revision cannot be read, reads oddly or its output did not end in the limit: the plain
-    # link.
-    flood = f"printf {REVISION}; head -c 70000 /dev/zero | tr '\\0' ' '"
-    for api in ("exit 1", "echo not-a-revision", f"echo {'A' * 40}", flood):
-        where = tmp_path / f"no-revision-{len(api)}"
-        script = fake_gh(where, f'echo "{GIST}"', api)
-        assert share_gist(text, home, find=found(script)) == Shared(GIST)
+    saved = share(github, home, text, "Code review")
+    (gist,) = github.gists.values()
+    assert saved == kit_link.Saved(
+        gist["id"], f"https://gist.github.com/someone/{gist['id']}", 1001, "Code review",
+        "Kitden Kit: Code review", gist["updated"], gist["versions"][0],
+    )  # fmt: skip
+    assert github.names == ["who", "create", "facts"]
+    assert github.runs[1] == ([
+        "gist", "create", "--desc", "Kitden Kit: Code review", "--filename", "kitden-kit.json", "-",
+    ], text.encode())  # fmt: skip
+    pinned = f"/someone/{gist['id']}/raw/{gist['versions'][0]}/kitden-kit.json"
+    assert github.raw_reads == [f"https://gist.githubusercontent.com{pinned}"]
+    # A Kit without files has its name in the description alone, as Kitden writes a name.
+    for given, name, description in (
+        ("Front end", "Front end", "Kitden Kit: Front end"),
+        (" e\u0301 ", "\u00e9", "Kitden Kit: \u00e9"),
+        ("", "", "Kitden Kit"),
+    ):
+        saved = share(github, home, PLAIN, given, 1001)
+        assert (saved.name, saved.description) == (name, description)
+        made = github.gists[saved.id]
+        assert (made["description"], saved.revision) == (description, made["versions"][0])
+        assert list(made["texts"].values()) == [PLAIN]
     # No gh.
-    assert share_gist(text, home, find=lambda name, home: None) == Shared(
-        None, GH_MISSING, "https://cli.github.com"
-    )
+    got = ends_so(lambda: share_kit(text, "Code review", None, home, lambda name, home: None))
+    assert got == ("missing", GH_MISSING, "https://cli.github.com")
     # Signed out (gh exits 4) or no gist scope: nothing was made. Any other failure may have
-    # made a gist.
+    # made a gist. The gist is not asked about.
+    refresh = "gh auth refresh -h github.com -s gist"
     cases = {
-        f'echo "{OUT_MARK}" >&2; exit 4': Shared(None, GH_SIGNED_OUT, "gh auth login"),
-        "echo 'This command requires the gist scope.' >&2; exit 1": Shared(
-            None, GH_NO_GIST, "gh auth refresh -h github.com -s gist"
+        f'echo "{OUT_MARK}" >&2; exit 4': ("sign_in", GH_SIGNED_OUT, "gh auth login"),
+        "echo 'This command requires the gist scope.' >&2; exit 1": (
+            "sign_in", GH_NO_GIST, refresh
         ),
-        "echo 'run: gh auth refresh -h github.com -s gist' >&2; exit 1": Shared(
-            None, GH_NO_GIST, "gh auth refresh -h github.com -s gist"
-        ),
-        f'echo "{OUT_MARK}" >&2; exit 1': Shared(None, GH_UNSURE),
-        "exit 2": Shared(None, GH_UNSURE),
+        f"echo 'run: {refresh}' >&2; exit 1": ("sign_in", GH_NO_GIST, refresh),
+        f'echo "{OUT_MARK}" >&2; exit 1': GH_UNSURE_NOW,
+        "echo 'gh: Not Found (HTTP 404)' >&2; exit 1": GH_UNSURE_NOW,
+        "exit 2": GH_UNSURE_NOW,
         # Done, but the answer is not a gist's address: a gist may have been made.
-        "echo https://example.com/x": Shared(None, GH_UNSURE),
-        "true": Shared(None, GH_UNSURE),
-    }
+        "echo https://example.com/x": GH_UNSURE_NOW,
+        f"echo {GIST}/{REVISION}": GH_UNSURE_NOW,
+        "true": GH_UNSURE_NOW,
+        # A megabyte of error output is read to its end and dropped, and does not hang.
+        "head -c 1048576 /dev/zero | tr '\\0' x >&2; exit 1": GH_UNSURE_NOW,
+    }  # fmt: skip
     for n, (create, outcome) in enumerate(cases.items()):
-        script = fake_gh(tmp_path / f"case-{n}", create)
-        assert share_gist(text, home, find=found(script)) == outcome, create
-    # A megabyte of error output is read to its end and dropped, and does not hang.
-    script = fake_gh(tmp_path / "loud", "head -c 1048576 /dev/zero | tr '\\0' x >&2; exit 1")
-    started = time.monotonic()
-    assert share_gist(text, home, find=found(script)) == Shared(None, GH_UNSURE)
-    assert time.monotonic() - started < 20
+        where = tmp_path / f"case-{n}"
+        script = fake_gh(where, create)
+        got = refusal(lambda: share_kit(text, "Code review", None, home, found(script)))  # noqa: B023
+        assert (got.state, got.words, got.help) == outcome, create
+        assert OUT_MARK not in said(got)
+        assert not (where / "api-args").exists()
     # Nothing gh said is logged.
     assert OUT_MARK not in caplog.text
     assert not [r for r in caplog.records if r.name.startswith("kitden.kit_link")]
+
+
+def test_each_run_of_a_share_has_the_safe_environment(tmp_path, home):
+    where = tmp_path / "made"
+    script = fake_gh(where, f'echo "{OUT_MARK}" >&2\necho "{GIST}"')
+    assert share_kit(PLAIN, "", None, home, found(script)).link == GIST
+    assert args(where / "args") == [
+        "gist", "create", "--desc", "Kitden Kit", "--filename", "kitden-kit.json", "-",
+    ]  # fmt: skip
+    for file in ("who-env", "env", "api-env"):
+        env = env_of(where / file)
+        assert env["GH_HOST"] == "github.com" and env["HOME"] == str(home)
+        assert "GH_TOKEN" not in env and "GH_DEBUG" not in env
+        assert env["GH_CONFIG_DIR"] == str(tmp_path / "gh-config")
+        assert env["GH_TELEMETRY"] == "false"  # no usage report, whatever the parent set
+
+
+def _raises(*args):
+    raise RuntimeError("can't start new thread")
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        lambda github, patch: github.fail("facts", err="gh: Not Found (HTTP 404)"),
+        lambda github, patch: github.fail("facts", code=4),
+        lambda github, patch: github.fail("facts", code=0, out="odd"),
+        lambda github, patch: github.fail("facts", code=0, out="x" * 70_000),
+        # Facts of another gist say nothing of this one.
+        lambda github, patch: github.fail(
+            "facts", code=0, out=json.dumps({**GOOD_FACTS, "public": True})
+        ),
+        lambda github, patch: github.before("facts", text=NEW_KIT),  # two revisions
+        lambda github, patch: github.before("facts", description="My notes"),
+        lambda github, patch: github.before("facts", files=2),
+        lambda github, patch: github.raw_fails(1),
+        lambda github, patch: patch.setattr(github, "get", lambda address: NEW_KIT.encode()),
+        lambda github, patch: patch.setattr(kit_link, "facts", _raises),
+        lambda github, patch: patch.setattr(kit_link, "text_at", _raises),
+    ],
+    ids=[
+        "404", "signed out", "odd", "cut", "another gist", "two revisions", "description",
+        "two files", "no raw read", "another text", "facts break", "the read breaks",
+    ],
+)  # fmt: skip
+def test_a_share_with_no_facts_still_has_its_link(github, home, monkeypatch, after):
+    after(github, monkeypatch)
+    saved = share(github, home, KIT, "Code review")
+    (gist,) = github.gists
+    assert saved == kit_link.Saved(
+        gist, f"https://gist.github.com/someone/{gist}", 1001, "Code review",
+        "Kitden Kit: Code review", None, None,
+    )  # fmt: skip
+    assert github.names.count("create") == 1 and len(github.raw_reads) <= 1
+
+
+@pytest.mark.parametrize("facts", [{"public": True}, {"owner": 2002, "login": "other"}], ids=str)
+def test_a_share_that_github_calls_public_or_anothers_is_not_ours(github, home, facts):
+    github.before("facts", **facts)
+    got = refusal(lambda: share(github, home, KIT, "Code review"))
+    (gist,) = github.gists
+    assert (got.state, got.words) == ("race", "Another change was detected. Review on GitHub.")
+    assert got.link == f"https://gist.github.com/someone/{gist}"
+    assert github.names == ["who", "create", "facts"] and github.raw_reads == []
+
+
+def test_a_share_for_another_account_sends_nothing(github, home):
+    got = refusal(lambda: share(github, home, KIT, "Code review", 2002))
+    assert (got.state, got.words, got.now) == ("account", "The GitHub account changed.", 1001)
+    assert github.names == ["who"] and github.gists == {}
+    # Nor when gh does not say who is signed in.
+    for ends, state in (({"code": 4}, "sign_in"), ({"code": 0, "out": "odd"}, "no_answer")):
+        github.fail("who", **ends)
+        assert refusal(lambda: share(github, home, KIT, "Code review")).state == state
+    assert github.names == ["who"] * 3 and github.gists == {}
 
 
 def test_a_gh_that_does_not_finish_is_stopped_with_its_helpers(tmp_path, home, monkeypatch):
@@ -212,7 +290,7 @@ def test_a_gh_that_does_not_finish_is_stopped_with_its_helpers(tmp_path, home, m
     where = tmp_path / "slow"
     script = fake_gh(where, 'sleep 5 &\necho $! > "$d/child"\necho $$ > "$d/self"\nwait')
     started = time.monotonic()
-    assert share_gist(PLAIN, home, find=found(script)) == Shared(None, GH_UNSURE)
+    assert ends_so(lambda: share_kit(PLAIN, "", None, home, found(script))) == GH_UNSURE_NOW
     assert time.monotonic() - started < 4.5
     pids = [int((where / name).read_text()) for name in ("self", "child")]
     deadline = time.monotonic() + 3
@@ -238,7 +316,7 @@ def test_a_helper_that_left_gh_and_holds_its_output_does_not_hold_kitden(
     )
     started = time.monotonic()
     try:
-        assert share_gist(PLAIN, home, find=found(script)) == Shared(None, GH_UNSURE)
+        assert ends_so(lambda: share_kit(PLAIN, "", None, home, found(script))) == GH_UNSURE_NOW
         assert time.monotonic() - started < 6
     finally:
         # The helper is stopped here; this never hides the test's own failure.
@@ -250,11 +328,18 @@ def test_a_helper_that_left_gh_and_holds_its_output_does_not_hold_kitden(
     assert helper.read_text().strip(), "the helper did not start"
 
 
-def test_a_gh_that_cannot_start_made_nothing(tmp_path, home):
+def test_a_gh_that_cannot_start_made_nothing(tmp_path, home, monkeypatch):
     broken = tmp_path / "gh"
     broken.write_text("not a program")
     broken.chmod(0o644)
-    assert share_gist(PLAIN, home, find=found(broken)) == Shared(None, GH_FAILED)
+    got = ends_so(lambda: share_kit(PLAIN, "", None, home, found(broken)))
+    assert got == ("no_answer", kit_link.GH_NO_ANSWER, None)
+    # It went after it said who is signed in.
+    where = tmp_path / "went"
+    script = fake_gh(where, f'echo "{GIST}"', who=f'rm "$d/gh"; {ME}')
+    got = ends_so(lambda: share_kit(PLAIN, "", None, home, found(script)))
+    assert got == ("no_answer", GH_FAILED, None)
+    assert (where / "who-args").exists() and not (where / "args").exists()
 
 
 def test_an_output_or_input_that_did_not_end_whole_is_unsure(tmp_path, home):
@@ -263,15 +348,15 @@ def test_an_output_or_input_that_did_not_end_whole_is_unsure(tmp_path, home):
     script = fake_gh(
         tmp_path / "long", f"head -c {pad} /dev/zero | tr '\\0' x; printf '\\n%sMORE\\n' {GIST}"
     )
-    assert share_gist(PLAIN, home, find=found(script)) == Shared(None, GH_UNSURE)
+    assert ends_so(lambda: share_kit(PLAIN, "", None, home, found(script))) == GH_UNSURE_NOW
     # gh says it made a gist but did not take the whole Kit: unsure.
     where = tmp_path / "deaf"
     where.mkdir()
     deaf = where / "gh"
-    deaf.write_text(f'#!/bin/sh\nexec 0<&-\necho "{GIST}"\n')
+    deaf.write_text(f'#!/bin/sh\n[ "$2" = user ] && {ME} && exit\nexec 0<&-\necho "{GIST}"\n')
     deaf.chmod(0o755)
     big = named(TIDY + "Tidy the code once more.\n" * 20000)
-    assert share_gist(big, home, find=found(deaf)) == Shared(None, GH_UNSURE)
+    assert ends_so(lambda: share_kit(big, "Code review", None, home, found(deaf))) == GH_UNSURE_NOW
 
 
 def test_a_failed_read_or_write_of_gh_is_marked():
@@ -308,19 +393,24 @@ def test_a_failed_read_or_write_of_gh_is_marked():
     assert failed
 
 
-def test_share_gist_checks_the_text_it_is_given(tmp_path, home):
-    """A direct caller cannot publish an unchecked Kit: gh never runs, and the name comes
-    from the checked document."""
-    where = tmp_path / "checked"
-    script = fake_gh(where, f'echo "{GIST}"')
-    for text in ("{}", "not json", '{"version": 2}'):
-        got = share_gist(text, home, find=found(script))
-        assert got.link is None and got.problem, text
+def test_share_kit_checks_the_text_and_the_name_it_is_given(github, home):
+    """A direct caller cannot publish an unchecked Kit: gh never runs."""
     secret = named(TIDY + "password: hunter2hunter2\n")
-    assert share_gist(secret, home, find=found(script)) == Shared(None, LINK_SECRET)
-    assert not (where / "args").exists()
-    assert share_gist(named(name="Front end"), home, find=found(script)).link
-    assert "Kitden Kit: Front end" in args(where / "args")
+    outside = named(TIDY + "See ../../x for more.\n")
+    for text, name, words in (
+        ("{}", "", None),
+        ("not json", "", None),
+        (secret, "Code review", "tidy cannot be sent. Take it out."),
+        (outside, "Code review", "tidy cannot be sent. Take it out."),
+        (KIT, "Front end", kit_link.NAME_REFUSED),
+        (KIT, "", kit_link.NAME_REFUSED),
+        (PLAIN, "A\n", kit_link.NAME_REFUSED),
+        (PLAIN, TOKEN, kit_link.NAME_REFUSED),
+    ):
+        got = refusal(lambda: share(github, home, text, name))  # noqa: B023
+        assert got.state == "blocked" and got.words == (words or got.words), (text, name)
+        assert got.words
+    assert github.runs == []
 
 
 def test_the_module_writes_no_log():
@@ -639,10 +729,10 @@ TOKEN = "sk-" + "a" * 20
 
 
 def answering(folder: Path, answer: object) -> str:
-    """A `gh` whose `api` prints `answer`: text as it is, anything else as JSON."""
+    """A `gh` that prints `answer` to each `api` command: text as it is, anything else as JSON."""
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "answer").write_text(answer if isinstance(answer, str) else json.dumps(answer))
-    return str(fake_gh(folder, "exit 9", 'cat "$d/answer"'))
+    return str(fake_gh(folder, "exit 9", 'cat "$d/answer"', 'cat "$d/answer"'))
 
 
 def refusal(run) -> kit_link.Refused:
@@ -664,12 +754,12 @@ def test_who_and_facts_run_with_exact_arguments(tmp_path, home, monkeypatch):
     monkeypatch.setenv("GH_HOST", "example.com")
     where = tmp_path / "who"
     assert kit_link.who(answering(where, [OWNER, USER]), home) == kit_link.Account(OWNER, USER)
-    assert args(where / "api-args") == ["api", "user", "--jq", "[.id, .login] | tojson"]
+    assert args(where / "who-args") == ["api", "user", "--jq", "[.id, .login] | tojson"]
     there = tmp_path / "facts"
     assert kit_link.facts(answering(there, GOOD_FACTS), ID, home) == FOUND
     assert args(there / "api-args") == ["api", f"gists/{ID}", "--jq", FACTS_FILTER]
-    for folder in (where, there):
-        env = env_of(folder / "api-env")
+    for folder, file in ((where, "who-env"), (there, "api-env")):
+        env = env_of(folder / file)
         assert env["GH_HOST"] == "github.com" and env["HOME"] == str(home)
         assert not set(kit_link.DROPPED) & set(env)
         assert not (folder / "args").exists()  # nothing was made
@@ -718,7 +808,7 @@ def test_each_failure_has_its_state(unsure):
 
 def test_a_cut_output_says_so(tmp_path, home):
     def run(name: str, api: str) -> kit_link._Ran:
-        script = fake_gh(tmp_path / name, "exit 9", api)
+        script = fake_gh(tmp_path / name, "exit 9", who=api)
         return kit_link._run(str(script), kit_link.who_command(), b"", home, 10)
 
     long = run("long", "head -c 70000 /dev/zero | tr '\\0' x")
@@ -941,7 +1031,7 @@ def test_no_words_of_gh_come_back(tmp_path, home, monkeypatch, caplog):
     ]
     states = []
     for n, api in enumerate(ends):
-        script = str(fake_gh(tmp_path / f"end-{n}", "exit 9", api))
+        script = str(fake_gh(tmp_path / f"end-{n}", "exit 9", api, api))
         got = refusal(lambda: kit_link.facts(script, ID, home))  # noqa: B023
         assert OUT_MARK not in said(got), api
         states.append(got.state)
@@ -1401,9 +1491,19 @@ def test_a_new_text_with_no_new_revision_is_unsure(github, home):
 def test_a_write_that_did_not_end_is_never_called_no_change(github, home, monkeypatch, ends):
     held = shared(github, home)
     if ends == "time":  # the write was done, and gh did not end
-        monkeypatch.setattr(kit_link, "GH_SECONDS", 5)
+        monkeypatch.setattr(kit_link, "GH_SECONDS", 1)
         github.hold("patch")
         github.fail("patch", after=True)
+        real = subprocess.Popen.wait
+
+        def wait(process, timeout=None):  # the limit counts from the write, on any machine
+            slow = time.monotonic() + 60
+            while "PATCH" in process.args and len(github.gists[held.id]["versions"]) < 2:
+                assert time.monotonic() < slow, "nothing was written"
+                time.sleep(0.05)
+            return real(process, timeout)
+
+        monkeypatch.setattr(subprocess.Popen, "wait", wait)
     elif ends == "cut":
         github.fail("patch", code=0, out="x" * 70_000, after=True)
     elif ends == "code":
@@ -1506,7 +1606,7 @@ def test_one_worker_at_a_time(github, home):
         for run in (
             lambda: update(github, home, held),
             lambda: kit_link.open_kit(held.id, None, home, github.find, github.get),
-            lambda: share_gist(KIT, home, github.find),
+            lambda: share(github, home, KIT, "Code review"),
         ):
             got = refusal(run)
             assert (got.state, got.words) == ("busy", "Kitden is busy. Try again when it is done.")

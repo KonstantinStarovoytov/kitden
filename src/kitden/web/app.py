@@ -147,17 +147,15 @@ from kitden.kit_link import (
     GH_UNSURE,
     GIST_ID,
     LINK_FAILED,
-    LINK_SECRET,
     REVISION,
     UPDATE_UNSURE,
     Held,
     Refused,
     Saved,
     fetch_package,
-    may_hold_secret,
     name_in,
     open_kit,
-    share_gist,
+    share_kit,
     update_kit,
 )
 from kitden.kit_link import LinkError as KitLinkError
@@ -2818,41 +2816,10 @@ def create_app(
         }
         return JSONResponse(answer)
 
-    # Share link: the one step that sends a person's text to another company. The exact text
-    # the page shows is checked again here, as any hand-made document would be, and only then
-    # handed to the person's own gh (kit_link.share_gist, which checks it once more with the same
-    # functions). One at a time (kit_link.alone); never in the demo.
-
-    async def kit_link(request: Request) -> JSONResponse:
-        given = await _kit_request(request, KIT_BODY, {"text"})
-        if isinstance(given, JSONResponse):
-            return given
-        text = given.get("text")
-        if not isinstance(text, str):
-            return _error("Choose a Kit file.", 400)
-        try:
-            doc = await asyncio.to_thread(read_kit_document, text)
-        except KitError as error:
-            return _error(str(error), 422)
-        if await asyncio.to_thread(may_hold_secret, doc):
-            return _error(LINK_SECRET, 422)
-        if stand_ins or home is None:
-            return _error(KIT_OFFLINE, 409)
-        try:
-            shared = await asyncio.to_thread(share_gist, text, home_dir(), find)
-        except Refused as refused:  # busy
-            return _error(refused.words, 409)
-        except Exception:  # noqa: BLE001 - gh may have run: say so, never the error's text
-            return _error(GH_UNSURE, 502)
-        if shared.link is not None:
-            return JSONResponse({"link": shared.link})
-        if shared.help is not None:
-            return JSONResponse({"detail": shared.problem, "help": shared.help}, status_code=409)
-        return _error(shared.problem or GH_UNSURE, 502)
-
-    # Open again and Update: the gist of a Kit the person shared, through their own gh. A malformed
-    # request is refused before any gh run, and what may be read or written is checked in
-    # kit_link. The worker goes on, and holds its lock, when the page goes away. Never in the demo.
+    # Share link, Open again and Update: a Kit's gist, through the person's own gh. A malformed
+    # request is refused before any gh run, and what may be sent, read or written is checked in
+    # kit_link, also for a document made by hand. One at a time; the worker goes on, and holds its
+    # lock, when the page goes away. Never in the demo.
     async def _with_gh(work: Callable[[], dict], unknown: Refused) -> JSONResponse:
         """What `work` answers, in a thread. `unknown` stands for an error nobody thought of."""
         if stand_ins or home is None:
@@ -2863,6 +2830,23 @@ def create_app(
             return refused_answer(refused)
         except Exception:  # noqa: BLE001 - never the error's text
             return refused_answer(unknown)
+
+    async def kit_link(request: Request) -> JSONResponse:
+        given = await _kit_request(request, KIT_BODY, {"text", "name", "account"})
+        if isinstance(given, JSONResponse):
+            return given
+        text, name, account = given.get("text"), given.get("name"), given.get("account")
+        if (
+            not isinstance(text, str)
+            or not isinstance(name, str)
+            or ("account" in given and not _is_account(account))
+        ):
+            return _error("The request is not valid.", 400)
+
+        def work() -> dict:
+            return saved_answer(share_kit(text, name, account, home_dir(), find, get_link), text)
+
+        return await _with_gh(work, Refused("unsure", GH_UNSURE))
 
     async def kit_open(request: Request) -> JSONResponse:
         given = await _kit_request(request, LINK_BODY, {"id", "account"})

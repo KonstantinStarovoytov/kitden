@@ -421,15 +421,15 @@ from the page yet. Open **Kits**, then choose a project and a client.
   page of Kitden, and a reload ends it. Another project, client or card asks before it clears
   your picks.
 - **Share link** puts the same file in a secret gist in your own GitHub account, with your
-  GitHub CLI (`gh`), and copies its address. Anyone with the link can read the Kit. GitHub keeps
-  every edit of a gist, and anyone who can read it can copy it. Deleting the gist stops the link
-  after some minutes, not at once. The copied link names the gist's newest revision when it was
-  made. When `gh` cannot tell it, the page says "Link copied · latest version": that link always
-  shows the newest version, which may be an older one for some minutes after an edit. When
-  Kitden cannot tell whether the gist was made, it says to check your gists before trying again.
-  Kitden checks the file for secrets again first; that check is a guess. Without `gh`, or when it
-  is not signed in or cannot make gists, the page says so and **Details** show the command or
-  address to fix it. Not in the demo.
+  GitHub CLI (`gh`), and copies its address. The Kit's name goes to GitHub too, as the gist's
+  description. Anyone with the link can read the Kit and its name. GitHub keeps every edit of a
+  gist, and anyone who can read it can copy it. Deleting the gist stops the link after some
+  minutes, not at once. The link shows the gist's newest version; for a while after an
+  edit it may still show the one before. A link with a revision at its end, as Kitden copied
+  before, keeps showing that version. When Kitden cannot tell whether the gist was made, it says
+  to check your gists before sharing again. Kitden checks the file and the name for secrets again
+  first; that check is a guess. Without `gh`, or when it is not signed in or cannot make gists, the
+  page says so and **Details** show the command or address to fix it. Not in the demo.
 
 [docs/kitden-kit.json](kitden-kit.json) is a sample Kit with one skill, one plugin and one
 server.

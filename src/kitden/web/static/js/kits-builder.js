@@ -71,7 +71,10 @@ function headNodes(kit) {
   const fit = () => { name.size = Math.max(8, name.value.length + 1); };
   // At each letter, not on `change`: that comes after the press on another control went down.
   name.addEventListener("input", () => {
+    const was = usableName(session.name);
     if (session.setName(name.value)) return askAgain(kit);
+    // The file may stand, but a link made for it has the old name.
+    if (usableName(session.name) !== was) kit.linker.reset();
     // An ask that waits goes on waiting while the person types.
     if (kit.quiet.waiting) kit.quiet.touch();
     return updateBuilder(kit);
@@ -268,14 +271,14 @@ function footNodes(kit, all) {
   filesLabel.append(files, INCLUDE_FILES);
   const ready = () => session.kit !== null && !quiet.waiting;
   const canShare = () => ready() && session.nameOk;
-  // A button that acts on the file. A mouse press takes only the file that was there when the button
-  // went down: another one came under the press, unseen. A press by keys has no `detail`.
+  // A button that acts on the file. A mouse press takes only the file and the name that were there when
+  // the button went down: others came under the press, unseen. A press by keys has no `detail`.
   const fileButton = (label, act, className, can = ready) => {
     let down = null;
     const node = button(label, (event) => {
-      if (can() && (!event.detail || session.kit === down)) act();
+      if (can() && (!event.detail || (down && session.kit === down.kit && usableName(session.name) === down.name))) act();
     }, className);
-    node.addEventListener("pointerdown", () => { down = can() ? session.kit : null; });
+    node.addEventListener("pointerdown", () => { down = can() ? { kit: session.kit, name: usableName(session.name) } : null; });
     return node;
   };
   // A name the rule refuses names no file.

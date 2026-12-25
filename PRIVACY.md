@@ -196,14 +196,19 @@ nothing from it.
   after a restart the check runs again on the kept copy. An add made from it is an ordinary
   change: its record keeps the check's id and the project, as any add keeps its request. Never
   in the demo.
-- When you press **Share link**, Kitden runs your `gh`, which sends this Kit file to GitHub as
-  a secret gist in your account. Anyone with its address can read it. Kitden does not read or
-  keep your GitHub token, and turns off `gh`'s usage reports for these runs. It then asks `gh`
-  for the gist's newest revision at that moment, to put it in the link. The file is sent as the
-  page shows it, after Kitden checks it again for anything that looks like a secret (a guess).
-  Of what `gh` prints, Kitden shows only the gist's address, once it has a gist address's shape;
-  nothing else `gh` prints is shown, kept or logged. Kitden keeps no link; your clipboard holds
-  it after the copy. Never in the demo.
+- When you press **Share link**, Kitden runs your `gh`, as you: it says the number and login of
+  the account that is signed in, then sends this Kit file to GitHub as a secret gist in that
+  account. The Kit's name goes with it as the gist's description, also for a Kit without files; a
+  Kit with no name is called "Kitden Kit" there. Anyone with the gist's address can read both.
+  Kitden does not read or keep your GitHub token, and turns off `gh`'s usage reports for these
+  runs. The file is sent as the page shows it, after Kitden checks it and the name again for
+  anything that looks like a secret (a guess). Then Kitden asks `gh` for the gist's facts (its
+  owner, whether it is public, its description, date, files and revisions), and
+  `gist.githubusercontent.com` for its file, with no sign-in, to see that the gist is the one it
+  sent. The page gets the gist's address, the account's number, the description, the date and the
+  revision, and holds them in memory while it is open; nothing else `gh` prints is shown, and
+  none of it is written to disk or logged. The link names no revision: it shows the gist's newest
+  version. Your clipboard holds it after the copy. Never in the demo.
 - When you open a Kit link, Kitden asks `gist.githubusercontent.com` for that gist's
   `kitden-kit.json`, with no sign-in. The request carries the gist's user name, id and revision
   only. If you open it with `kitden open <link>`, your shell history keeps that command, and

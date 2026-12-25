@@ -12,7 +12,7 @@
 // made in a scan or after a failed one lets no file go; the next read of the setup asks again.
 import { getJson, query } from "./api.js";
 import { $, $$, button, el, icon, pageWaits, plural, reportError, withFocusKey } from "./dom.js";
-import { linkPart, linkSession, NO_ITEMS, NOT_LISTED, nameSeed, NO_NAME, shareSession } from "./kit-share.js";
+import { linkPart, linkSession, NO_ITEMS, NOT_LISTED, nameSeed, NO_NAME, shareSession, usableName } from "./kit-share.js";
 import { KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
 import { buildGroups, quietAsk, shelfCards } from "./kit-build.js";
 import { drawBuilder, NEW_KIT, showLink, showView, updateBuilder } from "./kits-builder.js";
@@ -151,7 +151,7 @@ function startKit(id) {
   }
   const kit = { project, client, groups: null, leave: leaveToShelf, clear: clearKit, view: null, last: null, shown: null, drawn: null, built: null };
   const session = shareSession({ show: (view) => showView(kit, view) });
-  const linker = linkSession({ show: (view) => showLink(kit, view), kit: () => session.kit });
+  const linker = linkSession({ show: (view) => showLink(kit, view), kit: () => session.kit, name: () => usableName(session.name) });
   Object.assign(kit, { linker, outcome: linkPart(linker) });
   linker.reset();
   const quiet = quietAsk({ ask: () => { if (session.picked.length) session.ask(); } });
