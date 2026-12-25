@@ -360,7 +360,7 @@ test("each server state gives its words and acts, and never gh's", async () => {
     await it.reply(answer);
     const view = { message: words, error: true, acts, help: more.help || null };
     assert.deepEqual(it.view(), view, `update ${state}`);
-    assert.deepEqual([[it.saver.saved, it.session.items], it.saver.unsure, it.saver.paused, it.can().update], [before, false, false, true], state);
+    assert.deepEqual([[it.saver.saved, it.session.items], it.saver.unsure, it.saver.paused, it.can().update], [before, state === 'race', false, true], state);
     if (acts === both) continue;
     const first = await started(['a']);
     first.saver.share();
@@ -461,6 +461,63 @@ test('after it the Kit is not sent, also with the old text back, until an update
   read.saver.load();
   await read.reply(there(read, read.saver.saved.text));
   assert.deepEqual([read.can().unsent, read.can().update, read.view().message], [false, false, '']);
+});
+
+test('a lost answer never leaves "Updated" of the update before it, also with the old file back', async () => {
+  const it = await shared(['a']);
+  await it.add('b');
+  it.saver.update();
+  await it.reply(ok(it.kit({ revision: R2 })));
+  assert.equal(it.foot(), 'Updated');
+  // The skill is edited on disk, and later put back: a rescan is no change by the person.
+  const rescan = async (version) => {
+    it.disk.set('a', version);
+    it.session.ask();
+    await settle();
+  };
+  await rescan('v2');
+  it.saver.update();
+  await it.reply(null);
+  await rescan('v1');
+  assert.equal(it.session.kit, it.saver.saved.text);
+  assert.deepEqual([it.foot(), it.view().message, it.can().unsent], ['', W.UPDATE_UNSURE, true]);
+});
+
+test('after a change on GitHub during an update the Kit is not sent, also with the old text back', async () => {
+  const it = await shared(['b']);
+  await it.add('a');
+  it.saver.update();
+  await it.reply(no('race', 'Changed on GitHub.'));
+  await it.change(() => it.session.remove('s-a'));
+  assert.equal(it.session.kit, it.saver.saved.text);
+  assert.deepEqual([it.can().unsent, it.can().update], [true, true]);
+});
+
+test('an update that failed before a write does not hide that the one before it may be there', async () => {
+  for (const [state, words] of [['no_answer', `GitHub did not answer. ${NOTHING_DONE}`], ['limit', 'GitHub refused this. Try again later.'], ['busy', 'Kitden is busy.']]) {
+    const it = await unsure('a');
+    it.saver.update();
+    await it.reply(no(state, words));
+    assert.equal(it.view().message, W.UPDATE_UNSURE, state);
+    await it.rename('Later');
+    assert.equal(it.view().message, W.UPDATE_UNSURE, state);
+  }
+  // What the person can do something about is said.
+  const it = await unsure('a');
+  it.saver.update();
+  await it.reply(no('sign_in', 'The GitHub CLI is not signed in.', { help: 'gh auth login' }));
+  assert.deepEqual([it.view().message, it.view().acts, it.can().unsent], ['The GitHub CLI is not signed in.', [COPY_COMMAND], true]);
+});
+
+test('a name refused while a share is out: the link is copied, and the Kit is not sent until the name is good', async () => {
+  const it = await started(['a']);
+  it.saver.share();
+  await it.rename('A\u0007');
+  await it.reply(ok(it.kit()));
+  assert.deepEqual([it.saver.saved.name, it.view().message, it.copied], ['Team', 'Link copied', [address(ID)]]);
+  assert.deepEqual([it.can().unsent, it.can().update, it.can().fresh], [true, false, false]);
+  await it.rename('Team');
+  assert.deepEqual([it.view().message, it.can().unsent], ['', false]);
 });
 
 test('the session is frozen before the request goes, and let go on every way out', async () => {

@@ -114,7 +114,7 @@ Each `gh` run is bound to github.com, without any GitHub token or debug switch f
 environment, with `gh`'s usage reports off (`GH_TELEMETRY=false`), in a process group of its own
 that is stopped with its helpers after a time limit (60 seconds for a write). Kitden never reads or
 keeps a token and never tries a write again by itself. Of what `gh` prints it uses only values of a
-checked shape. **Share link**, **Update** and opening your own Kit again give the page the gist's
+checked shape. **Share link**, **Update** and **Load from GitHub** give the page the gist's
 address, which holds your login, and the account's number, the description, the date and the
 revision. Nothing else `gh` prints is shown, kept or logged. An outcome that does not prove nothing
 was sent (an unknown failure, an output cut at its limit, a file not taken whole, a lost answer)
@@ -130,7 +130,7 @@ gist and its text. An update goes in this order, and stops at the first thing th
 3. `gh` says what the gist is now. It must be yours, secret, with one Kit file and nothing else.
 4. Kitden reads its newest text, with no sign-in. When that and the description are already the ones
    to send, nothing is written. If not, the version and the description must be the ones the page
-   holds.
+   holds, and the text a Kit with the name in the description.
 5. `gh` changes the gist, once. Kitden then checks the answer and reads the new text back. If
    anything does not match, it does not say that the update was saved.
 

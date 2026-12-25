@@ -1425,6 +1425,15 @@ def test_what_is_there_already_is_not_written_again(github, home):
     assert github.names.count("patch") == 1 and github.gists[held.id] == gist
 
 
+@pytest.mark.parametrize("fact", [{"public": True}, {"owner": 2002}], ids=["public", "foreign"])
+def test_a_gist_that_is_not_kitdens_is_refused_also_with_the_same_text(github, home, fact):
+    held = shared(github, home)
+    github.edit(held.id, text=NEW_KIT, description="Kitden Kit: Code review", **fact)
+    got = refusal(lambda: update(github, home, held))
+    assert (got.state, got.words) == ("not_ours", kit_link.NOT_OURS)
+    assert "patch" not in github.names
+
+
 def test_an_update_that_was_not_saved_is_sent_by_the_next_press(github, home):
     held = shared(github, home)
     github.fail("patch", err="gh: Bad gateway (HTTP 502)")

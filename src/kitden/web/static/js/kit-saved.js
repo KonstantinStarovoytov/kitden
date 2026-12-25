@@ -105,6 +105,7 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
     const mine = { kind, left: false };
     run = mine;
     failed = null;
+    done = null;
     note = null;
     copies += 1;
     freeze();
@@ -158,7 +159,6 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
       if (got && whole(attempt, got.rows)) {
         keep(got, attempt.text);
         known = saved.account;
-        done = null;
         made = true;
         session.settle(attempt, got.rows);
       } else if (refused && !["unsure", "race"].includes(refused.state)) {
@@ -196,7 +196,7 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
     get saved() { return saved; },
     // null, "share", "update", "check" (the read before the first update) or "load".
     get busy() { return run ? run.kind : null; },
-    // The last update had no clear end, and no update or load ended well since.
+    // An update had no clear end, or met another change, and nothing ended well since.
     get unsure() { return unsure; },
     get paused() { return run !== null; },
     // "Updated" until the next change, for footWords; else null.
@@ -235,8 +235,10 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
           session.settle(attempt, got.rows);
           return true;
         }
-        failed = refused || { state: "unsure", message: UPDATE_UNSURE };
-        if (failed.state === "unsure") unsure = true;
+        // What may be there already is said on when this press did nothing.
+        const nothing = unsure && ["busy", "limit", "no_answer"].includes(refused?.state);
+        failed = refused && !nothing ? refused : { state: "unsure", message: UPDATE_UNSURE };
+        if (["unsure", "race"].includes(failed.state)) unsure = true;
         block(attempt, failed);
         return false;
       });
@@ -247,7 +249,6 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
       await read("load", (got) => {
         keep(got, got.text);
         known = saved.account;
-        done = null;
         session.adopt({ text: got.text, rows: got.rows, name: got.name });
         return true;
       });
