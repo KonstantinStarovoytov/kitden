@@ -538,6 +538,8 @@ def test_an_old_list_address_opens_the_map(page, demo, browser):
         ("#library?view=list&sel=skill:gone", "#library", None),
         (f"#library?view=list&task=testing&sel={SUPERPOWERS}", f"#library?sel={encoded}", PLUGIN),
     ]
+    # Reload and Back for these three: the others end as the same plain new forms.
+    kept = [cases[1][0], cases[5][0], cases[6][0]]
 
     def shows(tab, to: str, title: str | None) -> None:
         if title:
@@ -547,13 +549,16 @@ def test_an_old_list_address_opens_the_map(page, demo, browser):
         wait_until(lambda: address(tab) == to)
         expect(tab.locator(".filter-chip")).to_have_count(0)
 
-    def stays(tab, to: str, title: str | None) -> None:
+    def stays(tab, old: str, to: str, title: str | None) -> None:
         """It is written in place, and a reload and Back keep it."""
         shows(tab, to, title)
         assert "pushState" not in [method for method, _ in written(tab)]
+        if old not in kept:
+            return
         tab.reload()
         shows(tab, to, title)
         overview(tab)
+        expect(tab.locator("#drawer")).not_to_have_class(OPEN)
         tab.go_back()
         shows(tab, to, title)
 
@@ -567,11 +572,11 @@ def test_an_old_list_address_opens_the_map(page, demo, browser):
             expect(first.locator("#drawer")).not_to_have_class(OPEN)
             first.evaluate("window.written = []")
             follow(first, old)
-            stays(first, to, title)
+            stays(first, old, to, title)
             # A first load.
             tab = context.new_page()
             tab.goto(f"{origin(demo)}/{old}")
-            stays(tab, to, title)
+            stays(tab, old, to, title)
             tab.close()
 
         # While the map is read the address is in its new form, with the item.

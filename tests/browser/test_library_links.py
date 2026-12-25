@@ -190,6 +190,8 @@ def test_a_projects_own_skill_comes_before_codexs(page, demo):
         opened(page, "skill-installer")
         assert named(page) == "built_in:skill-installer"
         assert "pushState" not in [method for method, _ in written(page)]
+        follow(page, "#library")
+        plain(page)
 
 
 @pytest.mark.parametrize("before_start", [superpowers_twice], indirect=True)

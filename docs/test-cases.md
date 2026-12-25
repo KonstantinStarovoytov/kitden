@@ -1489,8 +1489,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | From the Overview follow `view=list`, then with `q` and a project, `kind=skill`, `show=diff&attention=1`, and `#map?only=problems` | The map; the address keeps only `project` and `q` |
 | 2 | Follow `view=list` with superpowers, then the same with `task=testing` | superpowers' Details open; no filter; the address names only superpowers |
 | 3 | Follow `view=list` with a skill that is gone | The map with no Details; the address names no item |
-| 4 | After each: reload; open the Overview and go **Back** | The same; the address was written in place |
-| 5 | Load the page at each of these addresses, and reload and go **Back** too | The same |
+| 4 | After the ones with `q` and a project, with superpowers and with the skill that is gone: reload; open the Overview, wait until Details are closed and go **Back** | The same; every address was written in place |
+| 5 | Load the page at each of these addresses; for the same three reload and go **Back** too | The same |
 | 6 | Load `view=list&sel=skill:zz-last` with the map's read held; reload; let the read answer | The address has its new form with the item all the time; then zz-last's Details open |
 
 </details>
