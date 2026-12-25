@@ -1020,6 +1020,91 @@ test('a blocked item is named while it is in', () => {
   assert.deepEqual([...session.blocked], [[a, 'It may hold a secret.']]);
 });
 
+test('the ask after a pick went back: a failed, stale or overtaken answer drops nothing', async () => {
+  const back = async () => {
+    const it = await sharedPair();
+    it.session.ask();
+    await it.answer(docAnswer('A alone', { shared: [asRef(A, 1)], excluded: [left(B)] }));
+    assert.deepEqual([it.asks.length, it.asks[1].body.keep], [2, [2]]);
+    return it;
+  };
+  const whole = () => docAnswer('AB', { shared: [asRef(A, 1)], kept: [{ ...packRow(2, B.name), at: 2 }], package: true });
+  for (const bad of [null, made({ detail: 'Kitden is busy.' }, 500), docAnswer('x', { shared: [asRef(A, 1)], rescanning: true })]) {
+    const it = await back();
+    await it.answer(bad);
+    assert.deepEqual([it.session.kit, names(it.session), it.asks.length], [null, [B.name, A.id], 2]);
+    it.session.ask();
+    assert.deepEqual([it.asks[2].body.items, it.asks[2].body.base, it.asks[2].body.keep], [[A.id], 'AB', [2]]);
+    await it.answer(whole());
+    assert.equal(it.session.kit, 'AB');
+  }
+  // Overtaken by a newer ask: only the newest answer counts.
+  const it = await back();
+  it.session.ask();
+  it.asks[1].resolve(docAnswer('older', { shared: [asRef(A, 1)] }));
+  await settle();
+  assert.deepEqual([it.session.kit, names(it.session)], [null, [B.name, A.id]]);
+  await it.answer(whole());
+  assert.equal(it.session.kit, 'AB');
+});
+
+test('settle with a row missing changes nothing', async () => {
+  const it = opened(refRow(1, B.name));
+  const { session, asks } = it;
+  const [old] = session.items;
+  session.addMany([A]);
+  session.ask();
+  await it.answer(docAnswer('AB', { shared: [asRef(A, 1)], kept: [{ ...refRow(1, B.name), at: 2 }] }));
+  const attempt = session.attempt();
+  it.moved = 0;
+  for (const rows of [[], [refRow(1, A.name)], [refRow(2, B.name)]]) assert.equal(session.settle(attempt, rows), false);
+  assert.deepEqual([session.items, session.kit, it.moved], [[old, A.id], 'AB', 0]);
+  session.ask();
+  assert.deepEqual([asks.at(-1).body.base, asks.at(-1).body.keep], ['BASE', [1]]);
+  assert.equal(session.settle(attempt, [refRow(1, A.name), refRow(2, B.name)]), true);
+  assert.deepEqual([names(session), it.moved], [[B.name, A.id], 1]);
+});
+
+test('frozen with the name too, the name stays as it is', () => {
+  const { session } = opened(refRow(1, A.name));
+  session.freeze(true, true);
+  assert.equal(session.setName('Other'), false);
+  assert.equal(session.name, 'Team Kit');
+  session.freeze(false);
+  session.setName('Other');
+  assert.equal(session.name, 'Other');
+});
+
+test('each item that is in has a name', () => {
+  const { session } = opened(refRow(1, 'one'));
+  const [one] = session.items;
+  session.addMany([A]);
+  assert.deepEqual([session.nameOf(one), session.nameOf(A.id), session.nameOf('not-here')], ['one', A.name, '']);
+});
+
+test('as shared: every row of the base is in as it was, and no pick', async () => {
+  const it = await sharedPair();
+  const { session } = it;
+  assert.equal(session.asShared, false);
+  // Both go back; then all is as it was shared.
+  session.ask();
+  await it.answer(nothing([left(A), left(B)]));
+  assert.equal(session.asShared, true);
+  const [a] = session.items;
+  session.remove(a);
+  assert.equal(session.asShared, false);
+  session.addMany([{ id: a }]);
+  assert.equal(session.asShared, true);
+  session.addMany([C]);
+  assert.equal(session.asShared, false);
+  // A shared pick taken out is no kept row: the rest is not all that was shared.
+  const other = await sharedPair();
+  other.session.setFiles(false);
+  other.session.remove(A.id);
+  assert.deepEqual([names(other.session), other.session.asShared], [[B.name], false]);
+  assert.equal(keeping().session.asShared, false);
+});
+
 test('a new place drops kept items too', () => {
   const { session } = opened(refRow(1, A.name));
   session.hold({ project: 'p2', client: 'codex' });

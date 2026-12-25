@@ -175,13 +175,14 @@ export function shareState(answer, base = 0) {
 export function shareSession({ show, rows = () => {}, post = postJson }) {
   let project = "";
   let client = "";
-  const picked = new Map(); // id -> { serial, stored: a stored row or null }, in the order added
+  const picked = new Map(); // id -> { serial, name, stored: a stored row or null }, in the order added
   const chosen = new Map();
-  let base = null; // { n, text }
+  let base = null; // { n, text, rows: how many }
   let kept = new Map(); // item -> { row, kind, name, fields?, files?, blocked?, why?, in }
   const refused = new Map(); // item -> why a write refused it
   let serials = 0;
   let frozen = false;
+  let nameFrozen = false;
   let turn = 0;
   let late = false;
   let last = null;
@@ -224,8 +225,8 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     kept = new Map();
   };
   // `text` is on GitHub now.
-  const rebase = (text) => {
-    base = { n: ++bases, text };
+  const rebase = (text, count) => {
+    base = { n: ++bases, text, rows: count };
     refused.clear();
     turn += 1;
     last = null;
@@ -298,11 +299,11 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     // pass KIT_ITEMS. A kept item that was taken out goes back in. True when some were added.
     addMany(list) {
       const known = ({ id }) => !id.startsWith("kept:") || kept.has(id);
-      const fresh = new Set(list.filter((item) => known(item) && !isIn(item.id)).map((item) => item.id));
+      const fresh = new Map(list.filter((item) => known(item) && !isIn(item.id)).map((item) => [item.id, item.name]));
       if (frozen || !fresh.size || items().length + fresh.size > KIT_ITEMS) return false;
-      for (const id of fresh) {
+      for (const [id, called] of fresh) {
         if (kept.has(id)) kept.set(id, { ...kept.get(id), in: true });
-        else picked.set(id, { serial: ++serials, stored: null });
+        else picked.set(id, { serial: ++serials, name: called, stored: null });
       }
       changed();
       return true;
@@ -337,6 +338,12 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     get kept() {
       return new Map(kept);
     },
+    // The name of an item that is in or was kept; "" for another.
+    nameOf: (item) => (kept.get(item) || picked.get(item))?.name || "",
+    // Every row of the base is in as a kept item, and nothing else is.
+    get asShared() {
+      return Boolean(base) && !picked.size && keptIn().length === base.rows;
+    },
     // A kept item or a shared pick has files.
     get sharesFiles() {
       return keptIn().some(([, row]) => row.files) || [...picked.values()].some(({ stored }) => stored && stored.files);
@@ -349,13 +356,15 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     block(item, reason) {
       if (isIn(item)) refused.set(item, reason);
     },
-    // While on, the items, the switch and the file stay as they are; only the name can change.
-    freeze(on) {
+    // While on, the items, the switch and the file stay as they are; the name can change, but not
+    // with `nameToo`.
+    freeze(on, nameToo = false) {
       frozen = Boolean(on);
+      nameFrozen = frozen && nameToo;
     },
     // A text read from GitHub, with its rows: a new base, every row kept, and nothing else.
     adopt({ text, rows: found, name: saved }) {
-      rebase(text);
+      rebase(text, found.length);
       picked.clear();
       chosen.clear();
       kept = new Map(found.map((row) => [keptItem(base.n, row.row), { ...row, in: true }]));
@@ -374,19 +383,24 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
       return { text: last.kit, name: named(), at };
     },
     // The attempt's text is on GitHub, with the rows `found`: the new base. What was kept in it is kept
-    // at its new row, and a pick still the same one has its stored row there.
+    // at its new row, and a pick still the same one has its stored row there. The session must be frozen
+    // since the attempt: a shared pick that went back meanwhile would be lost here. False, and nothing
+    // changed, when `found` lacks a row of the attempt.
     settle({ text, at }, found) {
-      rebase(text);
       const byRow = new Map(found.map((row) => [row.row, row]));
-      const now = new Map();
-      for (const one of picked.values()) one.stored = null;
+      if ([...at.values()].some(({ row }) => !byRow.has(row))) return false;
+      const still = [];
+      const stored = new Map();
       for (const [item, { row, serial }] of at) {
         const data = byRow.get(row);
-        if (serial === null) now.set(keptItem(base.n, row), { ...data, in: true });
-        else if (picked.get(item)?.serial === serial) picked.get(item).stored = { row, files: Boolean(data.files), data };
+        if (serial === null) still.push(data);
+        else if (picked.get(item)?.serial === serial) stored.set(item, { row, files: Boolean(data.files), data });
       }
-      kept = now;
+      rebase(text, found.length);
+      kept = new Map(still.map((data) => [keptItem(base.n, data.row), { ...data, in: true }]));
+      for (const [id, one] of picked) one.stored = stored.get(id) || null;
       rows();
+      return true;
     },
     ask: () => !frozen && ask(false),
     // The yes after the page said Kitden will contact GitHub.
@@ -435,6 +449,7 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     // name too, or it is being made, or there is none and the name may be why. One of references
     // only stays, and so does any when the name to send is the same.
     setName(text) {
+      if (nameFrozen) return false;
       const same = usableName(text) === usableName(name);
       name = text;
       edited = true;
