@@ -215,9 +215,10 @@ export function changeWords(change, previewBody) {
   return { title, done: [what, ...after].join(" · ") };
 }
 
-// Add missing: the candidates as checkboxes, one group per client that lacks them, in client
-// order. Each label says what, from which client, and where it goes; `note` says when the
-// client has the name in another case, or a client would load it twice. Those start unchecked.
+// An add from a comparison's row: the candidates as checkboxes, one group per client that lacks
+// them, in client order. Each label says what, from which client, and where it goes; `note` says
+// when the client has the name in another case, or a client would load it twice. Those start
+// unchecked.
 const PLACE_WORDS = { project: "this project", all: "all projects" };
 // A note that every item of a group has is the group's (`note`), said once under its legend.
 export function alignGroups(align) {
@@ -238,7 +239,7 @@ export function chosenKeys(align, key, checked) {
   return align.candidates.filter((c) => (c.key === key ? checked : c.chosen)).map((c) => c.key);
 }
 
-// The Add missing checklist, ticked as the change says. A changed tick calls `onChoose(keys)` with
+// That row's checklist, ticked as the change says. A changed tick calls `onChoose(keys)` with
 // the keys ticked now, in candidate order; with none it says to choose one. The change itself is
 // left as it is: the caller asks for the new one.
 function alignSection(change, onChoose) {
@@ -348,7 +349,7 @@ function diffLines(text) {
   return pre;
 }
 
-// What a review shows under its title: the note, the result, Add missing's ticks (with
+// What a review shows under its title: the note, the result, the ticks of a comparison's add (with
 // `onChoose`), the file changes behind one summary and what follows.
 function reviewBody(change, previewBody, note, onChoose) {
   const body = el("div", "body");
@@ -390,7 +391,8 @@ function reviewBody(change, previewBody, note, onChoose) {
 
 // A change in Details as it was previewed, with no Apply of its own: the tray's bar writes every
 // change at once. `current` is what the panel shows (panelState), `picked` the project it was
-// asked in (for the lede), `buttons` the footer's, and `onChoose` takes Add missing's ticks.
+// asked in (for the lede), `buttons` the footer's, and `onChoose` takes the ticks of a
+// comparison's add.
 function showReview(change, previewBody, note, { current, picked, buttons, onChoose = null }) {
   panelState.current = current;
   const footer = el("footer");
@@ -400,8 +402,8 @@ function showReview(change, previewBody, note, { current, picked, buttons, onCho
 }
 
 // "Show changes" on a row of the tray: that row's review, as it was asked. Closing it asks the
-// server nothing; "Take it out" leaves the tray, Close leaves everything as it is. An Add missing
-// row shows its ticks: a changed one adds the row again with the new choice.
+// server nothing; "Take it out" leaves the tray, Close leaves everything as it is. A comparison's
+// add shows its ticks: a changed one adds the row again with the new choice.
 export function showRowReview(row, back = null) {
   showReview(row.part, row.body, row.note, {
     current: { type: "row-review", row, ...(back ? { back } : {}) },
@@ -419,7 +421,8 @@ function reviewIsOpen(row) {
 }
 
 // While a row's review is open, a row added again under its key (a switch pressed again, a new
-// choice in Add missing) is drawn in its place once it has words, quietly: focus stays where it is.
+// choice in a comparison's add) is drawn in its place once it has words, quietly: focus stays
+// where it is.
 function followRow(row, part, back) {
   const stop = onTray((t) => {
     if (!reviewIsOpen(row)) {
@@ -452,8 +455,8 @@ function takeOutButton(row) {
   return node;
 }
 
-// A changed tick in an Add missing row's review: the row is added again with the new choice (the
-// same key, so it takes the old row's place), and the review follows the row the tray has now
+// A changed tick in the review of a comparison's add: the row is added again with the new choice
+// (the same key, so it takes the old row's place), and the review follows the row the tray has now
 // (followRow): the new one, or the old one when the server refused the choice (the bar says why).
 // With nothing ticked there is nothing to add: the row stays as it is.
 async function chooseAgain(row, keys) {

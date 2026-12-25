@@ -219,10 +219,11 @@ test('nothing about the Kit is kept: no storage, address or history, no markup, 
 });
 
 // A Kit's file (kit-share.js): the sender's half. Items start unpicked; the request holds ids
-// only; what is shared and left out is drawn from text nodes; any change drops the document; the
-// yes to contact GitHub is its own ask; the download is the server's text.
+// only; any change drops the document; the yes to contact GitHub is its own ask; the download is
+// the server's text.
 const SHARE_SOURCE = readFileSync(new URL('../../src/kitden/web/static/js/kit-share.js', import.meta.url), 'utf8');
-const { GITHUB, githubNotice, kitBlob, kitFields, KIT_FILE, saveKit, shareItems, shareRow, shareSession, shareState } = await import('../../src/kitden/web/static/js/kit-share.js');
+const BUILDER_SOURCE = readFileSync(new URL('../../src/kitden/web/static/js/kits-builder.js', import.meta.url), 'utf8');
+const { GITHUB, githubNotice, kitBlob, kitFields, KIT_FILE, saveKit, shareItems, shareSession, shareState } = await import('../../src/kitden/web/static/js/kit-share.js');
 
 const KIT = '{\n  "version": 1,\n  "items": [\n    {\n      "kind": "skill",\n      "name": "review",\n      "repo": "demo-owner/review-skills",\n      "commit": "c0ffee0000000000000000000000000000000000",\n      "path": "skills/review"\n    }\n  ]\n}\n';
 const MAP = {
@@ -279,7 +280,8 @@ test('the request holds ids only: the items, the picked catalog results, and a y
   session.addMany([item.plugin]);
   session.ask();
   assert.deepEqual(asks.map((a) => [a.url, a.body]), [['/api/kits/export', { project: 'p1', client: 'claude_code', items: [ids.review, ids.plugin] }]]);
-  session.choose(ids.plugin, 'c'.repeat(24));
+  session.take(ids.plugin, 'c'.repeat(24));
+  session.ask();
   assert.deepEqual(asks[1].body, { project: 'p1', client: 'claude_code', items: [ids.review, ids.plugin], chosen: { [ids.plugin]: 'c'.repeat(24) } });
   // The yes after the GitHub notice is its own ask; the next ask has no yes.
   session.fetch();
@@ -422,16 +424,7 @@ test('a read of the setup heard right after the ask makes the document stale', a
   assert.deepEqual([views.at(-1).stale, session.kit], [true, null]);
 });
 
-test('what is shared and left out is drawn from text nodes, in the server words', () => {
-  const name = '<img src=x onerror=alert(1)>';
-  const row = shareRow({ id: ids.review, kind: 'skill', name }, 'Matches this public copy');
-  assert.equal(row.attributes.role, 'listitem');
-  const [tile, words] = row.children;
-  assert.equal(tile.children[0].dataset.icon, 'sparkles');
-  assert.deepEqual(words.children.map((n) => n.textContent), [name, 'Skill · Matches this public copy']);
-  assert.equal(shareRow({ id: ids.plugin, kind: 'plugin', name: 'team-tools' }, null).children[1].children[1].textContent, 'Plugin');
-  assert.equal(shareRow({ id: ids.private, kind: 'skill', name: 'private' }, 'No public reference').children[1].children[1].textContent, 'Skill · No public reference');
-  // The fields the file holds, read from the server's text for showing.
+test('the fields the file holds are read from the server text, for showing', () => {
   assert.deepEqual(kitFields(KIT), [{ title: 'review', path: 'demo-owner/review-skills', key: 'c0ffee0000000000000000000000000000000000', summary: 'skills/review' }]);
   assert.deepEqual(kitFields('not json'), []);
 });
@@ -440,17 +433,21 @@ test('choosing again replaces the earlier pick for that item', async () => {
   const { asks, session } = sharing();
   session.hold({ project: 'p1', client: 'claude_code' });
   session.addMany([item.review]);
-  session.choose(ids.review, 'a'.repeat(24));
-  session.choose(ids.review, 'b'.repeat(24));
+  session.take(ids.review, 'a'.repeat(24));
+  session.ask();
+  session.take(ids.review, 'b'.repeat(24));
+  session.ask();
   assert.deepEqual(asks.map((a) => a.body.chosen), [{ [ids.review]: 'a'.repeat(24) }, { [ids.review]: 'b'.repeat(24) }]);
 });
 
-test('the page says Kitden will contact GitHub before the button that lets it, and never in the demo', () => {
+test('the page says Kitden will contact GitHub before the button that lets it', () => {
   // The notice is drawn before its button, and only a row the server marks gets them; the same
-  // for Choose a public copy…, whose rows the server marks `pick`.
-  assert.ok(SHARE_SOURCE.includes('github, getCopy'));
-  assert.ok(SHARE_SOURCE.includes('row.download'));
-  assert.match(SHARE_SOURCE, /const offers = \(row\) => !data\.demo && row\.pick === true;/);
+  // for Choose a public copy…, whose rows the server marks `pick`. In the demo it
+  // marks none (test_api_kits.py).
+  assert.ok(BUILDER_SOURCE.includes('github, getCopy'));
+  assert.ok(BUILDER_SOURCE.includes('left.download'));
+  const details = readFileSync(new URL('../../src/kitden/web/static/js/kits-details.js', import.meta.url), 'utf8');
+  assert.ok(details.includes('...(now.pick ? [button(CHOOSE_COPY'));
 });
 
 test('the GitHub notice is true for one copy and for several', () => {
@@ -490,12 +487,12 @@ test('nothing about the share is kept: no storage, address or history, no markup
   assert.equal(SHARE_SOURCE.match(/JSON\.parse/g).length, 1);
 });
 
-// The Library's Kit draft (kit-draft.js) uses the same session: a place held with no read, then
-// atomic add-many, remove and clear. One call is one update and no request.
+// The Kit's place is held with no read, then atomic add-many, remove and clear. One call is one
+// update and no request.
 const { KIT_ITEMS } = await import('../../src/kitden/web/static/js/kit-share.js');
 const pick = (n) => ({ id: `s${String(n).padStart(15, '0')}`, kind: 'skill', name: `skill-${n}` });
 
-test('the draft holds its place with no read; add-many is one update and no request, in order', async () => {
+test('the Kit holds its place with no read; add-many is one update and no request, in order', async () => {
   const { views, asks, session } = sharing();
   session.hold({ project: 'p1', client: 'codex' });
   assert.deepEqual([views.length, asks.length], [0, 0]);
@@ -508,7 +505,6 @@ test('the draft holds its place with no read; add-many is one update and no requ
   assert.equal(session.addMany([pick(4), pick(1)]), false);
   assert.equal(views.length, 2);
   assert.deepEqual(session.picked, [1, 2, 3, 4].map((n) => pick(n).id));
-  assert.deepEqual(session.items.map((item) => item.name), ['skill-1', 'skill-2', 'skill-3', 'skill-4']);
   assert.equal(asks.length, 0);
   // The ask carries the picks in order.
   session.ask();
@@ -519,7 +515,7 @@ test('remove takes the pick and its public-copy choice; clear takes all; neither
   const { views, asks, session } = sharing();
   session.hold({ project: 'p1', client: 'codex' });
   session.addMany([pick(1), pick(2), pick(3)]);
-  session.choose(pick(2).id, 'c'.repeat(24));
+  session.take(pick(2).id, 'c'.repeat(24));
   asks.length = 0;
   views.length = 0;
   session.remove(pick(2).id);
@@ -558,7 +554,6 @@ test('a new place drops every pick: ids never go to another target', () => {
   session.addMany([pick(1)]);
   session.hold({ project: 'p2', client: 'codex' });
   assert.deepEqual(session.picked, []);
-  assert.deepEqual(session.items, []);
 });
 
 test('the Kit limit is the server one', () => {
@@ -1040,38 +1035,6 @@ test('Check selected sources is offered before a check and again after a refused
   // A row the check or the tray refused ("Check this skill's source again."): no dead end.
   assert.equal(offersCheck({ step: 'done', ready: false, previewing: false }), true);
   assert.equal(offersCheck({ step: 'done', ready: false, previewing: true }), false);
-});
-
-// The draft's review (kit-share.js): the count line, and leaving it.
-const { readyWords } = await import('../../src/kitden/web/static/js/kit-share.js');
-
-test('the count line says what is ready and what is left out', () => {
-  assert.equal(readyWords(5, 1), '5 ready · 1 left out');
-  assert.equal(readyWords(8, 0), '8 ready');
-});
-
-test('leaving the review drops its document and any late answer; the picks stay', async () => {
-  const { views, asks, session } = sharing();
-  session.hold({ project: 'p1', client: 'codex' });
-  session.addMany([pick(1), pick(2)]);
-  session.ask();
-  views.length = 0;
-  session.forget();
-  asks[0].resolve(made({ kit: KIT, shared: [{ item: pick(1).id, label: null }], excluded: [] }));
-  await settle();
-  // Nothing is shown and nothing can be downloaded; the picks are as they were; nothing is asked.
-  assert.deepEqual(views, []);
-  assert.equal(session.kit, null);
-  assert.deepEqual(session.picked, [pick(1).id, pick(2).id]);
-  assert.equal(asks.length, 1);
-  // A document shown, then left: it can no longer be downloaded.
-  session.ask();
-  asks[1].resolve(made({ kit: KIT, shared: [{ item: pick(1).id, label: null }], excluded: [] }));
-  await settle();
-  assert.equal(session.kit, KIT);
-  session.forget();
-  assert.equal(session.kit, null);
-  assert.equal(views.filter((view) => view.state === 'pick').length, 0);
 });
 
 test('a missing skill a Kit file carries can be ticked; one that differs cannot', () => {
@@ -1599,7 +1562,8 @@ test('the word of a link for an earlier Kit stays until the next press or the en
 test('the page puts the link in as text and an address only, and never in the demo', () => {
   const source = readFileSync(new URL('../../src/kitden/web/static/js/kit-share.js', import.meta.url), 'utf8');
   assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(source));
-  assert.match(source, /shareLink\.hidden = [^;]*data\.demo/);
+  assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(BUILDER_SOURCE));
+  assert.match(BUILDER_SOURCE, /link\.hidden = [^;]*data\.demo/);
 });
 
 // --- Open a Kit link: the server reads the one file a gist link names; the page compares it ---

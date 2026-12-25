@@ -160,7 +160,7 @@ export function parseHash(hash) {
   const servers = place === "library" && params.get("kind") === "mcp_server" && !params.get("view");
   const view = servers ? "gateway" : OLD_VIEWS.includes(place) ? "library" : VIEWS.includes(place) ? place : "overview";
   const mode = servers ? "list" : params.get("view");
-  // An old List address never kept a pair or a task: its item stands.
+  // An old address with view=list never kept a pair or a task: its item stands.
   const comparing = view === "library" && mode !== "list";
   const compare = comparing ? pairText(String(params.get("compare") || "").split(",")) : "";
   const task = comparing ? taskText(params.get("task")) : "";
@@ -632,9 +632,9 @@ export function onRead(fn) {
   return () => readListeners.delete(fn);
 }
 
-// `fn(start)` as a scan or a read of everything starts: a Kit review on screen is then older than the
-// setup (kit-share.js kitReview), before the read ends. `start` counts them, 1 for the first: they go
-// by the order of the calls, not by a clock that may tie.
+// `fn(start)` as a scan or a read of everything starts: a Kit's file on screen is then older than
+// the setup (kits-page.js), before the read ends. `start` counts them, 1 for the first: they go by
+// the order of the calls, not by a clock that may tie.
 const startListeners = new Set();
 export function onReadStart(fn) {
   startListeners.add(fn);

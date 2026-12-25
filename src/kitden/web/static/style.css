@@ -465,14 +465,10 @@ h2 { font-size: 13px; margin: 0 0 8px; font-weight: 600; }
 .s-unk { color: var(--lamp-warn); } .s-unk .dot { border-style: dashed; }
 /* Needs review: an amber ring with a small dot, apart from Unknown's dashed ring. */
 .s-review { color: var(--lamp-warn); } .s-review .dot::after { transform: scale(0.5); border-radius: 50%; }
-/* Kept from the last good read: the state's own colour, with a dashed ring. */
-.socket.stale .dot { border-style: dashed; }
 /* A change to it waits in the tray: "in preview" in the accent (gateway.js markServer). */
 .row-wait { color: var(--route); font-size: 12px; white-space: nowrap; margin-left: 6px; }
 .s-none, .s-missing { color: var(--ink-4); }
 .socket .word { color: var(--ink-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* The tag of a cell in a project view ("This project", "Only this project"): the accent family. */
-.socket .tag { color: var(--route); background: var(--route-soft); font-size: 11px; line-height: 18px; padding: 0 6px; border-radius: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .flag { flex: none; font-size: 11px; padding: 0 6px; border-radius: 10px; line-height: 18px; background: var(--lamp-warn-soft); color: var(--lamp-warn); font-weight: 500; white-space: nowrap; }
 .flag.info { background: var(--wire-soft); color: var(--ink-3); font-weight: 400; }
 .flag.gone { animation: flag-out 360ms var(--ease-in-out) forwards; }
@@ -1200,42 +1196,9 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 .seg.sm { justify-self: start; }
 .seg.sm button { padding: 3px 8px; font-size: 11px; }
 .add-list { display: flex; flex-direction: column; gap: 8px; }
-/* A Kit's review (kit-share.js) and the chooser before it (library.js), whose project menu (parts.js
-   projectMenu) is framed as a control here, as wide as the panel. A row only reads: no hover, no
-   grab, and its name wraps. While the review is asked, or after the setup was read again, the rows
-   fade. */
-.kit-where { flex: 1 1 160px; margin-left: 0; max-width: 100%; }
-.kit-where .where-pick { flex: 1; }
-.kit-where .where { flex: 1; max-width: 100%; border: 1px solid var(--wire); background: var(--panel-raised); }
-.kit-where .where-caret { margin-left: auto; }
-.kit-where .where-menu { right: 0; width: auto; }
-.kit-list .res, .kit-list .res:hover { cursor: default; border-color: var(--wire); }
-.kit-list .res .tx b { white-space: normal; overflow-wrap: anywhere; }
-.kit-list .res .tx small { overflow-wrap: anywhere; }
-.kit-list { transition: opacity 200ms ease; }
-.kit-list.kit-wait, .kit-list.kit-stale { opacity: .55; }
-.kit-note, .kit-say { margin: 0; }
+.kit-say { margin: 0; }
 /* A file or an answer the panel cannot use: the Add forms' error tone. */
-.kit-note.error, .kit-say.error, .kit-room-line.error { color: var(--lamp-warn); }
-/* A Kit's review (kit-share.js): Download, Share link and Edit Kit side by side, in a foot that sticks
-   to the bottom of the panel's scroller (the floating panel scrolls as a whole, the drawer its
-   body), in the panel's background with a line above. It covers the scroller's bottom padding
-   (--foot-pad), so no row shows under it. The scroller keeps the foot's height free,
-   so a row reached by Tab is never under it. A foot with no button shown takes no room. A
-   left-out row's button sits under its words. */
-#drawer { --share-foot: 60px; --foot-pad: 16px; }
-#drawer.floating { --foot-pad: 18px; }
-.share-foot { position: sticky; bottom: calc(-1 * var(--foot-pad)); z-index: 1; box-sizing: border-box; min-height: calc(var(--share-foot) + var(--foot-pad)); margin-bottom: calc(-1 * var(--foot-pad)); padding-bottom: var(--foot-pad); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid var(--wire); background: var(--panel-raised); }
-#drawer.floating .share-foot { background: var(--panel); }
-.share-foot:not(:has(> :not([hidden]))) { display: none; }
-#drawer.floating:has(.share-foot), .drawer .body:has(> .share-foot) { scroll-padding-bottom: calc(var(--share-foot) + var(--foot-pad)); }
-.kit-list .res .tx > .btn { justify-self: start; margin-top: 4px; }
-/* Files included: its head and list sit in the review like the other groups. */
-.kit-packed { display: contents; }
-.kit-list .res:has(> .tx > .kit-more) { align-items: flex-start; }
-.kit-list .res .tx > .kit-more { margin-top: 4px; }
-/* A Kit row only reads, so its words can be selected (a row that adds cannot be). */
-.kit-list .res:not(.off) { user-select: text; -webkit-user-select: text; }
+.kit-say.error, .kit-room-line.error { color: var(--lamp-warn); }
 /* What a check said of an opened Kit's row (kits.js resultBlock). */
 .kit-result { display: grid; gap: 4px; min-width: 0; }
 .kit-result .kit-why { color: var(--lamp-warn); }
@@ -1424,52 +1387,18 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .chat-tag.busy > .ic, .cmp-tag.busy > .ic { visibility: hidden; }
 .chat-tag.busy::after, .cmp-tag.busy::after { content: ""; position: absolute; right: 6px; top: 0; bottom: 0; margin: auto 0; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent; animation: spin 600ms linear infinite, fade-in 180ms var(--ease-out); }
 .ctx-tagbox > .where-menu { left: auto; right: -6px; transform-origin: top right; text-align: left; }
-/* The Library's Kit draft (kit-draft.js): a row's quiet plus over two layers at the end of its name
-   cell (a tick, pressed, once picked: both glyphs sit in one spot, one shown); the Kit line over
-   the rows, no wider than the List (.treegrid), the room left before its place, its open list
-   capped and scrolling inside; the skipped rows; the Kit's client in its column head. A control
-   that waits keeps focus and looks off. */
-.tg-name .kit-pick { display: inline-grid; place-items: center; flex: none; margin-left: auto; width: 26px; padding: 0; color: var(--ink-3); }
-.tg-name .kit-pick.on { background: var(--route-soft); color: var(--route); }
+/* A group's Kit button (kit-draft.js rowButton): a quiet plus over two layers, or a tick once its
+   rows are picked. Both glyphs sit in one spot, one shown. */
 .kit-pick > .ic { grid-area: 1 / 1; }
 .kit-pick .kit-glyph-on, .kit-pick.on .kit-glyph-add { opacity: 0; }
 .kit-pick.on .kit-glyph-on { opacity: 1; }
-/* The name cell clips what sticks out, so the ring sits inside the button. */
-.tg-name .kit-pick:focus-visible { outline-offset: -2px; }
-.btn[aria-disabled="true"].kit-pick, .toolbar > .kit-bulk[aria-disabled="true"], .kit-line .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
-/* With a task on the Kit's action stands right after Task. Under 520 px it takes a row of its own
-   under the toolbar, so its words never move the Kit line or the rows. */
-@media (max-width: 519.98px) { .toolbar > .kit-bulk { flex-basis: 100%; justify-content: center; } }
-/* The Kit's client: its tile is the button, 24 px to press in the tile's 18 px of room, with a small stack on its corner. */
-.btn.kit-client { position: relative; flex: none; width: 24px; height: 24px; min-height: 24px; margin: -3px; padding: 0; justify-content: center; color: var(--route); }
-.btn.kit-client > .ic { position: absolute; right: -2px; bottom: -2px; padding: 1px; border-radius: 3px; background: var(--canvas); }
-/* The line keeps one height from no pick to the first: the place gives way (cut, never wrapped)
-   before Kit · N and Review Kit, and the line is a small button's height without them. */
+.btn[aria-disabled="true"].kit-pick { opacity: 0.5; cursor: default; }
+/* The Kits page's question before a Kit goes, and its line for a lost place. */
 .kit-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 26px; max-width: 912px; margin: -4px 0 12px; font-size: 12px; }
-.kit-line .btn.kit-open { gap: 6px; }
-.kit-line .kit-review { margin-left: auto; }
-.kit-line .btn.kit-open[aria-expanded="true"] > .ic:last-child { transform: rotate(180deg); }
-/* Kit · N: a stack of three layers, those above the count dim; each turns about its own middle
-   as a sheet drops on. The number rolls in its own clipped spot; the one leaving takes no room. */
+/* A stack of three layers: each turns about its own middle as a sheet drops on. */
 .kit-stack path { transform-box: fill-box; transform-origin: center; }
 .kit-stack[data-n="1"] path:nth-child(n+2), .kit-stack[data-n="2"] path:nth-child(3) { opacity: .3; }
-.kit-roll { position: relative; display: inline-grid; overflow: hidden; vertical-align: bottom; font-variant-numeric: tabular-nums; }
-.kit-roll > span[aria-hidden="true"] { position: absolute; inset: 0 auto auto 0; }
-.kit-place { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* With Use {Client}: the place keeps its words whole, and the buttons wrap under it. */
-.kit-offers .kit-place { flex: 0 1 auto; }
-/* A pick that no longer lets go in, named where Review Kit would stand: one line, cut when long. */
-.kit-out { flex: 0 1 auto; min-width: 0; max-width: 60%; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lamp-warn); }
-.kit-picks { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; max-height: 132px; overflow-y: auto; }
-.kit-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: 100%; margin: 0; padding: 0; list-style: none; }
-.kit-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 2px 1px 8px; border: 1px solid var(--wire); border-radius: 12px; }
-.kit-chip .kit-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.kit-chip.gone .kit-name { text-decoration: line-through; color: var(--ink-3); }
-.kit-chip .btn.kit-x { width: 20px; min-height: 20px; padding: 0; justify-content: center; }
 .kit-room { margin-right: 10px; }
-.kit-skipped { margin: -6px 0 10px; font-size: 12px; color: var(--ink-3); }
-.kit-skipped summary { cursor: pointer; width: fit-content; }
-.kit-skipped ul { margin: 4px 0 0; padding-left: 18px; }
 /* The line on a chat picked from the menu, with the way back. */
 .ctx-other { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 900px; margin: -8px 0 18px; font-size: 13px; color: var(--ink-2); }
 .ctx-win small { grid-column: 2 / 4; font-size: 11px; color: var(--ink-3); }

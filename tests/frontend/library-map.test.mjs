@@ -1992,6 +1992,8 @@ test('a plain opening of the map asks only what it asked before', async () => {
     await kindRowsShown();
     assert.deepEqual(plains(asked), [PLAIN_URL]);
     assert.ok(asked.filter((url) => url.startsWith('/api/library-map')).length <= 1, String(asked));
+    // Nothing else was asked: no pair's rows, and no other address.
+    assert.deepEqual(asked.filter((url) => !url.startsWith('/api/library-map')), [PLAIN_URL]);
   } finally {
     globalThis.fetch = () => new Promise(() => {});
   }

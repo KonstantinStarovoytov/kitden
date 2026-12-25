@@ -138,7 +138,7 @@ function drawPicker() {
 }
 
 // A scope change cross-fades the page (the Library's map moves instead). The Library's rows are
-// read beside everything else, so the page draws once with both.
+// read beside everything else: the map is drawn when they come, and again when the reload ends.
 async function refresh({ fade = false } = {}) {
   await Promise.all([reload(), loadLibrary()]);
   await afterPress(() => { if (fade) transition(renderPlace); else renderPlace(); });

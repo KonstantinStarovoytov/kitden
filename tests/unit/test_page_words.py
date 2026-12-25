@@ -610,13 +610,6 @@ def test_python_and_page_origin_words_agree():
     assert "project override" not in text.replace("project overrides stay separate", "")
 
 
-def test_a_cell_draws_its_tag_in_the_accent_family():
-    assert 'el("span", "tag", where)' in script("parts.js")
-    css = (STATIC / "style.css").read_text()
-    assert ".socket .tag { color: var(--route); background: var(--route-soft);" in css
-    assert ".socket .where" not in css
-
-
 def test_python_and_page_route_words_agree():
     parts = script("parts.js")
     for route, words in ROUTE_WORDS.items():
@@ -1281,6 +1274,7 @@ def test_library_replaces_load_map_and_discover():
 def test_an_add_in_a_project_says_its_scope_and_the_review_shows_its_note():
     offer = script("offer.js")
     assert '"Adds for all projects."' in offer
+    assert "all your projects" not in offer
     # Every add in a project view says so, a marketplace too.
     assert "{ note: projectNote(state.project), back }" in offer
     code = panel()
@@ -1386,9 +1380,8 @@ def test_a_tool_switch_flips_only_after_the_change_is_verified():
     assert "await detailsAgain();" in code
     assert 'toggle.classList.add("flipped")' in code
     assert ".switch.flipped .thumb" in CSS and "@keyframes thumb-on" in CSS
-    # A refused change stays as a callout in Details, and focus goes back to the switch.
+    # After a refused change focus goes back to the switch; the tray's bar says why.
     assert "await back({ error: baseNames(tray.refused.reason) });" in code
-    assert 'callout(error, "error")' in code
 
 
 def test_a_tool_description_wraps_to_two_lines():
@@ -2000,10 +1993,6 @@ def test_a_demo_says_so_quietly_in_the_rail():
 def test_a_card_without_a_button_keeps_its_words_in_the_wide_column():
     # An unreadable file has no action; its words take the room the button would.
     assert ".ov-card .tx { flex: 1; min-width: 0;" in CSS
-
-
-def test_a_cell_kept_from_the_last_good_read_has_a_dashed_dot():
-    assert ".socket.stale .dot { border-style: dashed; }" in CSS
 
 
 def test_needs_review_is_an_amber_ring_with_a_small_dot():
@@ -2790,7 +2779,7 @@ def test_library_details_words_and_the_servers():
     assert ".tg-used, .treegrid > .tg-head > :nth-child(2)" in CSS
     assert "min-width: 0; overflow: hidden; padding-left: calc(8px" in rule(".tg-row > .tg-name")
     assert 'via: "Via Claude Code", done: "Has its skills"' in script("words.js")
-    assert 'label || "Not set up"' in script("parts.js")
+    assert 'node.setAttribute("aria-label", "Not set up")' in script("parts.js")
     # Library Details turn a plugin on again and remove an entry, as the old Details did.
     details = script("library-details.js")
     assert 'const ON_ALL = "Turn on for all projects…";' in details
