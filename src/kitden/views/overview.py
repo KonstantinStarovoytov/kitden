@@ -445,23 +445,25 @@ def _whose(line: str, kind: str | None) -> str:
     return f"{line} {said}" if line.endswith(".") else f"{line}. {said}"
 
 
-# Cards of one kind fold into one row from this many on, as the notes do (FOLD_FROM below).
+# The name and line of a folded row, by kind. Copies with one to keep and copies with none are two
+# kinds: the first need a choice, the others ask for nothing.
 FOLDS = {
-    "duplicate": ("{n} {things} load more than once", "Open the list to keep one copy of each."),
+    "duplicate": ("{n} {things} load more than once", "Each has a copy you can keep."),
+    "duplicate-stays": (
+        "{n} {things} load more than once",
+        "Kitden has no safe removal for these.",
+    ),
     "unreadable": ("Could not read {n} files", "Items from them may be missing or wrong."),
 }
-# The folded row's line when not every card in it has a copy to keep.
-FOLD_SEE = {"duplicate": "Open the list to see the copies."}
 
 
 def _fold(cards: list[dict], kind: str) -> list[dict]:
-    """FOLD_FROM or more cards of one kind are one row that holds them (`cards`): its "Show"
-    opens and closes the list right under it, so one kind cannot push the rest down."""
+    """FOLD_FROM or more cards of one kind, all of one group, are one row in that group that
+    holds them (`cards`): its "Show" opens and closes the list right under it, so one kind cannot
+    push the rest down."""
     if len(cards) < FOLD_FROM:
         return cards
     name, line = FOLDS[kind]
-    if kind in FOLD_SEE and not all(c["action"] for c in cards):
-        line = FOLD_SEE[kind]
     icons = {c["icon"] for c in cards}
     things = {"sparkles": "skills", "puzzle": "plugins", "server": "servers"}
     thing = things.get(next(iter(icons)), "items") if len(icons) == 1 else "items"
@@ -471,7 +473,8 @@ def _fold(cards: list[dict], kind: str) -> list[dict]:
     title = name.format(n=len(cards), things=thing)
     icon = cards[0]["icon"] if len(icons) == 1 else "layers"
     action = {"label": "Show", "fold": True}
-    row = _card(_hash("fold", kind), "attention", icon, title, line, clients, action, block)
+    group = cards[0]["group"]
+    row = _card(_hash("fold", kind), group, icon, title, line, clients, action, block)
     return [row | {"cards": cards}]
 
 
@@ -610,6 +613,7 @@ def overview(
     # What hurts most comes first: a skill list that cut skills costs every chat; a change that
     # came undone, Kitden not starting in a client, and files it cannot read come next; a copy
     # that loads twice last. Many cards of one kind fold into one row (`_fold`).
+    copies = _duplicates(inventory, findings)
     cards = (
         skill_list_page_cards(list(context_cards or []))
         + _came_back(came_back or [])
@@ -618,7 +622,8 @@ def overview(
         + _fold(unreadable_cards(inventory), "unreadable")
         + ([_gateway_unreadable()] if problem else [])
         + _untested(inventory)
-        + _fold(_duplicates(inventory, findings), "duplicate")
+        + _fold([c for c in copies if c["group"] == "attention"], "duplicate")
+        + _fold([c for c in copies if c["group"] == "improve"], "duplicate-stays")
     )
     # Servers outside the gateway and clients not connected are options, not problems. The rows
     # are the Gateway page's, so a server in two clients is one card. Nothing moves into the
