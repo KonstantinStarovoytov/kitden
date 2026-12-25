@@ -12,8 +12,8 @@
 // `kit`: { number (its own on this page), client, session (kit-share.js shareSession), saver
 //   (kit-saved.js savedKit), quiet (quietAsk), groups (kit-build.js
 //   Group[], or null while they are read), said (what the foot says of the last press), leave()
-//   (back to the shelf), clear() (drop the Kit), openAgain() (read it from GitHub again, after a
-//   question when something here is not sent), view (the session's last view; null once a change
+//   (back to the shelf), clear() (drop the Kit), load() (read it from GitHub, after a question
+//   when something here is not sent), view (the session's last view; null once a change
 //   made it old), last (the last answer; it stays on screen, its buttons off, while a new one is
 //   out), shown (the Details open, or null), moved (the items that are other ones since the rows were
 //   drawn: before -> now), marks (each item's mark, by its id: kit-build.js rowMark), differs
@@ -27,12 +27,12 @@
 // changes the items take no press.
 import { $, button, el, icon, reportError, withFocusKey } from "./dom.js";
 import {
-  CHOOSE_COPY, clearFoot, COPY_AGAIN, DOWNLOAD, FROM_GITHUB, gistLink, githubNotice, INCLUDE_FILES, INCLUDE_NEW, LINK_FACT, NAME_LABEL, nameWords,
+  CHOOSE_COPY, clearFoot, DOWNLOAD, FROM_GITHUB, gistLink, githubNotice, INCLUDE_FILES, INCLUDE_NEW, LINK_FACT, NAME_LABEL, nameWords,
   NO_ITEMS, NO_NAME, OPEN_GITHUB, saveKit, SHARE_LINK, usableName,
 } from "./kit-share.js";
 import {
-  ACCOUNT_NOW, canCheck, canOpenAgain, canShareNew, canUpdate, CHECK, COPY_COMMAND, COPY_LINK, footWords, HISTORY, KEEP_EDITING, knownAccount,
-  OPEN_AGAIN, running, SHARE_NEW, TRY_AGAIN as READ_AGAIN, UPDATE, viewOf as savedView,
+  canLoad, canShareNew, canUpdate, COPY_COMMAND, COPY_LINK, footWords, HISTORY, knownAccount, LOAD, running, SHARE_NEW, UPDATE,
+  viewOf as savedView,
 } from "./kit-saved.js";
 import { KIT_WORDS, rowButton } from "./kit-draft.js";
 import { buildLine, bulkPress, bulkRows, current, fullWords, isKept, keepCopies, keptView, noFile, offersCopy, placeKept, rowMark, rowPicks, rowView, waits } from "./kit-build.js";
@@ -106,18 +106,16 @@ const begins = (kit, press) => {
 // The Kit's file is there and may go.
 const ready = (kit) => kit.session.kit !== null && !waits(kit);
 
-// "…" by Copy link: the ways to the Kit's gist. An uncertain update has only its own ways out
-// (kit-saved.js viewOf). Gives the box and `turn(off)`.
+// "…" by Copy link: the ways to the Kit's gist. Gives the box and `turn(off)`.
 function moreMenu(kit) {
   const { saver } = kit;
-  const opens = () => canOpenAgain(kit) && saver.pending?.kind !== "update";
-  const rows = () => [{ id: "github", label: OPEN_GITHUB, icon: null }, ...(opens() ? [{ id: "open", label: OPEN_AGAIN, icon: null }] : [])];
+  const rows = () => [{ id: "github", label: OPEN_GITHUB, icon: null }, ...(canLoad(kit) ? [{ id: "load", label: LOAD, icon: null }] : [])];
   const pick = (id) => {
     if (kit.asked) return;
     if (id === "github") window.open(gistLink(saver.saved.link), "_blank", "noopener,noreferrer");
-    else if (opens()) {
+    else if (canLoad(kit)) {
       kit.by = "kits:more";
-      kit.openAgain();
+      kit.load();
     }
   };
   const menu = chatMenu("More", rows, null, pick, "kits:more", { id: "kit-more", name: "Kit", iconOnly: "ellipsis" });
@@ -168,7 +166,7 @@ function headNodes(kit) {
     // The two differ only when the page set the name: each letter typed goes to the session.
     if (name.value !== session.name) name.value = session.name;
     fit();
-    name.readOnly = kit.saver.busy === "open";
+    name.readOnly = kit.saver.busy === "load";
     links.hidden = !kit.saver.saved;
     // Its buttons end over the Kit's column; a name with none has the page's width.
     head.classList.toggle("shared", !links.hidden);
@@ -390,36 +388,22 @@ function saidNodes(kit) {
   const get = away("cli.github.com", "kits:gh");
   get.href = GH_HELP;
   const open = away(OPEN_GITHUB, "kits:open-gist");
-  const check = onceButton(CHECK, "kits:ask-github", "btn small", () => standingLink(kit, "check", canCheck(kit)), () => {
-    begins(kit, check);
-    return saver.check();
-  });
   const command = onceButton(COPY_COMMAND, "kits:command", "btn small", () => standingLink(kit, "command", savedView(saver).help), async () => {
     if (!await saver.copyCommand()) more.open = true;
   });
-  // A failed Open again is asked about as the first time: more may have been typed since.
-  const again = onceButton(READ_AGAIN, "kits:read-again", "btn small", () => standing(kit, "again", !running()), () => {
-    begins(kit, again);
-    return saver.said.failed?.kind === "open" ? kit.openAgain() : saver.tryAgain();
-  });
-  const copyAgain = onceButton(COPY_AGAIN, "kits:copy-again", "btn small", () => standingLink(kit, "copy", saver.saved), () => saver.copyLink());
-  const keep = onceButton(KEEP_EDITING, "kits:keep", "btn small", () => standingLink(kit, "keep", saver.pending?.kind === "update" && saver.checkFailed), () => saver.keepEditing());
-  const reopen = onceButton(OPEN_AGAIN, "kits:open-again", "btn small", () => standing(kit, "open", canOpenAgain(kit)), () => {
-    begins(kit, reopen);
-    return kit.openAgain();
+  const load = onceButton(LOAD, "kits:load", "btn small", () => standing(kit, "load", canLoad(kit)), () => {
+    begins(kit, load);
+    return kit.load();
   });
   const canFresh = () => ready(kit) && canShareNew(kit);
-  const fresh = onceButton(SHARE_NEW, "kits:share-new", "btn small", () => standing(kit, "share as new", canFresh(), saver.now ?? knownAccount()), () => {
+  const fresh = onceButton(SHARE_NEW, "kits:share-new", "btn small", () => standing(kit, "share as new", canFresh(), saver.shareTo), () => {
     begins(kit, fresh);
     return saver.shareAsNew();
   });
-  // Where that press goes, when it is to another account.
-  const account = el("span", "muted");
-  fresh.setAttribute("aria-describedby", named(account));
   // In this order, by the act's name in viewOf.
-  const buttons = new Map([[CHECK, check], [KEEP_EDITING, keep], [COPY_COMMAND, command], [OPEN_GITHUB, open], [READ_AGAIN, again], [COPY_AGAIN, copyAgain], [OPEN_AGAIN, reopen], [SHARE_NEW, fresh]]);
+  const buttons = new Map([[COPY_COMMAND, command], [OPEN_GITHUB, open], [LOAD, load], [SHARE_NEW, fresh]]);
   const acts = el("div", "kit-acts");
-  acts.append(get, ...[...buttons.values()].flatMap((press) => (press === fresh ? [account, press] : [press])));
+  acts.append(get, ...buttons.values());
   const line = el("div", "mono");
   const where = el("div", "mono");
   const history = el("p", "muted", HISTORY);
@@ -438,20 +422,12 @@ function saidNodes(kit) {
     words.hidden = !view.message;
     get.hidden = view.help !== GH_HELP;
     // The button of a run that is out stays where it was pressed.
-    const empty = saved && !kit.session.items.length;
-    for (const [act, press] of buttons) {
-      press.hidden = !(view.acts.includes(act) || (act === OPEN_AGAIN && empty) || (runs(kit, press) && !press.hidden));
-    }
-    for (const press of [check, again, reopen, fresh]) works(press, runs(kit, press));
-    write(account, saver.now === null || fresh.hidden ? "" : ACCOUNT_NOW);
-    account.hidden = !account.textContent;
-    turnOff(reopen, !canOpenAgain(kit));
+    for (const [act, press] of buttons) press.hidden = !(view.acts.includes(act) || (runs(kit, press) && !press.hidden));
+    for (const press of [load, fresh]) works(press, runs(kit, press));
+    turnOff(load, !canLoad(kit));
     turnOff(fresh, !canFresh());
     acts.hidden = get.hidden && [...buttons.values()].every((press) => press.hidden);
-    if (gistLink(saver.openLink)) open.href = gistLink(saver.openLink);
-    else open.removeAttribute("href");
-    turnOff(check, !canCheck(kit));
-    turnOff(again, Boolean(running()));
+    if (saver.said.stray?.link) open.href = gistLink(saver.said.stray.link);
     write(line, view.help && get.hidden ? view.help : "");
     write(where, saved ? saved.link : "");
     line.hidden = !line.textContent;
@@ -460,9 +436,7 @@ function saidNodes(kit) {
     node.hidden = words.hidden && acts.hidden && more.hidden;
     return view.message;
   };
-  // Where the focus on `had` goes when it went; null: to the foot's main button.
-  const next = (had) => (had === keep && !reopen.hidden ? reopen : null);
-  return { node, update, next };
+  return { node, update };
 }
 
 // The foot: what an answer needs from the person (the server's words with Try again or Clear Kit,
@@ -505,9 +479,7 @@ function footNodes(kit, all) {
     return saver.share();
   });
   const canSend = () => ready(kit) && canUpdate(kit);
-  // With no known revision this press reads first (kit-saved.js update).
-  const reads = () => saver.pending !== null || saver.saved?.revision === null;
-  const change = onceButton(UPDATE, "kits:update", "btn primary", () => standing(kit, reads() ? "check" : "update", canSend()), () => {
+  const change = onceButton(UPDATE, "kits:update", "btn primary", () => standing(kit, "update", canSend()), () => {
     begins(kit, change);
     return saver.update();
   });
@@ -561,7 +533,7 @@ function footNodes(kit, all) {
     files.setAttribute("aria-label", label);
     write(filesWords, label);
     // An empty new Kit says nothing; what the server has just refused is said once.
-    const state = saved || items.length ? footWords(kit, saver.done) : "";
+    const state = saved || items.length ? footWords(kit) : "";
     const count = [buildLine(kit.view, items), said.includes(state) ? "" : state].filter(Boolean).join(" · ");
     write(line, kit.said || (kit.view?.scanFailed ? SCAN_FAILED : count));
     // A button that did its work and went leaves the focus in the foot: Share link to Update, which
@@ -569,7 +541,7 @@ function footNodes(kit, all) {
     if (node.contains(had) && had.closest("[hidden]")) {
       const main = saved ? change : link;
       const next = had === link || kit.built.said.node.contains(had) ? main : download;
-      (lost ? clear : kit.built.said.next(had) || (next.hidden ? download : next)).focus({ preventScroll: true });
+      (lost ? clear : next.hidden ? download : next).focus({ preventScroll: true });
     }
   };
   return { node, update };

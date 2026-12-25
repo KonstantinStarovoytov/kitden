@@ -1081,36 +1081,6 @@ test('frozen with the name too, the name stays as it is', () => {
   assert.equal(session.name, 'Other');
 });
 
-test('each item that is in has a name', () => {
-  const { session } = opened(refRow(1, 'one'));
-  const [one] = session.items;
-  session.addMany([A]);
-  assert.deepEqual([session.nameOf(one), session.nameOf(A.id), session.nameOf('not-here')], ['one', A.name, '']);
-});
-
-test('as shared: every row of the base is in as it was, and no pick', async () => {
-  const it = await sharedPair();
-  const { session } = it;
-  assert.equal(session.asShared, false);
-  // Both go back; then all is as it was shared.
-  session.ask();
-  await it.answer(nothing([left(A), left(B)]));
-  assert.equal(session.asShared, true);
-  const [a] = session.items;
-  session.remove(a);
-  assert.equal(session.asShared, false);
-  session.addMany([{ id: a }]);
-  assert.equal(session.asShared, true);
-  session.addMany([C]);
-  assert.equal(session.asShared, false);
-  // A shared pick taken out is no kept row: the rest is not all that was shared.
-  const other = await sharedPair();
-  other.session.setFiles(false);
-  other.session.remove(A.id);
-  assert.deepEqual([names(other.session), other.session.asShared], [[B.name], false]);
-  assert.equal(keeping().session.asShared, false);
-});
-
 test('a new place drops kept items too', () => {
   const { session } = opened(refRow(1, A.name));
   session.hold({ project: 'p2', client: 'codex' });
@@ -2002,13 +1972,13 @@ test('the comparison shows a package\'s name and clears it', async () => {
 
 // --- Share link: the words, and what counts as a gist's address (the press: kit-saved.test.mjs) ---
 
-const { COPY_AGAIN, gistLink, LINK_COPIED, LINK_FACT, NOT_COPIED, OPEN_GITHUB, SHARE_LINK } = await import('../../src/kitden/web/static/js/kit-share.js');
+const { gistLink, LINK_COPIED, LINK_FACT, NOT_COPIED, OPEN_GITHUB, SHARE_LINK } = await import('../../src/kitden/web/static/js/kit-share.js');
 const GIST_LINK = 'https://gist.github.com/someone/0123456789abcdef0123';
 
 test('the Share link words are the pinned ones', () => {
   assert.deepEqual(
-    [SHARE_LINK, LINK_FACT, LINK_COPIED, NOT_COPIED, COPY_AGAIN, OPEN_GITHUB],
-    ['Share link', 'Sends the Kit name and contents to GitHub. Anyone with the link can read them.', 'Link copied', 'Could not copy', 'Copy again', 'Open on GitHub'],
+    [SHARE_LINK, LINK_FACT, LINK_COPIED, NOT_COPIED, OPEN_GITHUB],
+    ['Share link', 'Sends the Kit name and contents to GitHub. Anyone with the link can read them.', 'Link copied', 'Could not copy', 'Open on GitHub'],
   );
 });
 

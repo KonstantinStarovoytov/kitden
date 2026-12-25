@@ -450,11 +450,12 @@ test('a date of this year and of another', () => {
 
 test("the card's note: items, a date, changes not sent, nothing", () => {
   const session = { items: ['a', 'b'], kit: 'FILE', named: '', attempt: () => ({ at: new Map([['a', {}], ['b', {}]]) }) };
-  const saver = (saved, more = {}) => ({ saved, pending: null, adrift: false, ...more });
+  const saver = (saved, more = {}) => ({ saved, unsure: false, ...more });
   const saved = { text: 'FILE', description: 'Kitden Kit', updated: '2020-12-22T12:00:00Z' };
   assert.equal(cardNote({ session, saver: saver(null) }), '2 items');
   assert.equal(cardNote({ session, saver: saver(saved) }), kitDate(saved.updated));
   assert.equal(cardNote({ session, saver: saver({ ...saved, text: 'OLD' }) }), 'Changes not sent');
+  assert.equal(cardNote({ session, saver: saver(saved, { unsure: true }) }), 'Changes not sent');
   assert.equal(cardNote({ session: { ...session, items: [] }, saver: saver({ ...saved, text: 'OLD' }) }), 'Changes not sent');
   assert.equal(cardNote({ session, saver: saver({ ...saved, updated: null }) }), '');
 });
@@ -467,13 +468,13 @@ test('a pick that a write refused has the warning and the reason on its row', as
   it.kit.session.block('s-lint', 'May hold a secret');
   updateBuilder(it.kit);
   assert.deepEqual([it.rows()[0], it.find('kits:more:other:lint').dataset.state, it.kit.marks.get('s-lint')], [['other:lint', true, 'May hold a secret'], 'left', 'left']);
-  assert.ok(it.text().some((words) => words.endsWith('lint cannot be sent. Take it out.')));
+  assert.ok(it.text().some((words) => words.endsWith('One item cannot be sent. Take it out.')));
   // Left out since: the answer's own reason.
   showView(it.kit, { state: 'none', excluded: [{ item: 's-lint', reason: 'Source unknown' }], kept: [] });
   assert.equal(it.rows()[0][2], 'Left out · Source unknown');
 });
 
-test('Open again asks only when there is unsent work', async (t) => {
+test('Load from GitHub asks only when there is unsent work', async (t) => {
   const it = await keptKit(t, []);
   const wait = () => new Promise((resolve) => { setTimeout(resolve, 350); });
   const file = { path: 'SKILL.md', size: 3, text: 'abc' };
@@ -491,20 +492,20 @@ test('Open again asks only when there is unsent work', async (t) => {
   const asks = () => it.text().includes('Your changes here will be lost.');
   // Nothing unsent: it reads at once.
   it.answers['/api/kits/export'] = { ...doc, packed: [], kept: [{ ...row, at: 1 }] };
-  it.kit.openAgain();
+  it.kit.load();
   await it.settle();
   await it.settle();
   assert.deepEqual([reads(), asks(), it.rows()[0]], [1, false, ['other:lint', true, KEPT]]);
   await wait();
   // Another name: the question first, and nothing is read before its yes.
   it.kit.session.setName('Other');
-  it.kit.openAgain();
+  it.kit.load();
   await it.settle();
   assert.deepEqual([reads(), asks(), Boolean(it.find('kits:row:other:lint'))], [1, true, false]);
   await it.press('kit:cancel');
   assert.deepEqual([reads(), asks(), it.kit.session.name], [1, false, 'Other']);
-  it.kit.openAgain();
-  await it.press('kit:open-again');
+  it.kit.load();
+  await it.press('kit:load');
   await it.settle();
   assert.deepEqual([reads(), asks(), it.kit.session.name], [2, false, 'Team Kit']);
   await wait();
@@ -634,10 +635,10 @@ test("a gist that is not the Kit's is said over Clear this Kit and switch?, also
 
 test('only the pressed button is busy', async (t) => {
   const it = await readyToShare(t);
-  const busy = () => ['kits:link', 'kits:share-new', 'kits:open-again', 'kits:read-again'].filter((key) => it.find(key).classList.contains('busy'));
+  const busy = () => ['kits:link', 'kits:share-new', 'kits:load'].filter((key) => it.find(key).classList.contains('busy'));
   await it.press('kits:link');
   assert.deepEqual(busy(), ['kits:link']);
-  await it.answer({ refused: 409, detail: 'The GitHub account changed.', state: 'account', now: 2 });
+  await it.answer({ refused: 409, detail: 'Another GitHub account is signed in. A new Kit will use it.', state: 'account', now: 2 });
   assert.deepEqual([busy(), it.shown('kits:share-new')], [[], true]);
   let end;
   it.answers['/api/kits/link'] = new Promise((resolve) => { end = resolve; });

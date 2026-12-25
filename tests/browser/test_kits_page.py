@@ -1715,7 +1715,7 @@ def test_share_link_copies_a_gist_address_or_says_why(browser, linker):
         expect(update(page)).to_be_disabled()
         expect(update(page)).to_have_class(re.compile(r"\bprimary\b"))
         expect(download(page)).not_to_have_class(re.compile(r"\bprimary\b"))
-        expect(room(page)).to_have_text("1 of 1 included · Shared")
+        expect(room(page)).to_have_text("1 of 1 included")
         # Details stay as they were left: the address now.
         expect(where).to_have_text(link)
         expect(more).to_contain_text("GitHub keeps earlier versions")
@@ -1724,7 +1724,7 @@ def test_share_link_copies_a_gist_address_or_says_why(browser, linker):
         add(page, "lint").click()
         expect(said(page)).to_be_hidden()
         key(page, "kits:copy").click()
-        expect(said(page)).to_have_text("Link to shared version copied")
+        expect(said(page)).to_have_text("Link copied")
         assert page.copied() == link
 
 
@@ -1737,7 +1737,6 @@ def shared(page, *names: str) -> None:
     build(page, *names)
     share(page).click()
     expect(said(page)).to_have_text("Link copied")
-    expect(room(page)).to_contain_text("included · Shared")
 
 
 def add_files(page) -> None:
@@ -1794,7 +1793,7 @@ def test_a_link_never_stands_for_an_earlier_name(browser, linker):
         slow_press(page, linker)
         title.fill("Other")
         gh_answers(page, linker)
-        expect(said(page)).to_have_text("Link to shared version copied")
+        expect(said(page)).to_have_text("Link copied")
         assert only_gist(github)["description"] == "Kitden Kit: Team Kit"
         link = page.copied()
         title.fill("Team Kit")
@@ -1846,7 +1845,6 @@ def test_a_gist_that_came_out_public_stays_named(browser, linker):
             expect(said(page)).to_have_text("Another change was detected. Review on GitHub.")
             expect(opens).to_be_visible()
             expect(opens).to_have_attribute("href", f"https://gist.github.com/someone/{gist}")
-            expect(page.get_by_role("button", name="Copy again")).to_be_hidden()
 
         stays()
         rescan(page)
@@ -1862,28 +1860,6 @@ def test_a_gist_that_came_out_public_stays_named(browser, linker):
         expect(said(page)).to_have_text("Link copied")
         expect(opens).to_be_hidden()
         assert [status for _, status in page.refused] == [502]
-
-
-def test_a_link_with_no_name_does_not_stand_under_a_refused_one(browser, linker):
-    with clipboard_tab(browser, linker.url) as page:
-        build(page, "review")
-        title = key(page, "kits:name")
-        # Typed while gh works.
-        slow_press(page, linker)
-        title.fill("...")
-        gh_answers(page, linker)
-        expect(page.get_by_text("This name cannot be used.")).to_be_visible()
-        expect(said(page)).to_have_text("Link to shared version copied")
-        assert only_gist(linker.github)["description"] == "Kitden Kit"
-        expect(update(page)).to_be_disabled()
-        title.fill("")
-        expect(said(page)).to_be_hidden()
-        key(page, "kits:copy").click()
-        expect(said(page)).to_have_text("Link copied")
-        title.fill("...")
-        expect(said(page)).to_be_hidden()
-        expect(room(page)).to_have_text("1 of 1 included")
-        assert page.refused == []
 
 
 def test_share_link_sends_the_checked_name(browser, linker):
@@ -1904,7 +1880,7 @@ def test_a_changed_kit_updates_the_same_gist(browser, linker):
     with clipboard_tab(browser, linker.url) as page:
         shared(page, "review")
         expect(update(page)).to_be_disabled()
-        expect(room(page)).to_have_text("1 of 1 included · Shared")
+        expect(room(page)).to_have_text("1 of 1 included")
         link = page.copied()
         add_files(page)
         with page.expect_request(lambda r: r.url.endswith(UPDATE)) as sent:
@@ -1923,14 +1899,14 @@ def test_a_changed_kit_updates_the_same_gist(browser, linker):
         add(page, "review").click()
         expect(room(page)).to_have_text("1 of 1 included · 1 as files")
         add(page, "review").click()
-        expect(room(page)).to_have_text("2 of 2 included · 1 as files · No local changes")
+        expect(room(page)).to_have_text("2 of 2 included · 1 as files")
         assert page.refused == []
 
 
 def test_a_partial_share_keeps_update_off(browser, linker):
     with clipboard_tab(browser, linker.url) as page:
         shared(page, "review", PRIVATE_SKILL)
-        expect(room(page)).to_have_text("1 of 2 included · Shared")
+        expect(room(page)).to_have_text("1 of 2 included")
         expect(update(page)).to_be_disabled()
         key(page, "kits:back").click()
         expect(key(page, "kits:resume")).to_have_text("Kitden KitChanges not sent")
@@ -1973,7 +1949,9 @@ def test_a_title_typed_just_before_the_press_is_sent(browser, linker):
             page.keyboard.type(name)
             page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
             wait_until(page, lambda c=command: c in github.names, "nothing was sent")
-            expect(room(page)).to_contain_text("Shared" if name == "One" else "Updated")
+            expect(said(page) if name == "One" else room(page)).to_contain_text(
+                "Link copied" if name == "One" else "Updated"
+            )
             assert only_gist(github)["description"] == f"Kitden Kit: {name}"
             assert github.names.count(command) == 1
 
@@ -2101,7 +2079,10 @@ def test_each_press_is_sent_once(browser, linker):
                 expect(button(page)).to_be_enabled()
                 github.forget_runs()
                 way(page, button(page))
-                expect(room(page)).to_contain_text("Shared" if button is share else "Updated")
+                if button is share:
+                    expect(said(page)).to_have_text("Link copied")
+                else:
+                    expect(room(page)).to_contain_text("Updated")
                 page.wait_for_timeout(300)
                 assert github.names.count(command) == 1, (way.__name__, github.names)
                 key(page, "kits:name").fill("Team Kit")
@@ -2122,7 +2103,7 @@ def test_an_item_lost_in_a_rescan_stays_in_the_shared_kit(browser, linker):
         page.get_by_role("switch", name="Include files").click()
         expect(room(page)).to_have_text("2 of 2 included · 1 as files")
         share(page).click()
-        expect(room(page)).to_contain_text("Shared")
+        expect(said(page)).to_have_text("Link copied")
         [before] = json.loads(newest(only_gist(github)))["skills"]
         assert before["name"] == "lint"
         add(page, "lint").focus()
@@ -2141,7 +2122,7 @@ def test_an_item_lost_in_a_rescan_stays_in_the_shared_kit(browser, linker):
             rescan_in_place(page)
         page.wait_for_timeout(500)
         expect(more).to_have_text(reason)
-        expect(room(page)).to_have_text("2 of 2 included · 1 as files · Shared")
+        expect(room(page)).to_have_text("2 of 2 included · 1 as files")
         more.click()
         expect(panel(page).locator("pre")).to_contain_text("Run lint.")
         panel(page).get_by_role("button", name="Close").click()
@@ -2192,7 +2173,7 @@ def test_a_press_on_a_row_that_went_to_its_shared_form_takes_it_out(browser, lin
         page.get_by_role("switch", name="Include files").click()
         expect(room(page)).to_have_text("2 of 2 included · 1 as files")
         share(page).click()
-        expect(room(page)).to_contain_text("Shared")
+        expect(said(page)).to_have_text("Link copied")
         row = add(page, "lint")
         mouse_over(page, row)
         page.mouse.down()
@@ -2232,7 +2213,7 @@ def test_a_share_that_ends_after_the_page_was_left_is_still_this_kit(browser, li
         expect(page.get_by_role("heading", name="Library", level=1)).to_be_visible()
         gh_answers(page, linker)
         page.get_by_role("link", name="Kits", exact=True).click()
-        expect(room(page)).to_have_text("1 of 1 included · Shared")
+        expect(room(page)).to_have_text("1 of 1 included")
         expect(update(page)).to_be_visible()
         expect(share(page)).to_be_hidden()
         expect(said(page)).to_be_hidden()
@@ -2283,61 +2264,44 @@ def test_the_sign_in_command_is_copied_from_a_button(browser, linker):
         expect(copy).to_be_hidden()
 
 
-def test_a_kit_changed_on_github_is_not_overwritten(browser, linker):
-    github = linker.github
-    with clipboard_tab(browser, linker.url) as page:
-        shared(page, "review")
-        gist = only_gist(github)
-        other = newest(gist).replace("skills/review", "skills/lint")
-        github.edit(gist["id"], text=other)
-        add_files(page)
-        sent = exports(page)
-        update(page).click()
-        expect(said(page)).to_have_text("Changed on GitHub since you opened it. No changes made.")
-        assert newest(only_gist(github)) == other and "patch" not in github.names
-        expect(room(page)).to_have_text("2 of 2 included · 1 as files")
-        expect(in_kit(page)).to_have_text("2")
-        page.wait_for_timeout(500)
-        assert sent == []
-        expect(add(page, "lint")).not_to_have_attribute("aria-disabled", "true")
-
-
-def test_an_update_that_is_not_certain_is_checked_first(browser, linker):
+def test_an_update_that_is_not_certain_is_pressed_again(browser, linker):
+    """It was saved, its answer lost: the same draft is not sent twice, another one not at all."""
     github = linker.github
     with clipboard_tab(browser, linker.url) as page:
         shared(page, "review")
         add_files(page)
         github.forget_runs()
         github.fail("patch", err="boom", after=True)
-        update(page).click()
-        unsure = "Could not tell whether the update was saved."
-        expect(said(page)).to_have_text(unsure)
-
-        def paused() -> None:
-            expect(update(page)).to_be_disabled()
-            row = add(page, "lint")
-            expect(row).to_have_attribute("aria-disabled", "true")
-            row.evaluate("n => n.click()")
-            expect(in_kit(page)).to_have_text("2")
-
-        paused()
-        page.get_by_role("link", name="Library", exact=True).click()
-        expect(page.get_by_role("heading", name="Library", level=1)).to_be_visible()
-        page.get_by_role("link", name="Kits", exact=True).click()
-        expect(said(page)).to_have_text(unsure)
-        paused()
-        # A read that fails leaves all as it is; the next one says what happened.
-        check = page.get_by_role("button", name="Check on GitHub")
-        github.fail("facts", err="boom")
-        press(page, check)
-        expect(said(page)).to_have_text(f"{unsure} GitHub did not answer.")
-        expect(check).to_be_focused()
-        paused()
-        press(page, check)
+        press(page, update(page))
+        expect(said(page)).to_have_text(UNSURE)
+        expect(update(page)).to_be_enabled()
+        expect(add(page, "lint")).not_to_have_attribute("aria-disabled", "true")
+        # The old text back: it still counts as not sent.
+        add(page, "lint").click()
+        expect(room(page)).to_have_text("1 of 1 included")
+        key(page, "kits:back").click()
+        expect(key(page, "kits:resume")).to_have_text("Kitden KitChanges not sent")
+        key(page, "kits:resume").click()
+        expect(said(page)).to_have_text(UNSURE)
+        add(page, "lint").click()
+        expect(update(page)).to_be_enabled()
+        assert github.names == ["who", "facts", "patch"]
+        press(page, update(page))
         expect(room(page)).to_have_text("2 of 2 included · 1 as files · Updated")
-        expect(check).to_be_hidden()
-        expect(update(page)).to_be_focused()
-        assert github.names.count("patch") == 1 and len(github.gists) == 1
+        expect(said(page)).to_be_hidden()
+        assert github.names.count("patch") == 1 and len(only_gist(github)["versions"]) == 2
+        # Again, and edited before the next press.
+        key(page, "kits:name").fill("Team Kit")
+        github.fail("patch", err="boom", after=True)
+        update(page).click()
+        expect(said(page)).to_have_text(UNSURE)
+        key(page, "kits:name").fill("Mine")
+        update(page).click()
+        expect(said(page)).to_have_text(CHANGED)
+        for name in ("Load from GitHub", "Share as new"):
+            expect(act(page, name)).to_be_enabled()
+        assert github.names.count("patch") == 2
+        assert only_gist(github)["description"] == "Kitden Kit: Team Kit"
 
 
 def test_a_shared_kit_stays_on_the_shelf(browser, linker):
@@ -2387,7 +2351,7 @@ def test_a_shared_kit_in_a_narrow_window(browser, linker):
         build(page, "review")
         key(page, "kits:name").fill("Team Kit " + "for reviews " * 4)
         share(page).click()
-        expect(room(page)).to_have_text("1 of 1 included · Shared")
+        expect(said(page)).to_have_text("Link copied")
         # In a wide one Copy link stays over the Kit's column, also with a long name.
         page.set_viewport_size({"width": 1280, "height": 844})
         ends = [
@@ -2408,8 +2372,8 @@ def test_a_shared_kit_in_a_narrow_window(browser, linker):
 # The ways out of a conflict, and the "…" menu ----------------------------------------------------
 
 UNSURE = "Could not tell whether the update was saved."
-CHANGED = "Changed on GitHub since you opened it."
-OTHER_ACCOUNT = "A new Kit will use the current GitHub account."
+CHANGED = "Changed on GitHub. Not updated."
+OTHER_ACCOUNT = "Another GitHub account is signed in. A new Kit will use it."
 LOST = "Your changes here will be lost."
 
 
@@ -2418,10 +2382,10 @@ def act(page, name: str):
     return page.locator("#main .kit-acts").get_by_role("button", name=name, exact=True)
 
 
-def open_again(page) -> None:
-    """Open again from the "…" menu."""
+def load(page) -> None:
+    """Load from GitHub, in the "…" menu."""
     key(page, "kits:more").click()
-    page.get_by_role("option", name="Open again", exact=True).click()
+    page.get_by_role("option", name="Load from GitHub", exact=True).click()
 
 
 def question(page):
@@ -2442,12 +2406,12 @@ def lint_shared(page) -> None:
     add(page, "lint").click()
     expect(room(page)).to_have_text("1 of 1 included · 1 as files")
     share(page).click()
-    expect(room(page)).to_have_text("1 of 1 included · 1 as files · Shared")
     expect(said(page)).to_have_text("Link copied")
+    expect(room(page)).to_have_text("1 of 1 included · 1 as files")
 
 
 def test_a_kit_of_kept_items_alone_works_whole(browser, linker, tmp_path):
-    clean = "1 of 1 included · 1 as files · No local changes"
+    clean = "1 of 1 included · 1 as files"
     with clipboard_tab(browser, linker.url) as page:
         one_read_a_scan(page)
         lint_shared(page)
@@ -2461,9 +2425,10 @@ def test_a_kit_of_kept_items_alone_works_whole(browser, linker, tmp_path):
         kept = key(page, "kits:row:kept:skill:lint")
         expect(kept).to_have_attribute("aria-pressed", "true")
         expect(cells(page)).to_have_count(1)
-        # Until the file is there the Kit counts as not sent, and Open again would ask.
-        expect(room(page)).to_have_text(re.compile(r"^1 of 1 included · 1 as files · \w"))
-        open_again(page)
+        # Until the file is there the Kit counts as not sent, and the load would ask.
+        expect(download(page)).to_be_enabled()
+        load(page)
+        expect(said(page)).to_be_hidden()
         expect(question(page)).to_have_count(0)
         expect(room(page)).to_have_text(clean)
         expect(kept).to_have_attribute("aria-pressed", "true")
@@ -2481,9 +2446,9 @@ def test_a_kit_of_kept_items_alone_works_whole(browser, linker, tmp_path):
         expect(resume).to_have_text("Team KitChanges not sent")
         resume.click()
         expect(room(page)).to_have_text("A Kit needs one item.")
-        open_again(page)
+        load(page)
         expect(question(page)).to_contain_text(LOST)
-        question(page).get_by_role("button", name="Open again").click()
+        question(page).get_by_role("button", name="Load from GitHub").click()
         expect(kept).to_have_attribute("aria-pressed", "true")
         expect(room(page)).to_have_text(clean)
         expect(key(page, "kits:name")).to_have_value("")
@@ -2496,7 +2461,7 @@ def test_this_computers_copy_is_sent_only_after_two_presses(browser, linker):
     github = linker.github
     with clipboard_tab(browser, linker.url) as page:
         lint_shared(page)
-        open_again(page)
+        load(page)
         expect(words(page, "lint")).to_have_text("Kept as shared")
         before = newest(only_gist(github))
         lint = linker.home / ".claude/skills/lint/SKILL.md"
@@ -2520,7 +2485,7 @@ def test_this_computers_copy_is_sent_only_after_two_presses(browser, linker):
         assert "A line of today." in after and "A line of today." not in before
 
 
-@pytest.mark.parametrize("way", ["Share as new Kit", "Open again"])
+@pytest.mark.parametrize("way", ["Share as new", "Load from GitHub"])
 def test_a_kit_changed_on_github_has_two_ways_out(browser, linker, way):
     github = linker.github
     with clipboard_tab(browser, linker.url) as page:
@@ -2531,20 +2496,20 @@ def test_a_kit_changed_on_github_has_two_ways_out(browser, linker, way):
         github.edit(first["id"], text=other, description="Kitden Kit: Theirs")
         add_files(page)
         update(page).click()
-        expect(said(page)).to_have_text(f"{CHANGED} No changes made.")
+        expect(said(page)).to_have_text(CHANGED)
         github.forget_runs()
         act(page, way).focus()
         page.keyboard.press("Enter")
-        if way == "Share as new Kit":
+        if way == "Share as new":
             expect(said(page)).to_have_text("Link copied")
-            expect(room(page)).to_have_text("2 of 2 included · 1 as files · Shared")
+            expect(room(page)).to_have_text("2 of 2 included · 1 as files")
             expect(update(page)).to_be_focused()
             [second] = [g for g in github.gists.values() if g["id"] != first["id"]]
             assert page.copied().endswith(second["id"]) and "Run lint." in newest(second)
             assert "patch" not in github.names
         else:
             expect(question(page)).to_contain_text(LOST)
-            yes = question(page).get_by_role("button", name="Open again")
+            yes = question(page).get_by_role("button", name="Load from GitHub")
             expect(yes).to_be_focused()
             assert github.names == []
             press(page, question(page).get_by_role("button", name="Cancel"))
@@ -2553,98 +2518,11 @@ def test_a_kit_changed_on_github_has_two_ways_out(browser, linker, way):
             press(page, act(page, way))
             page.keyboard.press("Enter")
             expect(key(page, "kits:name")).to_have_value("Theirs")
-            expect(room(page)).to_have_text("1 of 1 included · No local changes")
+            expect(room(page)).to_have_text("1 of 1 included")
             expect(add(page, "lint")).to_have_attribute("aria-pressed", "true")
             expect(update(page)).to_be_focused()
             assert set(github.names) <= {"who", "facts"} and len(github.gists) == 1
         assert newest(github.gists[first["id"]]) == other
-
-
-def unsure_update(page, github) -> None:
-    """A shared Kit whose update reached GitHub with no answer, and a check that failed."""
-    shared(page, "review")
-    key(page, "kits:name").fill("Team Kit")
-    github.fail("patch", err="boom", after=True)
-    update(page).click()
-    expect(said(page)).to_have_text(UNSURE)
-    expect(act(page, "Keep editing")).to_be_hidden()
-    github.fail("facts", err="boom")
-    press(page, act(page, "Check on GitHub"))
-    expect(said(page)).to_have_text(f"{UNSURE} GitHub did not answer.")
-
-
-def test_an_update_that_cannot_be_checked_leaves_the_draft(browser, linker):
-    github = linker.github
-    with clipboard_tab(browser, linker.url) as page:
-        unsure_update(page, github)
-        first = only_gist(github)
-        # The menu has no way round it.
-        key(page, "kits:more").click()
-        expect(page.get_by_role("option")).to_have_text(["Open on GitHub"])
-        page.keyboard.press("Escape")
-        github.forget_runs()
-        press(page, act(page, "Keep editing"))
-        expect(act(page, "Open again")).to_be_focused()
-        expect(said(page)).to_have_text(UNSURE)
-        page.get_by_role("switch", name="Include files").click()
-        add(page, "lint").click()
-        key(page, "kits:name").fill("Mine")
-
-        def stands() -> None:
-            expect(said(page)).to_have_text(UNSURE)
-            expect(room(page)).to_have_text("2 of 2 included · 1 as files")
-            expect(act(page, "Share as new Kit")).to_be_enabled()
-            expect(act(page, "Open again")).to_be_enabled()
-            expect(update(page)).to_be_disabled()
-            expect(key(page, "kits:name")).to_have_value("Mine")
-
-        stands()
-        key(page, "kits:back").click()
-        expect(key(page, "kits:resume")).to_have_text("MineChanges not sent")
-        key(page, "kits:resume").click()
-        stands()
-        assert github.names == []
-        github.fail("facts", err="boom")
-        press(page, act(page, "Open again"))
-        press(page, question(page).get_by_role("button", name="Open again"))
-        expect(said(page)).to_have_text(f"{UNSURE} GitHub did not answer.")
-        expect(act(page, "Open again")).to_be_focused()
-        expect(act(page, "Share as new Kit")).to_be_enabled()
-        expect(in_kit(page)).to_have_text("2")
-        expect(key(page, "kits:name")).to_have_value("Mine")
-        press(page, act(page, "Share as new Kit"))
-        expect(said(page)).to_have_text("Link copied")
-        [second] = [g for g in github.gists.values() if g["id"] != first["id"]]
-        assert second["description"] == "Kitden Kit: Mine"
-        assert "skills/review" in newest(second) and "Run lint." in newest(second)
-        assert not {"patch", "delete"} & set(github.names)
-        assert github.gists[first["id"]] == first
-        # Each row is its own item.
-        expect(room(page)).to_have_text("2 of 2 included · 1 as files · Shared")
-        add(page, "lint").click()
-        expect(in_kit(page)).to_have_text("1")
-        expect(add(page, "review")).to_have_attribute("aria-pressed", "true")
-
-
-def test_keep_editing_during_a_second_check_brings_the_ways_out_back(browser, linker):
-    github = linker.github
-    with clipboard_tab(browser, linker.url) as page:
-        unsure_update(page, github)
-        github.forget_runs()
-        github.hold("facts")
-        press(page, act(page, "Check on GitHub"))
-        wait_until(page, lambda: "facts" in github.names, "the check was not started")
-        press(page, act(page, "Keep editing"))
-        for name in ("Open again", "Share as new Kit"):
-            expect(act(page, name)).to_be_disabled()
-        expect(act(page, "Open again")).to_be_focused()
-        expect(add(page, "lint")).not_to_have_attribute("aria-disabled", "true")
-        github.let_go()
-        for name in ("Open again", "Share as new Kit"):
-            expect(act(page, name)).to_be_enabled()
-        expect(act(page, "Open again")).to_be_focused()
-        # The answer to the given up check changed nothing.
-        expect(said(page)).to_have_text(UNSURE)
 
 
 def test_another_account_is_said_before_a_new_share(browser, linker):
@@ -2654,34 +2532,24 @@ def test_another_account_is_said_before_a_new_share(browser, linker):
         first = only_gist(github)
         key(page, "kits:name").fill("Team Kit")
         github.switch(2002, "other")
-        line = page.locator("#main .kit-acts").get_by_text(OTHER_ACCOUNT)
-        expect(line).to_have_count(0)
+        fresh = act(page, "Share as new")
         update(page).click()
-        expect(said(page)).to_have_text("The GitHub account changed. No changes made.")
-        expect(line).to_be_visible()
-        fresh = act(page, "Share as new Kit")
-        expect(fresh).to_have_accessible_description(OTHER_ACCOUNT)
+        expect(said(page)).to_have_text(OTHER_ACCOUNT)
+        # Another one again before the press: nothing is made.
+        github.switch(3003, "third")
+        github.forget_runs()
+        press(page, fresh)
+        wait_until(page, lambda: github.names == ["who"], "gh was not asked")
+        expect(said(page)).to_have_text(OTHER_ACCOUNT)
+        expect(fresh).to_be_enabled()
+        expect(fresh).to_be_focused()
         fresh.click()
         expect(said(page)).to_have_text("Link copied")
-        expect(line).to_have_count(0)
         [second] = [g for g in github.gists.values() if g["id"] != first["id"]]
-        assert second["owner"] == 2002 and github.gists[first["id"]] == first
-        # A new Kit names the account of the last share.
-        key(page, "kits:back").click()
-        key(page, "kits:new").click()
-        github.switch(1001, "someone")
-        add(page, "review").click()
-        expect(share(page)).to_be_enabled()
-        share(page).click()
-        expect(said(page)).to_contain_text("The GitHub account changed.")
-        expect(line).to_be_visible()
-        assert len(github.gists) == 2
-        fresh.click()
-        expect(said(page)).to_have_text("Link copied")
-        assert [g["owner"] for g in github.gists.values()] == [1001, 2002, 1001]
+        assert second["owner"] == 3003 and github.gists[first["id"]] == first
 
 
-def test_a_name_cannot_be_typed_while_open_again_reads(browser, linker):
+def test_a_name_cannot_be_typed_while_a_load_reads(browser, linker):
     github = linker.github
     with clipboard_tab(browser, linker.url) as page:
         shared(page, "review")
@@ -2691,10 +2559,10 @@ def test_a_name_cannot_be_typed_while_open_again_reads(browser, linker):
         expect(room(page)).to_contain_text("Updated")
         title.fill("Typed")
         ink = title.evaluate("n => getComputedStyle(n).color")
-        open_again(page)
+        load(page)
         github.forget_runs()
         github.hold("facts")
-        press(page, question(page).get_by_role("button", name="Open again"))
+        press(page, question(page).get_by_role("button", name="Load from GitHub"))
         wait_until(page, lambda: "facts" in github.names, "the read was not started")
         title.focus()
         page.keyboard.type("more")
@@ -2720,10 +2588,10 @@ def test_the_more_menu_by_keys(browser, linker):
         rows = page.get_by_role("option")
         active = page.locator("#main .where-option.active")
         press(page, more)
-        expect(rows).to_have_text(["Open on GitHub", "Open again"])
+        expect(rows).to_have_text(["Open on GitHub", "Load from GitHub"])
         expect(active).to_have_text("Open on GitHub")
         page.keyboard.press("ArrowDown")
-        expect(active).to_have_text("Open again")
+        expect(active).to_have_text("Load from GitHub")
         page.keyboard.press("Escape")
         expect(rows).to_have_count(0)
         expect(more).to_be_focused()
@@ -2753,23 +2621,8 @@ def test_the_more_menu_by_keys(browser, linker):
         assert asked == [gist]
         page.keyboard.press("End")
         page.keyboard.press("Space")
-        expect(room(page)).to_contain_text("No local changes")
+        expect(said(page)).to_be_hidden()
         expect(more).to_be_focused()
-
-
-def test_a_kit_with_no_items_can_be_opened_again(browser, linker):
-    with clipboard_tab(browser, linker.url) as page:
-        shared(page, "review")
-        expect(act(page, "Open again")).to_be_hidden()
-        add(page, "review").click()
-        expect(room(page)).to_have_text("A Kit needs one item.")
-        expect(act(page, "Open again")).to_be_enabled()
-        expect(key(page, "kits:more")).to_be_visible()
-        act(page, "Open again").click()
-        question(page).get_by_role("button", name="Open again").click()
-        expect(room(page)).to_have_text("1 of 1 included · No local changes")
-        expect(act(page, "Open again")).to_be_hidden()
-        expect(key(page, "kits:more")).to_be_visible()
 
 
 def test_each_way_out_is_pressed_once(browser, linker):
@@ -2789,28 +2642,31 @@ def test_each_way_out_is_pressed_once(browser, linker):
 
     with clipboard_tab(browser, linker.url) as page:
         for way in (twice, held):
-            unsure_update(page, github)
-            press(page, act(page, "Keep editing"))
-            expect(act(page, "Open again")).to_be_enabled()
+            shared(page, "review")
+            github.edit(page.copied().rsplit("/", 1)[1], description="Kitden Kit: Theirs")
+            key(page, "kits:name").fill("Team Kit")
+            update(page).click()
+            expect(said(page)).to_have_text(CHANGED)
             github.forget_runs()
             # The question's own button is not pressed by the same press.
-            way(page, act(page, "Open again"))
+            way(page, act(page, "Load from GitHub"))
             expect(question(page)).to_be_visible()
             page.wait_for_timeout(300)
             assert github.names == [], way.__name__
             github.fail("facts", err="boom")
-            way(page, question(page).get_by_role("button", name="Open again"))
-            expect(said(page)).to_have_text(f"{UNSURE} GitHub did not answer.")
+            way(page, question(page).get_by_role("button", name="Load from GitHub"))
+            expect(said(page)).to_have_text("GitHub did not answer.")
             page.wait_for_timeout(300)
             expect(question(page)).to_have_count(0)
             assert github.names.count("facts") == 1, (way.__name__, github.names)
+            update(page).click()
+            expect(said(page)).to_have_text(CHANGED)
             github.forget_runs()
             before = github.gists
-            way(page, act(page, "Share as new Kit"))
+            way(page, act(page, "Share as new"))
             expect(said(page)).to_have_text("Link copied")
             page.wait_for_timeout(300)
             assert github.names.count("create") == 1, (way.__name__, github.names)
-            assert not {"patch", "delete"} & set(github.names)
             after = github.gists
             assert len(after) == len(before) + 1
             assert {gist: after[gist] for gist in before} == before
@@ -2822,7 +2678,7 @@ def test_kept_words_and_the_menu_in_a_narrow_window(browser, linker):
         page.set_viewport_size({"width": 390, "height": 844})
         lint_shared(page)
         lint = linker.home / ".claude/skills/lint/SKILL.md"
-        open_again(page)
+        load(page)
         lint.write_text(lint.read_text() + "\nA line of today.\n")
         rescan(page)
         line = words(page, "lint").locator("span")
@@ -2904,7 +2760,7 @@ def test_the_head_waits_while_a_question_stands(browser, linker):
         cancel.click()
         for node in head:
             expect(node).not_to_have_attribute("aria-disabled", "true")
-        open_again(page)
+        load(page)
         expect(question(page)).to_contain_text(LOST)
         off()
         press(page, cancel)
@@ -2972,7 +2828,7 @@ def test_an_open_menu_does_nothing_once_a_question_stands(browser, linker):
         github.forget_runs()
         other = project_id(page, "api")
         page.evaluate("window.opened = 0; window.open = () => { window.opened += 1; }; 0")
-        for name in ("Open again", "Open on GitHub"):
+        for name in ("Load from GitHub", "Open on GitHub"):
             key(page, "kits:more").click()
             row = page.get_by_role("option", name=name, exact=True)
             expect(row).to_be_visible()
@@ -2998,7 +2854,7 @@ def test_copy_link_works_while_an_answer_comes_under_the_press(browser, linker):
         mouse_over(page, key(page, "kits:copy"))
         page.mouse.down()
         let_go(page, f"**{EXPORT}", held)
-        expect(room(page)).to_have_text("1 of 1 included · No local changes")
+        expect(room(page)).to_have_text("1 of 1 included")
         page.mouse.up()
         expect(said(page)).to_have_text("Link copied")
 
@@ -3020,7 +2876,7 @@ def test_an_open_catalog_closes_when_a_share_begins(browser, linker, way):
         expect(panel(page)).to_have_count(0)
         expect(share(page)).to_be_focused()
         linker.github.let_go()
-        expect(room(page)).to_contain_text("1 of 2 included · Shared")
+        expect(said(page)).to_have_text("Link copied")
 
 
 def test_cancel_after_a_mouse_press_gives_the_focus_back(browser, linker):
@@ -3031,10 +2887,10 @@ def test_cancel_after_a_mouse_press_gives_the_focus_back(browser, linker):
         github.edit(only_gist(github)["id"], description="Kitden Kit: Theirs")
         key(page, "kits:name").fill("Team Kit")
         update(page).click()
-        expect(said(page)).to_have_text(f"{CHANGED} No changes made.")
-        act(page, "Open again").click()
+        expect(said(page)).to_have_text(CHANGED)
+        act(page, "Load from GitHub").click()
         question(page).get_by_role("button", name="Cancel").click()
-        expect(act(page, "Open again")).to_be_focused()
+        expect(act(page, "Load from GitHub")).to_be_focused()
 
 
 def test_a_new_kits_long_name_has_the_pages_width(browser, linker):
@@ -3045,37 +2901,8 @@ def test_a_new_kits_long_name_has_the_pages_width(browser, linker):
         whole = "n => n.scrollWidth <= n.clientWidth"
         assert title.evaluate("n => n.offsetWidth") > 720 and title.evaluate(whole)
         share(page).click()
-        expect(room(page)).to_contain_text("Shared")
+        expect(said(page)).to_have_text("Link copied")
         assert title.evaluate("n => n.offsetWidth") < 720
-
-
-def test_a_long_skill_name_wraps_in_the_foot_of_a_narrow_window(browser, linker):
-    name = "averylongskillname" * 3
-    write_skill(
-        linker.home / ".claude/skills" / name,
-        {"SKILL.md": f"---\nname: {name}\ndescription: Long.\n---\n"},
-    )
-    with clipboard_tab(browser, linker.url) as page:
-        page.set_viewport_size({"width": 390, "height": 844})
-        open_site(page)
-        rescan_in_place(page)
-        key(page, "kits:new").click()
-        page.get_by_role("switch", name="Include files").click()
-        add(page, name).click()
-        expect(room(page)).to_have_text("1 of 1 included · 1 as files")
-        words_of = f"{name} cannot be sent. Take it out."
-        refusal = {"detail": words_of, "state": "blocked", "row": 1, "reason": "May hold a secret"}
-        page.route(f"**{LINK}", lambda route: route.fulfill(status=422, json=refusal))
-        share(page).click()
-        whole = "n => n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight"
-        expect(said(page)).to_have_text(words_of)
-        assert said(page).evaluate(whole)
-        fits(page)
-        # After a change the count line says it.
-        key(page, "kits:name").fill("Team Kit")
-        expect(room(page)).to_contain_text(words_of)
-        assert room(page).evaluate(whole)
-        fits(page)
 
 
 def test_ten_quick_picks_send_one_export_request(page, demo):

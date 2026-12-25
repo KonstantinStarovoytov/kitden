@@ -178,9 +178,9 @@ export function shareState(answer, base = 0) {
 export function shareSession({ show, rows = () => {}, post = postJson }) {
   let project = "";
   let client = "";
-  const picked = new Map(); // id -> { serial, name, stored: a stored row or null }, in the order added
+  const picked = new Map(); // id -> { serial, stored: a stored row or null }, in the order added
   const chosen = new Map();
-  let base = null; // { n, text, rows: how many }
+  let base = null; // { n, text }
   let kept = new Map(); // item -> { row, kind, name, fields?, files?, blocked?, why?, in }
   const refused = new Map(); // item -> why a write refused it
   let serials = 0;
@@ -228,8 +228,8 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     kept = new Map();
   };
   // `text` is on GitHub now.
-  const rebase = (text, count) => {
-    base = { n: ++bases, text, rows: count };
+  const rebase = (text) => {
+    base = { n: ++bases, text };
     refused.clear();
     turn += 1;
     last = null;
@@ -300,15 +300,15 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
       empty();
       ({ project, client } = next);
     },
-    // Add the items (`{ id, kind, name }`) not in yet, in order, all or none: none when the Kit would
+    // Add the items (`{ id }`) not in yet, in order, all or none: none when the Kit would
     // pass KIT_ITEMS. A kept item that was taken out goes back in. True when some were added.
     addMany(list) {
       const known = ({ id }) => !id.startsWith("kept:") || kept.has(id);
-      const fresh = new Map(list.filter((item) => known(item) && !isIn(item.id)).map((item) => [item.id, item.name]));
+      const fresh = new Set(list.filter((item) => known(item) && !isIn(item.id)).map(({ id }) => id));
       if (frozen || !fresh.size || items().length + fresh.size > KIT_ITEMS) return false;
-      for (const [id, called] of fresh) {
+      for (const id of fresh) {
         if (kept.has(id)) kept.set(id, { ...kept.get(id), in: true });
-        else picked.set(id, { serial: ++serials, name: called, stored: null });
+        else picked.set(id, { serial: ++serials, stored: null });
       }
       changed();
       return true;
@@ -344,12 +344,6 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     get kept() {
       return new Map(kept);
     },
-    // The name of an item that is in or was kept; "" for another.
-    nameOf: (item) => (kept.get(item) || picked.get(item))?.name || "",
-    // Every row of the base is in as a kept item, and nothing else is.
-    get asShared() {
-      return Boolean(base) && !picked.size && keptIn().length === base.rows;
-    },
     // A kept item or a shared pick has files.
     get sharesFiles() {
       return keptIn().some(([, row]) => row.files) || [...picked.values()].some(({ stored }) => stored && stored.files);
@@ -370,7 +364,7 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     },
     // A text read from GitHub, with its rows: a new base, every row kept, and nothing else.
     adopt({ text, rows: found, name: saved }) {
-      rebase(text, found.length);
+      rebase(text);
       picked.clear();
       chosen.clear();
       kept = new Map(found.map((row) => [keptItem(base.n, row.row), { ...row, in: true }]));
@@ -402,7 +396,7 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
         if (serial === null) still.set(item, data);
         else if (picked.get(item)?.serial === serial) stored.set(item, { row, files: Boolean(data.files), data });
       }
-      rebase(text, found.length);
+      rebase(text);
       kept = new Map([...still.values()].map((data) => [keptItem(base.n, data.row), { ...data, in: true }]));
       for (const [id, one] of picked) one.stored = stored.get(id) || null;
       rows(new Map([...still].map(([item, { row }]) => [item, keptItem(base.n, row)])));
@@ -500,7 +494,6 @@ export const SHARE_LINK = "Share link";
 export const LINK_FACT = "Sends the Kit name and contents to GitHub. Anyone with the link can read them.";
 export const LINK_COPIED = "Link copied";
 export const NOT_COPIED = "Could not copy";
-export const COPY_AGAIN = "Copy again";
 export const OPEN_GITHUB = "Open on GitHub";
 // A gist's address, pinned to a revision or not (kits.js KIT_LINK). Anything else is not used.
 export const gistLink = (value) => (typeof value === "string" && KIT_LINK.test(value) ? value : null);

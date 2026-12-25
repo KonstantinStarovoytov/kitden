@@ -276,7 +276,7 @@ def test_a_share_that_github_calls_public_or_anothers_is_not_ours(github, home, 
 
 def test_a_share_for_another_account_sends_nothing(github, home):
     got = refusal(lambda: share(github, home, KIT, "Code review", 2002))
-    assert (got.state, got.words, got.now) == ("account", "The GitHub account changed.", 1001)
+    assert (got.state, got.words, got.now) == ("account", kit_link.ACCOUNT_CHANGED, 1001)
     assert github.names == ["who"] and github.gists == {}
     # Nor when gh does not say who is signed in.
     for ends, state in (({"code": 4}, "sign_in"), ({"code": 0, "out": "odd"}, "no_answer")):
@@ -400,8 +400,8 @@ def test_share_kit_checks_the_text_and_the_name_it_is_given(github, home):
     for text, name, words in (
         ("{}", "", None),
         ("not json", "", None),
-        (secret, "Code review", "tidy cannot be sent. Take it out."),
-        (outside, "Code review", "tidy cannot be sent. Take it out."),
+        (secret, "Code review", "One item cannot be sent. Take it out."),
+        (outside, "Code review", "One item cannot be sent. Take it out."),
         (KIT, "Front end", kit_link.NAME_REFUSED),
         (KIT, "", kit_link.NAME_REFUSED),
         (PLAIN, "A\n", kit_link.NAME_REFUSED),
@@ -779,7 +779,7 @@ def test_each_failure_has_its_state(unsure):
     ended = ("unsure", unsure, None) if unsure else ("no_answer", kit_link.GH_NO_ANSWER, None)
     signed_out = ("sign_in", GH_SIGNED_OUT, "gh auth login")
     limit = ("limit", "GitHub refused this. Try again later.", None)
-    gone_ = ("unavailable", "Kit unavailable. Check your GitHub account.", None)
+    gone_ = ("unavailable", "Kitden cannot update this gist.", None)
     cases = [
         (ran(4), signed_out),
         (ran(1, err=b"gh: Bad credentials (HTTP 401)"), signed_out),
@@ -904,7 +904,7 @@ def test_what_makes_a_gist_changeable():
         got = refusal(lambda: kit_link.kitden_gist(replace(FOUND, **difference), OWNER, ID))  # noqa: B023
         assert (got.state, got.words) == (
             "not_ours",
-            "Kitden cannot change this gist any more.",
+            "Kitden cannot update this gist.",
         ), difference
     # Its description and its text: Kitden's own, and one name.
     text = named()
@@ -965,26 +965,28 @@ def test_the_four_checks_name_the_row():
 
     at = len(parse_kit(PLAIN).items) + 2  # the references, the fine one, then this one
     got = sent(carrying(extra="ghp_" + "b" * 36))
-    assert (got.state, got.words) == ("blocked", "notes cannot be sent. Take it out.")
+    assert (got.state, got.words) == ("blocked", "One item cannot be sent. Take it out.")
     assert (got.row, got.reason) == (at, "May hold a secret")
     got = sent(carrying(extra="See ../../x for more."))
-    assert (got.state, got.words) == ("blocked", "notes cannot be sent. Take it out.")
+    assert (got.state, got.words) == ("blocked", "One item cannot be sent. Take it out.")
     assert (got.row, got.reason) == (at, "Uses files outside its folder")
     # Both reasons: the secret is said. Two such rows: the first is.
     got = sent(carrying("z-last", TOKEN), carrying(extra=f"../../x {TOKEN}"))
     assert (got.row, got.reason) == (at, "May hold a secret")
-    # A reference: any of its fields. A name that is the secret is not repeated.
+    # A reference: any of its fields. The secret is not repeated.
     commit = "a" * 40
-    for reference, words in (
-        (KitSkill("tidy", "demo-owner/x", commit, f"skills/{TOKEN}"), "tidy cannot be sent."),
-        (KitSkill("tidy", f"demo-owner/{TOKEN}", commit, "."), "tidy cannot be sent."),
-        (KitPlugin("tools", f"demo-owner/{TOKEN}"), "tools cannot be sent."),
-        (KitPlugin(TOKEN, "demo-owner/tools"), "Item 2 cannot be sent."),
-        (KitServer(f"org.example/{TOKEN}"), "Item 2 cannot be sent."),
+    for reference in (
+        KitSkill("tidy", "demo-owner/x", commit, f"skills/{TOKEN}"),
+        KitSkill("tidy", f"demo-owner/{TOKEN}", commit, "."),
+        KitPlugin("tools", f"demo-owner/{TOKEN}"),
+        KitPlugin(TOKEN, "demo-owner/tools"),
+        KitServer(f"org.example/{TOKEN}"),
     ):
         text = export_kit([KitSkill("fine", "demo-owner/x", commit, "."), reference])
         got = refusal(lambda: kit_link.sendable(text, ""))  # noqa: B023
-        assert (got.state, got.words) == ("blocked", f"{words} Take it out."), reference
+        assert (got.state, got.words) == ("blocked", "One item cannot be sent. Take it out."), (
+            reference
+        )
         assert (got.row, got.reason) == (2, "May hold a secret")
         assert TOKEN not in said(got)
     # The strict reader comes first, in its own words.
@@ -1006,12 +1008,7 @@ def test_the_four_checks_name_the_row():
     assert kit_link.sendable(PLAIN, "").rows() == kit_link.sendable(PLAIN, "Any").rows() == at - 2
 
 
-def test_a_name_that_is_a_secret_is_never_repeated():
-    text = export_package(None, [carrying(TOKEN)])
-    got = refusal(lambda: kit_link.sendable(text, ""))
-    assert (got.words, got.row) == ("Item 1 cannot be sent. Take it out.", 1)
-    assert got.reason == "May hold a secret"
-    assert TOKEN not in said(got)
+def test_a_kit_name_that_is_a_secret_is_never_repeated():
     got = refusal(lambda: kit_link.sendable(PLAIN, TOKEN))
     assert (got.state, got.words) == ("blocked", "This name cannot be used.")
     assert TOKEN not in said(got)
@@ -1311,7 +1308,7 @@ def _old_text(text: str):
 @pytest.mark.parametrize(
     ("differ", "state", "words"),
     [
-        (_switched, "account", "The GitHub account changed."),
+        (_switched, "account", kit_link.ACCOUNT_CHANGED),
         (_fact(owner=2002), "not_ours", kit_link.NOT_OURS),
         (_fact(public=True), "not_ours", kit_link.NOT_OURS),
         (_fact(files=2), "not_ours", kit_link.NOT_OURS),
@@ -1320,11 +1317,11 @@ def _old_text(text: str):
         (_fact(size=0), "not_ours", kit_link.NOT_OURS),
         (_fact(size=kit_link.MAX_BYTES + 1), "not_ours", kit_link.NOT_OURS),
         (_fact(size=None), "not_ours", kit_link.NOT_OURS),
-        (_fact(description="My notes"), "changed", "Changed on GitHub since you opened it."),
-        (_fact(text=KIT), "changed", "Changed on GitHub since you opened it."),
+        (_fact(description="My notes"), "changed", "Changed on GitHub. Not updated."),
+        (_fact(text=KIT), "changed", "Changed on GitHub. Not updated."),
         (_old_text("{}"), "not_ours", kit_link.NOT_OURS),
         (_old_text(named(name="Other")), "not_ours", kit_link.NOT_OURS),
-        (lambda github, held: github.raw_fails(1), "no_answer", kit_link.GH_NO_ANSWER),
+        (lambda github, held: github.raw_fails(1), "no_answer", kit_link.GH_NO_ANSWER + NO_CHANGES),
     ],
     ids=[
         "another account", "another owner", "public", "a second file", "another file name",
@@ -1338,7 +1335,7 @@ def test_each_difference_stops_the_write(github, home, differ, state, words):
     differ(github, held)
     before = github.gists
     got = refusal(lambda: update(github, home, held))
-    assert (got.state, got.words) == (state, words + NO_CHANGES)
+    assert (got.state, got.words) == (state, words)
     assert "patch" not in github.names and github.gists == before
 
 
@@ -1348,7 +1345,7 @@ def test_a_failure_before_the_write_or_a_refused_write_changed_nothing(github, h
     cases = (
         ("who", {"code": 4}, ("sign_in", GH_SIGNED_OUT, "gh auth login")),
         ("facts", {"err": "gh: Not Found (HTTP 404)"},
-         ("unavailable", kit_link.KIT_UNAVAILABLE, None)),
+         ("unavailable", kit_link.NOT_OURS, None)),
         ("facts", {"err": "gh: Bad gateway (HTTP 502)"},
          ("no_answer", kit_link.GH_NO_ANSWER, None)),
         ("patch", {"code": 4}, ("sign_in", GH_SIGNED_OUT, "gh auth login")),
@@ -1358,11 +1355,12 @@ def test_a_failure_before_the_write_or_a_refused_write_changed_nothing(github, h
     for name, ends, (state, words, help) in cases:
         github.fail(name, **ends)
         got = refusal(lambda: update(github, home, held))
-        assert (got.state, got.words, got.help) == (state, words + NO_CHANGES, help), (name, ends)
+        words += "" if state == "unavailable" else NO_CHANGES
+        assert (got.state, got.words, got.help) == (state, words, help), (name, ends)
     # A 404 of the write itself does not say what is there.
     github.fail("patch", err="gh: Not Found (HTTP 404)")
     got = refusal(lambda: update(github, home, held))
-    assert (got.state, got.words) == ("unavailable", kit_link.KIT_UNAVAILABLE)
+    assert (got.state, got.words) == ("unavailable", kit_link.NOT_OURS)
     assert github.gists == before
     # No gh, or one that does not start.
     got = refusal(lambda: kit_link.update_kit(held, NEW_KIT, "", home, lambda *_: None, github.get))
@@ -1400,7 +1398,7 @@ def test_a_rename_elsewhere_is_a_change_not_a_foreign_gist(github, home):
     held = shared(github, home)
     github.edit(held.id, description="Kitden Kit: Front end")
     got = refusal(lambda: update(github, home, held))
-    assert (got.state, got.words) == ("changed", kit_link.KIT_CHANGED_THERE + NO_CHANGES)
+    assert (got.state, got.words) == ("changed", kit_link.KIT_CHANGED_THERE)
 
 
 def test_another_account_stops_before_the_old_text_is_read(github, home):
@@ -1411,11 +1409,56 @@ def test_another_account_stops_before_the_old_text_is_read(github, home):
     assert (github.names, github.raw_reads) == (["who"], [])
 
 
-def test_an_old_text_that_is_no_kit_stops_before_the_gist_is_asked_about(github, home):
+def _lost(github) -> None:
+    github.fail("patch", err="gh: Bad gateway (HTTP 502)", after=True)
+
+
+def test_what_is_there_already_is_not_written_again(github, home):
     held = shared(github, home)
-    github.rewrite(held.id, held.revision, "{}")
-    assert refusal(lambda: update(github, home, held)).state == "not_ours"
-    assert github.names == ["who"]
+    _lost(github)
+    assert refusal(lambda: update(github, home, held, name="Code review")).state == "unsure"
+    gist = github.gists[held.id]
+    # The same draft with the revision held before: it is there.
+    saved = update(github, home, held)
+    assert (saved.revision, saved.updated) == (gist["versions"][0], gist["updated"])
+    assert saved.description == "Kitden Kit: Code review"
+    assert github.names.count("patch") == 1 and github.gists[held.id] == gist
+
+
+def test_an_update_that_was_not_saved_is_sent_by_the_next_press(github, home):
+    held = shared(github, home)
+    github.fail("patch", err="gh: Bad gateway (HTTP 502)")
+    assert refusal(lambda: update(github, home, held)).state == "unsure"
+    assert len(github.gists[held.id]["versions"]) == 1
+    saved = update(github, home, held)
+    assert github.names.count("patch") == 2
+    assert github.gists[held.id]["texts"][saved.revision] == NEW_KIT
+
+
+@pytest.mark.parametrize("there", ["another draft", "one letter", "another name", "not read"])
+def test_a_changed_head_that_is_not_the_draft_is_never_written_over(github, home, there):
+    held = shared(github, home)
+    text, name = NEW_KIT, "Code review"
+    if there == "another draft":  # the first update was saved, and its answer lost
+        _lost(github)
+        refusal(lambda: update(github, home, held))
+        text = named(TIDY + "Then more.\n")
+    elif there == "one letter":  # as many bytes
+        github.edit(held.id, text=NEW_KIT.replace("Then test it.", "Then TEST it."))
+    elif there == "another name":
+        text, name = PLAIN, "Other"
+        github.edit(held.id, text=PLAIN)
+    else:
+        github.edit(held.id, text=NEW_KIT)
+        github.raw_fails(1)
+    before = github.gists
+    github.forget_runs()
+    got = refusal(lambda: update(github, home, held, text, name))
+    if there == "not read":
+        assert (got.state, got.words) == ("no_answer", kit_link.GH_NO_ANSWER + NO_CHANGES)
+    else:
+        assert (got.state, got.words) == ("changed", "Changed on GitHub. Not updated.")
+    assert github.names == ["who", "facts"] and github.gists == before
 
 
 def test_a_bad_text_runs_no_gh(github, home):
@@ -1428,13 +1471,12 @@ def test_a_bad_text_runs_no_gh(github, home):
         (PLAIN, "a" * 61, "This name cannot be used.", None),
         (PLAIN, "A\n", "This name cannot be used.", None),  # refused, not cleaned
         (PLAIN, "  ", "This name cannot be used.", None),
-        (secret, "", "notes cannot be sent. Take it out.", 1),
-        (outside, "", "notes cannot be sent. Take it out.", 1),
+        (secret, "", "One item cannot be sent. Take it out.", 1),
+        (outside, "", "One item cannot be sent. Take it out.", 1),
     ):
         got = refusal(lambda: update(github, home, held, text, name))  # noqa: B023
         assert (got.state, got.row) == ("blocked", row), (text[:40], name)
-        assert got.words.endswith(NO_CHANGES)
-        assert words is None or got.words == words + NO_CHANGES
+        assert words is None or got.words == words
     assert (github.runs, github.raw_reads) == ([], [])
 
 
@@ -1442,10 +1484,7 @@ def test_a_change_just_before_the_write_is_seen(github, home):
     held = shared(github, home)
     github.before("patch", text=named("---\nname: tidy\n---\nTheirs.\n"))
     got = refusal(lambda: update(github, home, held))
-    assert (got.state, got.words) == (
-        "race",
-        "Another change was detected. Review on GitHub.",
-    )
+    assert (got.state, got.words) == ("race", "Changed on GitHub.")
     assert github.names == ["who", "facts", "patch"]
 
 
@@ -1553,7 +1592,7 @@ def test_a_pasted_link_being_read_does_not_break_the_rule(github, home, monkeypa
     try:
         got = refusal(lambda: update(github, home, held))
         assert (got.state, got.words) == ("no_answer", kit_link.GH_NO_ANSWER + NO_CHANGES)
-        assert github.names == ["who"]
+        assert github.names == ["who", "facts"]
     finally:
         kit_link._one.release()
     # The pasted link comes while the write runs.
@@ -1584,7 +1623,7 @@ def test_opening_checks_the_gist_and_reads_that_revision(github, home):
     assert github.raw_reads == [f"https://gist.githubusercontent.com{pinned}"] * 2
     # Another account than the page expects: nothing more is asked.
     got = refusal(lambda: opening(2002))
-    assert (got.state, got.words, got.now) == ("account", "The GitHub account changed.", 1001)
+    assert (got.state, got.words, got.now) == ("account", kit_link.ACCOUNT_CHANGED, 1001)
     assert github.names[4:] == ["who"]
     # The newest revision is the one that is read.
     github.edit(held.id, text=NEW_KIT)
@@ -1609,7 +1648,7 @@ def test_one_worker_at_a_time(github, home):
             lambda: share(github, home, KIT, "Code review"),
         ):
             got = refusal(run)
-            assert (got.state, got.words) == ("busy", "Kitden is busy. Try again when it is done.")
+            assert (got.state, got.words) == ("busy", "Kitden is busy.")
     assert github.runs == []
     # Let go, also after a refusal.
     refusal(lambda: update(github, home, held, "{}"))

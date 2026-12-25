@@ -2220,11 +2220,10 @@ def test_link_refuses_a_document_with_a_secret(linker, name, files):
     fake_gh(linker.ran, 'echo "https://gist.github.com/someone/0123456789abcdef0123"')
     text = package_text(packed(name, files))
     made = link(linker, text, "")
-    called = "notes" if name == "notes" else "Item 1"  # a name that is the secret is not said
     assert (made.status_code, made.json()) == (
         422,
         {
-            "detail": f"{called} cannot be sent. Take it out.",
+            "detail": "One item cannot be sent. Take it out.",
             "state": "blocked",
             "row": 1,
             "reason": "May hold a secret",
@@ -2311,7 +2310,7 @@ def test_link_route(mine, monkeypatch, caplog):
         "link": f"https://gist.github.com/someone/{made_id}",
     })  # fmt: skip
     assert ask(account=2002) == (
-        409, {"detail": "The GitHub account changed.", "state": "account", "now": 1001},
+        409, {"detail": kit_link.ACCOUNT_CHANGED, "state": "account", "now": 1001},
     )  # fmt: skip
     # An error nobody thought of: gh may have run, and no words of the error.
     with monkeypatch.context() as patch:
@@ -2328,7 +2327,7 @@ def test_link_route(mine, monkeypatch, caplog):
         while "create" not in github.names:
             assert time.monotonic() < deadline, "the fake gh did not start"
             time.sleep(0.05)
-        busy = {"detail": "Kitden is busy. Try again when it is done.", "state": "busy"}
+        busy = {"detail": "Kitden is busy.", "state": "busy"}
         assert ask() == (409, busy)
     finally:
         github.let_go()
@@ -2351,7 +2350,7 @@ def test_the_demo_runs_no_gh(tmp_path):
     assert not any((script.parent / f).exists() for f in ("who-args", "args", "api-args"))
 
 
-# --- Open again and Update: the gist of a Kit you shared ---------------------------------------
+# --- Update and Load from GitHub ---------------------------------------------------------------
 
 HELD = {
     "account": 1001,
@@ -2424,7 +2423,7 @@ def test_update_and_open_take_exactly_their_fields(mine):
         status, answer = ask(UPDATE, sending(mine.held, name=name))
         assert (status, answer) == (
             422,
-            {"detail": "This name cannot be used. No changes made.", "state": "blocked"},
+            {"detail": "This name cannot be used.", "state": "blocked"},
         ), name
     assert mine.github.runs == [] and mine.github.raw_reads == []
 
@@ -2453,20 +2452,20 @@ def test_update_and_open_answer_as_said(mine, tmp_path, monkeypatch, caplog):
     assert ask(OPEN) == (200, {**saved(MIXED), "text": MIXED})
     # Each refusal: its status, words and fields.
     none = " No changes made."
-    unavailable = "Kit unavailable. Check your GitHub account."
+    cannot = "Kitden cannot update this gist."
     noise = "zq-gh-noise"
-    changed = "Changed on GitHub since you opened it." + none
-    assert ask(revision="b" * 40) == (  # a revision GitHub does not have
-        502, {"detail": "GitHub did not answer." + none, "state": "no_answer"},
-    )  # fmt: skip
-    assert ask(description="Kitden Kit: Other") == (409, {"detail": changed, "state": "changed"})
+    changed = {"detail": "Changed on GitHub. Not updated.", "state": "changed"}
+    assert ask(revision="b" * 40) == (409, changed)
+    assert ask(description="Kitden Kit: Other") == (409, changed)
+    github.raw_fails(1)
+    assert ask() == (502, {"detail": "GitHub did not answer." + none, "state": "no_answer"})
     for name, ends, path, wanted in (
         ("who", {"code": 4}, OPEN, (409, {
             "detail": GH_SIGNED_OUT, "state": "sign_in", "help": "gh auth login"})),
         ("patch", {"code": 4}, UPDATE, (409, {
             "detail": GH_SIGNED_OUT + none, "state": "sign_in", "help": "gh auth login"})),
         ("facts", {"err": f"{noise} (HTTP 404)"}, OPEN, (409, {
-            "detail": unavailable, "state": "unavailable"})),
+            "detail": cannot, "state": "unavailable"})),
         ("patch", {"err": f"{noise} (HTTP 429)"}, UPDATE, (502, {
             "detail": "GitHub refused this. Try again later." + none, "state": "limit"})),
         ("patch", {"err": noise}, UPDATE, (502, {
@@ -2477,11 +2476,11 @@ def test_update_and_open_answer_as_said(mine, tmp_path, monkeypatch, caplog):
     token = "ghp_" + "b" * 36
     secret = package_text(packed("notes", {"SKILL.md": NOTES_MD + token}))
     assert ask(text=secret, name="") == (422, {
-        "detail": "notes cannot be sent. Take it out." + none, "state": "blocked",
+        "detail": "One item cannot be sent. Take it out.", "state": "blocked",
         "row": 1, "reason": "May hold a secret",
     })  # fmt: skip
     with kit_link.alone():
-        busy = {"detail": "Kitden is busy. Try again when it is done.", "state": "busy"}
+        busy = {"detail": "Kitden is busy.", "state": "busy"}
         assert ask() == ask(OPEN) == (409, busy)
     # An error nobody thought of: no words of it, and never "no changes".
     with monkeypatch.context() as patch:
@@ -2493,15 +2492,15 @@ def test_update_and_open_answer_as_said(mine, tmp_path, monkeypatch, caplog):
     assert ask() == (200, saved(NEWER_KIT))
     held["revision"] = github.gists[held["id"]]["versions"][0]
     github.before("patch", text=MIXED)
-    assert ask() == (502, {
-        "detail": "Another change was detected. Review on GitHub.", "state": "race"})  # fmt: skip
+    held_name = {"name": "Other", "text": package_text(NOTES, kit=[REVIEW_ROW], name="Other")}
+    assert ask(**held_name) == (502, {"detail": "Changed on GitHub.", "state": "race"})
     github.edit(held["id"], public=True)
     assert ask(OPEN) == (409, {
-        "detail": "Kitden cannot change this gist any more.", "state": "not_ours"})  # fmt: skip
+        "detail": cannot, "state": "not_ours"})  # fmt: skip
     github.switch(2002, "other")
-    account = {"detail": "The GitHub account changed.", "state": "account", "now": 2002}
+    account = {"detail": kit_link.ACCOUNT_CHANGED, "state": "account", "now": 2002}
     assert ask(OPEN, account=1001) == (409, account)
-    assert ask() == (409, {**account, "detail": account["detail"] + none})
+    assert ask() == (409, account)
     assert noise not in caplog.text
 
 
@@ -2551,7 +2550,7 @@ def test_one_run_at_a_time_also_when_the_request_is_dropped(mine):
                 updating.cancel()
                 with pytest.raises(asyncio.CancelledError):
                     await updating
-                busy = "Kitden is busy. Try again when it is done."
+                busy = "Kitden is busy."
                 made = await opening()
                 assert (made.status_code, made.json()) == (409, {"detail": busy, "state": "busy"})
                 sent = {"text": MIXED, "name": "Code review"}

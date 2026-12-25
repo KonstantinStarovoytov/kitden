@@ -10,7 +10,7 @@
 // While the setup is scanned or read again the Kit's file is not asked for (quietAsk hold), and no
 // Kit starts from the rows of before: both wait until the page's own rows are read after it. An answer
 // made in a scan or after a failed one lets no file go; the next read of the setup asks again. The same
-// while a press that reaches GitHub is out, or an update has no known end (kit-saved.js `paused`).
+// while a press that reaches GitHub is out (kit-saved.js `paused`).
 //
 // A shared Kit stays, also with no items, until the person clears it. While it has nothing that GitHub
 // lacks, it goes with no question.
@@ -19,7 +19,7 @@ import { $, $$, button, el, icon, pageWaits, plural, reportError, withFocusKey }
 import { gistLink, NO_ITEMS, NOT_LISTED, nameSeed, NO_NAME, OPEN_GITHUB, shareSession } from "./kit-share.js";
 import { askLine, KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
 import { buildGroups, current, localRows, quietAsk, shelfCards } from "./kit-build.js";
-import { canOpenAgain, CHANGES_LOST, compareKept, hasUnsent, kitDate, OPEN_AGAIN, savedKit } from "./kit-saved.js";
+import { canLoad, CHANGES_LOST, compareKept, hasUnsent, kitDate, LOAD, savedKit } from "./kit-saved.js";
 import { drawBuilder, keptAt, keptKey, NEW_KIT, onceButton, showView, standing, updateBuilder } from "./kits-builder.js";
 import { closeCatalog, closeRow } from "./kits-details.js";
 import { comparedAgain, drawOpened, dropOpened, openedKit, readOpened, syncOpened } from "./kits-opened.js";
@@ -228,7 +228,7 @@ function showSaved(kit) {
   showNote(kit);
 }
 
-// A press of `kit` is over, or its pause. The file goes with a new base: it is asked for once.
+// A press of `kit` is over. The file goes with a new base: it is asked for once.
 function runEnded(kit) {
   if (kit !== draft) return;
   if (kit.session.kit === null && current(kit.view)) kit.view = null;
@@ -252,7 +252,7 @@ function startKit(id) {
     afterClear();
     return;
   }
-  const kit = { number: ++kits, project, client, groups: null, local: groupsNow(project), leave: leaveToShelf, clear: clearKit, openAgain, asked: false, by: null, comparing: null, view: null, last: null, shown: null, differs: new Map(), moved: new Map(), drawn: null, built: null };
+  const kit = { number: ++kits, project, client, groups: null, local: groupsNow(project), leave: leaveToShelf, clear: clearKit, load: loadKit, asked: false, by: null, comparing: null, view: null, last: null, shown: null, differs: new Map(), moved: new Map(), drawn: null, built: null };
   const show = (view) => {
     showView(kit, view);
     showNote(kit);
@@ -313,14 +313,14 @@ function askInPlace(words, buttons) {
   buttons[0].focus({ preventScroll: true });
 }
 
-// Open again: what is on GitHub takes the place of what is here, once it was read. It asks first only
+// Load from GitHub: what is there takes the place of what is here, once it was read. It asks first only
 // when something here is not sent.
-function openAgain() {
+function loadKit() {
   const kit = draft;
   const from = document.activeElement?.dataset?.focus;
   const read = () => {
     kit.said = "";
-    kit.saver.openAgain().catch(reportError);
+    kit.saver.load().catch(reportError);
   };
   if (!hasUnsent(kit)) return read();
   // Back to the Kit, and to what asked.
@@ -330,7 +330,7 @@ function openAgain() {
     focusOn(from);
     if (document.activeElement === document.body) focusOn("kits:more");
   };
-  const yes = onceButton(OPEN_AGAIN, "kit:open-again", "btn small", () => standing(kit, "open", canOpenAgain(kit)), () => { back(); read(); });
+  const yes = onceButton(LOAD, "kit:load", "btn small", () => standing(kit, "load", canLoad(kit)), () => { back(); read(); });
   const cancel = button(KIT_WORDS.cancel, back, "btn ghost small");
   cancel.dataset.focus = "kit:cancel";
   return askInPlace(CHANGES_LOST, [yes, cancel]);

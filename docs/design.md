@@ -279,13 +279,13 @@ one column. On the shelf the client pill stands at the right of the title.
 The builder is the Library comparison's mirror (below), at most 720 px wide: the client's items on
 the left under **Plugins**, each kind of work and **Other**, the Kit on the right with a stack that
 counts it. The title is the Kit's name, edited in place, with a small **Copy link** and a "…" menu
-(**Open on GitHub**, **Open again**) by it once the Kit is shared. Under 640 px they may stand under
-the title, and the menu opens at the page's left edge. An item of a shared Kit that is kept as it was
-shared stands on its row, or under a last heading, **Kept from this Kit**, with no left cell; its
-words wrap where the rows are narrow. A line under each row that can go in
-is always there, so nothing moves when the server's words come; the words are a button that opens
-Details, in the accent for **Files included** and amber for **Left out**. A pick or an answer
-changes the nodes that are there and keeps the focus.
+(**Open on GitHub**, **Load from GitHub**) by it once the Kit is shared. Under 640 px they may stand
+under the title, and the menu opens at the page's left edge. An item of a shared Kit that is kept as
+it was shared stands on its row, or under a last heading, **Kept from this Kit**, with no left cell;
+its words wrap where the rows are narrow. A line under each row that can go in is always there, so
+nothing moves when the server's words come; the words are a button that opens Details, in the accent
+for **Files included** and amber for **Left out**. A pick or an answer changes the nodes that are
+there and keeps the focus.
 
 The mark between the cells: an arrow for an item not picked, a check for a picked one, the amber
 warning for one left out, whatever the reason. While a pick that was left out is asked again, and
@@ -297,29 +297,29 @@ left cell has the warning only. A row whose reason is **Source unknown** has a q
 for it. When the button goes, the focus on it moves to the row's cell.
 
 One request goes 300 ms after the last change, and none while the setup is read. Until its answer
-**Download**, **Share link** and **Update** are dimmed, not disabled, so they keep the focus. The foot
-stays at the window's end: **Select all**, the count line ("5 of 6 included · 2 as files"), **Include
-files**, **Share link** and **Download**, which is the main button. A shared Kit has **Download**, now
-quiet, and **Update** as the main one; the focus goes from **Share link** to **Update**. Where the foot
-is narrower than 640 px it has two rows. The count is empty while there is no answer for the Kit as it
-is, and when the file is refused as a whole; after it stands the Kit's state on GitHub ("Shared", "No
-local changes"). What needs an answer (Try again, Clear Kit, Download from GitHub) stands over it. The
-demo has no **Share link**.
+**Download**, **Share link** and **Update** are dimmed, not disabled, so they keep the focus. The
+foot stays at the window's end: **Select all**, the count line ("5 of 6 included · 2 as files"),
+**Include files**, **Share link** and **Download**, which is the main button. A shared Kit has
+**Download**, now quiet, and **Update** as the main one; the focus goes from **Share link** to
+**Update**. Where the foot is narrower than 640 px it has two rows. The count is empty while there is
+no answer for the Kit as it is, and when the file is refused as a whole; "Updated" stands after it
+when an update was saved. What needs an answer (Try again, Clear Kit, Download from GitHub) stands
+over it. The demo has no **Share link**.
 
 What the last press said stands over the count line: one sentence, the buttons for it, and one
 **Details**, closed at first, with the sign-in command, and for a shared Kit the gist's address and
 what GitHub keeps. Details open by themselves only when the command could not be copied.
 
-While a press that reaches GitHub is out, or an update has no known end, the Kit is paused: the rows,
-the group buttons, **Select all** and **Include files** take no press and dim after 300 ms, no file is
-asked for, and the rows of a scan wait. The name can still be typed. An item that a write refused has
-the amber warning and the reason on its row.
+While a press that reaches GitHub is out, the Kit is paused: the rows, the group buttons, **Select
+all** and **Include files** take no press and dim after 300 ms, no file is asked for, and the rows of
+a scan wait. The name can still be typed. An item that a write refused has the amber warning and the
+reason on its row.
 
-A press on **Open again** or **Share as new Kit** keeps its button there, busy, until the answer.
-**Keep editing** gives its focus to **Open again**. **Open again** asks "Your changes here will be
-lost." in the place of the rows when something is not sent; **Cancel** gives the focus back. The title
-is held and dim while it reads. While a question, or **Clear Kit** alone, stands in the place of the rows,
-**Copy link** and "…" are off. An open catalog closes when a press that reaches GitHub begins.
+A press on **Load from GitHub** or **Share as new** keeps its button there, busy, until the answer.
+**Load from GitHub** asks "Your changes here will be lost." in the place of the rows when something
+is not sent; **Cancel** gives the focus back. The title is held and dim while it reads. While a
+question, or **Clear Kit** alone, stands in the place of the rows, **Copy link** and "…" are off. An
+open catalog closes when a press that reaches GitHub begins.
 
 A change that would lose work asks "Clear this Kit and switch?" in the page's place. A gist that was
 made, or may have been, but is not the Kit's is said over it, with **Open on GitHub**. A Kit

@@ -1882,7 +1882,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kits-name input { margin: 0 0 0 -7px; padding: 0 6px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; transition: border-color var(--t-fast) ease, background-color var(--t-fast) ease; }
 .kits-name input:hover { border-color: var(--wire); }
 .kits-name input:focus { border-color: var(--wire-strong); background: var(--panel); }
-/* Open again reads: the name is held. It dims as the rows do. */
+/* Load from GitHub reads: the name is held. It dims as the rows do. */
 .kits-name input:read-only { color: var(--ink-3); cursor: default; transition: color 200ms ease 300ms; }
 .kits-name-why { min-height: 18px; margin: 0 0 4px; color: var(--lamp-warn); font-size: 12px; line-height: 18px; }
 /* The line under a row, kept while it says nothing: what the answer says stands under the Kit's cell. */

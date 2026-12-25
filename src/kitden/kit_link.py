@@ -42,11 +42,9 @@ from kitden.kit_files import (
     clean_name,
     name_problem,
     read_kit_document,
-    row_name,
     row_problem,
     rows_of,
 )
-from kitden.redact import likely_secret
 
 GIST_FILE = "kitden-kit.json"
 GH_SECONDS = 60
@@ -63,17 +61,16 @@ GH_UNSURE = (
 GH_FAILED = "Could not make the link."  # only when gh did not start: nothing was sent
 GH_LIMIT = "GitHub refused this. Try again later."
 GH_NO_ANSWER = "GitHub did not answer."
-NOT_OURS = "Kitden cannot change this gist any more."
-KIT_UNAVAILABLE = "Kit unavailable. Check your GitHub account."
-ACCOUNT_CHANGED = "The GitHub account changed."
-KIT_CHANGED_THERE = "Changed on GitHub since you opened it."
+NOT_OURS = "Kitden cannot update this gist."
+ACCOUNT_CHANGED = "Another GitHub account is signed in. A new Kit will use it."
+KIT_CHANGED_THERE = "Changed on GitHub. Not updated."
 NO_CHANGES = "No changes made."
 UPDATE_UNSURE = "Could not tell whether the update was saved."
-RACE = "Another change was detected. Review on GitHub."
-BUSY = "Kitden is busy. Try again when it is done."
+UPDATE_RACE = "Changed on GitHub."
+RACE = "Another change was detected. Review on GitHub."  # of a share
+BUSY = "Kitden is busy."
 NAME_REFUSED = "This name cannot be used."
-CANNOT_SEND = "{name} cannot be sent. Take it out."
-ROW_CANNOT_SEND = "Item {row} cannot be sent. Take it out."  # its name looks like a secret
+CANNOT_SEND = "One item cannot be sent. Take it out."
 HELP = {
     GH_MISSING: "https://cli.github.com",
     GH_SIGNED_OUT: "gh auth login",
@@ -380,7 +377,7 @@ def failure(ran: _Ran, unsure: str | None) -> Refused | None:
     if b"HTTP 403" in ran.err or b"HTTP 429" in ran.err:
         return Refused("limit", GH_LIMIT)
     if b"HTTP 404" in ran.err:  # deleted, another account's, or not allowed: not known which
-        return Refused("unavailable", KIT_UNAVAILABLE)
+        return Refused("unavailable", NOT_OURS)
     return unknown
 
 
@@ -486,8 +483,7 @@ def same_name(description: str, text: str) -> str:
 
 def sendable(text: str, name: str) -> KitDocument:
     """The checks on every text that leaves: the strict reader, the Kit's name, and each row
-    (`row_problem`). Refused with the first row that may not leave. A row's name that may itself
-    be a secret is not repeated."""
+    (`row_problem`). Refused with the first row that may not leave."""
     doc, problem = None, ""
     try:
         doc = read_kit_document(text)
@@ -499,10 +495,7 @@ def sendable(text: str, name: str) -> KitDocument:
         raise Refused("blocked", NAME_REFUSED)
     for n, row in enumerate(rows_of(doc), 1):
         if reason := row_problem(row):
-            called = row_name(row)
-            hidden = likely_secret(called)
-            words = ROW_CANNOT_SEND.format(row=n) if hidden else CANNOT_SEND.format(name=called)
-            raise Refused("blocked", words, row=n, reason=reason)
+            raise Refused("blocked", CANNOT_SEND, row=n, reason=reason)
     return doc
 
 
@@ -753,6 +746,18 @@ def _create(binary: str, text: str, name: str, home: Path) -> tuple[str, str]:
     return made.group(0), made.group(2)
 
 
+def _read_kit(
+    binary: str, gist: str, account: int | None, home: Path, get: Get | None
+) -> tuple[Facts, str]:
+    """A gist that Kitden may change, as it is now, and its newest revision's text. Each `gh` run
+    uses the account active then: a switch after this is stopped only by GitHub's own rights on
+    the gist."""
+    me = _signed_in(binary, account, home)
+    found = facts(binary, gist, home)
+    kitden_gist(found, me.id, gist)
+    return found, text_at(me.login, gist, found.versions[0], get)
+
+
 @alone()
 def open_kit(
     gist: str,
@@ -762,46 +767,33 @@ def open_kit(
     get: Get | None = None,
 ) -> tuple[Saved, str]:
     """A shared Kit as it is on GitHub now, and its text: only one that Kitden may change."""
-    binary = _gh(find, home)
-    me = _signed_in(binary, account, home)
-    found = facts(binary, gist, home)
-    kitden_gist(found, me.id, gist)
-    text = text_at(me.login, gist, found.versions[0], get)
+    found, text = _read_kit(_gh(find, home), gist, account, home, get)
     return _saved(found, same_name(found.description, text)), text
 
 
 @contextlib.contextmanager
 def _nothing_written() -> Iterator[None]:
-    """A refusal in here says that nothing changed."""
+    """These refusals of an update prove that nothing was written, and say so."""
     try:
         yield
     except Refused as refused:
-        refused.words += f" {NO_CHANGES}"
+        if refused.state in ("missing", "sign_in", "limit", "no_answer"):
+            refused.words += f" {NO_CHANGES}"
         raise
 
 
-def ready_to_write(
-    binary: str, held: Held, home: Path, get: Get | None = None
-) -> tuple[Account, str]:
-    """The checks right before a write: the account, the held revision's text, and that the gist is
-    still Kitden's and as the page holds it. The account and that text.
+def ready_to_write(found: Facts, text: str, held: Held) -> None:
+    """The gist, just read, is as the page holds it, and a Kit of Kitden's.
 
     A change is told before another name is: else a rename made elsewhere would read as a gist
-    that is not Kitden's. Each `gh` run uses the account active then: a switch after this is
-    stopped only by GitHub's own rights on the gist."""
-    account = _signed_in(binary, held.account, home)
-    old = text_at(account.login, held.id, held.revision, get)
-    if _kit(old) is None:
-        raise Refused("not_ours", NOT_OURS)
-    found = facts(binary, held.id, home)
-    kitden_gist(found, account.id, held.id)
+    that is not Kitden's."""
     if (found.description, found.versions[0]) != (held.description, held.revision):
         raise Refused("changed", KIT_CHANGED_THERE)
-    same_name(held.description, old)
-    return account, old
+    same_name(found.description, text)
 
 
 @alone()
+@_nothing_written()
 def update_kit(
     held: Held,
     text: str,
@@ -811,39 +803,39 @@ def update_kit(
     get: Get | None = None,
 ) -> Saved:
     """Put `text` and `name` into the gist the page holds, once, and only when nothing else
-    changed. The refusal says "No changes made." only when nothing was written for sure.
+    changed. When they are there already, as after an update whose answer was lost, nothing is
+    written.
 
     GitHub documents no write on a condition (its gists page, read 2026-12-25), so a change made
     between the checks and the write can be overwritten. The revisions in the answer show some of
-    those changes, not all. not checked: whether the same text with the same description makes a
-    new revision; both are fine here."""
+    those changes, not all."""
     name = _as_written(name)
-    with _nothing_written():
-        sendable(text, name)
-        binary = _gh(find, home)
-        account, old = ready_to_write(binary, held, home, get)
+    sendable(text, name)
     description = description_of(name)
+    binary = _gh(find, home)
+    found, old = _read_kit(binary, held.id, held.account, home, get)
+    if (found.description, old) == (description, text):
+        return _saved(found, name)
+    ready_to_write(found, old, held)
     body = {"description": description, "files": {GIST_FILE: {"content": text}}}
     data = json.dumps(body, ensure_ascii=False).encode("utf-8")
     ran = None
     with contextlib.suppress(OSError):
         ran = _run(binary, update_command(held.id), data, home, GH_SECONDS)
     if ran is None:  # it did not start
-        raise Refused("no_answer", f"{GH_NO_ANSWER} {NO_CHANGES}")
+        raise Refused("no_answer", GH_NO_ANSWER)
     if refused := failure(ran, UPDATE_UNSURE):
-        if refused.state in ("sign_in", "limit"):
-            refused.words += f" {NO_CHANGES}"
         raise refused
     found = _facts_in(_answer(ran))
     if (
         found is None
-        or not _one_kit(found, account.id, held.id)
+        or not _one_kit(found, held.account, held.id)
         or found.description != description
         or found.size != len(text.encode("utf-8"))
     ):
         raise Refused("unsure", UPDATE_UNSURE)
     if held.revision not in found.versions:
-        raise Refused("race", RACE)
+        raise Refused("race", UPDATE_RACE)
     if not _holds(found, held, text, old, get):
         raise Refused("unsure", UPDATE_UNSURE)
     return _saved(found, name)

@@ -127,9 +127,10 @@ gist and its text. An update goes in this order, and stops at the first thing th
 
 1. The new text and name pass the four checks above. No `gh` has run yet.
 2. `gh` says which account is signed in. It must be the one the Kit was shared from.
-3. Kitden reads the old text, at the version the page holds, with no sign-in. It must be a Kit.
-4. `gh` says what the gist is now. It must be yours, secret, with one Kit file and nothing else,
-   and its description and version must be the ones the page holds.
+3. `gh` says what the gist is now. It must be yours, secret, with one Kit file and nothing else.
+4. Kitden reads its newest text, with no sign-in. When that and the description are already the ones
+   to send, nothing is written. If not, the version and the description must be the ones the page
+   holds.
 5. `gh` changes the gist, once. Kitden then checks the answer and reads the new text back. If
    anything does not match, it does not say that the update was saved.
 

@@ -882,7 +882,7 @@ def create_app(
     "port:token:session" it takes over. `session` is the old page's, after such an update.
     `fetch` asks for the latest version; `upgrade` runs the installer. `processes` lists the
     running processes with their start times, for the restart strips. `find` looks up the
-    person's `gh` for Share link, Open again and Update; tests pass one that finds a fake.
+    person's `gh` for Share link, Update and Load from GitHub; tests pass one that finds a fake.
     `get_link` reads the one address of a Kit link (kit_link.read_raw when None); tests pass a
     table.
     """
@@ -2816,7 +2816,7 @@ def create_app(
         }
         return JSONResponse(answer)
 
-    # Share link, Open again and Update: a Kit's gist, through the person's own gh. A malformed
+    # Share link, Update and Load from GitHub, through the person's own gh. A malformed
     # request is refused before any gh run, and what may be sent, read or written is checked in
     # kit_link, also for a document made by hand. One at a time; the worker goes on, and holds its
     # lock, when the page goes away. Never in the demo.
