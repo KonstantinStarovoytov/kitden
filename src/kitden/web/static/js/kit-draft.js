@@ -4,6 +4,7 @@
 import { button, el, icon } from "./dom.js";
 import { KIT_ITEMS } from "./kit-share.js";
 import { CLIENT_NAMES } from "./parts.js";
+import { pressesOnce } from "./press.js";
 
 export const KIT_WORDS = {
   clear: "Clear Kit",
@@ -76,10 +77,12 @@ export function askLine(words, buttons) {
   return line;
 }
 
-// The question before a change that would drop the picks: Clear and switch, or Cancel.
+// The question before a change that would drop the picks: Clear and switch, or Cancel. The first has
+// the focus: Enter still held on what asked must not press it.
 export function switchLine(yes, no) {
   const clear = button(KIT_WORDS.clearSwitch, yes, "btn small");
   clear.dataset.focus = "kit:switch";
+  pressesOnce(clear);
   const cancel = button(KIT_WORDS.cancel, no, "btn ghost small");
   cancel.dataset.focus = "kit:cancel";
   return askLine(KIT_WORDS.switch, [clear, cancel]);

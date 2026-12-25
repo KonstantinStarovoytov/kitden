@@ -48,7 +48,7 @@ globalThis.document = {
   querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {}, removeEventListener() {},
 };
 
-const { data, hashFor, parseHash, readStarts, reload, setRenderer, state } = await import('../../src/kitden/web/static/js/store.js');
+const { data, hashFor, parseHash, readStarts, reload, render, setRenderer, state } = await import('../../src/kitden/web/static/js/store.js');
 const { stackCue, stackMark } = await import('../../src/kitden/web/static/js/kit-stack.js');
 const { cardNote, renderKits } = await import('../../src/kitden/web/static/js/kits-page.js');
 const { kitDate } = await import('../../src/kitden/web/static/js/kit-saved.js');
@@ -611,28 +611,69 @@ test('what a share left to say is said once over Clear this Kit and switch?, als
   await it.answer({ refused: 502, detail: said, state: 'race', link });
   assert.deepEqual([question(), it.find('kit:open-gist').href], [[true, true], link]);
   await it.press('kit:cancel');
+  // The Kit's own screen offers the gist too.
+  await it.press('kits:resume');
+  assert.deepEqual([it.shown('kits:open-gist'), it.find('kits:open-gist').href], [true, link]);
+  await it.press('kits:back');
   await it.press('kits:new');
+  assert.deepEqual(question(), [true, false]);
+  it.find('kit:switch').listeners.click({ detail: 2 }); // the second click of a double click
+  await it.settle();
   assert.deepEqual(question(), [true, false]);
   await it.press('kit:switch');
   assert.equal(it.find('kits:resume'), undefined);
 });
 
-test('a lost share keeps a Kit with nothing in it until its line was seen', async (t) => {
-  for (const seen of [false, true]) {
-    await t.test(seen ? 'seen' : 'not seen', async (t) => {
-      const it = await readyToShare(t);
-      await it.press('kits:link');
-      if (!seen) await it.press('kits:back');
-      await it.answer({ refused: 502, detail: UNSURE, state: 'unsure' });
-      assert.equal(it.text().includes(UNSURE), seen);
-      if (seen) await it.press('kits:back');
-      it.kit.session.clear();
-      await it.press('kits:new');
-      assert.equal(it.text().includes(UNSURE), !seen);
-      if (!seen) await it.press('kit:switch');
-      assert.deepEqual([it.text().includes(UNSURE), it.kit.session.items], [false, []]);
-    });
-  }
+test('Enter held on New Kit does not clear the Kit, nor what a share left to say', async (t) => {
+  const it = await readyToShare(t);
+  await it.press('kits:link');
+  await it.press('kits:back');
+  await it.answer({ refused: 502, detail: UNSURE, state: 'unsure' });
+  await it.press('kits:new');
+  // The focus is on Clear and switch now: a repeat of the key presses it, unless it is stopped.
+  let stopped = false;
+  it.find('kit:switch').listeners.keydown?.({ key: 'Enter', repeat: true, preventDefault() { stopped = true; } });
+  if (!stopped) await it.press('kit:switch');
+  assert.deepEqual([it.text().includes(UNSURE), it.kit.session.items], [true, ['s-lint']]);
+  await it.press('kit:cancel');
+});
+
+test('what a share left to say stands over Clear Kit alone too', async (t) => {
+  const it = await readyToShare(t);
+  await it.press('kits:link');
+  await it.press('kits:back');
+  await it.answer({ refused: 502, detail: UNSURE, state: 'unsure' });
+  it.answers['/api/clients'] = [{ id: 'claude_code', status: 'not_found' }];
+  await it.read(['lint', 'tidy']);
+  render(); // as app.js does after a read
+  assert.deepEqual([it.text().includes(UNSURE), it.shown('kits:clear'), it.shown('kit:switch')], [true, true, false]);
+  // Back, for the tests after this one.
+  it.answers['/api/clients'] = [{ id: 'claude_code', status: 'ok' }];
+  await it.read(['lint', 'tidy']);
+});
+
+test('a lost Share as new keeps a shared Kit with no changes until its line was seen', async (t) => {
+  const it = await lintShared(t);
+  it.answers['/api/kits/mine/open'] = { refused: 409, detail: 'Kitden cannot update this gist.', state: 'not_ours' };
+  it.kit.load();
+  await it.settle();
+  await fileThere(it);
+  assert.equal(it.shown('kits:share-new'), true);
+  let lose;
+  it.answers['/api/kits/link'] = new Promise((resolve) => { lose = resolve; });
+  await it.press('kits:share-new');
+  await it.press('kits:back');
+  lose({ refused: 502, detail: UNSURE, state: 'unsure' });
+  await it.settle();
+  await it.settle();
+  await fileThere(it);
+  assert.equal(cardNote(it.kit), kitDate(it.kit.saver.saved.updated));
+  await it.press('kits:new');
+  assert.equal(it.text().includes(UNSURE), true);
+  await it.press('kit:cancel');
+  // Seen: it goes with no question.
+  await it.press('kits:new');
+  assert.deepEqual([it.text().includes(UNSURE), it.find('kit:switch'), it.kit.session.items], [false, undefined, []]);
 });
 
 test('a press that began while its button was off, and the second click of a double click, send nothing', async (t) => {

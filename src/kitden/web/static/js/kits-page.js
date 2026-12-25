@@ -380,7 +380,7 @@ function question(trouble) {
   const no = async () => {
     waiting = null;
     if (told) draft.saver.seen();
-    const back = () => focusOn("kits:resume", "kits:back", "kits:new");
+    const back = () => focusOn("kits:resume", "kits:back");
     if (trouble) {
       await switchProject(draft.project);
       // The page of the project cross-fades in: it is drawn after the switch ends.
