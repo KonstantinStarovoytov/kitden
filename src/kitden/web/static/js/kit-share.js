@@ -3,9 +3,9 @@
 // what is left out and why. With Include files on, the person's own skills go in as text files, and
 // the page shows each file's exact text before the download. The page downloads the server's exact
 // text, in the browser: the file is not sent anywhere, and the server writes no file. The request
-// holds ids, the switch and the Kit's name only. Any change of the items, project, client or
-// switch, or a read of the setup after the ask, drops the document. Nothing about it is stored or
-// put in the address.
+// holds ids, the switch, the Kit's name and, for items kept as they were shared, the text they were
+// shared in. Any change of the items, project, client or switch, or a read of the setup after the ask,
+// drops the document. Nothing about it is stored or put in the address.
 import { notPrepared, postJson } from "./api.js";
 import { openDiscovery } from "./discovery.js";
 import { button, el } from "./dom.js";
@@ -129,38 +129,57 @@ export function shareItems(map, client) {
   return out;
 }
 
+// A kept row's item: its base and its row there. So an id from an earlier base finds nothing.
+const keptItem = (base, row) => `kept:${base}:${row}`;
+let bases = 0; // the bases taken on this page, across Kits
+
 // The state an answer of the export route gives: the document with what is shared and left out;
 // none can be shared (422, with the left-out rows); or a failure in the server's words, which may be
 // tried again, except for a place the route cannot use (409). A 404 is `lost`: like a 409, the project
-// or client may be gone.
-export function shareState(answer) {
+// or client may be gone. Each kept row has its `item` in the base numbered `base`.
+export function shareState(answer, base = 0) {
   const got = answer && answer.data;
+  const kept = ((got && got.kept) || []).map((row) => ({ ...row, item: keptItem(base, row.row) }));
   const said = got && typeof got.detail === "string" ? got.detail : null;
   if (answer && answer.ok && got && typeof got.kit === "string") {
-    return { state: "doc", kit: got.kit, shared: got.shared || [], excluded: got.excluded || [], packed: got.packed || [], package: got.package === true };
+    return { state: "doc", kit: got.kit, shared: got.shared || [], excluded: got.excluded || [], packed: got.packed || [], kept, package: got.package === true };
   }
   if (!answer || answer.status === 0) return { state: "failed", message: notPrepared(0) };
-  if (answer.status === 422 && got && Array.isArray(got.excluded)) return { state: "none", message: said || NOT_MADE, excluded: got.excluded };
+  if (answer.status === 422 && got && Array.isArray(got.excluded)) return { state: "none", message: said || NOT_MADE, excluded: got.excluded, kept };
   if (answer.status === 409) return { state: "failed", message: said || NOT_MADE, again: false };
   if (answer.status === 404) return { state: "failed", message: said || NOT_MADE, lost: true };
   return { state: "failed", message: said || NOT_MADE };
 }
 
-// One Kit's picks and its document: the project, the client, the picked items and the catalog results
-// chosen for some of them. `show(view)` hears each state; `post` is postJson. `hold` sets the place,
-// and `addMany`, `remove` and `clear` change the picks: each is one update, never a request. A
-// change of the picks or a newer ask drops the document, and an answer to an older ask is dropped.
-// `read()`: a read of the setup begins now. The document is stale, and so is one still being asked
-// when it comes: it cannot be downloaded then. It goes by the order of the calls, as in kits.js. The
-// server makes one stale too, when it made the answer while a scan ran or after one that failed
-// (`scanFailed`). `name` goes in every request, as usableName gives it; `files` (Include files, off
-// on each new Kit) only while it is on. A switch drops the document, and so does a rename when the
-// file can hold the name.
-export function shareSession({ show, post = postJson }) {
+// One Kit's items and its document. The items are the picks (inventory ids of the project and the
+// client), with the catalog results chosen for some of them, and the kept rows of its base: the text
+// last read from GitHub or put there. A kept row goes in every file as it was shared; a pick follows
+// the disk. `show(view)` hears each state, `rows()` that the places of the items may have changed;
+// `post` is postJson.
+//
+// `hold` sets the place, and `addMany`, `remove` and `clear` change the items: each is one update,
+// never a request. A change of the items or a newer ask drops the document, and an answer to an older
+// ask is dropped. `read()`: a read of the setup begins now. The document is stale, and so is one
+// still being asked when it comes: it cannot be downloaded then. It goes by the order of the calls, as
+// in kits.js. The server makes one stale too, when it made the answer while a scan ran or after one
+// that failed (`scanFailed`). `name` goes in every request, as usableName gives it; `files` (Include
+// files, off on each new Kit) only while it is on. A switch drops the document, and so does a rename
+// when the file can hold the name.
+//
+// A pick that was shared has a stored row, `{ row, files, data }`: its row in the base, whether it went
+// as files, and that row's content. It goes back to that row, as a kept item, when a current answer
+// leaves it out or has it in the other form, and when Include files goes off. The file is then asked
+// for again, and one without it is never offered. Only the person makes a pick of it again.
+export function shareSession({ show, rows = () => {}, post = postJson }) {
   let project = "";
   let client = "";
-  const picked = new Set();
+  const picked = new Map(); // id -> { serial, stored: a stored row or null }, in the order added
   const chosen = new Map();
+  let base = null; // { n, text }
+  let kept = new Map(); // item -> { row, kind, name, fields?, files?, blocked?, why?, in }
+  const refused = new Map(); // item -> why a write refused it
+  let serials = 0;
+  let frozen = false;
   let turn = 0;
   let late = false;
   let last = null;
@@ -171,13 +190,69 @@ export function shareSession({ show, post = postJson }) {
     last = view;
     show(view);
   };
-  const choosing = () => say({ state: "pick", picked: [...picked] });
+  // Those that were shared first, by row, then the others: room in the file goes in this order.
+  const picks = () => {
+    const all = [...picked];
+    const shared = all.filter(([, { stored }]) => stored).sort(([, a], [, b]) => a.stored.row - b.stored.row);
+    return [...shared, ...all.filter(([, { stored }]) => !stored)].map(([id]) => id);
+  };
+  const keptIn = () => [...kept].filter(([, row]) => row.in).sort(([, a], [, b]) => a.row - b.row);
+  const items = () => [...keptIn().map(([item]) => item), ...picks()];
+  const current = () => (last && last.state === "doc" && !last.stale ? last.kit : null);
+  const named = () => (nameWords(name) ? null : usableName(name));
+  const isIn = (item) => picked.has(item) || Boolean(kept.get(item)?.in);
+  const unpick = (id) => {
+    picked.delete(id);
+    chosen.delete(id);
+    refused.delete(id);
+  };
+  // The person changed the items. A pick may stand where a kept item had its place, or leave it.
+  const changed = () => {
+    turn += 1;
+    say({ state: "pick", picked: picks() });
+    if (kept.size) rows();
+  };
+  const empty = () => {
+    turn += 1;
+    last = null;
+    picked.clear();
+    chosen.clear();
+    refused.clear();
+    base = null;
+    kept = new Map();
+  };
+  // `text` is on GitHub now.
+  const rebase = (text) => {
+    base = { n: ++bases, text };
+    refused.clear();
+    turn += 1;
+    last = null;
+  };
+  // The shared picks `back` ([id, why]) are kept items from now on.
+  const goBack = (back) => {
+    for (const [id, why] of back) {
+      const { row, data } = picked.get(id).stored;
+      unpick(id);
+      kept.set(keptItem(base.n, row), { ...data, ...(why ? { why } : {}), in: true });
+    }
+    if (back.length) rows();
+  };
+  // The shared picks that a current answer leaves out, or has in the other form than they went in.
+  const lost = (view) => {
+    const of = (list, test) => (list || []).filter(({ item }) => picked.get(item)?.stored && test(picked.get(item).stored));
+    return [
+      ...of(view.excluded, () => true).map(({ item, reason }) => [item, reason]),
+      ...[...of(view.packed, (stored) => !stored.files), ...of(view.shared, (stored) => stored.files)].map(({ item }) => [item, null]),
+    ];
+  };
   async function ask(download) {
     const mine = ++turn;
-    if (!project || !picked.size) return;
+    if (!project || !items().length) return;
     late = false;
     say({ state: "loading" });
-    const body = { project, client, items: [...picked], name: usableName(name) };
+    const body = { project, client, items: picks(), name: usableName(name) };
+    const keep = keptIn().map(([, { row }]) => row);
+    if (keep.length) Object.assign(body, { base: base.text, keep });
     if (chosen.size) body.chosen = Object.fromEntries(chosen);
     if (download) body.download = true;
     if (files) body.with_files = true;
@@ -188,80 +263,156 @@ export function shareSession({ show, post = postJson }) {
       answer = null;
     }
     if (mine !== turn) return;
-    const view = shareState(answer);
+    const view = shareState(answer, base ? base.n : 0);
     if (view.state === "failed") return say(view);
     const { rescanning, scan_failed: scanFailed } = answer.data;
-    say({ ...view, ...(late || rescanning || scanFailed ? { stale: true } : {}), ...(scanFailed ? { scanFailed: true } : {}) });
+    let stale = Boolean(late || rescanning || scanFailed);
+    const back = stale ? [] : lost(view);
+    if (back.length && !frozen) {
+      goBack(back);
+      // Never a download: that needs a press.
+      return ask(false);
+    }
+    // While frozen nothing goes back; the file without it is not offered all the same.
+    if (back.length) stale = true;
+    say({ ...view, ...(stale ? { stale: true } : {}), ...(scanFailed ? { scanFailed: true } : {}) });
   }
-  // The catalog result chosen for a picked item. True when it was taken: the document goes, and the
-  // page asks again once its wait ends.
+  // The catalog result chosen for a pick that was not shared yet: a shared one keeps its form. True
+  // when it was taken: the document goes, and the page asks again once its wait ends.
   const take = (id, result) => {
-    if (!picked.has(id)) return false;
+    if (frozen || !picked.has(id) || picked.get(id).stored) return false;
     chosen.set(id, result);
     turn += 1;
     last = null;
     return true;
   };
   return {
-    // A place for the Kit: every pick goes, and nothing is read.
+    // A place for the Kit: every item goes, and nothing is read.
     hold(next) {
-      turn += 1;
+      empty();
       ({ project, client } = next);
-      picked.clear();
-      chosen.clear();
-      last = null;
     },
-    // Add the items (`{ id, kind, name }`) not picked yet, in order, all or none: none when the
-    // picks would pass KIT_ITEMS. True when some were added.
+    // Add the items (`{ id, kind, name }`) not in yet, in order, all or none: none when the Kit would
+    // pass KIT_ITEMS. A kept item that was taken out goes back in. True when some were added.
     addMany(list) {
-      const fresh = [...new Map(list.filter((item) => !picked.has(item.id)).map((item) => [item.id, item])).values()];
-      if (!fresh.length || picked.size + fresh.length > KIT_ITEMS) return false;
-      for (const item of fresh) picked.add(item.id);
-      turn += 1;
-      choosing();
+      const known = ({ id }) => !id.startsWith("kept:") || kept.has(id);
+      const fresh = new Set(list.filter((item) => known(item) && !isIn(item.id)).map((item) => item.id));
+      if (frozen || !fresh.size || items().length + fresh.size > KIT_ITEMS) return false;
+      for (const id of fresh) {
+        if (kept.has(id)) kept.set(id, { ...kept.get(id), in: true });
+        else picked.set(id, { serial: ++serials, stored: null });
+      }
+      changed();
       return true;
     },
-    remove(id) {
-      if (!picked.has(id)) return;
-      picked.delete(id);
-      chosen.delete(id);
-      turn += 1;
-      choosing();
+    // Take an item out. A kept one can be put back until the next base. True when it was in.
+    remove(item) {
+      if (frozen || !isIn(item)) return false;
+      if (picked.has(item)) unpick(item);
+      else {
+        kept.set(item, { ...kept.get(item), in: false });
+        refused.delete(item);
+      }
+      changed();
+      return true;
     },
+    // Take every pick out. Kept items stay.
     clear() {
-      if (!picked.size) return;
+      if (frozen || !picked.size) return false;
+      for (const id of [...picked.keys()]) unpick(id);
+      changed();
+      return true;
+    },
+    // The picks alone, as they are sent.
+    get picked() {
+      return picks();
+    },
+    // All that is in: kept items by row, then the picks.
+    get items() {
+      return items();
+    },
+    // The rows of the base that are kept, or that were and are out now (`in` false).
+    get kept() {
+      return new Map(kept);
+    },
+    // A kept item or a shared pick has files.
+    get sharesFiles() {
+      return keptIn().some(([, row]) => row.files) || [...picked.values()].some(({ stored }) => stored && stored.files);
+    },
+    // Why an item that is in may not be sent: its row's own reason, or what the write said (`block`).
+    get blocked() {
+      const why = (item) => refused.get(item) || kept.get(item)?.blocked;
+      return new Map(items().filter(why).map((item) => [item, why(item)]));
+    },
+    block(item, reason) {
+      if (isIn(item)) refused.set(item, reason);
+    },
+    // While on, the items, the switch and the file stay as they are; only the name can change.
+    freeze(on) {
+      frozen = Boolean(on);
+    },
+    // A text read from GitHub, with its rows: a new base, every row kept, and nothing else.
+    adopt({ text, rows: found, name: saved }) {
+      rebase(text);
       picked.clear();
       chosen.clear();
-      turn += 1;
-      choosing();
+      kept = new Map(found.map((row) => [keptItem(base.n, row.row), { ...row, in: true }]));
+      files = false;
+      name = saved;
+      edited = true;
+      rows();
     },
-    get picked() {
-      return [...picked];
+    // What a press sends: the document shown, its name (as `named`), and each item in it with its row
+    // there. `serial` tells a pick from the same one added again; null for a kept item. Null with no
+    // document.
+    attempt() {
+      if (current() === null) return null;
+      const at = new Map(last.kept.map((row) => [row.item, { row: row.at, serial: null }]));
+      for (const { item, at: row } of [...last.shared, ...last.packed]) at.set(item, { row, serial: picked.get(item).serial });
+      return { text: last.kit, name: named(), at };
     },
-    ask: () => ask(false),
+    // The attempt's text is on GitHub, with the rows `found`: the new base. What was kept in it is kept
+    // at its new row, and a pick still the same one has its stored row there.
+    settle({ text, at }, found) {
+      rebase(text);
+      const byRow = new Map(found.map((row) => [row.row, row]));
+      const now = new Map();
+      for (const one of picked.values()) one.stored = null;
+      for (const [item, { row, serial }] of at) {
+        const data = byRow.get(row);
+        if (serial === null) now.set(keptItem(base.n, row), { ...data, in: true });
+        else if (picked.get(item)?.serial === serial) picked.get(item).stored = { row, files: Boolean(data.files), data };
+      }
+      kept = now;
+      rows();
+    },
+    ask: () => !frozen && ask(false),
     // The yes after the page said Kitden will contact GitHub.
-    fetch: () => ask(true),
+    fetch: () => !frozen && ask(true),
     take,
     read() {
+      // Why a pick went back was true of the setup before.
+      kept = new Map([...kept].map(([item, { why, ...row }]) => [item, row]));
       if (!last) return;
       if (last.state === "loading") late = true;
       else if (["doc", "none"].includes(last.state) && !last.stale) say({ ...last, stale: true });
     },
     drop() {
-      turn += 1;
+      empty();
       project = "";
-      picked.clear();
-      chosen.clear();
-      last = null;
     },
     get files() {
       return files;
     },
-    // Include files on or off: the document goes; the page asks again.
+    // Include files on or off: the document goes; the page asks again. Off, the picks shared as files
+    // go back first.
     setFiles(on) {
+      if (frozen) return false;
       files = Boolean(on);
       turn += 1;
       last = null;
+      if (!files) goBack([...picked].filter(([, { stored }]) => stored && stored.files).map(([id]) => [id, null]));
+      return true;
     },
     // A new Kit starts with the switch off, and asks nothing.
     resetFiles() {
@@ -276,7 +427,7 @@ export function shareSession({ show, post = postJson }) {
     },
     // The name a link is made with: "" for none, null for one that the rule refuses, which has no link.
     get named() {
-      return nameWords(name) ? null : usableName(name);
+      return named();
     },
     // The person's name. True when the document goes and the page asks again: it holds files, so the
     // name too, or it is being made, or there is none and the name may be why. One of references
@@ -296,7 +447,7 @@ export function shareSession({ show, post = postJson }) {
     },
     // The document as the server made it, while it is the one shown and not stale.
     get kit() {
-      return last && last.state === "doc" && !last.stale ? last.kit : null;
+      return current();
     },
   };
 }
