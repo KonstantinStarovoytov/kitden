@@ -227,12 +227,9 @@ test('a new base shows no mark of the old one', async () => {
 // Must be the first run on its page.
 test('with no known account the request has no such field', async () => {
   const page = await load();
-  assert.equal(page.knownAccount(), null);
   const it = await started(['a'], {}, page);
   it.saver.share();
   assert.deepEqual([last(it).url, last(it).body], ['link', { text: it.session.kit, name: 'Team' }]);
-  await it.reply(ok(it.kit()));
-  assert.equal(page.knownAccount(), 1);
   const two = await started(['a'], {}, await load());
   two.saver.shareAsNew();
   assert.equal('account' in last(two).body, false);
@@ -739,11 +736,6 @@ test('a lost answer, a page of HTML and a 200 with a field missing are not certa
   it.saver.load();
   await it.reply(there(it, it.saver.saved.text, { rows: [null] }));
   assert.deepEqual([it.view().message, it.names()], ['GitHub did not answer.', ['a']]);
-  // An uncertain share whose address came all the same can be opened.
-  const known = await started(['a']);
-  known.saver.share();
-  await known.reply(ok({ link: address(ID2) }));
-  assert.deepEqual([known.saver.saved, known.view().acts, known.saver.said.stray.link, known.copied], [null, [OPEN_GITHUB], address(ID2), []]);
 });
 
 test('Share as new goes to the account the refusal told of, and to the Kit\'s own before; one that changed again is refused', async () => {
@@ -770,7 +762,7 @@ test('Share as new goes to the account the refusal told of, and to the Kit\'s ow
   it.saver.shareAsNew();
   assert.equal(last(it).body.account, 3);
   await it.reply(ok(it.kit({ id: ID2, account: 3 })));
-  assert.deepEqual([it.saver.saved.account, page.knownAccount()], [3, 3]);
+  assert.equal(it.saver.saved.account, 3);
 });
 
 test('a second, never shared Kit after A was known and B signed in: Share as new names B', async () => {
@@ -876,15 +868,6 @@ test('a refused clipboard says Could not copy; Copy link copies the same address
   }
 });
 
-test("a refusal whose link is not a gist's address offers no Open on GitHub", async () => {
-  for (const link of ['https://gist.example.com/someone/0123456789abcdef0123', 'javascript:alert(1)', 7]) {
-    const it = await started(['a']);
-    it.saver.share();
-    await it.reply(no('race', 'Another change was detected. Review on GitHub.', { link }));
-    assert.deepEqual([it.view().message, it.view().acts], ['Another change was detected. Review on GitHub.', []]);
-  }
-});
-
 test('a "busy" or "limit" sentence goes at the next change', async () => {
   for (const state of ['busy', 'limit']) {
     const it = await shared(['a']);
@@ -913,109 +896,35 @@ test('a copied sign-in command says what to do; a refused one opens Details', as
   assert.deepEqual(urls(it), ['link', 'mine/update']);
 });
 
-// A gist that was made is never forgotten without the person seeing it.
-const RACE = 'Another change was detected. Review on GitHub.';
-const raced = (id = ID2) => no('race', RACE, { link: address(id) });
-const strayLink = (it) => it.saver.said.stray?.link || null;
+const ODD_GIST = 'This gist is public or in another account.';
 
-test('a gist that came out public is only to be opened: not copied, not taken as the Kit', async () => {
+test('a gist that came out public is said with its link: not copied, not taken as the Kit', async () => {
+  for (const [it, saved] of [[await started(['a']), undefined], [await shared(['a']), ID]]) {
+    const copied = it.copied.length;
+    it.saver.shareAsNew();
+    await it.reply(no('race', ODD_GIST, { link: address(ID2) }));
+    assert.deepEqual([it.view(), it.saver.said.failed.link], [{ message: ODD_GIST, error: true, acts: [OPEN_GITHUB], help: null }, address(ID2)]);
+    assert.deepEqual([it.saver.saved?.id, it.copied.length, it.saver.unseen], [saved, copied, true]);
+  }
+  // An address that is not a gist's is not offered.
   const it = await started(['a']);
   it.saver.share();
-  await it.reply(raced());
-  assert.deepEqual([it.view(), strayLink(it)], [{ message: RACE, error: true, acts: [OPEN_GITHUB], help: null }, address(ID2)]);
-  assert.deepEqual([it.saver.saved, it.copied, it.can().unsent], [null, [], true]);
-  // From a shared Kit: it stays the one it was.
-  const had = await shared(['a']);
-  had.saver.shareAsNew();
-  await had.reply(raced());
-  assert.deepEqual([had.saver.saved.id, had.view().acts, strayLink(had), had.copied], [ID, [OPEN_GITHUB, LOAD], address(ID2), [address(ID)]]);
+  await it.reply(no('race', ODD_GIST, { link: 'https://gist.example.com/someone/0123456789abcdef0123' }));
+  assert.deepEqual(it.view(), { message: W.GH_UNSURE, error: true, acts: [], help: null });
 });
 
-test('its line stays through changes, a failure and an uncertain share, until a share that worked', async () => {
+test('a lost share is the last message: unseen until the page says so, and gone with the next press', async () => {
   const it = await started(['a']);
   it.saver.share();
-  await it.reply(raced());
+  it.saver.leave();
+  await it.reply(null);
+  assert.deepEqual([it.view().message, it.saver.unseen], [W.GH_UNSURE, true]);
+  it.saver.seen();
   await it.add('b');
-  await it.rename('Other');
-  assert.deepEqual([it.view().message, strayLink(it)], [RACE, address(ID2)]);
+  assert.deepEqual([it.view().message, it.saver.unseen], [W.GH_UNSURE, false]);
   it.saver.share();
   await it.reply(no('busy', 'Kitden is busy.'));
-  assert.deepEqual([it.view().message, it.view().acts], [`${RACE} Kitden is busy.`, [OPEN_GITHUB]]);
-  // One that may have been made does not take its place.
-  it.saver.share();
-  await it.reply(null);
-  assert.deepEqual([it.view().message, strayLink(it)], [`${RACE} ${W.GH_UNSURE}`, address(ID2)]);
-  it.saver.share();
-  await it.rename('Later');
-  await it.reply(ok(it.kit()));
-  // It was on screen before this press.
-  assert.deepEqual([it.saver.saved.id, it.view(), strayLink(it)], [ID, { message: 'Link copied', error: false, acts: [], help: null }, null]);
-});
-
-test('its line goes after any run that worked, and not after one that failed', async () => {
-  const runs = {
-    update: async (it) => { await it.add('b'); it.saver.update(); return ok(it.kit({ revision: R2 })); },
-    load: (it) => { it.saver.load(); return there(it, it.saver.saved.text); },
-    check: async (it) => { await it.add('b'); it.saver.update(); return there(it, it.saver.saved.text); },
-  };
-  for (const [name, run] of Object.entries(runs)) {
-    const it = await started(['a']);
-    await it.share({ revision: name === 'check' ? null : R1 });
-    it.saver.shareAsNew();
-    await it.reply(raced());
-    const line = [RACE, address(ID2)];
-    assert.deepEqual([it.view().message, strayLink(it)], line, name);
-    it.saver.load();
-    await it.reply(null);
-    assert.deepEqual([it.view().message, strayLink(it)], [`${RACE} GitHub did not answer.`, line[1]], name);
-    await it.reply(await run(it));
-    assert.deepEqual([it.view(), strayLink(it)], [{ message: '', error: false, acts: [], help: null }, null], name);
-  }
-});
-
-test('a lost share, then a good one: only Link copied', async () => {
-  const it = await started(['a']);
-  it.saver.share();
-  await it.reply(null);
-  assert.equal(it.view().message, W.GH_UNSURE);
-  await it.share();
-  assert.deepEqual(it.view(), { message: 'Link copied', error: false, acts: [], help: null });
-  // An update proves nothing about it: only a share that worked ends it.
-  it.saver.shareAsNew();
-  await it.reply(null);
-  await it.add('b');
-  it.saver.update();
-  await it.reply(ok(it.kit({ revision: R2 })));
-  assert.equal(it.view().message, W.GH_UNSURE);
-  it.saver.shareAsNew();
-  await it.reply(ok(it.kit({ id: ID2 })));
-  assert.equal(it.view().message, 'Link copied');
-});
-
-test('two gists that came out public: the button goes to the newest, the first was on screen before', async () => {
-  const it = await started(['a']);
-  it.saver.share();
-  await it.reply(raced(ID));
-  assert.deepEqual([it.views.at(-1), strayLink(it)], [{ message: RACE, error: true, acts: [OPEN_GITHUB], help: null }, address(ID)]);
-  it.saver.share();
-  await it.reply(raced(ID2));
-  assert.deepEqual([it.view(), strayLink(it)], [{ message: RACE, error: true, acts: [OPEN_GITHUB], help: null }, address(ID2)]);
-});
-
-test('its line is there after a visit to another page, also when the answer came during it', async () => {
-  const it = await started(['a']);
-  it.saver.share();
-  await it.reply(raced());
-  it.saver.leave();
-  assert.deepEqual([it.view().message, strayLink(it)], [RACE, address(ID2)]);
-  for (const [answer, words] of [[raced(), RACE], [null, W.GH_UNSURE]]) {
-    const away = await started(['a']);
-    away.saver.share();
-    away.saver.leave();
-    const views = away.views.length;
-    await away.reply(answer);
-    assert.deepEqual([away.views.length, away.view().message, away.view().error], [views, words, true]);
-  }
+  assert.deepEqual([it.view().message, it.saver.unseen], ['Kitden is busy.', false]);
 });
 
 test('a change between the answer and the end of the copy: the copy is said all the same', async () => {
@@ -1059,7 +968,7 @@ test('a page that throws as the items move does not lose what was made', async (
   await assert.rejects(saver.share(), /drawn wrong/);
   await session.ask();
   whole(R1);
-  assert.deepEqual([saver.saved.id, saver.saved.text, page.knownAccount(), ended], [ID, 'T', 1, 1]);
+  assert.deepEqual([saver.saved.id, saver.saved.text, ended], [ID, 'T', 1]);
   // The same for an update and Load from GitHub.
   session.setName('New');
   answer = gist(R2, { name: 'New', description: 'Kitden Kit: New' });

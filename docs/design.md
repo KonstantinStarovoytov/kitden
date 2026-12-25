@@ -317,13 +317,13 @@ reason on its row.
 
 A press on **Load from GitHub** or **Share as new** keeps its button there, busy, until the answer.
 **Load from GitHub** asks "Your changes here will be lost." in the place of the rows when something
-is not sent; **Cancel** gives the focus back. The title is held and dim while it reads. While a
-question, or **Clear Kit** alone, stands in the place of the rows, **Copy link** and "…" are off. An
-open catalog closes when a press that reaches GitHub begins.
+is not sent; **Cancel** has the focus, and gives it back. The title is held and dim while it reads.
+While a question, or **Clear Kit** alone, stands in the place of the rows, **Copy link** and "…" are
+off. An open catalog closes when a press that reaches GitHub begins.
 
-A change that would lose work asks "Clear this Kit and switch?" in the page's place. A gist that was
-made, or may have been, but is not the Kit's is said over it, with **Open on GitHub**. A Kit
-whose project or client is gone offers only **Clear Kit**.
+A change that would lose work asks "Clear this Kit and switch?" in the page's place. What **Share
+link** left to say and nobody saw stands over it, once. A Kit whose project or client is gone offers
+only **Clear Kit**.
 
 ### An opened Kit
 

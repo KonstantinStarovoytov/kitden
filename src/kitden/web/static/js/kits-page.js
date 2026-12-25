@@ -16,11 +16,11 @@
 // lacks, it goes with no question.
 import { getJson, query } from "./api.js";
 import { $, $$, button, el, icon, pageWaits, plural, reportError, withFocusKey } from "./dom.js";
-import { gistLink, NO_ITEMS, NOT_LISTED, nameSeed, NO_NAME, OPEN_GITHUB, shareSession } from "./kit-share.js";
+import { NO_ITEMS, NOT_LISTED, nameSeed, NO_NAME, OPEN_GITHUB, shareSession } from "./kit-share.js";
 import { askLine, KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
 import { buildGroups, current, localRows, quietAsk, shelfCards } from "./kit-build.js";
-import { canLoad, CHANGES_LOST, compareKept, hasUnsent, kitDate, LOAD, savedKit } from "./kit-saved.js";
-import { drawBuilder, keptAt, keptKey, NEW_KIT, onceButton, showView, standing, updateBuilder } from "./kits-builder.js";
+import { CHANGES_LOST, compareKept, hasUnsent, kitDate, LOAD, savedKit } from "./kit-saved.js";
+import { away, drawBuilder, keptAt, keptKey, NEW_KIT, showView, updateBuilder } from "./kits-builder.js";
 import { closeCatalog, closeRow } from "./kits-details.js";
 import { comparedAgain, drawOpened, dropOpened, openedKit, readOpened, syncOpened } from "./kits-opened.js";
 import { CHOOSE_PROJECT, clientPill, clientsHere, fileInput, OPEN_KIT, OPEN_LINK, readKitFile, startProject, TRY_AGAIN } from "./kits.js";
@@ -137,8 +137,6 @@ function showScreen(next) {
   screen = next;
   shelfTurn += 1;
 }
-// How many Kits were started on this page.
-let kits = 0;
 // What a press waits to do while Clear this Kit and switch? shows, or null.
 let waiting = null;
 // A question about the Kit in work, in the place of its rows (askInPlace), or null.
@@ -146,13 +144,11 @@ let asking = null;
 // The page asked by itself (another project was picked), and said so once.
 let asked = false;
 
-// A press is out, or it made a gist, or may have, that is not the Kit's (kit-saved.js `stray`): its
-// answer, or its line, would be lost with the Kit.
-const answers = ({ saver }) => saver.busy !== null || Boolean(saver.said.stray);
+// Whether something would be lost with the Kit: it asks first. Also the answer of a press that is out,
+// and what a share left to say (kit-saved.js `unseen`).
+const asks = () => Boolean(draft) && (hasUnsent(draft) || draft.saver.busy !== null || draft.saver.unseen);
 // Whether the Kit is more than an empty new one: only that goes silently, whatever was pressed.
-const alive = () => Boolean(draft) && (draft.session.items.length > 0 || Boolean(draft.saver.saved) || answers(draft));
-// Whether something would be lost with the Kit: it asks first.
-const asks = () => Boolean(draft) && (hasUnsent(draft) || answers(draft));
+const alive = () => asks() || Boolean(draft?.saver.saved);
 
 function focusOn(...keys) {
   const node = keys.map((key) => withFocusKey($("#main"), key)).find(Boolean);
@@ -237,8 +233,9 @@ function runEnded(kit) {
   afterPress(() => {
     if (kit !== draft || state.view !== "kits") return;
     showNote(kit);
-    // The rows of a scan during the pause. A question on screen stays.
-    if (screen === "build" && !waiting && !kitTrouble()) drawAgain();
+    // The rows of a scan during the pause. A question on screen is drawn again only for what a share
+    // left to say.
+    if (waiting || kitTrouble() ? kit.saver.unseen : screen === "build") drawAgain();
   });
 }
 
@@ -252,7 +249,7 @@ function startKit(id) {
     afterClear();
     return;
   }
-  const kit = { number: ++kits, project, client, groups: null, local: groupsNow(project), leave: leaveToShelf, clear: clearKit, load: loadKit, asked: false, by: null, comparing: null, view: null, last: null, shown: null, differs: new Map(), moved: new Map(), drawn: null, built: null };
+  const kit = { project, client, groups: null, local: groupsNow(project), leave: leaveToShelf, clear: clearKit, load: loadKit, asked: false, by: null, comparing: null, view: null, last: null, shown: null, differs: new Map(), moved: new Map(), drawn: null, built: null };
   const show = (view) => {
     showView(kit, view);
     showNote(kit);
@@ -306,11 +303,12 @@ function clearFirst(next) {
   focusOn("kit:switch");
 }
 
-// Ask `words` in the place of the rows; `buttons` answer it, and the first gets the focus.
+// Ask `words` in the place of the rows; `buttons` answer it. The last, Cancel, gets the focus: a held
+// Enter must not say yes.
 function askInPlace(words, buttons) {
   asking = askLine(words, buttons);
   render();
-  buttons[0].focus({ preventScroll: true });
+  buttons.at(-1).focus({ preventScroll: true });
 }
 
 // Load from GitHub: what is there takes the place of what is here, once it was read. It asks first only
@@ -330,9 +328,15 @@ function loadKit() {
     focusOn(from);
     if (document.activeElement === document.body) focusOn("kits:more");
   };
-  const yes = onceButton(LOAD, "kit:load", "btn small", () => standing(kit, "load", canLoad(kit)), () => { back(); read(); });
+  const yes = button(LOAD, (event) => {
+    if (event.detail > 1) return; // of a double click on what asked
+    back();
+    read();
+  });
+  yes.dataset.focus = "kit:load";
   const cancel = button(KIT_WORDS.cancel, back, "btn ghost small");
   cancel.dataset.focus = "kit:cancel";
+  pressesOnce(cancel);
   return askInPlace(CHANGES_LOST, [yes, cancel]);
 }
 
@@ -352,31 +356,22 @@ function clearKit() {
   afterClear();
 }
 
-// The line of a gist that is not the Kit's, over a question that ends the Kit: the foot is not there,
-// and the line goes with the Kit. Empty while there is none; the answer may come under the question.
-const strayLine = el("div", "kit-line");
-strayLine.hidden = true;
-strayLine.setAttribute("aria-live", "polite");
-let strayShown = null;
-function showStray() {
-  const stray = draft?.saver.said.stray || null;
-  // The same one keeps its nodes: a press on the link is not lost.
-  if (stray === strayShown) return;
-  strayShown = stray;
-  const address = gistLink(stray?.link);
-  const open = el("a", "btn small", OPEN_GITHUB);
-  open.dataset.focus = "kit:open-gist";
-  open.target = "_blank";
-  open.rel = "noopener noreferrer";
-  if (address) open.href = address;
-  strayLine.hidden = !stray;
-  strayLine.replaceChildren(...(stray ? [el("span", "kit-say error", stray.message)] : []), ...(address ? [open] : []));
+// What a share left to say and nobody saw, over a question that ends the Kit.
+function unseenLines({ saver }) {
+  if (!saver.unseen) return [];
+  const { message, link } = saver.said.failed;
+  const line = el("div", "kit-line");
+  line.setAttribute("role", "alert");
+  line.append(el("span", "kit-say error", message), ...(link ? [away(OPEN_GITHUB, "kit:open-gist", link)] : []));
+  return [line];
 }
 
 // The question in the page's place: `trouble` "project", or a press that waits.
 function question(trouble) {
   const next = waiting;
-  const yes = () => {
+  const told = draft.saver.unseen; // over this question
+  const yes = (event) => {
+    if (event.detail > 1) return; // of a double click on what asked
     waiting = null;
     if (trouble) return clearKit();
     dropKit();
@@ -384,7 +379,8 @@ function question(trouble) {
   };
   const no = async () => {
     waiting = null;
-    const back = () => focusOn("kits:resume", "kits:back");
+    if (told) draft.saver.seen();
+    const back = () => focusOn("kits:resume", "kits:back", "kits:new");
     if (trouble) {
       await switchProject(draft.project);
       // The page of the project cross-fades in: it is drawn after the switch ends.
@@ -444,7 +440,6 @@ const resumeCard = (kit) => shelfCard({
 
 // The same on the card that is there: its focus and a press on it stay.
 function showNote(kit) {
-  if (kit === draft) showStray();
   if (kit !== draft || screen !== "shelf" || state.view !== "kits") return;
   withFocusKey($("#main"), "kits:resume")?.replaceChildren(...resumeCard(kit).children);
 }
@@ -655,10 +650,9 @@ export function renderKits(main, { again = false } = {}) {
   asked = trouble === "project";
   // What stands in the page's place: the lost line or the question.
   let instead = null;
-  if (trouble === "lost") instead = [strayLine, lostLine()];
-  else if (trouble || waiting) instead = [strayLine, question(trouble)];
+  if (trouble === "lost") instead = [...unseenLines(draft), lostLine()];
+  else if (trouble || waiting) instead = [...unseenLines(draft), question(trouble)];
   else if (asking) instead = [asking];
-  if (instead) showStray();
   if (draft) draft.asked = Boolean(instead);
   if (screen === "build") {
     if (instead) drawBuilder(main, draft, instead, true);

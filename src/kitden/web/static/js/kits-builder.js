@@ -9,7 +9,7 @@
 // (kit-build.js placeKept); a press on it takes out that item only.
 //
 // The page (kits-page.js) owns the Kit and gives it here:
-// `kit`: { number (its own on this page), client, session (kit-share.js shareSession), saver
+// `kit`: { client, session (kit-share.js shareSession), saver
 //   (kit-saved.js savedKit), quiet (quietAsk), groups (kit-build.js
 //   Group[], or null while they are read), said (what the foot says of the last press), leave()
 //   (back to the shelf), clear() (drop the Kit), load() (read it from GitHub, after a question
@@ -31,7 +31,7 @@ import {
   NO_ITEMS, NO_NAME, OPEN_GITHUB, saveKit, SHARE_LINK, usableName,
 } from "./kit-share.js";
 import {
-  canLoad, canShareNew, canUpdate, COPY_COMMAND, COPY_LINK, footWords, HISTORY, knownAccount, LOAD, running, SHARE_NEW, UPDATE,
+  canLoad, canShareNew, canUpdate, COPY_COMMAND, COPY_LINK, footWords, HISTORY, LOAD, running, SHARE_NEW, UPDATE,
   viewOf as savedView,
 } from "./kit-saved.js";
 import { KIT_WORDS, rowButton } from "./kit-draft.js";
@@ -42,7 +42,7 @@ import { switchNode } from "./details.js";
 import { KIND_ICONS, SCAN_FAILED, TRY_AGAIN } from "./kits.js";
 import { arrow, cell } from "./library-mirror.js";
 import { chatMenu, CLIENT_NAMES, mark } from "./parts.js";
-import { actOnce } from "./press.js";
+import { atPressStart, pressesOnce } from "./press.js";
 import { data } from "./store.js";
 import { say as sayAloud } from "./toast.js";
 
@@ -68,28 +68,6 @@ function askAgain(kit) {
   kit.saver.changed(); // draws the Kit too
 }
 
-// What a press would do now, for actOnce: `what` it is, for which Kit, account and gist, and the name
-// and the file that would go. Null while it is off. `account`: the one the request names.
-export function standing(kit, what, on, account = kit.saver.saved ? kit.saver.saved.account : knownAccount()) {
-  if (!on) return null;
-  const { number, session, saver: { saved } } = kit;
-  return JSON.stringify([what, number, account, saved?.id, saved?.revision, saved?.description, session.named, session.kit]);
-}
-
-// The same for a press that sends nothing or only reads: another name or file changes nothing for it.
-function standingLink(kit, what, on) {
-  const { number, saver: { saved } } = kit;
-  return on ? JSON.stringify([what, number, saved?.account, saved?.id]) : null;
-}
-
-// A button that acts once a press (press.js actOnce). It is never :disabled: it keeps the focus.
-export function onceButton(label, key, className, stands, act) {
-  const node = button(label, null, className);
-  node.dataset.focus = key;
-  actOnce(node, stands, () => { (async () => act())().catch(reportError); });
-  return node;
-}
-
 // Whether the run that is out came from `press`.
 const runs = (kit, press) => kit.saver.busy !== null && kit.by === press.dataset.focus;
 const works = (press, now) => {
@@ -105,6 +83,34 @@ const begins = (kit, press) => {
 
 // The Kit's file is there and may go.
 const ready = (kit) => kit.session.kit !== null && !waits(kit);
+
+// A button that writes to GitHub: `run()`, while `can()`. A press counts only when the button was on
+// as it began, for the same gist, name and file; a double click or a held key counts once.
+function writeButton(kit, label, key, className, can, run) {
+  const { session, saver } = kit;
+  const standsFor = () => (can() ? JSON.stringify([saver.saved?.id, saver.saved?.revision, session.named, session.kit]) : null);
+  const node = button(label, (event) => {
+    const began = startedOn();
+    const now = standsFor();
+    if (event.detail > 1 || now === null || (began !== undefined && began !== now)) return;
+    begins(kit, node);
+    run().catch(reportError); // not given to the button, which would be :disabled and lose the focus
+  }, className);
+  node.dataset.focus = key;
+  const startedOn = atPressStart(node, standsFor);
+  pressesOnce(node);
+  return node;
+}
+
+// A link to GitHub in a new tab.
+export function away(label, key, href = "") {
+  const node = el("a", "btn small", label);
+  node.target = "_blank";
+  node.rel = "noopener noreferrer";
+  node.dataset.focus = key;
+  if (href) node.href = href;
+  return node;
+}
 
 // "…" by Copy link: the ways to the Kit's gist. Gives the box and `turn(off)`.
 function moreMenu(kit) {
@@ -155,7 +161,8 @@ function headNodes(kit) {
   const title = el("h1");
   title.append(name);
   const head = el("div", "page-head kits-head kits-name");
-  const copy = onceButton(COPY_LINK, "kits:copy", "btn small", () => standingLink(kit, "copy", kit.saver.saved && !kit.asked), () => kit.saver.copyLink());
+  const copy = button(COPY_LINK, () => { if (!kit.asked) kit.saver.copyLink().catch(reportError); });
+  copy.dataset.focus = "kits:copy";
   const more = moreMenu(kit);
   const links = el("div", "kits-links");
   links.append(copy, more.box);
@@ -378,28 +385,21 @@ function saidNodes(kit) {
   const { saver } = kit;
   const words = el("p", "muted kit-say");
   words.setAttribute("aria-live", "polite");
-  const away = (label, key) => {
-    const node = el("a", "btn small", label);
-    node.target = "_blank";
-    node.rel = "noopener noreferrer";
-    node.dataset.focus = key;
-    return node;
-  };
-  const get = away("cli.github.com", "kits:gh");
-  get.href = GH_HELP;
+  const get = away("cli.github.com", "kits:gh", GH_HELP);
   const open = away(OPEN_GITHUB, "kits:open-gist");
-  const command = onceButton(COPY_COMMAND, "kits:command", "btn small", () => standingLink(kit, "command", savedView(saver).help), async () => {
-    if (!await saver.copyCommand()) more.open = true;
+  const command = button(COPY_COMMAND, () => {
+    saver.copyCommand().then((copied) => { if (!copied) more.open = true; }).catch(reportError);
   });
-  const load = onceButton(LOAD, "kits:load", "btn small", () => standing(kit, "load", canLoad(kit)), () => {
+  command.dataset.focus = "kits:command";
+  const load = button(LOAD, () => {
+    if (!canLoad(kit)) return;
     begins(kit, load);
-    return kit.load();
+    kit.load();
   });
+  load.dataset.focus = "kits:load";
+  pressesOnce(load);
   const canFresh = () => ready(kit) && canShareNew(kit);
-  const fresh = onceButton(SHARE_NEW, "kits:share-new", "btn small", () => standing(kit, "share as new", canFresh(), saver.shareTo), () => {
-    begins(kit, fresh);
-    return saver.shareAsNew();
-  });
+  const fresh = writeButton(kit, SHARE_NEW, "kits:share-new", "btn small", canFresh, () => saver.shareAsNew());
   // In this order, by the act's name in viewOf.
   const buttons = new Map([[COPY_COMMAND, command], [OPEN_GITHUB, open], [LOAD, load], [SHARE_NEW, fresh]]);
   const acts = el("div", "kit-acts");
@@ -427,7 +427,7 @@ function saidNodes(kit) {
     turnOff(load, !canLoad(kit));
     turnOff(fresh, !canFresh());
     acts.hidden = get.hidden && [...buttons.values()].every((press) => press.hidden);
-    if (saver.said.stray?.link) open.href = gistLink(saver.said.stray.link);
+    if (saver.said.failed?.link) open.href = gistLink(saver.said.failed.link);
     write(line, view.help && get.hidden ? view.help : "");
     write(where, saved ? saved.link : "");
     line.hidden = !line.textContent;
@@ -470,19 +470,19 @@ function footNodes(kit, all) {
   const filesWords = el("span", null, INCLUDE_FILES);
   const filesLabel = el("label", "kit-files-switch");
   filesLabel.append(files, filesWords);
-  // A name the rule refuses names no file.
-  const download = onceButton(DOWNLOAD, "kits:download", "btn", () => standing(kit, "download", ready(kit)), () => saveKit(session.kit, usableName(session.name)));
+  // A mouse press takes only the file that was there when the button went down: another one came under
+  // the press, unseen. A press by keys has no `detail`. A name the rule refuses names no file.
+  let down = null;
+  const download = button(DOWNLOAD, (event) => {
+    if (ready(kit) && (!event.detail || session.kit === down)) saveKit(session.kit, usableName(session.name));
+  }, "btn");
+  download.addEventListener("pointerdown", () => { down = ready(kit) ? session.kit : null; });
   download.prepend(icon("download", 14));
+  download.dataset.focus = "kits:download";
   const canShare = () => !saver.saved && ready(kit) && canShareNew(kit);
-  const link = onceButton(SHARE_LINK, "kits:link", "btn", () => standing(kit, "share", canShare()), () => {
-    begins(kit, link);
-    return saver.share();
-  });
+  const link = writeButton(kit, SHARE_LINK, "kits:link", "btn", canShare, () => saver.share());
   const canSend = () => ready(kit) && canUpdate(kit);
-  const change = onceButton(UPDATE, "kits:update", "btn primary", () => standing(kit, "update", canSend()), () => {
-    begins(kit, change);
-    return saver.update();
-  });
+  const change = writeButton(kit, UPDATE, "kits:update", "btn primary", canSend, () => saver.update());
   const fact = el("p", "kit-label kit-link-fact", LINK_FACT);
   link.setAttribute("aria-describedby", named(fact));
   const row = el("div", "kit-foot-row");
@@ -694,11 +694,12 @@ function bodyNodes(kit) {
 }
 
 // Draw the build screen of `kit` in `main`; `instead`: nodes that stand in the place of the rows
-// (a question, or why there are none). A shared Kit keeps its foot with no rows too, and so does one with a
-// line about another gist, but not under a question (`asks`).
+// (a question, or why there are none). A shared Kit keeps its foot with no rows too, but not under a
+// question (`asks`). What the foot says of the last share is seen then.
 export function drawBuilder(main, kit, instead = null, asks = false) {
   if (!kit.built) kit.built = { head: headNodes(kit), said: saidNodes(kit), rows: null, grid: null, foot: null, update: null };
   const { built } = kit;
+  let foot = kit.saver.saved && !asks;
   built.head.update();
   main.append(...built.head.nodes);
   if (instead) {
@@ -710,10 +711,13 @@ export function drawBuilder(main, kit, instead = null, asks = false) {
     kit.drawn = placeKept(withPicks(kit.groups, kit.drawn, picked), kept, picked);
     const rows = JSON.stringify(kit.drawn);
     if (rows !== built.rows) Object.assign(built, { rows, ...bodyNodes(kit) });
-    if (kit.drawn.length) main.append(built.grid, built.foot);
-    else main.append(el("p", "muted", NO_ITEMS));
+    foot ||= kit.drawn.length > 0;
+    main.append(kit.drawn.length ? built.grid : el("p", "muted", NO_ITEMS));
   }
-  if ((kit.saver.saved || kit.saver.said.stray) && built.foot && !asks) main.append(built.foot);
+  if (foot && built.foot) {
+    main.append(built.foot);
+    kit.saver.seen();
+  }
 }
 
 // The items, the answer or a wait changed: show it on the nodes that are there.

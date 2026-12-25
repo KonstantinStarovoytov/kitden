@@ -269,7 +269,7 @@ def test_a_share_that_github_calls_public_or_anothers_is_not_ours(github, home, 
     github.before("facts", **facts)
     got = refusal(lambda: share(github, home, KIT, "Code review"))
     (gist,) = github.gists
-    assert (got.state, got.words) == ("race", "Another change was detected. Review on GitHub.")
+    assert (got.state, got.words) == ("race", "This gist is public or in another account.")
     assert got.link == f"https://gist.github.com/someone/{gist}"
     assert github.names == ["who", "create", "facts"] and github.raw_reads == []
 

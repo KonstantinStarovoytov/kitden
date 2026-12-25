@@ -2305,7 +2305,7 @@ def test_link_route(mine, monkeypatch, caplog):
     status, refused = ask()
     (made_id,) = set(github.gists) - before
     assert (status, refused) == (502, {
-        "detail": "Another change was detected. Review on GitHub.",
+        "detail": "This gist is public or in another account.",
         "state": "race",
         "link": f"https://gist.github.com/someone/{made_id}",
     })  # fmt: skip

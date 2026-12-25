@@ -67,7 +67,7 @@ KIT_CHANGED_THERE = "Changed on GitHub. Not updated."
 NO_CHANGES = "No changes made."
 UPDATE_UNSURE = "Could not tell whether the update was saved."
 UPDATE_RACE = "Changed on GitHub."
-RACE = "Another change was detected. Review on GitHub."  # of a share
+ODD_GIST = "This gist is public or in another account."
 BUSY = "Kitden is busy."
 NAME_REFUSED = "This name cannot be used."
 CANNOT_SEND = "One item cannot be sent. Take it out."
@@ -714,7 +714,7 @@ def share_kit(
     if found is None or found.id != gist:
         return saved
     if found.public or found.owner != me.id:
-        raise Refused("race", RACE, link=link)
+        raise Refused("race", ODD_GIST, link=link)
     with contextlib.suppress(Exception):
         kitden_gist(found, me.id, gist)
         (revision,) = found.versions  # a second one: another change

@@ -48,7 +48,6 @@ let out = null;
 export const running = () => out;
 // The account of the last good share or load on this page, or null.
 let known = null;
-export const knownAccount = () => known;
 
 const isText = (value) => typeof value === "string";
 const isAccount = (value) => Number.isInteger(value) && value > 0;
@@ -62,20 +61,20 @@ const isKit = (got) => Boolean(got)
   && (got.revision === null ? got.updated === null : /^[0-9a-f]{40}$/.test(got.revision) && isText(got.updated))
   && Array.isArray(got.rows) && got.rows.every((row) => Number.isInteger(row?.row) && isText(row.name));
 
-// What a route answered: `{ kit }`, `{ refused }`, or neither when the answer is lost. A 4xx with words
-// and no state is the server's own refusal of the request, before any gh run.
+// What a route answered: `{ kit }`, `{ refused }`, or neither when the answer is lost. `link`: a gist
+// that was made and is not the Kit's. A 4xx with words and no state is the server's own refusal of the
+// request, before any gh run.
 function readAnswer(answer) {
   const got = answer && answer.data;
   if (!got) return {};
-  if (answer.ok) return isKit(got) ? { kit: got } : { link: gistLink(got.link) };
+  if (answer.ok) return isKit(got) ? { kit: got } : {};
   const plain = got.state === undefined && answer.status >= 400 && answer.status < 500;
   if (!isText(got.detail) || !(plain || STATES.includes(got.state))) return {};
   return {
     refused: {
       state: got.state || null, message: got.detail, help: isText(got.help) ? got.help : null,
-      now: isAccount(got.now) ? got.now : null, row: got.row, reason: got.reason,
+      now: isAccount(got.now) ? got.now : null, row: got.row, reason: got.reason, link: gistLink(got.link),
     },
-    link: gistLink(got.link),
   };
 }
 
@@ -89,22 +88,21 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
   let run = null; // the run that is out: { kind, left }
   let gone = false;
   let done = null;
-  let failed = null; // the last refusal: { state, message, help, now }
+  let failed = null; // the last refusal: { state, message, help, now, link }
+  let unseen = false; // it is about a gist that was made, or may have been, and was not on screen yet
   let note = null; // what the last copy said
   let copies = 0;
-  // A gist that was made, or may have been, but is not this Kit's: { message, link }. Its line stays
-  // until a later run works: with no link, a share. It was on screen before that press.
-  let stray = null;
 
   const kit = { session };
   const freeze = () => session.freeze(saver.paused, run?.kind === "load");
   const tell = () => show(viewOf(saver));
-  // Send one request, and `take(got)` its answer: true when the run worked. Null when the Kit went.
+  // Send one request, and `take(got)` its answer. Null when the Kit went.
   // Nothing in the Kit changes until it is over: the session is frozen before the request goes.
   async function send(kind, url, body, take) {
     const mine = { kind, left: false };
     run = mine;
     failed = null;
+    unseen = false;
     done = null;
     note = null;
     copies += 1;
@@ -123,7 +121,7 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
     const got = readAnswer(await sent);
     if (gone) return null;
     try {
-      if (take(got) && (stray?.link || kind === "share")) stray = null;
+      take(got);
     } finally {
       run = null;
       freeze();
@@ -147,15 +145,14 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
   };
   // A read of the saved gist: `take(kit)` when it came whole, else why it did not.
   const read = (kind, take) => send(kind, OPEN, { id: saved.id, account: saved.account }, ({ kit: got, refused }) => {
-    if (ofSaved(got) && isText(got.text)) return take(got);
-    failed = refused || { state: "no_answer", message: GH_NO_ANSWER };
-    return false;
+    if (ofSaved(got) && isText(got.text)) take(got);
+    else failed = refused || { state: "no_answer", message: GH_NO_ANSWER };
   });
 
   async function create(account) {
     const attempt = session.attempt();
     let made = false;
-    const mine = await send("share", LINK, { text: attempt.text, name: attempt.name, ...(account === null ? {} : { account }) }, ({ kit: got, refused, link }) => {
+    const mine = await send("share", LINK, { text: attempt.text, name: attempt.name, ...(account === null ? {} : { account }) }, ({ kit: got, refused }) => {
       if (got && whole(attempt, got.rows)) {
         keep(got, attempt.text);
         known = saved.account;
@@ -165,12 +162,9 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
         block(attempt, refused);
         failed = refused;
       } else {
-        const message = refused?.state === "race" ? refused.message : GH_UNSURE;
-        // One with a link may be public: another with none does not take its place.
-        if (stray?.link && !link && !got) failed = { state: "unsure", message };
-        else stray = { message, link: link || got?.link || null };
+        failed = refused?.link ? refused : { state: "unsure", message: GH_UNSURE };
+        unseen = true;
       }
-      return made;
     });
     if (made && !mine.left) await put(saved.link, LINK_COPIED);
   }
@@ -202,17 +196,18 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
     // "Updated" until the next change, for footWords; else null.
     get done() { return done; },
     // What viewOf reads besides.
-    get said() { return { failed, note, stray }; },
-    // The account that Share as new names: the one the last refusal told of, else the Kit's own, else
-    // the page's.
-    get shareTo() { return (failed?.state === "account" && failed.now) || saved?.account || known; },
+    get said() { return { failed, note }; },
+    // The last share left a gist to look for, and the person was not told yet. The page calls `seen()`.
+    get unseen() { return unseen; },
+    seen() { unseen = false; },
 
     // Share link, for a Kit that has no gist.
     async share() {
       if (!saved && canShareNew(kit)) await create(known);
     },
+    // It names the account the last refusal told of, else the Kit's own, else the page's.
     async shareAsNew() {
-      if (canShareNew(kit)) await create(saver.shareTo);
+      if (canShareNew(kit)) await create((failed?.state === "account" && failed.now) || saved?.account || known);
     },
     // With no known revision this press only reads.
     async update() {
@@ -223,7 +218,6 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
           const same = got.text === text && got.description === description;
           if (same) keep(got, text);
           else failed = { state: "changed", message: KIT_CHANGED_THERE };
-          return same;
         });
         return;
       }
@@ -233,14 +227,13 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
           keep(got, attempt.text);
           done = UPDATED;
           session.settle(attempt, got.rows);
-          return true;
+          return;
         }
         // What may be there already is said on when this press did nothing.
         const nothing = unsure && ["busy", "limit", "no_answer"].includes(refused?.state);
         failed = refused && !nothing ? refused : { state: "unsure", message: UPDATE_UNSURE };
         if (["unsure", "race"].includes(failed.state)) unsure = true;
         block(attempt, failed);
-        return false;
       });
     },
     // Read the gist and start from it: what was edited here goes. A failure changes nothing.
@@ -250,7 +243,6 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
         keep(got, got.text);
         known = saved.account;
         session.adopt({ text: got.text, rows: got.rows, name: got.name });
-        return true;
       });
     },
     // True when it was copied.
@@ -277,7 +269,7 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
     // The Kit went: its answer changes nothing.
     drop() {
       gone = true;
-      saved = failed = note = stray = done = run = null;
+      saved = failed = note = done = run = null;
       freeze();
     },
   };
@@ -338,7 +330,8 @@ export function footWords(kit) {
 }
 
 // The buttons for a refusal, by its state: each "cannot update" has the same two.
-function actsFor(state) {
+function actsFor({ state, link }) {
+  if (link) return [OPEN_GITHUB];
   if (state === "sign_in") return [COPY_COMMAND];
   if (state === "account") return [SHARE_NEW];
   return ["changed", "race", "not_ours", "unavailable"].includes(state) ? [LOAD, SHARE_NEW] : [];
@@ -346,8 +339,6 @@ function actsFor(state) {
 
 // What to say now and the buttons beside it, worked out from the saver, so it is the same when the
 // page is shown again. `help`: a command, or cli.github.com's address, for Details.
-export function viewOf({ saved, said: { failed, note, stray } }) {
-  const errors = [stray?.message, failed?.message].filter(Boolean);
-  const acts = [...(stray?.link ? [OPEN_GITHUB, ...(saved ? [LOAD] : [])] : []), ...actsFor(failed?.state)];
-  return { message: [...errors, ...(note ? [note] : [])].join(" "), error: errors.length > 0, acts: [...new Set(acts)], help: failed?.help || null };
+export function viewOf({ said: { failed, note } }) {
+  return { message: [failed?.message, note].filter(Boolean).join(" "), error: Boolean(failed), acts: failed ? actsFor(failed) : [], help: failed?.help || null };
 }

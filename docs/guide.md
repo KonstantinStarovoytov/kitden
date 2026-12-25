@@ -415,8 +415,8 @@ from the page yet. Open **Kits**, then choose a project and a client.
   of the same skill, the first one that can go is in the Kit.
 - **Download** saves the file in your browser and sends it nowhere. It, **Share link** and
   **Update** wait while Kitden scans your setup. When a scan fails, each open page of Kitden says so
-  and shows the setup from before; they then stay off until a scan works. When the file or the name
-  changes while you hold the mouse button down on one of them, nothing is saved or sent: press again.
+  and shows the setup from before; they then stay off until a scan works. When the file changes
+  while you hold the mouse button down on one of them, nothing is saved or sent: press again.
 - **Kits** holds one Kit at a time. It stays while the page is open, also when you go to another
   page of Kitden. Another project, client or card asks before it clears changes you have not
   shared. A reload ends the Kit: a new one is gone, and so are changes not sent. A shared Kit is then

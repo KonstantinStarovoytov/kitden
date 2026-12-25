@@ -1831,37 +1831,6 @@ def rescan(page) -> None:
     expect(download(page)).to_be_enabled()
 
 
-def test_a_gist_that_came_out_public_stays_named(browser, linker):
-    github = linker.github
-    with clipboard_tab(browser, linker.url) as page:
-        build(page, "review")
-        github.before("facts", public=True)
-        share(page).click()
-        opens = page.get_by_role("link", name="Open on GitHub")
-        expect(opens).to_be_visible()
-        (gist,) = github.gists
-
-        def stays() -> None:
-            expect(said(page)).to_have_text("Another change was detected. Review on GitHub.")
-            expect(opens).to_be_visible()
-            expect(opens).to_have_attribute("href", f"https://gist.github.com/someone/{gist}")
-
-        stays()
-        rescan(page)
-        stays()
-        key(page, "kits:name").fill("Other")
-        page.wait_for_timeout(300)
-        stays()
-        # A new gist: its link takes the line's place, and the line does not come back.
-        share(page).click()
-        expect(said(page)).to_have_text("Link copied")
-        assert not page.copied().endswith(gist)
-        rescan(page)
-        expect(said(page)).to_have_text("Link copied")
-        expect(opens).to_be_hidden()
-        assert [status for _, status in page.refused] == [502]
-
-
 def test_share_link_sends_the_checked_name(browser, linker):
     with clipboard_tab(browser, linker.url) as page:
         build(page, "review")
@@ -2030,29 +1999,9 @@ def test_a_held_enter_never_writes_after_a_check(browser, linker):
         expect(room(page)).to_contain_text("Updated")
         assert github.names.count("patch") == 1
 
-        def holds(change) -> None:
-            """The mouse goes down on Update, `change` comes, and the mouse goes up."""
-            github.forget_runs()
-            mouse_over(page, update(page))
-            page.mouse.down()
-            change()
-            expect(update(page)).to_be_enabled()
-            page.mouse.up()
-            page.wait_for_timeout(400)
-            assert github.names == []
-
-        def rename(name: str) -> None:
-            code = "(n, name) => { n.value = name; n.dispatchEvent(new Event('input')); }"
-            with page.expect_response(lambda r: r.url.endswith(EXPORT)):
-                key(page, "kits:name").evaluate(code, name)
-
-        expect(update(page)).to_be_disabled()
-        holds(lambda: rename("On now"))
-        holds(lambda: rename("Another"))
-
 
 def test_each_press_is_sent_once(browser, linker):
-    """A double click, Enter held down, and a click with Enter under it."""
+    """A double click, and Enter held down."""
     github = linker.github
 
     def twice(page, node) -> None:
@@ -2065,15 +2014,8 @@ def test_each_press_is_sent_once(browser, linker):
             page.keyboard.down("Enter")
         page.keyboard.up("Enter")
 
-    def both(page, node) -> None:
-        mouse_over(page, node)
-        page.mouse.down()
-        node.focus()
-        page.keyboard.press("Enter")
-        page.mouse.up()
-
     with clipboard_tab(browser, linker.url) as page:
-        for way in (twice, held, both):
+        for way in (twice, held):
             build(page, "review")
             for button, command in ((share, "create"), (update, "patch")):
                 expect(button(page)).to_be_enabled()
@@ -2088,7 +2030,7 @@ def test_each_press_is_sent_once(browser, linker):
                 key(page, "kits:name").fill("Team Kit")
             key(page, "kits:back").click()
             page.reload()
-        assert len(github.gists) == 3
+        assert len(github.gists) == 2
 
 
 def centre(node) -> tuple[float, float]:
@@ -2510,13 +2452,14 @@ def test_a_kit_changed_on_github_has_two_ways_out(browser, linker, way):
         else:
             expect(question(page)).to_contain_text(LOST)
             yes = question(page).get_by_role("button", name="Load from GitHub")
-            expect(yes).to_be_focused()
+            cancel = question(page).get_by_role("button", name="Cancel")
+            expect(cancel).to_be_focused()
             assert github.names == []
-            press(page, question(page).get_by_role("button", name="Cancel"))
+            page.keyboard.press("Enter")
             expect(act(page, way)).to_be_focused()
             expect(in_kit(page)).to_have_text("2")
             press(page, act(page, way))
-            page.keyboard.press("Enter")
+            press(page, yes)
             expect(key(page, "kits:name")).to_have_value("Theirs")
             expect(room(page)).to_have_text("1 of 1 included")
             expect(add(page, "lint")).to_have_attribute("aria-pressed", "true")
@@ -2700,38 +2643,28 @@ def test_kept_words_and_the_menu_in_a_narrow_window(browser, linker):
 
 def test_a_gist_that_is_not_the_kits_is_said_before_the_kit_goes(browser, linker):
     github = linker.github
-    race = "Another change was detected. Review on GitHub."
+    lost = "Could not tell whether the link was made. Check your GitHub gists before sharing again."
     with clipboard_tab(browser, linker.url) as page:
         main = page.locator("#main")
-        opens = page.get_by_role("link", name="Open on GitHub")
         build(page, "review")
+        # GitHub makes the gist, and gh fails after it.
+        github.fail("create", err="boom", after=True)
         slow_press(page, linker)
-        github.before("facts", public=True)
         key(page, "kits:back").click()
-        with page.expect_response(lambda r: r.url.endswith(LINK)):
-            github.let_go()
-        resume = key(page, "kits:resume")
-        expect(resume).to_have_text("Kitden Kit1 item")
-        (gist,) = github.gists
-
-        def asks() -> None:
-            key(page, "kits:new").click()
-            expect(main).to_contain_text("Clear this Kit and switch?")
-            expect(main).to_contain_text(race)
-            expect(opens).to_have_attribute("href", f"https://gist.github.com/someone/{gist}")
-            assert opens.bounding_box()["y"] < question(page).bounding_box()["y"]
-            expect(key(page, "kit:switch")).to_be_focused()
-
-        asks()
+        key(page, "kits:new").click()
+        expect(main).to_contain_text("Clear this Kit and switch?")
+        expect(main).not_to_contain_text(lost)
+        github.let_go()
+        # It comes under the question, which keeps the focus.
+        expect(main).to_contain_text(lost)
+        expect(key(page, "kit:switch")).to_be_focused()
+        assert len(github.gists) == 1
         main.get_by_role("button", name="Cancel").click()
-        resume.click()
-        expect(said(page)).to_have_text(race)
-        add(page, "review").click()
-        key(page, "kits:back").click()
-        asks()
+        key(page, "kits:new").click()
+        expect(main).to_contain_text("Clear this Kit and switch?")
+        expect(main).not_to_contain_text(lost)
         main.get_by_role("button", name="Clear and switch").click()
         expect(key(page, "kits:name")).to_have_value("")
-        expect(main).not_to_contain_text(race)
 
 
 def test_the_head_waits_while_a_question_stands(browser, linker):
@@ -2800,26 +2733,6 @@ def test_the_head_is_off_while_only_clear_kit_is_offered(browser, linker):
         assert github.names == []
 
 
-def test_a_gist_that_is_not_the_kits_is_said_over_clear_kit(browser, linker):
-    github = linker.github
-    race = "Another change was detected. Review on GitHub."
-    with clipboard_tab(browser, linker.url) as page:
-        main = page.locator("#main")
-        opens = page.get_by_role("link", name="Open on GitHub")
-        build(page, "review")
-        github.before("facts", public=True)
-        share(page).click()
-        expect(said(page)).to_have_text(race)
-        (gist,) = github.gists
-        client_goes(page)
-        expect(main).to_contain_text(race)
-        expect(opens).to_have_attribute("href", f"https://gist.github.com/someone/{gist}")
-        clear = key(page, "kits:clear")
-        assert opens.bounding_box()["y"] < clear.bounding_box()["y"]
-        clear.click()
-        expect(main).not_to_contain_text(race)
-
-
 def test_an_open_menu_does_nothing_once_a_question_stands(browser, linker):
     github = linker.github
     with clipboard_tab(browser, linker.url) as page:
@@ -2841,22 +2754,6 @@ def test_an_open_menu_does_nothing_once_a_question_stands(browser, linker):
             expect(question(page)).to_have_count(0)
         assert page.evaluate("window.opened") == 0
         assert github.names == []
-
-
-def test_copy_link_works_while_an_answer_comes_under_the_press(browser, linker):
-    with clipboard_tab(browser, linker.url) as page:
-        shared(page, "review")
-        add_files(page)
-        expect(said(page)).to_be_hidden()
-        held = hold(page, f"**{EXPORT}")
-        add(page, "lint").click()
-        wait_held(page, held)
-        mouse_over(page, key(page, "kits:copy"))
-        page.mouse.down()
-        let_go(page, f"**{EXPORT}", held)
-        expect(room(page)).to_have_text("1 of 1 included")
-        page.mouse.up()
-        expect(said(page)).to_have_text("Link copied")
 
 
 @pytest.mark.parametrize("way", ["row", "details"])

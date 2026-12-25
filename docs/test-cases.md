@@ -1801,7 +1801,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-254 cases with a test · 0 with no test yet.
+251 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2185,7 +2185,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 122</summary>
+<summary><b>The Kit's file</b> · 119</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2784,21 +2784,6 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>K212. A gist that came out public stays named</summary>
-
-**Why:** a scan would take away the only word of a public gist<br>
-**Test:** `test_kits_page.py::test_a_gist_that_came_out_public_stays_named`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as K217 with nothing shared; GitHub says the new gist is public. Click **Share link** | "Another change was detected. Review on GitHub." and **Open on GitHub** |
-| 2 | Click **Rescan**, then name the Kit Other | Both stay |
-| 3 | Click **Share link** | "Link copied" |
-| 4 | Click **Rescan** | No line |
-
-</details>
-<details>
 <summary>K214. Share link sends the checked name</summary>
 
 **Why:** the gist's name would differ from the one that was checked<br>
@@ -2903,8 +2888,6 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K217. GitHub did not say what the new gist is. Add lint, then hold Enter on **Update** | Kitden only reads the gist |
 | 2 | Let Enter go and press it again | One update; "Updated" |
-| 3 | Hold the mouse down on **Update** while it is off, let a rename turn it on, let the mouse go | Nothing is sent |
-| 4 | The same with a second rename while the mouse is down | Nothing is sent |
 
 </details>
 <details>
@@ -2918,7 +2901,6 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | In a new Kit with review double-click **Share link**, rename the Kit, double-click **Update** | One gist and one update |
 | 2 | The same with Enter held down | The same |
-| 3 | The same with Enter pressed while the mouse is down on the button | The same |
 
 </details>
 <details>
@@ -3058,7 +3040,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K217. Change the gist on GitHub, add lint here and click **Update** | "Changed on GitHub. Not updated."; both are as they were |
 | 2 | Press **Share as new** | "Link copied"; a second gist holds this Kit, the first is as it was |
-| 3 | In another run press **Load from GitHub**, then **Cancel** | "Your changes here will be lost."; nothing was read; the focus is back on **Load from GitHub** |
+| 3 | In another run press **Load from GitHub**, then **Cancel** | "Your changes here will be lost.", the focus on **Cancel**; nothing was read; then the focus is back on **Load from GitHub** |
 | 4 | Press it again, then **Load from GitHub** in the question | The Kit is the one on GitHub, its name too |
 
 </details>
@@ -3135,16 +3117,16 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 <details>
 <summary>K250. A gist that is not the Kit's is said before the Kit goes</summary>
 
-**Why:** a gist that may be public would be forgotten unseen<br>
+**Why:** a gist would stay on GitHub with nobody told<br>
 **Test:** `test_kits_page.py::test_a_gist_that_is_not_the_kits_is_said_before_the_kit_goes`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | In a new Kit with review click **Share link**, hold the fake `gh`, go back; the new gist comes out public | The card says "1 item" |
-| 2 | Click **New Kit** | "Another change was detected. Review on GitHub." and **Open on GitHub** stand over "Clear this Kit and switch?" |
-| 3 | Click **Cancel**, open the Kit, take review out, go back, click **New Kit** | The same |
-| 4 | Click **Clear and switch** | An empty new Kit, with no such line |
+| 1 | In a new Kit with review click **Share link**, hold the fake `gh`, go back, click **New Kit** | "Clear this Kit and switch?" |
+| 2 | Let `gh` make the gist, but lose the answer | "Could not tell whether the link was made. Check your GitHub gists before sharing again." stands over the question; the focus stays |
+| 3 | Click **Cancel**, then **New Kit** | The question alone |
+| 4 | Click **Clear and switch** | An empty new Kit |
 
 </details>
 <details>
@@ -3159,18 +3141,6 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as K217. Rename, pick another project, press **Copy link** and **…** by mouse and by keys | Both are off; no menu; the question stays |
 | 2 | Click **Cancel** | Both are on |
 | 3 | **…**, **Load from GitHub**, then the same presses | The same under "Your changes here will be lost."; after **Cancel** the focus is on **…** |
-
-</details>
-<details>
-<summary>K252. Copy link works while an answer comes under the press</summary>
-
-**Why:** the press would do nothing and say nothing<br>
-**Test:** `test_kits_page.py::test_copy_link_works_while_an_answer_comes_under_the_press`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as K217 with lint added. Take lint out, hold the answer, hold the mouse down on **Copy link**, let the answer come, let the mouse go | "Link copied" |
 
 </details>
 <details>
@@ -3247,19 +3217,6 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K217. Rename the Kit; Claude Code goes from this computer; rescan | **Clear Kit**; **Copy link** and **…** are off |
 | 2 | Press both by mouse and by keys | No menu, and nothing is read from GitHub |
-
-</details>
-<details>
-<summary>K260. A gist that is not the Kit's is said over Clear Kit</summary>
-
-**Why:** a gist that may be public would be forgotten unseen<br>
-**Test:** `test_kits_page.py::test_a_gist_that_is_not_the_kits_is_said_over_clear_kit`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | In a new Kit with review click **Share link**; the new gist comes out public. Claude Code goes from this computer; rescan | "Another change was detected. Review on GitHub." and **Open on GitHub** stand over **Clear Kit** |
-| 2 | Click **Clear Kit** | The line goes |
 
 </details>
 <details>

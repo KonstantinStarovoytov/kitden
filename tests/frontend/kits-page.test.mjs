@@ -505,6 +505,9 @@ test('Load from GitHub asks only when there is unsent work', async (t) => {
   await it.press('kit:cancel');
   assert.deepEqual([reads(), asks(), it.kit.session.name], [1, false, 'Other']);
   it.kit.load();
+  it.find('kit:load').listeners.click({ detail: 2 }); // the second click of a double click
+  await it.settle();
+  assert.deepEqual([reads(), asks()], [1, true]);
   await it.press('kit:load');
   await it.settle();
   assert.deepEqual([reads(), asks(), it.kit.session.name], [2, false, 'Team Kit']);
@@ -578,16 +581,7 @@ test('the reason of a skill that never left its row stays, and Local copy differ
   assert.deepEqual(it.words(), ['other:lint', `${KEPT} · Local copy differs`]);
 });
 
-test("a gist that is not the Kit's is said in the foot also with no item and no row", async (t) => {
-  const it = await readyToShare(t);
-  const said = 'Another change was detected. Review on GitHub.';
-  await it.press('kits:link');
-  await it.answer({ refused: 502, detail: said, state: 'race', link: 'https://gist.github.com/someone/fedcba9876543210fedc' });
-  await it.press('kits:row:other:lint');
-  await it.read([]);
-  assert.deepEqual([it.rows(), it.kit.session.items], [[], []]);
-  assert.deepEqual([it.text().includes(said), it.shown('kits:open-gist')], [true, true]);
-});
+const UNSURE = 'Could not tell whether the link was made. Check your GitHub gists before sharing again.';
 
 // lint in a new Kit, its file there; `answer(data)` answers the next Share link.
 async function readyToShare(t) {
@@ -605,9 +599,9 @@ async function readyToShare(t) {
   return it;
 }
 
-test("a gist that is not the Kit's is said over Clear this Kit and switch?, also when the answer comes late", async (t) => {
+test('what a share left to say is said once over Clear this Kit and switch?, also when the answer comes late', async (t) => {
   const it = await readyToShare(t);
-  const said = 'Another change was detected. Review on GitHub.';
+  const said = 'This gist is public or in another account.';
   const link = 'https://gist.github.com/someone/fedcba9876543210fedc';
   const question = () => ['Clear this Kit and switch?', said].map((words) => it.text().includes(words));
   await it.press('kits:link');
@@ -617,20 +611,59 @@ test("a gist that is not the Kit's is said over Clear this Kit and switch?, also
   await it.answer({ refused: 502, detail: said, state: 'race', link });
   assert.deepEqual([question(), it.find('kit:open-gist').href], [[true, true], link]);
   await it.press('kit:cancel');
-  // The card has no new words.
-  assert.equal(it.text().includes(said), false);
   await it.press('kits:new');
-  assert.deepEqual(question(), [true, true]);
-  await it.press('kit:cancel');
-  // With its one item out the Kit still stays.
-  await it.press('kits:resume');
-  await it.press('kits:row:other:lint');
-  await it.press('kits:back');
-  assert.ok(it.find('kits:resume'));
-  await it.press('kits:new');
-  assert.deepEqual(question(), [true, true]);
+  assert.deepEqual(question(), [true, false]);
   await it.press('kit:switch');
-  assert.deepEqual([question(), it.find('kits:resume')], [[false, false], undefined]);
+  assert.equal(it.find('kits:resume'), undefined);
+});
+
+test('a lost share keeps a Kit with nothing in it until its line was seen', async (t) => {
+  for (const seen of [false, true]) {
+    await t.test(seen ? 'seen' : 'not seen', async (t) => {
+      const it = await readyToShare(t);
+      await it.press('kits:link');
+      if (!seen) await it.press('kits:back');
+      await it.answer({ refused: 502, detail: UNSURE, state: 'unsure' });
+      assert.equal(it.text().includes(UNSURE), seen);
+      if (seen) await it.press('kits:back');
+      it.kit.session.clear();
+      await it.press('kits:new');
+      assert.equal(it.text().includes(UNSURE), !seen);
+      if (!seen) await it.press('kit:switch');
+      assert.deepEqual([it.text().includes(UNSURE), it.kit.session.items], [false, []]);
+    });
+  }
+});
+
+test('a press that began while its button was off, and the second click of a double click, send nothing', async (t) => {
+  const it = await readyToShare(t);
+  const sent = () => it.sent.filter(([path]) => path === '/api/kits/link').length;
+  const click = async (detail) => {
+    it.find('kits:link').listeners.click({ detail });
+    await it.settle();
+  };
+  const down = () => it.find('kits:link').listeners.pointerdown();
+  // The file is still being made as the mouse goes down.
+  it.kit.session.read();
+  updateBuilder(it.kit);
+  assert.equal(it.find('kits:link').attributes['aria-disabled'], 'true');
+  down();
+  await it.kit.session.ask();
+  assert.equal(it.find('kits:link').attributes['aria-disabled'], undefined);
+  await click(1);
+  assert.equal(sent(), 0);
+  // A share that ended at once, with no clear end, under a double click.
+  down();
+  await click(1);
+  await it.answer({ refused: 502, detail: UNSURE, state: 'unsure' });
+  assert.equal(it.find('kits:link').attributes['aria-disabled'], undefined);
+  down();
+  await click(2);
+  assert.equal(sent(), 1);
+  // A click with no start of its own, as a screen reader's.
+  await click(0);
+  assert.equal(sent(), 2);
+  await it.settle();
 });
 
 test('only the pressed button is busy', async (t) => {
