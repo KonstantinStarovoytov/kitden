@@ -1,6 +1,6 @@
 # Kitden roadmap
 
-Last updated: 2026-12-25
+Last updated: 2026-12-26
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
@@ -11,6 +11,9 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 - **Update or delete a Kit you shared:** **Update** changes the same gist, so its link stays.
   **Delete…** removes the gist.
+
+### 2.1.1
+
 - **The Library is one map:** the List is gone. Old links open the map, with the same item open.
   Compare two clients on the map, and build a Kit on the Kits page (#412).
 - **A link to one Library item:** the Library map keeps the open item in the address, so a reload, Back
