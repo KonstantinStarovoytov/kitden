@@ -125,6 +125,12 @@ export function updateRow(kit) {
   else if (!kit.shown.away) kit.shown.redraw();
 }
 
+// A press that reaches GitHub is out: a catalog takes no choice now, so it closes. The button pressed
+// has the focus (kits-builder.js begins).
+export function closeCatalog(kit) {
+  if (kit.shown?.away) closeRow(kit);
+}
+
 // The item, the Kit or its screen went: its Details close, and so does the catalog opened from them.
 // Focus goes back to the page only when it was in the panel.
 export function closeRow(kit) {

@@ -68,7 +68,8 @@ function once(now) {
   const click = (detail = 1) => tell('click', { detail });
   return {
     did, click,
-    down: () => tell('pointerdown', { button: 0 }),
+    down: (button = 0) => tell('pointerdown', { button }),
+    space: () => tell('keydown', { key: ' ', repeat: false, preventDefault() {} }),
     key: (repeat = false) => {
       let stopped = false;
       tell('keydown', { key: 'Enter', repeat, preventDefault() { stopped = true; } });
@@ -147,4 +148,95 @@ test('a key pressed while the mouse button is down: one press, also when the fir
   it.down();
   it.click(1);
   assert.deepEqual(it.did, ['check', 'update']);
+});
+
+test('a press start with no click does not stay: the next click with no start acts', async () => {
+  let now = 'check';
+  const it = once(() => now);
+  // The mouse let go elsewhere.
+  heard.pointerdown({ button: 0 });
+  it.down();
+  now = 'update';
+  heard.pointerup({});
+  await later();
+  it.click();
+  // A right click.
+  it.down(2);
+  now = 'share';
+  it.click();
+  // Space pressed here and let go elsewhere.
+  it.space();
+  now = 'open';
+  heard.keyup({ key: ' ' });
+  await later();
+  it.click(0);
+  assert.deepEqual(it.did, ['update', 'share', 'open']);
+});
+
+test('a click with no start acts also after a press by a key', () => {
+  const it = once(() => 'check');
+  it.key();
+  it.click(1);
+  assert.deepEqual(it.did, ['check', 'check']);
+});
+
+test('a key let go elsewhere does not end the start of a mouse press', async () => {
+  let now = 'check';
+  const it = once(() => now);
+  heard.pointerdown({ button: 0 });
+  it.down();
+  heard.keyup({ key: 'Enter' });
+  await later();
+  now = 'update';
+  heard.pointerup({});
+  it.click();
+  assert.deepEqual(it.did, []);
+  await later();
+});
+
+test('a window that loses the focus under a held mouse does not end the start of its press', async () => {
+  let now = 'check';
+  const it = once(() => now);
+  heard.pointerdown({ button: 0 });
+  it.down();
+  heard.blur();
+  await later();
+  now = 'update';
+  heard.pointerup({});
+  it.click();
+  assert.deepEqual(it.did, []);
+  await later();
+});
+
+test('the end of a press leaves alone a press that began before its timer ran', async () => {
+  for (const [first, second, up] of [['space', 'space', () => heard.keyup({ key: ' ' })], ['down', 'down', () => heard.pointerup({})]]) {
+    let now = 'check';
+    const other = once(() => 'other');
+    const it = once(() => now);
+    if (first === 'down') heard.pointerdown({ button: 0 });
+    other[first]();
+    up();
+    // A browser may give the next input before a timer that is due.
+    if (first === 'down') heard.pointerdown({ button: 0 });
+    it[second]();
+    await later();
+    now = 'update';
+    up();
+    it.click(first === 'down' ? 1 : 0);
+    assert.deepEqual(it.did, [], first);
+    await later();
+  }
+});
+
+test('one key let go does not end the press of another', async () => {
+  let now = 'check';
+  const it = once(() => now);
+  it.space();
+  heard.keyup({ key: 'Enter' });
+  await later();
+  now = 'update';
+  heard.keyup({ key: ' ' });
+  it.click(0);
+  assert.deepEqual(it.did, []);
+  await later();
 });

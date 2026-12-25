@@ -421,7 +421,8 @@ export function footWords(kit, done) {
     const row = session.attempt()?.at.get(blocked)?.row;
     return row ? rowCannotSend(row) : "";
   }
-  if (saver.adrift || !saver.saved || session.kit === null) return "";
+  // GitHub may have another one after an update that is not certain.
+  if (saver.adrift || saver.pending?.kind === "update" || !saver.saved || session.kit === null) return "";
   if (isSaved(kit)) return done || (allIn(kit) ? NO_LOCAL : SHARED);
   const sameName = session.named !== null && describe(session.named) === saver.saved.description;
   return session.asShared && sameName ? OTHER_FORM : "";

@@ -17,14 +17,27 @@ export const pressesOnce = (node) => node.addEventListener("keydown", (event) =>
   if (event.repeat && ["Enter", " "].includes(event.key)) event.preventDefault();
 });
 
+// What to do once the mouse button, or the key, is up and its click has run (startPresses). The next
+// press may begin before the timer runs: only what waited at the release ends.
+const ends = { mouse: [], Enter: [], " ": [] };
+const finish = (what) => {
+  const over = ends[what].splice(0);
+  if (over.length) setTimeout(() => { for (const end of over) end(); }, 0);
+};
+
 // What `read()` gave when the press on `node` began: ask once, at its click. Undefined when no start
-// was heard (a screen reader's click).
+// was heard (a screen reader's click). A press let go elsewhere has no click: its start goes too.
 export function atPressStart(node, read) {
   let from;
-  const start = () => { from = read(); };
-  node.addEventListener("pointerdown", start);
+  let presses = 0;
+  const start = (what) => {
+    const mine = ++presses;
+    from = read();
+    ends[what].push(() => { if (mine === presses) from = undefined; });
+  };
+  node.addEventListener("pointerdown", (event) => { if (!event?.button) start("mouse"); });
   node.addEventListener("keydown", (event) => {
-    if (["Enter", " "].includes(event.key) && !event.repeat) start();
+    if (["Enter", " "].includes(event.key) && !event.repeat) start(event.key);
   });
   return () => {
     const began = from;
@@ -39,13 +52,24 @@ export function atPressStart(node, read) {
 // which a key pressed the node.
 export function actOnce(node, stands, act) {
   const startedOn = atPressStart(node, stands);
+  let held = null; // the mouse press on the node whose button is down
   let spent = false;
-  node.addEventListener("pointerdown", () => { spent = false; });
+  node.addEventListener("pointerdown", (event) => {
+    spent = false;
+    if (event?.button) return;
+    const mine = {};
+    held = mine;
+    ends.mouse.push(() => {
+      if (held !== mine) return;
+      held = null;
+      spent = false;
+    });
+  });
   node.addEventListener("click", (event) => {
     const began = startedOn();
     const now = stands();
     if (event.detail && spent) return;
-    if (!event.detail) spent = true;
+    if (!event.detail) spent = held !== null;
     if (event.detail > 1 || now === null || (began !== undefined && began !== now)) return;
     act();
   });
@@ -64,9 +88,15 @@ export function startPresses(root = window) {
     }, 0);
   };
   root.addEventListener("pointerdown", (event) => { if (event.button === 0) pressed = true; }, true);
-  root.addEventListener("pointerup", over, true);
-  root.addEventListener("pointercancel", over, true);
+  // The button is up. Not when the window only lost the focus: a click may still come.
+  const up = () => {
+    finish("mouse");
+    over();
+  };
+  root.addEventListener("pointerup", up, true);
+  root.addEventListener("pointercancel", up, true);
   // A release outside the window may not be heard: the pointer then comes back with no button down.
-  root.addEventListener("pointermove", (event) => { if (!event.buttons) over(); }, true);
+  root.addEventListener("pointermove", (event) => { if (!event.buttons) up(); }, true);
   root.addEventListener("blur", over);
+  root.addEventListener("keyup", (event) => { if (["Enter", " "].includes(event.key)) finish(event.key); }, true);
 }

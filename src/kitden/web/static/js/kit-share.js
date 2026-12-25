@@ -172,7 +172,8 @@ export function shareState(answer, base = 0) {
 // A pick that was shared has a stored row, `{ row, files, data }`: its row in the base, whether it went
 // as files, and that row's content. It goes back to that row, as a kept item, when a current answer
 // leaves it out or has it in the other form, and when Include files goes off. The file is then asked
-// for again, and one without it is never offered. Only the person makes a pick of it again.
+// for again, and one without it is never offered. Only the person makes a pick of it again. Why it
+// went back (`why`) stays until the next base, or until the item is taken out.
 export function shareSession({ show, rows = () => {}, post = postJson }) {
   let project = "";
   let client = "";
@@ -316,7 +317,8 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
       if (frozen || !isIn(item)) return false;
       if (picked.has(item)) unpick(item);
       else {
-        kept.set(item, { ...kept.get(item), in: false });
+        const { why, ...row } = kept.get(item);
+        kept.set(item, { ...row, in: false });
         refused.delete(item);
       }
       changed();
@@ -410,8 +412,6 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     fetch: () => !frozen && ask(true),
     take,
     read() {
-      // Why a pick went back was true of the setup before.
-      kept = new Map([...kept].map(([item, { why, ...row }]) => [item, row]));
       if (!last) return;
       if (last.state === "loading") late = true;
       else if (["doc", "none"].includes(last.state) && !last.stale) say({ ...last, stale: true });

@@ -683,6 +683,16 @@ test('adrift there is unsent work also with the saved bytes, and no Check, Updat
   assert.deepEqual([found.saver.adrift, found.can().check, found.can().unsent, found.view().message], [true, false, true, W.KIT_CHANGED_THERE]);
 });
 
+test('while an update is not certain the foot never says No local changes', async () => {
+  const it = await shared(['a']);
+  await it.rename('Other');
+  it.saver.update();
+  await it.reply(null);
+  // GitHub may have the other name.
+  await it.rename('Team');
+  assert.deepEqual([it.view().message, it.foot(), it.can().unsent], [W.UPDATE_UNSURE, '', true]);
+});
+
 test('a failed Open again and a failed Share as new Kit leave both', async () => {
   const it = await given();
   it.saver.keepEditing();
@@ -1040,6 +1050,35 @@ test('a refused clipboard says Could not copy, with Copy again, which only copie
   await it.add('b');
   await it.saver.copyLink();
   assert.deepEqual([it.view().message, it.copied.at(-1)], ['Link to shared version copied', address(ID)]);
+});
+
+test('a clipboard that throws at once says Could not copy', async () => {
+  const it = await started(['a']);
+  it.clipboard = () => { throw new TypeError('no clipboard'); };
+  await it.share();
+  assert.deepEqual([it.view().message, it.view().acts, it.saver.saved.id], ['Could not copy', [COPY_AGAIN], ID]);
+  assert.equal(await it.saver.copyLink(), false);
+});
+
+test("a refusal whose link is not a gist's address offers no Open on GitHub", async () => {
+  for (const link of ['https://gist.example.com/someone/0123456789abcdef0123', 'javascript:alert(1)', 7]) {
+    const it = await started(['a']);
+    it.saver.share();
+    await it.reply(no('race', 'Another change was detected. Review on GitHub.', { link }));
+    assert.deepEqual([it.view().message, it.view().acts, it.saver.openLink], ['Another change was detected. Review on GitHub.', [], null]);
+  }
+});
+
+test('a "busy" or "limit" sentence goes at the next change', async () => {
+  for (const state of ['busy', 'limit']) {
+    const it = await shared(['a']);
+    await it.add('b');
+    it.saver.update();
+    await it.reply(no(state, 'Not now.'));
+    assert.equal(it.view().message, 'Not now.');
+    await it.rename('Other');
+    assert.deepEqual(it.view(), { message: '', error: false, acts: [], help: null }, state);
+  }
 });
 
 test('a copied sign-in command says what to do; a refused one opens Details', async () => {

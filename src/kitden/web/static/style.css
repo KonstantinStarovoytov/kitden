@@ -1194,7 +1194,7 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 .seg.sm { justify-self: start; }
 .seg.sm button { padding: 3px 8px; font-size: 11px; }
 .add-list { display: flex; flex-direction: column; gap: 8px; }
-.kit-say { margin: 0; }
+.kit-say { margin: 0; overflow-wrap: anywhere; }
 /* A file or an answer the panel cannot use: the Add forms' error tone. */
 .kit-say.error, .kit-room-line.error { color: var(--lamp-warn); }
 /* What a check said of an opened Kit's row (kits.js resultBlock). */
@@ -1865,7 +1865,9 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 /* A row reached by Tab stops clear of the top bar and of the foot (--kit-foot: kits-builder.js). */
 .kit-mirror :is(button, summary, a) { scroll-margin-block: 76px calc(var(--kit-foot, 60px) + 28px); }
 /* The Kit's name is the title, edited in place, with Copy link and "…" by it; the line under it is always there. */
-.kits-name { flex-wrap: nowrap; justify-content: flex-start; gap: 6px 12px; max-width: 720px; margin-bottom: 0; }
+.kits-name { flex-wrap: nowrap; justify-content: flex-start; gap: 6px 12px; margin-bottom: 0; }
+.kits-name.shared { max-width: 720px; }
+.kits-links [aria-disabled="true"] { cursor: default; opacity: .5; }
 .kits-links { flex: none; display: flex; align-items: center; gap: 8px; }
 .kits-links > .ctx-tagbox { z-index: 2; }
 .kits-links .chat-tag { display: grid; place-items: center; width: 28px; height: 28px; margin: 0; padding: 0; }
@@ -1880,6 +1882,8 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kits-name input { margin: 0 0 0 -7px; padding: 0 6px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; transition: border-color var(--t-fast) ease, background-color var(--t-fast) ease; }
 .kits-name input:hover { border-color: var(--wire); }
 .kits-name input:focus { border-color: var(--wire-strong); background: var(--panel); }
+/* Open again reads: the name is held. It dims as the rows do. */
+.kits-name input:read-only { color: var(--ink-3); cursor: default; transition: color 200ms ease 300ms; }
 .kits-name-why { min-height: 18px; margin: 0 0 4px; color: var(--lamp-warn); font-size: 12px; line-height: 18px; }
 /* The line under a row, kept while it says nothing: what the answer says stands under the Kit's cell. */
 .kit-row-note { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr); min-height: 16px; margin: -4px 0 0; font-size: 11px; line-height: 16px; }
@@ -1969,7 +1973,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-row-part > .fold, .kit-row-part > .tech, .kit-row-part > .kit-texts { justify-self: stretch; min-width: 0; }
 .kit-texts { display: grid; gap: 4px; }
 .kit-more > .kit-texts { display: contents; }
-.kit-room-line { flex: 1; min-width: 0; margin: 0; font-size: 12px; }
+.kit-room-line { flex: 1; min-width: 0; margin: 0; font-size: 12px; overflow-wrap: anywhere; }
 /* Where the foot is narrow (also beside open Details) it has two rows: the count line and Select all,
    then what acts on the file. */
 @container kit-foot (max-width: 639.98px) {

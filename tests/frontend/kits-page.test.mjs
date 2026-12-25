@@ -217,7 +217,10 @@ async function keptKit(t, rows, names = ['lint', 'tidy']) {
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     const path = url.split('?')[0];
     if (options?.method === 'POST') it.sent.push([path, JSON.parse(options.body)]);
-    return { ok: path in answers, status: path in answers ? 200 : 404, json: async () => answers[path] };
+    const got = await answers[path];
+    // `refused`: the status of a refusal.
+    const status = got?.refused || (path in answers ? 200 : 404);
+    return { ok: status === 200, status, json: async () => got };
   });
   t.mock.method(Object, 'assign', (to, ...from) => {
     const made = assign(to, ...from);
@@ -505,6 +508,68 @@ test('Open again asks only when there is unsent work', async (t) => {
   await it.settle();
   assert.deepEqual([reads(), asks(), it.kit.session.name], [2, false, 'Team Kit']);
   await wait();
+});
+
+// lint in a new Kit, its file there; `answer(data)` answers the next Share link.
+async function readyToShare(t) {
+  const it = await keptKit(t, []);
+  it.wait = () => new Promise((resolve) => { setTimeout(resolve, 350); });
+  it.answers['/api/kits/export'] = { kit: 'FILE', shared: [{ item: 's-lint', label: null, at: 1 }], packed: [], excluded: [], kept: [], package: false };
+  await it.press('kits:row:other:lint');
+  await it.wait();
+  it.answers['/api/kits/link'] = new Promise((resolve) => {
+    it.answer = async (data) => {
+      resolve(data);
+      await it.settle();
+      await it.settle();
+    };
+  });
+  return it;
+}
+
+test("a gist that is not the Kit's is said over Clear this Kit and switch?, also when the answer comes late", async (t) => {
+  const it = await readyToShare(t);
+  const said = 'Another change was detected. Review on GitHub.';
+  const link = 'https://gist.github.com/someone/fedcba9876543210fedc';
+  const question = () => ['Clear this Kit and switch?', said].map((words) => it.text().includes(words));
+  await it.press('kits:link');
+  await it.press('kits:back');
+  await it.press('kits:new');
+  assert.deepEqual(question(), [true, false]);
+  await it.answer({ refused: 502, detail: said, state: 'race', link });
+  assert.deepEqual([question(), it.find('kit:open-gist').href], [[true, true], link]);
+  await it.press('kit:cancel');
+  // The card has no new words.
+  assert.equal(it.text().includes(said), false);
+  await it.press('kits:new');
+  assert.deepEqual(question(), [true, true]);
+  await it.press('kit:cancel');
+  // With its one item out the Kit still stays.
+  await it.press('kits:resume');
+  await it.press('kits:row:other:lint');
+  await it.press('kits:back');
+  assert.ok(it.find('kits:resume'));
+  await it.press('kits:new');
+  assert.deepEqual(question(), [true, true]);
+  await it.press('kit:switch');
+  assert.deepEqual([question(), it.find('kits:resume')], [[false, false], undefined]);
+});
+
+test('only the pressed button is busy', async (t) => {
+  const it = await readyToShare(t);
+  const busy = () => ['kits:link', 'kits:share-new', 'kits:open-again', 'kits:read-again'].filter((key) => it.find(key).classList.contains('busy'));
+  await it.press('kits:link');
+  assert.deepEqual(busy(), ['kits:link']);
+  await it.answer({ refused: 409, detail: 'The GitHub account changed.', state: 'account', now: 2 });
+  assert.deepEqual([busy(), it.shown('kits:share-new')], [[], true]);
+  let end;
+  it.answers['/api/kits/link'] = new Promise((resolve) => { end = resolve; });
+  await it.press('kits:share-new');
+  assert.deepEqual(busy(), ['kits:share-new']);
+  end({ refused: 502, detail: 'GitHub did not answer.', state: 'no_answer' });
+  await it.settle();
+  await it.settle();
+  assert.deepEqual(busy(), []);
 });
 
 test('the page puts a gist in as text and an address only, and offers no link in the demo', () => {

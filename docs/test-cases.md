@@ -1801,7 +1801,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-248 cases with a test · 0 with no test yet.
+255 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2185,7 +2185,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 116</summary>
+<summary><b>The Kit's file</b> · 123</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2840,15 +2840,15 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>K218. An item left out keeps Update off</summary>
+<summary>K218. A Kit shared without one of its items</summary>
 
-**Why:** Update would seem to send an item that stays behind<br>
+**Why:** the item left out would look sent<br>
 **Test:** `test_kits_page.py::test_a_partial_share_keeps_update_off`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K217, with a private skill beside review. Click **Share link** | "1 of 2 included · Shared"; **Update** is off |
+| 1 | Setup as K217, with a private skill beside review. Click **Share link** | "1 of 2 included · Shared"; **Update** is off, as the file is the same |
 | 2 | Click **Kits** | The card says "Changes not sent" |
 | 3 | Click **Codex** | "Clear this Kit and switch?" |
 
@@ -2944,7 +2944,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K217 with review, and lint as files, shared. Delete lint's folder and rescan | lint stands under "Kept from this Kit": "Kept as shared · Not in this project and client", without the reason after one more read; the focus went with it |
+| 1 | Setup as K217 with review, and lint as files, shared. Delete lint's folder and rescan | lint stands under "Kept from this Kit": "Kept as shared · Not in this project and client"; the focus went with it. The reason stays after another scan |
 | 2 | Click its words | Its Details show its text |
 | 3 | Rename the Kit and click **Update** | The gist has the new name, and lint as it was |
 
@@ -3140,7 +3140,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K217. Rename, press **Open again** and yes, hold the fake `gh`, and type in the title | Nothing changes; the focus stays in the title |
+| 1 | Setup as K217. Rename, press **Open again** and yes, hold the fake `gh`, and type in the title | Nothing changes; the title is dim; the focus stays in the title |
 | 2 | Let `gh` answer, then type | The title has the saved name, and takes the letters |
 
 </details>
@@ -3198,6 +3198,98 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K236 in a window 390 px wide | "Kept as shared · Local copy differs" is whole |
 | 2 | Open **…** with a short name and a long one, 390 and 1280 px wide | The menu is in the window; nothing scrolls sideways |
+
+</details>
+<details>
+<summary>K250. A gist that is not the Kit's is said before the Kit goes</summary>
+
+**Why:** a gist that may be public would be forgotten unseen<br>
+**Test:** `test_kits_page.py::test_a_gist_that_is_not_the_kits_is_said_before_the_kit_goes`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In a new Kit with review click **Share link**, hold the fake `gh`, go back; the new gist comes out public | The card says "1 item" |
+| 2 | Click **New Kit** | "Another change was detected. Review on GitHub." and **Open on GitHub** stand over "Clear this Kit and switch?" |
+| 3 | Click **Cancel**, open the Kit, take review out, go back, click **New Kit** | The same |
+| 4 | Click **Clear and switch** | An empty new Kit, with no such line |
+
+</details>
+<details>
+<summary>K251. The head waits while a question stands</summary>
+
+**Why:** a press there would drop the question, or say nothing<br>
+**Test:** `test_kits_page.py::test_the_head_waits_while_a_question_stands`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217. Rename, pick another project, press **Copy link** and **…** by mouse and by keys | Both are off; no menu; the question stays |
+| 2 | Click **Cancel** | Both are on |
+| 3 | **…**, **Open again**, then the same presses | The same under "Your changes here will be lost."; after **Cancel** the focus is on **…** |
+
+</details>
+<details>
+<summary>K252. Copy link works while an answer comes under the press</summary>
+
+**Why:** the press would do nothing and say nothing<br>
+**Test:** `test_kits_page.py::test_copy_link_works_while_an_answer_comes_under_the_press`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217 with lint added. Take lint out, hold the answer, hold the mouse down on **Copy link**, let the answer come, let the mouse go | "Link copied" |
+
+</details>
+<details>
+<summary>K253. An open catalog closes when a share begins</summary>
+
+**Why:** a public copy chosen then would be dropped with no word<br>
+**Test:** `test_kits_page.py::test_an_open_catalog_closes_when_a_share_begins`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In a new Kit with review and the private skill open **Choose a public copy…** from its row, then click **Share link** | The catalog closes; the focus is on **Share link** |
+| 2 | The same from its Details | The same |
+
+</details>
+<details>
+<summary>K254. Cancel after a mouse press gives the focus back</summary>
+
+**Why:** in Safari the focus would be lost<br>
+**Test:** `test_kits_page.py::test_cancel_after_a_mouse_press_gives_the_focus_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K230. Click **Open again**, then **Cancel** | The focus is on **Open again** |
+
+</details>
+<details>
+<summary>K255. A new Kit's long name has the page's width</summary>
+
+**Why:** the title would be cut with room beside it<br>
+**Test:** `test_kits_page.py::test_a_new_kits_long_name_has_the_pages_width`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In a new Kit with review type a name of 57 letters, in a window 1280 px wide | It is whole |
+| 2 | Click **Share link** | It ends over the Kit's column |
+
+</details>
+<details>
+<summary>K256. A long skill name wraps in the foot of a narrow window</summary>
+
+**Why:** the reason would run out of the window<br>
+**Test:** `test_kits_page.py::test_a_long_skill_name_wraps_in_the_foot_of_a_narrow_window`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In a window 390 px wide share a skill whose name is 54 letters with no hyphen; the server refuses it | "… cannot be sent. Take it out." is whole |
+| 2 | Rename the Kit | The count line says it, whole |
 
 </details>
 <details>
@@ -3273,7 +3365,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K215, the focus on lint's cell. This computer's lint goes in too | The focus goes to the kept lint under "Kept from this Kit", and nowhere else on its way |
+| 1 | Setup as K215, the focus on lint's cell. This computer's lint goes in too (by the test: no press does it) | The focus goes to the kept lint under "Kept from this Kit", and nowhere else on its way |
 
 </details>
 <details>

@@ -317,9 +317,12 @@ the amber warning and the reason on its row.
 
 A press on **Open again** or **Share as new Kit** keeps its button there, busy, until the answer.
 **Keep editing** gives its focus to **Open again**. **Open again** asks "Your changes here will be
-lost." in the place of the rows when something is not sent; **Cancel** gives the focus back.
+lost." in the place of the rows when something is not sent; **Cancel** gives the focus back. The title
+is held and dim while it reads. While a question stands in the place of the rows, **Copy link** and "…"
+are off. An open catalog closes when a press that reaches GitHub begins.
 
-A change that would lose work asks "Clear this Kit and switch?" in the page's place; a Kit
+A change that would lose work asks "Clear this Kit and switch?" in the page's place. A gist that was
+made, or may have been, but is not the Kit's is said over it, with **Open on GitHub**. A Kit
 whose project or client is gone offers only **Clear Kit**.
 
 ### An opened Kit

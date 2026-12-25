@@ -19,6 +19,8 @@
 //   drawn: before -> now), marks (each item's mark, by its id: kit-build.js rowMark), differs
 //   (how this computer's copy differs from a kept item, by its id: kit-build.js differsWords), drawn,
 //   built }.
+// The page also sets `asked`: a question stands in the place of the rows, and the head's buttons are
+// off. `by`: the focus key of the press whose run is out, or was last: only that button shows busy.
 // `drawn` and `built` are this file's own: the groups on screen, and the nodes, made once and put
 // back at each draw. The rows are made again only for other rows, so a pick, an answer or a redraw
 // loses no focus and stops no arrow on its way. While the saver is `paused` the rows and what else
@@ -74,6 +76,12 @@ export function standing(kit, what, on, account = kit.saver.saved ? kit.saver.sa
   return JSON.stringify([what, number, account, saved?.id, saved?.revision, saved?.description, session.named, session.kit]);
 }
 
+// The same for a press that sends nothing or only reads: another name or file changes nothing for it.
+function standingLink(kit, what, on) {
+  const { number, saver: { saved } } = kit;
+  return on ? JSON.stringify([what, number, saved?.account, saved?.id]) : null;
+}
+
 // A button that acts once a press (press.js actOnce). It is never :disabled: it keeps the focus.
 export function onceButton(label, key, className, stands, act) {
   const node = button(label, null, className);
@@ -82,23 +90,35 @@ export function onceButton(label, key, className, stands, act) {
   return node;
 }
 
+// Whether the run that is out came from `press`.
+const runs = (kit, press) => kit.saver.busy !== null && kit.by === press.dataset.focus;
 const works = (press, now) => {
   press.classList.toggle("busy", now);
   press.setAttribute("aria-busy", String(now));
+};
+// The start of a run by the button `press`. Safari gives it no focus on a press: a question gives the
+// focus back to here.
+const begins = (kit, press) => {
+  kit.by = press.dataset.focus;
+  press.focus({ preventScroll: true });
 };
 
 // The Kit's file is there and may go.
 const ready = (kit) => kit.session.kit !== null && !waits(kit);
 
 // "…" by Copy link: the ways to the Kit's gist. An uncertain update has only its own ways out
-// (kit-saved.js viewOf).
+// (kit-saved.js viewOf). Gives the box and `turn(off)`.
 function moreMenu(kit) {
   const { saver } = kit;
   const opens = () => canOpenAgain(kit) && saver.pending?.kind !== "update";
   const rows = () => [{ id: "github", label: OPEN_GITHUB, icon: null }, ...(opens() ? [{ id: "open", label: OPEN_AGAIN, icon: null }] : [])];
   const pick = (id) => {
+    if (kit.asked) return;
     if (id === "github") window.open(gistLink(saver.saved.link), "_blank", "noopener,noreferrer");
-    else if (opens()) kit.openAgain();
+    else if (opens()) {
+      kit.by = "kits:more";
+      kit.openAgain();
+    }
   };
   const menu = chatMenu("More", rows, null, pick, "kits:more", { id: "kit-more", name: "Kit", iconOnly: "ellipsis" });
   // Enter held on "…" would go on to the first row, and open it again and again.
@@ -107,7 +127,7 @@ function moreMenu(kit) {
     event.preventDefault();
     event.stopPropagation();
   }, true);
-  return menu;
+  return { box: menu, turn: (off) => turnOff(menu.firstElementChild, off) };
 }
 
 // The way back, the title, the Kit's name, edited in place, with why it cannot be used under it, and
@@ -137,9 +157,10 @@ function headNodes(kit) {
   const title = el("h1");
   title.append(name);
   const head = el("div", "page-head kits-head kits-name");
-  const copy = onceButton(COPY_LINK, "kits:copy", "btn small", () => standing(kit, "copy", kit.saver.saved), () => kit.saver.copyLink());
+  const copy = onceButton(COPY_LINK, "kits:copy", "btn small", () => standingLink(kit, "copy", kit.saver.saved && !kit.asked), () => kit.saver.copyLink());
+  const more = moreMenu(kit);
   const links = el("div", "kits-links");
-  links.append(copy, moreMenu(kit));
+  links.append(copy, more.box);
   head.append(title, links);
   const why = el("p", "kits-name-why");
   why.setAttribute("aria-live", "polite");
@@ -149,6 +170,10 @@ function headNodes(kit) {
     fit();
     name.readOnly = kit.saver.busy === "open";
     links.hidden = !kit.saver.saved;
+    // Its buttons end over the Kit's column; a name with none has the page's width.
+    head.classList.toggle("shared", !links.hidden);
+    turnOff(copy, kit.asked);
+    more.turn(kit.asked);
     write(why, nameWords(session.name));
   };
   update();
@@ -365,24 +390,28 @@ function saidNodes(kit) {
   const get = away("cli.github.com", "kits:gh");
   get.href = GH_HELP;
   const open = away(OPEN_GITHUB, "kits:open-gist");
-  const check = onceButton(CHECK, "kits:ask-github", "btn small", () => standing(kit, "check", canCheck(kit)), () => saver.check());
-  const command = onceButton(COPY_COMMAND, "kits:command", "btn small", () => standing(kit, "command", savedView(saver).help), async () => {
+  const check = onceButton(CHECK, "kits:ask-github", "btn small", () => standingLink(kit, "check", canCheck(kit)), () => {
+    begins(kit, check);
+    return saver.check();
+  });
+  const command = onceButton(COPY_COMMAND, "kits:command", "btn small", () => standingLink(kit, "command", savedView(saver).help), async () => {
     if (!await saver.copyCommand()) more.open = true;
   });
   // A failed Open again is asked about as the first time: more may have been typed since.
-  const again = onceButton(READ_AGAIN, "kits:read-again", "btn small", () => standing(kit, "again", !running()), () => (saver.said.failed?.kind === "open" ? kit.openAgain() : saver.tryAgain()));
-  const copyAgain = onceButton(COPY_AGAIN, "kits:copy-again", "btn small", () => standing(kit, "copy", saver.saved), () => saver.copyLink());
-  const keep = onceButton(KEEP_EDITING, "kits:keep", "btn small", () => standing(kit, "keep", saver.pending?.kind === "update" && saver.checkFailed), () => saver.keepEditing());
-  const reopen = onceButton(OPEN_AGAIN, "kits:open-again", "btn small", () => standing(kit, "open", canOpenAgain(kit)), () => kit.openAgain());
+  const again = onceButton(READ_AGAIN, "kits:read-again", "btn small", () => standing(kit, "again", !running()), () => {
+    begins(kit, again);
+    return saver.said.failed?.kind === "open" ? kit.openAgain() : saver.tryAgain();
+  });
+  const copyAgain = onceButton(COPY_AGAIN, "kits:copy-again", "btn small", () => standingLink(kit, "copy", saver.saved), () => saver.copyLink());
+  const keep = onceButton(KEEP_EDITING, "kits:keep", "btn small", () => standingLink(kit, "keep", saver.pending?.kind === "update" && saver.checkFailed), () => saver.keepEditing());
+  const reopen = onceButton(OPEN_AGAIN, "kits:open-again", "btn small", () => standing(kit, "open", canOpenAgain(kit)), () => {
+    begins(kit, reopen);
+    return kit.openAgain();
+  });
   const canFresh = () => ready(kit) && canShareNew(kit);
-  let asNew = false; // the share that is out is this button's
-  const fresh = onceButton(SHARE_NEW, "kits:share-new", "btn small", () => standing(kit, "share as new", canFresh(), saver.now ?? knownAccount()), async () => {
-    asNew = true;
-    try {
-      await saver.shareAsNew();
-    } finally {
-      asNew = false;
-    }
+  const fresh = onceButton(SHARE_NEW, "kits:share-new", "btn small", () => standing(kit, "share as new", canFresh(), saver.now ?? knownAccount()), () => {
+    begins(kit, fresh);
+    return saver.shareAsNew();
   });
   // Where that press goes, when it is to another account.
   const account = el("span", "muted");
@@ -402,19 +431,18 @@ function saidNodes(kit) {
   node.append(words, acts, more);
   // Gives what is said.
   const update = () => {
-    const { saved, busy } = saver;
+    const { saved } = saver;
     const view = savedView(saver);
     write(words, view.message);
     words.classList.toggle("error", view.error);
     words.hidden = !view.message;
     get.hidden = view.help !== GH_HELP;
     // The button of a run that is out stays where it was pressed.
-    const runs = new Map([[OPEN_AGAIN, busy === "open"], [SHARE_NEW, asNew && busy === "share"]]);
     const empty = saved && !kit.session.items.length;
     for (const [act, press] of buttons) {
-      press.hidden = !(view.acts.includes(act) || (act === OPEN_AGAIN && empty) || (runs.get(act) && !press.hidden));
+      press.hidden = !(view.acts.includes(act) || (act === OPEN_AGAIN && empty) || (runs(kit, press) && !press.hidden));
     }
-    for (const [act, now] of runs) works(buttons.get(act), now);
+    for (const press of [check, again, reopen, fresh]) works(press, runs(kit, press));
     write(account, saver.now === null || fresh.hidden ? "" : ACCOUNT_NOW);
     account.hidden = !account.textContent;
     turnOff(reopen, !canOpenAgain(kit));
@@ -423,7 +451,6 @@ function saidNodes(kit) {
     if (gistLink(saver.openLink)) open.href = gistLink(saver.openLink);
     else open.removeAttribute("href");
     turnOff(check, !canCheck(kit));
-    works(check, busy === "check");
     turnOff(again, Boolean(running()));
     write(line, view.help && get.hidden ? view.help : "");
     write(where, saved ? saved.link : "");
@@ -473,11 +500,17 @@ function footNodes(kit, all) {
   const download = onceButton(DOWNLOAD, "kits:download", "btn", () => standing(kit, "download", ready(kit)), () => saveKit(session.kit, usableName(session.name)));
   download.prepend(icon("download", 14));
   const canShare = () => !saver.saved && ready(kit) && canShareNew(kit);
-  const link = onceButton(SHARE_LINK, "kits:link", "btn", () => standing(kit, "share", canShare()), () => saver.share());
+  const link = onceButton(SHARE_LINK, "kits:link", "btn", () => standing(kit, "share", canShare()), () => {
+    begins(kit, link);
+    return saver.share();
+  });
   const canSend = () => ready(kit) && canUpdate(kit);
   // With no known revision this press reads first (kit-saved.js update).
   const reads = () => saver.pending !== null || saver.saved?.revision === null;
-  const change = onceButton(UPDATE, "kits:update", "btn primary", () => standing(kit, reads() ? "check" : "update", canSend()), () => saver.update());
+  const change = onceButton(UPDATE, "kits:update", "btn primary", () => standing(kit, reads() ? "check" : "update", canSend()), () => {
+    begins(kit, change);
+    return saver.update();
+  });
   const fact = el("p", "kit-label kit-link-fact", LINK_FACT);
   link.setAttribute("aria-describedby", named(fact));
   const row = el("div", "kit-foot-row");
@@ -496,7 +529,7 @@ function footNodes(kit, all) {
 
   const update = () => {
     const { items } = session;
-    const { saved, busy, paused } = saver;
+    const { saved, paused } = saver;
     const shown = items.length ? kit.last : null;
     const failed = Boolean(shown) && shown.state === "failed";
     // The project or client may be gone (404, 409): asking again cannot help.
@@ -520,8 +553,7 @@ function footNodes(kit, all) {
     change.hidden = !saved;
     turnOff(link, !canShare());
     turnOff(change, !canSend());
-    works(link, busy === "share");
-    works(change, busy === "update" || (busy === "check" && saver.pending?.kind !== "update"));
+    for (const press of [link, change]) works(press, runs(kit, press));
     follow();
     turnOff(files, paused);
     files.setAttribute("aria-checked", String(session.files));
@@ -695,6 +727,7 @@ function bodyNodes(kit) {
 export function drawBuilder(main, kit, instead = null, asks = false) {
   if (!kit.built) kit.built = { head: headNodes(kit), said: saidNodes(kit), rows: null, grid: null, foot: null, update: null };
   const { built } = kit;
+  built.head.update();
   main.append(...built.head.nodes);
   if (instead) {
     closeRow(kit);

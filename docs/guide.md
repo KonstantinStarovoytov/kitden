@@ -419,8 +419,9 @@ from the page yet. Open **Kits**, then choose a project and a client.
   changes while you hold the mouse button down on one of them, nothing is saved or sent: press again.
 - **Kits** holds one Kit at a time. It stays while the page is open, also when you go to another
   page of Kitden. Another project, client or card asks before it clears changes you have not
-  shared. If you clear a shared Kit or reload the page, it is still in your gists on GitHub, but
-  Kitden cannot open it for editing yet: opening its link only compares.
+  shared. A reload ends the Kit: a new one is gone, and so are changes not sent. A shared Kit is then
+  still in your gists on GitHub, also after you clear it, but Kitden cannot open it for editing yet:
+  opening its link only compares.
 - **Share link** puts the same file in a secret gist in your own GitHub account, with your
   GitHub CLI (`gh`), and copies its address. The Kit's name goes to GitHub too, as the gist's
   description. Anyone with the link can read the Kit and its name. GitHub keeps every edit of a
@@ -431,8 +432,8 @@ from the page yet. Open **Kits**, then choose a project and a client.
   first; that check is a guess. Not in the demo.
 - **Update** takes the place of **Share link** once the Kit is shared. It puts the Kit as it is now
   in the same gist, so the link stays the same; **Copy link** by the name copies it again. It is on
-  when the file or the name differs from what is on GitHub, and every item you picked is in the
-  file. After an update the old text may show for a while. GitHub keeps earlier versions.
+  when the file or the name differs from what is on GitHub. Items left out are not sent. After an
+  update the old text may show for a while. GitHub keeps earlier versions.
 - **Open again**, in the **…** menu by **Copy link**, reads the Kit from GitHub and puts it in place
   of the one on the page. It asks first when you have changes that are not on GitHub.
   **Open on GitHub** there opens the gist.

@@ -2134,9 +2134,13 @@ def test_an_item_lost_in_a_rescan_stays_in_the_shared_kit(browser, linker):
         # The focus went with it.
         expect(kept).to_be_focused()
         more = key(page, "kits:more:kept:skill:lint")
-        # The reason goes at the next read of the setup, and one Rescan may be heard as two.
-        reason = r"^Kept as shared( · Not in this project and client)?$"
-        expect(more).to_have_text(re.compile(reason))
+        reason = "Kept as shared · Not in this project and client"
+        expect(more).to_have_text(reason)
+        # It is still true after another scan.
+        with page.expect_response(MAP):
+            rescan_in_place(page)
+        page.wait_for_timeout(500)
+        expect(more).to_have_text(reason)
         expect(room(page)).to_have_text("2 of 2 included · 1 as files · Shared")
         more.click()
         expect(panel(page).locator("pre")).to_contain_text("Run lint.")
@@ -2163,6 +2167,7 @@ def test_a_press_on_a_row_that_went_to_its_shared_form_takes_it_out(browser, lin
         row = add(page, "lint")
         mouse_over(page, row)
         page.mouse.down()
+        row.focus()  # a mouse press takes the focus off a button in WebKit, as in Safari
         (linker.home / ".claude/skills/lint/notes.md").write_text(TOKEN_NOTE)
         expect(words(page, "lint")).to_contain_text("Kept as shared")
         expect(update(page)).to_be_disabled()
@@ -2172,9 +2177,26 @@ def test_a_press_on_a_row_that_went_to_its_shared_form_takes_it_out(browser, lin
         expect(row).to_be_focused()
 
 
+def put_in_clipboard(page, text: str) -> None:
+    """By a press: WebKit writes the clipboard only then."""
+    page.evaluate(
+        """text => {
+          const node = document.createElement("button");
+          node.id = "writes";
+          node.style.cssText = "position: fixed; top: 0; left: 0; z-index: 999";
+          node.textContent = "write";
+          node.onclick = () => navigator.clipboard.writeText(text).then(() => node.remove());
+          document.body.append(node);
+        }""",
+        text,
+    )
+    page.locator("#writes").click()
+    expect(page.locator("#writes")).to_have_count(0)
+
+
 def test_a_share_that_ends_after_the_page_was_left_is_still_this_kit(browser, linker):
     with clipboard_tab(browser, linker.url) as page:
-        page.evaluate("navigator.clipboard.writeText('before')")
+        put_in_clipboard(page, "before")
         build(page, "review")
         slow_press(page, linker)
         page.get_by_role("link", name="Library", exact=True).click()
@@ -2191,7 +2213,7 @@ def test_a_share_that_ends_after_the_page_was_left_is_still_this_kit(browser, li
 
 def test_a_kit_cleared_while_it_is_shared_says_and_copies_nothing(browser, linker):
     with clipboard_tab(browser, linker.url) as page:
-        page.evaluate("navigator.clipboard.writeText('before')")
+        put_in_clipboard(page, "before")
         build(page, "review")
         slow_press(page, linker)
         key(page, "kits:back").click()
@@ -2360,7 +2382,6 @@ UNSURE = "Could not tell whether the update was saved."
 CHANGED = "Changed on GitHub since you opened it."
 OTHER_ACCOUNT = "A new Kit will use the current GitHub account."
 LOST = "Your changes here will be lost."
-OPEN_KIT = "/api/kits/mine/open"
 
 
 def act(page, name: str):
@@ -2404,6 +2425,11 @@ def test_a_kit_of_kept_items_alone_works_whole(browser, linker, tmp_path):
         kept = key(page, "kits:row:kept:skill:lint")
         expect(kept).to_have_attribute("aria-pressed", "true")
         expect(cells(page)).to_have_count(1)
+        # One Rescan may be heard as two reads, and the file is made again after each: until it is
+        # there the Kit counts as not sent, and Open again would ask.
+        for _ in range(2):
+            expect(room(page)).to_have_text(re.compile(r"^1 of 1 included · 1 as files · \w"))
+            page.wait_for_timeout(700)
         open_again(page)
         expect(question(page)).to_have_count(0)
         expect(room(page)).to_have_text(clean)
@@ -2429,7 +2455,8 @@ def test_a_kit_of_kept_items_alone_works_whole(browser, linker, tmp_path):
         expect(room(page)).to_have_text(clean)
         expect(key(page, "kits:name")).to_have_value("")
         # After the scan nothing here could go: lint then went back to its shared form.
-        assert {status for _, status in page.refused} == {422}
+        assert len(page.refused) == 1 and page.refused[0][0].endswith(EXPORT), page.refused
+        assert page.refused[0][1] == 422
 
 
 def test_this_computers_copy_is_sent_only_after_two_presses(browser, linker):
@@ -2630,6 +2657,7 @@ def test_a_name_cannot_be_typed_while_open_again_reads(browser, linker):
         update(page).click()
         expect(room(page)).to_contain_text("Updated")
         title.fill("Typed")
+        ink = title.evaluate("n => getComputedStyle(n).color")
         open_again(page)
         github.forget_runs()
         github.hold("facts")
@@ -2639,9 +2667,11 @@ def test_a_name_cannot_be_typed_while_open_again_reads(browser, linker):
         page.keyboard.type("more")
         expect(title).to_have_value("Typed")
         expect(title).to_have_js_property("readOnly", True)
+        expect(title).not_to_have_css("color", ink)
         expect(add(page, "lint")).to_have_attribute("aria-disabled", "true")
         github.let_go()
         expect(title).to_have_value("Saved")
+        expect(title).to_have_css("color", ink)
         expect(title).to_be_focused()
         page.keyboard.press("End")
         page.keyboard.type(" too")
@@ -2777,6 +2807,168 @@ def test_kept_words_and_the_menu_in_a_narrow_window(browser, linker):
                 expect(page.locator("#main .where-menu")).to_be_in_viewport(ratio=1)
                 fits(page)
                 page.keyboard.press("Escape")
+
+
+def test_a_gist_that_is_not_the_kits_is_said_before_the_kit_goes(browser, linker):
+    github = linker.github
+    race = "Another change was detected. Review on GitHub."
+    with clipboard_tab(browser, linker.url) as page:
+        main = page.locator("#main")
+        opens = page.get_by_role("link", name="Open on GitHub")
+        build(page, "review")
+        slow_press(page, linker)
+        github.before("facts", public=True)
+        key(page, "kits:back").click()
+        with page.expect_response(lambda r: r.url.endswith(LINK)):
+            github.let_go()
+        resume = key(page, "kits:resume")
+        expect(resume).to_have_text("Kitden Kit1 item")
+        (gist,) = github.gists
+
+        def asks() -> None:
+            key(page, "kits:new").click()
+            expect(main).to_contain_text("Clear this Kit and switch?")
+            expect(main).to_contain_text(race)
+            expect(opens).to_have_attribute("href", f"https://gist.github.com/someone/{gist}")
+            assert opens.bounding_box()["y"] < question(page).bounding_box()["y"]
+            expect(key(page, "kit:switch")).to_be_focused()
+
+        asks()
+        main.get_by_role("button", name="Cancel").click()
+        resume.click()
+        expect(said(page)).to_have_text(race)
+        add(page, "review").click()
+        key(page, "kits:back").click()
+        asks()
+        main.get_by_role("button", name="Clear and switch").click()
+        expect(key(page, "kits:name")).to_have_value("")
+        expect(main).not_to_contain_text(race)
+
+
+def test_the_head_waits_while_a_question_stands(browser, linker):
+    github = linker.github
+    with clipboard_tab(browser, linker.url) as page:
+        shared(page, "review")
+        key(page, "kits:name").fill("Team Kit")
+        github.forget_runs()
+        head = [key(page, "kits:copy"), key(page, "kits:more")]
+        cancel = page.locator("#main").get_by_role("button", name="Cancel")
+
+        def off() -> None:
+            for node in head:
+                expect(node).to_have_attribute("aria-disabled", "true")
+                mouse_over(page, node)
+                page.mouse.down()
+                page.mouse.up()
+                press(page, node)
+            page.wait_for_timeout(200)
+            expect(page.get_by_role("option")).to_have_count(0)
+
+        pick_project(page, "api")
+        expect(question(page)).to_contain_text("Clear this Kit and switch?")
+        off()
+        expect(question(page)).to_contain_text("Clear this Kit and switch?")
+        cancel.click()
+        for node in head:
+            expect(node).not_to_have_attribute("aria-disabled", "true")
+        open_again(page)
+        expect(question(page)).to_contain_text(LOST)
+        off()
+        press(page, cancel)
+        expect(key(page, "kits:more")).to_be_focused()
+        expect(key(page, "kits:name")).to_have_value("Team Kit")
+        assert github.names == []
+
+
+def test_copy_link_works_while_an_answer_comes_under_the_press(browser, linker):
+    with clipboard_tab(browser, linker.url) as page:
+        shared(page, "review")
+        add_files(page)
+        expect(said(page)).to_be_hidden()
+        held = hold(page, f"**{EXPORT}")
+        add(page, "lint").click()
+        wait_held(page, held)
+        mouse_over(page, key(page, "kits:copy"))
+        page.mouse.down()
+        let_go(page, f"**{EXPORT}", held)
+        expect(room(page)).to_have_text("1 of 1 included · No local changes")
+        page.mouse.up()
+        expect(said(page)).to_have_text("Link copied")
+
+
+@pytest.mark.parametrize("way", ["row", "details"])
+def test_an_open_catalog_closes_when_a_share_begins(browser, linker, way):
+    """No choice could be taken while the share is out."""
+    with clipboard_tab(browser, linker.url) as page:
+        build(page, "review", PRIVATE_SKILL)
+        if way == "row":
+            press(page, copy_button(page, PRIVATE_SKILL))
+        else:
+            shown = details(page, PRIVATE_SKILL)
+            press(page, shown.get_by_role("button", name="Choose a public copy…"))
+        search = panel(page).get_by_role("searchbox", name="Search catalogs")
+        expect(search).to_be_focused()
+        linker.github.hold("create")
+        share(page).click()
+        expect(panel(page)).to_have_count(0)
+        expect(share(page)).to_be_focused()
+        linker.github.let_go()
+        expect(room(page)).to_contain_text("1 of 2 included · Shared")
+
+
+def test_cancel_after_a_mouse_press_gives_the_focus_back(browser, linker):
+    """WebKit gives a button no focus on a press."""
+    github = linker.github
+    with clipboard_tab(browser, linker.url) as page:
+        shared(page, "review")
+        github.edit(only_gist(github)["id"], description="Kitden Kit: Theirs")
+        key(page, "kits:name").fill("Team Kit")
+        update(page).click()
+        expect(said(page)).to_have_text(f"{CHANGED} No changes made.")
+        act(page, "Open again").click()
+        question(page).get_by_role("button", name="Cancel").click()
+        expect(act(page, "Open again")).to_be_focused()
+
+
+def test_a_new_kits_long_name_has_the_pages_width(browser, linker):
+    with clipboard_tab(browser, linker.url) as page:
+        build(page, "review")
+        title = key(page, "kits:name")
+        title.fill("Team Kit " + "for reviews " * 4)
+        whole = "n => n.scrollWidth <= n.clientWidth"
+        assert title.evaluate("n => n.offsetWidth") > 720 and title.evaluate(whole)
+        share(page).click()
+        expect(room(page)).to_contain_text("Shared")
+        assert title.evaluate("n => n.offsetWidth") < 720
+
+
+def test_a_long_skill_name_wraps_in_the_foot_of_a_narrow_window(browser, linker):
+    name = "averylongskillname" * 3
+    write_skill(
+        linker.home / ".claude/skills" / name,
+        {"SKILL.md": f"---\nname: {name}\ndescription: Long.\n---\n"},
+    )
+    with clipboard_tab(browser, linker.url) as page:
+        page.set_viewport_size({"width": 390, "height": 844})
+        open_site(page)
+        rescan_in_place(page)
+        key(page, "kits:new").click()
+        page.get_by_role("switch", name="Include files").click()
+        add(page, name).click()
+        expect(room(page)).to_have_text("1 of 1 included · 1 as files")
+        words_of = f"{name} cannot be sent. Take it out."
+        refusal = {"detail": words_of, "state": "blocked", "row": 1, "reason": "May hold a secret"}
+        page.route(f"**{LINK}", lambda route: route.fulfill(status=422, json=refusal))
+        share(page).click()
+        whole = "n => n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight"
+        expect(said(page)).to_have_text(words_of)
+        assert said(page).evaluate(whole)
+        fits(page)
+        # After a change the count line says it.
+        key(page, "kits:name").fill("Team Kit")
+        expect(room(page)).to_contain_text(words_of)
+        assert room(page).evaluate(whole)
+        fits(page)
 
 
 def test_ten_quick_picks_send_one_export_request(page, demo):
@@ -3738,7 +3930,9 @@ FOCUS_LOG = """() => {
 
 
 def test_a_kept_item_beside_a_new_pick_moves_the_focus_once(tab, sender):
-    """Its old row still stands, for this computer's copy: the focus never goes there."""
+    """Its old row still stands, for this computer's copy: the focus never goes there. The pick
+    comes through the session: no press adds it while the kept item is on that row (a press there
+    takes the kept one out, and the group's button and Select all pass that row by)."""
     kept_kit(tab, "lint")
     here = tab.locator('#main [data-focus^="kits:row:other:"][aria-pressed="true"]')
     here.focus()
@@ -3759,8 +3953,10 @@ def test_a_kept_item_beside_a_new_pick_moves_the_focus_once(tab, sender):
 def test_a_mouse_held_through_a_read_keeps_the_focus(tab, sender, part):
     kept_kit(tab, "lint")
     here = tab.locator('#main [data-focus^="kits:row:other:"][aria-pressed="true"]')
-    mouse_over(tab, words(tab, "lint") if part == "more" else here)
+    pressed = words(tab, "lint") if part == "more" else here
+    mouse_over(tab, pressed)
     tab.mouse.down()
+    pressed.focus()  # a mouse press takes the focus off a button in WebKit, as in Safari
     shutil.rmtree(sender.home / ".claude/skills/lint")
     with tab.expect_response(MAP):
         rescan_in_place(tab)

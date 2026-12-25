@@ -16,12 +16,12 @@
 // lacks, it goes with no question.
 import { getJson, query } from "./api.js";
 import { $, $$, button, el, icon, pageWaits, plural, reportError, withFocusKey } from "./dom.js";
-import { NO_ITEMS, NOT_LISTED, nameSeed, NO_NAME, shareSession } from "./kit-share.js";
+import { gistLink, NO_ITEMS, NOT_LISTED, nameSeed, NO_NAME, OPEN_GITHUB, shareSession } from "./kit-share.js";
 import { askLine, KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
 import { buildGroups, current, quietAsk, shelfCards } from "./kit-build.js";
 import { canOpenAgain, CHANGES_LOST, compareKept, hasUnsent, kitDate, OPEN_AGAIN, savedKit } from "./kit-saved.js";
 import { drawBuilder, keptAt, keptKey, NEW_KIT, onceButton, showView, standing, updateBuilder } from "./kits-builder.js";
-import { closeRow } from "./kits-details.js";
+import { closeCatalog, closeRow } from "./kits-details.js";
 import { comparedAgain, drawOpened, dropOpened, openedKit, readOpened, syncOpened } from "./kits-opened.js";
 import { CHOOSE_PROJECT, clientPill, clientsHere, fileInput, OPEN_KIT, OPEN_LINK, readKitFile, startProject, TRY_AGAIN } from "./kits.js";
 import { fixedTasks } from "./library-tasks.js";
@@ -136,10 +136,13 @@ let asking = null;
 // The page asked by itself (another project was picked), and said so once.
 let asked = false;
 
+// A press is out, or it made a gist, or may have, that is not the Kit's (kit-saved.js `stray`): its
+// answer, or its line, would be lost with the Kit.
+const answers = ({ saver }) => saver.busy !== null || Boolean(saver.said.stray);
 // Whether the Kit is more than an empty new one: only that goes silently, whatever was pressed.
-const alive = () => Boolean(draft) && (draft.session.items.length > 0 || Boolean(draft.saver.saved) || draft.saver.busy !== null);
-// Whether something would be lost with the Kit: it asks first. While a press is out its answer would.
-const asks = () => Boolean(draft) && (hasUnsent(draft) || draft.saver.busy !== null);
+const alive = () => Boolean(draft) && (draft.session.items.length > 0 || Boolean(draft.saver.saved) || answers(draft));
+// Whether something would be lost with the Kit: it asks first.
+const asks = () => Boolean(draft) && (hasUnsent(draft) || answers(draft));
 
 function focusOn(...keys) {
   const node = keys.map((key) => withFocusKey($("#main"), key)).find(Boolean);
@@ -207,7 +210,10 @@ function drawMoved(kit, moved = null) {
 
 // What the saver of `kit` says may have changed. A pause begins with it: no file is asked for.
 function showSaved(kit) {
-  if (kit.saver.paused) kit.quiet.hold();
+  if (kit.saver.paused) {
+    kit.quiet.hold();
+    closeCatalog(kit);
+  }
   updateBuilder(kit);
   showNote(kit);
 }
@@ -236,7 +242,7 @@ function startKit(id) {
     afterClear();
     return;
   }
-  const kit = { number: ++kits, project, client, groups: null, leave: leaveToShelf, clear: clearKit, openAgain, comparing: null, view: null, last: null, shown: null, differs: new Map(), moved: new Map(), drawn: null, built: null };
+  const kit = { number: ++kits, project, client, groups: null, leave: leaveToShelf, clear: clearKit, openAgain, asked: false, by: null, comparing: null, view: null, last: null, shown: null, differs: new Map(), moved: new Map(), drawn: null, built: null };
   const show = (view) => {
     showView(kit, view);
     showNote(kit);
@@ -336,6 +342,27 @@ function clearKit() {
   afterClear();
 }
 
+// The line of a gist that is not the Kit's, over a question that ends the Kit: the foot is not there,
+// and the line goes with the Kit. Empty while there is none; the answer may come under the question.
+const strayLine = el("div", "kit-line");
+strayLine.hidden = true;
+strayLine.setAttribute("aria-live", "polite");
+let strayShown = null;
+function showStray() {
+  const stray = draft?.saver.said.stray || null;
+  // The same one keeps its nodes: a press on the link is not lost.
+  if (stray === strayShown) return;
+  strayShown = stray;
+  const address = gistLink(stray?.link);
+  const open = el("a", "btn small", OPEN_GITHUB);
+  open.dataset.focus = "kit:open-gist";
+  open.target = "_blank";
+  open.rel = "noopener noreferrer";
+  if (address) open.href = address;
+  strayLine.hidden = !stray;
+  strayLine.replaceChildren(...(stray ? [el("span", "kit-say error", stray.message)] : []), ...(address ? [open] : []));
+}
+
 // The question in the page's place: `trouble` "project", or a press that waits.
 function question(trouble) {
   const next = waiting;
@@ -407,6 +434,7 @@ const resumeCard = (kit) => shelfCard({
 
 // The same on the card that is there: its focus and a press on it stay.
 function showNote(kit) {
+  if (kit === draft) showStray();
   if (kit !== draft || screen !== "shelf" || state.view !== "kits") return;
   withFocusKey($("#main"), "kits:resume")?.replaceChildren(...resumeCard(kit).children);
 }
@@ -617,18 +645,20 @@ export function renderKits(main, { again = false } = {}) {
   asked = trouble === "project";
   // What stands in the page's place: the lost line or the question.
   let instead = null;
-  if (trouble === "lost") instead = lostLine();
-  else if (trouble || waiting) instead = question(trouble);
-  else if (asking) instead = asking;
+  if (trouble === "lost") instead = [strayLine, lostLine()];
+  else if (trouble || waiting) instead = [strayLine, question(trouble)];
+  else if (asking) instead = [asking];
+  if (instead) showStray();
+  if (draft) draft.asked = Boolean(instead) && trouble !== "lost";
   if (screen === "build") {
-    if (instead) drawBuilder(main, draft, [instead], true);
+    if (instead) drawBuilder(main, draft, instead, true);
     else drawBuild(main);
     return null;
   }
   const head = el("div", "page-head kits-head");
   head.append(el("h1", null, TITLE));
   main.append(head);
-  if (instead) main.append(instead);
+  if (instead) main.append(...instead);
   else drawShelf(main, head);
   return null;
 }

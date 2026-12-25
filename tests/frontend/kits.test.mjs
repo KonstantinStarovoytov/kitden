@@ -633,6 +633,29 @@ test('a shared pick that can no longer go returns to its shared row, and no file
   assert.deepEqual(views.at(-1).kept, [{ ...packRow(2, B.name), at: 2, item }]);
 });
 
+test('the reason stays over reads of the setup, until the item is taken out or the next base', async () => {
+  const back = async () => {
+    const it = await sharedPair();
+    it.session.ask();
+    await it.answer(docAnswer('A alone', { shared: [asRef(A, 1)], excluded: [left(B, 'Not in this project and client')] }));
+    await it.answer(docAnswer('AB again', { shared: [asRef(A, 1)], kept: [{ ...packRow(2, B.name), at: 2 }], package: true }));
+    it.item = it.session.items[0];
+    it.why = () => it.session.kept.get(it.item)?.why;
+    return it;
+  };
+  const it = await back();
+  it.session.read();
+  it.session.read();
+  assert.equal(it.why(), 'Not in this project and client');
+  it.session.remove(it.item);
+  assert.equal(it.why(), undefined);
+  it.session.addMany([{ id: it.item }]);
+  assert.equal(it.why(), undefined);
+  const next = await back();
+  next.session.settle(next.session.attempt(), [refRow(1, A.name), packRow(2, B.name)]);
+  assert.deepEqual([...next.session.kept.values()].map((row) => row.why), [undefined]);
+});
+
 test('the places of the items are said again when a shared pick goes back', async () => {
   const it = await sharedPair();
   it.session.ask();
@@ -929,23 +952,6 @@ test('frozen, a shared pick stays, and the file without it is not offered', asyn
   session.ask();
   await answer(docAnswer('A alone', { shared: [asRef(A, 1)], excluded: [left(B)] }));
   assert.deepEqual([asks.length, asks[2].body.keep], [3, [2]]);
-});
-
-test('a reason goes with the next base or the next read of the setup', async () => {
-  const gone = async () => {
-    const it = await sharedPair();
-    it.session.ask();
-    await it.answer(docAnswer('x', { shared: [asRef(A, 1)], excluded: [left(B)] }));
-    await it.answer(docAnswer('AB', { shared: [asRef(A, 1)], kept: [{ ...packRow(2, B.name), at: 2 }], package: true }));
-    assert.equal(it.session.kept.get(it.session.items[0]).why, 'Too large for one Kit');
-    return it.session;
-  };
-  const read = await gone();
-  read.read();
-  assert.deepEqual(read.kept.get(read.items[0]), { ...packRow(2, B.name), in: true });
-  const based = await gone();
-  based.settle(based.attempt(), [refRow(1, A.name), packRow(2, B.name)]);
-  assert.deepEqual(based.kept.get(based.items[0]), { ...packRow(2, B.name), in: true });
 });
 
 test('picks that were shared are sent before new ones', async () => {
