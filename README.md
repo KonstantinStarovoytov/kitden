@@ -39,10 +39,11 @@ sent. Cursor gets no verdict: Kitden cannot see what it sends.
 ### See what Claude Code has and Codex lacks
 
 Claude Code, Codex and Cursor each keep their own settings. The Library map shows which agent
-loads which plugin and skill. Press two agents, and only what they do not share stays. A plus
-in an empty cell copies a missing plugin or skill to the other agent, through a preview. Filter
-the map by kind of work. Search skills.sh, the Claude plugins marketplace and any public GitHub
-repository you add, from the same page. Hooks are shown, not changed.
+loads which plugin and skill, and marks what loads twice or needs a look. Press two agents, and
+only what they do not share stays. A plus in an empty cell copies a missing plugin or skill to
+the other agent, through a preview. With a project picked, it goes into that project only.
+Filter the map by kind of work. Search skills.sh, the Claude plugins marketplace and any public
+GitHub repository you add, from the same page. Hooks are shown, not changed.
 
 <img src="docs/images/readme/compare-light.webp#gh-light-mode-only" width="860" alt="The Library map with Claude Code and Codex pressed. It keeps only what the two do not share: the superpowers plugin, which only Claude Code has, and four skills, which only Codex has. In the Comparison panel a plus in Codex's empty cell has picked superpowers, and the button reads Preview (1).">
 <img src="docs/images/readme/compare-dark.webp#gh-dark-mode-only" width="860" alt="The Library map with Claude Code and Codex pressed. It keeps only what the two do not share: the superpowers plugin, which only Claude Code has, and four skills, which only Codex has. In the Comparison panel a plus in Codex's empty cell has picked superpowers, and the button reads Preview (1).">

@@ -7,7 +7,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ## Done
 
-### Not yet released
+### 2.1.1
 
 - **The Library is one map:** the List is gone. Old links open the map, with the same item open.
   Compare two clients on the map, and build a Kit on the Kits page (#412).
