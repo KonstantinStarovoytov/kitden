@@ -646,8 +646,10 @@ test('Delete asks first, names the saved Kit, and sends one request for one pres
   const sent = () => it.sent.filter(([path]) => path === '/api/kits/mine/delete').length;
   it.kit.remove();
   assert.equal(asks(), question);
+  assert.equal(it.find('kits:name').readOnly, true);
   await it.press('kit:cancel');
   assert.deepEqual([asks(), sent()], [undefined, 0]);
+  assert.equal(it.find('kits:name').readOnly, false);
   it.kit.session.setName('Other');
   it.kit.remove();
   assert.equal(asks(), `${question} Your changes here will be lost.`);
@@ -665,6 +667,26 @@ test('Delete asks first, names the saved Kit, and sends one request for one pres
   await it.settle();
   assert.deepEqual([asks(), sent()], [undefined, 1]);
   await fileThere(it);
+});
+
+test('a delete that failed after the person went back is said before the Kit goes', async (t) => {
+  for (const [state, detail] of [['unsure', 'Could not tell whether the Kit was deleted.'], ['changed', 'Changed on GitHub. Not updated.']]) {
+    await t.test(state, async (t) => {
+      const it = await lintShared(t);
+      let end;
+      it.answers['/api/kits/mine/delete'] = new Promise((resolve) => { end = resolve; });
+      it.kit.remove();
+      await it.press('kit:delete');
+      await it.press('kits:back');
+      end({ refused: 409, detail, state });
+      await it.settle();
+      await it.settle();
+      await it.press('kits:new');
+      assert.deepEqual([it.text().includes(detail), it.shown('kit:switch')], [true, true]);
+      await it.press('kit:switch');
+      assert.equal(it.find('kits:resume'), undefined);
+    });
+  }
 });
 
 test('what a share left to say stands over Clear Kit alone too', async (t) => {

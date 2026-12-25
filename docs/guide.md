@@ -438,7 +438,7 @@ from the page yet. Open **Kits**, then choose a project and a client.
   of the one on the page. It asks first when you have changes that are not on GitHub.
   **Open on GitHub** there opens the gist.
 - **Delete…**, in the same menu, removes the gist from GitHub and the Kit from the page, after a
-  question. It cannot be undone.
+  question. It cannot be undone, and GitHub may still show the text for a while.
 - After that every item is **Kept as shared**: it goes in the file as it was shared, not as it is on
   this computer. So does an item that can no longer go from here. One with no row of its own stands
   under **Kept from this Kit**. **Local copy differs** says that yours is another one. To send yours,

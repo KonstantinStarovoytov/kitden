@@ -91,7 +91,7 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
   let gone = false;
   let done = null;
   let failed = null; // the last refusal: { state, message, help, now, link }
-  let unseen = false; // it is about a gist that was made, or may have been, and was not on screen yet
+  let unseen = false; // it is of a lost share or a delete that failed, and was not on screen yet
   let note = null; // what the last copy said
   let copies = 0;
 
@@ -201,7 +201,8 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
     get done() { return done; },
     // What viewOf reads besides.
     get said() { return { failed, note }; },
-    // The last share left a gist to look for, and the person was not told yet. The page calls `seen()`.
+    // The last share left a gist to look for, or a delete failed, and the person was not told yet. The
+    // page calls `seen()`.
     get unseen() { return unseen; },
     seen() { unseen = false; },
 
@@ -256,7 +257,10 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
       let removed = false;
       await send("delete", REMOVE, { account, id, revision, description }, ({ deleted, refused }) => {
         if (deleted) removed = true;
-        else failed = refused || { state: "unsure", message: DELETE_UNSURE };
+        else {
+          failed = refused || { state: "unsure", message: DELETE_UNSURE };
+          unseen = true;
+        }
       });
       return removed;
     },

@@ -178,7 +178,7 @@ function headNodes(kit) {
     // The two differ only when the page set the name: each letter typed goes to the session.
     if (name.value !== session.name) name.value = session.name;
     fit();
-    name.readOnly = kit.saver.holdsName;
+    name.readOnly = kit.saver.holdsName || kit.asked; // a question speaks of the Kit as it is
     links.hidden = !kit.saver.saved;
     // Its buttons end over the Kit's column; a name with none has the page's width.
     head.classList.toggle("shared", !links.hidden);

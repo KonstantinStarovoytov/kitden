@@ -146,7 +146,7 @@ let askedOf = null; // what was saved of the Kit then (kit-saved.js `saved`)
 let asked = false;
 
 // Whether something would be lost with the Kit: it asks first. Also the answer of a press that is out,
-// and what a share left to say (kit-saved.js `unseen`).
+// and what a share or a delete left to say (kit-saved.js `unseen`).
 const asks = () => Boolean(draft) && (hasUnsent(draft) || draft.saver.busy !== null || draft.saver.unseen);
 // Whether the Kit is more than an empty new one: only that goes silently, whatever was pressed.
 const alive = () => asks() || Boolean(draft?.saver.saved);
@@ -382,7 +382,7 @@ function clearKit() {
   afterClear();
 }
 
-// What a share left to say and nobody saw, over a question that ends the Kit.
+// What a share or a delete left to say and nobody saw, over a question that ends the Kit.
 function unseenLines({ saver }) {
   if (!saver.unseen) return [];
   const { message, link } = saver.said.failed;
