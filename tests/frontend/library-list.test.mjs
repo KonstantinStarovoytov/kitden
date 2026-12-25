@@ -720,18 +720,6 @@ test('a marketplace row says its note in the quiet words beside its name', async
   assert.equal(meta('group:marketplace:demo-market'), undefined);
 });
 
-test("a plugin's name with markup is drawn as text", async () => {
-  tick(1);  // the List read before is older now
-  await showList({ list: { ...LIST, groups: [
-    { key: 'marketplace:apps', kind: 'marketplace', name: 'apps', icon: 'store', note: null, items: [
-      item('m1', 'plugin', '<b>x</b>', { claude_code: cell('none'), codex: cell('on'), cursor: cell('none') }, { lookup: 'app-6a3293e1@remote', parts: [] }),
-    ] },
-  ] } });
-  const name = walk(rowOf('item:m1')).find((n) => n.classList.contains('name'));
-  assert.equal(name.textContent, '<b>x</b>');
-  assert.ok(!walk(rowOf('item:m1')).some((n) => n.tagName === 'b' || n.tagName === 'B'));
-});
-
 // The Task menu ----------------------------------------------------------------------------------
 
 const { filterByTask, taskMenuRows } = await import('../../src/kitden/web/static/js/library-tasks.js');
@@ -780,12 +768,7 @@ test('filterByTask keeps the skills of one task and counts every choice before i
   assert.equal(JSON.stringify(TASK_LIST), before);
 });
 
-test('filterByTask counts distinct rows and takes the tasks from tasksOf', () => {
-  // The same row in two groups counts once.
-  const twice = { ...TASK_LIST, groups: [...TASK_LIST.groups, { key: 'project', name: 'Only this project', icon: 'folder', kind: 'project', items: [skill('a11y', 'a11y-check', ['ui-design', 'testing'])] }] };
-  const { counts } = filterByTask(twice, 'testing');
-  assert.equal(counts.testing, 2);
-  assert.equal(counts.skills, 6);
+test('filterByTask takes the tasks from tasksOf', () => {
   // A caller's own tasks win over the server's (corrections in Details use this).
   const mine = filterByTask(TASK_LIST, 'docs', (entry) => (entry.id === 'sc' ? ['docs'] : entry.tasks));
   assert.deepEqual(ids(mine.answer), ['wd', 'sc']);
@@ -1285,11 +1268,7 @@ test('the Kit builder draws no folder: a stack of layers beside Kit · N, a plus
     await showKit();
     await pickTask('Testing');
     assert.deepEqual(icons(slot()), ['stack-add']);
-    assert.deepEqual(icons(kitButton('test-plan')), ['stack-add', 'check']);
     await press(kitButton('test-plan'));
-    // Picked, the row's button shows the tick (the add glyph stays, hidden, for the motion).
-    assert.ok(kitButton('test-plan').classList.contains('on'));
-    assert.deepEqual(icons(kitButton('test-plan')), ['stack-add', 'check']);
     assert.deepEqual(icons(node(main, 'kit:line')), ['layers', 'chevron-down']);
     // The layers above the count are dim: one pick lights the top one, two two, three all.
     assert.equal(stack().dataset.n, '1');

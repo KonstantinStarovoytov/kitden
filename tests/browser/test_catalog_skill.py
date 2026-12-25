@@ -63,4 +63,6 @@ def test_a_skill_from_the_catalog_is_added_to_claude_code_and_removed(sample_pag
     expect(dock).to_contain_text(f"Remove {SKILL} from Claude Code")
     dock.get_by_role("button", name="Apply").click()
     wait_until(lambda: not skill_file.parent.exists(), 15)
+    # Its group is still open: the card is gone, not folded away.
+    expect(map_card(page, "brandkit")).to_be_visible()
     expect(card).to_have_count(0)

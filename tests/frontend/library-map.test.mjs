@@ -3261,3 +3261,18 @@ test('a held comparison says only what the card says now', async () => {
     assert.deepEqual(shows(), { ...IN_REVIEW, lines: both });
   }, { sample: off });
 });
+
+test("a plugin's name with markup is drawn as text", async () => {
+  const { detailsCard } = await import('../../src/kitden/web/static/js/details.js');
+  const { context, pluginCard } = await import('../../src/kitden/web/static/js/library-details.js');
+  const item = plugin('m1', '<b>x</b>', { plugin: 'app-6a3293e1@remote', by: { codex: 'on' }, inside: none, count: 0 });
+  const sample = { clients: MEDIUM.clients, groups: [{ key: 'marketplace:apps', name: 'apps', icon: 'store', kind: 'marketplace', items: [item] }] };
+  const { box } = showMap(sample);
+  settle();
+  const panel = element('DIV');
+  panel.append(...detailsCard(pluginCard(item, context(sample, '', ''))));
+  for (const [place, root] of [['card', node(box, 'block:item:m1')], ['Details', panel]]) {
+    assert.ok(texts(root).includes('<b>x</b>'), place);
+    assert.ok(!walk(root).some((n) => n.tagName.toLowerCase() === 'b'), place);
+  }
+});

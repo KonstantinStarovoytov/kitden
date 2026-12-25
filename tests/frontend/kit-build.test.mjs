@@ -1,13 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 
 // kit-build.js: the Kit builder's rows, groups and shelf cards, from the Library's list and map
-// answers. No page: the fake document is only for the modules it imports.
+// answers. No page: the fake document is only for the modules it imports and a row's button.
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
-globalThis.document = { createElement: () => ({}), createElementNS: () => ({}) };
+function element() {
+  const node = {
+    className: '', children: [], dataset: {}, attributes: {},
+    append(...nodes) { node.children.push(...nodes); },
+    setAttribute(name, value) { node.attributes[name] = String(value); },
+    addEventListener() {},
+  };
+  return node;
+}
+globalThis.document = { createElement: element, createElementNS: element };
 
 const { buildGroups, buildLine, bulkPress, fullWords, keepCopies, quietAsk, rowPicks, rowView, shelfCards } = await import('../../src/kitden/web/static/js/kit-build.js');
-const { KIT_WHY, roomWords } = await import('../../src/kitden/web/static/js/kit-draft.js');
+const { KIT_WHY, kitCopy, kitRows, roomWords, rowButton } = await import('../../src/kitden/web/static/js/kit-draft.js');
 const { FILES_IN, fileCount, IN_FILE, LEFT_OUT } = await import('../../src/kitden/web/static/js/kit-share.js');
 const { itemFields } = await import('../../src/kitden/web/static/js/kits-details.js');
 
@@ -174,6 +184,67 @@ test('50 distinct ids in 60 rows fit', () => {
 test('a single plus says the Kit is full only at the limit', () => {
   assert.equal(fullWords(ids(49)), null);
   assert.equal(fullWords(ids(50)), roomWords(50, 50));
+  assert.equal(roomWords(50), '50 selected, the most a Kit holds.');
+});
+
+// The rules under the rows (kit-draft.js): which skills go in, and with which id.
+const kitCell = (state) => ({ state, items: [] });
+const kitEntry = (id, name, cells, fields = {}) => ({ id, kind: 'skill', name, same_name: false, cells, ...fields });
+const kitMapped = (id, kit) => ({ id, kind: 'skill', kit });
+
+test('each skill row goes in by the exact id the map names for the client, once', () => {
+  const list = { groups: [
+    { key: 'skills', items: [
+      kitEntry('r1', 'frontend-design', { codex: kitCell('on'), cursor: kitCell('on') }),
+      { id: 'p1', kind: 'plugin', name: 'tools', cells: { codex: kitCell('on') } },
+      kitEntry('r2', 'twin', { codex: kitCell('on') }, { same_name: true }),
+    ] },
+    // The same row in a second group counts once.
+    { key: 'project', items: [kitEntry('r1', 'frontend-design', { codex: kitCell('on') }), kitEntry('r3', 'only-cursor', { codex: kitCell('none'), cursor: kitCell('on') })] },
+  ] };
+  const entries = { groups: [{ items: [
+    kitMapped('r1', { codex: { id: 'codex-copy' }, cursor: { id: 'cursor-copy' } }),
+    kitMapped('r2', { codex: { id: 'twin-copy' } }),
+    kitMapped('r3', { cursor: { id: 'c3' } }),
+  ] }] };
+  const rows = kitRows(list, entries, 'codex');
+  assert.deepEqual(rows.map((row) => [row.entry.id, row.id || null, row.why || null]), [
+    ['r1', 'codex-copy', null],
+    ['r2', null, 'Another source has a skill with this name'],
+    ['r3', null, 'Not in Codex'],
+  ]);
+  // A same-name skill's copy is known: its own plus may add it.
+  assert.equal(rows[1].alone, 'twin-copy');
+  // Each client's own id: never another client's.
+  assert.equal(kitRows(list, entries, 'cursor')[0].id, 'cursor-copy');
+});
+
+test('a row the map cannot name, or that is not On, gives why', () => {
+  const entry = kitEntry('r1', 'x', { codex: kitCell('on') });
+  assert.deepEqual(kitCopy(entry, undefined, 'codex'), { why: 'Kitden cannot tell which copy loads here' });
+  assert.deepEqual(kitCopy(entry, kitMapped('r1', { codex: { why: 'Built into Codex' } }), 'codex'), { why: 'Built into Codex' });
+  const review = kitEntry('r1', 'x', { codex: kitCell('review') });
+  assert.deepEqual(kitCopy(review, kitMapped('r1', { codex: { id: 'a' } }), 'codex'), { why: 'Another skill with this name loads here' });
+  const unknown = kitEntry('r1', 'x', { codex: kitCell('unk') });
+  assert.deepEqual(kitCopy(unknown, kitMapped('r1', { codex: { id: 'a' } }), 'codex'), { why: 'Kitden cannot tell which copy loads here' });
+});
+
+test("a row's button is a plus over two layers, a tick once picked", () => {
+  const drawn = (picked) => {
+    const node = rowButton('lint', picked, false, () => {});
+    // Both glyphs are always there; the class `on` shows the tick in place of the plus.
+    assert.deepEqual(node.children.map((glyph) => [glyph.dataset.icon, glyph.attributes.class]), [['stack-add', 'ic kit-glyph-add'], ['check', 'ic kit-glyph-on']]);
+    return [node.className.split(' ').includes('on'), node.attributes['aria-label'], node.attributes['aria-pressed']];
+  };
+  assert.deepEqual(drawn(false), [false, 'Add lint to Kit', 'false']);
+  assert.deepEqual(drawn(true), [true, 'Remove lint from Kit', 'true']);
+});
+
+test('nothing of the draft is kept or logged: no storage, address, history or console', () => {
+  const source = readFileSync(new URL('../../src/kitden/web/static/js/kit-draft.js', import.meta.url), 'utf8');
+  for (const word of ['localStorage', 'sessionStorage', 'history', 'location', 'setState', 'console', 'innerHTML', 'postJson', 'getJson', 'fetch(']) {
+    assert.ok(!source.includes(word), word);
+  }
 });
 
 const file = (path) => ({ path, size: 3, text: 'abc' });

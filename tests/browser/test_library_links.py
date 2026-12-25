@@ -8,7 +8,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.browser.conftest import origin, wait_until
-from tests.browser.test_library_address import address, follow, named, opened, plain
+from tests.browser.test_library_address import address, close, follow, named, opened, plain
 from tests.browser.test_library_compare import SELECTED, client, details, settled
 from tests.browser.test_map_drag import still_box
 from tests.browser.test_one_state import project_id
@@ -122,6 +122,18 @@ def test_the_account_note_opens_claude_codes_card(page, demo):
     page.reload()
     opened(page, "Claude Code")
     assert named(page) == "client:claude_code"
+    # In a narrow window Details are the drawer over the page.
+    close(page)
+    page.set_viewport_size({"width": 390, "height": 800})
+    press_note(page, ACCOUNT)
+    opened(page, "Claude Code")
+    settled(page)
+    assert named(page) == "client:claude_code"
+    drawer = page.get_by_role("dialog", name="Claude Code")
+    expect(drawer).to_contain_text(ACCOUNT)
+    expect(drawer.get_by_role("heading", name="From your Claude account")).to_be_in_viewport(
+        ratio=1
+    )
 
 
 @pytest.mark.parametrize("before_start", [one_name_twice], indirect=True)

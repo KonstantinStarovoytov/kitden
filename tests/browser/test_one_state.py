@@ -208,7 +208,7 @@ class TestPluginOn:
         wait_until(lambda: True)
 
 
-def test_adds_moves_and_every_client_a_change_reaches_are_marked(page, demo):
+def test_a_switch_an_add_and_a_move_are_marked(page, demo):
     turn_off(page, "superpowers@demo-market")
     expect(page.locator("#dock")).to_contain_text("superpowers")
     marked(map_card(page, "superpowers"))

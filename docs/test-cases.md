@@ -258,6 +258,7 @@ How to read it:
 | 1 | Open the Overview; press **Show N notes**, then the note on Claude account plugins and connectors | The Library's map; Claude Code's Details open; "From your Claude account" is in sight, with that line under it |
 | 2 | Do the same in a window 500 px high | The same: the Details have scrolled to it |
 | 3 | Reload | Claude Code's Details open |
+| 4 | Close them; do step 1 again in a window 390 px wide | Claude Code's Details open as the drawer; "From your Claude account" is in sight |
 
 </details>
 
@@ -299,7 +300,7 @@ How to read it:
 <summary>E2. A switch, an add and a move are marked as in preview</summary>
 
 **Why:** A person would not see that an add or a move is still waiting.<br>
-**Test:** `test_one_state.py::test_adds_moves_and_every_client_a_change_reaches_are_marked`<br>
+**Test:** `test_one_state.py::test_a_switch_an_add_and_a_move_are_marked`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
@@ -571,11 +572,11 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: a newer Codex chat only; skill qdrant with hybrid-search inside its folder | — |
-| 2 | Open the Library's map with qdrant picked | qdrant and hybrid-search have a card each |
-| 3 | Press **Remove from Codex** in Details | The Changes tray says "Remove qdrant from" |
+| 2 | Open the Library's map and **Your skills**; turn the page | hybrid-search is on the first page, qdrant on the second |
+| 3 | In qdrant's Details press **Remove from Codex** | The Changes tray says "Remove qdrant from" |
 | 4 | Press **Show changes** | Details say "This also removes hybrid-search, which is inside this folder." |
-| 5 | Press **Apply** | The qdrant folder is gone; the qdrant and hybrid-search cards are gone |
-| 6 | Press **Undo** | The change is "undone"; hybrid-search's file is back; both cards are back |
+| 5 | Press **Apply**; look at both pages | The qdrant folder is gone; the qdrant and hybrid-search cards are gone |
+| 6 | Press **Undo**; look at both pages | The change is "undone"; hybrid-search's file is back; both cards are back |
 
 </details>
 
@@ -1918,9 +1919,12 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Under **UI & design**, open ui-polish and press **Docs** in **Tasks** | Docs becomes selected |
-| 2 | Close Details and choose **Docs** in **Filter** | The map includes ui-polish |
-| 3 | Open ui-polish and press **Use automatic** | Its card leaves, Details close, focus is on the funnel and only the original Docs skills remain |
+| 1 | Choose **UI & design** in **Filter**; open the menu again | Note each kind's count |
+| 2 | Open ui-polish and press **Docs** in **Tasks** | Docs becomes selected |
+| 3 | Close Details and open **Filter** | Docs has one more; the other counts are the same |
+| 4 | Choose **Docs** | The map includes ui-polish |
+| 5 | Open ui-polish and press **Use automatic** | Its card leaves, Details close, focus is on the funnel and only the original Docs skills remain; every count is as in step 1 |
+| 6 | After steps 3 and 5 | The clients' files, the Changes list and the preview tray are the same as in step 1 |
 
 </details>
 <details>
@@ -2755,7 +2759,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: sandbox A, a sender's home with a public skill (review), a hand copy of one (lint), a private skill and a public plugin. Open Kits in website and click **Other** | The builder shows; **Download** comes on |
-| 2 | Click **Download** | kitden-kit-other.json holds the server's text, byte for byte |
+| 2 | Click **Download** | kitden-kit-other.json holds the server's text, byte for byte, and names no task |
+| 3 | — | The clients' files and the Changes list are the same as before step 1; nothing is in preview |
 
 </details>
 <details>
@@ -3197,7 +3202,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as K23. In the private skill's Details click **Choose a public copy…**, then a source and a filter | The name is in the search box; no **Sources**; no search went |
 | 2 | Click **Search** | One search, with that name |
 | 3 | Click **Back** | The Details again, the focus on their button; the Kit was not asked for again |
-| 4 | Open the catalog again and take the skill out of the Kit | The panel closes |
+| 4 | Open the catalog again and take the skill out of the Kit | The panel closes; the Kit is asked for again with review alone and no chosen copy |
 
 </details>
 <details>

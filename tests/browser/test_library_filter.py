@@ -6,7 +6,8 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from tests.browser.conftest import origin
+from tests.browser.conftest import change_states, origin
+from tests.browser.test_kits import client_files
 from tests.browser.test_library_compare import (
     SELECTED,
     client,
@@ -71,6 +72,17 @@ def choose(page, kind: str) -> None:
     funnel(page).click()
     kind_row(page, kind).click()
     expect(kinds_list(page)).to_be_hidden()
+
+
+def counts(page) -> dict[str, int]:
+    """The menu's kinds and their counts, read with the menu open; it closes again."""
+    funnel(page).click()
+    expect(kinds_list(page)).to_be_visible()
+    labels = kinds_list(page).locator(".where-label").all_inner_texts()
+    numbers = kinds_list(page).locator(".where-count").all_inner_texts()
+    page.keyboard.press("Escape")
+    expect(kinds_list(page)).to_be_hidden()
+    return dict(zip(labels, map(int, numbers), strict=True))
 
 
 def arrow_to(page, kind: str) -> None:
@@ -325,8 +337,13 @@ def test_the_filter_in_a_narrow_window(page, demo, width):
 
 
 def test_a_correction_moves_a_skill_into_a_task(page, demo):
+    def recorded() -> tuple:
+        dock = page.locator("#dock").inner_text()
+        return client_files(demo.home), change_states(page, demo), dock
+
     open_map(page)
     choose(page, "ui-design")
+    automatic, before = counts(page), recorded()
     card = page.get_by_role("button", name=re.compile(r"^ui-polish, "))
     card.click()
     tasks = details(page).get_by_role("group", name="Tasks")
@@ -336,6 +353,9 @@ def test_a_correction_moves_a_skill_into_a_task(page, demo):
     expect(docs).to_have_attribute("aria-pressed", "true")
     page.keyboard.press("Escape")
     expect(details(page)).to_be_hidden()
+    assert counts(page) == {**automatic, "Docs": automatic["Docs"] + 1}
+    # A correction lives in this browser only: no client file, change or preview row.
+    assert recorded() == before
     choose(page, "docs")
     settled(page)
     card.click()
@@ -345,6 +365,8 @@ def test_a_correction_moves_a_skill_into_a_task(page, demo):
     expect(funnel(page)).to_be_focused()
     expect_on(page, "docs")
     assert map_items(page) == skills_by_kind(page, demo)["docs"]
+    assert counts(page) == automatic
+    assert recorded() == before
 
 
 def test_the_funnel_is_the_maps_and_add_is_an_icon(page, demo):

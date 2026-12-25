@@ -47,11 +47,12 @@ test('the stack mark holds the count, and a change shows at once', () => {
   assert.equal(mark.lastElementChild.textContent, '2');
 });
 
-// The mark's top layer, with its animations kept in `drops`.
+// The mark's top layer, with all its animations kept in `drops`. As in a browser, the layer itself
+// gives only those that are not cancelled.
 function layer(mark) {
   const top = mark.firstElementChild.children[0];
   const drops = [];
-  top.getAnimations = () => drops;
+  top.getAnimations = () => drops.filter((drop) => !drop.cancelled);
   top.animate = (frames, times) => {
     const drop = { frames, times, finished: Promise.resolve(), cancelled: false, cancel() { drop.cancelled = true; } };
     drops.push(drop);
@@ -76,6 +77,11 @@ test('an add drops the top layer once, and a removal ends the drop', () => {
   stackCue(mark, 3, 2);
   assert.equal(drops[0].cancelled, true);
   assert.equal(drops.length, 1);
+  // The next add drops the layer again.
+  stackCue(mark, 2, 3);
+  assert.equal(drops.length, 2);
+  assert.equal(drops[1].cancelled, false);
+  assert.equal(mark.lastElementChild.textContent, '3');
 });
 
 test('under reduced motion an add changes only the count', () => {
