@@ -926,7 +926,7 @@ How to read it:
 |---|---|---|
 | 1 | Setup: the medium sample with the skill duo in ~/.claude/skills and ~/.cursor/skills; a window 1280 by 420 | — |
 | 2 | Open the Library's map with duo picked | **Copies in Cursor** lists .claude/skills |
-| 3 | Focus the first **Keep this one…** button; scroll the Details panel to its bottom | The panel has scrolled down |
+| 3 | Focus the first **Keep this one…** button; scroll the Details panel 200 px down | The panel has scrolled down |
 | 4 | Setup: a new skill "other" is written to ~/.claude/skills; wait until the page rescans and draws the Details again | The panel is at the same scroll place; the same button has focus |
 
 </details>
