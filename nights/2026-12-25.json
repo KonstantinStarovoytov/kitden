@@ -1,0 +1,806 @@
+{
+ "series": {
+  "page": 1,
+  "gateway": 1
+ },
+ "kind": "night",
+ "run_id": "51772387989",
+ "date": "2026-12-25",
+ "time": "2026-12-25T10:43:42Z",
+ "warm": true,
+ "warmup_runs": 1,
+ "runs_each": 5,
+ "rounds": [
+  [
+   "2.1.0",
+   "main@b623109"
+  ],
+  [
+   "main@b623109",
+   "2.1.0"
+  ],
+  [
+   "2.1.0",
+   "main@b623109"
+  ],
+  [
+   "main@b623109",
+   "2.1.0"
+  ],
+  [
+   "2.1.0",
+   "main@b623109"
+  ],
+  [
+   "main@b623109",
+   "2.1.0"
+  ]
+ ],
+ "gateway_rounds": [
+  [
+   "2.1.0",
+   "main@b623109"
+  ],
+  [
+   "main@b623109",
+   "2.1.0"
+  ],
+  [
+   "2.1.0",
+   "main@b623109"
+  ],
+  [
+   "main@b623109",
+   "2.1.0"
+  ],
+  [
+   "2.1.0",
+   "main@b623109"
+  ],
+  [
+   "main@b623109",
+   "2.1.0"
+  ]
+ ],
+ "gateway_python": {
+  "python": "3.14.4",
+  "packages": [
+   "PyJWT==2.15.1",
+   "Pygments==2.21.0",
+   "annotated-types==0.8.0",
+   "anyio==4.15.1",
+   "attrs==26.1.0",
+   "certifi==2026.10.23",
+   "cffi==2.1.1",
+   "click==8.5.0",
+   "coverage==7.17.0",
+   "cryptography==50.0.2",
+   "h11==0.16.0",
+   "httpcore2==2.13.1",
+   "httpcore==1.0.9",
+   "httpx2==2.13.1",
+   "httpx==0.29.0",
+   "hypothesis==6.170.34",
+   "idna==3.20",
+   "iniconfig==2.3.1",
+   "jsonschema-specifications==2025.9.1",
+   "jsonschema==4.26.0",
+   "kitden==2.1.0",
+   "mcp-types==2.4.0",
+   "mcp==2.4.0",
+   "nodeenv==1.12.0",
+   "opentelemetry-api==1.45.2",
+   "packaging==26.3",
+   "pluggy==1.7.0",
+   "pycparser==3.11",
+   "pydantic==2.14.1",
+   "pydantic_core==2.50.1",
+   "pyright==1.1.414",
+   "pytest-cov==7.1.0",
+   "pytest==9.2.0",
+   "python-multipart==0.0.32",
+   "referencing==0.37.0",
+   "rpds-py==2026.9.1",
+   "ruff==0.17.6",
+   "sortedcontainers==2.4.0",
+   "sse-starlette==3.5.0",
+   "starlette==1.10.0",
+   "syrupy==7.0.4",
+   "tomlkit==0.15.3",
+   "truststore==0.10.5",
+   "typing-inspection==0.4.4",
+   "typing_extensions==4.16.0",
+   "uvicorn==0.56.0",
+   "watchfiles==1.3.0"
+  ]
+ },
+ "env": {
+  "runner_image": "ubuntu26",
+  "image_version": "20261214.36.1",
+  "system": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "cores": 4,
+  "python": "3.13.12",
+  "psutil": "7.2.2"
+ },
+ "versions": [
+  {
+   "label": "2.1.0",
+   "commit": null,
+   "kitden": "2.1.0",
+   "path": "/home/runner/work/_temp/envs/a/bin/kitden",
+   "python": "3.13.12",
+   "packages": [
+    "PyJWT==2.15.1",
+    "annotated-types==0.8.0",
+    "anyio==4.16.0",
+    "attrs==26.1.0",
+    "cffi==2.1.1",
+    "click==8.5.1",
+    "cryptography==51.0.1",
+    "h11==0.16.0",
+    "httpcore2==2.18.2",
+    "httpx2==2.18.2",
+    "idna==3.22",
+    "jsonschema-specifications==2025.9.1",
+    "jsonschema==4.26.0",
+    "kitden==2.1.0",
+    "mcp-types==2.4.1",
+    "mcp==2.4.1",
+    "opentelemetry-api==1.46.2",
+    "pycparser==3.12",
+    "pydantic==2.14.4",
+    "pydantic_core==2.50.5",
+    "python-multipart==0.0.37",
+    "referencing==0.37.0",
+    "rpds-py==2026.12.2",
+    "sse-starlette==4.0.1",
+    "starlette==1.11.2",
+    "tomlkit==0.15.3",
+    "truststore==0.10.5",
+    "typing-inspection==0.4.5",
+    "typing_extensions==4.16.0",
+    "uvicorn==0.58.0",
+    "watchfiles==1.3.0"
+   ],
+   "page": {
+    "sample": {
+     "items": 551,
+     "bytes": 358937,
+     "varies": false
+    },
+    "summary": {
+     "peak_mb": {
+      "median": 48.775,
+      "low": 48.71,
+      "high": 49.046
+     },
+     "cpu_ready_s": {
+      "median": 0.56,
+      "low": 0.54,
+      "high": 0.57
+     },
+     "idle_cpu_s": {
+      "median": 0.1,
+      "low": 0.09,
+      "high": 0.11
+     },
+     "growth_mb": {
+      "median": 0.012,
+      "low": 0.004,
+      "high": 0.013
+     },
+     "ready_s": {
+      "median": 0.533,
+      "low": 0.522,
+      "high": 0.793
+     }
+    },
+    "runs": [
+     {
+      "ready_s": 0.533,
+      "cpu_ready_s": 0.55,
+      "idle_cpu_s": 0.11,
+      "memory_mb": [
+       48.943,
+       48.943,
+       48.943,
+       48.947,
+       48.947,
+       48.955,
+       48.955,
+       48.955,
+       48.955,
+       48.955
+      ],
+      "growth_mb": 0.012,
+      "peak_mb": 48.71,
+      "sample": {
+       "items": 551,
+       "bytes": 358937
+      },
+      "exit": 0
+     },
+     {
+      "ready_s": 0.522,
+      "cpu_ready_s": 0.56,
+      "idle_cpu_s": 0.1,
+      "memory_mb": [
+       49.017,
+       49.017,
+       49.017,
+       49.021,
+       49.025,
+       49.025,
+       49.025,
+       49.025,
+       49.025,
+       49.025
+      ],
+      "growth_mb": 0.008,
+      "peak_mb": 49.0,
+      "sample": {
+       "items": 551,
+       "bytes": 358937
+      },
+      "exit": 0
+     },
+     {
+      "ready_s": 0.527,
+      "cpu_ready_s": 0.54,
+      "idle_cpu_s": 0.1,
+      "memory_mb": [
+       48.996,
+       48.996,
+       48.996,
+       49.0,
+       49.005,
+       49.009,
+       49.009,
+       49.009,
+       49.009,
+       49.009
+      ],
+      "growth_mb": 0.013,
+      "peak_mb": 49.046,
+      "sample": {
+       "items": 551,
+       "bytes": 358937
+      },
+      "exit": 0
+     },
+     {
+      "ready_s": 0.542,
+      "cpu_ready_s": 0.57,
+      "idle_cpu_s": 0.09,
+      "memory_mb": [
+       48.906,
+       48.906,
+       48.906,
+       48.906,
+       48.906,
+       48.91,
+       48.91,
+       48.91,
+       48.91,
+       48.91
+      ],
+      "growth_mb": 0.004,
+      "peak_mb": 48.718,
+      "sample": {
+       "items": 551,
+       "bytes": 358937
+      },
+      "exit": 0
+     },
+     {
+      "ready_s": 0.793,
+      "cpu_ready_s": 0.56,
+      "idle_cpu_s": 0.09,
+      "memory_mb": [
+       49.025,
+       49.025,
+       49.025,
+       49.029,
+       49.033,
+       49.037,
+       49.037,
+       49.037,
+       49.037,
+       49.037
+      ],
+      "growth_mb": 0.012,
+      "peak_mb": 48.775,
+      "sample": {
+       "items": 551,
+       "bytes": 358937
+      },
+      "exit": 0
+     }
+    ]
+   },
+   "gateway": {
+    "summary": {
+     "cpu_ready_s": {
+      "median": 2.33,
+      "low": 2.3,
+      "high": 2.46
+     },
+     "idle_cpu_s": {
+      "median": 0.0,
+      "low": 0.0,
+      "high": 0.0
+     },
+     "calls_cpu_s": {
+      "median": 0.66,
+      "low": 0.63,
+      "high": 0.67
+     },
+     "growth_mb": {
+      "median": 0.012,
+      "low": 0.012,
+      "high": 0.013
+     },
+     "ready_s": {
+      "median": 1.254,
+      "low": 1.193,
+      "high": 1.578
+     }
+    },
+    "runs": [
+     {
+      "ready_s": 1.262,
+      "cpu_ready_s": 2.46,
+      "idle_cpu_s": 0.0,
+      "calls_cpu_s": 0.67,
+      "memory_mb": [
+       345.244,
+       345.248,
+       345.252,
+       345.252,
+       345.26,
+       345.26,
+       345.26,
+       345.26,
+       345.26,
+       345.26
+      ],
+      "growth_mb": 0.012,
+      "tools": 19,
+      "processes": 4,
+      "exit": 0
+     },
+     {
+      "ready_s": 1.254,
+      "cpu_ready_s": 2.4,
+      "idle_cpu_s": 0.0,
+      "calls_cpu_s": 0.66,
+      "memory_mb": [
+       345.375,
+       345.379,
+       345.383,
+       345.387,
+       345.387,
+       345.387,
+       345.391,
+       345.391,
+       345.391,
+       345.391
+      ],
+      "growth_mb": 0.012,
+      "tools": 19,
+      "processes": 4,
+      "exit": 0
+     },
+     {
+      "ready_s": 1.578,
+      "cpu_ready_s": 2.3,
+      "idle_cpu_s": 0.0,
+      "calls_cpu_s": 0.63,
+      "memory_mb": [
+       346.034,
+       346.038,
+       346.042,
+       346.042,
+       346.051,
+       346.051,
+       346.051,
+       346.051,
+       346.051,
+       346.051
+      ],
+      "growth_mb": 0.013,
+      "tools": 19,
+      "processes": 4,
+      "exit": 0
+     },
+     {
+      "ready_s": 1.193,
+      "cpu_ready_s": 2.33,
+      "idle_cpu_s": 0.0,
+      "calls_cpu_s": 0.66,
+      "memory_mb": [
+       345.149,
+       345.154,
+       345.154,
+       345.158,
+       345.162,
+       345.162,
+       345.162,
+       345.162,
+       345.162,
+       345.166
+      ],
+      "growth_mb": 0.012,
+      "tools": 19,
+      "processes": 4,
+      "exit": 0
+     },
+     {
+      "ready_s": 1.196,
+      "cpu_ready_s": 2.32,
+      "idle_cpu_s": 0.0,
+      "calls_cpu_s": 0.66,
+      "memory_mb": [
+       345.465,
+       345.469,
+       345.473,
+       345.473,
+       345.481,
+       345.481,
+       345.481,
+       345.481,
+       345.481,
+       345.481
+      ],
+      "growth_mb": 0.012,
+      "tools": 19,
+      "processes": 4,
+      "exit": 0
+     }
+    ]
+   }
+  },
+  {
+   "label": "main@b623109",
+   "commit": "b623109",
+   "kitden": "2.1.0",
+   "path": "/home/runner/work/_temp/envs/b/bin/kitden",
+   "python": "3.13.12",
+   "packages": [
+    "PyJWT==2.15.1",
+    "annotated-types==0.8.0",
+    "anyio==4.16.0",
+    "attrs==26.1.0",
+    "cffi==2.1.1",
+    "click==8.5.1",
+    "cryptography==51.0.1",
+    "h11==0.16.0",
+    "httpcore2==2.18.2",
+    "httpx2==2.18.2",
+    "idna==3.22",
+    "jsonschema-specifications==2025.9.1",
+    "jsonschema==4.26.0",
+    "kitden==2.1.0",
+    "mcp-types==2.4.1",
+    "mcp==2.4.1",
+    "opentelemetry-api==1.46.2",
+    "pycparser==3.12",
+    "pydantic==2.14.4",
+    "pydantic_core==2.50.5",
+    "python-multipart==0.0.37",
+    "referencing==0.37.0",
+    "rpds-py==2026.12.2",
+    "sse-starlette==4.0.1",
+    "starlette==1.11.2",
+    "tomlkit==0.15.3",
+    "truststore==0.10.5",
+    "typing-inspection==0.4.5",
+    "typing_extensions==4.16.0",
+    "uvicorn==0.58.0",
+    "watchfiles==1.3.0"
+   ],
+   "page": {
+    "sample": {
+     "items": 552,
+     "bytes": 359894,
+     "varies": false
+    },
+    "summary": {
+     "peak_mb": {
+      "median": 49.066,
+      "low": 48.923,
+      "high": 49.168
+     },
+     "cpu_ready_s": {
+      "median": 0.55,
+      "low": 0.52,
+      "high": 0.57
+     },
+     "idle_cpu_s": {
+      "median": 0.1,
+      "low": 0.07,
+      "high": 0.11
+     },
+     "growth_mb": {
+      "median": 0.008,
+      "low": 0.008,
+      "high": 0.008
+     },
+     "ready_s": {
+      "median": 0.532,
+      "low": 0.486,
+      "high": 0.571
+     }
+    },
+    "runs": [
+     {
+      "ready_s": 0.571,
+      "cpu_ready_s": 0.55,
+      "idle_cpu_s": 0.11,
+      "memory_mb": [
+       49.132,
+       49.132,
+       49.132,
+       49.132,
+       49.136,
+       49.14,
+       49.14,
+       49.14,
+       49.14,
+       49.14
+      ],
+      "growth_mb": 0.008,
+      "peak_mb": 49.168,
+      "sample": {
+       "items": 552,
+       "bytes": 359894
+      },
+      "exit": 0
+     },
+     {
+      "ready_s": 0.563,
+      "cpu_ready_s": 0.56,
+      "idle_cpu_s": 0.11,
+      "memory_mb": [
+       49.181,
+       49.181,
+       49.181,
+       49.181,
+       49.185,
+       49.189,
+       49.189,
+       49.189,
+       49.189,
+       49.189
+      ],
+      "growth_mb": 0.008,
+      "peak_mb": 48.972,
+      "sample": {
+       "items": 552,
+       "bytes": 359894
+      },
+      "exit": 0
+     },
+     {
+      "ready_s": 0.532,
+      "cpu_ready_s": 0.57,
+      "idle_cpu_s": 0.1,
+      "memory_mb": [
+       49.095,
+       49.095,
+       49.095,
+       49.095,
+       49.095,
+       49.103,
+       49.103,
+       49.103,
+       49.103,
+       49.103
+      ],
+      "growth_mb": 0.008,
+      "peak_mb": 49.156,
+      "sample": {
+       "items": 552,
+       "bytes": 359894
+      },
+      "exit": 0
+     },
+     {
+      "ready_s": 0.499,
+      "cpu_ready_s": 0.52,
+      "idle_cpu_s": 0.09,
+      "memory_mb": [
+       49.054,
+       49.054,
+       49.054,
+       49.054,
+       49.058,
+       49.062,
+       49.062,
+       49.062,
+       49.062,
+       49.062
+      ],
+      "growth_mb": 0.008,
+      "peak_mb": 48.923,
+      "sample": {
+       "items": 552,
+       "bytes": 359894
+      },
+      "exit": 0
+     },
+     {
+      "ready_s": 0.486,
+      "cpu_ready_s": 0.53,
+      "idle_cpu_s": 0.07,
+      "memory_mb": [
+       49.103,
+       49.103,
+       49.103,
+       49.103,
+       49.107,
+       49.111,
+       49.111,
+       49.111,
+       49.111,
+       49.111
+      ],
+      "growth_mb": 0.008,
+      "peak_mb": 49.066,
+      "sample": {
+       "items": 552,
+       "bytes": 359894
+      },
+      "exit": 0
+     }
+    ]
+   },
+   "gateway": {
+    "summary": {
+     "cpu_ready_s": {
+      "median": 2.33,
+      "low": 2.3,
+      "high": 2.43
+     },
+     "idle_cpu_s": {
+      "median": 0.0,
+      "low": 0.0,
+      "high": 0.0
+     },
+     "calls_cpu_s": {
+      "median": 0.65,
+      "low": 0.64,
+      "high": 0.7
+     },
+     "growth_mb": {
+      "median": 0.008,
+      "low": 0.004,
+      "high": 0.016
+     },
+     "ready_s": {
+      "median": 1.221,
+      "low": 1.185,
+      "high": 1.297
+     }
+    },
+    "runs": [
+     {
+      "ready_s": 1.221,
+      "cpu_ready_s": 2.33,
+      "idle_cpu_s": 0.0,
+      "calls_cpu_s": 0.7,
+      "memory_mb": [
+       346.329,
+       346.333,
+       346.333,
+       346.337,
+       346.337,
+       346.337,
+       346.337,
+       346.337,
+       346.337,
+       346.337
+      ],
+      "growth_mb": 0.004,
+      "tools": 19,
+      "processes": 4,
+      "exit": 0
+     },
+     {
+      "ready_s": 1.297,
+      "cpu_ready_s": 2.43,
+      "idle_cpu_s": 0.0,
+      "calls_cpu_s": 0.65,
+      "memory_mb": [
+       345.448,
+       345.453,
+       345.465,
+       345.469,
+       345.469,
+       345.469,
+       345.469,
+       345.469,
+       345.469,
+       345.469
+      ],
+      "growth_mb": 0.016,
+      "tools": 19,
+      "processes": 4,
+      "exit": 0
+     },
+     {
+      "ready_s": 1.245,
+      "cpu_ready_s": 2.41,
+      "idle_cpu_s": 0.0,
+      "calls_cpu_s": 0.64,
+      "memory_mb": [
+       345.178,
+       345.182,
+       345.19,
+       345.19,
+       345.19,
+       345.19,
+       345.19,
+       345.19,
+       345.19,
+       345.19
+      ],
+      "growth_mb": 0.008,
+      "tools": 19,
+      "processes": 4,
+      "exit": 0
+     },
+     {
+      "ready_s": 1.185,
+      "cpu_ready_s": 2.3,
+      "idle_cpu_s": 0.0,
+      "calls_cpu_s": 0.64,
+      "memory_mb": [
+       345.653,
+       345.666,
+       345.67,
+       345.67,
+       345.67,
+       345.67,
+       345.67,
+       345.67,
+       345.67,
+       345.67
+      ],
+      "growth_mb": 0.004,
+      "tools": 19,
+      "processes": 4,
+      "exit": 0
+     },
+     {
+      "ready_s": 1.195,
+      "cpu_ready_s": 2.31,
+      "idle_cpu_s": 0.0,
+      "calls_cpu_s": 0.67,
+      "memory_mb": [
+       346.046,
+       346.046,
+       346.055,
+       346.055,
+       346.055,
+       346.055,
+       346.055,
+       346.055,
+       346.055,
+       346.055
+      ],
+      "growth_mb": 0.009,
+      "tools": 19,
+      "processes": 4,
+      "exit": 0
+     }
+    ]
+   }
+  }
+ ],
+ "warnings": [],
+ "notes": [
+  "Not compared: the samples differ (2.1.0: 551 items, 358937 bytes; main@b623109: 552 items, 359894 bytes)."
+ ]
+}
