@@ -37,13 +37,14 @@ def test_readme_is_short_and_the_guide_names_the_page_words():
     assert "docs/images/readme/context-light.png" in text
     assert "docs/guide.md" in text
     guide = " ".join((ROOT / "docs/guide.md").read_text().split())
-    for words in ("Add missing plugins and skills…", "Show changes", "Redo…", "See it on the map"):
+    assert guide.count("Compare two clients to fill the gaps between them.") == 1
+    for words in ("Show changes", "Redo…", "See it on the map"):
         assert words in guide, words
 
 
 def test_the_check_before_a_release_names_the_management_actions():
     check = (ROOT / "docs/test-cases.md").read_text()
-    for words in ("Remove", "Put back", "Add missing", "Add to this project"):
+    for words in ("Remove", "Put back", "a comparison's adds", "an add into a project"):
         assert words in check, words
 
 
@@ -197,7 +198,7 @@ def test_privacy_says_what_a_skills_stored_task_code_is_made_of():
     ) in text
 
 
-def test_design_says_the_task_menus_counts_follow_corrections():
+def test_design_says_the_filters_counts_follow_corrections():
     text = (ROOT / "docs/design.md").read_text()
-    assert "each with its count of rows;" in text
+    assert "The filter's counts and the map's cards follow with no request." in text
     assert "as the server answered" not in text

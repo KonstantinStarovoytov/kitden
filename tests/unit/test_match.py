@@ -184,9 +184,9 @@ def test_a_card_of_its_own_is_named_by_its_kind_and_name(tmp_path):
     assert library_card(server, {}, {}) == "mcp_server:docs"
 
 
-def test_a_plugin_the_account_holds_has_no_card():
+def test_a_plugin_the_account_holds_is_named_whole():
     held = _item(ItemKind.PLUGIN, "Claude account", "/h/a", scope=Scope.ACCOUNT)
-    assert library_card(held, {}, {}) is None
+    assert library_card(held, {}, {}) == "plugin:Claude account"
     # Kept on this computer too, with user scope: the map has it.
     kept = _item(ItemKind.PLUGIN, "notes@synced", "/h/a", scope=Scope.USER)
     assert library_card(kept, {}, {}) == "plugin:notes@synced"
@@ -236,7 +236,7 @@ def test_a_plugin_outside_the_cache_is_known_by_its_folder(tmp_path):
     assert library_card(skill, skill_places(linked), _held(linked)) == card
 
 
-def test_a_skill_only_the_second_installed_version_has_has_no_card(tmp_path):
+def test_a_skill_only_the_second_installed_version_has_names_its_plugin(tmp_path):
     first = _plugin_root(tmp_path, SUPERPOWERS)
     second = _plugin_root(tmp_path, SUPERPOWERS, "6.0.0")
     _skill_file(first / "skills/planning", "planning")
@@ -251,7 +251,7 @@ def test_a_skill_only_the_second_installed_version_has_has_no_card(tmp_path):
         for i in _plugin_skills(second)
     }
     assert cards == {
-        "old-skill": None,
+        "old-skill": f"plugin:{SUPERPOWERS}",
         "planning": f"part:{SUPERPOWERS}/skills/planning",
-        "shared": None,
+        "shared": f"plugin:{SUPERPOWERS}",
     }

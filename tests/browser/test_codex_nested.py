@@ -1,5 +1,5 @@
 """Flow 16: a Codex skill inside another skill's folder, as a person sees it: a pill with a switch
-on Context, a row of its own in the Library, and named in the review of the outer skill's removal.
+on Context, a card of its own in the Library, and named in the review of the outer skill's removal.
 The Codex chat is written into the sample before the page starts."""
 
 import re
@@ -10,6 +10,7 @@ from playwright.sync_api import expect
 from tests.browser.conftest import change_states, wait_until
 from tests.browser.test_context_now import pick, switch
 from tests.browser.test_limit_line import codex_chat_alone, open_codex
+from tests.browser.test_one_state import map_card
 
 pytestmark = pytest.mark.browser
 
@@ -57,15 +58,20 @@ def test_a_codex_skill_inside_another_one_has_a_switch_on_context(page, demo):
     wait_until(lambda: (config.read_bytes() if config.exists() else None) == before, seconds=10)
 
 
+def turn(page, to: str) -> None:
+    """Your skills has two pages of cards: open it ("all"), or go to the page
+    "before" or "after"."""
+    page.locator(f'[data-focus="block:stack:group:skills:{to}"]:not(.leaving)').click()
+
+
 def test_removing_the_outer_skill_names_the_inner_one_and_undo_brings_both_back(page, demo):
+    # INNER is on the first page, with brandkit; OUTER is on the second, with ui-polish.
+    outer, inner = map_card(page, OUTER), map_card(page, INNER)
     page.evaluate("location.hash = '#library'")
-    page.get_by_role("main").get_by_role("group", name="Show as").get_by_role(
-        "button", name="List"
-    ).click()
-    outer = page.get_by_role("row", name=re.compile(rf"^{OUTER} Skill "))
-    inner = page.get_by_role("row", name=re.compile(rf"^{INNER} Skill "))
+    turn(page, "all")
     expect(inner).to_have_count(1)
-    outer.get_by_role("gridcell").first.click()
+    page.evaluate(f"location.hash = '#library?sel=skill:{OUTER}'")
+    expect(outer).to_have_count(1)
     details = page.get_by_role("complementary", name="Details")
     details.get_by_role("button", name=re.compile(r"^Remove from Codex")).click()
     dock = page.locator("#dock")
@@ -74,9 +80,16 @@ def test_removing_the_outer_skill_names_the_inner_one_and_undo_brings_both_back(
     expect(details).to_contain_text(f"This also removes {INNER}, which is inside this folder.")
     dock.get_by_role("button", name="Apply").click()
     wait_until(lambda: not outer_folder(demo.home).exists(), 15)
+    expect(map_card(page, "ui-polish")).to_be_visible()
+    expect(outer).to_have_count(0)
+    expect(inner).to_have_count(0)
+    turn(page, "before")
+    expect(map_card(page, "brandkit")).to_be_visible()
     expect(outer).to_have_count(0)
     expect(inner).to_have_count(0)
     page.get_by_role("button", name="Undo").click()
     wait_until(lambda: change_states(page, demo) == ["undone"], 15)
     assert inner_file(demo.home).is_file()
     expect(inner).to_have_count(1)
+    turn(page, "after")
+    expect(outer).to_have_count(1)

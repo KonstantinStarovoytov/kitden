@@ -40,16 +40,12 @@ globalThis.fetch = async (url) => {
   asked.push(url);
   return { ok: true, status: 200, json: async () => (url.startsWith('/api/map') ? { rows } : {}) };
 };
-// The Library List's answer, with one skill (views/library.py library_list).
 const tidy = { kind: 'skill', name: 'tidy' };
-const answer = { groups: [{ key: 'skills', name: 'Your skills', kind: 'skills', items: [{ id: 'k-tidy', kind: 'skill', name: 'tidy', lookup: 'tidy', cells: {} }] }] };
-const tidyRow = { id: 'item:k-tidy', sel: tidy };
 
 const { data, followHash, goTo, parseHash, state, takeArrival } = await import('../../src/kitden/web/static/js/store.js');
-const { arrivalIn, openRow } = await import('../../src/kitden/web/static/js/library.js');
 const { targetSel } = await import('../../src/kitden/web/static/js/overview.js');
 const { arrivalServer } = await import('../../src/kitden/web/static/js/gateway.js');
-const { closePanel, isPanelOpen, openPanel } = await import('../../src/kitden/web/static/js/panel.js');
+const { closePanel, openPanel } = await import('../../src/kitden/web/static/js/panel.js');
 const { toolsWidth, toolsWords } = await import('../../src/kitden/web/static/js/context.js');
 
 const github = { kind: 'mcp_server', name: 'github' };
@@ -62,13 +58,12 @@ const model = {
 
 test('one project and one selection go from Overview to Library to Gateway, and Back returns', async () => {
   Object.assign(state, parseHash(entries[at]));
-  goTo('library', targetSel({ view: 'map', kind: 'skill', name: 'tidy' }), { mode: 'list' });
-  assert.equal(entries[at], '#library?kind=plugin&view=list&project=a&sel=skill%3Atidy');
-  assert.equal(arrivalIn(answer), 'item:k-tidy'); // Details opens for this row
-  openRow(tidyRow);
-  assert.deepEqual(state.selected, tidy); // the row focus returns to
-  assert.equal(entries.length, 2); // opening Details adds no history entry
-  assert.equal(arrivalIn(answer), null); // a redraw keeps focus in Details
+  goTo('library', targetSel({ view: 'map', kind: 'skill', name: 'tidy' }));
+  assert.equal(entries[at], '#library?project=a&sel=skill%3Atidy');
+  assert.deepEqual(takeArrival(), tidy); // Details opens for this card
+  assert.deepEqual(state.selected, tidy); // the card focus returns to
+  assert.equal(entries.length, 2); // one new entry
+  assert.equal(takeArrival(), null); // a redraw opens nothing again
   // An MCP server's card opens the Gateway's List: the Library has no MCP servers.
   goTo('library', targetSel({ view: 'map', kind: 'mcp_server', name: 'github' }));
   assert.equal(entries[at], '#gateway?view=list&project=a&sel=mcp_server%3Agithub');
@@ -76,10 +71,10 @@ test('one project and one selection go from Overview to Library to Gateway, and 
   assert.equal(followHash(back()).same, false); // Back
   assert.equal(state.view, 'library');
   assert.equal(state.project, 'a');
-  assert.equal(arrivalIn(answer), 'item:k-tidy');
+  assert.deepEqual(takeArrival(), tidy);
   // The address already shown changes nothing and opens nothing; #main is not a page.
   assert.equal(followHash(entries[at]).same, true);
-  assert.equal(arrivalIn(answer), null);
+  assert.equal(takeArrival(), null);
   assert.equal(followHash('#main'), null);
   // Back to the first page, whose address has no place: the Overview.
   assert.equal(followHash('').same, false);
@@ -101,36 +96,13 @@ test('a link to a Library item lands on the map, and Back brings the item again'
   followHash('#overview?project=a');
 });
 
-test('a skill of its own wins over a plugin\'s skill of the same name', async () => {
-  // Round 4, B5 (#253 left it): the Overview's copies card for brainstorming opened superpowers'
-  // skill, whose Details do not list the copies; the plugin's group comes first.
-  const plugin = { id: 'p-sp', kind: 'plugin', name: 'superpowers', lookup: 'superpowers', cells: {}, parts: [{ key: 'skill', kind: 'skill', name: 'brainstorming', lookup: 'brainstorming' }] };
-  const own = { id: 'k-bs', kind: 'skill', name: 'brainstorming', lookup: 'brainstorming', cells: {} };
-  const both = { groups: [{ key: 'marketplace:m', name: 'm', kind: 'marketplace', items: [plugin] }, { key: 'skills', name: 'Your skills', kind: 'skills', items: [own] }] };
-  goTo('library', { kind: 'skill', name: 'brainstorming' }, { mode: 'list' });
-  assert.equal(arrivalIn(both), 'item:k-bs');
-  // With no skill of its own, the plugin opens for its skill, as before.
-  goTo('library', { kind: 'skill', name: 'brainstorming' }, { mode: 'list' });
-  assert.equal(arrivalIn({ groups: [both.groups[0]] }), 'part:p-sp:skill:brainstorming');
-});
-
-test("the person's own pick wins over an arrival that comes late", async () => {
-  // The rows come after the person opened another row: nothing opens again.
-  goTo('library', tidy);
-  openRow({ id: 'item:other', sel: { kind: 'skill', name: 'other' } });
-  assert.equal(arrivalIn(answer), null);
-  // A panel the person opened (a review, Details) drops the arrival, also once it is closed
-  // with the selection kept (as a place change closes it).
+test('a panel the person opens wins over an arrival that comes late', () => {
+  // A review or Details drops the arrival, also once it is closed with the selection kept (as a
+  // place change closes it).
   goTo('library', tidy);
   openPanel([]);
   closePanel({ focus: false, keepSelection: true });
-  assert.equal(arrivalIn(answer), null);
-  // An arrival while a panel is open (Back into the same page) never replaces it.
-  openPanel([]);
-  followHash('#library?kind=plugin&view=list&project=a&q=t&sel=skill%3Atidy');
-  assert.equal(arrivalIn(answer), null);
-  assert.equal(isPanelOpen(), true);
-  closePanel({ focus: false });
+  assert.equal(takeArrival(), null);
 });
 
 test('a direct entry with the name of a held server opens its own row, not the held one', async () => {

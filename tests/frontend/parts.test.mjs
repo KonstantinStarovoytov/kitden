@@ -44,7 +44,7 @@ globalThis.window = { addEventListener: (type, fn) => { heard[type] = fn; } };
 // or a key sets it itself.
 beforeEach(() => { media.matches = false; heard.pointerdown?.({}); });
 globalThis.document = { createElement: element, createElementNS: (namespace, tag) => element(tag) };
-const { backupNote, banner, baseNames, changeTitle, chatMenu, checkBox, clientCheck, demoTag, folderName, foldShownHints, menuItems, morphSocket, opens, optionAfter, originText, pastTitle, PLACE_IN_TITLE, projectButton, projectMenu, scopeBar, scopeText, setHint, socket, strictText, TOOL_ORIGIN_WORDS } = await import('../../src/kitden/web/static/js/parts.js');
+const { backupNote, banner, baseNames, changeTitle, chatMenu, checkBox, clientCheck, demoTag, folderName, foldShownHints, menuItems, opens, optionAfter, originText, pastTitle, PLACE_IN_TITLE, projectButton, projectMenu, scopeBar, scopeText, setHint, strictText, TOOL_ORIGIN_WORDS } = await import('../../src/kitden/web/static/js/parts.js');
 const { CALM } = await import('../../src/kitden/web/static/js/motion.js');
 // details.js builds the switch and loads with the same stand-in.
 const { switchNode } = await import('../../src/kitden/web/static/js/details.js');
@@ -110,41 +110,6 @@ test('a note after the client name is read as part of its name', () => {
   assert.equal(box.attributes['aria-label'], 'Claude Code · adds the marketplace first');
   assert.equal(name.textContent, 'Claude Code');
   assert.equal(note.textContent, ' · adds the marketplace first');
-});
-
-test('with reduced motion a changed socket shows its new word at once, never faded', () => {
-  media.matches = true;
-  try {
-    const node = socket({ state: 'off' });
-    morphSocket(node, { state: 'on', where: 'This project' });
-    assert.equal(node.className, 'socket s-on');
-    assert.equal(node.querySelector('.word').textContent, 'On');
-    assert.equal(node.querySelector('.tag').textContent, 'This project');
-    assert.equal(node.querySelectorAll('.swap').length, 0);
-  } finally {
-    media.matches = false;
-  }
-});
-
-test('a socket that morphs into a dash keeps the reason it was given', () => {
-  media.matches = true;
-  try {
-    const reason = "Codex can't install this plugin, and it has no skills to copy.";
-    const node = socket({ state: 'on' });
-    morphSocket(node, { state: 'none', label: reason });
-    assert.equal(node.className, 'socket s-none');
-    assert.equal(node.attributes['aria-label'], reason);
-    // Without a reason it says what it always said.
-    const plain = socket({ state: 'on' });
-    morphSocket(plain, { state: 'none' });
-    assert.equal(plain.attributes['aria-label'], 'Not set up');
-    // The words the server sent stay through the morph.
-    const done = socket({ state: 'off' });
-    morphSocket(done, { state: 'done', word: 'Has its skills' });
-    assert.equal(done.querySelector('.word').textContent, 'Has its skills');
-  } finally {
-    media.matches = false;
-  }
 });
 
 // A page with the banner on it; `focused` says what got keyboard focus after the Retry.
@@ -387,18 +352,6 @@ test('a demo shows a quiet Demo flag; a real page shows none', () => {
   assert.equal(demoTag(null), null);
 });
 
-test('a socket kept from the last good read keeps its dashed dot through a morph', () => {
-  media.matches = true;
-  try {
-    assert.equal(socket({ state: 'on', stale: true }).className, 'socket s-on stale');
-    const node = socket({ state: 'off' });
-    morphSocket(node, { state: 'on', stale: true });
-    assert.equal(node.className, 'socket s-on stale');
-  } finally {
-    media.matches = false;
-  }
-});
-
 test('the Changes page names the place a change went, as its review did', () => {
   const neon = { client: 'codex', name: 'neon' };
   const at = (scope, project = null) => ({ action: 'mcp.remove_direct', steps: [neon], target: { scope, project, others_unchanged: false } });
@@ -419,7 +372,7 @@ test('a folder name is the last part of its path, and / stays /', () => {
   assert.equal(folderName(null), '');
 });
 
-const { lookFor, sourceLines } = await import('../../src/kitden/web/static/js/parts.js');
+const { lookFor } = await import('../../src/kitden/web/static/js/parts.js');
 
 test('no clients: the page names each client and where Kitden looks', () => {
   const client = (id, display_name, root) => ({ id, display_name, status: 'not_found', config_roots: [`/Users/me/${root}`] });
@@ -429,18 +382,6 @@ test('no clients: the page names each client and where Kitden looks', () => {
   // In client order, whatever order they come in; none read yet, none named.
   assert.deepEqual(lookFor([...clients].reverse()).map((c) => c.name), ['Claude Code', 'Codex', 'Cursor']);
   assert.deepEqual(lookFor(undefined), []);
-});
-
-test('a source still being read says so on the tab it changes, not in the top bar words', () => {
-  const open = { ready: true, steps: [{ name: 'Codex plugins', done: false, later: true }, { name: 'marketplaces', done: false, later: true }] };
-  const LINE = "Codex plugins are still being read, so Codex's column may change.";
-  assert.deepEqual(sourceLines(open, 'plugin'), [LINE]);
-  assert.deepEqual(sourceLines(open, 'mcp_server'), []);
-  assert.deepEqual(sourceLines({ ready: true, steps: [{ name: 'Codex plugins', done: true, later: true }] }, 'plugin'), []);
-  assert.deepEqual(sourceLines(null, 'plugin'), []);
-  // The top bar keeps "Still checking …"; the line says what it means here, not the same words.
-  assert.ok(scanLine(open).text.startsWith('Still checking Codex plugins'));
-  assert.ok(!LINE.includes('Still checking'));
 });
 
 // The project menu ----------------------------------------------------------------------------
@@ -605,7 +546,7 @@ test('arrows, Home and End move through the options and stop at the ends', () =>
 // A project menu on the stub page: `press` sends a key to the find box; `type` fills it. Motion is
 // off (reduced) unless `motion` is set, so a closed menu is hidden at once; `from` is the name the
 // button showed before a pick. The menu's animations are recorded in `moves`.
-function menuOn(picked = 'm', { motion = false, from = null, projects = PROJECTS, own = undefined } = {}) {
+function menuOn(picked = 'm', { motion = false, from = null, projects = PROJECTS } = {}) {
   media.matches = !motion;
   const document = globalThis.document;
   const outside = {};
@@ -613,7 +554,7 @@ function menuOn(picked = 'm', { motion = false, from = null, projects = PROJECTS
   document.addEventListener = (type, listener) => { outside[type] = listener; };
   document.removeEventListener = (type) => { delete outside[type]; };
   const picks = [];
-  const root = projectMenu(projects, picked, (id) => picks.push(id), from, own);
+  const root = projectMenu(projects, picked, (id) => picks.push(id), from);
   const [trigger, menu] = root.children;
   const find = menu.querySelector('.where-find');
   const options = () => menu.querySelectorAll('.where-option');
@@ -649,6 +590,7 @@ test('the project menu is a button with the picked name, closed until it is pres
   const m = menuOn('m');
   assert.equal(m.trigger.tag, 'button');
   assert.equal(m.trigger.attributes['aria-label'], 'Project');
+  assert.deepEqual([m.trigger.id, m.trigger.attributes['aria-describedby']], ['where', 'where-picked']);
   assert.equal(m.trigger.attributes['aria-haspopup'], 'listbox');
   assert.equal(m.trigger.attributes['aria-expanded'], 'false');
   assert.equal(m.trigger.querySelector('.where-name').textContent, 'mcp-gateway');
@@ -661,34 +603,6 @@ test('the project menu is a button with the picked name, closed until it is pres
   assert.equal(m.find.attributes.placeholder, 'Find a project…');
   assert.equal(projectMenu(PROJECTS, '', () => {}).children[0].querySelector('.where-name').textContent, 'All projects');
   assert.equal(projectMenu([], 'gone', () => {}).children[0].querySelector('.where-name').textContent, 'No longer on the list');
-});
-
-test('a second project menu has its own ids and can leave out All projects', () => {
-  // A panel's own picker (the List's Kit chooser): one real project, never All projects.
-  assert.deepEqual(menuItems(PROJECTS, '', '', { all: false }).map((i) => i.name), ['mcp-gateway', 'website', 'api']);
-  assert.deepEqual(menuItems(PROJECTS, 'w', 'web', { all: false }).map((i) => [i.name, i.picked]), [['website', true]]);
-  const { trigger, menu, picks, open } = menuOn('', { own: { prefix: 'kit-where', all: false } });
-  // None picked yet: the name says so with the page's word for nothing.
-  assert.equal(trigger.querySelector('.where-name').textContent, '—');
-  assert.equal(trigger.id, 'kit-where');
-  assert.equal(trigger.attributes['aria-describedby'], 'kit-where-picked');
-  assert.equal(menu.querySelector('.where-list').id, 'kit-where-list');
-  open();
-  const options = menu.querySelectorAll('.where-option');
-  assert.deepEqual(options.map((o) => o.id), ['kit-where-option-0', 'kit-where-option-1', 'kit-where-option-2']);
-  assert.ok(!options.some((o) => o.querySelector('.where-label').textContent === 'All projects'));
-  options[0].listeners.click();
-  assert.deepEqual(picks, ['m']);
-  // Typed text makes the first match active: with no All projects row, that is the first row.
-  const typed = menuOn('', { own: { prefix: 'kit-where', all: false } });
-  typed.open();
-  typed.type('web');
-  assert.equal(typed.active(), 0);
-  typed.press('Enter');
-  assert.deepEqual(typed.picks, ['w']);
-  // The top bar's is as before.
-  const top = projectMenu(PROJECTS, '', () => {}).children[0];
-  assert.deepEqual([top.id, top.attributes['aria-describedby']], ['where', 'where-picked']);
 });
 
 test('the menu shows before it scrolls the picked project into view', () => {
@@ -1120,7 +1034,7 @@ test('the project button reads the same wherever the page draws it', () => {
   assert.equal(button.id, 'where');
   assert.deepEqual(iconsOf(button), ['folder', 'chevron-down']);
   const classes = (node) => node.children.map((c) => c.className || c.attributes.class);
-  assert.deepEqual(classes(button), ['ic', 'where-word', 'where-name', 'ic where-caret']);
+  assert.deepEqual(classes(button), ['ic', 'where-word', 'where-name', 'ic']);
   assert.equal(button.querySelector('.where-name').textContent, '…');
   assert.equal(button.attributes['aria-describedby'], button.querySelector('.where-name').id);
   assert.equal(button.attributes['aria-label'], 'Project');

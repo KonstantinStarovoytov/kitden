@@ -11,7 +11,7 @@ import { animateTo } from "./motion.js";
 import { projectNote } from "./offer.js";
 import { calledTools, callsFact, callsText, closePanel, detailsCard, drawQuietly, followTray, heldActions, holdPanel, isPanelOpen, keepFrom, loadPanel, moveBody, moveTargets, NO_TOOLS, notUsed, offerLabel, offNote, openPanel, panelState, pickedBody, previewButton, refreshTools, review, stepTo, swapContent, switchList, techRows, technical, toolRows, toolsHead, writingToolsOn } from "./panel.js";
 import { ALL_PROJECTS, CLIENT_NAMES, FIND_PROJECT, folderName, GATEWAY_NOTE, gatewayWords, WAITING, kitdenClients, kitdenHouse, mark, menuItems, originText, shownClients, STATE_WORDS, versionsOpen, WRITABLE } from "./parts.js";
-import { current, data, gatewayShows, goTo, libraryChoice, projectPath, reload, render, setState, state, switchProject } from "./store.js";
+import { current, data, gatewayShows, goTo, projectPath, reload, render, setState, state, switchProject } from "./store.js";
 import { addToTray, iconFor, inTray, keyFor, TAKE_OUT, takeOut, tray, trayRow } from "./tray.js";
 
 // The kitden entry is the same one that lets agents read this setup.
@@ -244,7 +244,7 @@ function clientSay(name, { known, on, entry, found, turnsOn, through, place, own
 async function seeInLibrary(client) {
   const selected = { kind: "client", name: client };
   closePanel({ focus: false });
-  if (await readyLibrary(libraryChoice(selected))) await goTo("library", selected);
+  if (await readyLibrary()) await goTo("library", selected);
 }
 
 // Details of a client, as the mockup's client panel (gateway-notes 3.5): its tile, its version on

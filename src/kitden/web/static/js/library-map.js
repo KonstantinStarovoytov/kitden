@@ -12,17 +12,15 @@ import { compareTree, differing, keepTree, nextPair } from "./library-compare.js
 import { linkRemoval } from "./library-rules.js";
 import { fixedTasks, kindLabel, kindRows, taskItems } from "./library-tasks.js";
 import { mapView } from "./map-view.js";
-import { afterOldPage, rise, riseHead } from "./motion.js";
+import { afterOldPage, riseHead } from "./motion.js";
 import { afterPress } from "./press.js";
 import { onlyNote } from "./offer.js";
 import { banner, chatMenu, CLIENT_NAMES, folderName, mark, ORIGIN_WORDS, scopeBar, setHint, skeleton, STATE_WORDS } from "./parts.js";
-import { arrival, busy, comparePair, compareNow, current, currentError, data, libraryMapNow, loadCompare, projectPath, retry, samePlace, sameSel, setCompare, setState, setTask, state, takeArrival, viewMode } from "./store.js";
+import { arrival, busy, comparePair, compareNow, current, currentError, data, libraryMapNow, loadCompare, projectPath, retry, samePlace, sameSel, setCompare, setState, setTask, state, takeArrival } from "./store.js";
 import { say } from "./toast.js";
 import { addToTray, IN_PREVIEW_MARK, inTray, keyFor, LEAVES, linksWait, onTray, rowsAbout, TAKE_OUT, takeOut, toggleInTray, tray } from "./tray.js";
 
-// The sentence under the List's title (library.js); the Map has none.
-export const LEDE = "The plugins and skills your agents load, and where each comes from.";
-const MAP_HINT = "Point at a link: its × removes a plugin from that client, or turns a skill off there · drag a plugin onto a client to add it there · click anything for its Details";
+const MAP_HINT = "Point at a link: its × removes a plugin from that client, or turns a skill off there · drag a plugin onto a client to add it there";
 // The map's columns at x 0, 300 and 550 (the mockup's 0, 250 and 500, with the client column 50
 // wider so "32 plugins · 127 skills" fits) and sizes (library-notes §2.1): a client 200×54, a
 // plugin card 180×60 (a skill or hook row 34 high), an inside item 200×34. What a plugin
@@ -69,11 +67,6 @@ const FILTER = "Filter";
 const REMOVE_FILTER = "Remove filter";
 // The id of the chip's name, which describes the funnel while a kind is on.
 const CHIP_NAME = "filter-kind";
-
-// Map or List: the address's choice, else the Map at any size (viewMode).
-export function libraryMode() {
-  return viewMode(state);
-}
 
 // Whether the picked project's own settings decide the item there: for `client`, or for any client
 // (`here` is per client, views/library_map.py).
@@ -194,21 +187,44 @@ export function nameOf(model, id) {
 }
 
 // The id of the card a name in the address means, or null when the map has none. `skill:<name>` is
-// the skill of that name, else the one built into Codex; never a skill inside a plugin.
+// the skill of that name, else the one built into Codex, else the first plugin's skill the name
+// opens (its `lookups`, never a folder's name): its part, or the plugin when it has no part there.
 export function itemAt(model, selected) {
   if (!selected) return null;
   const named = (sel) => model.blocks.find((b) => b.sel && sameSel(b.sel, sel));
   const block = named(selected) || (selected.kind === "skill" && named({ kind: "built_in", name: selected.name }));
-  return block ? block.id : null;
+  if (block) return block.id;
+  if (selected.kind !== "skill") return null;
+  for (const { id, item } of model.blocks) {
+    const held = Object.entries((item && item.lookups) || {}).find(([, name]) => name === selected.name);
+    if (!held) continue;
+    const part = `part:${item.id}:skills:${held[0]}`;
+    return model.blocks.some((b) => b.id === part) ? part : id;
+  }
+  return null;
 }
 
-// Add `item` to one client, into `project` ("" for all projects): the same body as a cell's add
-// (library.js previewFor). A plugin that `takes` "skills" gives the client its skills, not itself.
+// A plugin only the Claude account holds has no card: its name opens Claude Code's, which lists
+// it. Null for any other name.
+function accountHolder(answer, selected) {
+  if (!selected || selected.kind !== "plugin") return null;
+  const listed = answer.clients.some((client) => (client.account || []).some((line) => line.lookup === selected.name));
+  return listed ? "client:claude_code" : null;
+}
+
+// Add `item` to one client, into `project` ("" for all projects). A plugin that `takes` "skills"
+// gives the client its skills, not itself.
 export function addBody(item, client, project = state.project) {
   const params = item.kind === "skill" ? { skill: item.skill } : { plugin: item.plugin };
   if (item.discovery) params.discovery = item.discovery;
   if (project) params.project = project;
   return { action: item.takes === "skills" ? "plugin.skills" : INSTALLS[item.kind], targets: [{ client }], params };
+}
+
+// What the preview of that add says first: the same plugin the client has from another marketplace,
+// then the project it goes into; null for neither.
+export function addNote(item, client) {
+  return [item.can?.warn?.[client], onlyNote(state.project)].filter(Boolean).join(" ") || null;
 }
 
 // The tray rows the map draws: none once their change is applied (the page then reads the result),
@@ -367,7 +383,7 @@ function tile(block) {
 // `held` (the pair and diff the map was drawn from last, kept while another pair is read) and
 // `before` (the groups open and the pages turned before the pair or the filter, given back once
 // both are gone).
-// The filter by kind of work: `rows` (the List's plain rows it reads and their project, kept while
+// The filter by kind of work: `rows` (the plain rows it reads and their project, kept while
 // another project's are read) and `task` (the task the map was drawn for last, "" for none).
 // It is the drag engine's map too (map-drag.js): the layout drawn last, the drag that runs, the
 // block held off its place, and how to draw again.
@@ -389,6 +405,8 @@ export function pressLibraryAdd(node) {
 // same selection, or null when that project does not have it. With a pair on and no card open, the
 // pair's answer, another project or its failed read sends `fn("pair", { follow: true })`: the pair's
 // open Details draw again. `fn(null, { keep: true })` when another address is followed (letGoForAddress).
+// `fn(id, { arrived: true })` for the item of an address, with `account: true` when it is a plugin
+// only the Claude account holds.
 let selectHook = null;
 export function onLibrarySelect(fn) {
   selectHook = fn;
@@ -420,84 +438,47 @@ export function libraryPair() {
   return { pair: onMap.pair, diff, model: onMap.model, failed };
 }
 
-// The List opens the same Details as the map: `id` is a block id of the map's tree (a row's), or
-// null to let them go; `how` ({ follow: true }) when another project is drawn in place.
-export function libraryDetails(id, how) {
-  if (selectHook) selectHook(id, how);
-}
-
 // What the map shows now for a selection: `{ block }`, or `{ link, from, to }` for a link's key; null
 // when the map has nothing of that id. `answer` is the /api/library-map answer it is drawn from.
-// While the List shows, the tree is drawn from the answer for Details only.
 export function libraryThing(id) {
-  const { model, answer } = shownTree();
-  if (!id) return null;
-  if (listOnly.has(id) && !(model && model.blocks.some((b) => b.id === id))) return { block: listOnly.get(id), answer };
-  if (!model) return null;
+  const { view, model, answer } = onMap;
+  if (!view || !model || !id) return null;
   const byId = new Map(model.blocks.map((b) => [b.id, b]));
   if (byId.has(id)) return { block: byId.get(id), answer };
   const link = model.links.find((l) => linkKey(l) === id);
   return link ? { link, from: byId.get(link.from), to: byId.get(link.to), answer } : null;
 }
 
-// What the List draws that the map does not (a plugin Claude Code keeps in the account), as blocks
-// for their Details: `{ id, kind: "account", name, reason, item }`. Each draw of the List's rows
-// gives the whole set, so a row that is gone leaves no card behind.
-const listOnly = new Map();
-export function setListOnly(blocks) {
-  listOnly.clear();
-  for (const block of blocks) listOnly.set(block.id, block);
-}
-
-// The map's tree while it shows; else the one drawn from its answer, kept while it stays the same.
-const listed = { answer: null, model: null };
-function shownTree() {
-  if (onMap.view) return onMap;
-  // An answer with no clients is not a tree (a read that went wrong): nothing to draw from.
-  const read = current("libraryMap");
-  const answer = read && read.clients ? read : null;
-  if (answer && listed.answer !== answer) Object.assign(listed, { answer, model: libraryTree(answer) });
-  return answer ? listed : { model: null, answer: null };
-}
-
-// The List draws: the next Map is a new one, with an entrance, and the filter leaves the search box.
-export function leaveLibraryMap() {
+// A new visit: the next map is a new one, with an entrance, and the filter leaves the search box.
+function leaveLibraryMap() {
   onMap.view = null;
   takeFilterOut();
 }
 
-// Map | List lets go of what the map has selected, and of the pair whole (`pair`): Details close
-// and the address drops it. "+ Add" keeps the pair. An item of the address that still waits to open
-// on the map goes too, also before there is a map; one that waits on the List is not the map's.
-export function letGoLibraryMap({ pair = false } = {}) {
-  if (arrival.pending && state.view === "library" && viewMode(state) === "map") {
+// "+ Add" lets go of what the map has selected; a pair stays. An item of the address that still
+// waits to open goes too, also before there is a map.
+export function letGoLibraryMap() {
+  if (arrival.pending && state.view === "library") {
     arrival.pending = false;
     setState({ selected: null });
   }
-  if (pair && onMap.pair) {
-    onMap.selected = null;
-    setCompare(null);
-    drawPair();
-    tell(null);
-  } else if (onMap.selected) letGo();
+  if (onMap.selected) letGo();
 }
 
 // Another address of the Library is followed (store.js followHash; Back, Forward or an edited one):
 // what is open goes before that address is drawn. Nothing is written: the address is the new one
 // already. The pair goes first, so its Details that close have none to let go (letGoPair).
 export function letGoForAddress(next) {
-  const bothLists = viewMode(state) === "list" && viewMode(next) === "list";
-  if (state.view !== "library" || next.view !== "library" || bothLists || samePlace(next)) return;
+  if (state.view !== "library" || next.view !== "library" || samePlace(next)) return;
   Object.assign(onMap, { selected: null, pair: null, detailed: null });
   if (selectHook) selectHook(null, { keep: true });
 }
 
 // Draws the Map under the page head (`head`, library.js): the scope bar, the map and the hint line,
 // and the filter in the top search box. It returns every match on any page, for the chip
-// (chipFound), or null.
-// `switched`: Map | List brought it, so it comes in as one piece instead of its entrance. `rows`:
-// the List's plain rows of the project shown, which the filter reads (null while they are read).
-export function renderLibraryMap(main, { head, again = false, switched = false, rows = null } = {}) {
+// (chipFound), or null. `rows`: the plain rows of the project shown (library.js), which the filter
+// reads (null while they are read).
+export function renderLibraryMap(main, { head, again = false, rows = null } = {}) {
   // A new visit starts a new map, also when it first waits for the answer.
   if (!again) leaveLibraryMap();
   // The project goes by its folder name, as in the project picker.
@@ -528,7 +509,10 @@ export function renderLibraryMap(main, { head, again = false, switched = false, 
   const waits = arrival.pending;
   const isIn = waits && Boolean(libraryMapNow());
   keepWhatShows(answer, { opens: !fresh && !projectChanged });
-  const named = isIn ? itemAt(onMap.model, takeArrival()) : null;
+  const asked = isIn ? takeArrival() : null;
+  const item = itemAt(onMap.model, asked);
+  const holder = item ? null : accountHolder(answer, asked);
+  const named = item || holder;
   if (isIn) onMap.selected = named;
   // The same card open already (only the search words changed) is left alone.
   const arrived = named === had ? null : named;
@@ -548,12 +532,11 @@ export function renderLibraryMap(main, { head, again = false, switched = false, 
     onMap.spread = groupsWith(onMap.model, onMap.spread, [named]);
   }
   if (arrived) unfoldFor(arrived);
-  const motion = fresh ? (switched ? "none" : "enter") : projectChanged ? "project" : "move";
+  const motion = fresh ? "enter" : projectChanged ? "project" : "move";
   const drawn = drawMap({ motion, arrives: Boolean(arrived) });
-  if (switched) rise([onMap.view.box], { delay: afterOldPage() });
   // An item that waits, is open already or is not on the map tells Details nothing.
   if (waits) {
-    if (arrived) openArrived(arrived, drawn);
+    if (arrived) openArrived(arrived, drawn, holder ? { arrived: true, account: true } : { arrived: true });
   }
   // Details follow the project drawn in place: the same selection, or none.
   else if (projectChanged && (had || onMap.pair)) tell(onMap.selected || (onMap.pair ? "pair" : null), { follow: true });
@@ -579,11 +562,11 @@ function unfoldFor(id) {
 }
 
 // The item of the address opens: its card takes the focus, so Details that close return to it, and
-// once the map stands still (`drawn`) the card comes into view.
-function openArrived(id, drawn) {
+// once the map stands still (`drawn`) the card comes into view. `how`: what Details hear.
+function openArrived(id, drawn, how) {
   const { view } = onMap;
   view.node(id)?.focus({ preventScroll: true });
-  tell(id);
+  tell(id, how);
   drawn.then(() => {
     const node = onMap.view === view && onMap.selected === id && mapShows() && view.node(id);
     if (node) bringInSight(node);
@@ -661,11 +644,10 @@ function keepFolds(on) {
   }
 }
 
-// The filter by kind of work. The kinds that keep a skill in the List's plain rows, in the menu's
-// order, then Other (library-tasks.js, with the person's corrections): the List and the map never
-// disagree. A kind on that keeps none here goes from the address. Until this project's rows are
-// read there is no filter, and the kind on stays: the last rows are kept only while new ones of
-// the same project are read.
+// The filter by kind of work. The kinds that keep a skill in the plain rows (library.js), in the
+// menu's order, then Other (library-tasks.js, with the person's corrections). A kind on that keeps
+// none here goes from the address. Until this project's rows are read there is no filter, and the
+// kind on stays: the last rows are kept only while new ones of the same project are read.
 function kindsShown(rows) {
   if (rows || !onMap.view) onMap.rows = rows ? { answer: rows, project: state.project } : null;
   const answer = rowsHere();
@@ -678,7 +660,7 @@ function kindsShown(rows) {
 // The rows kept, while they are of the project shown; else null.
 const rowsHere = () => (onMap.rows && onMap.rows.project === state.project ? onMap.rows.answer : null);
 
-// The ids of the List's entries the task on keeps, or null for no task (or no rows).
+// The ids of the entries the task on keeps, or null for no task (or no rows).
 function taskIds() {
   const answer = rowsHere();
   if (!state.task || !answer) return null;
@@ -687,8 +669,8 @@ function taskIds() {
 
 // The filter in the top search box (index.html label.search), the map's own: a funnel at its end
 // opens the menu of `kinds`, and while a kind is on a chip with its name stands before the text.
-// The map puts them in as it draws, and takes them out with no kinds and once it leaves (the List,
-// another page). They stay as they are while the kinds and the kind on do, so focus and an open
+// The map puts them in as it draws, and takes them out with no kinds and once another page
+// shows. They stay as they are while the kinds and the kind on do, so focus and an open
 // menu stay too.
 const inSearch = { kinds: null, task: "", menu: null, chip: null, watching: false };
 function drawFilter(kinds) {
@@ -1196,7 +1178,7 @@ function whyNot(item, client) {
 // is never taken.
 function dropItem(drag, at) {
   const client = dropOnClient(onMap.view, drag, at);
-  if (client) addToTray(addBody(drag.block.item, client.client), { note: onlyNote(state.project) }).catch(reportError);
+  if (client) addToTray(addBody(drag.block.item, client.client), { note: addNote(drag.block.item, client.client) }).catch(reportError);
   return false;
 }
 

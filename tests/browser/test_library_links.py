@@ -1,22 +1,30 @@
-"""A link from another page opens the card it is about on the Library's map, also when two cards
-have one name; an item with no card on the map opens on the List."""
+"""A link from another page, or a skill's name in the address, opens the card it is about on the
+Library's map, also when two cards have one name. An add says when the client has the plugin from
+another marketplace."""
 
-import json
 import re
-import shutil
 
 import pytest
 from playwright.sync_api import expect
 
 from tests.browser.conftest import origin, wait_until
-from tests.browser.test_library_address import LIST, address, follow, named, opened
-from tests.browser.test_library_compare import SELECTED, details, settled
+from tests.browser.test_library_address import (
+    NOTE_WRITES,
+    address,
+    close,
+    follow,
+    named,
+    opened,
+    plain,
+    written,
+)
+from tests.browser.test_library_compare import SELECTED, client, details, settled
+from tests.browser.test_map_drag import still_box
 from tests.browser.test_one_state import project_id
-from tests.unit.test_context_view import skill
+from tests.unit.test_library_map import SECOND, one_name_twice, superpowers_twice
 
 pytestmark = pytest.mark.browser
 
-CACHE = ".claude/plugins/cache/demo-market"
 ACCOUNT = "Claude account plugins and connectors"
 # Every title Details show, in order, so one that shows for a moment is seen too.
 NOTE_TITLES = """() => {
@@ -37,26 +45,6 @@ def before_start(request):
 
 def as_it_is(home) -> None:
     """The plain sample."""
-
-
-def one_name_twice(home) -> None:
-    """Skills of one name in two plugins, a folder that is not named as its skill, an older
-    install of superpowers with a skill of its own, and a copy of Codex's own skill in atlas."""
-    superpowers = home / CACHE / "superpowers/7.0.0/skills"
-    pr_review = home / CACHE / "pr-review/1.0.0/skills"
-    shutil.copytree(superpowers / "brainstorming", pr_review / "brainstorming")
-    (superpowers / "planning").rename(superpowers / "alias-folder")
-    skill(pr_review, "planning", "Use it in a test.")
-    declared = pr_review / "planning/SKILL.md"
-    declared.write_text(declared.read_text().replace("name: planning", "name: different-skill"))
-    older = home / CACHE / "superpowers/6.0.0"
-    skill(older / "skills", "old-skill", "Use it in a test.")
-    installed = home / ".claude/plugins/installed_plugins.json"
-    record = json.loads(installed.read_text())
-    installs = record["plugins"]["superpowers@demo-market"]
-    installs.append({**installs[0], "installPath": str(older), "version": "6.0.0"})
-    installed.write_text(json.dumps(record))
-    skill(home / "work/atlas/.agents/skills", "skill-installer", "Use it in a test.")
 
 
 def one_name_twice_unread(home) -> None:
@@ -117,27 +105,133 @@ def test_a_note_opens_the_card_it_is_about(page, demo):
 
 
 @pytest.mark.parametrize("before_start", [one_name_twice_unread], indirect=True)
-def test_a_note_kitden_cannot_place_opens_the_list(page, demo):
-    with page.expect_response(LIST):
-        press_note(page, "old-skill")
-    # The rows are in: what they open, they open now.
-    expect(page.get_by_role("main").get_by_role("row").first).to_be_visible()
-    page.wait_for_timeout(300)
-    assert "view=list" in address(page)
-    assert named(page) == "skill:old-skill"
-    assert set(titles(page)) <= {"old-skill"}
-
-
-@pytest.mark.parametrize("before_start", [as_it_is], indirect=True)
-def test_the_account_note_opens_the_list(page, demo):
-    press_note(page, ACCOUNT)
+def test_a_note_on_a_second_version_opens_its_plugin(page, demo):
+    press_note(page, "old-skill")
     for again in (False, True):
         if again:
             page.reload()
-        opened(page, ACCOUNT)
-        assert "view=list" in address(page)
-        assert named(page) == f"plugin:{ACCOUNT}"
-        expect(details(page)).to_contain_text("Stored in your Claude account.")
+        opened(page, "superpowers")
+        assert named(page) == "plugin:superpowers@demo-market"
+        assert "view=list" not in address(page)
+        expect(selected(page)).to_have_count(1)
+
+
+@pytest.mark.parametrize("before_start", [as_it_is], indirect=True)
+def test_the_account_note_opens_claude_codes_card(page, demo):
+    kept = details(page).get_by_role("heading", name="From your Claude account")
+    for height in (800, 500):
+        page.set_viewport_size({"width": 1280, "height": height})
+        press_note(page, ACCOUNT)
+        opened(page, "Claude Code")
+        settled(page)
+        assert named(page) == "client:claude_code"
+        assert "view=list" not in address(page)
+        expect(details(page)).to_contain_text(ACCOUNT)
+        expect(kept).to_be_in_viewport(ratio=1)
+    page.reload()
+    opened(page, "Claude Code")
+    assert named(page) == "client:claude_code"
+    # In a narrow window Details are the drawer over the page.
+    close(page)
+    page.set_viewport_size({"width": 390, "height": 800})
+    press_note(page, ACCOUNT)
+    opened(page, "Claude Code")
+    settled(page)
+    assert named(page) == "client:claude_code"
+    drawer = page.get_by_role("dialog", name="Claude Code")
+    expect(drawer).to_contain_text(ACCOUNT)
+    expect(drawer.get_by_role("heading", name="From your Claude account")).to_be_in_viewport(
+        ratio=1
+    )
+
+
+@pytest.mark.parametrize("before_start", [one_name_twice], indirect=True)
+def test_a_skills_name_opens_the_right_plugin(page, demo):
+    card = "part:superpowers@demo-market/skills/brainstorming"
+    page.evaluate(NOTE_WRITES)
+    for old in ("", "view=list&"):
+        page.evaluate("window.written = []")
+        follow(page, f"#library?{old}sel=skill:brainstorming")
+        opened(page, "brainstorming")
+        wait_until(lambda: named(page) == card)
+        assert "pushState" not in [method for method, _ in written(page)]
+        for step in (lambda: None, page.reload, lambda: (notes(page), page.go_back())):
+            step()
+            opened(page, "brainstorming")
+            assert named(page) == card
+            expect(selected(page)).to_have_count(1)
+            expect(details(page)).to_contain_text("superpowers")
+        page.evaluate(NOTE_WRITES)
+        follow(page, "#library")
+        plain(page)
+    # Its folder is named planning, and no client has a skill row of its own name.
+    follow(page, "#library?sel=skill:different-skill")
+    plain(page)
+
+
+@pytest.mark.parametrize("before_start", [one_name_twice], indirect=True)
+def test_a_projects_own_skill_comes_before_codexs(page, demo):
+    atlas = project_id(page, demo, "atlas")
+    page.evaluate(NOTE_WRITES)
+    for old in ("", "view=list&"):
+        page.evaluate("window.written = []")
+        follow(page, f"#library?{old}project={atlas}&sel=skill:skill-installer")
+        opened(page, "skill-installer")
+        assert "pushState" not in [method for method, _ in written(page)]
+        for again in (False, True):
+            if again:
+                page.reload()
+            opened(page, "skill-installer")
+            assert named(page) == "skill:skill-installer"
+            expect(details(page)).not_to_contain_text("Built into Codex")
+        page.evaluate(NOTE_WRITES)
+        follow(page, f"#library?{old}project={atlas}&sel=built_in:skill-installer")
+        expect(details(page)).to_contain_text("Built into Codex")
+        opened(page, "skill-installer")
+        assert named(page) == "built_in:skill-installer"
+        assert "pushState" not in [method for method, _ in written(page)]
+        follow(page, "#library")
+        plain(page)
+
+
+@pytest.mark.parametrize("before_start", [superpowers_twice], indirect=True)
+def test_an_add_says_the_second_source(page, demo):
+    dock = page.locator("#dock")
+    install = {
+        "kind": "plugin.install",
+        "targets": [{"client": "codex"}],
+        "params": {"plugin": "superpowers@demo-market"},
+    }
+
+    def asks(add) -> None:
+        """`add` asks for the install in Codex, and its review says the second source."""
+        with page.expect_request("**/api/batch/preview") as asked:
+            add()
+        (request,) = asked.value.post_data_json["requests"]
+        assert {key: request[key] for key in install} == install
+        dock.get_by_role("button", name="Show changes").click()
+        review = page.get_by_role("complementary").filter(has_text="Review change")
+        expect(review).to_contain_text(SECOND)
+
+    follow(page, "#library?sel=plugin:superpowers@demo-market")
+    opened(page, "superpowers")
+    details(page).get_by_role("button", name="Add to Codex…").click()
+    asks(details(page).get_by_role("checkbox", name=re.compile("^Codex, ")).click)
+    dock.get_by_role("button", name="Cancel", exact=True).click()
+    expect(dock.get_by_role("button", name="Show changes")).to_have_count(0)
+    follow(page, "#library")
+    plain(page)
+
+    def drop() -> None:
+        # The other superpowers, from other-market, holds nothing.
+        start = still_box(page.get_by_role("button", name=re.compile("^superpowers, 2 items")))
+        end = still_box(client(page, "codex"))
+        page.mouse.move(start["x"] + start["width"] / 3, start["y"] + start["height"] / 2)
+        page.mouse.down()
+        page.mouse.move(end["x"] + end["width"] / 2, end["y"] + end["height"] / 2, steps=20)
+        page.mouse.up()
+
+    asks(drop)
 
 
 @pytest.mark.parametrize("before_start", [one_name_twice], indirect=True)
@@ -155,7 +249,7 @@ def test_a_change_to_a_built_in_skill_opens_the_built_in_card(page, demo):
     def block(key: str):
         return page.locator(f'[data-focus="block:item:{ids[key]}"]')
 
-    follow(page, "#library?view=map&sel=built_in:skill-installer")
+    follow(page, "#library?sel=built_in:skill-installer")
     opened(page, "skill-installer")
     details(page).get_by_role("button", name="Off", exact=True).click()
     page.locator("#dock").get_by_role("button", name="Apply").click()

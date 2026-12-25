@@ -122,25 +122,22 @@ function stubDrawer() {
   return page;
 }
 
-test('back from a review, Details is drawn again from what it read, the reason first, focus restored', () => {
+test('back from a review, Details is drawn again from what it read, focus restored', () => {
   const page = stubDrawer();
-  const { body, control, focused } = page;
+  const { control, focused } = page;
   const controls = { set value(list) { page.controls = list; } };
   try {
     let drawn = 0;
     // The pressed Remove waits under More again once Details is drawn.
     panelState.from = { draw: () => { drawn += 1; controls.value = [control('more'), control('move')]; }, focus: 'offer:d1:mcp.remove_direct' };
-    backToDetails({ error: 'Choose one known item.' });
+    backToDetails();
     assert.equal(drawn, 1);
-    assert.equal(body.children[0].className, 'callout error');
-    assert.equal(body.children[0].children[1].textContent, 'Choose one known item.');
     assert.deepEqual(focused, ['more']);
-    // Cancel: no callout; focus on the control itself when it is drawn.
+    // Focus on the control itself when it is drawn.
     focused.length = 0;
-    body.children = [];
     panelState.from = { draw: () => { controls.value = [control('move')]; }, focus: 'move' };
     backToDetails();
-    assert.deepEqual([body.children.length, focused], [0, ['move']]);
+    assert.deepEqual(focused, ['move']);
   } finally {
     panelState.from = null;
     delete globalThis.document;

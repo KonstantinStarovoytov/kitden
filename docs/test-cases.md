@@ -180,7 +180,7 @@ How to read it:
 
 </details>
 <details>
-<summary>O9. The Library row counts the same copies the Overview card counts</summary>
+<summary>O9. The skill's Details in the Library count the same copies the Overview card counts</summary>
 
 **Why:** two pages would give different numbers for the same skill<br>
 **Test:** `test_numbers.py::test_the_library_counts_the_copies_the_overview_counts`<br>
@@ -190,7 +190,7 @@ How to read it:
 |---|---|---|
 | 1 | Setup: the medium sample with dup-skill in ~/.claude/skills and ~/.cursor/skills | — |
 | 2 | Open the Overview; press **Keep one…** on the dup-skill card | The card says "Two copies" |
-| 3 | Open the Library's List | The dup-skill row says "Cursor loads it twice" |
+| 3 | Open the Library's map with dup-skill picked | Details say "Cursor loads it twice" |
 
 </details>
 
@@ -233,29 +233,32 @@ How to read it:
 
 </details>
 <details>
-<summary>O15. A note whose item has no card on the map opens the List</summary>
+<summary>O15. A note on an older version's skill opens its plugin</summary>
 
 **Why:** the note would open another item, or nothing<br>
-**Test:** `test_library_links.py::test_a_note_kitden_cannot_place_opens_the_list`<br>
+**Test:** `test_library_links.py::test_a_note_on_a_second_version_opens_its_plugin`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: as O14 | — |
-| 2 | Press the note on old-skill | The Library's List; the address names old-skill; no other item's Details show |
+| 2 | Press the note on old-skill | The Library's map; superpowers is selected; its Details open; the address names it |
+| 3 | Reload | The same |
 
 </details>
 <details>
-<summary>O16. The note on the Claude account opens the List</summary>
+<summary>O16. The note on the Claude account opens Claude Code</summary>
 
 **Why:** the person would not learn where the account's plugins are kept<br>
-**Test:** `test_library_links.py::test_the_account_note_opens_the_list`<br>
+**Test:** `test_library_links.py::test_the_account_note_opens_claude_codes_card`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Open the Overview; press **Show N notes**, then the note on Claude account plugins and connectors | The Library's List; Details say "Stored in your Claude account." |
-| 2 | Reload | The same |
+| 1 | Open the Overview; press **Show N notes**, then the note on Claude account plugins and connectors | The Library's map; Claude Code's Details open; "From your Claude account" is in sight, with that line under it |
+| 2 | Do the same in a window 500 px high | The same: the Details have scrolled to it |
+| 3 | Reload | Claude Code's Details open |
+| 4 | Close them; do step 1 again in a window 390 px wide | Claude Code's Details open as the drawer; "From your Claude account" is in sight |
 
 </details>
 
@@ -278,9 +281,9 @@ How to read it:
 <summary><b>One state on every tab</b> · 3</summary>
 
 <details>
-<summary>E1. A change waiting in the tray is marked on every list row and map card</summary>
+<summary>E1. A change waiting in the tray is marked on the Library's map card and on the Gateway's row and card</summary>
 
-**Why:** A person would not see which items a pending change touches when they switch between list and map or tabs.<br>
+**Why:** A person would not see which items a pending change touches when they switch between tabs, or between the Gateway's list and map.<br>
 **Test:** `test_one_state.py::test_a_waiting_change_is_marked_on_every_row_and_card`<br>
 **Browsers:** all three, every night
 
@@ -288,24 +291,24 @@ How to read it:
 |---|---|---|
 | 1 | Setup: Codex's browser plugin is off in atlas's config; website's settings set the skill list share to 1.5%; atlas's local settings set release-notes to Name only | — |
 | 2 | In the Library, open **demo-market**, superpowers' Details, click **Turn off for all projects…** | The tray mentions "superpowers" |
-| 3 | Show the Library plugins as a list, then as a map | The superpowers row says "in preview"; the superpowers card on the map says "in preview" |
+| 3 | Look at the superpowers card on the Library's map | It says "in preview" |
 | 4 | Click **Cancel** in the tray; on the Gateway list open files' Details and click the delete_file tool switch | The tray mentions "delete_file" |
 | 5 | Press Escape; then show the Gateway as a map | The files row says "in preview"; the files card on the map says "in preview" |
 
 </details>
 <details>
-<summary>E2. Adds, moves and every client a change reaches are marked as in preview</summary>
+<summary>E2. A switch, an add and a move are marked as in preview</summary>
 
-**Why:** A person would not see that a pending change also reaches Cursor, or that an add or move is still waiting.<br>
-**Test:** `test_one_state.py::test_adds_moves_and_every_client_a_change_reaches_are_marked`<br>
+**Why:** A person would not see that an add or a move is still waiting.<br>
+**Test:** `test_one_state.py::test_a_switch_an_add_and_a_move_are_marked`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: Codex's browser plugin is off in atlas's config; website's settings set the skill list share to 1.5%; atlas's local settings set release-notes to Name only | — |
 | 2 | In the Library, open **demo-market**, superpowers' Details, click **Turn off for all projects…** | The tray mentions "superpowers" |
-| 3 | Show the Library plugins list, then the skills list | In both, the superpowers row has 2 waiting marks (Claude Code and Cursor cells) |
-| 4 | Click **Cancel**; click **Add brandkit to Codex** | The tray mentions "brandkit"; the brandkit row says "in preview" |
+| 3 | Look at the superpowers card on the Library's map | It says "in preview" |
+| 4 | Click **Cancel**; open brandkit's Details, click **Add to Codex…**, tick **Codex** | The tray mentions "brandkit"; the brandkit card on the map says "Preview · Codex" |
 | 5 | Open **Context** and click the **Codex** card | **Codex** is pressed; the page says "Added · in preview" |
 | 6 | Click **Cancel**; on the Gateway list click **Move in…** on the analytics row, then press Escape | The tray mentions "analytics"; the analytics row says "in preview" |
 
@@ -321,7 +324,7 @@ How to read it:
 |---|---|---|
 | 1 | Setup: Codex's code-review skill is off; atlas's local settings turn superpowers off | — |
 | 2 | Open **Context**, click the **Cursor** card, then the ui-polish pill | Details say "Cursor has no switch to turn off one skill." and "disable-model-invocation: true" |
-| 3 | Press Escape; in the Library plugins list open the PreToolUse hook row | Details say "Kitden only shows hooks" |
+| 3 | Press Escape; open the Library's map with the PreToolUse: Bash hook picked | Details say "Kitden only shows hooks" |
 | 4 | Press Escape; on the Gateway list click the github row | Details say "Kitden has no switch to turn it off in Claude Code" |
 
 </details>
@@ -497,7 +500,7 @@ How to read it:
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Open the Library's List and pick the project atlas, with one read held: the List's rows, the map or the Overview (one run each) | — |
+| 1 | Open the Library's map and pick the project atlas, with one read held: the Library's rows, the map or the Overview (one run each) | — |
 | 2 | Hold the mouse button down on **+ Add** and let the read end | The button is still the same one |
 | 3 | Release the mouse button | The Add a plugin or skill panel opens; then the page draws with the new data |
 
@@ -527,7 +530,7 @@ How to read it:
 
 ## Library
 
-117 cases with a test · 8 with no test yet.
+79 cases with a test · 6 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -541,7 +544,7 @@ How to read it:
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Open Context; then the Library's plugin list with superpowers picked | Details show "superpowers" and "In Claude Code's skill list: 2 skills · " |
+| 1 | Open Context; then the Library's map with superpowers picked | Details show "superpowers" and "In Claude Code's skill list: 2 skills · " |
 | 2 | Press **Show in Context** | Context opens; the superpowers group is open and its toggle has focus |
 | 3 | Press the group's name (**superpowers: Details in the Library**) | The Library's map opens; the superpowers card is selected; Details show "superpowers" |
 
@@ -555,7 +558,7 @@ How to read it:
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Open Context; then the Library with brainstorming picked | Details show "brainstorming" and "Sends its description (N characters) in Claude Code's skill list." |
+| 1 | Open Context; then the Library's map with superpowers' brainstorming picked | Details show "brainstorming" and "Sends its description (N characters) in Claude Code's skill list." |
 | 2 | Press **Show in Context** | Context opens; the superpowers group's toggle has focus |
 
 </details>
@@ -569,11 +572,11 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: a newer Codex chat only; skill qdrant with hybrid-search inside its folder | — |
-| 2 | Open the Library and press **List** | hybrid-search has a row of its own |
-| 3 | Click the qdrant row; press **Remove from Codex** in Details | The Changes tray says "Remove qdrant from" |
+| 2 | Open the Library's map and **Your skills**; turn the page | hybrid-search is on the first page, qdrant on the second |
+| 3 | In qdrant's Details press **Remove from Codex** | The Changes tray says "Remove qdrant from" |
 | 4 | Press **Show changes** | Details say "This also removes hybrid-search, which is inside this folder." |
-| 5 | Press **Apply** | The qdrant folder is gone; the qdrant and hybrid-search rows are gone |
-| 6 | Press **Undo** | The change is "undone"; hybrid-search's file is back; its row is back |
+| 5 | Press **Apply**; look at both pages | The qdrant folder is gone; the qdrant and hybrid-search cards are gone |
+| 6 | Press **Undo**; look at both pages | The change is "undone"; hybrid-search's file is back; both cards are back |
 
 </details>
 
@@ -592,8 +595,8 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: cxproj and cxplain in both Codex skill folders; atlas's Codex config names cxproj's first copy | — |
-| 2 | Press Escape; open the Library's skill list with cxproj picked | Details show "cxproj"; **Copies in Codex** lists 2 copies; no **Keep this one…** button |
-| 3 | Press Escape; open the Library's skill list with cxplain picked | Details show "cxplain"; **Copies in Codex** lists 2 copies; 2 **Keep this one…** buttons |
+| 2 | Press Escape; open the Library's map with cxproj picked | Details show "cxproj"; **Copies in Codex** lists 2 copies; no **Keep this one…** button |
+| 3 | Press Escape; open the Library's map with cxplain picked | Details show "cxplain"; **Copies in Codex** lists 2 copies; 2 **Keep this one…** buttons |
 
 </details>
 <details>
@@ -606,7 +609,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: brainstorming in Claude Code's and Cursor's skill folders beside superpowers' copy; px in ~/.agents/skills and in atlas's own skills | — |
-| 2 | Open the Library's skill list; click the brainstorming row that says "twice" | **Copies in Cursor** has one **Keep this one…**; **Copies in Claude Code** lists 2 copies, says "a plugin's" and has no **Keep this one…** |
+| 2 | Open the Library's map with brainstorming picked | **Copies in Cursor** has one **Keep this one…**; **Copies in Claude Code** lists 2 copies, says "a plugin's" and has no **Keep this one…** |
 
 </details>
 <details>
@@ -619,7 +622,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: brainstorming in Claude Code's and Cursor's skill folders beside superpowers' copy; px in ~/.agents/skills and in atlas's own skills | — |
-| 2 | Open the Library's skill list with atlas and px picked | **Copies in Codex** lists 2 copies; no **Keep this one…** |
+| 2 | Open the Library's map with atlas and px picked | **Copies in Codex** lists 2 copies; no **Keep this one…** |
 
 </details>
 <details>
@@ -632,7 +635,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: brainstorming in Claude Code's and Cursor's skill folders beside superpowers' copy; px in ~/.agents/skills and in atlas's own skills | — |
-| 2 | Open the Library's skill list; click the brainstorming row that says "twice" | — |
+| 2 | Open the Library's map with brainstorming picked | — |
 | 3 | Press **More** in Details, then **Remove from Claude Code…** | The Changes tray says "Remove brainstorming from Claude Code" and "Claude Code: None in website."; it does not say "Claude Code: Loads once" |
 | 4 | Press **Show changes** | The **Review change** panel says "Claude Code still loads another copy of brainstorming, but none in website." |
 
@@ -647,7 +650,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: brainstorming in Claude Code's and Cursor's skill folders beside superpowers' copy; px in ~/.agents/skills and in atlas's own skills | — |
-| 2 | Open the Library's skill list with atlas and px picked | **Copies in Codex** says "atlas's own"; Details say "To remove the copy all projects load, pick All projects." and "Codex loads a copy from atlas." |
+| 2 | Open the Library's map with atlas and px picked | **Copies in Codex** says "atlas's own"; Details say "To remove the copy all projects load, pick All projects." and "Codex loads a copy from atlas." |
 
 </details>
 <details>
@@ -660,7 +663,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: brainstorming in Claude Code's and Cursor's skill folders beside superpowers' copy; px in ~/.agents/skills and in atlas's own skills | — |
-| 2 | Open the Library's skill list with px picked; press **Remove from Codex…** | The Changes tray says "Remove px from Codex and Cursor for all projects" and "Codex and Cursor: Removed, except in atlas." |
+| 2 | Open the Library's map with px picked; press **Remove from Codex…** | The Changes tray says "Remove px from Codex and Cursor for all projects" and "Codex and Cursor: Removed, except in atlas." |
 | 3 | Press **Show changes** | The **Review change** panel says "Codex still loads another copy of px in atlas." and "Cursor still loads another copy of px in atlas." |
 | 4 | Press **Apply** | The tray says "Removed px from Codex and Cursor for all projects"; ~/.agents/skills/px is gone; atlas's own px is still there |
 
@@ -675,7 +678,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: brainstorming in Claude Code's and Cursor's skill folders beside superpowers' copy; px in ~/.agents/skills and in atlas's own skills | — |
-| 2 | Open the Library's skill list with px picked | **Remove from Codex…** shows in Details |
+| 2 | Open the Library's map with px picked | **Remove from Codex…** shows in Details |
 | 3 | Setup: hold back the page's Context reads; press **Remove from Codex…** | The page starts a Context read; the Changes tray says "Codex and Cursor: Removed, except in atlas." |
 | 4 | Press **Show changes** | The **Review change** panel says "Codex still loads another copy of px in atlas." |
 | 5 | Setup: let the held reads go and wait until the page has drawn | The **Review change** panel still says "Codex still loads another copy of px in atlas." |
@@ -766,9 +769,9 @@ How to read it:
 |---|---|---|
 | 1 | Setup: Codex's browser plugin is off in atlas's config; website's settings set the skill list share to 1.5%; atlas's local settings set release-notes to Name only | — |
 | 2 | Open **Context** | The **Skill list limit** handle shows |
-| 3 | In the Library skills list, open the Details of ui-polish (a Cursor skill) | Details show "ui-polish"; they do not mention a "skill list" |
+| 3 | In the Library, open the Details of ui-polish (a Cursor skill) | Details show "ui-polish"; they do not mention a "skill list" |
 | 4 | Open **Context** for the project website (no chat of its own) | The page says "Last chat · Oct 1 · in atlas" |
-| 5 | In the Library skills list for website, open brandkit's Details | Details show "brandkit" and "Shows only its name in Claude Code's skill list." |
+| 5 | In the Library for website, open brandkit's Details | Details show "brandkit" and "Shows only its name in Claude Code's skill list." |
 
 </details>
 <details>
@@ -782,8 +785,8 @@ How to read it:
 |---|---|---|
 | 1 | Setup: same sample changes as the case above | — |
 | 2 | Open **Context** and read the superpowers group's line | The **Skill list limit** handle shows; the line starts with "2 skills" |
-| 3 | Open superpowers' Details in the Library plugins list | Details say "In Claude Code's skill list: <the same line>." |
-| 4 | Open brainstorming's Details in the Library | Details say "Sends its description (186 characters)" |
+| 3 | Open superpowers' Details in the Library | Details say "In Claude Code's skill list: <the same line>." |
+| 4 | Open the Details of superpowers' brainstorming in the Library | Details say "Sends its description (186 characters)" |
 
 </details>
 <details>
@@ -798,7 +801,7 @@ How to read it:
 | 1 | Setup: same sample changes as the case above | — |
 | 2 | Open **Context** | The **Skill list limit** handle shows |
 | 3 | In the Library, open **demo-market**, superpowers' Details, click **Turn off for all projects…**, then **Apply** in the tray | **Undo** shows |
-| 4 | Open superpowers' Details in the Library plugins list | Details say "In Claude Code's skill list: Off" |
+| 4 | Open superpowers' Details in the Library | Details say "In Claude Code's skill list: Off" |
 | 5 | Click **Undo**, then open superpowers' Details again | The change is recorded as undone; Details say "In Claude Code's skill list: 2 skills"; no "Off" |
 
 </details>
@@ -812,7 +815,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: Codex's browser plugin is off in atlas's config (and the other sample changes as above) | — |
-| 2 | In the Library plugins list for project atlas, open browser's Details | **Turn on in this project…** shows; Details say "Codex's setting for this comes from atlas's shared settings."; no "None yet" |
+| 2 | In the Library for project atlas, open browser's Details | **Turn on in this project…** shows; Details say "Codex's setting for this comes from atlas's shared settings."; no "None yet" |
 
 </details>
 <details>
@@ -825,7 +828,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: atlas's local settings set release-notes to Name only (and the other sample changes as above) | — |
-| 2 | In the Library skills list for project atlas, open release-notes' Details | Details say "Name only in Claude Code"; the row's Claude Code cell says "Name only" |
+| 2 | In the Library for project atlas, open release-notes' Details | Details say "Name only in Claude Code" |
 
 </details>
 <details>
@@ -838,7 +841,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: Codex's code-review skill is off in config.toml; atlas's local settings turn superpowers off | — |
-| 2 | Open **Context**, then brandkit's Details in the Library skills list | The **Skill list limit** handle shows; the "Claude Code · all projects" switch has **On**, **Name only**, **Off** |
+| 2 | Open **Context**, then brandkit's Details in the Library | The **Skill list limit** handle shows; the "Claude Code · all projects" switch has **On**, **Name only**, **Off** |
 | 3 | Click **Off**, then **Apply** | 1 change is recorded; **Undo** shows in the tray |
 | 4 | Open brandkit's Details again | **Off** is pressed; Details say "Off in Claude Code" |
 | 5 | Click **On**, then **Apply** | 2 changes are recorded; **Undo** shows; Claude Code's settings.json no longer mentions brandkit |
@@ -894,7 +897,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with the skill duo in ~/.claude/skills and ~/.cursor/skills | — |
-| 2 | Open the Library skill list with duo picked | **Copies in Cursor** lists .claude/skills; there is at least one **Keep this one…** button |
+| 2 | Open the Library's map with duo picked | **Copies in Cursor** lists .claude/skills; there is at least one **Keep this one…** button |
 | 3 | Setup: duo's folder is moved out of ~/.claude/skills | The Details no longer mention .claude/skills; no **Keep this one…** button; the heading duo is still shown |
 
 </details>
@@ -908,7 +911,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with the skill duo in ~/.claude/skills and ~/.cursor/skills | — |
-| 2 | Open the Library skill list with duo picked | **Copies in Cursor** lists .claude/skills |
+| 2 | Open the Library's map with duo picked | **Copies in Cursor** lists .claude/skills |
 | 3 | Setup: duo's folder is moved out of both skill folders | The Details panel closes |
 
 </details>
@@ -922,8 +925,8 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with the skill duo in ~/.claude/skills and ~/.cursor/skills; a window 1280 by 420 | — |
-| 2 | Open the Library skill list with duo picked | **Copies in Cursor** lists .claude/skills |
-| 3 | Focus the first **Keep this one…** button; scroll the Details panel to its bottom | The panel has scrolled down |
+| 2 | Open the Library's map with duo picked | **Copies in Cursor** lists .claude/skills |
+| 3 | Focus the first **Keep this one…** button; scroll the Details panel 200 px down | The panel has scrolled down |
 | 4 | Setup: a new skill "other" is written to ~/.claude/skills; wait until the page rescans and draws the Details again | The panel is at the same scroll place; the same button has focus |
 
 </details>
@@ -937,7 +940,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with the skill duo in ~/.claude/skills and ~/.cursor/skills | — |
-| 2 | Open the Library skill list with duo picked | **Copies in Cursor** lists .claude/skills |
+| 2 | Open the Library's map with duo picked | **Copies in Cursor** lists .claude/skills |
 | 3 | Press **Keep this one…** | The tray mentions duo |
 | 4 | Setup: a new skill "other" is written to ~/.claude/skills; wait until the page draws the Details again | **Copies in Cursor** has exactly one **In preview** button; the tray text is the same as before |
 
@@ -952,7 +955,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with the skill duo in ~/.claude/skills and ~/.cursor/skills | — |
-| 2 | Open the Library skill list with duo picked | **Copies in Cursor** lists .claude/skills |
+| 2 | Open the Library's map with duo picked | **Copies in Cursor** lists .claude/skills |
 | 3 | Press **More**; open **Technical details** | — |
 | 4 | Setup: a new skill "other" is written to ~/.claude/skills; wait until the page draws the Details again | **More** is still open; **Technical details** is still open |
 
@@ -967,7 +970,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with the skill duo in ~/.claude/skills and ~/.cursor/skills | — |
-| 2 | Open the Library skill list with duo picked | **Copies in Cursor** lists .claude/skills |
+| 2 | Open the Library's map with duo picked | **Copies in Cursor** lists .claude/skills |
 | 3 | Press **Turn off in some projects…** | **Back** shows |
 | 4 | Setup: duo's folder is moved out of ~/.claude/skills; wait 5 seconds | The step is not drawn again |
 | 5 | Press **Back** | The Details no longer mention .claude/skills; no **Keep this one…** button |
@@ -984,53 +987,26 @@ How to read it:
 |---|---|---|
 | 1 | Setup: same sample changes as L17; the page opened with `?slow=10`, so the loading bars stay 1.6 s | — |
 | 2 | In the Library, turn superpowers off for all projects, then **Apply** in the tray | **Undo** shows |
-| 3 | Close the Details, click **Undo**, and at once open superpowers' Details in the Library plugins list | Details say "In Claude Code's skill list: 2 skills" |
+| 3 | Close the Details, click **Undo**, and at once open superpowers' Details in the Library | Details say "In Claude Code's skill list: 2 skills" |
 
 </details>
 
 </details>
 
 <details>
-<summary><b>Keyboard focus</b> · 3</summary>
+<summary><b>Keyboard focus</b> · 1</summary>
 
 <details>
-<summary>L29. Esc gives focus back to the row, not to its add cell</summary>
-
-**Why:** a keyboard user pressing Enter after Esc would add a plugin by mistake<br>
-**Test:** `test_lighter_page.py::test_escape_gives_focus_back_to_the_row_not_to_its_add_cell`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Open the Library plugin list | A plugin row with an add cell is shown |
-| 2 | Focus that row and press Enter | Details open |
-| 3 | Press Esc | Focus is on the same row |
-
-</details>
-<details>
-<summary>L30. Esc after Details opened by a link gives focus to the picked row</summary>
-
-**Why:** after arriving from a link and closing Details, a keyboard user would lose their place<br>
-**Test:** `test_lighter_page.py::test_escape_after_an_arrival_gives_focus_to_the_selected_row`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Open the Library plugin list by an address with superpowers picked | Details open; one row is picked |
-| 2 | Focus the Details and press Esc | Details close; focus is on the picked row |
-
-</details>
-<details>
-<summary>L31. Esc after a click on a row gives focus to that row</summary>
+<summary>L30. Esc gives focus back to the card</summary>
 
 **Why:** after closing Details a keyboard user would start again from the top<br>
-**Test:** `test_lighter_page.py::test_escape_after_a_click_on_a_row_gives_focus_to_that_row`<br>
+**Test:** `test_lighter_page.py::test_escape_gives_focus_back_to_the_card`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Open the Library plugin list; click the name in the second plugin row | Details open |
-| 2 | Press Esc | Details close; focus is on that row |
+| 1 | On the Library's map open **demo-market**; press the superpowers card | Details open |
+| 2 | Press Esc | Details close; focus is on that card |
 
 </details>
 
@@ -1120,609 +1096,6 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 3 | Pick the private skill; **Check selected sources** | One check, no GitHub notice or **Check**; the row says "Checked"; its **Details** say "Kit file" and show the text; no **Open on GitHub** |
 | 4 | **Preview (1)**; **Apply** | The skill's files are in api's `.agents/skills`; compared again by itself, the private skill says "Same files" |
 | 5 | In Changes, **Undo** | `.agents/skills` is as before, byte for byte |
-
-</details>
-
-</details>
-
-<details>
-<summary><b>Task menu</b> · 3</summary>
-
-<details>
-<summary>L66. Keys only: pick a task, Esc, and Clear task keeps the search</summary>
-
-**Why:** a person could not find the skills for one task, or would lose the search when a task has none<br>
-**Test:** `test_task_menu.py::test_keys_pick_a_task_escape_and_clear_task`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup: the medium sample with test-plan and webapp-testing in ~/.claude/skills. Open Library → List | The **Task** button shows; brandkit is listed |
-| 2 | Focus **Task**, Enter; arrows to **Testing**, Enter | The button says "Testing"; test-plan and webapp-testing show, brandkit does not; no new read of the List |
-| 3 | Enter, then Esc | The menu closes; focus is on the button; it still says "Testing" |
-| 4 | Pick **Other**, then search for test-plan | "No skills to show" and **Clear task** |
-| 5 | Focus **Clear task**, Enter | The button says "Task"; only test-plan shows; the search stays; focus is on the button |
-
-</details>
-<details>
-<summary>L67. A skill's tasks corrected in Details, then automatic again</summary>
-
-**Why:** a person could not fix a wrong guess, or the fix would change files or the preview<br>
-**Test:** `test_task_menu.py::test_a_correction_in_details_moves_the_counts_and_use_automatic_brings_them_back`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup: as L66. Open Library → List; open the **Task** menu | Note each choice's count |
-| 2 | Open test-plan's Details | **Tasks** has **Testing** pressed; no **Use automatic** |
-| 3 | Press **Docs** | **Docs** is pressed; the menu's Docs count is one more, Testing the same |
-| 4 | Press **Use automatic** | **Docs** is not pressed; focus is on **UI & design**; every count is as in step 1 |
-| 5 | — | Files in the home, the Changes list and the preview tray are the same as before step 2 |
-
-</details>
-<details>
-<summary>L68. The open menu stays inside a narrow window</summary>
-
-**Why:** in a phone-wide window the menu would stick out and push the page sideways<br>
-**Test:** `test_task_menu.py::test_the_open_menu_stays_inside_a_narrow_window`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup: as L66, in a window 320 px wide (then 390 px). Open Library → List; focus **Task**, Enter | The menu is inside the window; the page does not scroll sideways |
-| 2 | Esc; pick **UI & design**, then open the menu again | The same |
-| 3 | Esc; pick **Code review**, then open the menu again | The same |
-
-</details>
-
-</details>
-
-<details>
-<summary><b>Kit draft</b> · 38</summary>
-
-<details>
-<summary>L69. Keys only: a Kit from two tasks, then the Kit line</summary>
-
-**Why:** a person could not gather one task's skills for a Kit, or a pick would install, post or lose the rows' keys<br>
-**Test:** `test_kit_draft.py::test_keys_build_a_kit_from_two_tasks`<br>
-**Browsers:** all three, every night, 390, 520 and 1280 px wide
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup: the medium sample with frontend-design, a11y-check, ui-review, design-tokens, pr-review, test-plan, webapp-testing, write-docs and changelog in ~/.claude/skills. Open Library → List in atlas | No row has a Kit button |
-| 2 | Pick **UI & design**; Enter on **Choose project and client…**, then on **Claude Code** and **Choose** | **Add 4 to Kit**; Claude Code's tile in its column head carries a small stack and is the button "Change the Kit's client" |
-| 3 | Enter on **Add 4 to Kit** | It says **All added**; **Kit · 4** shows; "4 skills added to the Kit" is said |
-| 4 | Pick **Testing**. At 1280 px: arrows to test-plan, Tab, Enter. At 390 and 520 px: arrows to test-plan, Enter; Tab to **Add to Kit**, Enter; Esc | At 1280 px: a11y-check's button is pressed; **Kit · 5**; test-plan's button is pressed. At 390 and 520 px: no row has a Kit button to see or reach; **Kit · 5**; focus on **Remove from Kit** |
-| 5 | Enter on **Kit · N**; Enter on test-plan's remove | Every pick listed, then one fewer; focus is on another pick's remove |
-| 6 | Esc | The list closes; focus is on **Kit · N** |
-| 7 | Enter on **Kit · N**, then Esc at once | The list opens, then closes; focus stays on **Kit · N** |
-| 8 | — | The Kit's action, **Kit · N** and every shown row button are inside the window |
-| 9 | Open the list; Enter on **Clear Kit** | **Kit · N** goes; focus is on the Kit's action |
-| 10 | Add again (at 1280 px test-plan's row button, else the Kit's action); open the list; remove each | **Kit · N** goes; focus is on the Kit's action |
-| 11 | Focus the first row; Down; Enter | Focus moves down; that row's Details open |
-| 12 | — | The page sent nothing but reads |
-
-</details>
-<details>
-<summary>L70. The Kit's client keeps its whole name in its column head</summary>
-
-**Why:** the Kit's mark could cut the chosen client's name<br>
-**Test:** `test_kit_draft.py::test_the_kits_client_keeps_its_whole_name_in_its_column_head`<br>
-**Browsers:** all three, every night, 390, 768 and 1280 px wide
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L69. Pick **UI & design**; choose **Claude Code** for the Kit | "Claude Code" is not cut; its tile is a 24 px button inside the head |
-| 2 | Enter on the tile | **Choose project and client** opens |
-
-</details>
-<details>
-<summary>L71. With three clients a row's Kit button shows only where the name keeps its room</summary>
-
-**Why:** with three clients at 520 px the row button left frontend-design 24 px of its 95<br>
-**Test:** `test_kit_draft.py::test_a_rows_kit_button_shows_only_where_the_name_keeps_its_room_three_clients`<br>
-**Browsers:** all three, every night, 520 and 768 px wide
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L70 | At 520 px no row shows a Kit button. At 768 px all four do, and each name is as wide as without it, or 96 px at least |
-
-</details>
-<details>
-<summary>L88. With one client a row's Kit button shows from 520 px</summary>
-
-**Why:** the rule for three clients must not take the button from a List that has room for it<br>
-**Test:** `test_kit_draft.py::test_a_rows_kit_button_shows_only_where_the_name_keeps_its_room_one_client`<br>
-**Browsers:** all three, every night, 520 px wide
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L73; **UI & design** | **Add 4 to Kit**; all four rows show a Kit button, and each name is as wide as without it |
-
-</details>
-<details>
-<summary>L90. A flagged row shows its Kit button only where its name keeps its room</summary>
-
-**Why:** a flag ("Codex loads it 2 times") takes the name's room, so at 768 px the button left the name a few letters<br>
-**Test:** `test_kit_draft.py::test_a_flagged_rows_kit_button_shows_only_where_its_name_keeps_its_room`<br>
-**Browsers:** all three, every night, 768 and 1280 px wide
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L73; **UI & design**; a row carries a flag | At 768 px the row shows no Kit button; it shows only where the name cell is 380 px or more, and there the name keeps its room |
-
-</details>
-<details>
-<summary>L72. At 390 px: Review Kit by keys, then Edit Kit</summary>
-
-**Why:** a narrow window could push Review Kit off screen, or lose focus on the way back<br>
-**Test:** `test_kit_draft.py::test_at_390_px_keys_review_the_kit_and_edit_it`<br>
-**Browsers:** all three, every night, 390 px wide
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L70; Enter on **Add 4 to Kit** | **Kit · 4**; **Review Kit** is inside the window, above the rows |
-| 2 | Enter on **Review Kit**; Enter on **Edit Kit** | One export; **Review Kit** shows, then focus is back on **Review Kit**; still **Kit · 4** |
-
-</details>
-<details>
-<summary>L73. All skills adds nine, and their review has eight ready</summary>
-
-**Why:** a Kit of a whole project could send early, or count wrong<br>
-**Test:** `test_kits.py::test_all_skills_adds_nine_and_their_review_has_eight_ready`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup: Codex with nine skills from one public source, design-tokens edited, plus a built-in. Library → List in atlas | **All skills · 10** |
-| 2 | **All skills**; **Add 9 to Kit** | **Kit · 9**; nothing sent |
-| 3 | **Review Kit** | One export; "8 ready · 1 left out"; design-tokens: "Skill · Changed since it was added" |
-
-</details>
-<details>
-<summary>L74. The ten-skill run: review and download five references</summary>
-
-**Why:** the plan's whole run could lose picks, send task data, or change the setup<br>
-**Test:** `test_kits.py::test_the_ten_skill_run_reviews_and_downloads_five_references`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L73 | No Kit line |
-| 2 | **UI & design**, **Add 4 to Kit**; **Testing**, **Add 2 more** | **Kit · 6** |
-| 3 | Search; open **Kit · 6** | All six listed, in the order added |
-| 4 | **Review Kit** | One export with the project, the client and the six ids in order; "5 ready · 1 left out" |
-| 5 | **Edit Kit** | The same List, search and task; focus on **Review Kit** |
-| 6 | **Review Kit**; **Download** | `kitden-kit-atlas.json` holds five references and no task; no request has the download flag |
-| 7 | Correct a skill's tasks in Details; **Use automatic** | The counts move, then come back |
-| 8 | — | Client files and Changes are as they were |
-| 9 | — | The address and the page's storage hold none of the picks' ids |
-
-</details>
-<details>
-<summary>L75. A review with nothing to share says why and offers no Download</summary>
-
-**Why:** a refused Kit could offer an empty file or lose the picks<br>
-**Test:** `test_kits.py::test_a_review_with_nothing_to_share_says_why_and_offers_no_download`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L73; add only design-tokens; **Review Kit** | 422: "None of these items can be shared."; its reason under **Left out**; no **Download** |
-| 2 | **Edit Kit** | Focus on **Review Kit**; **Kit · 1** |
-
-</details>
-<details>
-<summary>L76. An obsolete review answer never offers Download</summary>
-
-**Why:** a late answer could offer a file of old picks<br>
-**Test:** `test_kits.py::test_an_obsolete_review_answer_never_offers_download`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L73; **Testing**, add; **Review Kit** and hold the answer; **Edit Kit**; let it come | No review shows |
-| 2 | Again; remove a pick while it waits | The review closes; the late answer shows nothing |
-| 3 | Again; rescan while it waits | "Your setup was read again."; no rows, no **Download** |
-| 4 | **Review Kit** in the review | **Download** shows; four exports in all, none with the download flag |
-
-</details>
-<details>
-<summary>L125. Review Kit asks again with a chosen copy, and after Back</summary>
-
-**Why:** a chosen copy could be lost, or a person could come back to an old review with no focus<br>
-**Test:** `test_kits.py::test_the_review_asks_again_with_a_chosen_copy_and_after_back`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L73; **Testing**, add; **Review Kit**, its answer offering a public copy for test-plan; **Choose a public copy…**; search and open the result | **Use for test-plan** |
-| 2 | **Back**, the answer held; then let it come | The review, asked again with no choice; the row's **Choose a public copy…** is off until the answer, then on and in focus |
-| 3 | The same again, then **Use for test-plan** | One request with the three items and the choice; "3 ready"; no request says yes to a download |
-
-</details>
-<details>
-<summary>L77. A pick removed while a public copy is chosen is asked again</summary>
-
-**Why:** the review could come back with old rows and a Download that does nothing<br>
-**Test:** `test_kits.py::test_a_pick_removed_while_a_public_copy_is_chosen_is_asked_again`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L73; **Testing**, add; **Review Kit**, its answer offering a public copy for test-plan | "2 ready · 1 left out"; test-plan has **Choose a public copy…** |
-| 2 | **Choose a public copy…**; search the source; open test-plan; remove test-plan from the Kit by keys; **Use for test-plan** | One more export, of the two picks left; "2 ready"; no test-plan row; **Download** shows |
-| 3 | **Edit Kit**; the same for a11y-check, but **Clear Kit** before **Use for a11y-check** | The review closes; no export |
-
-</details>
-<details>
-<summary>L79. At 390 px: a same-name skill is added from its Details by keys</summary>
-
-**Why:** a skill another source has by name could not be picked in a narrow window<br>
-**Test:** `test_kit_draft.py::test_at_390_px_keys_add_a_same_name_skill_from_its_details`<br>
-**Browsers:** all three, every night, 390 px wide
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L73, plus test-runner in two plugins of one Codex marketplace, with the user's copy the same as the first; **Testing** | **Add 3 to Kit**: test-runner is left out |
-| 2 | Enter on it | **Kit · 3** |
-| 3 | Arrows to test-runner; Enter; Tab to **Add to Kit**; Enter | "Another source has a skill with this name"; **Kit · 4**; focus on **Remove from Kit** |
-
-</details>
-<details>
-<summary>L80. At 390 px: a long name in Kit · N keeps its remove in the window</summary>
-
-**Why:** a long name could push its remove, and the next pick, out of sight<br>
-**Test:** `test_kit_draft.py::test_at_390_px_a_long_name_in_the_kit_keeps_its_remove_in_the_window`<br>
-**Browsers:** all three, every night, 390 px wide
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L79, with a UI skill of a 61-character name; **UI & design**; Enter on **Add 5 to Kit**; Enter on **Kit · 5** | Five picks; each, with its remove, inside the window; the long name is cut |
-| 2 | Enter on the long name's remove | **Kit · 4** |
-
-</details>
-<details>
-<summary>L81. The project menu shows whole in the Kit's chooser</summary>
-
-**Why:** the Kit line's style could cut the project menu to a sliver, so no project could be seen or pressed<br>
-**Test:** `test_kit_draft.py::test_the_project_menu_shows_whole_in_the_kit_chooser`<br>
-**Browsers:** all three, every night, 390 and 1280 px wide
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L69, under All projects. Pick **UI & design**; **Choose project and client…**; Enter on the project menu | The first project row is what a pointer at its centre hits |
-| 2 | Esc; Enter on the project menu; Down; Enter | The project is picked; focus stays on the project menu |
-
-</details>
-<details>
-<summary>L82. Review Kit ends where the List ends</summary>
-
-**Why:** in a wide window the Kit line ran past the List it belongs to<br>
-**Test:** `test_kit_draft.py::test_review_kit_ends_where_the_list_ends`<br>
-**Browsers:** all three, every night, 1280 and 1600 px wide
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L70; Enter on **Add 4 to Kit** | The right edge of **Review Kit** is the List's right edge |
-
-</details>
-<details>
-<summary>L83. Two presses on one spot never pick the neighbour</summary>
-
-**Why:** the first pick pushed the rows down, so a second press at the same spot picked the next skill<br>
-**Test:** `test_kit_draft.py::test_two_presses_on_one_spot_never_pick_the_neighbour`<br>
-**Browsers:** all three, every night, 768 and 1280 px wide, with and without reduced motion
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L70 | "From atlas · Claude Code" over the rows |
-| 2 | Two clicks on ui-review's Kit button at one spot, 165 ms apart (then 320 ms) | Both land on ui-review's button; the Kit holds ui-review or nothing; the List's top did not move |
-| 3 | One click, then two more at the same spot | The same, for the last removal |
-
-</details>
-<details>
-<summary>L84. A view on its way takes no Kit add</summary>
-
-**Why:** while Differences was loading, the old List's **Add 3 to Kit** still added<br>
-**Test:** `test_kits.py::test_a_view_on_its_way_takes_no_kit_add`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L73; **Testing**; Enter on the last row's Kit button | **Kit · 1** |
-| 2 | **Differences**, its List held; click **Add 3 to Kit**, then Enter on it; click a row's Kit button, then Enter on it | Still **Kit · 1** |
-| 3 | Enter on the last row's button again | The pick is removed |
-| 4 | Let the List come; **Installed** | **Add 3 to Kit**; no pick |
-
-</details>
-<details>
-<summary>L85. A rescan drops the document before its reads end</summary>
-
-**Why:** while a rescan's reads were on their way, **Download** still saved the document made before it<br>
-**Test:** `test_kits.py::test_a_rescan_drops_the_document_before_its_reads_end`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L73; **Testing**, add; **Review Kit** | "3 ready"; **Download** |
-| 2 | Edit test-plan; hold the reads of projects; **Rescan**; click where **Download** was; focus it, Enter, Space | No download; **Download** is hidden |
-| 3 | **Review Kit** in the review, by mouse and by Enter | It waits: no export; the review stays |
-| 4 | Let the reads come; **Review Kit**; **Download** | "2 ready · 1 left out"; the file is the answer's text, without test-plan |
-
-</details>
-<details>
-<summary>L86. The 50th pick and its removal move no row</summary>
-
-**Why:** the line "50 selected, the most a Kit holds." came and went between the Kit line and the rows, so a second press at the same spot picked the neighbour<br>
-**Test:** `test_kit_draft.py::test_the_fiftieth_pick_and_its_removal_move_no_row`<br>
-**Browsers:** all three, every night, 768 and 1280 px wide, with and without reduced motion
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L73, plus 47 skills of no task. **Other**; Enter on **Add 47 to Kit**; **Testing**; Enter on a11y-check's and test-plan's buttons | **Kit · 49** |
-| 2 | Two clicks on webapp-testing's button at one spot, 165 ms apart (then 320 ms) | **Kit · 50**, then **Kit · 49**; both land on webapp-testing's button; the List's top did not move |
-| 3 | One more click there | "50 selected, the most a Kit holds." on the Kit line; the List's top did not move |
-
-</details>
-<details>
-<summary>L87. A pick that no longer fits is named on the Kit line</summary>
-
-**Why:** with **Kit · N** shut, the only sign of a pick gone after a rescan was that **Review Kit** was gone<br>
-**Test:** `test_kits.py::test_a_pick_that_no_longer_fits_is_named_on_the_line`<br>
-**Browsers:** all three, every night, 390 and 1280 px wide
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L73; **Testing**; Enter on **Add 3 to Kit** | **Review Kit** |
-| 2 | Delete test-plan's folder; **Rescan** | "test-plan · Not installed" where **Review Kit** stood, and said; **Kit · 3** stays shut; the line's height and the List's top did not change |
-
-</details>
-<details>
-<summary>L89. At 50 picks the room words show from their start</summary>
-
-**Why:** in a narrow window the room words came after the place and were cut out of sight<br>
-**Test:** `test_kit_draft.py::test_the_room_words_start_where_they_show_at_50_picks`<br>
-**Browsers:** all three, every night, 320, 390 and 1280 px wide
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L86. **Other**; Enter on **Add 47 to Kit**; **Testing**; Enter on **Add 3 to Kit** | **Kit · 50**; "50 selected, the most a Kit holds." stands first on the line and its start is in view; the place follows; the title holds both; "3 skills added to the Kit. 50 selected, the most a Kit holds." is said |
-
-</details>
-<details>
-<summary>L91. A review made while the server's scan ran goes stale when the scan ends</summary>
-
-**Why:** its document was read from the old setup, and an open menu holds back the page's read after the scan<br>
-**Test:** `test_kits.py::test_a_review_made_while_the_server_scan_ran_goes_stale_when_it_ends`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L73; **Testing**; **Add 3 to Kit**; **Review Kit** | "3 ready"; **Download** |
-| 2 | Open the Task menu; the server's scan ends | **Download** goes; **Review Kit** in the review |
-
-</details>
-<details>
-<summary>L93. The Kit's action stands next to Task</summary>
-
-**Why:** the action stood about 610 px from **Task**, many Tabs away, and the head's buttons moved<br>
-**Test:** `test_kit_draft.py::test_the_bulk_action_stands_next_to_task`<br>
-**Browsers:** all three, every night, 390 and 1280 px wide
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L69. Note where **+ Add**, **Map** and **List** stand | — |
-| 2 | Pick **UI & design** by keys; Tab | Focus is on **Choose project and client…**; the head buttons have not moved |
-| 3 | Enter; **Claude Code**; **Choose**; focus **Task**, Tab | **Add 4 to Kit** has focus |
-| 4 | **Rescan** | The List is drawn again; **Add 4 to Kit** keeps focus and is still one Tab from **Task** |
-| 5 | — | At 1280 px its centre is within 200 px of **Task**'s. At 390 px it is under **Task**, inside the window, above the List, over no row |
-| 6 | Enter | **All added**; **Kit · 4**; the Kit line and the List have not moved; nor has the head |
-| 7 | **All items** | No Kit action; the head buttons are where they were |
-
-</details>
-<details>
-<summary>L94. The review shows what is left out first</summary>
-
-**Why:** with 49 ready, the one left out sat under them, out of sight<br>
-**Test:** `test_kit_draft.py::test_the_review_shows_what_is_left_out_first`<br>
-**Browsers:** all three, every night, 1280 × 800
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L86. **Other**, **Add 47 to Kit**; **Testing**, **Add 3 to Kit**; **Review Kit**, its answer giving 49 ready and one left out | "49 ready · 1 left out"; "Left out · 1" stands over "In file · 49"; the left-out row and its reason are in the panel's view, not scrolled |
-
-</details>
-<details>
-<summary>L106. Download stays in view in a long review</summary>
-
-**Why:** with 49 ready, **Download** was below the fold<br>
-**Test:** `test_kit_draft.py::test_download_stays_in_view_in_a_long_review`<br>
-**Browsers:** all three, every night; 1280 × 800 and 390 × 800
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L94, the answer held | **Edit Kit** alone in the foot's first row; no **Download** |
-| 2 | The answer fails | The same, with Try again |
-| 3 | Hide every foot button for a moment | The foot takes no height |
-| 4 | **Try again**, its answer giving 49 ready and one left out | **Download** and **Edit Kit** in the panel's view, not scrolled; the left-out row too; the foot is opaque, in the panel's colour |
-| 5 | Shift+Tab from **Download** to **Technical details** | It is fully above the foot |
-
-</details>
-
-<details>
-<summary>L96. An add drops one sheet onto the Kit's stack</summary>
-
-**Why:** an add could show no sign of where it went, or one press could start the motion twice<br>
-**Test:** `test_kit_motion.py::test_an_add_drops_one_sheet_onto_the_stack`<br>
-**Browsers:** all three, every night; by mouse, by keys and by the bulk action
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L69, Claude Code chosen, UI & design on. Add ui-review; wait for the page to rest | **Kit · 1** |
-| 2 | Add a11y-check (by mouse, or Enter on its button), or press **Add 3 more** | One drop runs on the stack's top layer, its base time 320 ms divided by `KIT_PACE` (970 ms at 0.33); **Kit · 2** or **Kit · 4**; by keys, focus stays on the row's button |
-| 3 | Wait for the page to rest | No drop runs |
-| 4 | Mouse and keys: add two more, one right after the other | One drop runs, not two (L100) |
-
-</details>
-
-<details>
-<summary>L97. No drop on a removal, Clear Kit, a rescan or reduced motion</summary>
-
-**Why:** the motion could tell of an add that did not happen<br>
-**Test:** `test_kit_motion.py::test_no_drop_on_removal_clear_kit_rescan_or_reduced_motion`<br>
-**Browsers:** all three, every night; with motion and with reduced motion
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L96. **Add 4 to Kit** | **Kit · 4**. Reduced motion: nothing on the Kit line or a row's button moves |
-| 2 | Remove ui-review from its row | **Kit · 3**; the number rolls, nothing drops. Reduced motion: nothing moves |
-| 3 | **Rescan** | The List is drawn again; nothing on the Kit line moves |
-| 4 | **Kit · 3**, **Clear Kit** | The chip goes; nothing drops |
-
-</details>
-
-<details>
-<summary>L98. The Kit's motion moves no box, keeps focus and never hides the count</summary>
-
-**Why:** the motion could shift a row under the pointer, take focus, or run the chip over the place's words<br>
-**Test:** `test_kit_motion.py::test_the_cue_moves_no_box_keeps_focus_and_shows_the_picks`<br>
-**Browsers:** all three, every night; the first pick, and a bulk add after it
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L96. Focus the add (a row's, or **Add 3 more** after one pick), note the boxes | — |
-| 2 | Enter; read every frame for 1.8 s | The row's button, the Kit line and the first row keep their boxes; focus stays; the chip's number is the count of pressed rows at every frame |
-| 3 | First pick only: every frame | The chip's shown right edge stays 10 px or more left of "atlas · Claude Code" |
-
-</details>
-
-<details>
-<summary>L99. An added row shows its tick at once</summary>
-
-**Why:** a row could look unpicked while it is picked, and a press on it would then remove it<br>
-**Test:** `test_kit_motion.py::test_an_added_row_shows_its_tick_at_once`<br>
-**Browsers:** all three, every night; one add, and a bulk add after one pick
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L96. Add ui-review, or add it, wait for the page to rest and press **Add 3 more** | **Kit · 1** or **Kit · 4** |
-| 2 | Read the rows with their animations held at the press | In every added row the plus is gone and the tick starts to draw |
-| 3 | The same, held 250 ms after the press | Every added row's tick is whole, the last row's too |
-
-</details>
-
-<details>
-<summary>L100. A burst of adds lets one drop finish</summary>
-
-**Why:** each add of a burst could start the drop again, so the eye sees restart after restart<br>
-**Test:** `test_kit_motion.py::test_a_burst_of_adds_carries_one_drop_on`<br>
-**Browsers:** all three, every night; a second add 150 ms after the first, and one after the first drop has ended
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L96. Add ui-review; wait for the page to rest | **Kit · 1** |
-| 2 | Add a11y-check; 150 ms later add design-tokens | **Kit · 3**; one drop runs, at the time the first one had reached |
-| 3 | Instead, add design-tokens after the first drop has ended | One drop runs, just started |
-
-</details>
-
-<details>
-<summary>L101. The first pick's slide finishes through a second add</summary>
-
-**Why:** a second add while the place's words slide could make them and the chip jump to rest<br>
-**Test:** `test_kit_motion.py::test_the_first_picks_slide_finishes_through_a_second_add`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L96. Add ui-review; read where "atlas · Claude Code" starts every frame until rest | The largest step between two frames, for the next steps |
-| 2 | Remove it; wait for the page to rest. Add ui-review, and a11y-check 150 ms later; read every frame | **Kit · 2**; no step larger than step 1's (plus 1 px); the chip's shown right edge stays 10 px or more left of the words |
-
-</details>
-
-<details>
-<summary>L102. An add after a removal starts its own drop</summary>
-
-**Why:** an add right after a removal could carry on a drop that is no longer shown, so the sheet jumps back mid-fall<br>
-**Test:** `test_kit_motion.py::test_an_add_after_a_removal_starts_its_own_drop`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L96. Add ui-review; 150 ms later remove it, and add it again at once | **Kit · 1** |
-| 2 | Read the stack's drop and the first pick's slide | Both start from the beginning, not where the first drop had got to |
-
-</details>
-
-<details>
-<summary>L103. Use Cursor when the task has no skill in Claude Code</summary>
-
-**Why:** a person whose task has its skills in another client was stuck on **No skills to add**<br>
-**Test:** `test_kit_draft.py::TestUseAnotherClient::test_use_another_client_when_the_task_has_no_skill_here`<br>
-**Browsers:** all three, every night; by mouse and by Enter
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | The demo as it is. Library → List on atlas, Task **UI & design**, Claude Code chosen | **No skills to add**, waiting; one **Use Cursor** on the Kit line |
-| 2 | **Rescan** with the read of the setup held; choose the task again; press **Use Cursor** | It waits; the place stays **From atlas · Claude Code** |
-| 3 | Let the read end; press **Use Cursor** | **Add 1 to Kit**, focused; **From atlas · Cursor** on the line and said; task, search and project as before; no **Use** button; no pick; Changes as before, nothing previewed or applied |
-| 4 | **Rescan** | Still **From atlas · Cursor** |
-| 5 | Hide Cursor's column; choose Claude Code again | No **Use Cursor** |
-
-</details>
-
-<details>
-<summary>L104. Two clients are offered at 390 px</summary>
-
-**Why:** two offers could push the place's words out of a narrow window<br>
-**Test:** `test_kit_draft.py::TestUseAnotherClient::test_two_clients_are_offered_at_390_px`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | The demo as it is, 390 × 800. Atlas, Task **Code review**, Claude Code chosen | **Use Codex**, then **Use Cursor**, each whole in the window, not overlapping |
-| 2 | Read the place | **From atlas · Claude Code** whole in view; no client was chosen |
-
-</details>
-<details>
-<summary>L107. The demo ends in a Kit file</summary>
-
-**Why:** in the demo every pick was left out, so no one could see a Kit file made<br>
-**Test:** `test_kit_draft.py::TestUseAnotherClient::test_the_demo_ends_in_a_kit_file`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | The demo as it is. Atlas, Task **UI & design**, Claude Code chosen; **Use Cursor**; **Add 1 to Kit** | ui-polish is in the Kit |
-| 2 | Task **Code review**; **Add 1 to Kit**; **Review Kit** | **Kit · 2**; "1 ready · 1 left out"; "In file · 1" lists code-review; "Left out · 1" lists ui-polish, "No public reference" |
-| 3 | **Download** | `kitden-kit-code-review.json` holds one skill: code-review at the sample's repository, commit and folder; Changes is empty before and after |
-
-</details>
-<details>
-<summary>L127. A review in a demo that answers late shows no Share link</summary>
-
-**Why:** the demo would offer to send a file to GitHub<br>
-**Test:** `test_kit_draft.py::TestUseAnotherClient::test_a_review_in_a_demo_that_answers_late_shows_no_share_link`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | The page's start read of `/api/about` is held; the rest as L107, to **Review Kit** | **Download** is on; ui-polish is left out with no **Choose a public copy…**; no **Share link** and no line about it |
-| 2 | Let the read answer | The same |
-
-</details>
-<details>
-<summary>L128. The review's Share link comes with a late start</summary>
-
-**Why:** outside the demo it would stay away after a slow start<br>
-**Test:** `test_kits.py::test_the_reviews_share_link_comes_with_a_late_start`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as L73; the page's start read of `/api/about` is held. **All skills**, **Add 9 to Kit**, **Review Kit**; the focus on **Download** | **Download** is on; no **Share link** |
-| 2 | Let the read answer, or fail | **Share link** and its line come; the focus stays |
 
 </details>
 
@@ -1861,7 +1234,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 <summary><b>Filter by kind of work</b> · 7</summary>
 
 <details>
-<summary>L117. Each kind keeps the same skills as the List</summary>
+<summary>L117. Each kind keeps its own skills on every page</summary>
 
 **Why:** the map could miss a skill on a later page or ask the server again on every press.<br>
 **Test:** `test_library_filter.py::test_a_kind_keeps_its_skills`<br>
@@ -1923,15 +1296,18 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 <details>
 <summary>L121. Correct a skill's tasks from the map</summary>
 
-**Why:** a correction could change the List but leave the map out of date.<br>
+**Why:** a correction could change the counts but leave the cards out of date.<br>
 **Test:** `test_library_filter.py::test_a_correction_moves_a_skill_into_a_task`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Under **UI & design**, open ui-polish and press **Docs** in **Tasks** | Docs becomes selected |
-| 2 | Close Details and choose **Docs** in **Filter** | The map includes ui-polish |
-| 3 | Open ui-polish and press **Use automatic** | Its card leaves, Details close, focus is on the funnel and only the original Docs skills remain |
+| 1 | Choose **UI & design** in **Filter**; open the menu again | Note each kind's count |
+| 2 | Open ui-polish and press **Docs** in **Tasks** | Docs becomes selected |
+| 3 | Close Details and open **Filter** | Docs has one more; the other counts are the same |
+| 4 | Choose **Docs** | The map includes ui-polish |
+| 5 | Open ui-polish and press **Use automatic** | Its card leaves, Details close, focus is on the funnel and only the original Docs skills remain; every count is as in step 1 |
+| 6 | After steps 3 and 5 | The clients' files, the Changes list and the preview tray are the same as in step 1 |
 
 </details>
 <details>
@@ -1945,27 +1321,27 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Open the Library map | No line under the title |
 | 2 | Press **+ Add**, then Escape | An icon named "Add plugins, skills or servers from the catalogs", no words; the add panel opens, then closes |
-| 3 | Press List, then Map; then open Gateway, Overview, Context and Changes | The List has its line under the title and no funnel; the Map has the funnel; no other page has it |
+| 3 | Open Gateway, Overview, Context and Changes | None of them has the funnel |
 
 </details>
 <details>
-<summary>L124. The Library's head has no way to share</summary>
+<summary>L124. The Library's head has only Add</summary>
 
-**Why:** a Kit would be built in two places<br>
-**Test:** `test_library_filter.py::test_the_library_head_has_no_share_setup`<br>
+**Why:** a Kit would be built in two places, or a switch would lead to a view that is gone<br>
+**Test:** `test_library_filter.py::test_the_library_head_has_only_add`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Open the Library map, then the List | The head has **+ Add**, **Map** and **List** only |
-| 2 | On the List pick **Docs** in **Task** | The Kit's action stands in the toolbar; the head is the same |
+| 1 | Open the Library map | The head has **+ Add** only |
+| 2 | Choose **Docs** in **Filter** | The same |
 
 </details>
 
 </details>
 
 <details>
-<summary><b>An item in the address</b> · 12</summary>
+<summary><b>An item in the address</b> · 21</summary>
 
 <details>
 <summary>L129. Leaving the map leaves Context its client</summary>
@@ -1995,7 +1371,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | On the map press **Claude Code**, then **Codex** | The pair's Details open; the address has `compare=` |
 | 2 | Edit the address to atlas's map; its reads are held, then let go | Details close at once; the address is atlas's while the reads are held and after |
-| 3 | Press **Codex**; edit the address to the List with superpowers picked, its reads held, then let go | The same; then superpowers' Details open |
+| 3 | Press **Codex**; edit the address to an old List address with superpowers picked, its reads held, then let go | The same, and the address has its new form, `sel=` only; then superpowers' Details open |
 | 4 | Go Back twice, then Forward, each with Details open and the reads held | The same for each entry |
 | 5 | Edit the address to `#library`, then `#library?task=code-review`; open a card; go Back, then Forward | Each address is as it was; no card is open |
 | 6 | On a new page put a change in the tray; make the window 900 px wide; press **Codex**, **Show changes**, then **Close** | **Codex** stays selected; the address names it |
@@ -2102,17 +1478,32 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>L138. An address goes between the List and the map</summary>
+<summary>L138. An old List address opens the map</summary>
 
-**Why:** the Details of one view would stay over the other<br>
-**Test:** `test_library_address.py::test_an_address_goes_between_the_list_and_the_map`<br>
+**Why:** a saved link to the old List would open an empty page, or Back would need two presses<br>
+**Test:** `test_library_address.py::test_an_old_list_address_opens_the_map`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | With superpowers open on the map, follow the List's address with zz-last | That row's Details open |
-| 2 | Follow the map's address with no item | No Details |
-| 3 | Follow the List's address again, then the map's with zy-0 | zy-0's Details open; its card is selected |
+| 1 | From the Overview follow `view=list`, then with `q` and a project, `kind=skill`, `show=diff&attention=1`, and `#map?only=problems` | The map; the address keeps only `project` and `q` |
+| 2 | Follow `view=list` with superpowers, then the same with `task=testing` | superpowers' Details open; no filter; the address names only superpowers |
+| 3 | Follow `view=list` with a skill that is gone | The map with no Details; the address names no item |
+| 4 | After the ones with `q` and a project, with superpowers and with the skill that is gone: reload; open the Overview, wait until Details are closed and go **Back** | The same; every address was written in place |
+| 5 | Load the page at each of these addresses; for the same three reload and go **Back** too | The same |
+| 6 | Load `view=list&sel=skill:zz-last` with the map's read held; reload; let the read answer | The address has its new form with the item all the time; then zz-last's Details open |
+
+</details>
+<details>
+<summary>L160. An old address of an account plugin opens Claude Code</summary>
+
+**Why:** what the Claude account keeps has no card, so the saved link would open nothing<br>
+**Test:** `test_library_address.py::test_an_old_account_address_opens_claude_code`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Follow `view=list` with "Claude account plugins and connectors" | Claude Code's Details open; the address names Claude Code |
 
 </details>
 <details>
@@ -2125,10 +1516,24 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | In a 390×800 window follow `sel=skill:zz-last`, then `sel=skill:zy-0`; press **Close** | Each opens in the drawer; then zy-0's card has the focus |
-| 2 | Follow `sel=skill:zz-last`, `sel=client:codex`, then `sel=client:cursor` | The drawer closes; each client is selected and has the focus |
-| 3 | Press **Codex**; press **Close** | The pair's Details open in the drawer and the address has `compare=`; then Details close and `compare=` goes |
-| 4 | Follow `compare=codex,cursor`; press **Cursor** | Both selected, no Details; then **Codex** alone; the address names Codex |
-| 5 | Look at the page's width | It does not scroll sideways |
+| 2 | Look at the page's width | It does not scroll sideways |
+
+</details>
+<details>
+<summary>L156. A client's link opens its Details in a narrow window</summary>
+
+**Why:** a link to a client would show no Details on a small screen, or a press would open them over the map and no second client could be pressed<br>
+**Test:** `test_library_address.py::test_a_client_link_opens_details_in_a_narrow_window`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In a window 390 px wide, then one of 1023, follow `sel=client:codex`; press **Close** | Codex's Details open in the drawer; then its card has the focus and the address names no item |
+| 2 | Press **Claude Code**; press **Codex**; press **Close** | No Details, the address names Claude Code; then the pair's Details; then `compare=` goes |
+| 3 | Press **Claude Code**; reload; press Escape | Its Details open after the reload; then its card has the focus |
+| 4 | Follow `compare=codex,cursor`; press **Cursor** | Both selected, no Details; then **Codex** alone, no Details |
+| 5 | Follow `sel=client:codex`, then `sel=client:cursor`; go **Back**, then **Forward** | Each opens its own client |
+| 6 | At 1024 px follow `sel=client:codex`; press **Codex** twice | Its Details stand beside the map; they close; they open there again |
 
 </details>
 <details>
@@ -2208,6 +1613,35 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 3 | Press the project's card; reload | The project's card is selected, with its own Details; the address says `sel=skill:skill-installer` |
 
 </details>
+<details>
+<summary>L157. A skill's name opens the right plugin</summary>
+
+**Why:** two plugins have a folder of that name, and the wrong one would open<br>
+**Test:** `test_library_links.py::test_a_skills_name_opens_the_right_plugin`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: as O14, and Claude Code's settings can be read | — |
+| 2 | Follow `sel=skill:brainstorming`, then the same with the old `view=list` | superpowers' brainstorming is selected; its Details open; the address names it, written in place |
+| 3 | Reload; open the Overview and go **Back** | The same each time |
+| 4 | Follow `sel=skill:different-skill`, which is in a folder with another name | No Details; the address names no item |
+
+</details>
+<details>
+<summary>L158. A project's own skill comes before Codex's own</summary>
+
+**Why:** a link to the project's skill would open the one built into Codex<br>
+**Test:** `test_library_links.py::test_a_projects_own_skill_comes_before_codexs`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: the project atlas has its own skill-installer; Codex has one built in | — |
+| 2 | Follow `sel=skill:skill-installer` with atlas picked, then the same with the old `view=list`; reload | The project's card is open each time |
+| 3 | Follow `sel=built_in:skill-installer`, with and without `view=list` | The one built into Codex is open |
+
+</details>
 
 </details>
 
@@ -2217,8 +1651,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 <details>
 <summary>L146. A card with a warning has an amber lamp</summary>
 
-**Why:** the map would show a skill as fine while the List warns about it<br>
-**Test:** `test_library_says.py::test_a_card_with_a_warning_has_an_amber_lamp`, `test_library_says.py::test_a_review_the_list_shows_is_amber_on_the_map`, `test_library_says.py::test_a_warning_is_said_once_wherever_details_open`<br>
+**Why:** the map would show a skill as fine when it needs a review<br>
+**Test:** `test_library_says.py::test_a_card_with_a_warning_has_an_amber_lamp`, `test_library_says.py::test_a_skill_that_needs_a_review_is_amber_on_the_map`, `test_library_says.py::test_a_warning_is_said_once_wherever_details_open`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
@@ -2228,7 +1662,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 3 | Press release-notes | Details start with "Cursor loads it 3 times. Same name, another source.", then Cursor's three copies; State says "On in Claude Code, Cursor · Needs review in Codex" |
 | 4 | Put another brainstorming in `~/.agents/skills`; **Rescan**; press its card | Its lamp is amber; Details start with "Same name, another source."; State says "Needs review in Codex, Cursor" |
 | 5 | Close Details; press **Claude Code**, then **Codex** | brainstorming stays, amber, and says "Needs review in Codex" |
-| 6 | Open release-notes from the List, then from Context | Both times its Details say the warning once, above Cursor's copies |
+| 6 | Open release-notes by an address in the Library, then from Context | Both times its Details say the warning once, above Cursor's copies |
 
 </details>
 
@@ -2302,7 +1736,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Add into a project</b> · 2</summary>
+<summary><b>Add into a project</b> · 3</summary>
 
 <details>
 <summary>L151. An add in a project goes into it</summary>
@@ -2336,19 +1770,31 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 6 | Press ui-components on the map; press **Add to Claude Code or Codex…**, tick **Codex**, then **Apply** | It is in atlas's `.agents/skills` only |
 
 </details>
+<details>
+<summary>L159. An add says when the client has the plugin from another marketplace</summary>
+
+**Why:** the client would load two plugins of one name with no warning<br>
+**Test:** `test_library_links.py::test_an_add_says_the_second_source`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: Codex has superpowers from other-market | — |
+| 2 | Open superpowers from demo-market; press **Add to Codex…**, tick **Codex**, then **Show changes** | The review says "Codex already has superpowers from other-market. It will load both." |
+| 3 | Press **Cancel**; drag superpowers onto Codex; press **Show changes** | The same words |
+
+</details>
 
 </details>
 
 <details>
-<summary><b>No test yet</b> · 8</summary>
+<summary><b>No test yet</b> · 6</summary>
 
-- **List → Differences**
-- **+** in a client's column, and **Add missing plugins and skills…** (what it writes: [check 13](development.md#checks-against-the-real-clients); in Cursor: by hand H5)
-- **Add to this project…** (what it writes: [check 12](development.md#checks-against-the-real-clients))
+- What a comparison's adds write: [check 13](development.md#checks-against-the-real-clients); in Cursor: by hand H5
+- What an add into a project writes: [check 12](development.md#checks-against-the-real-clients)
 - **+ Add → On this computer → Add a marketplace…**
 - A server with a `${VAR}` header added into Codex reaches it in a new session: by hand H6
 - The map link's **×**
-- Unknown cells and the faint **—** say why
 - What your organization turns off in Claude Code shows **Off** with its reason and no switch
 
 </details>
@@ -2369,7 +1815,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup: the medium sample with the nine skills of L69 in ~/.claude/skills. Open Kits in atlas | **From your skills** with **UI & design**, 4 skills, and **New Kit**; the client pill holds Claude Code (pressed), Codex and Cursor |
+| 1 | Setup: the medium sample with frontend-design, a11y-check, ui-review, design-tokens, pr-review, test-plan, webapp-testing, write-docs and changelog in ~/.claude/skills. Open Kits in atlas | **From your skills** with **UI & design**, 4 skills, and **New Kit**; the client pill holds Claude Code (pressed), Codex and Cursor |
 | 2 | Click **Codex** | Codex is pressed; no UI & design card, **New Kit** stays; no question |
 
 </details>
@@ -2709,7 +2155,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: sandbox A, a sender's home with a public skill (review), a hand copy of one (lint), a private skill and a public plugin. Open Kits in website and click **Other** | The builder shows; **Download** comes on |
-| 2 | Click **Download** | kitden-kit-other.json holds the server's text, byte for byte |
+| 2 | Click **Download** | kitden-kit-other.json holds the server's text, byte for byte, and names no task |
+| 3 | — | The clients' files and the Changes list are the same as before step 1; nothing is in preview |
 
 </details>
 <details>
@@ -3151,7 +2598,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as K23. In the private skill's Details click **Choose a public copy…**, then a source and a filter | The name is in the search box; no **Sources**; no search went |
 | 2 | Click **Search** | One search, with that name |
 | 3 | Click **Back** | The Details again, the focus on their button; the Kit was not asked for again |
-| 4 | Open the catalog again and take the skill out of the Kit | The panel closes |
+| 4 | Open the catalog again and take the skill out of the Kit | The panel closes; the Kit is asked for again with review alone and no chosen copy |
 
 </details>
 <details>
@@ -5592,7 +5039,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup: Codex's browser plugin is off in atlas's config (and the other sample changes as above) | — |
 | 2 | Open **Context** and click the **Codex** card | **Codex** is pressed; the first card's label says "Last chat · … · in atlas"; the browser plugin group says "atlas's own settings set this plugin" |
-| 3 | Open browser@openai-bundled's Details in the Library plugins list | Details say "Codex loads it in every project except atlas: atlas's own settings turn it off there." and "On · Off in atlas"; they do not say "Codex loads it in every project." |
+| 3 | Open browser@openai-bundled's Details in the Library | Details say "Codex loads it in every project except atlas: atlas's own settings turn it off there." and "On · Off in atlas"; they do not say "Codex loads it in every project." |
 
 </details>
 <details>
@@ -5606,7 +5053,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup: Codex's code-review skill is off in config.toml; atlas's local settings turn superpowers off | — |
 | 2 | Open **Context**, click the **Codex** card, then the code-review pill | **Codex** is pressed; the "Codex · all projects" switch has **On**, **Off**; Details say "Codex has no Name only setting." |
-| 3 | Open code-review's Details in the Library skills list | **Off** is pressed in its "Codex · all projects" switch |
+| 3 | Open code-review's Details in the Library | **Off** is pressed in its "Codex · all projects" switch |
 | 4 | Click **On**, then **Apply** | 1 change is recorded; **Undo** shows; config.toml has code-review with enabled = true |
 
 </details>
@@ -5620,7 +5067,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: atlas's local settings turn superpowers off (and Codex's code-review is off) | — |
-| 2 | In the Library plugins list for project atlas, open superpowers' Details | **Follow all projects…** shows; it is among the plugin's switch buttons |
+| 2 | In the Library for project atlas, open superpowers' Details | **Follow all projects…** shows; it is among the plugin's switch buttons |
 | 3 | Open **Context** for atlas and look at the superpowers group | Its switches are the same buttons as in the Library, in the same order, with **Follow all projects…**; no "no switch here" |
 
 </details>
@@ -5636,7 +5083,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup: atlas's local settings turn brandkit off | — |
 | 2 | Open **Context** and click the brandkit pill | The **Skill list limit** handle shows; Details show "brandkit" and "Size" |
 | 3 | Note the action buttons, with **More** opened | — |
-| 4 | Open brandkit's Details in the Library skills list | Details show "brandkit"; the action buttons are the same, in the same order (leaving out **Show in Context**); they include **Turn off in some projects…** |
+| 4 | Open brandkit's Details in the Library | Details show "brandkit"; the action buttons are the same, in the same order (leaving out **Show in Context**); they include **Turn off in some projects…** |
 
 </details>
 <details>
@@ -6745,8 +6192,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 3 | Under **Add to** click **Claude Code** | The **Claude Code** box is checked |
 | 4 | Click **Preview** | The tray says "Add mcp-builder to Claude Code"; the file does not exist yet |
 | 5 | Click **Apply** | **Undo** shows; mcp-builder's SKILL.md appears and starts with "name: mcp-builder" front matter |
-| 6 | Close the panel, show the Library as **List**, open the mcp-builder row's Details, click **Remove from Claude Code…** | The tray says "Remove mcp-builder from Claude Code" |
-| 7 | Click **Apply** | mcp-builder's folder is gone; its row is gone from the list |
+| 6 | Close the panel, on the Library's map press the mcp-builder card, click **Remove from Claude Code…** | The tray says "Remove mcp-builder from Claude Code" |
+| 7 | Click **Apply** | mcp-builder's folder is gone; its card is gone from the map |
 
 </details>
 
@@ -7225,7 +6672,7 @@ that variable set where Cursor starts; the test project.
 |---|---|---|
 | 1 | In that server's Details, click **More**, **Add to Cursor…**. **Apply** | — |
 | 2 | In the Cursor IDE, start a new chat in the test project and call the server | The call reaches the server |
-| 3 | In the Library List, **Add missing plugins and skills…** into Cursor. **Apply** | — |
+| 3 | In the Library press **Claude Code**, then **Cursor**; in Details choose what Cursor lacks and press **Preview**. **Apply** | — |
 | 4 | Start a new chat in Cursor | The added plugins and skills are there |
 | 5 | Undo both from **Changes** | They are gone |
 

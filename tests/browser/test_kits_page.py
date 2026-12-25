@@ -14,14 +14,15 @@ from playwright.sync_api import expect
 
 from kitden.demo.sample import PUBLIC_SKILL
 from kitden.kits import KitSkill, parse_kit
-from tests.browser.conftest import new_tab
-from tests.browser.test_kit_draft import before_start, press
+from kitden.views.tasks import TASK_WORDS
+from tests.browser.conftest import new_tab, origin
 from tests.browser.test_kits import (
     EXPORT,
     GIST_LINK,
     LINK,
     REVISION,
     TOKEN_NOTE,
+    client_files,
     clipboard_tab,
     exports,
     held_first,
@@ -45,8 +46,20 @@ from tests.unit.test_kit_sources import (
 
 pytestmark = pytest.mark.browser
 
-# Fixtures: the example skills; sandbox A with a fake gh; sandbox A with more skills of its own.
-__all__ = ["before_start", "linker", "mixed"]
+# Fixtures: sandbox A with a fake gh; sandbox A with more skills of its own.
+__all__ = ["linker", "mixed"]
+
+EXAMPLE = (
+    "frontend-design",
+    "a11y-check",
+    "ui-review",
+    "design-tokens",
+    "pr-review",
+    "test-plan",
+    "webapp-testing",
+    "write-docs",
+    "changelog",
+)
 
 LIST = "**/api/library-list?*"
 MAP = "**/api/library-map?*"
@@ -83,6 +96,22 @@ def kits_tab(browser, site, refusals: tuple[int, ...] = (), says: tuple = ()):
 def page(browser, demo):
     with kits_tab(browser, demo) as tab:
         yield tab
+
+
+@pytest.fixture
+def before_start():
+    def add(home) -> None:
+        for name in EXAMPLE:
+            skill = home / ".claude/skills" / name / "SKILL.md"
+            skill.parent.mkdir(parents=True, exist_ok=True)
+            skill.write_text(f"---\nname: {name}\ndescription: The {name} skill.\n---\n")
+
+    return add
+
+
+def press(page, locator) -> None:
+    locator.focus()
+    page.keyboard.press("Enter")
 
 
 def project_id(page, name: str) -> str:
@@ -662,6 +691,14 @@ def build(page, *names: str) -> None:
     expect(room(page)).not_to_have_text("")
 
 
+def copy_id(page, name: str) -> str:
+    """The id of the copy of the skill `name` that Claude Code loads in website, from the map."""
+    url = f"/api/library-map?project={project_id(page, 'website')}"
+    found = page.evaluate("url => fetch(url).then(r => r.json())", url)
+    [entry] = [i for g in found["groups"] for i in g["items"] if i["name"] == name]
+    return entry["kit"]["claude_code"]["id"]
+
+
 def hold(page, url: str) -> list:
     """Hold every request to `url` from now on; let_go sends them on."""
     held: list = []
@@ -735,7 +772,11 @@ def reference(text: str, name: str) -> str:
     return found
 
 
-def test_a_card_and_download_make_a_kit_file(tab, tmp_path):
+def test_a_card_and_download_make_a_kit_file(tab, sender, tmp_path):
+    def changes() -> list:
+        return tab.request.get(f"{origin(sender)}/api/changes").json()
+
+    files, recorded = client_files(sender.home), changes()
     open_site(tab)
     with tab.expect_response(lambda r: r.url.endswith(EXPORT)) as made:
         key(tab, "kits:card:other").click()
@@ -743,6 +784,13 @@ def test_a_card_and_download_make_a_kit_file(tab, tmp_path):
     name, text = saved(tab, tmp_path / "kit.json")
     assert name == "kitden-kit-other.json"
     assert text == made.value.json()["kit"].encode()
+    # The kind of work stays on the page: the file names no task.
+    assert b'"task' not in text
+    assert not [kind for kind in (*TASK_WORDS, "other") if f'"{kind}"'.encode() in text]
+    # A Kit changes nothing here: no client's file, no change, nothing in preview.
+    assert client_files(sender.home) == files
+    assert changes() == recorded
+    expect(tab.locator("#dock")).not_to_contain_text("in preview")
 
 
 def test_a_private_skill_is_left_out_with_its_reason(tab, tmp_path):
@@ -1082,8 +1130,14 @@ def test_choosing_a_public_copy_sends_the_name_only_on_search(tab, sender):
     # The item leaves the Kit while the catalog shows: the catalog closes too.
     choice.click()
     expect(shown.get_by_role("heading", name="Choose a public copy")).to_be_visible()
-    add(tab, PRIVATE_SKILL).click()
+    # The next request asks for the other pick alone.
+    with tab.expect_request(lambda r: r.url.endswith(EXPORT)) as asked:
+        add(tab, PRIVATE_SKILL).click()
     expect(tab.locator("#drawer.open")).to_have_count(0)
+    body = asked.value.post_data_json
+    assert body["items"] == [copy_id(tab, "review")]
+    assert "chosen" not in body
+    expect(room(tab)).to_have_text("1 ready")
 
 
 def test_a_chosen_copy_reads_as_the_server_says(tab):

@@ -7,6 +7,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.browser.conftest import wait_until
+from tests.browser.test_one_state import map_card
 
 pytestmark = pytest.mark.browser
 
@@ -53,16 +54,15 @@ def test_a_skill_from_the_catalog_is_added_to_claude_code_and_removed(sample_pag
     expect(page.get_by_role("button", name="Undo")).to_be_visible()
     wait_until(skill_file.exists, 15)
     assert skill_file.read_text().startswith(f"---\nname: {SKILL}\n")
-    # Remove it again, from its row in the Library's list.
+    # Remove it again, from its card on the Library's map, whose group the add has opened.
     panel.get_by_role("button", name="Close").click()
-    page.get_by_role("main").get_by_role("group", name="Show as").get_by_role(
-        "button", name="List"
-    ).click()
-    row = page.get_by_role("row", name=re.compile(rf"^{SKILL} Skill "))
-    row.get_by_role("gridcell").first.click()
+    card = map_card(page, SKILL)
+    card.click()
     details = page.get_by_role("complementary", name="Details")
     details.get_by_role("button", name="Remove from Claude Code…").click()
     expect(dock).to_contain_text(f"Remove {SKILL} from Claude Code")
     dock.get_by_role("button", name="Apply").click()
     wait_until(lambda: not skill_file.parent.exists(), 15)
-    expect(row).to_have_count(0)
+    # Its group is still open: the card is gone, not folded away.
+    expect(map_card(page, "brandkit")).to_be_visible()
+    expect(card).to_have_count(0)

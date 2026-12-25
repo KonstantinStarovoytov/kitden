@@ -75,9 +75,7 @@ def test_a_header_opens_its_group_with_the_mouse_and_the_keyboard(page, demo):
 
 def test_the_library_says_what_a_plugin_takes_and_opens_its_group(page, demo):
     open_context(page)
-    page.evaluate(
-        "location.hash = '#library?kind=plugin&view=list&sel=plugin:superpowers@demo-market'"
-    )
+    page.evaluate("location.hash = '#library?sel=plugin:superpowers@demo-market'")
     details = page.get_by_role("complementary", name="Details")
     expect(details).to_contain_text("superpowers")
     expect(details).to_contain_text(re.compile(r"In Claude Code's skill list: 2 skills · "))
@@ -95,7 +93,9 @@ def test_the_library_says_what_a_plugin_takes_and_opens_its_group(page, demo):
 
 def test_a_plugins_skill_in_the_library_says_what_it_takes_and_opens_its_group(page, demo):
     open_context(page)
-    page.evaluate("location.hash = '#library?kind=plugin&view=list&sel=skill:brainstorming'")
+    page.evaluate(
+        "location.hash = '#library?sel=part:superpowers@demo-market/skills/brainstorming'"
+    )
     details = page.get_by_role("complementary", name="Details")
     expect(details).to_contain_text("brainstorming")
     expect(details).to_contain_text(

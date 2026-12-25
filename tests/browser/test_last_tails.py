@@ -72,7 +72,7 @@ def test_a_picked_project_with_no_chat_shows_its_own_states(page, demo):
 def test_keep_is_not_offered_where_a_codex_skills_config_names_a_copy(page, demo):
     for name, keeps in (("cxproj", 0), ("cxplain", 2)):
         page.keyboard.press("Escape")
-        page.evaluate(f"location.hash = '#library?kind=skill&view=list&sel=skill:{name}'")
+        page.evaluate(f"location.hash = '#library?sel=skill:{name}'")
         details = page.get_by_role("complementary", name="Details")
         expect(details).to_contain_text(name)
         copies = details.get_by_role("list", name="Copies in Codex")

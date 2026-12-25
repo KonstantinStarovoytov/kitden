@@ -59,6 +59,12 @@ test('the menu lists the kinds that have a skill here, then Other', () => {
   assert.equal(kindLabel('ui-design'), 'UI & design');
 });
 
+test('a skill in two groups counts once', () => {
+  const twice = { ...KIND_ANSWER, groups: [...KIND_ANSWER.groups, { id: 'project', items: [{ id: 's2', kind: 'skill', cells: {}, tasks: ['ui-design', 'testing'] }] }] };
+  assert.deepEqual(kindRows(twice, serverTasks), kindRows(KIND_ANSWER, serverTasks));
+  assert.deepEqual(taskItems(twice, 'testing', serverTasks), new Set(['s2']));
+});
+
 test('the menu has no Other when every skill has a kind, and Other follows corrections', () => {
   const all = (entry) => (entry.tasks && entry.tasks.length ? entry.tasks : ['docs']);
   assert.equal(kindRows(KIND_ANSWER, all).some((row) => row.id === 'other'), false);

@@ -8,7 +8,7 @@ from tests.browser.conftest import wait_until
 
 pytestmark = pytest.mark.browser
 
-DUO = "#library?kind=skill&view=list&sel=skill:duo"
+DUO = "#library?sel=skill:duo"
 
 
 @pytest.fixture
@@ -68,7 +68,8 @@ def test_a_redraw_keeps_focus_and_scroll(page, demo):
     details.get_by_role("button", name="Keep this one…").first.focus()
     focused = page.evaluate("document.activeElement.dataset.focus")
     drawer = page.locator("#drawer")
-    drawer.evaluate("d => { d.scrollTop = d.scrollHeight }")
+    # Not to its end: the panel grows while the page scrolls to the card, which moves an end place.
+    drawer.evaluate("d => { d.scrollTop = 200 }")
     top = drawer.evaluate("d => d.scrollTop")
     assert top > 0, "the panel must scroll for this test"
     mark_drawn(page)

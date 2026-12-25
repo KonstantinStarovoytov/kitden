@@ -4,14 +4,15 @@ entry that is not its own."""
 
 import re
 from contextlib import contextmanager
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote
 
 import pytest
 from playwright.sync_api import expect
 
-from tests.browser.conftest import new_tab, turn_off, wait_until
+from tests.browser.conftest import new_tab, origin, turn_off, wait_until
 from tests.browser.test_library_compare import (
     ACTIVE,
+    FLOATING,
     OPEN,
     PLUGIN,
     SELECTED,
@@ -96,7 +97,7 @@ def follow(page, to: str) -> None:
 
 def on_map(sel: str = "", **more: str) -> str:
     words = [*(f"{key}={value}" for key, value in more.items()), *([f"sel={sel}"] if sel else [])]
-    return "&".join(["#library?view=map", *words])
+    return f"#library?{'&'.join(words)}" if words else "#library"
 
 
 def opened(page, name: str) -> None:
@@ -216,14 +217,21 @@ def test_leaving_the_map_leaves_context_its_client(page, demo, browser):
     context.close()
 
 
-# Every address the page writes, so one that shows for a moment only is seen too.
+# Every address the page writes and how, so one that shows for a moment only is seen too.
 NOTE_WRITES = """() => {
   window.written = [];
   for (const name of ["pushState", "replaceState"]) {
     const write = history[name].bind(history);
-    history[name] = (data, title, hash) => { window.written.push(hash); write(data, title, hash); };
+    history[name] = (data, title, hash) => {
+      window.written.push([name, hash]);
+      write(data, title, hash);
+    };
   }
 }"""
+
+
+def written(page) -> list[list[str]]:
+    return page.evaluate("window.written")
 
 
 def test_a_followed_address_stays_as_it_is(page, demo):
@@ -243,10 +251,11 @@ def test_a_followed_address_stays_as_it_is(page, demo):
 
     def as_it_was(to: str) -> None:
         assert address(page) == to
-        assert set(page.evaluate("window.written")) <= {to}
+        assert {hash_ for _, hash_ in written(page)} <= {to}
 
     def move(step, to: str) -> None:
-        """Go to `to`, another project's address: the old Details are gone while it is read."""
+        """Go to another project's address, which reads `to` then: the old Details are gone while
+        it is read."""
         page.evaluate("window.written = []")
         expect(drawer).to_have_class(OPEN)
         with held(page, MAP, LIST) as waiting:
@@ -261,10 +270,11 @@ def test_a_followed_address_stays_as_it_is(page, demo):
         expect(client(page, "codex")).to_be_visible()
         settled(page)
 
-    pair = "#library?view=map&compare=claude_code,codex"
-    other = f"#library?view=map&project={atlas}"
-    in_list = "#library?kind=plugin&view=list&sel=plugin%3Asuperpowers%40demo-market"
-    edit("#library?view=map")()
+    pair = "#library?compare=claude_code,codex"
+    other = f"#library?project={atlas}"
+    # An old address: it takes its new form at once.
+    old = "#library?kind=plugin&view=list&sel=plugin%3Asuperpowers%40demo-market"
+    plugin = "#library?sel=plugin%3Asuperpowers%40demo-market"
     client(page, "claude_code").click()
     client(page, "codex").click()
     pair_card(page, ("claude_code", "codex"))
@@ -277,9 +287,9 @@ def test_a_followed_address_stays_as_it_is(page, demo):
     client(page, "codex").click()
     other += f"&{CODEX}"
     wait_until(lambda: address(page) == other)
-    move(edit(in_list), in_list)
+    move(edit(old), plugin)
     expect(details(page).get_by_role("heading", level=1)).to_have_text(PLUGIN)
-    as_it_was(in_list)
+    as_it_was(plugin)
 
     # Back, then Forward, each with Details open.
     move(back, other)
@@ -514,26 +524,89 @@ def test_a_rescan_neither_drops_nor_reopens_details(page, demo, browser):
         assert named(tab) == LAST
 
 
-def test_an_address_goes_between_the_list_and_the_map(page, demo):
-    in_list = f"#library?kind=plugin&view=list&sel={LAST}"
-    follow(page, on_map(SUPERPOWERS))
-    opened(page, PLUGIN)
-    follow(page, in_list)
-    opened(page, "zz-last")
-    row = page.get_by_role("row", name=re.compile(r"^zz-last "))
-    expect(row).to_have_attribute("aria-selected", "true")
-    follow(page, on_map())
-    plain(page)
-    follow(page, in_list)
-    opened(page, "zz-last")
-    follow(page, on_map("skill:zy-0"))
-    opened(page, "zy-0")
-    expect(card(page, "zy-0")).to_have_class(SELECTED)
+def test_an_old_list_address_opens_the_map(page, demo, browser):
+    atlas = project_id(page, demo, "atlas")
+    encoded = quote(SUPERPOWERS, safe="")
+    # Each old address, the one it becomes and the Details it opens.
+    cases = [
+        ("#library?view=list", "#library", None),
+        (f"#library?view=list&q=zy&project={atlas}", f"#library?project={atlas}&q=zy", None),
+        ("#library?kind=skill", "#library", None),
+        ("#library?show=diff&attention=1", "#library", None),
+        ("#map?only=problems", "#library", None),
+        (f"#library?view=list&sel={SUPERPOWERS}", f"#library?sel={encoded}", PLUGIN),
+        ("#library?view=list&sel=skill:gone", "#library", None),
+        (f"#library?view=list&task=testing&sel={SUPERPOWERS}", f"#library?sel={encoded}", PLUGIN),
+    ]
+    # Reload and Back for these three: the others end as the same plain new forms.
+    kept = [cases[1][0], cases[5][0], cases[6][0]]
+
+    def shows(tab, to: str, title: str | None) -> None:
+        if title:
+            opened(tab, title)
+        else:
+            plain(tab)
+        wait_until(lambda: address(tab) == to)
+        expect(tab.locator(".filter-chip")).to_have_count(0)
+
+    def stays(tab, old: str, to: str, title: str | None) -> None:
+        """It is written in place, and a reload and Back keep it."""
+        shows(tab, to, title)
+        assert "pushState" not in [method for method, _ in written(tab)]
+        if old not in kept:
+            return
+        tab.reload()
+        shows(tab, to, title)
+        overview(tab)
+        expect(tab.locator("#drawer")).not_to_have_class(OPEN)
+        tab.go_back()
+        shows(tab, to, title)
+
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    context.add_init_script(f"({NOTE_WRITES})()")
+    try:
+        first, _ = new_tab(context, demo.url)
+        for old, to, title in cases:
+            # An edit in place, on the Overview.
+            overview(first)
+            expect(first.locator("#drawer")).not_to_have_class(OPEN)
+            first.evaluate("window.written = []")
+            follow(first, old)
+            stays(first, old, to, title)
+            # A first load.
+            tab = context.new_page()
+            tab.goto(f"{origin(demo)}/{old}")
+            stays(tab, old, to, title)
+            tab.close()
+
+        # While the map is read the address is in its new form, with the item.
+        tab, new = context.new_page(), f"#library?sel={quote(LAST, safe='')}"
+        with held(tab, MAP) as waiting:
+            tab.goto(f"{origin(demo)}/#library?view=list&sel={LAST}")
+            wait_held(tab, waiting)
+            assert address(tab) == new
+            waiting.clear()
+            tab.reload()
+            wait_held(tab, waiting)
+            assert address(tab) == new
+            expect(tab.locator("#drawer")).not_to_have_class(OPEN)
+        opened(tab, "zz-last")
+        assert address(tab) == new
+        assert "pushState" not in [method for method, _ in written(tab)]
+    finally:
+        context.close()
+
+
+def test_an_old_account_address_opens_claude_code(page, demo):
+    account = quote("plugin:Claude account plugins and connectors")
+    follow(page, f"#library?view=list&sel={account}")
+    opened(page, "Claude Code")
+    wait_until(lambda: address(page) == "#library?sel=client%3Aclaude_code")
+    expect(client(page, "claude_code")).to_have_class(SELECTED)
 
 
 def test_an_item_in_a_narrow_window(page, demo):
     page.set_viewport_size({"width": 390, "height": 800})
-    drawer = page.locator("#drawer")
     follow(page, on_map(LAST))
     opened(page, "zz-last")
     follow(page, on_map("skill:zy-0"))
@@ -543,30 +616,81 @@ def test_an_item_in_a_narrow_window(page, demo):
     expect(card(page, "zy-0")).to_be_focused()
     follow(page, on_map(LAST))
     opened(page, "zz-last")
-    # A client opens no Details here: its card keeps the focus.
-    for name in ("codex", "cursor"):
-        follow(page, on_map(f"client:{name}"))
+    root = "document.documentElement"
+    assert page.evaluate(f"{root}.scrollWidth <= {root}.clientWidth")
+
+
+@pytest.mark.parametrize("width", [390, 1023])
+def test_a_client_link_opens_details_in_a_narrow_window(page, demo, width):
+    page.set_viewport_size({"width": width, "height": 800})
+    drawer = page.locator("#drawer")
+
+    def pressed(name: str) -> None:
+        """The client is pressed and selected, and no Details open."""
+        client(page, name).click()
+        wait_until(lambda: named(page) == f"client:{name}")
+        settled(page)
         expect(client(page, name)).to_have_class(SELECTED)
-        expect(client(page, name)).to_be_focused()
         expect(drawer).not_to_have_class(OPEN)
-        assert named(page) == f"client:{name}"
-    # A second client pressed opens the pair's Details over the map; Close lets the pair go.
+
+    # A link opens them; Close lets the client go.
+    follow(page, on_map("client:codex"))
+    opened(page, "Codex")
+    settled(page)
+    close(page)
+    expect(client(page, "codex")).to_be_focused()
+    plain(page)
+    # A press opens none, and a second one makes the pair.
+    pressed("claude_code")
     client(page, "codex").click()
-    wait_until(lambda: "compare=" in address(page))
+    wait_until(lambda: "compare=claude_code,codex" in address(page))
     expect(drawer).to_have_class(OPEN)
     settled(page)
     close(page)
     wait_until(lambda: "compare=" not in address(page))
-    # A pair of the address opens none: one of the two pressed leaves the other, and the address
-    # names it.
+    # A reload opens the client pressed before it.
+    settled(page)
+    pressed("claude_code")
+    page.reload()
+    opened(page, "Claude Code")
+    settled(page)
+    page.keyboard.press("Escape")
+    expect(drawer).not_to_have_class(OPEN)
+    expect(client(page, "claude_code")).to_be_focused()
+    # A pair of the address opens none: one of the two pressed leaves the other.
     follow(page, on_map(compare="codex,cursor"))
     for name in ("codex", "cursor"):
         expect(client(page, name)).to_have_class(SELECTED)
+    settled(page)
     expect(drawer).not_to_have_class(OPEN)
     client(page, "cursor").click()
     wait_until(lambda: named(page) == "client:codex")
-    root = "document.documentElement"
-    assert page.evaluate(f"{root}.scrollWidth <= {root}.clientWidth")
+    settled(page)
+    expect(drawer).not_to_have_class(OPEN)
+    # Another link, Back and Forward each open their own client.
+    follow(page, on_map())
+    plain(page)
+    follow(page, on_map("client:codex"))
+    opened(page, "Codex")
+    follow(page, on_map("client:cursor"))
+    opened(page, "Cursor")
+    page.go_back()
+    opened(page, "Codex")
+    page.go_forward()
+    opened(page, "Cursor")
+    settled(page)
+    close(page)
+    # From 1024 px Details stand beside the map, for a link and for a press.
+    page.set_viewport_size({"width": 1024, "height": 800})
+    follow(page, on_map("client:codex"))
+    opened(page, "Codex")
+    expect(drawer).to_have_class(FLOATING)
+    settled(page)
+    client(page, "codex").click()
+    plain(page)
+    client(page, "codex").click()
+    opened(page, "Codex")
+    expect(drawer).to_have_class(FLOATING)
 
 
 def test_details_do_not_cover_the_item_an_address_opens(page, demo):

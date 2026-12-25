@@ -36,8 +36,8 @@ export const FIND_PROJECT = "Find a project…";
 // sub line says "Folder missing", "in <parent>" when another row has the same name, or both.
 // `count`: "3 own rules" when the project has rules of its own. A picked project that left the
 // list stays as a row of its own, at the end of the top part, so the menu never shows All
-// projects for it. `all: false` leaves All projects out (a panel that needs one real project).
-export function menuItems(projects, picked, text = "", { all: withAll = true } = {}) {
+// projects for it.
+export function menuItems(projects, picked, text = "") {
   const find = text.trim().toLowerCase();
   const all = { id: "", name: ALL_PROJECTS, sub: "What applies in every project", count: null, picked: picked === "", other: false };
   const named = projects
@@ -54,7 +54,7 @@ export function menuItems(projects, picked, text = "", { all: withAll = true } =
     named.push({ id: picked, name: "No longer on the list", sub: null, count: null, picked: true, other: false });
   }
   const shown = named.filter((item) => item.name.toLowerCase().includes(find));
-  return [...(withAll ? [all] : []), ...shown.filter((item) => !item.other), ...shown.filter((item) => item.other)];
+  return [all, ...shown.filter((item) => !item.other), ...shown.filter((item) => item.other)];
 }
 
 // The option an arrow, Home or End moves to from option `at` of `count` (-1: none yet), or null
@@ -83,13 +83,13 @@ function optionParts(item, check = false) {
 
 // The picker's button: a folder icon, "Project", the picked project's name and a chevron. The page
 // draws it, switched off, before the project list is read; projectMenu draws it again after.
-export function projectButton(label, prefix = "where") {
+export function projectButton(label) {
   const trigger = el("button", "where");
-  trigger.id = prefix;
+  trigger.id = "where";
   trigger.type = "button";
   const name = el("span", "where-name", label);
-  name.id = `${prefix}-picked`;
-  trigger.append(icon("folder", 14), el("span", "where-word", "Project"), name, icon("chevron-down", 13, "ic where-caret"));
+  name.id = "where-picked";
+  trigger.append(icon("folder", 14), el("span", "where-word", "Project"), name, icon("chevron-down", 13));
   // The label stays "Project"; the picked name is its description, so a screen reader hears both.
   for (const [key, value] of Object.entries({ "aria-label": "Project", "aria-haspopup": "listbox", "aria-expanded": "false", "aria-describedby": name.id })) {
     trigger.setAttribute(key, value);
@@ -100,13 +100,12 @@ export function projectButton(label, prefix = "where") {
 // The project picker: its button and a menu under it with a find box and the options. Focus stays
 // in the find box; the arrows move the active option, which `aria-activedescendant` names.
 // `onPick(id)` hears the choice ("" is All projects). `from`: the name the button showed before a
-// pick, so the new name rolls in from it. A second menu on the page (the List's Kit chooser) gives its own
-// id `prefix`, and `all: false` to offer real projects only; with none picked its name is "—".
-export function projectMenu(projects, picked, onPick, from = null, { prefix = "where", all = true } = {}) {
+// pick, so the new name rolls in from it.
+export function projectMenu(projects, picked, onPick, from = null) {
   const root = el("div", "where-pick");
   root.fading = null; // a promise while the menu fades out, so the page can draw the picker after
-  const label = menuItems(projects, picked, "", { all }).find((item) => item.picked)?.name || STATE_WORDS.none;
-  const trigger = projectButton(label, prefix);
+  const label = menuItems(projects, picked).find((item) => item.picked).name;
+  const trigger = projectButton(label);
   if (from && from !== label && !reducedMotion.matches) {
     const name = trigger.querySelector(".where-name");
     name.classList.add("roll");
@@ -117,7 +116,7 @@ export function projectMenu(projects, picked, onPick, from = null, { prefix = "w
   const menu = el("div", "where-menu");
   menu.hidden = true;
   const list = el("div", "where-list");
-  list.id = `${prefix}-list`;
+  list.id = "where-list";
   list.setAttribute("role", "listbox");
   list.setAttribute("aria-label", "Projects");
   const find = el("input", "where-find");
@@ -136,7 +135,7 @@ export function projectMenu(projects, picked, onPick, from = null, { prefix = "w
   let isOpen = false;
   const row = (item, at) => {
     const node = el("div", "where-option");
-    node.id = `${prefix}-option-${at}`;
+    node.id = `where-option-${at}`;
     node.setAttribute("role", "option");
     node.setAttribute("aria-selected", String(item.picked));
     node.append(...optionParts(item, item.picked));
@@ -159,7 +158,7 @@ export function projectMenu(projects, picked, onPick, from = null, { prefix = "w
   // OTHER_FOLDERS stands over the first other row: a label, not an option, so the keys and
   // `aria-activedescendant` pass it by.
   function draw() {
-    shown = menuItems(projects, picked, find.value, { all });
+    shown = menuItems(projects, picked, find.value);
     options = shown.map(row);
     const nodes = [...options];
     const first = shown.findIndex((item) => item.other);
@@ -169,8 +168,8 @@ export function projectMenu(projects, picked, onPick, from = null, { prefix = "w
       nodes.splice(first, 0, group);
     }
     list.replaceChildren(...nodes);
-    const match = all ? 1 : 0; // All projects is first but is not a match
-    mark(find.value.trim() ? (shown.length > match ? match : -1) : shown.findIndex((item) => item.picked));
+    // All projects is first but is not a match.
+    mark(find.value.trim() ? (shown.length > 1 ? 1 : -1) : shown.findIndex((item) => item.picked));
   }
   // The menu shows first: a hidden list cannot scroll the picked project into view. The active
   // option has a ring only for a keyboard (`.keys`): opened by a key, or after an arrow.
@@ -563,20 +562,6 @@ export function scanLine(view) {
   return { text: `${view.ready ? "Still checking" : "Reading"} ${joinWords(words)}…`, share };
 }
 
-// The first scan's later steps that change what a Library tab shows, with the line that tab
-// shows above its table while the step runs. The top bar says "Still checking …"; this line
-// says what it means here, in other words. Only Codex's plugin list changes a tab (the
-// marketplaces step only reads ahead).
-const SOURCE_LINES = {
-  "Codex plugins": { kind: "plugin", text: "Codex plugins are still being read, so Codex's column may change." },
-};
-export function sourceLines(progress, kind) {
-  const steps = (progress && progress.steps) || [];
-  return steps
-    .filter((step) => step.later && !step.done && SOURCE_LINES[step.name] && SOURCE_LINES[step.name].kind === kind)
-    .map((step) => SOURCE_LINES[step.name].text);
-}
-
 // With no client found: each client Kitden looks for (not one that is off) and the folder it checks,
 // in client order.
 export function lookFor(clients) {
@@ -682,45 +667,18 @@ export function kitdenClients(entries) {
   return { linked, setup, off, known: Boolean(entries) };
 }
 
-// `label` is what a screen reader hears for a dash: why nothing can be done, when known.
-export function socket({ state, where, word, label, stale = false }) {
-  // `stale`: kept from the last good read, drawn with a dashed dot.
-  const node = el("span", stale ? `socket s-${state} stale` : `socket s-${state}`);
+// A state as a dot and its word; "none" is a dash, which a screen reader hears as "Not set up".
+export function socket({ state, word }) {
+  const node = el("span", `socket s-${state}`);
   if (state === "none") {
     node.append(el("span", "word faint", "—"));
-    node.setAttribute("aria-label", label || "Not set up");
+    node.setAttribute("aria-label", "Not set up");
     return node;
   }
   const dot = el("span", "dot");
   dot.setAttribute("aria-hidden", "true");
   node.append(dot, el("span", "word", word || STATE_WORDS[state] || state));
-  if (where) node.append(el("span", "tag", where));
   return node;
-}
-
-// Morph a socket to a new state: the words fade out, the new socket fades in, one ping.
-// The socket is rebuilt, so "not set up" (no dot) and the other states swap cleanly.
-// `next` takes what socket() takes, so a word or a dash's reason stays. With reduced motion the
-// new words show at once.
-export function morphSocket(node, next) {
-  const still = reducedMotion.matches;
-  const swap = () => {
-    const fresh = socket(next);
-    node.className = still ? fresh.className : `${fresh.className} pulse`;
-    if (fresh.hasAttribute("aria-label")) node.setAttribute("aria-label", fresh.getAttribute("aria-label"));
-    else node.removeAttribute("aria-label");
-    // Keep the old dot when both have one, so its fill drains or fills instead of jumping.
-    const oldDot = node.querySelector(".dot");
-    const newDot = fresh.querySelector(".dot");
-    if (oldDot && newDot) newDot.replaceWith(oldDot);
-    const parts = [...fresh.childNodes];
-    if (!still) parts.filter((p) => p.matches(".word, .tag")).forEach((p) => p.classList.add("swap"));
-    node.replaceChildren(...parts);
-    if (!still) requestAnimationFrame(() => node.querySelectorAll(".swap").forEach((t) => t.classList.remove("swap")));
-  };
-  if (still) { swap(); return; }
-  node.querySelectorAll(".word, .tag").forEach((t) => t.classList.add("swap"));
-  setTimeout(swap, 160);
 }
 
 // The Kitden house, the Kitden gateway's own mark (it keeps its colours). `look` is its class.
@@ -826,10 +784,10 @@ export function banner(what, onRetry) {
   return node;
 }
 
-// A quiet note in the page, or an error that stays until the next action.
-export function callout(text, level = "warn") {
-  const box = el("div", level === "error" ? "callout error" : "callout");
-  box.setAttribute("role", level === "error" ? "alert" : "note");
+// A quiet note in the page.
+export function callout(text) {
+  const box = el("div", "callout");
+  box.setAttribute("role", "note");
   const icon = el("span", null, "⚠");
   icon.setAttribute("aria-hidden", "true");
   box.append(icon, el("span", null, text));

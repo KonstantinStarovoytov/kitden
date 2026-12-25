@@ -37,18 +37,17 @@ def project_id(page, demo, name: str) -> str:
     return next(p["id"] for p in projects if p["path"].endswith(f"/{name}"))
 
 
-def library(page, sel: str, project: str = "", kind: str = "plugin"):
-    """The Library list with `sel`'s Details open (in `project` when given: the project first,
-    then its row)."""
+def library(page, sel: str, project: str = ""):
+    """The Library's map with `sel`'s Details open (in `project` when given)."""
     page.keyboard.press("Escape")
-    if not project:
-        page.evaluate(f"location.hash = '#library?kind={kind}&view=list&sel={sel}'")
-        return page.get_by_role("complementary", name="Details")
-    page.evaluate(f"location.hash = '#library?kind={kind}&view=list&project={project}'")
-    name = sel.partition(":")[2].partition("@")[0]
-    row = page.get_by_role("row", name=re.compile(rf"^{re.escape(name)} "))
-    row.get_by_role("gridcell").first.click()
+    where = f"project={project}&" if project else ""
+    page.evaluate(f"location.hash = '#library?{where}sel={sel}'")
     return page.get_by_role("complementary", name="Details")
+
+
+def map_card(page, name: str):
+    """A card of the Library's map by its name."""
+    return page.locator("div.map").get_by_role("button", name=re.compile(rf"^{name}, "))
 
 
 def chip(page, name: str):
@@ -61,7 +60,7 @@ def chip(page, name: str):
 def test_library_details_say_nothing_of_a_list_context_cannot_read(page, demo):
     open_context(page)
     # Cursor: Kitden cannot see what it sends.
-    details = library(page, "skill:ui-polish", kind="skill")
+    details = library(page, "skill:ui-polish")
     expect(details).to_contain_text("ui-polish")
     expect(details).not_to_contain_text("skill list")
     # website has no chat of its own: Context shows the last chat, in atlas (round 5, P7), and
@@ -69,7 +68,7 @@ def test_library_details_say_nothing_of_a_list_context_cannot_read(page, demo):
     website = project_id(page, demo, "website")
     page.evaluate(f"location.hash = '#context?project={website}'")
     expect(page.get_by_role("main")).to_contain_text("Last chat · Oct 1 · in atlas")
-    details = library(page, "skill:brandkit", website, kind="skill")
+    details = library(page, "skill:brandkit", website)
     expect(details).to_contain_text("brandkit")
     expect(details).to_contain_text("Shows only its name in Claude Code's skill list.")
 
@@ -82,7 +81,7 @@ def test_a_plugins_line_in_the_library_is_its_group_line_on_context(page, demo):
     details = library(page, PLUGIN)
     expect(details).to_contain_text(f"In Claude Code's skill list: {meta}.")
     # One skill: as its pill and Details on Context say it, by the same size.
-    details = library(page, "skill:brainstorming")
+    details = library(page, "part:superpowers@demo-market/skills/brainstorming")
     expect(details).to_contain_text(re.compile(r"Sends its description \(186 characters\)"))
 
 
@@ -144,15 +143,13 @@ def test_a_project_view_offers_codexs_own_switch_for_a_plugin_its_settings_set(p
 
 def test_a_skill_set_to_name_only_in_a_projects_local_file_says_so_in_the_library(page, demo):
     atlas = project_id(page, demo, "atlas")
-    details = library(page, "skill:release-notes", atlas, kind="skill")
-    # The state is Name only, in Details and in the List's Claude Code cell, not On.
+    details = library(page, "skill:release-notes", atlas)
+    # The state is Name only, not On.
     expect(details).to_contain_text("Name only in Claude Code")
-    cell = list_row(page, "release-notes").get_by_role("gridcell").nth(1)
-    expect(cell).to_contain_text("Name only")
 
 
 def list_row(page, name: str):
-    """A row of the List (Library or Gateway) by its name."""
+    """A row of the Gateway's List by its name."""
     words = page.locator(".words.name", has_text=re.compile(rf"^{re.escape(name)}$"))
     return page.locator(".tg-row").filter(has=words).first
 
@@ -165,11 +162,8 @@ def marked(locator) -> None:
 def test_a_waiting_change_is_marked_on_every_row_and_card(page, demo):
     turn_off(page, "superpowers@demo-market")
     expect(page.locator("#dock")).to_contain_text("superpowers")
-    # The Library's list row and its map card.
-    page.evaluate("location.hash = '#library?kind=plugin&view=list'")
-    marked(list_row(page, "superpowers"))
-    page.evaluate("location.hash = '#library?kind=plugin&view=map'")
-    marked(page.locator("div.map .block.plugin").filter(has_text="superpowers").first)
+    # The Library's map card.
+    marked(map_card(page, "superpowers"))
     # A gateway tool's rule: the server's list row and its map card.
     page.locator("#dock").get_by_role("button", name="Cancel").click()
     page.evaluate("location.hash = '#gateway?view=list'")
@@ -214,20 +208,17 @@ class TestPluginOn:
         wait_until(lambda: True)
 
 
-def test_adds_moves_and_every_client_a_change_reaches_are_marked(page, demo):
+def test_a_switch_an_add_and_a_move_are_marked(page, demo):
     turn_off(page, "superpowers@demo-market")
     expect(page.locator("#dock")).to_contain_text("superpowers")
-    page.evaluate("location.hash = '#library?kind=plugin&view=list'")
-    # Cursor gets the plugin through Claude Code: both cells say the change waits.
-    expect(list_row(page, "superpowers").locator(".row-wait")).to_have_count(2)
-    # The skills tab's row of the plugin's skills is marked too, in both cells.
-    page.evaluate("location.hash = '#library?kind=skill&view=list'")
-    expect(list_row(page, "superpowers").locator(".row-wait")).to_have_count(2)
+    marked(map_card(page, "superpowers"))
     page.locator("#dock").get_by_role("button", name="Cancel").click()
-    # An add: the client's cell, and Context's card of that client.
-    page.get_by_role("button", name="Add brandkit to Codex").click()
+    # An add: the skill's map card, and Context's card of that client.
+    details = library(page, "skill:brandkit")
+    details.get_by_role("button", name="Add to Codex…").click()
+    details.get_by_role("checkbox", name=re.compile("^Codex, ")).click()
     expect(page.locator("#dock")).to_contain_text("brandkit")
-    marked(list_row(page, "brandkit"))
+    expect(map_card(page, "brandkit")).to_contain_text("Preview · Codex")
     open_codex(page)
     expect(page.get_by_role("main")).to_contain_text("Added · in preview")
     page.locator("#dock").get_by_role("button", name="Cancel").click()

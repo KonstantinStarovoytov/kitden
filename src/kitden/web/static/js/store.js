@@ -1,25 +1,19 @@
 // Page state, data cache and navigation. The URL hash keeps the state, so links and Back work:
-// #library?kind=plugin&show=<mine|diff>&attention=1&view=<map|list>&project=<id>&q=<text>&sel=<kind>:<name>&task=<id>&compare=<client>,<client>
+// #library?project=<id>&q=<text>&sel=<kind>:<name>&task=<id>&compare=<client>,<client>
+// #gateway?view=<map|list>&project=<id>&q=<text>&sel=<kind>:<name>
 import { getJson, query } from "./api.js";
 import { transition } from "./motion.js";
 import { afterPress } from "./press.js";
 import { TASKS } from "./words.js";
 
 const VIEWS = ["overview", "library", "kits", "context", "gateway", "changes", "agents"];
-// Places the Library replaced: they open it on what is installed.
+// Places the Library replaced: they open it.
 const OLD_VIEWS = ["map", "discover"];
-// The List shows what is installed, or only what differs between the clients. An old New or All
-// gives way to the add panel: it opens on what is installed.
-const SHOWS = ["mine", "diff"];
-// The places with a Map and a List. The address keeps the choice as `view=map|list`; the state
+// The Gateway has a Map and a List. The address keeps the choice as `view=map|list`; the state
 // keeps it as `mode`, because `view` names the place.
-const MODE_PLACES = ["gateway", "library"];
 const MODES = ["map", "list"];
-// An old Library address names a kind and no view (`#library?kind=hook`): the Library had one
-// table then. Each kind now lives here: MCP servers on the Gateway's List, hooks and marketplaces on
-// the Library's map, the rest on its List. The Library shows plugins and skills: its kind is always
-// "plugin". An old Instructions address (`kind=instructions`) opens it on its List.
-const OLD_KINDS = { mcp_server: { view: "gateway", mode: "list" }, hook: { mode: "map" }, marketplace: { mode: "map" } };
+// The words of an old Library address, from when it had a List with filters. The Library drops them.
+const OLD_LIBRARY_WORDS = ["view", "kind", "show", "category", "attention"];
 // The kinds of item the address can select: `sel=mcp_server:github`, `sel=tool:github/push_files`,
 // `sel=client:codex`, `sel=group:outside` (a map's group block, its id without `group:`), and
 // `sel=direct:pencil`: a server's entries outside the gateway, also when the gateway holds a
@@ -27,14 +21,14 @@ const OLD_KINDS = { mcp_server: { view: "gateway", mode: "list" }, hook: { mode:
 // also `sel=part:superpowers@demo-market/commands/ship`, what a plugin holds, and
 // `sel=built_in:<name>`, a skill built into Codex.
 const SEL_KINDS = ["mcp_server", "direct", "plugin", "skill", "hook", "marketplace", "tool", "client", "group", "part", "built_in"];
-// `selected` is the item picked on any page, { kind, name }, or null. `mode`: "map", "list" or
-// "" (no choice). `chat`: on Context, the id of a chat picked from the chat menu ("" for the
+// `selected` is the item picked on any page, { kind, name }, or null. `mode`: on the
+// Gateway, "map", "list" or "" (no choice). `chat`: on Context, the id of a chat picked from the chat menu ("" for the
 // default chat); a look, kept only in the address. `compare`: on the Library, the two clients
 // compared on its map, "<id>,<id>" in the order picked, or "". It is never a selection. `task`: on the
 // Library's map, the kind of work its skills are kept to (an id from TASKS, or "other"), or "".
 // While a pair or a task is on, the map's open item is not in `selected` or the address.
 export const state = {
-  view: "overview", kind: "plugin", show: "mine", category: "", attention: false, mode: "", project: "", q: "", selected: null, chat: "", compare: "", task: "",
+  view: "overview", mode: "", project: "", q: "", selected: null, chat: "", compare: "", task: "",
 };
 
 // What a page shows: the choice in the address, else its map, at any size: big groups fold into
@@ -46,8 +40,6 @@ export function viewMode(s) {
 // Map or List, as the Gateway page drew it last ("" before it drew either): Details and the
 // effect of an Apply ask which one shows.
 export const gatewayShows = { mode: "" };
-// The same for the Library.
-export const libraryShows = { mode: "" };
 
 // A change is being applied or undone: live rescans wait so the result can morph in.
 export const busy = { change: false };
@@ -160,27 +152,23 @@ function pairText(ids) {
 // A known task id, or "other" (a skill with no kind), else "".
 const taskText = (id) => (id === "other" || TASKS.some(([known]) => known === id) ? id : "");
 
-// Old #map and #discover addresses open the Library on "Installed" and "New"; the Load
-// map's "Needs attention" filter (only=problems) carries over.
+// Old #map and #discover addresses open the Library, and an old Library address for MCP servers
+// opens the Gateway's List.
 export function parseHash(hash) {
   const [place, rest] = String(hash || "").replace(/^#/, "").split("?");
   const params = new URLSearchParams(rest || "");
-  const old = OLD_VIEWS.includes(place);
-  const show = params.get("show");
-  const moved = oldLibraryLink(place, params);
-  const view = moved ? moved.view || "library" : old ? "library" : VIEWS.includes(place) ? place : "overview";
-  const mode = moved ? moved.mode : params.get("view");
-  // Two clients are compared, and a task kept, on the map only, never on the List.
+  // The kind of an old address with no view: each but hooks and marketplaces opened a List.
+  const kind = place === "library" && !params.get("view") ? params.get("kind") : "";
+  const servers = kind === "mcp_server";
+  const view = servers ? "gateway" : OLD_VIEWS.includes(place) ? "library" : VIEWS.includes(place) ? place : "overview";
+  const mode = kind && !["hook", "marketplace"].includes(kind) ? "list" : params.get("view");
+  // An old address of the List never kept a pair or a task: its item stands.
   const comparing = view === "library" && mode !== "list";
   const compare = comparing ? pairText(String(params.get("compare") || "").split(",")) : "";
   const task = comparing ? taskText(params.get("task")) : "";
   return {
     view,
-    kind: "plugin",
-    show: !old && SHOWS.includes(show) ? show : "mine",
-    category: params.get("category") || "",
-    attention: params.get("attention") === "1" || (place === "map" && params.get("only") === "problems"),
-    mode: MODE_PLACES.includes(view) && MODES.includes(mode) ? mode : "",
+    mode: view === "gateway" && MODES.includes(mode) ? mode : "",
     project: params.get("project") || "",
     q: params.get("q") || "",
     // An item is not named beside a pair or a task.
@@ -191,35 +179,23 @@ export function parseHash(hash) {
   };
 }
 
-// Where an old Library address (oldLibraryLink above) lands, or null for any other address.
-function oldLibraryLink(place, params) {
-  if (place !== "library" || !params.get("kind") || params.get("view")) return null;
-  return OLD_KINDS[params.get("kind")] || { mode: "list" };
-}
-
 // An address that is an old one, or names an item beside a pair or a task (parseHash drops it): the
 // page writes its new form in its place.
 export function isOldAddress(hash) {
   const [place, rest] = String(hash || "").replace(/^#/, "").split("?");
   const params = new URLSearchParams(rest || "");
   const { compare, task } = parseHash(hash);
-  return Boolean(OLD_VIEWS.includes(place) || oldLibraryLink(place, params) || ((compare || task) && parseSel(params.get("sel"))));
+  const words = place === "library" && OLD_LIBRARY_WORDS.some((word) => params.has(word));
+  return Boolean(OLD_VIEWS.includes(place) || words || ((compare || task) && parseSel(params.get("sel"))));
 }
 
-// The Library's address reads back as it is: a kind with no view is an old address, so the kind
-// is written only with the List.
 export function hashFor(s) {
-  const library = s.view === "library" ? libraryWords(s) : {};
-  const mode = MODE_PLACES.includes(s.view) ? s.mode || "" : "";
+  const mode = s.view === "gateway" ? s.mode || "" : "";
   const chat = s.view === "context" ? s.chat || "" : "";
-  const words = query({ ...library, view: mode, project: s.project, chat, q: s.q, sel: selFor(s.selected), task: s.view === "library" && s.mode !== "list" ? s.task || "" : "" });
+  const words = query({ view: mode, project: s.project, chat, q: s.q, sel: selFor(s.selected), task: s.view === "library" ? s.task || "" : "" });
   // The pair holds only known ids, so its comma is written as it is.
   const compare = s.view === "library" && s.compare ? `${words ? "&" : "?"}compare=${s.compare}` : "";
   return `#${s.view}${words}${compare}`;
-}
-
-function libraryWords(s) {
-  return { kind: s.mode === "list" ? s.kind : "", show: s.show === "mine" ? "" : s.show, category: s.category, attention: s.attention ? "1" : "" };
 }
 
 // A new place or project gets its own history entry, so Back returns to it; filters
@@ -233,9 +209,8 @@ function writeHash(addEntry = false) {
 
 // A place change keeps the rail and the top bar still. The Gateway rises on its own (head, then its
 // map or List), so its change only fades the old page out (style.css).
-// The Library's map rises the same way; its List does not.
-const onLibraryMap = (s) => (s.view === "library" && s.mode !== "list");
-const RISES_ON_ITS_OWN = (s) => s.view === "gateway" || onLibraryMap(s);
+// The Library's map rises the same way.
+const RISES_ON_ITS_OWN = (s) => ["gateway", "library"].includes(s.view);
 // Each change of place counts here, so work a page began can tell the person left it, also when
 // they came back before it ended (context.js: a comparison on its way).
 export const visits = { n: 0 };
@@ -268,10 +243,10 @@ export function go(view, params = {}) {
   place(view, params);
 }
 
-// The Library choice that shows a selected item: its kind (place() turns it into the Library's,
-// or the Gateway for an MCP server), under Installed, no search, on the map.
-export function libraryChoice(selected) {
-  return { kind: selected.kind, show: "mine", category: "", attention: false, q: "", mode: "" };
+// The choice that shows a selected item in the Library: no search, and its kind, which sends an
+// MCP server to the Gateway (newPlace).
+function libraryChoice(selected) {
+  return { kind: selected.kind, q: "" };
 }
 
 // Open a place with an item selected; the place opens its Details. The project stays, unless
@@ -298,24 +273,22 @@ function place(view, params) {
   const newProject = params.project !== undefined && params.project !== state.project;
   const newMode = params.mode !== undefined && params.mode !== state.mode;
   if (moving) {
-    const toMap = onLibraryMap({ view, mode: params.mode });
+    const toMap = view === "library";
     const before = state.selected;
-    if (onLibraryMap(state)) state.selected = overMap;
+    if (state.view === "library") state.selected = overMap;
     else if (toMap) state.selected = null;
     overMap = toMap ? before : null;
   }
   Object.assign(state, { view }, moving ? { mode: "", chat: "", compare: "", task: "" } : {}, params);
-  if (state.mode === "list") state.task = "";
   writeHash(moving || newProject || newMode);
   show(moving);
 }
 
 // Where a place change lands: the Library's MCP servers are on the Gateway's List now, and any
 // other kind opens the Library.
-function newPlace(view, params) {
-  if (view !== "library" || params.kind === undefined) return { view, params };
-  if (params.kind === "mcp_server") return { view: "gateway", params: { ...params, kind: "plugin", mode: "list" } };
-  return { view, params: { ...params, kind: "plugin" } };
+function newPlace(view, { kind, ...params }) {
+  if (view === "library" && kind === "mcp_server") return { view: "gateway", params: { ...params, mode: "list" } };
+  return { view, params };
 }
 
 // A new project, or another chat picked on Context, gets its own history entry.
@@ -344,7 +317,7 @@ function followAddress(next, { draw = true } = {}) {
 }
 
 // What an address says besides its search words, Map or List and its selection.
-const ADDRESS_FIELDS = ["view", "project", "kind", "show", "category", "attention", "chat", "compare", "task"];
+const ADDRESS_FIELDS = ["view", "project", "chat", "compare", "task"];
 
 // Whether `next` (parseHash) is what is shown now, whatever the search words. No view is the Map.
 export function samePlace(next) {
@@ -354,8 +327,7 @@ export function samePlace(next) {
 // The same from the address itself. Null for one that is not a page (like the skip link's
 // #main); an address with no place is the Overview. Else whether it is the state shown already, whether the project changed, and whether
 // that is a project switch in place: on the Gateway, staying there, the page is drawn once the
-// project is read (app.js refreshForProject), not before. An old #map or #discover address opens
-// the Library and the address says so.
+// project is read (app.js refreshForProject), not before. An old address gets its new form.
 // `before(next)` runs first, with the old state still there, when the address is another one.
 export function followHash(hash, { before } = {}) {
   const view = String(hash || "").replace(/^#/, "").split("?")[0];
@@ -580,7 +552,7 @@ export function setCompare(pair) {
   writeHash(false);
 }
 
-// The answer for the pair: what the two clients do not have the same, from the List's Differences
+// The answer for the pair: what the two clients do not have the same (/api/library-list, show=diff),
 // with every other client left out. One answer is kept, for one project and pair. `at`: when its
 // read began (performance.now()); `running`: a read on its way, for `runningKey`, begun at
 // `runningAt`.
@@ -655,16 +627,16 @@ function drawWhenRead() {
 }
 
 // `fn(start)` after each read of everything (reload), with which start (readStarts) it was: the
-// Kits page and a Kit review (kit-share.js) then know that their answers are older than the setup.
+// Kits page then knows that its answers are older than the setup.
 const readListeners = new Set();
 export function onRead(fn) {
   readListeners.add(fn);
   return () => readListeners.delete(fn);
 }
 
-// `fn(start)` as a scan or a read of everything starts: a Kit review on screen is then older than the
-// setup (kit-share.js kitReview), before the read ends. `start` counts them, 1 for the first: they go
-// by the order of the calls, not by a clock that may tie.
+// `fn(start)` as a scan or a read of everything starts: a Kit's file on screen is then older than
+// the setup (kits-page.js), before the read ends. `start` counts them, 1 for the first: they go by
+// the order of the calls, not by a clock that may tie.
 const startListeners = new Set();
 export function onReadStart(fn) {
   startListeners.add(fn);

@@ -87,18 +87,12 @@ const { busy, state } = await import('../../src/kitden/web/static/js/store.js');
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const PREVIEW = '/api/batch/preview';
-const LIST = '/api/changes/preview';
 
-// Add missing in project p1: two servers Claude Code has and Codex lacks, `chosen` ticked.
+// A comparison's add in project p1: two servers Claude Code has and Codex lacks, `chosen` ticked.
 const ALIGN = { action: 'project.align', targets: [], params: { project: 'p1', chosen: null } };
 const candidate = (key, chosen) => ({ key, name: key, kind: 'mcp_server', from: 'claude_code', to: 'codex', place: 'all', note: null, chosen: chosen.includes(key) });
 const alignOf = (chosen) => ({ candidates: [candidate('github', chosen), candidate('neon', chosen)], not_same: [], left_out: [] });
 const stepsOf = (chosen) => chosen.map((name) => ({ client: 'codex', name, path: '/Users/me/.codex/config.toml', diff: '+x' }));
-// The list as /api/changes/preview gives it: with nothing ticked there is no change yet, so no id.
-const listing = (chosen) => ({
-  status: 200,
-  json: { ...(chosen.length ? { id: `a${chosen.length}`, state: 'previewed' } : {}), action: 'project.align', steps: stepsOf(chosen), after: [], target: null, align: alignOf(chosen) },
-});
 // The server's answer to a batch: one step per request, each row naming its step; an Add missing
 // row also carries its list.
 const SCOPE = { scope: 'all', project: null, others_unchanged: false };
@@ -324,39 +318,6 @@ test('review adds a row and opens nothing', async () => {
   assert.equal(tray.rows.length, 2);
 });
 
-test('Add missing opens its chooser and adds the row', async () => {
-  await fresh();
-  queue(LIST, listing([]));
-  await review(ALIGN, { note: 'For this project.' });
-  // The list shows in Details, with no Apply of its own; nothing is in the tray yet.
-  const drawer = pages['#drawer'];
-  assert.equal(isPanelOpen(), true);
-  assert.equal(panelState.current.type, 'align');
-  assert.equal(all(drawer).some((node) => node.classList.contains('apply')), false);
-  assert.equal(/Enter to apply/.test(drawer.textContent), false);
-  assert.match(drawer.textContent, /For this project\./);
-  assert.equal(tray.rows.length, 0);
-  // Nothing ticked: "Add to preview" waits for a box.
-  assert.match(drawer.textContent, /Choose at least one item\./);
-  assert.equal(button(drawer, 'Add to preview').disabled, true);
-  assert.deepEqual(tagged(drawer, 'footer')[0].children.map((node) => node.textContent), ['Cancel', 'Add to preview']);
-  // A tick asks for the list again with that choice; the server forgets the list's own preview at
-  // once, since only the tray is ever applied.
-  queue(LIST, listing(['neon']));
-  await tick('neon', true);
-  assert.deepEqual(calls.filter((call) => call.url === LIST).map((call) => call.body.params.chosen), [null, ['neon']]);
-  assert.deepEqual(posted().filter((url) => url.endsWith('/cancel')), ['/api/changes/a1/cancel']);
-  const add = button(pages['#drawer'], 'Add to preview');
-  assert.equal(add.disabled, false);
-  // "Add to preview" closes the list and adds the row with the ticks.
-  queue(PREVIEW, previewed('c1'));
-  await add.click();
-  await settle();
-  assert.equal(isPanelOpen(), false);
-  assert.deepEqual(tray.rows.map((r) => [r.key, r.body.params.chosen, r.note]), [['align:p1', ['neon'], 'For this project.']]);
-  assert.equal(posted().filter((url) => url === LIST).length, 2);
-});
-
 test('a refused add calls back with the reason', async () => {
   await fresh();
   const heard = [];
@@ -437,21 +398,6 @@ test("a row review's Take it out stops following the tray when its review closes
   assert.equal(follows, 0);
 });
 
-test('a list that answers after another project was picked opens nothing, and the server forgets it', async () => {
-  await fresh();
-  let answer;
-  queue(LIST, () => new Promise((resolve) => { answer = resolve; }));
-  state.project = 'p1';
-  const pending = review(ALIGN);
-  state.project = 'p2';
-  answer(listing(['neon']));
-  await pending;
-  await settle();
-  assert.equal(isPanelOpen(), false);
-  assert.deepEqual(posted().filter((url) => url.endsWith('/cancel')), ['/api/changes/a1/cancel']);
-  assert.equal(tray.rows.length, 0);
-});
-
 test('showRowReview has no Apply and takes the row out', async () => {
   await fresh();
   queue(PREVIEW, previewed('c1'));
@@ -498,7 +444,7 @@ test("an Add missing row's review shows its ticks, and a changed tick adds the r
   assert.equal(tray.rows.length, 1);
 });
 
-// Final wave: one motion per change. After Apply or Undo the Library morphs its cells, the
+// Final wave: one motion per change. After Apply or Undo the Library and the
 // Gateway map lands its rows, Changes draws the Undo on its row and an opened Kit's rows change in
 // place, so none cross-fades the page; the Gateway List and other places do.
 test('the effect of a change draws the Gateway map, the Library, Changes and Kits with no cross-fade', async () => {
@@ -533,17 +479,6 @@ test('the effect of a change draws the Gateway map, the Library, Changes and Kit
   }
 });
 
-// Final wave: Add missing's list that the server refuses names a file by its base name.
-test("a refused Add missing list names a file, not its path", async () => {
-  await fresh();
-  queue(LIST, refusal('Could not read /Users/me/.codex/config.toml.'));
-  await review(ALIGN);
-  const text = pages['#drawer'].textContent;
-  assert.match(text, /Could not read config\.toml\./);
-  assert.doesNotMatch(text, /\/Users\/me/);
-  closePanel({ instant: true, focus: false });
-});
-
 // Final wave: a row's review drawn again leaves its old Take it out behind: that one stops
 // following the tray.
 test("a row's review drawn again: the old Take it out stops following the tray", async () => {
@@ -567,76 +502,9 @@ test("a row's review drawn again: the old Take it out stops following the tray",
   await settle();
   closePanel({ instant: true, focus: false });
 });
-
-// Add missing under All projects: what one client has for all projects and another lacks, only
-// plugins and skills (MCP servers stay with the Gateway).
-const EVERYWHERE = { action: 'project.align', targets: [], params: { project: null, chosen: null } };
-const everywhere = (chosen) => {
-  const one = (key, kind) => ({ key, name: key, kind, from: 'claude_code', to: 'codex', place: 'all', note: null, chosen: chosen.includes(key) });
-  return {
-    status: 200,
-    json: { ...(chosen.length ? { id: `e${chosen.length}`, state: 'previewed' } : {}), action: 'project.align', steps: stepsOf(chosen), after: [], target: null, align: { candidates: [one('brandkit', 'skill'), one('linter@official', 'plugin')], not_same: [], left_out: [] } },
-  };
-};
-
-test('Add missing under All projects lists what one client has and another lacks', async () => {
-  await fresh();
-  queue(LIST, everywhere(['brandkit']));
-  await review(EVERYWHERE);
-  const drawer = pages['#drawer'];
-  assert.equal(panelState.current.type, 'align');
-  assert.equal(tagged(drawer, 'h1')[0].textContent, 'Add what your clients are missing');
-  assert.deepEqual(tagged(drawer, 'legend').map((node) => node.textContent), ['Add to Codex']);
-  assert.match(drawer.textContent, /brandkit · Skill · from Claude Code · all projects/);
-  assert.match(drawer.textContent, /linter@official · Plugin · from Claude Code · all projects/);
-  assert.doesNotMatch(drawer.textContent, /MCP server/);
-  assert.deepEqual(calls.filter((call) => call.url === LIST).map((call) => [call.body.params.project, call.body.picked]), [[null, null]]);
-  // "Add to preview" adds one row for all projects; its done words say so.
-  queue(PREVIEW, previewed('c1'));
-  await button(drawer, 'Add to preview').click();
-  await settle();
-  assert.deepEqual(tray.rows.map((r) => [r.key, r.body.params]), [['align:', { project: null, chosen: ['brandkit'] }]]);
-  const change = { action: 'project.align', steps: stepsOf(['brandkit']), align: everywhere(['brandkit']).json.align };
-  assert.deepEqual(changeWords(change, EVERYWHERE), { title: 'Add what your clients are missing', done: 'Added 1 item for all projects' });
-});
-
-test('with nothing missing it says Nothing is missing. and adds nothing', async () => {
-  await fresh();
-  queue(LIST, refusal('Nothing is missing.'));
-  await review(EVERYWHERE);
-  const drawer = pages['#drawer'];
-  // An answer, not a failure: the title says it, with no error and only Close.
-  assert.equal(isPanelOpen(), true);
-  assert.equal(tagged(drawer, 'h1')[0].textContent, 'Nothing is missing.');
-  assert.doesNotMatch(drawer.textContent, /Could not prepare/);
-  assert.equal(all(drawer).some((node) => node.classList.contains('error')), false);
-  assert.deepEqual(tagged(drawer, 'footer')[0].children.map((node) => node.textContent), ['Close']);
-  assert.equal(tray.rows.length, 0);
-  assert.deepEqual(posted(), [LIST]);
-  closePanel({ instant: true, focus: false });
-});
-
-// Final fix wave: with Library Details open (they are what a refusal goes back to), "Nothing is
-// missing." is still the calm answer, never a red error in those Details.
-test('with Details open, Nothing is missing. is still the calm answer', async () => {
-  await fresh();
-  const { keepFrom } = await import('../../src/kitden/web/static/js/panel.js');
-  let drawn = 0;
-  keepFrom(() => { drawn += 1; }, []);
-  queue(LIST, refusal('Nothing is missing.'));
-  await review(EVERYWHERE);
-  await settle();
-  const drawer = pages['#drawer'];
-  assert.equal(drawn, 0);
-  assert.equal(tagged(drawer, 'h1')[0].textContent, 'Nothing is missing.');
-  assert.equal(all(drawer).some((node) => node.classList.contains('error')), false);
-  // A real refusal still goes back to those Details, with its reason.
-  queue(LIST, refusal('Could not read config.toml.'));
-  keepFrom(() => { drawn += 1; }, []);
-  await review(EVERYWHERE);
-  await settle();
-  assert.equal(drawn, 1);
-  closePanel({ instant: true, focus: false });
+test("an add of a comparison under All projects says so once it is done", () => {
+  const change = { action: 'project.align', steps: stepsOf(['neon']), align: alignOf(['neon']) };
+  assert.deepEqual(changeWords(change, { params: { project: null } }), { title: 'Add what your clients are missing', done: 'Added 1 item for all projects' });
 });
 
 test('a short restart note joins the done words once, with no stop of its own', () => {

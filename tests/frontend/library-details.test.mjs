@@ -65,6 +65,7 @@ function element(tagName) {
     focus() { globalThis.document.activeElement = node; },
     matches: () => false,
     scrollIntoView() {},
+    getBoundingClientRect: () => ({ left: 0, right: 100, top: 0, bottom: 20, width: 100, height: 20 }),
     closest: () => null,
     querySelector: (selector) => {
       if (selector === ':scope > .ink') return node.children.find((n) => n.classList.contains('ink')) || null;
@@ -108,8 +109,8 @@ globalThis.document = {
 // server does when it finds no clients.
 const sent = [];
 const commandsAsked = [];
-// What /api/library-list answers: the List's rows, which a skill's Tasks read.
-let listAnswer = {};
+// What /api/library-list answers: the rows, which a skill's Tasks read.
+let listAnswer = { groups: [] };
 const COMMANDS = {
   'cc-sp': [{ label: 'Update in Claude Code', command: 'claude plugin update superpowers@demo-market', note: null }],
   'cu-sp': [{ label: 'Use in Cursor', command: null, note: 'Cursor loads Claude Code plugins.' }],
@@ -131,10 +132,10 @@ globalThis.fetch = (url, init = {}) => {
 const { loadLibrary, renderLibrary } = await import('../../src/kitden/web/static/js/library.js');
 const details = await import('../../src/kitden/web/static/js/library-details.js');
 const { offBodies } = await import('../../src/kitden/web/static/js/library-rules.js');
-const { libraryDetails, libraryTree } = await import('../../src/kitden/web/static/js/library-map.js');
+const { libraryTree } = await import('../../src/kitden/web/static/js/library-map.js');
 const { detailsCard } = await import('../../src/kitden/web/static/js/details.js');
 const { closePanel, closeForProject, initPanel, isPanelOpen, panelState } = await import('../../src/kitden/web/static/js/panel.js');
-const { data, freshness, hashFor, state } = await import('../../src/kitden/web/static/js/store.js');
+const { arrival, data, freshness, hashFor, state } = await import('../../src/kitden/web/static/js/store.js');
 const { setHint } = await import('../../src/kitden/web/static/js/parts.js');
 const { reducedMotion } = await import('../../src/kitden/web/static/js/motion.js');
 const { addToTray, cancelTray, keyFor, ruleState, tray } = await import('../../src/kitden/web/static/js/tray.js');
@@ -188,7 +189,7 @@ function spreadAll(box) {
 async function showMap(sample = MEDIUM, { project = '' } = {}) {
   Object.assign(data, { libraryMap: sample, projects: PROJECTS });
   data.scope.libraryMap = project;
-  Object.assign(state, { view: 'library', mode: 'map', kind: 'plugin', project, q: '', selected: null });
+  Object.assign(state, { view: 'library', project, q: '', selected: null });
   main.replaceChildren();
   setHint('');
   renderLibrary(main);
@@ -571,6 +572,25 @@ test('with a project picked a tick adds into that project', async () => {
     assert.deepEqual(tray.rows.map((r) => [r.body, r.note]), [[{ action: 'skill.install', targets: [{ client: 'codex' }], params }, note]]);
   }
   state.project = '';
+  await reset();
+});
+
+test('a tick of an add carries the warning of its own client only', async () => {
+  const warn = { claude_code: 'Claude Code already has ui-kit from other-market. It will load skills from both.' };
+  const notes = async (item, label, clients) => {
+    await openOn(withPlugin(item), 'item:p9');
+    press(node(drawer, `action:${label}`));
+    await flush();
+    for (const client of clients) {
+      press(node(drawer, `tick:${client}`));
+      await flush();
+    }
+    return tray.rows.map((r) => [r.body.action, r.body.targets[0].client, r.note]);
+  };
+  const both = ['claude_code', 'codex'];
+  assert.deepEqual(await notes(uiKit({ warn }), ADD_SKILLS, both), [['plugin.skills', 'claude_code', warn.claude_code], ['plugin.skills', 'codex', null]]);
+  const whole = { ...uiKit(), skills: undefined, can: { add: both, not_here: {}, off: [], warn } };
+  assert.deepEqual(await notes(whole, 'Add to Claude Code or Codex…', both), [['plugin.install', 'claude_code', warn.claude_code], ['plugin.install', 'codex', null]]);
   await reset();
 });
 
@@ -1001,14 +1021,6 @@ test("where a project's own settings decide, Details say so and offer no Turn on
   assert.equal(details.pluginCard({ ...decided, can: { ...decided.can, project: [] } }, c()).after, null);
 });
 
-test('the account card says what Claude Code keeps in the account, and that it is not known', () => {
-  const card = details.accountCard({ id: 'item:acc', kind: 'account', name: 'Claude account plugins and connectors', reason: 'Stored in your Claude account. Change it in the Claude app or on claude.ai.', item: { by: { claude_code: 'unknown' } } });
-  assert.equal(card.title, 'Claude account plugins and connectors');
-  assert.deepEqual(facts(card), [['State', 'Unknown']]);
-  assert.equal(card.why, 'Stored in your Claude account. Change it in the Claude app or on claude.ai.');
-  assert.equal(card.actions, undefined);
-});
-
 test("Follow all projects… takes the project's local key out, for a skill and a plugin", async () => {
   await reset();
   const atlas = details.context(MEDIUM, 'atlas', 'atlas');
@@ -1226,7 +1238,7 @@ for (const outcome of ['copied', 'rejected', 'unavailable']) {
   });
 }
 
-test('a skill offers Add to the clients that lack it, Cursor too, as a drag and the List do', () => {
+test('a skill offers Add to the clients that lack it, Cursor too, as a drag does', () => {
   const skill = own('s5', 'brandkit', 'skill', { skill: 'brandkit@skills', by: { claude_code: 'on' }, items: { claude_code: ['cc-bk'] }, can: { add: ['codex', 'cursor'], off: ['claude_code'], rule: { claude_code: ['on', 'name-only', 'off'] }, now: { claude_code: 'on' } } });
   const card = details.skillCard(skill, c());
   assert.deepEqual(card.actions[0].label, 'Add to Codex or Cursor…');
@@ -1345,7 +1357,7 @@ test('a client that only needs a review is in the review words and nowhere else'
 
 const { fixedTasks, taskFixes, TASK_FIXES_KEY } = await import('../../src/kitden/web/static/js/library-tasks.js');
 
-// The List's rows (views/library.py library_list): a skill's id is the server's row key, a hash.
+// The rows (views/library.py library_list): a skill's id is the server's row key, a hash.
 const ID = { plan: '0a1b2c3d4e5f6071', creator: '0a1b2c3d4e5f6072', twin: '0a1b2c3d4e5f6073', other: '0a1b2c3d4e5f6074' };
 const listCell = (state) => ({ state, where: null, origin: null, route: null, stale_at: null, items: [], word: null, add: null, reason: null });
 const entry = (id, name, tasks, fields = {}) => ({ id, kind: 'skill', name, source: 'Your skills', same_name: false, lookup: name, flags: [], count: null, cells: { claude_code: listCell('on') }, tasks, ...fields });
@@ -1357,11 +1369,11 @@ function storage(text = null, { denied = false } = {}) {
   return { kept, getItem: (key) => (kept.has(key) ? kept.get(key) : null), setItem: (key, value) => { if (denied) throw new Error('denied'); kept.set(key, String(value)); } };
 }
 const pageStorage = globalThis.localStorage;
-// The List read for All projects, as the Library page has it before Details open.
+// The rows read, as the Library page has them before Details open.
 async function readList(list = TASKS_LIST, kept = storage(), project = '') {
   globalThis.localStorage = kept;
   listAnswer = list;
-  Object.assign(state, { view: 'library', mode: 'list', kind: 'plugin', show: 'mine', attention: false, q: '', project, selected: null });
+  Object.assign(state, { view: 'library', q: '', project, selected: null });
   now += 5;
   freshness.reloadStartedAt = performance.now();
   await loadLibrary();
@@ -1385,7 +1397,7 @@ test("a skill's Tasks show the automatic result: its tasks, or Other with none",
     assert.deepEqual(pressed(box), ['Testing']);
     assert.equal(useAutomatic(box).hidden, true);
     assert.deepEqual(pressed(details.tasksNode(`item:${ID.creator}`)), ['Other']);
-    // Not a skill of the List: no Tasks.
+    // Not a skill: no Tasks.
     assert.equal(details.tasksNode('item:p2'), null);
   } finally {
     globalThis.localStorage = pageStorage;
@@ -1397,11 +1409,10 @@ test("a skill's Details have Tasks; a plugin's have none", async () => {
     await readList();
     const sample = { ...MEDIUM, groups: [MEDIUM.groups[0], { ...MEDIUM.groups[1], items: [own(ID.plan, 'test-plan', 'skill', { by: { claude_code: 'on' }, items: { claude_code: ['cc-tp'] } })] }] };
     await showMap(sample);
-    state.mode = 'list';
-    libraryDetails(`item:${ID.plan}`);
+    press(node(map(), `block:item:${ID.plan}`));
     await flush();
     assert.ok(walk(drawer).some((n) => n.getAttribute('aria-label') === 'Tasks'));
-    libraryDetails('item:p2');
+    press(node(map(), 'block:item:p2'));
     await flush();
     assert.ok(!walk(drawer).some((n) => n.getAttribute('aria-label') === 'Tasks'));
   } finally {
@@ -1410,16 +1421,14 @@ test("a skill's Details have Tasks; a plugin's have none", async () => {
   }
 });
 
-// On the Map a skill's Details have Tasks too, from the List's plain rows the map's filter reads,
-// so a correction works without the List. The Kit stays the List's.
+// The Tasks come from the plain rows the map's filter reads. A Kit is built on the Kits page.
 test("a skill's Details on the Map have Tasks, and no Kit", async () => {
   try {
     await readList();
     const sample = { ...MEDIUM, groups: [MEDIUM.groups[0], { ...MEDIUM.groups[1], items: [own(ID.plan, 'test-plan', 'skill', { by: { claude_code: 'on' }, items: { claude_code: ['cc-tp'] } })] }] };
     await showMap(sample);
-    assert.equal(state.mode, 'map');
     assert.deepEqual(pressed(details.tasksNode(`item:${ID.plan}`)), ['Testing']);
-    libraryDetails(`item:${ID.plan}`);
+    press(node(map(), `block:item:${ID.plan}`));
     await flush();
     assert.ok(walk(drawer).some((n) => n.textContent === 'test-plan'));
     assert.ok(walk(drawer).some((n) => n.getAttribute('aria-label') === 'Tasks'));
@@ -1511,35 +1520,6 @@ test('a card open in Details that a correction takes out of the filter is let go
   }
 });
 
-test('Map | List: the List keeps its own Task menu, the address loses task=, and the Map comes back with no filter', async () => {
-  try {
-    await readList();
-    const box = await showMap(TWO_SKILLS);
-    await pressKind('Testing');
-    assert.ok(hashFor(state).includes('task=testing'));
-    await switchToList(box);
-    assert.equal(state.task, '');
-    assert.ok(!hashFor(state).includes('task='));
-    // The List's Task menu is on its own choice, All items: its button says Task.
-    assert.ok(texts(node(main, 'filter:task')).includes('Task'));
-    assert.equal(funnel(), null);
-    press(node(main, 'view:map'));
-    await flush();
-    assert.equal(state.mode, 'map');
-    main.replaceChildren();
-    renderLibrary(main);
-    await flush();
-    assert.deepEqual(await kinds(), ['Testing 1', 'Other 1']);
-    assert.equal(chipWords(), '');
-    assert.equal(funnel().classList.contains('chosen'), false);
-    assert.deepEqual(cards(map()), [`item:${ID.plan}`, `item:${ID.creator}`, 'item:p1', 'item:p2']);
-  } finally {
-    state.task = '';
-    await reset();
-    globalThis.localStorage = pageStorage;
-  }
-});
-
 test('a choice replaces the automatic tasks, and Other is exclusive both ways', async () => {
   try {
     const kept = await readList();
@@ -1557,7 +1537,7 @@ test('a choice replaces the automatic tasks, and Other is exclusive both ways', 
     // The last task taken off leaves Other.
     await tap(box, 'Automation');
     assert.deepEqual(pressed(box), ['Other']);
-    // The List's filter takes the choice over the server's tasks.
+    // The filter takes the choice over the server's tasks.
     const tasksOf = fixedTasks(TASKS_LIST);
     assert.deepEqual(tasksOf(TASKS_LIST.groups[0].items[0]), []);
     assert.deepEqual(tasksOf(TASKS_LIST.groups[0].items[1]), []);
@@ -1736,13 +1716,14 @@ test('a count of 0 is left out, all 0 says Nothing differs, and no answer yet ha
   assert.deepEqual([reading.facts, reading.why], [[], null]);
 });
 
-// The map with the clients read; the pair's answer waits until the test gives it. `compare`: the
+// The map with the clients read; the pair's answer waits until the test gives it, and the plain rows,
+// which a drawn map asks for first, come at once (listAnswer). `compare`: the
 // address names a pair from the start.
 async function comparingMap(fn, { sample = MEDIUM, project = '', compare = '' } = {}) {
   const plain = globalThis.fetch;
   const waiting = [];
   const was = data.clients;
-  globalThis.fetch = (url, init) => (url.startsWith('/api/library-list') ? new Promise((done) => waiting.push(done)) : plain(url, init));
+  globalThis.fetch = (url, init) => (url.startsWith('/api/library-list') && url.includes('pair=1') ? new Promise((done) => waiting.push(done)) : plain(url, init));
   data.clients = MEDIUM.clients;
   now += 5;
   freshness.reloadStartedAt = performance.now();
@@ -2020,11 +2001,15 @@ test('a failed second read keeps the comparison', async () => {
         assert.equal(previewIn(drawer).textContent, 'Preview (1)');
         assert.ok(!texts(drawer).includes(MAP_UNREAD));
         if (again) {
-          libraryDetails('pair', { follow: true });
+          const before = node(drawer, 'mirror:s5');
+          await panelState.from.read();
           await flush();
           assert.deepEqual(gapKeys(), ['s5']);
+          const button = node(drawer, 'mirror:s5');
+          assert.notEqual(button, before);
+          assert.equal(button.getAttribute('aria-pressed'), 'false');
           assert.ok(!texts(drawer).includes(MAP_UNREAD));
-          press(node(drawer, 'mirror:s5'));
+          press(button);
         }
         press(previewIn(drawer));
         await flush();
@@ -2054,45 +2039,6 @@ test('a failed read does not open a closed drawer', async () => {
     await answer(GAPS.atlas);
     stays();
   }, { sample: GAP_MAP, compare: 'claude_code,codex' });
-});
-
-// Map | List lets the pair go whole, as it lets a selection go: Details close and the address drops
-// it, and the List draws.
-async function switchToList(box) {
-  press(node(main, 'view:list'));
-  await flush();
-  assert.equal(state.mode, 'list');
-  main.replaceChildren();
-  renderLibrary(main);
-  await flush();
-  assert.equal(map(), null);
-  assert.equal(box.isConnected, false);
-  assert.ok(texts(main).includes('Library'));
-}
-
-test('Map | List with a card open inside a pair lets the pair go and closes Details', async () => {
-  await comparingMap(async ({ box, pressOn, answer }) => {
-    await pressOn('client:claude_code');
-    await pressOn('client:codex');
-    await answer(PAIR_ROWS);
-    await pressOn('item:p2');
-    assert.deepEqual(panelState.current, { type: 'library', id: 'item:p2' });
-    await switchToList(box);
-    assert.deepEqual([isPanelOpen(), state.compare], [false, '']);
-    assert.ok(!hashFor(state).includes('compare='));
-  });
-});
-
-test("Map | List with only the pair's card open lets the pair go and closes Details", async () => {
-  await comparingMap(async ({ box, pressOn, answer }) => {
-    await pressOn('client:claude_code');
-    await pressOn('client:codex');
-    await answer(PAIR_ROWS);
-    assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
-    await switchToList(box);
-    assert.deepEqual([isPanelOpen(), state.compare], [false, '']);
-    assert.ok(!hashFor(state).includes('compare='));
-  });
 });
 
 test("the pair's card names the two clients for a screen reader", async () => {
@@ -2158,6 +2104,24 @@ const drawerClosed = async () => { for (const { node: watched, fn } of watchers)
 const selectedOn = (box) => walk(box).filter((n) => (n.dataset.focus || '').startsWith('block:') && /\bselected\b/.test(n.className)).map((n) => n.dataset.focus).sort();
 const FROM_LINK = { compare: 'claude_code,codex' };
 
+test("in a narrow window an arrival opens a client's Details, a press does not", async () => {
+  await narrowMap(async ({ box, pressOn }) => {
+    await pressOn('client:codex');
+    assert.equal(isPanelOpen(), false);
+    assert.deepEqual(selectedOn(box), ['block:client:codex']);
+    await pressOn('client:codex');
+    // The address names Claude Code, and the map read counts as new: a new map draws it.
+    freshness.reloadStartedAt = -1;
+    state.selected = { kind: 'client', name: 'claude_code' };
+    arrival.pending = true;
+    main.replaceChildren();
+    renderLibrary(main);
+    await flush();
+    assert.equal(isPanelOpen(), true);
+    assert.deepEqual(panelState.current, { type: 'library', id: 'client:claude_code' });
+  });
+});
+
 test('in a narrow window a client opens no Details, and a second one opens the pair', async () => {
   await narrowMap(async ({ box, pressOn, answer }) => {
     // Focus stays on the client pressed, so Tab goes on to the next one.
@@ -2201,7 +2165,7 @@ test("in a narrow window closing a card shows the pair again; Close, Escape or t
   });
 });
 
-test('in a narrow window a pair of the address goes by Escape on the map, by one of the two, and by Map | List', async () => {
+test('in a narrow window a pair of the address goes by Escape on the map and by one of the two', async () => {
   await narrowMap(async ({ box, pressOn, answer, escapeOnMap }) => {
     const area = walk(box).find((n) => n.classList.contains('map-area'));
     const empty = async () => { for (const fn of box.listeners.click) fn({ target: area }); await flush(); };
@@ -2222,12 +2186,6 @@ test('in a narrow window a pair of the address goes by Escape on the map, by one
     // One of the two: the other stays selected alone, with no Details.
     await pressOn('client:claude_code');
     assert.deepEqual([isPanelOpen(), state.compare, selectedOn(box)], [false, '', ['block:client:codex']]);
-  }, FROM_LINK);
-  await narrowMap(async ({ box, answer }) => {
-    await answer(PAIR_ROWS);
-    assert.deepEqual([isPanelOpen(), state.compare], [false, 'claude_code,codex']);
-    await switchToList(box);
-    assert.deepEqual([isPanelOpen(), state.compare], [false, '']);
   }, FROM_LINK);
 });
 
@@ -2341,50 +2299,62 @@ test('the comparison mirrors only offered items, in either direction, without mo
 // Another address is followed (library-map.js letGoForAddress): Details close, whatever they show,
 // and the address and the selection stay as they are.
 const { letGoForAddress } = await import('../../src/kitden/web/static/js/library-map.js');
-const { followHash } = await import('../../src/kitden/web/static/js/store.js');
+const { followHash, selFor } = await import('../../src/kitden/web/static/js/store.js');
 
 test('`keep` closes Details with a step open and keeps the selection', async () => {
   await reset();
   const box = await showMap();
-  press(node(box, 'block:item:p2'));
-  await flush();
-  press(node(drawer, 'action:Add to Codex…'));
-  await flush();
-  assert.equal(panelState.current.step, 'add');
-  const selected = { kind: 'skill', name: 'release-notes' };
-  state.selected = selected;
-  libraryDetails(null, { keep: true });
-  assert.equal(isPanelOpen(), false);
-  assert.deepEqual(state.selected, selected);
-  // A row's review goes too: it was opened over the old address.
-  press(node(box, 'block:item:h1'));
-  await flush();
-  panelState.current = { type: 'row-review' };
-  libraryDetails(null, { keep: true });
-  assert.equal(isPanelOpen(), false);
-  state.selected = null;
-  await reset();
+  // What each draw finds: the panel is closed before it, and the selection is the new address's.
+  const drawn = [];
+  setRenderer(() => drawn.push([isPanelOpen(), selFor(state.selected)]));
+  const follow = (address) => followHash(address, { before: letGoForAddress });
+  try {
+    press(node(box, 'block:item:p2'));
+    await flush();
+    press(node(drawer, 'action:Add to Codex…'));
+    await flush();
+    assert.equal(panelState.current.step, 'add');
+    drawn.length = 0;
+    follow('#library?sel=skill:release-notes');
+    assert.deepEqual([isPanelOpen(), selFor(state.selected)], [false, 'skill:release-notes']);
+    assert.deepEqual(drawn, [[false, 'skill:release-notes']]);
+    // A row's review goes too: it was opened over the old address.
+    press(node(box, 'block:item:h1'));
+    await flush();
+    assert.equal(isPanelOpen(), true);
+    panelState.current = { type: 'row-review' };
+    drawn.length = 0;
+    follow('#library?sel=skill:brandkit');
+    assert.deepEqual([isPanelOpen(), selFor(state.selected)], [false, 'skill:brandkit']);
+    assert.deepEqual(drawn, [[false, 'skill:brandkit']]);
+  } finally {
+    setRenderer(() => {});
+    state.selected = null;
+    arrival.pending = false;
+    await reset();
+  }
 });
 
-test("another address closes the pair's Details and writes nothing", async () => {
-  await comparingMap(async ({ pressOn, answer }) => {
-    await pressOn('client:claude_code');
-    await pressOn('client:codex');
-    await answer(PAIR_ROWS);
-    assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
-    const written = [];
-    globalThis.history = { pushState: (_, __, hash) => written.push(hash), replaceState: (_, __, hash) => written.push(hash) };
-    try {
-      followHash('#library?view=map&attention=1', { before: letGoForAddress });
-      assert.equal(isPanelOpen(), false);
-      main.replaceChildren();
-      renderLibrary(main, { again: true });
-      await flush();
-      assert.deepEqual([state.compare, state.attention], ['', true]);
-      assert.deepEqual(written, []);
-    } finally {
-      delete globalThis.history;
-      state.attention = false;
-    }
-  });
+test("another address closes the pair's Details and writes nothing; an old one is written once", async () => {
+  for (const [address, writes] of [['#library', []], ['#library?view=map&attention=1', [['replace', '#library']]]]) {
+    await comparingMap(async ({ pressOn, answer }) => {
+      await pressOn('client:claude_code');
+      await pressOn('client:codex');
+      await answer(PAIR_ROWS);
+      assert.deepEqual(panelState.current, { type: 'library', id: 'pair' });
+      const written = [];
+      globalThis.history = { pushState: (_, __, hash) => written.push(['push', hash]), replaceState: (_, __, hash) => written.push(['replace', hash]) };
+      try {
+        followHash(address, { before: letGoForAddress });
+        assert.equal(isPanelOpen(), false, address);
+        main.replaceChildren();
+        renderLibrary(main, { again: true });
+        await flush();
+        assert.equal(state.compare, '', address);
+        assert.deepEqual(written, writes, address);
+      } finally {
+        delete globalThis.history;
+      }
+    });
+  }
 });

@@ -100,14 +100,14 @@ globalThis.document = {
 };
 globalThis.fetch = () => new Promise(() => {});
 
-const { libraryMode, libraryTree, LIBRARY_COLUMNS } = await import('../../src/kitden/web/static/js/library-map.js');
+const { libraryTree, LIBRARY_COLUMNS } = await import('../../src/kitden/web/static/js/library-map.js');
 const { renderLibrary } = await import('../../src/kitden/web/static/js/library.js');
 const { blockLabel, findChip, layoutTree: layoutAsIs } = await import('../../src/kitden/web/static/js/map.js');
 // The tests here look at the cards, so every group is open out of its stack unless a test says
 // otherwise with its own `spread`.
 const openAll = (tree) => new Set(tree.blocks.filter((b) => b.folds).map((b) => b.id));
 const layoutTree = (tree, options = {}) => layoutAsIs(tree, { spread: openAll(tree), ...options });
-const { data, hashFor, libraryShows, parseHash, state } = await import('../../src/kitden/web/static/js/store.js');
+const { data, hashFor, parseHash, state } = await import('../../src/kitden/web/static/js/store.js');
 const { setHint } = await import('../../src/kitden/web/static/js/parts.js');
 const { reducedMotion } = await import('../../src/kitden/web/static/js/motion.js');
 
@@ -162,7 +162,7 @@ function spreadAll(box, open = true) {
 function showMap(sample = MEDIUM, { q = '', open = true } = {}) {
   Object.assign(data, { libraryMap: sample, projects: [] });
   data.scope.libraryMap = '';
-  Object.assign(state, { view: 'library', mode: 'map', kind: 'plugin', project: '', q, selected: null });
+  Object.assign(state, { view: 'library', project: '', q, selected: null });
   main.replaceChildren();
   setHint(''); // as app.js does before each draw
   const found = renderLibrary(main);
@@ -170,67 +170,39 @@ function showMap(sample = MEDIUM, { q = '', open = true } = {}) {
   return { box: map(), found };
 }
 
-test('the head has an icon to add and Map | List; the map has no lede', () => {
+test('the head has an icon to add and no switch; the map has no lede', () => {
   showMap();
   settle();
   const [head] = main.children;
   assert.equal(head.className, 'page-head');
   assert.equal(head.children[0].textContent, 'Library');
-  // The add button and Map | List sit together, so a narrow head wraps them as one.
   const actions = head.children.at(-1);
   assert.equal(actions.className, 'head-actions');
-  assert.deepEqual(actions.children.map((n) => n.className), ['btn add icon', 'seg']);
+  assert.deepEqual(actions.children.map((n) => n.className), ['btn add icon']);
   // "+ Add" opens the catalogs of plugins, skills and servers. It is an icon with no words: its
   // title and spoken name say what it does.
   const [add] = actions.children;
   const words = 'Add plugins, skills or servers from the catalogs';
   assert.deepEqual([add.title, add.getAttribute('aria-label'), add.dataset.focus, add.getAttribute('aria-expanded'), texts(add)], [words, words, 'add:plugins', 'false', []]);
   assert.deepEqual(add.children.map((n) => [n.dataset.icon, n.getAttribute('width')]), [['plus', '16']]);
-  const seg = actions.children.at(-1);
-  assert.deepEqual(seg.children.filter((n) => n.tagName === 'BUTTON').map((n) => [n.textContent, n.getAttribute('aria-pressed')]), [['Map', 'true'], ['List', 'false']]);
   assert.equal(main.children.some((n) => ['lede', 'lede-line'].includes(n.className)), false);
   // Under All projects no scope line repeats the top bar.
   assert.equal(main.children.some((n) => n.classList.contains('scope-bar')), false);
   assert.ok(map());
   assert.equal(hintLine.hidden, false);
-  assert.equal(hintLine.children.at(-1).textContent, 'Point at a link: its × removes a plugin from that client, or turns a skill off there · drag a plugin onto a client to add it there · click anything for its Details');
+  assert.equal(hintLine.children.at(-1).textContent, 'Point at a link: its × removes a plugin from that client, or turns a skill off there · drag a plugin onto a client to add it there');
 });
 
 test('in a project the scope bar names it with a folder', () => {
   Object.assign(data, { libraryMap: MEDIUM, projects: [{ id: 'a', path: '/home/work/atlas' }] });
   data.scope.libraryMap = 'a';
-  Object.assign(state, { view: 'library', mode: 'map', project: 'a', q: '', selected: null });
+  Object.assign(state, { view: 'library', project: 'a', q: '', selected: null });
   main.replaceChildren();
   renderLibrary(main);
   const scope = main.children[1];
   assert.equal(scope.className, 'scope-bar project');
   assert.ok(texts(scope).includes('Project atlas'));
   state.project = '';
-});
-
-test('List keeps the head and the lede, and draws no map', () => {
-  Object.assign(state, { view: 'library', mode: 'list', kind: 'plugin', project: '', q: '' });
-  main.replaceChildren();
-  setHint('');
-  assert.equal(renderLibrary(main), null);
-  const [head, lede] = main.children;
-  assert.equal(head.children[0].textContent, 'Library');
-  assert.equal(head.children.at(-1).children.at(-1).children.find((n) => n.textContent === 'List').getAttribute('aria-pressed'), 'true');
-  assert.equal(lede.textContent, 'The plugins and skills your agents load, and where each comes from.');
-  assert.equal(map(), null);
-  assert.equal(hintLine.children.at(-1).textContent, 'One row per item, one column per client. Right opens a plugin, Enter opens Details.');
-});
-
-test('the page opens on the map at any size, unless the address says', () => {
-  Object.assign(state, { mode: '', project: '' });
-  data.scope.libraryMap = '';
-  data.libraryMap = MEDIUM;
-  assert.equal(libraryMode(), 'map');
-  data.libraryMap = LARGE;
-  assert.equal(libraryMode(), 'map');
-  state.mode = 'list';
-  assert.equal(libraryMode(), 'list');
-  state.mode = 'map';
 });
 
 test('the map draws clients, captions in source order, plugin cards with n items, skill and hook rows', () => {
@@ -416,15 +388,11 @@ test('under reduced motion it lands at once', () => {
 });
 
 test('the address the page writes reads back as the same view', () => {
-  for (const mode of ['', 'map', 'list']) {
-    const back = parseHash(hashFor({ ...state, view: 'library', kind: 'plugin', mode, project: '', q: '', selected: null }));
-    assert.deepEqual([back.view, back.kind, back.mode], ['library', 'plugin', mode], mode);
-  }
-  // After a draw with no Map or List choice, the page notes that it drew the map.
   showMap();
-  state.mode = '';
-  assert.equal(libraryShows.mode, 'map');
-  libraryShows.mode = '';
+  const written = hashFor(state);
+  assert.equal(written, '#library');
+  const back = parseHash(written);
+  assert.deepEqual([back.view, back.mode], ['library', '']);
 });
 
 test('find matches what a folded plugin holds and lights that plugin, without opening it', () => {
@@ -557,7 +525,6 @@ test('long names end in "…" inside the map', () => {
 
 // Drags on the Library map (library-notes §4, decisions "Drag a plugin or skill onto a client").
 const { DRAGS, addBody, withWaiting } = await import('../../src/kitden/web/static/js/library-map.js');
-const { previewFor } = await import('../../src/kitden/web/static/js/library.js');
 const { addToTray, cancelTray, tray } = await import('../../src/kitden/web/static/js/tray.js');
 globalThis.window ||= { addEventListener() {}, removeEventListener() {} };
 
@@ -638,8 +605,7 @@ test('a plugin dragged onto Codex adds one plugin.install row for Codex', async 
     assert.ok(walk(map.box).some((n) => n.className === 'link preview lit'), 'a dashed wire runs from the client');
     map.up(...map.onto('client:codex'));
     assert.deepEqual(tray.rows.map((r) => r.body), [{ action: 'plugin.install', targets: [{ client: 'codex' }], params: { plugin: 'superpowers@demo-market' } }]);
-    // The same body as a cell's add.
-    assert.deepEqual(addBody(DRAG_SAMPLE.groups[0].items[1], 'codex'), previewFor({ action: 'plugin.install', plugin: 'superpowers@demo-market' }, 'codex'));
+    assert.deepEqual(addBody(DRAG_SAMPLE.groups[0].items[1], 'codex'), { action: 'plugin.install', targets: [{ client: 'codex' }], params: { plugin: 'superpowers@demo-market' } });
     assert.equal(map.tip(), null);
     await flush();
     // The block always comes home.
@@ -785,7 +751,7 @@ test('a skill may drop on Cursor when it has a route', async () => {
     assert.deepEqual([map.tip().textContent, map.tip().className], ['Add to Cursor', 'dragtip on']);
     map.up(...map.onto('client:cursor'));
     assert.deepEqual(tray.rows.map((r) => r.body), [{ action: 'skill.install', targets: [{ client: 'cursor' }], params: { skill: 'brandkit@skills' } }]);
-    assert.deepEqual(addBody(DRAG_SAMPLE.groups[2].items[2], 'cursor'), previewFor({ action: 'skill.install', skill: 'brandkit@skills' }, 'cursor'));
+    assert.deepEqual(addBody(DRAG_SAMPLE.groups[2].items[2], 'cursor'), { action: 'skill.install', targets: [{ client: 'cursor' }], params: { skill: 'brandkit@skills' } });
     await flush();
     assert.equal(node(map.box, 'block:item:s3').getAttribute('aria-label'), 'brandkit, Skill, Preview · Cursor');
     // A skill with no route there cannot go.
@@ -936,6 +902,26 @@ test('a drop with a project picked adds into it', async () => {
     map.restore();
     backToAll();
     await cancelTray();
+  }
+});
+
+test('a drop says the second source before the project', async () => {
+  const warn = 'Codex already has superpowers from other-market. It will load both.';
+  const twice = { ...DRAG_SAMPLE, groups: DRAG_SAMPLE.groups.map((g) => ({ ...g, items: g.items.map((i) => (i.id === 'p2' ? withCan(i, { ...i.can, warn: { codex: warn } }) : i)) })) };
+  for (const [sample, project, note] of [[twice, 'atlas', `${warn} Adds to atlas only.`], [twice, '', warn], [DRAG_SAMPLE, 'atlas', 'Adds to atlas only.'], [DRAG_SAMPLE, '', null]]) {
+    const map = libraryDrag(sample);
+    try {
+      if (project) pickOnMap(project, sample);
+      await flush();
+      map.press('item:p2');
+      map.move(...map.onto('client:codex'));
+      map.up(...map.onto('client:codex'));
+      assert.deepEqual(tray.rows.map((r) => r.note), [note]);
+    } finally {
+      map.restore();
+      backToAll();
+      await cancelTray();
+    }
   }
 });
 
@@ -1230,7 +1216,7 @@ test('the Map says which clients are off, as text only, once', () => {
   try {
     Object.assign(data, { libraryMap: MEDIUM, projects: [], clients: [{ id: 'codex', status: 'off' }] });
     data.scope.libraryMap = '';
-    Object.assign(state, { view: 'library', mode: 'map', kind: 'plugin', project: '', q: '', selected: null });
+    Object.assign(state, { view: 'library', project: '', q: '', selected: null });
     main.replaceChildren();
     renderLibrary(main);
     settle();
@@ -1306,8 +1292,8 @@ test('Collapse folds a source back, and focus goes to its stack', () => {
   settle();
 });
 
-// Two clients compared (library-compare.js): a press on one client, then another, asks the List's
-// Differences for the two and keeps only what they do not have the same.
+// Two clients compared (library-compare.js): a press on one client, then another, asks what
+// the two do not have the same and keeps only what they do not have the same.
 const { libraryPair, onLibrarySelect } = await import('../../src/kitden/web/static/js/library-map.js');
 const { freshness, loadCompare } = await import('../../src/kitden/web/static/js/store.js');
 const cell = (s) => ({ state: s });
@@ -1319,7 +1305,9 @@ const PAIR_LIST = { groups: [{ items: [
   { id: 'p3', cells: { claude_code: cell('none'), codex: cell('on') } },
   { id: 's1', cells: { claude_code: cell('on'), codex: cell('none') } },
 ] }] };
-const lists = (asked) => asked.filter((url) => url.startsWith('/api/library-list'));
+// A map that draws asks for the plain rows before any pair, so the two are counted apart.
+const pairs = (asked) => asked.filter((url) => url.startsWith('/api/library-list') && url.includes('pair=1'));
+const plains = (asked) => asked.filter((url) => url.startsWith('/api/library-list') && !url.includes('pair=1'));
 const litBlocks = (box) => walk(box).filter((n) => (n.dataset.focus || '').startsWith('block:') && n.className.split(' ').includes('lit')).map((n) => n.dataset.focus).sort();
 
 // The store keeps one answer for a pair: a read for another project puts it away, so a test starts
@@ -1349,10 +1337,10 @@ async function comparing(fn, { sample = MEDIUM, open = true, q = '' } = {}) {
   freshness.reloadStartedAt = now;
   try {
     const { box } = showMap(sample, { open, q });
-    settle();
+    await flush(); // what the draw asks goes out
     const press = async (id) => { node(box, `block:${id}`).listeners.click[0]({ target: node(box, `block:${id}`) }); await flush(); };
     const escape = async () => { for (const fn of box.listeners.keydown) fn({ key: 'Escape', preventDefault() {}, stopPropagation() {} }); await flush(); };
-    // The pair's answer; `reply` answers another read by its address.
+    // The pair's answer; `reply` answers another read by its address, as the plain rows'.
     const reply = async (url, body, ok = true) => { const at = waiting.findIndex((w) => w.url.startsWith(url)); waiting.splice(at, 1)[0].done({ ok, status: ok ? 200 : 500, json: async () => body }); await flush(); };
     const answer = (body, ok = true) => reply('/api/library-list?show=diff', body, ok);
     await fn({ box, heard, asked, press, escape, answer, reply });
@@ -1368,11 +1356,11 @@ async function comparing(fn, { sample = MEDIUM, open = true, q = '' } = {}) {
 test('a press on Claude Code, then Codex, compares the two and asks for them once', async () => {
   await comparing(async ({ box, asked, press }) => {
     await press('client:claude_code');
-    assert.deepEqual(lists(asked), []);
+    assert.deepEqual(pairs(asked), []);
     await press('client:codex');
     assert.ok(looks(box, 'client:claude_code').includes('selected') && looks(box, 'client:codex').includes('selected'));
     assert.equal(state.compare, 'claude_code,codex');
-    assert.deepEqual(lists(asked), [PAIR_URL]);
+    assert.deepEqual(pairs(asked), [PAIR_URL]);
   });
 });
 
@@ -1499,7 +1487,7 @@ test('a third client takes the place of the one picked first', async () => {
     await answer(PAIR_LIST);
     await press('client:cursor');
     assert.equal(state.compare, 'codex,cursor');
-    assert.deepEqual(lists(asked), [PAIR_URL, '/api/library-list?show=diff&hidden=claude_code&pair=1']);
+    assert.deepEqual(pairs(asked), [PAIR_URL, '/api/library-list?show=diff&hidden=claude_code&pair=1']);
     assert.ok(looks(box, 'client:cursor').includes('selected') && !looks(box, 'client:claude_code').includes('selected'));
   });
 });
@@ -1550,7 +1538,7 @@ test('a new map answer after a reload asks for the pair again and draws from the
     main.replaceChildren();
     renderLibrary(main, { again: true });
     await flush();
-    assert.deepEqual(lists(asked), [PAIR_URL, PAIR_URL]);
+    assert.deepEqual(pairs(asked), [PAIR_URL, PAIR_URL]);
     // Until it comes the old answer stays; then test-helper, now the same, leaves.
     assert.ok(node(box, 'block:item:p3'));
     await answer({ groups: [{ items: PAIR_LIST.groups[0].items.filter((i) => i.id !== 'p3') }] });
@@ -1589,7 +1577,7 @@ test('a pair whose client is not on the map is dropped and the map shows as toda
       renderLibrary(main);
       await flush();
       assert.equal(state.compare, '', address);
-      assert.deepEqual(lists(asked), [], address);
+      assert.deepEqual(pairs(asked), [], address);
       assert.equal(libraryPair(), null, address);
     }, { sample });
   }
@@ -1647,7 +1635,7 @@ test('another project picked keeps the pair and asks for it there', async () => 
       renderLibrary(main, { again: true });
       await flush();
       assert.equal(state.compare, 'claude_code,codex');
-      assert.equal(lists(asked).at(-1), '/api/library-list?show=diff&project=a&hidden=cursor&pair=1');
+      assert.equal(pairs(asked).at(-1), '/api/library-list?show=diff&project=a&hidden=cursor&pair=1');
       await answer({ groups: [{ items: PAIR_LIST.groups[0].items.filter((i) => i.id === 'p2') }] });
       assert.ok(node(box, 'block:item:p2'));
       assert.equal(node(box, 'block:item:p1'), null);
@@ -1667,14 +1655,14 @@ test('an address with a pair draws the pair once its answer comes, and asks only
     main.replaceChildren();
     renderLibrary(main);
     await flush();
-    assert.deepEqual(lists(asked), []);
+    assert.deepEqual(pairs(asked), []);
     assert.ok(looks(map(), 'client:codex').includes('selected'));
     // They come and the page draws again.
     data.clients = MEDIUM.clients;
     main.replaceChildren();
     renderLibrary(main, { again: true });
     await flush();
-    assert.deepEqual(lists(asked), [PAIR_URL]);
+    assert.deepEqual(pairs(asked), [PAIR_URL]);
     await answer(PAIR_LIST);
     assert.ok(looks(map(), 'client:claude_code').includes('selected') && looks(map(), 'client:codex').includes('selected'));
     assert.equal(node(map(), 'block:item:s2'), null);
@@ -1783,7 +1771,7 @@ test('a client not installed or not read is selected alone and never joins a pai
       assert.equal(state.compare, '', address);
       assert.equal(libraryPair(), null, address);
     }
-    assert.deepEqual(lists(asked), []);
+    assert.deepEqual(pairs(asked), []);
   }, { sample });
 });
 
@@ -1795,7 +1783,7 @@ test('a client pressed while a link is selected selects the client', async () =>
     await press('client:codex');
     assert.deepEqual([heard.at(-1), state.compare], ['client:codex', '']);
     assert.ok(looks(box, 'client:codex').includes('selected'));
-    assert.deepEqual(lists(asked), []);
+    assert.deepEqual(pairs(asked), []);
   });
 });
 
@@ -1854,14 +1842,14 @@ test('with no Details opened a client keeps focus and the pair stays until Escap
 
 // The filter by kind of work (library-tasks.js): a funnel at the end of the top search box opens a
 // menu of the kinds with their counts; the kind on shows as a chip before the search text. The
-// List's plain rows say which skills each kind keeps.
-const { loadLibrary, loadLibraryFor } = await import('../../src/kitden/web/static/js/library.js');
+// Library's rows say which skills each kind keeps.
+const { loadLibrary, readyLibrary } = await import('../../src/kitden/web/static/js/library.js');
 const { keepTree } = await import('../../src/kitden/web/static/js/library-compare.js');
 const { skillCard } = await import('../../src/kitden/web/static/js/library-details.js');
 const { fixedTasks, kindLabel, taskItems } = await import('../../src/kitden/web/static/js/library-tasks.js');
-const { setRenderer } = await import('../../src/kitden/web/static/js/store.js');
+const { loadShared, setRenderer } = await import('../../src/kitden/web/static/js/store.js');
 const PLAIN_URL = '/api/library-list?kind=plugin&show=mine';
-// A row of the List (views/library.py library_list), with the task ids the server gives it.
+// A row of the answer (views/library.py library_list), with the task ids the server gives it.
 const listEntry = (id, kind, tasks) => ({ id, kind, name: id, source: '', same_name: false, lookup: id, flags: [], count: null, cells: {}, tasks });
 const rowsOf = (...items) => ({ columns: [{ id: 'claude_code', name: 'Claude Code', mark: 'claude', hidden: false, note: null }], attention: 0, notes: [], groups: [{ key: 'all', name: 'All', icon: 'store', kind: 'skills', items }] });
 // release-notes is docs and automation, ui-polish is UI & design; a plugin is in no task.
@@ -1907,12 +1895,11 @@ async function removeFilter() {
   await flush();
 }
 
-// The List's rows read as the Library reads them when it opens (app.js), for the state as it is
-// with `choice` over it.
-async function readRows(rows = ROWS, choice = {}) {
+// The rows read as the Library reads them when it opens (app.js).
+async function readRows(rows = ROWS) {
   const was = globalThis.fetch;
   globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => rows });
-  Object.assign(state, { view: 'library', mode: 'map', show: 'mine', attention: false, q: '', project: '', ...choice });
+  Object.assign(state, { view: 'library', q: '', project: '' });
   now += 1;
   freshness.reloadStartedAt = now;
   try {
@@ -1922,13 +1909,10 @@ async function readRows(rows = ROWS, choice = {}) {
   }
 }
 
-// The rows as the List itself can draw them: each has its cell.
-const listRows = () => ({ ...ROWS, groups: ROWS.groups.map((group) => ({ ...group, items: group.items.map((entry) => ({ ...entry, cells: { claude_code: cell('on') } })) })) });
-
-// The map drawn as comparing draws it, with the List's rows read first. A redraw of the page
+// The map drawn as comparing draws it, with the rows read first. A redraw of the page
 // (store.js render) draws the Library again in place.
-async function filtering(fn, { rows = ROWS, choice = {}, ...options } = {}) {
-  await readRows(rows, choice);
+async function filtering(fn, { rows = ROWS, ...options } = {}) {
+  await readRows(rows);
   setRenderer(() => { main.replaceChildren(); renderLibrary(main, { again: true }); });
   try {
     await comparing(async (tools) => {
@@ -1936,7 +1920,7 @@ async function filtering(fn, { rows = ROWS, choice = {}, ...options } = {}) {
     }, options);
   } finally {
     setRenderer(() => {});
-    Object.assign(state, { task: '', attention: false });
+    state.task = '';
   }
 }
 
@@ -1965,15 +1949,14 @@ test('the funnel stands at the end of the search box once the rows are read, wit
   }, { rows: rowsOf(listEntry('p2', 'plugin', [])) });
 });
 
-// The map shows every client: a column hidden in the List leaves out what only that client has,
-// so the map asks once for the rows of every client, and the filter keeps Cursor's only skill.
-test('with a column hidden in the List the map asks once for the rows of every client', async () => {
+// The List let a person hide a client's column. The browser may still keep that choice: the map
+// shows every client, so nothing reads it.
+test('a column hidden in the old List changes nothing: the rows of every client are asked once', async () => {
   const storage = globalThis.localStorage;
-  globalThis.localStorage = { getItem: (key) => (key === 'kitden-hidden-clients' ? '["cursor"]' : null), setItem() {} };
+  const keys = [];
+  globalThis.localStorage = { getItem: (key) => { keys.push(key); return key === 'kitden-hidden-clients' ? '["cursor"]' : null; }, setItem() {} };
   try {
     await filtering(async ({ asked, reply, pressKind }) => {
-      assert.equal(funnel(), null);
-      assert.deepEqual(lists(asked), [PLAIN_URL]);
       await reply(PLAIN_URL, ROWS);
       assert.deepEqual(await kindRowsShown(), ['UI & design 1', 'Docs 1', 'Automation 1']);
       await pressKind('ui-design');
@@ -1981,7 +1964,8 @@ test('with a column hidden in the List the map asks once for the rows of every c
       main.replaceChildren();
       renderLibrary(main, { again: true });
       await flush();
-      assert.deepEqual(lists(asked), [PLAIN_URL]);
+      assert.deepEqual(plains(asked), [PLAIN_URL]);
+      assert.ok(!keys.includes('kitden-hidden-clients'));
     }, { rows: rowsOf(listEntry('p2', 'plugin', []), listEntry('s1', 'skill', ['docs', 'automation'])) });
   } finally {
     globalThis.localStorage = storage;
@@ -1990,15 +1974,15 @@ test('with a column hidden in the List the map asks once for the rows of every c
 
 test('a plain opening of the map asks only what it asked before', async () => {
   const asked = [];
-  globalThis.fetch = async (url) => { asked.push(url); return { ok: true, status: 200, json: async () => (url.startsWith('/api/library-list') ? ROWS : {}) }; };
+  globalThis.fetch = async (url) => { asked.push(url); return { ok: true, status: 200, json: async () => (url.startsWith('/api/library-list') ? ROWS : MEDIUM) }; };
   try {
     now += 1;
     freshness.reloadStartedAt = now;
-    Object.assign(state, { view: 'library', mode: 'map', show: 'mine', attention: false, q: '', project: '' });
-    // As a rail link does (app.js openPlace): the List's rows, then the page.
-    const rows = loadLibraryFor({});
+    Object.assign(state, { view: 'library', q: '', project: '' });
+    // As a rail link does (app.js openPlace): what the page draws first, then the page.
+    const ready = readyLibrary();
     showMap();
-    await rows;
+    assert.equal(await ready, true);
     await flush();
     main.replaceChildren();
     renderLibrary(main, { again: true });
@@ -2006,7 +1990,10 @@ test('a plain opening of the map asks only what it asked before', async () => {
     assert.ok(funnel());
     // Opening the menu reads nothing either.
     await kindRowsShown();
-    assert.deepEqual(asked, [PLAIN_URL]);
+    assert.deepEqual(plains(asked), [PLAIN_URL]);
+    assert.ok(asked.filter((url) => url.startsWith('/api/library-map')).length <= 1, String(asked));
+    // Nothing else was asked: no pair's rows, and no other address.
+    assert.deepEqual(asked.filter((url) => !url.startsWith('/api/library-map')), [PLAIN_URL]);
   } finally {
     globalThis.fetch = () => new Promise(() => {});
   }
@@ -2117,23 +2104,9 @@ test('Other keeps the skills with no kind', async () => {
   }, { rows: rowsOf(listEntry('p2', 'plugin', []), listEntry('s1', 'skill', ['docs']), listEntry('s2', 'skill', [])) });
 });
 
-test('the funnel and the chip leave with the map: the List and other pages have none', async () => {
-  const rows = listRows();
+test('the funnel and the chip leave with the map: other pages have none', async () => {
   await filtering(async ({ pressKind }) => {
     await pressKind('docs');
-    // The List.
-    state.mode = 'list';
-    main.replaceChildren();
-    renderLibrary(main, { again: true });
-    await flush();
-    assert.deepEqual([funnel(), chip()], [null, null]);
-    assert.deepEqual(searchBox.children, [pages['#q']]);
-    // Back on the map they come back.
-    Object.assign(state, { mode: 'map', task: 'docs' });
-    main.replaceChildren();
-    renderLibrary(main, { again: true });
-    await flush();
-    assert.equal(kindShown(), 'Docs');
     // Another page draws in its place (app.js renderPlace).
     state.view = 'gateway';
     main.replaceChildren();
@@ -2145,33 +2118,34 @@ test('the funnel and the chip leave with the map: the List and other pages have 
     renderLibrary(main, { again: true });
     changed(main);
     assert.equal(kindShown(), 'Docs');
-  }, { rows });
+  });
 });
 
-// The page is drawn before the List is read: on the page's first reload, and on Back or Forward to
-// another project. The reload that follows reads the List (app.js refresh); a task in the address
-// asks nothing more than no task does. With a column hidden the map reads every client's rows
-// once, after the List.
-test('a reload or Back to another project with a task asks for the List once, as with no task', async () => {
+// The page is drawn before the rows are read: on the page's first reload, and on Back or Forward to
+// another project, whose reload starts in the same turn (app.js addressChanged). They are asked once
+// for each project and reload, with a task in the address or not.
+test('a reload or Back to another project asks for the rows once, with a task or not', async () => {
   const asked = [];
   globalThis.fetch = async (url) => { asked.push(url); return { ok: true, status: 200, json: async () => ROWS }; };
-  const storage = globalThis.localStorage;
   let n = 0;
   setRenderer(() => { main.replaceChildren(); renderLibrary(main, { again: true }); });
   try {
-    for (const [first, hidden] of [[true, false], [false, false], [true, true]]) {
+    for (const first of [true, false]) {
       for (const task of ['', 'docs']) {
         const project = `fresh-${(n += 1)}`;
+        const plainUrl = `/api/library-list?project=${project}&kind=plugin&show=mine`;
+        const where = JSON.stringify({ first, task });
         asked.length = 0;
-        globalThis.localStorage = { getItem: (key) => (hidden && key === 'kitden-hidden-clients' ? '["cursor"]' : null), setItem() {} };
         Object.assign(data, { projects: [{ id: project, path: `/home/work/${project}` }], libraryMap: MEDIUM });
         data.scope.libraryMap = '';
         if (first) freshness.reloadStartedAt = 0;
-        Object.assign(state, { view: 'library', mode: 'map', show: 'mine', attention: false, q: '', project, task });
+        Object.assign(state, { view: 'library', q: '', project, task });
         main.replaceChildren();
         renderLibrary(main);
-        await flush();
-        // The reload: the List and the map of the project shown, then the page.
+        // The first draw may stand long before the first reload starts, and asks nothing.
+        if (first) await flush();
+        assert.deepEqual(plains(asked), [], where);
+        // The reload: the rows and the map of the project shown, then the page.
         now += 1;
         freshness.reloadStartedAt = now;
         await loadLibrary();
@@ -2179,18 +2153,70 @@ test('a reload or Back to another project with a task asks for the List once, as
         main.replaceChildren();
         renderLibrary(main, { again: true });
         await flush();
-        const where = JSON.stringify({ first, hidden, task });
-        const plainUrl = `/api/library-list?project=${project}&kind=plugin&show=mine`;
-        assert.deepEqual(lists(asked), hidden ? [`${plainUrl}&hidden=cursor`, plainUrl] : [plainUrl], where);
+        assert.deepEqual(plains(asked), [plainUrl], where);
         assert.equal(kindShown(), task ? kindLabel(task) : '', where);
+        // The next reload asks once more.
+        now += 1;
+        freshness.reloadStartedAt = now;
+        await loadLibrary();
+        assert.deepEqual(plains(asked), [plainUrl, plainUrl], where);
       }
     }
   } finally {
     setRenderer(() => {});
     globalThis.fetch = () => new Promise(() => {});
-    globalThis.localStorage = storage;
     Object.assign(state, { project: '', task: '' });
     data.projects = [];
+  }
+});
+
+// The Library is drawn while a reload of the Overview waits for its answers, then the person goes to
+// the Overview of another project, whose reload starts too.
+test('a draw of the Library that waited asks nothing once the person left it', async () => {
+  const held = [];
+  globalThis.fetch = (url) => new Promise((resolve) => { held.push({ url, answer: (body) => resolve({ ok: true, status: 200, json: async () => body }) }); });
+  const asked = () => plains(held.map((request) => request.url));
+  const projects = ['left-a', 'left-b'].map((id) => ({ id, path: `/home/work/${id}` }));
+  const answer = (requests) => { for (const request of requests) request.answer(request.url === '/api/projects' ? projects : []); };
+  const was = { projects: data.projects, clients: data.clients, changes: data.changes };
+  setRenderer(() => {});
+  try {
+    data.projects = projects;
+    now += 1;
+    freshness.reloadStartedAt = now;
+    Object.assign(state, { view: 'overview', q: '', project: 'left-a', task: '' });
+    const first = loadShared();
+    state.view = 'library';
+    main.replaceChildren();
+    renderLibrary(main);
+    await flush();
+    assert.deepEqual(asked(), []);
+    now += 1;
+    freshness.reloadStartedAt = now;
+    Object.assign(state, { view: 'overview', project: 'left-b' });
+    const firstReads = held.splice(0);
+    const second = loadShared();
+    answer(firstReads);
+    await first;
+    await flush();
+    assert.deepEqual(asked(), []);
+    answer(held);
+    await second;
+    // Back on the Library, two draws ask once.
+    state.view = 'library';
+    for (const again of [false, true]) {
+      main.replaceChildren();
+      renderLibrary(main, { again });
+      await flush();
+    }
+    assert.deepEqual(asked(), ['/api/library-list?project=left-b&kind=plugin&show=mine']);
+  } finally {
+    // No read stays held for the next test, also when this one fails.
+    answer(held);
+    await flush();
+    globalThis.fetch = () => new Promise(() => {});
+    Object.assign(state, { project: '' });
+    Object.assign(data, was);
   }
 });
 
@@ -2295,24 +2321,21 @@ test('a search counts its matches among the cards the filter keeps', async () =>
   }, { q: 're' });
 });
 
-// Review Focus 1: the rows the Library read for a search or Needs attention hold fewer skills; the
-// map asks once for the plain ones, and a task keeps all its skills.
-test('with a search or Needs attention on, the map asks once for the plain rows and a task keeps all its skills', async () => {
+// The rows are the plain ones whatever the search says, so a task keeps all its skills.
+test('with a search on, the map asks once for the plain rows and a task keeps all its skills', async () => {
   const fewer = rowsOf(listEntry('s1', 'skill', ['docs', 'automation']));
-  for (const choice of [{ q: 're' }, { attention: true }]) {
-    await filtering(async ({ asked, reply, pressKind }) => {
-      assert.deepEqual(lists(asked), [PLAIN_URL], JSON.stringify(choice));
-      await reply(PLAIN_URL, ROWS);
-      assert.deepEqual(await kindRowsShown(), ['UI & design 1', 'Docs 1', 'Automation 1']);
-      await pressKind('ui-design');
-      assert.deepEqual(cards(map()), ['item:s2'], JSON.stringify(choice));
-      // Drawn again, the map asks nothing more.
-      main.replaceChildren();
-      renderLibrary(main, { again: true });
-      await flush();
-      assert.deepEqual(lists(asked), [PLAIN_URL]);
-    }, { rows: fewer, choice, q: choice.q || '' });
-  }
+  await filtering(async ({ asked, reply, pressKind }) => {
+    assert.deepEqual(plains(asked), [PLAIN_URL]);
+    await reply(PLAIN_URL, ROWS);
+    assert.deepEqual(await kindRowsShown(), ['UI & design 1', 'Docs 1', 'Automation 1']);
+    await pressKind('ui-design');
+    assert.deepEqual(cards(map()), ['item:s2']);
+    // Drawn again, the map asks nothing more.
+    main.replaceChildren();
+    renderLibrary(main, { again: true });
+    await flush();
+    assert.deepEqual(plains(asked), [PLAIN_URL]);
+  }, { rows: fewer, q: 're' });
 });
 
 // Review Focus 2 and 3.
@@ -2366,20 +2389,6 @@ test('an address with a task draws the map filtered once the rows are read', asy
     assert.equal(kindShown(), 'UI & design');
     assert.deepEqual(cards(map()), ['item:s2']);
     assert.equal(stacks(map()), false);
-  });
-});
-
-test('Back from List Differences restores the filter from the installed skills', async () => {
-  await filtering(async ({ pressKind, asked }) => {
-    await pressKind('ui-design');
-    await readRows(PAIR_LIST, { mode: 'list', show: 'diff', task: '' });
-    Object.assign(state, parseHash('#library?task=ui-design'));
-    main.replaceChildren();
-    renderLibrary(main);
-    await flush();
-    assert.equal(kindShown(), 'UI & design');
-    assert.deepEqual(cards(map()), ['item:s2']);
-    assert.deepEqual(lists(asked), []);
   });
 });
 
@@ -2475,7 +2484,7 @@ test("another project's rows neither clear a task nor filter this project's map"
 
 // The open item in the address: `sel=<kind>:<name>`, one name for each card.
 const { itemAt, letGoLibraryMap, nameOf } = await import('../../src/kitden/web/static/js/library-map.js');
-const { arrival, followHash, loadLibraryMap, parseSel, render, selFor, setState } = await import('../../src/kitden/web/static/js/store.js');
+const { arrival, followHash, isOldAddress, loadLibraryMap, parseSel, render, selFor, setState } = await import('../../src/kitden/web/static/js/store.js');
 const selIn = (address) => new URLSearchParams(address.split('?')[1] || '').get('sel');
 
 // `fn(entries)` with an address bar that keeps what the page pushes and replaces.
@@ -2516,11 +2525,29 @@ test('a skill built into Codex keeps its name when your own skill of that name c
   for (const model of after) assert.equal(itemAt(model, parseSel('skill:release-notes')), 'item:s1');
 });
 
-test("a plugin's skill is found by its part's name only", () => {
+test("a plugin's skill with no lookup is found by its part's name only, never by its folder's", () => {
   const model = libraryTree(MEDIUM);
   assert.equal(itemAt(model, parseSel('skill:plan')), null);
   assert.equal(itemAt(model, parseSel('skill:gone')), null);
   assert.equal(itemAt(model, parseSel('part:superpowers@demo-market/skills/plan')), 'part:p2:skills:plan');
+});
+
+// MEDIUM with other fields on some items, by id.
+const withFields = (fields) => ({ ...MEDIUM, groups: MEDIUM.groups.map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, ...fields[i.id] })) })) });
+// Two plugins with a folder `plan`: only the second one's is the skill `plan`.
+const TWO_PLANS = withFields({ p1: { inside: { ...none, skills: ['plan'] }, count: 1 }, p2: { lookups: { plan: 'plan' } } });
+
+test("a part with no card opens its plugin", () => {
+  const documents = plugin('p9', 'documents', { by: { codex: 'on' }, lookups: { docx: 'docx' } });
+  const sample = { ...MEDIUM, groups: [{ ...MEDIUM.groups[0], items: [...MEDIUM.groups[0].items, documents] }] };
+  assert.equal(itemAt(libraryTree(sample), parseSel('skill:docx')), 'item:p9');
+});
+
+test("a skill of its own wins over a plugin's skill of the same name", () => {
+  const model = libraryTree(withFields({ p2: { lookups: { plan: 'release-notes' } } }));
+  assert.equal(itemAt(model, parseSel('skill:release-notes')), 'item:s1');
+  // Only a skill's name goes into plugins.
+  assert.equal(itemAt(libraryTree(TWO_PLANS), parseSel('hook:plan')), null);
 });
 
 test("a press writes the card's name in place of the entry", async () => {
@@ -2611,71 +2638,15 @@ test('a pair or a task takes the name out', async () => {
   });
 });
 
-test('Map | List drops a name that waits', async () => {
-  const query = main.querySelector;
-  const { errors, errorScope } = data;
-  await readRows(listRows());
-  // What shows while the map is read: the old map, the skeleton, or the banner of a failed read.
-  for (const shows of ['map', 'skeleton', 'banner']) {
-    await withAddress(async (entries) => {
-      setRenderer(() => { main.replaceChildren(); renderLibrary(main, { again: true }); });
-      try {
-        await comparing(async ({ heard, reply }) => {
-          if (shows !== 'map') {
-            data.libraryMap = null;
-            if (shows === 'banner') Object.assign(data, { errors: { libraryMap: new Error('offline') }, errorScope: { libraryMap: '' } });
-            main.replaceChildren();
-            renderLibrary(main);
-            assert.equal(map(), null);
-          }
-          // The map that shows goes out with a motion, which ends when the test says.
-          let land = () => {};
-          main.querySelector = (selector) => (selector === ':scope > div.map' ? map() : null);
-          if (map()) map().animate = () => ({ finished: new Promise((done) => { land = done; }), cancel() {} });
-          followHash('#library?view=map&sel=skill:release-notes');
-          const read = loadLibraryMap().then(render);
-          assert.equal(arrival.pending, true, shows);
-          assert.equal(selFor(state.selected), 'skill:release-notes', shows);
-          entries.length = 0;
-          node(main, 'view:list').listeners.click[0]();
-          await flush();
-          assert.equal(entries[0][0], 'replace', shows);
-          assert.equal(selIn(entries[0][1]), null, shows);
-          assert.deepEqual([state.selected, arrival.pending], [null, false], shows);
-          // With a map on screen the read ends while the pill still moves.
-          if (shows === 'map') assert.equal(state.mode, 'map');
-          await reply('/api/library-map', MEDIUM);
-          await read;
-          if (shows === 'map') assert.equal(state.mode, 'map');
-          land();
-          await flush();
-          assert.equal(state.mode, 'list', shows);
-          assert.deepEqual(heard.filter(Boolean), [], shows);
-          const pushed = entries.filter(([how]) => how === 'push');
-          assert.equal(pushed.length, 1, shows);
-          assert.ok(pushed[0][1].includes('view=list'), shows);
-          assert.ok(entries.every(([, address]) => selIn(address) === null), shows);
-        });
-      } finally {
-        main.querySelector = query;
-        setRenderer(() => {});
-        Object.assign(data, { errors, errorScope });
-        Object.assign(state, { mode: 'map', selected: null });
-        arrival.pending = false;
-      }
-    });
-  }
-  // A name that waits on the List, or on the Gateway, is not the map's to drop.
-  for (const place of [{ view: 'library', mode: 'list' }, { view: 'gateway', mode: '' }]) {
-    try {
-      Object.assign(state, place, { selected: { kind: 'skill', name: 'release-notes' } });
-      arrival.pending = true;
-      letGoLibraryMap({ pair: true });
-      assert.deepEqual([selFor(state.selected), arrival.pending], ['skill:release-notes', true], place.view);
-    } finally {
-      Object.assign(state, { view: 'library', mode: 'map', selected: null });
-      arrival.pending = false;
-    }
+test("a name that waits on another page is not the map's to drop", () => {
+  try {
+    Object.assign(state, { view: 'gateway', selected: { kind: 'skill', name: 'release-notes' } });
+    arrival.pending = true;
+    letGoLibraryMap();
+    assert.deepEqual([selFor(state.selected), arrival.pending], ['skill:release-notes', true]);
+  } finally {
+    Object.assign(state, { view: 'library', selected: null });
+    arrival.pending = false;
   }
 });
 
@@ -2685,7 +2656,7 @@ const { letGoForAddress } = await import('../../src/kitden/web/static/js/library
 const follow = (address) => followHash(address, { before: letGoForAddress });
 const LET_GO = [null, { keep: true }];
 
-// `fn({ told, entries, ...tools })` on the map with the List's rows read: `told` is what Details
+// `fn({ told, entries, ...tools })` on the map with the rows read: `told` is what Details
 // hear, with how. The page redraws in place, as app.js does.
 async function following(fn) {
   await withAddress(async (entries) => {
@@ -2693,19 +2664,18 @@ async function following(fn) {
       await filtering(async (tools) => {
         const told = [];
         onLibrarySelect((id, how) => told.push([id, how]));
-        state.kind = 'plugin';
         await fn({ ...tools, told, entries });
-      }, { rows: listRows() });
+      });
     } finally {
       data.projects = [];
-      Object.assign(state, { project: '', mode: 'map', kind: 'plugin', show: 'mine' });
+      Object.assign(state, { project: '' });
       arrival.pending = false;
     }
   });
 }
 
 test('another address lets the open item go before it is drawn, and stays as it is', async () => {
-  for (const address of ['#library?view=map&sel=client:codex', '#library?view=map&project=a&sel=skill:release-notes', '#library?view=map&project=a', '#library?view=map', '#library?kind=plugin&view=list']) {
+  for (const address of ['#library?sel=client:codex', '#library?project=a&sel=skill:release-notes', '#library?project=a', '#library']) {
     await following(async ({ box, press, told, entries }) => {
       data.projects = [{ id: 'a', path: '/home/work/atlas' }];
       await press('item:s1');
@@ -2718,22 +2688,22 @@ test('another address lets the open item go before it is drawn, and stays as it 
       assert.deepEqual(told, [LET_GO], address);
       assert.equal(selectedThen, 'skill:release-notes', address); // before the state changed
       const next = parseHash(address);
-      assert.deepEqual([state.project, state.mode, state.selected], [next.project, next.mode, next.selected], address);
+      assert.deepEqual([state.project, state.selected], [next.project, next.selected], address);
       assert.ok(entries.every(([how, hash]) => how === 'replace' && hash === hashFor(next)), `${address}: ${entries}`);
       if (map()) assert.ok(!looks(box, 'item:s1').includes('selected'), address);
     });
   }
   // "+ Add" is open, and nothing is selected.
   await following(async ({ told }) => {
-    follow('#library?view=map&attention=1');
+    data.projects = [{ id: 'a', path: '/home/work/atlas' }];
+    follow('#library?project=a');
     assert.deepEqual(told, [LET_GO]);
   });
 });
 
-test('the same item with other search words, or with the Map written out, stays open', async () => {
-  for (const address of ['#library?q=plan&sel=skill:release-notes', '#library?view=map&sel=skill:release-notes']) {
+test('the same item with other search words, or in an old address, stays open', async () => {
+  for (const address of ['#library?q=plan&sel=skill:release-notes', '#library?view=map&sel=skill:release-notes', '#library?view=list&sel=skill:release-notes']) {
     await following(async ({ box, press, told }) => {
-      state.mode = '';
       await press('item:s1');
       told.length = 0;
       follow(address);
@@ -2744,15 +2714,7 @@ test('the same item with other search words, or with the Map written out, stays 
   }
 });
 
-test('from the List to the map lets go; from List to List does not', async () => {
-  await following(async ({ told }) => {
-    Object.assign(state, { mode: 'list', selected: { kind: 'skill', name: 'release-notes' } });
-    follow('#library?kind=plugin&view=list&sel=skill:ui-polish');
-    assert.deepEqual(told.filter(([, how]) => how && how.keep), []);
-    follow('#library?view=map&sel=skill:ui-polish');
-    assert.deepEqual(told.filter(([, how]) => how && how.keep), [LET_GO]);
-  });
-  // Another page's address is not the map's to answer.
+test("another page's address is not the map's to answer", async () => {
   await following(async ({ press, told }) => {
     await press('item:s1');
     told.length = 0;
@@ -2799,7 +2761,7 @@ test('a drawer that closes lets go of its own item only', async () => {
     onLibrarySelect((id) => drawer.classList.toggle('open', id === 'item:s1'));
     try {
       await press('item:s1');
-      follow('#library?view=map&sel=client:codex');
+      follow('#library?sel=client:codex');
       await press('client:codex');
       // The browser tells of the drawer's class once the press has run.
       changed(drawer);
@@ -2855,7 +2817,7 @@ async function arriving(address, fn, { sample = MEDIUM } = {}) {
     settle();
     main.replaceChildren();
     data.libraryMap = null;
-    Object.assign(state, { view: 'overview', mode: '', selected: null });
+    Object.assign(state, { view: 'overview', selected: null });
     now += 1;
     freshness.reloadStartedAt = now;
     globalThis.fetch = (url) => {
@@ -2879,18 +2841,18 @@ async function arriving(address, fn, { sample = MEDIUM } = {}) {
       onLibrarySelect(null);
       globalThis.fetch = () => new Promise(() => {});
       Object.assign(data, was);
-      Object.assign(state, { view: 'library', mode: 'map', selected: null, q: '', project: '' });
+      Object.assign(state, { view: 'library', selected: null, q: '', project: '' });
       arrival.pending = false;
     }
   });
 }
 
 test('an address opens its item once', async () => {
-  await arriving('#library?view=map&sel=skill:release-notes', async ({ told, entries, answer }) => {
+  await arriving('#library?sel=skill:release-notes', async ({ told, entries, answer }) => {
     assert.equal(map(), null);
     assert.deepEqual([told, arrival.pending], [[], true]);
     await answer();
-    assert.deepEqual(told, [['item:s1', undefined]]);
+    assert.deepEqual(told, [['item:s1', { arrived: true }]]);
     assert.ok(isSelected('item:s1'));
     // Its card had the focus as Details heard of it; another group stays a stack.
     assert.equal(document.activeElement.dataset.focus, 'block:item:s1');
@@ -2903,33 +2865,81 @@ test('an address opens its item once', async () => {
   });
 });
 
+test('an old address waits and opens as its new form does', async () => {
+  const seen = [];
+  for (const address of ['#library?view=list&sel=skill:release-notes', '#library?sel=skill:release-notes']) {
+    await arriving(address, async ({ told, entries, answer }) => {
+      const before = [{ ...state }, hashFor(state), arrival.pending, [...told]];
+      await answer();
+      seen.push([before, { ...state }, hashFor(state), [...told]]);
+      // The old address is written once, as the new one; nothing more is.
+      assert.deepEqual(entries, isOldAddress(address) ? [['replace', '#library?sel=skill%3Arelease-notes']] : [], address);
+    });
+  }
+  assert.deepEqual(seen[0], seen[1]);
+  const [[, waiting, pending], , , told] = seen[0];
+  assert.deepEqual([waiting, pending, told], ['#library?sel=skill%3Arelease-notes', true, [['item:s1', { arrived: true }]]]);
+});
+
 test('an item past the first five turns its page', async () => {
-  await arriving('#library?view=map&sel=skill:bench-skill-050', async ({ told, answer }) => {
+  await arriving('#library?sel=skill:bench-skill-050', async ({ told, answer }) => {
     await answer();
-    assert.deepEqual(told, [['item:k50', undefined]]);
+    assert.deepEqual(told, [['item:k50', { arrived: true }]]);
     assert.ok(isSelected('item:k50'));
   }, { sample: LARGE });
   // Its page wins over the page of a match.
-  await arriving('#library?view=map&q=bench-skill-00&sel=skill:bench-skill-050', async ({ told, answer }) => {
+  await arriving('#library?q=bench-skill-00&sel=skill:bench-skill-050', async ({ told, answer }) => {
     await answer();
-    assert.deepEqual(told, [['item:k50', undefined]]);
+    assert.deepEqual(told, [['item:k50', { arrived: true }]]);
     assert.ok(isSelected('item:k50'));
   }, { sample: LARGE });
 });
 
 test('a part unfolds its plugin', async () => {
-  await arriving('#library?view=map&sel=part:superpowers@demo-market/commands/ship', async ({ told, answer }) => {
+  await arriving('#library?sel=part:superpowers@demo-market/commands/ship', async ({ told, answer }) => {
     await answer();
-    assert.deepEqual(told, [['part:p2:commands:ship', undefined]]);
+    assert.deepEqual(told, [['part:p2:commands:ship', { arrived: true }]]);
     assert.ok(isSelected('part:p2:commands:ship'));
     assert.ok(node(map(), 'block:part:p2:skills:plan'));
   });
 });
 
+test("a skill's name opens the plugin's part", async () => {
+  await arriving('#library?sel=skill:plan', async ({ told, entries, answer }) => {
+    entries.length = 0;
+    await answer();
+    assert.deepEqual(told, [['part:p2:skills:plan', { arrived: true }]]);
+    assert.ok(isSelected('part:p2:skills:plan'));
+    // Its plugin is unfolded, and the part's own name takes the place of the skill's, once.
+    assert.ok(node(map(), 'block:part:p2:commands:ship'));
+    assert.deepEqual(entries.map(([how, hash]) => [how, selIn(hash)]), [['replace', 'part:superpowers@demo-market/skills/plan']]);
+  }, { sample: TWO_PLANS });
+});
+
+test("an account plugin's name opens Claude Code", async () => {
+  const account = [{ name: 'old', lookup: 'old@synced', line: 'On · Stored in your Claude account.' }];
+  const sample = { ...MEDIUM, clients: MEDIUM.clients.map((c) => (c.id === 'claude_code' ? { ...c, account } : c)) };
+  await arriving('#library?sel=plugin:old@synced', async ({ told, entries, answer }) => {
+    await answer();
+    assert.deepEqual(told, [['client:claude_code', { arrived: true, account: true }]]);
+    assert.ok(isSelected('client:claude_code'));
+    assert.equal(selIn(entries.at(-1)[1]), 'client:claude_code');
+    assert.deepEqual(pushes(entries), []);
+  }, { sample });
+  // A plugin nobody has, and the shown name with another lookup.
+  for (const name of ['plugin:gone@synced', 'plugin:old', 'skill:old@synced']) {
+    await arriving(`#library?sel=${name}`, async ({ told, entries, answer }) => {
+      await answer();
+      assert.deepEqual([told, state.selected], [[], null], name);
+      assert.equal(selIn(entries.at(-1)[1]), null, name);
+    }, { sample });
+  }
+});
+
 test('a name the map does not have leaves the address', async () => {
-  // `plan` is a skill inside a plugin: the name is not turned into the part's.
+  // `plan` is the folder of a part with no lookup: a folder's name is never used.
   for (const name of ['skill:gone', 'skill:plan']) {
-    await arriving(`#library?view=map&sel=${name}`, async ({ told, entries, answer }) => {
+    await arriving(`#library?sel=${name}`, async ({ told, entries, answer }) => {
       await answer();
       assert.deepEqual(told, [], name);
       assert.deepEqual([state.selected, arrival.pending], [null, false], name);
@@ -2981,7 +2991,7 @@ test('the item open already, with other search words, is not opened again', asyn
     await press('item:s1');
     told.length = 0;
     readAgain();
-    follow('#library?view=map&q=plan&sel=skill:release-notes');
+    follow('#library?q=plan&sel=skill:release-notes');
     await flush();
     assert.ok(isSelected('item:s1'));
     await reply('/api/library-map', MEDIUM);
@@ -2990,7 +3000,7 @@ test('the item open already, with other search words, is not opened again', asyn
     assert.equal(selFor(state.selected), 'skill:release-notes');
     // Another project is picked while the same address waits: Details follow it.
     readAgain();
-    follow('#library?view=map&sel=skill:release-notes');
+    follow('#library?sel=skill:release-notes');
     assert.equal(arrival.pending, true);
     data.projects = [{ id: 'a', path: '/home/work/atlas' }];
     setState({ project: 'a', selected: null });
@@ -3013,7 +3023,7 @@ test('what the person does while an item waits stays', async () => {
     await following(async (tools) => {
       const { told, entries, reply } = tools;
       readAgain();
-      follow('#library?view=map&sel=skill:release-notes');
+      follow('#library?sel=skill:release-notes');
       await flush();
       // It waits: nothing is selected for it, and its name stays.
       assert.ok(!isSelected('item:s1'), why);
@@ -3030,23 +3040,23 @@ test('what the person does while an item waits stays', async () => {
   // A fold is not a choice of an item: the address's one still opens.
   await following(async ({ press, told, reply }) => {
     readAgain();
-    follow('#library?view=map&sel=skill:release-notes');
+    follow('#library?sel=skill:release-notes');
     await press('collapse:group:skills');
     told.length = 0;
     await reply('/api/library-map', MEDIUM);
-    assert.deepEqual(told, [['item:s1', undefined]]);
+    assert.deepEqual(told, [['item:s1', { arrived: true }]]);
   });
 });
 
 test('a failed first read keeps the name', async () => {
-  await arriving('#library?view=map&sel=skill:release-notes', async ({ told, entries, answer }) => {
+  await arriving('#library?sel=skill:release-notes', async ({ told, entries, answer }) => {
     await answer({ error: 'offline' }, false);
     assert.deepEqual([told, selFor(state.selected), arrival.pending], [[], 'skill:release-notes', true]);
     walk(main).find((n) => n.tagName === 'BUTTON' && texts(n).concat(n.textContent).includes('Retry')).listeners.click[0]({});
     await flush();
     await answer();
     await flush();
-    assert.deepEqual(told, [['item:s1', undefined]]);
+    assert.deepEqual(told, [['item:s1', { arrived: true }]]);
     assert.ok(isSelected('item:s1'));
     assert.deepEqual(pushes(entries), []);
   });
@@ -3190,4 +3200,19 @@ test('a held comparison says only what the card says now', async () => {
     await answer(s1Cells('on', 'review'));
     assert.deepEqual(shows(), { ...IN_REVIEW, lines: both });
   }, { sample: off });
+});
+
+test("a plugin's name with markup is drawn as text", async () => {
+  const { detailsCard } = await import('../../src/kitden/web/static/js/details.js');
+  const { context, pluginCard } = await import('../../src/kitden/web/static/js/library-details.js');
+  const item = plugin('m1', '<b>x</b>', { plugin: 'app-6a3293e1@remote', by: { codex: 'on' }, inside: none, count: 0 });
+  const sample = { clients: MEDIUM.clients, groups: [{ key: 'marketplace:apps', name: 'apps', icon: 'store', kind: 'marketplace', items: [item] }] };
+  const { box } = showMap(sample);
+  settle();
+  const panel = element('DIV');
+  panel.append(...detailsCard(pluginCard(item, context(sample, '', ''))));
+  for (const [place, root] of [['card', node(box, 'block:item:m1')], ['Details', panel]]) {
+    assert.ok(texts(root).includes('<b>x</b>'), place);
+    assert.ok(!walk(root).some((n) => n.tagName.toLowerCase() === 'b'), place);
+  }
 });

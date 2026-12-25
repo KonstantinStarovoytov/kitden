@@ -10,8 +10,6 @@
 //   marketplace comes from ("github.com/owner/repo"), each null when not known.
 // Group = { id: string, label: string, rows: Row[] }: `id` is "plugins", a task id or "other".
 // Item = { id: string, kind: "plugin"|"skill", name: string }
-// kit-share.js is imported first: the page's modules import each other in a circle, which loads
-// from there and fails when it is entered at kit-draft.js.
 import { FILES_IN, fileCount, IN_FILE, KIT_ITEMS, LEFT_OUT, shareItems } from "./kit-share.js";
 import { KIT_WHY, kitRows, roomWords } from "./kit-draft.js";
 import { TASKS } from "./words.js";

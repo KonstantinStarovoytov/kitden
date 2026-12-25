@@ -58,22 +58,20 @@ rules come first and the rest are under **Other folders**; two folders with one 
 parent folder. A worktree or a gone folder with a setting of its own stays on the list.
 `kitden show projects`, `kitden scan` and `list_projects` give the same list.
 
-Open **Library** and choose **All projects** or one project. **List → Differences** shows
-what differs between Claude Code, Codex and Cursor. Click an item for its **Details**.
+Open **Library** and choose **All projects** or one project. The map joins each client to the
+plugins, skills and hooks it loads. Click an item for its **Details**.
 The search box at the top, "Search skills, plugins, servers and tools…", searches your whole
 setup from any tab: a server or a tool opens the Gateway with the matches, anything else the
-Library. In the List, **+** in a client's column adds the item there (point at it for what it
-adds); **Add missing plugins and skills…** shows only when one client lacks something another has.
+Library.
 
 **Filter skills by kind of work.** On the Library map, the funnel at the end of the search box lists
 the kinds your skills have, such as **UI & design** or **Testing**, with how many skills each, and
 **Other** for skills with none. Choose one kind at a time; its name shows in the search box, and its
 **×** clears the filter. With two clients selected, the map shows just their differences of that kind.
 
-In **List → Installed**, the **Task** menu has the same kinds, and **All skills**. Kitden guesses
-from each skill's name and description. In either view, open the skill's **Details → Tasks** to
-correct a guess or press **Use automatic** to restore it. Your correction stays in this browser and
-changes no file.
+Kitden guesses the kinds from each skill's name and description. Open the skill's **Details →
+Tasks** to correct a guess or press **Use automatic** to restore it. Your correction stays in this
+browser and changes no file.
 
 On the map, a group of two or more starts folded as a stack of cards. Press a stack to open it;
 a big group shows five at a time, with the rest in the stack below. **Collapse** folds it again.
@@ -86,9 +84,9 @@ An amber dot on a card means that a client loads that item more than once, or th
 review: a client has another skill with the same name. On a client, it means that Kitden could
 not read a file or a skills folder, and the card names it. **Details** say more. A card with an
 amber dot comes to the front of its stack. A skill that two plugins hold has no mark on the map;
-the **Overview** says it. In a window under 1024 px one client opens no **Details**, but its card
-still says what could not be read; two clients do, over the map, and **Close**
-there ends the comparison.
+the **Overview** says it. In a window under 1024 px a press on one client opens no
+**Details**, but its card still says what could not be read; two clients do, over the map, and
+**Close** there ends the comparison.
 
 A search on the Library map counts every match, and a stack of plugins or skills says how many it
 holds ("115 matches"). The stacks inside an open plugin do not.
@@ -110,12 +108,12 @@ makes the changes and checks them. **Undo** restores the previous settings.
 
 | What | How to manage it |
 | --- | --- |
-| **Plugins and skills** | Use **+ Add**, or drag an item onto another client. It goes into the project picked at the top, or to all projects with **All projects**. Turn it on or off, choose its scope, or remove a copy in **Details**, where the client supports it. A Claude Code skill can also be off in one project only. A plugin that a project turns on, but that is not installed on this computer, shows as unknown. **Add missing plugins and skills…** fills gaps across clients. |
+| **Plugins and skills** | Use **+ Add**, or drag an item onto another client. It goes into the project picked at the top, or to all projects with **All projects**. Turn it on or off, choose its scope, or remove a copy in **Details**, where the client supports it. A Claude Code skill can also be off in one project only. A plugin that a project turns on, but that is not installed on this computer, shows as unknown. Compare two clients to fill the gaps between them. |
 | **Marketplaces** | Browse their plugins and skills. **+ Add → On this computer → Add a marketplace…** adds one from a GitHub repository or a folder. **Details → More → Commands…** has update and remove commands to copy. |
 | **Hooks** | See which client loads them and where they come from, in the Library. Kitden only reads hooks; edit them in your editor. Instruction files (CLAUDE.md, AGENTS.md, rules) are not on the page: `kitden scan` counts them, and your agent can ask Kitden about one through `kitden mcp`. An AGENTS.md counts for Claude Code only when Claude Code reads it. |
 
-**Add into one project.** In the List, **+** asks where the item goes. A Codex plugin is for all
-projects only, and Codex takes a skill into a project only when it trusts that project. To give
+**Add into one project.** Pick the project at the top first. A Codex plugin is for all projects
+only, and Codex takes a skill into a project only when it trusts that project. To give
 Codex one skill of such a plugin, open the plugin on the map, press the skill and use **Add to
 Codex…**, if it has that button. A plugin added to Claude Code for one project reaches Cursor in
 that project. A client that can never install a plugin can still get the plugin's skills that work
@@ -136,11 +134,9 @@ Code · all projects"). A skill has **On**, **Name only** (Claude Code) and **Of
 off in this project…** or **Follow all projects…**. Where a client has no switch, the place where
 it would be says why: Codex has no **Name only**, Cursor has no switch for one skill (add
 `disable-model-invocation: true` to its `SKILL.md` to keep its description out), and hooks are
-only shown. In the Library's List, an empty cell with a reason shows a faint **—**; point at it.
-An **Unknown** cell says why when you point at it, and a marketplace whose plugins are all Unknown
-for one reason says it beside its name. An **Off** cell says why too, when Kitden knows. A Codex
-plugin shows its own name; its id is in **Details**.
-A skill set to **Name only** says **Name only** in the List and in its **Details**, not **On**.
+only shown. **Details** say why a plugin or a skill is **Unknown** or **Off**, when Kitden knows. A
+Codex plugin shows its own name; its id is in **Details**.
+A skill set to **Name only** says **Name only** in its **Details**, not **On**.
 With **All projects** picked, a state that a project's own settings change names that project:
 **On · Off in atlas**, and "Claude Code loads this skill in every project except atlas". A Codex
 skill that only one project has has one control, for that copy: **Turn off this copy in Codex…**
@@ -151,17 +147,17 @@ in the Library, and "Codex · this copy in atlas" on Context. Codex's own skills
 On the Library map, point at a link: its **×** removes a plugin from that client, or turns a skill
 off there, and its hover says which.
 
-When a client loads one plugin or skill more than once, its row counts the copies ("Cursor loads
-it 3 times"), the same number as the Overview's card. Removing one copy says how many stay ("Cursor:
-Loads twice"), and **+** and **Add missing plugins and skills…** say how many there will be
-("Cursor: Loads 3 times").
+When a client loads one plugin or skill more than once, its **Details** count the copies ("Cursor
+loads it 3 times"), the same number as the Overview's card. Removing one copy says how many stay
+("Cursor: Loads twice"), and adding one says how many there will be ("Cursor: Loads 3 times").
 
 **From your Claude account** holds the plugins you or your organization turned on for your Claude
 account, which the Claude app gives to Claude Code. **Turn off** changes Claude Code's own
 setting, so the plugin stays in your account; to remove it from your account, use the Claude app
 or claude.ai. A plugin your organization requires is on and has no switch. Plugins the terminal
 gets from your account show **Off** when `syncClaudeAiPlugins` is `false`. On the map, Claude
-Code's **Details** list the account's plugins that have no card.
+Code's **Details** list the account's plugins that have no card. In a narrow window, open a note
+about one on the **Overview**, or reload the page with Claude Code selected.
 
 Your organization can set Claude Code for you, in files on this computer. What it turns off shows
 **Off** with the reason "Off: your organization's settings." and has no switch. A plugin it turns
@@ -175,13 +171,13 @@ project's hooks show as unknown until you trust its folder in Claude Code.
 A Codex server with `enabled = false` shows on the **Gateway** as **Off in Codex**, with **Turn on
 in Codex for all projects…** in its **Details**.
 
-The preview names the clients and projects affected. While a change waits in the preview, every row
-and card that shows the thing says **in preview** with a dashed ring: a switch, a removal, an add
-or a move into the gateway, in each client's cell the change reaches (Cursor's too, when it gets a
-plugin through Claude Code). On the map and in **+ Add**, an add shows this only in the project it
-is for, or with **All projects** when it is for all of them. If one item waits for a project
-and for **All projects**, Apply adds both copies. On **Context**, what the preview adds to a client
-waits under **Added · in preview**.
+The preview names the clients and projects affected. While a change waits in the preview, the map
+shows it: an add or a move into the gateway says **Preview** with a dashed line, a switch says **in
+preview**, and the line a removal takes out is dashed (Cursor's too, when it gets a plugin through
+Claude Code). On the map and in **+ Add**, an add shows this only in the project it is for, or with
+**All projects** when it is for all of them. If one item waits for a project and for
+**All projects**, Apply adds both copies. On **Context**, what the preview adds to a client waits
+under **Added · in preview**.
 Start a new client session to load a change.
 
 ## Choose your clients
@@ -194,8 +190,7 @@ agents read this setup** and `kitden scan`. Turn it on and it comes back. Kitden
 
 Nothing in a client's own settings changes. A change you made to a client that is now off stays
 in **Changes**, but its Undo waits until you turn the client on again. Kitden keeps your choice in
-`clients.json` in its data folder. The small **−** on a Library List column only hides that column
-in this browser.
+`clients.json` in its data folder.
 
 ## Check that your skills fit
 
@@ -428,16 +423,6 @@ from the page yet. Open **Kits**, then choose a project and a client.
   is not signed in or cannot make gists, the page says so and **Details** show the command or
   address to fix it. Not in the demo.
 
-**Gather skills by task.** In Library → List, pick a task. A Kit holds skills of one project and
-one client; when Kitden cannot tell which, **Choose project and client…** asks. Add the task's
-skills with the button next to **Task**, or single rows, and **Kit · N** lists your picks from
-every task. Nothing is installed. If the task's skills are only in another client, **Use Cursor**
-(or that client's name) switches the Kit to that client; nothing is added or installed.
-**Review Kit** shows what is left out and what is in the file, **Name** and **Include files**, for
-example "5 ready · 1 left out", and **Download** or **Share link** acts only when you press it.
-**Edit Kit** returns to the List with your picks, search and task as they were. The List's Kit is
-apart from the one on **Kits**, and a reload ends it too. The file holds no task.
-
 [docs/kitden-kit.json](kitden-kit.json) is a sample Kit with one skill, one plugin and one
 server.
 
@@ -612,7 +597,8 @@ First, see which skills a chat cut:
 
 Then add something, and take it back:
 
-1. In **Library → List**, find **superpowers** and press **+** under **Codex**.
+1. In **Library**, press **Claude Code**, then **Codex**. In **Details**, press **+** beside
+   **superpowers**, then **Preview (1)**.
 2. Review and **Apply**. Codex now has a copy in the sample setup.
 3. Open **Changes → Undo** to remove that copy again.
 

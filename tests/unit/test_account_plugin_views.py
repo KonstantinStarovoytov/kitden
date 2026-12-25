@@ -130,11 +130,12 @@ def test_the_map_lists_what_the_account_keeps_under_claude_code(home):
     path = home / ".claude/settings.json"
     path.write_text(json.dumps(settings))
     clients = {c["id"]: c for c in library_map(*read(home), None)["clients"]}
+    connectors = "Claude account plugins and connectors"
     # garden has a card of its own, so it is not here.
     assert clients["claude_code"]["account"] == [
-        {"name": "Claude account plugins and connectors", "line": f"Unknown · {ACCOUNT_HINT}"},
-        {"name": "gone", "line": f"Off · {ACCOUNT_HINT}"},
-        {"name": "old", "line": f"On · {ACCOUNT_HINT}"},
+        {"name": connectors, "lookup": connectors, "line": f"Unknown · {ACCOUNT_HINT}"},
+        {"name": "gone", "lookup": "gone@synced", "line": f"Off · {ACCOUNT_HINT}"},
+        {"name": "old", "lookup": "old@synced", "line": f"On · {ACCOUNT_HINT}"},
     ]
     assert "account" not in clients["codex"] and "account" not in clients["cursor"]
 

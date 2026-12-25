@@ -13,7 +13,7 @@ import { addressHandler, addressLinks, SCAN_FAILED, takeKitLink } from "./kits.j
 import { demoKnown, leaveKits, openLink, renderKits } from "./kits-page.js";
 import { initLibraryDetails } from "./library-details.js";
 import { letGoForAddress } from "./library-map.js";
-import { loadLibrary, morphOnNextRender, readyLibrary, renderLibrary, settleRows, showSources, snapshotRows } from "./library.js";
+import { loadLibrary, readyLibrary, renderLibrary } from "./library.js";
 import { startLogo } from "./logo.js";
 import { afterPress, startPresses } from "./press.js";
 import { startTips } from "./tips.js";
@@ -33,7 +33,7 @@ import { startUpdate } from "./update.js";
 
 const PLACES = {
   overview: { title: "Overview", render: renderOverview },
-  library: { title: "Library", render: renderLibrary, snapshot: snapshotRows, settle: settleRows },
+  library: { title: "Library", render: renderLibrary },
   kits: { title: "Kits", render: renderKits, leave: leaveKits },
   context: { title: "Context", render: renderContext },
   gateway: { title: "Gateway", render: renderGateway },
@@ -63,8 +63,6 @@ function renderPlace() {
   const focused = samePage && main.contains(document.activeElement) ? document.activeElement.closest(FOCUSABLE) : null;
   const key = focused ? focusKey(focused) : null;
   const place = PLACES[state.view] || PLACES.overview;
-  // A redraw of the same place notes where its rows were, so they can move from there.
-  const before = samePage && place.snapshot ? place.snapshot() : null;
   // A redraw of the same place keeps its scroll: an empty page in between would set it to the top.
   const content = document.getElementById("content");
   const scrolled = samePage && content ? content.scrollTop : 0;
@@ -78,7 +76,6 @@ function renderPlace() {
   if (PROJECT_PLACES.includes(state.view) && projectGone()) main.append(el("h1", null, place.title), callout(GONE_PROJECT));
   else found = place.render(main, { again: samePage });
   if (scrolled && content.scrollTop !== scrolled) content.scrollTop = scrolled;
-  if (place.settle) place.settle(before);
   // A page that placed the focus itself keeps it.
   if (key && document.activeElement === document.body) {
     const same = $$(FOCUSABLE, main).find((node) => focusKey(node) === key);
@@ -140,23 +137,21 @@ function drawPicker() {
   if (had) $("#where").focus({ preventScroll: true });
 }
 
-// A scope change cross-fades the page (the Library morphs its cells instead). The Library's
-// rows are read beside everything else, so the page draws once with both.
+// A scope change cross-fades the page (the Library's map moves instead). The Library's rows are
+// read beside everything else: the map is drawn when they come, and again when the reload ends.
 async function refresh({ fade = false } = {}) {
   await Promise.all([reload(), loadLibrary()]);
   await afterPress(() => { if (fade) transition(renderPlace); else renderPlace(); });
 }
 
 // Another project is picked (store.js switchProject, or an address on the Gateway): Details close,
-// the old page waits faded until the new project is read and cross-fades, and the Library's cells
-// turn into their new states. The Gateway changes in place instead (gateway.js): it neither fades
+// the old page waits faded until the new project is read and cross-fades, and the Library's map
+// moves to its new state. The Gateway changes in place instead (gateway.js): it neither fades
 // nor cross-fades, and its Details stay, taking no press until the read ends (holdPanel). The
 // Library's map keeps its Details the same way (library-details.js).
 function refreshForProject() {
   closeForProject();
   drawPicker();
-  // On the Library, each cell turns into its state in the new scope instead of jumping.
-  if (state.view === "library") morphOnNextRender();
   const main = $("#main");
   main.classList.add("pending");
   main.setAttribute("aria-busy", "true");
@@ -270,13 +265,11 @@ const SCAN_LINE_END_MS = 400;
 let scanLineTimer = null;
 let scanning = null; // the last line, while the first scan still reads something
 
-// The Library's lines about sources still read show and change with this line (library.js).
 function drawScan() {
   const bar = $("#topbar");
   bar.style.setProperty("--scan-done", String(scanning.share));
   $("#scan-status").textContent = scanning.text;
   bar.classList.add("progress");
-  showSources(data.progress);
 }
 
 function showScan(view) {
@@ -299,7 +292,6 @@ function showScan(view) {
   }
   clearTimeout(scanLineTimer);
   scanLineTimer = null;
-  showSources(view);
   if (!bar.classList.contains("progress")) return;
   bar.style.setProperty("--scan-done", "1");
   setTimeout(() => {
@@ -315,7 +307,7 @@ function readScan() {
 
 // A rail link opens its place fresh: the project stays, and no Details opens. The Library's rows
 // and its map are read first (up to a moment), so the page changes once, already full, instead of
-// a skeleton turning into a table after the change.
+// a skeleton turning into a map after the change.
 async function openPlace(view) {
   // The page may open a moment later: a Kit link that waits goes at the press.
   if (view !== "kits") wantKitLink(null);

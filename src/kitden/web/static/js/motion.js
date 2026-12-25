@@ -2,10 +2,9 @@
 import { el } from "./dom.js";
 
 export const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
 
 // The motion mockup's curves. CALM is the default for Web Animations. The spring (--spring in
-// style.css) is for small parts in CSS only, but for the Kit add cue (kit-draft.js kitMotion).
+// style.css) is for small parts in CSS only, but for the Kit add cue (kit-stack.js stackCue).
 export const CALM = "cubic-bezier(.2,.8,.2,1)";
 export const DRAW = "cubic-bezier(.3,.7,.2,1)";
 export const RETRACT = "cubic-bezier(.4,0,.2,1)";
@@ -88,11 +87,6 @@ export function riseHead(title, lede, scope, { again = false } = {}) {
     rise([node], { delay: headRise.shown[index] ? delay : Math.max(0, delay) });
     headRise.shown[index] = true;
   });
-}
-
-export function animate(node, keyframes, options) {
-  if (reducedMotion.matches || !node || !node.animate) return null;
-  return node.animate(keyframes, { easing: EASE_OUT, ...options });
 }
 
 let activeTransition = null;

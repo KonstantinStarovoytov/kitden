@@ -335,8 +335,6 @@ h2 { font-size: 13px; margin: 0 0 8px; font-weight: 600; }
 .btn.ghost:hover:not(:disabled) { background: var(--wire-soft); border-color: transparent; color: var(--ink); }
 /* A small button has less padding and 11 px text, but stays 24 px tall to press. */
 .btn.small { min-height: 24px; padding: 4px 9px; font-size: 11px; }
-/* A List cell's add is "+" alone: a mark the size of the words beside it. */
-.btn.small.plus { min-width: 28px; justify-content: center; padding: 2px 8px; font-size: 15px; line-height: 1; }
 /* Busy: a small spinner takes the words' place after a short wait; the words keep the size. */
 .btn.busy { color: transparent; }
 .btn.busy > * { visibility: hidden; }
@@ -467,23 +465,10 @@ h2 { font-size: 13px; margin: 0 0 8px; font-weight: 600; }
 .s-unk { color: var(--lamp-warn); } .s-unk .dot { border-style: dashed; }
 /* Needs review: an amber ring with a small dot, apart from Unknown's dashed ring. */
 .s-review { color: var(--lamp-warn); } .s-review .dot::after { transform: scale(0.5); border-radius: 50%; }
-/* Kept from the last good read: the state's own colour, with a dashed ring. */
-.socket.stale .dot { border-style: dashed; }
-/* A change to it waits in the tray: the preview's dashed ring, and "in preview" in the accent, the
-   same on the Library's and the Gateway's lists as on their maps. */
-.socket.pv .dot { border-style: dashed; border-color: var(--preview-line); }
-.socket.pv .dot::after { transform: scale(0); }
+/* A change to it waits in the tray: "in preview" in the accent (gateway.js markServer). */
 .row-wait { color: var(--route); font-size: 12px; white-space: nowrap; margin-left: 6px; }
 .s-none, .s-missing { color: var(--ink-4); }
-/* An empty cell with a reason: a faint dash; the reason is its hover text. */
-.s-none.has-why { cursor: help; }
-.s-none.has-why::after { content: "—"; color: var(--ink-4); font-size: 12px; }
-.socket .word { color: var(--ink-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity var(--t-fast) ease; }
-/* The tag of a cell in a project view ("This project", "Only this project"): the accent family. */
-.socket .tag { color: var(--route); background: var(--route-soft); font-size: 11px; line-height: 18px; padding: 0 6px; border-radius: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity var(--t-fast) ease; }
-.socket .swap { opacity: 0; }
-.socket.pulse .dot { animation: ping 900ms var(--ease-out) 1; }
-@keyframes ping { 0% { box-shadow: 0 0 0 0 currentColor; } 100% { box-shadow: 0 0 0 7px transparent; } }
+.socket .word { color: var(--ink-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .flag { flex: none; font-size: 11px; padding: 0 6px; border-radius: 10px; line-height: 18px; background: var(--lamp-warn-soft); color: var(--lamp-warn); font-weight: 500; white-space: nowrap; }
 .flag.info { background: var(--wire-soft); color: var(--ink-3); font-weight: 400; }
 .flag.gone { animation: flag-out 360ms var(--ease-in-out) forwards; }
@@ -603,29 +588,18 @@ div.map .block.page .block-label { color: var(--ink-4); }
 .card p { margin: 4px 0; }
 
 /* Library */
-.toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .btn.add { color: var(--route); border-color: color-mix(in srgb, var(--route) 45%, var(--wire)); background: transparent; }
 .btn.add:hover:not(:disabled), .btn.add[aria-expanded="true"] { background: var(--route-soft); }
-/* The page's add button sits beside Map | List, 8 px from it, as tall as it; a narrow head wraps the actions, right-aligned. */
+/* The page's add button; on the Gateway it sits beside Map | List, 8 px from it, as tall as it; a narrow head wraps the actions, right-aligned. */
 .head-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-left: auto; }
 .head-actions > .btn.add { padding-block: 6px; }
 /* The Library's + Add: an icon alone, 30 × 28 with a 16 px icon. */
 .head-actions > .btn.icon { width: 30px; height: 28px; padding: 0; justify-content: center; }
-.s-via { color: var(--lamp-off); }
-.s-done { color: var(--lamp-on); } .s-done .dot::after { transform: scale(1); }
 .btn.toggle[aria-pressed="true"], .btn.toggle.chosen { background: var(--route-soft); border-color: color-mix(in srgb, var(--route) 40%, var(--wire)); color: var(--route); font-weight: 600; }
-/* One quiet line each above the List: a marketplace an add brings in first, a source still read, hidden columns. */
-.page > .note, .page > .source-lines > .note, .page > .more { margin: 0 0 8px; color: var(--ink-3); font-size: 12px; }
-/* A source line that goes fades and keeps its place until the page draws again. */
-.source-lines { transition: opacity var(--t-fast) ease, visibility 0s linear var(--t-fast); }
-.source-lines.gone { opacity: 0; visibility: hidden; }
 .more { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
-.more .btn { color: var(--route); padding: 0 4px; }
-.toolbar .grow { flex: 1; }
 
 /* Gateway */
 .kicker { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); font-weight: 500; }
-.group-note { margin: 0 0 10px; color: var(--ink-3); }
 .conn { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .conn .cell { border: 1px solid var(--wire-soft); border-radius: 6px; padding: 10px 12px; background: var(--canvas); display: grid; gap: 6px; justify-items: start; }
 
@@ -661,8 +635,8 @@ div.map .block.page .block-label { color: var(--ink-4); }
 .tg-row[aria-expanded="true"] .caret { transform: rotate(90deg); }
 .tg-name .words { min-width: 3ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tg-name .words.name { font-size: 12px; font-weight: 600; color: var(--ink); }
-/* A Gateway tool and a part inside a plugin: quiet under the 600 row above them. */
-.tg-row.tool .words.name, .tg-row.part .words.name { font-weight: 400; }
+/* A Gateway tool: quiet under the 600 row above it. */
+.tg-row.tool .words.name { font-weight: 400; }
 /* A tool's "Read" or "Write": quiet words after the name. */
 .tg-name .hint { flex: none; color: var(--ink-3); font-size: 12px; font-weight: 400; }
 .tg-row.found .hint, .tg-row[aria-selected="true"] .hint { color: var(--ink-2); }
@@ -678,36 +652,12 @@ div.map .block.page .block-label { color: var(--ink-4); }
 .tg-used { display: flex; align-items: center; gap: 3px; }
 .tg-tools { color: var(--ink-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tg-action { display: flex; justify-content: flex-end; }
-/* Library List (library.js, frame L3): the same tree grid, with the name and then one 150 px
-   column per client (set on the grid as --tg-cols). A group row per source, a 40 px row per plugin,
-   skill, hook or file, and a 34 px row per part of an open plugin. A cell holds a state or the one
-   button for what it can add, or nothing. */
-.table-scroll { min-width: 0; transition: opacity var(--t-fast) ease; }
-.library-list { min-width: 560px; }
-/* A column's "−": quiet until it is hovered or focused. */
-.btn.hide-col { flex: none; width: 24px; padding: 0; justify-content: center; font-size: 16px; line-height: 1; color: var(--ink-3); }
-.btn.hide-col:hover:not(:disabled), .btn.hide-col:focus-visible { color: var(--ink); }
-/* The header sticks right under the top bar. */
-.library-list > .tg-head { position: sticky; top: 66px; z-index: 1; background: var(--canvas); }
-.tg-head .col-head { display: flex; align-items: center; gap: 2px; }
-.tg-head .col-head .who { gap: 6px; }
-.tg-head .col-head .who > span:last-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tg-head .col-head > span:not(.who) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tg-head .client-mark, .tg-head .mono-mark { --tile: 18px; border-radius: 5px; }
-.tg-head .client-mark[data-icon="claude"] img { padding: 3px; }
-.tg-row.part { min-height: 34px; }
-.tg-cell { display: flex; align-items: center; }
-/* A quiet flag's soft fill lies on the accent tint of a selected row, so its words go one step
-   darker for 4.5:1. */
-.tg-row[aria-selected="true"] .flag.info { color: var(--ink-2); }
-.tg-row.arrive { animation: arrive 1200ms var(--ease-out) both; }
 @keyframes arrive { 0%, 30% { background: color-mix(in srgb, var(--brand) 22%, var(--route-soft)); } }
 .tg-row:hover .opens, .tg-row:focus-visible .opens { color: var(--route); }
-/* A narrow window keeps the Gateway List's name, tools and action; the tiles go. The Library
-   List keeps every client's column and scrolls sideways. */
+/* A narrow window keeps the List's name, tools and action; the tiles go. */
 @media (max-width: 640px) {
-  .treegrid:not(.library-list) { --tg-cols: minmax(0, 1fr) 0 84px 84px; }
-  .tg-used, .treegrid:not(.library-list) > .tg-head > :nth-child(2) { visibility: hidden; }
+  .treegrid { --tg-cols: minmax(0, 1fr) 0 84px 84px; }
+  .tg-used, .treegrid > .tg-head > :nth-child(2) { visibility: hidden; }
 }
 .fact-tiles { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .fact-tiles .client-mark, .fact-tiles .mono-mark { --tile: 18px; border-radius: 5px; }
@@ -1244,42 +1194,9 @@ h2.sw-head { margin: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); 
 .seg.sm { justify-self: start; }
 .seg.sm button { padding: 3px 8px; font-size: 11px; }
 .add-list { display: flex; flex-direction: column; gap: 8px; }
-/* A Kit's review (kit-share.js) and the chooser before it (library.js), whose project menu (parts.js
-   projectMenu) is framed as a control here, as wide as the panel. A row only reads: no hover, no
-   grab, and its name wraps. While the review is asked, or after the setup was read again, the rows
-   fade. */
-.kit-where { flex: 1 1 160px; margin-left: 0; max-width: 100%; }
-.kit-where .where-pick { flex: 1; }
-.kit-where .where { flex: 1; max-width: 100%; border: 1px solid var(--wire); background: var(--panel-raised); }
-.kit-where .where-caret { margin-left: auto; }
-.kit-where .where-menu { right: 0; width: auto; }
-.kit-list .res, .kit-list .res:hover { cursor: default; border-color: var(--wire); }
-.kit-list .res .tx b { white-space: normal; overflow-wrap: anywhere; }
-.kit-list .res .tx small { overflow-wrap: anywhere; }
-.kit-list { transition: opacity 200ms ease; }
-.kit-list.kit-wait, .kit-list.kit-stale { opacity: .55; }
-.kit-note, .kit-say { margin: 0; }
+.kit-say { margin: 0; }
 /* A file or an answer the panel cannot use: the Add forms' error tone. */
-.kit-note.error, .kit-say.error, .kit-room-line.error { color: var(--lamp-warn); }
-/* A Kit's review (kit-share.js): Download, Share link and Edit Kit side by side, in a foot that sticks
-   to the bottom of the panel's scroller (the floating panel scrolls as a whole, the drawer its
-   body), in the panel's background with a line above. It covers the scroller's bottom padding
-   (--foot-pad), so no row shows under it. The scroller keeps the foot's height free,
-   so a row reached by Tab is never under it. A foot with no button shown takes no room. A
-   left-out row's button sits under its words. */
-#drawer { --share-foot: 60px; --foot-pad: 16px; }
-#drawer.floating { --foot-pad: 18px; }
-.share-foot { position: sticky; bottom: calc(-1 * var(--foot-pad)); z-index: 1; box-sizing: border-box; min-height: calc(var(--share-foot) + var(--foot-pad)); margin-bottom: calc(-1 * var(--foot-pad)); padding-bottom: var(--foot-pad); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid var(--wire); background: var(--panel-raised); }
-#drawer.floating .share-foot { background: var(--panel); }
-.share-foot:not(:has(> :not([hidden]))) { display: none; }
-#drawer.floating:has(.share-foot), .drawer .body:has(> .share-foot) { scroll-padding-bottom: calc(var(--share-foot) + var(--foot-pad)); }
-.kit-list .res .tx > .btn { justify-self: start; margin-top: 4px; }
-/* Files included: its head and list sit in the review like the other groups. */
-.kit-packed { display: contents; }
-.kit-list .res:has(> .tx > .kit-more) { align-items: flex-start; }
-.kit-list .res .tx > .kit-more { margin-top: 4px; }
-/* A Kit row only reads, so its words can be selected (a row that adds cannot be). */
-.kit-list .res:not(.off) { user-select: text; -webkit-user-select: text; }
+.kit-say.error, .kit-room-line.error { color: var(--lamp-warn); }
 /* What a check said of an opened Kit's row (kits.js resultBlock). */
 .kit-result { display: grid; gap: 4px; min-width: 0; }
 .kit-result .kit-why { color: var(--lamp-warn); }
@@ -1352,7 +1269,6 @@ pre.diff .line { display: block; margin: 0 -12px; padding: 0 12px; }
 pre.diff .add { color: var(--diff-add); background: color-mix(in srgb, var(--lamp-on) 9%, transparent); box-shadow: inset 2px 0 var(--lamp-on); }
 pre.diff .del { color: var(--diff-del); background: color-mix(in srgb, var(--danger) 9%, transparent); box-shadow: inset 2px 0 var(--danger); }
 .callout { display: flex; gap: 8px; padding: 10px 12px; border-radius: 8px; background: var(--lamp-warn-soft); color: var(--ink-2); }
-.callout.error { background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .callout.stale { margin-bottom: 12px; }
 /* A place in a callout can be one long name. */
 .drawer .callout > span:last-child { min-width: 0; overflow-wrap: anywhere; }
@@ -1468,70 +1384,15 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .chat-tag.busy > .ic, .cmp-tag.busy > .ic { visibility: hidden; }
 .chat-tag.busy::after, .cmp-tag.busy::after { content: ""; position: absolute; right: 6px; top: 0; bottom: 0; margin: auto 0; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent; animation: spin 600ms linear infinite, fade-in 180ms var(--ease-out); }
 .ctx-tagbox > .where-menu { left: auto; right: -6px; transform-origin: top right; text-align: left; }
-/* Library's Task menu (the chat menu's look) in the List's toolbar: it opens to the right, over the sticky column heads. */
-.ctx-tagbox.task-pick { z-index: 3; font-size: inherit; color: inherit; text-align: left; }
-.task-pick > .where-menu { left: 0; right: auto; width: 240px; transform-origin: top left; }
-/* Narrow: the menu spans the toolbar, under the button, so it stays inside the window. */
-@media (max-width: 520px) {
-  .toolbar:has(> .task-pick) { position: relative; }
-  .ctx-tagbox.task-pick { position: static; }
-  .task-pick > .where-menu { top: auto; right: 0; width: auto; max-width: none; margin-top: 6px; }
-}
-/* The Library's Kit draft (kit-draft.js): a row's quiet plus over two layers at the end of its name
-   cell (a tick, pressed, once picked: both glyphs sit in one spot, one shown); the Kit line over
-   the rows, no wider than the List (.treegrid), the room left before its place, its open list
-   capped and scrolling inside; the skipped rows; the Kit's client in its column head. A control
-   that waits keeps focus and looks off. */
-.tg-name .kit-pick { display: inline-grid; place-items: center; flex: none; margin-left: auto; width: 26px; padding: 0; color: var(--ink-3); }
-.tg-name .kit-pick.on { background: var(--route-soft); color: var(--route); }
+/* A group's Kit button (kit-draft.js rowButton): a quiet plus over two layers, or a tick once its
+   rows are picked. Both glyphs sit in one spot, one shown. */
 .kit-pick > .ic { grid-area: 1 / 1; }
 .kit-pick .kit-glyph-on, .kit-pick.on .kit-glyph-add { opacity: 0; }
 .kit-pick.on .kit-glyph-on { opacity: 1; }
-/* The name cell clips what sticks out, so the ring sits inside the button. */
-.tg-name .kit-pick:focus-visible { outline-offset: -2px; }
-.btn[aria-disabled="true"].kit-pick, .toolbar > .kit-bulk[aria-disabled="true"], .kit-line .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
-/* With a task on the Kit's action stands right after Task. Under 520 px it takes a row of its own
-   under the toolbar, so its words never move the Kit line or the rows. */
-@media (max-width: 519.98px) { .toolbar > .kit-bulk { flex-basis: 100%; justify-content: center; } }
-/* The Kit's client: its tile is the button, 24 px to press in the tile's 18 px of room, with a small stack on its corner. */
-.btn.kit-client { position: relative; flex: none; width: 24px; height: 24px; min-height: 24px; margin: -3px; padding: 0; justify-content: center; color: var(--route); }
-.btn.kit-client > .ic { position: absolute; right: -2px; bottom: -2px; padding: 1px; border-radius: 3px; background: var(--canvas); }
-/* The line keeps one height from no pick to the first: the place gives way (cut, never wrapped)
-   before Kit · N and Review Kit, and the line is a small button's height without them. */
+/* The Kits page's question before a Kit goes, and its line for a lost place. */
 .kit-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 26px; max-width: 912px; margin: -4px 0 12px; font-size: 12px; }
-.kit-line .btn.kit-open { gap: 6px; }
-.kit-line .kit-review { margin-left: auto; }
-.kit-line .btn.kit-open[aria-expanded="true"] > .ic:last-child { transform: rotate(180deg); }
-/* Kit · N: a stack of three layers, those above the count dim; each turns about its own middle
-   as a sheet drops on. The number rolls in its own clipped spot; the one leaving takes no room. */
+/* A stack of three layers: each turns about its own middle as a sheet drops on. */
 .kit-stack path { transform-box: fill-box; transform-origin: center; }
-.kit-stack[data-n="1"] path:nth-child(n+2), .kit-stack[data-n="2"] path:nth-child(3) { opacity: .3; }
-.kit-roll { position: relative; display: inline-grid; overflow: hidden; vertical-align: bottom; font-variant-numeric: tabular-nums; }
-.kit-roll > span[aria-hidden="true"] { position: absolute; inset: 0 auto auto 0; }
-.kit-place { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* With Use {Client}: the place keeps its words whole, and the buttons wrap under it. */
-.kit-offers .kit-place { flex: 0 1 auto; }
-/* A pick that no longer lets go in, named where Review Kit would stand: one line, cut when long. */
-.kit-out { flex: 0 1 auto; min-width: 0; max-width: 60%; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lamp-warn); }
-.kit-picks { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; max-height: 132px; overflow-y: auto; }
-.kit-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: 100%; margin: 0; padding: 0; list-style: none; }
-.kit-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 2px 1px 8px; border: 1px solid var(--wire); border-radius: 12px; }
-.kit-chip .kit-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.kit-chip.gone .kit-name { text-decoration: line-through; color: var(--ink-3); }
-.kit-chip .btn.kit-x { width: 20px; min-height: 20px; padding: 0; justify-content: center; }
-.kit-room { margin-right: 10px; }
-.kit-skipped { margin: -6px 0 10px; font-size: 12px; color: var(--ink-3); }
-.kit-skipped summary { cursor: pointer; width: fit-content; }
-.kit-skipped ul { margin: 4px 0 0; padding-left: 18px; }
-/* A row shows its Kit button only where the name keeps its room: 96 px, beside the caret, "Skill"
-   and the button (a name cell's content under 177 px has none to spare, as with three clients
-   under 768 px), and never under 520 px, where the List scrolls sideways. Kit · N, the bulk
-   action and Details pick there. */
-.library-list .tg-row.item > .tg-name { container-type: inline-size; }
-@container (max-width: 176.98px) { .tg-name .kit-pick { display: none; } }
-/* A flag (up to about 190 px) takes the name's room: a flagged row shows the button only from 380 px. */
-@container (max-width: 379.98px) { .tg-name .flag ~ .kit-pick { display: none; } }
-@media (max-width: 519.98px) { .tg-name .kit-pick { display: none; } }
 /* The line on a chat picked from the menu, with the way back. */
 .ctx-other { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 900px; margin: -8px 0 18px; font-size: 13px; color: var(--ink-2); }
 .ctx-win small { grid-column: 2 / 4; font-size: 11px; color: var(--ink-3); }
@@ -1760,9 +1621,6 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-how li { margin-bottom: 3px; }
 @media (max-width: 700px) { .ctx-wins, .ctx-sides { grid-template-columns: 1fr; } .ctx-wins > .ctx-win.est { grid-row: auto; grid-column: auto; } .ctx-estslot { min-height: 2.9em; } .chat-tag > span, .cmp-tag > span { white-space: normal; } }
 
-/* A tab or filter whose rows are slow to come: the old list dims while it waits. */
-.table-scroll.waiting { opacity: 0.5; pointer-events: none; }
-
 @media (prefers-reduced-motion: reduce) {
   /* No sweep: a still line says a long scan runs. */
   .topbar.scanning:not(.progress)::after { transform: none; opacity: 0.6; }
@@ -1803,8 +1661,6 @@ html.map-entrance::view-transition-new(page) { animation: none; }
   .where { max-width: 100%; }
   .where-menu { right: 0; width: auto; }
   .page { padding: 16px 16px 40px; padding-bottom: max(40px, var(--dock-room, 0px)); }
-  .table-scroll { overflow-x: auto; }
-  .library-list > .tg-head { position: static; }
 }
 
 /* Online source forms reuse the Add panel's fields and result rows. */

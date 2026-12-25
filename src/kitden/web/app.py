@@ -1338,7 +1338,7 @@ def create_app(
         return JSONResponse({"project": project, **answer})
 
     def _library_list(request, project, path):
-        """The Library's List: its groups, columns and the lines above them."""
+        """The Library's rows: its groups, columns and the lines above them."""
         params = request.query_params
         show = params.get("show")
         answer = library_list(

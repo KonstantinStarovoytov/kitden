@@ -107,7 +107,7 @@ def test_a_folded_stack_shows_its_warned_card(page, demo):
     warned_in_front()
 
 
-def test_a_review_the_list_shows_is_amber_on_the_map(page, demo):
+def test_a_skill_that_needs_a_review_is_amber_on_the_map(page, demo):
     name = "brainstorming"
     open_yours(page)
     skill(demo.home / ".agents/skills", name, "Another way to think.")
@@ -133,7 +133,7 @@ def test_a_review_the_list_shows_is_amber_on_the_map(page, demo):
 
 
 def test_a_warning_is_said_once_wherever_details_open(page, demo):
-    page.evaluate(f"location.hash = '#library?kind=skill&view=list&sel=skill:{NAME}'")
+    page.evaluate(f"location.hash = '#library?sel=skill:{NAME}'")
     opened(page, NAME)
     one_warning(page)
     close(page)

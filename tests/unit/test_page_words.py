@@ -256,8 +256,6 @@ def test_the_top_bar_and_the_page_head_have_the_mockups_sizes():
     assert "font-size: 12px" in rule(".lede") and "color: var(--ink-3)" in rule(".lede")
     scope = rule(".scope-bar")
     assert "font-size: 11px" in scope and "gap: 6px" in scope
-    # The Library List's header sticks right under the top bar.
-    assert "top: 66px" in rule(".library-list > .tg-head")
 
 
 def test_a_narrow_window_turns_the_rail_into_a_top_row_and_hides_the_labels():
@@ -319,9 +317,7 @@ def test_the_pill_is_the_mockups_segmented_control_and_glides_in_280_ms():
     # Map | List glides through the shared pill (map-page.js), under each page's own key.
     assert len(re.findall(r"\{ duration: 280 \}", script("map-page.js"))) == 1
     assert "glide(seg, choice, key, { duration: 280 })" in script("map-page.js")
-    assert len(re.findall(r"\{ duration: 280 \}", script("library.js"))) == 2
     assert '"gateway-view")' in script("gateway.js")
-    assert '"library-show", { duration: 280 }' in script("library.js")
 
 
 def test_the_chip_is_the_mockups_label_and_a_client_with_its_name_is_a_who():
@@ -612,13 +608,6 @@ def test_python_and_page_origin_words_agree():
     # The old tag word is gone; only the scope bar's sentence (S.7) says "project overrides".
     text = parts + script("library.js") + panel()
     assert "project override" not in text.replace("project overrides stay separate", "")
-
-
-def test_a_cell_draws_its_tag_in_the_accent_family():
-    assert 'el("span", "tag", where)' in script("parts.js")
-    css = (STATIC / "style.css").read_text()
-    assert ".socket .tag { color: var(--route); background: var(--route-soft);" in css
-    assert ".socket .where" not in css
 
 
 def test_python_and_page_route_words_agree():
@@ -950,11 +939,11 @@ def test_controls_press_and_the_switch_waits_in_the_tray():
     assert 'node.classList.toggle("pending", waiting);' in text and "onTray(syncTray);" in text
 
 
-def test_an_overview_item_opens_after_its_library_list_is_read():
-    # The list is read before the place changes, so the Library draws its rows inside the change.
+def test_an_overview_item_opens_after_the_library_is_read():
+    # What the Library draws first is read before the place changes, so the change shows it.
     overview = script("overview.js")
     card = overview.split("async function follow")[1].split("\n}\n")[0]
-    assert card.index("await readyLibrary(libraryChoice(sel)") < card.index('goTo("library"')
+    assert card.index("await readyLibrary(") < card.index('goTo("library"')
 
 
 def test_review_counts_the_diff_and_folds_the_file_change():
@@ -977,9 +966,7 @@ def test_apply_turns_green_only_after_verified_and_only_ok_toasts_get_a_check():
 
 def test_one_mark_slides_between_the_choices_of_a_group():
     assert 'glide($(".nav")' in script("app.js")
-    text = script("library.js")
-    assert '"library-show"' in text
-    assert "tab-ink" not in CSS and "tab-ink" not in text
+    assert "tab-ink" not in CSS
 
 
 def test_gateway_list_is_a_tree_grid_the_keys_move_through():
@@ -987,11 +974,6 @@ def test_gateway_list_is_a_tree_grid_the_keys_move_through():
     text = script("gateway.js")
     assert 'setAttribute("role", "treegrid")' in text and "gridKeys(grid, rows," in text
     assert "gridKey(rows," in script("dom.js").split("export function gridKeys")[1]
-
-
-def test_library_shows_one_flag_per_wording():
-    text = script("library.js")
-    assert "findIndex((o) => o.text === f.text)" in text and "name.append(flag(f))" in text
 
 
 def test_scope_switch_marks_the_project_picker_and_the_lede():
@@ -1014,15 +996,6 @@ def test_scope_switch_marks_the_project_picker_and_the_lede():
 def test_reduced_motion_turns_every_animation_off():
     assert "prefers-reduced-motion: reduce" in CSS
     assert "reducedMotion.matches" in script("motion.js")
-    # A changed Library cell shows its new word at once (parts.test.mjs checks the swap).
-    assert "reducedMotion.matches ? 0 : 260" in script("library.js")
-
-
-def test_library_lede_names_the_project_folder_not_its_path():
-    # The List has the Map's lede, and its scope bar names the project's folder.
-    text = script("library.js")
-    assert 'el("p", "lede", LEDE), scopeBar(folderName(projectPath()))' in text
-    assert "shortPath" not in text
 
 
 def test_changes_rows_open_the_panel_and_keep_paths_off_the_page():
@@ -1076,37 +1049,7 @@ def test_library_adds_plugins_and_marketplaces_in_one_review():
     assert '<a href="#library" data-view="library"><span class="label">Library</span></a>' in INDEX
 
 
-def test_library_rows_say_what_each_client_has_or_can_add_without_details():
-    text = script("library.js")
-    # One cell per client: the server's state, or the one button for what it can add.
-    assert (
-        "socket({ state: cell.state, where: cell.where, word: cell.word, label: cell.reason, "
-        "stale: Boolean(cell.stale_at) })" in text
-    )
-    assert 'button(worded ? cell.add.label : "+"' in text
-    assert '"btn small add"' in text
-    assert 'via: "Via Claude Code", done: "Has its skills"' in script("words.js")
-    # The List is a tree grid; the category filter went with New and All (the add panel).
-    assert 'el("div", "treegrid library-list")' in text
-    assert '"All categories"' not in text and "answer.categories" not in text
-    # The row opens Details, so there is no Details button on it; only the box shown when no
-    # client is found has one.
-    assert text.count('"Details"') == 1 and 'button("Details", showLookFor' in text
-
-
 # Skills beside Plugins ---------------------------------------------------------------------
-
-
-def test_library_list_has_one_grid_and_the_add_flow():
-    text = script("library.js")
-    # One row builder for every row, one grid.
-    assert text.count("listRow(") == 2 and text.count('el("div", "treegrid library-list")') == 1
-    assert 'show: s.show === "mine" ? "" : s.show' in script("store.js")
-
-
-def test_skill_rows_say_where_each_skill_comes_from_and_how_each_client_loads_it():
-    # Same-name rows name their source in a Details title and a button's name.
-    assert "row.same_name && row.source ? `${row.name} · ${row.source}`" in script("library.js")
 
 
 def test_a_skill_copy_names_every_client_it_reaches():
@@ -1114,19 +1057,6 @@ def test_a_skill_copy_names_every_client_it_reaches():
     assert "s.reaches || [s.client]" in code and "Add ${names} to ${clients}" in code
     assert "for (const note of notes) box.append(callout(note))" in code  # Cursor loads it twice
     assert '"skill.install": "Added skill"' in script("parts.js")
-
-
-def test_library_rows_keep_the_name_and_the_source_readable():
-    text, css = script("library.js"), (STATIC / "style.css").read_text()
-    # The name takes the rest of the row; each client's column is 150 px. A long name is cut
-    # with "…" and said whole in its title.
-    assert "`minmax(0, 1fr) repeat(${columns.length}, ${CELL_W}px)`" in text
-    assert "const CELL_W = 150;" in text and "words.title = row.name;" in text
-    assert ".tg-name .words { min-width: 3ch; white-space: nowrap;" in css
-    # The server marks rows that share a name; the page does not count names itself.
-    assert "names.get" not in text
-    # A cell's button names its row's source too, or twin rows would give two buttons one name.
-    assert "addName(row, client, cell.add, state.project)" in text
 
 
 def test_offer_details_and_add_form_follow_what_the_server_says_about_cursor():
@@ -1162,16 +1092,12 @@ def test_a_failed_refresh_says_when_the_shown_data_was_read():
     for name, model in (("overview.js", "overview"), ("gateway.js", "gateway")):
         text = script(name)
         assert f'current("{model}")' in text and f"staleNote(data.readAt.{model})" in text
-    # The Library keeps its own answer, never another project's, and says when it was read.
-    library = script("library.js")
-    assert "cache.asked.project === state.project" in library
-    assert "staleNote(cache.readAt)" in library
     assert '" · could not refresh"' in script("app.js")
 
 
 def test_a_banner_retry_reads_everything_again():
     # So the rail's time and its "could not refresh" note are right after it (store.test.mjs).
-    for name in ("library.js", "overview.js", "gateway.js", "changes.js", "agents.js"):
+    for name in ("library-map.js", "overview.js", "gateway.js", "changes.js", "agents.js"):
         text = script(name)
         assert re.search(r"banner\([^;]*, retry\)", text), name
         assert "render(); })" not in text, name
@@ -1249,20 +1175,8 @@ def test_focus_returns_to_the_control_and_the_review_reaches_its_summary():
 
 
 def test_every_control_a_render_replaces_names_itself_for_focus():
-    for name, keys in {
-        "library.js": (
-            "`show:${id}`",
-            '"filter:attention"',
-            "`add:${row.key}:${client}`",
-            '"add:missing"',
-            "`hide:${column.id}`",
-            '"hidden:show"',
-        ),
-    }.items():
-        text = script(name)
-        for key in keys:
-            assert f"dataset.focus = {key}" in text, (name, key)
-        assert "gridKeys(" in text and "treeRow(" in text
+    assert '"add:plugins"' in script("library.js")
+    assert "dataset.focus = key" in script("map-page.js")
     # A tree grid's row is named by its row key (dom.js treeRow).
     tree_row = script("dom.js").split("export function treeRow")[1]
     assert "node.dataset.focus = `row:${row.id}`;" in tree_row
@@ -1284,7 +1198,6 @@ def test_apply_waits_for_work_not_for_a_timer():
     assert "shake(" not in code
     assert ".drawer.open .body > *:nth-child(2)" not in css and "line-in" not in css
     assert "--t-panel: 240ms" in css
-    assert ".socket .swap { opacity: 0; }" in css
 
 
 def test_apply_sets_its_label_at_once_and_a_failure_focuses_the_button():
@@ -1348,49 +1261,20 @@ def test_library_replaces_load_map_and_discover():
     assert not (STATIC / "js" / "discover.js").exists()
     text = script("library.js")
     assert 'el("h1", null, "Library")' in text
-    assert '[["mine", "Installed"], ["diff", "Differences"]]' in text
-    # "Differs between clients" went away: the columns show it already.
-    assert "Differs between clients" not in text
     # Old addresses open the Library; the Overview's links go there too.
     assert 'OLD_VIEWS = ["map", "discover"]' in script("store.js")
     overview = script("overview.js")
-    assert 'kind: selected.kind, show: "mine"' in script("store.js")
-    # An old New or All, and an old kind, open Plugins and skills, as installed; the Library's MCP
-    # servers are on the Gateway's List.
-    store = script("store.js")
-    assert (
-        'const SHOWS = ["mine", "diff"];' in store
-        and 'show: !old && SHOWS.includes(show) ? show : "mine"' in store
+    # The Library's MCP servers are on the Gateway's List.
+    assert 'if (view === "library" && kind === "mcp_server") return { view: "gateway",' in script(
+        "store.js"
     )
-    assert (
-        'params.kind === "mcp_server") return { view: "gateway", params: { ...params, kind:'
-        in store
-    )
-    assert 'goTo("library", sel, ' in overview
+    assert 'goTo("library", sel)' in overview
 
 
-def test_library_says_why_when_there_is_nothing_to_do():
-    text = script("library.js")
-    # A dash names its reason, after the scope and the route; no found client points to the
-    # Overview.
-    assert "[cell.where, cell.route, cell.reason].filter(Boolean)" in text
-    assert "Kitden found no AI coding clients." in text and '"Open Overview"' in text
-    # An empty search, filter or Differences says how to go back.
-    assert '"Clear search"' in text and '"Show all"' in text and '"Show installed"' in text
-    assert 'const NO_DIFFERENCES = "No differences between your clients";' in text
-    # A morph into a dash keeps its reason for a screen reader.
-    assert "label: cell.reason" in text and 'label || "Not set up"' in script("parts.js")
-    assert 'button("Needs attention", ' in text
-    # Marketplace notes stay above the table, once each, never in the cells.
-    assert 'el("p", "note", note)' in text
-
-
-def test_a_cell_add_reviews_one_client_and_the_review_shows_its_note():
-    text = script("library.js")
-    assert "startAdd(cell.add, client, row)" in text
-    assert "review(previewFor(add, client), { note: noteFor(add, state.project) })" in text
+def test_an_add_in_a_project_says_its_scope_and_the_review_shows_its_note():
     offer = script("offer.js")
     assert '"Adds for all projects."' in offer
+    assert "all your projects" not in offer
     # Every add in a project view says so, a marketplace too.
     assert "{ note: projectNote(state.project), back }" in offer
     code = panel()
@@ -1401,43 +1285,11 @@ def test_a_cell_add_reviews_one_client_and_the_review_shows_its_note():
     assert "if (note && !afterNotes.includes(note)) body.append(callout(note));" in code
     # The row keeps the note, and its review shows it.
     assert "addToTray(previewBody, { note, goes })" in code
-    # An add's choice of a row with a repeated name names its source.
-    assert "rowTitle(row)" in text
 
 
-def test_typing_waits_before_the_library_asks_the_server():
-    text = script("library.js")
-    assert "const TYPING_MS = 200;" in text and "load(); }, TYPING_MS);" in text
-    # A newer request wins, and a change waits for the new rows before the cells morph.
-    assert "order === sent && at >= cache.at" in text
-    assert re.search(r"if \(!latest\(\)\) return;\s+cache =", text)
+def test_a_change_waits_for_the_librarys_rows():
     assert "await Promise.all([reload(), loadLibrary()]);" in script("app.js")
     assert "await Promise.all([reload().catch(() => {}), loadLibrary()]);" in panel()
-
-
-def test_library_columns_hide_with_a_quiet_minus_kept_in_this_browser():
-    text, css = script("library.js"), (STATIC / "style.css").read_text()
-    # The choice lives in this browser; every read and write is inside try/catch.
-    assert 'const HIDDEN_KEY = "kitden-hidden-clients"' in text
-    store = text.split("export function hiddenClients")[1].split("// The question for the server")[
-        0
-    ]
-    assert store.count("localStorage.") == 2
-    assert store.count("try {") == 2 and store.count("catch") == 2
-    # A named button per column, not drawn when no other readable column would stay; the
-    # server gets the sorted list.
-    assert 'button("−"' in text and "`Hide ${column.name}`" in text
-    assert "shown.some((c) => !c.note && c.id !== column.id)" in text
-    assert 'hidden: hiddenClients().sort().join(",")' in text
-    assert '`Hidden: ${gone.map((c) => c.name).join(", ")} · `' in text
-    # Always there, in quiet gray, so it can be found; it darkens on hover and focus.
-    rule = re.search(r"\.btn\.hide-col \{([^}]*)\}", css).group(1)
-    assert "width: 24px" in rule and "color: var(--ink-3)" in rule and "opacity" not in rule
-    assert ".map th:hover .hide-col" not in css
-    assert (
-        ".btn.hide-col:hover:not(:disabled), .btn.hide-col:focus-visible { color: var(--ink); }"
-        in css
-    )
 
 
 def test_the_start_says_what_it_still_reads_and_fills_a_line_as_steps_end():
@@ -1456,26 +1308,13 @@ def test_the_start_says_what_it_still_reads_and_fills_a_line_as_steps_end():
     assert ".topbar.progress::after { transition: none; }" in css
 
 
-def test_choices_and_filters_read_first_then_the_list_settles():
-    library, app, store = script("library.js"), script("app.js"), script("store.js")
+def test_a_link_to_the_library_reads_first_then_only_the_page_moves():
+    app, store = script("app.js"), script("store.js")
     css = (STATIC / "style.css").read_text()
-    # Choices and filters read their rows before the page changes; a slow answer dims the old list.
-    assert "const SWAP_WAIT_MS = 300;" in library
-    # The pressed choice is marked at once; the list follows when its rows are in.
-    assert "markChoice(pressed);" in library.split("async function choose")[1]
-    for call in (
-        "choose({ show: id,",
-        "choose({ attention:",
-    ):
-        assert call in library
-    assert ".table-scroll.waiting { opacity: 0.5; pointer-events: none; }" in css
-    # A redraw of the same place notes where its rows were; the Library moves them from there.
-    assert "snapshot: snapshotRows, settle: settleRows" in app
-    assert "const before = samePage && place.snapshot ? place.snapshot() : null;" in app
-    # A place change: only the page moves, and the Library's rows are read first.
-    # The Gateway and the Library's map rise on their own; the List moves as one page.
+    # A place change: only the page moves, and what the Library draws first is read before.
+    # The Gateway and the Library's map rise on their own.
     assert 'RISES_ON_ITS_OWN(state) ? "map-entrance" : "place-change");' in store
-    assert '(s.view === "library" && s.mode !== "list")' in store
+    assert '["gateway", "library"].includes(s.view)' in store
     assert "html.place-change #main, html.map-entrance #main { view-transition-name: page; }" in css
     assert (
         "::view-transition-old(page) { animation: 120ms ease both fade-out;"
@@ -1541,9 +1380,8 @@ def test_a_tool_switch_flips_only_after_the_change_is_verified():
     assert "await detailsAgain();" in code
     assert 'toggle.classList.add("flipped")' in code
     assert ".switch.flipped .thumb" in CSS and "@keyframes thumb-on" in CSS
-    # A refused change stays as a callout in Details, and focus goes back to the switch.
+    # After a refused change focus goes back to the switch; the tray's bar says why.
     assert "await back({ error: baseNames(tray.refused.reason) });" in code
-    assert 'callout(error, "error")' in code
 
 
 def test_a_tool_description_wraps_to_two_lines():
@@ -1712,16 +1550,6 @@ def test_overview_cards_add_a_preview_or_open_a_page():
     assert 'view === "library" || view === "overview" ||' in script("review.js")
 
 
-def test_library_says_the_add_scope_in_a_project():
-    assert "Adding puts an item in all projects." in script("library.js")
-    assert "all your projects" not in script("library.js") + script("offer.js")
-
-
-def test_a_projects_own_skill_adds_into_the_project():
-    assert "add.project_only" in script("library.js")
-    assert '"This project\'s own skills add into this project."' in script("library.js")
-
-
 def test_an_add_review_names_its_scope():
     code = panel()
     # With All projects picked the lede says it; in a project the note callout says it. A row's
@@ -1744,10 +1572,9 @@ def test_the_review_leads_with_the_outcome_and_keeps_undo_honest():
     assert "change.undo_note" in review
 
 
-def test_add_missing_and_a_refused_list_go_back_to_details():
+def test_a_press_in_details_goes_back_to_them():
     review, shell, details = reviews(), script("panel.js"), script("details.js")
-    assert "from && panelState.from === from ? backToDetails() : closePanel()" in review
-    assert "backToDetails({ error: reason })" in review
+    assert "backToDetails({ refocus: inside })" in review
     assert "panelState.from = null" in shell
     # Details, and the Gateway's cards of a held server and a tool, keep how to draw themselves
     # again (details.test.mjs tests keepFrom and backToDetails).
@@ -1757,8 +1584,6 @@ def test_add_missing_and_a_refused_list_go_back_to_details():
     assert redraw in gw()
     assert "() => showTool(serverName, name), step)" in gw()
     assert 'more.dataset.focus = "more";' in details
-    # Add missing's own list is never applied, so the server forgets it at once.
-    assert "if (id) postJson(`/api/changes/${encodeURIComponent(id)}/cancel`)" in review
 
 
 def test_the_tray_says_when_its_settings_changed():
@@ -1770,7 +1595,7 @@ def test_the_tray_says_when_its_settings_changed():
 
 def test_no_clients_says_what_kitden_looks_for_and_offers_the_demo():
     library = script("library.js")
-    assert "Kitden found no AI coding clients." in library and '"Open Overview"' in library
+    assert "Kitden found no AI coding clients." in library
     # It names only the clients that are not off in Kitden (tests/frontend/clients-choice.test.mjs).
     assert "It looks for ${joinWords(names)}." in library and '"Choose clients…"' in library
     # The folders and the command sit behind Details (AGENTS.md).
@@ -1778,10 +1603,7 @@ def test_no_clients_says_what_kitden_looks_for_and_offers_the_demo():
     assert "It finds a client by that folder or by its command." in library
     assert '"kitden demo"' in library
     overview = script("overview.js")
-    assert "noClients({ overview: false })" in overview and '"No clients found"' in overview
-    # A source still read: a quiet line on the tab it changes, shown with the top bar's line
-    # and drawn again in place.
-    assert "sourceLines(" in library and "showSources(data.progress)" in script("app.js")
+    assert "noClients()" in overview and '"No clients found"' in overview
 
 
 def test_a_project_no_longer_on_the_list_is_said_not_swapped():
@@ -1792,18 +1614,6 @@ def test_a_project_no_longer_on_the_list_is_said_not_swapped():
     assert '"No longer on the list"' in script("parts.js") and "projectGone()" in app
     shared = script("store.js").split("export async function loadShared()")[1].split("\n}\n")[0]
     assert 'state.project = ""' not in shared
-
-
-def test_an_add_in_a_project_offers_two_choices():
-    library = script("library.js")
-    for words in (
-        '"Add to this project…"',
-        '"Add for all projects…"',
-        '"An Add asks: this project, or all projects.',
-        "only, or in all projects.`",
-    ):
-        assert words in library
-    assert "startAdd(cell.add, client, row)" in library
 
 
 def test_the_kitden_card_says_what_the_gateway_governs():
@@ -2094,13 +1904,9 @@ def test_a_held_server_can_move_its_secrets_to_the_keychain():
 def test_a_server_can_be_added_to_another_client():
     assert '"mcp.add": `Add ${names} to ${clients}`' in panel()
     assert '"mcp.add": "Added"' in script("parts.js")
-    assert 'add.action === "mcp.add" ? { item: add.item }' in script("library.js")
 
 
 def test_a_project_can_be_aligned_in_one_review():
-    library = script("library.js")
-    assert 'const ADD_MISSING = "Add missing plugins and skills…";' in library
-    assert '"add:missing"' in library
     code = panel()
     assert "Not the same; not touched" in code and '"project.align"' in code
 
@@ -2113,29 +1919,23 @@ def test_the_comparison_names_the_destination_and_waits_for_preview():
     assert '"Apply"' not in mirror
 
 
-def test_add_missing_works_under_all_projects_too():
-    # The List offers it in any scope; with no project the review is for all projects.
-    library = script("library.js")
-    assert "params: { project: state.project || null, chosen: null }" in library
+def test_a_comparison_adds_under_all_projects_too():
+    # With no project picked the add is for all projects.
     code = panel()
     assert '"Add what your clients are missing"' in code
     assert (
         '`Added ${plural(chosen.length, "item", "items")} for ${folder || "all projects"}`' in code
     )
-    # Nothing missing is an answer, said plainly with only Close.
-    assert 'const NOTHING_MISSING = "Nothing is missing";' in code
-    assert 'header("Add missing", reason, null, null)' in code
+    # The server's words when nothing is left to add.
     align = (STATIC.parents[1] / "changes/align.py").read_text()
     assert 'raise ValueError(f"Nothing is missing{where}.")' in align
 
 
-def test_the_add_forms_and_the_add_choice_say_in_preview():
+def test_the_add_forms_say_in_preview():
     offer = script("offer.js")
     assert 'const PREVIEW = "Preview";' in offer
     assert "showInPreview(submit, words, PREVIEW, keyFor(bodyOf()))" in offer
     assert 'form.addEventListener("change", follow);' in offer
-    library = script("library.js")
-    assert "previewButton(choice.label, previewFor(add, client, choice.scope)" in library
 
 
 def test_a_failed_change_does_not_claim_a_restore_on_the_page():
@@ -2193,14 +1993,6 @@ def test_a_demo_says_so_quietly_in_the_rail():
 def test_a_card_without_a_button_keeps_its_words_in_the_wide_column():
     # An unreadable file has no action; its words take the room the button would.
     assert ".ov-card .tx { flex: 1; min-width: 0;" in CSS
-
-
-def test_a_client_kitden_could_not_read_says_so_under_its_name():
-    assert "column.note" in script("library.js")
-
-
-def test_a_cell_kept_from_the_last_good_read_has_a_dashed_dot():
-    assert ".socket.stale .dot { border-style: dashed; }" in CSS
 
 
 def test_needs_review_is_an_amber_ring_with_a_small_dot():
@@ -2487,8 +2279,8 @@ def test_a_screen_reader_hears_the_tray_change():
 
 def test_every_change_waits_in_the_tray():
     review, details, shell = script("review.js"), script("details.js"), script("panel.js")
-    # Add missing's chooser adds its row with the ticks; a row's review can take it out again.
-    assert '"Add to preview"' in review and '"Take it out"' in review
+    # A row's review can take it out again.
+    assert '"Take it out"' in review
     # A Details button whose change waits in the tray says so and takes no press.
     assert "export const IN_PREVIEW = WAITING[0].toUpperCase() + WAITING.slice(1);" in details
     assert "export function previewButton(label, body," in details
@@ -2581,11 +2373,11 @@ def test_the_list_has_the_mockups_columns_and_quiet_read_and_write_words():
 def test_the_view_switch_goes_out_in_120_and_comes_in_in_260():
     # gateway-notes 7.1: the view that shows goes up 4 px and out (120 ease-in), the page draws
     # the other, which comes in from 6 px below (rise: 260 CALM). The selection lets go.
-    # The switch is shared by the map pages (map-page.js).
+    # The switch is in map-page.js.
     shared = script("map-page.js")
     assert 'animateTo(node, keyframes, { dur: 120, ease: "ease-in", fill: "forwards" })' in shared
     assert '{ opacity: 0, transform: "translateY(-4px)" }' in shared
-    assert "if (switched) rise([" in gw() and "if (switched) rise([" in script("library-map.js")
+    assert "if (switched) rise([" in gw()
     switch = shared.split("function switchView(")[1].split("\n}\n")[0]
     assert "letGo();" in switch and "!D(1)" in shared.split("function leaveThen(")[1]
     assert "letGo: letGoIfSelected" in gw()
@@ -2743,10 +2535,8 @@ def test_gateway_forms_say_in_preview_while_their_row_waits():
 def test_the_library_map_words_and_looks():
     text = script("library-map.js")
     for words in (
-        '"The plugins and skills your agents load, and where each comes from."',
         '"Point at a link: its × removes a plugin from that client, or turns a skill off there · '
-        "drag a plugin onto a client to add it there · "
-        'click anything for its Details"',
+        'drag a plugin onto a client to add it there"',
         'caption: "Clients"',
         'caption: "Plugins and skills"',
         'caption: "Inside"',
@@ -2982,41 +2772,14 @@ def test_commands_in_library_details_say_the_page_never_runs_them():
 # The Library List (Phase 6B Task 6, spec 5.4, frame L3) ------------------------------------------
 
 
-def test_the_library_list_words_and_looks():
-    text = script("library.js")
-    # Installed | Differences, and the hint line, verbatim.
-    assert 'const SHOW = [["mine", "Installed"], ["diff", "Differences"]];' in text
-    assert (
-        'const LIST_HINT = "One row per item, one column per client. Right opens a plugin, '
-        'Enter opens Details.";' in text
-    )
-    assert "setHint(LIST_HINT);" in text
-    # A plugin row says what Kitden read inside it; a part says what kind it is.
-    assert 'item.count ? `Plugin · ${plural(item.count, "item", "items")}` : "Plugin"' in text
-    assert 'const KIND_WORDS = { skill: "Skill", hook: "Hook" };' in text
-    assert (
-        'const PART_WORDS = { skill: "Skill", command: "Command", agent: "Agent", hook: "Hook", '
-        'mcp_server: "MCP server" };' in text
-    )
-    # An empty Library, and an empty cell, say so plainly.
-    for words in (
-        '"No plugins or skills in any client"',
-        '"Plugins and skills you add in Claude Code, Codex or Cursor will show up here."',
-        'cell.reason || "Not added"',
-    ):
-        assert words in text, words
-    # A row opens the map's Details; the keys are the tree grid's.
-    assert "libraryDetails(id);" in text and "gridKeys(grid, rows," in text
-    assert "export function libraryDetails(id, how)" in script("library-map.js")
-    # The look: the Gateway List's grid, a sticky 30 px head, a 34 px part row.
-    assert ".tg-row.part { min-height: 34px; }" in CSS
-    # A part's name is quiet (400), as a Gateway tool's, under its plugin's 600.
-    assert "font-weight: 400" in rule(".tg-row.tool .words.name, .tg-row.part .words.name")
-    assert '`tg-row ${row.kind === "part" ? "part" : "item"}`' in text
+def test_library_details_words_and_the_servers():
+    # The look the Gateway's List has: a name cell that cuts, and a tool's quiet name.
+    assert "font-weight: 400" in rule(".tg-row.tool .words.name")
     assert ".words.mono" not in CSS
-    # A narrow window hides the Gateway List's tiles, never the Library List's first client.
-    assert ".tg-used, .treegrid:not(.library-list) > .tg-head > :nth-child(2)" in CSS
+    assert ".tg-used, .treegrid > .tg-head > :nth-child(2)" in CSS
     assert "min-width: 0; overflow: hidden; padding-left: calc(8px" in rule(".tg-row > .tg-name")
+    assert 'via: "Via Claude Code", done: "Has its skills"' in script("words.js")
+    assert 'node.setAttribute("aria-label", "Not set up")' in script("parts.js")
     # Library Details turn a plugin on again and remove an entry, as the old Details did.
     details = script("library-details.js")
     assert 'const ON_ALL = "Turn on for all projects…";' in details
@@ -3029,10 +2792,6 @@ def test_the_library_list_words_and_looks():
         in details
     )
     assert '"project": project_decides,' in (STATIC.parents[1] / "views/library_map.py").read_text()
-    # A part the map does not draw opens its plugin; the account row opens its own small card.
-    assert 'if (row.kind === "part") return row.parent;' in text
-    assert 'if (block.kind === "account") return accountCard(block);' in details
-    assert ".tg-row.arrive { animation: arrive 1200ms var(--ease-out) both; }" in CSS
     # The server's words for Differences (views/library.py).
     server = (STATIC.parents[1] / "views/library.py").read_text()
     assert 'LIST_SHOWS = ("mine", "diff")' in server

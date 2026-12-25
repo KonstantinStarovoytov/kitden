@@ -13,7 +13,7 @@
 import { getJson, query } from "./api.js";
 import { $, $$, button, el, icon, pageWaits, plural, reportError, withFocusKey } from "./dom.js";
 import { linkPart, linkSession, NO_ITEMS, NOT_LISTED, nameSeed, shareSession } from "./kit-share.js";
-import { KIT_WORDS, reviewDemoKnown, roomWords, switchLine } from "./kit-draft.js";
+import { KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
 import { buildGroups, quietAsk, shelfCards } from "./kit-build.js";
 import { drawBuilder, NEW_KIT, showLink, showView, updateBuilder } from "./kits-builder.js";
 import { closeRow } from "./kits-details.js";
@@ -408,12 +408,11 @@ function dropOpen() {
 }
 
 // Whether this is the demo is known now (app.js): the pluses of an opened Kit, the shelf's Open a Kit
-// link…, and Share link in the builder and in the List's review, come when it is not.
+// link…, and Share link in the builder, come when it is not.
 export function demoKnown() {
   if (opened) opened.session.refresh();
   afterPress(() => {
     if (draft) updateBuilder(draft);
-    reviewDemoKnown();
     if (state.view === "kits" && !opened) render();
   });
 }

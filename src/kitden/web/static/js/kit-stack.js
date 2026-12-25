@@ -1,8 +1,5 @@
 // The stack that counts a Kit's items at the head of the Kit's column (kits-builder.js): the
-// layers icon and the number. An add drops the top layer on, with the time and curve of the
-// Library's Kit line (kit-draft.js kitMotion).
-// kit-share.js is imported first: see kit-build.js.
-import "./kit-share.js";
+// layers icon and the number. An add drops the top layer on, at the Kit's pace (kit-draft.js kitMs).
 import { el, icon } from "./dom.js";
 import { kitMs } from "./kit-draft.js";
 import { animateTo, CALM } from "./motion.js";

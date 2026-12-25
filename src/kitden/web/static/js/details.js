@@ -402,13 +402,12 @@ export function focusAfterBack(key, keys) {
 }
 
 // Back to the panel a press in it left (Details, or the Kitden gateway's own panel of a held
-// server): from Add missing's list, or drawn again after Apply all or an Undo. Drawn again from
-// what it read then (no new read), or read again when `stale`. `error`: why the list was refused,
-// first in the body. Focus goes back to the control pressed, unless the panel closed while it read,
+// server), drawn again after Apply all or an Undo: from what it read then (no new read), or read
+// again when `stale`. Focus goes back to the control pressed, unless the panel closed while it read,
 // the person opened other Details meanwhile (a quiet read, panel.js), or `refocus` is false (focus
 // was not in Details). Read again, the panel stays where it was scrolled (review.js detailsAgain):
 // focus does not scroll it.
-export async function backToDetails({ error = null, refocus = true } = {}) {
+export async function backToDetails({ refocus = true } = {}) {
   const from = panelState.from;
   if (!from) return;
   const { focus, stale } = from;
@@ -421,8 +420,6 @@ export async function backToDetails({ error = null, refocus = true } = {}) {
     from.draw();
   }
   const drawer = $("#drawer");
-  const body = $(".body", drawer);
-  if (error && body) body.prepend(callout(error, "error"));
   if (!refocus) return;
   const keys = $$("[data-focus]", drawer).map((node) => node.dataset.focus);
   (withFocusKey(drawer, focusAfterBack(focus, keys)) || drawer).focus({ preventScroll: stale });

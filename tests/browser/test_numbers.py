@@ -70,6 +70,7 @@ def test_keep_one_copy_goes_through_preview_apply_and_undo(page, demo):
 
 def test_the_library_counts_the_copies_the_overview_counts(page, demo):
     keep_one(page)
-    page.evaluate("location.hash = '#library?kind=skill&view=list'")
-    row = page.get_by_role("row", name=re.compile(r"^dup-skill "))
-    expect(row).to_contain_text("Cursor loads it twice")
+    page.keyboard.press("Escape")
+    page.evaluate("location.hash = '#library?sel=skill:dup-skill'")
+    details = page.get_by_role("complementary", name="Details")
+    expect(details).to_contain_text("Cursor loads it twice")
