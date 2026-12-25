@@ -1801,7 +1801,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-201 cases with a test · 0 with no test yet.
+204 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2144,7 +2144,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 72</summary>
+<summary><b>The Kit's file</b> · 75</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2941,6 +2941,45 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as K23 at 390 px. Turn the private skill off for Claude Code, hold the export and click **Rescan** | "Turned off here"; no button; the plain arrow |
 | 2 | Let the answer in | The button stands under both reasons; no row moved; it and the server's words each take a press over 24 px and overlap nothing |
 | 3 | Turn **Include files** on | "Files included · 1 file"; no row moved |
+
+</details>
+<details>
+<summary>K202. A press that closes the row's catalog keeps its own focus</summary>
+
+**Why:** a second Enter would put the item back in the Kit<br>
+**Test:** `test_kits_page.py::test_a_press_that_closes_the_rows_catalog_keeps_its_own_focus`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22. In a **New Kit** click **Select all** and open the catalog from the private skill's row | The catalog floats beside the page |
+| 2 | By keys press **Clear selection**; the same again with the button of the group Other | The skill is out, the catalog closes, and the focus stays on the button that was pressed |
+
+</details>
+<details>
+<summary>K203. Details name Include files only while it is off</summary>
+
+**Why:** the words would point to a switch that is already on<br>
+**Test:** `test_kits_page.py::test_details_name_include_files_only_while_it_is_off`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K23, the private skill's Details open | "Include files can add eligible skills as text." |
+| 2 | Turn **Include files** on, with an answer that still leaves the skill out | "Left out · Source unknown" and "Kitden hasn't matched this item to a public source.", without that sentence |
+| 3 | Turn it off | The sentence is back |
+
+</details>
+<details>
+<summary>K204. Another pick does not restart the arrow of a fresh one</summary>
+
+**Why:** the mark would jump or be drawn twice<br>
+**Test:** `test_kits_page.py::test_another_pick_does_not_restart_the_arrow_of_a_fresh_one`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22, the answer held. Add review, and lint while review's arrow is on its way | review's arrow goes on from where it was and ends as a check |
 
 </details>
 <details>

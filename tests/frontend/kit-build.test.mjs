@@ -16,7 +16,7 @@ function element() {
 }
 globalThis.document = { createElement: element, createElementNS: element };
 
-const { buildGroups, buildLine, bulkPress, fullWords, keepCopies, offersCopy, quietAsk, rowMark, rowPicks, rowView, shelfCards } = await import('../../src/kitden/web/static/js/kit-build.js');
+const { buildGroups, buildLine, bulkPress, fullWords, keepCopies, noFile, offersCopy, quietAsk, rowMark, rowPicks, rowView, shelfCards } = await import('../../src/kitden/web/static/js/kit-build.js');
 const { KIT_WHY, kitCopy, kitRows, roomWords, rowButton } = await import('../../src/kitden/web/static/js/kit-draft.js');
 const { FILES_IN, fileCount, LEFT_OUT } = await import('../../src/kitden/web/static/js/kit-share.js');
 const { itemFields } = await import('../../src/kitden/web/static/js/kits-details.js');
@@ -374,6 +374,21 @@ test('the mark between the cells tells what is known of the pick', () => {
   assert.equal(rowMark('in', false, 'wait'), 'wait');
   // A failed read says nothing is in the file, nor does the wait after it.
   for (const was of ['in', 'left', undefined]) assert.equal(rowMark('in', true, was), 'wait');
+});
+
+test('an answer with no file has no check on any row', () => {
+  const mark = (id, view, was) => rowMark(rowView(id, ['a', 'c'], view).state, noFile(view), was);
+  // "These items cannot be shared together.": it names no reason for the picks that clash.
+  const together = { state: 'none', message: 'These items cannot be shared together.', excluded: [] };
+  for (const was of [undefined, 'in', 'left', 'wait']) assert.equal(mark('a', together, was), 'wait');
+  // One it does leave out keeps its warning.
+  const some = { ...together, excluded: doc.excluded };
+  assert.deepEqual([mark('a', some, 'in'), mark('c', some, 'in')], ['wait', 'left']);
+  assert.equal(mark('a', { state: 'failed' }, 'in'), 'wait');
+  assert.equal(mark('a', { ...doc, stale: true, scanFailed: true }, 'in'), 'wait');
+  // The next file brings the check back; a wait for a first answer keeps it.
+  assert.equal(mark('a', doc, 'wait'), 'in');
+  for (const view of [null, { state: 'pick' }, { state: 'loading' }]) assert.equal(mark('a', view, 'in'), 'in');
 });
 
 test('there is no count line with no current answer', () => {

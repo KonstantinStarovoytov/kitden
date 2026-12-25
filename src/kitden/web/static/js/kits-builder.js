@@ -22,7 +22,7 @@ import {
   saveKit, SHARE_LINK, usableName,
 } from "./kit-share.js";
 import { KIT_WORDS, rowButton } from "./kit-draft.js";
-import { buildLine, bulkPress, fullWords, keepCopies, offersCopy, rowMark, rowPicks, rowView } from "./kit-build.js";
+import { buildLine, bulkPress, fullWords, keepCopies, noFile, offersCopy, rowMark, rowPicks, rowView } from "./kit-build.js";
 import { stackCue, stackMark } from "./kit-stack.js";
 import { chooseCopy, closeRow, openRow, updateRow } from "./kits-details.js";
 import { switchNode } from "./details.js";
@@ -374,8 +374,10 @@ function bodyNodes(kit) {
     if (kit.quiet.waiting || !offersCopy(rowView(id, session.picked, kit.view))) return;
     // A read may give the row another copy while the catalog shows: the pick is then not its own.
     const stands = () => kit.drawn.some((group) => group.rows.some((one) => (one.id ? one.id === id : rowPicks(one, [id]).length > 0)));
-    // The answer may be out as the catalog goes, and the button with it.
+    // The answer may be out as the catalog goes, and the button with it. A press on the page that
+    // closes the catalog keeps the focus.
     const closed = () => {
+      if (!document.activeElement?.closest("#drawer")) return;
       if (withFocusKey($("#main"), `kits:choose:${row.key}`)?.hidden) withFocusKey($("#main"), `kits:row:${row.key}`)?.focus({ preventScroll: true });
     };
     chooseCopy(kit, { id, kind: row.kind, name: row.name }, { choose, stands, closed });
@@ -439,8 +441,7 @@ function bodyNodes(kit) {
     const buttons = [...grid.querySelectorAll("button:not(.kit-row-words, .kit-row-choose)")];
     const at = buttons.indexOf(document.activeElement);
     // Kept on the Kit: rows made again after a read still know what was left out.
-    const failed = Boolean(kit.view && (kit.view.state === "failed" || kit.view.scanFailed));
-    kit.marks = new Map(picked.map((id) => [id, rowMark(rowView(id, picked, kit.view).state, failed, kit.marks?.get(id))]));
+    kit.marks = new Map(picked.map((id) => [id, rowMark(rowView(id, picked, kit.view).state, noFile(kit.view), kit.marks?.get(id))]));
     for (const { row, set, sign, say } of drawnRows) {
       const now = inKit(row, picked);
       if (inKit(row, was) !== now) set(now);

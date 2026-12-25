@@ -108,12 +108,15 @@ export function rowView(id, picked, view) {
 // answer have it in Details only.
 export const offersCopy = (now) => now.state === "left" && now.unknown && now.pick;
 
+// Whether `view` says that there is no file: a failed read or scan, or an answer that refuses the Kit.
+export const noFile = (view) => Boolean(view && (["failed", "none"].includes(view.state) || view.scanFailed));
+
 // The mark between a row's cells: "out" (not picked), "in" (a check), "left" (a warning) or "wait"
-// (neither). `was`: the pick's mark before. A pick that was left out, or whose read failed
-// (`failed`), has no check again before an answer says that it goes.
-export function rowMark(state, failed, was) {
+// (neither). `was`: the pick's mark before. A pick that was left out, or that is in no file
+// (`none`: noFile), has no check again before an answer says that it goes.
+export function rowMark(state, none, was) {
   if (state === "out" || state === "left") return state;
-  if (state === "in" && (failed || was === "left" || was === "wait")) return "wait";
+  if (state === "in" && (none || was === "left" || was === "wait")) return "wait";
   return "in";
 }
 

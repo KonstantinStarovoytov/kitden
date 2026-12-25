@@ -1272,6 +1272,77 @@ def test_back_during_a_rescan_gives_the_focus_to_the_rows_cell(tab):
     let_go(tab, "**/api/rescan", scan)
 
 
+@pytest.mark.parametrize("control", ["kits:all", "kits:group:other"])
+def test_a_press_that_closes_the_rows_catalog_keeps_its_own_focus(tab, control):
+    """A second Enter would put the item back if the focus went to its row."""
+    open_site(tab)
+    key(tab, "kits:new").click()
+    pressed = key(tab, control)
+    pressed.click()
+    copy_button(tab, PRIVATE_SKILL).click()
+    expect(panel(tab).get_by_role("heading", name="Choose a public copy")).to_be_visible()
+    press(tab, pressed)
+    expect(tab.locator("#drawer.open")).to_have_count(0)
+    expect(add(tab, PRIVATE_SKILL)).to_have_attribute("aria-pressed", "false")
+    expect(pressed).to_be_focused()
+
+
+def test_details_name_include_files_only_while_it_is_off(tab):
+    build(tab, "review", PRIVATE_SKILL)
+    fact = "Include files can add eligible skills as text."
+    shown = details(tab, PRIVATE_SKILL)
+    expect(shown).to_contain_text(fact)
+    # With the switch on, an answer that still leaves the skill out for its source.
+    with tab.expect_response(lambda r: r.url.endswith(EXPORT)) as made:
+        add(tab, "lint").click()
+    answer = made.value.json()
+    tab.route(f"**{EXPORT}", lambda route: route.fulfill(json={**answer, "packed": []}))
+    switch = tab.get_by_role("switch", name="Include files")
+    switch.click()
+    expect(switch).to_have_attribute("aria-checked", "true")
+    expect(shown).to_contain_text("Left out · Source unknown")
+    expect(shown).to_contain_text("Kitden hasn't matched this item to a public source.")
+    expect(shown).not_to_contain_text(fact)
+    switch.click()
+    expect(shown).to_contain_text(fact)
+
+
+def test_another_pick_does_not_restart_the_arrow_of_a_fresh_one(tab):
+    """The frames run by hand, at times counted from the press: nothing here waits."""
+    open_site(tab)
+    key(tab, "kits:new").click()
+    hold(tab, f"**{EXPORT}")
+    seen = add(tab, "review").evaluate(
+        """(cell) => {
+          const other = document.querySelector('#main [aria-label="Add lint to Kit"]');
+          const mark = cell.previousElementSibling;
+          const real = [window.requestAnimationFrame, window.cancelAnimationFrame];
+          let frames = [];
+          let cancelled = 0;
+          window.requestAnimationFrame = (step) => frames.push(step);
+          window.cancelAnimationFrame = () => { cancelled += 1; };
+          const run = (time) => {
+            const steps = frames;
+            frames = [];
+            for (const step of steps) step(time);
+            return Number(mark.firstElementChild.style.opacity);
+          };
+          cell.click();
+          const pressed = performance.now();
+          const first = run(pressed + 30);
+          other.click();
+          const second = run(pressed + 60);
+          const last = run(pressed + 2000);
+          [window.requestAnimationFrame, window.cancelAnimationFrame] = real;
+          return { first, second, last, cancelled, same: cell.previousElementSibling === mark };
+        }"""
+    )
+    # The shaft fades on its way to the check: not at its end at once, and on from where it was.
+    assert 1 > seen["first"] > seen["second"] > seen["last"] == 0
+    assert seen["cancelled"] == 0 and seen["same"]
+    expect_mark(tab, "review", "check")
+
+
 def test_the_mark_between_the_cells_follows_the_answer(tab):
     """The pick stays; only what the answer says of it changes."""
     open_site(tab)

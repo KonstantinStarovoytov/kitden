@@ -399,10 +399,10 @@ from the page yet. Open **Kits**, then choose a project and a client.
 - **Source unknown** means that Kitden hasn't matched the item to a public source. It says nothing
   about whether the item is public, and a name alone proves no source.
 - **Choose a public copy…**, on such a row and in its Details, puts the item's name in a catalog
-  search; nothing is sent until you press **Search**. Some other left-out items have it in their
-  Details only. Pick the public item it is a copy of, and Kitden
-  checks that the files match. When that public copy is not on this computer yet, **Download from
-  GitHub** gets it; nothing is downloaded before that press.
+  search; nothing is sent until you press **Search**. Pick the public item that yours is a copy of,
+  and Kitden checks that the files match. When that public copy is not on this computer yet,
+  **Download from GitHub** gets it; nothing is downloaded before that press. Some other left-out
+  items have **Choose a public copy…** in their Details only.
 - The title is the Kit's name. It starts as the kind of work or the project's folder name, and
   names the file, for example `kitden-kit-website.json`. A Kit with files also holds it.
 - **Include files** (off at first) puts your own skills in the file as text: ones you wrote or
