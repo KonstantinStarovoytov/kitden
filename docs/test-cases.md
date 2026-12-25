@@ -1801,7 +1801,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-251 cases with a test · 0 with no test yet.
+252 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2185,7 +2185,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 119</summary>
+<summary><b>The Kit's file</b> · 120</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -3080,10 +3080,24 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K217. Press Enter on **…**, then Down, then Escape | **Open on GitHub** and **Load from GitHub**; after Escape the focus is on **…** |
+| 1 | Setup as K217. Press Enter on **…**, then Down, then Escape | **Open on GitHub**, **Load from GitHub** and **Delete…**; after Escape the focus is on **…** |
 | 2 | Enter twice | A new tab has the gist's address |
 | 3 | Hold Enter on **…** | The menu opens, and nothing else |
-| 4 | End, then Space | The Kit is read from GitHub; the focus is on **…** |
+| 4 | Down, then Space | The Kit is read from GitHub; the focus is on **…** |
+
+</details>
+<details>
+<summary>K263. A shared Kit is deleted only after a question</summary>
+
+**Why:** a gist would go for good by one press, or stay on GitHub with nobody knowing<br>
+**Test:** `test_kits_page.py::test_a_shared_kit_is_deleted_only_after_a_question`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Share a Kit with a name of 60 letters. **…**, End, then hold Enter on **Delete…** | "Delete “name” from GitHub? This cannot be undone.", the focus on **Cancel**; no `gh` runs; nothing scrolls sideways, 390 and 1280 px wide |
+| 2 | Enter | The Kit is as it was; the focus is on **…** |
+| 3 | **Delete…** again, then **Delete** | The shelf without the Kit; "Deleted"; the focus is on **New Kit**; the gist is gone |
 
 </details>
 <details>

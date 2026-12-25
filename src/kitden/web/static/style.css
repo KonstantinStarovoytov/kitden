@@ -1391,6 +1391,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-pick.on .kit-glyph-on { opacity: 1; }
 /* The Kits page's question before a Kit goes, and its line for a lost place. */
 .kit-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 26px; max-width: 912px; margin: -4px 0 12px; font-size: 12px; }
+.kit-ask strong { overflow-wrap: anywhere; }
 /* A stack of three layers: each turns about its own middle as a sheet drops on. */
 .kit-stack path { transform-box: fill-box; transform-origin: center; }
 /* The line on a chat picked from the menu, with the way back. */

@@ -1248,13 +1248,17 @@ def update(github: FakeGitHub, home: Path, held, text: str = NEW_KIT, name: str 
     return kit_link.update_kit(held, text, name, home, github.find, github.get)
 
 
-def patched(monkeypatch, after) -> None:
-    """Run `after` on what each PATCH came to, once it has really run."""
+def delete(github: FakeGitHub, home: Path, held) -> None:
+    return kit_link.delete_kit(held, home, github.find, github.get)
+
+
+def patched(monkeypatch, after, method: str = "PATCH") -> None:
+    """Run `after` on what each PATCH (or `method`) came to, once it has really run."""
     real = kit_link._run
 
     def run(binary, command, data, home, seconds):
         ran = real(binary, command, data, home, seconds)
-        if "PATCH" in command:
+        if method in command:
             after(ran)
         return ran
 
@@ -1330,13 +1334,14 @@ def _old_text(text: str):
         "an old revision that cannot be read",
     ],
 )  # fmt: skip
-def test_each_difference_stops_the_write(github, home, differ, state, words):
+@pytest.mark.parametrize("write", [update, delete])
+def test_each_difference_stops_the_write(github, home, write, differ, state, words):
     held = shared(github, home)
     differ(github, held)
     before = github.gists
-    got = refusal(lambda: update(github, home, held))
+    got = refusal(lambda: write(github, home, held))
     assert (got.state, got.words) == (state, words)
-    assert "patch" not in github.names and github.gists == before
+    assert not {"patch", "delete"} & set(github.names) and github.gists == before
 
 
 def test_a_failure_before_the_write_or_a_refused_write_changed_nothing(github, home, tmp_path):
@@ -1595,6 +1600,41 @@ def test_a_new_revision_that_cannot_be_read_is_unsure_and_read_once(github, home
     assert [address.split("/")[-2] for address in github.raw_reads] == [old, new]
 
 
+def test_a_delete_removes_the_checked_gist(github, home):
+    other, held = shared(github, home), shared(github, home)
+    delete(github, home, held)
+    assert github.runs == [
+        (kit_link.who_command()[1:], b""),
+        (kit_link.facts_command(held.id)[1:], b""),
+        (["api", "--method", "DELETE", f"gists/{held.id}", "--silent"], b""),
+    ]
+    assert [address.split("/")[-2] for address in github.raw_reads] == [held.revision]
+    assert list(github.gists) == [other.id]
+
+
+@pytest.mark.parametrize("ends", ["time", "cut", "code"])
+def test_a_delete_that_did_not_end_is_not_certain(github, home, monkeypatch, ends):
+    held = shared(github, home)
+    if ends == "time":
+        patched(monkeypatch, lambda ran: setattr(ran, "code", None), "DELETE")
+    elif ends == "cut":
+        github.fail("delete", code=0, out="x" * 70_000, after=True)
+    else:
+        github.fail("delete", code=2, after=True)
+    got = refusal(lambda: delete(github, home, held))
+    assert (got.state, got.words) == ("unsure", "Could not tell whether the Kit was deleted.")
+    assert github.names == ["who", "facts", "delete"]  # and never again
+
+
+@pytest.mark.parametrize("run", ["facts", "delete"])
+def test_a_404_is_not_deleted(github, home, run):
+    held = shared(github, home)
+    github.fail(run, err="gh: Not Found (HTTP 404)")
+    got = refusal(lambda: delete(github, home, held))
+    assert (got.state, got.words) == ("unavailable", kit_link.NOT_OURS)
+    assert github.names[-1] == run
+
+
 def test_a_pasted_link_being_read_does_not_break_the_rule(github, home, monkeypatch):
     held = shared(github, home)
     assert kit_link._one.acquire(blocking=False)
@@ -1653,6 +1693,7 @@ def test_one_worker_at_a_time(github, home):
     with kit_link.alone():
         for run in (
             lambda: update(github, home, held),
+            lambda: delete(github, home, held),
             lambda: kit_link.open_kit(held.id, None, home, github.find, github.get),
             lambda: share(github, home, KIT, "Code review"),
         ):

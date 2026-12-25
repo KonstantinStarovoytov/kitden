@@ -10,7 +10,7 @@ const source = readdirSync(JS).filter((f) => f.endsWith('.js')).map((f) => readF
 // Words that end in "…" but are not actions: a wait, a placeholder, a search box, a step of an update.
 const NOT_ACTIONS = new Set(['Applying…', 'Bearer …', 'Checking the version…', 'Checking…', 'Comparing plugins and skills…', 'Downloading…', 'Find a project…', 'Installing…', 'Loading…', 'Reloading…', 'Restarting Kitden…', 'Search MCP servers…', 'Search plugins and skills…', 'Searching…', 'Still checking …', 'Waiting for browser…']);
 // Actions whose label says it all: hover words would only repeat it.
-const SAYS_IT_ALL = new Set(['Add…', 'Add to Codex…', 'Add to Claude Code or Codex…', 'Show…', 'Update…']);
+const SAYS_IT_ALL = new Set(['Add…', 'Add to Codex…', 'Add to Claude Code or Codex…', 'Delete…', 'Show…', 'Update…']);
 
 test('every action label has hover words, or is known to say it all', () => {
   const labels = [...new Set([...source.matchAll(/"([A-Z][A-Za-z ,'/-]{2,40}…)"/g)].map((m) => m[1]))].filter((l) => !NOT_ACTIONS.has(l));

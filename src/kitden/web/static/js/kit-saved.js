@@ -1,6 +1,6 @@
 // The Kit as it is on GitHub, apart from what is being edited (kit-share.js shareSession), and the
-// presses that reach GitHub: Share link, Update, Load from GitHub and Share as new, through the
-// server's routes (kit_link.py). No page here.
+// presses that reach GitHub: Share link, Update, Load from GitHub, Share as new and Delete, through
+// the server's routes (kit_link.py). No page here.
 //
 // A press takes an attempt first: the exact text, the name and each item's row in it. The answer then
 // changes only this Kit's saved state, never the name, and never another Kit. Nothing here is sent
@@ -11,6 +11,7 @@ import { differsWords } from "./kit-build.js";
 import { gistLink, LINK_COPIED, NOT_COPIED, OPEN_GITHUB } from "./kit-share.js";
 
 export const UPDATE_UNSURE = "Could not tell whether the update was saved.";
+export const DELETE_UNSURE = "Could not tell whether the Kit was deleted.";
 export const GH_UNSURE = "Could not tell whether the link was made. Check your GitHub gists before sharing again.";
 export const KIT_CHANGED_THERE = "Changed on GitHub. Not updated.";
 export const GH_NO_ANSWER = "GitHub did not answer.";
@@ -30,6 +31,7 @@ export const HISTORY = "GitHub keeps earlier versions: a file you take out can s
 const LINK = "/api/kits/link";
 const CHANGE = "/api/kits/mine/update";
 const OPEN = "/api/kits/mine/open";
+const REMOVE = "/api/kits/mine/delete";
 
 // The gist's description for a Kit's name, as the server writes it (kit_link.py description_of).
 const describe = (name) => (name ? `Kitden Kit: ${name}` : "Kitden Kit");
@@ -61,13 +63,13 @@ const isKit = (got) => Boolean(got)
   && (got.revision === null ? got.updated === null : /^[0-9a-f]{40}$/.test(got.revision) && isText(got.updated))
   && Array.isArray(got.rows) && got.rows.every((row) => Number.isInteger(row?.row) && isText(row.name));
 
-// What a route answered: `{ kit }`, `{ refused }`, or neither when the answer is lost. `link`: a gist
-// that was made and is not the Kit's. A 4xx with words and no state is the server's own refusal of the
-// request, before any gh run.
+// What a route answered: `{ kit }`, `{ deleted: true }`, `{ refused }`, or none of them when the answer
+// is lost. `link`: a gist that was made and is not the Kit's. A 4xx with words and no state is the
+// server's own refusal of the request, before any gh run.
 function readAnswer(answer) {
   const got = answer && answer.data;
   if (!got) return {};
-  if (answer.ok) return isKit(got) ? { kit: got } : {};
+  if (answer.ok) return isKit(got) ? { kit: got } : { deleted: got.deleted === true };
   const plain = got.state === undefined && answer.status >= 400 && answer.status < 500;
   if (!isText(got.detail) || !(plain || STATES.includes(got.state))) return {};
   return {
@@ -94,7 +96,7 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
   let copies = 0;
 
   const kit = { session };
-  const freeze = () => session.freeze(saver.paused, run?.kind === "load");
+  const freeze = () => session.freeze(saver.paused, saver.holdsName);
   const tell = () => show(viewOf(saver));
   // Send one request, and `take(got)` its answer. Null when the Kit went.
   // Nothing in the Kit changes until it is over: the session is frozen before the request goes.
@@ -188,8 +190,10 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
 
   const saver = {
     get saved() { return saved; },
-    // null, "share", "update", "check" (the read before the first update) or "load".
+    // null, "share", "update", "check" (the read before the first update), "load" or "delete".
     get busy() { return run ? run.kind : null; },
+    // The name takes no letters: they would be lost with the answer.
+    get holdsName() { return ["load", "delete"].includes(run?.kind); },
     // An update had no clear end, or met another change, and nothing ended well since.
     get unsure() { return unsure; },
     get paused() { return run !== null; },
@@ -245,6 +249,17 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
         session.adopt({ text: got.text, rows: got.rows, name: got.name });
       });
     },
+    // Delete the gist: only after the page's question. True when it is gone; else the Kit stays.
+    async remove() {
+      if (!canDelete(kit)) return false;
+      const { account, id, revision, description } = saved;
+      let removed = false;
+      await send("delete", REMOVE, { account, id, revision, description }, ({ deleted, refused }) => {
+        if (deleted) removed = true;
+        else failed = refused || { state: "unsure", message: DELETE_UNSURE };
+      });
+      return removed;
+    },
     // True when it was copied.
     async copyLink() {
       return Boolean(saved) && put(saved.link, LINK_COPIED);
@@ -296,6 +311,8 @@ export const canUpdate = (kit) => Boolean(kit.saver.saved) && canSend(kit) && (k
 // Also for a Kit never shared.
 export const canShareNew = canSend;
 export const canLoad = ({ saver }) => Boolean(saver.saved) && !running();
+// The server deletes only the revision held here. Load from GitHub gives one that is not known.
+export const canDelete = (kit) => canLoad(kit) && kit.saver.saved.revision !== null;
 
 // Ask how this computer's copies differ from the kept items of `kit`, also { project, client, differs }
 // (item -> differsWords): the text of the base is compared here, and nothing is sent to GitHub. The

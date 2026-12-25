@@ -143,6 +143,7 @@ from kitden.kit_files import (
     runs_commands,
 )
 from kitden.kit_link import (
+    DELETE_UNSURE,
     GH_NO_ANSWER,
     GH_UNSURE,
     GIST_ID,
@@ -152,6 +153,7 @@ from kitden.kit_link import (
     Held,
     Refused,
     Saved,
+    delete_kit,
     fetch_package,
     name_in,
     open_kit,
@@ -478,6 +480,21 @@ def _is(value: object, pattern: re.Pattern[str]) -> TypeGuard[str]:
 
 def _is_account(value: object) -> TypeGuard[int]:
     return type(value) is int and value > 0  # a boolean is an int too
+
+
+def _held(given: dict) -> Held | None:
+    """The shared Kit a request names, or None when a field is missing or odd."""
+    account, gist, revision = given.get("account"), given.get("id"), given.get("revision")
+    description = given.get("description")
+    if (
+        not _is_account(account)
+        or not _is(gist, GIST_ID)
+        or not _is(revision, REVISION)
+        or not isinstance(description, str)
+        or name_in(description) is None
+    ):
+        return None
+    return Held(account, gist, revision, description)
 
 
 def strict_object(body: bytes, fields: set[str]) -> dict | None:
@@ -2816,7 +2833,7 @@ def create_app(
         }
         return JSONResponse(answer)
 
-    # Share link, Update and Load from GitHub, through the person's own gh. A malformed
+    # Share link, Update, Load from GitHub and Delete, through the person's own gh. A malformed
     # request is refused before any gh run, and what may be sent, read or written is checked in
     # kit_link, also for a document made by hand. One at a time; the worker goes on, and holds its
     # lock, when the page goes away. Never in the demo.
@@ -2867,24 +2884,29 @@ def create_app(
         given = await _kit_request(request, KIT_BODY, fields)
         if isinstance(given, JSONResponse):
             return given
-        account, gist, revision = given.get("account"), given.get("id"), given.get("revision")
-        description, text, name = given.get("description"), given.get("text"), given.get("name")
-        if (
-            not _is_account(account)
-            or not _is(gist, GIST_ID)
-            or not _is(revision, REVISION)
-            or not isinstance(description, str)
-            or name_in(description) is None
-            or not isinstance(text, str)
-            or not isinstance(name, str)
-        ):
+        held, text, name = _held(given), given.get("text"), given.get("name")
+        if held is None or not isinstance(text, str) or not isinstance(name, str):
             return _error("The request is not valid.", 400)
-        held = Held(account, gist, revision, description)
 
         def work() -> dict:
             return saved_answer(update_kit(held, text, name, home_dir(), find, get_link), text)
 
         return await _with_gh(work, Refused("unsure", UPDATE_UNSURE))
+
+    async def kit_delete(request: Request) -> JSONResponse:
+        fields = {"account", "id", "revision", "description"}
+        given = await _kit_request(request, KIT_BODY, fields)
+        if isinstance(given, JSONResponse):
+            return given
+        held = _held(given)
+        if held is None:
+            return _error("The request is not valid.", 400)
+
+        def work() -> dict:
+            delete_kit(held, home_dir(), find, get_link)
+            return {"deleted": True}
+
+        return await _with_gh(work, Refused("unsure", DELETE_UNSURE))
 
     # Open a Kit link: the text of the one Kit file a gist link names, read from its fixed
     # address (kit_link) and handed back as a chosen file's text would be: the page compares it
@@ -3245,6 +3267,7 @@ def create_app(
             Route("/api/kits/link", kit_link, methods=["POST"]),
             Route("/api/kits/mine/open", kit_open, methods=["POST"]),
             Route("/api/kits/mine/update", kit_update, methods=["POST"]),
+            Route("/api/kits/mine/delete", kit_delete, methods=["POST"]),
             Route("/api/kits/fetch", kit_fetch, methods=["POST"]),
             Route("/api/kits/compare", kit_compare, methods=["POST"]),
             Route("/api/kits/resolve", kit_resolve, methods=["POST"]),

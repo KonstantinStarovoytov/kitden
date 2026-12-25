@@ -141,6 +141,11 @@ way.
 A change made on another computer after Kitden's check can be overwritten by Update, and Kitden
 cannot prevent it. The lock is only on this computer.
 
+**Delete** (`POST /api/kits/mine/delete`) runs after a question, and only when steps 2 to 4 find the
+gist exactly as the page holds it. `gh` then deletes it, once. A change made elsewhere between the
+check and the delete goes with the gist. When the end is not clear, Kitden cannot tell whether the
+gist is gone, and says so.
+
 ## Open a Kit link
 
 Here the person's text never becomes the address Kitden reads: Kitden builds one fixed address

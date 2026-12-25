@@ -16,7 +16,8 @@ is sent: no cookie or sign-in. The read is bounded in bytes and in total time.
 
 A shared Kit's gist: `gh` tells who is signed in (`who`) and what a gist is (`facts`). Every value
 is checked by shape, and a failure is a `Refused`: a state and fixed words, never `gh`'s own.
-Update changes that gist, and only when nothing else did since the page read it (`update_kit`).
+Update changes that gist and Delete removes it, only when nothing else changed it since the page
+read it (`update_kit`, `delete_kit`).
 One worker of this Kitden at a time runs `gh` (`alone`).
 """
 
@@ -67,6 +68,7 @@ KIT_CHANGED_THERE = "Changed on GitHub. Not updated."
 NO_CHANGES = "No changes made."
 UPDATE_UNSURE = "Could not tell whether the update was saved."
 UPDATE_RACE = "Changed on GitHub."
+DELETE_UNSURE = "Could not tell whether the Kit was deleted."
 ODD_GIST = "This gist is public or in another account."
 BUSY = "Kitden is busy."
 NAME_REFUSED = "This name cannot be used."
@@ -169,6 +171,12 @@ def update_command(gist: str) -> list[str]:
     if not GIST_ID.fullmatch(gist):
         raise ValueError("not a gist's id")
     return ["gh", "api", "--method", "PATCH", f"gists/{gist}", "--input", "-", "--jq", FACTS]
+
+
+def delete_command(gist: str) -> list[str]:
+    if not GIST_ID.fullmatch(gist):
+        raise ValueError("not a gist's id")
+    return ["gh", "api", "--method", "DELETE", f"gists/{gist}", "--silent"]
 
 
 def gh_env(home: Path) -> dict[str, str]:
@@ -285,8 +293,8 @@ _working = threading.Lock()  # a thread's lock, so a request that is dropped can
 
 @contextlib.contextmanager
 def alone() -> Iterator[None]:
-    """One worker at a time shares, opens or updates; a second is refused at once. Not taken
-    twice: only the function a route calls takes it."""
+    """One worker at a time shares, opens, updates or deletes; a second is refused at once. Not
+    taken twice: only the function a route calls takes it."""
     if not _working.acquire(blocking=False):
         raise Refused("busy", BUSY)
     try:
@@ -653,7 +661,7 @@ def text_at(login: str, gist: str, revision: str, get: Get | None) -> str:
 
 @dataclass(frozen=True)
 class Held:
-    """What the page holds of a shared Kit: the state an update starts from."""
+    """What the page holds of a shared Kit: the state an update or a delete starts from."""
 
     account: int
     id: str
@@ -773,7 +781,7 @@ def open_kit(
 
 @contextlib.contextmanager
 def _nothing_written() -> Iterator[None]:
-    """These refusals of an update prove that nothing was written, and say so."""
+    """These refusals of an update or a delete prove that nothing was written, and say so."""
     try:
         yield
     except Refused as refused:
@@ -849,3 +857,24 @@ def _holds(found: Facts, held: Held, text: str, old: str, get: Get | None) -> bo
     with contextlib.suppress(Refused):
         return text_at(found.login, found.id, found.versions[0], get) == text
     return False
+
+
+@alone()
+@_nothing_written()
+def delete_kit(
+    held: Held,
+    home: Path,
+    find: Find = client_cli.find_command,
+    get: Get | None = None,
+) -> None:
+    """Delete the gist the page holds, once, after the checks of an update. Ends well only when
+    `gh` did: a gist that is not found, before or after, may be another account's now."""
+    binary = _gh(find, home)
+    ready_to_write(*_read_kit(binary, held.id, held.account, home, get), held)
+    ran = None
+    with contextlib.suppress(OSError):
+        ran = _run(binary, delete_command(held.id), b"", home, GH_SECONDS)
+    if ran is None:  # it did not start
+        raise Refused("no_answer", GH_NO_ANSWER)
+    if refused := failure(ran, DELETE_UNSURE):
+        raise refused

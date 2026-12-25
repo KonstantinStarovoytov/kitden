@@ -638,6 +638,35 @@ test('Enter held on New Kit does not clear the Kit, nor what a share left to say
   await it.press('kit:cancel');
 });
 
+test('Delete asks first, names the saved Kit, and sends one request for one press', async (t) => {
+  const it = await lintShared(t);
+  const unsure = 'Could not tell whether the Kit was deleted.';
+  const question = 'Delete “Team Kit” from GitHub? This cannot be undone.';
+  const asks = () => it.text().find((words) => words.startsWith('Delete “'));
+  const sent = () => it.sent.filter(([path]) => path === '/api/kits/mine/delete').length;
+  it.kit.remove();
+  assert.equal(asks(), question);
+  await it.press('kit:cancel');
+  assert.deepEqual([asks(), sent()], [undefined, 0]);
+  it.kit.session.setName('Other');
+  it.kit.remove();
+  assert.equal(asks(), `${question} Your changes here will be lost.`);
+  it.find('kit:delete').listeners.click({ detail: 2 }); // the second click of a double click
+  await it.settle();
+  assert.deepEqual([Boolean(asks()), sent()], [true, 0]);
+  it.answers['/api/kits/mine/delete'] = { refused: 502, detail: unsure, state: 'unsure' };
+  await it.press('kit:delete');
+  await it.settle();
+  assert.deepEqual([asks(), sent(), it.text().includes(unsure), it.kit.session.name], [undefined, 1, true, 'Other']);
+  // What was saved changes under the question: it was about another state.
+  it.kit.remove();
+  it.answers['/api/kits/mine/open'] = { ...it.answers['/api/kits/link'], text: 'FILE' };
+  await it.kit.saver.load();
+  await it.settle();
+  assert.deepEqual([asks(), sent()], [undefined, 1]);
+  await fileThere(it);
+});
+
 test('what a share left to say stands over Clear Kit alone too', async (t) => {
   const it = await readyToShare(t);
   await it.press('kits:link');

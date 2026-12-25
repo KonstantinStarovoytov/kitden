@@ -511,7 +511,8 @@ def test_compare_takes_text_only(recipient):
 
 ROUTES = ("/api/kits/export", "/api/kits/compare", "/api/kits/resolve")  # with a project
 OPEN, UPDATE = "/api/kits/mine/open", "/api/kits/mine/update"
-GUARDED = (*ROUTES, OPEN, UPDATE)
+DELETE = "/api/kits/mine/delete"
+GUARDED = (*ROUTES, OPEN, UPDATE, DELETE)
 
 
 def place_body(path: str, text: str) -> dict:
@@ -642,6 +643,7 @@ def raw_post(app, path: str, chunks, headers: dict[str, str]) -> tuple[int, int]
         (ROUTES[2], KIT_BODY),
         (OPEN, LINK_BODY),
         (UPDATE, KIT_BODY),
+        (DELETE, KIT_BODY),
     ],
 )
 def test_a_large_body_is_refused_before_it_is_read(recipient, path, limit):
@@ -2345,12 +2347,13 @@ def test_the_demo_runs_no_gh(tmp_path):
             link(page, MIXED),
             page.post(OPEN, json={"id": HELD["id"]}, headers=POST),
             page.post(UPDATE, json={**HELD, "text": MIXED, "name": "Code review"}, headers=POST),
+            page.post(DELETE, json=HELD, headers=POST),
         ):
             assert (made.status_code, made.json()) == (409, {"detail": KIT_OFFLINE})
     assert not any((script.parent / f).exists() for f in ("who-args", "args", "api-args"))
 
 
-# --- Update and Load from GitHub ---------------------------------------------------------------
+# --- Update, Load from GitHub and Delete -------------------------------------------------------
 
 HELD = {
     "account": 1001,
@@ -2391,8 +2394,9 @@ def sending(held: dict, text: str = NEWER_KIT, name: str = "Code review") -> dic
     return {**held, "text": text, "name": name}
 
 
-def test_update_and_open_take_exactly_their_fields(mine):
-    whole = {OPEN: {"id": mine.held["id"], "account": 1001}, UPDATE: sending(mine.held)}
+def test_each_route_of_a_shared_kit_takes_exactly_its_fields(mine):
+    opening = {"id": mine.held["id"], "account": 1001}
+    whole = {OPEN: opening, UPDATE: sending(mine.held), DELETE: mine.held}
     odd: dict[str, list] = {
         "id": [None, 7, "", "A" * 20, "a" * 19, "a" * 21, "a" * 20 + "\n", "../user", ["a" * 20]],
         "account": [None, True, 0, -1, 1.0, "1001", [1001]],
@@ -2502,6 +2506,26 @@ def test_update_and_open_answer_as_said(mine, tmp_path, monkeypatch, caplog):
     assert ask(OPEN, account=1001) == (409, account)
     assert ask() == (409, account)
     assert noise not in caplog.text
+
+
+def test_delete_answers_as_said(mine, monkeypatch):
+    github, held = mine.github, mine.held
+
+    def ask(**changed) -> tuple[int, dict]:
+        made = mine.post(DELETE, json={**held, **changed}, headers=POST)
+        return made.status_code, made.json()
+
+    changed = {"detail": "Changed on GitHub. Not updated.", "state": "changed"}
+    assert ask(revision="b" * 40) == (409, changed)
+    unsure = {"detail": "Could not tell whether the Kit was deleted.", "state": "unsure"}
+    github.fail("delete", err="zq-gh-noise")
+    assert ask() == (502, unsure)
+    with monkeypatch.context() as patch:  # an error nobody thought of
+        patch.setattr(kit_link, "facts", lambda *_: 1 / 0)
+        assert ask() == (502, unsure)
+    assert held["id"] in github.gists
+    assert ask() == (200, {"deleted": True})
+    assert github.gists == {}
 
 
 def test_without_gh_each_press_says_so(tmp_path, monkeypatch):

@@ -13,8 +13,8 @@
 //   (kit-saved.js savedKit), quiet (quietAsk), groups (kit-build.js
 //   Group[], or null while they are read), said (what the foot says of the last press), leave()
 //   (back to the shelf), clear() (drop the Kit), load() (read it from GitHub, after a question
-//   when something here is not sent), view (the session's last view; null once a change
-//   made it old), last (the last answer; it stays on screen, its buttons off, while a new one is
+//   when something here is not sent), remove() (ask, then delete its gist), view (the session's
+//   last view; null once a change made it old), last (the last answer; it stays on screen, its buttons off, while a new one is
 //   out), shown (the Details open, or null), moved (the items that are other ones since the rows were
 //   drawn: before -> now), marks (each item's mark, by its id: kit-build.js rowMark), differs
 //   (how this computer's copy differs from a kept item, by its id: kit-build.js differsWords), drawn,
@@ -31,7 +31,7 @@ import {
   NO_ITEMS, NO_NAME, OPEN_GITHUB, saveKit, SHARE_LINK, usableName,
 } from "./kit-share.js";
 import {
-  canLoad, canShareNew, canUpdate, COPY_COMMAND, COPY_LINK, footWords, HISTORY, LOAD, running, SHARE_NEW, UPDATE,
+  canDelete, canLoad, canShareNew, canUpdate, COPY_COMMAND, COPY_LINK, footWords, HISTORY, LOAD, running, SHARE_NEW, UPDATE,
   viewOf as savedView,
 } from "./kit-saved.js";
 import { KIT_WORDS, rowButton } from "./kit-draft.js";
@@ -86,7 +86,7 @@ const ready = (kit) => kit.session.kit !== null && !waits(kit);
 
 // A button that writes to GitHub: `run()`, while `can()`. A press counts only when the button was on
 // as it began, for the same gist, name and file; a double click or a held key counts once.
-function writeButton(kit, label, key, className, can, run) {
+export function writeButton(kit, label, key, className, can, run) {
   const { session, saver } = kit;
   const standsFor = () => (can() ? JSON.stringify([saver.saved?.id, saver.saved?.revision, session.named, session.kit]) : null);
   const node = button(label, (event) => {
@@ -115,11 +115,16 @@ export function away(label, key, href = "") {
 // "…" by Copy link: the ways to the Kit's gist. Gives the box and `turn(off)`.
 function moreMenu(kit) {
   const { saver } = kit;
-  const rows = () => [{ id: "github", label: OPEN_GITHUB, icon: null }, ...(canLoad(kit) ? [{ id: "load", label: LOAD, icon: null }] : [])];
+  const rows = () => [
+    { id: "github", label: OPEN_GITHUB, icon: null },
+    ...(canLoad(kit) ? [{ id: "load", label: LOAD, icon: null }] : []),
+    ...(canDelete(kit) ? [{ id: "delete", label: "Delete…", icon: null }] : []),
+  ];
   const pick = (id) => {
     if (kit.asked) return;
     if (id === "github") window.open(gistLink(saver.saved.link), "_blank", "noopener,noreferrer");
-    else if (canLoad(kit)) {
+    else if (id === "delete" && canDelete(kit)) kit.remove();
+    else if (id === "load" && canLoad(kit)) {
       kit.by = "kits:more";
       kit.load();
     }
@@ -173,7 +178,7 @@ function headNodes(kit) {
     // The two differ only when the page set the name: each letter typed goes to the session.
     if (name.value !== session.name) name.value = session.name;
     fit();
-    name.readOnly = kit.saver.busy === "load";
+    name.readOnly = kit.saver.holdsName;
     links.hidden = !kit.saver.saved;
     // Its buttons end over the Kit's column; a name with none has the page's width.
     head.classList.toggle("shared", !links.hidden);

@@ -2531,7 +2531,7 @@ def test_the_more_menu_by_keys(browser, linker):
         rows = page.get_by_role("option")
         active = page.locator("#main .where-option.active")
         press(page, more)
-        expect(rows).to_have_text(["Open on GitHub", "Load from GitHub"])
+        expect(rows).to_have_text(["Open on GitHub", "Load from GitHub", "Delete…"])
         expect(active).to_have_text("Open on GitHub")
         page.keyboard.press("ArrowDown")
         expect(active).to_have_text("Load from GitHub")
@@ -2562,10 +2562,56 @@ def test_the_more_menu_by_keys(browser, linker):
         page.keyboard.up("Enter")
         expect(rows.first).to_be_visible()
         assert asked == [gist]
-        page.keyboard.press("End")
+        page.keyboard.press("ArrowDown")
         page.keyboard.press("Space")
         expect(said(page)).to_be_hidden()
         expect(more).to_be_focused()
+
+
+def test_a_shared_kit_is_deleted_only_after_a_question(browser, linker):
+    github = linker.github
+    name = "W" * 60
+    with clipboard_tab(browser, linker.url) as page:
+        build(page, "review")
+        key(page, "kits:name").fill(name)
+        share(page).click()
+        expect(said(page)).to_have_text("Link copied")
+        more = key(page, "kits:more")
+        cancel = question(page).get_by_role("button", name="Cancel")
+
+        def last_row() -> None:
+            page.keyboard.press("Enter")
+            expect(page.get_by_role("option").first).to_be_visible()
+            page.keyboard.press("End")
+            expect(page.locator("#main .where-option.active")).to_have_text("Delete…")
+
+        expect(download(page)).to_be_enabled()
+        github.forget_runs()
+        more.focus()
+        last_row()
+        for _ in range(5):
+            page.keyboard.down("Enter")
+            page.wait_for_timeout(50)
+        page.keyboard.up("Enter")
+        words = f"Delete “{name}” from GitHub? This cannot be undone."
+        expect(question(page).locator("strong")).to_have_text(words)
+        expect(cancel).to_be_focused()
+        for width in (390, 1280):
+            page.set_viewport_size({"width": width, "height": 844})
+            fits(page)
+        page.keyboard.press("Enter")
+        expect(question(page)).to_have_count(0)
+        expect(more).to_be_focused()
+        assert github.names == []
+        last_row()
+        page.keyboard.press("Enter")
+        expect(cancel).to_be_focused()
+        page.keyboard.press(tab_key(page).replace("Tab", "Shift+Tab"))
+        page.keyboard.press("Enter")
+        expect(page.locator("#dock .toast")).to_have_text("Deleted")
+        expect(key(page, "kits:new")).to_be_focused()
+        expect(key(page, "kits:resume")).to_have_count(0)
+        assert github.gists == {} and page.refused == []
 
 
 def test_each_way_out_is_pressed_once(browser, linker):

@@ -19,8 +19,8 @@ import { $, $$, button, el, icon, pageWaits, plural, reportError, withFocusKey }
 import { NO_ITEMS, NOT_LISTED, nameSeed, NO_NAME, OPEN_GITHUB, shareSession } from "./kit-share.js";
 import { askLine, KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
 import { buildGroups, current, localRows, quietAsk, shelfCards } from "./kit-build.js";
-import { CHANGES_LOST, compareKept, hasUnsent, kitDate, LOAD, savedKit } from "./kit-saved.js";
-import { away, drawBuilder, keptAt, keptKey, NEW_KIT, showView, updateBuilder } from "./kits-builder.js";
+import { canDelete, CHANGES_LOST, compareKept, hasUnsent, kitDate, LOAD, savedKit } from "./kit-saved.js";
+import { away, drawBuilder, keptAt, keptKey, NEW_KIT, showView, updateBuilder, writeButton } from "./kits-builder.js";
 import { closeCatalog, closeRow } from "./kits-details.js";
 import { comparedAgain, drawOpened, dropOpened, openedKit, readOpened, syncOpened } from "./kits-opened.js";
 import { CHOOSE_PROJECT, clientPill, clientsHere, fileInput, OPEN_KIT, OPEN_LINK, readKitFile, startProject, TRY_AGAIN } from "./kits.js";
@@ -30,7 +30,7 @@ import { openerMoved } from "./panel.js";
 import { banner } from "./parts.js";
 import { afterPress, pressesOnce } from "./press.js";
 import { data, freshness, onRead, onReadStart, render, retry, scan, state, switchProject } from "./store.js";
-import { say } from "./toast.js";
+import { say, toast } from "./toast.js";
 
 const TITLE = "Kits";
 const FROM_SKILLS = "From your skills";
@@ -141,6 +141,7 @@ function showScreen(next) {
 let waiting = null;
 // A question about the Kit in work, in the place of its rows (askInPlace), or null.
 let asking = null;
+let askedOf = null; // what was saved of the Kit then (kit-saved.js `saved`)
 // The page asked by itself (another project was picked), and said so once.
 let asked = false;
 
@@ -228,6 +229,7 @@ function showSaved(kit) {
 function runEnded(kit) {
   if (kit !== draft) return;
   if (kit.session.kit === null && current(kit.view)) kit.view = null;
+  if (asking && askedOf !== kit.saver.saved) asking = null; // it asked about another state
   letGo();
   updateBuilder(kit);
   afterPress(() => {
@@ -249,7 +251,7 @@ function startKit(id) {
     afterClear();
     return;
   }
-  const kit = { project, client, groups: null, local: groupsNow(project), leave: leaveToShelf, clear: clearKit, load: loadKit, asked: false, by: null, comparing: null, view: null, last: null, shown: null, differs: new Map(), moved: new Map(), drawn: null, built: null };
+  const kit = { project, client, groups: null, local: groupsNow(project), leave: leaveToShelf, clear: clearKit, load: loadKit, remove: deleteKit, asked: false, by: null, comparing: null, view: null, last: null, shown: null, differs: new Map(), moved: new Map(), drawn: null, built: null };
   const show = (view) => {
     showView(kit, view);
     showNote(kit);
@@ -303,41 +305,65 @@ function clearFirst(next) {
   focusOn("kit:switch");
 }
 
-// Ask `words` in the place of the rows; `buttons` answer it. The last, Cancel, gets the focus: a held
-// Enter must not say yes.
-function askInPlace(words, buttons) {
-  asking = askLine(words, buttons);
-  render();
-  buttons.at(-1).focus({ preventScroll: true });
-}
-
-// Load from GitHub: what is there takes the place of what is here, once it was read. It asks first only
-// when something here is not sent.
-function loadKit() {
-  const kit = draft;
+// Ask `words` in the place of the rows. `confirm(back)` makes the button that says yes; `back` shows the
+// Kit again, the focus on what asked, as Cancel does. Cancel has the focus: a held Enter must not say
+// yes.
+function askInPlace(words, confirm) {
   const from = document.activeElement?.dataset?.focus;
-  const read = () => {
-    kit.said = "";
-    kit.saver.load().catch(reportError);
-  };
-  if (!hasUnsent(kit)) return read();
-  // Back to the Kit, and to what asked.
   const back = () => {
     asking = null;
     render();
     focusOn(from);
     if (document.activeElement === document.body) focusOn("kits:more");
   };
-  const yes = button(LOAD, (event) => {
-    if (event.detail > 1) return; // of a double click on what asked
-    back();
-    read();
-  });
-  yes.dataset.focus = "kit:load";
   const cancel = button(KIT_WORDS.cancel, back, "btn ghost small");
   cancel.dataset.focus = "kit:cancel";
   pressesOnce(cancel);
-  return askInPlace(CHANGES_LOST, [yes, cancel]);
+  asking = askLine(words, [confirm(back), cancel]);
+  askedOf = draft.saver.saved;
+  render();
+  cancel.focus({ preventScroll: true });
+}
+
+// Load from GitHub: what is there takes the place of what is here, once it was read. It asks first only
+// when something here is not sent.
+function loadKit() {
+  const kit = draft;
+  const read = () => {
+    kit.said = "";
+    kit.saver.load().catch(reportError);
+  };
+  if (!hasUnsent(kit)) return read();
+  return askInPlace(CHANGES_LOST, (back) => {
+    const yes = button(LOAD, (event) => {
+      if (event.detail > 1) return; // of a double click on what asked
+      back();
+      read();
+    });
+    yes.dataset.focus = "kit:load";
+    return yes;
+  });
+}
+
+// Delete…: the gist goes after a yes, and the Kit with it. Any other end keeps the Kit.
+function deleteKit() {
+  const kit = draft;
+  const lost = hasUnsent(kit) ? ` ${CHANGES_LOST}` : "";
+  askInPlace(`Delete “${kit.saver.saved.name || NO_NAME}” from GitHub? This cannot be undone.${lost}`, (back) => (
+    writeButton(kit, "Delete", "kit:delete", "btn small", () => canDelete(kit), async () => {
+      back();
+      if (await kit.saver.remove()) afterPress(() => dropDeleted(kit));
+    })
+  ));
+}
+
+function dropDeleted(kit) {
+  if (kit !== draft) return;
+  waiting = null; // another press may have asked about this Kit meanwhile
+  dropKit();
+  if (state.view === "kits" && !opened) render();
+  toast("Deleted", null, { ok: true });
+  focusOn("kits:new");
 }
 
 // Why the Kit cannot go on here: "lost" (its project or client is not listed any more), "project"

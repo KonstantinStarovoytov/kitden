@@ -317,7 +317,9 @@ reason on its row.
 
 A press on **Load from GitHub** or **Share as new** keeps its button there, busy, until the answer.
 **Load from GitHub** asks "Your changes here will be lost." in the place of the rows when something
-is not sent; **Cancel** has the focus, and gives it back. The title is held and dim while it reads.
+is not sent; **Cancel** has the focus, and gives it back. **Delete…** in "…" always asks, the same
+way: "Delete “Team Kit” from GitHub? This cannot be undone.", and that sentence after it when
+something is not sent. The title is held and dim while either runs.
 While a question, or **Clear Kit** alone, stands in the place of the rows, **Copy link** and "…" are
 off. An open catalog closes when a press that reaches GitHub begins.
 

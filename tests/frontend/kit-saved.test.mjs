@@ -129,6 +129,7 @@ test('the words are the pinned ones, and the server has the same', () => {
     KIT_CHANGED_THERE: 'Changed on GitHub. Not updated.',
     GH_NO_ANSWER: 'GitHub did not answer.',
     CANNOT_SEND: 'One item cannot be sent. Take it out.',
+    DELETE_UNSURE: 'Could not tell whether the Kit was deleted.',
   };
   for (const [name, said] of Object.entries(words)) {
     assert.equal(W[name], said);
@@ -978,6 +979,38 @@ test('a page that throws as the items move does not lose what was made', async (
   answer = gist(R1, { name: 'Theirs', description: 'Kitden Kit: Theirs', text: 'THERE' });
   await assert.rejects(saver.load(), /drawn wrong/);
   assert.deepEqual([saver.saved.revision, saver.saved.text, session.name, saver.paused, ended], [R1, 'THERE', 'Theirs', false, 3]);
+});
+
+test('a delete sends what was saved, and only "deleted: true" is a success', async () => {
+  const it = await shared(['a']);
+  await it.add('b');
+  await it.rename('Other');
+  const before = [it.saver.saved, it.session.items, it.session.name];
+  for (const [answer, words] of [
+    [null, W.DELETE_UNSURE], [ok({}), W.DELETE_UNSURE], [ok({ deleted: false }), W.DELETE_UNSURE], [ok(it.kit({ text: it.saver.saved.text })), W.DELETE_UNSURE],
+    [no('unsure', W.DELETE_UNSURE), W.DELETE_UNSURE], [no('changed', W.KIT_CHANGED_THERE), W.KIT_CHANGED_THERE],
+  ]) {
+    const done = it.saver.remove();
+    assert.deepEqual([last(it).url, last(it).body], ['mine/delete', { account: 1, id: ID, revision: R1, description: 'Kitden Kit: Team' }]);
+    // Nothing changes while it is out, the name neither.
+    it.session.setName('Typed');
+    it.session.remove('s-a');
+    await it.reply(answer);
+    assert.deepEqual([await done, it.view().message, it.saver.paused], [false, words, false]);
+    assert.deepEqual([it.saver.saved, it.session.items, it.session.name], before);
+  }
+  const done = it.saver.remove();
+  await it.reply(ok({ deleted: true }));
+  assert.equal(await done, true);
+});
+
+test('a delete answer after the Kit went says nothing', async () => {
+  const it = await shared(['a']);
+  const done = it.saver.remove();
+  it.saver.drop();
+  const [views, ended] = [it.views.length, it.ended];
+  await it.reply(ok({ deleted: true }));
+  assert.deepEqual([await done, it.views.length, it.ended], [false, views, ended]);
 });
 
 test('a Kit that goes during a run lets its session go', async () => {

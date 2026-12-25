@@ -215,6 +215,8 @@ nothing from it.
   `gist.githubusercontent.com` for its file, with no sign-in.
   **Load from GitHub** only reads the same. GitHub keeps the earlier versions. Nothing of it is written to
   disk or logged. Never in the demo.
+- When you press **Delete** on a Kit you shared, and again in its question, Kitden makes the same
+  reads, then runs your `gh`, as you, to remove the gist.
 - When you open a Kit link, Kitden asks `gist.githubusercontent.com` for that gist's
   `kitden-kit.json`, with no sign-in. The request carries the gist's user name, id and revision
   only. If you open it with `kitden open <link>`, your shell history keeps that command, and
