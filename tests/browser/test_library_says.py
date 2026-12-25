@@ -133,7 +133,7 @@ def test_a_review_the_list_shows_is_amber_on_the_map(page, demo):
 
 
 def test_a_warning_is_said_once_wherever_details_open(page, demo):
-    page.evaluate(f"location.hash = '#library?kind=skill&view=list&sel=skill:{NAME}'")
+    page.evaluate(f"location.hash = '#library?sel=skill:{NAME}'")
     opened(page, NAME)
     one_warning(page)
     close(page)

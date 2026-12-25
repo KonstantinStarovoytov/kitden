@@ -96,7 +96,7 @@ def follow(page, to: str) -> None:
 
 def on_map(sel: str = "", **more: str) -> str:
     words = [*(f"{key}={value}" for key, value in more.items()), *([f"sel={sel}"] if sel else [])]
-    return "&".join(["#library?view=map", *words])
+    return f"#library?{'&'.join(words)}" if words else "#library"
 
 
 def opened(page, name: str) -> None:

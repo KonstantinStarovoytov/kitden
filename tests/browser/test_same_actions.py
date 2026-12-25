@@ -47,12 +47,12 @@ def apply(page, demo, done: int) -> None:
 
 def test_a_skill_turned_off_in_the_library_turns_on_and_takes_name_only_there(page, demo):
     open_context(page)
-    details = library(page, "skill:brandkit", kind="skill")
+    details = library(page, "skill:brandkit")
     switch = state_switch(details, "Claude Code · all projects")
     expect(switch.get_by_role("button")).to_have_text(["On", "Name only", "Off"])
     switch.get_by_role("button", name="Off").click()
     apply(page, demo, 1)
-    details = library(page, "skill:brandkit", kind="skill")
+    details = library(page, "skill:brandkit")
     switch = state_switch(details, "Claude Code · all projects")
     expect(switch.get_by_role("button", name="Off")).to_have_attribute("aria-pressed", "true")
     expect(details).to_contain_text("Off in Claude Code")
@@ -71,7 +71,7 @@ def test_a_codex_skill_that_is_off_turns_on_from_context_and_the_library(page, d
     expect(switch.get_by_role("button")).to_have_text(["On", "Off"])
     expect(details).to_contain_text("Codex has no Name only setting.")
     # The Library has the same switch, in the same state.
-    library_details = library(page, "skill:code-review", kind="skill")
+    library_details = library(page, "skill:code-review")
     library_switch = state_switch(library_details, "Codex · all projects")
     expect(library_switch.get_by_role("button", name="Off")).to_have_attribute(
         "aria-pressed", "true"
@@ -128,8 +128,7 @@ def test_where_a_client_has_no_switch_the_page_says_so_there(page, demo):
     expect(details).to_contain_text("disable-model-invocation: true")
     # A hook in the Library.
     page.keyboard.press("Escape")
-    page.evaluate("location.hash = '#library?kind=plugin&view=list'")
-    page.locator(".tg-row", has_text="PreToolUse").first.get_by_role("gridcell").first.click()
+    page.evaluate("location.hash = '#library?sel=hook:PreToolUse%3A%20Bash'")
     expect(details).to_contain_text("Kitden only shows hooks")
     # A Claude Code server outside the gateway.
     page.keyboard.press("Escape")

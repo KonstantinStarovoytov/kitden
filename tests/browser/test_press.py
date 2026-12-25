@@ -5,8 +5,8 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.browser.conftest import origin, wait_until
+from tests.browser.test_library_address import settled
 from tests.browser.test_page_change import SET_HASH, change_is_over
-from tests.browser.test_task_menu import settled
 
 pytestmark = pytest.mark.browser
 
@@ -15,7 +15,10 @@ ADD = '#main [data-focus="add:plugins"]'
 
 @pytest.mark.parametrize("read", ["library-list", "library-map", "overview"])
 def test_a_read_that_ends_during_a_press_draws_after_the_click(page, demo, read):
-    settled(page, "#library?kind=plugin&view=list")
+    page.evaluate("location.hash = '#library'")
+    add = page.locator(ADD)
+    expect(add).to_be_visible()
+    settled(page)
     projects = page.request.get(f"{origin(demo)}/api/projects").json()
     atlas = next(p["id"] for p in projects if p["path"].endswith("/work/atlas"))
     held: list = []
@@ -24,12 +27,11 @@ def test_a_read_that_ends_during_a_press_draws_after_the_click(page, demo, read)
         f"**/api/{read}?*",
         lambda route: held.append(route) if holding else route.continue_(),
     )
-    page.evaluate(f"location.hash = '#library?kind=plugin&view=list&project={atlas}'")
+    page.evaluate(f"location.hash = '#library?project={atlas}'")
     expect(page.locator("#where-picked")).to_have_text("atlas")
     # The other reads end and draw; the held one is all that is left.
     page.wait_for_timeout(1000)
     assert held
-    add = page.locator(ADD)
     add.evaluate("n => { n.dataset.old = '1'; }")
     add.hover()
     page.mouse.down()

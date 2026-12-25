@@ -40,7 +40,7 @@ def test_a_skill_has_one_details_panel_on_context_and_in_the_library(page, demo)
     # Context adds its facts: the description's size.
     expect(details).to_contain_text("Size")
     on_context = actions(details)
-    library_details = library(page, "skill:brandkit", kind="skill")
+    library_details = library(page, "skill:brandkit")
     expect(library_details).to_contain_text("brandkit")
     assert on_context == actions(library_details)
     assert "Turn off in some projects…" in on_context

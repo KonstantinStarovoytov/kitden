@@ -15,7 +15,6 @@ from playwright.sync_api import expect
 from kitden.demo.sample import PUBLIC_SKILL
 from kitden.kits import KitSkill, parse_kit
 from tests.browser.conftest import new_tab
-from tests.browser.test_kit_draft import before_start, press
 from tests.browser.test_kits import (
     EXPORT,
     GIST_LINK,
@@ -45,8 +44,20 @@ from tests.unit.test_kit_sources import (
 
 pytestmark = pytest.mark.browser
 
-# Fixtures: the example skills; sandbox A with a fake gh; sandbox A with more skills of its own.
-__all__ = ["before_start", "linker", "mixed"]
+# Fixtures: sandbox A with a fake gh; sandbox A with more skills of its own.
+__all__ = ["linker", "mixed"]
+
+EXAMPLE = (
+    "frontend-design",
+    "a11y-check",
+    "ui-review",
+    "design-tokens",
+    "pr-review",
+    "test-plan",
+    "webapp-testing",
+    "write-docs",
+    "changelog",
+)
 
 LIST = "**/api/library-list?*"
 MAP = "**/api/library-map?*"
@@ -83,6 +94,22 @@ def kits_tab(browser, site, refusals: tuple[int, ...] = (), says: tuple = ()):
 def page(browser, demo):
     with kits_tab(browser, demo) as tab:
         yield tab
+
+
+@pytest.fixture
+def before_start():
+    def add(home) -> None:
+        for name in EXAMPLE:
+            skill = home / ".claude/skills" / name / "SKILL.md"
+            skill.parent.mkdir(parents=True, exist_ok=True)
+            skill.write_text(f"---\nname: {name}\ndescription: The {name} skill.\n---\n")
+
+    return add
+
+
+def press(page, locator) -> None:
+    locator.focus()
+    page.keyboard.press("Enter")
 
 
 def project_id(page, name: str) -> str:

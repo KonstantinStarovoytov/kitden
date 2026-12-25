@@ -180,7 +180,7 @@ How to read it:
 
 </details>
 <details>
-<summary>O9. The Library row counts the same copies the Overview card counts</summary>
+<summary>O9. The skill's Details in the Library count the same copies the Overview card counts</summary>
 
 **Why:** two pages would give different numbers for the same skill<br>
 **Test:** `test_numbers.py::test_the_library_counts_the_copies_the_overview_counts`<br>
@@ -190,7 +190,7 @@ How to read it:
 |---|---|---|
 | 1 | Setup: the medium sample with dup-skill in ~/.claude/skills and ~/.cursor/skills | — |
 | 2 | Open the Overview; press **Keep one…** on the dup-skill card | The card says "Two copies" |
-| 3 | Open the Library's List | The dup-skill row says "Cursor loads it twice" |
+| 3 | Open the Library's map with dup-skill picked | Details say "Cursor loads it twice" |
 
 </details>
 
@@ -278,9 +278,9 @@ How to read it:
 <summary><b>One state on every tab</b> · 3</summary>
 
 <details>
-<summary>E1. A change waiting in the tray is marked on every list row and map card</summary>
+<summary>E1. A change waiting in the tray is marked on the Library's map card and on the Gateway's row and card</summary>
 
-**Why:** A person would not see which items a pending change touches when they switch between list and map or tabs.<br>
+**Why:** A person would not see which items a pending change touches when they switch between tabs, or between the Gateway's list and map.<br>
 **Test:** `test_one_state.py::test_a_waiting_change_is_marked_on_every_row_and_card`<br>
 **Browsers:** all three, every night
 
@@ -288,15 +288,15 @@ How to read it:
 |---|---|---|
 | 1 | Setup: Codex's browser plugin is off in atlas's config; website's settings set the skill list share to 1.5%; atlas's local settings set release-notes to Name only | — |
 | 2 | In the Library, open **demo-market**, superpowers' Details, click **Turn off for all projects…** | The tray mentions "superpowers" |
-| 3 | Show the Library plugins as a list, then as a map | The superpowers row says "in preview"; the superpowers card on the map says "in preview" |
+| 3 | Look at the superpowers card on the Library's map | It says "in preview" |
 | 4 | Click **Cancel** in the tray; on the Gateway list open files' Details and click the delete_file tool switch | The tray mentions "delete_file" |
 | 5 | Press Escape; then show the Gateway as a map | The files row says "in preview"; the files card on the map says "in preview" |
 
 </details>
 <details>
-<summary>E2. Adds, moves and every client a change reaches are marked as in preview</summary>
+<summary>E2. A switch, an add and a move are marked as in preview</summary>
 
-**Why:** A person would not see that a pending change also reaches Cursor, or that an add or move is still waiting.<br>
+**Why:** A person would not see that an add or a move is still waiting.<br>
 **Test:** `test_one_state.py::test_adds_moves_and_every_client_a_change_reaches_are_marked`<br>
 **Browsers:** all three, every night
 
@@ -304,8 +304,8 @@ How to read it:
 |---|---|---|
 | 1 | Setup: Codex's browser plugin is off in atlas's config; website's settings set the skill list share to 1.5%; atlas's local settings set release-notes to Name only | — |
 | 2 | In the Library, open **demo-market**, superpowers' Details, click **Turn off for all projects…** | The tray mentions "superpowers" |
-| 3 | Show the Library plugins list, then the skills list | In both, the superpowers row has 2 waiting marks (Claude Code and Cursor cells) |
-| 4 | Click **Cancel**; click **Add brandkit to Codex** | The tray mentions "brandkit"; the brandkit row says "in preview" |
+| 3 | Look at the superpowers card on the Library's map | It says "in preview" |
+| 4 | Click **Cancel**; open brandkit's Details, click **Add to Codex…**, tick **Codex** | The tray mentions "brandkit"; the brandkit card on the map says "Preview · Codex" |
 | 5 | Open **Context** and click the **Codex** card | **Codex** is pressed; the page says "Added · in preview" |
 | 6 | Click **Cancel**; on the Gateway list click **Move in…** on the analytics row, then press Escape | The tray mentions "analytics"; the analytics row says "in preview" |
 
@@ -321,7 +321,7 @@ How to read it:
 |---|---|---|
 | 1 | Setup: Codex's code-review skill is off; atlas's local settings turn superpowers off | — |
 | 2 | Open **Context**, click the **Cursor** card, then the ui-polish pill | Details say "Cursor has no switch to turn off one skill." and "disable-model-invocation: true" |
-| 3 | Press Escape; in the Library plugins list open the PreToolUse hook row | Details say "Kitden only shows hooks" |
+| 3 | Press Escape; open the Library's map with the PreToolUse: Bash hook picked | Details say "Kitden only shows hooks" |
 | 4 | Press Escape; on the Gateway list click the github row | Details say "Kitden has no switch to turn it off in Claude Code" |
 
 </details>
@@ -497,7 +497,7 @@ How to read it:
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Open the Library's List and pick the project atlas, with one read held: the List's rows, the map or the Overview (one run each) | — |
+| 1 | Open the Library's map and pick the project atlas, with one read held: the Library's rows, the map or the Overview (one run each) | — |
 | 2 | Hold the mouse button down on **+ Add** and let the read end | The button is still the same one |
 | 3 | Release the mouse button | The Add a plugin or skill panel opens; then the page draws with the new data |
 
@@ -527,7 +527,7 @@ How to read it:
 
 ## Library
 
-117 cases with a test · 8 with no test yet.
+116 cases with a test · 8 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -541,7 +541,7 @@ How to read it:
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Open Context; then the Library's plugin list with superpowers picked | Details show "superpowers" and "In Claude Code's skill list: 2 skills · " |
+| 1 | Open Context; then the Library's map with superpowers picked | Details show "superpowers" and "In Claude Code's skill list: 2 skills · " |
 | 2 | Press **Show in Context** | Context opens; the superpowers group is open and its toggle has focus |
 | 3 | Press the group's name (**superpowers: Details in the Library**) | The Library's map opens; the superpowers card is selected; Details show "superpowers" |
 
@@ -555,7 +555,7 @@ How to read it:
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Open Context; then the Library with brainstorming picked | Details show "brainstorming" and "Sends its description (N characters) in Claude Code's skill list." |
+| 1 | Open Context; then the Library's map with superpowers' brainstorming picked | Details show "brainstorming" and "Sends its description (N characters) in Claude Code's skill list." |
 | 2 | Press **Show in Context** | Context opens; the superpowers group's toggle has focus |
 
 </details>
@@ -569,11 +569,11 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: a newer Codex chat only; skill qdrant with hybrid-search inside its folder | — |
-| 2 | Open the Library and press **List** | hybrid-search has a row of its own |
-| 3 | Click the qdrant row; press **Remove from Codex** in Details | The Changes tray says "Remove qdrant from" |
+| 2 | Open the Library's map with qdrant picked | qdrant and hybrid-search have a card each |
+| 3 | Press **Remove from Codex** in Details | The Changes tray says "Remove qdrant from" |
 | 4 | Press **Show changes** | Details say "This also removes hybrid-search, which is inside this folder." |
-| 5 | Press **Apply** | The qdrant folder is gone; the qdrant and hybrid-search rows are gone |
-| 6 | Press **Undo** | The change is "undone"; hybrid-search's file is back; its row is back |
+| 5 | Press **Apply** | The qdrant folder is gone; the qdrant and hybrid-search cards are gone |
+| 6 | Press **Undo** | The change is "undone"; hybrid-search's file is back; both cards are back |
 
 </details>
 
@@ -592,8 +592,8 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: cxproj and cxplain in both Codex skill folders; atlas's Codex config names cxproj's first copy | — |
-| 2 | Press Escape; open the Library's skill list with cxproj picked | Details show "cxproj"; **Copies in Codex** lists 2 copies; no **Keep this one…** button |
-| 3 | Press Escape; open the Library's skill list with cxplain picked | Details show "cxplain"; **Copies in Codex** lists 2 copies; 2 **Keep this one…** buttons |
+| 2 | Press Escape; open the Library's map with cxproj picked | Details show "cxproj"; **Copies in Codex** lists 2 copies; no **Keep this one…** button |
+| 3 | Press Escape; open the Library's map with cxplain picked | Details show "cxplain"; **Copies in Codex** lists 2 copies; 2 **Keep this one…** buttons |
 
 </details>
 <details>
@@ -606,7 +606,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: brainstorming in Claude Code's and Cursor's skill folders beside superpowers' copy; px in ~/.agents/skills and in atlas's own skills | — |
-| 2 | Open the Library's skill list; click the brainstorming row that says "twice" | **Copies in Cursor** has one **Keep this one…**; **Copies in Claude Code** lists 2 copies, says "a plugin's" and has no **Keep this one…** |
+| 2 | Open the Library's map with brainstorming picked | **Copies in Cursor** has one **Keep this one…**; **Copies in Claude Code** lists 2 copies, says "a plugin's" and has no **Keep this one…** |
 
 </details>
 <details>
@@ -619,7 +619,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: brainstorming in Claude Code's and Cursor's skill folders beside superpowers' copy; px in ~/.agents/skills and in atlas's own skills | — |
-| 2 | Open the Library's skill list with atlas and px picked | **Copies in Codex** lists 2 copies; no **Keep this one…** |
+| 2 | Open the Library's map with atlas and px picked | **Copies in Codex** lists 2 copies; no **Keep this one…** |
 
 </details>
 <details>
@@ -632,7 +632,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: brainstorming in Claude Code's and Cursor's skill folders beside superpowers' copy; px in ~/.agents/skills and in atlas's own skills | — |
-| 2 | Open the Library's skill list; click the brainstorming row that says "twice" | — |
+| 2 | Open the Library's map with brainstorming picked | — |
 | 3 | Press **More** in Details, then **Remove from Claude Code…** | The Changes tray says "Remove brainstorming from Claude Code" and "Claude Code: None in website."; it does not say "Claude Code: Loads once" |
 | 4 | Press **Show changes** | The **Review change** panel says "Claude Code still loads another copy of brainstorming, but none in website." |
 
@@ -647,7 +647,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: brainstorming in Claude Code's and Cursor's skill folders beside superpowers' copy; px in ~/.agents/skills and in atlas's own skills | — |
-| 2 | Open the Library's skill list with atlas and px picked | **Copies in Codex** says "atlas's own"; Details say "To remove the copy all projects load, pick All projects." and "Codex loads a copy from atlas." |
+| 2 | Open the Library's map with atlas and px picked | **Copies in Codex** says "atlas's own"; Details say "To remove the copy all projects load, pick All projects." and "Codex loads a copy from atlas." |
 
 </details>
 <details>
@@ -660,7 +660,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: brainstorming in Claude Code's and Cursor's skill folders beside superpowers' copy; px in ~/.agents/skills and in atlas's own skills | — |
-| 2 | Open the Library's skill list with px picked; press **Remove from Codex…** | The Changes tray says "Remove px from Codex and Cursor for all projects" and "Codex and Cursor: Removed, except in atlas." |
+| 2 | Open the Library's map with px picked; press **Remove from Codex…** | The Changes tray says "Remove px from Codex and Cursor for all projects" and "Codex and Cursor: Removed, except in atlas." |
 | 3 | Press **Show changes** | The **Review change** panel says "Codex still loads another copy of px in atlas." and "Cursor still loads another copy of px in atlas." |
 | 4 | Press **Apply** | The tray says "Removed px from Codex and Cursor for all projects"; ~/.agents/skills/px is gone; atlas's own px is still there |
 
@@ -675,7 +675,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: brainstorming in Claude Code's and Cursor's skill folders beside superpowers' copy; px in ~/.agents/skills and in atlas's own skills | — |
-| 2 | Open the Library's skill list with px picked | **Remove from Codex…** shows in Details |
+| 2 | Open the Library's map with px picked | **Remove from Codex…** shows in Details |
 | 3 | Setup: hold back the page's Context reads; press **Remove from Codex…** | The page starts a Context read; the Changes tray says "Codex and Cursor: Removed, except in atlas." |
 | 4 | Press **Show changes** | The **Review change** panel says "Codex still loads another copy of px in atlas." |
 | 5 | Setup: let the held reads go and wait until the page has drawn | The **Review change** panel still says "Codex still loads another copy of px in atlas." |
@@ -766,9 +766,9 @@ How to read it:
 |---|---|---|
 | 1 | Setup: Codex's browser plugin is off in atlas's config; website's settings set the skill list share to 1.5%; atlas's local settings set release-notes to Name only | — |
 | 2 | Open **Context** | The **Skill list limit** handle shows |
-| 3 | In the Library skills list, open the Details of ui-polish (a Cursor skill) | Details show "ui-polish"; they do not mention a "skill list" |
+| 3 | In the Library, open the Details of ui-polish (a Cursor skill) | Details show "ui-polish"; they do not mention a "skill list" |
 | 4 | Open **Context** for the project website (no chat of its own) | The page says "Last chat · Oct 1 · in atlas" |
-| 5 | In the Library skills list for website, open brandkit's Details | Details show "brandkit" and "Shows only its name in Claude Code's skill list." |
+| 5 | In the Library for website, open brandkit's Details | Details show "brandkit" and "Shows only its name in Claude Code's skill list." |
 
 </details>
 <details>
@@ -782,8 +782,8 @@ How to read it:
 |---|---|---|
 | 1 | Setup: same sample changes as the case above | — |
 | 2 | Open **Context** and read the superpowers group's line | The **Skill list limit** handle shows; the line starts with "2 skills" |
-| 3 | Open superpowers' Details in the Library plugins list | Details say "In Claude Code's skill list: <the same line>." |
-| 4 | Open brainstorming's Details in the Library | Details say "Sends its description (186 characters)" |
+| 3 | Open superpowers' Details in the Library | Details say "In Claude Code's skill list: <the same line>." |
+| 4 | Open the Details of superpowers' brainstorming in the Library | Details say "Sends its description (186 characters)" |
 
 </details>
 <details>
@@ -798,7 +798,7 @@ How to read it:
 | 1 | Setup: same sample changes as the case above | — |
 | 2 | Open **Context** | The **Skill list limit** handle shows |
 | 3 | In the Library, open **demo-market**, superpowers' Details, click **Turn off for all projects…**, then **Apply** in the tray | **Undo** shows |
-| 4 | Open superpowers' Details in the Library plugins list | Details say "In Claude Code's skill list: Off" |
+| 4 | Open superpowers' Details in the Library | Details say "In Claude Code's skill list: Off" |
 | 5 | Click **Undo**, then open superpowers' Details again | The change is recorded as undone; Details say "In Claude Code's skill list: 2 skills"; no "Off" |
 
 </details>
@@ -812,7 +812,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: Codex's browser plugin is off in atlas's config (and the other sample changes as above) | — |
-| 2 | In the Library plugins list for project atlas, open browser's Details | **Turn on in this project…** shows; Details say "Codex's setting for this comes from atlas's shared settings."; no "None yet" |
+| 2 | In the Library for project atlas, open browser's Details | **Turn on in this project…** shows; Details say "Codex's setting for this comes from atlas's shared settings."; no "None yet" |
 
 </details>
 <details>
@@ -825,7 +825,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: atlas's local settings set release-notes to Name only (and the other sample changes as above) | — |
-| 2 | In the Library skills list for project atlas, open release-notes' Details | Details say "Name only in Claude Code"; the row's Claude Code cell says "Name only" |
+| 2 | In the Library for project atlas, open release-notes' Details | Details say "Name only in Claude Code" |
 
 </details>
 <details>
@@ -838,7 +838,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: Codex's code-review skill is off in config.toml; atlas's local settings turn superpowers off | — |
-| 2 | Open **Context**, then brandkit's Details in the Library skills list | The **Skill list limit** handle shows; the "Claude Code · all projects" switch has **On**, **Name only**, **Off** |
+| 2 | Open **Context**, then brandkit's Details in the Library | The **Skill list limit** handle shows; the "Claude Code · all projects" switch has **On**, **Name only**, **Off** |
 | 3 | Click **Off**, then **Apply** | 1 change is recorded; **Undo** shows in the tray |
 | 4 | Open brandkit's Details again | **Off** is pressed; Details say "Off in Claude Code" |
 | 5 | Click **On**, then **Apply** | 2 changes are recorded; **Undo** shows; Claude Code's settings.json no longer mentions brandkit |
@@ -894,7 +894,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with the skill duo in ~/.claude/skills and ~/.cursor/skills | — |
-| 2 | Open the Library skill list with duo picked | **Copies in Cursor** lists .claude/skills; there is at least one **Keep this one…** button |
+| 2 | Open the Library's map with duo picked | **Copies in Cursor** lists .claude/skills; there is at least one **Keep this one…** button |
 | 3 | Setup: duo's folder is moved out of ~/.claude/skills | The Details no longer mention .claude/skills; no **Keep this one…** button; the heading duo is still shown |
 
 </details>
@@ -908,7 +908,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with the skill duo in ~/.claude/skills and ~/.cursor/skills | — |
-| 2 | Open the Library skill list with duo picked | **Copies in Cursor** lists .claude/skills |
+| 2 | Open the Library's map with duo picked | **Copies in Cursor** lists .claude/skills |
 | 3 | Setup: duo's folder is moved out of both skill folders | The Details panel closes |
 
 </details>
@@ -922,7 +922,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with the skill duo in ~/.claude/skills and ~/.cursor/skills; a window 1280 by 420 | — |
-| 2 | Open the Library skill list with duo picked | **Copies in Cursor** lists .claude/skills |
+| 2 | Open the Library's map with duo picked | **Copies in Cursor** lists .claude/skills |
 | 3 | Focus the first **Keep this one…** button; scroll the Details panel to its bottom | The panel has scrolled down |
 | 4 | Setup: a new skill "other" is written to ~/.claude/skills; wait until the page rescans and draws the Details again | The panel is at the same scroll place; the same button has focus |
 
@@ -937,7 +937,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with the skill duo in ~/.claude/skills and ~/.cursor/skills | — |
-| 2 | Open the Library skill list with duo picked | **Copies in Cursor** lists .claude/skills |
+| 2 | Open the Library's map with duo picked | **Copies in Cursor** lists .claude/skills |
 | 3 | Press **Keep this one…** | The tray mentions duo |
 | 4 | Setup: a new skill "other" is written to ~/.claude/skills; wait until the page draws the Details again | **Copies in Cursor** has exactly one **In preview** button; the tray text is the same as before |
 
@@ -952,7 +952,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with the skill duo in ~/.claude/skills and ~/.cursor/skills | — |
-| 2 | Open the Library skill list with duo picked | **Copies in Cursor** lists .claude/skills |
+| 2 | Open the Library's map with duo picked | **Copies in Cursor** lists .claude/skills |
 | 3 | Press **More**; open **Technical details** | — |
 | 4 | Setup: a new skill "other" is written to ~/.claude/skills; wait until the page draws the Details again | **More** is still open; **Technical details** is still open |
 
@@ -967,7 +967,7 @@ How to read it:
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: the medium sample with the skill duo in ~/.claude/skills and ~/.cursor/skills | — |
-| 2 | Open the Library skill list with duo picked | **Copies in Cursor** lists .claude/skills |
+| 2 | Open the Library's map with duo picked | **Copies in Cursor** lists .claude/skills |
 | 3 | Press **Turn off in some projects…** | **Back** shows |
 | 4 | Setup: duo's folder is moved out of ~/.claude/skills; wait 5 seconds | The step is not drawn again |
 | 5 | Press **Back** | The Details no longer mention .claude/skills; no **Keep this one…** button |
@@ -984,14 +984,14 @@ How to read it:
 |---|---|---|
 | 1 | Setup: same sample changes as L17; the page opened with `?slow=10`, so the loading bars stay 1.6 s | — |
 | 2 | In the Library, turn superpowers off for all projects, then **Apply** in the tray | **Undo** shows |
-| 3 | Close the Details, click **Undo**, and at once open superpowers' Details in the Library plugins list | Details say "In Claude Code's skill list: 2 skills" |
+| 3 | Close the Details, click **Undo**, and at once open superpowers' Details in the Library | Details say "In Claude Code's skill list: 2 skills" |
 
 </details>
 
 </details>
 
 <details>
-<summary><b>Keyboard focus</b> · 3</summary>
+<summary><b>Keyboard focus</b> · 2</summary>
 
 <details>
 <summary>L29. Esc gives focus back to the row, not to its add cell</summary>
@@ -1008,29 +1008,16 @@ How to read it:
 
 </details>
 <details>
-<summary>L30. Esc after Details opened by a link gives focus to the picked row</summary>
-
-**Why:** after arriving from a link and closing Details, a keyboard user would lose their place<br>
-**Test:** `test_lighter_page.py::test_escape_after_an_arrival_gives_focus_to_the_selected_row`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Open the Library plugin list by an address with superpowers picked | Details open; one row is picked |
-| 2 | Focus the Details and press Esc | Details close; focus is on the picked row |
-
-</details>
-<details>
-<summary>L31. Esc after a click on a row gives focus to that row</summary>
+<summary>L30. Esc gives focus back to the card</summary>
 
 **Why:** after closing Details a keyboard user would start again from the top<br>
-**Test:** `test_lighter_page.py::test_escape_after_a_click_on_a_row_gives_focus_to_that_row`<br>
+**Test:** `test_lighter_page.py::test_escape_gives_focus_back_to_the_card`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Open the Library plugin list; click the name in the second plugin row | Details open |
-| 2 | Press Esc | Details close; focus is on that row |
+| 1 | On the Library's map open **demo-market**; press the superpowers card | Details open |
+| 2 | Press Esc | Details close; focus is on that card |
 
 </details>
 
@@ -2228,7 +2215,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 3 | Press release-notes | Details start with "Cursor loads it 3 times. Same name, another source.", then Cursor's three copies; State says "On in Claude Code, Cursor · Needs review in Codex" |
 | 4 | Put another brainstorming in `~/.agents/skills`; **Rescan**; press its card | Its lamp is amber; Details start with "Same name, another source."; State says "Needs review in Codex, Cursor" |
 | 5 | Close Details; press **Claude Code**, then **Codex** | brainstorming stays, amber, and says "Needs review in Codex" |
-| 6 | Open release-notes from the List, then from Context | Both times its Details say the warning once, above Cursor's copies |
+| 6 | Open release-notes by an address in the Library, then from Context | Both times its Details say the warning once, above Cursor's copies |
 
 </details>
 
@@ -5592,7 +5579,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup: Codex's browser plugin is off in atlas's config (and the other sample changes as above) | — |
 | 2 | Open **Context** and click the **Codex** card | **Codex** is pressed; the first card's label says "Last chat · … · in atlas"; the browser plugin group says "atlas's own settings set this plugin" |
-| 3 | Open browser@openai-bundled's Details in the Library plugins list | Details say "Codex loads it in every project except atlas: atlas's own settings turn it off there." and "On · Off in atlas"; they do not say "Codex loads it in every project." |
+| 3 | Open browser@openai-bundled's Details in the Library | Details say "Codex loads it in every project except atlas: atlas's own settings turn it off there." and "On · Off in atlas"; they do not say "Codex loads it in every project." |
 
 </details>
 <details>
@@ -5606,7 +5593,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup: Codex's code-review skill is off in config.toml; atlas's local settings turn superpowers off | — |
 | 2 | Open **Context**, click the **Codex** card, then the code-review pill | **Codex** is pressed; the "Codex · all projects" switch has **On**, **Off**; Details say "Codex has no Name only setting." |
-| 3 | Open code-review's Details in the Library skills list | **Off** is pressed in its "Codex · all projects" switch |
+| 3 | Open code-review's Details in the Library | **Off** is pressed in its "Codex · all projects" switch |
 | 4 | Click **On**, then **Apply** | 1 change is recorded; **Undo** shows; config.toml has code-review with enabled = true |
 
 </details>
@@ -5620,7 +5607,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup: atlas's local settings turn superpowers off (and Codex's code-review is off) | — |
-| 2 | In the Library plugins list for project atlas, open superpowers' Details | **Follow all projects…** shows; it is among the plugin's switch buttons |
+| 2 | In the Library for project atlas, open superpowers' Details | **Follow all projects…** shows; it is among the plugin's switch buttons |
 | 3 | Open **Context** for atlas and look at the superpowers group | Its switches are the same buttons as in the Library, in the same order, with **Follow all projects…**; no "no switch here" |
 
 </details>
@@ -5636,7 +5623,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup: atlas's local settings turn brandkit off | — |
 | 2 | Open **Context** and click the brandkit pill | The **Skill list limit** handle shows; Details show "brandkit" and "Size" |
 | 3 | Note the action buttons, with **More** opened | — |
-| 4 | Open brandkit's Details in the Library skills list | Details show "brandkit"; the action buttons are the same, in the same order (leaving out **Show in Context**); they include **Turn off in some projects…** |
+| 4 | Open brandkit's Details in the Library | Details show "brandkit"; the action buttons are the same, in the same order (leaving out **Show in Context**); they include **Turn off in some projects…** |
 
 </details>
 <details>
@@ -6745,8 +6732,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 3 | Under **Add to** click **Claude Code** | The **Claude Code** box is checked |
 | 4 | Click **Preview** | The tray says "Add mcp-builder to Claude Code"; the file does not exist yet |
 | 5 | Click **Apply** | **Undo** shows; mcp-builder's SKILL.md appears and starts with "name: mcp-builder" front matter |
-| 6 | Close the panel, show the Library as **List**, open the mcp-builder row's Details, click **Remove from Claude Code…** | The tray says "Remove mcp-builder from Claude Code" |
-| 7 | Click **Apply** | mcp-builder's folder is gone; its row is gone from the list |
+| 6 | Close the panel, on the Library's map press the mcp-builder card, click **Remove from Claude Code…** | The tray says "Remove mcp-builder from Claude Code" |
+| 7 | Click **Apply** | mcp-builder's folder is gone; its card is gone from the map |
 
 </details>
 

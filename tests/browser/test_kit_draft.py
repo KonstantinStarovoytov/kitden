@@ -24,37 +24,10 @@ from tests.browser.test_kits import (
     tab_key,
     tab_to,
 )
+from tests.browser.test_kits_page import EXAMPLE, before_start, press  # noqa: F401
 from tests.browser.test_task_menu import choose, settled
 
 pytestmark = pytest.mark.browser
-
-EXAMPLE = (
-    "frontend-design",
-    "a11y-check",
-    "ui-review",
-    "design-tokens",
-    "pr-review",
-    "test-plan",
-    "webapp-testing",
-    "write-docs",
-    "changelog",
-)
-
-
-@pytest.fixture
-def before_start():
-    def add(home) -> None:
-        for name in EXAMPLE:
-            skill = home / ".claude/skills" / name / "SKILL.md"
-            skill.parent.mkdir(parents=True, exist_ok=True)
-            skill.write_text(f"---\nname: {name}\ndescription: The {name} skill.\n---\n")
-
-    return add
-
-
-def press(page, locator) -> None:
-    locator.focus()
-    page.keyboard.press("Enter")
 
 
 def shown_row(page) -> str:

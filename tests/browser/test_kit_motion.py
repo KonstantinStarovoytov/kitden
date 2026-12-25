@@ -8,11 +8,10 @@ import itertools
 import pytest
 from playwright.sync_api import expect
 
-from tests.browser.test_kit_draft import (  # the sample with the nine example skills
+from tests.browser.test_kit_draft import choose_claude_code, redrawn
+from tests.browser.test_kits_page import (  # the sample with the nine example skills
     before_start,  # noqa: F401
-    choose_claude_code,
     press,
-    redrawn,
 )
 
 pytestmark = pytest.mark.browser

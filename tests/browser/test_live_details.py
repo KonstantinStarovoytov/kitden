@@ -8,7 +8,7 @@ from tests.browser.conftest import wait_until
 
 pytestmark = pytest.mark.browser
 
-DUO = "#library?kind=skill&view=list&sel=skill:duo"
+DUO = "#library?sel=skill:duo"
 
 
 @pytest.fixture

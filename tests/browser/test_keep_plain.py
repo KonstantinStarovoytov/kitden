@@ -30,9 +30,7 @@ def before_start():
 
 
 def test_a_plugins_copy_offers_no_keep(page, demo):
-    page.evaluate("location.hash = '#library?kind=skill&view=list'")
-    row = page.get_by_role("row", name=re.compile(r"^brainstorming ")).filter(has_text="twice")
-    row.get_by_role("gridcell").first.click()
+    page.evaluate("location.hash = '#library?sel=skill:brainstorming'")
     details = page.get_by_role("complementary", name="Details")
     # Cursor can keep one: removing its own copy leaves it Claude Code's folder.
     cursor = details.get_by_role("list", name="Copies in Cursor")
@@ -46,7 +44,7 @@ def test_a_plugins_copy_offers_no_keep(page, demo):
 def test_a_projects_copy_offers_no_keep(page, demo):
     projects = page.request.get(f"{origin(demo)}/api/projects").json()
     atlas = next(p["id"] for p in projects if p["path"].endswith("/atlas"))
-    page.evaluate(f"location.hash = '#library?kind=skill&view=list&project={atlas}&sel=skill:px'")
+    page.evaluate(f"location.hash = '#library?project={atlas}&sel=skill:px'")
     details = page.get_by_role("complementary", name="Details")
     copies = details.get_by_role("list", name="Copies in Codex")
     expect(copies.get_by_role("listitem")).to_have_count(2)
@@ -56,9 +54,7 @@ def test_a_projects_copy_offers_no_keep(page, demo):
 def test_remove_names_the_projects_left_without_the_skill(page, demo):
     """Round 4 (01 N1): Remove from Claude Code… on the user copy previewed "Loads once" though
     website, which turns superpowers off, then had none."""
-    page.evaluate("location.hash = '#library?kind=skill&view=list'")
-    row = page.get_by_role("row", name=re.compile(r"^brainstorming ")).filter(has_text="twice")
-    row.get_by_role("gridcell").first.click()
+    page.evaluate("location.hash = '#library?sel=skill:brainstorming'")
     details = page.get_by_role("complementary", name="Details")
     details.get_by_role("button", name="More").click()
     label = "Remove from Claude Code…"
@@ -78,7 +74,7 @@ def test_a_projects_copy_is_named_as_that_projects_with_a_line_where_to_remove(p
     """Round 4 (01 N7): with atlas picked, atlas's copy said "Codex's own", and nothing to press."""
     projects = page.request.get(f"{origin(demo)}/api/projects").json()
     atlas = next(p["id"] for p in projects if p["path"].endswith("/atlas"))
-    page.evaluate(f"location.hash = '#library?kind=skill&view=list&project={atlas}&sel=skill:px'")
+    page.evaluate(f"location.hash = '#library?project={atlas}&sel=skill:px'")
     details = page.get_by_role("complementary", name="Details")
     copies = details.get_by_role("list", name="Copies in Codex")
     expect(copies).to_contain_text("atlas's own")
@@ -89,7 +85,7 @@ def test_a_projects_copy_is_named_as_that_projects_with_a_line_where_to_remove(p
 def test_remove_names_the_project_that_keeps_its_own_copy(page, demo):
     """Round 5 (N6): Remove from Codex… on ~/.agents/skills/px said "Codex and Cursor: Removed."
     though both still load atlas's own copy in atlas."""
-    page.evaluate("location.hash = '#library?kind=skill&view=list&sel=skill:px'")
+    page.evaluate("location.hash = '#library?sel=skill:px'")
     details = page.get_by_role("complementary", name="Details")
     details.get_by_role("button", name="Remove from Codex…").click()
     dock = page.locator("#dock")
@@ -109,7 +105,7 @@ def test_a_review_opened_while_details_read_again_stays(page, demo):
     """A skill removal's preview rescans, and the page reads Context again before it draws the open
     Details again. "Show changes" pressed during that read opened the review, then Details covered
     it (WebKit on CI). Here Context's read waits until the review is open."""
-    page.evaluate("location.hash = '#library?kind=skill&view=list&sel=skill:px'")
+    page.evaluate("location.hash = '#library?sel=skill:px'")
     details = page.get_by_role("complementary", name="Details")
     remove = details.get_by_role("button", name="Remove from Codex…")
     expect(remove).to_be_visible()
