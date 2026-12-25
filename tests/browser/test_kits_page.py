@@ -1828,6 +1828,32 @@ def test_a_refused_name_says_so_and_names_no_file(tab, tmp_path):
     assert saved(tab, tmp_path / "kit.json")[0] == "kitden-kit-good.json"
 
 
+def test_a_refused_name_sends_nothing_to_github(browser, linker):
+    with refusing_tab(browser, linker) as (page, _):
+        build(page, "review")
+        links: list = []
+        page.on("request", lambda r: r.url.endswith(LINK) and links.append(r))
+        title = key(page, "kits:name")
+        for name in ("x" * 61, "password=hunter2abc99"):
+            title.fill(name)
+            expect(share(page)).to_be_disabled()
+            mouse_over(page, share(page))
+            page.mouse.down()
+            page.mouse.up()
+            page.wait_for_timeout(300)
+            assert links == [], "a click sent it"
+            press(page, share(page))
+            page.wait_for_timeout(300)
+            assert links == [], "Enter sent it"
+            assert not (linker.ran / "args").exists()
+        # The same press sends once the name can be used.
+        title.fill("Good")
+        expect(share(page)).to_be_enabled()
+        with page.expect_response(lambda r: r.url.endswith(LINK)):
+            press(page, share(page))
+        assert len(links) == 1 and (linker.ran / "args").exists()
+
+
 def test_no_export_starts_during_a_rescan(tab):
     build(tab, "review")
     expect(download(tab)).to_be_enabled()
@@ -2641,6 +2667,28 @@ def test_an_answer_keeps_focus_and_a_name_being_typed(tab):
     expect(room(tab)).to_have_text("1 of 1 included")
     expect(title).to_have_value("abc")
     expect(title).to_be_focused()
+
+
+def test_letters_typed_slowly_ask_once_with_the_whole_name(tab):
+    """Each letter comes before the wait of 300 ms ends, and starts it again. The page's clock
+    stands still but for run_for, so a slow machine changes nothing."""
+    tab.clock.install()
+    tab.reload()
+    build(tab, PRIVATE_SKILL)
+    tab.get_by_role("switch", name="Include files").click()
+    expect(room(tab)).to_have_text("1 of 1 included · 1 as files")
+    sent = exports(tab)
+    key(tab, "kits:name").focus()
+    tab.clock.pause_at(tab.evaluate("Date.now()") + 1000)
+    for letter in "abc":
+        tab.keyboard.type(letter)
+        tab.clock.run_for(200)
+    assert sent == []
+    with tab.expect_request(lambda r: r.url.endswith(EXPORT)):
+        tab.clock.run_for(100)
+    tab.clock.resume()
+    expect(room(tab)).to_have_text("1 of 1 included · 1 as files")
+    assert [r.post_data_json["name"] for r in sent] == ["abc"]
 
 
 def test_a_failed_export_offers_try_again_and_a_lost_place_only_clear(browser, sender):

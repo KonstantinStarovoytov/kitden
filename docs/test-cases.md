@@ -1801,7 +1801,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-207 cases with a test · 0 with no test yet.
+209 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -1887,7 +1887,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>One Kit at a time</b> · 8</summary>
+<summary><b>One Kit at a time</b> · 9</summary>
 
 <details>
 <summary>K6. Another project asks before it clears a Kit</summary>
@@ -2158,7 +2158,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 77</summary>
+<summary><b>The Kit's file</b> · 79</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2310,6 +2310,19 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
+<summary>K210. A refused name sends nothing to GitHub</summary>
+
+**Why:** a name that may hold a secret could reach GitHub<br>
+**Test:** `test_kits_page.py::test_a_refused_name_sends_nothing_to_github`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K56 with review in. Give a name of 61 letters, then one like a password; each time click **Share link**, then press Enter on it | **Share link** is off; no request to share, and `gh` does not run |
+| 2 | Name it Good and press Enter on **Share link** | One request; `gh` runs |
+
+</details>
+<details>
 <summary>K30. No request starts during a rescan</summary>
 
 **Why:** the file would be made from the old setup<br>
@@ -2423,6 +2436,19 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K22. Add review, hold the answer, type three letters in the name, let the answer in | One more request, with the three letters; the late answer shows nothing; the letters and the focus are still there |
 | 2 | Let the second answer in | "1 of 1 included"; the letters and the focus are still there |
+
+</details>
+<details>
+<summary>K209. Letters typed slowly ask once, with the whole name</summary>
+
+**Why:** each pause in the typing would send half a name<br>
+**Test:** `test_kits_page.py::test_letters_typed_slowly_ask_once_with_the_whole_name`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K22 with the private skill in and **Include files** on. Type a, b and c in the name, 200 ms apart | No request |
+| 2 | Wait 100 ms more | One request, with the name abc |
 
 </details>
 <details>
