@@ -1801,7 +1801,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-204 cases with a test · 0 with no test yet.
+206 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2144,7 +2144,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 75</summary>
+<summary><b>The Kit's file</b> · 77</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2980,6 +2980,31 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K22, the answer held. Add review, and lint while review's arrow is on its way | review's arrow goes on from where it was and ends as a check |
+
+</details>
+<details>
+<summary>K205. A press beside the catalog gives the focus to the row's cell</summary>
+
+**Why:** the focus would be lost<br>
+**Test:** `test_kits_page.py::test_a_press_beside_the_catalog_gives_the_focus_to_the_rows_cell`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K23 at 900 px. Open the catalog from the row, then rescan and hold it | The catalog stands over the page; the row's button is away |
+| 2 | Press the shade beside the catalog | The catalog closes; the focus is on the row's cell |
+
+</details>
+<details>
+<summary>K206. Items that cannot be shared together have no check</summary>
+
+**Why:** a check would say that they are in a file<br>
+**Test:** `test_kits_page.py::test_items_that_cannot_be_shared_together_have_no_check`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K23. Add lint, with an answer that refuses the items together and names the private skill | "These items cannot be shared together."; the plain arrow on review and lint, the amber mark on the private skill; no count |
 
 </details>
 <details>

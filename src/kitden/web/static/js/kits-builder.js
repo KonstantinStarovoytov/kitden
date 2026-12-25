@@ -374,10 +374,11 @@ function bodyNodes(kit) {
     if (kit.quiet.waiting || !offersCopy(rowView(id, session.picked, kit.view))) return;
     // A read may give the row another copy while the catalog shows: the pick is then not its own.
     const stands = () => kit.drawn.some((group) => group.rows.some((one) => (one.id ? one.id === id : rowPicks(one, [id]).length > 0)));
-    // The answer may be out as the catalog goes, and the button with it. A press on the page that
-    // closes the catalog keeps the focus.
+    // The answer may be out as the catalog goes, and the button with it. A control on the page
+    // whose press closes the catalog keeps the focus; a focus that is nowhere goes to the row.
     const closed = () => {
-      if (!document.activeElement?.closest("#drawer")) return;
+      const at = document.activeElement;
+      if (at && at !== document.body && !at.closest("#drawer")) return;
       if (withFocusKey($("#main"), `kits:choose:${row.key}`)?.hidden) withFocusKey($("#main"), `kits:row:${row.key}`)?.focus({ preventScroll: true });
     };
     chooseCopy(kit, { id, kind: row.kind, name: row.name }, { choose, stands, closed });

@@ -1280,11 +1280,50 @@ def test_a_press_that_closes_the_rows_catalog_keeps_its_own_focus(tab, control):
     pressed = key(tab, control)
     pressed.click()
     copy_button(tab, PRIVATE_SKILL).click()
-    expect(panel(tab).get_by_role("heading", name="Choose a public copy")).to_be_visible()
+    # Its search box takes the focus once the catalogs are read.
+    expect(panel(tab).get_by_role("searchbox", name="Search catalogs")).to_be_focused()
     press(tab, pressed)
     expect(tab.locator("#drawer.open")).to_have_count(0)
     expect(add(tab, PRIVATE_SKILL)).to_have_attribute("aria-pressed", "false")
     expect(pressed).to_be_focused()
+
+
+def test_a_press_beside_the_catalog_gives_the_focus_to_the_rows_cell(tab):
+    """In a window too narrow for both, a press on the shade leaves the focus nowhere; the row's
+    button is away, as a rescan is out."""
+    tab.set_viewport_size({"width": 900, "height": 800})
+    build(tab, PRIVATE_SKILL)
+    copy_button(tab, PRIVATE_SKILL).click()
+    # Its search box takes the focus once the catalogs are read.
+    expect(panel(tab).get_by_role("searchbox", name="Search catalogs")).to_be_focused()
+    scan = hold(tab, "**/api/rescan")
+    rescan_in_place(tab)
+    wait_held(tab, scan)
+    expect(copy_button(tab, PRIVATE_SKILL)).to_have_count(0)
+    box = panel(tab).bounding_box()
+    tab.mouse.move(box["x"] / 2, 400)
+    tab.mouse.down()
+    expect(tab.locator("body")).to_be_focused()
+    tab.mouse.up()
+    expect(tab.locator("#drawer.open")).to_have_count(0)
+    expect(add(tab, PRIVATE_SKILL)).to_be_focused()
+    let_go(tab, "**/api/rescan", scan)
+
+
+def test_items_that_cannot_be_shared_together_have_no_check(tab):
+    build(tab, "review", PRIVATE_SKILL)
+    expect_mark(tab, "review", "check")
+    words_of = "These items cannot be shared together."
+    left = {"item": copy_id(tab, PRIVATE_SKILL), "reason": "Source unknown"}
+    refused = {"detail": words_of, "excluded": [{**left, "pick": True, "unknown": True}]}
+    tab.route(f"**{EXPORT}", lambda route: route.fulfill(status=422, json=refused))
+    add(tab, "lint").click()
+    expect(tab.locator("#main .kit-foot-asks")).to_contain_text(words_of)
+    # The two that the answer gives no reason for, and the one it leaves out.
+    for name in ("review", "lint"):
+        expect_mark(tab, name, "arrow")
+    expect_mark(tab, PRIVATE_SKILL, "warning")
+    expect(room(tab)).to_have_text("")
 
 
 def test_details_name_include_files_only_while_it_is_off(tab):

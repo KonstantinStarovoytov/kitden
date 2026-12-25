@@ -286,10 +286,10 @@ The mark between the cells: an arrow for an item not picked, a check for a picke
 warning for one left out, whatever the reason. While a pick that was left out is asked again, and
 after a failed read, the plain arrow stands there, never a check. When the items cannot be shared
 together there is no file: a pick with no reason of its own has the plain arrow too. A pick with no
-left cell has the warning only. A row whose reason is **Source unknown** has a quiet **Choose a public copy…** beside
-its words, when a choice can help. Where the rows are narrower than 640 px the button stands under
-the left cell; a row with words under both cells keeps a second line for it. When the button goes,
-the focus on it moves to the row's cell.
+left cell has the warning only. A row whose reason is **Source unknown** has a quiet
+**Choose a public copy…** beside its words, when a choice can help. Where the rows are narrower than
+640 px the button stands under the left cell; a row with words under both cells keeps a second line
+for it. When the button goes, the focus on it moves to the row's cell.
 
 One request goes 300 ms after the last change, and none while the setup is read. Until its answer
 **Download** and **Share link** are dimmed, not disabled, so they keep the focus. The foot stays at
