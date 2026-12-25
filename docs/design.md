@@ -278,8 +278,11 @@ one column. On the shelf the client pill stands at the right of the title.
 
 The builder is the Library comparison's mirror (below), at most 720 px wide: the client's items on
 the left under **Plugins**, each kind of work and **Other**, the Kit on the right with a stack that
-counts it. The title is the Kit's name, edited in place, with a small **Copy link** by it once the
-Kit is shared. A line under each row that can go in
+counts it. The title is the Kit's name, edited in place, with a small **Copy link** and a "…" menu
+(**Open on GitHub**, **Open again**) by it once the Kit is shared. Under 640 px they may stand under
+the title, and the menu opens at the page's left edge. An item of a shared Kit that is kept as it was
+shared stands on its row, or under a last heading, **Kept from this Kit**, with no left cell; its
+words wrap where the rows are narrow. A line under each row that can go in
 is always there, so nothing moves when the server's words come; the words are a button that opens
 Details, in the accent for **Files included** and amber for **Left out**. A pick or an answer
 changes the nodes that are there and keeps the focus.
@@ -311,6 +314,10 @@ While a press that reaches GitHub is out, or an update has no known end, the Kit
 the group buttons, **Select all** and **Include files** take no press and dim after 300 ms, no file is
 asked for, and the rows of a scan wait. The name can still be typed. An item that a write refused has
 the amber warning and the reason on its row.
+
+A press on **Open again** or **Share as new Kit** keeps its button there, busy, until the answer.
+**Keep editing** gives its focus to **Open again**. **Open again** asks "Your changes here will be
+lost." in the place of the rows when something is not sent; **Cancel** gives the focus back.
 
 A change that would lose work asks "Clear this Kit and switch?" in the page's place; a Kit
 whose project or client is gone offers only **Clear Kit**.

@@ -7,6 +7,7 @@
 // twice or by itself, and nothing is stored: a reload ends it. What an answer proves is held before the
 // session hears of it: that may draw the page.
 import { postJson } from "./api.js";
+import { differsWords } from "./kit-build.js";
 import { COPY_AGAIN, gistLink, likelySecret, LINK_COPIED, NOT_COPIED, OPEN_GITHUB } from "./kit-share.js";
 
 export const UPDATE_UNSURE = "Could not tell whether the update was saved.";
@@ -32,6 +33,7 @@ export const UPDATED = "Updated";
 export const NO_LOCAL = "No local changes";
 export const OTHER_FORM = "Same items, saved in another form";
 export const NEEDS_ITEM = "A Kit needs one item.";
+export const CHANGES_LOST = "Your changes here will be lost.";
 
 export const HISTORY = "GitHub keeps earlier versions: a file you take out can still be read there until you delete the Kit. Update replaces what is on GitHub, including a change made while it runs.";
 
@@ -382,6 +384,30 @@ export const canUpdate = (kit) => Boolean(kit.saver.saved) && !kit.saver.adrift 
 export const canShareNew = canSend;
 export const canCheck = ({ saver }) => Boolean(saver.saved) && !running() && !saver.adrift && (saver.pending !== null || saver.saved.revision === null);
 export const canOpenAgain = ({ saver }) => Boolean(saver.saved) && !running();
+
+// Ask how this computer's copies differ from the kept items of `kit`, also { project, client, differs }
+// (item -> differsWords): the text of the base is compared here, and nothing is sent to GitHub. The
+// marks of an older base go at once. Only the answer to the newest ask counts, and none once
+// `kit.comparing` was set to null (a scan began) or the Kit went. A failed one leaves no mark. True
+// when the marks may have changed.
+export async function compareKept(kit, post = postJson) {
+  const { project, client, session, saver } = kit;
+  const mine = {};
+  kit.comparing = mine;
+  kit.differs = new Map([...kit.differs].filter(([item]) => session.kept.has(item)));
+  if (!saver.saved || !session.kept.size) return false;
+  let answer = null;
+  try {
+    answer = await post("/api/kits/compare", { project, client, text: saver.saved.text });
+  } catch {
+    answer = null;
+  }
+  if (kit.comparing !== mine || !saver.saved) return false;
+  const rows = answer?.ok && Array.isArray(answer.data?.rows) ? answer.data.rows : [];
+  const words = new Map(rows.map(({ ordinal, key }) => [ordinal, differsWords(key)]));
+  kit.differs = new Map([...session.kept].map(([item, { row }]) => [item, words.get(row)]).filter(([, differs]) => differs));
+  return true;
+}
 
 // The foot's words beside the count. `done`: the saver's.
 export function footWords(kit, done) {

@@ -7,7 +7,8 @@
 // opens the catalog with no Details (chooseCopy). A kept item's show its own files or fields, as they
 // were shared, also while no answer is there.
 //
-// `kit.shown`: { id (the item's: a picked inventory id, or a kept item), kind, name, head, body, redraw(), away (the
+// `kit.shown`: { id (the item's: a picked inventory id, or a kept item), from (the focus key of what
+// opened it), kind, name, head, body, redraw(), away (the
 // catalog is in the panel's place), panel (that catalog's panelState.current) }, or null. A catalog
 // opened from the row has only `id`, `away` and `panel`.
 import { CHOOSE_COPY, fieldRow, FILE_NAME, FILES_CAN, filesBlock, kitFields, kitFileName, NOT_MATCHED, pickCopy, progress, usableName } from "./kit-share.js";

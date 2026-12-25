@@ -211,9 +211,9 @@ nothing from it.
   version. Your clipboard holds it after the copy. Never in the demo.
 - When you press **Update** on a Kit you shared, Kitden runs your `gh`, as you, to put the Kit file
   and its name in the same gist. Before and after, it asks `gh` for the gist's facts and
-  `gist.githubusercontent.com` for its file, with no sign-in. **Check on GitHub** only reads the
-  same. GitHub keeps the earlier versions. Nothing of it is written to disk or logged. Never in the
-  demo.
+  `gist.githubusercontent.com` for its file, with no sign-in. **Check on GitHub** and
+  **Open again** only read the same. GitHub keeps the earlier versions. Nothing of it is written to
+  disk or logged. Never in the demo.
 - When you open a Kit link, Kitden asks `gist.githubusercontent.com` for that gist's
   `kitden-kit.json`, with no sign-in. The request carries the gist's user name, id and revision
   only. If you open it with `kitden open <link>`, your shell history keeps that command, and

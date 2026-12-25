@@ -136,6 +136,89 @@ test('nothing about a shared Kit is stored or put in the address', () => {
   for (const word of ['localStorage', 'sessionStorage', 'indexedDB', 'document.', 'location', 'history.', 'console.', 'innerHTML']) assert.equal(SOURCE.includes(word), false, word);
 });
 
+// A shared Kit opened again, its rows all kept, and the compare route with its asks held.
+async function comparing() {
+  const page = await load();
+  const it = await shared(['a', 'b'], {}, page);
+  const open = async (text, more) => {
+    it.saver.openAgain();
+    await it.reply(there(it, text, { name: 'Team', ...more }));
+  };
+  const text = it.saver.saved.text;
+  await open(text);
+  Object.assign(it, { project: 'p1', client: 'codex', differs: new Map(), comparing: null, compares: [] });
+  it.compare = () => page.compareKept(it, (url, body) => new Promise((resolve, reject) => it.compares.push({ url, body, resolve, reject })));
+  // What the page shows, by name; and an answer to the ask `n` that calls every row `key`.
+  it.marks = () => [...it.differs].map(([item, words]) => [it.session.nameOf(item), words]);
+  it.says = async (n, key) => {
+    it.compares.at(n).resolve(ok({ rows: [1, 2].map((ordinal) => ({ ordinal, key })) }));
+    await settle();
+  };
+  it.open = open;
+  it.text = text;
+  return it;
+}
+
+test('this computer\'s copies are compared with the text of the base, by row', async () => {
+  const it = await comparing();
+  const marked = it.compare();
+  assert.deepEqual(it.compares.map(({ url, body }) => [url, body]), [['/api/kits/compare', { project: 'p1', client: 'codex', text: it.text }]]);
+  it.compares[0].resolve(ok({ rows: [{ ordinal: 1, key: 'edits' }, { ordinal: 2, key: 'here' }] }));
+  assert.equal(await marked, true);
+  assert.deepEqual(it.marks(), [['a', 'Local copy differs']]);
+  it.compare();
+  await it.says(-1, 'source');
+  assert.deepEqual(it.marks(), [['a', 'Different local source'], ['b', 'Different local source']]);
+  // One that fails leaves no mark of before.
+  for (const fails of [(ask) => ask.resolve(no('busy', 'x')), (ask) => ask.reject(new Error('x')), (ask) => ask.resolve(null)]) {
+    it.compare();
+    await it.says(-1, 'edits');
+    it.compare();
+    fails(it.compares.at(-1));
+    await settle();
+    assert.deepEqual(it.marks(), []);
+  }
+  // With nothing kept nothing is asked.
+  const plain = await shared(['a']);
+  Object.assign(plain, { differs: new Map() });
+  assert.equal(await W.compareKept(plain, () => assert.fail('asked')), false);
+});
+
+test('an old comparison is dropped after a new base, client or scan', async () => {
+  const it = await comparing();
+  // A new base: the later ask counts, in either order of the answers.
+  it.compare();
+  await it.open(it.text, { revision: R2 });
+  it.compare();
+  await it.says(0, 'edits');
+  assert.deepEqual(it.marks(), []);
+  await it.says(1, 'source');
+  assert.equal(it.marks().length, 2);
+  await it.says(0, 'edits');
+  assert.equal(it.marks()[0][1], 'Different local source');
+  // A scan began.
+  it.differs = new Map();
+  it.compare();
+  it.comparing = null;
+  await it.says(-1, 'edits');
+  assert.deepEqual(it.marks(), []);
+  // Another client: the Kit goes.
+  it.compare();
+  it.saver.drop();
+  await it.says(-1, 'edits');
+  assert.equal(it.differs.size, 0);
+});
+
+test('a new base shows no mark of the old one', async () => {
+  const it = await comparing();
+  it.compare();
+  await it.says(-1, 'edits');
+  assert.equal(it.marks().length, 2);
+  await it.open(it.text, { revision: R2 });
+  it.compare();
+  assert.deepEqual([it.differs.size, it.compares.length], [0, 2]);
+});
+
 // Must be the first run on its page.
 test('with no known account the request has no such field', async () => {
   const page = await load();

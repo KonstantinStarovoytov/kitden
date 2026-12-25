@@ -1801,7 +1801,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-233 cases with a test · 0 with no test yet.
+248 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2185,7 +2185,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 101</summary>
+<summary><b>The Kit's file</b> · 116</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -3044,6 +3044,163 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
+<summary>K235. A Kit of kept items alone works whole</summary>
+
+**Why:** a Kit whose skills left this computer could not be used<br>
+**Test:** `test_kits_page.py::test_a_kit_of_kept_items_alone_works_whole`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217 with lint shared as files. Delete every skill and plugin of the client and click **Rescan** | lint stands alone under "Kept from this Kit" |
+| 2 | **…** by **Copy link**, then **Open again** | "No local changes", with no question |
+| 3 | Name it Team Kit and click **Download** | The file has the name and lint's text |
+| 4 | Take lint out, go to the shelf and back | The card says "Changes not sent"; then "A Kit needs one item." |
+| 5 | **Open again**, then **Open again** in the question | lint is back, with the saved name |
+
+</details>
+<details>
+<summary>K236. This computer's copy is sent only after two presses</summary>
+
+**Why:** a changed file would go to GitHub unseen<br>
+**Test:** `test_kits_page.py::test_this_computers_copy_is_sent_only_after_two_presses`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K235, opened again. Change lint on disk and click **Rescan** | "Kept as shared · Local copy differs"; **Update** is off |
+| 2 | Take lint out, turn **Include files** on, put lint in | "Files included"; the gist is as it was |
+| 3 | Click **Update** | The gist holds the new text |
+
+</details>
+<details>
+<summary>K237. A Kit changed on GitHub has two ways out</summary>
+
+**Why:** the Kit could go nowhere<br>
+**Test:** `test_kits_page.py::test_a_kit_changed_on_github_has_two_ways_out`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K230. Press **Share as new Kit** | "Link copied"; a second gist holds this Kit, the first is as it was |
+| 2 | In another run press **Open again**, then **Cancel** | "Your changes here will be lost."; nothing was read; the focus is back on **Open again** |
+| 3 | Press it again, then **Open again** in the question | The Kit is the one on GitHub, its name too |
+
+</details>
+<details>
+<summary>K238. An update that cannot be checked leaves the draft</summary>
+
+**Why:** the work here would be lost<br>
+**Test:** `test_kits_page.py::test_an_update_that_cannot_be_checked_leaves_the_draft`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K231, and the check fails too. Open **…** | It has **Open on GitHub** only |
+| 2 | Press **Keep editing** | "Could not tell whether the update was saved." stays; the focus is on **Open again** |
+| 3 | Add lint and rename; go to the shelf and back | The card says "Changes not sent"; the draft is the same; **Update** is off |
+| 4 | **Open again**, yes, and its read fails | The draft, **Open again** and **Share as new Kit** are there |
+| 5 | Press **Share as new Kit** | A second gist holds the draft; nothing was written to the first |
+
+</details>
+<details>
+<summary>K239. Keep editing during a second check brings the ways out back</summary>
+
+**Why:** the two buttons would stay off<br>
+**Test:** `test_kits_page.py::test_keep_editing_during_a_second_check_brings_the_ways_out_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K238. Press **Check on GitHub**, hold the fake `gh`, and press **Keep editing** | **Open again** and **Share as new Kit** are off; the rows take presses |
+| 2 | Let `gh` answer | Both are on; the focus is still on **Open again** |
+
+</details>
+<details>
+<summary>K240. Another account is said before a new share</summary>
+
+**Why:** a Kit would go to an account nobody meant<br>
+**Test:** `test_kits_page.py::test_another_account_is_said_before_a_new_share`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217. Rename, sign `gh` in to another account, click **Update** | "The GitHub account changed. No changes made." and "A new Kit will use the current GitHub account." |
+| 2 | Click **Share as new Kit** | The new gist is the other account's; the first is as it was |
+| 3 | Sign in to the first account again. In a **New Kit** add review and click **Share link** | The same two sentences; no gist is made |
+| 4 | Click **Share as new Kit** | The gist is the first account's |
+
+</details>
+<details>
+<summary>K241. A name cannot be typed while Open again reads</summary>
+
+**Why:** the letters would be lost<br>
+**Test:** `test_kits_page.py::test_a_name_cannot_be_typed_while_open_again_reads`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217. Rename, press **Open again** and yes, hold the fake `gh`, and type in the title | Nothing changes; the focus stays in the title |
+| 2 | Let `gh` answer, then type | The title has the saved name, and takes the letters |
+
+</details>
+<details>
+<summary>K242. The … menu works by keys</summary>
+
+**Why:** a keyboard user could not open the gist<br>
+**Test:** `test_kits_page.py::test_the_more_menu_by_keys`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217. Press Enter on **…**, then Down, then Escape | **Open on GitHub** and **Open again**; after Escape the focus is on **…** |
+| 2 | Enter twice | A new tab has the gist's address |
+| 3 | Hold Enter on **…** | The menu opens, and nothing else |
+| 4 | End, then Space | The Kit is opened again; the focus is on **…** |
+
+</details>
+<details>
+<summary>K243. A Kit with no items can be opened again</summary>
+
+**Why:** the shared Kit would be out of reach<br>
+**Test:** `test_kits_page.py::test_a_kit_with_no_items_can_be_opened_again`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217. Take the one item out | "A Kit needs one item." and **Open again**; **…** stays |
+| 2 | Click **Open again**, then yes | The item is back; the button is gone |
+
+</details>
+<details>
+<summary>K244. Each way out is pressed once</summary>
+
+**Why:** one press would make two gists, or answer its own question<br>
+**Test:** `test_kits_page.py::test_each_way_out_is_pressed_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K238 after **Keep editing**. Double click **Open again** | The question stands; nothing was read |
+| 2 | Double click **Open again** in it | One read |
+| 3 | Double click **Share as new Kit** | One new gist; the others are as they were |
+| 4 | All again with Enter held down | The same |
+
+</details>
+<details>
+<summary>K245. A kept item's words and the … menu in a narrow window</summary>
+
+**Why:** the words would be cut, the menu out of the window<br>
+**Test:** `test_kits_page.py::test_kept_words_and_the_menu_in_a_narrow_window`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K236 in a window 390 px wide | "Kept as shared · Local copy differs" is whole |
+| 2 | Open **…** with a short name and a long one, 390 and 1280 px wide | The menu is in the window; nothing scrolls sideways |
+
+</details>
+<details>
 <summary>K58. A left-out pick turned off since still opens its Details</summary>
 
 **Why:** the real reason and **Choose a public copy…** would be nowhere on the page<br>
@@ -3080,6 +3237,57 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K22, lint kept from a shared Kit on its row, the focus on its cell or on its words. Delete lint's folder, or add a second lint, and rescan from another tab | lint stands under "Kept from this Kit"; the focus is on the same control there |
 | 2 | The same with a kept skill that is not here, the focus on it under the heading; install it and rescan | It stands on its row; the focus is on the same control there |
+
+</details>
+<details>
+<summary>K246. Details of a kept item that moves close to its new place</summary>
+
+**Why:** Close would go to the top of the page<br>
+**Test:** `test_kits_page.py::test_details_of_a_kept_item_that_moves_close_to_its_new_place`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K215. Open lint's Details, delete lint's folder and rescan from another tab | Details stay, with the focus |
+| 2 | Press **Close** | The focus is on lint's words under "Kept from this Kit" |
+
+</details>
+<details>
+<summary>K247. Details of a pick that goes back give the focus to its row</summary>
+
+**Why:** the focus would go to the top of the page<br>
+**Test:** `test_kits_page.py::test_details_of_a_pick_that_goes_back_give_the_focus_to_its_row`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K235, lint's Details open with the focus in them. Delete lint's folder and rescan from another tab | Details close; the focus is on lint's words under "Kept from this Kit" |
+
+</details>
+<details>
+<summary>K248. A kept item beside a new pick moves the focus once</summary>
+
+**Why:** a screen reader would first say the wrong item<br>
+**Test:** `test_kits_page.py::test_a_kept_item_beside_a_new_pick_moves_the_focus_once`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K215, the focus on lint's cell. This computer's lint goes in too | The focus goes to the kept lint under "Kept from this Kit", and nowhere else on its way |
+
+</details>
+<details>
+<summary>K249. A mouse held through a read keeps the focus</summary>
+
+**Why:** the focus would be lost<br>
+**Test:** `test_kits_page.py::test_a_mouse_held_through_a_read_keeps_the_focus`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K215. Hold the mouse down on lint's cell, delete its folder and rescan from another tab; let go | lint is out; the focus is on it under "Kept from this Kit" |
+| 2 | The same, but let go beside it | lint is still in; the focus is on it there |
+| 3 | The same on its words, then **Close** | The focus is on its words there |
 
 </details>
 <details>

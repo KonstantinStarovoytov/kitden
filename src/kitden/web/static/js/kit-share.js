@@ -156,8 +156,9 @@ export function shareState(answer, base = 0) {
 // One Kit's items and its document. The items are the picks (inventory ids of the project and the
 // client), with the catalog results chosen for some of them, and the kept rows of its base: the text
 // last read from GitHub or put there. A kept row goes in every file as it was shared; a pick follows
-// the disk. `show(view)` hears each state, `rows(moved)` that the places of the items may have changed,
-// with each item that is another one now (Map: before -> now); `post` is postJson.
+// the disk. `show(view)` hears each state, `rows(moved)` that the places of the items may have changed.
+// `moved` comes with a new base or a pick that went back: each item that is another one now (Map:
+// before -> now). `post` is postJson.
 //
 // `hold` sets the place, and `addMany`, `remove` and `clear` change the items: each is one update,
 // never a request. A change of the items or a newer ask drops the document, and an answer to an older
@@ -373,7 +374,7 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
       files = false;
       name = saved;
       edited = true;
-      rows();
+      rows(new Map());
     },
     // What a press sends: the document shown, its name (as `named`), and each item in it with its row
     // there. `serial` tells a pick from the same one added again; null for a kept item. Null with no

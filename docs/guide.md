@@ -433,11 +433,21 @@ from the page yet. Open **Kits**, then choose a project and a client.
   in the same gist, so the link stays the same; **Copy link** by the name copies it again. It is on
   when the file or the name differs from what is on GitHub, and every item you picked is in the
   file. After an update the old text may show for a while. GitHub keeps earlier versions.
-- An item of a shared Kit that can no longer go from this computer stays as it was shared, under
-  **Kept from this Kit** when it has no row of its own, until you take it out.
+- **Open again**, in the **…** menu by **Copy link**, reads the Kit from GitHub and puts it in place
+  of the one on the page. It asks first when you have changes that are not on GitHub.
+  **Open on GitHub** there opens the gist.
+- After that every item is **Kept as shared**: it goes in the file as it was shared, not as it is on
+  this computer. So does an item that can no longer go from here. One with no row of its own stands
+  under **Kept from this Kit**. **Local copy differs** says that yours is another one. To send yours,
+  take the item out, add it again and press **Update**; a skill of your own needs **Include files** on.
 - Kitden reads the gist before it writes. When it was changed on GitHub meanwhile, nothing is
-  written. A change made elsewhere while an update runs can still be lost. When Kitden cannot tell
-  whether an update was saved, the Kit waits until you press **Check on GitHub**.
+  written: press **Open again** for that Kit, or **Share as new Kit** for yours. A change made
+  elsewhere while an update runs can still be lost.
+- **Share as new Kit** makes a new gist and leaves the old one as it is. It uses the GitHub account
+  that `gh` is signed in to now, and the page says so when that is another one.
+- When Kitden cannot tell whether an update was saved, the Kit waits until you press **Check on
+  GitHub**. When that fails too, **Keep editing** lets you go on with the Kit; it then goes to
+  GitHub only with **Share as new Kit**.
 - Without `gh` the page links to its site. When `gh` is not signed in or cannot make gists,
   **Copy sign-in command** copies the command to run in your terminal; **Details** show it. The
   command gives the GitHub CLI wider access to your account than gists, and the CLI stores that

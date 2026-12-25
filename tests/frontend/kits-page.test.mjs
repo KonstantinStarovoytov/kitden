@@ -470,6 +470,43 @@ test('a pick that a write refused has the warning and the reason on its row', as
   assert.equal(it.rows()[0][2], 'Left out · Source unknown');
 });
 
+test('Open again asks only when there is unsent work', async (t) => {
+  const it = await keptKit(t, []);
+  const wait = () => new Promise((resolve) => { setTimeout(resolve, 350); });
+  const file = { path: 'SKILL.md', size: 3, text: 'abc' };
+  const row = { row: 1, kind: 'skill', name: 'lint', files: [file] };
+  const saved = { id: '0123456789abcdef0123', link: 'https://gist.github.com/someone/0123456789abcdef0123', account: 1, name: 'Team Kit', description: 'Kitden Kit: Team Kit', updated: '2026-12-25T10:00:00Z', revision: '1'.repeat(40), rows: [row] };
+  const doc = { kit: 'FILE', shared: [], packed: [{ item: 's-lint', files: [file], at: 1 }], excluded: [], kept: [], package: true };
+  Object.assign(it.answers, { '/api/kits/export': doc, '/api/kits/link': saved, '/api/kits/mine/open': { ...saved, text: 'FILE' } });
+  await it.press('kits:row:other:lint');
+  await wait();
+  await it.press('kits:link');
+  await it.settle();
+  assert.equal(it.kit.saver.saved?.id, saved.id);
+  await wait();
+  const reads = () => it.sent.filter(([path]) => path === '/api/kits/mine/open').length;
+  const asks = () => it.text().includes('Your changes here will be lost.');
+  // Nothing unsent: it reads at once.
+  it.answers['/api/kits/export'] = { ...doc, packed: [], kept: [{ ...row, at: 1 }] };
+  it.kit.openAgain();
+  await it.settle();
+  await it.settle();
+  assert.deepEqual([reads(), asks(), it.rows()[0]], [1, false, ['other:lint', true, KEPT]]);
+  await wait();
+  // Another name: the question first, and nothing is read before its yes.
+  it.kit.session.setName('Other');
+  it.kit.openAgain();
+  await it.settle();
+  assert.deepEqual([reads(), asks(), Boolean(it.find('kits:row:other:lint'))], [1, true, false]);
+  await it.press('kit:cancel');
+  assert.deepEqual([reads(), asks(), it.kit.session.name], [1, false, 'Other']);
+  it.kit.openAgain();
+  await it.press('kit:open-again');
+  await it.settle();
+  assert.deepEqual([reads(), asks(), it.kit.session.name], [2, false, 'Team Kit']);
+  await wait();
+});
+
 test('the page puts a gist in as text and an address only, and offers no link in the demo', () => {
   const builder = readFileSync(new URL('../../src/kitden/web/static/js/kits-builder.js', import.meta.url), 'utf8');
   assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(builder));

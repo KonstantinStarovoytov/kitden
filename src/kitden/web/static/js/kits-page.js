@@ -17,15 +17,16 @@
 import { getJson, query } from "./api.js";
 import { $, $$, button, el, icon, pageWaits, plural, reportError, withFocusKey } from "./dom.js";
 import { NO_ITEMS, NOT_LISTED, nameSeed, NO_NAME, shareSession } from "./kit-share.js";
-import { KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
+import { askLine, KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
 import { buildGroups, current, quietAsk, shelfCards } from "./kit-build.js";
-import { hasUnsent, kitDate, savedKit } from "./kit-saved.js";
-import { drawBuilder, keptAt, keptKey, NEW_KIT, showView, updateBuilder } from "./kits-builder.js";
+import { canOpenAgain, CHANGES_LOST, compareKept, hasUnsent, kitDate, OPEN_AGAIN, savedKit } from "./kit-saved.js";
+import { drawBuilder, keptAt, keptKey, NEW_KIT, onceButton, showView, standing, updateBuilder } from "./kits-builder.js";
 import { closeRow } from "./kits-details.js";
 import { comparedAgain, drawOpened, dropOpened, openedKit, readOpened, syncOpened } from "./kits-opened.js";
 import { CHOOSE_PROJECT, clientPill, clientsHere, fileInput, OPEN_KIT, OPEN_LINK, readKitFile, startProject, TRY_AGAIN } from "./kits.js";
 import { fixedTasks } from "./library-tasks.js";
 import { afterDrawn } from "./motion.js";
+import { openerMoved } from "./panel.js";
 import { banner } from "./parts.js";
 import { afterPress, pressesOnce } from "./press.js";
 import { data, freshness, onRead, onReadStart, render, retry, scan, state, switchProject } from "./store.js";
@@ -39,8 +40,9 @@ const KIND_MARKS = { "ui-design": "palette", "code-review": "git-pull-request", 
 // What the page is made from: the Library's rows and map of one project. `at`: the last start heard
 // (`lastStart`) when the latest read of them began, `gotAt`: the same for the answer on screen.
 // `stale`: the setup was read again since; the old answer stays on screen until the new one is in.
-// `turn` drops an answer to an older read.
-const place = { project: null, got: null, gotAt: -1, at: -1, failed: false, stale: true, running: null, turn: 0 };
+// `turn` drops an answer to an older read. `owed`: it is in, and the draw that brings it (wantPlace)
+// waits for a press: any other draw keeps the rows on screen, as the focus moves with that one.
+const place = { project: null, got: null, gotAt: -1, at: -1, failed: false, stale: true, running: null, turn: 0, owed: false };
 // The last start of a scan or a read of the setup heard (store.js readStarts).
 let lastStart = 0;
 
@@ -56,6 +58,7 @@ onReadStart((start) => {
   if (draft) {
     draft.quiet.hold();
     draft.session.read();
+    draft.comparing = null;
     updateBuilder(draft);
   }
   for (const card of $$("#main .kit-card[data-start]")) card.setAttribute("aria-disabled", "true");
@@ -64,6 +67,7 @@ onRead((start) => {
   if (place.at < start) place.stale = true;
   // A read that a newer start overtook compares nothing: the read of that start does.
   if (opened && start === lastStart) comparedAgain(opened);
+  if (draft && start === lastStart) markKept(draft);
   // The page may be drawn later, or not at all when another read failed: the Kit waits for its rows.
   if (state.view === "kits" && startProject() && !kitTrouble()) wantPlace(state.project);
 });
@@ -84,7 +88,7 @@ function readPlace(project) {
   const began = lastStart;
   const done = (got) => {
     if (turn !== place.turn) return null;
-    Object.assign(place, { got, gotAt: began, failed: !got, running: null });
+    Object.assign(place, { got, gotAt: began, failed: !got, running: null, owed: true });
     letGo();
     return got;
   };
@@ -99,6 +103,7 @@ function readPlace(project) {
 function wantPlace(project) {
   if (place.project === project && !place.stale) return;
   readPlace(project).then(() => afterPress(() => {
+    place.owed = false;
     if (state.view === "kits" && state.project === project) drawAgain();
   })).catch(reportError);
 }
@@ -126,6 +131,8 @@ function showScreen(next) {
 let kits = 0;
 // What a press waits to do while Clear this Kit and switch? shows, or null.
 let waiting = null;
+// A question about the Kit in work, in the place of its rows (askInPlace), or null.
+let asking = null;
 // The page asked by itself (another project was picked), and said so once.
 let asked = false;
 
@@ -151,23 +158,48 @@ function dropKit() {
 }
 
 // Draw the page again when kept items may have another place. The focus on a kept item that is in goes
-// with it, also when its old row still stands for this computer's copy. A control that went, such as a
-// group's button with nothing left for it, gives its focus to the way back.
+// with it, also when its old row still stands for this computer's copy, and so does the way back from
+// its open Details. A control that went, such as a group's button with nothing left for it, gives its
+// focus to the way back.
+let follow = null; // that kept item (keptAt), while the page draws: the focus moves once (drawBuild)
 function drawAgain() {
   const kit = draft;
   const active = document.activeElement;
-  if (!kit?.session.kept.size || opened || screen !== "build" || !$("#main").contains(active)) return render();
-  const at = keptAt(kit, active.dataset.focus);
-  const follows = at && kit.session.items.includes(at.item);
+  const nowhere = () => document.activeElement === document.body;
+  const had = Boolean($("#main")?.contains(active));
+  // One that has no key of its own, such as the list of an open "…", is still there.
+  const stay = () => { if (had && nowhere() && active.isConnected) active.focus({ preventScroll: true }); };
+  if (!kit?.session.kept.size || opened || screen !== "build") {
+    render();
+    return stay();
+  }
+  const from = kit.shown?.from;
+  const opener = keptAt(kit, from);
+  const at = had ? keptAt(kit, active.dataset.focus) : null;
+  follow = at && kit.session.items.includes(at.item) ? at : null;
   render();
-  const lost = document.activeElement === document.body;
-  if (at && (lost || follows)) focusOn(keptKey(kit, at));
-  if (document.activeElement === document.body) focusOn("kits:back");
+  follow = null;
+  const now = opener && kit.shown && keptKey(kit, opener);
+  if (now) {
+    openerMoved(from, now);
+    kit.shown.from = now;
+  }
+  stay();
+  if (had && nowhere() && at) focusOn(keptKey(kit, at));
+  if (had && nowhere()) focusOn("kits:back");
+  return undefined;
+}
+
+// How this computer's copies differ from the kept items, on their rows.
+function markKept(kit) {
+  compareKept(kit).then((marked) => { if (marked) updateBuilder(kit); }).catch(reportError);
 }
 
 // Items of `kit` may have another place, and those in `moved` are other ones now (kit-share.js `rows`).
-function drawMoved(kit, moved = []) {
-  for (const [before, now] of moved) kit.moved.set(before, now);
+// `moved` comes with a new base or a pick that went back: the kept items are compared then.
+function drawMoved(kit, moved = null) {
+  for (const [before, now] of moved || []) kit.moved.set(before, now);
+  if (moved) markKept(kit);
   afterPress(() => {
     if (draft === kit && state.view === "kits") drawAgain();
   });
@@ -204,7 +236,7 @@ function startKit(id) {
     afterClear();
     return;
   }
-  const kit = { number: ++kits, project, client, groups: null, leave: leaveToShelf, clear: clearKit, view: null, last: null, shown: null, differs: new Map(), moved: new Map(), drawn: null, built: null };
+  const kit = { number: ++kits, project, client, groups: null, leave: leaveToShelf, clear: clearKit, openAgain, comparing: null, view: null, last: null, shown: null, differs: new Map(), moved: new Map(), drawn: null, built: null };
   const show = (view) => {
     showView(kit, view);
     showNote(kit);
@@ -256,6 +288,36 @@ function clearFirst(next) {
   waiting = next;
   render();
   focusOn("kit:switch");
+}
+
+// Ask `words` in the place of the rows; `buttons` answer it, and the first gets the focus.
+function askInPlace(words, buttons) {
+  asking = askLine(words, buttons);
+  render();
+  buttons[0].focus({ preventScroll: true });
+}
+
+// Open again: what is on GitHub takes the place of what is here, once it was read. It asks first only
+// when something here is not sent.
+function openAgain() {
+  const kit = draft;
+  const from = document.activeElement?.dataset?.focus;
+  const read = () => {
+    kit.said = "";
+    kit.saver.openAgain().catch(reportError);
+  };
+  if (!hasUnsent(kit)) return read();
+  // Back to the Kit, and to what asked.
+  const back = () => {
+    asking = null;
+    render();
+    focusOn(from);
+    if (document.activeElement === document.body) focusOn("kits:more");
+  };
+  const yes = onceButton(OPEN_AGAIN, "kit:open-again", "btn small", () => standing(kit, "open", canOpenAgain(kit)), () => { back(); read(); });
+  const cancel = button(KIT_WORDS.cancel, back, "btn ghost small");
+  cancel.dataset.focus = "kit:cancel";
+  return askInPlace(CHANGES_LOST, [yes, cancel]);
 }
 
 // Why the Kit cannot go on here: "lost" (its project or client is not listed any more), "project"
@@ -524,15 +586,16 @@ function drawShelf(main, head) {
 function drawBuild(main) {
   wantPlace(draft.project);
   // The rows of a scan wait while the Kit is paused.
-  if (!draft.saver.paused || !draft.groups) draft.groups = place.got ? groupsNow(draft.project) : null;
+  if (!draft.groups || !(draft.saver.paused || place.owed)) draft.groups = place.got ? groupsNow(draft.project) : null;
   drawBuilder(main, draft, !draft.groups && place.failed ? failedNodes() : null);
   draft.moved.clear();
+  if (follow) focusOn(keptKey(draft, follow));
 }
 
 export function renderKits(main, { again = false } = {}) {
   // What follows is about the Kit being built: it waits for the shelf.
   if (opened) {
-    waiting = null;
+    waiting = asking = null;
     syncOpened(opened);
     drawOpened(main, opened);
     return null;
@@ -543,7 +606,8 @@ export function renderKits(main, { again = false } = {}) {
     trouble = null;
   }
   // A press waits only while its question shows: a visit elsewhere or another project drops it.
-  if (!again || trouble) waiting = null;
+  if (!again || trouble) waiting = asking = null;
+  if (screen !== "build") asking = null;
   const here = clientsHere();
   if (draft) client = draft.client;
   else if (!here.includes(client)) client = here[0] || "";
@@ -555,6 +619,7 @@ export function renderKits(main, { again = false } = {}) {
   let instead = null;
   if (trouble === "lost") instead = lostLine();
   else if (trouble || waiting) instead = question(trouble);
+  else if (asking) instead = asking;
   if (screen === "build") {
     if (instead) drawBuilder(main, draft, [instead], true);
     else drawBuild(main);
