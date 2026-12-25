@@ -40,7 +40,7 @@ function make(page, names = ['a'], { disk = new Map(), gone = new Set() } = {}) 
   const item = (name) => ({ id: `s-${name}`, kind: 'skill', name });
   const write = (body) => {
     const kept = (body.keep || []).map((n) => ({ kept: n, data: texts.get(body.base).find((row) => row.row === n) }));
-    const picks = body.items.filter((id) => !gone.has(id.slice(2))).map((id) => ({ pick: id, data: { kind: 'skill', name: id.slice(2), fields: { path: disk.get(id.slice(2)) || 'v1' } } }));
+    const picks = body.items.filter((id) => !gone.has(id.slice(2))).map((id) => ({ pick: id, data: { kind: 'skill', name: id.slice(2), fields: { path: body.chosen?.[id] || disk.get(id.slice(2)) || 'v1' } } }));
     const rows = [...kept, ...picks].sort((x, y) => (x.data.name < y.data.name ? -1 : 1)).map((one, n) => ({ ...one, at: n + 1 }));
     const excluded = body.items.filter((id) => gone.has(id.slice(2))).map((id) => ({ item: id, reason: 'Too large for one Kit' }));
     if (!rows.length) return { ok: false, status: 422, data: { detail: 'None of these items can be shared.', excluded, kept: [] } };
@@ -183,10 +183,12 @@ test('each thing that counts as unsent work', async () => {
     'a new pick': (it) => it.add('c'),
     'an item taken out': (it) => it.change(() => it.session.remove('s-a')),
     'a public copy chosen': async (it) => {
-      it.gone.add('c');
-      await it.add('c');
-      it.held = [];
-      return it.change(() => it.session.take('s-c', 'c'.repeat(24)));
+      // Added again it is a new pick, and the file is the saved one: nothing is unsent yet.
+      await it.change(() => it.session.remove('s-a'));
+      await it.add('a');
+      assert.equal(it.can().unsent, false);
+      assert.equal(await it.change(() => it.session.take('s-a', 'c'.repeat(24))), true);
+      assert.notEqual(it.session.kit, null);
     },
     'another name': (it) => it.rename('Other'),
     'a cleared name': (it) => it.rename(''),
@@ -683,7 +685,18 @@ test('a blocked item with a name like a secret is said by its number, and the na
   // With no file its number is not known.
   it.session.read();
   assert.equal(it.foot(), '');
-  // An ordinary name is said, and the sentence goes with the item.
+  // A longer one too, up to what a skill's name may have: its length does not hide what it is.
+  for (const long of [`github_pat_${'a1'.repeat(30)}`, `sk-${'a1'.repeat(48)}x`, `token: ${'a1'.repeat(40)}`]) {
+    const one = await shared(['a']);
+    await one.add(long);
+    one.session.block(`s-${long}`, 'May hold a secret');
+    assert.equal(one.foot(), 'Item 2 cannot be sent. Take it out.', String(long.length));
+  }
+  // An ordinary name is said, also a long one, and the sentence goes with the item.
+  const wide = await shared(['a']);
+  await wide.add('w'.repeat(80));
+  wide.session.block(`s-${'w'.repeat(80)}`, 'x');
+  assert.equal(wide.foot(), `${'w'.repeat(80)} cannot be sent. Take it out.`);
   const plain = await shared(['a']);
   await plain.add('review');
   plain.saver.update();
@@ -979,7 +992,7 @@ test('a gist that came out public is only to be opened: not copied, not taken as
   assert.deepEqual([had.saver.saved.id, had.view().acts, had.saver.openLink, had.copied], [ID, [OPEN_GITHUB, OPEN_AGAIN], address(ID2), [address(ID)]]);
 });
 
-test('its line stays through changes, a failure, and a later share whose Kit was changed meanwhile', async () => {
+test('its line stays through changes, a failure and an uncertain share, until a share that worked', async () => {
   const it = await started(['a']);
   it.saver.share();
   await it.reply(raced());
@@ -996,11 +1009,84 @@ test('its line stays through changes, a failure, and a later share whose Kit was
   it.saver.share();
   await it.rename('Later');
   await it.reply(ok(it.kit()));
-  assert.deepEqual([it.saver.saved.id, it.view().message, it.view().acts[0], it.saver.openLink], [ID, `${RACE} Link to shared version copied`, OPEN_GITHUB, address(ID2)]);
-  // The press after that one ends it.
+  // It was on screen before this press.
+  assert.deepEqual([it.saver.saved.id, it.view(), it.saver.openLink], [ID, { message: 'Link to shared version copied', error: false, acts: [], help: null }, address(ID)]);
+});
+
+test('its line goes after any run that worked, and not after one that failed', async () => {
+  const runs = {
+    update: async (it) => { await it.add('b'); it.saver.update(); return ok(it.kit({ revision: R2 })); },
+    open: (it) => { it.saver.openAgain(); return there(it, it.saver.saved.text); },
+    check: (it) => { it.saver.check(); return there(it, it.saver.saved.text); },
+  };
+  for (const [name, run] of Object.entries(runs)) {
+    const it = await started(['a']);
+    await it.share({ revision: name === 'check' ? null : R1 });
+    it.saver.shareAsNew();
+    await it.reply(raced());
+    const line = [RACE, address(ID2)];
+    assert.deepEqual([it.view().message, it.saver.openLink], line, name);
+    it.saver.openAgain();
+    await it.reply(null);
+    assert.deepEqual([it.view().message, it.saver.openLink], [`${RACE} GitHub did not answer.`, line[1]], name);
+    await it.reply(await run(it));
+    assert.deepEqual([it.view(), it.saver.openLink], [{ message: '', error: false, acts: [], help: null }, address(ID)], name);
+  }
+});
+
+test('a lost share, then a good one: only Link copied', async () => {
+  const it = await started(['a']);
+  it.saver.share();
+  await it.reply(null);
+  assert.equal(it.view().message, W.GH_UNSURE);
+  await it.share();
+  assert.deepEqual(it.view(), { message: 'Link copied', error: false, acts: [], help: null });
+  // An update proves nothing about it: only a share that worked ends it.
+  it.saver.shareAsNew();
+  await it.reply(null);
+  await it.add('b');
   it.saver.update();
   await it.reply(ok(it.kit({ revision: R2 })));
-  assert.deepEqual([it.view().message, it.saver.openLink], ['', address(ID)]);
+  assert.equal(it.view().message, W.GH_UNSURE);
+  it.saver.shareAsNew();
+  await it.reply(ok(it.kit({ id: ID2 })));
+  assert.equal(it.view().message, 'Link copied');
+});
+
+test("a refusal about the Kit's own gist opens that one, also beside the line of an odd gist", async () => {
+  for (const [state, words] of [['not_ours', 'Kitden cannot change this gist any more.'], ['race', RACE]]) {
+    const it = await shared(['a']);
+    it.saver.shareAsNew();
+    await it.reply(raced());
+    await it.add('b');
+    it.saver.update();
+    await it.reply(no(state, words));
+    assert.equal(it.view().acts[0], OPEN_GITHUB);
+    assert.equal(it.saver.openLink, address(ID), state);
+    // The next press takes the refusal away: the line has its own address again.
+    it.saver.openAgain();
+    await it.reply(null);
+    assert.equal(it.saver.openLink, address(ID2), state);
+  }
+  // Adrift, a refusal has no button of its own: this one is the line's.
+  const it = await given();
+  it.saver.keepEditing();
+  await settle();
+  it.saver.shareAsNew();
+  await it.reply(raced());
+  it.saver.openAgain();
+  await it.reply(no('not_ours', 'Kitden cannot change this gist any more.'));
+  assert.deepEqual([it.view().acts.includes(OPEN_GITHUB), it.saver.openLink], [true, address(ID2)]);
+});
+
+test('two gists that came out public: the button goes to the newest, the first was on screen before', async () => {
+  const it = await started(['a']);
+  it.saver.share();
+  await it.reply(raced(ID));
+  assert.deepEqual([it.views.at(-1), it.saver.openLink], [{ message: RACE, error: true, acts: [OPEN_GITHUB], help: null }, address(ID)]);
+  it.saver.share();
+  await it.reply(raced(ID2));
+  assert.deepEqual([it.view(), it.saver.openLink], [{ message: RACE, error: true, acts: [OPEN_GITHUB], help: null }, address(ID2)]);
 });
 
 test('its line is there after a visit to another page, also when the answer came during it', async () => {
@@ -1042,11 +1128,66 @@ test('a change between the answer and the end of the copy: the copy is said all 
   assert.deepEqual([it.view().message, it.saver.saved.id], ['', ID]);
 });
 
-test('a throw while an answer is taken leaves no run out and nothing paused', async () => {
+test('a page that throws as the items move does not lose what was made', async () => {
   const page = await load();
-  const it = await started(['a'], {}, page);
-  const session = Object.create(it.session, { settle: { value: () => { throw new Error('drawn wrong'); } } });
-  const saver = page.savedKit({ session, show() {}, ended() {}, copy: async () => {}, post: async () => ok(it.kit({ text: it.session.kit, name: 'Team' })) });
+  let broken = false;
+  const session = shareSession({ show() {}, rows: () => { if (broken) throw new Error('drawn wrong'); }, post: async () => ok({ kit: 'T', excluded: [], packed: [], package: false, kept: [], shared: [{ item: 's-a', label: null, at: 1 }] }) });
+  session.hold({ project: 'p1', client: 'codex' });
+  session.addMany([{ id: 's-a', kind: 'skill', name: 'a' }]);
+  const rows = [{ row: 1, kind: 'skill', name: 'a', fields: {} }];
+  let answer;
+  let ended = 0;
+  const saver = page.savedKit({ session, show() {}, ended() { ended += 1; }, copy: async () => {}, post: async () => answer });
+  const gist = (revision, more = {}) => ok({ id: ID, link: address(ID), account: 1, name: '', description: 'Kitden Kit', updated: '2026-12-25T10:00:00Z', revision, rows, ...more });
+  const whole = (revision) => assert.deepEqual([saver.saved.revision, saver.busy, saver.paused, saver.pending, page.running(), page.hasUnsent({ session, saver })], [revision, null, false, null, null, false]);
+  await session.ask();
+  broken = true;
+  answer = gist(R1);
   await assert.rejects(saver.share(), /drawn wrong/);
-  assert.deepEqual([saver.busy, saver.paused, page.running(), it.session.addMany([{ id: 's-z', name: 'z' }])], [null, false, null, true]);
+  await session.ask();
+  whole(R1);
+  assert.deepEqual([saver.saved.id, saver.saved.text, page.knownAccount(), ended], [ID, 'T', 1, 1]);
+  // The same for an update, its check and Open again.
+  session.setName('New');
+  answer = gist(R2, { name: 'New', description: 'Kitden Kit: New' });
+  await assert.rejects(saver.update(), /drawn wrong/);
+  await session.ask();
+  whole(R2);
+  session.setName('Newer');
+  answer = null;
+  await saver.update();
+  assert.equal(saver.pending.kind, 'update');
+  answer = gist(R3, { name: 'Newer', description: 'Kitden Kit: Newer', text: 'T' });
+  await assert.rejects(saver.check(), /drawn wrong/);
+  await session.ask();
+  whole(R3);
+  answer = gist(R1, { name: 'Theirs', description: 'Kitden Kit: Theirs', text: 'THERE' });
+  await assert.rejects(saver.openAgain(), /drawn wrong/);
+  assert.deepEqual([saver.saved.revision, saver.saved.text, session.name, saver.paused, ended], [R1, 'THERE', 'Theirs', false, 5]);
+});
+
+test('an answer that is lost leaves the account of the last refusal', async () => {
+  const it = await shared(['a']);
+  await it.add('b');
+  it.saver.update();
+  await it.reply(other(2));
+  // A whole saved Kit, but with no text, of another gist, or with a row missing.
+  for (const [press, answer] of [['openAgain', () => ok(it.kit({ text: it.saver.saved.text }))], ['openAgain', () => there(it, it.saver.saved.text, { id: ID2 })], ['shareAsNew', () => ok({ ...it.kit(), rows: [] })], ['update', () => ok(it.kit({ id: ID2 }))]]) {
+    it.saver[press]();
+    await it.reply(answer());
+    assert.equal(it.saver.now, 2, press);
+  }
+});
+
+test('a Kit that goes during a run or an uncertain update lets its session go', async () => {
+  const out = await shared(['a']);
+  out.saver.openAgain();
+  const late = await unsure('a');
+  for (const it of [out, late]) {
+    assert.equal(it.saver.paused, true);
+    it.saver.drop();
+    it.session.drop();
+    it.session.hold({ project: 'p1', client: 'codex' });
+    assert.equal(it.session.addMany([{ id: 's-z', name: 'z' }]), true);
+  }
 });

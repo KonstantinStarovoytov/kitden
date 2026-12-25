@@ -4,9 +4,10 @@
 //
 // A press takes an attempt first: the exact text, the name and each item's row in it. The answer then
 // changes only this Kit's saved state, never the name, and never another Kit. Nothing here is sent
-// twice or by itself, and nothing is stored: a reload ends it.
+// twice or by itself, and nothing is stored: a reload ends it. What an answer proves is held before the
+// session hears of it: that may draw the page.
 import { postJson } from "./api.js";
-import { COPY_AGAIN, gistLink, LINK_COPIED, nameProblem, NOT_COPIED, OPEN_GITHUB } from "./kit-share.js";
+import { COPY_AGAIN, gistLink, likelySecret, LINK_COPIED, NOT_COPIED, OPEN_GITHUB } from "./kit-share.js";
 
 export const UPDATE_UNSURE = "Could not tell whether the update was saved.";
 export const GH_UNSURE = "Could not tell whether the link was made. Check your GitHub gists before sharing again.";
@@ -89,8 +90,8 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
   let failed = null; // the last refusal: { kind, state, message, help }
   let note = null; // { words, again }: what the last copy or check said
   let copies = 0;
-  // A gist that was made, or may have been, but is not this Kit's: { message, link, passed }. Its line
-  // stays until the first press after a share that worked (`passed`), so the person sees it.
+  // A gist that was made, or may have been, but is not this Kit's: { message, link }. Its line stays
+  // until a later run works: with no link, a share. It was on screen before that press.
   let stray = null;
 
   const kit = { session };
@@ -100,7 +101,7 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
     if (state === "account") now = other;
     failed = { kind, state, message, help };
   };
-  // Send one request, and `take(got)` its answer. Null when the answer does not count any more.
+  // Send one request, and `take(got)` its answer: true when the run worked. Null when the answer does not count any more.
   // Nothing in the Kit changes until it is over: the session is frozen before the request goes.
   async function send(kind, url, body, take) {
     const mine = { kind, left: false };
@@ -108,7 +109,6 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
     failed = null;
     note = null;
     copies += 1;
-    if (stray?.passed) stray = null;
     freeze();
     const sent = (async () => {
       try {
@@ -125,14 +125,16 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
     // The Kit went, or Keep editing gave the run up.
     if (gone || run !== mine) return null;
     try {
-      take(got);
+      if (take(got)) {
+        now = null;
+        if (stray?.link || kind === "share") stray = null;
+      }
     } finally {
       run = null;
       freeze();
+      if (!mine.left) tell();
+      ended();
     }
-    if (got.kit) now = null;
-    if (!mine.left) tell();
-    ended();
     return mine;
   }
   const attemptNow = () => {
@@ -144,6 +146,8 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
     pending = null;
     checkFailed = false;
   };
+  // Whether `rows` has each row of the attempt.
+  const whole = ({ at }, rows) => [...at.values()].every(({ row }) => rows.some((one) => one.row === row));
   // An answer about the saved gist itself, as it is now.
   const ofSaved = (got) => got && got.id === saved.id && got.account === saved.account && got.revision !== null;
   // The row that a write refused is marked on its item.
@@ -156,14 +160,14 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
     const attempt = attemptNow();
     let made = false;
     const mine = await send("share", LINK, { text: attempt.text, name: attempt.name, ...(account === null ? {} : { account }) }, ({ kit: got, refused, link }) => {
-      if (got && session.settle(attempt, got.rows)) {
+      if (got && whole(attempt, got.rows)) {
         keep(got, attempt.text);
         if (saved.revision === null) pending = { kind: "create", attempt };
         known = saved.account;
         adrift = null;
         done = SHARED;
-        if (stray) stray.passed = true;
         made = true;
+        session.settle(attempt, got.rows);
       } else if (refused && !["unsure", "race"].includes(refused.state)) {
         block(attempt, refused);
         fail("share", refused);
@@ -171,8 +175,9 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
         const message = refused?.state === "race" ? refused.message : GH_UNSURE;
         // One with a link may be public: another with none does not take its place.
         if (stray?.link && !link && !got) failed = { kind: "share", state: "unsure", message, help: null };
-        else stray = { message, link: link || got?.link || null, passed: false };
+        else stray = { message, link: link || got?.link || null };
       }
+      return made;
     });
     if (!made || mine.left) return;
     const items = session.items.join();
@@ -211,8 +216,12 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
     get done() { return done; },
     // What viewOf reads besides.
     get said() { return { adrift, failed, note, stray }; },
-    // Where Open on GitHub goes: a gist that came out wrong before the Kit's own.
-    get openLink() { return stray?.link ?? saved?.link ?? null; },
+    // Where Open on GitHub goes: the Kit's own gist when a refusal is about it, else the one that came
+    // out wrong.
+    get openLink() {
+      const own = !adrift && ["not_ours", "race"].includes(failed?.state);
+      return (!own && stray?.link) || saved?.link || null;
+    },
 
     // Share link, for a Kit that has no gist.
     async share() {
@@ -228,13 +237,17 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
       const attempt = attemptNow();
       const { account, id, revision, description } = saved;
       await send("update", UPDATE, { account, id, revision, description, text: attempt.text, name: attempt.name }, ({ kit: got, refused }) => {
-        if (ofSaved(got) && session.settle(attempt, got.rows)) {
+        if (ofSaved(got) && whole(attempt, got.rows)) {
           keep(got, attempt.text);
           done = UPDATED;
-        } else if (refused && refused.state !== "unsure") {
+          session.settle(attempt, got.rows);
+          return true;
+        }
+        if (refused && refused.state !== "unsure") {
           block(attempt, refused);
           fail("update", refused);
         } else pending = { kind: "update", attempt };
+        return false;
       });
     },
     // Read the gist once and say what became of the pending press. Nothing is written.
@@ -244,9 +257,10 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
       await read("check", (got) => {
         const has = (one) => got.text === one.text && got.description === one.description;
         if (asked?.kind === "update" && has(asked.attempt)) {
-          if (!session.settle(asked.attempt, got.rows)) return false;
+          if (!whole(asked.attempt, got.rows)) return false;
           keep(got, got.text);
           done = UPDATED;
+          session.settle(asked.attempt, got.rows);
         } else if (asked?.kind === "update" && has(saved) && got.revision === saved.revision) {
           pending = null;
           checkFailed = false;
@@ -266,11 +280,11 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
     async openAgain() {
       if (!canOpenAgain(kit)) return;
       await read("open", (got) => {
-        session.adopt({ text: got.text, rows: got.rows, name: got.name });
         keep(got, got.text);
         known = saved.account;
         adrift = null;
         done = null;
+        session.adopt({ text: got.text, rows: got.rows, name: got.name });
         return true;
       });
     },
@@ -318,6 +332,7 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
     drop() {
       gone = true;
       saved = pending = adrift = failed = note = stray = done = run = null;
+      freeze();
     },
   };
   kit.saver = saver;
@@ -325,9 +340,10 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
   // A read of the saved gist: `take(kit)` when it came whole, else why it did not. `take` gives false
   // for one that lacks a row.
   const read = (kind, take) => send(kind, OPEN, { id: saved.id, account: saved.account }, ({ kit: got, refused }) => {
-    if (ofSaved(got) && isText(got.text) && take(got)) return;
+    if (ofSaved(got) && isText(got.text) && take(got)) return true;
     fail(kind, refused || { state: "no_answer", message: GH_NO_ANSWER, help: null });
     if (kind === "check") checkFailed = true;
+    return false;
   });
   return saver;
 }
@@ -361,7 +377,7 @@ export function footWords(kit, done) {
   const [blocked] = session.blocked.keys();
   if (blocked) {
     const name = session.nameOf(blocked);
-    if (nameProblem(name) !== "secret") return cannotSend(name);
+    if (!likelySecret(name)) return cannotSend(name);
     // Never the name. With no file now, its number is not known.
     const row = session.attempt()?.at.get(blocked)?.row;
     return row ? rowCannotSend(row) : "";
