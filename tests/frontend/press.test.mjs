@@ -240,3 +240,49 @@ test('one key let go does not end the press of another', async () => {
   assert.deepEqual(it.did, []);
   await later();
 });
+
+test('a touch tap whose click comes in a later task keeps its start until then', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const tap = (it, wait) => {
+    heard.pointerdown({ button: 0, pointerType: 'touch' });
+    it.down();
+    heard.pointerup({ pointerType: 'touch' });
+    t.mock.timers.tick(wait);
+  };
+  let now = 'check';
+  const it = once(() => now);
+  tap(it, 50);
+  it.click();
+  assert.deepEqual(it.did, ['check']);
+  tap(it, 50);
+  now = 'update';
+  it.click();
+  assert.deepEqual(it.did, ['check']);
+  // No click followed: the next one with no start acts.
+  tap(it, 1000);
+  now = 'share';
+  it.click(0);
+  assert.deepEqual(it.did, ['check', 'share']);
+  // The start of a second tap is not ended by the first.
+  tap(it, 400);
+  heard.pointerdown({ button: 0, pointerType: 'touch' });
+  it.down();
+  t.mock.timers.tick(400);
+  now = 'open';
+  it.click();
+  assert.deepEqual(it.did, ['check', 'share']);
+  heard.pointerup({ pointerType: 'touch' });
+  t.mock.timers.tick(1000);
+});
+
+test('a cancelled touch has no click: its start goes at once', async () => {
+  let now = 'check';
+  const it = once(() => now);
+  heard.pointerdown({ button: 0, pointerType: 'touch' });
+  it.down();
+  heard.pointercancel({ type: 'pointercancel', pointerType: 'touch' });
+  await later();
+  now = 'update';
+  it.click(0);
+  assert.deepEqual(it.did, ['update']);
+});

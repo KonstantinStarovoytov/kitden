@@ -173,7 +173,8 @@ export function shareState(answer, base = 0) {
 // as files, and that row's content. It goes back to that row, as a kept item, when a current answer
 // leaves it out or has it in the other form, and when Include files goes off. The file is then asked
 // for again, and one without it is never offered. Only the person makes a pick of it again. Why it
-// went back (`why`) stays until the next base, or until the item is taken out.
+// went back (`why`) stays until the next base, until the item is taken out, or until `cameBack(item)`:
+// this computer has it again after it had not.
 export function shareSession({ show, rows = () => {}, post = postJson }) {
   let project = "";
   let client = "";
@@ -411,6 +412,10 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     // The yes after the page said Kitden will contact GitHub.
     fetch: () => !frozen && ask(true),
     take,
+    cameBack(item) {
+      const { why, ...row } = kept.get(item);
+      kept.set(item, row);
+    },
     read() {
       if (!last) return;
       if (last.state === "loading") late = true;

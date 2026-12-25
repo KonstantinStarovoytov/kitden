@@ -505,7 +505,9 @@ test("a kept item's words: alone, with a reason, with a local difference, blocke
   const item = keptRow(1, 'lint');
   const view = (words, state = 'kept') => onRow(state, words, { files: item.files });
   assert.deepEqual(keptView(item, ''), view('Kept as shared'));
-  assert.deepEqual(keptView({ ...item, why: 'Too large for one Kit' }, 'Local copy differs'), view('Kept as shared · Too large for one Kit'));
+  assert.deepEqual(keptView({ ...item, why: 'Too large for one Kit' }, ''), view('Kept as shared · Too large for one Kit'));
+  // That this computer has another copy is said first.
+  assert.deepEqual(keptView({ ...item, why: 'Too large for one Kit' }, 'Local copy differs'), view('Kept as shared · Local copy differs'));
   assert.deepEqual(keptView(item, differsWords('edits')), view('Kept as shared · Local copy differs'));
   assert.deepEqual(keptView({ ...item, blocked: 'May hold a secret' }, 'Local copy differs'), view('May hold a secret', 'left'));
   assert.deepEqual(keptView(keptServer(1, 'io.example/db'), ''), onRow('kept', 'Kept as shared'));

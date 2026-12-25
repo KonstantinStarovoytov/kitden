@@ -18,7 +18,7 @@ import { getJson, query } from "./api.js";
 import { $, $$, button, el, icon, pageWaits, plural, reportError, withFocusKey } from "./dom.js";
 import { gistLink, NO_ITEMS, NOT_LISTED, nameSeed, NO_NAME, OPEN_GITHUB, shareSession } from "./kit-share.js";
 import { askLine, KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
-import { buildGroups, current, quietAsk, shelfCards } from "./kit-build.js";
+import { buildGroups, current, localRows, quietAsk, shelfCards } from "./kit-build.js";
 import { canOpenAgain, CHANGES_LOST, compareKept, hasUnsent, kitDate, OPEN_AGAIN, savedKit } from "./kit-saved.js";
 import { drawBuilder, keptAt, keptKey, NEW_KIT, onceButton, showView, standing, updateBuilder } from "./kits-builder.js";
 import { closeCatalog, closeRow } from "./kits-details.js";
@@ -89,6 +89,7 @@ function readPlace(project) {
   const done = (got) => {
     if (turn !== place.turn) return null;
     Object.assign(place, { got, gotAt: began, failed: !got, running: null, owed: true });
+    if (got && draft?.project === project) noteLocal(draft);
     letGo();
     return got;
   };
@@ -97,6 +98,15 @@ function readPlace(project) {
   const running = Promise.all([list, map]).then(([rows, found]) => done({ rows, map: found }), () => done(null));
   Object.assign(place, { at: began, failed: false, stale: false, running });
   return running;
+}
+
+// New rows are in: a kept item that has a row on this computer again lost why it went back.
+function noteLocal(kit) {
+  const now = groupsNow(kit.project, kit.client);
+  for (const [item, one] of kit.session.kept) {
+    if (one.why && !localRows(kit.local, one).length && localRows(now, one).length) kit.session.cameBack(item);
+  }
+  kit.local = now;
 }
 
 // Read `project` when its answer is missing or old, and draw the page with it once.
@@ -242,7 +252,7 @@ function startKit(id) {
     afterClear();
     return;
   }
-  const kit = { number: ++kits, project, client, groups: null, leave: leaveToShelf, clear: clearKit, openAgain, asked: false, by: null, comparing: null, view: null, last: null, shown: null, differs: new Map(), moved: new Map(), drawn: null, built: null };
+  const kit = { number: ++kits, project, client, groups: null, local: groupsNow(project), leave: leaveToShelf, clear: clearKit, openAgain, asked: false, by: null, comparing: null, view: null, last: null, shown: null, differs: new Map(), moved: new Map(), drawn: null, built: null };
   const show = (view) => {
     showView(kit, view);
     showNote(kit);
@@ -455,9 +465,9 @@ function failedNodes() {
 }
 
 // The client's groups in the answer on screen.
-function groupsNow(project) {
+function groupsNow(project, of = client) {
   const { rows, map } = place.got;
-  return buildGroups(rows, map, client, fixedTasks(rows, project));
+  return buildGroups(rows, map, of, fixedTasks(rows, project));
 }
 
 // Under the heading: the cards for the client, the empty places, or why there is none.
@@ -649,7 +659,7 @@ export function renderKits(main, { again = false } = {}) {
   else if (trouble || waiting) instead = [strayLine, question(trouble)];
   else if (asking) instead = [asking];
   if (instead) showStray();
-  if (draft) draft.asked = Boolean(instead) && trouble !== "lost";
+  if (draft) draft.asked = Boolean(instead);
   if (screen === "build") {
     if (instead) drawBuilder(main, draft, instead, true);
     else drawBuild(main);

@@ -17,12 +17,13 @@ export const pressesOnce = (node) => node.addEventListener("keydown", (event) =>
   if (event.repeat && ["Enter", " "].includes(event.key)) event.preventDefault();
 });
 
-// What to do once the mouse button, or the key, is up and its click has run (startPresses). The next
-// press may begin before the timer runs: only what waited at the release ends.
+// A press start waits for its click until the release is over; a tap's, TAP_CLICK_MS more, as its click may be a later task.
+// The next press may begin before the timer runs: only what waited at the release ends.
+const TAP_CLICK_MS = 500;
 const ends = { mouse: [], Enter: [], " ": [] };
-const finish = (what) => {
+const finish = (what, wait = 0) => {
   const over = ends[what].splice(0);
-  if (over.length) setTimeout(() => { for (const end of over) end(); }, 0);
+  if (over.length) setTimeout(() => { for (const end of over) end(); }, wait);
 };
 
 // What `read()` gave when the press on `node` began: ask once, at its click. Undefined when no start
@@ -89,14 +90,14 @@ export function startPresses(root = window) {
   };
   root.addEventListener("pointerdown", (event) => { if (event.button === 0) pressed = true; }, true);
   // The button is up. Not when the window only lost the focus: a click may still come.
-  const up = () => {
-    finish("mouse");
+  const up = (wait) => {
+    finish("mouse", wait);
     over();
   };
-  root.addEventListener("pointerup", up, true);
-  root.addEventListener("pointercancel", up, true);
+  root.addEventListener("pointerup", (event) => up(["touch", "pen"].includes(event.pointerType) ? TAP_CLICK_MS : 0), true);
+  root.addEventListener("pointercancel", () => up(0), true);
   // A release outside the window may not be heard: the pointer then comes back with no button down.
-  root.addEventListener("pointermove", (event) => { if (!event.buttons) up(); }, true);
+  root.addEventListener("pointermove", (event) => { if (!event.buttons) up(0); }, true);
   root.addEventListener("blur", over);
   root.addEventListener("keyup", (event) => { if (["Enter", " "].includes(event.key)) finish(event.key); }, true);
 }

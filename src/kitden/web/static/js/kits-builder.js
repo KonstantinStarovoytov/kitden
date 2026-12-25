@@ -19,8 +19,8 @@
 //   drawn: before -> now), marks (each item's mark, by its id: kit-build.js rowMark), differs
 //   (how this computer's copy differs from a kept item, by its id: kit-build.js differsWords), drawn,
 //   built }.
-// The page also sets `asked`: a question stands in the place of the rows, and the head's buttons are
-// off. `by`: the focus key of the press whose run is out, or was last: only that button shows busy.
+// The page also sets `local`: the groups of the last read of this computer's rows. `asked`: a question,
+// or Clear Kit alone, stands in the place of the rows, and the head's buttons are off. `by`: the focus key of the press whose run is out, or was last: only that button shows busy.
 // `drawn` and `built` are this file's own: the groups on screen, and the nodes, made once and put
 // back at each draw. The rows are made again only for other rows, so a pick, an answer or a redraw
 // loses no focus and stops no arrow on its way. While the saver is `paused` the rows and what else
@@ -722,8 +722,8 @@ function bodyNodes(kit) {
 }
 
 // Draw the build screen of `kit` in `main`; `instead`: nodes that stand in the place of the rows
-// (a question, or why there are none). A shared Kit keeps its foot with no rows too, but not under a
-// question (`asks`).
+// (a question, or why there are none). A shared Kit keeps its foot with no rows too, and so does one with a
+// line about another gist, but not under a question (`asks`).
 export function drawBuilder(main, kit, instead = null, asks = false) {
   if (!kit.built) kit.built = { head: headNodes(kit), said: saidNodes(kit), rows: null, grid: null, foot: null, update: null };
   const { built } = kit;
@@ -741,7 +741,7 @@ export function drawBuilder(main, kit, instead = null, asks = false) {
     if (kit.drawn.length) main.append(built.grid, built.foot);
     else main.append(el("p", "muted", NO_ITEMS));
   }
-  if (kit.saver.saved && built.foot && !asks) main.append(built.foot);
+  if ((kit.saver.saved || kit.saver.said.stray) && built.foot && !asks) main.append(built.foot);
 }
 
 // The items, the answer or a wait changed: show it on the nodes that are there.

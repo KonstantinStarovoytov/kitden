@@ -2155,6 +2155,35 @@ def test_an_item_lost_in_a_rescan_stays_in_the_shared_kit(browser, linker):
         assert only_gist(github)["description"] == "Kitden Kit: Team Kit"
 
 
+def test_a_skill_that_came_back_does_not_say_that_it_is_away(browser, linker):
+    folder = linker.home / ".claude/skills/lint"
+    with clipboard_tab(browser, linker.url) as page:
+        one_read_a_scan(page)
+        lint_shared(page)
+        text = (folder / "SKILL.md").read_text()
+        shutil.rmtree(folder)
+        rescan(page)
+        expect(key(page, "kits:more:kept:skill:lint")).to_have_text(
+            "Kept as shared · Not in this project and client"
+        )
+        write_skill(folder, {"SKILL.md": text})
+        rescan(page)
+        expect(key(page, "kits:row:kept:skill:lint")).to_have_count(0)
+        expect(words(page, "lint")).to_have_text("Kept as shared")
+        assert len(page.refused) == 1 and page.refused[0][0].endswith(EXPORT), page.refused
+
+
+def test_another_local_copy_is_said_before_the_reason(browser, linker):
+    with clipboard_tab(browser, linker.url) as page:
+        one_read_a_scan(page)
+        lint_shared(page)
+        (linker.home / ".claude/skills/lint/notes.md").write_text(TOKEN_NOTE)
+        rescan(page)
+        expect(words(page, "lint")).to_have_text("Kept as shared · Local copy differs")
+        expect(update(page)).to_be_disabled()
+        assert len(page.refused) == 1 and page.refused[0][0].endswith(EXPORT), page.refused
+
+
 def test_a_press_on_a_row_that_went_to_its_shared_form_takes_it_out(browser, linker):
     """lint can no longer go as it is here while the mouse is down on it: the press is for what the
     row had, and adds no other copy."""
@@ -2399,6 +2428,12 @@ def question(page):
     return page.locator("#main .kit-ask")
 
 
+def one_read_a_scan(page) -> None:
+    """With no event stream each Rescan is one read: once the Kit's file is there, it stays."""
+    hold(page, "**/api/events")
+    page.reload()
+
+
 def lint_shared(page) -> None:
     """A New Kit on website with lint as files, shared."""
     open_site(page)
@@ -2414,6 +2449,7 @@ def lint_shared(page) -> None:
 def test_a_kit_of_kept_items_alone_works_whole(browser, linker, tmp_path):
     clean = "1 of 1 included · 1 as files · No local changes"
     with clipboard_tab(browser, linker.url) as page:
+        one_read_a_scan(page)
         lint_shared(page)
         for folder in (linker.home, linker.home / "work/website"):
             shutil.rmtree(folder / ".claude/skills", ignore_errors=True)
@@ -2425,11 +2461,8 @@ def test_a_kit_of_kept_items_alone_works_whole(browser, linker, tmp_path):
         kept = key(page, "kits:row:kept:skill:lint")
         expect(kept).to_have_attribute("aria-pressed", "true")
         expect(cells(page)).to_have_count(1)
-        # One Rescan may be heard as two reads, and the file is made again after each: until it is
-        # there the Kit counts as not sent, and Open again would ask.
-        for _ in range(2):
-            expect(room(page)).to_have_text(re.compile(r"^1 of 1 included · 1 as files · \w"))
-            page.wait_for_timeout(700)
+        # Until the file is there the Kit counts as not sent, and Open again would ask.
+        expect(room(page)).to_have_text(re.compile(r"^1 of 1 included · 1 as files · \w"))
         open_again(page)
         expect(question(page)).to_have_count(0)
         expect(room(page)).to_have_text(clean)
@@ -2877,6 +2910,80 @@ def test_the_head_waits_while_a_question_stands(browser, linker):
         press(page, cancel)
         expect(key(page, "kits:more")).to_be_focused()
         expect(key(page, "kits:name")).to_have_value("Team Kit")
+        assert github.names == []
+
+
+def client_goes(page) -> None:
+    """Claude Code is not on this computer any more."""
+
+    def without_claude(route):
+        found = route.fetch().json()
+        for client in found:
+            if client["id"] == "claude_code":
+                client["status"] = "off"
+        route.fulfill(json=found)
+
+    page.route("**/api/clients", without_claude)
+    page.locator("#rescan").click()
+    expect(page.locator("#main")).to_contain_text("Its project or client is not here any more.")
+
+
+def test_the_head_is_off_while_only_clear_kit_is_offered(browser, linker):
+    github = linker.github
+    with clipboard_tab(browser, linker.url) as page:
+        shared(page, "review")
+        key(page, "kits:name").fill("Team Kit")
+        github.forget_runs()
+        client_goes(page)
+        for node in (key(page, "kits:copy"), key(page, "kits:more")):
+            expect(node).to_have_attribute("aria-disabled", "true")
+            node.click(force=True)
+            press(page, node)
+        expect(page.get_by_role("option")).to_have_count(0)
+        expect(key(page, "kits:clear")).to_be_visible()
+        assert github.names == []
+
+
+def test_a_gist_that_is_not_the_kits_is_said_over_clear_kit(browser, linker):
+    github = linker.github
+    race = "Another change was detected. Review on GitHub."
+    with clipboard_tab(browser, linker.url) as page:
+        main = page.locator("#main")
+        opens = page.get_by_role("link", name="Open on GitHub")
+        build(page, "review")
+        github.before("facts", public=True)
+        share(page).click()
+        expect(said(page)).to_have_text(race)
+        (gist,) = github.gists
+        client_goes(page)
+        expect(main).to_contain_text(race)
+        expect(opens).to_have_attribute("href", f"https://gist.github.com/someone/{gist}")
+        clear = key(page, "kits:clear")
+        assert opens.bounding_box()["y"] < clear.bounding_box()["y"]
+        clear.click()
+        expect(main).not_to_contain_text(race)
+
+
+def test_an_open_menu_does_nothing_once_a_question_stands(browser, linker):
+    github = linker.github
+    with clipboard_tab(browser, linker.url) as page:
+        shared(page, "review")
+        key(page, "kits:name").fill("Team Kit")
+        github.forget_runs()
+        other = project_id(page, "api")
+        page.evaluate("window.opened = 0; window.open = () => { window.opened += 1; }; 0")
+        for name in ("Open again", "Open on GitHub"):
+            key(page, "kits:more").click()
+            row = page.get_by_role("option", name=name, exact=True)
+            expect(row).to_be_visible()
+            # The project changes by itself, as with Back in the browser.
+            page.evaluate(f"location.hash = '#kits?project={other}'")
+            expect(question(page)).to_contain_text("Clear this Kit and switch?")
+            row.click()
+            expect(question(page)).to_contain_text("Clear this Kit and switch?")
+            question(page).get_by_role("button", name="Cancel").click()
+            expect(question(page)).to_have_count(0)
+        assert page.evaluate("window.opened") == 0
         assert github.names == []
 
 

@@ -510,13 +510,90 @@ test('Open again asks only when there is unsent work', async (t) => {
   await wait();
 });
 
+// The Kit's file of now is there. The test's own time limit is far away.
+async function fileThere(it) {
+  for (let n = 0; n < 2000 && (it.kit.quiet.waiting || it.kit.session.kit === null); n += 1) await it.settle();
+  assert.notEqual(it.kit.session.kit, null);
+}
+
+// lint as a file in a Kit that is shared; `left(reason)`: it cannot go from here now, and why.
+async function lintShared(t) {
+  const it = await keptKit(t, []);
+  const file = { path: 'SKILL.md', size: 3, text: 'abc' };
+  const row = { row: 1, kind: 'skill', name: 'lint', files: [file] };
+  const saved = { id: '0123456789abcdef0123', link: 'https://gist.github.com/someone/0123456789abcdef0123', account: 1, name: 'Team Kit', description: 'Kitden Kit: Team Kit', updated: '2026-12-25T10:00:00Z', revision: '1'.repeat(40), rows: [row] };
+  const doc = { kit: 'FILE', shared: [], packed: [], excluded: [], kept: [], package: true };
+  Object.assign(it.answers, { '/api/kits/export': { ...doc, packed: [{ item: 's-lint', files: [file], at: 1 }] }, '/api/kits/link': saved });
+  await it.press('kits:row:other:lint');
+  await fileThere(it);
+  await it.press('kits:link');
+  await it.settle();
+  await fileThere(it);
+  // The answer for a Kit with the kept item, once lint went back.
+  it.left = (reason) => {
+    const { items } = it.kit.session;
+    it.answers['/api/kits/export'] = items[0] === 's-lint'
+      ? { refused: 422, detail: 'None of these items can be shared.', excluded: [{ item: 's-lint', reason, pick: false, download: false, unknown: false }] }
+      : { ...doc, kept: [{ ...row, at: 1 }] };
+  };
+  it.words = () => it.rows().find(([key]) => key.endsWith(':lint')).toSpliced(1, 1);
+  return it;
+}
+const GONE = 'Not in this project and client';
+
+test('the reason of a skill that was away goes when it is back on its row, also when that is read on the shelf', async (t) => {
+  for (const shelf of [false, true]) {
+    await t.test(shelf ? 'shelf' : 'builder', async (t) => {
+      const it = await lintShared(t);
+      it.left(GONE);
+      if (shelf) await it.press('kits:back');
+      await it.read(['tidy']);
+      for (let n = 0; n < 2000 && !it.kit.session.kept.size; n += 1) await it.settle();
+      it.left(GONE);
+      const why = () => [...it.kit.session.kept.values()].map((one) => one.why);
+      assert.deepEqual(why(), [GONE]);
+      if (!shelf) assert.deepEqual(it.words(), ['kept:skill:lint', `${KEPT} · ${GONE}`]);
+      // Another read while it is away.
+      await it.read(['tidy']);
+      assert.deepEqual(why(), [GONE]);
+      await it.read(['lint', 'tidy']);
+      if (shelf) await it.press('kits:resume');
+      assert.deepEqual(it.words(), ['other:lint', KEPT]);
+    });
+  }
+});
+
+test('the reason of a skill that never left its row stays, and Local copy differs goes before it', async (t) => {
+  const it = await lintShared(t);
+  it.left('May hold a secret');
+  await it.read(['lint', 'tidy']);
+  for (let n = 0; n < 2000 && !it.kit.session.kept.size; n += 1) await it.settle();
+  it.left('');
+  await it.read(['lint', 'tidy']);
+  assert.deepEqual(it.words(), ['other:lint', `${KEPT} · May hold a secret`]);
+  it.answers['/api/kits/compare'] = { rows: [{ ordinal: 1, key: 'edits' }] };
+  await it.read(['lint', 'tidy']);
+  await it.settle();
+  assert.deepEqual(it.words(), ['other:lint', `${KEPT} · Local copy differs`]);
+});
+
+test("a gist that is not the Kit's is said in the foot also with no item and no row", async (t) => {
+  const it = await readyToShare(t);
+  const said = 'Another change was detected. Review on GitHub.';
+  await it.press('kits:link');
+  await it.answer({ refused: 502, detail: said, state: 'race', link: 'https://gist.github.com/someone/fedcba9876543210fedc' });
+  await it.press('kits:row:other:lint');
+  await it.read([]);
+  assert.deepEqual([it.rows(), it.kit.session.items], [[], []]);
+  assert.deepEqual([it.text().includes(said), it.shown('kits:open-gist')], [true, true]);
+});
+
 // lint in a new Kit, its file there; `answer(data)` answers the next Share link.
 async function readyToShare(t) {
   const it = await keptKit(t, []);
-  it.wait = () => new Promise((resolve) => { setTimeout(resolve, 350); });
   it.answers['/api/kits/export'] = { kit: 'FILE', shared: [{ item: 's-lint', label: null, at: 1 }], packed: [], excluded: [], kept: [], package: false };
   await it.press('kits:row:other:lint');
-  await it.wait();
+  await fileThere(it);
   it.answers['/api/kits/link'] = new Promise((resolve) => {
     it.answer = async (data) => {
       resolve(data);

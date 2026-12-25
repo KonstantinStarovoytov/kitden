@@ -373,11 +373,13 @@ const allIn = ({ session }) => {
 // update.
 const canSend = ({ session, saver }) => !running() && saver.pending?.kind !== "update" && session.kit !== null && session.items.length > 0 && session.blocked.size === 0 && session.named !== null;
 
-// There is work here that GitHub does not have.
+// An update is out, or its end is not known.
+const updating = (saver) => saver.busy === "update" || saver.pending?.kind === "update";
+// There is work here that GitHub does not have, or may not have.
 export function hasUnsent(kit) {
   const { session, saver } = kit;
   if (!saver.saved) return session.items.length > 0;
-  return saver.adrift || saver.pending?.kind === "update" || !isSaved(kit) || !allIn(kit);
+  return saver.adrift || updating(saver) || !isSaved(kit) || !allIn(kit);
 }
 export const canUpdate = (kit) => Boolean(kit.saver.saved) && !kit.saver.adrift && canSend(kit) && !isSaved(kit);
 // Also for a Kit never shared.
@@ -421,8 +423,8 @@ export function footWords(kit, done) {
     const row = session.attempt()?.at.get(blocked)?.row;
     return row ? rowCannotSend(row) : "";
   }
-  // GitHub may have another one after an update that is not certain.
-  if (saver.adrift || saver.pending?.kind === "update" || !saver.saved || session.kit === null) return "";
+  // GitHub may have another one while an update is out, and after one that is not certain.
+  if (saver.adrift || updating(saver) || !saver.saved || session.kit === null) return "";
   if (isSaved(kit)) return done || (allIn(kit) ? NO_LOCAL : SHARED);
   const sameName = session.named !== null && describe(session.named) === saver.saved.description;
   return session.asShared && sameName ? OTHER_FORM : "";

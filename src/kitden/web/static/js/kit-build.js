@@ -78,17 +78,22 @@ function sameItem(row, one) {
   return Boolean(row.plugin) && row.plugin.toLowerCase().startsWith(`${one.name.toLowerCase()}@`) && row.market?.toLowerCase() === `github.com/${one.fields.repo}`.toLowerCase();
 }
 
-// `groups` with each item of `kept` (shareSession `kept`) in its place. Exactly one inventory id that
-// can be picked is the same item: it joins `copies` of the rows with that id, while they hold none of
+// The rows of `groups` for the kept item `one`: exactly one inventory id that can be picked is the same
+// item. Else none.
+export function localRows(groups, one) {
+  const same = groups.flatMap((group) => group.rows).filter((row) => row.id && !row.gone && sameItem(row, one));
+  return new Set(same.map((row) => row.id)).size === 1 ? same : [];
+}
+
+// `groups` with each item of `kept` (shareSession `kept`) in its place. One with localRows joins `copies` of the rows with that id, while they hold none of
 // `picked` (ids). Else it has a row under Kept from this Kit, also while it is out. The key names the
 // item, not its number, which changes with each new base.
 export function placeKept(groups, kept, picked) {
-  const rows = groups.flatMap((group) => group.rows);
   const joins = new Map(); // an inventory id -> the kept items beside it
   const apart = [];
   for (const [item, one] of [...kept].sort(([, a], [, b]) => a.row - b.row)) {
-    const same = rows.filter((row) => row.id && !row.gone && sameItem(row, one));
-    if (new Set(same.map((row) => row.id)).size === 1 && !same.some((row) => rowPicks(row, picked).length)) {
+    const same = localRows(groups, one);
+    if (same.length && !same.some((row) => rowPicks(row, picked).length)) {
       joins.set(same[0].id, [...(joins.get(same[0].id) || []), item]);
     } else apart.push({ key: `kept:${one.kind}:${identity(one)}`, id: item, kind: one.kind, name: one.name, why: null, bulk: false, copies: [] });
   }
@@ -154,7 +159,7 @@ export function rowView(id, items, view) {
 // it is, but not when it may not be sent (`blocked`). `differs`: differsWords.
 export function keptView({ files = [], why, blocked }, differs) {
   if (blocked) return as("left", blocked, { files });
-  const more = why || differs;
+  const more = differs || why;
   return as("kept", more ? `${KEPT} · ${more}` : KEPT, { files });
 }
 

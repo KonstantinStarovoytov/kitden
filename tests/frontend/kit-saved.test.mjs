@@ -693,6 +693,16 @@ test('while an update is not certain the foot never says No local changes', asyn
   assert.deepEqual([it.view().message, it.foot(), it.can().unsent], [W.UPDATE_UNSURE, '', true]);
 });
 
+test('while an update is out the foot never says No local changes', async () => {
+  const it = await shared(['a']);
+  await it.rename('Other');
+  it.saver.update();
+  // The name that GitHub had when the press began.
+  await it.rename('Team');
+  assert.deepEqual([it.saver.busy, it.foot(), it.can().unsent], ['update', '', true]);
+  await it.reply(null);
+});
+
 test('a failed Open again and a failed Share as new Kit leave both', async () => {
   const it = await given();
   it.saver.keepEditing();

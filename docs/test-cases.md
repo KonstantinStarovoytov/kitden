@@ -1801,7 +1801,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-255 cases with a test · 0 with no test yet.
+260 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2185,7 +2185,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 123</summary>
+<summary><b>The Kit's file</b> · 128</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -3290,6 +3290,71 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | In a window 390 px wide share a skill whose name is 54 letters with no hyphen; the server refuses it | "… cannot be sent. Take it out." is whole |
 | 2 | Rename the Kit | The count line says it, whole |
+
+</details>
+<details>
+<summary>K257. A skill that came back does not say that it is away</summary>
+
+**Why:** the row would say something that is not true any more<br>
+**Test:** `test_kits_page.py::test_a_skill_that_came_back_does_not_say_that_it_is_away`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Share a Kit with lint as files. Delete lint's folder and rescan | "Kept as shared · Not in this project and client" |
+| 2 | Put the folder back and rescan | lint is on its own row: "Kept as shared" |
+
+</details>
+<details>
+<summary>K258. Another local copy is said before the reason</summary>
+
+**Why:** the person would not know that theirs is another one<br>
+**Test:** `test_kits_page.py::test_another_local_copy_is_said_before_the_reason`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Share a Kit with lint as files. Put a file with a token in lint's folder and rescan | "Kept as shared · Local copy differs"; **Update** is off |
+
+</details>
+<details>
+<summary>K259. The head is off while only Clear Kit is offered</summary>
+
+**Why:** a press there would say and do nothing<br>
+**Test:** `test_kits_page.py::test_the_head_is_off_while_only_clear_kit_is_offered`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217. Rename the Kit; Claude Code goes from this computer; rescan | **Clear Kit**; **Copy link** and **…** are off |
+| 2 | Press both by mouse and by keys | No menu, and nothing is read from GitHub |
+
+</details>
+<details>
+<summary>K260. A gist that is not the Kit's is said over Clear Kit</summary>
+
+**Why:** a gist that may be public would be forgotten unseen<br>
+**Test:** `test_kits_page.py::test_a_gist_that_is_not_the_kits_is_said_over_clear_kit`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In a new Kit with review click **Share link**; the new gist comes out public. Claude Code goes from this computer; rescan | "Another change was detected. Review on GitHub." and **Open on GitHub** stand over **Clear Kit** |
+| 2 | Click **Clear Kit** | The line goes |
+
+</details>
+<details>
+<summary>K261. An open menu does nothing once a question stands</summary>
+
+**Why:** the press would drop the question, or do what is not on screen<br>
+**Test:** `test_kits_page.py::test_an_open_menu_does_nothing_once_a_question_stands`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K217. Rename the Kit, open **…**, go to another project by the address | "Clear this Kit and switch?" |
+| 2 | Click **Open again** in the menu | The question stays; nothing is read from GitHub |
+| 3 | The same with **Open on GitHub** | No page opens |
 
 </details>
 <details>
