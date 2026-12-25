@@ -26,7 +26,7 @@ export const UPDATED = "Updated";
 export const NEEDS_ITEM = "A Kit needs one item.";
 export const CHANGES_LOST = "Your changes here will be lost.";
 
-export const HISTORY = "GitHub keeps earlier versions: a file you take out can still be read there until you delete the Kit.";
+export const HISTORY = "GitHub keeps earlier versions: a file you take out can still be read there.";
 
 const LINK = "/api/kits/link";
 const CHANGE = "/api/kits/mine/update";
@@ -69,7 +69,7 @@ const isKit = (got) => Boolean(got)
 function readAnswer(answer) {
   const got = answer && answer.data;
   if (!got) return {};
-  if (answer.ok) return isKit(got) ? { kit: got } : { deleted: got.deleted === true };
+  if (answer.ok) return isKit(got) ? { kit: got } : { deleted: answer.status === 200 && got.deleted === true };
   const plain = got.state === undefined && answer.status >= 400 && answer.status < 500;
   if (!isText(got.detail) || !(plain || STATES.includes(got.state))) return {};
   return {

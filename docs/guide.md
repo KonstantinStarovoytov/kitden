@@ -418,15 +418,16 @@ from the page yet. Open **Kits**, then choose a project and a client.
   and shows the setup from before; they then stay off until a scan works. When the file changes
   while you hold the mouse button down on one of them, nothing is saved or sent: press again.
 - **Kits** holds one Kit at a time. It stays when you go to another page of Kitden. Another
-  project, client or card asks before it clears changes you have not shared. A reload ends the Kit.
-  After a reload, or once you clear it, a shared Kit cannot be opened for editing again yet; it is
-  still on GitHub.
+  project, client or card asks before it clears changes you have not shared; a shared Kit with none
+  goes at once. A shared Kit you leave (for a new Kit, another card, client or project, by **Clear**,
+  or by a reload) stays on GitHub. Kitden cannot update or delete it after that yet.
 - **Share link** puts the file in a secret gist in your own GitHub account, with your GitHub CLI
   (`gh`), and copies its address. The Kit's name goes too, as the gist's description. Anyone with
   the link can read both. Kitden checks them for secrets again first; that check is a guess. Not
   in the demo.
 - **Update** puts the Kit as it is now in the same gist, so the link stays the same; **Copy link**
-  copies it again. Items left out are not sent. GitHub keeps the earlier versions.
+  copies it again. The link may show the earlier version for a while. Items left out are not sent.
+  GitHub keeps the earlier versions.
 - **Delete…**, in the **…** menu by **Copy link**, removes the gist from GitHub and the Kit from the
   page, after a question. It cannot be undone, and GitHub may still show the text for a while.
 - **Changed on GitHub. Not updated.** means that the gist is not as you left it. **Load

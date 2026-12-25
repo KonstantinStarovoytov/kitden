@@ -135,6 +135,7 @@ test('the words are the pinned ones, and the server has the same', () => {
     assert.equal(W[name], said);
     assert.ok(new RegExp(`^${name} = (\\(\\n    )?"${said.replaceAll('.', '\\.')}"`, 'm').test(SERVER), name);
   }
+  assert.equal(W.HISTORY, 'GitHub keeps earlier versions: a file you take out can still be read there.');
   assert.deepEqual([W.RUN_THIS, COPY_COMMAND, LOAD, SHARE_NEW], ['Run this in your terminal, then try again.', 'Copy sign-in command', 'Load from GitHub', 'Share as new']);
 });
 
@@ -885,7 +886,7 @@ test('a copied sign-in command says what to do; a refused one opens Details', as
   const it = await shared(['a']);
   await it.add('b');
   it.saver.update();
-  const said = `The GitHub CLI is not signed in. ${NOTHING_DONE}`;
+  const said = 'The GitHub CLI is not signed in.';
   await it.reply(no('sign_in', said, { help: 'gh auth login' }));
   assert.equal(await it.saver.copyCommand(), true);
   assert.deepEqual([it.copied.at(-1), it.view()], ['gh auth login', { message: `${said} ${W.RUN_THIS}`, error: true, acts: [COPY_COMMAND], help: 'gh auth login' }]);
@@ -981,13 +982,13 @@ test('a page that throws as the items move does not lose what was made', async (
   assert.deepEqual([saver.saved.revision, saver.saved.text, session.name, saver.paused, ended], [R1, 'THERE', 'Theirs', false, 3]);
 });
 
-test('a delete sends what was saved, and only "deleted: true" is a success', async () => {
+test('a delete sends what was saved, and only a 200 with "deleted: true" is a success', async () => {
   const it = await shared(['a']);
   await it.add('b');
   await it.rename('Other');
   const before = [it.saver.saved, it.session.items, it.session.name];
   for (const [answer, words] of [
-    [null, W.DELETE_UNSURE], [ok({}), W.DELETE_UNSURE], [ok({ deleted: false }), W.DELETE_UNSURE], [ok(it.kit({ text: it.saver.saved.text })), W.DELETE_UNSURE],
+    [null, W.DELETE_UNSURE], [ok({}), W.DELETE_UNSURE], [ok({ deleted: false }), W.DELETE_UNSURE], [{ ...ok({ deleted: true }), status: 202 }, W.DELETE_UNSURE], [ok(it.kit({ text: it.saver.saved.text })), W.DELETE_UNSURE],
     [no('unsure', W.DELETE_UNSURE), W.DELETE_UNSURE], [no('changed', W.KIT_CHANGED_THERE), W.KIT_CHANGED_THERE],
   ]) {
     const done = it.saver.remove();

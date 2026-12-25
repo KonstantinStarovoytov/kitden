@@ -1360,7 +1360,7 @@ def test_a_failure_before_the_write_or_a_refused_write_changed_nothing(github, h
     for name, ends, (state, words, help) in cases:
         github.fail(name, **ends)
         got = refusal(lambda: update(github, home, held))
-        words += "" if state == "unavailable" else NO_CHANGES
+        words += NO_CHANGES if state == "no_answer" else ""
         assert (got.state, got.words, got.help) == (state, words, help), (name, ends)
     # A 404 of the write itself does not say what is there.
     github.fail("patch", err="gh: Not Found (HTTP 404)")
@@ -1373,7 +1373,7 @@ def test_a_failure_before_the_write_or_a_refused_write_changed_nothing(github, h
     got = refusal(
         lambda: kit_link.update_kit(held, NEW_KIT, "Code review", home, lambda *_: None, github.get)
     )
-    assert (got.state, got.words) == ("missing", GH_MISSING + NO_CHANGES)
+    assert (got.state, got.words) == ("missing", GH_MISSING)
     assert got.help == "https://cli.github.com"
     broken = tmp_path / "gh"
     broken.write_text("not a program")

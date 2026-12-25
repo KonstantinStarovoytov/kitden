@@ -781,11 +781,11 @@ def open_kit(
 
 @contextlib.contextmanager
 def _nothing_written() -> Iterator[None]:
-    """These refusals of an update or a delete prove that nothing was written, and say so."""
+    """No answer before the write of an update or a delete: nothing was written, and it says so."""
     try:
         yield
     except Refused as refused:
-        if refused.state in ("missing", "sign_in", "limit", "no_answer"):
+        if refused.state == "no_answer":
             refused.words += f" {NO_CHANGES}"
         raise
 

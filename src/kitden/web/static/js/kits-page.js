@@ -376,7 +376,16 @@ function kitTrouble() {
 
 const afterClear = () => focusOn("kits:client", "kits:new");
 
-function clearKit() {
+// A warning that came during the press that would end the Kit, and was not on screen (`told`): it is
+// shown first, and only a fresh press clears.
+function warnsFirst(told) {
+  if (told || !draft?.saver.unseen) return false;
+  render();
+  return true;
+}
+
+function clearKit(told = false) {
+  if (warnsFirst(told)) return;
   dropKit();
   render();
   afterClear();
@@ -398,8 +407,9 @@ function question(trouble) {
   const told = draft.saver.unseen; // over this question
   const yes = (event) => {
     if (event.detail > 1) return; // of a double click on what asked
+    if (warnsFirst(told)) return;
     waiting = null;
-    if (trouble) return clearKit();
+    if (trouble) return clearKit(told);
     dropKit();
     return next();
   };
@@ -423,7 +433,8 @@ function lostLine() {
   const line = el("div", "kit-line");
   line.setAttribute("role", "group");
   line.setAttribute("aria-label", "Kit");
-  const clear = button(KIT_WORDS.clear, clearKit, "btn small");
+  const told = draft.saver.unseen; // over this line
+  const clear = button(KIT_WORDS.clear, () => clearKit(told), "btn small");
   clear.dataset.focus = "kits:clear";
   line.append(el("span", "muted", KIT_WORDS.lost), clear);
   return line;

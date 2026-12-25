@@ -31,6 +31,8 @@ function node(tag) {
     focus() {},
     matches: () => true,
     replaceWith() {},
+    scrollIntoView() {},
+    getAnimations: () => [],
     getBoundingClientRect: () => ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }),
     querySelector: (selector) => (selector === ':scope > summary' ? made.children.find((child) => child.tag === 'summary') : null),
     querySelectorAll: (selector) => {
@@ -53,6 +55,10 @@ const { stackCue, stackMark } = await import('../../src/kitden/web/static/js/kit
 const { cardNote, renderKits } = await import('../../src/kitden/web/static/js/kits-page.js');
 const { kitDate } = await import('../../src/kitden/web/static/js/kit-saved.js');
 const { showView, updateBuilder } = await import('../../src/kitden/web/static/js/kits-builder.js');
+const { startPresses } = await import('../../src/kitden/web/static/js/press.js');
+// The page's own listeners for a press of the mouse (press.js), by event.
+const heard = {};
+startPresses({ addEventListener: (type, listener) => { heard[type] = listener; } });
 
 test('the address names the Kits page', () => {
   assert.equal(parseHash('#kits').view, 'kits');
@@ -261,6 +267,7 @@ async function keptKit(t, rows, names = ['lint', 'tidy']) {
   await it.read(names);
   draw();
   t.after(() => {
+    it.kit.saver.seen(); // else Clear Kit shows it first
     it.kit.clear();
     motion.matches = false;
     document.querySelector = real;
@@ -371,12 +378,17 @@ test('a Kit of kept items alone asks for its file through the page\'s wait', asy
   assert.ok(it.text().includes('1 of 1 included · 1 as files'));
 });
 
-test('the switch is for new picks while the Kit holds shared files', async (t) => {
+test('the switch is for new picks only while a kept item with files is in', async (t) => {
   const it = await keptKit(t, [packed(1, 'lint')]);
   const label = () => [it.find('kits:files').attributes['aria-label'], it.text().filter((words) => words.startsWith('Include files'))];
   assert.deepEqual(label(), ['Include files for new picks', ['Include files for new picks']]);
   await it.press('kits:row:other:lint');
   assert.deepEqual(label(), ['Include files', ['Include files']]);
+});
+
+test('the switch keeps its plain name after a share of a picked skill with files', async (t) => {
+  const it = await lintShared(t);
+  assert.equal(it.find('kits:files').attributes['aria-label'], 'Include files');
 });
 
 test("a kept item's Details show its own files or fields, also with no answer, and no public copy to choose", async (t) => {
@@ -701,6 +713,60 @@ test('what a share left to say stands over Clear Kit alone too', async (t) => {
   // Back, for the tests after this one.
   it.answers['/api/clients'] = [{ id: 'claude_code', status: 'ok' }];
   await it.read(['lint', 'tidy']);
+});
+
+test('a warning that comes while the mouse is down on Clear and switch or Clear Kit is shown first, and a fresh press clears', async (t) => {
+  const link = 'https://gist.github.com/someone/fedcba9876543210fedc';
+  const warnings = [{ refused: 502, detail: UNSURE, state: 'unsure' }, { refused: 502, detail: 'This gist is public or in another account.', state: 'race', link }];
+  for (const key of ['kit:switch', 'kits:clear']) {
+    for (const warning of warnings) {
+      await t.test(`${key}, ${warning.state}`, async (t) => {
+        const it = await readyToShare(t);
+        await it.press('kits:link');
+        await it.press('kits:back');
+        if (key === 'kit:switch') await it.press('kits:new');
+        else {
+          // No client at all, so the page takes up none after the clear.
+          it.answers['/api/clients'] = ['claude_code', 'codex', 'cursor'].map((id) => ({ id, status: 'not_found' }));
+          await it.read(['lint', 'tidy']);
+          render(); // as app.js does after a read
+        }
+        const { session } = it.kit;
+        const told = () => [it.text().includes(warning.detail), it.find('kit:open-gist')?.href, it.shown(key), session.items];
+        assert.deepEqual(told(), [false, undefined, true, ['s-lint']]);
+        heard.pointerdown({ button: 0 });
+        await it.answer(warning);
+        heard.pointerup({});
+        await it.press(key);
+        await it.settle();
+        assert.deepEqual(told(), [true, warning.link, true, ['s-lint']]);
+        await it.press(key);
+        assert.deepEqual([session.items, it.text().includes(warning.detail), it.find('kits:resume')], [[], false, undefined]);
+        // Back, for the tests after this one.
+        it.answers['/api/clients'] = [{ id: 'claude_code', status: 'ok' }];
+        await it.read(['lint', 'tidy']);
+      });
+    }
+  }
+});
+
+test('Delete… is not in the menu while the revision of the gist is not known', async (t) => {
+  const it = await lintShared(t);
+  const rows = async () => {
+    const trigger = it.find('kits:more');
+    trigger.listeners.click({ detail: 0 });
+    await it.settle();
+    const names = it.text().filter((words) => ['Open on GitHub', 'Load from GitHub', 'Delete…'].includes(words));
+    trigger.listeners.click({ detail: 0 });
+    return names;
+  };
+  assert.equal((await rows()).includes('Delete…'), true);
+  it.answers['/api/kits/link'] = { ...it.answers['/api/kits/link'], updated: null, revision: null };
+  await it.kit.saver.shareAsNew();
+  await it.settle();
+  await fileThere(it);
+  assert.equal(it.kit.saver.saved.revision, null);
+  assert.equal((await rows()).includes('Delete…'), false);
 });
 
 test('a lost Share as new keeps a shared Kit with no changes until its line was seen', async (t) => {

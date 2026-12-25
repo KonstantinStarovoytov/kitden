@@ -2467,11 +2467,11 @@ def test_update_and_open_answer_as_said(mine, tmp_path, monkeypatch, caplog):
         ("who", {"code": 4}, OPEN, (409, {
             "detail": GH_SIGNED_OUT, "state": "sign_in", "help": "gh auth login"})),
         ("patch", {"code": 4}, UPDATE, (409, {
-            "detail": GH_SIGNED_OUT + none, "state": "sign_in", "help": "gh auth login"})),
+            "detail": GH_SIGNED_OUT, "state": "sign_in", "help": "gh auth login"})),
         ("facts", {"err": f"{noise} (HTTP 404)"}, OPEN, (409, {
             "detail": cannot, "state": "unavailable"})),
         ("patch", {"err": f"{noise} (HTTP 429)"}, UPDATE, (502, {
-            "detail": "GitHub refused this. Try again later." + none, "state": "limit"})),
+            "detail": "GitHub refused this. Try again later.", "state": "limit"})),
         ("patch", {"err": noise}, UPDATE, (502, {
             "detail": "Could not tell whether the update was saved.", "state": "unsure"})),
     ):  # fmt: skip
@@ -2538,7 +2538,6 @@ def test_without_gh_each_press_says_so(tmp_path, monkeypatch):
     missing = {"detail": GH_MISSING, "state": "missing", "help": "https://cli.github.com"}
     assert (opened.status_code, opened.json()) == (409, missing)
     assert (shared.status_code, shared.json()) == (409, missing)
-    missing["detail"] += " No changes made."
     assert (updated.status_code, updated.json()) == (409, missing)
 
 

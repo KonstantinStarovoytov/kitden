@@ -31,7 +31,7 @@ export const NOT_MADE = "Could not make the Kit.";
 export const KIT_FILE = "kitden-kit.json";
 export const NAME_LABEL = "Name";
 export const INCLUDE_FILES = "Include files";
-// The same switch while the Kit holds shared files: it does not change those.
+// The same switch while a kept item with files is in: it does not change those.
 export const INCLUDE_NEW = "Include files for new picks";
 export const FILES_IN = "Files included";
 export const FILE_NAME = "File name";
@@ -344,9 +344,9 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     get kept() {
       return new Map(kept);
     },
-    // A kept item or a shared pick has files.
+    // A kept item with files is in.
     get sharesFiles() {
-      return keptIn().some(([, row]) => row.files) || [...picked.values()].some(({ stored }) => stored && stored.files);
+      return keptIn().some(([, row]) => row.files);
     },
     // Why an item that is in may not be sent: its row's own reason, or what the write said (`block`).
     get blocked() {

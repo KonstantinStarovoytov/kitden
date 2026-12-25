@@ -787,7 +787,7 @@ test('the ask after a pick went back never downloads', async () => {
 test('Include files off sends the shared row in its first request, also when a public reference is there now', async () => {
   const it = await sharedPair();
   const { session, asks } = it;
-  assert.equal(session.sharesFiles, true);
+  assert.equal(session.sharesFiles, false);
   session.setFiles(false);
   assert.equal(it.moved, 1);
   session.ask();
