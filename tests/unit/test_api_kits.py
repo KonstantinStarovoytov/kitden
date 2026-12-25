@@ -39,7 +39,7 @@ from kitden.discovery import (
     row_key,
 )
 from kitden.gateways import data_dir
-from kitden.kit_files import FORMAT, package_file, read_kit_document
+from kitden.kit_files import FORMAT, package_file, read_kit_document, rows_of
 from kitden.kit_files import MAX_BYTES as PACKAGE_MAX_BYTES
 from kitden.kit_link import (
     GH_MISSING,
@@ -66,6 +66,7 @@ from kitden.views.words import KIT_REASON, KIT_STATUS
 from kitden.web import app as app_module
 from kitden.web.app import (
     KIT_BODY,
+    KIT_EXPORT_BODY,
     KIT_IDS_BODY,
     KIT_READERS,
     LINK_BODY,
@@ -93,6 +94,8 @@ from tests.unit.test_kit_sources import (
     write_skill,
 )
 
+# The fields of every file the export route gives.
+EXPORTED = {"kit", "shared", "excluded", "kept", "packed", "package"}
 ORIGIN = "http://127.0.0.1:47800"
 POST = {"Origin": ORIGIN, "X-Tool-Request": "1"}
 SESSION = "kit-session"
@@ -200,14 +203,15 @@ def test_export_gives_the_document_and_what_was_left_out(sender, no_network_or_i
     made = export(sender, [item["review"], item["private"], item["plugin"], item["server"]], chosen)
     assert made.status_code == 200, made.text
     answer = made.json()
-    assert set(answer) == {"kit", "shared", "excluded"}
+    assert set(answer) == EXPORTED
     assert [r["kind"] for r in json.loads(answer["kit"])["items"]] == ["skill", "plugin", "mcp"]
     assert parse_kit(answer["kit"]).items[0].name == "review"
     assert answer["shared"] == [
-        {"item": item["review"], "label": None},
-        {"item": item["plugin"], "label": None},
-        {"item": item["server"], "label": None},
+        {"item": item["review"], "label": None, "at": 1},
+        {"item": item["plugin"], "label": None, "at": 2},
+        {"item": item["server"], "label": None, "at": 3},
     ]
+    assert (answer["kept"], answer["packed"], answer["package"]) == ([], [], False)
     assert answer["excluded"] == [
         {
             "item": item["private"],
@@ -267,7 +271,7 @@ def test_an_older_install_is_downloaded_only_when_the_sender_agrees(sender, monk
     # With the yes: that one public copy, and the files match.
     made = export(sender, [item["lint"]], pick, download=True)
     assert made.status_code == 200, made.text
-    assert made.json()["shared"] == [{"item": item["lint"], "label": MATCHES}]
+    assert made.json()["shared"] == [{"item": item["lint"], "label": MATCHES, "at": 1}]
     assert calls == [(PUBLIC, COMMIT, "skills/lint")]
 
 
@@ -383,6 +387,7 @@ def test_nothing_to_share_is_refused_with_the_reasons(sender):
                 "unknown": True,
             }
         ],
+        "kept": [],
     }
 
 
@@ -633,7 +638,7 @@ def raw_post(app, path: str, chunks, headers: dict[str, str]) -> tuple[int, int]
 @pytest.mark.parametrize(
     ("path", "limit"),
     [
-        (ROUTES[0], KIT_IDS_BODY),
+        (ROUTES[0], KIT_EXPORT_BODY),
         (ROUTES[1], KIT_BODY),
         (ROUTES[2], KIT_BODY),
         (OPEN, LINK_BODY),
@@ -664,6 +669,8 @@ def test_the_kit_limit_leaves_room_for_a_64_kib_file():
     # A valid file's characters take at most two bytes each once written as a JSON string.
     assert KIT_BODY >= 2 * 64 * 1024 + 256
     assert KIT_IDS_BODY <= 16 * 1024
+    # An export takes an earlier text besides the ids.
+    assert KIT_EXPORT_BODY == KIT_BODY + KIT_IDS_BODY
 
 
 # --- Sandbox A shares, sandbox B compares ----------------------------------------------------
@@ -1213,7 +1220,7 @@ def test_an_export_made_while_a_rescan_runs_says_so(tmp_path, monkeypatch):
             assert answer["rescanning"] is True
             assert "scan_failed" not in answer
         assert not state.rescanning
-        assert set(export(page, items).json()) == {"kit", "shared", "excluded"}
+        assert set(export(page, items).json()) == EXPORTED
 
 
 def test_an_export_says_a_scan_that_ended_while_it_was_made(tmp_path, monkeypatch):
@@ -1230,7 +1237,7 @@ def test_an_export_says_a_scan_that_ended_while_it_was_made(tmp_path, monkeypatc
 
         monkeypatch.setattr(app_module, "share_candidates", scanned)
         assert export(page, items).json()["rescanning"] is True
-        assert set(export(page, items).json()) == {"kit", "shared", "excluded"}
+        assert set(export(page, items).json()) == EXPORTED
 
 
 def test_an_export_after_a_failed_scan_says_so_until_one_ends_well(tmp_path, monkeypatch, capsys):
@@ -1251,7 +1258,7 @@ def test_an_export_after_a_failed_scan_says_so_until_one_ends_well(tmp_path, mon
             assert "rescanning" not in answer
         page.scan[0] = page.good
         assert page.post("/api/rescan", headers=POST).status_code == 200
-        assert set(export(page, items).json()) == {"kit", "shared", "excluded"}
+        assert set(export(page, items).json()) == EXPORTED
 
 
 # --- A comparison, a check and the scans --------------------------------------------------------
@@ -1428,7 +1435,9 @@ def test_export_with_files_gives_a_package(sender, no_network_or_install):
     )
     assert made.status_code == 200, made.text
     body = made.json()
-    assert set(body) == {"kit", "shared", "excluded", "packed", "package"}
+    assert set(body) == EXPORTED
+    assert body["kept"] == []
+    assert body["shared"] == [{"item": item["review"], "label": None, "at": 1}]
     doc = read_kit_document(body["kit"])
     assert doc.name == "Code review"
     assert doc.kit is not None and [i.name for i in doc.kit.items] == ["review"]
@@ -1437,6 +1446,7 @@ def test_export_with_files_gives_a_package(sender, no_network_or_install):
         {
             "item": item["private"],
             "files": [{"path": "SKILL.md", "size": len(text.encode()), "text": text}],
+            "at": 2,
         }
     ]
     assert body["packed"][0]["files"][0]["text"] == text
@@ -1451,14 +1461,13 @@ def test_export_without_files_is_byte_for_byte_today(sender):
     off = export_files(sender, chosen, with_files=False)
     assert today.status_code == 200
     assert off.content == today.content
-    # The exact fields the answer had before Kits with files.
-    assert set(today.json()) == {"kit", "shared", "excluded"}
+    body = today.json()
+    assert set(body) == EXPORTED
+    assert body["kit"] == export_kit([KitSkill("review", PUBLIC, COMMIT, "skills/review")])
+    assert (body["packed"], body["package"]) == ([], False)
+    # A Kit without files has no name in it, so a name changes nothing.
     for fields in ({"name": "Code review"}, {"with_files": False, "name": "Code review"}):
-        refused = export_files(sender, chosen, **fields)
-        assert (refused.status_code, refused.json()) == (
-            400,
-            {"detail": "The request is not valid."},
-        )
+        assert export_files(sender, chosen, **fields).content == today.content
 
 
 @pytest.mark.parametrize(
@@ -1471,6 +1480,9 @@ def test_export_without_files_is_byte_for_byte_today(sender):
         {"with_files": True, "name": "a\nb"},
         {"with_files": True, "name": "a" * 61},
         {"with_files": True, "name": "ghp_" + "c" * 36},
+        {"name": 7},
+        {"name": "a\nb"},
+        {"with_files": False, "name": "ghp_" + "c" * 36},
     ],
 )
 def test_with_files_and_name_are_checked(sender, fields):
@@ -1946,6 +1958,225 @@ def test_rows_answer_gives_fields_files_and_what_blocks():
             "blocked": "May hold a secret",
         },
     ]
+
+
+# --- Export keeps the rows of an earlier text -------------------------------------------------
+
+AWAY = KitSkill("away", "demo-owner/away", "a" * 40, "skills/away")
+ZETA = KitSkill("zeta", "demo-owner/away", "a" * 40, "skills/zeta")
+AWAY_TOOLS = KitPlugin("away-tools", "demo-owner/away")
+AWAY_SERVER = KitServer("org.example/away")
+# Line ends, letters and a last line that a careless copy would change.
+TRAVEL = {
+    "SKILL.md": "---\nname: travel\n---\r\nPack \u00e9, \u2028 and \\ too.\r\n",
+    "docs/more.md": "No last line end",
+}
+
+
+@contextmanager
+def page_with(tmp_path, monkeypatch, skills: dict[str, dict[str, str]]):
+    """Sandbox A with these own skills too, by folder name."""
+    home, project, rows = make_sandbox_a(tmp_path / "a", monkeypatch)
+    for name, files in skills.items():
+        write_skill(home / ".claude/skills" / name, files)
+    with page_for(home) as page:
+        page.home, page.project, page.rows = home, project, rows
+        yield page
+
+
+def skill_id(page, name: str) -> str:
+    return item_id(build_inventory(page.home), "claude_code", name)
+
+
+def ats(body: dict, part: str) -> list[int]:
+    return [entry["at"] for entry in body[part]]
+
+
+def test_kept_rows_come_back_with_the_same_fields_and_bytes(sender, no_network_or_install):
+    base = package_text(packed("travel", TRAVEL), kit=[AWAY, AWAY_TOOLS, AWAY_SERVER])
+    before = snapshot(sender.home)
+    made = export_files(sender, [], base=base, keep=[4, 1, 3, 2], name="")
+    assert made.status_code == 200, made.text
+    body = made.json()
+    old, new = read_kit_document(base), read_kit_document(body["kit"])
+    assert rows_of(new) == rows_of(old)
+    assert {f.path: f.text.encode() for f in new.skills[0].files} == {
+        path: text.encode() for path, text in TRAVEL.items()
+    }
+    assert body["kept"] == [{**row, "at": row["row"]} for row in rows_answer(old)]
+    assert (body["shared"], body["packed"], body["excluded"]) == ([], [], [])
+    assert body["package"] is True
+    # Some of the rows, and none with files: a plain Kit.
+    body = export_files(sender, [], base=base, keep=[2, 3], name="Any").json()
+    assert body["kit"] == export_kit([AWAY_TOOLS, AWAY_SERVER])
+    assert [(r["row"], r["at"]) for r in body["kept"]] == [(2, 1), (3, 2)]
+    assert body["package"] is False
+    assert snapshot(sender.home) == before
+
+
+@pytest.mark.parametrize(
+    "fields", [{}, {"with_files": True}, {"with_files": True, "name": "New name"}]
+)
+@pytest.mark.parametrize("form", ["files", "reference"])
+def test_a_local_skill_with_a_kept_name_is_never_sent(tmp_path, monkeypatch, form, fields):
+    mine = {"SKILL.md": f"---\nname: notes\n---\n{MARK} private words.\n", f"{MARK}.md": "Hi.\n"}
+    shared_md = "---\nname: Notes\n---\nAs it was shared.\n"
+    other = packed("travel", TRAVEL)
+    kept = KitSkill("Notes", "demo-owner/away", "a" * 40, "skills/notes")
+    if form == "files":
+        base = package_text(packed("Notes", {"SKILL.md": shared_md}), other)
+    else:
+        base = package_text(other, kit=[kept])
+    with page_with(tmp_path, monkeypatch, {"notes": mine}) as page:
+        notes = skill_id(page, "notes")
+        made = export_files(page, [notes], base=base, keep=[1], **fields)
+        assert made.status_code == 200, made.text
+        body = made.json()
+        assert MARK not in made.text and "private words" not in made.text
+        assert [(e["item"], e["reason"]) for e in body["excluded"]] == [
+            (notes, "Another item here has this name")
+        ]
+        assert (body["shared"], body["packed"]) == ([], [])
+        old, new = read_kit_document(base), read_kit_document(body["kit"])
+        assert rows_of(new) == (rows_of(old)[0],)
+        # Taken out of the Kit, then added: now the person's own copy goes, and the old text not.
+        body = export_files(page, [notes], base=base, keep=[2], with_files=True).json()
+        assert [p["item"] for p in body["packed"]] == [notes]
+        assert "private words" in body["kit"] and "As it was shared" not in body["kit"]
+
+
+def test_only_kept_files_with_the_switch_off(sender):
+    base = package_text(packed("travel", TRAVEL), name="Old name")
+    skills = read_kit_document(base).skills
+    text = base
+    for name in ("New name", "", "New name"):
+        body = export_files(sender, [], base=text, keep=[1], with_files=False, name=name).json()
+        assert body["package"] is True
+        doc = read_kit_document(body["kit"])
+        assert (doc.name, doc.skills) == (name, skills)
+        assert ('"name": "New name"' in body["kit"]) is bool(name)
+        text = body["kit"]
+    # The name is written as `clean_name` gives it; none sent is none.
+    body = export_files(sender, [], base=base, keep=[1], name="  Cafe\u0301 ").json()
+    assert read_kit_document(body["kit"]).name == "Caf\u00e9"
+    body = export_files(sender, [], base=base, keep=[1]).json()
+    assert read_kit_document(body["kit"]).name == ""
+
+
+def test_each_row_says_its_new_number(sender):
+    item = ids(sender.home)
+    # The review skill goes before zeta.
+    body = export_files(sender, [item["review"]], base=kit_text(ZETA), keep=[1]).json()
+    assert [(r["name"], r["row"], r["at"]) for r in body["kept"]] == [("zeta", 1, 2)]
+    assert ats(body, "shared") == [1]
+    # A skill with files goes after every reference, and a later name after it.
+    body = export_files(
+        sender,
+        [item["private"], item["review"]],
+        base=package_text(NOTES),
+        keep=[1],
+        with_files=True,
+    ).json()
+    assert [(r["name"], r["row"], r["at"]) for r in body["kept"]] == [("notes", 1, 2)]
+    assert (ats(body, "shared"), ats(body, "packed")) == ([1], [3])
+    names = [r["name"] for r in rows_answer(read_kit_document(body["kit"]))]
+    assert names == ["review", "notes", PRIVATE_SKILL]
+
+
+def test_kept_rows_that_do_not_fit_refuse_the_whole_file(sender):
+    def text(n: int) -> str:
+        return package_text(packed("notes", {"SKILL.md": NOTES_MD, "big.txt": "a" * n}), name="a")
+
+    guess = PACKAGE_MAX_BYTES - 2000
+    base = text(guess + PACKAGE_MAX_BYTES - 10 - len(text(guess).encode()))
+    assert len(base.encode()) == PACKAGE_MAX_BYTES - 10
+    review = ids(sender.home)["review"]
+    for items in ([], [review]):
+        made = export_files(sender, items, base=base, keep=[1], name="a" * 60)
+        assert made.status_code == 422
+        assert made.json() == {
+            "detail": "Too large for one Kit",
+            "kept": [{**row, "at": None} for row in rows_answer(read_kit_document(base))],
+            "excluded": [],
+        }
+    made = export_files(sender, [review], base=base, keep=[1], name="a")
+    assert made.status_code == 200
+    assert made.json()["kit"] == base
+    assert [(e["item"], e["reason"]) for e in made.json()["excluded"]] == [
+        (review, "Too large for one Kit")
+    ]
+
+
+def test_a_kept_row_that_may_not_go_is_named(sender):
+    token = "ghp_" + "b" * 36
+    base = package_text(
+        packed("far", {"SKILL.md": "---\nname: far\n---\nSee ../../x.md\n"}),
+        NOTES,
+        packed("tok", {"SKILL.md": f"---\nname: tok\n---\n{token}\n"}),
+    )
+    made = export_files(sender, [ids(sender.home)["review"]], base=base, keep=[1, 2, 3])
+    assert made.status_code == 200, made.text
+    body = made.json()
+    assert [(r["name"], r.get("blocked"), r["at"]) for r in body["kept"]] == [
+        ("far", "Uses files outside its folder", 2),
+        ("notes", None, 3),
+        ("tok", "May hold a secret", 4),
+    ]
+    assert read_kit_document(body["kit"]).skills == read_kit_document(base).skills
+
+
+TWO = package_text(NOTES, kit=[AWAY])
+FIFTY = kit_text(*(KitSkill(f"s{n}", "demo-owner/away", "a" * 40, f"s/{n}") for n in range(50)))
+
+
+@pytest.mark.parametrize(
+    ("picks", "fields", "status"),
+    [
+        *(
+            (picks, {"base": TWO, "keep": keep}, 400)
+            for picks in (0, 1)
+            for keep in ([0], [-1], [1, 1], [True], [1.0], ["1"], [3], [], 1, None, {"1": 1})
+        ),
+        (1, {"base": FIFTY, "keep": list(range(1, 51))}, 400),
+        (1, {"base": TWO}, 400),
+        (1, {"keep": [1]}, 400),
+        (0, {}, 400),
+        (1, {"base": None, "keep": [1]}, 400),
+        (1, {"base": 7, "keep": [1]}, 400),
+        (0, {"base": f'{{"{MARK}": 1}}', "keep": [1]}, 422),
+        (0, {"base": "", "keep": [1]}, 422),
+        (0, {"base": FIFTY, "keep": list(range(1, 51))}, 200),
+    ],
+)
+def test_bad_base_and_keep_are_refused(sender, picks, fields, status):
+    items = [ids(sender.home)["review"]] * picks
+    made = export_files(sender, items, **fields)
+    assert made.status_code == status, made.text
+    assert MARK not in made.text
+    if status == 422:
+        with pytest.raises(ValueError) as said:
+            read_kit_document(fields["base"])
+        assert made.json() == {"detail": str(said.value)}
+
+
+def test_the_demo_exports_with_kept_rows(demo, no_network_or_install):
+    inventory = demo_build(demo.home)()
+    atlas = next(p for p in inventory.projects if p.path == str(demo.home / "work/atlas"))
+    view = effective_view(inventory, "cursor", atlas.path)
+    review = next(i.id for i in view.items if (i.kind, i.name) == (ItemKind.SKILL, "code-review"))
+    asked = {
+        "project": atlas.id,
+        "client": "cursor",
+        "items": [review],
+        "base": package_text(NOTES, kit=[ZETA]),
+        "keep": [1, 2],
+        "name": "Demo",
+    }
+    made = demo.post("/api/kits/export", json=asked, headers=POST)
+    assert made.status_code == 200, made.text
+    body = made.json()
+    assert (ats(body, "shared"), ats(body, "kept")) == ([1], [2, 3])
+    assert read_kit_document(body["kit"]).name == "Demo"
 
 
 # --- Share link: the person's own gh makes a secret gist --------------------------------------

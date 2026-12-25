@@ -131,10 +131,10 @@ from kitden.kit_files import MAX_BYTES as PACKAGE_MAX_BYTES
 from kitden.kit_files import (
     KitDocument,
     PackageSkill,
-    clean_name,
+    Row,
     compare_files,
-    export_package,
     files_digest,
+    identity,
     name_problem,
     read_kit_document,
     row_name,
@@ -162,7 +162,7 @@ from kitden.kit_link import (
 )
 from kitden.kit_link import LinkError as KitLinkError
 from kitden.kits import MAX_ITEMS as KIT_MAX_ITEMS
-from kitden.kits import Kit, KitError, KitSkill, compare_kit, export_kit
+from kitden.kits import Kit, KitError, KitSkill, compare_kit
 from kitden.local_gateway.project import belongs_to, chat_project, project_chain, project_chains
 from kitden.local_gateway.settings import CLIENT as KITDEN
 from kitden.local_gateway.settings import (
@@ -232,6 +232,7 @@ from kitden.views.inventory import (
     keep_last_good,
 )
 from kitden.views.kit_sources import (
+    FILES_TOO_LARGE,
     NO_REFERENCE,
     NOT_DOWNLOADED,
     PICKABLE,
@@ -404,6 +405,8 @@ def _error(text: str, status: int) -> JSONResponse:
 # client; or up to 50 item ids.
 KIT_BODY = 2 * PACKAGE_MAX_BYTES + 4096
 KIT_IDS_BODY = 16 * 1024
+# An export: the ids, and the text of an earlier Kit whose rows it keeps.
+KIT_EXPORT_BODY = KIT_BODY + KIT_IDS_BODY
 LINK_BODY = 4096  # a Kit link request, or a shared Kit's id
 ITEM_ID = re.compile(r"[0-9a-f]{16}")  # model._hash
 CATALOG_ID = re.compile(r"[0-9a-f]{24}")  # discovery.row_key
@@ -2700,19 +2703,26 @@ def create_app(
         )
 
     async def kit_export(request: Request) -> JSONResponse:
-        given = await _kit_request(
-            request,
-            KIT_IDS_BODY,
-            {"project", "client", "items", "chosen", "download", "with_files", "name"},
-        )
+        fields = {"project", "client", "items", "chosen", "download", "with_files", "name"}
+        given = await _kit_request(request, KIT_EXPORT_BODY, fields | {"base", "keep"})
         if isinstance(given, JSONResponse):
             return given
         inventory = state.inventory
         items, chosen = given.get("items"), given.get("chosen", {})
         download = given.get("download", False)
-        # `name` only with files: a Kit without files has no name field.
+        # `name` goes in the file only when the file holds files.
         with_files, name = given.get("with_files", False), given.get("name", "")
-        if not _ids(items, ITEM_ID) or not 1 <= len(items) <= KIT_MAX_ITEMS:
+        # `keep`: the rows of `base`, an earlier Kit's text, that stay as they are there.
+        base, keep = given.get("base"), given.get("keep", [])
+        if ("base" in given or "keep" in given) and (
+            not isinstance(base, str)
+            or not isinstance(keep, list)
+            or not keep
+            or any(type(n) is not int or n < 1 for n in keep)  # a boolean is an int too
+            or len(set(keep)) != len(keep)
+        ):
+            return _error("The request is not valid.", 400)
+        if not _ids(items, ITEM_ID) or not 1 <= len(items) + len(keep) <= KIT_MAX_ITEMS:
             return _error(f"Choose 1 to {KIT_MAX_ITEMS} items to share.", 400)
         if (
             not isinstance(chosen, dict)
@@ -2720,7 +2730,6 @@ def create_app(
             or not set(chosen) <= set(items)
             or not isinstance(download, bool)
             or not isinstance(with_files, bool)
-            or ("name" in given and not with_files)
             or not isinstance(name, str)
             or (name != "" and name_problem(name) is not None)
         ):
@@ -2728,6 +2737,20 @@ def create_app(
         place = _kit_place(given, inventory)
         if isinstance(place, JSONResponse):
             return place
+        kept: list[tuple[Row, dict]] = []  # each kept row, and how the page keeps it
+        if base is not None:
+            try:
+                doc = await asyncio.to_thread(read_kit_document, base)
+            except KitError as error:
+                return _error(str(error), 422)
+            if max(keep) > doc.rows():
+                return _error("The request is not valid.", 400)
+            shown = await asyncio.to_thread(rows_answer, doc)
+            kept = [
+                (row, said)
+                for row, said in zip(rows_of(doc), shown, strict=True)
+                if said["row"] in keep
+            ]
         assert discovery is not None  # the place is known only with a home folder
         fetch = discovery.checkout if download and not stand_ins else None
         try:
@@ -2742,7 +2765,8 @@ def create_app(
                 chosen,
                 fetch,
                 files=with_files,
-                name=clean_name(name),
+                name=name,
+                kept=[row for row, _ in kept],
             )
         except ValueError as error:  # the place went away meanwhile: a fixed text
             return _error(str(error), 409)
@@ -2760,32 +2784,38 @@ def create_app(
             for e in found.excluded
         ]
         scans = _scan_facts(inventory)
-        refs = [c.ref for c in found.candidates]
-        try:
-            if found.packed:
-                kit = export_kit(refs) if refs else None
-                skills = [p.skill for p in found.packed]
-                text = export_package(kit, skills, clean_name(name))
-            else:
-                text = export_kit(refs)
-        except KitError:
-            nothing = "None of these items can be shared."
-            words = nothing if not found.candidates else "These items cannot be shared together."
-            nothing_in = {"detail": words, "excluded": excluded, **scans}
-            return JSONResponse(nothing_in, status_code=422)
-        shared = [{"item": c.item, "label": c.label} for c in found.candidates]
-        answer: dict = {"kit": text, "shared": shared, "excluded": excluded, **scans}
-        if with_files:  # the exact texts that would leave this computer
-            answer["packed"] = [
+        if found.text is None:
+            none = "None of these items can be shared."
+            answer: dict = {
+                "detail": FILES_TOO_LARGE if kept else none,  # kept rows alone past a limit
+                "kept": [{**said, "at": None} for _, said in kept],
+                "excluded": excluded,
+                **scans,
+            }
+            return JSONResponse(answer, status_code=422)
+        written = await asyncio.to_thread(read_kit_document, found.text)
+        at = {identity(row): n for n, row in enumerate(rows_of(written), 1)}  # in the new text
+        answer = {
+            "kit": found.text,
+            "shared": [
+                {"item": c.item, "label": c.label, "at": at[identity(c.ref)]}
+                for c in found.candidates
+            ],
+            "excluded": excluded,
+            "kept": [{**said, "at": at[identity(row)]} for row, said in kept],
+            "packed": [  # the exact texts that would leave this computer
                 {
                     "item": p.item,
                     "files": [
                         {"path": f.path, "size": f.size, "text": f.text} for f in p.skill.files
                     ],
+                    "at": at[identity(p.skill)],
                 }
                 for p in found.packed
-            ]
-            answer["package"] = bool(found.packed)
+            ],
+            "package": written.package,
+            **scans,
+        }
         return JSONResponse(answer)
 
     # Share link: the one step that sends a person's text to another company. The exact text

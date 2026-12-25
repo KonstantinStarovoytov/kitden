@@ -411,7 +411,8 @@ from the page yet. Open **Kits**, then choose a project and a client.
   changed, from this client's own skills folder. They say **Files included**, and their Details
   show each file's name, size and exact text. Read what you send. A skill is left out whole, with
   the reason, when a file cannot travel (a script, a link, another type), when it may hold a
-  secret, or when the Kit would be too large. The secret check is a guess.
+  secret, or when the Kit would be too large. The secret check is a guess. If you pick two copies
+  of the same skill, the first one that can go is in the Kit.
 - **Download** saves the file in your browser and sends it nowhere. It and **Share link** wait
   while Kitden scans your setup. When a scan fails, each open page of Kitden says so and shows the
   setup from before; both then stay off until a scan works. When the file changes while you hold

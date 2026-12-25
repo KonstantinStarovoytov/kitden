@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from kitden import discovery
+from kitden import discovery, kits
 from kitden.changes.backup import ChangeStore
 from kitden.changes.engine import Engine
 from kitden.clients.choice import set_client
@@ -22,7 +22,7 @@ from kitden.clients.cursor import REACTIVE_KEY
 from kitden.discovery import Discovery
 from kitden.gateways import data_dir
 from kitden.kit_files import MAX_BYTES, MAX_FILES, PackageSkill, export_package, package_file
-from kitden.kits import KitSkill, compare_kit, export_kit, parse_kit
+from kitden.kits import KitPlugin, KitServer, KitSkill, compare_kit, export_kit, parse_kit
 from kitden.model import (
     ChangeState,
     ClientStatus,
@@ -1577,7 +1577,7 @@ def test_an_identity_check_that_fails_gives_no_target(reader_home, monkeypatch, 
 # --- A Kit with files: the sender packs a person's own skills ---------------------------------
 
 
-def pack(home: Path, project: Path, selected, client="claude_code", name=""):
+def pack(home: Path, project: Path, selected, client="claude_code", name="", files=True, **more):
     held = found(home)
     return share_candidates(
         held["inventory"],
@@ -1587,8 +1587,9 @@ def pack(home: Path, project: Path, selected, client="claude_code", name=""):
         str(project),
         client,
         selected,
-        files=True,
+        files=files,
         name=name,
+        **more,
     )
 
 
@@ -1912,6 +1913,160 @@ def test_a_file_skill_named_like_a_shared_reference_is_repeated(sandbox_a):
     out = pack(home, project, [review, copy])
     assert [c.item for c in out.candidates] == [review]
     assert (out.packed, reasons(out)) == ((), {copy: kit_sources.REPEATED})
+
+
+REVIEW = KitSkill("review", PUBLIC, COMMIT, "skills/review")
+
+
+def own_skill(name: str, *more: str) -> PackageSkill:
+    """A skill with files, `more` small ones besides its SKILL.md."""
+    md = package_file("SKILL.md", f"---\nname: {name}\n---\nHi.\n")
+    return PackageSkill(name, (md, *(package_file(path, "Hi.\n") for path in more)))
+
+
+def write_own(home: Path, skill: PackageSkill) -> None:
+    write_skill(home / ".claude/skills" / skill.name, {f.path: f.text for f in skill.files})
+
+
+def test_the_first_eligible_pick_of_a_skill_wins(sandbox_a):
+    home, project, _ = sandbox_a
+    md = "---\nname: Review\n---\nMy own words.\n"
+    write_skill(home / ".claude/skills/review-copy", {"SKILL.md": md})
+    inventory = build_inventory(home)
+    review = item_id(inventory, "claude_code", "review")
+    copy = item_id(inventory, "claude_code", "Review")
+    mine = PackageSkill("Review", (package_file("SKILL.md", md),))
+    out = pack(home, project, [copy, review], name="Mine")
+    assert out.text == export_package(None, [mine], "Mine")
+    assert (out.candidates, [p.item for p in out.packed]) == ((), [copy])
+    assert reasons(out) == {review: kit_sources.REPEATED}
+    assert PUBLIC not in repr(out)
+    out = pack(home, project, [review, copy], name="Mine")
+    assert out.text == export_kit([REVIEW])
+    assert (out.packed, reasons(out)) == ((), {copy: kit_sources.REPEATED})
+    assert "My own words" not in repr(out)
+    # Without files the copy cannot go, so the reference does in either order.
+    for order in ([copy, review], [review, copy]):
+        out = pack(home, project, order, files=False)
+        assert out.text == export_kit([REVIEW])
+        assert list(reasons(out)) == [copy]
+    # Nor can a copy with a secret: it keeps no place.
+    token = "ghp_" + "b" * 36
+    (home / ".claude/skills/review-copy/SKILL.md").write_text(md + token + "\n")
+    out = pack(home, project, [copy, review])
+    assert out.text == export_kit([REVIEW])
+    assert reasons(out) == {copy: kit_sources.FILES_SECRET}
+    assert token not in repr(out)
+
+
+def test_a_kept_identity_is_read_from_nowhere(sandbox_a, monkeypatch):
+    home, project, rows = sandbox_a
+    inventory = build_inventory(home)
+    picks = [item_id(inventory, "claude_code", n) for n in ("review", "lint", PRIVATE_SKILL)]
+    looked: list[object] = []
+
+    def counted(name: str) -> None:
+        real = getattr(kit_sources, name)
+
+        def look(*args):
+            looked.append(name)
+            return real(*args)
+
+        monkeypatch.setattr(kit_sources, name, look)
+
+    for name in ("_folder", "_hash", "_open_skill"):
+        counted(name)
+    real_origins = kit_sources.recorded_origins
+
+    def origins(source, changes, folders, *more):
+        looked.extend(folders)
+        return real_origins(source, changes, folders, *more)
+
+    monkeypatch.setattr(kit_sources, "recorded_origins", origins)
+
+    def fetch(*args):
+        looked.append("fetch")
+        raise OSError("no network")
+
+    kept = (KitSkill("LINT", "other/repo", COMMIT, "x"), own_skill("Review"))
+    kept = (*kept, own_skill(PRIVATE_SKILL.upper()))
+    options = {"chosen": {picks[1]: rows["lint"]}, "fetch": fetch}
+    for files in (False, True):
+        out = pack(home, project, picks, files=files, kept=kept, **options)
+        assert reasons(out) == dict.fromkeys(picks, kit_sources.REPEATED)
+        assert out.text == export_package(export_kit(kept[:1]), kept[1:])
+        assert looked == []
+    # The same picks with nothing kept are looked at in every one of these ways.
+    pack(home, project, picks, **options)
+    assert {"_folder", "_hash", "_open_skill", "fetch"} < set(looked)
+    assert os.path.realpath(home / ".claude/skills/review") in looked  # for recorded_origins
+
+
+def test_a_kept_plugin_or_server_is_not_added_again(sandbox_a):
+    home, project, rows = sandbox_a
+    inventory = build_inventory(home)
+    plugin = item_id(inventory, "claude_code", "team-tools@demo-market", ItemKind.PLUGIN)
+    server = item_id(inventory, "claude_code", "reviews", ItemKind.MCP_SERVER)
+    kept = (KitPlugin("Team-Tools", PUBLIC), KitServer("org.example/Reviews"))
+    chosen = {plugin: rows["plugin"], server: rows["server"]}
+    out = pack(home, project, [plugin, server], kept=kept, chosen=chosen)
+    assert out.text == export_kit(kept)
+    assert reasons(out) == {plugin: kit_sources.REPEATED, server: kit_sources.REPEATED}
+
+
+def test_room_goes_in_the_order_sent(sandbox_a):
+    home, project, _ = sandbox_a
+    small = own_skill("small")
+    write_own(home, small)
+    inventory = build_inventory(home)
+    review = item_id(inventory, "claude_code", "review")
+    mine = item_id(inventory, "claude_code", "small")
+
+    def big(n: int) -> PackageSkill:
+        md = package_file("SKILL.md", "---\nname: big\n---\nHi.\n")
+        return PackageSkill("big", (md, package_file("fill.txt", "a" * n)))
+
+    def size(n: int, ref: bool, file: bool) -> int:
+        skills = [big(n), *([small] if file else [])]
+        return len(export_package(export_kit([REVIEW]) if ref else None, skills).encode())
+
+    guess = MAX_BYTES - 3000
+    n = guess + MAX_BYTES - max(size(guess, True, False), size(guess, False, True))
+    assert max(size(n, True, False), size(n, False, True)) == MAX_BYTES
+    for order in ([mine, review], [review, mine]):
+        out = pack(home, project, order, kept=(big(n),))
+        assert [x.item for x in (*out.candidates, *out.packed)] == order[:1]
+        assert reasons(out) == {order[1]: kit_sources.FILES_TOO_LARGE}
+        assert out.text is not None and len(out.text.encode()) <= MAX_BYTES
+
+
+def test_references_past_their_limit_leave_only_the_last_out(sandbox_a, monkeypatch):
+    home, project, rows = sandbox_a
+    inventory = build_inventory(home)
+    review = item_id(inventory, "claude_code", "review")
+    plugin = item_id(inventory, "claude_code", "team-tools@demo-market", ItemKind.PLUGIN)
+    server = item_id(inventory, "claude_code", "reviews", ItemKind.MCP_SERVER)
+    chosen = {plugin: rows["plugin"], server: rows["server"]}
+    two = export_kit([REVIEW, KitPlugin("team-tools", PUBLIC)])
+    # 50 of the longest references are under the real 64 KiB, so the limit is lowered here.
+    monkeypatch.setattr(kits, "MAX_BYTES", len(two))
+    out = pack(home, project, [review, plugin, server], files=False, chosen=chosen)
+    assert out.text == two
+    assert [c.item for c in out.candidates] == [review, plugin]
+    assert reasons(out) == {server: kit_sources.FILES_TOO_LARGE}
+
+
+def test_kept_files_count_against_100_files(sandbox_a):
+    home, project, _ = sandbox_a
+    kept = own_skill("kept", *(f"f{n}.md" for n in range(MAX_FILES - 2)))
+    assert len(kept.files) == MAX_FILES - 1
+    write_own(home, own_skill("pair", "more.md"))
+    write_own(home, own_skill("single"))
+    inventory = build_inventory(home)
+    pair, single = (item_id(inventory, "claude_code", n) for n in ("pair", "single"))
+    out = pack(home, project, [pair, single], kept=(kept,))
+    assert [p.item for p in out.packed] == [single]
+    assert reasons(out) == {pair: kit_sources.FILES_TOO_MANY}
 
 
 def test_files_leave_out_an_own_skill_that_names_a_home_folder_path(sandbox_a):
