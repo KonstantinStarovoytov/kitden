@@ -137,6 +137,9 @@ from kitden.kit_files import (
     files_digest,
     name_problem,
     read_kit_document,
+    row_name,
+    row_problem,
+    rows_of,
     runs_commands,
 )
 from kitden.kit_link import (
@@ -423,6 +426,22 @@ def _once(pairs: list[tuple[str, Any]]) -> dict:
     if len({key for key, _ in pairs}) != len(pairs):
         raise ValueError("a repeated key")
     return dict(pairs)
+
+
+def rows_answer(doc: KitDocument) -> list[dict]:
+    """Each row of a Kit's text as the page keeps it: a reference's fields or a skill's files, and
+    why it may not leave when it may not."""
+    rows = []
+    for n, row in enumerate(rows_of(doc), 1):
+        shown: dict = {"row": n, "kind": "skill", "name": row_name(row)}
+        if isinstance(row, PackageSkill):
+            shown["files"] = [{"path": f.path, "size": f.size, "text": f.text} for f in row.files]
+        else:
+            shown.update(kind=row.kind, fields=asdict(row))
+        if problem := row_problem(row):
+            shown["blocked"] = problem
+        rows.append(shown)
+    return rows
 
 
 def strict_object(body: bytes, fields: set[str]) -> dict | None:

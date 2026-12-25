@@ -63,7 +63,7 @@ from kitden.views.kit_sources import (
 )
 from kitden.views.words import KIT_REASON, KIT_STATUS
 from kitden.web import app as app_module
-from kitden.web.app import KIT_BODY, KIT_IDS_BODY, KIT_READERS, create_app
+from kitden.web.app import KIT_BODY, KIT_IDS_BODY, KIT_READERS, create_app, rows_answer
 from tests.conftest import FIXTURES, make_home, write_cursor_fixture_state
 from tests.unit.test_discovery import KIT_REPO, NEWER, SHA, TIDY, kit_github
 from tests.unit.test_kit_files import HOSTILE
@@ -1875,6 +1875,59 @@ def test_the_kit_body_leaves_room_for_a_2_mib_package(recipient):
     )
     assert made.status_code == 200, made.text[:200]
     assert [r["key"] for r in made.json()["rows"]] == ["missing"]
+
+
+def test_rows_answer_gives_fields_files_and_what_blocks():
+    skill = KitSkill("review", "demo-owner/x", "a" * 40, "skills/review")
+    plugin = KitPlugin("tools", "demo-owner/team-tools")
+    kit = [skill, plugin, KitServer("io.github.example/files")]
+    token_md = NOTES_MD.replace("notes", "tokens") + "ghp_" + "b" * 36 + "\n"
+    text = package_text(
+        packed("notes", {"SKILL.md": NOTES_MD, "more.md": "é\n"}),
+        packed("tokens", {"SKILL.md": token_md}),
+        kit=kit,
+    )
+    assert rows_answer(read_kit_document(text)) == [
+        {
+            "row": 1,
+            "kind": "skill",
+            "name": "review",
+            "fields": {
+                "name": "review",
+                "repo": "demo-owner/x",
+                "commit": "a" * 40,
+                "path": "skills/review",
+            },
+        },
+        {
+            "row": 2,
+            "kind": "plugin",
+            "name": "tools",
+            "fields": {"name": "tools", "repo": "demo-owner/team-tools"},
+        },
+        {
+            "row": 3,
+            "kind": "mcp",
+            "name": "io.github.example/files",
+            "fields": {"registry": "io.github.example/files"},
+        },
+        {
+            "row": 4,
+            "kind": "skill",
+            "name": "notes",
+            "files": [
+                {"path": "SKILL.md", "size": len(NOTES_MD.encode()), "text": NOTES_MD},
+                {"path": "more.md", "size": 3, "text": "é\n"},
+            ],
+        },
+        {
+            "row": 5,
+            "kind": "skill",
+            "name": "tokens",
+            "files": [{"path": "SKILL.md", "size": len(token_md.encode()), "text": token_md}],
+            "blocked": "May hold a secret",
+        },
+    ]
 
 
 # --- Share link: the person's own gh makes a secret gist --------------------------------------

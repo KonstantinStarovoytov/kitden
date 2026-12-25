@@ -13,9 +13,13 @@ Open a Kit link: the pasted text gives only three checked parts (user, gist id, 
 Kitden builds the one address it reads from them, on gist.githubusercontent.com. No other host,
 scheme, port, path or query can be reached, and no redirect is followed. Nothing of the person
 is sent: no cookie or sign-in. The read is bounded in bytes and in total time.
+
+A shared Kit's gist: `gh` tells who is signed in (`who`) and what a gist is (`facts`). Every value
+is checked by shape, and a failure is a `Refused`: a state and fixed words, never `gh`'s own.
 """
 
 import contextlib
+import json
 import os
 import re
 import signal
@@ -25,17 +29,28 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from dataclasses import astuple, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 
 from kitden.changes import client_cli
-from kitden.kit_files import MAX_BYTES, KitDocument, KitError, read_kit_document
+from kitden.kit_files import (
+    MAX_BYTES,
+    MAY_HOLD_SECRET,
+    KitDocument,
+    KitError,
+    clean_name,
+    name_problem,
+    read_kit_document,
+    row_name,
+    row_problem,
+    rows_of,
+)
 from kitden.redact import likely_secret
 
 GIST_FILE = "kitden-kit.json"
 GH_SECONDS = 60
 GH_OUTPUT = 64 * 1024
-REVISION_SECONDS = 15
+ASK_SECONDS = 15  # a read: who is signed in, what a gist is
 STOP_SECONDS = 5  # to collect gh and close its output once it is stopped or done
 
 GH_MISSING = "Share link needs the GitHub CLI (gh)."
@@ -43,6 +58,13 @@ GH_SIGNED_OUT = "The GitHub CLI is not signed in."
 GH_NO_GIST = "The GitHub CLI cannot make gists yet."
 GH_UNSURE = "Could not tell whether the link was made. Check your GitHub gists before trying again."
 GH_FAILED = "Could not make the link."  # only when gh did not start: nothing was sent
+GH_LIMIT = "GitHub refused this. Try again later."
+GH_NO_ANSWER = "GitHub did not answer."
+NOT_OURS = "Kitden cannot change this gist any more."
+KIT_UNAVAILABLE = "Kit unavailable. Check your GitHub account."
+NAME_REFUSED = "This name cannot be used."
+CANNOT_SEND = "{name} cannot be sent. Take it out."
+ROW_CANNOT_SEND = "Item {row} cannot be sent. Take it out."  # its name looks like a secret
 LINK_SECRET = "This Kit may hold a secret. Nothing was sent."  # noqa: S105 - words
 HELP = {
     GH_MISSING: "https://cli.github.com",
@@ -55,6 +77,8 @@ HELP = {
 LINK = re.compile(
     r"https://gist\.github\.com/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([0-9a-f]{20}|[0-9a-f]{32})(?:/([0-9a-f]{40}))?"
 )
+LOGIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}")  # LINK's parts, each alone
+GIST_ID = re.compile(r"[0-9a-f]{20}|[0-9a-f]{32}")
 REVISION = re.compile(r"[0-9a-f]{40}")
 RAW_HOST = "https://gist.githubusercontent.com"
 # The only address read_raw asks: raw_address's shape, matched whole (LINK's parts).
@@ -82,6 +106,20 @@ DROPPED = (
     "GH_PAGER",
 )
 
+UNNAMED = "Kitden Kit"  # a gist's description, for a Kit with no name
+NAMED = "Kitden Kit: "
+
+# What `facts` asks of a gist, as one JSON line. `cut` is about the list of files. Not checked
+# (tried only with a local jq on made-up answers, 2026-12-25): that gh's own jq reads it the same
+# way, that `truncated` is always true or false, that `history` is newest first, and that `size`
+# counts bytes.
+FACTS = (
+    "{id, owner: .owner.id, login: .owner.login, public, description, updated: .updated_at, "
+    f'cut: .truncated, files: (.files | length), kit: (.files | has("{GIST_FILE}")), '
+    f'size: .files["{GIST_FILE}"].size, versions: [.history[:2][].version]}} | tojson'
+)
+UPDATED = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+
 Find = Callable[[str, Path], str | None]
 
 
@@ -93,30 +131,47 @@ class Shared:
 
 
 def may_hold_secret(doc: KitDocument) -> bool:
-    """The sender's check (kit_sources._own_skill), on every name, path and text a checked
-    document holds: the Kit's name, each reference's fields, each skill's name and each file's
-    path and text (a `.json` file key by key). A guess: some secrets pass, some plain text
-    counts."""
-    values = [doc.name, *(v for item in (doc.kit.items if doc.kit else ()) for v in astuple(item))]
-    if any(likely_secret(value) for value in values):
-        return True
-    return any(
-        likely_secret(skill.name)
-        or any(
-            likely_secret(f.path) or likely_secret(f.text, f.path.lower().endswith(".json"))
-            for f in skill.files
-        )
-        for skill in doc.skills
+    """The Kit's name or a row of it (`row_problem`) may hold a secret. A guess: some secrets
+    pass, some plain text counts."""
+    return likely_secret(doc.name) or any(
+        row_problem(row) == MAY_HOLD_SECRET for row in rows_of(doc)
     )
 
 
+def _usable(name: str) -> bool:
+    """A name the rule allows, already as Kitden writes it (trimmed, NFC)."""
+    return name_problem(name) is None and clean_name(name) == name
+
+
+def description_of(name: str) -> str:
+    return f"{NAMED}{name}" if name else UNNAMED
+
+
+def name_in(description: str) -> str | None:
+    """The name in a description Kitden writes ("" for none), or None for any other text."""
+    if description == UNNAMED:
+        return ""
+    name = description.removeprefix(NAMED)
+    return name if name != description and _usable(name) else None
+
+
 def gh_command(name: str) -> list[str]:
-    desc = f"Kitden Kit: {name}" if name else "Kitden Kit"
+    desc = description_of(name)
     return ["gh", "gist", "create", "--desc", desc, "--filename", GIST_FILE, "-"]
 
 
 def gh_revision_command(gist: str) -> list[str]:
     return ["gh", "api", f"gists/{gist}", "--jq", ".history[0].version"]
+
+
+def who_command() -> list[str]:
+    return ["gh", "api", "user", "--jq", "[.id, .login] | tojson"]
+
+
+def facts_command(gist: str) -> list[str]:
+    if not GIST_ID.fullmatch(gist):
+        raise ValueError("not a gist's id")
+    return ["gh", "api", f"gists/{gist}", "--jq", FACTS]
 
 
 def gh_env(home: Path) -> dict[str, str]:
@@ -142,6 +197,7 @@ class _Ran:
     out: bytes = b""  # empty when it was cut at GH_OUTPUT or its read failed
     err: bytes = b""
     fed: bool = True  # the whole input was written and closed
+    cut: bool = False  # standard output was not whole
 
 
 def _drain(pipe, kept: bytearray, cut: list[bool]) -> None:
@@ -214,7 +270,7 @@ def _run(binary: str, command: list[str], data: bytes, home: Path, seconds: floa
     with contextlib.suppress(subprocess.TimeoutExpired):
         process.wait(timeout=STOP_SECONDS)
     # An output that is not whole is not read at all: its last line may not be gh's.
-    return _Ran(code, b"" if cut else bytes(out), bytes(err), not failed)
+    return _Ran(code, b"" if cut else bytes(out), bytes(err), not failed, bool(cut))
 
 
 def _last_line(data: bytes) -> str:
@@ -229,7 +285,7 @@ def _no_gist_scope(err: bytes) -> bool:
 
 def _revision(binary: str, gist: str, home: Path) -> str | None:
     try:
-        ran = _run(binary, gh_revision_command(gist), b"", home, REVISION_SECONDS)
+        ran = _run(binary, gh_revision_command(gist), b"", home, ASK_SECONDS)
     except OSError:
         return None
     answer = ran.out.decode("utf-8", "replace").strip()
@@ -270,6 +326,192 @@ def share_gist(text: str, home: Path, find: Find = client_cli.find_command) -> S
     link = made.group(0)
     revision = _revision(binary, made.group(2), home)
     return Shared(f"{link}/{revision}" if revision else link)
+
+
+# --- A shared Kit's gist -------------------------------------------------------------------------
+
+
+class Refused(Exception):
+    """Why something with a shared Kit did not happen: a state for the page, and fixed words."""
+
+    def __init__(
+        self,
+        state: str,
+        words: str,
+        *,
+        help: str | None = None,
+        now: int | None = None,
+        row: int | None = None,
+        reason: str | None = None,
+        link: str | None = None,
+    ) -> None:
+        super().__init__(state, words)
+        self.state = state
+        self.words = words
+        self.help = help  # a fixed command or address
+        self.now = now  # the account signed in now, when it is not the expected one
+        self.row = row  # the row that may not leave, and why
+        self.reason = reason
+        self.link = link  # the gist that was made all the same
+
+
+@dataclass(frozen=True)
+class Account:
+    id: int
+    login: str
+
+
+@dataclass(frozen=True)
+class Facts:
+    """What GitHub says of one gist (the filter FACTS)."""
+
+    id: str
+    owner: int
+    login: str
+    public: bool
+    description: str
+    updated: str
+    cut: bool  # not every file was listed
+    files: int
+    kit: bool  # one of them is GIST_FILE
+    size: int | None  # GIST_FILE's bytes
+    versions: tuple[str, ...]  # the newest revision, and the one before it
+
+
+@dataclass(frozen=True)
+class Saved:
+    """A shared Kit, as the page holds it."""
+
+    id: str
+    link: str  # with no revision
+    account: int
+    name: str
+    description: str
+    updated: str | None  # None, as the revision: not known
+    revision: str | None
+
+
+def failure(ran: _Ran, unsure: str | None) -> Refused | None:
+    """What a run that failed means; None for one that ended well. `unsure` is a write's sentence
+    for an end that is not known, None for a read. An end that is not whole counts before any
+    words of `gh`, which only choose the sentence."""
+    unknown = Refused("unsure", unsure) if unsure else Refused("no_answer", GH_NO_ANSWER)
+    if ran.code is None or ran.code < 0 or ran.cut or not ran.fed:
+        return unknown
+    if ran.code == 0:
+        return None
+    if ran.code == 4 or b"HTTP 401" in ran.err:
+        return Refused("sign_in", GH_SIGNED_OUT, help=HELP[GH_SIGNED_OUT])
+    if _no_gist_scope(ran.err):
+        return Refused("sign_in", GH_NO_GIST, help=HELP[GH_NO_GIST])
+    if b"HTTP 403" in ran.err or b"HTTP 429" in ran.err:
+        return Refused("limit", GH_LIMIT)
+    if b"HTTP 404" in ran.err:  # deleted, another account's, or not allowed: not known which
+        return Refused("unavailable", KIT_UNAVAILABLE)
+    return unknown
+
+
+def _ask(binary: str, command: list[str], home: Path) -> object:
+    """The JSON a read of `gh` answers with; None when the answer is not JSON."""
+    ran = None
+    with contextlib.suppress(OSError):
+        ran = _run(binary, command, b"", home, ASK_SECONDS)
+    if ran is None:
+        raise Refused("no_answer", GH_NO_ANSWER)
+    if refused := failure(ran, None):
+        raise refused
+    with contextlib.suppress(ValueError, RecursionError):
+        return json.loads(ran.out.decode("utf-8"))
+    return None
+
+
+def _count(value: object, least: int) -> bool:
+    return type(value) is int and value >= least
+
+
+def _shaped(value: object, pattern: re.Pattern[str]) -> bool:
+    return isinstance(value, str) and pattern.fullmatch(value) is not None
+
+
+def who(binary: str, home: Path) -> Account:
+    """The account `gh` is signed in to now."""
+    match _ask(binary, who_command(), home):
+        case [int(id), str(login)] if _count(id, 1) and _shaped(login, LOGIN):
+            return Account(id, login)
+    raise Refused("no_answer", GH_NO_ANSWER)
+
+
+def facts(binary: str, gist: str, home: Path) -> Facts:
+    """What the gist is now. An answer with a missing or odd value is a failed read."""
+    got = _ask(binary, facts_command(gist), home)
+    if not isinstance(got, dict) or set(got) != set(Facts.__dataclass_fields__):
+        raise Refused("no_answer", GH_NO_ANSWER)
+    if got["description"] is None:  # a gist may have none
+        got["description"] = ""
+    versions = got["versions"]
+    if not (
+        _shaped(got["id"], GIST_ID)
+        and _count(got["owner"], 1)
+        and _shaped(got["login"], LOGIN)
+        and all(isinstance(got[key], bool) for key in ("public", "cut", "kit"))
+        and isinstance(got["description"], str)
+        and _shaped(got["updated"], UPDATED)
+        and _count(got["files"], 0)
+        and (got["size"] is None or _count(got["size"], 0))
+        and isinstance(versions, list)
+        and 1 <= len(versions) <= 2
+        and all(_shaped(version, REVISION) for version in versions)
+    ):
+        raise Refused("no_answer", GH_NO_ANSWER)
+    return Facts(**{**got, "versions": tuple(versions)})
+
+
+def kitden_gist(found: Facts, account: int, gist: str) -> None:
+    """Refuse a gist that is not the asked one, this account's, secret, and one Kit file alone."""
+    if not (
+        found.id == gist
+        and found.owner == account
+        and not found.public
+        and not found.cut
+        and found.files == 1
+        and found.kit
+        and found.size is not None
+        and 1 <= found.size <= MAX_BYTES
+    ):
+        raise Refused("not_ours", NOT_OURS)
+
+
+def same_name(description: str, text: str) -> str:
+    """The Kit's name, when the description is one Kitden writes and the text is a Kit that has
+    the same name or none. Else the gist is not Kitden's to change."""
+    name, doc = name_in(description), None
+    with contextlib.suppress(KitError):
+        doc = read_kit_document(text)
+    if name is None or doc is None or doc.name not in ("", name):
+        raise Refused("not_ours", NOT_OURS)
+    return name
+
+
+def sendable(text: str, name: str) -> KitDocument:
+    """The checks on every text that leaves: the strict reader, the Kit's name, and each row
+    (`row_problem`). Refused with the first row that may not leave. A row's name that may itself
+    be a secret is not repeated."""
+    doc, problem = None, ""
+    try:
+        doc = read_kit_document(text)
+    except KitError as error:
+        problem = str(error)
+    if doc is None:
+        raise Refused("blocked", problem)
+    if (name and not _usable(name)) or doc.name not in ("", name):
+        raise Refused("blocked", NAME_REFUSED)
+    for n, row in enumerate(rows_of(doc), 1):
+        if reason := row_problem(row):
+            called = row_name(row)
+            hidden = likely_secret(called)
+            words = ROW_CANNOT_SEND.format(row=n) if hidden else CANNOT_SEND.format(name=called)
+            raise Refused("blocked", words, row=n, reason=reason)
+    return doc
 
 
 @dataclass(frozen=True)
@@ -410,3 +652,15 @@ def fetch_package(text: str, get: Get | None = None) -> str:
         return data.decode("utf-8")
     except UnicodeDecodeError:
         raise LinkError(LINK_NOT_UTF8) from None
+
+
+def text_at(login: str, gist: str, revision: str, get: Get | None) -> str:
+    """The Kit file's text at a revision, by the same unsigned read as an opened link."""
+    problem = ""
+    try:
+        return fetch_package(f"https://gist.github.com/{login}/{gist}/{revision}", get)
+    except LinkError as error:
+        problem = str(error)
+    if problem in (LINK_TOO_LARGE, LINK_NOT_UTF8):  # read, and not a Kit
+        raise Refused("not_ours", NOT_OURS)
+    raise Refused("no_answer", GH_NO_ANSWER)

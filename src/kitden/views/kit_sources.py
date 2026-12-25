@@ -41,6 +41,8 @@ from kitden.kit_files import (
     skill_problem,
     uses_outside,
 )
+from kitden.kit_files import MAY_HOLD_SECRET as FILES_SECRET
+from kitden.kit_files import USES_OUTSIDE as FILES_OUTSIDE
 from kitden.kits import (
     COMMIT,
     MAX_ITEMS,
@@ -110,9 +112,7 @@ FILES_LINKED = "Linked skills do not travel yet"
 FILES_KIND = "Has a file that cannot travel"
 FILES_LINK = "Has a link or a special file"
 FILES_MORE = "Holds more than one skill or a plugin"
-FILES_OUTSIDE = "Uses files outside its folder"
 FILES_NAME = "Its SKILL.md name is unclear"
-FILES_SECRET = "May hold a secret"  # noqa: S105 - words, not a password
 FILES_TOO_MANY = "Too many files for one Kit"
 FILES_TOO_LARGE = "Too large for one Kit"
 FILES_UNREAD = "Its files could not be read"

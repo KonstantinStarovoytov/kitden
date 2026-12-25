@@ -1,0 +1,273 @@
+"""A GitHub of gists for tests: a small script stands in for `gh`, and `get` for the unsigned read
+of a gist's file. Everything is kept in one JSON file in `folder`, so the test, the server and the
+script see the same gists. No network, no real `gh`.
+
+The script is this same file, run with the standard library alone. It answers exactly the
+commands Kitden runs, as `gh`'s own `--jq` would; any other command ends with code 64. What it
+assumes of the real GitHub is not checked: `history` is newest first, a change whose content is
+the same makes no new revision, and `truncated` is always there.
+"""
+
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shlex
+import sys
+import time
+from pathlib import Path
+
+FILE = "kitden-kit.json"
+GIST = "https://gist.github.com"
+HOLD_SECONDS = 20
+NOT_FOUND = (1, '{"message": "Not Found", "status": "404"}', "gh: Not Found (HTTP 404)\n")
+
+
+@contextlib.contextmanager
+def opened(folder: Path):
+    """The state, held by one process or thread at a time, and written back at the end."""
+    with (folder / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        state = json.loads((folder / "state.json").read_text())
+        yield state
+        new = folder / "state.new"
+        new.write_text(json.dumps(state))
+        os.replace(new, folder / "state.json")
+
+
+def _next(state: dict, length: int) -> str:
+    """A new id or revision of `length` hex letters."""
+    state["count"] += 1
+    return hashlib.sha256(str(state["count"]).encode()).hexdigest()[:length]
+
+
+def _touch(state: dict, gist: dict, text: str | None) -> None:
+    """The gist changed now; `text` is its new revision's, None for the same revision."""
+    state["count"] += 1
+    minutes, seconds = divmod(state["count"], 60)
+    gist["updated"] = f"2026-12-25T10:{minutes:02}:{seconds:02}Z"
+    if text is not None:
+        revision = _next(state, 40)
+        gist["versions"].insert(0, revision)
+        gist["texts"][revision] = text
+        gist["size"] = len(text.encode())
+
+
+def _edit(state: dict, gist: dict, text: str | None, facts: dict) -> None:
+    unknown = set(facts) - set(gist)
+    if unknown:
+        raise KeyError(f"no such fact: {unknown}")
+    _touch(state, gist, text)
+    gist.update(facts)
+
+
+def _facts(gist: dict) -> str:
+    """What the filter FACTS gives."""
+    shown = {key: value for key, value in gist.items() if key != "texts"}
+    return json.dumps({**shown, "versions": gist["versions"][:2]}) + "\n"
+
+
+# --- The script ---------------------------------------------------------------------------------
+
+
+def _read(state: dict, args: list[str]) -> tuple[str, str]:
+    """The command's name and the gist it is about; "unknown" when Kitden does not run it."""
+    who, facts = ["--jq", state["who"]], ["--jq", state["facts"]]
+    if args == ["api", "user", *who]:
+        return "who", ""
+    if args[:3] == ["gist", "create", "--desc"] and args[4:] == ["--filename", FILE, "-"]:
+        return "create", ""
+    for name, before, after in (
+        ("facts", ["api"], facts),
+        ("patch", ["api", "--method", "PATCH"], ["--input", "-", *facts]),
+        ("delete", ["api", "--method", "DELETE"], ["--silent"]),
+    ):
+        n = len(before)
+        asked = re.fullmatch(r"gists/([0-9a-f]+)", args[n]) if len(args) > n else None
+        if asked and args == [*before, args[n], *after]:
+            return name, asked.group(1)
+    return "unknown", ""
+
+
+def _act(state: dict, name: str, gist: str, args: list[str], data: bytes) -> tuple[int, str, str]:
+    """Do the command: its exit code, output and error output."""
+    me, gists = state["account"], state["gists"]
+    if name == "unknown":
+        return 64, "", "not a command of Kitden\n"
+    if name == "who":
+        return 0, json.dumps([me["id"], me["login"]]) + "\n", ""
+    if name == "create":
+        made = _next(state, 32)
+        gists[made] = {
+            "id": made,
+            "owner": me["id"],
+            "login": me["login"],
+            "public": False,
+            "description": args[3],
+            "updated": "",
+            "cut": False,
+            "files": 1,
+            "kit": True,
+            "size": 0,
+            "versions": [],
+            "texts": {},
+        }
+        _touch(state, gists[made], data.decode())
+        return 0, f"{GIST}/{me['login']}/{made}\n", ""
+    found = gists.get(gist)
+    if found is None or (name != "facts" and found["owner"] != me["id"]):
+        return NOT_FOUND
+    if name == "delete":
+        del gists[gist]
+        return 0, "", ""
+    if name == "patch":
+        body = json.loads(data)
+        text = body["files"][FILE]["content"]
+        same = text == found["texts"][found["versions"][0]]
+        _edit(state, found, None if same else text, {"description": body["description"]})
+    return 0, _facts(found), ""
+
+
+def _wait(folder: Path) -> None:
+    ends = time.monotonic() + HOLD_SECONDS
+    while not (folder / "go").exists() and time.monotonic() < ends:
+        time.sleep(0.02)
+
+
+def main(folder: Path, args: list[str]) -> int:
+    data = b"" if args[-1:] != ["-"] and "--input" not in args else sys.stdin.buffer.read()
+    with opened(folder) as state:
+        name, gist = _read(state, args)
+        state["runs"].append([name, args, data.decode("latin-1")])
+        told = {key: state[key].pop(name, None) for key in ("fail", "before", "hold")}
+    fail = told["fail"]
+    acts_first = fail is not None and fail["after"]
+    if told["hold"] and not acts_first:
+        _wait(folder)
+    code, out, err = 0, "", ""
+    with opened(folder) as state:
+        if told["before"] and gist in state["gists"]:
+            _edit(state, state["gists"][gist], *told["before"])
+        if fail is None or acts_first:
+            code, out, err = _act(state, name, gist, args, data)
+    if told["hold"] and acts_first:
+        _wait(folder)
+    if fail is not None:
+        code, err = fail["code"], fail["err"]
+        out = out if fail["out"] is None else fail["out"]
+    sys.stdout.write(out)
+    sys.stderr.write(err)
+    return code
+
+
+# --- The test's side ----------------------------------------------------------------------------
+
+
+class FakeGitHub:
+    """`find` and `get` go where Kitden takes `find=` and `get_link=`. The account is 1001,
+    "someone", until `switch`."""
+
+    def __init__(self, folder: Path) -> None:
+        from kitden import kit_link
+
+        folder.mkdir(parents=True, exist_ok=True)
+        self.folder = folder
+        self._status = kit_link.Status
+        state = {
+            "who": kit_link.who_command()[-1],
+            "facts": kit_link.FACTS,
+            "account": {"id": 1001, "login": "someone"},
+            "gists": {},
+            "runs": [],
+            "fail": {},
+            "before": {},
+            "hold": {},
+            "raw_fails": 0,
+            "count": 0,
+        }
+        (folder / "state.json").write_text(json.dumps(state))
+        script = folder / "gh"
+        command = shlex.join([sys.executable, "-I", "-S", __file__, str(folder)])
+        script.write_text(f'#!/bin/sh\nexec {command} "$@"\n')
+        script.chmod(0o755)
+
+    def find(self, name: str, home: Path) -> str | None:
+        return str(self.folder / "gh") if name == "gh" else None
+
+    def get(self, address: str) -> bytes:
+        """The file at a raw address: at its revision, or the newest."""
+        with opened(self.folder) as state:
+            failing = state["raw_fails"] > 0
+            state["raw_fails"] -= failing
+        if failing:
+            raise OSError("the raw read failed, as told")
+        login, gist, _, *revision, _ = address.split("/")[3:]
+        found = state["gists"].get(gist)
+        if found is not None and found["login"] == login:
+            text = found["texts"].get(revision[0] if revision else found["versions"][0])
+            if text is not None:
+                return text.encode()
+        raise self._status(404)
+
+    @property
+    def _state(self) -> dict:
+        with opened(self.folder) as state:
+            return state
+
+    @property
+    def gists(self) -> dict:
+        """A copy, by id: the fields of `kit_link.Facts`, `versions` whole, and `texts` by
+        revision."""
+        return self._state["gists"]
+
+    @property
+    def runs(self) -> list[tuple[list[str], bytes]]:
+        """Each run's arguments and what it read from standard input."""
+        return [(args, data.encode("latin-1")) for _, args, data in self._state["runs"]]
+
+    @property
+    def names(self) -> list[str]:
+        """Each run's command: who, facts, create, patch or delete."""
+        return [name for name, _, _ in self._state["runs"]]
+
+    def switch(self, id: int, login: str) -> None:
+        with opened(self.folder) as state:
+            state["account"] = {"id": id, "login": login}
+
+    def edit(self, gist: str, *, text: str | None = None, **facts) -> None:
+        """A change made on another computer. A text is always a new revision."""
+        with opened(self.folder) as state:
+            _edit(state, state["gists"][gist], text, facts)
+
+    def fail(
+        self, name: str, *, code: int = 1, err: str = "", out: str | None = None, after=False
+    ) -> None:
+        """The next run of `name` ends so, and does nothing; with `after` it acts first. With no
+        `out` it prints what it would have, which is nothing when it did not act."""
+        with opened(self.folder) as state:
+            state["fail"][name] = {"code": code, "err": err, "out": out, "after": after}
+
+    def before(self, name: str, *, text: str | None = None, **facts) -> None:
+        """`edit` of the same gist, just before the next run of `name` (facts, patch, delete)."""
+        with opened(self.folder) as state:
+            state["before"][name] = [text, facts]
+
+    def hold(self, name: str) -> None:
+        """The next run of `name` waits for `let_go` before it acts, or after when `fail` has
+        `after`."""
+        (self.folder / "go").unlink(missing_ok=True)
+        with opened(self.folder) as state:
+            state["hold"][name] = True
+
+    def let_go(self) -> None:
+        (self.folder / "go").touch()
+
+    def raw_fails(self, times: int) -> None:
+        with opened(self.folder) as state:
+            state["raw_fails"] = times
+
+
+if __name__ == "__main__":
+    sys.exit(main(Path(sys.argv[1]), sys.argv[2:]))

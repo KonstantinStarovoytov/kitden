@@ -3,6 +3,7 @@ small script in tmp_path, handed in through `find`) stands in: no real `gh`, hom
 Keychain. HOME and GH_CONFIG_DIR are in tmp_path."""
 
 import contextlib
+import json
 import os
 import signal
 import subprocess
@@ -10,13 +11,14 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from dataclasses import replace
 from email.message import Message
 from pathlib import Path
 
 import pytest
 
 from kitden import kit_link
-from kitden.kit_files import PackageSkill, export_package, package_file
+from kitden.kit_files import PackageSkill, export_package, package_file, read_kit_document
 from kitden.kit_link import (
     GH_FAILED,
     GH_MISSING,
@@ -30,6 +32,8 @@ from kitden.kit_link import (
     gh_revision_command,
     share_gist,
 )
+from kitden.kits import KitError, parse_kit
+from tests.fake_gist import FakeGitHub
 
 GIST = "https://gist.github.com/someone/0123456789abcdef0123"
 REVISION = "a" * 40
@@ -604,3 +608,458 @@ def test_the_default_get_is_never_reached_in_a_test(kit_link_guard):
     assert refused(LINK_TEXT, None) == kit_link.LINK_FAILED
     assert kit_link_guard == [RAW]
     kit_link_guard.clear()  # this test reached it on purpose
+
+
+# --- Who is signed in, what a gist is, and what may leave ---------------------------------------
+# The first tests hand a script's exact answer to `who` and `facts`; the last ones use FakeGitHub.
+
+OWNER = 1001
+NEW, OLD = "c" * 40, "b" * 40
+FACTS_FILTER = (
+    "{id, owner: .owner.id, login: .owner.login, public, description, updated: .updated_at, "
+    'cut: .truncated, files: (.files | length), kit: (.files | has("kitden-kit.json")), '
+    'size: .files["kitden-kit.json"].size, versions: [.history[:2][].version]} | tojson'
+)
+GOOD_FACTS = {
+    "id": ID,
+    "owner": OWNER,
+    "login": USER,
+    "public": False,
+    "description": "Kitden Kit: Code review",
+    "updated": "2026-12-25T10:00:00Z",
+    "cut": False,
+    "files": 1,
+    "kit": True,
+    "size": 900,
+    "versions": [NEW, OLD],
+}
+FOUND = kit_link.Facts(**{**GOOD_FACTS, "versions": (NEW, OLD)})  # type: ignore[arg-type]
+TOKEN = "sk-" + "a" * 20
+
+
+def answering(folder: Path, answer: object) -> str:
+    """A `gh` whose `api` prints `answer`: text as it is, anything else as JSON."""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "answer").write_text(answer if isinstance(answer, str) else json.dumps(answer))
+    return str(fake_gh(folder, "exit 9", 'cat "$d/answer"'))
+
+
+def refusal(run) -> kit_link.Refused:
+    """What `run` refuses with. No earlier error rides along: it could hold gh's words."""
+    with pytest.raises(kit_link.Refused) as caught:
+        run()
+    assert caught.value.__context__ is None and caught.value.__cause__ is None
+    return caught.value
+
+
+def said(refused: kit_link.Refused) -> str:
+    """Everything a refusal holds, as text."""
+    return repr((refused.args, vars(refused)))
+
+
+def test_who_and_facts_run_with_exact_arguments(tmp_path, home, monkeypatch):
+    for key in kit_link.DROPPED:
+        monkeypatch.setenv(key, "parent-value")
+    monkeypatch.setenv("GH_HOST", "example.com")
+    where = tmp_path / "who"
+    assert kit_link.who(answering(where, [OWNER, USER]), home) == kit_link.Account(OWNER, USER)
+    assert args(where / "api-args") == ["api", "user", "--jq", "[.id, .login] | tojson"]
+    there = tmp_path / "facts"
+    assert kit_link.facts(answering(there, GOOD_FACTS), ID, home) == FOUND
+    assert args(there / "api-args") == ["api", f"gists/{ID}", "--jq", FACTS_FILTER]
+    for folder in (where, there):
+        env = env_of(folder / "api-env")
+        assert env["GH_HOST"] == "github.com" and env["HOME"] == str(home)
+        assert not set(kit_link.DROPPED) & set(env)
+        assert not (folder / "args").exists()  # nothing was made
+    # An id of another shape is never put into a command.
+    for bad in (ID[:-1], ID.upper(), f"{ID}/star", f"{ID}\n", ""):
+        with pytest.raises(ValueError):
+            kit_link.facts_command(bad)
+
+
+REFRESH = "gh auth refresh -h github.com -s gist"
+NEEDS_SCOPE = f"gh: Not Found (HTTP 404)\nThis needs the gist scope. Run: {REFRESH}"
+
+
+@pytest.mark.parametrize("unsure", [None, "Not sure."])
+def test_each_failure_has_its_state(unsure):
+    ran = kit_link._Ran
+    ended = ("unsure", unsure, None) if unsure else ("no_answer", kit_link.GH_NO_ANSWER, None)
+    signed_out = ("sign_in", GH_SIGNED_OUT, "gh auth login")
+    limit = ("limit", "GitHub refused this. Try again later.", None)
+    gone_ = ("unavailable", "Kit unavailable. Check your GitHub account.", None)
+    cases = [
+        (ran(4), signed_out),
+        (ran(1, err=b"gh: Bad credentials (HTTP 401)"), signed_out),
+        (ran(1, err=NEEDS_SCOPE.encode()), ("sign_in", GH_NO_GIST, REFRESH)),
+        (ran(1, err=b"gh: Forbidden (HTTP 403)"), limit),
+        (ran(1, err=b"gh: Too many requests (HTTP 429)"), limit),
+        (ran(1, err=b"gh: Not Found (HTTP 404)"), gone_),
+        (ran(1, err=b"gh: Bad gateway (HTTP 502)"), ended),
+        (ran(2), ended),
+        # Not ended, or not whole: whatever gh said before.
+        (ran(None, err=b"gh: Not Found (HTTP 404)"), ended),
+        (ran(-9, err=b"gh: Bad credentials (HTTP 401)"), ended),
+        (ran(0, cut=True), ended),
+        (ran(1, err=b"gh: Not Found (HTTP 404)", cut=True), ended),
+        (ran(4, fed=False), ended),
+        (ran(0, fed=False), ended),
+    ]
+    for given, wanted in cases:
+        got = kit_link.failure(given, unsure)
+        assert got is not None and (got.state, got.words, got.help) == wanted, given
+        assert (got.now, got.row, got.reason, got.link) == (None, None, None, None)
+    assert kit_link.failure(ran(0, b"{}", b"HTTP 404"), unsure) is None
+    assert kit_link.GH_NO_ANSWER == "GitHub did not answer."
+
+
+def test_a_cut_output_says_so(tmp_path, home):
+    def run(name: str, api: str) -> kit_link._Ran:
+        script = fake_gh(tmp_path / name, "exit 9", api)
+        return kit_link._run(str(script), kit_link.who_command(), b"", home, 10)
+
+    long = run("long", "head -c 70000 /dev/zero | tr '\\0' x")
+    assert (long.code, long.out, long.cut) == (0, b"", True)
+    silent = run("silent", "exit 0")
+    assert (silent.code, silent.out, silent.cut) == (0, b"", False)
+
+
+def test_an_odd_answer_is_a_failed_read(tmp_path, home):
+    def asked(run) -> tuple[str, str]:
+        got = refusal(run)
+        return got.state, got.words
+
+    no_answer = ("no_answer", "GitHub did not answer.")
+    odd_facts = [
+        "",
+        "not json",
+        "[" * 100_000,
+        "[]",
+        "null",
+        json.dumps(GOOD_FACTS) + "\n{}",
+        *({k: v for k, v in GOOD_FACTS.items() if k != gone_} for gone_ in GOOD_FACTS),
+    ]
+    odd_facts += [
+        {**GOOD_FACTS, key: value}
+        for key, value in (
+            ("id", ID[:-1]),
+            ("id", 7),
+            ("owner", str(OWNER)),
+            ("owner", True),
+            ("owner", 0),
+            ("owner", None),
+            ("login", "-someone"),
+            ("login", "u" * 40),
+            ("login", "a/b"),
+            ("public", None),
+            ("description", 7),
+            ("updated", "yesterday"),
+            ("updated", None),
+            ("cut", None),
+            ("cut", "false"),
+            ("cut", 0),
+            ("files", "1"),
+            ("files", True),
+            ("kit", 1),
+            ("size", "900"),
+            ("size", True),
+            ("versions", []),
+            ("versions", None),
+            ("versions", [NEW[:-1]]),
+            ("versions", [NEW, OLD[:-1]]),
+            ("versions", [NEW, OLD, OLD]),
+            ("versions", NEW),
+        )
+    ]
+    # The script stays the same; only its answer changes.
+    where = tmp_path / "odd"
+    for answer in odd_facts:
+        script = answering(where, answer)
+        assert asked(lambda: kit_link.facts(script, ID, home)) == no_answer, str(answer)[:200]  # noqa: B023
+    for answer in ("", "x", [], [OWNER], [str(OWNER), USER], [True, USER], [0, USER],
+                   [OWNER, "a/b"], [OWNER, None], [OWNER, USER, 1], {"id": OWNER}):  # fmt: skip
+        script = answering(where, answer)
+        assert asked(lambda: kit_link.who(script, home)) == no_answer, answer  # noqa: B023
+    # Odd, but an answer: a gist with no description or no Kit file is only not Kitden's.
+    script = answering(where, {**GOOD_FACTS, "description": None, "kit": False, "size": None})
+    got = kit_link.facts(script, ID, home)
+    assert (got.description, got.kit, got.size) == ("", False, None)
+    # A gh that does not start is a read with no answer.
+    broken = tmp_path / "gh"
+    broken.write_text("not a program")
+    assert asked(lambda: kit_link.who(str(broken), home)) == no_answer
+
+
+def test_what_makes_a_gist_changeable():
+    kit_link.kitden_gist(FOUND, OWNER, ID)
+    kit_link.kitden_gist(replace(FOUND, size=1), OWNER, ID)
+    kit_link.kitden_gist(replace(FOUND, size=kit_link.MAX_BYTES), OWNER, ID)
+    differences: list[dict] = [
+        {"id": ID32},
+        {"owner": OWNER + 1},
+        {"public": True},
+        {"cut": True},
+        {"files": 2},
+        {"files": 0},
+        {"kit": False, "size": None},
+        {"size": 0},
+        {"size": kit_link.MAX_BYTES + 1},
+        {"size": None},
+    ]
+    for difference in differences:
+        got = refusal(lambda: kit_link.kitden_gist(replace(FOUND, **difference), OWNER, ID))  # noqa: B023
+        assert (got.state, got.words) == (
+            "not_ours",
+            "Kitden cannot change this gist any more.",
+        ), difference
+    # Its description and its text: Kitden's own, and one name.
+    text = named()
+    assert kit_link.same_name("Kitden Kit: Code review", text) == "Code review"
+    assert kit_link.same_name("Kitden Kit: Any", PLAIN) == "Any"  # a file with no name is fine
+    assert kit_link.same_name("Kitden Kit", PLAIN) == ""
+    for description, held in (
+        ("My notes", PLAIN),
+        ("Kitden Kit: Front end", text),
+        ("Kitden Kit", text),
+        ("Kitden Kit: Code review", "{}"),
+        ("Kitden Kit: Code review", ""),
+    ):
+        got = refusal(lambda: kit_link.same_name(description, held))  # noqa: B023
+        assert got.state == "not_ours", description
+
+
+def test_descriptions_kitden_writes():
+    assert kit_link.description_of("") == "Kitden Kit"
+    assert kit_link.description_of("A") == "Kitden Kit: A"
+    assert kit_link.name_in("Kitden Kit") == ""
+    assert kit_link.name_in("Kitden Kit: A") == "A"
+    assert kit_link.name_in("Kitden Kit: é") == "é"
+    assert kit_link.name_in("Kitden Kit: " + "a" * 60) == "a" * 60
+    for other in (
+        "Kitden kit",
+        "Kitden Kit ",
+        "Kitden Kit:",
+        "Kitden Kit: ",
+        "Kitden Kit:A",
+        "Kitden Kit:  A",
+        "Kitden Kit: A ",
+        "Kitden Kit: A\n",
+        "Kitden Kit: " + "a" * 61,
+        "Kitden Kit: e\u0301",
+        "Kitden Kit: ...",
+        f"Kitden Kit: {TOKEN}",
+        "My Kitden Kit: A",
+        "",
+    ):
+        assert kit_link.name_in(other) is None, other
+
+
+def carrying(name: str = "notes", extra: str = "", **files: str) -> PackageSkill:
+    """A file skill called `name`; `extra` goes into its SKILL.md."""
+    md = f"---\nname: {name}\n---\nNotes.\n{extra}"
+    return PackageSkill(
+        name, (package_file("SKILL.md", md), *map(package_file, files, files.values()))
+    )
+
+
+def test_the_four_checks_name_the_row():
+    fine = carrying("a-fine-one")
+
+    def sent(*skills: PackageSkill, name: str = "", in_file: str = "") -> kit_link.Refused:
+        text = export_package(PLAIN, [fine, *skills], in_file)
+        return refusal(lambda: kit_link.sendable(text, name))
+
+    at = len(parse_kit(PLAIN).items) + 2  # the references, the fine one, then this one
+    got = sent(carrying(extra="ghp_" + "b" * 36))
+    assert (got.state, got.words) == ("blocked", "notes cannot be sent. Take it out.")
+    assert (got.row, got.reason) == (at, "May hold a secret")
+    got = sent(carrying(extra="See ../../x for more."))
+    assert (got.state, got.words) == ("blocked", "notes cannot be sent. Take it out.")
+    assert (got.row, got.reason) == (at, "Uses files outside its folder")
+    # Both reasons: the secret is said. Two such rows: the first is.
+    got = sent(carrying("z-last", TOKEN), carrying(extra=f"../../x {TOKEN}"))
+    assert (got.row, got.reason) == (at, "May hold a secret")
+    # The strict reader comes first, in its own words.
+    got = refusal(lambda: kit_link.sendable('{"version": 2}', "A"))
+    with pytest.raises(KitError) as error:
+        read_kit_document('{"version": 2}')
+    assert (got.state, got.words, got.row) == ("blocked", str(error.value), None)
+    # The name: refused by the rule, not as it would be written, or not the one in the file.
+    for name, in_file in (
+        ("...", ""), ("a" * 61, ""), (" A", ""), ("e\u0301", ""),
+        ("A", "B"), ("", "B"),
+    ):  # fmt: skip
+        got = sent(name=name, in_file=in_file)
+        assert (got.state, got.words) == ("blocked", "This name cannot be used."), name
+        assert (got.row, got.reason) == (None, None)
+    # What may go comes back checked. An empty name is fine, and so is a file with no name.
+    text = export_package(PLAIN, [fine], "A")
+    assert kit_link.sendable(text, "A") == read_kit_document(text)
+    assert kit_link.sendable(PLAIN, "").rows() == kit_link.sendable(PLAIN, "Any").rows() == at - 2
+
+
+def test_a_name_that_is_a_secret_is_never_repeated():
+    text = export_package(None, [carrying(TOKEN)])
+    got = refusal(lambda: kit_link.sendable(text, ""))
+    assert (got.words, got.row) == ("Item 1 cannot be sent. Take it out.", 1)
+    assert got.reason == "May hold a secret"
+    assert TOKEN not in said(got)
+    got = refusal(lambda: kit_link.sendable(PLAIN, TOKEN))
+    assert (got.state, got.words) == ("blocked", "This name cannot be used.")
+    assert TOKEN not in said(got)
+
+
+def test_no_words_of_gh_come_back(tmp_path, home, monkeypatch, caplog):
+    monkeypatch.setattr(kit_link, "ASK_SECONDS", 1)
+    both = f'echo "{OUT_MARK}"; echo "{OUT_MARK}'
+    ends = [
+        f'{both}" >&2; exit 4',
+        *(f'{both} (HTTP {code})" >&2; exit 1' for code in (401, 403, 404, 429, 500)),
+        f'{both} needs the gist scope" >&2; exit 1',
+        f'{both}" >&2; exit 2',
+        f'{both}" >&2; exit 0',  # an odd answer
+        f'{both}" >&2; head -c 70000 /dev/zero; exit 0',
+        f'{both}" >&2; sleep 5',
+    ]
+    states = []
+    for n, api in enumerate(ends):
+        script = str(fake_gh(tmp_path / f"end-{n}", "exit 9", api))
+        got = refusal(lambda: kit_link.facts(script, ID, home))  # noqa: B023
+        assert OUT_MARK not in said(got), api
+        states.append(got.state)
+        ran = kit_link._run(script, kit_link.who_command(), b"", home, 1)
+        write = kit_link.failure(ran, "Not sure.")
+        assert write is None or OUT_MARK not in said(write), api
+    assert states == [
+        "sign_in", "sign_in", "limit", "unavailable", "limit", "no_answer",
+        "sign_in", "no_answer", "no_answer", "no_answer", "no_answer",
+    ]  # fmt: skip
+    assert OUT_MARK not in caplog.text
+
+
+def test_the_text_at_a_revision():
+    pinned = f"https://gist.githubusercontent.com/{USER}/{ID}/raw/{REV}/kitden-kit.json"
+    get, asked = table({pinned: PLAIN.encode()})
+    assert kit_link.text_at(USER, ID, REV, get) == PLAIN
+    assert asked == [pinned]
+    cases = {
+        b"x" * (kit_link.MAX_BYTES + 1): "not_ours",
+        b"\xff": "not_ours",
+        404: "no_answer",
+        500: "no_answer",
+        OSError(OUT_MARK): "no_answer",
+    }
+    for answer, state in cases.items():
+        get, _ = table({pinned: answer})
+        got = refusal(lambda: kit_link.text_at(USER, ID, REV, get))  # noqa: B023
+        assert got.state == state and OUT_MARK not in said(got)
+
+
+# --- The fake GitHub that the next tests stand on -----------------------------------------------
+
+
+def patch_command(gist: str) -> list[str]:
+    return [
+        "gh", "api", "--method", "PATCH", f"gists/{gist}", "--input", "-", "--jq", kit_link.FACTS,
+    ]  # fmt: skip
+
+
+def test_the_fake_github_keeps_gists_as_github_does(tmp_path, home):
+    github = FakeGitHub(tmp_path / "github")
+    binary = github.find("gh", home)
+    assert github.find("git", home) is None
+
+    def run(command: list[str], data: bytes = b"") -> kit_link._Ran:
+        return kit_link._run(binary, command, data, home, 20)
+
+    def patch(description: str, text: str) -> kit_link._Ran:
+        files = {"kitden-kit.json": {"content": text}}
+        body = {"description": description, "files": files}
+        return run(patch_command(gist), json.dumps(body).encode())
+
+    me = kit_link.who(binary, home)
+    made = kit_link.LINK.fullmatch(kit_link._last_line(run(gh_command("A"), PLAIN.encode()).out))
+    assert made is not None and made.group(1) == me.login
+    (gist,) = github.gists
+    assert made.group(2) == gist
+    first = kit_link.facts(binary, gist, home)
+    kit_link.kitden_gist(first, me.id, gist)
+    assert (first.description, first.size) == ("Kitden Kit: A", len(PLAIN.encode()))
+    assert len(first.versions) == 1
+    assert kit_link.text_at(me.login, gist, first.versions[0], github.get) == PLAIN
+    # A change answers with the new facts; the old revision still reads.
+    text = named(name="Ünique")
+    answer = json.loads(patch("Kitden Kit: Ünique", text).out)
+    second = kit_link.facts(binary, gist, home)
+    assert answer["versions"] == list(second.versions) == [second.versions[0], *first.versions]
+    assert second.size == len(text.encode()) and second.updated > first.updated
+    assert kit_link.text_at(me.login, gist, second.versions[0], github.get) == text
+    assert kit_link.text_at(me.login, gist, first.versions[0], github.get) == PLAIN
+    # Another computer: a text is a new revision, also the same one; a fact alone is none.
+    github.edit(gist, text=text)
+    github.edit(gist, public=True)
+    third = kit_link.facts(binary, gist, home)
+    assert third.versions[1] == second.versions[0] and third.public
+    # Another account reads a gist it knows, and cannot change or delete it.
+    github.switch(2002, "other")
+    assert kit_link.who(binary, home) == kit_link.Account(2002, "other")
+    assert kit_link.facts(binary, gist, home) == third
+    delete = ["gh", "api", "--method", "DELETE", f"gists/{gist}", "--silent"]
+    for ran in (patch("Kitden Kit", PLAIN), run(delete)):
+        assert (got := kit_link.failure(ran, None)) and got.state == "unavailable"
+    github.switch(me.id, me.login)
+    gone_ = run(delete)
+    assert (gone_.code, gone_.out, github.gists) == (0, b"", {})
+    assert refusal(lambda: kit_link.facts(binary, gist, home)).state == "unavailable"
+    with pytest.raises(kit_link.Status):
+        github.get(kit_link.raw_address(kit_link.GistLink(me.login, gist, None)))
+    assert github.names[:4] == ["who", "create", "facts", "patch"]
+    assert github.runs[1] == (gh_command("A")[1:], PLAIN.encode())
+
+
+def test_the_fake_github_fails_waits_and_changes_when_told(tmp_path, home):
+    github = FakeGitHub(tmp_path / "github")
+    binary = github.find("gh", home)
+
+    def run(command: list[str], data: bytes = b"") -> kit_link._Ran:
+        return kit_link._run(binary, command, data, home, 20)
+
+    run(gh_command(""), PLAIN.encode())
+    (gist,) = github.gists
+    # The next run of that command only; with `after` it acts first.
+    github.fail("facts", err="gh: Not Found (HTTP 404)")
+    assert refusal(lambda: kit_link.facts(binary, gist, home)).state == "unavailable"
+    old = kit_link.facts(binary, gist, home)
+    body = {"description": "Kitden Kit", "files": {"kitden-kit.json": {"content": named()}}}
+    github.fail("patch", code=0, out="odd", after=True)
+    ran = run(patch_command(gist), json.dumps(body).encode())
+    assert (ran.code, ran.out) == (0, b"odd")
+    new = kit_link.facts(binary, gist, home)
+    assert new.versions[1:] == old.versions
+    # Another computer's change lands just before the command.
+    github.before("facts", description="Kitden Kit: B")
+    assert kit_link.facts(binary, gist, home).description == "Kitden Kit: B"
+    # A held run has started, and ends when it is let go.
+    github.hold("who")
+    got: list = []
+    asking = threading.Thread(target=lambda: got.append(kit_link.who(binary, home)))
+    asking.start()
+    try:
+        deadline = time.monotonic() + 10
+        while "who" not in github.names:
+            assert time.monotonic() < deadline, "the fake gh did not start"
+            time.sleep(0.02)
+        assert got == []
+    finally:
+        github.let_go()
+        asking.join(15)
+    assert got == [kit_link.Account(1001, "someone")]
+    # The unsigned read fails as often as told.
+    github.raw_fails(1)
+    assert refusal(
+        lambda: kit_link.text_at("someone", gist, new.versions[0], github.get)
+    ).state == "no_answer"  # fmt: skip
+    assert kit_link.text_at("someone", gist, new.versions[0], github.get) == named()
+    # A command Kitden does not run is refused, not guessed.
+    assert run(["gh", "api", "gists"]).code == 64

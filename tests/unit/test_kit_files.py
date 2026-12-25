@@ -24,7 +24,16 @@ from kitden.kit_files import (
     read_kit_document,
     runs_commands,
 )
-from kitden.kits import KitError, KitPlugin, KitSkill, LocalScope, LocalSkill, export_kit, parse_kit
+from kitden.kits import (
+    KitError,
+    KitPlugin,
+    KitServer,
+    KitSkill,
+    LocalScope,
+    LocalSkill,
+    export_kit,
+    parse_kit,
+)
 from kitden.views.words import KIT_REASON, KIT_STATUS
 from tests.conftest import quick
 
@@ -88,6 +97,35 @@ def test_export_then_read_gives_the_same_document():
     assert text.endswith("\n") and "Über" in text and "\\r\\n" in text
     assert export_package(kit, [skill], "Фронтенд").encode() == text.encode()
     assert read_kit_document(text.encode()) == doc
+
+
+def test_rows_and_identities_follow_the_format():
+    kit = export_kit(
+        [
+            KitSkill("Review", "demo-owner/x", COMMIT, "."),
+            KitPlugin("notes", "Demo-Owner/Team-Tools"),
+            KitServer("io.github.example/files"),
+        ]
+    )
+    skills = [
+        PackageSkill(n, (package_file("SKILL.md", NOTES.replace("notes", n)),))
+        for n in ("notes", "a")
+    ]
+    doc = read_kit_document(export_package(kit, skills))
+    rows = kit_files.rows_of(doc)
+    assert rows == (*parse_kit(kit).items, *doc.skills) and len(rows) == doc.rows()
+    assert [row.name for row in doc.skills] == ["a", "notes"]
+    assert [kit_files.identity(row) for row in rows] == [
+        ("skill", "review"),
+        ("plugin", "demo-owner/team-tools", "notes"),
+        ("mcp", "io.github.example/files"),
+        ("skill", "a"),
+        ("skill", "notes"),
+    ]
+    # A skill is the same one as a reference or as files, whatever its case.
+    assert kit_files.identity(rows[0]) == kit_files.identity(PackageSkill("review", ()))
+    # A Kit without files has its references alone.
+    assert kit_files.rows_of(read_kit_document(kit)) == parse_kit(kit).items
 
 
 def test_an_empty_name_is_not_written():
