@@ -5,6 +5,7 @@ import { header, openPanel, panelState, review } from "./panel.js";
 import { accessForm, openAccess } from "./access-form.js";
 import { addFormBody, clientChecks, onlyNote } from "./offer.js";
 import { INSTALLERS } from "./parts.js";
+import { pressesOnce } from "./press.js";
 import { state } from "./store.js";
 import { cancelTray, inTray, keyFor, tray, trayRow } from "./tray.js";
 
@@ -91,6 +92,8 @@ export async function openDiscovery(kind = "all", options = {}) {
   const loading = progress("Loading catalogs"); body.append(loading);
   panelState.current = { type: "discovery" };
   openPanel([head, body], { float: options.float });
+  // Where the panel put the focus: the search box takes it only from there.
+  const placed = document.activeElement;
   let data, unread;
   try { [data, unread] = await Promise.all([getJson("/api/discovery/sources"), options.ready?.()]); }
   catch { fail(loading, "Could not read catalogs. Close and try again."); return; }
@@ -239,6 +242,8 @@ export async function openDiscovery(kind = "all", options = {}) {
     finally { if (turn === sequence) { search.disabled = false; for (const block of results.children) block.classList.remove("catalog-loading"); } }
   };
   form.addEventListener("submit", (event) => { event.preventDefault(); searched = true; runSearch(); });
+  // An Enter still held from the press that opened the panel is no search.
+  pressesOnce(input);
   const add = el("input"); add.placeholder = "owner/repo or a GitHub link";
   add.setAttribute("aria-label", "GitHub source");
   const sourceField = el("label", "field grow"); sourceField.append(el("span", null, "Repository"), add);
@@ -298,7 +303,8 @@ export async function openDiscovery(kind = "all", options = {}) {
   body.append(sourceLabel, sourceButtons, ...(options.pick ? [] : [more, hint]), status, workspace);
   if (saved?.answer) draw(saved.answer);
   else if (searched) runSearch();
-  input.focus();
+  // The catalogs may come late: focus the person moved since stays, so their next Enter is no search.
+  if (document.activeElement === placed) input.focus();
 }
 
 async function itemDetails(row, clients, kind, options, inspector = null, onResolved = () => {}) {
