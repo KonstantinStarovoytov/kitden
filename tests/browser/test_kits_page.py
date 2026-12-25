@@ -1729,6 +1729,79 @@ def test_a_link_never_stands_for_an_earlier_name(browser, linker):
         assert page.refused == []
 
 
+def rescan(page) -> None:
+    """A scan from its start until the file of the new setup is there."""
+    with page.expect_response(lambda r: r.url.endswith(EXPORT)):
+        page.locator("#rescan").click()
+    expect(download(page)).to_be_enabled()
+
+
+def test_a_gist_that_came_out_public_stays_named(browser, linker):
+    github = linker.github
+    with clipboard_tab(browser, linker.url) as page:
+        build(page, "review")
+        github.before("facts", public=True)
+        share(page).click()
+        opens = page.get_by_role("link", name="Open on GitHub")
+        expect(opens).to_be_visible()
+        (gist,) = github.gists
+
+        def stays() -> None:
+            expect(said(page)).to_have_text("Another change was detected. Review on GitHub.")
+            expect(opens).to_be_visible()
+            expect(opens).to_have_attribute("href", f"https://gist.github.com/someone/{gist}")
+            expect(page.get_by_role("button", name="Copy again")).to_be_hidden()
+
+        stays()
+        rescan(page)
+        stays()
+        key(page, "kits:name").fill("Other")
+        page.wait_for_timeout(300)
+        stays()
+        # A new link takes the line's place, and the line does not come back.
+        share(page).click()
+        expect(said(page)).to_have_text("Link copied")
+        assert not page.copied().endswith(gist)
+        rescan(page)
+        expect(said(page)).to_be_hidden()
+        expect(opens).to_be_hidden()
+        assert [status for _, status in page.refused] == [502]
+
+
+def test_a_link_with_no_name_does_not_stand_under_a_refused_one(browser, linker):
+    with clipboard_tab(browser, linker.url) as page:
+        build(page, "review")
+        title = key(page, "kits:name")
+        share(page).click()
+        expect(said(page)).to_have_text("Link copied")
+        first = page.copied()
+        title.fill("...")
+        expect(page.get_by_text("This name cannot be used.")).to_be_visible()
+        expect(said(page)).to_be_hidden()
+        expect(page.get_by_role("button", name="Copy again")).to_be_hidden()
+        # Typed while gh works.
+        title.fill("")
+        slow_press(page, linker)
+        title.fill("...")
+        gh_answers(page, linker)
+        expect(said(page)).to_have_text(EARLIER)
+        expect(page.get_by_role("button", name="Copy again")).to_be_hidden()
+        assert page.copied() == first and page.refused == []
+
+
+def test_share_link_sends_the_checked_name(browser, linker):
+    with clipboard_tab(browser, linker.url) as page:
+        build(page, "review")
+        key(page, "kits:name").fill("  Team Kit ")
+        with page.expect_request(lambda r: r.url.endswith(LINK)) as asked:
+            share(page).click()
+        assert asked.value.post_data_json["name"] == "Team Kit"
+        expect(said(page)).to_have_text("Link copied")
+        (gist,) = linker.github.gists.values()
+        assert gist["description"] == "Kitden Kit: Team Kit"
+        assert page.refused == []
+
+
 def test_a_link_for_an_earlier_kit_is_not_copied(browser, linker):
     with clipboard_tab(browser, linker.url) as page:
         # The clipboard holds something the test can tell: a first link, made and copied, also

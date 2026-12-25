@@ -1567,9 +1567,15 @@ test('the request holds the text and the checked name', async () => {
   assert.deepEqual(asks.map((a) => [a.url, a.body]), [['/api/kits/link', { text: KIT, name: '' }]]);
   asks[0].resolve(null);
   await settle();
-  // The page gives the name as the server takes it, or none.
-  const page = readFileSync(new URL('../../src/kitden/web/static/js/kits-page.js', import.meta.url), 'utf8');
-  assert.match(page, /linkSession\(\{[^\n]*name: \(\) => usableName\(session\.name\)/);
+  // The name as the server takes it, none, or one that is refused: nothing is sent then.
+  const kit = shareSession({ show: () => {}, post: () => assert.fail('sent') });
+  for (const [typed, named] of [['', ''], ['  ', ''], [' Team Kit ', 'Team Kit'], ['...', null], ['password=hunter2abc99', null]]) {
+    kit.setName(typed);
+    assert.equal(kit.named, named, typed);
+  }
+  setName(null);
+  await session.press();
+  assert.equal(asks.length, 1);
 });
 
 test('Link copied only after the copy worked', async () => {
@@ -1703,6 +1709,79 @@ test('the word of a link for an earlier Kit stays until the next press or the en
   assert.deepEqual(views.at(-1), { state: 'idle' });
   session.reset();
   assert.deepEqual(views.at(-1), { state: 'idle' });
+});
+
+const RACE = { state: 'failed', message: 'Another change was detected. Review on GitHub.', help: null, link: GIST_LINK };
+const raced = () => made({ detail: RACE.message, state: 'race', link: GIST_LINK }, 502);
+const unsure = () => made({ detail: UNSURE, state: 'unsure' }, 502);
+
+test('a gist that may be in the account is named until a new link is made or the Kit goes', async () => {
+  for (const [answer, view] of [[raced, RACE], [unsure, { state: 'failed', message: UNSURE, help: null }]]) {
+    const { views, asks, copies, session, setKit, setName } = linking();
+    session.press();
+    asks[0].resolve(answer());
+    await settle();
+    assert.deepEqual(views.at(-1), view);
+    // A read of the setup, a change of the Kit, another name: the line is not even drawn again.
+    const shown = views.length;
+    setKit(null);
+    session.reset();
+    setKit(PACKAGE);
+    setName('Other');
+    session.reset();
+    assert.equal(views.length, shown);
+    // A press that made nothing says why; then the line is back.
+    session.press();
+    asks[1].resolve(made({ detail: 'Kitden is busy. Try again when it is done.' }, 409));
+    await settle();
+    assert.equal(views.at(-1).message, 'Kitden is busy. Try again when it is done.');
+    session.reset();
+    assert.deepEqual(views.at(-1), view);
+    // A new link takes it away for good.
+    session.press();
+    asks[2].resolve(shared());
+    await settle();
+    copies[0].resolve();
+    await settle();
+    assert.deepEqual(views.at(-1), copiedView);
+    session.reset();
+    assert.deepEqual(views.at(-1), { state: 'idle' });
+    // So does the end of the Kit.
+    session.press();
+    asks[3].resolve(answer());
+    await settle();
+    session.drop();
+    session.reset();
+    assert.deepEqual(views.at(-1), { state: 'idle' });
+  }
+});
+
+test('the line of a gist that came out public stays also when it comes late, or before an unsure one', async () => {
+  const { views, asks, session, setName } = linking();
+  session.press();
+  setName('Other');
+  session.reset();
+  asks[0].resolve(raced());
+  await settle();
+  session.reset();
+  assert.deepEqual(views.at(-1), RACE);
+  session.press();
+  asks[1].resolve(unsure());
+  await settle();
+  assert.equal(views.at(-1).message, UNSURE);
+  session.reset();
+  assert.deepEqual(views.at(-1), RACE);
+});
+
+test('a link made with no name does not stand under a refused one', async () => {
+  const { views, asks, copies, session, setName } = linking();
+  setName('');
+  session.press();
+  setName(null);
+  asks[0].resolve(shared());
+  await settle();
+  assert.deepEqual(copies, []);
+  assert.deepEqual(views.at(-1), { state: 'stale', message: LINK_STALE });
 });
 
 test('the page puts the link in as text and an address only, and never in the demo', () => {

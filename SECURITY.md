@@ -107,8 +107,8 @@ first. Only then does Kitden ask the person's own `gh` which account is signed i
 `gh gist create` once: the exact bytes on standard input, a secret gist, the Kit's name in its
 description. After it, `gh` says what the gist is now, and Kitden reads its file back with no
 sign-in. When one of these reads fails, the page still gets the link, and nothing is made twice.
-When GitHub says that the gist is public or another account's, the page says so and does not copy
-the link.
+When GitHub says that the gist is public or another account's, the page does not copy the link: it
+says "Another change was detected. Review on GitHub." and offers **Open on GitHub**.
 
 Each `gh` run is bound to github.com, without any GitHub token or debug switch from Kitden's
 environment, with `gh`'s usage reports off (`GH_TELEMETRY=false`), in a process group of its own

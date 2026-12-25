@@ -1801,7 +1801,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-210 cases with a test · 0 with no test yet.
+213 cases with a test · 0 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2158,7 +2158,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>The Kit's file</b> · 80</summary>
+<summary><b>The Kit's file</b> · 83</summary>
 
 <details>
 <summary>K22. A card and Download make a Kit file</summary>
@@ -2754,6 +2754,46 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 3 | Click **Share link**, hold the fake `gh`, name it Third, let it answer | "A link was made for an earlier version of this Kit."; the clipboard is as before |
 | 4 | Hold the mouse down on **Share link**, change the name to Fourth, let the mouse go | Nothing is sent |
 | 5 | Click **Share link** | "Link copied"; the new gist is called "Kitden Kit: Fourth" |
+
+</details>
+<details>
+<summary>K212. A gist that came out public stays named</summary>
+
+**Why:** a scan would take away the only word of a public gist<br>
+**Test:** `test_kits_page.py::test_a_gist_that_came_out_public_stays_named`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K57; GitHub says the new gist is public. Click **Share link** | "Another change was detected. Review on GitHub." and **Open on GitHub**; no **Copy again** |
+| 2 | Click **Rescan**, then name the Kit Other | Both stay |
+| 3 | Click **Share link** | "Link copied" |
+| 4 | Click **Rescan** | No line |
+
+</details>
+<details>
+<summary>K213. A link with no name does not stand under a refused one</summary>
+
+**Why:** the title would show a name the link does not have<br>
+**Test:** `test_kits_page.py::test_a_link_with_no_name_does_not_stand_under_a_refused_one`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K57. Click **Share link**, then type "..." as the name | "This name cannot be used."; "Link copied" and **Copy again** go |
+| 2 | Clear the name, click **Share link**, hold the fake `gh`, type "...", let it answer | "A link was made for an earlier version of this Kit."; no **Copy again**; the clipboard is as before |
+
+</details>
+<details>
+<summary>K214. Share link sends the checked name</summary>
+
+**Why:** the gist's name would differ from the one that was checked<br>
+**Test:** `test_kits_page.py::test_share_link_sends_the_checked_name`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K57. Name the Kit Team Kit with spaces around it and click **Share link** | The request's name is "Team Kit"; the gist is called "Kitden Kit: Team Kit" |
 
 </details>
 <details>

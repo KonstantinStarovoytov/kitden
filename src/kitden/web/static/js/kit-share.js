@@ -274,6 +274,10 @@ export function shareSession({ show, post = postJson }) {
     get nameOk() {
       return !nameWords(name);
     },
+    // The name a link is made with: "" for none, null for one that the rule refuses, which has no link.
+    get named() {
+      return nameWords(name) ? null : usableName(name);
+    },
     // The person's name. True when the document goes and the page asks again: it holds files, so the
     // name too, or it is being made, or there is none and the name may be why. One of references
     // only stays, and so does any when the name to send is the same.
@@ -341,11 +345,13 @@ export function linkState(answer) {
 }
 
 // One Share link press at a time, for the document shown: `kit()` is it (null when none), `name()`
-// the Kit's name as usableName gives it, `post` is postJson, `copy(text)` writes the clipboard.
-// `show(view)` hears "asking", "made" (`saved`, with Link copied or Could not copy, once the copy has
+// the Kit's name (shareSession `named`; null: no press), `post` is postJson, `copy(text)` writes the
+// clipboard. `show(view)` hears "asking", "made" (`saved`, with Link copied or Could not copy, once the copy has
 // ended), "failed", "stale" and "idle". `reset()` runs for each new view of the Kit and each other
 // name: an answer or a copy for an earlier one then copies and shows nothing but LINK_STALE, which
-// stays until the next press or `drop()`: that gist is in the person's account.
+// stays until the next press or `drop()`: that gist is in the person's account. For the same reason
+// a failure with a link, and LINK_UNSURE, stay until a new link is made or `drop()`; another failure
+// shows over them until the next reset. One with a link wins: its gist may be public.
 // `drop()` runs when the Kits page is left or the Kit goes: an answer or a copy still out then
 // copies and says nothing.
 // One press at a time on the page, across Kits: `linkSharing()` is the one still out (null when
@@ -356,9 +362,14 @@ export function linkSession({ show, kit, name, post = postJson, copy = (text) =>
   let turn = 0;
   let dropped = 0;
   let asking = false;
-  let stale = false;
+  let kept = null; // the view that a reset does not take away
+  let shown = null;
   let link = null;
   let saved = null;
+  const say = (view) => {
+    shown = view;
+    show(view);
+  };
   const copied = async (mine) => {
     let ok = false;
     try {
@@ -367,16 +378,16 @@ export function linkSession({ show, kit, name, post = postJson, copy = (text) =>
     } catch {
       ok = false;
     }
-    if (mine === turn && mine > dropped) show({ state: "made", link, saved, message: ok ? LINK_COPIED : NOT_COPIED });
+    if (mine === turn && mine > dropped) say({ state: "made", link, saved, message: ok ? LINK_COPIED : NOT_COPIED });
   };
   return {
     async press() {
       const text = kit();
-      if (sharing || text === null) return;
       const called = name();
+      if (sharing || text === null || called === null) return;
       const mine = ++turn;
       asking = true;
-      stale = false;
+      if (kept && kept.state === "stale") kept = null;
       link = null;
       const sent = (async () => {
         try {
@@ -388,18 +399,22 @@ export function linkSession({ show, kit, name, post = postJson, copy = (text) =>
         sharing = null;
       });
       sharing = sent;
-      show({ state: "asking" });
+      say({ state: "asking" });
       const answer = await sent;
       asking = false;
       if (mine <= dropped) return;
       const view = linkState(answer);
-      if (mine !== turn || kit() !== text || name() !== called) {
-        // A failure is still true of that press; a link is not for the document shown now.
-        stale = view.state === "made";
-        show(stale ? { state: "stale", message: LINK_STALE } : view);
-        return;
+      if (view.state !== "made") {
+        // True of that press, whatever the Kit is now.
+        if (view.link || (view.message === LINK_UNSURE && !(kept && kept.link))) kept = view;
+        return say(view);
       }
-      if (view.state !== "made") return show(view);
+      if (mine !== turn || kit() !== text || name() !== called) {
+        // The link is not for the document shown now.
+        kept = { state: "stale", message: LINK_STALE };
+        return say(kept);
+      }
+      kept = null;
       ({ link, saved } = view);
       return copied(mine);
     },
@@ -409,14 +424,14 @@ export function linkSession({ show, kit, name, post = postJson, copy = (text) =>
     reset() {
       turn += 1;
       link = null;
-      if (!asking && !stale) show({ state: "idle" });
+      if (!asking && !(kept && shown === kept)) say(kept || { state: "idle" });
     },
     drop() {
       turn += 1;
       dropped = turn;
-      stale = false;
+      kept = null;
       link = null;
-      show({ state: "idle" });
+      say({ state: "idle" });
     },
     get asking() {
       return asking;
