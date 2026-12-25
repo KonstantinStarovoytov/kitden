@@ -17,6 +17,7 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from starlette.testclient import TestClient
 
@@ -63,8 +64,16 @@ from kitden.views.kit_sources import (
 )
 from kitden.views.words import KIT_REASON, KIT_STATUS
 from kitden.web import app as app_module
-from kitden.web.app import KIT_BODY, KIT_IDS_BODY, KIT_READERS, create_app, rows_answer
+from kitden.web.app import (
+    KIT_BODY,
+    KIT_IDS_BODY,
+    KIT_READERS,
+    LINK_BODY,
+    create_app,
+    rows_answer,
+)
 from tests.conftest import FIXTURES, make_home, write_cursor_fixture_state
+from tests.fake_gist import FakeGitHub
 from tests.unit.test_discovery import KIT_REPO, NEWER, SHA, TIDY, kit_github
 from tests.unit.test_kit_files import HOSTILE
 from tests.unit.test_kit_link import fake_gh
@@ -496,7 +505,9 @@ def test_compare_takes_text_only(recipient):
 # --- Both: guards and the place -------------------------------------------------------------
 
 
-ROUTES = ("/api/kits/export", "/api/kits/compare", "/api/kits/resolve")
+ROUTES = ("/api/kits/export", "/api/kits/compare", "/api/kits/resolve")  # with a project
+OPEN, UPDATE = "/api/kits/mine/open", "/api/kits/mine/update"
+GUARDED = (*ROUTES, OPEN, UPDATE)
 
 
 def place_body(path: str, text: str) -> dict:
@@ -506,13 +517,13 @@ def place_body(path: str, text: str) -> dict:
     return {"text": text, "rows": [1]} if path.endswith("resolve") else {"text": text}
 
 
-@pytest.mark.parametrize("path", ROUTES)
+@pytest.mark.parametrize("path", GUARDED)
 def test_without_the_session_nothing_answers(recipient, path):
     recipient.cookies.clear()
     assert recipient.post(path, json={}, headers=POST).status_code == 401
 
 
-@pytest.mark.parametrize("path", ROUTES)
+@pytest.mark.parametrize("path", GUARDED)
 @pytest.mark.parametrize(
     "headers",
     [
@@ -525,13 +536,13 @@ def test_another_site_cannot_ask(recipient, path, headers):
     assert recipient.post(path, json={}, headers=headers).status_code == 403
 
 
-@pytest.mark.parametrize("path", ROUTES)
+@pytest.mark.parametrize("path", GUARDED)
 def test_only_json_is_read(recipient, path):
     made = recipient.post(path, content=b"{}", headers={**POST, "Content-Type": "text/plain"})
     assert made.status_code == 415
 
 
-@pytest.mark.parametrize("path", ROUTES)
+@pytest.mark.parametrize("path", GUARDED)
 def test_a_repeated_or_unknown_request_field_is_refused(recipient, path):
     body = b'{"project": "a", "project": "b", "client": "codex"}'
     made = recipient.post(path, content=body, headers={**POST, "Content-Type": "application/json"})
@@ -620,7 +631,14 @@ def raw_post(app, path: str, chunks, headers: dict[str, str]) -> tuple[int, int]
 
 
 @pytest.mark.parametrize(
-    ("path", "limit"), [(ROUTES[0], KIT_IDS_BODY), (ROUTES[1], KIT_BODY), (ROUTES[2], KIT_BODY)]
+    ("path", "limit"),
+    [
+        (ROUTES[0], KIT_IDS_BODY),
+        (ROUTES[1], KIT_BODY),
+        (ROUTES[2], KIT_BODY),
+        (OPEN, LINK_BODY),
+        (UPDATE, KIT_BODY),
+    ],
 )
 def test_a_large_body_is_refused_before_it_is_read(recipient, path, limit):
     app = recipient.app_
@@ -635,7 +653,7 @@ def test_a_large_body_is_refused_before_it_is_read(recipient, path, limit):
     assert limit < pulled <= limit + 1024
 
 
-@pytest.mark.parametrize("path", ROUTES)
+@pytest.mark.parametrize("path", GUARDED)
 def test_a_stated_length_that_is_not_ascii_digits_is_refused(recipient, path):
     # "²" is a digit to str.isdigit, but int() refuses it.
     status, pulled = raw_post(recipient.app_, path, iter([b"{}"]), {"content-length": "\u00b2"})
@@ -2039,9 +2057,225 @@ def test_the_demo_runs_no_gh(tmp_path):
     script = tmp_path / "fake" / "gh"
     fake_gh(script.parent, f'echo "{GIST_LINK}"')
     with page_for(home, demo_build(home), demo=True, find=found_gh(script)) as page:
-        made = link(page, MIXED)
-    assert (made.status_code, made.json()) == (409, {"detail": KIT_OFFLINE})
+        for made in (
+            link(page, MIXED),
+            page.post(OPEN, json={"id": HELD["id"]}, headers=POST),
+            page.post(UPDATE, json={**HELD, "text": MIXED, "name": "Code review"}, headers=POST),
+        ):
+            assert (made.status_code, made.json()) == (409, {"detail": KIT_OFFLINE})
     assert not (script.parent / "args").exists()
+    assert not (script.parent / "api-args").exists()
+
+
+# --- Open again and Update: the gist of a Kit you shared ---------------------------------------
+
+HELD = {
+    "account": 1001,
+    "id": "0123456789abcdef0123",
+    "revision": "a" * 40,
+    "description": "Kitden Kit: Code review",
+}
+NEWER_KIT = package_text(NOTES, kit=[REVIEW_ROW], name="Code review")
+
+
+@pytest.fixture
+def mine(tmp_path, monkeypatch):
+    """Sandbox A with a fake GitHub (`page.github`), where MIXED is shared: `page.held`."""
+    monkeypatch.setenv("GH_CONFIG_DIR", str(tmp_path / "gh-config"))
+    github = FakeGitHub(tmp_path / "github")
+    home, _, _ = make_sandbox_a(tmp_path / "a", monkeypatch)
+    with page_for(home, find=github.find, get_link=github.get) as page:
+        page.github = github
+        page.held = share(github, home)
+        yield page
+
+
+def share(github: FakeGitHub, home: Path) -> dict:
+    """A gist of MIXED, as Share link makes it, and what the page then holds."""
+    command = kit_link.gh_command("Code review")
+    kit_link._run(github.find("gh", home), command, MIXED.encode(), home, 20)
+    github.forget_runs()
+    (gist,) = github.gists.values()
+    return {
+        "account": gist["owner"],
+        "id": gist["id"],
+        "revision": gist["versions"][0],
+        "description": gist["description"],
+    }
+
+
+def sending(held: dict, text: str = NEWER_KIT, name: str = "Code review") -> dict:
+    return {**held, "text": text, "name": name}
+
+
+def test_update_and_open_take_exactly_their_fields(mine):
+    whole = {OPEN: {"id": mine.held["id"], "account": 1001}, UPDATE: sending(mine.held)}
+    odd: dict[str, list] = {
+        "id": [None, 7, "", "A" * 20, "a" * 19, "a" * 21, "a" * 20 + "\n", "../user", ["a" * 20]],
+        "account": [None, True, 0, -1, 1.0, "1001", [1001]],
+        "revision": [None, 7, "", "A" * 40, "a" * 39, "a" * 41, "HEAD"],
+        "description": [None, 7, "", "My notes", "Kitden Kit: ", "Kitden Kit: A "],
+        "text": [None, 7, {"version": 1}],
+        "name": [None, 7, True, ["A"]],
+    }
+
+    def ask(path, body) -> tuple[int, dict]:
+        made = mine.post(path, json=body, headers=POST)
+        return made.status_code, made.json()
+
+    bad = (400, {"detail": "The request is not valid."})
+    for path, body in whole.items():
+        for field in body:
+            for value in odd[field]:
+                assert ask(path, {**body, field: value}) == bad, (path, field, value)
+            if (path, field) != (OPEN, "account"):
+                missing = {key: value for key, value in body.items() if key != field}
+                assert ask(path, missing) == bad, (path, field)
+        assert ask(path, {**body, "link": "x"}) == bad
+        twice = json.dumps(body)[:-1] + f', "id": "{mine.held["id"]}"}}'
+        headers = {**POST, "Content-Type": "application/json"}
+        assert mine.post(path, content=twice, headers=headers).status_code == 400
+    # A name that is text, but refused by the rule or not the file's.
+    for name in ("...", "a" * 61, "A\u202e", "sk-" + "a" * 20, "Other", ""):
+        status, answer = ask(UPDATE, sending(mine.held, name=name))
+        assert (status, answer) == (
+            422,
+            {"detail": "This name cannot be used. No changes made.", "state": "blocked"},
+        ), name
+    assert mine.github.runs == [] and mine.github.raw_reads == []
+
+
+def test_update_and_open_answer_as_said(mine, tmp_path, monkeypatch, caplog):
+    github, held = mine.github, mine.held
+
+    def ask(path=UPDATE, **changed) -> tuple[int, dict]:
+        body = {"id": held["id"]} if path == OPEN else sending(held)
+        made = mine.post(path, json={**body, **changed}, headers=POST)
+        return made.status_code, made.json()
+
+    def saved(text: str) -> dict:
+        gist = github.gists[held["id"]]
+        return {
+            "id": held["id"],
+            "link": f"https://gist.github.com/someone/{held['id']}",
+            "account": 1001,
+            "name": "Code review",
+            "description": "Kitden Kit: Code review",
+            "updated": gist["updated"],
+            "revision": gist["versions"][0],
+            "rows": rows_answer(read_kit_document(text)),
+        }
+
+    assert ask(OPEN) == (200, {**saved(MIXED), "text": MIXED})
+    # Each refusal: its status, words and fields.
+    none = " No changes made."
+    unavailable = "Kit unavailable. Check your GitHub account."
+    noise = "zq-gh-noise"
+    changed = "Changed on GitHub since you opened it." + none
+    assert ask(revision="b" * 40) == (  # a revision GitHub does not have
+        502, {"detail": "GitHub did not answer." + none, "state": "no_answer"},
+    )  # fmt: skip
+    assert ask(description="Kitden Kit: Other") == (409, {"detail": changed, "state": "changed"})
+    for name, ends, path, wanted in (
+        ("who", {"code": 4}, OPEN, (409, {
+            "detail": GH_SIGNED_OUT, "state": "sign_in", "help": "gh auth login"})),
+        ("patch", {"code": 4}, UPDATE, (409, {
+            "detail": GH_SIGNED_OUT + none, "state": "sign_in", "help": "gh auth login"})),
+        ("facts", {"err": f"{noise} (HTTP 404)"}, OPEN, (409, {
+            "detail": unavailable, "state": "unavailable"})),
+        ("patch", {"err": f"{noise} (HTTP 429)"}, UPDATE, (502, {
+            "detail": "GitHub refused this. Try again later." + none, "state": "limit"})),
+        ("patch", {"err": noise}, UPDATE, (502, {
+            "detail": "Could not tell whether the update was saved.", "state": "unsure"})),
+    ):  # fmt: skip
+        github.fail(name, **ends)
+        assert ask(path) == wanted
+    token = "ghp_" + "b" * 36
+    secret = package_text(packed("notes", {"SKILL.md": NOTES_MD + token}))
+    assert ask(text=secret, name="") == (422, {
+        "detail": "notes cannot be sent. Take it out." + none, "state": "blocked",
+        "row": 1, "reason": "May hold a secret",
+    })  # fmt: skip
+    with kit_link.alone():
+        busy = {"detail": "Kitden is busy. Try again when it is done.", "state": "busy"}
+        assert ask() == ask(OPEN) == (409, busy)
+    # An error nobody thought of: no words of it, and never "no changes".
+    with monkeypatch.context() as patch:
+        patch.setattr(kit_link, "facts", lambda *_: 1 / 0)
+        assert ask(OPEN)[1]["state"] == "no_answer"
+        unsure = {"detail": kit_link.UPDATE_UNSURE, "state": "unsure"}
+        assert ask() == (502, unsure)
+    # Updated.
+    assert ask() == (200, saved(NEWER_KIT))
+    held["revision"] = github.gists[held["id"]]["versions"][0]
+    github.before("patch", text=MIXED)
+    assert ask() == (502, {
+        "detail": "Another change was detected. Review on GitHub.", "state": "race"})  # fmt: skip
+    github.edit(held["id"], public=True)
+    assert ask(OPEN) == (409, {
+        "detail": "Kitden cannot change this gist any more.", "state": "not_ours"})  # fmt: skip
+    github.switch(2002, "other")
+    account = {"detail": "The GitHub account changed.", "state": "account", "now": 2002}
+    assert ask(OPEN, account=1001) == (409, account)
+    assert ask() == (409, {**account, "detail": account["detail"] + none})
+    assert noise not in caplog.text
+
+
+def test_update_without_gh_says_so(tmp_path, monkeypatch):
+    home, _, _ = make_sandbox_a(tmp_path / "a", monkeypatch)
+    with page_for(home, find=lambda *_: None) as page:
+        opened = page.post(OPEN, json={"id": HELD["id"]}, headers=POST)
+        updated = page.post(UPDATE, json=sending(HELD), headers=POST)
+    missing = {"detail": GH_MISSING, "state": "missing", "help": "https://cli.github.com"}
+    assert (opened.status_code, opened.json()) == (409, missing)
+    missing["detail"] += " No changes made."
+    assert (updated.status_code, updated.json()) == (409, missing)
+
+
+def test_one_run_at_a_time_also_when_the_request_is_dropped(mine):
+    github = mine.github
+    github.hold("patch")
+
+    async def until(ready, what: str) -> None:
+        ends = time.monotonic() + 15
+        while not await ready():
+            assert time.monotonic() < ends, what
+            await asyncio.sleep(0.05)
+
+    async def story() -> None:
+        transport = httpx.ASGITransport(app=mine.app_)
+        cookies = {"kitden_session_47800": SESSION}
+        async with httpx.AsyncClient(
+            transport=transport, base_url=ORIGIN, headers=POST, cookies=cookies, timeout=30
+        ) as client:
+
+            async def opening():
+                return await client.post(OPEN, json={"id": mine.held["id"]})
+
+            async def writing() -> bool:
+                return "patch" in github.names
+
+            async def open_again() -> bool:
+                return (await opening()).status_code == 200
+
+            updating = asyncio.create_task(client.post(UPDATE, json=sending(mine.held)))
+            try:
+                await until(writing, "the fake gh did not start")
+                updating.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await updating
+                busy = "Kitden is busy. Try again when it is done."
+                made = await opening()
+                assert (made.status_code, made.json()) == (409, {"detail": busy, "state": "busy"})
+                made = await client.post("/api/kits/link", json={"text": MIXED})
+                assert (made.status_code, made.json()) == (409, {"detail": busy})
+            finally:
+                github.let_go()
+            await until(open_again, "the lock was not let go")
+
+    asyncio.run(story())
+    assert github.names.count("patch") == 1 and "create" not in github.names
+    assert len(github.gists[mine.held["id"]]["versions"]) == 2  # the write went on to its end
 
 
 # --- Open a Kit link: one file from one fixed address, by a table `get` -----------------------

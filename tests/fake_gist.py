@@ -8,9 +8,12 @@ and fails the test (conftest's `fake_github_guard`).
 
 Checked by hand 2026-12-25 (gh 2.103.3): `history` is newest first, also in a change's own answer;
 the same content with another description is a new revision; `truncated` is there, false; `size`
-counts bytes; a deleted gist ends with code 1 and "HTTP 404" in standard error; a delete with
-`--silent` prints nothing.
-not checked: a change or delete by another account is a 404.
+counts bytes; asked for its facts, a deleted gist ends with code 1 and "HTTP 404" in standard
+error; a delete with `--silent` prints nothing.
+Not as here: GitHub still served a deleted gist's text at its pinned address 200 seconds later, so
+no test may take from this fake that a deleted Kit cannot be read.
+not checked: a change or delete by another account, or of a gist that is gone, is a 404; the same
+content with the same description is a new revision.
 """
 
 import contextlib
@@ -196,7 +199,8 @@ class FakeGitHub:
             "before": {},
             "hold": {},
             "no_new_revision": False,
-            "raw_fails": 0,
+            "raw_fails": [0, 0],
+            "raw_reads": [],
             "count": 0,
         }
         (folder / "state.json").write_text(json.dumps(state))
@@ -211,8 +215,10 @@ class FakeGitHub:
     def get(self, address: str) -> bytes:
         """The file at a raw address: at its revision, or the newest."""
         with opened(self.folder) as state:
-            failing = state["raw_fails"] > 0
-            state["raw_fails"] -= failing
+            state["raw_reads"].append(address)
+            after, times = state["raw_fails"]
+            failing = after == 0 and times > 0
+            state["raw_fails"] = [max(0, after - 1), times - failing]
         if failing:
             raise OSError("the raw read failed, as told")
         login, gist, _, *revision, _ = address.split("/")[3:]
@@ -244,6 +250,11 @@ class FakeGitHub:
         """Each run's command: who, facts, create, patch, delete or unknown."""
         return [name for name, _, _ in self._state["runs"]]
 
+    @property
+    def raw_reads(self) -> list[str]:
+        """Each address the unsigned read was asked for, also when it failed."""
+        return self._state["raw_reads"]
+
     @classmethod
     def crashes(cls) -> list[str]:
         """What the script said when it crashed, in any fake of this test. Said once."""
@@ -259,6 +270,16 @@ class FakeGitHub:
         """A change made on another computer. A text is always a new revision."""
         with opened(self.folder) as state:
             _edit(state, state["gists"][gist], text, facts)
+
+    def rewrite(self, gist: str, revision: str, text: str) -> None:
+        """Another text at a revision, which GitHub never does: for a page that names a revision
+        whose text is not a Kit it could hold."""
+        with opened(self.folder) as state:
+            state["gists"][gist]["texts"][revision] = text
+
+    def forget_runs(self) -> None:
+        with opened(self.folder) as state:
+            state["runs"] = []
 
     def fail(
         self, name: str, *, code: int = 1, err: str = "", out: str | None = None, after=False
@@ -292,9 +313,10 @@ class FakeGitHub:
     def let_go(self) -> None:
         (self.folder / "go").touch()
 
-    def raw_fails(self, times: int) -> None:
+    def raw_fails(self, times: int, after: int = 0) -> None:
+        """The next `times` unsigned reads fail, once `after` more have gone well."""
         with opened(self.folder) as state:
-            state["raw_fails"] = times
+            state["raw_fails"] = [after, times]
 
 
 if __name__ == "__main__":

@@ -89,10 +89,10 @@ each file's text as plain text, never as markup. Kitden does not run the files w
 them. Claude Code may run a skill's `hooks` or `` !`command` `` lines once it loads the skill.
 Kitden guesses this from the text and the check says so: read the files before you add one.
 
-## Share link
+## Share link and Update
 
-**Share link** is the one step where Kitden sends a person's text to another company. On that
-press, `POST /api/kits/link` takes the Kit file on the page and checks it again before
+**Share link** and **Update** are the two steps where Kitden sends a person's text to another
+company. On a press of **Share link**, `POST /api/kits/link` takes the Kit file on the page and checks it again before
 anything runs: it must pass the same strict check as an opened Kit, and no name, path or text
 in it may look like a secret, by the same check that leaves a skill out of a Kit with files. A
 file made by hand is checked the same way. The check is a guess: it misses secrets it does not
@@ -106,6 +106,26 @@ nothing else `gh` prints is shown, kept or logged. An outcome that does not prov
 sent (an unknown failure, an output cut at its limit, a file not taken whole, a lost answer)
 says to check your gists before trying again. One run at a time, and the page sends no other
 press while one is out, also for another Kit; never in the demo.
+
+**Update** sends the new text and name into the gist you already shared (`POST
+/api/kits/mine/update`). Before it, `POST /api/kits/mine/open` reads the gist and its text and
+changes nothing. An update goes in this order, and stops at the first thing that is not right:
+
+1. The new text and name pass the same checks as above, and no skill in it may use files outside
+   its own folder. No `gh` has run yet.
+2. `gh` says which account is signed in. It must be the one the Kit was shared from.
+3. Kitden reads the old text, at the version the page holds, with no sign-in. It must be a Kit.
+4. `gh` says what the gist is now. It must be yours, secret, with one Kit file and nothing else,
+   and its description and version must be the ones the page holds.
+5. `gh` changes the gist, once. Kitden then checks the answer and reads the new text back. If
+   anything does not match, it does not say that the update was saved.
+
+Each `gh` run uses the account that is active at that moment. Kitden compares the account in step
+2; if you switch it in a terminal after that, only GitHub's own rights on the gist stand in the
+way.
+
+A change made on another computer after Kitden's check can be overwritten by Update, and Kitden
+cannot prevent it. The lock is only on this computer.
 
 ## Open a Kit link
 

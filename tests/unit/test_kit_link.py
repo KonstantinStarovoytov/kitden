@@ -33,6 +33,7 @@ from kitden.kit_link import (
     share_gist,
 )
 from kitden.kits import KitError, KitPlugin, KitServer, KitSkill, export_kit, parse_kit
+from tests.conftest import guarded_fake_github
 from tests.fake_gist import FakeGitHub
 
 GIST = "https://gist.github.com/someone/0123456789abcdef0123"
@@ -1092,6 +1093,13 @@ def test_the_fake_github_fails_waits_and_changes_when_told(tmp_path, home):
         lambda: kit_link.text_at("someone", gist, new.versions[0], github.get)
     ).state == "no_answer"  # fmt: skip
     assert kit_link.text_at("someone", gist, new.versions[0], github.get) == named()
+    # Or only a later one. Each read is listed, also one that failed.
+    github.raw_fails(1, after=1)
+    assert kit_link.text_at("someone", gist, new.versions[0], github.get) == named()
+    with pytest.raises(kit_link.Refused):
+        kit_link.text_at("someone", gist, new.versions[0], github.get)
+    pinned = kit_link.GistLink("someone", gist, new.versions[0])
+    assert github.raw_reads == [kit_link.raw_address(pinned)] * 4
     # A command Kitden does not run is a crash, not a guess.
     assert run(["gh", "api", "gists"]).code == 70
     assert github.names[-1] == "unknown"
@@ -1115,3 +1123,394 @@ def test_a_crash_of_the_fake_github_is_not_a_failure_of_gh(tmp_path, home):
     assert (ran.code, ran.out) == (70, b"")
     (crash,) = FakeGitHub.crashes()
     assert "no such fact" in crash and "descripton" in crash
+
+
+def test_the_guard_fails_a_test_in_which_the_fake_github_crashed(tmp_path, home):
+    # What the fixture runs around every test.
+    steps = guarded_fake_github()
+    next(steps)
+    binary = FakeGitHub(tmp_path / "github").find("gh", home)
+    kit_link._run(binary, ["gh", "api", "gists"], b"", home, 20)
+    with pytest.raises(pytest.fail.Exception, match="the fake gh crashed"):
+        next(steps)
+
+
+# --- Opening and updating a shared Kit ----------------------------------------------------------
+
+NO_CHANGES = " No changes made."
+KIT = named()  # "Code review"
+NEW_KIT = named(TIDY + "Then test it.\n")
+
+
+@pytest.fixture
+def github(tmp_path) -> FakeGitHub:
+    return FakeGitHub(tmp_path / "github")
+
+
+def shared(github: FakeGitHub, home: Path, text: str = KIT, name: str = "Code review"):
+    """A gist as Share link makes it, and what the page then holds. It counts as no run."""
+    binary = github.find("gh", home)
+    made = kit_link._run(binary, gh_command(name), text.encode(), home, 20)
+    gist = kit_link._last_line(made.out).rsplit("/", 1)[1]
+    github.forget_runs()
+    held = github.gists[gist]
+    return kit_link.Held(held["owner"], gist, held["versions"][0], held["description"])
+
+
+def update(github: FakeGitHub, home: Path, held, text: str = NEW_KIT, name: str = "Code review"):
+    return kit_link.update_kit(held, text, name, home, github.find, github.get)
+
+
+def patched(monkeypatch, after) -> None:
+    """Run `after` on what each PATCH came to, once it has really run."""
+    real = kit_link._run
+
+    def run(binary, command, data, home, seconds):
+        ran = real(binary, command, data, home, seconds)
+        if "PATCH" in command:
+            after(ran)
+        return ran
+
+    monkeypatch.setattr(kit_link, "_run", run)
+
+
+def test_an_update_changes_the_same_gist(github, home):
+    held = shared(github, home)
+    saved = update(github, home, held, named(name="Ünique"), " U\u0308nique ")
+    assert github.names == ["who", "facts", "patch"]
+    command, data = github.runs[2]
+    assert command == [
+        "api", "--method", "PATCH", f"gists/{held.id}", "--input", "-", "--jq", FACTS_FILTER,
+    ]  # fmt: skip
+    # Exactly this, and nothing else of the gist: the fake takes more without a word.
+    assert json.loads(data) == {
+        "description": "Kitden Kit: Ünique",
+        "files": {"kitden-kit.json": {"content": named(name="Ünique")}},
+    }
+    (gist,) = github.gists.values()
+    new, old = gist["versions"]
+    assert old == held.revision and gist["texts"][new] == named(name="Ünique")
+    assert saved == kit_link.Saved(
+        id=held.id,
+        link=f"https://gist.github.com/someone/{held.id}",
+        account=1001,
+        name="Ünique",
+        description="Kitden Kit: Ünique",
+        updated=gist["updated"],
+        revision=new,
+    )
+    # The old text before the write, the new one after it, each at its own revision.
+    assert github.raw_reads == [
+        f"https://gist.githubusercontent.com/someone/{held.id}/raw/{at}/kitden-kit.json"
+        for at in (old, new)
+    ]
+
+
+def _switched(github, held):
+    github.switch(2002, "other")
+
+
+def _fact(**facts):
+    return lambda github, held: github.edit(held.id, **facts)
+
+
+def _old_text(text: str):
+    return lambda github, held: github.rewrite(held.id, held.revision, text)
+
+
+@pytest.mark.parametrize(
+    ("differ", "state", "words"),
+    [
+        (_switched, "account", "The GitHub account changed."),
+        (_fact(owner=2002), "not_ours", kit_link.NOT_OURS),
+        (_fact(public=True), "not_ours", kit_link.NOT_OURS),
+        (_fact(files=2), "not_ours", kit_link.NOT_OURS),
+        (_fact(kit=False, size=None), "not_ours", kit_link.NOT_OURS),
+        (_fact(cut=True), "not_ours", kit_link.NOT_OURS),
+        (_fact(size=0), "not_ours", kit_link.NOT_OURS),
+        (_fact(size=kit_link.MAX_BYTES + 1), "not_ours", kit_link.NOT_OURS),
+        (_fact(size=None), "not_ours", kit_link.NOT_OURS),
+        (_fact(description="My notes"), "changed", "Changed on GitHub since you opened it."),
+        (_fact(text=KIT), "changed", "Changed on GitHub since you opened it."),
+        (_old_text("{}"), "not_ours", kit_link.NOT_OURS),
+        (_old_text(named(name="Other")), "not_ours", kit_link.NOT_OURS),
+        (lambda github, held: github.raw_fails(1), "no_answer", kit_link.GH_NO_ANSWER),
+    ],
+    ids=[
+        "another account", "another owner", "public", "a second file", "another file name",
+        "a cut list", "size 0", "size over 2 MiB", "no size", "another description",
+        "another revision", "an old text that is no Kit", "an old text with another name",
+        "an old revision that cannot be read",
+    ],
+)  # fmt: skip
+def test_each_difference_stops_the_write(github, home, differ, state, words):
+    held = shared(github, home)
+    differ(github, held)
+    before = github.gists
+    got = refusal(lambda: update(github, home, held))
+    assert (got.state, got.words) == (state, words + NO_CHANGES)
+    assert "patch" not in github.names and github.gists == before
+
+
+def test_a_failure_before_the_write_or_a_refused_write_changed_nothing(github, home, tmp_path):
+    held = shared(github, home)
+    before = github.gists
+    cases = (
+        ("who", {"code": 4}, ("sign_in", GH_SIGNED_OUT, "gh auth login")),
+        ("facts", {"err": "gh: Not Found (HTTP 404)"},
+         ("unavailable", kit_link.KIT_UNAVAILABLE, None)),
+        ("facts", {"err": "gh: Bad gateway (HTTP 502)"},
+         ("no_answer", kit_link.GH_NO_ANSWER, None)),
+        ("patch", {"code": 4}, ("sign_in", GH_SIGNED_OUT, "gh auth login")),
+        ("patch", {"err": NEEDS_SCOPE}, ("sign_in", GH_NO_GIST, REFRESH)),
+        ("patch", {"err": "gh: Forbidden (HTTP 403)"}, ("limit", kit_link.GH_LIMIT, None)),
+    )  # fmt: skip
+    for name, ends, (state, words, help) in cases:
+        github.fail(name, **ends)
+        got = refusal(lambda: update(github, home, held))
+        assert (got.state, got.words, got.help) == (state, words + NO_CHANGES, help), (name, ends)
+    # A 404 of the write itself does not say what is there.
+    github.fail("patch", err="gh: Not Found (HTTP 404)")
+    got = refusal(lambda: update(github, home, held))
+    assert (got.state, got.words) == ("unavailable", kit_link.KIT_UNAVAILABLE)
+    assert github.gists == before
+    # No gh, or one that does not start.
+    got = refusal(lambda: kit_link.update_kit(held, NEW_KIT, "", home, lambda *_: None, github.get))
+    assert got.state == "blocked"  # the text comes first
+    got = refusal(
+        lambda: kit_link.update_kit(held, NEW_KIT, "Code review", home, lambda *_: None, github.get)
+    )
+    assert (got.state, got.words) == ("missing", GH_MISSING + NO_CHANGES)
+    assert got.help == "https://cli.github.com"
+    broken = tmp_path / "gh"
+    broken.write_text("not a program")
+    got = refusal(
+        lambda: kit_link.update_kit(
+            held, NEW_KIT, "Code review", home, lambda *_: str(broken), github.get
+        )
+    )
+    assert (got.state, got.words) == ("no_answer", kit_link.GH_NO_ANSWER + NO_CHANGES)
+
+
+def test_a_write_that_did_not_start_changed_nothing(github, home, monkeypatch):
+    held = shared(github, home)
+    real = kit_link._run
+
+    def run(binary, command, *rest):
+        if "PATCH" in command:
+            raise OSError(OUT_MARK)
+        return real(binary, command, *rest)
+
+    monkeypatch.setattr(kit_link, "_run", run)
+    got = refusal(lambda: update(github, home, held))
+    assert (got.state, got.words) == ("no_answer", kit_link.GH_NO_ANSWER + NO_CHANGES)
+
+
+def test_a_rename_elsewhere_is_a_change_not_a_foreign_gist(github, home):
+    held = shared(github, home)
+    github.edit(held.id, description="Kitden Kit: Front end")
+    got = refusal(lambda: update(github, home, held))
+    assert (got.state, got.words) == ("changed", kit_link.KIT_CHANGED_THERE + NO_CHANGES)
+
+
+def test_another_account_stops_before_the_old_text_is_read(github, home):
+    held = shared(github, home)
+    github.switch(2002, "other")
+    got = refusal(lambda: update(github, home, held))
+    assert (got.state, got.now) == ("account", 2002)
+    assert (github.names, github.raw_reads) == (["who"], [])
+
+
+def test_an_old_text_that_is_no_kit_stops_before_the_gist_is_asked_about(github, home):
+    held = shared(github, home)
+    github.rewrite(held.id, held.revision, "{}")
+    assert refusal(lambda: update(github, home, held)).state == "not_ours"
+    assert github.names == ["who"]
+
+
+def test_a_bad_text_runs_no_gh(github, home):
+    held = shared(github, home)
+    secret = export_package(None, [carrying(extra=TOKEN)])
+    outside = export_package(None, [carrying(extra="See ../../x for more.")])
+    for text, name, words, row in (
+        ("{}", "", None, None),
+        (KIT, "Other", "This name cannot be used.", None),
+        (PLAIN, "a" * 61, "This name cannot be used.", None),
+        (PLAIN, "A\n", "This name cannot be used.", None),  # refused, not cleaned
+        (PLAIN, "  ", "This name cannot be used.", None),
+        (secret, "", "notes cannot be sent. Take it out.", 1),
+        (outside, "", "notes cannot be sent. Take it out.", 1),
+    ):
+        got = refusal(lambda: update(github, home, held, text, name))  # noqa: B023
+        assert (got.state, got.row) == ("blocked", row), (text[:40], name)
+        assert got.words.endswith(NO_CHANGES)
+        assert words is None or got.words == words + NO_CHANGES
+    assert (github.runs, github.raw_reads) == ([], [])
+
+
+def test_a_change_just_before_the_write_is_seen(github, home):
+    held = shared(github, home)
+    github.before("patch", text=named("---\nname: tidy\n---\nTheirs.\n"))
+    got = refusal(lambda: update(github, home, held))
+    assert (got.state, got.words) == (
+        "race",
+        "Another change was detected. Review on GitHub.",
+    )
+    assert github.names == ["who", "facts", "patch"]
+
+
+UNSURE = ("unsure", "Could not tell whether the update was saved.")
+
+
+def test_other_bytes_of_the_same_length_are_not_a_success(github, home):
+    held = shared(github, home)
+    other = NEW_KIT.replace("Then test it.", "Then TEST it.")
+    assert len(other.encode()) == len(NEW_KIT.encode()) and other != NEW_KIT
+    reads = iter((KIT.encode(), other.encode()))
+    got = refusal(
+        lambda: kit_link.update_kit(
+            held, NEW_KIT, "Code review", home, github.find, lambda _: next(reads)
+        )
+    )
+    assert (got.state, got.words) == UNSURE
+
+
+def test_a_name_only_update(github, home):
+    held = shared(github, home, PLAIN, "A")
+    saved = update(github, home, held, PLAIN, "B")
+    assert (saved.name, saved.description) == ("B", "Kitden Kit: B")
+    assert saved.revision != held.revision
+    # And when GitHub makes no new revision of it.
+    held = replace(held, revision=saved.revision, description=saved.description)
+    github.no_new_revision()
+    again = update(github, home, held, PLAIN, "")
+    assert (again.name, again.description, again.revision) == ("", "Kitden Kit", saved.revision)
+    sent = [json.loads(data) for name, (_, data) in zip(github.names, github.runs, strict=True)
+            if name == "patch"]  # fmt: skip
+    assert [s["files"]["kitden-kit.json"]["content"] for s in sent] == [PLAIN, PLAIN]
+
+
+def test_a_new_text_with_no_new_revision_is_unsure(github, home):
+    held = shared(github, home)
+    github.no_new_revision()
+    got = refusal(lambda: update(github, home, held))
+    assert (got.state, got.words) == UNSURE
+
+
+@pytest.mark.parametrize("ends", ["time", "cut", "code", "input", "odd", "empty"])
+def test_a_write_that_did_not_end_is_never_called_no_change(github, home, monkeypatch, ends):
+    held = shared(github, home)
+    if ends == "time":  # the write was done, and gh did not end
+        monkeypatch.setattr(kit_link, "GH_SECONDS", 5)
+        github.hold("patch")
+        github.fail("patch", after=True)
+    elif ends == "cut":
+        github.fail("patch", code=0, out="x" * 70_000, after=True)
+    elif ends == "code":
+        github.fail("patch", err="gh: Bad gateway (HTTP 502)", after=True)
+    elif ends == "input":
+        patched(monkeypatch, lambda ran: setattr(ran, "fed", False))
+    else:
+        github.fail("patch", code=0, out="odd" if ends == "odd" else "", after=True)
+    got = refusal(lambda: update(github, home, held))
+    assert (got.state, got.words) == UNSURE
+    assert len(github.gists[held.id]["versions"]) == 2  # it was written all the same
+    assert github.names.count("patch") == 1  # and never again
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"id": ID32}, {"owner": 2002}, {"public": True}, {"cut": True}, {"files": 2},
+        {"kit": False}, {"description": "Kitden Kit: B"}, {"size": 7}, {"size": None},
+        {"versions": []},
+    ],
+    ids=str,
+)  # fmt: skip
+def test_each_odd_fact_after_the_write_is_unsure(github, home, monkeypatch, answer):
+    held = shared(github, home)
+
+    def change(ran) -> None:
+        ran.out = json.dumps({**json.loads(ran.out), **answer}).encode()
+
+    patched(monkeypatch, change)
+    got = refusal(lambda: update(github, home, held))
+    assert (got.state, got.words) == UNSURE
+
+
+def test_a_new_revision_that_cannot_be_read_is_unsure_and_read_once(github, home):
+    held = shared(github, home)
+    github.raw_fails(1, after=1)
+    got = refusal(lambda: update(github, home, held))
+    assert (got.state, got.words) == UNSURE
+    new, old = github.gists[held.id]["versions"]
+    assert [address.split("/")[-2] for address in github.raw_reads] == [old, new]
+
+
+def test_a_pasted_link_being_read_does_not_break_the_rule(github, home, monkeypatch):
+    held = shared(github, home)
+    assert kit_link._one.acquire(blocking=False)
+    try:
+        got = refusal(lambda: update(github, home, held))
+        assert (got.state, got.words) == ("no_answer", kit_link.GH_NO_ANSWER + NO_CHANGES)
+        assert github.names == ["who"]
+    finally:
+        kit_link._one.release()
+    # The pasted link comes while the write runs.
+    patched(monkeypatch, lambda ran: kit_link._one.acquire(blocking=False))
+    try:
+        got = refusal(lambda: update(github, home, held))
+        assert (got.state, got.words) == UNSURE
+        assert len(github.gists[held.id]["versions"]) == 2
+    finally:
+        kit_link._one.release()
+
+
+def test_opening_checks_the_gist_and_reads_that_revision(github, home):
+    held = shared(github, home)
+
+    def opening(account: int | None = 1001):
+        return kit_link.open_kit(held.id, account, home, github.find, github.get)
+
+    for account in (1001, None):
+        saved, text = opening(account)
+        assert text == KIT
+        assert saved == kit_link.Saved(
+            held.id, f"https://gist.github.com/someone/{held.id}", 1001, "Code review",
+            held.description, github.gists[held.id]["updated"], held.revision,
+        )  # fmt: skip
+    assert github.names == ["who", "facts"] * 2
+    pinned = f"/someone/{held.id}/raw/{held.revision}/kitden-kit.json"
+    assert github.raw_reads == [f"https://gist.githubusercontent.com{pinned}"] * 2
+    # Another account than the page expects: nothing more is asked.
+    got = refusal(lambda: opening(2002))
+    assert (got.state, got.words, got.now) == ("account", "The GitHub account changed.", 1001)
+    assert github.names[4:] == ["who"]
+    # The newest revision is the one that is read.
+    github.edit(held.id, text=NEW_KIT)
+    saved, text = opening()
+    assert text == NEW_KIT and saved.revision == github.gists[held.id]["versions"][0]
+    github.raw_fails(1)
+    got = refusal(opening)
+    assert (got.state, got.words) == ("no_answer", "GitHub did not answer.")
+    # Not one Kitden may change: another name in the file, or public.
+    for facts in ({"description": "Kitden Kit: Other"}, {"public": True}):
+        github.edit(held.id, **facts)
+        got = refusal(opening)
+        assert (got.state, got.words) == ("not_ours", kit_link.NOT_OURS)
+
+
+def test_one_worker_at_a_time(github, home):
+    held = shared(github, home)
+    with kit_link.alone():
+        for run in (
+            lambda: update(github, home, held),
+            lambda: kit_link.open_kit(held.id, None, home, github.find, github.get),
+            lambda: share_gist(KIT, home, github.find),
+        ):
+            got = refusal(run)
+            assert (got.state, got.words) == ("busy", "Kitden is busy. Try again when it is done.")
+    assert github.runs == []
+    # Let go, also after a refusal.
+    refusal(lambda: update(github, home, held, "{}"))
+    assert update(github, home, held).revision != held.revision

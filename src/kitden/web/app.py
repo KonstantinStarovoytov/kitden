@@ -143,12 +143,22 @@ from kitden.kit_files import (
     runs_commands,
 )
 from kitden.kit_link import (
+    GH_NO_ANSWER,
     GH_UNSURE,
+    GIST_ID,
     LINK_FAILED,
     LINK_SECRET,
+    REVISION,
+    UPDATE_UNSURE,
+    Held,
+    Refused,
+    Saved,
     fetch_package,
     may_hold_secret,
+    name_in,
+    open_kit,
     share_gist,
+    update_kit,
 )
 from kitden.kit_link import LinkError as KitLinkError
 from kitden.kits import MAX_ITEMS as KIT_MAX_ITEMS
@@ -394,7 +404,7 @@ def _error(text: str, status: int) -> JSONResponse:
 # client; or up to 50 item ids.
 KIT_BODY = 2 * PACKAGE_MAX_BYTES + 4096
 KIT_IDS_BODY = 16 * 1024
-LINK_BODY = 4096  # a Kit link request
+LINK_BODY = 4096  # a Kit link request, or a shared Kit's id
 ITEM_ID = re.compile(r"[0-9a-f]{16}")  # model._hash
 CATALOG_ID = re.compile(r"[0-9a-f]{24}")  # discovery.row_key
 KIT_ROWS = f"Choose 1 to {KIT_MAX_ITEMS} different rows."
@@ -442,6 +452,31 @@ def rows_answer(doc: KitDocument) -> list[dict]:
             shown["blocked"] = problem
         rows.append(shown)
     return rows
+
+
+def saved_answer(saved: Saved, text: str) -> dict:
+    """A shared Kit as the page holds it, with the rows of its text."""
+    return {**asdict(saved), "rows": rows_answer(read_kit_document(text))}
+
+
+REFUSED_STATUS = {"blocked": 422, "limit": 502, "no_answer": 502, "unsure": 502, "race": 502}
+
+
+def refused_answer(refused: Refused) -> JSONResponse:
+    """Why something with a shared Kit did not happen: the words, the state the page goes by, and
+    what else the refusal names."""
+    more = {key: getattr(refused, key) for key in ("help", "now", "row", "reason", "link")}
+    answer = {"detail": refused.words, "state": refused.state}
+    answer |= {key: value for key, value in more.items() if value is not None}
+    return JSONResponse(answer, status_code=REFUSED_STATUS.get(refused.state, 409))
+
+
+def _is(value: object, pattern: re.Pattern[str]) -> TypeGuard[str]:
+    return isinstance(value, str) and pattern.fullmatch(value) is not None
+
+
+def _is_account(value: object) -> TypeGuard[int]:
+    return type(value) is int and value > 0  # a boolean is an int too
 
 
 def strict_object(body: bytes, fields: set[str]) -> dict | None:
@@ -846,8 +881,9 @@ def create_app(
     "port:token:session" it takes over. `session` is the old page's, after such an update.
     `fetch` asks for the latest version; `upgrade` runs the installer. `processes` lists the
     running processes with their start times, for the restart strips. `find` looks up the
-    person's `gh` for Share link; tests pass one that finds a fake. `get_link` reads the one
-    address of a Kit link (kit_link.read_raw when None); tests pass a table.
+    person's `gh` for Share link, Open again and Update; tests pass one that finds a fake.
+    `get_link` reads the one address of a Kit link (kit_link.read_raw when None); tests pass a
+    table.
     """
     session = session or secrets.token_urlsafe(32)
     events = Broadcaster()
@@ -2755,8 +2791,7 @@ def create_app(
     # Share link: the one step that sends a person's text to another company. The exact text
     # the page shows is checked again here, as any hand-made document would be, and only then
     # handed to the person's own gh (kit_link.share_gist, which checks it once more with the same
-    # functions). One at a time; never in the demo.
-    link_lock = asyncio.Lock()
+    # functions). One at a time (kit_link.alone); never in the demo.
 
     async def kit_link(request: Request) -> JSONResponse:
         given = await _kit_request(request, KIT_BODY, {"text"})
@@ -2773,18 +2808,69 @@ def create_app(
             return _error(LINK_SECRET, 422)
         if stand_ins or home is None:
             return _error(KIT_OFFLINE, 409)
-        if link_lock.locked():
-            return _error("Kitden is busy. Try again when it is done.", 409)
-        async with link_lock:
-            try:
-                shared = await asyncio.to_thread(share_gist, text, home_dir(), find)
-            except Exception:  # noqa: BLE001 - gh may have run: say so, never the error's text
-                return _error(GH_UNSURE, 502)
+        try:
+            shared = await asyncio.to_thread(share_gist, text, home_dir(), find)
+        except Refused as refused:  # busy
+            return _error(refused.words, 409)
+        except Exception:  # noqa: BLE001 - gh may have run: say so, never the error's text
+            return _error(GH_UNSURE, 502)
         if shared.link is not None:
             return JSONResponse({"link": shared.link})
         if shared.help is not None:
             return JSONResponse({"detail": shared.problem, "help": shared.help}, status_code=409)
         return _error(shared.problem or GH_UNSURE, 502)
+
+    # Open again and Update: the gist of a Kit the person shared, through their own gh. A malformed
+    # request is refused before any gh run, and what may be read or written is checked in
+    # kit_link. The worker goes on, and holds its lock, when the page goes away. Never in the demo.
+    async def _with_gh(work: Callable[[], dict], unknown: Refused) -> JSONResponse:
+        """What `work` answers, in a thread. `unknown` stands for an error nobody thought of."""
+        if stand_ins or home is None:
+            return _error(KIT_OFFLINE, 409)
+        try:
+            return JSONResponse(await asyncio.to_thread(work))
+        except Refused as refused:
+            return refused_answer(refused)
+        except Exception:  # noqa: BLE001 - never the error's text
+            return refused_answer(unknown)
+
+    async def kit_open(request: Request) -> JSONResponse:
+        given = await _kit_request(request, LINK_BODY, {"id", "account"})
+        if isinstance(given, JSONResponse):
+            return given
+        gist, account = given.get("id"), given.get("account")
+        if not _is(gist, GIST_ID) or ("account" in given and not _is_account(account)):
+            return _error("The request is not valid.", 400)
+
+        def work() -> dict:
+            saved, text = open_kit(gist, account, home_dir(), find, get_link)
+            return {**saved_answer(saved, text), "text": text}
+
+        return await _with_gh(work, Refused("no_answer", GH_NO_ANSWER))
+
+    async def kit_update(request: Request) -> JSONResponse:
+        fields = {"account", "id", "revision", "description", "text", "name"}
+        given = await _kit_request(request, KIT_BODY, fields)
+        if isinstance(given, JSONResponse):
+            return given
+        account, gist, revision = given.get("account"), given.get("id"), given.get("revision")
+        description, text, name = given.get("description"), given.get("text"), given.get("name")
+        if (
+            not _is_account(account)
+            or not _is(gist, GIST_ID)
+            or not _is(revision, REVISION)
+            or not isinstance(description, str)
+            or name_in(description) is None
+            or not isinstance(text, str)
+            or not isinstance(name, str)
+        ):
+            return _error("The request is not valid.", 400)
+        held = Held(account, gist, revision, description)
+
+        def work() -> dict:
+            return saved_answer(update_kit(held, text, name, home_dir(), find, get_link), text)
+
+        return await _with_gh(work, Refused("unsure", UPDATE_UNSURE))
 
     # Open a Kit link: the text of the one Kit file a gist link names, read from its fixed
     # address (kit_link) and handed back as a chosen file's text would be: the page compares it
@@ -3143,6 +3229,8 @@ def create_app(
             Route("/api/discovery/details", discovery_details, methods=["POST"]),
             Route("/api/kits/export", kit_export, methods=["POST"]),
             Route("/api/kits/link", kit_link, methods=["POST"]),
+            Route("/api/kits/mine/open", kit_open, methods=["POST"]),
+            Route("/api/kits/mine/update", kit_update, methods=["POST"]),
             Route("/api/kits/fetch", kit_fetch, methods=["POST"]),
             Route("/api/kits/compare", kit_compare, methods=["POST"]),
             Route("/api/kits/resolve", kit_resolve, methods=["POST"]),
