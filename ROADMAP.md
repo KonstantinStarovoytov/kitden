@@ -22,7 +22,7 @@ What Kitden does today and what comes next. Ideas and bugs:
   on your computer: backups stay 30 days, and Kitden goes online for what you open (#408).
 - **Kits says what the file will hold:** the bottom line counts the picks that go in ("5 of 6
   included · 2 as files"), an amber mark stands on each one left out, "No public reference" is now
-  "Source unknown", and **Choose a public copy…** is on the row.
+  "Source unknown", and **Choose a public copy…** is on the row (#414).
 - **One client's context card:** `kitden show context --client codex` prints only that client's card
   (#409).
 - **Adds go into the project you picked:** on the Library map, **+ Add**, **Details**, a drop and
