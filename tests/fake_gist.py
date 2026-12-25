@@ -3,9 +3,12 @@ of a gist's file. Everything is kept in one JSON file in `folder`, so the test, 
 script see the same gists. No network, no real `gh`.
 
 The script is this same file, run with the standard library alone. It answers exactly the
-commands Kitden runs, as `gh`'s own `--jq` would; any other command ends with code 64. What it
-assumes of the real GitHub is not checked: `history` is newest first, a change whose content is
-the same makes no new revision, and `truncated` is always there.
+commands Kitden runs, as `gh`'s own `--jq` would; any other command ends with code 64. A crash of
+the script ends with code 70 and fails the test (conftest's `fake_github_guard`).
+
+not checked, of the real GitHub and `gh`: `history` is newest first; `truncated` is always there;
+`size` counts bytes; `updated_at` has the form used here; a change whose content is the same makes
+no new revision; a change or delete by another account is a 404; a 404 has the form of NOT_FOUND.
 """
 
 import contextlib
@@ -17,7 +20,9 @@ import re
 import shlex
 import sys
 import time
+import traceback
 from pathlib import Path
+from typing import ClassVar
 
 FILE = "kitden-kit.json"
 GIST = "https://gist.github.com"
@@ -148,7 +153,7 @@ def main(folder: Path, args: list[str]) -> int:
         _wait(folder)
     code, out, err = 0, "", ""
     with opened(folder) as state:
-        if told["before"] and gist in state["gists"]:
+        if told["before"]:
             _edit(state, state["gists"][gist], *told["before"])
         if fail is None or acts_first:
             code, out, err = _act(state, name, gist, args, data)
@@ -169,11 +174,14 @@ class FakeGitHub:
     """`find` and `get` go where Kitden takes `find=` and `get_link=`. The account is 1001,
     "someone", until `switch`."""
 
+    folders: ClassVar[list[Path]] = []  # of this test
+
     def __init__(self, folder: Path) -> None:
         from kitden import kit_link
 
         folder.mkdir(parents=True, exist_ok=True)
         self.folder = folder
+        self.folders.append(folder)
         self._status = kit_link.Status
         state = {
             "who": kit_link.who_command()[-1],
@@ -232,6 +240,13 @@ class FakeGitHub:
         """Each run's command: who, facts, create, patch or delete."""
         return [name for name, _, _ in self._state["runs"]]
 
+    @classmethod
+    def crashes(cls) -> list[str]:
+        """What the script said when it crashed, in any fake of this test. Said once."""
+        files = [folder / "crashed" for folder in cls.folders]
+        cls.folders.clear()
+        return [file.read_text() for file in files if file.exists()]
+
     def switch(self, id: int, login: str) -> None:
         with opened(self.folder) as state:
             state["account"] = {"id": id, "login": login}
@@ -250,7 +265,10 @@ class FakeGitHub:
             state["fail"][name] = {"code": code, "err": err, "out": out, "after": after}
 
     def before(self, name: str, *, text: str | None = None, **facts) -> None:
-        """`edit` of the same gist, just before the next run of `name` (facts, patch, delete)."""
+        """`edit` of the same gist, just before the next run of `name`: facts, patch or delete,
+        the commands that name a gist."""
+        if name not in ("facts", "patch", "delete"):
+            raise ValueError(f"{name} names no gist to change")
         with opened(self.folder) as state:
             state["before"][name] = [text, facts]
 
@@ -270,4 +288,8 @@ class FakeGitHub:
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1]), sys.argv[2:]))
+    try:
+        sys.exit(main(Path(sys.argv[1]), sys.argv[2:]))
+    except Exception:  # noqa: BLE001 - kept for the test, which fails with it
+        (Path(sys.argv[1]) / "crashed").write_text(traceback.format_exc())
+        sys.exit(70)

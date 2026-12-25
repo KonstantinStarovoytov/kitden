@@ -32,7 +32,7 @@ from kitden.kit_link import (
     gh_revision_command,
     share_gist,
 )
-from kitden.kits import KitError, parse_kit
+from kitden.kits import KitError, KitPlugin, KitServer, KitSkill, export_kit, parse_kit
 from tests.fake_gist import FakeGitHub
 
 GIST = "https://gist.github.com/someone/0123456789abcdef0123"
@@ -693,6 +693,7 @@ def test_each_failure_has_its_state(unsure):
         (ran(4), signed_out),
         (ran(1, err=b"gh: Bad credentials (HTTP 401)"), signed_out),
         (ran(1, err=NEEDS_SCOPE.encode()), ("sign_in", GH_NO_GIST, REFRESH)),
+        (ran(1, err=NEEDS_SCOPE.replace("404", "403").encode()), ("sign_in", GH_NO_GIST, REFRESH)),
         (ran(1, err=b"gh: Forbidden (HTTP 403)"), limit),
         (ran(1, err=b"gh: Too many requests (HTTP 429)"), limit),
         (ran(1, err=b"gh: Not Found (HTTP 404)"), gone_),
@@ -802,6 +803,7 @@ def test_what_makes_a_gist_changeable():
         {"cut": True},
         {"files": 2},
         {"files": 0},
+        {"kit": False},
         {"kit": False, "size": None},
         {"size": 0},
         {"size": kit_link.MAX_BYTES + 1},
@@ -880,6 +882,20 @@ def test_the_four_checks_name_the_row():
     # Both reasons: the secret is said. Two such rows: the first is.
     got = sent(carrying("z-last", TOKEN), carrying(extra=f"../../x {TOKEN}"))
     assert (got.row, got.reason) == (at, "May hold a secret")
+    # A reference: any of its fields. A name that is the secret is not repeated.
+    commit = "a" * 40
+    for reference, words in (
+        (KitSkill("tidy", "demo-owner/x", commit, f"skills/{TOKEN}"), "tidy cannot be sent."),
+        (KitSkill("tidy", f"demo-owner/{TOKEN}", commit, "."), "tidy cannot be sent."),
+        (KitPlugin("tools", f"demo-owner/{TOKEN}"), "tools cannot be sent."),
+        (KitPlugin(TOKEN, "demo-owner/tools"), "Item 2 cannot be sent."),
+        (KitServer(f"org.example/{TOKEN}"), "Item 2 cannot be sent."),
+    ):
+        text = export_kit([KitSkill("fine", "demo-owner/x", commit, "."), reference])
+        got = refusal(lambda: kit_link.sendable(text, ""))  # noqa: B023
+        assert (got.state, got.words) == ("blocked", f"{words} Take it out."), reference
+        assert (got.row, got.reason) == (2, "May hold a secret")
+        assert TOKEN not in said(got)
     # The strict reader comes first, in its own words.
     got = refusal(lambda: kit_link.sendable('{"version": 2}', "A"))
     with pytest.raises(KitError) as error:
@@ -1063,3 +1079,21 @@ def test_the_fake_github_fails_waits_and_changes_when_told(tmp_path, home):
     assert kit_link.text_at("someone", gist, new.versions[0], github.get) == named()
     # A command Kitden does not run is refused, not guessed.
     assert run(["gh", "api", "gists"]).code == 64
+    # Only a command that names a gist can have a change just before it.
+    for name in ("who", "create", "pathc"):
+        with pytest.raises(ValueError):
+            github.before(name, public=True)
+
+
+def test_a_crash_of_the_fake_github_is_not_a_failure_of_gh(tmp_path, home):
+    """conftest's guard fails a test in which the script crashed; this one crashes it on purpose
+    and takes the crash away."""
+    github = FakeGitHub(tmp_path / "github")
+    binary = github.find("gh", home)
+    kit_link._run(binary, gh_command(""), PLAIN.encode(), home, 20)
+    (gist,) = github.gists
+    github.before("facts", descripton="a mistyped fact")
+    ran = kit_link._run(binary, kit_link.facts_command(gist), b"", home, 20)
+    assert (ran.code, ran.out) == (70, b"")
+    (crash,) = FakeGitHub.crashes()
+    assert "no such fact" in crash and "descripton" in crash
