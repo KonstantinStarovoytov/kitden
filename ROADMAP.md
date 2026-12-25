@@ -31,7 +31,7 @@ What Kitden does today and what comes next. Ideas and bugs:
   so the map, Details and the preview say so. A plugin that no settings file turns on is off in
   Cursor, and so is one that the project turns off (#411).
 - **Copies that ask for nothing leave Needs attention:** on the Overview, four or more copies with
-  nothing to press fold into a row under **Can improve**, and the count leaves them out.
+  nothing to press fold into a row under **Can improve**, and the count leaves them out (#413).
 
 ### 2.1.0
 
