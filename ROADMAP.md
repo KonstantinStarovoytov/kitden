@@ -35,7 +35,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 - **A public copy search waits for your press:** when the catalog opens late, its search box no
   longer takes the focus from a control you moved to, and an Enter still held from the press that
   opened it starts no search. A Kit item's name is not sent to a catalog by a key meant for
-  something else.
+  something else (#415).
 
 ### 2.1.0
 
