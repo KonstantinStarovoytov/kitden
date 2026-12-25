@@ -3,12 +3,14 @@ of a gist's file. Everything is kept in one JSON file in `folder`, so the test, 
 script see the same gists. No network, no real `gh`.
 
 The script is this same file, run with the standard library alone. It answers exactly the
-commands Kitden runs, as `gh`'s own `--jq` would; any other command ends with code 64. A crash of
-the script ends with code 70 and fails the test (conftest's `fake_github_guard`).
+commands Kitden runs, as `gh`'s own `--jq` would. Any other command, or a crash, ends with code 70
+and fails the test (conftest's `fake_github_guard`).
 
-not checked, of the real GitHub and `gh`: `history` is newest first; `truncated` is always there;
-`size` counts bytes; `updated_at` has the form used here; a change whose content is the same makes
-no new revision; a change or delete by another account is a 404; a 404 has the form of NOT_FOUND.
+Checked by hand 2026-12-25 (gh 2.103.3): `history` is newest first, also in a change's own answer;
+the same content with another description is a new revision; `truncated` is there, false; `size`
+counts bytes; a deleted gist ends with code 1 and "HTTP 404" in standard error; a delete with
+`--silent` prints nothing.
+not checked: a change or delete by another account is a 404.
 """
 
 import contextlib
@@ -100,7 +102,7 @@ def _act(state: dict, name: str, gist: str, args: list[str], data: bytes) -> tup
     """Do the command: its exit code, output and error output."""
     me, gists = state["account"], state["gists"]
     if name == "unknown":
-        return 64, "", "not a command of Kitden\n"
+        raise ValueError(f"not a command of Kitden: {args}")
     if name == "who":
         return 0, json.dumps([me["id"], me["login"]]) + "\n", ""
     if name == "create":
@@ -130,8 +132,9 @@ def _act(state: dict, name: str, gist: str, args: list[str], data: bytes) -> tup
     if name == "patch":
         body = json.loads(data)
         text = body["files"][FILE]["content"]
-        same = text == found["texts"][found["versions"][0]]
-        _edit(state, found, None if same else text, {"description": body["description"]})
+        facts = {"description": body["description"], "size": len(text.encode())}
+        _edit(state, found, None if state["no_new_revision"] else text, facts)
+        state["no_new_revision"] = False
     return 0, _facts(found), ""
 
 
@@ -192,6 +195,7 @@ class FakeGitHub:
             "fail": {},
             "before": {},
             "hold": {},
+            "no_new_revision": False,
             "raw_fails": 0,
             "count": 0,
         }
@@ -237,7 +241,7 @@ class FakeGitHub:
 
     @property
     def names(self) -> list[str]:
-        """Each run's command: who, facts, create, patch or delete."""
+        """Each run's command: who, facts, create, patch, delete or unknown."""
         return [name for name, _, _ in self._state["runs"]]
 
     @classmethod
@@ -271,6 +275,12 @@ class FakeGitHub:
             raise ValueError(f"{name} names no gist to change")
         with opened(self.folder) as state:
             state["before"][name] = [text, facts]
+
+    def no_new_revision(self) -> None:
+        """The next change by Kitden answers with its new facts, and the newest revision stays the
+        held one, with its old text. GitHub was not seen to do so."""
+        with opened(self.folder) as state:
+            state["no_new_revision"] = True
 
     def hold(self, name: str) -> None:
         """The next run of `name` waits for `let_go` before it acts, or after when `fail` has

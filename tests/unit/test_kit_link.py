@@ -1012,6 +1012,21 @@ def test_the_fake_github_keeps_gists_as_github_does(tmp_path, home):
     assert second.size == len(text.encode()) and second.updated > first.updated
     assert kit_link.text_at(me.login, gist, second.versions[0], github.get) == text
     assert kit_link.text_at(me.login, gist, first.versions[0], github.get) == PLAIN
+    # The same content with another description is a new revision too, as on GitHub.
+    held = second.versions[0]
+    answer = json.loads(patch("Kitden Kit: B", text).out)
+    assert answer["versions"][1] == held != answer["versions"][0]
+    assert answer["description"] == "Kitden Kit: B"
+    assert kit_link.text_at(me.login, gist, answer["versions"][0], github.get) == text
+    # Told so, the next change answers with its facts and no new revision; only that one.
+    before = answer["versions"]
+    github.no_new_revision()
+    answer = json.loads(patch("Kitden Kit: C", PLAIN).out)
+    assert (answer["versions"], answer["size"]) == (before, len(PLAIN.encode()))
+    assert answer["description"] == "Kitden Kit: C"
+    assert kit_link.text_at(me.login, gist, before[0], github.get) == text
+    assert json.loads(patch("Kitden Kit: Ünique", text).out)["versions"][1] == before[0]
+    second = kit_link.facts(binary, gist, home)
     # Another computer: a text is a new revision, also the same one; a fact alone is none.
     github.edit(gist, text=text)
     github.edit(gist, public=True)
@@ -1077,8 +1092,11 @@ def test_the_fake_github_fails_waits_and_changes_when_told(tmp_path, home):
         lambda: kit_link.text_at("someone", gist, new.versions[0], github.get)
     ).state == "no_answer"  # fmt: skip
     assert kit_link.text_at("someone", gist, new.versions[0], github.get) == named()
-    # A command Kitden does not run is refused, not guessed.
-    assert run(["gh", "api", "gists"]).code == 64
+    # A command Kitden does not run is a crash, not a guess.
+    assert run(["gh", "api", "gists"]).code == 70
+    assert github.names[-1] == "unknown"
+    (crash,) = FakeGitHub.crashes()
+    assert "not a command of Kitden: ['api', 'gists']" in crash
     # Only a command that names a gist can have a change just before it.
     for name in ("who", "create", "pathc"):
         with pytest.raises(ValueError):

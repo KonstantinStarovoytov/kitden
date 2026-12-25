@@ -110,15 +110,14 @@ UNNAMED = "Kitden Kit"  # a gist's description, for a Kit with no name
 NAMED = "Kitden Kit: "
 
 # What `facts` asks of a gist, as one JSON line. `cut` is about the list of files.
-# not checked: gh's own jq reads this filter and who_command's as a local jq does (tried on made-up
-# answers, 2026-12-25); `truncated` is always true or false; `history` is newest first; `size`
-# counts bytes.
+# Checked by hand 2026-12-25 (gh 2.103.3): gh's own jq reads this filter and who_command's;
+# `truncated` is a boolean (false was seen); `history` is newest first; `size` counts bytes.
 FACTS = (
     "{id, owner: .owner.id, login: .owner.login, public, description, updated: .updated_at, "
     f'cut: .truncated, files: (.files | length), kit: (.files | has("{GIST_FILE}")), '
     f'size: .files["{GIST_FILE}"].size, versions: [.history[:2][].version]}} | tojson'
 )
-# not checked: `updated_at` always has this form.
+# Checked by hand 2026-12-25: `updated_at` ends in Z. not checked: never a part of a second.
 UPDATED = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
 Find = Callable[[str, Path], str | None]
@@ -401,8 +400,8 @@ def failure(ran: _Ran, unsure: str | None) -> Refused | None:
         return unknown
     if ran.code == 0:
         return None
-    # not checked: gh writes these statuses as "HTTP nnn" to standard error and ends with a code
-    # that is not 0, also for a gist that is gone (404).
+    # Checked by hand 2026-12-25: a deleted gist ends with code 1 and "HTTP 404" in standard error.
+    # not checked: the same form for 401, 403 and 429, and gh's words for a missing gist scope.
     if ran.code == 4 or b"HTTP 401" in ran.err:
         return Refused("sign_in", GH_SIGNED_OUT, help=HELP[GH_SIGNED_OUT])
     if _no_gist_scope(ran.err):
